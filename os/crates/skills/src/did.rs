@@ -76,7 +76,8 @@ pub fn kinds(calls: &[Call]) -> Vec<DidWhat> {
             | Call::Relative { .. }
             | Call::Show { .. }
             | Call::Dim { .. }
-            | Call::Out { .. } => DidWhat::Lit,
+            | Call::Out { .. }
+            | Call::OutWhileAlone => DidWhat::Lit,
             Call::Gesture(_)
             | Call::Move(_)
             | Call::Mood { .. }

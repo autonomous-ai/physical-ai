@@ -1,42 +1,23 @@
 ---
 name: wind-down
-description: In the hour before bedtime, when someone has been at the desk twenty minutes, the lamp gives one slow sleepy droop and dims a shade until they leave, a hint that the day is ending, with one short, gentle line.
-when: Between 22:00 and 23:00, the hour before bedtime, when somebody has been at the desk twenty minutes, the lamp droops once, sleepily, and dims a shade until they leave, a hint that the day is ending, with one short, gentle line. Once an evening, and not while they have their head down at work.
+description: In the hour before bedtime, when someone has been at the desk twenty minutes, the lamp gives one slow sleepy droop and dims a shade for a while, a hint that the day is ending, with one short, gentle line.
+when: Between 22:00 and 23:00, the hour before bedtime, when somebody has been at the desk twenty minutes, the lamp droops once, sleepily, and dims a shade for a while, a hint that the day is ending, with one short, gentle line. Once an evening, and not while they have their head down at work.
 ---
 
 # Wind down
 
-In the hour before your bedtime, if you have been at your desk for twenty
-minutes, the lamp gives one slow, sleepy droop and its light goes a shade
-dimmer, and it says one short, gentle line: a hint that the day is ending. The light stays that shade dimmer
-while you stay, and is given back when you leave the desk (a couple of
-minutes after you go).
+In the hour before bedtime, if you are still at your desk, the lamp gives one slow, sleepy
+droop, its light goes a shade dimmer, and it says one short, gentle line: a hint that the day is
+ending. The light is given back after ten minutes.
 
-Its bedtime is the end of its hours, 22:00 to 23:00 as it comes, for a
-bedtime at 23:00: its owner sets them to their own in its `skill.toml`
-(`[active]`).
+The lamp decides by itself when it fits, from what it knows of the moment and the sentence
+above (`when`). No timer or trigger starts it.
 
-What it says and when:
+- "Not today" snoozes it until tomorrow morning, and "stop the wind-down" turns it off until you
+  ask for it again. The wellbeing nudges share that one function: it stops the one that
+  came last, unless you ask for all of them.
 
-- It says one short, gentle line, worded by the voice the way a friend
-  would: no lecture.
-- Once a sitting, never while you read or write head down (with the
-  eyes' activity on), never in the middle of a conversation, and never from
-  bedtime to the morning.
-- With the eyes' activity on, the sitting is yours: someone else sitting down in
-  your chair begins it again, so it is never theirs at your 20 minutes.
-- With Bedtime and Morning on the lamp, the night is Bedtime and Morning's:
-  Wind down never starts from bedtime on, and gives its light back as you
-  leave the desk, when Bedtime and Morning's night begins.
-- At most one wellbeing line an hour, shared with the others and its own
-  last one included, whichever kind (a seen remark and posture too), at
-  most 6 wellbeing lines a day between them, and never within a minute
-  after you talk with the lamp: it waits, then speaks.
-- "Not tonight" or "stop the wind-down" to the lamp (one function for the
-  wellbeing nudges: the one that came last, or all of them) snoozes it until
-  tomorrow morning or turns it off until you ask for it again.
-
-It keeps nothing about you: only, in memory, when it last went; off is one line with its name.
+It takes no picture and keeps nothing about you. Off is one line with its name.
 
 An optional skill. Once installed, it can be turned off by voice or in the app.
 

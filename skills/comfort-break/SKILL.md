@@ -6,31 +6,20 @@ when: When somebody has sat at the desk about an hour, the lamp turns to them an
 
 # A comfort break
 
-When you have been at your desk for about an hour without getting up, at
-any hour, the lamp turns to you and says one short, light
-line that it's a good moment for a short break. It names no place and no
-reason.
+After you have sat at your desk a long while, the lamp turns to you and says one short, light
+line that it's a good moment for a short break. It names no place and no reason, whether or
+not someone else is in view.
 
-What it says and when:
+The lamp decides by itself when it fits, from what it knows of the moment and the sentence
+above (`when`). No timer or trigger starts it.
 
-- Whether or not someone else is in view.
-- Again each 75 minutes while you stay (at about 2:15, then 3:30); if you
-  get up and come back, it counts its hour afresh from when you sit down.
-  Never in the middle of a conversation or while you read or write head down
-  (with the eyes' activity on). At most one wellbeing line an hour, shared
-  with the others and its own last one included, whichever kind (a seen
-  remark and posture too), at most 6 wellbeing lines a day between them,
-  and never within a minute after you talk with the lamp: it waits, then
-  speaks.
-- "Not today" or "stop the break reminders" to the lamp snoozes it until
-  tomorrow morning or turns it off until you ask for it again. The
-  wellbeing nudges share that one function: it stops the one that came
-  last, unless you ask for all of them.
+- "Not today" snoozes it until tomorrow morning, and "stop the break reminders" turns it off
+  until you ask for it again. The wellbeing nudges share that one function: it stops the one
+  that came last, unless you ask for all of them.
 
-It keeps nothing about you: only, in memory, when it last went; off is one
-line with its name.
+It takes no picture and keeps nothing about you. Off is one line with its name.
 
-This reminder runs only after installation.
+An optional skill. Once installed, it can be turned off by voice or in the app.
 
 If asked about it, the lamp says something like: "When you've sat a long
 while, I'll mention it's a good moment for a short break.

@@ -1,80 +1,27 @@
-# Wind down: in the hour before bedtime, someone still at the desk, the lamp
-# droops once and dims a shade until they leave (#1685, "a design, before
-# code: habits and wellbeing nudges"). The bedtime is the end of its
-# [active] hours: set it to your own (22:00 to 23:00 here, for a bedtime at
-# 23:00, Bedtime and Morning's). From bedtime on it never starts, and its
-# light is given back as they leave the desk: the night is then Bedtime and
-# Morning's, if that is on the lamp. Written to pai-skills' schema
-# (docs/skills.md, "The schema, as pai-skills reads it").
+# Wind down: late in the evening, one slow droop, the light a shade dimmer for a while, and a
+# gentle line that the day is ending. When, is its `when` in SKILL.md: the lamp picks it
+# (docs/skills.md).
 needs = ["eyes", "body", "light", "voice"]
 kind = "installable"
-version = "1.0.0"
-# No daily most and no budget shared with the other nudges (the owner, 27
-# Nov): its hour is its window, and once a sitting its rearm.
+version = "1.1.0"
 
-# What it may read and use, and nothing more: the faces, the voice's state,
-# one droop and a shade of dim. It says one short line, worded by the voice (the owner, 25 Oct).
+# What it may read and use, and nothing more.
 [permissions]
-speak = true             # one short line, worded by the voice (the owner, 25 Oct: a lamp that talks to you, not only hints)
-topics = ["humans/faces/tracked", "voice/state", "room/activity"]
+speak = true
 body = true
 light = true
 
-[trigger]
-topic = "humans/faces/tracked"
-when = "present"          # a face there, continuously
-near = 0.14               # at the desk, not across the room
-for = "20m"
-gap = "2m"                # looking away or leaning out of view does not end the sitting
-rearm = "leaves"          # once a sitting
-wait = "10m"              # talking when the time comes: once the talk ends, within ten minutes
-
-[[while]]                 # the lamp itself has not spoken for 10 s, as Posture waits (the owner, 27 Nov): not on top of its own last words
-topic = "voice/state"
-field = "state"
-not_equals = "speaking"
-for = "10s"
-
-[[while]]                 # never in the middle of a conversation
-topic = "voice/state"
-field = "state"
-equals = "resting"
-for = "5s"                # nothing heard or said for 5 s, as Welcome back waits (#1140)
-
-[[while]]                 # not while they read or write, head down (#1678), as Stretch break:
-topic = "room/activity"   # it waits for them to look up. Without the eyes' room/activity
-field = "state"           # (PAI_ACTIVITY off) the topic says nothing and it runs as before.
-not_equals = "head_down"
-unknown = "holds"
-
-[[while]]                 # the sitting is the sitter's own (#1678): the eyes' sitting_s, which
-topic = "room/activity"   # begins again when someone else sits down, has lasted 20 minutes
-field = "sitting_s"       # too, not only a face in the chair. Without the eyes' room/activity
-above = 1199           # (PAI_ACTIVITY off) the topic says nothing and it runs as before.
-unknown = "holds"
-
-[active]                  # the hour before bedtime: its end is the bedtime
-from = "22:00"
-to = "23:00"
-
-# One function for the wellbeing skills, so a session counts it once
-# (#1685): it stops the one that came last, or with all, every one. Shared by
-# its `group`, with no budget (the owner, 27 Nov).
+# The wellbeing skills' one function (#1685): it stops the one that came last, or with all, every one.
 [stop]
 tool = "wellbeing_nudges"
 group = "wellbeing"
-apart = "60m"             # one wellbeing line an hour, whichever kind (#9053, the owner, 30 Nov: "yes both please")
-per_day = 6               # and at most 6 a day between them (#9053, the owner, 30 Nov)
 kind = "wind-down"
 about = "Snooze an installed wellbeing nudge until tomorrow morning, turn it off, or turn it back on. Use all = true for the whole group. Leave both out for 'that one', the last. Use cancel_reminder for reminders the person set."
 # In short, with PAI_USE_SKILL_SUMMARY on (#6218); the same in every
 # wellbeing skill, so whichever is first in folder order says it.
 when = "When asked to snooze a wellbeing nudge (a break for now or today), turn it off (for good) or on again, or told they already did what it suggested. Use cancel_reminder for their own reminders."
 
-[ask]
-policy = "nudge"
-
 [[do]]
 body = { gesture = "sleepy" }          # one slow droop
-light = { dim = 1, until = "ends" }    # a shade dimmer, given back when they leave the desk
+light = { dim = 1, until = "ends" }    # a shade dimmer, given back after ten minutes
 say = "It is late in the evening and they are still at the desk. In one short, gentle line, suggest starting to wind down for the night."

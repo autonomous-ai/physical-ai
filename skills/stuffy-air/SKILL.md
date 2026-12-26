@@ -1,30 +1,21 @@
 ---
 name: stuffy-air
-description: When the air at the desk has been stuffy for five minutes, the lamp droops sleepily once and dims its light a shade until the air clears; never at night, never while someone talks to it, and it says one short line about it, with at most one suggestion such as some fresh air.
-when: When the air at the desk has been stuffy for about five minutes, the lamp droops sleepily once, dims its light a shade until the air clears, and says so in one short line. Once, until the air has been good again.
+description: When the air at the desk has turned stuffy, the lamp droops sleepily once, dims its light a shade for a while, and says one short line about it, with at most one suggestion such as some fresh air.
+when: When the air at the desk has been stuffy for about five minutes, the lamp droops sleepily once, dims its light a shade for a while, and says so in one short line. Once, until the air has been good again.
 ---
 
 # Stuffy air
 
-When the carbon dioxide at the desk has been above 1,000 ppm for five
-minutes (V1's line and hold, #9608), the lamp droops once, slowly and
-sleepily, and dims its own light a shade. The light comes back up when the
-air is under 1,000 ppm again, or when the air sensor has said nothing for
-fifteen minutes. With the droop it says, in its own words, one short,
-casual sentence that the air has turned stuffy, with at most one practical
-suggestion such as some fresh air, and no numbers, units or sensor names.
+When the air at the desk has turned stuffy, the lamp droops once, slowly and sleepily, and dims
+its own light a shade for ten minutes. With the droop it says, in its own words, one short,
+casual sentence that the air has turned stuffy, with at most one practical suggestion such as
+some fresh air, and no numbers, units or sensor names.
 
-It does this once a stuffy spell, and at most once in 30 minutes. A short
-dip in between does not count: it does it again only after the air has
-stayed under 850 ppm for five minutes. It keeps still at night (22:00 to
-08:00, the lamp's local time): if the air has been stuffy since the night,
-it does it once at 08:00. It keeps still while someone is talking to it
-too: if the moment comes during a talk, it waits, and does it once the talk
-ends, within ten minutes.
+The lamp decides by itself when it fits, from what it knows of the moment and the sentence
+above (`when`). No timer or trigger starts it.
 
-If someone talks to the lamp or asks about the air, it may say "it's getting
-stuffy in here, maybe open a window?" That comes from the voice's own air
-facts, not from this skill.
+If someone asks about the air, the answer comes from the voice's own air facts, not from this
+skill.
 
 If asked about it: "When the air gets stuffy I get a little sleepy and dim a
 shade, so you might open a window. I won't nag you about it. If you'd rather

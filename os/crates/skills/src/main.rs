@@ -3117,18 +3117,11 @@ fn listed(engine: &Engine) -> Vec<pai_msgs::SkillListed> {
                 Some(format!("{does}{end} {}", one_line(&when)?))
             }
         });
-        let mut on: Vec<String> = Vec::new();
-        if skill.triggers.len() > 1 {
-            for name in skill
-                .triggers
-                .iter()
-                .filter_map(|trigger| trigger.name.as_ref())
-            {
-                if !on.contains(name) {
-                    on.push(name.clone());
-                }
-            }
-        }
+        // One trigger, one run: there is nothing to choose.
+        let on = match skill.triggers.len() {
+            1 => Vec::new(),
+            _ => skill.step_names().into_iter().map(str::to_owned).collect(),
+        };
         let listed = pai_msgs::SkillListed {
             skill: skill.name.clone(),
             does,
@@ -6455,6 +6448,7 @@ fn act_name(call: &Call) -> String {
         | Call::Relative { .. }
         | Call::Dim { .. }
         | Call::Out { .. }
+        | Call::OutWhileAlone
         | Call::Show { .. } => "light".into(),
         Call::Say(_) | Call::Words(_) => RobotOutcome::SAY.into(),
         Call::Sound { .. } | Call::Cue => "sound".into(),
@@ -6888,14 +6882,13 @@ fn perform(
             None => said.went.begun = true,
         }
     }
-    // A light held until its trigger ends (a dim, or a colour such as a
-    // pale breath, #1681) waits for that end, however long, asked again
-    // meanwhile.
+    // A light held until its moment ends (a dim, or a colour such as a
+    // pale breath, #1681) waits for that end, asked again meanwhile.
     let held = end.filter(|_| changed.lit);
     if let Some(end) = held {
         match trigger_ended(&end, stops) {
             Some(stop) => said.cut(&stop, format!("{stop}: no longer held")),
-            None => said.words.push("held until its trigger ended".into()),
+            None => said.words.push("held until its moment ended".into()),
         }
     }
     said.words.extend(glow.and_then(Glow::give_back));
@@ -7133,10 +7126,13 @@ fn wait_out(
     }
 }
 
-/// Waits for a held light's trigger to end, or for a person's stop, which is given.
+/// Waits for a held light's trigger to end, or for a person's stop, which is given. A run the lamp picked
+/// has no trigger to end it: its light goes back once it was up as long as a light may be asked for.
 fn trigger_ended(end: &mpsc::Receiver<()>, stops: Stops) -> Option<Stopped> {
+    let until = clock::now() + pai_skills::MOST_LIGHT;
     loop {
         match end.recv_timeout(SHOW_LOOKS) {
+            Err(mpsc::RecvTimeoutError::Timeout) if clock::now() >= until => return None,
             Err(mpsc::RecvTimeoutError::Timeout) if stops.came() => {
                 return Some(Stopped::by_a_stop());
             }
@@ -9597,6 +9593,17 @@ fn make(call: &Call, sockets: &Sockets, bus: &Bus) -> Step {
                 said.words.push_str(&format!(", to level {level}: {went}"));
             }
             said
+        }
+        // The light is `pai-light`'s from here on: it sees that somebody is there, and gives the person's
+        // light back. The run is over once it is asked.
+        Call::OutWhileAlone => {
+            let source = format!("skill:{}", sockets.may.skill);
+            let args = json!({ "to": "off", "seconds": 86_400, "until_someone": true,
+                "source": source });
+            made(
+                "light out until somebody is there",
+                ask_act(sockets, "light", args),
+            )
         }
         Call::Light { .. } | Call::Dim { .. } | Call::Out { .. } => {
             Step::done("light: made by the run's own light")

@@ -300,6 +300,8 @@ pub const SHOW_FRAME_US: std::ops::RangeInclusive<u64> = 2_000_000..=20_000_000;
 pub const SHOW_AT_MOST_US: u64 = 60_000_000;
 /// The longest a held-back chance may wait for its conditions.
 const MOST_WAIT_US: u64 = 3_600_000_000;
+/// The longest a skill's light is up: its `for` at most, and one held until its moment ends.
+pub const MOST_LIGHT: std::time::Duration = std::time::Duration::from_secs(600);
 /// How long a face message counts when its header names no lifespan: the
 /// eyes' two seconds. A value on another topic counts until it is replaced.
 pub(crate) const FACE_LIFESPAN_MS: u64 = 2_000;
@@ -1253,7 +1255,8 @@ struct StepFile {
     stand: Option<i64>,
     /// `"say"`: this step and every one after it wait for the say to end.
     after: Option<String>,
-    /// The name of the trigger this step is made for; for every one without.
+    /// The name of the trigger this step is made for, or in a skill the lamp picks, the step's own; for
+    /// every run without.
     on: Option<String>,
     /// The values of the tool's `[choice]` this step is made for: only in a
     /// call that chose one of them (#1679: a scene's own light and pose).
@@ -1317,7 +1320,7 @@ struct ProposeMoodFile {
 }
 
 /// Which runs a step is made in, when not every one: those its trigger
-/// started (`on`), or a call that chose one of these values (`if_choice`).
+/// started or that were asked for by this name (`on`), or a call that chose one of these values (`if_choice`).
 #[derive(Clone, Debug, PartialEq)]
 enum Only {
     Trigger(String),
@@ -2107,6 +2110,7 @@ impl Permissions {
             | Call::Relative { .. }
             | Call::Dim { .. }
             | Call::Out { .. }
+            | Call::OutWhileAlone
             | Call::Show { .. } => ("light", self.light),
             Call::Say(_)
             | Call::Words(_)
@@ -2877,6 +2881,26 @@ impl Skill {
         reads
     }
 
+    /// Its steps by name, for a run that is to make one of them: its triggers' names, or in a skill with
+    /// none those its steps call themselves by (`on`).
+    pub fn step_names(&self) -> Vec<&str> {
+        let triggers = self
+            .triggers
+            .iter()
+            .filter_map(|trigger| trigger.name.as_ref());
+        let steps = self.steps.iter().filter_map(|(only, _)| match only {
+            Some(Only::Trigger(name)) => Some(name),
+            _ => None,
+        });
+        let mut names: Vec<&str> = Vec::new();
+        for name in triggers.chain(steps) {
+            if !names.contains(&name.as_str()) {
+                names.push(name);
+            }
+        }
+        names
+    }
+
     /// What its function takes, as [`arguments`] checks it, for the
     /// stream's list (contract 0.118): its choice and its flag. None for a
     /// skill with no function. A search's [`FOUND`] is left out: it is an
@@ -3575,6 +3599,9 @@ pub enum Call {
         over_ms: Option<u32>,
         until_ends: bool,
     },
+    /// The light goes out for while nobody is there (`until = "someone"`): asked of `pai-light` once,
+    /// which gives the person's light back as somebody comes (contract 0.381).
+    OutWhileAlone,
     /// A note for the voice to say in its own words.
     Say(String),
     /// A skill's own words as its say table sets them out (#1684): said as
@@ -3769,6 +3796,7 @@ impl Call {
                 }
                 ("light", args)
             }
+            Self::OutWhileAlone => ("light", json!({ "out": true, "until": "someone" })),
             Self::Say(note) => ("say", json!({ "note": note })),
             Self::Words(words) => {
                 let mut args =
@@ -5473,12 +5501,28 @@ fn manifest(
             "an apart group's per_day is 1 to {PER_DAY_AT_MOST}"
         ));
     }
-    let names: Vec<&String> = triggers
+    let mut names: Vec<&String> = triggers
         .iter()
         .filter_map(|trigger| trigger.name.as_ref())
         .collect();
     if (1..names.len()).any(|at| names[..at].contains(&names[at])) {
         return Err("two triggers have one name".into());
+    }
+    // A skill the lamp picks by its sentence names its steps by itself: which of them it is, is picked too.
+    let picked = triggers.is_empty() && when.is_some() && file.tool.is_none();
+    let steps_own: Vec<String> = file
+        .steps
+        .iter()
+        .filter(|_| picked)
+        .filter_map(|step| step.on.clone())
+        .collect();
+    for on in &steps_own {
+        if !plain_name(on) || on.contains('-') {
+            return Err(format!("on = {on:?} is not a step's name"));
+        }
+        if !names.contains(&on) {
+            names.push(on);
+        }
     }
     for trigger in &triggers {
         if let Some((other, _)) = &trigger.follows
@@ -6057,15 +6101,16 @@ fn manifest(
                 .into(),
         );
     }
-    // A tool's run has no trigger to end it: what it held would be held for
-    // good.
-    if (triggers.is_empty() || file.tool.is_some())
+    // A tool's run has no moment to end it: what it held would be held for
+    // good. The lamp's own pick lets it go in time ([`MOST_LIGHT`]).
+    if ((triggers.is_empty() && when.is_none()) || file.tool.is_some())
         && steps
             .iter()
             .any(|(_, step)| matches!(step, Step::Call(call) if call.held_until_ends()))
     {
         return Err(
-            "until = \"ends\" is the end of a trigger: in a skill with one and no tool".into(),
+            "until = \"ends\" is the end of its moment: in a skill with a trigger or a when, and no tool"
+                .into(),
         );
     }
     // An item's run has no quiet hours and no end of its own: quiet would be
@@ -6600,10 +6645,28 @@ fn light_call(file: LightFile) -> Result<Call, String> {
     let until_ends = match file.until.as_deref() {
         None => false,
         Some("ends") => true,
-        Some(other) => return Err(format!("until = {other:?}: only \"ends\"")),
+        Some("someone") if file.out == Some(true) => {
+            let more = [&file.colour, &file.lasting, &file.over];
+            return if more.iter().any(|more| more.is_some())
+                || file.dim.is_some()
+                || file.level.is_some()
+                || file.pattern.is_some()
+                || file.no_brighter.is_some()
+                || file.keep.is_some()
+            {
+                Err("until = \"someone\" goes with out = true alone".into())
+            } else {
+                Ok(Call::OutWhileAlone)
+            };
+        }
+        Some(other) => {
+            return Err(format!(
+                "until = {other:?}: only \"ends\", or \"someone\" with out = true"
+            ));
+        }
     };
     if let Some(lasting) = &file.lasting
-        && duration_us(lasting)? > 600_000_000
+        && u128::from(duration_us(lasting)?) > MOST_LIGHT.as_micros()
     {
         return Err("a light's for is at most 10m".into());
     }
@@ -12258,41 +12321,29 @@ impl Engine {
         if self.stopped(name, now_us) {
             return Err("it is turned off or snoozed".into());
         }
-        let index = match (on, skill.triggers.as_slice()) {
-            (Some(on), triggers) => Some(
-                triggers
-                    .iter()
-                    .position(|trigger| trigger.name.as_deref() == Some(on))
-                    .ok_or("it has no step by that name")?,
-            ),
-            (None, [_]) => Some(0),
+        // A trigger by the name asked for, else its steps by that name.
+        let trigger = match (on, skill.triggers.as_slice()) {
+            (Some(on), triggers) => triggers
+                .iter()
+                .find(|trigger| trigger.name.as_deref() == Some(on)),
+            (None, [only]) => Some(only),
             (None, _) => None,
         };
-        let trigger = index.and_then(|index| skill.triggers.get(index));
-        // Its moment holds now (its trigger's watch is open, as the trigger still notices it,
-        // starting nothing): a light held until it ends, asked, ends with it, as the watch's
-        // close sends its end.
-        let holds_now = (0..skill.triggers.len())
-            .filter(|at| index.is_none_or(|index| index == *at))
-            .any(|at| {
-                self.watches
-                    .get(&(skill.name.clone(), at))
-                    .is_some_and(|watch| watch.open)
-            });
-        let calls = calls_with(
+        if on.is_some_and(|on| !skill.step_names().contains(&on)) {
+            return Err("it has no step by that name".into());
+        }
+        let on = on.or_else(|| trigger?.name.as_deref());
+        let calls = calls_on(
             seen!(self, skill),
             &self.picked,
             skill,
-            trigger,
+            (on, trigger),
             now_us,
             &Value::Null,
             self.desk_time.then_some(self.clock),
         );
         if calls.is_empty() {
             return Err("it has nothing to do but at its own moment".into());
-        }
-        if calls.iter().any(Call::held_until_ends) && !holds_now {
-            return Err("it lasts only while its moment holds, so it runs only then".into());
         }
         // Its own words answer the person who asked: said after a second
         // of quiet, as a due reminder's ([`MOST_SAY_PRIORITY`]), never the
@@ -12609,7 +12660,20 @@ fn calls_with(
     args: &Value,
     sitting: Option<Option<(i32, u64, u64)>>,
 ) -> Vec<Call> {
-    let fired = trigger.and_then(|trigger| trigger.name.as_ref());
+    let on = trigger.and_then(|trigger| trigger.name.as_deref());
+    calls_on(latest, picked, skill, (on, trigger), now_us, args, sitting)
+}
+
+/// [`calls_with`], with the steps of the name `on` beside those that name none.
+fn calls_on(
+    latest: &HashMap<String, (Value, u64, Option<u64>)>,
+    picked: &std::sync::Mutex<HashMap<String, usize>>,
+    skill: &Skill,
+    (on, trigger): (Option<&str>, Option<&Trigger>),
+    now_us: u64,
+    args: &Value,
+    sitting: Option<Option<(i32, u64, u64)>>,
+) -> Vec<Call> {
     let face = Engine::fresh(latest, Faces::TOPIC, now_us).and_then(|faces| {
         serde_json::from_value::<Faces>(faces.clone())
             .ok()?
@@ -12653,9 +12717,9 @@ fn calls_with(
     skill
         .steps
         .iter()
-        .filter(|(on, _)| match on {
+        .filter(|(only, _)| match only {
             None => true,
-            Some(Only::Trigger(on)) => Some(on) == fired,
+            Some(Only::Trigger(name)) => Some(name.as_str()) == on,
             Some(Only::Choice(values)) => {
                 chosen.is_some_and(|chosen| values.iter().any(|value| value == chosen))
             }

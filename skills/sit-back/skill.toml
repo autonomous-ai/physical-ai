@@ -1,81 +1,26 @@
-# Sit back: someone who has leaned in toward the desk for a long while is
-# told once, kindly, that it's a good moment to sit back. Sitting back is quiet.
-# V1's posture reminder, which the owner asked to
-# bring back (#3694, the first builder on #3504, 27 Oct), shaped like the
-# wellbeing nudges (#1685) and A comfort break. It reads only what the eyes
-# already say of the person at the desk (`room/activity`'s `leaning_in`: the
-# face bigger than it sat, against this sitting's own baseline, never a fixed
-# line and never a picture), and it never speaks of a body or looks. The
-# cloud's posture reading is not its own: that is Posture's (skills/posture,
-# the owner's call of 23 Nov: "split them"), so a slouch alone never brings
-# this word, and a lean alone never brings Posture's. Written to
-# pai-skills' schema (docs/skills.md, "The schema, as pai-skills reads it").
+# Sit back: one short, kind line to somebody who has leaned in toward the desk for a long while.
+# It says nothing of a body. When, is its `when` in SKILL.md: the lamp picks it
+# (docs/skills.md).
 needs = ["eyes", "body", "voice"]
-# Core since its played check with a person on lamp-9adf (#5208, 4 Nov): in
-# the product's install (`install::PRODUCT_SKILLS`), on.
 kind = "core"
-version = "1.0.0"
-# No daily most, no hours and no budget shared with the other nudges (the
-# owner, 27 Nov): a person may work late.
+version = "1.1.0"
 
-# What it may read and use, and nothing more: the eyes' reading of the person
-# at the desk, the faces, the voice's state, and a turn toward the face. One
-# short line, worded by the voice.
+# What it may read and use, and nothing more.
 [permissions]
 speak = true
-topics = ["room/activity", "humans/faces/tracked", "voice/state"]
+topics = ["humans/faces/tracked"]
 body = true
 
-# Leaned in for a minute, as Posture's alarm (the owner, 27 Nov: "sit back is
-# alarm after 1m like posture"): the eyes say `leaning_in` once it has held 10 s
-# (eyes/src/activity.rs, the face 1.25 times as big as it sat). A sit-up
-# shorter than 20 s does not end it; one longer does, so a person shifting
-# about near the line is not nudged.
-[[trigger]]
-name = "leaned_in"
-topic = "room/activity"
-field = "state"
-equals = "leaning_in"
-for = "1m"
-gap = "20s"
-rearm = "leaves"          # once each time they lean in; again only after they sat back
-cooldown = "30m"          # the owner, 27 Nov: "and have 30m cooldown"
-wait = "10m"              # a talk: once it ends, while still leaned in
-
-[[while]]                 # the lamp itself has not spoken for 10 s, as Posture waits (the owner, 27 Nov): not on top of its own last words
-topic = "voice/state"
-field = "state"
-not_equals = "speaking"
-for = "10s"
-
-[[while]]                 # never while they talk, or in the middle of a conversation
-topic = "voice/state"
-field = "state"
-equals = "resting"
-for = "5s"                # nothing heard or said for 5 s, as Welcome back waits (#1140)
-
-# The wellbeing skills' one function (#1685): it stops the one that came
-# last, or with all, every one. The model is told the `about` of the first
-# wellbeing skill in folder order; this one says the same as A comfort break's
-# and A meal check's, so sitting back is named whichever of the three is on.
-# With only the product's wellbeing skills before it, theirs is told, which
-# does not name sitting back; the function still stops the last nudge.
-# Shared by its `group`, with no budget (the owner, 27 Nov).
+# The wellbeing skills' one function (#1685): it stops the one that came last, or with all, every one.
 [stop]
 tool = "wellbeing_nudges"
 group = "wellbeing"
-apart = "60m"             # one wellbeing line an hour, whichever kind (#9053, the owner, 30 Nov: "yes both please")
-per_day = 6               # and at most 6 a day between them (#9053, the owner, 30 Nov)
 kind = "sit-back"
 about = "Snooze an installed wellbeing nudge until tomorrow morning, turn it off, or turn it back on. Use all = true for the whole group. Leave both out for 'that one', the last. Use cancel_reminder for reminders the person set."
 # In short, with PAI_USE_SKILL_SUMMARY on (#6218); the same in every
 # wellbeing skill, so whichever is first in folder order says it.
 when = "When asked to snooze a wellbeing nudge (a break for now or today), turn it off (for good) or on again, or told they already did what it suggested. Use cancel_reminder for their own reminders."
 
-[ask]
-policy = "nudge"
-
 [[do]]
-on = "leaned_in"
 body = { look_at = "face" }
 say = "They have been leaning in toward the desk for a while. In one short, kind line, the way a friend would, say it might be a good moment to sit back for a bit. Say nothing about their body, back, neck or looks, and nothing about health."
