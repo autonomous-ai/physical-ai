@@ -2495,10 +2495,11 @@ impl Whose {
             ActFrom::Skill => (source.strip_prefix("skill:")?, None),
             ActFrom::Part => (source.strip_prefix("part:")?, None),
             // Its own name, as a program's line always had; one that gives none is the bridge's, and
-            // so is one with the name of a computer's lines, which would be told as a computer's.
+            // so is one with the name of a computer's lines or of the lamp's own mind's, which would
+            // be told as theirs.
             ActFrom::Program => {
                 let name = source.strip_prefix("program:");
-                let own = name.filter(|name| *name != "control");
+                let own = name.filter(|name| !["control", "mind"].contains(name));
                 (own.unwrap_or("bridge"), None)
             }
             ActFrom::Computer => (
@@ -4516,7 +4517,8 @@ mod tests {
         }
     }
 
-    /// A program's line is told by the program's own name, and never as a paired computer's.
+    /// A program's line is told by the program's own name, and never as a paired computer's or as the
+    /// lamp's own.
     #[test]
     fn a_programs_line_has_its_own_name() {
         let named = |source: &str| {
@@ -4529,6 +4531,7 @@ mod tests {
             ("program:sitting-nudge", "sitting-nudge"),
             ("program:bridge", "bridge"),
             ("program:control", "bridge"),
+            ("program:mind", "bridge"),
         ] {
             assert_eq!(named(source), Some((skill.to_owned(), None)), "{source}");
         }
