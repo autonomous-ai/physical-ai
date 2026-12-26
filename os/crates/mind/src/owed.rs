@@ -954,9 +954,16 @@ impl Mind {
             let one = one.before(&world, &at_act);
             self.owe(|of| matches!(of, Of::Work { .. }), Some(one));
         }
-        // Theirs to hear, but not over their call, nor while somebody is in need (contract 0.339): it is
-        // said again each second, and told after that.
-        let waits = || crate::moment::on_a_call(&*self.senses) || self.somebody_in_need();
+        // Theirs to hear, but not over their call, nor while somebody is in need with news from
+        // before the need began (contract 0.339, and the 26 Dec word on it): it is said again each
+        // second, and told after that. News asked for since the need began, the very line that began
+        // it included, is told at once all the same: that is the thing they are in need of, not news
+        // of something else.
+        let waits = || {
+            crate::moment::on_a_call(&*self.senses)
+                || (self.somebody_in_need()
+                    && !self.since_need(work.line_us, work.cause.as_deref()))
+        };
         if !self.had_whole(begins) && waits() {
             return;
         }
@@ -2079,6 +2086,91 @@ mod tests {
             room.asked.lock().unwrap().len(),
             1,
             "else it is told at once, as the work it is"
+        );
+    }
+
+    /// `line_us`/`cause` as a task asked for in `cause`, else at `line_us` (26 Dec).
+    fn work_asked(line_us: u64, cause: &str, untold: Option<u64>) -> TasksProgress {
+        let now: TasksProgress = serde_json::from_value(json!({"store_id": "0a1b2c3d".repeat(4),
+            "tasks": [{"id": 12, "status": "done", "line_us": line_us, "cause": cause, "person": ANA,
+                "goal": "trains to Hanoi", "note": "The night train is the cheapest.",
+                "untold": untold}]}))
+        .unwrap();
+        now.check().unwrap();
+        now
+    }
+
+    /// News of work asked for since the need began is told at once, the very line that began the
+    /// need included, whatever a clock in between gives its own `line_us`; older news still waits
+    /// (0.339, 26 Dec).
+    #[tokio::test]
+    async fn news_since_the_need_began_does_not_wait_for_it_to_pass() {
+        // The very line that began the need: by its id alone, even with a line_us a clock would
+        // read as earlier than when the need began.
+        let (room, mind, _) = lamp(Vec::new());
+        ana_there(&room);
+        mind.care_turn(&crate::tests::line("l-1", "I can't go on."));
+        mind.work(&work_asked(TaskWork::BEFORE_THIS_START, "l-1", Some(3)));
+        assert_eq!(
+            room.asked.lock().unwrap().len(),
+            1,
+            "the line that began it is since it"
+        );
+
+        // A later line, asked for after the need began, told by its own line_us.
+        let (room, mind, _) = lamp(Vec::new());
+        ana_there(&room);
+        mind.care_turn(&crate::tests::line("l-1", "I can't go on."));
+        mind.work(&work_asked(crate::clock::now_us(), "l-2", Some(3)));
+        assert_eq!(
+            room.asked.lock().unwrap().len(),
+            1,
+            "a line later in the need is since it too"
+        );
+
+        // Work from before the need began waits, as it does today.
+        let (room, mind, _) = lamp(Vec::new());
+        ana_there(&room);
+        mind.care_turn(&crate::tests::line("l-1", "I can't go on."));
+        mind.work(&work_asked(TaskWork::BEFORE_THIS_START, "l-0", Some(3)));
+        assert!(
+            room.asked.lock().unwrap().is_empty(),
+            "news from before the need still waits"
+        );
+    }
+
+    /// Even news that is since the need began never talks over anybody: it waits for the end of a
+    /// line under way, exactly as any other owed telling does ([`Mind::line_under_way`]).
+    #[tokio::test]
+    async fn news_since_the_need_began_still_waits_for_a_line_under_way() {
+        let (room, mind, _) = lamp(Vec::new());
+        ana_there(&room);
+        mind.care_turn(&crate::tests::line("l-1", "I can't go on."));
+        *room.line.lock().unwrap() = Some(turn("l-3", "speaking"));
+        mind.work(&work_asked(TaskWork::BEFORE_THIS_START, "l-1", Some(3)));
+        assert!(
+            room.asked.lock().unwrap().is_empty(),
+            "a line under way comes first, whoever is in need"
+        );
+    }
+
+    /// What a failed job's own note says reaches the talk whole: what the lamp then says of it, and
+    /// in what order, is the model's and the job's own page's, not pai-mind's to word or check.
+    #[tokio::test]
+    async fn a_failed_jobs_whole_note_reaches_the_talk_since_the_need_began() {
+        let (room, mind, model) = lamp(vec![Turn::says(&["I'm here with you."])]);
+        ana_there(&room);
+        mind.care_turn(&crate::tests::line("l-1", "I can't go on."));
+        let mut work = work_asked(TaskWork::BEFORE_THIS_START, "l-1", Some(3));
+        work.tasks[0].status = WorkStatus::Failed;
+        work.tasks[0].note = Some("Gmail isn't linked to this lamp yet.".to_owned());
+        mind.work(&work);
+        let asked = room.asked.lock().unwrap()[0].clone();
+        assert!(worded(&mind, &asked).await.said);
+        let told = model.asked()[0].messages.last().unwrap().to_string();
+        assert!(
+            told.contains("Gmail isn't linked to this lamp yet."),
+            "{told}"
         );
     }
 

@@ -1158,6 +1158,10 @@ pub struct Mind {
     /// When the newest line with words was said to the lamp by somebody ([`Self::person_said`]); 0
     /// for none.
     person_line_us: AtomicU64,
+    /// The id of the line whose care turn is the one [`pai_msgs::TalkState::in_need_us`] now holds
+    /// (set with it, in [`care::Mind::care_turn`]): work asked for in that very line is since the
+    /// need began too, whatever `line_us` a clock in between gives it ([`care::Mind::since_need`]).
+    in_need_line: std::sync::Mutex<Option<String>>,
     /// How each of those lines came out ([`moment::LineEnd`]), and told of on each change.
     line_ends: std::sync::Mutex<std::collections::VecDeque<(String, moment::LineEnd)>>,
     /// Whom the lines nothing called were said to, by the judge, newest last ([`guest`]).
@@ -1712,6 +1716,7 @@ impl Mind {
             owed_line_us: AtomicU64::new(0),
             looked: looked::LookedUp::default(),
             person_line_us: AtomicU64::new(0),
+            in_need_line: std::sync::Mutex::default(),
         })
     }
 

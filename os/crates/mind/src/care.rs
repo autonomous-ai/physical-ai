@@ -151,11 +151,25 @@ impl Mind {
         }
         // The body keeps still from now on.
         self.talk(|talk| talk.in_need_us = Some(line.said_us().max(1)));
+        *self.in_need_line.lock().unwrap() = Some(line.line.clone());
     }
 
     /// Somebody said words a while ago that may mean they might harm themselves ([`pai_care::HOLD`]).
     pub(crate) fn somebody_in_need(&self) -> bool {
         self.place.holds(Instant::now())
+    }
+
+    /// Whether work asked for as `line_us`, by `cause`, came since the need began (26 Dec): the very
+    /// line that began it, by its id alone, whatever clock a call in between gives `line_us`
+    /// ([`Self::care_turn`] sets both together); or, for any other line, `line_us` at or after
+    /// [`pai_msgs::TalkState::in_need_us`]. With that unset nothing is since it, by a clock alone:
+    /// false, the careful way round.
+    pub(crate) fn since_need(&self, line_us: u64, cause: Option<&str>) -> bool {
+        let began = self.in_need_line.lock().ok().and_then(|line| line.clone());
+        (cause.is_some() && cause == began.as_deref())
+            || (self.talk.lock().ok())
+                .and_then(|talk| talk.in_need_us)
+                .is_some_and(|at| line_us >= at)
     }
 
     /// The line with a place to turn, and who says it: the voice's word, or with no voice the
