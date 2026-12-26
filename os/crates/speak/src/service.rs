@@ -196,6 +196,11 @@ impl Setting {
 /// The company's relay, whose API begins one step below the address a lamp is given.
 const RELAY: &str = "campaign-api.autonomous.ai";
 
+/// Whether there is anything in `text` that has a sound. For "…" alone a service may rightly send none.
+pub(crate) fn has_words(text: &str) -> bool {
+    without_directions(text).contains(char::is_alphanumeric)
+}
+
 /// `text` without what stands in square brackets: how to say it, not words.
 fn without_directions(text: &str) -> String {
     let mut depth = 0_usize;
