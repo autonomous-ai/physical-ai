@@ -207,7 +207,7 @@ export declare const topics: {
   readonly memory_forgot_one: Topic<"memory/forgot_one", MemoryForgotOne>;
   /** How often each of memory's pages was written since memory started (contract 0.115): `run`, `pages` (`person`, `yesterday`, `today`, `place`, `self`, `learned`, `moments`, and `asked`, what was aske… */
   readonly memory_pages: Topic<"memory/pages", MemoryPages>;
-  /** What the people at the lamp asked of it from then on, as facts for its skills, which read no words (contract 0.263): `keep_light_on` (#1677), that the light stays on while nobody is there, whoever… */
+  /** What the people at the lamp asked of it from then on, as a count (contract 0.263): `rules`, how many of the room's wishes hold. */
   readonly memory_rules: Topic<"memory/rules", Rules>;
   /** A short text the lamp sends unasked, for the person's phone: `from` (`skill:<name>`) and `text`, one line of at most 280 bytes; guard mode's news (messages.md, "Unasked texts"). */
   readonly messages_out: Topic<"messages/out", MessageOut>;
