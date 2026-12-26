@@ -17,8 +17,7 @@ use pai_ipc::act_ends::ActEnds;
 use pai_msgs::{
     ActProgress, ActRequest, Actor, Audio, CallVerdict, Diagnostic, GateHold, GateMaySay, GateStop,
     HearingTurn, Level, MindDecision, PhrasesEnd, RobotOutcome, SaidLine, SpeakerPlay,
-    SpeakerPlayed, TurnState, Voice, VoiceNow, VoicePhrase, VoiceSaying, VoiceState,
-    Went,
+    SpeakerPlayed, TurnState, Voice, VoiceNow, VoicePhrase, VoiceSaying, VoiceState, Went,
 };
 use serde_json::json;
 use std::{
@@ -559,7 +558,9 @@ impl Serve {
         // Kept as it was last said: a gate that isn't there takes back no mute, and has muted nobody.
         for message in waiting(&mut self.doors.may_say) {
             let may = message.parse::<GateMaySay>().ok();
-            self.may_say = may.filter(|may| may.check().is_ok()).or(self.may_say.take());
+            self.may_say = may
+                .filter(|may| may.check().is_ok())
+                .or(self.may_say.take());
         }
         if let Some(may) = &self.may_say {
             self.desk.may_say(may);

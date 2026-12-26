@@ -534,7 +534,10 @@ fn a_mute_ends_what_the_lamp_says_and_stands_until_a_gate_lifts_it() {
     let mut says = |may: MaySay, asked: bool| {
         let now = monotonic_us();
         let ends_before_us = asked.then_some(now);
-        let says = GateMaySay { may, ends_before_us };
+        let says = GateMaySay {
+            may,
+            ends_before_us,
+        };
         gate.publish_json(now, &says).unwrap();
     };
     let line =
