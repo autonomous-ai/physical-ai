@@ -372,6 +372,30 @@ mod tests {
         );
     }
 
+    /// Somebody who was only heard, from beside the lamp, was here: the record of the room that Who was
+    /// here tells has them, as a voice and never as a face seen.
+    #[test]
+    fn somebody_only_heard_was_here_too() {
+        let mut room = Room::from(0);
+        let mut visits = crate::visits::Visits::default();
+        let mut here = |at_us: u64, someone: bool, since_us: u64| {
+            let world =
+                json!({"people_in_view": 0, "here": {"someone": someone, "since_us": since_us}});
+            for (topic, said) in told(&mut room, at_us, world) {
+                assert_eq!(topic, "room/presence");
+                let said: RoomPresence = serde_json::from_value(said).unwrap();
+                assert_eq!(said.by, someone.then_some(SeenBy::Voice));
+                visits.seen(said.someone, said.nobody_s, said.by, at_us);
+            }
+        };
+        (100..160).for_each(|s| here(s * S, true, 100 * S));
+        (160..200).for_each(|s| here(s * S, false, 160 * S));
+        let words = crate::visits::Words::built_in();
+        let record = visits.told(200 * S, 3_600 * S, |_| "at ten".to_owned(), &words);
+        let line = "someone was heard near the lamp, not seen, for 1 min, at ten";
+        assert!(record.contains(line), "{record}");
+    }
+
     /// Words said aloud, at a pause and once whole: none from before the program began, none typed or of
     /// a care turn, none twice, and a `pai-world` begun anew counts from its own start.
     #[test]
