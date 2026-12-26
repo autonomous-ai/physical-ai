@@ -545,6 +545,18 @@ class OnTheLamp(unittest.TestCase):
         self.systemctl("daemon-reload")
         self.assertEqual(self.running()["pai-body"], "opt/body/current/pai-body")
 
+    def test_a_condition_on_a_file_of_the_builds_is_asked_of_that_file(self):
+        """A new part starts only once its model is there, and the lamp's own disk doesn't have it (pai-same-voice)."""
+        name = "/opt/pai/hear/current/turn.onnx"
+        self.f.unit("pai-hear", (UNIT % ("h", "hear", "pai-hear")).replace(
+            "[Service]", "ConditionPathExists=%s\nConditionPathIsDirectory=/opt/pai/apps\n[Service]" % name, 1))
+        self.good("on")
+        self.assertEqual(self.running()["pai-hear"], "B pai-hear")
+        placed = self.read("run/pai-hear.service")
+        self.assertIn("ConditionPathExists=%s/opt/hear/current/turn.onnx\n" % arm.SHOWN, placed)
+        self.assertIn("ConditionPathIsDirectory=/opt/pai/apps\n", placed)
+        self.assertIn("ExecStart=/opt/pai/hear/current/pai-hear", placed)
+
     def test_whatever_else_is_in_the_lamps_folder_is_still_there_for_bs_programs(self):
         """A part that stays the lamp's, a file of nobody's, and the Store apps, which each program is shown live."""
         self.a_has("pai-body")
