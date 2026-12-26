@@ -2246,6 +2246,8 @@ impl Mind {
         {
             ended = quiet::CUT;
         }
+        // A sign-in's code went on with this line, or not at all: after it only its own tool gives it again.
+        (self.held).no_more_of(|decision| self.untold([decision]).is_some());
         // Marked after its last word, or with no words at all. A cut answer's go with its words.
         if ended == ended::WHOLE && answer.stopped.is_none() {
             self.held.whole(&answer.id);
