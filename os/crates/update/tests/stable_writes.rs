@@ -502,10 +502,10 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // #12831: `page`, a skill an agent does by its page alone.
         // Contract 0.212 takes out `[onboarding]`, its grant and `from = "onboarding"`: only that skill used them.
         // Contract 0.261 takes out `[news]` and `from = "tasks"`: only task-news did.
-        // Contract 0.341 lets an agent page declare its own local [schedule].
+        // Contract 0.341 lets an agent page declare its own local [schedule], and 0.354 any skill.
         "sdk-python/lampos/skill-format.schema.json" => Some((
             "9b7da564b75e6745658111726aee6b801f0a8431f42104c1832a09591e13c5cd",
-            "ddcff4a905a812af45cf86ff8a2ad78ded8ec28993d1714adb09d5d50b6cad7f",
+            "dadba6d72703895b6f35baf34b25d7353a1ecee923ff4916df72247066b5c5f6",
         )),
         // #11079: FakeLamp's `app.took` answers `taken` as the lamp does (only for a turn
         // `trigger()` named, once).
