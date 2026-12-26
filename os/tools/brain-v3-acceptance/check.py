@@ -4989,8 +4989,12 @@ def scene_made_wishes20(messages, report, args, requests):
         wrong.append("missing decision")
     if not any("ask_them_first" in str(x) for x in results):
         wrong.append("no question before removal")
-    if case["part"]=="talk" and not any(name+" is now on" in str(p.payload) for p in on(messages,"tasks/progress")):
-        wrong.append("no installation result on work record")
+    if case["part"]=="talk":
+        work = [(p.n, t) for p in on(messages, "tasks/progress") for t in p.payload.get("tasks", [])]
+        if not any(start.get("status") == "started" and start.get("id") == end.get("id") and
+                   i < j and name+" is now on" in str(end.get("note"))
+                   for i, start in work for j, end in work):
+            wrong.append("no completed installation matching the started work number")
     if case["part"]=="talk" and not any("skill is on" in m.payload["text"] for m in lines_of_its_own(messages)):
         wrong.append("no spoken confirmation")
     one_case(report,f"{case['part']} | {name}",wrong,f"lamp showed {case['colour']} at {case['level']}, off and removed")
