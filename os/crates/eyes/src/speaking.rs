@@ -608,6 +608,11 @@ impl Mouths {
         self.span_began = began;
     }
 
+    /// When the voice heard at this look began, if one is ([`Mouths::set_span`]).
+    pub fn voice_began(&self) -> Option<u64> {
+        self.span_began
+    }
+
     /// The id of the one face near enough to be someone at the lamp at this
     /// look (`who::NEAR_ENOUGH` tall), or `None` when there is none or more
     /// than one, for [`SPAN_ENVIRONMENT`] and Light-ASD's veto; and the id it
