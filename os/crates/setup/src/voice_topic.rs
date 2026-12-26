@@ -27,7 +27,9 @@ pub fn read(language: &Path, own: &Path) -> SetupVoice {
             own: Some(service.name().to_owned()),
         };
     }
-    if let Some(voice) = store.phonon() {
+    if pai_msgs::phonon::speaks(code.as_deref().unwrap_or_default())
+        && let Some(voice) = store.phonon()
+    {
         return SetupVoice {
             voice: Some(voice.name.to_owned()),
             own: Some("Phonon".to_owned()),
@@ -99,6 +101,12 @@ mod tests {
         fs::write(&language, "vi\n").unwrap();
         fs::write(root.join("voice"), "Nobody\n").unwrap();
         assert_eq!(said(), (some("Ngan"), None));
+        // As in pai-speak, a kept English voice is inactive in Vietnamese.
+        let local = pai_msgs::phonon::VOICES[0];
+        Store(own.clone()).keep_phonon(local).unwrap();
+        assert_eq!(said(), (some("Ngan"), None));
+        fs::write(&language, "en\n").unwrap();
+        assert_eq!(said(), (some(local.name), some("Phonon")));
         let _ = fs::remove_dir_all(&root);
     }
 }
