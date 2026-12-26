@@ -1146,7 +1146,7 @@ Example values (made up from the type, not from a lamp):
 Input freshness/fault, button holds, head/base status and independently retained latest Stop and SoftwareMute requests (the hold's wire name; since #9036 the voice takes it as sleep)
 
 - **Published by:** `pai-controls`
-- **Listened to by:** The same owners for independently retained latest Stop/mute identities; observers for input faults and hold feedback; `pai-gate`, from `pai-controls`' service as `pai` alone ("Writers checked"), as the slide it tells of opens every sense
+- **Listened to by:** The same owners for independently retained latest Stop/mute identities; observers for input faults and hold feedback; `pai-gate`, from the services that run `pai-controls` alone, as `pai` (its own, and a Reachy Mini's `pai-reachy-privacy`; "Writers checked"), as the slide it tells of opens every sense
 
 Fields of `ControlsState` (`crates/msgs/src/controls.rs`):
 
