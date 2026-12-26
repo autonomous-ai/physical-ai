@@ -55,7 +55,8 @@ struct Here {
 }
 
 impl Holds {
-    /// `part`'s, and what the last one of it had.
+    /// `part`'s, and what the last one of it had. A part has one clock: a second door of it on another one
+    /// is refused, as its ends would be told on the first one's and reach nobody who goes by the second.
     pub fn on(bus: &Bus, part: &str) -> io::Result<(Self, Vec<ActHeldAsk>)> {
         let mut here = HERE.lock().unwrap_or_else(PoisonError::into_inner);
         here.retain(|one| one.kept.strong_count() > 0);
@@ -63,6 +64,12 @@ impl Holds {
             .iter()
             .find(|one| one.root == bus.root() && one.part == part);
         if let Some(kept) = same.and_then(|one| one.kept.upgrade()) {
+            let there = kept.lock().unwrap_or_else(PoisonError::into_inner);
+            if there.bus.this_boot() != bus.this_boot() {
+                let why = format!("{part} tells its ends here already, on another clock");
+                return Err(io::Error::new(io::ErrorKind::InvalidInput, why));
+            }
+            drop(there);
             return Ok((Self(kept), Vec::new()));
         }
         let now = held(bus, part)?.unwrap_or_default();
@@ -469,6 +476,22 @@ mod tests {
             ("a-2", ActStatus::Stopped, false, Some("held"))
         );
         assert!(new.recv(Duration::from_millis(20)).unwrap().is_none());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// The virtual lamp's voice opened second, on the scene's clock, and told its ends on the host's:
+    /// nobody heard them. The second door says so now.
+    #[test]
+    fn a_part_has_one_clock() {
+        let root = std::env::temp_dir().join(format!("act-clock-{}", std::process::id()));
+        let bus = Bus::new(&root).unwrap();
+        let scenes = Bus::new(&root).unwrap().boot_id(Some("a-scene"));
+        let voice = ActEnds::on(&bus, "voice").unwrap();
+        assert!(ActEnds::on(&bus, "voice").is_ok());
+        assert!(ActEnds::on(&scenes, "voice").is_err());
+        assert!(ActEnds::on(&scenes, "sound").is_ok());
+        drop(voice);
+        assert!(ActEnds::on(&scenes, "voice").is_ok(), "the first is gone");
         let _ = std::fs::remove_dir_all(&root);
     }
 
