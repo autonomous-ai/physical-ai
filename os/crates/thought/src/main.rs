@@ -582,8 +582,8 @@ fn first_told(known: &mut std::collections::VecDeque<String>, id: &str) -> bool 
 #[derive(Default)]
 struct Lines {
     known: std::collections::VecDeque<String>,
-    /// Those of before the newest forget.
-    forgotten: std::collections::VecDeque<String>,
+    /// Those of before the newest forget, told or not.
+    forgotten: Vec<String>,
     /// The first reader made nothing of them, and the second is at it.
     unread: std::collections::VecDeque<String>,
 }
@@ -600,28 +600,34 @@ enum Takes {
 impl Lines {
     /// `again` is how its second reading goes, `worded` whether it has words.
     fn takes(&mut self, id: &str, again: Option<ReadAgain>, worded: bool) -> Takes {
+        // What was forgotten isn't told anew by its second reading, however late that comes.
+        if self.forgotten.iter().any(|line| line == id) {
+            return Takes::Nothing;
+        }
         // There is no line yet: the other word on it follows (contract 0.265).
         if again == Some(ReadAgain::Coming) && !worded {
             first_told(&mut self.unread, id);
             return Takes::Nothing;
         }
+        self.unread.retain(|line| line != id);
         if first_told(&mut self.known, id) {
             return Takes::Line;
         }
-        // What was forgotten isn't told anew by its second reading.
-        let read = matches!(again, Some(ReadAgain::Better | ReadAgain::None));
-        match read && !self.forgotten.iter().any(|line| line == id) {
-            true => Takes::Again,
-            false => Takes::Nothing,
+        match again {
+            Some(ReadAgain::Better | ReadAgain::None) => Takes::Again,
+            _ => Takes::Nothing,
         }
     }
 
     /// Everything said until now is forgotten.
     fn forget(&mut self) {
-        for unread in self.unread.drain(..) {
-            first_told(&mut self.known, &unread);
-        }
-        self.forgotten.clone_from(&self.known);
+        // Both whole: put among the known ones, those that waited pushed the newest line out (Rooms A).
+        self.forgotten = self
+            .known
+            .iter()
+            .cloned()
+            .chain(self.unread.drain(..))
+            .collect();
     }
 }
 
@@ -1657,6 +1663,28 @@ mod tests {
             assert_eq!(lines.takes(forgotten, Some(Better), true), Takes::Nothing);
         }
         assert_eq!(lines.takes("l-7", None, true), Takes::Line);
+
+        // As many as are kept, each first read as nothing and then read; then one more, and a forget.
+        let mut lines = Lines::default();
+        let many = |from: &str| -> Vec<String> {
+            (0..LINES_KNOWN).map(|n| format!("{from}-{n}")).collect()
+        };
+        for id in many("a") {
+            assert_eq!(lines.takes(&id, Some(Coming), false), Takes::Nothing);
+            assert_eq!(lines.takes(&id, Some(Better), true), Takes::Line);
+        }
+        assert!(lines.unread.is_empty());
+        assert_eq!(lines.takes("last", Some(Coming), true), Takes::Line);
+        assert_eq!(lines.takes("waits", Some(Coming), false), Takes::Nothing);
+        lines.forget();
+        // Its second reading comes late, after as many new lines; its answer goes by the same list.
+        for id in many("b") {
+            assert_eq!(lines.takes(&id, None, true), Takes::Line);
+        }
+        for forgotten in ["last", "waits"] {
+            assert!(lines.forgotten.iter().any(|line| line == forgotten));
+            assert_eq!(lines.takes(forgotten, Some(Better), true), Takes::Nothing);
+        }
     }
 
     /// The voice says a line again to a `pai-call` that came back: the model is
