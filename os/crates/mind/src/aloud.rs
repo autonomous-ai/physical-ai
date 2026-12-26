@@ -822,6 +822,18 @@ impl Mind {
         self.ended(&|| !self.ended_since(line)).await;
     }
 
+    /// The line with a place to turn, where `talk` is to end with it. What somebody said in need is theirs to
+    /// tell: an answer to somebody else hasn't it, nor has anything but the answer to such words while another
+    /// is known to be there. It stays owed until then.
+    async fn place_for(&self, talk: &Talk<'_>) -> Option<String> {
+        let owed = self.place_owed()?;
+        let world = self.world().await;
+        let anothers = self.held.is_anothers(talk.answers, world.as_ref())
+            || !talk.to_them && self.held.another_is_there(world.as_ref());
+        // One answer to both their lines has it, whoever spoke last.
+        (self.held.answers_the_need(talk.lines) || !anothers).then_some(owed)
+    }
+
     /// Whether a line is being answered, or its answer is still being said.
     async fn still_answering(&self) -> bool {
         if self.answering.load(Ordering::SeqCst) > 0 {
@@ -842,6 +854,12 @@ impl Mind {
         self.held.told_unheard(line.cut.as_ref());
         let ids: Vec<String> = lines.iter().map(|one| one.line.clone()).collect();
         Some(self.answer_as(line, &ids, lines.first()?).await)
+    }
+
+    /// [`Self::answer_as`], for a test with two lines in one.
+    #[cfg(test)]
+    pub(crate) async fn answer_together(&self, line: Line, lines: &[String], oldest: &Line) {
+        self.answer_as(line, lines, oldest).await;
     }
 
     /// [`Self::answer_aloud`] of `line`, the last of `lines`, of which `oldest` is the first.
@@ -870,6 +888,7 @@ impl Mind {
             called,
             asked: called && !line.is_note(),
             care: line.care,
+            to_them: care,
             lines,
             marks: marks.clone(),
         };
@@ -913,8 +932,8 @@ impl Mind {
                 self.sleep_after(&answers, whole, newest).await;
             }
         );
-        if care && newest() {
-            self.still_here(start_us);
+        if care {
+            self.still_here(&answers, start_us);
         }
         (heard, newest() && !ended())
     }
@@ -923,33 +942,40 @@ impl Mind {
     /// when nothing is said after it, the lamp says once that it is still here, and the line follows
     /// ([`pai_care::STILL_HERE`]). The voice does that for itself, while it runs. Never into words
     /// they are saying: a line under way is heard out first, and one for the lamp has its own
-    /// answer. A mute since their line began, also the one that cut the answer, lets it go.
-    fn still_here(&self, start_us: u64) {
+    /// answer. Somebody else's is none to them: the lamp says it after that. A mute since their `line`
+    /// began, also the one that cut the answer, lets it go.
+    fn still_here(&self, line: &str, start_us: u64) {
         let Some(mind) = self.me.upgrade().filter(|_| self.place_owed().is_some()) else {
             return;
         };
-        let turn = self.newest.load(Ordering::SeqCst);
+        let line = line.to_owned();
         tokio::spawn(async move {
             tokio::time::sleep(Duration::from_micros(pai_care::STILL_HERE_AFTER_US)).await;
-            loop {
-                let under_way = mind.line_to_come(|_| true);
-                let nothing_since = mind.newest.load(Ordering::SeqCst) == turn
+            let another = loop {
+                let world = mind.world().await;
+                let under_way = mind.line_to_come(|_| true)
+                    || mind.answering.load(Ordering::SeqCst) > 0
+                    || mind.speaking_aloud();
+                let nothing_since = mind.held.only_others_since(&line, world.as_ref())
                     && mind.senses.shut_us() <= start_us
                     && mind.place_owed().is_some();
                 if !nothing_since {
                     return;
                 }
                 if !under_way {
-                    break;
+                    break mind.held.another_is_there(world.as_ref());
                 }
                 tokio::time::sleep(crate::NEWER_LINE_LOOK_EVERY).await;
-            }
+            };
             eprintln!(
                 "pai-mind: an answer to a care line was cut and nothing followed: still here"
             );
             let note = Line {
                 line: new_id("n"),
-                words: pai_care::STILL_HERE.to_owned(),
+                words: match another {
+                    true => pai_care::STILL_HERE_BESIDE_ANOTHER.to_owned(),
+                    false => pai_care::STILL_HERE.to_owned(),
+                },
                 why: Some(CalledWhy::Computer),
                 note: true,
                 who: None,
@@ -1183,7 +1209,7 @@ impl Mind {
                 if (left.end.as_ref()).is_some_and(|end| end.end == AnswerEnd::Cut) {
                     break Ends::Off;
                 }
-                *place = self.place_owed();
+                *place = self.place_for(talk).await;
                 if let Some(line) = place.as_deref()
                     && !(left.went_out.clone() + &left.text).contains(line)
                 {
@@ -1446,6 +1472,7 @@ impl Mind {
             called: true,
             asked: true,
             care: false,
+            to_them: false,
             lines,
             marks: None,
         };
@@ -1539,6 +1566,7 @@ impl Mind {
             called: false,
             asked: false,
             care: false,
+            to_them: false,
             lines: &[],
             marks: None,
         };
@@ -1672,6 +1700,8 @@ struct Talk<'a> {
     asked: bool,
     /// The line may mean harm to themselves: its answer is said in one ([`Mind::gives_way`]).
     care: bool,
+    /// It answers somebody's words of need, and is no note.
+    to_them: bool,
     /// Every line it answers.
     lines: &'a [String],
     marks: Option<WordMarks>,

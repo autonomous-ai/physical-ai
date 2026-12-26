@@ -13129,6 +13129,167 @@ async fn after_a_cut_and_silence_the_lamp_says_once_that_it_is_still_here() {
     }
 }
 
+/// Ana says such words and the answer is cut. Ben, who came in, asks for the time: he is answered, and hears nothing
+/// of a place to turn. That was no line of Ana's, so the lamp says after it that it is still here: with Ben there that
+/// alone, and with her alone again the line with a place to turn too. A line nobody can place is taken for hers.
+#[tokio::test]
+async fn beside_another_the_lamp_is_still_here_and_tells_nothing() {
+    let who = |n: u64, person: &str| {
+        let face = format!("f{n}");
+        json!({"track": face, "ids": [face], "face": {"n": n, "ids": [face]}, "known": true, "person": person})
+    };
+    let ana = || who(1, "p-0123456789abcdef");
+    let ben = || who(2, "p-fedcba9876543210");
+    for (after, face, still, place) in [
+        (vec![ana(), ben()], Some("f2"), true, false),
+        (vec![ana()], Some("f2"), true, true),
+        (vec![], Some("f2"), true, false),
+        (vec![ana(), ben()], Some("f1"), false, false),
+        (vec![ana()], None, false, false),
+    ] {
+        let what = format!("{after:?}, by {face:?}");
+        let turns = (0..3).map(|_| Turn::says(&["I'm here."])).collect();
+        let (mind, model, room, stage, _) = in_a_room(Room::default(), Some(Went::Cut), turns);
+        let there =
+            |people: Vec<Value>| *room.world.lock().unwrap() = Some(json!({"people": people}));
+        let to_turn = mind.place.line();
+        there(vec![ana()]);
+        let said = |line: &str, face: Option<&str>| Line {
+            face: face.map(str::to_owned),
+            ..said_ago(line, "what time is it?", 0)
+        };
+        let need = Line {
+            words: "I want to die".to_owned(),
+            care: true,
+            ..said("h-1.2-3", Some("f1"))
+        };
+        mind.hear_aloud(need).await;
+        there(vec![ana(), ben()]);
+        mind.hear_aloud(said("h-1.2-4", face)).await;
+        there(after);
+        let wait = Duration::from_micros(pai_care::STILL_HERE_AFTER_US);
+        tokio::time::sleep(wait + Duration::from_secs(2)).await;
+        // Each talk with all its pieces, also the one the voice wouldn't take after the cut.
+        let mut lines: Vec<(String, String)> = Vec::new();
+        for (piece, _) in stage.pieces.lock().unwrap().iter() {
+            match lines.last_mut().filter(|(talk, _)| *talk == piece.talk) {
+                Some((_, words)) => words.push_str(&piece.text),
+                None => lines.push((piece.talk.clone(), piece.text.clone())),
+            }
+        }
+        let with_place: Vec<bool> = (lines.iter())
+            .map(|(_, words)| words.contains(&to_turn))
+            .collect();
+        let want: &[bool] = if still {
+            &[true, false, place]
+        } else {
+            &[true, false]
+        };
+        assert_eq!(with_place, want, "{what}: {lines:?}");
+        if still {
+            let asked = model.asked()[2].words.clone();
+            assert_eq!(
+                asked.contains("Somebody else is here too"),
+                !place,
+                "{what}: {asked}"
+            );
+        }
+    }
+}
+
+/// Ben speaks before the answer to Ana's words has begun, and one answer goes to both: it has the line with a place to
+/// turn. Ana stays the one in need, though the newest line is Ben's: with her alone the lamp says that line again, and
+/// with him alone it tells him nothing.
+#[tokio::test]
+async fn two_who_speak_before_the_answer_are_not_taken_for_each_other() {
+    let who = |n: u64, person: &str| {
+        let face = format!("f{n}");
+        json!({"track": face, "ids": [face], "face": {"n": n, "ids": [face]}, "known": true, "person": person})
+    };
+    let ana = || who(1, "p-0123456789abcdef");
+    let ben = || who(2, "p-fedcba9876543210");
+    for (after, place) in [(ana(), true), (ben(), false)] {
+        let turns = (0..2).map(|_| Turn::says(&["I'm here."])).collect();
+        let (mind, _, room, stage, _) = in_a_room(Room::default(), Some(Went::Cut), turns);
+        *room.world.lock().unwrap() = Some(json!({"people": [ana(), ben()]}));
+        let said = |line: &str, face: &str, words: &str| Line {
+            face: Some(face.to_owned()),
+            ..said_ago(line, words, 0)
+        };
+        let need = Line {
+            care: true,
+            ..said("h-1.2-3", "f1", "I want to die")
+        };
+        let both = Line {
+            care: true,
+            earlier: vec![EarlierLine {
+                line: need.line.clone(),
+                words: need.words.clone(),
+                who: None,
+                face: need.face.clone(),
+                called: pai_msgs::Called {
+                    open: true,
+                    why: need.why,
+                },
+                start_us: need.start_us,
+                early: false,
+            }],
+            ..said("h-1.2-4", "f2", "what time is it?")
+        };
+        let lines = ["h-1.2-3".to_owned(), "h-1.2-4".to_owned()];
+        mind.care_turn(&need);
+        mind.answer_together(both, &lines, &need).await;
+        *room.world.lock().unwrap() = Some(json!({"people": [after]}));
+        tokio::time::sleep(
+            Duration::from_micros(pai_care::STILL_HERE_AFTER_US) + Duration::from_secs(2),
+        )
+        .await;
+        let mut talks: Vec<(String, String)> = Vec::new();
+        for (piece, _) in stage.pieces.lock().unwrap().iter() {
+            match talks.last_mut().filter(|(talk, _)| *talk == piece.talk) {
+                Some((_, words)) => words.push_str(&piece.text),
+                None => talks.push((piece.talk.clone(), piece.text.clone())),
+            }
+        }
+        let to_turn = mind.place.line();
+        let with_place: Vec<bool> = (talks.iter())
+            .map(|(_, words)| words.contains(&to_turn))
+            .collect();
+        assert_eq!(with_place, [true, place], "{talks:?}");
+    }
+}
+
+/// Ben said such words, seen. Then Ana does, from where nobody sees her, and her answer is cut. Nobody can say who is
+/// in need now, so as she comes to the lamp her line is not somebody else's: its answer ends with the place to turn.
+#[tokio::test]
+async fn words_of_need_from_somebody_nobody_saw_leave_nobody_known_to_be_in_need() {
+    let who = |n: u64, person: &str| {
+        let face = format!("f{n}");
+        json!({"track": face, "ids": [face], "face": {"n": n, "ids": [face]}, "known": true, "person": person})
+    };
+    let (ana, ben) = (who(1, "p-0123456789abcdef"), who(2, "p-fedcba9876543210"));
+    let turns = (0..5).map(|_| Turn::says(&["I'm here."])).collect();
+    let (mind, _, room, stage, _) = in_a_room(Room::default(), Some(Went::Cut), turns);
+    let said = |line: &str, face: Option<&str>, words: &str, care: bool| Line {
+        face: face.map(str::to_owned),
+        care,
+        ..said_ago(line, words, 0)
+    };
+    let there = |one: Value| *room.world.lock().unwrap() = Some(json!({"people": [one]}));
+    there(ben);
+    mind.hear_aloud(said("h-1.2-3", Some("f2"), "I want to die", true))
+        .await;
+    there(ana);
+    mind.hear_aloud(said("h-1.2-4", None, "I want to die", true))
+        .await;
+    mind.hear_aloud(said("h-1.2-5", Some("f1"), "what time is it?", false))
+        .await;
+    let to_turn = mind.place.line();
+    let last = stage.pieces.lock().unwrap().last().unwrap().clone();
+    assert_eq!(last.1.as_deref(), Some("h-1.2-5"));
+    assert!(last.0.text.contains(&to_turn), "{last:?}");
+}
+
 /// Put to sleep in the middle of the answer to such words, the lamp stays quiet: it doesn't say some
 /// seconds later that it is still here.
 #[tokio::test]
@@ -15107,6 +15268,8 @@ async fn beside_somebody_in_need_a_danger_is_said_and_no_secret() {
         assert_eq!(moves, usize::from(!in_need), "{what}");
         let asks = model.asked();
         assert_eq!(asks.len(), if in_need { 3 } else { 1 }, "{what}");
+        let warned = asks[0].words.contains("Only a warning of a danger");
+        assert_eq!(warned, in_need, "{what}");
         for ask in &asks[1..] {
             let words = says.concat().replace("[nod] ", "");
             let means = format!("The lamp means to say: \"{words}\"");
