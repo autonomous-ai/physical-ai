@@ -162,6 +162,14 @@ impl Worker {
             }
         }
         let faces = bus_out::message(&found, &opens, picture.filled, &mut self.ids, now_us);
+        // These eyes have no ears: a mouth that moves stands for a voice.
+        let talks = faces.faces.iter().any(|face| {
+            (face.speaking.as_ref())
+                .is_some_and(|mouth| mouth.state == pai_msgs::SpeakingState::Yes)
+        });
+        if let Some(mouths) = self.ids.mouths.as_mut() {
+            mouths.set_span(talks.then(|| mouths.voice_began().unwrap_or(now_us)));
+        }
         if let Some((recogniser, recognition)) = self.who.as_mut() {
             let heights: Vec<f32> = found
                 .iter()

@@ -171,11 +171,8 @@ impl Mouths {
             looks = since(from_us).collect();
         }
         let of = |look: &Look, person: &str| {
-            let place = look
-                .faces
-                .iter()
-                .position(|seen| whose(&seen.face) == person)?;
-            Some((look.faces[place].id.clone(), place))
+            let mut faces = look.faces.iter();
+            faces.position(|seen| whose(&seen.face) == person)
         };
         // Whoever was out of view for more than half of it can't be told to have said it.
         let mut people: Vec<String> = Vec::new();
@@ -208,20 +205,23 @@ impl Mouths {
             [(person, best), ref others @ ..]
                 if best >= SAID_IT && others.iter().all(|(_, fit)| best - fit >= AHEAD) =>
             {
-                // By the id their lips were last read under, and where they are now: whoever is in their
-                // place at the end of it may have come as they left.
-                let theirs = |read: &&Read| its(read) && whose(&read.face) == *person;
-                let last = self.reads.iter().filter(theirs);
-                let last = last.max_by_key(|read| read.lips.end_us);
+                let theirs =
+                    |read: &&Read| read.tells_of(start_us, end_us) && whose(&read.face) == *person;
+                let read = self.reads.iter().filter(theirs);
+                let Some(read) = read.max_by_key(|read| read.lips.end_us) else {
+                    return SaidBy::NotKnown;
+                };
+                // By the id they had at its end, and where they are now. An id that follows another does
+                // so by place alone, and may be somebody who came as they left: theirs is then the one
+                // their lips were read under.
+                let known = |seen: &&Mouth| {
+                    whose(&seen.face) == *person && (seen.id == read.id || seen.face != read.face)
+                };
+                let last = (looks.iter().rev()).find_map(|look| look.faces.iter().find(known));
+                let id = last.map_or(&read.id, |seen| &seen.id).clone();
                 let now = self.looks.back().and_then(|look| of(look, person));
-                let place = now.map(|(_, place)| place);
-                let place = place.filter(|place| *place < WorldView::PEOPLE_MOST);
-                last.map_or(SaidBy::NotKnown, |read| {
-                    SaidBy::Face(
-                        read.id.clone(),
-                        place.and_then(|place| PersonSlot::try_from(place).ok()),
-                    )
-                })
+                let place = now.filter(|place| *place < WorldView::PEOPLE_MOST);
+                SaidBy::Face(id, place.and_then(|place| PersonSlot::try_from(place).ok()))
             }
             [(_, best), ..] if best < DID_NOT => SaidBy::Unseen,
             _ => SaidBy::NotKnown,
@@ -336,9 +336,14 @@ mod tests {
             mouths.told(10 * S, 13 * S),
             SaidBy::Face("f1b".into(), Some(0))
         );
-        // Somebody comes into their place at its end, as the eyes take it: the words are not that id's.
-        let ana = [("f1", FITS)];
-        let mouths = seen([&ana, &ana, &ana, &[("f1b", None)], &[("f1b", None)]]);
+        // Somebody comes into their place at its end, and the eyes take them for the same by that alone.
+        let mut mouths = seen([&[("f1", FITS)], &[("f1", FITS)], &[("f1", FITS)], &[], &[]]);
+        let follows = Mouth {
+            id: "f5".into(),
+            face: "f1".into(),
+            lips: None,
+        };
+        mouths.look(&Faces { faces: Vec::new() }, vec![follows], 13 * S);
         assert_eq!(
             mouths.told(10 * S, 13 * S),
             SaidBy::Face("f1".into(), Some(0))

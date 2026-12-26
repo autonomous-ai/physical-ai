@@ -3467,15 +3467,15 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                         }
                         // Each face near enough is printed once, for whether it
                         // was here before (`bus_out::Ids::printed`): the
-                        // recognition below prints only the nearest. Whoever
-                        // speaks is printed as they do, the nearest too, so that
-                        // a line has a print of whoever said it.
+                        // recognition below prints only the nearest. As a voice
+                        // begins each near face is printed, the nearest too, so
+                        // that a line has a print of whoever said it.
                         if !lifted_look
                             && let Some(who) = who.as_ref()
                             && let Some(bus) = bus_out.as_mut()
                             && let Some(index) = (bus.unprinted(&heights))
                                 .filter(|index| near.is_some_and(|(nearest, _)| nearest != *index))
-                                .or_else(|| bus.speaks_unread(&heights))
+                                .or_else(|| bus.may_speak(&heights))
                             && let began = Instant::now()
                             && let Some(print) = faces
                                 .get(index)
@@ -3486,7 +3486,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                         {
                             bus.printed(index, &print);
                             eprintln!(
-                                "pai-eyes: a face beside the nearest, or one that speaks, printed, {} ms",
+                                "pai-eyes: a face beside the nearest, or one that may be speaking, printed, {} ms",
                                 began.elapsed().as_millis()
                             );
                         }

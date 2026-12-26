@@ -201,7 +201,7 @@ impl Recognition {
 
     fn looked(&mut self, look: Seen<'_>, ids: &mut Ids) {
         let near = look.heights.iter().filter(|h| **h >= NEAR_ENOUGH).count();
-        let due = [ids.unprinted(look.heights), ids.speaks_unread(look.heights)];
+        let due = [ids.unprinted(look.heights), ids.may_speak(look.heights)];
         let is_due = look.nearest.is_some() && due.contains(&look.nearest);
         let print = if near >= 1 && (is_due || self.wants_print()) {
             self.printed_at = Some(Instant::now());
@@ -472,6 +472,10 @@ mod tests {
         // Another in her place, with her passing id, isn't kept under her name.
         let another = ask(&mut recognition, &root, &said, 2.9);
         assert!(another.contains(r#""error":"not_them""#), "{another}");
+        // She says it again, there herself.
+        let began_us = pai_ipc::monotonic_us();
+        ask(&mut recognition, &root, r#"{"who":true}"#, 0.37);
+        let said = remember(began_us, pai_ipc::monotonic_us());
         let kept = ask(&mut recognition, &root, &said, 0.37);
         assert!(kept.contains(r#""remembered":"Ada""#), "{kept}");
         let theirs = pai_msgs::known::person_id("Ada");
