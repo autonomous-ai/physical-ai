@@ -125,7 +125,7 @@ pub struct SelfPosture {
     #[serde(default)]
     pub by_hand: bool,
     /// It lies as it fell or was left and can't get up by itself: somebody has to set it straight
-    /// (contract 0.352).
+    /// (contract 0.353).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub waits_for_hand: bool,
 }
@@ -424,7 +424,7 @@ pub struct WorldTurn {
     pub state: TurnState,
     pub since_us: u64,
     /// It is part of a talk with the lamp: begun in one, or the lamp was called in it. A television's
-    /// line, or people's among themselves, is open too (contract 0.352).
+    /// line, or people's among themselves, is open too (contract 0.353).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub of_a_talk: bool,
 }
