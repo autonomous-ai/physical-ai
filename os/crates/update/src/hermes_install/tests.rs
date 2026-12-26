@@ -2713,15 +2713,14 @@ fn no_product_file_sets_the_removed_tasks_switch() {
 }
 
 /// A made skill's code of its own (#6307, the last part of #6071) is on in
-/// the product (12 Nov, the lead's ask): `pai-voice` (the making model's
-/// brief and the yes), `pai-skills` (a made skill's `do.task` loads) and
+/// the product (12 Nov, the lead's ask): `pai-skills` (a made skill's `do.task` loads) and
 /// its manage helper (a made skill's scripts held to the cap as it is put
 /// on) each set it `on` once, and so does `pai-cloud` (its skills page
 /// loads a made skill's `do.task` as pai-skills does, 16 Nov); no product
 /// file sets it to anything else.
 #[test]
 fn the_made_scripts_switch_is_on_in_the_product() {
-    let name = pai_voice::made_skill::SCRIPTS_ENVIRONMENT;
+    let name = pai_skills::task::MADE_ENVIRONMENT;
     assert_eq!(name, "PAI_MADE_SCRIPTS");
     let switch = format!("Environment={name}=on");
     let setting = format!("{name}=");

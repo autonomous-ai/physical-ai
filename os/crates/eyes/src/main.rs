@@ -3036,17 +3036,19 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             let mut pixels = pai_eyes::look_decode::LookPixels::new(&frame[..used]);
             // The body in view: this look's own picture (no second decode),
             // at most one each 100 ms while someone is at the lamp (a sure
-            // body holds that, `away::Away::body_run`), handed to its thread,
+            // body holds that, `away::Away::body_run`), and after them until
+            // the place is seen empty (`away::Away::asks`), handed to its thread,
             // never a wait.
             if let (Some(bodies), Ok(picture)) = (bodies.as_mut(), &decoded) {
                 let now_us = pai_ipc::monotonic_us();
                 let at_us = if frame_us > 0 { frame_us } else { now_us };
-                let someone = bus_out.as_ref().is_some_and(|bus| bus.someone(now_us));
+                let look = (bus_out.as_mut())
+                    .is_some_and(|bus| bus.someone(now_us) || bus.asks_for_the_place(now_us));
                 let now_unix_us = std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)
                     .map_or(0, |since| since.as_micros() as u64);
                 bodies.offer(
-                    someone,
+                    look,
                     at_us,
                     pai_eyes::camera_image::stamp(at_us, now_us, now_unix_us),
                     picture,

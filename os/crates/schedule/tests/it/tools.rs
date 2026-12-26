@@ -1407,7 +1407,18 @@ fn a_private_room_line_that_names_its_setter_keeps_whose_it_is() {
     let first = set(&ann);
     assert_eq!(first["result"]["status"], "committed", "{first}");
     let list = |who: &Value| actions.call_as("list_reminders", json!({}), who.clone());
-    assert_eq!(texts(&list(&nobody)), ["Pasta"]);
+    let bo = json!({"asker":{"person":BO},"everyone":true});
+    for (who, by) in [
+        (&ann, "the person asking"),
+        (&bo, "someone else"),
+        (&nobody, "a known person"),
+    ] {
+        let reply = list(who);
+        assert_eq!(texts(&reply), ["Pasta"]);
+        assert_eq!(reply["result"]["items"][0]["set_by"], by);
+        assert!(!reply.to_string().contains(ANN));
+        assert!(!reply.to_string().contains(BO));
+    }
     assert_eq!(texts(&list(&caller(Some(ANN), false))), ["Pasta"]);
     // Outside the private room it is hers alone.
     assert!(texts(&list(&caller(Some(BO), false))).is_empty());

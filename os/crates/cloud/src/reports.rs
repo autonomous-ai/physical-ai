@@ -1814,13 +1814,6 @@ impl Reports {
         }
     }
 
-    /// An answer's wait, from `voice/turn_time`.
-    pub fn voice_turn(&mut self, after_ms: u64) {
-        if self.counts_now() {
-            self.kept.counts.voice_turn(after_ms);
-        }
-    }
-
     /// Observe the retained end independently of the optional timing histogram.
     /// Persist once per new failure, never once per bus refresh.
     pub fn update_seen(&mut self, status: &pai_msgs::UpdateStatus) {
@@ -2156,11 +2149,6 @@ pub trait Sources {
     fn forget_skill_counts(&mut self) -> bool {
         true
     }
-    /// The answers' waits taken from `voice/turn_time` since the last look
-    /// (report counters); none by default.
-    fn voice_turns(&mut self) -> Vec<u64> {
-        Vec::new()
-    }
     /// `update/status` now, if it is fresh (report counters); none by
     /// default.
     fn update_status(&mut self) -> Option<pai_msgs::UpdateStatus> {
@@ -2269,17 +2257,6 @@ pub fn step(
     }
     // Nothing is read without the person's yes.
     let share = shared.with(|reports| reports.consent().share);
-    // The report counters' readings: the voice's waits taken off the bus
-    // either way, and counted only with the yes ([`Reports::voice_turn`]).
-    if shared.with(|reports| reports.counting.is_some()) {
-        let turns = sources.voice_turns();
-
-        shared.with(|reports| {
-            for after_ms in turns {
-                reports.voice_turn(after_ms);
-            }
-        });
-    }
     if share && let Some(status) = sources.update_status() {
         shared.with(|reports| reports.update_seen(&status));
     }
@@ -2343,8 +2320,6 @@ pub async fn run(shared: Arc<Shared>, mut sources: impl Sources) {
 /// The lamp's bus and systemd, as the driver reads them.
 /// The name `pai-cloud` takes `reports/request` under.
 const REQUESTS_NAME: &str = "cloud_reports";
-/// The name `pai-cloud` takes `voice/turn_time` under.
-const TURN_TIMES_NAME: &str = "cloud_turn_times";
 
 pub struct Lamp {
     pub bus: Option<pai_bus::Bus>,
@@ -2361,8 +2336,6 @@ pub struct Lamp {
     units_read: Option<(Instant, UnitStates)>,
     /// Where the skills are counted from; none reads nothing.
     pub skills: Option<skills::Places>,
-    /// `voice/turn_time`, taken for the report counters.
-    turn_times: Option<pai_bus::Subscriber>,
     /// The build the lamp runs now ([`Sources::build`]); none says none.
     pub running: Option<crate::lamp::Running>,
 }
@@ -2379,7 +2352,6 @@ impl Lamp {
             requests_refused: false,
             state: None,
             units_read: None,
-            turn_times: None,
             running: None,
         }
     }
@@ -2487,30 +2459,6 @@ impl Sources for Lamp {
     fn unit_health(&mut self) -> (BTreeMap<&'static str, u32>, Vec<&'static str>) {
         let found = self.unit_states();
         (found.restarts, found.failed_units)
-    }
-
-    fn voice_turns(&mut self) -> Vec<u64> {
-        if self.turn_times.is_none()
-            && let Some(bus) = &self.bus
-        {
-            self.turn_times = bus
-                .subscribe_typed(
-                    pai_msgs::VoiceTurnTime::TOPIC,
-                    TURN_TIMES_NAME,
-                    pai_msgs::VoiceTurnTime::TYPE,
-                )
-                .ok();
-        }
-        let mut turns = Vec::new();
-        if let Some(taking) = self.turn_times.as_mut() {
-            // Bounded by the socket's own buffer; a second's worth at most.
-            while let Ok(Some(message)) = taking.recv(Duration::ZERO) {
-                if let Ok(turn) = message.parse::<pai_msgs::VoiceTurnTime>() {
-                    turns.push(turn.after_ms);
-                }
-            }
-        }
-        turns
     }
 
     fn update_status(&mut self) -> Option<pai_msgs::UpdateStatus> {
@@ -3263,7 +3211,6 @@ pub(crate) mod tests {
         let off = places("counters-off");
         yes(&off);
         let mut reports = Reports::open(off.clone());
-        reports.voice_turn(900);
         reports.link(counters::Link::TcpFailed);
         // A report without them is as before: no `metrics` key at all.
         assert!(reports.health(NOW, None, &Seen::default()).is_some());
@@ -3272,7 +3219,6 @@ pub(crate) mod tests {
         let no_yes = places("counters-no-yes");
         no(&no_yes);
         let mut reports = Reports::open(no_yes.clone()).counting(Some(wifi_file(&no_yes)));
-        reports.voice_turn(900);
         reports.link(counters::Link::TcpFailed);
         assert_eq!(reports.kept.counts, counters::Counts::default());
         assert!(reports.health(NOW, None, &Seen::default()).is_none());
@@ -3393,7 +3339,7 @@ pub(crate) mod tests {
         .unwrap();
         let mut reports = Reports::open(places.clone()).counting(Some(wifi_file(&places)));
         reports.link(counters::Link::Connected(counters::Transport::Tcp));
-        reports.voice_turn(1_200);
+        reports.kept.counts.ota_download(45);
         reports.link(counters::Link::TcpFailed);
         reports.link(counters::Link::ToWss);
         reports.link(counters::Link::Connected(counters::Transport::Wss));
@@ -3401,23 +3347,23 @@ pub(crate) mod tests {
         assert_eq!(
             metrics_of(&mut reports).unwrap(),
             serde_json::json!({
-                "voice_turn_ms": {"edges": [500,1000,1500,2000,3000,5000], "counts": [0,0,1,0,0,0,0]},
+                "ota_download_s": {"edges": [30,60,120,300,600], "counts": [0,1,0,0,0,0]},
                 "wifi_setup": {"attempts": 2, "ok": 1, "fail_password": 1, "fail_no_ip": 0, "fail_other": 0},
                 "mqtt": {"transport": "wss", "reconnects": 1, "tcp_fail": 1, "wss_switches": 1}
             })
         );
         // Handed, not yet acknowledged: the next carries only what came since.
-        reports.voice_turn(6_000);
+        reports.kept.counts.ota_download(900);
         let second = reports.health(NOW + 900, None, &Seen::default()).unwrap();
         assert_eq!(
             metrics_of(&mut reports).unwrap(),
             serde_json::json!({
-                "voice_turn_ms": {"edges": [500,1000,1500,2000,3000,5000], "counts": [0,0,0,0,0,0,1]},
+                "ota_download_s": {"edges": [30,60,120,300,600], "counts": [0,0,0,0,0,1]},
                 "mqtt": {"transport": "wss", "reconnects": 0, "tcp_fail": 0, "wss_switches": 0}
             })
         );
         reports.acked(first);
-        assert_eq!(reports.kept.counts.voice_turn_ms, [0, 0, 0, 0, 0, 0, 1]);
+        assert_eq!(reports.kept.counts.ota_download_s, [0, 0, 0, 0, 0, 1]);
         // The second lost on the way: sent again with the third, kept across
         // a restart.
         reports.unhand(Some(second));
@@ -3425,8 +3371,8 @@ pub(crate) mod tests {
         let mut reports = Reports::open(places.clone()).counting(Some(wifi_file(&places)));
         let third = reports.health(NOW + 1_800, None, &Seen::default()).unwrap();
         assert_eq!(
-            metrics_of(&mut reports).unwrap()["voice_turn_ms"]["counts"],
-            serde_json::json!([0, 0, 0, 0, 0, 0, 1])
+            metrics_of(&mut reports).unwrap()["ota_download_s"]["counts"],
+            serde_json::json!([0, 0, 0, 0, 0, 1])
         );
         reports.acked(third);
         assert_eq!(reports.kept.counts, counters::Counts::default());
@@ -3450,16 +3396,16 @@ pub(crate) mod tests {
         yes(&places);
         fs::write(wifi_file(&places), r#"{"attempts":4,"fail_other":4}"#).unwrap();
         let mut reports = Reports::open(places.clone()).counting(Some(wifi_file(&places)));
-        reports.voice_turn(700);
+        reports.link(counters::Link::TcpFailed);
         reports.set(false, NOW).unwrap();
         assert_eq!(reports.kept.counts, counters::Counts::default());
-        reports.voice_turn(700);
+        reports.link(counters::Link::TcpFailed);
         assert_eq!(reports.kept.counts, counters::Counts::default());
         reports.set(true, NOW + 60).unwrap();
         reports.health(NOW + 120, None, &Seen::default()).unwrap();
         let metrics = metrics_of(&mut reports).unwrap();
         assert!(metrics.get("wifi_setup").is_none(), "{metrics}");
-        assert!(metrics.get("voice_turn_ms").is_none(), "{metrics}");
+        assert_eq!(metrics["mqtt"]["tcp_fail"], 0, "{metrics}");
         let _ = fs::remove_dir_all(places.own.parent().unwrap());
     }
 
@@ -3501,7 +3447,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn the_voices_waits_and_a_download_come_off_the_bus_and_count_only_with_the_yes() {
+    fn a_download_comes_off_the_bus_and_counts_only_with_the_yes() {
         let places = places("counters-bus");
         no(&places);
         let root = places.own.parent().unwrap().join("bus");
@@ -3524,13 +3470,6 @@ pub(crate) mod tests {
             shared.with(|reports| reports.kept.counts)
         };
         at(&mut timing, &mut lamp, 0);
-        let mut turns = bus
-            .publisher_declared(
-                pai_msgs::VoiceTurnTime::TOPIC,
-                &pai_msgs::VoiceTurnTime::declaration(),
-                "voice",
-            )
-            .unwrap();
         let mut update = bus
             .publisher_declared(
                 pai_msgs::UpdateStatus::TOPIC,
@@ -3544,21 +3483,14 @@ pub(crate) mod tests {
                 "round": {"started_at_unix_ms": 1_000, "step_started_at_unix_ms": step_ms},
             })
         };
-        // A kept no: the wait is taken off the bus and not counted.
-        turns
-            .publish_json(
-                pai_ipc::monotonic_us(),
-                &pai_msgs::VoiceTurnTime { after_ms: 800 },
-            )
-            .unwrap();
-        assert_eq!(at(&mut timing, &mut lamp, 1), counters::Counts::default());
+        // A kept no: a download is not counted.
+        for (step_ms, now) in [(2_000, "fetching"), (92_000, "switching")] {
+            update
+                .publish_json(pai_ipc::monotonic_us(), &status(now, step_ms))
+                .unwrap();
+            assert_eq!(at(&mut timing, &mut lamp, 1), counters::Counts::default());
+        }
         yes(&places);
-        turns
-            .publish_json(
-                pai_ipc::monotonic_us(),
-                &pai_msgs::VoiceTurnTime { after_ms: 800 },
-            )
-            .unwrap();
         update
             .publish_json(pai_ipc::monotonic_us(), &status("fetching", 2_000))
             .unwrap();
@@ -3567,7 +3499,6 @@ pub(crate) mod tests {
             .publish_json(pai_ipc::monotonic_us(), &status("switching", 92_000))
             .unwrap();
         let counts = at(&mut timing, &mut lamp, 3);
-        assert_eq!(counts.voice_turn_ms, [0, 1, 0, 0, 0, 0, 0]);
         assert_eq!(counts.ota_download_s, [0, 0, 1, 0, 0, 0]);
         let _ = fs::remove_dir_all(places.own.parent().unwrap());
     }

@@ -267,104 +267,11 @@ mod tests {
         }
     }
 
-    /// #8615: the ring's day ceiling is one value, the product unit's, raised
-    /// from 24 to 60, then eased to 30 because owners found 60 glaring; the
-    /// hardware contract allows at most 120, and the night stays under
-    /// Actions' light cap of 24.
+    /// The faces that whom a line was said to is judged by reach the bus only when the eyes publish.
     #[test]
-    fn the_product_ring_ceiling_is_the_day_default_within_the_contract() {
-        let exec = include_str!("../../../crates/voice/pai-voice.service")
-            .lines()
-            .find_map(|line| line.strip_prefix("ExecStart="))
-            .unwrap();
-        let value: u16 = exec
-            .split_whitespace()
-            .skip_while(|word| *word != "--ring-channel-ceiling")
-            .nth(1)
-            .unwrap()
-            .parse()
-            .unwrap();
-        assert_eq!(value, 30, "{exec}");
-        assert!(value <= 120);
-        assert_eq!(exec.matches("--ring-channel-ceiling").count(), 1, "{exec}");
-    }
-
-    /// The product's "who it answers" switches, and the bus they read the
-    /// name and the faces from.
-    const WHO_IT_ANSWERS: [&str; 11] = [
-        "PAI_BUS",
-        "PAI_BUS_AUDIO",
-        "PAI_ATTENTION",
-        "PAI_SPOKEN_TO",
-        "PAI_NAME_IN_PASSING",
-        "PAI_NAME_NOTE",
-        "PAI_NAME_NOTE_BUSY",
-        "PAI_CUT_KEEPS_NAME",
-        "PAI_SHORT_SOUNDS",
-        "PAI_VOICE_ROUTE",
-        "PAI_SIMPLE_CALL",
-    ];
-
-    /// The voice's clock and its zone database.
-    const CLOCK: [&str; 4] = [
-        "PAI_TOOLS",
-        "PAI_CLOCK",
-        "PAI_TIME_PLACES",
-        "PAI_KERNEL_CLOCK",
-    ];
-
-    #[test]
-    fn the_product_voice_sets_whom_it_answers_and_its_clock() {
-        let product = include_str!("../../../crates/voice/pai-voice.service");
-        for name in WHO_IT_ANSWERS {
-            let value = environment(product, name);
-            assert!(value.is_some(), "the product voice unit sets no {name}");
-        }
-        for name in CLOCK {
-            assert_eq!(environment(product, name).as_deref(), Some("on"), "{name}");
-        }
-        // Every switch attention.md names that the product voice sets is in the group above, or
-        // the clock group or here, outside the attention group: a new attention switch can't be
-        // forgotten (the Reviewer-lead's P3 on #2883). Head touch goes on with the product's
-        // own pins and its try (#1362).
-        // The product's voice
-        // print is for the linked services alone (`PAI_SAME_VOICE_FOR=services`): no rule on
-        // whom the voice answers reads it (docs/same-voice.md, "For the services only").
-        // `PAI_TASKS_AFTER_NEWS` only picks the tool the first round must call on the line after
-        // the lamp's own task news; it decides nothing about whom the voice answers (#8809).
-        const NOT_THE_GROUP: [&str; 6] = [
-            "PAI_FIRST_OUTPUT",
-            "PAI_HEAD_TOUCH",
-            "PAI_SAME_VOICE_FOR",
-            "PAI_SAME_VOICE_MODEL",
-            "PAI_TASKS_AFTER_NEWS",
-            "PAI_THREAD_FILE",
-        ];
-        let attention = include_str!("../../../docs/attention.md");
-        for line in product.lines() {
-            let Some(name) = line
-                .strip_prefix("Environment=")
-                .and_then(|rest| rest.split('=').next())
-            else {
-                continue;
-            };
-            let named = attention.match_indices(name).any(|(at, _)| {
-                !attention[at + name.len()..]
-                    .starts_with(|c: char| c == '_' || c.is_ascii_alphanumeric())
-                    && !attention[..at].ends_with(|c: char| c == '_' || c.is_ascii_alphanumeric())
-            });
-            if named {
-                assert!(
-                    WHO_IT_ANSWERS.contains(&name)
-                        || CLOCK.contains(&name)
-                        || NOT_THE_GROUP.contains(&name),
-                    "{name} is named in attention.md and set in the product voice: add it to the group or leave it out on purpose"
-                );
-            }
-        }
-        // The faces the name note and the spoken-to rule read reach the bus only when the eyes publish.
-        let product_eyes = include_str!("../../../deploy/product/pai-eyes.service");
-        assert_eq!(environment(product_eyes, "PAI_BUS").as_deref(), Some("on"));
+    fn the_products_eyes_publish_on_the_bus() {
+        let eyes = include_str!("../../../deploy/product/pai-eyes.service");
+        assert_eq!(environment(eyes, "PAI_BUS").as_deref(), Some("on"));
     }
 
     #[test]

@@ -47,6 +47,7 @@ said once a second while the eyes look and at once when `someone` or
 | `someone` | A face seen, or a voice heard, within the last 20 s (`RoomPresence::SOMEONE_WITHIN_S`: the voice's Arrival forgave a face lost for the same 20 s, until its hello was removed, #2825), or a sure body in view holding them since; but once the body has been looked for and nobody found, nobody sooner: 3.5 s after a face that left with no body seen after it, 5 s after a body seen after the face or a voice, and only at 20 s after a body that held them alone for 3 s (below). The presence goal is measured on this field, the bus's `someone`: what the eyes know ("How it is measured", below) |
 | `someone_now` | The same evidence within the last 5 s (`RoomPresence::NOW_WITHIN_S`), and never past `someone`: whether someone is at the lamp now, not held through a pause. Reported beside the goal's `someone`; never true while `someone` is false; absent from an older eyes' |
 | `nobody_s` | How long nobody has been at the lamp, in whole seconds, from the last face, voice or body holding them, or from when the eyes began looking if no face or voice came since; 0 while someone is there |
+| `seen_empty` | With nobody there: the eyes have looked at the place in enough light for 20 s and found neither a face nor a body in it, a sure one or not (contract 0.390). Absent means that it isn't known: a body in view that no longer holds anybody (somebody asleep with their face down for more than ten minutes, or a coat), a dark picture, or not looked at yet |
 | `by` | While someone is there, what last showed it: `face` or `voice` (a body holding someone leaves it as the face or voice that showed them); absent while nobody is (and from an older eyes'). At each change to someone the eyes also write `pai-eyes: someone at the lamp (face, 0.21 of the picture tall)` or `(voice)` in their journal (the tallest face as `humans/faces/tracked` publishes it, clamped to the picture), so a run tells a passer-by from someone at the desk (the first builder's lamp check, 19 Oct: four `someone`s in 15 minutes of an office at lunch, cause unknown); and at each change to nobody, why (18 Dec): `pai-eyes: nobody at the lamp (the room seen empty, 3.5 s after a face with no body seen after it)`, `(… 5 s after a body seen after the face)`, `(… 5 s after a voice)`, `(nothing for 20 s)` or `(nothing for 20 s, the picture dark)` |
 
 Counts and times only: no picture, no face, nobody's identity.
@@ -92,8 +93,9 @@ and 0.15 of the frame apart, `bodies::sure`) counts as a face would for
 never begins anyone (`away::Away::body_run`): it counts only while
 `someone` holds, and for at most 10 minutes after the last face or voice
 (`away::BODY_HOLDS_AT_MOST_US`), so a coat on a chair or a poster is not
-someone all night, and the body is run only while `someone` holds, so with
-nobody there it is never looked for. It is decided once, there: the body's
+someone all night, and the body is run while `someone` holds; with
+nobody there it is looked for once a second until the place is seen empty
+(`Away::asks`), and then no more. It is decided once, there: the body's
 runs read the same `someone`. On the presence kit's lamp run (monitor
 material, #10739's first build, `bodies-1215-1837`) a sure body was found
 on 482 of 503 runs with someone head down writing, and on 1 of the 361 runs
@@ -448,22 +450,14 @@ start then. A light that went out before 23:00 stays out until someone
 comes, whatever the hour.
 
 **"Keep the light on."** Said to the lamp ("keep the light on", "don't turn
-your light off when I leave"), it is kept by the talk's `from_now_on` with
-`light_stays_on`, as the room's wish whoever says it, since the light is one
-thing everyone at the lamp shares and it goes out only when nobody is there
-(the first builder, 19 Oct). `memory/rules`, said by `pai-memory`, then has
-`keep_light_on: true`, and the skill's condition stops it:
-
-    [[while]]
-    topic = "memory/rules"
-    field = "keep_light_on"
-    not_equals = true
-    unknown = "holds"
-
-`unknown = "holds"` lets it run while `memory/rules` says nothing; a value
-that has run out still does not hold. `pai-memory` says it as it starts, so
-the wish holds after a reboot before anyone has spoken. "You can turn your
-light off again" takes it back, whoever asks (`not_any_more`). A person who asks for their
+your light off when I leave"), it is kept by the talk's `from_now_on` as a
+wish of whoever says it. The light is one thing everyone at the lamp shares, and
+it goes out only when nobody is there (the first builder, 19 Oct): then the
+thinking has what each of them asked as it weighs whether `light-out` fits the
+moment, a guest's too (contract 0.263), and the skill's own sentence says that it
+isn't for then. No field and no condition
+says it a second time. The wish holds after a reboot. "You can turn your
+light off again" takes it back, from whoever asked it (`not_any_more`). A person who asks for their
 light while it is out gets it at once (the person's `light/command` is over
 any skill's ask); said into a dark lamp, "keep the light on" is a voice
 heard, so `someone` comes back and the skill's ask ends with it.

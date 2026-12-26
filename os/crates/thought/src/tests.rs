@@ -535,6 +535,7 @@ fn the_picture_says_of_here_that_somebody_is_and_no_time() {
         felt_us: Some(6),
         unseen_since_us: Some(4),
         last_sign_us: Some(5),
+        seen_empty: false,
     };
     let world = json!({"people_in_view": 0, "here": here});
     let told: serde_json::Value = serde_json::from_str(&picture(&world)).unwrap();
@@ -1632,6 +1633,33 @@ async fn what_answers_a_line_said_to_the_lamp_is_left_to_the_talker() {
     }
 }
 
+/// A line is judged the lamp's only after the step that heard it. What the step would say goes out with that line,
+/// so that whoever says it knows the talk has it by then. An idea beside no line names none.
+#[tokio::test]
+async fn what_it_would_say_names_the_line_it_came_from() {
+    let says = "listening: he wants rhymes with lamp\nactions:\n- talk: clam, slam, ham\n";
+    for line in [true, false] {
+        let model = Scripted::new(vec![Turn::says(&[says])]);
+        let mut stream = Stream::new(model.clone(), "opening".into());
+        let fresh = match line {
+            true => heard("what rhymes with lamp?"),
+            false => Fresh::default(),
+        };
+        let id = fresh.line_ids.first().cloned();
+        stream.poll(1_000_000, &awake(), fresh);
+        let out = until_said(&mut stream, 2_000_000, &awake()).await;
+        let step = out.iter().find_map(|out| match out {
+            Out::Step(step, _) => Some(step),
+            _ => None,
+        });
+        let actions = &step.expect("a step").actions;
+        let named: Vec<_> = (actions.iter())
+            .map(|action| action.args.get(pai_msgs::MindTalk::HEARD).cloned())
+            .collect();
+        assert_eq!(named, [id.map(|id| json!(id))], "{actions:?}");
+    }
+}
+
 /// What was left to the talker is told with why, as what is so to the next step and as what was from then on: its
 /// record comes back without it, and with nothing said of it the model wishes it again. Why is what is known of
 /// the line now, never the step's own "for me": whom it was for, and what the voice made of it.
@@ -1986,7 +2014,11 @@ async fn a_talk_may_name_a_line_the_moment_told_and_no_other() {
     let out = talk_step(&format!("listening: nothing\n{named}"), heard("hello")).await;
     let (step, _) = step_of(&out);
     assert_eq!(step.actions[0].answers, None);
-    assert_eq!(json!(step.actions[0].args), json!({"soft": true}));
+    // It says which line it came from, and no more of it.
+    assert_eq!(
+        json!(step.actions[0].args),
+        json!({"heard": "line-3", "soft": true})
+    );
     let stranger = "thought: x\nactions:\n- talk: answer {\"answers\": \"line-99\"}\n";
     let out = talk_step(stranger, heard("hello")).await;
     assert!(matches!(out.as_slice(), [Out::Refused(1, _)]), "{out:?}");
@@ -3161,7 +3193,7 @@ async fn the_lamps_own_doing_never_asks_whether_a_skill_fits() {
     }
     let told = model.asked().pop().unwrap();
     assert!(told.contains("Your body: rising, 60% up"), "{told}");
-    assert!(told.contains("The air is stuffy."), "{told}");
+    assert!(told.contains("Stuffiness from CO₂: stuffy."), "{told}");
 }
 
 /// What is measured anew with each look is no change: how they sit and for how long they were seen at
@@ -3341,11 +3373,23 @@ async fn who_has_just_left_the_desk_and_how_the_air_is_are_told_to_the_skill_que
         ),
         (
             air(json!({"feel": "stuffy", "co2_ppm": 1_300, "since_us": 60_000_000})),
-            "The air has been stuffy for 6 min.\n",
+            "Stuffiness from CO₂: stuffy for 6 min.\n",
         ),
         (
             air(json!({"feel": "very_stuffy"})),
-            "The air is very stuffy.\n",
+            "Stuffiness from CO₂: very stuffy.\n",
+        ),
+        (
+            air(json!({"feel": "fresh", "dust":"dusty"})),
+            "Stuffiness from CO₂: not stuffy.\nThe air is dusty.\n",
+        ),
+        (
+            air(json!({"feel": "unknown", "dust":"dusty"})),
+            "The air is dusty.\n",
+        ),
+        (
+            air(json!({"feel": "stuffy", "dust":"not_elevated"})),
+            "Stuffiness from CO₂: stuffy.\nFine dust is not elevated.\n",
         ),
         (unknown, ""),
     ] {
@@ -3364,6 +3408,80 @@ async fn who_has_just_left_the_desk_and_how_the_air_is_are_told_to_the_skill_que
             "" => assert!(!asked.contains("The air"), "{asked}"),
             told => assert!(asked.contains(told), "{asked}"),
         }
+    }
+}
+
+/// The same sample reaches the ordinary step and the skill question. The time
+/// since the CO₂ band changed cannot tell how long the dust has been there.
+#[tokio::test]
+async fn the_air_at_87_is_dusty_to_both_questions_even_with_good_co2() {
+    for (ppm, feel, ordinary, spoken) in [
+        (560, "fresh", "not_stuffy", "not stuffy"),
+        (900, "fine", "fine", "fine"),
+    ] {
+        let world = json!({"air":{"feel":feel,"co2_ppm":ppm,"since_us":60_000_000,
+            "dust":"dusty","pm2_5_ug_m3":87.0,
+            "pm2_5_times_dust_mark":pai_msgs::AirDust::times_mark(Some(87.0))}});
+        let picture: serde_json::Value = serde_json::from_str(&picture(&world)).unwrap();
+        let air = &picture["air"];
+        assert_eq!(air["stuffiness_from_co2"], ordinary);
+        assert_eq!(air["dust"], "dusty");
+        assert_eq!(air["pm2_5_ug_m3"], 87.0);
+        assert_eq!(air["co2_ppm"], ppm);
+        let dust = skill("dusty-air", "A word about dust.", &[], false);
+        let (model, mut stream) = Picks::stream(&[], &[dust]);
+        let view = View {
+            now: pai_mind::now::Now::of(&world),
+            world,
+            ..awake()
+        };
+        picked(&mut stream, 420_000_000, &view, Fresh::default()).await;
+        let asked = model.asked().pop().unwrap();
+        assert!(
+            asked.contains(&format!("Stuffiness from CO₂: {spoken} for 6 min.")),
+            "{asked}"
+        );
+        assert!(asked.contains(&format!("CO₂: {ppm} ppm.")), "{asked}");
+        assert!(asked.contains("The air is dusty."), "{asked}");
+        assert!(asked.contains("PM2.5: 87 µg/m³"), "{asked}");
+        assert!(
+            asked.contains(air["pm2_5_vs_dust_mark"].as_str().unwrap()),
+            "{asked}"
+        );
+        assert!(
+            !asked.contains("The air is fresh") && !asked.contains("The air is fine"),
+            "{asked}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn the_dust_band_changes_the_skill_question_but_each_new_number_does_not() {
+    let dust = skill("dusty-air", "A word about dust.", &[], false);
+    let (model, mut stream) = Picks::stream(&[], &[dust]);
+    for (n, (band, reading, asks)) in [
+        ("not_elevated", 20, 1),
+        ("dusty", 40, 2),
+        ("dusty", 45, 2),
+        ("not_elevated", 20, 3),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let world = json!({"air":{"feel":"fresh", "dust":band, "pm2_5_ug_m3":reading}});
+        let view = View {
+            now: pai_mind::now::Now::of(&world),
+            world,
+            ..awake()
+        };
+        picked(
+            &mut stream,
+            60_000_000 + n as u64 * 1_000_000,
+            &view,
+            Fresh::default(),
+        )
+        .await;
+        assert_eq!(model.asked().len(), asks, "step {n}: {:?}", model.asked());
     }
 }
 
@@ -5037,12 +5155,19 @@ async fn the_moment_says_what_its_voice_looks_up_and_what_it_says_at_its_time() 
     let due = json!({"due": {"id": 1, "delivery": 1, "due_unix_ms": 60_000, "late": false}});
     let (due, _) = told(world(due, false), true).await;
     assert!(
-        due.contains("due now. Your voice tells them by itself, as soon as it can.\n"),
+        due.contains("due now. Your voice tells them by itself, as soon as it can. If they are back, it says hello with it.\n"),
         "{due}"
     );
     assert!(!words.contains("due now"), "{words}");
     // Whose reminder it is isn't told where not everybody may hear it.
     assert!(!words.contains("stretch"), "{words}");
+    // One that is due, and that nobody has heard.
+    let due = json!({"due": {"id": 1, "delivery": 1, "kind": "reminder"}});
+    let (words, _) = told(world(due, false), true).await;
+    assert!(
+        words.contains("A timer or a reminder is due now. Your voice tells"),
+        "{words}"
+    );
     // The agent works on it for them, and then has something: the same is told, until they had it.
     let work = |more: serde_json::Value| {
         let mut one = json!({"id": 1, "status": "started", "line_us": 6 * S, "cause": "l-1"});
@@ -5094,7 +5219,9 @@ async fn the_moment_says_what_its_voice_looks_up_and_what_it_says_at_its_time() 
         ),
     ] {
         let words = work(stands).await;
-        let told = format!("{asked} {told} itself as soon as they are there.\n");
+        let told = format!(
+            "{asked} {told} itself as soon as they are there, and says hello to them with it.\n"
+        );
         assert!(words.contains(&told), "{told} {words}");
     }
     // It waits for them, not they for it.
