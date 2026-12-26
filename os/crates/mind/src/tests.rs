@@ -18996,7 +18996,7 @@ async fn what_waits_in_need_makes_the_next_answer_a_care_turn() {
             ..Sayer::default()
         };
         let whose = held::Whose { by, care };
-        mind.held.answering("l-0", whose, "I can't go on.", 1);
+        mind.held.answering("l-0", whose, "I can't go on.", &[], 1);
         let next = |unheard: bool| Line {
             cut: Some(CutHeard {
                 line: "l-0".into(),
