@@ -123,7 +123,7 @@ fn said(zone: &LocalTime, unix_ms: u64) -> String {
 
 fn part_of_day(hour: i64) -> &'static str {
     match hour {
-        MORNING..=11 => "in the morning",
+        5..=11 => "in the morning",
         12..=16 => "in the afternoon",
         17..=20 => "in the evening",
         _ => "at night",
@@ -134,8 +134,10 @@ fn by_twelve(hour: i64) -> i64 {
     if hour % 12 == 0 { 12 } else { hour % 12 }
 }
 
-/// The hour a day begins at for a person: what comes before belongs to the night of the evening before.
-const MORNING: i64 = 5;
+/// Whether `hour` is one after midnight that is still called night: it belongs to the evening before.
+fn after_midnight(hour: i64) -> bool {
+    hour < 12 && part_of_day(hour) == part_of_day(0)
+}
 
 /// When something is due, as it is said aloud: "tomorrow, Thursday 24 December, twelve o'clock in the afternoon". The hours after
 /// midnight are told as the night they are in, "tonight, in the night from Wednesday to Thursday 24 December, midnight": whoever hears
@@ -155,9 +157,13 @@ fn due_in_words(zone: &LocalTime, now_ms: u64, due_ms: u64) -> String {
     };
     let date = format!("{} {day} {}{year}", weekday(days), MONTHS[month - 1]);
     let clock = aloud(by_twelve(hour), minute);
-    if hour < MORNING {
+    if after_midnight(hour) {
         // By the evening each night begins with.
-        let this_night = if hour_now < MORNING { today - 1 } else { today };
+        let this_night = if after_midnight(hour_now) {
+            today - 1
+        } else {
+            today
+        };
         let near = if days - 1 == this_night {
             "tonight, "
         } else {
