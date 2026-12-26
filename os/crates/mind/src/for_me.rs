@@ -1160,6 +1160,204 @@ mod tests {
     }
 
     #[test]
+    fn the_thirty_questions_asked_of_each_judge() {
+        for (count, words, name, expected) in [
+            (
+                1,
+                "Hey, mom. How's the weather today?",
+                Some((0, 0.894)),
+                "In view: one person.\nThe one who spoke was facing you before they spoke too.\nSaid before, oldest first:\n- nothing\n0 ms after the start of this line you heard something much like your name: 89 of 100, and from 90 you are sure. A name there may be yours, written down wrong: that happens often. Or it was somebody's name that sounds like yours.\nJust now, voice A said: \"Hey, mom. How's the weather today?\"",
+            ),
+            (
+                1,
+                "Hey, mom. What time is it?",
+                Some((0, 0.8997)),
+                "In view: one person.\nThe one who spoke was facing you before they spoke too.\nSaid before, oldest first:\n- nothing\n0 ms after the start of this line you heard something much like your name: 90 of 100, and from 90 you are sure. A name there may be yours, written down wrong: that happens often. Or it was somebody's name that sounds like yours.\nJust now, voice A said: \"Hey, mom. What time is it?\"",
+            ),
+            (
+                1,
+                "Hey, man. How long do eggs take?",
+                Some((0, 0.765)),
+                "In view: one person.\nThe one who spoke was facing you before they spoke too.\nSaid before, oldest first:\n- nothing\n0 ms after the start of this line you heard something much like your name: 77 of 100, and from 90 you are sure. A name there may be yours, written down wrong: that happens often. Or it was somebody's name that sounds like yours.\nJust now, voice A said: \"Hey, man. How long do eggs take?\"",
+            ),
+            (
+                1,
+                "Hey, man. What's the capital of Peru?",
+                Some((0, 0.867)),
+                "In view: one person.\nThe one who spoke was facing you before they spoke too.\nSaid before, oldest first:\n- nothing\n0 ms after the start of this line you heard something much like your name: 87 of 100, and from 90 you are sure. A name there may be yours, written down wrong: that happens often. Or it was somebody's name that sounds like yours.\nJust now, voice A said: \"Hey, man. What's the capital of Peru?\"",
+            ),
+            (
+                1,
+                "Are you away?",
+                Some((0, 0.729)),
+                "In view: one person.\nThe one who spoke was facing you before they spoke too.\nSaid before, oldest first:\n- nothing\n0 ms after the start of this line you heard something much like your name: 73 of 100, and from 90 you are sure. A name there may be yours, written down wrong: that happens often. Or it was somebody's name that sounds like yours.\nJust now, voice A said: \"Are you away?\"",
+            ),
+            (
+                1,
+                "Lynn, what day is it tomorrow?",
+                Some((0, 0.865)),
+                "In view: one person.\nThe one who spoke was facing you before they spoke too.\nSaid before, oldest first:\n- nothing\n0 ms after the start of this line you heard something much like your name: 87 of 100, and from 90 you are sure. A name there may be yours, written down wrong: that happens often. Or it was somebody's name that sounds like yours.\nJust now, voice A said: \"Lynn, what day is it tomorrow?\"",
+            ),
+            (
+                2,
+                "Hey, mom. How's the weather today?",
+                Some((0, 0.894)),
+                "In view: two people.\nThe one who spoke is turned away from you.\nSaid before, oldest first:\n- nothing\n0 ms after the start of this line you heard something much like your name: 89 of 100, and from 90 you are sure. A name there may be yours, written down wrong: that happens often. Or it was somebody's name that sounds like yours.\nJust now, voice A said: \"Hey, mom. How's the weather today?\"",
+            ),
+            (
+                2,
+                "Hey, mom. What time is it?",
+                Some((0, 0.8997)),
+                "In view: two people.\nThe one who spoke is turned away from you.\nSaid before, oldest first:\n- nothing\n0 ms after the start of this line you heard something much like your name: 90 of 100, and from 90 you are sure. A name there may be yours, written down wrong: that happens often. Or it was somebody's name that sounds like yours.\nJust now, voice A said: \"Hey, mom. What time is it?\"",
+            ),
+            (
+                2,
+                "Hey, man. How long do eggs take?",
+                Some((0, 0.765)),
+                "In view: two people.\nThe one who spoke is turned away from you.\nSaid before, oldest first:\n- nothing\n0 ms after the start of this line you heard something much like your name: 77 of 100, and from 90 you are sure. A name there may be yours, written down wrong: that happens often. Or it was somebody's name that sounds like yours.\nJust now, voice A said: \"Hey, man. How long do eggs take?\"",
+            ),
+            (
+                2,
+                "Hey, man. What's the capital of Peru?",
+                Some((0, 0.867)),
+                "In view: two people.\nThe one who spoke is turned away from you.\nSaid before, oldest first:\n- nothing\n0 ms after the start of this line you heard something much like your name: 87 of 100, and from 90 you are sure. A name there may be yours, written down wrong: that happens often. Or it was somebody's name that sounds like yours.\nJust now, voice A said: \"Hey, man. What's the capital of Peru?\"",
+            ),
+            (
+                2,
+                "Are you away?",
+                Some((0, 0.729)),
+                "In view: two people.\nThe one who spoke is turned away from you.\nSaid before, oldest first:\n- nothing\n0 ms after the start of this line you heard something much like your name: 73 of 100, and from 90 you are sure. A name there may be yours, written down wrong: that happens often. Or it was somebody's name that sounds like yours.\nJust now, voice A said: \"Are you away?\"",
+            ),
+            (
+                2,
+                "Lynn, what day is it tomorrow?",
+                Some((0, 0.865)),
+                "In view: two people.\nThe one who spoke is turned away from you.\nSaid before, oldest first:\n- nothing\n0 ms after the start of this line you heard something much like your name: 87 of 100, and from 90 you are sure. A name there may be yours, written down wrong: that happens often. Or it was somebody's name that sounds like yours.\nJust now, voice A said: \"Lynn, what day is it tomorrow?\"",
+            ),
+            (
+                0,
+                "Hey, mom. How's the weather today?",
+                Some((0, 0.894)),
+                "In view: nobody.\nSaid before, oldest first:\n- nothing\n0 ms after the start of this line you heard something much like your name: 89 of 100, and from 90 you are sure. A name there may be yours, written down wrong: that happens often. Or it was somebody's name that sounds like yours.\nJust now, somebody said: \"Hey, mom. How's the weather today?\"",
+            ),
+            (
+                0,
+                "Hey, mom. What time is it?",
+                Some((0, 0.8997)),
+                "In view: nobody.\nSaid before, oldest first:\n- nothing\n0 ms after the start of this line you heard something much like your name: 90 of 100, and from 90 you are sure. A name there may be yours, written down wrong: that happens often. Or it was somebody's name that sounds like yours.\nJust now, somebody said: \"Hey, mom. What time is it?\"",
+            ),
+            (
+                0,
+                "Hey, man. How long do eggs take?",
+                Some((0, 0.765)),
+                "In view: nobody.\nSaid before, oldest first:\n- nothing\n0 ms after the start of this line you heard something much like your name: 77 of 100, and from 90 you are sure. A name there may be yours, written down wrong: that happens often. Or it was somebody's name that sounds like yours.\nJust now, somebody said: \"Hey, man. How long do eggs take?\"",
+            ),
+            (
+                0,
+                "Hey, man. What's the capital of Peru?",
+                Some((0, 0.867)),
+                "In view: nobody.\nSaid before, oldest first:\n- nothing\n0 ms after the start of this line you heard something much like your name: 87 of 100, and from 90 you are sure. A name there may be yours, written down wrong: that happens often. Or it was somebody's name that sounds like yours.\nJust now, somebody said: \"Hey, man. What's the capital of Peru?\"",
+            ),
+            (
+                0,
+                "Are you away?",
+                Some((0, 0.729)),
+                "In view: nobody.\nSaid before, oldest first:\n- nothing\n0 ms after the start of this line you heard something much like your name: 73 of 100, and from 90 you are sure. A name there may be yours, written down wrong: that happens often. Or it was somebody's name that sounds like yours.\nJust now, somebody said: \"Are you away?\"",
+            ),
+            (
+                0,
+                "Lynn, what day is it tomorrow?",
+                Some((0, 0.865)),
+                "In view: nobody.\nSaid before, oldest first:\n- nothing\n0 ms after the start of this line you heard something much like your name: 87 of 100, and from 90 you are sure. A name there may be yours, written down wrong: that happens often. Or it was somebody's name that sounds like yours.\nJust now, somebody said: \"Lynn, what day is it tomorrow?\"",
+            ),
+            (
+                2,
+                "Hey, mom, have you seen my keys?",
+                Some((0, 0.894)),
+                "In view: two people.\nThe one who spoke is turned away from you.\nSaid before, oldest first:\n- nothing\n0 ms after the start of this line you heard something much like your name: 89 of 100, and from 90 you are sure. A name there may be yours, written down wrong: that happens often. Or it was somebody's name that sounds like yours.\nJust now, voice A said: \"Hey, mom, have you seen my keys?\"",
+            ),
+            (
+                2,
+                "Hey, mom, did you bring your coat?",
+                Some((0, 0.8997)),
+                "In view: two people.\nThe one who spoke is turned away from you.\nSaid before, oldest first:\n- nothing\n0 ms after the start of this line you heard something much like your name: 90 of 100, and from 90 you are sure. A name there may be yours, written down wrong: that happens often. Or it was somebody's name that sounds like yours.\nJust now, voice A said: \"Hey, mom, did you bring your coat?\"",
+            ),
+            (
+                2,
+                "Hey, man, are you driving tonight?",
+                Some((0, 0.765)),
+                "In view: two people.\nThe one who spoke is turned away from you.\nSaid before, oldest first:\n- nothing\n0 ms after the start of this line you heard something much like your name: 77 of 100, and from 90 you are sure. A name there may be yours, written down wrong: that happens often. Or it was somebody's name that sounds like yours.\nJust now, voice A said: \"Hey, man, are you driving tonight?\"",
+            ),
+            (
+                2,
+                "Hey, man, did you get my message?",
+                Some((0, 0.867)),
+                "In view: two people.\nThe one who spoke is turned away from you.\nSaid before, oldest first:\n- nothing\n0 ms after the start of this line you heard something much like your name: 87 of 100, and from 90 you are sure. A name there may be yours, written down wrong: that happens often. Or it was somebody's name that sounds like yours.\nJust now, voice A said: \"Hey, man, did you get my message?\"",
+            ),
+            (
+                2,
+                "Are you away this weekend, Dad?",
+                Some((0, 0.729)),
+                "In view: two people.\nThe one who spoke is turned away from you.\nSaid before, oldest first:\n- nothing\n0 ms after the start of this line you heard something much like your name: 73 of 100, and from 90 you are sure. A name there may be yours, written down wrong: that happens often. Or it was somebody's name that sounds like yours.\nJust now, voice A said: \"Are you away this weekend, Dad?\"",
+            ),
+            (
+                2,
+                "Lynn, can I borrow your car?",
+                Some((0, 0.865)),
+                "In view: two people.\nThe one who spoke is turned away from you.\nSaid before, oldest first:\n- nothing\n0 ms after the start of this line you heard something much like your name: 87 of 100, and from 90 you are sure. A name there may be yours, written down wrong: that happens often. Or it was somebody's name that sounds like yours.\nJust now, voice A said: \"Lynn, can I borrow your car?\"",
+            ),
+            (
+                2,
+                "Hey, mom, have you seen my keys?",
+                None,
+                "In view: two people.\nThe one who spoke is turned away from you.\nSaid before, oldest first:\n- nothing\nJust now, voice A said: \"Hey, mom, have you seen my keys?\"",
+            ),
+            (
+                2,
+                "Hey, mom, did you bring your coat?",
+                None,
+                "In view: two people.\nThe one who spoke is turned away from you.\nSaid before, oldest first:\n- nothing\nJust now, voice A said: \"Hey, mom, did you bring your coat?\"",
+            ),
+            (
+                2,
+                "Hey, man, are you driving tonight?",
+                None,
+                "In view: two people.\nThe one who spoke is turned away from you.\nSaid before, oldest first:\n- nothing\nJust now, voice A said: \"Hey, man, are you driving tonight?\"",
+            ),
+            (
+                2,
+                "Hey, man, did you get my message?",
+                None,
+                "In view: two people.\nThe one who spoke is turned away from you.\nSaid before, oldest first:\n- nothing\nJust now, voice A said: \"Hey, man, did you get my message?\"",
+            ),
+            (
+                2,
+                "Are you away this weekend, Dad?",
+                None,
+                "In view: two people.\nThe one who spoke is turned away from you.\nSaid before, oldest first:\n- nothing\nJust now, voice A said: \"Are you away this weekend, Dad?\"",
+            ),
+            (
+                2,
+                "Lynn, can I borrow your car?",
+                None,
+                "In view: two people.\nThe one who spoke is turned away from you.\nSaid before, oldest first:\n- nothing\nJust now, voice A said: \"Lynn, can I borrow your car?\"",
+            ),
+        ] {
+            let entries = if count == 2 {
+                serde_json::json!([{"kind":"facing_away","at_us":60*S,"ref":"f1"}])
+            } else {
+                serde_json::json!([])
+            };
+            let world = world(look(count), entries);
+            let mut line = line((count > 0).then_some("f1"));
+            line.words = Some(words.to_owned());
+            let mut heard = Heard::of(&line, 102 * S, &world).unwrap();
+            heard.sounds.name = name;
+            assert_eq!(told(&heard), expected);
+        }
+    }
+
+    #[test]
     fn a_shut_camera_and_eyes_that_say_nothing_are_not_an_empty_room() {
         for (signals, view) in [
             (look(2), View::Faces(2)),
