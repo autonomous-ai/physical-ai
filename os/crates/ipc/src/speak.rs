@@ -32,6 +32,85 @@ pub struct Line<'a> {
     pub first: bool,
 }
 
+/// What a developer's program has to say (`voice/say`).
+pub struct ProgramsLine<'a> {
+    pub program: &'a str,
+    pub words: &'a str,
+    /// It begins within this long, or not at all.
+    pub waits: Duration,
+}
+
+/// Whose words an ask has said, and by when they begin.
+fn asked(
+    id: &str,
+    (from, source): (ActFrom, String),
+    (kind, what): (ActionKind, &str),
+    waits: Duration,
+) -> ActRequest {
+    let now_us = crate::monotonic_us();
+    let waits_us = u64::try_from(waits.as_micros()).unwrap_or(u64::MAX);
+    ActRequest {
+        id: id.to_owned(),
+        at_us: now_us.max(1),
+        cause: None,
+        asked_by: None,
+        from,
+        action: StepAction {
+            kind,
+            what: what.to_owned(),
+            answers: None,
+            args: std::collections::BTreeMap::from([
+                (ActRequest::SOURCE.to_owned(), json!(source)),
+                (
+                    ActRequest::BEGINS_BY.to_owned(),
+                    json!(now_us.saturating_add(waits_us)),
+                ),
+            ]),
+        },
+        when: None,
+        forgot_us: None,
+        drawn: None,
+        work: None,
+        piece: None,
+        said_us: None,
+        caller: None,
+        task: None,
+        withheld: None,
+    }
+}
+
+/// `words`, all of them, as the talk `id`.
+fn whole(id: &str, words: &str) -> TalkPiece {
+    TalkPiece {
+        talk: id.to_owned(),
+        n: 1,
+        text: words.to_owned(),
+        marks: Vec::new(),
+        ended: Some(AnswerEnd::Whole),
+        why: None,
+        back_at: None,
+        withheld: None,
+    }
+}
+
+/// `request` asked by the program `asker`: why `pai-act` or the voice doesn't take it, if they don't.
+fn sent(
+    bus: &Bus,
+    asker: &str,
+    request: &ActRequest,
+    within: Duration,
+) -> io::Result<Result<(), String>> {
+    let bad = |invalid: pai_msgs::Invalid| io::Error::new(io::ErrorKind::InvalidInput, invalid.0);
+    request.check().map_err(bad)?;
+    let mut act = Client::new_private(bus, ActAskReply::SERVICE, ActAskReply::STEM, asker)?;
+    let answer = act.call(&request.id, &json!(request), within)?;
+    let answer: ActAskReply = serde_json::from_value(answer)?;
+    Ok(match answer.turn.as_str() {
+        "refused" => Err(answer.why.unwrap_or_default()),
+        _ => Ok(()),
+    })
+}
+
 /// How an ask ended.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Ended {
@@ -65,97 +144,64 @@ impl fmt::Display for Ended {
 }
 
 impl Line<'_> {
-    fn asked(&self, id: &str) -> io::Result<ActRequest> {
-        let now_us = crate::monotonic_us();
-        let waits_us = u64::try_from(self.waits.as_micros()).unwrap_or(u64::MAX);
-        let mut args = std::collections::BTreeMap::from([
-            (
-                ActRequest::SOURCE.to_owned(),
-                json!(format!("part:{}", self.part)),
-            ),
-            (
-                ActRequest::BEGINS_BY.to_owned(),
-                json!(now_us.saturating_add(waits_us)),
-            ),
-        ]);
+    fn asked(&self, id: &str) -> ActRequest {
+        let whose = (ActFrom::Part, format!("part:{}", self.part));
+        let mut request = asked(id, whose, (ActionKind::Talk, "say"), self.waits);
+        let args = &mut request.action.args;
         if self.first {
             args.insert(ActRequest::PRIORITY.to_owned(), json!(Priority::Safety));
         }
-        let piece = match self.says {
-            Says::Words(words) => Some(TalkPiece {
-                talk: id.to_owned(),
-                n: 1,
-                text: words.to_owned(),
-                marks: Vec::new(),
-                ended: Some(AnswerEnd::Whole),
-                why: None,
-                back_at: None,
-                withheld: None,
-            }),
+        match self.says {
+            Says::Words(words) => request.piece = Some(whole(id, words)),
             Says::Recording(file) => {
                 args.insert(ActRequest::FILE.to_owned(), json!(file));
-                None
             }
-        };
-        let request = ActRequest {
-            id: id.to_owned(),
-            at_us: now_us.max(1),
-            cause: None,
-            asked_by: None,
-            from: ActFrom::Part,
-            action: StepAction {
-                kind: ActionKind::Talk,
-                what: "say".to_owned(),
-                answers: None,
-                args,
-            },
-            when: None,
-            forgot_us: None,
-            drawn: None,
-            work: None,
-            piece,
-            said_us: None,
-            caller: None,
-            task: None,
-            withheld: None,
-        };
-        let bad =
-            |invalid: pai_msgs::Invalid| io::Error::new(io::ErrorKind::InvalidInput, invalid.0);
-        request.check().map_err(bad)?;
-        Ok(request)
-    }
-
-    /// Asked under `id` by the program `asker`: why `pai-act` or the voice doesn't take it, if they don't.
-    fn sent(
-        &self,
-        bus: &Bus,
-        asker: &str,
-        id: &str,
-        within: Duration,
-    ) -> io::Result<Result<(), String>> {
-        let ask = json!(self.asked(id)?);
-        let mut act = Client::new_private(bus, ActAskReply::SERVICE, ActAskReply::STEM, asker)?;
-        let answer = act.call(id, &ask, within)?;
-        let answer: ActAskReply = serde_json::from_value(answer)?;
-        Ok(match answer.turn.as_str() {
-            "refused" => Err(answer.why.unwrap_or_default()),
-            _ => Ok(()),
-        })
+        }
+        request
     }
 }
 
 /// `line`, asked by the program `asker`, and its end. Whoever stops waiting at `until` ends nothing: what was taken is
 /// said all the same. An error: nobody is known to have it.
 pub fn ask(bus: &Bus, asker: &str, line: &Line, until: Instant) -> io::Result<Ended> {
+    let id = crate::actions_call::call_id(asker);
+    said(bus, asker, &line.asked(&id), until, &|| false)
+}
+
+/// A program's `line`, asked by the program `asker`, and its end. Once `left` says that whoever asked is gone, it is
+/// taken back.
+pub fn ask_for_a_program(
+    bus: &Bus,
+    asker: &str,
+    line: &ProgramsLine,
+    until: Instant,
+    left: &dyn Fn() -> bool,
+) -> io::Result<Ended> {
+    let id = crate::actions_call::call_id(asker);
+    let whose = (ActFrom::Program, format!("program:{}", line.program));
+    let request = ActRequest {
+        piece: Some(whole(&id, line.words)),
+        ..asked(&id, whose, (ActionKind::Talk, "say"), line.waits)
+    };
+    said(bus, asker, &request, until, left)
+}
+
+fn said(
+    bus: &Bus,
+    asker: &str,
+    request: &ActRequest,
+    until: Instant,
+    left: &dyn Fn() -> bool,
+) -> io::Result<Ended> {
     // Both are read from before the ask: neither can come unheard.
     let mut ends = bus.subscribe_typed(RobotOutcome::TOPIC, asker, RobotOutcome::TYPE)?;
     let mut goes = bus.subscribe_typed(ActProgress::TOPIC, asker, ActProgress::TYPE)?;
-    let id = crate::actions_call::call_id(asker);
+    let id = &request.id;
     let within = ANSWERS_WITHIN.min(until.saturating_duration_since(Instant::now()));
     if within.is_zero() {
         return Ok(Ended::of(false, "expired", None));
     }
-    if let Err(why) = line.sent(bus, asker, &id, within)? {
+    if let Err(why) = sent(bus, asker, request, within)? {
         return Ok(Ended::of(false, "refused", Some(why)));
     }
     let mut begun = false;
@@ -166,15 +212,25 @@ pub fn ask(bus: &Bus, asker: &str, line: &Line, until: Instant) -> io::Result<En
             .and_then(|end| end.parse::<RobotOutcome>().ok());
         while let Some(told) = goes.recv(Duration::ZERO)? {
             begun |= (told.parse::<ActProgress>())
-                .is_ok_and(|told| told.id == id && told.status == ActStatus::Started);
+                .is_ok_and(|told| told.id == *id && told.status == ActStatus::Started);
         }
-        if let Some(end) = end.filter(|end| end.ask == id) {
+        if let Some(end) = end.filter(|end| end.ask == *id) {
             return Ok(match (end.outcome, end.why.as_deref()) {
                 (Went::Did, _) => Ended::of(true, Ended::SPOKEN, None),
                 (Went::Cut, _) => Ended::of(true, "dropped", end.why),
                 (_, Some("late" | "expired")) => Ended::of(begun, "expired", None),
                 _ => Ended::of(begun, "dropped", end.why),
             });
+        }
+        if left() {
+            let whose = (
+                request.from,
+                request.source().unwrap_or_default().to_owned(),
+            );
+            let back = crate::actions_call::call_id(asker);
+            let back = asked(&back, whose, (ActionKind::Withdraw, id), Duration::ZERO);
+            let _ = sent(bus, asker, &back, ANSWERS_WITHIN)?;
+            return Ok(Ended::of(begun, "dropped", Some("withdrawn".to_owned())));
         }
         if Instant::now() >= until {
             return Ok(Ended::of(begun, Ended::NOT_YET, None));
@@ -184,12 +240,8 @@ pub fn ask(bus: &Bus, asker: &str, line: &Line, until: Instant) -> io::Result<En
 
 /// [`ask`] by one that doesn't wait to hear how it goes: whether it is taken, or why not.
 pub fn leave(bus: &Bus, asker: &str, line: &Line) -> io::Result<Result<(), String>> {
-    line.sent(
-        bus,
-        asker,
-        &crate::actions_call::call_id(asker),
-        ANSWERS_WITHIN,
-    )
+    let id = crate::actions_call::call_id(asker);
+    sent(bus, asker, &line.asked(&id), ANSWERS_WITHIN)
 }
 
 /// For tests of the programs that ask: a `pai-act` on `bus`, each ask as from `unit`, that has it said, or ends it as
