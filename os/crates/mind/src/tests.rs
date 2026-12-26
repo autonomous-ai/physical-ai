@@ -12364,8 +12364,8 @@ async fn a_place_to_turn_they_did_not_hear_is_owed_to_the_next_answer() {
     assert!(system.contains(owed), "{system}");
 }
 
-/// An answer to such words cut, and then silence: the lamp says once that it is still here, with the
-/// line. Not when they said something since, which has an answer of its own.
+/// An answer to such words cut, and then nothing more of theirs, though a radio goes on: the lamp says once
+/// that it is still here, with the line. Not when they said something since, which has an answer of its own.
 #[tokio::test]
 async fn after_a_cut_and_silence_the_lamp_says_once_that_it_is_still_here() {
     for speaks_on in [false, true] {
@@ -12376,7 +12376,16 @@ async fn after_a_cut_and_silence_the_lamp_says_once_that_it_is_still_here() {
         };
         let turns = (0..4).map(|_| Turn::says(&["I'm here."])).collect();
         let mut lamp = OnABus::new(stage, turns).await;
+        let turns_last = pai_msgs::HearingTurn::declaration().lasting(Duration::from_secs(60));
+        let mut radio = (lamp.bus)
+            .publisher_declared(pai_msgs::HearingTurn::TOPIC, &turns_last, "voice")
+            .unwrap();
+        let since_us = pai_bus::monotonic_us();
+        let goes_on = json!({"line": "h-1.2-2", "state": "goes_on", "since_us": since_us});
         lamp.heard("h-1.2-3", json!({"words": "I want to die"}));
+        radio
+            .publish_json(pai_bus::monotonic_us(), &goes_on)
+            .unwrap();
         lamp.asked(1).await;
         if speaks_on {
             lamp.asks_after_a_while().await;

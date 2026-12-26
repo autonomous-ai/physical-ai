@@ -630,11 +630,13 @@ impl Mind {
     }
 
     /// Whether a line is open, or isn't judged yet, or was just taken for the lamp's and its answer
-    /// is one to wait for (`answer_counts`, by the line's id).
+    /// is one to wait for (`answer_counts`, by the line's id). Not that of a voice which was there
+    /// before somebody asked and goes on (0.331): a radio would keep all that is owed.
     pub(crate) fn line_to_come(&self, answer_counts: impl Fn(&str) -> bool) -> bool {
         let line = self.senses.voice_line();
         let verdict = (line.as_ref().and_then(|(turn, _)| turn.request))
             .and_then(|request| self.senses.voice_verdict(request));
+        let line = line.filter(|(turn, _)| turn.state != pai_msgs::TurnState::GoesOn);
         line.is_some_and(|(turn, lapsed)| {
             let ended = turn.state == pai_msgs::TurnState::Ended;
             let ago = clock::now_us().saturating_sub(turn.since_us);
@@ -1781,6 +1783,15 @@ mod tests {
         assert_ne!(next.id, first.id);
         assert!(worded(&mind, &next).await.said);
         assert_eq!(model.asked().len(), 1, "the words written before");
+    }
+
+    /// A radio that was on before somebody called, and goes on, keeps nothing that is owed.
+    #[tokio::test]
+    async fn a_voice_that_goes_on_does_not_keep_it() {
+        let (room, mind, _) = lamp(Vec::new());
+        *room.line.lock().unwrap() = Some(turn("l-1", "goes_on"));
+        mind.due(&one(1));
+        assert_eq!(room.asked.lock().unwrap().len(), 1);
     }
 
     /// In a room whose sound never ends it is told all the same.
