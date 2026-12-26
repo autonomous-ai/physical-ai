@@ -70,7 +70,7 @@ fn note_with(own: &[Own], told: &Told<'_>, mind: Option<&Mind>) -> String {
             Some(false) if stands.contains(&by) => None,
             Some(false) => {
                 stands.push(by);
-                Some((line.ago, crate::care::THEIRS_TO_TELL.to_owned()))
+                Some((line.ago, crate::care::TALKED_WITH.to_owned()))
             }
             None if line.theirs => {
                 let words = own_line(line, told);

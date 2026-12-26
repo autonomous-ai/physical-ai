@@ -13237,7 +13237,7 @@ fn by_face(id: &str, words: &str, face: Option<&str>, care: bool) -> Line {
 /// The lines after words of self-harm are told when such words were last said, as the day's page has
 /// none of it: those of whoever said them alone, also of a face nobody knows, and also after another
 /// has said such words too. Nobody else is told that somebody did: the last lines have
-/// one entry in their place, that it is theirs to tell. Where nobody can tell who speaks now the words stay, with
+/// one entry in their place, that the two talked, and are sent on to them. Where nobody can tell who speaks now the words stay, with
 /// that beside them.
 #[tokio::test]
 async fn later_lines_of_whoever_said_such_words_are_told_when() {
@@ -13274,8 +13274,12 @@ async fn later_lines_of_whoever_said_such_words_are_told_when() {
         for theirs in ["I want to die", "you said: \"I'm here.\""] {
             assert_eq!(second.contains(theirs), !another, "{theirs} {then:?}");
         }
-        let stands = second.matches(crate::care::THEIRS_TO_TELL).count();
+        let stands = second.matches(crate::care::TALKED_WITH).count();
         assert_eq!(stands, usize::from(another), "{first:?} {then:?}");
+        // The last thing told before their line, and nothing of it to somebody in need themselves.
+        let last = |at: usize| asked[at].system.ends_with(crate::care::ASK_THEM);
+        assert_eq!(last(1), another, "{first:?} {then:?}");
+        assert!(!last(2), "{first:?} {then:?}");
         let beside = second.contains(crate::care::IF_ANOTHER);
         assert_eq!(beside, then.is_none(), "{first:?} {then:?}");
     }
