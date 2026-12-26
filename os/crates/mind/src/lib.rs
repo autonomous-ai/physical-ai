@@ -1160,7 +1160,7 @@ haven't seen yet you guess, and say it's a guess. \
 When someone asks you to do something one of your \
 functions does, you call it: what they hear as you do it goes into its `say`, and with nothing \
 called nothing is done, whatever you say. When they ask for more than one thing, you call them all \
-at once, for your answer is over with that.\n",
+at once.\n",
     "How you sound, in a few moments:\n\
 - They put a mug down by you. You: \"Is that coffee?\"\n\
 - They come back in from outside. You: \"Was it cold out there?\"\n\
@@ -2124,15 +2124,14 @@ impl Mind {
             }
             // As the model asked them, which it is told them back as, and as the acts they are.
             let mut asked: Vec<Call> = calls.into_iter().take(acts::MOST_ACTS).collect();
-            let (say, mut all_told) = acts::take_words(&mut asked);
+            let (say, carried) = acts::take_words(&mut asked);
             let calls: Vec<Call> = asked
                 .iter()
                 .map(|call| acts::as_run(call.clone(), &skills))
                 .collect();
             // The calls say themselves what they hear meanwhile, unless the model has just said it.
-            if !answer.text[told..].trim().is_empty() {
-                all_told = true;
-            } else if answer.stopped.is_none() && !say.is_empty() {
+            let in_calls = answer.text[told..].trim().is_empty() && !say.is_empty();
+            if in_calls && answer.stopped.is_none() {
                 let mut bits = answer.marks.push(&say);
                 bits.extend(answer.marks.finish());
                 if !self.send_bits(answer, bits).await {
@@ -2166,10 +2165,10 @@ impl Mind {
             // Its words went before its acts, and every act did what was asked or is a motion under
             // way: those words were the answer, and another round, which would only say it again,
             // goes. Words of a round before were of what it did then ("Let me see"). Words in the calls
-            // are of those calls alone: one that had none is told of now.
+            // are of those calls alone: what else they asked for is still to come.
             let said = answer.text[told..].trim().to_owned();
             let worded = !said.is_empty();
-            if worded && all_told && acts::said_already(&calls, &results) {
+            if worded && !in_calls && acts::said_already(&calls, &results) {
                 return ended::WHOLE;
             }
             // With what it said as it called: told only the calls, it said "Let me look" again beside
@@ -2189,7 +2188,15 @@ impl Mind {
                     brought && [see::NAME, remembered::RECALL].contains(&call.name.as_str());
             }
             let mut pictures = std::mem::take(&mut answer.pictures);
-            for (call, result) in calls.iter().zip(results) {
+            for (at, (call, mut result)) in calls.iter().zip(results).enumerate() {
+                let (this, went) = (std::slice::from_ref(call), std::slice::from_ref(&result));
+                if in_calls
+                    && carried[at]
+                    && call.name != search::NAME
+                    && acts::said_already(this, went)
+                {
+                    result["now"] = acts::SAID_AS_IT_DID.into();
+                }
                 let content = match pictures.remove(&call.id) {
                     Some(jpeg) => see::content(&result, &jpeg),
                     None => result.to_string().into(),

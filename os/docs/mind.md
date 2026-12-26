@@ -194,7 +194,7 @@ doesn't yet; `pai-skills` does in #11808; `pai-memory` takes it for recall only 
    round goes when this round's words reached the voice before its acts and every act did
    what was asked (`ok`, its outcome `done`, and not `already`), or is a move, a stand or a skill's run
    still under way: those words were the answer (the Dec 22 build), and the move isn't spoken of twice. A read or a search has no outcome, and work for an agent has one only at its end, so each is always worded.
-   A function that answers only that it was done (a move, the light, a setting, a timer, a note) takes the words that go with it in the call itself, `say`, as the web search does: the person hears them at once, the model isn't asked again only to say so, and no actor is given them. What answers with more, such as the day a reminder was taken for, has no `say` and is worded from its answer.
+   A function that answers only that it was done (a move, the light, a setting, a note) takes the words that go with it in the call itself, `say`, as the web search does: the person hears them at once, and no actor is given them. The model then goes on with whatever else they asked for, or writes `[quiet]` if that was all. What answers with more, such as the time a timer or a reminder was taken for, has no `say` and is worded from its answer.
    An act that was refused is told as not done: `state: not_done` beside its code `why`
    (contract 0.226).
 7. If it acted after its first words, the decision is published again, whole, under the same id. A

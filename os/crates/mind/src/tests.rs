@@ -5479,38 +5479,52 @@ async fn a_timer_is_the_schedules_act_never_a_skill() {
     );
 }
 
-/// What they hear is in the call, so the model is asked once. Has it spoken beside the call, that is
-/// heard and not both. No actor is given the words. Of two things asked at once both are told, one
-/// whose call had no words by the next round, and one that failed is told after.
+/// What they hear as it's done is in the call, so it is heard at once; then the model goes on with what
+/// else they asked for, or leaves it at that. Has it spoken beside the call, that is heard and not both, and
+/// it is over. No actor is given the words. Of two things asked at once both are told; one whose call had
+/// no words, or that failed, is told after, and nothing says that it was heard.
 #[tokio::test]
 async fn a_call_that_only_does_something_carries_what_they_hear() {
-    for (beside, says, went, heard, rounds) in [
-        ("", vec![json!("Quieter!")], Went::Did, "Quieter!", 1),
-        ("Sure.", vec![json!("Quieter!")], Went::Did, "Sure.", 1),
+    let done = Went::Did;
+    let (quieter, more) = (json!("Quieter!"), json!("And once more."));
+    for (beside, says, went, then, heard, on) in [
+        ("", vec![quieter.clone()], done, "[quiet]", "Quieter!", 1),
         (
             "",
-            vec![json!("Quieter!"), json!("And once more.")],
-            Went::Did,
+            vec![quieter.clone()],
+            done,
+            "Once upon a time.",
+            "Quieter! Once upon a time.",
+            1,
+        ),
+        ("Sure.", vec![quieter.clone()], done, "", "Sure.", 0),
+        (
+            "",
+            vec![quieter.clone(), more],
+            done,
+            "[quiet]",
             "Quieter! And once more.",
-            1,
-        ),
-        (
-            "",
-            vec![json!("Quieter!"), json!("Quieter!")],
-            Went::Did,
-            "Quieter!",
-            1,
-        ),
-        (
-            "",
-            vec![json!("Quieter!"), json!("")],
-            Went::Did,
-            "Quieter! Hm.",
             2,
         ),
-        ("", vec![json!(" ")], Went::Did, "Hm.", 2),
-        ("", vec![json!(7)], Went::Did, "Hm.", 2),
-        ("", vec![json!("Quieter!")], Went::Failed, "Quieter! Hm.", 2),
+        (
+            "",
+            vec![quieter.clone(), quieter.clone()],
+            done,
+            "[quiet]",
+            "Quieter!",
+            2,
+        ),
+        (
+            "",
+            vec![quieter.clone(), json!("")],
+            done,
+            "Hm.",
+            "Quieter! Hm.",
+            1,
+        ),
+        ("", vec![json!(" ")], done, "Hm.", "Hm.", 0),
+        ("", vec![json!(7)], done, "Hm.", "Hm.", 0),
+        ("", vec![quieter], Went::Failed, "Hm.", "Quieter! Hm.", 0),
     ] {
         let stage = Stage {
             settings: vec![volume_down()],
@@ -5530,12 +5544,24 @@ async fn a_call_that_only_does_something_carries_what_they_hear() {
             asks[acts::SAY] = say.clone();
             turn = turn.calling("set_setting", asks);
         }
-        let (mind, model, _, stage) = acting(vec![turn, Turn::says(&["Hm."])], stage);
+        let (mind, model, _, stage) = acting(vec![turn, Turn::says(&[then])], stage);
         let (_, out) = hear(&mind, line("l-26", "a bit quieter")).await;
         let out = out.concat();
         let out: Vec<&str> = out.split_whitespace().collect();
         assert_eq!(out.join(" "), heard);
-        assert_eq!(model.asked().len(), rounds, "{heard}");
+        let asked = model.asked();
+        assert_eq!(
+            asked.len(),
+            if beside.is_empty() { 2 } else { 1 },
+            "{heard}"
+        );
+        let last = asked.last().unwrap();
+        let results = last
+            .messages
+            .iter()
+            .filter(|message| message["role"] == "tool");
+        let told = results.filter(|message| message.to_string().contains(acts::SAID_AS_IT_DID));
+        assert_eq!(told.count(), on, "{heard}");
         assert_eq!(stage.asked().len(), says.len());
         for (_, _, body) in stage.asked() {
             assert!(!body.to_string().contains(acts::SAY), "{body}");
@@ -5543,8 +5569,8 @@ async fn a_call_that_only_does_something_carries_what_they_hear() {
     }
 }
 
-/// Which functions carry their words: those with nothing to tell but that it was done. A clock time is
-/// told as it was taken, and a read as what it found.
+/// Which functions carry their words: those with nothing to tell but that it was done. A time is told as
+/// it was taken, and a read as what it found.
 #[test]
 fn only_what_is_told_by_being_done_carries_its_words() {
     let settings: Vec<Value> = ["set_timer", "set_reminder", "list_reminders"]
@@ -5573,8 +5599,7 @@ fn only_what_is_told_by_being_done_carries_its_words() {
             "remember",
             "from_now_on",
             "not_any_more",
-            "look",
-            "set_timer"
+            "look"
         ]
     );
 }
