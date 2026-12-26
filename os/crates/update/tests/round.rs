@@ -1846,6 +1846,167 @@ fn the_voice_is_not_switched_while_someone_talks_to_the_lamp() {
     );
 }
 
+/// A lamp without the old voice: what hears, answers and speaks are parts of their own.
+const TALKS: [&str; 4] = ["gate", "hear", "mind", "speak"];
+
+impl Lamp {
+    fn without_the_old_voice() -> Self {
+        let mut lamp = Self::new();
+        fs::remove_file(lamp.root.join("etc/systemd/system/lamp-voice.service")).unwrap();
+        lamp.systemd.units.remove("lamp-voice.service");
+        for part in TALKS {
+            let text = format!("{part} 1");
+            let folder = lamp.root.join(format!("opt/lampOS/{part}"));
+            fs::create_dir_all(folder.join(sha(&text))).unwrap();
+            fs::write(folder.join(sha(&text)).join(format!("lamp-{part}")), &text).unwrap();
+            std::os::unix::fs::symlink(sha(&text), folder.join("current")).unwrap();
+            let unit = format!("pai-{part}.service");
+            fs::write(
+                lamp.root.join("etc/systemd/system").join(&unit),
+                format!(
+                    "[Service]\nExecStart=/opt/lampOS/{part}/current/lamp-{part}\nRestart=on-failure\n"
+                ),
+            )
+            .unwrap();
+            lamp.systemd.start(&unit);
+        }
+        lamp
+    }
+}
+
+/// Without the old voice the lamp still isn't switched in the middle of a talk: nothing restarts, the
+/// body included, before a quiet moment, and then every part of the talk restarts in that one.
+#[test]
+fn without_the_old_voice_a_round_waits_for_the_end_of_a_talk_all_the_same() {
+    let mut lamp = Lamp::without_the_old_voice();
+    let parts = [
+        ("lamp-hear", "hear 2"),
+        ("lamp-mind", "mind 2"),
+        ("lamp-speak", "speak 2"),
+        ("lamp-body", "body 2"),
+    ];
+    lamp.publish(2, &parts, &[]);
+    lamp.talking = Some(Box::new(|at| at % 30_000 == 0));
+    lamp.config.quiet_wait = Duration::from_secs(300);
+    let outcome = lamp.round();
+    assert!(
+        matches!(&outcome, Outcome::NotQuiet(why) if why.contains("someone was heard")),
+        "{outcome:?}"
+    );
+    let restarted = |lamp: &Lamp| -> Vec<(String, u64)> { lamp.systemd.restarted_at.clone() };
+    assert!(restarted(&lamp).is_empty(), "{:?}", lamp.calls());
+
+    // The talk ends: 45 s later all of them, at one moment.
+    let ended = lamp.now.get() + 20_000;
+    lamp.talking = Some(Box::new(move |at| at <= ended));
+    assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
+    let restarts = restarted(&lamp);
+    assert_eq!(restarts.len(), 4, "{restarts:?}");
+    let first = restarts[0].1;
+    assert!(first >= ended + 45_000, "{restarts:?} after {ended}");
+    assert!(restarts.iter().all(|(_, at)| *at == first), "{restarts:?}");
+}
+
+/// A talk goes through more than what hears and speaks: as `pai-gate` ends it shuts the senses, and the
+/// line being said is lost. A round that changes it alone waits too.
+#[test]
+fn without_the_old_voice_a_round_that_changes_the_gate_alone_waits_too() {
+    let mut lamp = Lamp::without_the_old_voice();
+    lamp.publish(2, &[("lamp-gate", "gate 2")], &[]);
+    // Somebody begins to speak just as the switch has begun.
+    let began = lamp.now.get();
+    lamp.talking = Some(Box::new(move |at| at <= began + 60_000));
+    assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
+    let restarts = &lamp.systemd.restarted_at;
+    assert_eq!(restarts.len(), 1, "{restarts:?}");
+    assert!(restarts[0].1 >= began + 60_000 + 45_000, "{restarts:?}");
+}
+
+/// With `pai-speak` down nobody can be cut off, and the build that mends it is not kept waiting.
+#[test]
+fn a_lamp_whose_voice_is_down_takes_the_build_that_mends_it_at_once() {
+    let mut lamp = Lamp::without_the_old_voice();
+    lamp.systemd.units.remove("pai-speak.service");
+    lamp.publish(2, &[("lamp-mind", "mind 2")], &[]);
+    lamp.talking = Some(Box::new(|_| true));
+    let from = lamp.now.get();
+    assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
+    assert_eq!(lamp.systemd.restarted_at[0].1, from);
+}
+
+/// The gate is put back between two turns too, and the part that failed at once.
+#[test]
+fn without_the_old_voice_the_gate_is_put_back_between_two_turns() {
+    let mut lamp = Lamp::without_the_old_voice();
+    let parts = [("lamp-gate", "gate 2"), ("lamp-body", "body 2, unwell")];
+    lamp.publish(2, &parts, &[]);
+    lamp.talking = Some(Box::new(|at| (1_100_000..=1_110_000).contains(&at)));
+    let outcome = lamp.round();
+    assert!(
+        matches!(&outcome, Outcome::RolledBack { after: Ok(()), .. }),
+        "{outcome:?}"
+    );
+    let all = &lamp.systemd.restarted_at;
+    let gate: Vec<u64> = all
+        .iter()
+        .filter_map(|(unit, at)| (unit == "pai-gate.service").then_some(*at))
+        .collect();
+    assert_eq!(gate[0], 1_045_000, "{all:?}");
+    assert!((1_115_000..=1_117_000).contains(&gate[1]), "{all:?}");
+}
+
+/// A broken mind is put back at once, though the gate comes before it in the start order and is well,
+/// and somebody goes on talking: only the gate waits.
+#[test]
+fn without_the_old_voice_a_broken_part_of_a_talk_waits_for_nobody() {
+    let mut lamp = Lamp::without_the_old_voice();
+    let parts = [("lamp-gate", "gate 2"), ("lamp-mind", "mind 2, unwell")];
+    lamp.publish(2, &parts, &[]);
+    lamp.talking = Some(Box::new(|at| (1_100_000..=1_400_000).contains(&at)));
+    let outcome = lamp.round();
+    assert!(
+        matches!(&outcome, Outcome::RolledBack { after: Ok(()), .. }),
+        "{outcome:?}"
+    );
+    let at = |unit: &str| -> Vec<u64> {
+        let all = lamp.systemd.restarted_at.iter();
+        all.filter(|(one, _)| one == unit)
+            .map(|(_, at)| *at)
+            .collect()
+    };
+    let (gate, mind) = (at("pai-gate.service"), at("pai-mind.service"));
+    assert!(mind[1] < 1_110_000, "{mind:?}");
+    assert!((1_405_000..=1_407_000).contains(&gate[1]), "{gate:?}");
+}
+
+/// A build that is taken back takes its parts of a talk back between two turns, in one moment.
+#[test]
+fn without_the_old_voice_the_talk_is_put_back_between_two_turns() {
+    let mut lamp = Lamp::without_the_old_voice();
+    let parts = [
+        ("lamp-hear", "hear 2"),
+        ("lamp-speak", "speak 2"),
+        ("lamp-body", "body 2, unwell"),
+    ];
+    lamp.publish(2, &parts, &[]);
+    lamp.talking = Some(Box::new(|at| (1_100_000..=1_110_000).contains(&at)));
+    let outcome = lamp.round();
+    assert!(
+        matches!(&outcome, Outcome::RolledBack { after: Ok(()), .. }),
+        "{outcome:?}"
+    );
+    let at = |unit: &str| -> Vec<u64> {
+        let all = lamp.systemd.restarted_at.iter();
+        all.filter(|(one, _)| one == unit)
+            .map(|(_, at)| *at)
+            .collect()
+    };
+    let (hear, speak) = (at("pai-hear.service"), at("pai-speak.service"));
+    assert_eq!((hear[0], speak[0]), (1_045_000, 1_045_000));
+    assert!(hear[1] >= 1_115_000 && hear[1] <= 1_117_000, "{hear:?}");
+    assert_eq!(hear[1], speak[1]);
+}
+
 #[test]
 fn a_disk_too_full_for_a_second_copy_is_refused_before_anything_is_written() {
     let mut lamp = Lamp::new();
