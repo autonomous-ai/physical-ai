@@ -16,6 +16,14 @@ def bare(words):
     w = chain.plain(words); return w[2:] if w[:2] == ["hey", "lamp"] else w[1:] if w[:1] == ["lamp"] else w
 
 
+NAME_AT = 0.9        # what the lamp's own readers of `name/heard` take for a call, as long as the message itself doesn't say `is_the_name`
+def the_name(bus, case):
+    """A weak sign isn't the name: judged at the bar of whoever acts on it, not by a message being there (Reviewer 5's ninth row)."""
+    told = bus.on("name/heard", case["from"] - S // 2, case["to"] + 3 * S // 2)
+    sure = [m for m in told if (m.body["is_the_name"] if "is_the_name" in m.body else (m.body.get("score") or 0) >= NAME_AT)]
+    return chain.by_whom(sure[:1], "name/heard") if sure else (WRONG, "only a weak sign of it" if told else "not heard")
+
+
 def named(words): return chain.plain(words)[:2] == ["hey", "lamp"] or chain.plain(words)[:1] == ["lamp"]
 def is_stop(words): return " ".join(bare(words)) in STOPS
 
@@ -52,7 +60,7 @@ def judged(bus, said):
             end = [m.body.get("ended_us") for m in bus.of["call/verdict"] if m.body.get("line") in {x.body.get("line") for x in lines} and m.body.get("ended_us")]
             e = min([s.e] + [x for x in end if s.a < x <= s.e + S])
             case = {"from": s.a, "to": e, "until": after(s.e), "words": re.sub(r"\[\[.*?\]\]", "", s.words), "spoken": begins, "id": s.case}
-            steps = list(chain.call(bus, case)); why = [w for _, w in steps]
+            steps = list(chain.call(bus, case)); steps[0] = the_name(bus, case); why = [w for _, w in steps]
             if steps[1][0] == WRONG and why[1] == "no line": nothing(steps, (2, 5, 6, 7, 8, 9, 10, 12, 13))
             elif steps[2][0] == WRONG: nothing(steps, (5, 6, 7, 8, 9, 10, 12, 13))
             elif steps[5][0] == WRONG and why[5] == "nobody took it": nothing(steps, (6, 7, 8, 9, 10, 12, 13))
