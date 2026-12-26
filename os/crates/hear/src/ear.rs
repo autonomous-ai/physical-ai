@@ -128,9 +128,9 @@ struct Ear {
     lines: Lines,
     /// When the newest line's sound begins.
     began_us: u64,
-    /// The connection the next line takes, opened before it begins.
+    /// The connection the next line takes, opened before it begins; in a talk none of its own.
     next: Option<JoinHandle<Option<Stream>>>,
-    /// The one that hears all lines of the talk.
+    /// Those that hear all lines of the talk.
     talk: Talk,
     /// A talk with the lamp is open.
     in_talk: bool,
@@ -192,15 +192,31 @@ async fn open(service: Service) -> Option<Stream> {
         .ok()
 }
 
-/// The connection of the next line that `by` hears, and the talk's: what the other one hears is read whole by the better one
-/// once it is called.
+/// Opens what the next line that `by` hears needs, before it begins: a connection of its own, or the talk's, which stay
+/// there.
 async fn open_line(by: HeardBy, service: Service, talk: Talk) -> Option<Stream> {
-    let talks = async {
-        if by == HeardBy::Nova {
+    match by {
+        HeardBy::Nova => {
             talk.ready(&service).await;
+            None
         }
+        HeardBy::Parakeet => open(service).await,
+    }
+}
+
+/// The one opened before the line began. Kept while nobody spoke, it may have gone meanwhile.
+async fn kept_or_open(
+    next: Option<JoinHandle<Option<Stream>>>,
+    service: Service,
+) -> Option<Stream> {
+    let kept = match next {
+        Some(next) => next.await.ok().flatten(),
+        None => None,
     };
-    tokio::join!(open(service.clone()), talks).0
+    match kept.filter(Stream::there) {
+        Some(live) => Some(live),
+        None => open(service).await,
+    }
 }
 
 impl Ear {
@@ -495,25 +511,13 @@ impl Ear {
         }
         let line = id.clone();
         let task = self.runtime.spawn(async move {
-            let kept = match next {
-                Some(next) => next.await.ok().flatten(),
-                None => None,
+            let live = match by {
+                HeardBy::Nova => talk.line(&service).await,
+                HeardBy::Parakeet => Live {
+                    at_pauses: kept_or_open(next, service).await,
+                    in_one: None,
+                },
             };
-            // One kept open while nobody spoke may have gone meanwhile.
-            let at_pauses = async {
-                match kept.filter(Stream::there) {
-                    Some(live) => Some(live),
-                    None => open(service.clone()).await,
-                }
-            };
-            let in_one = async {
-                match by {
-                    HeardBy::Nova => talk.line(&service).await,
-                    HeardBy::Parakeet => None,
-                }
-            };
-            let (at_pauses, in_one) = tokio::join!(at_pauses, in_one);
-            let live = Live { at_pauses, in_one };
             let tell = |told| {
                 let _ = tells.send((line.clone(), Heard::First(told)));
             };
