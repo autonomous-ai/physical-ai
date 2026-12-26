@@ -3790,6 +3790,7 @@ pub fn picture(world: &Value) -> String {
         "focus",
         "touch",
         "air",
+        "air_unavailable",
         // A laugh in the room in the last minute (`heard{laughed_ms_ago}`, the Dec 22 build's
         // piece 16): the step it started is told `laughed`, the steps after it see it here.
         // With it, how long since anyone spoke (`spoke_ms_ago`, contract 0.90), and for
@@ -3810,6 +3811,7 @@ pub fn picture(world: &Value) -> String {
             picture.insert(field.to_owned(), value.clone());
         }
     }
+    pai_mind::now::air_for_model(&mut picture);
     // Where it is: the country of the time zone a person gave it, never the zone's name, which is one
     // town's for all that share its clock and was taken for the lamp's own (26 Dec).
     if let Some(country) = world["zone"].as_str().and_then(pai_local_time::country_of) {
