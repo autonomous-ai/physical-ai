@@ -53,8 +53,6 @@ pub(crate) struct First {
     pub forgot_us: u64,
     /// The kept things it tells, by memory's number.
     pub kept: Vec<(u64, String)>,
-    /// What it tells that no record may have.
-    pub unwritten: String,
     /// What takes back each wish it tells.
     pub wishes: Vec<pai_msgs::memory_asked::TakeBack>,
     /// What it tells that no record may have.
