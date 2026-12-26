@@ -2154,13 +2154,12 @@ async fn a_programs_lasting_light_is_asked_and_a_no_is_told() {
 }
 
 /// `camera/image` said now as `publisher` says it, for `path` of `size`,
-/// captured 5 ms before: its stamp.
+/// captured 5 ms before: its stamp, in whole milliseconds, which JSON gives back to the last digit.
 fn say_image(publisher: &mut pai_bus::Publisher, path: &Path, size: (u32, u32)) -> f64 {
-    let stamp = std::time::SystemTime::now()
+    let since = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_secs_f64()
-        - 0.005;
+        .unwrap();
+    let stamp = (since.as_millis() - 5) as f64 / 1e3;
     publisher
         .publish_json(
             pai_bus::monotonic_us(),
