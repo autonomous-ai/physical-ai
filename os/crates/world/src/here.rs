@@ -1,32 +1,61 @@
-//! Whether anybody is at the lamp: what the eyes see (`room/presence`, sight alone) and what the lamp
-//! hears, put together. A voice from out of the picture shows somebody too: they said something to
-//! the lamp. Seen then with no face, a sure body holds them, as it holds one whose face was seen.
+//! Whether anybody is at the lamp: what the eyes see (`room/presence`, sight alone), what the lamp
+//! hears and what it feels, put together. A voice from out of the picture shows somebody too: they said
+//! something to the lamp. So does a hand on it with nobody in view, as in a dark room. Seen then with no
+//! face, a sure body holds them, as it holds one whose face was seen.
 use pai_msgs::RoomPresence;
 
 const HELD_US: u64 = RoomPresence::SOMEONE_WITHIN_S as u64 * 1_000_000;
 
-/// Somebody the lamp heard.
+/// Somebody the lamp heard or felt and didn't see.
 #[derive(Clone, Copy, Debug)]
-pub struct Heard {
+pub struct Unseen {
     /// When they last said something to it.
-    said_us: u64,
-    /// Their last sign: that, or their body since.
+    heard_us: Option<u64>,
+    /// When a hand was last on it.
+    felt_us: Option<u64>,
+    /// Their last sign: one of the two, or their body since.
     last_us: u64,
 }
 
-impl Heard {
-    pub fn said(at_us: u64) -> Self {
+impl Unseen {
+    /// With a sign of them at `at_us`. Whoever was there before and is gone has nothing to do with it.
+    fn sign(was: Option<Self>, at_us: u64) -> Self {
+        let was = was.filter(|was| was.here(at_us));
         Self {
-            said_us: at_us,
-            last_us: at_us,
+            heard_us: was.and_then(|was| was.heard_us),
+            felt_us: was.and_then(|was| was.felt_us),
+            last_us: was.map_or(at_us, |was| was.last_us.max(at_us)),
         }
+    }
+
+    pub fn heard(was: Option<Self>, at_us: u64) -> Self {
+        Self {
+            heard_us: Some(at_us),
+            ..Self::sign(was, at_us)
+        }
+    }
+
+    pub fn felt(was: Option<Self>, at_us: u64) -> Self {
+        Self {
+            felt_us: Some(at_us),
+            ..Self::sign(was, at_us)
+        }
+    }
+
+    /// The eyes see somebody: a hand is taken for theirs. A voice they didn't see is somebody beside them.
+    pub fn seen(self) -> Option<Self> {
+        self.heard_us.map(|_| Self {
+            felt_us: None,
+            ..self
+        })
     }
 
     /// A sure body in view at `at_us` holds them while they are here, for as long as the eyes let one
     /// hold somebody they saw.
     pub fn body(&mut self, at_us: u64) {
-        let since_said = at_us.saturating_sub(self.said_us);
-        if self.here(at_us) && since_said < RoomPresence::BODY_HOLDS_AT_MOST.as_micros() as u64 {
+        let sign_us = self.heard_us.max(self.felt_us).unwrap_or(self.last_us);
+        let since_sign = at_us.saturating_sub(sign_us);
+        if self.here(at_us) && since_sign < RoomPresence::BODY_HOLDS_AT_MOST.as_micros() as u64 {
             self.last_us = self.last_us.max(at_us);
         }
     }
@@ -35,8 +64,12 @@ impl Heard {
         now_us.saturating_sub(self.last_us) < HELD_US
     }
 
-    pub fn said_us(&self) -> u64 {
-        self.said_us
+    pub fn heard_us(&self) -> Option<u64> {
+        self.heard_us
+    }
+
+    pub fn felt_us(&self) -> Option<u64> {
+        self.felt_us
     }
 
     pub fn last_us(&self) -> u64 {

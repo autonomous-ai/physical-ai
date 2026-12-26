@@ -102,8 +102,9 @@ pub struct World {
     seen_here: Option<(u64, Option<u64>)>,
     /// With nobody in view, since when, by the eyes' own word before anything is held.
     unseen_since: Option<u64>,
-    /// Somebody who said something to the lamp and wasn't seen saying it.
-    heard_here: Option<here::Heard>,
+    /// Somebody who said something to the lamp and wasn't seen saying it, or had a hand on it with
+    /// nobody in view.
+    unseen_here: Option<here::Unseen>,
     /// `room/presence` held 20 s, as it read before the eyes could see the
     /// room empty: a call is carried through a turn away
     /// (`pai_msgs::HeldPresence`).
@@ -214,6 +215,9 @@ impl World {
                 .filter(|was| since.saturating_sub(*was) < 1_000_000);
             was.unwrap_or(since)
         });
+        if presence.someone {
+            self.unseen_here = self.unseen_here.and_then(here::Unseen::seen);
+        }
         let presence = self.presence_held.read(*presence, at_us);
         let nobody_since = (!presence.someone)
             .then(|| at_us.saturating_sub(u64::from(presence.nobody_s) * 1_000_000));
@@ -227,20 +231,29 @@ impl World {
 
     /// Somebody in the room whom the eyes didn't see said something to the lamp.
     fn somebody_heard(&mut self, at_us: u64) {
-        self.heard_here = Some(here::Heard::said(at_us));
+        self.unseen_here = Some(here::Unseen::heard(self.unseen_here, at_us));
         self.who_is_here(at_us);
+    }
+
+    /// A hand is on the lamp. With somebody in view it is taken for theirs, and they are the eyes' to
+    /// follow.
+    pub fn somebody_felt(&mut self, at_us: u64) {
+        if self.unseen_since.is_some() {
+            self.unseen_here = Some(here::Unseen::felt(self.unseen_here, at_us));
+            self.who_is_here(at_us);
+        }
     }
 
     /// A sure body is in view. The eyes tell of one at most: with somebody there by their word, it is
     /// theirs.
     pub fn body_seen(&mut self, at_us: u64) {
         let sees_nobody = (self.seen_here).is_some_and(|(_, unseen_since)| unseen_since.is_some());
-        if let Some(heard) = self.heard_here.as_mut().filter(|_| sees_nobody) {
-            heard.body(at_us);
+        if let Some(unseen) = self.unseen_here.as_mut().filter(|_| sees_nobody) {
+            unseen.body(at_us);
         }
     }
 
-    /// Whether anybody is at the lamp, by sight and hearing together. While the eyes don't look
+    /// Whether anybody is at the lamp, by sight, hearing and touch together. While the eyes don't look
     /// nobody can be said to be away, so nothing is said of it then.
     fn who_is_here(&mut self, at_us: u64) {
         let Some((seen_at, unseen_since)) = self.seen_here else {
@@ -249,10 +262,10 @@ impl World {
         if at_us.saturating_sub(seen_at) > PRESENCE_US {
             return;
         }
-        let heard = self.heard_here;
+        let unseen = self.unseen_here;
         let nobody_since = unseen_since
-            .filter(|_| !heard.is_some_and(|heard| heard.here(at_us)))
-            .map(|since| heard.map_or(since, |heard| since.max(heard.last_us())));
+            .filter(|_| !unseen.is_some_and(|unseen| unseen.here(at_us)))
+            .map(|since| unseen.map_or(since, |unseen| since.max(unseen.last_us())));
         self.presence = Some((seen_at, nobody_since));
         self.grown
             .presence(nobody_since.is_none(), nobody_since, at_us);
