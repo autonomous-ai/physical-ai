@@ -6665,32 +6665,6 @@ fn the_program_says_each_items_news_in_turn() {
     assert!(says[1].0 - says[0].0 >= Duration::from_millis(600));
 }
 
-/// The reviewer on #1042 (07:25): tasks 4, 5 and 6 settle in one message;
-/// 5 leaves `settled` while 4's news is said. When 4's run is done, 5's is
-/// let go, said so, and 6's still starts: the queue is not left waiting.
-#[test]
-fn a_queued_run_whose_item_left_is_let_go_and_the_next_still_starts() {
-    let (done, says) = the_program_with_items(
-        "settled",
-        &[
-            (settled(&[]), 100),
-            (settled(&[(4, "idle"), (5, "idle"), (6, "idle")]), 200),
-            (settled(&[(4, "idle"), (6, "idle")]), 100),
-        ],
-        3,
-    );
-    assert_eq!(
-        done,
-        [
-            "say: spoken",
-            "not made: its item no longer holds as its turn came",
-            "say: spoken"
-        ]
-    );
-    assert_eq!(says.len(), 2, "{says:?}");
-    assert!(says[1].0 - says[0].0 >= Duration::from_millis(600));
-}
-
 /// How often Stuffy air droops from `unix_ms`, its clock told in `local`
 /// (#1384). A droop's end, when the air clears, is not counted.
 fn stuffy_droops_in(

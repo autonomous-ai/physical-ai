@@ -2985,6 +2985,45 @@ async fn whether_a_skill_fits_is_asked_once_for_each_change() {
     );
 }
 
+/// The lamp's own doing is told, but is no change: its body rising, a move under way, its own light.
+/// Somebody who comes is one, and so is the air.
+#[tokio::test]
+async fn the_lamps_own_doing_never_asks_whether_a_skill_fits() {
+    let water = skill("sip-of-water", "A hint to drink.", &[], false);
+    let (model, mut stream) = Picks::stream(&[], &[water]);
+    let world = |share: u64, doing: bool, people: serde_json::Value, air: &str| {
+        let doing = if doing {
+            json!([{"who": "body", "what": "nod", "since_us": 1_000_000}])
+        } else {
+            json!([])
+        };
+        let world = json!({"people": people, "air": {"feel": air}, "self": {"doing": doing,
+            "posture": {"stand": "rising", "share": share, "since_us": 1_000_000}}});
+        View {
+            now: pai_mind::now::Now::of(&world),
+            world,
+            ..awake()
+        }
+    };
+    let nobody = json!([]);
+    let steps = [
+        (world(40, false, nobody.clone(), "fine"), 1),
+        (world(46, false, nobody.clone(), "fine"), 1),
+        (world(52, true, nobody, "fine"), 1),
+        (world(58, false, json!([{"track": "t1"}]), "fine"), 2),
+        (world(60, false, json!([{"track": "t1"}]), "stuffy"), 3),
+    ];
+    for (n, (view, asks)) in steps.into_iter().enumerate() {
+        let at_us = 60_000_000 + 1_000_000 * n as u64;
+        let picks = picked(&mut stream, at_us, &view, Fresh::default()).await;
+        assert!(picks.is_empty(), "{picks:?}");
+        assert_eq!(model.asked().len(), asks, "step {n}: {:?}", model.asked());
+    }
+    let told = model.asked().pop().unwrap();
+    assert!(told.contains("Your body: rising, 60% up"), "{told}");
+    assert!(told.contains("The air is stuffy."), "{told}");
+}
+
 /// With no skill that is on there is nothing to ask, nor asleep.
 #[tokio::test]
 async fn whether_a_skill_fits_is_not_asked_asleep_or_with_no_skill_on() {
