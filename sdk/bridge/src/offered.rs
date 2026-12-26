@@ -5,31 +5,25 @@
 use crate::channels::{CLIENT_TYPE, UNDECLARED, never_offered};
 
 /// The lamp's topics that programs are offered, in order.
-pub const OFFERED: [&str; 189] = [
+pub const OFFERED: [&str; 176] = [
     "account/state",
     "act/now",
     "act/progress",
     "act/turns",
     "actions/coverage",
     "actions/done",
-    "addon/ask",
-    "addon/decision",
-    "addon/proposal",
     "air/state",
     "apps/call",
     "apps/called",
     "apps/context",
     "apps/help",
     "apps/installed",
-    "apps/remember",
-    "apps/remembered",
     "apps/said",
     "apps/took",
     "apps/tools",
     "apps/trigger",
     "apps/triggers",
     "attachments/arrived",
-    "attention/addressed",
     "attention/focus",
     "board/heat",
     "board/state",
@@ -69,7 +63,6 @@ pub const OFFERED: [&str; 189] = [
     "ears/level",
     "ears/sudden",
     "expression/body",
-    "expression/light",
     "expression/rest_request",
     "expression/rest_state",
     "expression/sleep_claim",
@@ -80,8 +73,6 @@ pub const OFFERED: [&str; 189] = [
     "gate/hold",
     "gate/muted",
     "gate/senses",
-    "goals/set",
-    "goals/state",
     "hear2/turn",
     "hearing/turn",
     "humans/bodies/tracked",
@@ -117,7 +108,6 @@ pub const OFFERED: [&str; 189] = [
     "mic2/over_voice",
     "mic2/sleep_audio",
     "mind/decision",
-    "mood/nudge",
     "name/heard",
     "name/near",
     "name/nearing",
@@ -168,7 +158,6 @@ pub const OFFERED: [&str; 189] = [
     "update/engine_install",
     "update/status",
     "voice/activity",
-    "voice/arrival",
     "voice/camera_permit",
     "voice/decision",
     "voice/exchange",
@@ -181,7 +170,6 @@ pub const OFFERED: [&str; 189] = [
     "voice/playout",
     "voice/privacy",
     "voice/progress",
-    "voice/remarked",
     "voice/said",
     "voice/sentence",
     "voice/sound",
@@ -190,7 +178,6 @@ pub const OFFERED: [&str; 189] = [
     "voice/timing",
     "voice/tone",
     "voice/turn",
-    "voice/turn_accounting",
     "voice/turn_record",
     "voice/turn_time",
     "world/events",
@@ -288,13 +275,133 @@ pub const NOT_OFFERED: [&str; 4] = [
     "speak/say",
 ];
 
-/// Topics released programs know, with their types, that a lamp may have nothing to say on. While the
-/// bus has none, the bridge lists it still, so that a program that asks for it goes on without it.
-pub const GONE: [(&str, &str); 1] = [("peek/monitor", "pai_msgs/PeekMonitor")];
+/// Topics released programs know that nothing on this lamp says any more, each with its type and
+/// what to read instead. While the bus has none, the bridge lists it still, so that a program that
+/// asks for it goes on without it and is told in one sentence. sdk/reference/gen.py reads this list
+/// to keep the names in the libraries.
+pub const GONE: [(&str, &str, &str); 23] = [
+    (
+        "addon/ask",
+        "pai_msgs/AddonAsk",
+        "add-ons do not run any more, and nothing replaces this",
+    ),
+    (
+        "addon/decision",
+        "pai_msgs/AddonDecision",
+        "add-ons do not run any more, and nothing replaces this",
+    ),
+    (
+        "addon/proposal",
+        "pai_msgs/AddonProposal",
+        "add-ons do not run any more, and nothing replaces this",
+    ),
+    (
+        "apps/remember",
+        "pai_msgs/AppRemember",
+        "nothing replaces it yet, since a program cannot write into the robot's memory",
+    ),
+    (
+        "apps/remembered",
+        "pai_msgs/AppRemembered",
+        "it only answered apps/remember, which was always refused",
+    ),
+    (
+        "attention/addressed",
+        "pai_msgs/Addressed",
+        "read talking_to in world/state (lamp, each_other or unknown) to know whom the last words were for",
+    ),
+    (
+        "brain/events",
+        "pai_msgs/BrainEvent",
+        "read tasks/status, which holds the list of tasks and changes when one of them does",
+    ),
+    (
+        "expression/light",
+        "pai_msgs/ExpressionLight",
+        "read light/drawn for the light the ring is showing",
+    ),
+    (
+        "eyes/camera_closed",
+        "pai_msgs/CameraClosed",
+        "nothing replaces this receipt; world/state says in privacy whether the camera may see",
+    ),
+    (
+        "goals/set",
+        "pai_msgs/GoalSet",
+        "a program cannot set quiet hours on this robot, the owner sets them in the app",
+    ),
+    (
+        "goals/state",
+        "pai_msgs/Goals",
+        "read quiet_hours (true or false) in world/state; focus windows and the nudge limit are gone",
+    ),
+    (
+        "humans/seems",
+        "pai_msgs/HumanSeems",
+        "the robot no longer tells how a face seems, and nothing replaces it",
+    ),
+    (
+        "lamp/health",
+        "pai_msgs/Health",
+        "read robot/health, the same topic under its new name",
+    ),
+    (
+        "lamp/online",
+        "pai_msgs/Online",
+        "read robot/online, the same topic under its new name",
+    ),
+    (
+        "lamp/pause",
+        "pai_msgs/Pause",
+        "read robot/pause, the same topic under its new name",
+    ),
+    (
+        "lamp/selftest",
+        "pai_msgs/SelfTest",
+        "read robot/selftest, the same topic under its new name",
+    ),
+    (
+        "lamp/shutdown_request",
+        "pai_msgs/ShutdownRequest",
+        "read robot/shutdown_request, the same topic under its new name",
+    ),
+    (
+        "mood/nudge",
+        "pai_msgs/MoodNudge",
+        "a program cannot push the robot's mood any more",
+    ),
+    (
+        "onboarding/pending",
+        "pai_msgs/OnboardingPending",
+        "no topic says whether the setup walk is under way",
+    ),
+    (
+        "peek/monitor",
+        "pai_msgs/PeekMonitor",
+        "nothing on the robot says it any more, and nothing replaces it",
+    ),
+    (
+        "voice/arrival",
+        "pai_msgs/VoiceArrival",
+        "read world/events and take the events of kind arrived",
+    ),
+    (
+        "voice/remarked",
+        "pai_msgs/VoiceRemarked",
+        "nothing on the robot sends it, and nothing replaces it",
+    ),
+    (
+        "voice/turn_accounting",
+        "pai_msgs/TurnAccounting",
+        "the voice's own counts are not told to programs",
+    ),
+];
 
-/// Why nothing comes on a topic of [`GONE`].
+/// Why nothing comes on `topic`, one of [`GONE`].
 pub fn gone(topic: &str) -> String {
-    format!("{topic}: nothing on this lamp says it any more, so nothing will come on it")
+    let instead = GONE.iter().find(|(gone, ..)| *gone == topic);
+    let instead = instead.map_or("nothing replaces it", |(.., instead)| instead);
+    format!("{topic} is no longer sent: {instead}.")
 }
 
 /// Whether `topic` is what the bus tells of a service or an action of the lamp's.
@@ -312,7 +419,7 @@ fn of_a_service(topic: &str) -> bool {
 
 /// Whether `topic` is on a list of those programs are offered.
 fn is_offered(topic: &str) -> bool {
-    OFFERED.contains(&topic) || GONE.iter().any(|(gone, _)| *gone == topic) || of_a_service(topic)
+    OFFERED.contains(&topic) || GONE.iter().any(|(gone, ..)| *gone == topic) || of_a_service(topic)
 }
 
 /// Why no program is offered `topic`, whose declared type is `type_name`, if so. `a_clients`: a program
@@ -473,6 +580,33 @@ mod tests {
             "no part of the lamp has these any more, and a released program that asks for one would \
              end with UnknownTopic: move each, with its type, to GONE in sdk/bridge/src/offered.rs: \
              {gone:#?}"
+        );
+    }
+
+    #[test]
+    fn every_released_name_is_offered_or_says_what_to_read() {
+        let released: serde_json::Value =
+            serde_json::from_str(include_str!("../../reference/released.json")).unwrap();
+        let of = |kind: &str| {
+            let names = released[kind].as_array().unwrap().iter();
+            names
+                .map(|name| name.as_str().unwrap().to_owned())
+                .collect::<Vec<_>>()
+        };
+        let answered =
+            |topic: &str| is_offered(topic) || topic == crate::channels::MOOD_STATE_TOPIC;
+        let unanswered: Vec<_> = of("topics").into_iter().filter(|t| !answered(t)).collect();
+        assert!(
+            unanswered.is_empty(),
+            "say what to read in GONE: {unanswered:#?}"
+        );
+        // `lamp/socket` was renamed before any release programs still run.
+        let gone: Vec<_> = (of("services").into_iter())
+            .filter(|name| !SERVICES.contains(&name.as_str()) && name != "lamp/socket")
+            .collect();
+        assert!(
+            gone.is_empty(),
+            "a released service is not offered: {gone:#?}"
         );
     }
 

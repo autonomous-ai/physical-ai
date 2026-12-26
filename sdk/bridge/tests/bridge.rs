@@ -3007,7 +3007,12 @@ async fn a_topic_that_is_gone_is_listed_and_says_so() {
             _ => {}
         }
     };
-    let why = "peek/monitor: nothing on this lamp says it any more, so nothing will come on it";
+    assert_eq!(
+        told["level"], 1,
+        "a warning: an error is what a program ends on"
+    );
+    let why = "peek/monitor is no longer sent: nothing on the robot says it any more, and nothing \
+               replaces it.";
     assert_eq!(told["message"], why);
 
     let lamp = Lamp::start(|bus, _| {

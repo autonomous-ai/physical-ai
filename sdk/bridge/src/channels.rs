@@ -231,7 +231,7 @@ impl Table {
             }
             changed = true;
         }
-        for (topic, type_name) in crate::offered::GONE {
+        for (topic, type_name, _) in crate::offered::GONE {
             let told = |channel: &Channel| channel.source == Source::Gone && channel.topic == topic;
             let telling = self.by_id.values().any(|channel| told(channel));
             if telling && listed(topic) {

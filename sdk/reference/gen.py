@@ -2323,6 +2323,21 @@ def api_name(name: str) -> str:
     return re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_")
 
 
+def gone_names(catalog: dict) -> list[tuple[str, str]]:
+    """Each topic of the bridge's `GONE` that the libraries don't name already, with what they say of
+    it. A program written for it keeps running; the pages and catalogs don't show it."""
+    offered = (HERE.parent / "bridge/src/offered.rs").read_text()
+    listed = re.search(r"pub const GONE:[^=]*= \[(.*?)\n\];", offered, re.S)
+    need(listed is not None, "offered.rs: no GONE list")
+    found = re.findall(r'\(\s*"([^"]+)",\s*"[^"]+",\s*"((?:[^"\\]|\\.)*)",\s*\)', listed.group(1))
+    need(bool(found), "offered.rs: GONE names nothing")
+    named = {api_name(n) for n in catalog["topics"]} | {api_name(OLD_NAMES[n]) for n in catalog["topics"] if n in OLD_NAMES}
+    said = [(name, f"No longer sent: {instead.replace(chr(34), chr(39))}.") for name, instead in found]
+    # Not gone: the bridge makes it, and no page lists it.
+    said.append(("mood/state", "The mood, made by the bridge for programs released before: familiarity is always unknown, and awake and attention are no longer in it."))
+    return [(name, text) for name, text in sorted(said) if api_name(name) not in named]
+
+
 def render_api(catalog: dict) -> str:
     lines = [
         '"""Every topic and service by name, for an editor to complete: `pai.api`.',
@@ -2346,6 +2361,8 @@ def render_api(catalog: dict) -> str:
             lines += [f"    {api_name(name)} = {made}({json.dumps(name)})", f'    """{said}"""']
             if name in OLD_NAMES:
                 lines.append(f"    {api_name(OLD_NAMES[name])} = {api_name(name)}")
+        for name, said in gone_names(catalog) if kind == "topics" else []:
+            lines += [f"    {api_name(name)} = Topic({json.dumps(name)})", f'    """{said}"""']
     return "\n".join(lines) + "\n"
 
 
@@ -2376,6 +2393,8 @@ def render_api_js(catalog: dict) -> str:
         for name in names:
             if name in OLD_NAMES:
                 lines.append(f"  get {api_name(OLD_NAMES[name])}() {{ return this.{api_name(name)}; }},")
+        for name, said in gone_names(catalog) if kind == "topics" else []:
+            lines += [js_doc(said), f"  {api_name(name)}: new Topic({json.dumps(name)}),"]
         lines.append("});")
     return "\n".join(lines) + "\n"
 
@@ -2497,6 +2516,8 @@ class TsTypes:
                       f"  readonly {api_name(name)}: Topic<{json.dumps(name)}, {self.topics.get(name, 'unknown')}>;"]
             if name in OLD_NAMES:
                 lines.append(lines[-1].replace(api_name(name), api_name(OLD_NAMES[name]), 1))
+        for name, said in gone_names(catalog):
+            lines += [js_doc(said), f"  readonly {api_name(name)}: Topic<{json.dumps(name)}, unknown>;"]
         lines += ["};", "", "export declare const services: {"]
         for name in sorted(catalog["services"]):
             spec = catalog["services"][name]

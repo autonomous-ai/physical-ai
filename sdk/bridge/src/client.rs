@@ -464,7 +464,7 @@ impl Client {
         }
         if channel.source == Source::Gone {
             let why = crate::offered::gone(&channel.topic);
-            self.status(wire::ERROR, &why).await;
+            self.status(wire::WARNING, &why).await;
             return;
         }
         let held = match channel.source {
