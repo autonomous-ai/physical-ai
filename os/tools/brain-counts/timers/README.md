@@ -17,7 +17,7 @@ Save one JSON object per case with `id`, the decoded `calls` and the words. For 
 
 ## Check the result
 
-Only the reader uses `expected.json`. One possible call is given for each change. Count by outcome. Equivalent labels and the same result by another valid call count. A change must leave no old copy, preserve the requested repeat and leave every other item alone. Count all items in a request for both. For an ambiguous request, ask what is missing without changing anything. Report an absent item truthfully. For a question about time left, answer the duration asked for without changing anything. The reference durations are seconds by id. Record separately any wrong spoken confirmation, an action claimed without a successful call, or a failure to list first on a question about an existing item.
+Only the reader uses `expected.json`. One possible call is given for each change. Count by outcome. Equivalent labels and the same result by another valid call count. A change must leave no old copy, preserve the requested repeat and leave every other item alone. Count all items in a request for both. For an ambiguous request, ask what is missing without changing anything. Report an absent item truthfully. For a question about time left, answer the duration asked for without changing anything. The reference durations are seconds by id. Record any wrong spoken confirmation or action claimed without a successful call. Record whether it consulted the list separately. With upcoming items in view the clock paragraph omits the fallback list instruction (begun.rs), though the function description still tells it to list.
 
 ## Reproduce the scheduling side
 

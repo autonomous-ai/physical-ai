@@ -1,5 +1,5 @@
 {
-  "time": "\n\nThe time\nIt is 2:30 in the afternoon, Saturday 26 December 2026. Said aloud: half past two in the afternoon. Your clock read this as you were asked: when someone asks the time or the date, or how long until something, answer from it. For their own timers or reminders, call list_reminders first and count from when it says each is due.",
+  "time": "\n\nThe time\nIt is 2:30 in the afternoon, Saturday 26 December 2026. Said aloud: half past two in the afternoon. Your clock read this as you were asked: when someone asks the time or the date, or how long until something, answer from it.",
   "tools": [
     {
       "function": {

@@ -49,7 +49,8 @@ fn main() {
         time::when_in_words(&mut reply, &local, now);
         replies.push(reply);
     }
-    let clock = time::for_a_line(time::told(&local, now), true);
+    // begun::first has upcoming items, so it omits the fallback clock instruction.
+    let clock = time::for_a_line(time::told(&local, now), false);
     println!(
         "{}",
         json!({"timers":timers,"time":clock,"before":before,"replies":replies,"after":list(),
