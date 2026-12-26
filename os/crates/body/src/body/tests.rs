@@ -20762,7 +20762,15 @@ fn refused_for_its_pose_it_lets_go_says_so_and_stays_let_go_while_out_of_range()
         let_go_when_refused(),
         Some(HOME),
         || None,
-        |glimpse| said.push(glimpse.waiting),
+        |glimpse| {
+            if glimpse.waiting.is_some() {
+                assert_eq!(
+                    glimpse.help,
+                    Some((BodyPart::HeadPitch, BodyNeed::GentlyCenter))
+                );
+            }
+            said.push(glimpse.waiting);
+        },
     );
     assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
     assert_eq!(report.refused_let_go, Some(SET_STRAIGHT[0]));
@@ -20807,7 +20815,15 @@ fn refused_with_its_head_tipped_up_it_keeps_holding_the_head() {
         let_go_when_refused(),
         Some(HOME),
         || None,
-        |glimpse| said.push(glimpse.waiting),
+        |glimpse| {
+            if glimpse.waiting.is_some() {
+                assert_eq!(
+                    glimpse.help,
+                    Some((BodyPart::HeadPitch, BodyNeed::HeadHeldUpNeedsSupport))
+                );
+            }
+            said.push(glimpse.waiting);
+        },
     );
     assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
     assert_eq!(report.refused_let_go, Some(PROPPED));
@@ -20880,7 +20896,15 @@ fn a_shoulder_that_stops_short_while_lowered_is_let_go_and_waited_for() {
             Some([1_771, 2_035, 2_035]),
             Some(up),
             || None,
-            |glimpse: &Glimpse| said.push(glimpse.waiting),
+            |glimpse: &Glimpse| {
+                if glimpse.waiting == Some(ARM_FOLD) {
+                    assert_eq!(
+                        glimpse.help,
+                        Some((BodyPart::Shoulder, BodyNeed::GentlyFoldArm))
+                    );
+                }
+                said.push(glimpse.waiting);
+            },
         );
         (report, lamp, said)
     };
@@ -21046,7 +21070,10 @@ fn nobody_setting_it_straight_it_stops_asking_and_reads_less() {
         let_go_when_refused(),
         Some(HOME),
         || None,
-        |glimpse| said.push(glimpse.waiting),
+        |glimpse| {
+            assert_eq!(glimpse.help_quiet, glimpse.waiting == Some(STOPPED_ASKING));
+            said.push(glimpse.waiting);
+        },
     );
     assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
     let asking = said

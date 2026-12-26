@@ -253,6 +253,16 @@ expires with the choice's deadline, so the voice never starts words asked too la
 a skill plain only on this answer, never on its own clock, so words the voice took by the deadline
 are taken, and any it took past it are stopped (`cancel`). The lamp never says a hello twice.
 
+**A body needing help** (`owed/body.rs`) uses the same talk request and outcome as a reminder.
+The body sends `body_help` on its existing `diagnostics` report. The first observation
+(`since_us`) identifies one episode. Repeated reports keep it current. The mind asks the
+model for one short request in the person's language, using the joint and the help needed.
+The diagnostic text never supplies spoken words. The request waits through a call or mute.
+A quiet or recovered body withdraws the request. A stale report cannot start speech.
+Once heard, even partly, it stays available for questions while the body still asks.
+A model failure or a late answer leaves it pending. A model choosing silence ends
+the attempt without a prewritten fallback. See [the body's report](body.md#when-the-body-needs-help).
+
 **A due reminder or timer** (`owed.rs`; contract 0.177, 0.209) is a talk the mind itself asks
 `pai-act` for, at a person's rank. Its words go to the voice as a talk of one piece, so its end says
 how much of it was heard (`heard`). A newer line doesn't drop it. While a line is open, not judged yet, or answered knowing what is due, it isn't asked: "is my tea

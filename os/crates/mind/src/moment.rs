@@ -691,11 +691,15 @@ impl Mind {
             None => (None, false, None),
         };
         let owed = self.owed_wording(&talk.id).or(found);
+        let gone = gone || !self.body_turn_current(&talk.id);
         let due = owed.is_some();
         // What a person asked to be told is as true after somebody's next line: only the lamp's own
         // words are for the moment they were written in.
         let current = || {
-            due || self.newest.load(Ordering::SeqCst) == line_turn
+            if due {
+                return self.body_turn_current(&talk.id);
+            }
+            self.newest.load(Ordering::SeqCst) == line_turn
                 && self.moments.load(Ordering::SeqCst) == mine
         };
         let id = new_id("d");
@@ -755,7 +759,11 @@ impl Mind {
         }
         // What a person asked to be told doesn't wait for the end of their call, and the voice says it
         // after an answer it is saying now.
-        let busy = if due { None } else { self.busy().await };
+        let busy = if due && !Self::body_turn(&talk.id) {
+            None
+        } else {
+            self.busy().await
+        };
         if let Some(why) = busy {
             return self
                 .quiet(&mut reply, nothing, decide(false, Some(why)))

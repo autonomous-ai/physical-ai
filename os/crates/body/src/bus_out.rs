@@ -16,8 +16,8 @@ use crate::{
 };
 use pai_bus::{Bus, Publisher};
 use pai_msgs::{
-    BodyGesture, BodyLimits, BodyMotors, Diagnostic, GestureState, Hand, JointLimits, JointState,
-    KeyValue, Level, Motor,
+    BodyGesture, BodyHelp, BodyLimits, BodyMotors, BodyNeed, Diagnostic, GestureState, Hand,
+    HelpState, JointLimits, JointState, KeyValue, Level, Motor,
 };
 use std::{
     f64::consts::TAU,
@@ -826,6 +826,40 @@ pub struct BusOut {
     pub paused: bool,
 }
 
+/// One episode through repeated reports and a failed attempt to take
+/// hold again. Only leaving the pose wait means it was set right.
+/// Stopping the process, or going quiet, is not evidence of recovery.
+fn help_report(
+    previous: &mut Option<BodyHelp>,
+    glimpse: &Glimpse,
+    seen_us: u64,
+) -> Option<BodyHelp> {
+    if let Some((joint, need)) = glimpse.help {
+        let since_us = previous.map_or(seen_us, |last| last.since_us);
+        let state = if glimpse.help_quiet {
+            HelpState::Quiet
+        } else {
+            HelpState::Asking
+        };
+        *previous = Some(BodyHelp {
+            since_us,
+            joint,
+            need,
+            state,
+        });
+        return *previous;
+    }
+    let mut last = previous.take()?;
+    last.state = match last.need {
+        BodyNeed::GentlyCenter | BodyNeed::HeadHeldUpNeedsSupport => HelpState::PoseBackInRange,
+        BodyNeed::GentlyFoldArm
+        | BodyNeed::ArmWrappedBringForwardThenGentlyFold
+        | BodyNeed::RecoveryStoppedGentlyFoldArm => HelpState::ArmFolded,
+        _ => return None,
+    };
+    Some(last)
+}
+
 /// What the publishing thread holds between two steps.
 struct Publishing {
     joints: Publisher,
@@ -846,6 +880,7 @@ struct Publishing {
     since_report: Option<u32>,
     /// While let go for its pose, the report that went last and when.
     waiting_sent: Option<(Diagnostic, Instant)>,
+    help: Option<BodyHelp>,
     resisted: Vec<Instant>,
     resisted_in_all: u32,
     /// `body/limits`: the body's own, and when last said.
@@ -891,6 +926,7 @@ impl Publishing {
             before: None,
             since_report: None,
             waiting_sent: None,
+            help: None,
             resisted: Vec::new(),
             resisted_in_all: 0,
             hands_aged: Arc::default(),
@@ -951,7 +987,7 @@ impl Publishing {
         self.resisted_in_all = in_all;
         self.resisted
             .retain(|at| now.saturating_duration_since(*at) < RESISTANCE_SAID_FOR);
-        let report = |publishing: &Self| {
+        let report = |publishing: &mut Self| {
             let mut report = health(
                 glimpse,
                 u32::try_from(publishing.resisted.len()).unwrap_or(u32::MAX),
@@ -964,6 +1000,13 @@ impl Publishing {
             );
             if paused {
                 said_paused(&mut report);
+            }
+            let seen_us = pai_ipc::monotonic_us()
+                .saturating_sub(u64::try_from(seen.elapsed().as_micros()).unwrap_or(u64::MAX));
+            if let Some(help) = help_report(&mut publishing.help, glimpse, seen_us)
+                && let Ok(value) = serde_json::to_string(&help)
+            {
+                report = report.with(BodyHelp::KEY, value);
             }
             report
         };
@@ -1264,6 +1307,55 @@ mod tests {
     use super::*;
     use pai_msgs::Level;
 
+    #[test]
+    fn body_help_survives_resends_and_quiet_until_the_pose_is_right() {
+        use pai_msgs::BodyPart;
+        for (joint, need, cleared) in [
+            (
+                BodyPart::HeadPitch,
+                BodyNeed::GentlyCenter,
+                HelpState::PoseBackInRange,
+            ),
+            (
+                BodyPart::Elbow,
+                BodyNeed::GentlyFoldArm,
+                HelpState::ArmFolded,
+            ),
+        ] {
+            let mut episode = None;
+            let mut step = glimpse(0);
+            step.waiting = Some("old text");
+            step.help = Some((joint, need));
+            let first = help_report(&mut episode, &step, 100).unwrap();
+            assert_eq!(
+                first,
+                BodyHelp {
+                    since_us: 100,
+                    joint,
+                    need,
+                    state: HelpState::Asking
+                }
+            );
+            assert_eq!(help_report(&mut episode, &step, 200), Some(first));
+            step.help_quiet = true;
+            assert_eq!(
+                help_report(&mut episode, &step, 300),
+                Some(BodyHelp {
+                    state: HelpState::Quiet,
+                    ..first
+                })
+            );
+            assert_eq!(
+                help_report(&mut episode, &glimpse(4), 400),
+                Some(BodyHelp {
+                    state: cleared,
+                    ..first
+                })
+            );
+            assert_eq!(help_report(&mut episode, &glimpse(5), 500), None);
+        }
+    }
+
     fn glimpse(step: u64) -> Glimpse {
         Glimpse {
             unplug_safe: false,
@@ -1326,11 +1418,45 @@ mod tests {
             app_reach: None,
             waiting: None,
             stand_ask: None,
+            help: None,
+            help_quiet: false,
         }
     }
 
     /// #2602: a body let go for its pose says what it asks of a person as
     /// its whole word, an error, and that it is still starting.
+    #[test]
+    fn body_help_on_the_bus_reports_what_freed_the_joint() {
+        let root = std::path::PathBuf::from(format!("/tmp/lb-ask-{}", std::process::id()));
+        let bus = Bus::new(&root).unwrap();
+        let mut reports = bus
+            .subscribe_typed(Diagnostic::TOPIC, "test", Diagnostic::TYPE)
+            .unwrap();
+        let mut publishing = Publishing::on(&bus).unwrap();
+        let mut report = |step: &Glimpse| {
+            publishing.step(step, false, Instant::now());
+            let message = reports.recv(Duration::from_secs(5)).unwrap().unwrap();
+            assert_eq!(message.header.source, SOURCE);
+            let report = message.parse::<Diagnostic>().unwrap();
+            assert!(crate::ask::asks(&report).is_none());
+            BodyHelp::read(&report).unwrap()
+        };
+        let mut step = glimpse(0);
+        step.waiting = Some("old text");
+        step.help = Some((pai_msgs::BodyPart::Shoulder, BodyNeed::GentlyFoldArm));
+        let ask = report(&step);
+        assert_eq!(ask.state, HelpState::Asking);
+        assert_eq!(ask.joint, pai_msgs::BodyPart::Shoulder);
+        assert_eq!(
+            report(&glimpse(4)),
+            BodyHelp {
+                state: HelpState::ArmFolded,
+                ..ask
+            }
+        );
+        let _ = std::fs::remove_dir_all(root);
+    }
+
     #[test]
     fn a_body_let_go_for_its_pose_says_what_it_asks() {
         let say = "My head is tipped too far. Please move it gently back toward the middle, and I will start by myself.";
