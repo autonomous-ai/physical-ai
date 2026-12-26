@@ -601,6 +601,11 @@ const EDITED: &[(&str, &str, &str)] = &[
         "pai-npu.service pai-services.service",
     ),
     (
+        "product/pai-bridge.service",
+        " -/run/pai-npu -/run/pai-peek -/run/pai-phonon",
+        " -/run/pai-npu -/run/pai-phonon",
+    ),
+    (
         "product/pai-cloud.service",
         "# The owner's dev monitor from the app (#5883, #6401; cloud.md \"The dev monitor\"): monitor.set/get/link in `can`, so the\n\
          # app shows its switch. The monitor itself stays off until the owner turns it on in the app. On for every lamp: the lead's call (16 Nov).\n",
@@ -724,7 +729,7 @@ const EDITED: &[(&str, &str, &str)] = &[
     (
         "product/pai-bridge.service",
         "peek's, seen's, the linked services',\n",
-        "peek's, seen's, the mind's, the linked services',\n",
+        "seen's, the mind's, the linked services',\n",
     ),
     (
         "product/pai-bridge.service",
