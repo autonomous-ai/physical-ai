@@ -2311,12 +2311,16 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
             what,
             answers,
             args,
+            withheld,
             forgot_us,
             ..
         } => {
             // The talker words it (`mind/moment`'s `talk`): its reply takes
             // the talk's id, and says whether it spoke.
             let mut talk = talk_of(&id, &what, answers.as_deref(), args);
+            if let Some(why) = withheld {
+                talk["withheld"] = json!(why);
+            }
             if let Some(forgot_us) = forgot_us {
                 talk["forgot_us"] = json!(forgot_us);
             }
