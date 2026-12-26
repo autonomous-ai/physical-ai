@@ -56,8 +56,8 @@ The arm and head: where the joints are, what moves them, how the lamp holds itse
 | [`body/posture`](#topic-body-posture) | `pai_msgs/BodyPosture` | latest | at least every 1 s; each good for 3 s | not seen on the lamp read | Where the lamp's own body is (`pai-posture`): `stand` (`folded`, `rising`, `standing`, `folding`), `share` from folded 0 to standing 100, `waits_for_hand` (left out otherwise: it lies as it fell an… |
 | [`body/request`](#topic-body-request) | `pai_msgs/BodyRequest` | event | as it happens | not seen on the lamp read | — |
 | [`body/stand_asked`](#topic-body-stand_asked) | `pai_msgs/StandAsked` | latest | as it happens | 1 in 4 s | The stand last asked for, by voice or an app, or by a `stand` asked of `pai-act`: `share`, 1 to 100 percent of the lamp's own stand (`StandAsked::check`), and `person`, the one a person asked for (… |
-| [`body/unplug_cancel`](#topic-body-unplug_cancel) | `pai_body/UnplugCancel` | latest | once, when the person says never mind | not seen on the lamp read | Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts. |
-| [`body/unplug_request`](#topic-body-unplug_request) | `pai_body/UnplugRequest` | latest | once, when the person says they are unplugging the lamp; kept until cancelled | not seen on the lamp read | Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts. |
+| [`body/unplug_cancel`](#topic-body-unplug_cancel) | `pai_body/UnplugCancel` | latest | once, when the person says never mind | not seen on the lamp read | Not a program's to publish: on a real lamp the bridge refuses it. |
+| [`body/unplug_request`](#topic-body-unplug_request) | `pai_body/UnplugRequest` | latest | once, when the person says they are unplugging the lamp; kept until cancelled | not seen on the lamp read | Not a program's to publish: on a real lamp the bridge refuses it. |
 | [`body/unplug_state`](#topic-body-unplug_state) | `pai_body/UnplugState` | latest | — | none in 4 s | — |
 | [`character/energy`](#topic-character-energy) | `pai_msgs/Energy` | latest | at least every 5 s | 2 in 4 s | How lively the lamp moves, 1 (as it always moved) to 5 (`level`), and whether the owner picked it or it was worked out from the character words (`chosen`), said by `pai-cloud` from `/etc/pai/setup/`… |
 | [`expression/body`](#topic-expression-body) | `pai_msgs/ExpressionBody` | latest | at least every 20 ms; each good for 200 ms | 50 a second | Relative radian offsets, hold or a normalized calibrated-owner gaze request |
@@ -65,7 +65,7 @@ The arm and head: where the joints are, what moves them, how the lamp holds itse
 | [`expression/rest_state`](#topic-expression-rest_state) | `pai_msgs/ExpressionRestState` | latest | at least every 200 ms; each good for 500 ms | 5.2 a second | Expression's correlated planning receipt: idle, resting, waking, completed, cancelled or refused, a refusal with its optional `reason` (at most 160 bytes, absent otherwise) |
 | [`expression/sleep_claim`](#topic-expression-sleep_claim) | `pai_msgs/ExpressionSleepClaim` | latest | at least every 60 s; each good for 180 s | 1 in 4 s | Said and read by no program since Mood says when the lamp sleeps (alive.md); to be taken out |
 | [`expression/state`](#topic-expression-state) | `pai_msgs/ExpressionState` | latest | at least every 200 ms; each good for 500 ms | 5.2 a second | Planned behaviors, shadow/enabled status, missing facts and warnings, and `mood` (`Mood`), what the lamp feels: `{energy, warmth, breath, felt}` (mood.md). |
-| [`expression/unplug_state`](#topic-expression-unplug_state) | `json` | latest | while the body holds a ready fold: each value lasts 500 ms | not seen on the lamp read | Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts. |
+| [`expression/unplug_state`](#topic-expression-unplug_state) | `json` | latest | while the body holds a ready fold: each value lasts 500 ms | not seen on the lamp read | Not a program's to publish: on a real lamp the bridge refuses it. |
 
 <a id="topic-body-gaze_command"></a>
 
@@ -523,7 +523,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_body/UnplugCancel` · **Kind** latest · **Rate** once, when the person says never mind · **Seen** not seen on the lamp read
 
-Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts. That is a request, a cancel or a first declaration of the topic; do not publish on it from a program. On in the product, but a part makes this topic's folder only when it first publishes, so a lamp lists it from the first "never mind" until the lamp restarts, and nothing holds it before.
+Not a program's to publish: on a real lamp the bridge refuses it. On the virtual lamp it is taken, and stops the unplug skill and the body there until that lamp restarts. That is a request, a cancel or a first declaration of the topic; do not publish on it from a program. On in the product, but a part makes this topic's folder only when it first publishes, so a lamp lists it from the first "never mind" until the lamp restarts, and nothing holds it before.
 
 The person is not unplugging after all ("never mind"): `{request}` of the request to undo. The body takes it only from the unplug skill, for the request it holds.
 
@@ -536,7 +536,7 @@ The person is not unplugging after all ("never mind"): `{request}` of the reques
 
 **Type** `pai_body/UnplugRequest` · **Kind** latest · **Rate** once, when the person says they are unplugging the lamp; kept until cancelled · **Seen** not seen on the lamp read
 
-Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts. That is a request, a cancel or a first declaration of the topic; do not publish on it from a program. On in the product, but a part makes this topic's folder only when it first publishes, so a lamp lists it from the first unplug run until the lamp restarts, and nothing holds it before.
+Not a program's to publish: on a real lamp the bridge refuses it. On the virtual lamp it is taken, and stops the unplug skill and the body there until that lamp restarts. That is a request, a cancel or a first declaration of the topic; do not publish on it from a program. On in the product, but a part makes this topic's folder only when it first publishes, so a lamp lists it from the first unplug run until the lamp restarts, and nothing holds it before.
 
 The person is unplugging the lamp: fold and hold still. `{request}`, an id of up to 128 letters, digits, `_` and `-`.
 
@@ -816,7 +816,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `json` · **Kind** latest · **Rate** while the body holds a ready fold: each value lasts 500 ms · **Seen** not seen on the lamp read
 
-Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts. That is a request, a cancel or a first declaration of the topic; do not publish on it from a program. On in the product, but a part makes this topic's folder only when it first publishes, so a lamp lists it from the first fold the body confirmed ready until the lamp restarts (a confirmed fold turns the product lamp off), and nothing holds it before.
+Not a program's to publish: on a real lamp the bridge refuses it. On the virtual lamp it is taken, and stops the unplug skill and the body there until that lamp restarts. That is a request, a cancel or a first declaration of the topic; do not publish on it from a program. On in the product, but a part makes this topic's folder only when it first publishes, so a lamp lists it from the first fold the body confirmed ready until the lamp restarts (a confirmed fold turns the product lamp off), and nothing holds it before.
 
 Expression's receipt that it shows the asleep face for the body's fold: `{request, asleep: true}`.
 
@@ -3792,7 +3792,7 @@ The ring: the light asked for, the light shown, and who outranks whom.
 | [`light/state`](#topic-light-state) | `pai_msgs/Light` | latest | at least every 1 s | 1.2 a second | The ring's base setting, the light as it was set (by voice, the app, `actions/call`); a program's `pai.light()` doesn't show here, only in `light/drawn`. |
 | [`light/test`](#topic-light-test) | `json` | unknown | — | none in 4 s | `Light::TOPICS` names the first two; `light/test` is the self-test's (`pai_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light (`pai_actions::light::DRAWN`). |
 | [`output/caps`](#topic-output-caps) | `pai_msgs/OutputCaps` | latest | at least every 1 s; each good for 3 s | 1.2 a second | Actions session, persisted revision and up to eight source-owned light/volume ceilings |
-| [`ring/unplug_state`](#topic-ring-unplug_state) | `json` | latest | while the ring shows it: each value lasts 500 ms | not seen on the lamp read | Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts. |
+| [`ring/unplug_state`](#topic-ring-unplug_state) | `json` | latest | while the ring shows it: each value lasts 500 ms | not seen on the lamp read | Not a program's to publish: on a real lamp the bridge refuses it. |
 
 <a id="topic-light-command"></a>
 
@@ -4156,7 +4156,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `json` · **Kind** latest · **Rate** while the ring shows it: each value lasts 500 ms · **Seen** not seen on the lamp read
 
-Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts. That is a request, a cancel or a first declaration of the topic; do not publish on it from a program. On in the product, but a part makes this topic's folder only when it first publishes, so a lamp lists it from the first fold the body confirmed ready until the lamp restarts (a confirmed fold turns the product lamp off), and nothing holds it before.
+Not a program's to publish: on a real lamp the bridge refuses it. On the virtual lamp it is taken, and stops the unplug skill and the body there until that lamp restarts. That is a request, a cancel or a first declaration of the topic; do not publish on it from a program. On in the product, but a part makes this topic's folder only when it first publishes, so a lamp lists it from the first fold the body confirmed ready until the lamp restarts (a confirmed fold turns the product lamp off), and nothing holds it before.
 
 The ring's receipt that it drew the unplug picture, after its writer accepted the frame: `{request, asleep: true}`.
 
