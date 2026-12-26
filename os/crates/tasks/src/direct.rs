@@ -1100,7 +1100,7 @@ impl Direct {
         let mut names = Vec::new();
         for run in inner.runs.iter_mut().filter(|run| run.end.is_none()) {
             if let Some(id) = run.run.clone() {
-                aborts.push((run.agent.clone(), id));
+                aborts.push((run.agent.clone(), run.work, id));
             }
             run.end = Some(End::Failed(SWITCHED.into()));
             names.push(run.name.clone());
@@ -1119,11 +1119,16 @@ impl Direct {
             let spawned = std::thread::Builder::new()
                 .name(format!("{}-switch", self.engine.argument()))
                 .spawn(move || {
-                    for (agent, run) in aborts {
+                    for (agent, task, run) in aborts {
                         let began = Instant::now();
                         let aborted = me.session().abort(&run);
                         let took = began.elapsed();
-                        crate::agent_steps::stopped(me.engine, &agent, "switch", &aborted, took);
+                        let turn = crate::agent_steps::Turn {
+                            engine: me.engine,
+                            agent: &agent,
+                            task,
+                        };
+                        crate::agent_steps::stopped(turn, "switch", &aborted, took);
                         if let Err(error) = aborted {
                             eprintln!(
                                 "tasks: direct: run {} not aborted at the agent switch: {error}",
@@ -1376,7 +1381,7 @@ impl Direct {
                 let began = Instant::now();
                 let aborted = session.abort(run);
                 let took = began.elapsed();
-                crate::agent_steps::stopped(self.engine, agent, "stuck", &aborted, took);
+                crate::agent_steps::stopped(self.said_as(agent), "stuck", &aborted, took);
                 if let Err(error) = aborted {
                     eprintln!("tasks: direct: stuck run {} not aborted: {error}", run.0);
                 }
@@ -1882,8 +1887,7 @@ impl Direct {
                     crate::one_session::nth(turns)
                 );
                 crate::agent_steps::handed(
-                    self.engine,
-                    agent,
+                    self.said_as(agent),
                     turn.kind,
                     turn.message.len(),
                     began.elapsed(),
@@ -2235,6 +2239,11 @@ impl Direct {
         let mut told = None;
         if let Some(run) = inner.find_mut(agent) {
             let kind = run.kind;
+            let turn = crate::agent_steps::Turn {
+                engine: self.engine,
+                agent,
+                task: run.work,
+            };
             match ended {
                 Some((end, last)) => {
                     let (outcome, bytes) = match &end {
@@ -2250,17 +2259,14 @@ impl Direct {
                         .sent_at
                         .and_then(|at| at.elapsed().ok())
                         .unwrap_or_default();
-                    let engine = self.engine;
-                    told = Some(crate::agent_steps::ended(
-                        engine, agent, kind, outcome, bytes, took,
-                    ));
+                    told = Some(crate::agent_steps::ended(turn, kind, outcome, bytes, took));
                     // A cancel's end stays the one told.
                     run.end.get_or_insert(end);
                 }
                 None => {
                     if let Some(progress) = progress {
                         let old = run.progress.as_ref();
-                        told = crate::agent_steps::went_on(self.engine, agent, old, &progress);
+                        told = crate::agent_steps::went_on(turn, old, &progress);
                         run.progress = Some(progress);
                     }
                 }
@@ -2459,12 +2465,21 @@ impl Direct {
         Stop::Unconfirmed
     }
 
+    /// `agent`'s turn as its steps name it.
+    fn said_as<'a>(&self, agent: &'a str) -> crate::agent_steps::Turn<'a> {
+        crate::agent_steps::Turn {
+            engine: self.engine,
+            agent,
+            task: self.lock().find(agent).and_then(|run| run.work),
+        }
+    }
+
     /// `agent`'s `run` aborted on the session, the abort said on
     /// `agent/step` with `reason` once answered.
     fn cut(&self, agent: &str, run: &RunId, reason: &'static str) -> Result<(), Error> {
         let began = Instant::now();
         let aborted = self.session().abort(run);
-        crate::agent_steps::stopped(self.engine, agent, reason, &aborted, began.elapsed());
+        crate::agent_steps::stopped(self.said_as(agent), reason, &aborted, began.elapsed());
         aborted
     }
 
@@ -2480,7 +2495,7 @@ impl Direct {
         self.changed.notify_all();
         let began = Instant::now();
         let aborted = session.abort(run);
-        crate::agent_steps::stopped(self.engine, agent, "stop", &aborted, began.elapsed());
+        crate::agent_steps::stopped(self.said_as(agent), "stop", &aborted, began.elapsed());
         self.stop_answered(agent, !refused(&aborted));
         drop(session);
         self.changed.notify_all();

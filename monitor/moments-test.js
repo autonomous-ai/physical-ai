@@ -250,6 +250,18 @@ test("an agent's job is told from its hand-over to its end, with where its secon
   assert.deepEqual([two.jobs.length, two.untold.length, two.jobs[0].did.length], [2, 1, 0]);
 });
 
+test("two jobs handed to computers at once are told apart by their tasks, and so are two of one agent", () => {
+  const of = (at, what, task, more) => msg("agent/step", at, Object.assign({ what, engine: "harness", outcome: "ok", ms: 0, task, store_id: "s" }, more));
+  const { jobs } = made([
+    of(T, "handed", 1, { name: "new" }), of(T + 1000, "handed", 2, { name: "new" }), of(T + 2000, "handed", 3, { name: "new" }),
+    of(T + 3000, "doing", 2, { agent: "c2", outcome: "started" }), of(T + 4000, "doing", 1, { agent: "c1", outcome: "started" }),
+    of(T + 5000, "ended", 3, { agent: "c3", outcome: "done" }), of(T + 6000, "ended", 1, { agent: "c1", outcome: "done" }),
+    of(T + 7000, "handed", 4, { agent: "c2", name: "reply" }), of(T + 8000, "ended", 4, { agent: "c2", outcome: "done" }),
+  ]).jobs(T + 9000);
+  assert.deepEqual(jobs.map(j => [j.task, j.id, j.from, j.end]),
+    [[4, "c2", T + 7000, T + 8000], [3, "c3", T + 2000, T + 5000], [2, "c2", T + 1000, null], [1, "c1", T, T + 6000]]);
+});
+
 test("a computer's job gets its id once it runs, and a stop is not a second job", () => {
   const of = (at, what, more) => msg("agent/step", at, Object.assign({ what, engine: "harness", outcome: "ok", ms: 0 }, more));
   const { jobs } = made([
