@@ -436,11 +436,12 @@ where the model is told the same), `an_older_line` (one waits with it now, or no
 `said_over`, `a_face`, `words_as_first_heard`, `care` or `another_line`. After all of these from `a_forget` on the line is
 asked anew.
 
-A better reading often has other words and still asks the same: the lamp's name was misheard, or a number is written
-otherwise. By the letters 90 of 136 begun talks were thrown away on the test lamp on 26 Dec. So when the words alone
+A better reading often has other words and still asks the same: a word is misheard, or a number is written otherwise.
+By the letters 90 of 136 begun talks were thrown away on the test lamp on 26 Dec. So when the words alone
 differ, the line is asked anew at once, and beside it the model is asked whether both say the same request
 (`SAME_ASK`). On a clear yes the talk already begun is the answer. With any other word, no answer, or a yes that comes after the
-new answer's first words, the new answer is said. Nobody waits for the question, and nothing is said before it is settled:
+new answer's first words, the new answer is said. Nothing is asked when the name was misheard (`called_otherwise`): told that
+its name isn't in the words, the talk begun may speak to "Halen". Nobody waits for the question, and nothing is said before it is settled:
 
     pai-mind: line h-1.2-3: the talk begun beside the question is thrown away: not_called
     pai-mind: line h-1.2-4: its talk was begun beside the question, 640 ms ago

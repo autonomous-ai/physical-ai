@@ -13537,9 +13537,10 @@ async fn a_second_reading_of_the_same_words_keeps_the_talk_begun() {
     }
 }
 
-/// The better reading has other words. One that asks the same (its name was misheard) is answered by
-/// what was begun, by the model's clear yes alone: with a no, another word, no answer, or a yes later
-/// than the new answer's first words, the new answer is said. Whichever it is, only one is.
+/// The better reading has other words. One that asks the same is answered by what was begun, by the
+/// model's clear yes alone: with a no, another word, no answer, or a yes later than the new answer's
+/// first words, the new answer is said. A new one that failed wins over nothing. Whichever it is, only
+/// one is said.
 #[tokio::test]
 async fn a_better_reading_that_asks_the_same_keeps_the_talk_begun() {
     let slow = |turn: Turn| turn.every(Duration::from_millis(400));
@@ -13555,10 +13556,16 @@ async fn a_better_reading_that_asks_the_same_keeps_the_talk_begun() {
             "New.",
         ),
         ("a late yes", slow(word("yes")), word("New."), "New."),
+        (
+            "a late yes, and the new one failed",
+            slow(word("yes")),
+            Turn::says(&[]).ending(crate::model::End::Failed),
+            "Old.",
+        ),
     ] {
         let turns = vec![word("Old."), asked_the_same, anew];
         let (mind, model, _, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
-        let mut keys = said_ago("h-1.2-3", "Haley, where are my keys?", 1);
+        let mut keys = said_ago("h-1.2-3", "Hey Lamp, wheres my key at?", 1);
         mind.begin(keys.clone(), &tokio::runtime::Handle::current());
         asked_times(&model, 1).await;
         keys.words = "Hey Lamp, where are my keys?".into();
@@ -13570,7 +13577,7 @@ async fn a_better_reading_that_asks_the_same_keeps_the_talk_begun() {
         let asked = &model.asked()[1];
         assert_eq!(
             asked.words,
-            "First: \"Haley, where are my keys?\"\nThen: \"Hey Lamp, where are my keys?\"",
+            "First: \"Hey Lamp, wheres my key at?\"\nThen: \"Hey Lamp, where are my keys?\"",
             "{what}"
         );
         assert!(asked.tools.is_empty(), "{what}");
@@ -13578,18 +13585,25 @@ async fn a_better_reading_that_asks_the_same_keeps_the_talk_begun() {
 }
 
 /// Words alone are asked about: with other words and something else changed, it is asked anew at once.
+/// So it is when its name was misheard: told that its name isn't in the words, it spoke to "Halen" in 5
+/// answers of 24 (26 Dec; Reviewer 1 on #12964).
 #[tokio::test]
 async fn a_better_reading_beside_another_change_is_asked_anew_with_no_question() {
-    let turns = vec![Turn::says(&["Old."]), Turn::says(&["New."])];
-    let (mind, model, _, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
-    let mut keys = said_ago("h-1.2-3", "Haley, where are my keys?", 1);
-    mind.begin(keys.clone(), &tokio::runtime::Handle::current());
-    asked_times(&model, 1).await;
-    keys.words = "Hey Lamp, where are my keys?".into();
-    keys.care = true;
-    mind.hear_aloud(keys).await.expect("answered");
-    assert_eq!(model.asked().len(), 2);
-    assert_eq!(stage.said.lock().unwrap()[0].1, "New.");
+    for (first, care) in [
+        ("Hey Lamp, wheres my key at?", true),
+        ("Haley, where are my keys?", false),
+    ] {
+        let turns = vec![Turn::says(&["Old."]), Turn::says(&["New."])];
+        let (mind, model, _, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
+        let mut keys = said_ago("h-1.2-3", first, 1);
+        mind.begin(keys.clone(), &tokio::runtime::Handle::current());
+        asked_times(&model, 1).await;
+        keys.words = "Hey Lamp, where are my keys?".into();
+        keys.care = care;
+        mind.hear_aloud(keys).await.expect("answered");
+        assert_eq!(model.asked().len(), 2, "{first}");
+        assert_eq!(stage.said.lock().unwrap()[0].1, "New.", "{first}");
+    }
 }
 
 /// Begun at a pause, before anybody knew that the line ends there: when it ended is no new thing to
