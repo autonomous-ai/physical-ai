@@ -311,14 +311,17 @@ moves it a few counts a step, a gesture 21, and an arm let go by a hand
 goes back down to its resting goal at 50 a step), or lie between that goal
 and where the joint was last read, if that reading was within 50 of the one
 before it: a hold where it is, as when it gives way to a hand, is taken hold
-of or stops pushing, never asks it past either. A goal that is neither is
-not written. Each step the body bounds the combined shoulder and elbow
-goals to their own active windows before easing. This includes the rise
-or fold, gesture, hold, lead, breath and lean. A fast gesture can coast
-past the window while coming to a stop. On 26 December the elbow was
-asked for 3,001 when its window ended at 2,999. The body now stops the
-goal at the edge and keeps running
-(`a_stop_in_a_fast_drawn_move_keeps_the_arm_in_its_window`).
+of or stops pushing, never asks it past either. The wire refuses a goal
+that meets neither condition.
+
+On 26 December a fast move coasted to a stop and the elbow was asked
+for 3,001 when its window ended at 2,999. A stop now stays within the
+move’s reach just as a pause does, so the arm starts home from the pose
+it held (`a_stop_in_a_fast_drawn_move_keeps_the_arm_in_its_window`).
+After rise or fold, gesture, hold, lead, breath and lean, the body also
+bounds the combined goal to each joint’s active window before easing.
+It reports each cut once, as for the head
+(`the_combined_arm_goal_is_bounded_by_the_active_window`).
 Startup recovery still uses its wider window while folding a joint found
 outside its usual range (`an_arm_found_past_its_window_is_folded_from_there`).
 
