@@ -1,23 +1,11 @@
-name: Go on after wait in the third topic order
+name: Verify face timing and wait in seven plays
 on:
   push:
-    branches: [customize/wait-repeat]
+    branches: [customize/wait-paced]
 permissions:
   contents: read
   actions: read
 jobs:
-  act:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq libasound2-dev libclang-dev
-          cd os
-          cargo test --locked -p pai-act --lib
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 32
@@ -35,6 +23,7 @@ jobs:
           run = runpy.run_path("os/tools/brain-v3-acceptance/run-scene.py")
           run["build"](os.path.abspath("os/target/release"))
           PY
+          (cd os && cargo test --release --locked -p pai-sim --lib scene::tests::the_first_two_looks_are_a_step_apart_at_real_speed)
           cd os/target/release
           find . -maxdepth 1 -type f -perm -u+x > "$RUNNER_TEMP/programs"
           echo ./builtin-skills >> "$RUNNER_TEMP/programs"
