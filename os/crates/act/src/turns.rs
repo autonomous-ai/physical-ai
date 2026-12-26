@@ -27,8 +27,8 @@
 use crate::poses::{Over, Poses};
 use pai_msgs::{
     ActFor, ActFrom, ActHeld, ActNow, ActQueue, ActRequest, ActionKind, Actor, BodyMoveRequest,
-    Drawn, DrawnLight, DrawnMove, GateHold, Output, Priority, RobotOutcome, Stand, TasksProgress,
-    Went, WorkStatus, memory_note::Note, rank,
+    Drawn, DrawnLight, DrawnMove, GateHold, GateMaySay, Output, Priority, RobotOutcome, Stand,
+    TasksProgress, Went, WorkStatus, memory_note::Note, rank,
 };
 use serde_json::{Map, Value};
 use std::collections::{BTreeSet, HashMap, VecDeque};
@@ -124,8 +124,8 @@ fn priority_at(rank: u8) -> Priority {
 /// stale.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Gate {
-    /// `gate/senses`' `open`.
-    pub senses_open: Option<bool>,
+    /// `gate/may_say`.
+    pub may_say: Option<GateMaySay>,
     /// `gate/hold`'s scopes.
     pub hold: Option<GateHold>,
     /// `world/state`'s holds, by scope (the mute and the slide as `speak`).
@@ -2699,7 +2699,14 @@ pub(crate) fn held(request: &ActRequest, gate: &Gate) -> Option<&'static str> {
     if rings && hold.is_some_and(|hold| hold.holds(act, Output::Speak)) {
         return Some("held");
     }
-    pai_ipc::start_asks::held(hold, gate.senses_open, &gate.world_holds, act, output)
+    pai_ipc::start_asks::held(
+        hold,
+        gate.may_say.as_ref(),
+        request.rings(),
+        &gate.world_holds,
+        act,
+        output,
+    )
 }
 
 /// A body request's word: one of [`BODY_WORDS`] as `what` begins ("glance
@@ -2738,11 +2745,12 @@ pub fn body_word(what: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use pai_msgs::MaySay;
     use serde_json::json;
 
     fn open() -> Gate {
         Gate {
-            senses_open: Some(true),
+            may_say: Some(GateMaySay::of(MaySay::All)),
             hold: Some(GateHold {
                 scopes: vec![],
                 why: None,
@@ -3919,7 +3927,7 @@ mod tests {
         let mut turns = answering();
         turns.answering(None);
         let quiet = Gate {
-            senses_open: Some(false),
+            may_say: Some(GateMaySay::of(MaySay::Nothing)),
             ..open()
         };
         let done = turns.poll(&quiet, &judged, 5);
@@ -5449,13 +5457,43 @@ mod tests {
             Taken::Passed("not_for_lamp")
         );
         let shut = Gate {
-            senses_open: Some(false),
+            may_say: Some(GateMaySay::of(MaySay::Nothing)),
             ..quiet
         };
         assert_eq!(
             Turns::new().request(&answer("t3", "line-7"), &shut, &judged, 0),
             Taken::Passed("shut")
         );
+    }
+
+    /// On a lamp put to sleep a talk goes that a person set to sound at its time, and no other. Muted, that
+    /// doesn't either. Only the talker can say that it is one.
+    #[test]
+    fn a_sleeping_lamp_rings_and_says_nothing_else() {
+        let due = |rings: bool, from: &str| {
+            let mut due = req("due-1", "due-1", from, "talk", "tell what is due");
+            due.asked_by = Some("due-1".into());
+            if rings {
+                due.action.args = [(ActRequest::RINGS.to_owned(), json!(true))].into();
+            }
+            due
+        };
+        let goes = |request: &ActRequest, may: MaySay| {
+            let gate = Gate {
+                may_say: Some(GateMaySay::of(may)),
+                ..open()
+            };
+            Turns::new().request(request, &gate, &unjudged, 0) != Taken::Passed("shut")
+        };
+        for (request, asleep) in [
+            (due(true, "talk"), true),
+            (due(false, "talk"), false),
+            (due(true, "thought"), false),
+        ] {
+            assert_eq!(goes(&request, MaySay::Set), asleep, "{request:?}");
+            assert!(!goes(&request, MaySay::Nothing), "{request:?}");
+            assert!(goes(&request, MaySay::All), "{request:?}");
+        }
     }
 
     /// Muted, the lamp says nobody's line, a computer's or a part's no more than its own; what a computer moves still
@@ -5472,7 +5510,7 @@ mod tests {
             line
         };
         let shut = Gate {
-            senses_open: Some(false),
+            may_say: Some(GateMaySay::of(MaySay::Nothing)),
             ..open()
         };
         let held = Gate {
@@ -5930,7 +5968,7 @@ mod tests {
             Taken::Passed("held")
         );
         let shut = Gate {
-            senses_open: Some(false),
+            may_say: Some(GateMaySay::of(MaySay::Nothing)),
             ..open()
         };
         assert_eq!(

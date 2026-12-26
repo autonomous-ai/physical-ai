@@ -2,7 +2,7 @@
 use crate::desk::Ask;
 use pai_bus::action::Goal;
 use pai_msgs::{
-    ActFor, AnswerEnd, Claim, LineBy, LineSource, Priority, SaidLine, TalkPiece,
+    ActFor, ActRequest, AnswerEnd, Claim, LineBy, LineSource, Priority, SaidLine, TalkPiece,
     chosen_voice::fit_voice, is_id,
 };
 use serde_json::Value;
@@ -20,6 +20,7 @@ pub enum Read {
 }
 
 const ACT: &str = "pai-act.service";
+const MIND: &str = "pai-mind.service";
 /// The `skill` of a paired computer's line, whose name is in `by`.
 const COMPUTER: &str = "control";
 
@@ -127,6 +128,11 @@ fn of(body: &Value, unit: &str, call: &str, now_us: u64) -> Result<Read, &'stati
     if gives_way && unit != ACT {
         return Err("not_allowed");
     }
+    // What is due is worded by the mind, so it alone says that a person set it.
+    let rings = body.get(ActRequest::RINGS).and_then(Value::as_bool) == Some(true);
+    if rings && unit != MIND {
+        return Err("not_allowed");
+    }
     // Nothing is made ahead here yet.
     if body.get("made_only").and_then(Value::as_bool) == Some(true) {
         return Err("not_made");
@@ -176,6 +182,7 @@ fn of(body: &Value, unit: &str, call: &str, now_us: u64) -> Result<Read, &'stati
         voice,
         line,
         gives_way,
+        rings,
     };
     let ask = Box::new(ask);
     Ok(match (piece, file) {
@@ -189,6 +196,15 @@ fn of(body: &Value, unit: &str, call: &str, now_us: u64) -> Result<Read, &'stati
 mod tests {
     use super::*;
     use serde_json::json;
+
+    /// That a person set it to sound at its time is the mind's to say.
+    #[test]
+    fn what_rings_is_said_by_the_mind_alone() {
+        let body = json!({"skill": "mind", "text": "Your eggs.", "exact": true,
+            "expires_in_ms": 9_000, "rings": true});
+        assert!(first(&body, MIND).unwrap().rings);
+        assert_eq!(first(&body, ACT), Err("not_allowed"));
+    }
 
     const S: u64 = 1_000_000;
 

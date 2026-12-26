@@ -10,8 +10,8 @@ use pai_bus::{Bus, Message, Subscriber, Writer, monotonic_us, service};
 use pai_gate::Gate;
 use pai_msgs::{
     ActRequest, CallVerdict, ControlsState, Diagnostic, GateAskStopReply, GateAskStopRequest,
-    GateHold, GateMuteReply, GateMuteRequest, GateSenses, GateStop, Level, StopHeard, StopSettled,
-    TouchEvent, VoiceMute, VoiceState,
+    GateHold, GateMaySay, GateMuteReply, GateMuteRequest, GateSenses, GateStop, Level, StopHeard,
+    StopSettled, TouchEvent, VoiceMute, VoiceState,
 };
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -192,6 +192,8 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
     let mut voices = bus.subscribe_typed(VoiceState::TOPIC, NAME, VoiceState::TYPE)?;
     let mut senses_out =
         bus.publisher_declared(GateSenses::TOPIC, &GateSenses::declaration(), NAME)?;
+    let mut may_out =
+        bus.publisher_declared(GateMaySay::TOPIC, &GateMaySay::declaration(), NAME)?;
     let mut hold_out = bus.publisher_declared(GateHold::TOPIC, &GateHold::declaration(), NAME)?;
     let mut muted_out =
         bus.publisher_declared(VoiceMute::GATE_TOPIC, &VoiceMute::declaration(), NAME)?;
@@ -206,6 +208,7 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
         // Its stamps are that clock's, so a reader on it judges them by it,
         // and the scene's checks see one clock (`one-clock`).
         hold_out.stamp_monotonic_clock();
+        may_out.stamp_monotonic_clock();
         muted_out.stamp_monotonic_clock();
         stop_out.stamp_monotonic_clock();
         diagnostics.stamp_monotonic_clock();
@@ -269,6 +272,7 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
     }
     let mut counts = Counts::default();
     let mut said: Option<(GateSenses, GateHold, Option<VoiceMute>, u64)> = None;
+    let mut may_said: Option<(GateMaySay, u64)> = None;
     // When the senses were last said, and how often as they are, shut.
     let mut senses_at: Option<u64> = None;
     let mut shut_said = 0;
@@ -411,6 +415,16 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
         let now = clock_now();
         let senses = gate.senses(now);
         let hold = gate.hold(now);
+        // Before the senses, as the mute is.
+        let may = gate.may_say(now);
+        let every = GateSenses::EVERY.as_micros() as u64;
+        if may_said
+            .as_ref()
+            .is_none_or(|(was, at)| *was != may || now.saturating_sub(*at) >= every)
+        {
+            let _ = may_out.publish_json(now, &may);
+            may_said = Some((may, now));
+        }
         let due = match &said {
             None => true,
             Some((was_senses, was_hold, was_muted, at)) => {
@@ -463,7 +477,6 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
             senses_at = None;
         }
         let again = !senses.open && shut_said < SHUT_TIMES;
-        let every = GateSenses::EVERY.as_micros() as u64;
         if (again || senses_at.is_none_or(|at| now.saturating_sub(at) >= every))
             && senses.check().is_ok()
         {

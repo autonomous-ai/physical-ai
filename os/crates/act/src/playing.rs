@@ -666,7 +666,8 @@ mod tests {
         }
 
         fn turn_at(&mut self, now: u64) {
-            self.act.senses_at = Some((now, true));
+            let all = pai_msgs::GateMaySay::of(pai_msgs::MaySay::All);
+            self.act.may_say_at = Some((now, all));
             self.act.hold_at = Some((now, Vec::new()));
             self.act.poll(now);
             while let Ok(Some(message)) = self.ends.recv(Duration::ZERO) {

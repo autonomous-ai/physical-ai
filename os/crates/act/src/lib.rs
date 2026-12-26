@@ -51,7 +51,7 @@ use pai_bus::{
 };
 use pai_msgs::{
     ActAskReply, ActNow, ActProgress, ActRequest, ActTurn, ActionKind, BodyLease, BodyNow,
-    GateHold, LeaseState, Priority, TasksProgress, Went, body_command, memory_note,
+    GateHold, GateMaySay, LeaseState, Priority, TasksProgress, Went, body_command, memory_note,
 };
 use serde_json::{Value, json};
 use std::{
@@ -300,7 +300,7 @@ pub struct Act {
     came: Option<Answer>,
     /// The calls of `door` whose part hasn't answered yet, by the ask's id.
     asking: Vec<(String, Request)>,
-    senses: Subscriber,
+    may_say: Subscriber,
     hold: Subscriber,
     world: Subscriber,
     posture: Subscriber,
@@ -332,7 +332,7 @@ pub struct Act {
     decisions: pai_bus::Publisher,
     parts: Parts,
     answers: Receiver<Answer>,
-    senses_at: Option<(u64, bool)>,
+    may_say_at: Option<(u64, GateMaySay)>,
     hold_at: Option<(u64, Vec<String>)>,
     world_at: Option<(u64, Vec<String>)>,
     /// The newest `world/state`, for the fold of a lamp nobody can think for.
@@ -443,11 +443,11 @@ impl Act {
             knocked: None,
             came: None,
             asking: Vec::new(),
-            senses: one_writer(
+            may_say: one_writer(
                 bus,
-                pai_msgs::GateSenses::TOPIC,
-                pai_msgs::GateSenses::TYPE,
-                pai_msgs::GateSenses::WRITERS,
+                GateMaySay::TOPIC,
+                GateMaySay::TYPE,
+                GateMaySay::WRITERS,
             )?,
             hold: one_writer(bus, GateHold::TOPIC, GateHold::TYPE, GATE_HOLD_WRITERS)?,
             works: one_writer(
@@ -522,7 +522,7 @@ impl Act {
             )?,
             parts: Parts::new(asks, &answers_in),
             answers,
-            senses_at: None,
+            may_say_at: None,
             hold_at: None,
             world_at: None,
             world_seen: None,
@@ -1441,11 +1441,9 @@ impl Act {
     fn gate(&self, now_us: u64) -> turns::Gate {
         let fresh = |at: u64| now_us.saturating_sub(at) <= STALE_US;
         turns::Gate {
-            senses_open: self
-                .senses_at
-                .as_ref()
+            may_say: (self.may_say_at.as_ref())
                 .filter(|(at, _)| fresh(*at))
-                .map(|(_, open)| *open),
+                .map(|(_, may)| may.clone()),
             hold: self
                 .hold_at
                 .as_ref()
@@ -1477,8 +1475,8 @@ impl Act {
     /// Everything that came since the last read, at `now_us`.
     fn read(&mut self, now_us: u64) {
         self.read_works(now_us);
-        if let Some(read) = newest::<Value>(&mut self.senses, &*self.note) {
-            self.senses_at = Some((now_us, read["open"] == true));
+        if let Some(read) = newest::<GateMaySay>(&mut self.may_say, &*self.note) {
+            self.may_say_at = Some((now_us, read));
         }
         if let Some(read) = newest::<Value>(&mut self.hold, &*self.note) {
             let scopes = read["scopes"]
@@ -2986,6 +2984,11 @@ fn label_of(request: &ActRequest) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The gate lets the lamp say all.
+    fn all() -> GateMaySay {
+        GateMaySay::of(pai_msgs::MaySay::All)
+    }
     use std::sync::{
         Arc,
         atomic::{AtomicBool, AtomicU64, Ordering},
@@ -3102,7 +3105,7 @@ mod tests {
             // Longer than its answer takes, so that nothing is taken for never.
             for _ in 0..60 {
                 let now = pai_ipc::monotonic_us();
-                (act.senses_at, act.hold_at) = (Some((now, true)), Some((now, Vec::new())));
+                (act.may_say_at, act.hold_at) = (Some((now, all())), Some((now, Vec::new())));
                 act.poll(now);
                 if let Some(goal) = voice.recv_goal(Duration::from_millis(5)).unwrap() {
                     let body = goal.body.clone();
@@ -3242,7 +3245,7 @@ mod tests {
             act.read(now);
         };
         let asks = |act: &mut Act, id: &str, line: &str, from: &str| {
-            (act.senses_at, act.hold_at) = (Some((now, true)), Some((now, Vec::new())));
+            (act.may_say_at, act.hold_at) = (Some((now, all())), Some((now, Vec::new())));
             let blue: ActRequest = serde_json::from_value(json!({"id": id, "at_us": now,
                 "from": from, "asked_by": line, "action": {"kind": "light", "what": "blue"}}))
             .unwrap();
@@ -3304,7 +3307,7 @@ mod tests {
         let mut works = works_on(&bus);
         let now = pai_ipc::monotonic_us();
         let blue = |act: &mut Act, id: &str| {
-            (act.senses_at, act.hold_at) = (Some((now, true)), Some((now, Vec::new())));
+            (act.may_say_at, act.hold_at) = (Some((now, all())), Some((now, Vec::new())));
             let blue: ActRequest = serde_json::from_value(json!({"id": id, "at_us": now,
                 "from": "agent", "task": 7, "action": {"kind": "light", "what": "blue"}}))
             .unwrap();
@@ -3394,7 +3397,7 @@ mod tests {
         let mut shone = false;
         while !asker.is_finished() {
             let now = pai_ipc::monotonic_us();
-            (act.senses_at, act.hold_at) = (Some((now, true)), Some((now, Vec::new())));
+            (act.may_say_at, act.hold_at) = (Some((now, all())), Some((now, Vec::new())));
             act.poll(now);
             shone |= !act.lit.is_empty();
             thread::sleep(Duration::from_millis(2));
@@ -3440,7 +3443,7 @@ mod tests {
         let now = pai_ipc::monotonic_us();
         works_on(&bus)("started");
         act.read(now);
-        (act.senses_at, act.hold_at) = (Some((now, true)), Some((now, Vec::new())));
+        (act.may_say_at, act.hold_at) = (Some((now, all())), Some((now, Vec::new())));
         let gate = act.gate(now);
         let agents = |id: &str, kind: &str, what: &str, args: Value| -> ActRequest {
             serde_json::from_value(json!({"id": id, "at_us": now, "from": "agent", "task": 7,
@@ -3525,7 +3528,7 @@ mod tests {
         while !(asked && act.asking.is_empty()) && from.elapsed() < waits {
             act.wait(waits);
             let now = pai_ipc::monotonic_us();
-            act.senses_at = Some((now, true));
+            act.may_say_at = Some((now, all()));
             act.hold_at = Some((now, Vec::new()));
             act.poll(now);
             asked |= !act.asking.is_empty();
@@ -3691,7 +3694,7 @@ mod tests {
         while !asker.is_finished() && started.elapsed() < Duration::from_secs(60) {
             act.wait(Duration::from_millis(100));
             let now = pai_ipc::monotonic_us();
-            act.senses_at = Some((now, true));
+            act.may_say_at = Some((now, all()));
             act.hold_at = Some((now, Vec::new()));
             act.poll(now);
         }
@@ -3771,7 +3774,7 @@ mod tests {
                 "{said:?} {ended:?}"
             );
             let now = pai_ipc::monotonic_us();
-            (act.senses_at, act.hold_at) = (Some((now, true)), Some((now, Vec::new())));
+            (act.may_say_at, act.hold_at) = (Some((now, all())), Some((now, Vec::new())));
             act.poll(now);
             if let Some(mind) = &mut mind {
                 mind.alive().unwrap();
@@ -3841,7 +3844,7 @@ mod tests {
         let mut act = Act::open_with(&bus, &bus, door, Box::new(|_| ())).unwrap();
         let now = pai_ipc::monotonic_us();
         // The gate's word, as the bus would bring it.
-        act.senses_at = Some((now, true));
+        act.may_say_at = Some((now, all()));
         act.hold_at = Some((now, Vec::new()));
         let (done, over) = mpsc::channel::<()>();
         let speaks = thread::spawn(move || {
@@ -3898,7 +3901,7 @@ mod tests {
         });
         while !asker.is_finished() {
             let now = pai_ipc::monotonic_us() + later_us.load(Ordering::SeqCst);
-            act.senses_at = Some((now, true));
+            act.may_say_at = Some((now, all()));
             act.hold_at = Some((now, Vec::new()));
             act.poll(now);
             thread::sleep(Duration::from_millis(1));
@@ -3969,7 +3972,7 @@ mod tests {
         .unwrap();
         let mut act = Act::open_with(&bus, &bus, door, Box::new(|_| ())).unwrap();
         let now = pai_ipc::monotonic_us();
-        act.senses_at = Some((now, true));
+        act.may_say_at = Some((now, all()));
         act.hold_at = Some((now, Vec::new()));
         let speaks = thread::spawn(move || {
             let goal = voice.recv_goal(Duration::from_secs(9)).unwrap().unwrap();
@@ -4338,7 +4341,7 @@ mod tests {
         assert_eq!(heard(&mut act, second), None);
         assert_eq!(heard(&mut act, second + 1), Some(ActNow::default()));
         let open = turns::Gate {
-            senses_open: Some(true),
+            may_say: Some(all()),
             hold: Some(GateHold {
                 scopes: Vec::new(),
                 why: None,
@@ -4442,7 +4445,7 @@ mod tests {
                     .unwrap();
             }
             act.read(now);
-            act.senses_at = Some((now, true));
+            act.may_say_at = Some((now, all()));
             act.hold_at = Some((now, Vec::new()));
             act.fold_alone(&act.gate(now), now);
             act.turns.now().head.now.is_some()
@@ -4480,7 +4483,7 @@ mod tests {
         act.world_seen = Some(world(false, Some("gone")));
         act.fold_alone(&act.gate(6), 6);
         assert_eq!(head(&act), None, "the gate unheard holds it, as any move");
-        act.senses_at = Some((7, true));
+        act.may_say_at = Some((7, all()));
         act.hold_at = Some((7, Vec::new()));
         act.fold_alone(&act.gate(7), 7);
         let asked = head(&act).unwrap();
@@ -4666,7 +4669,7 @@ mod tests {
             .unwrap();
         let mut act = Act::open(&bus, Box::new(|_| {})).unwrap();
         let gate = turns::Gate {
-            senses_open: Some(true),
+            may_say: Some(all()),
             hold: Some(GateHold {
                 scopes: Vec::new(),
                 why: None,
@@ -4757,7 +4760,7 @@ mod tests {
             .unwrap();
         let mut act = Act::open(&bus, Box::new(|_| {})).unwrap();
         let gate = turns::Gate {
-            senses_open: Some(true),
+            may_say: Some(all()),
             hold: Some(GateHold {
                 scopes: Vec::new(),
                 why: None,
@@ -4872,7 +4875,7 @@ mod tests {
         act.turns.line_ended("l-1", 4);
         // An unheard gate holds everything, a person's too: here it is heard, and open.
         let gate = turns::Gate {
-            senses_open: Some(true),
+            may_say: Some(all()),
             hold: Some(GateHold {
                 scopes: Vec::new(),
                 why: None,
@@ -5347,7 +5350,7 @@ mod tests {
             )
             .unwrap();
         let open = turns::Gate {
-            senses_open: Some(true),
+            may_say: Some(all()),
             hold: Some(GateHold {
                 scopes: Vec::new(),
                 why: None,
@@ -5430,7 +5433,7 @@ mod tests {
         });
         while !asker.is_finished() {
             let now = pai_ipc::monotonic_us();
-            (act.senses_at, act.hold_at) = (Some((now, true)), Some((now, Vec::new())));
+            (act.may_say_at, act.hold_at) = (Some((now, all())), Some((now, Vec::new())));
             act.poll(now);
             thread::sleep(Duration::from_millis(2));
         }
@@ -5454,7 +5457,7 @@ mod tests {
         let (topic, kind) = (pai_msgs::LightRequest::TOPIC, pai_msgs::LightRequest::TYPE);
         let mut ring = bus.subscribe_typed(topic, "ring", kind).unwrap();
         let gate = |scope: Option<&str>| turns::Gate {
-            senses_open: Some(true),
+            may_say: Some(all()),
             hold: Some(GateHold {
                 scopes: scope.map(str::to_owned).into_iter().collect(),
                 why: None,
@@ -5545,7 +5548,7 @@ mod tests {
             )
             .unwrap();
         let open = turns::Gate {
-            senses_open: Some(true),
+            may_say: Some(all()),
             hold: Some(GateHold {
                 scopes: Vec::new(),
                 why: None,

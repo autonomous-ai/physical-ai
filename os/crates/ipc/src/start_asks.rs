@@ -3,7 +3,9 @@
 //! holds what the lamp starts by itself. `pai-act` weighs an act by the same functions, and the
 //! virtual lamp's stand-in for `pai-tasks` reads the same way.
 use pai_bus::{Bus, Subscriber, Writer};
-use pai_msgs::{ActFor, ActFrom, CallVerdict, GateHold, GateSenses, Output, TasksRequest};
+use pai_msgs::{
+    ActFor, ActFrom, CallVerdict, GateHold, GateMaySay, GateSenses, Output, TasksRequest,
+};
 use serde_json::Value;
 use std::{collections::VecDeque, io, time::Duration};
 
@@ -68,23 +70,29 @@ pub fn world_holds(world: &Value) -> Vec<String> {
     holds
 }
 
-/// Why the gate or the world holds `act` on `output`, if they do. The gate unheard or stale (either
-/// none) holds everything.
+/// Why the gate or the world holds `act` on `output`, if they do. The gate unheard or stale holds
+/// everything: with no `hold`, and for what is to sound with no `may_say`. `rings`: a person set it to
+/// sound at its time.
 pub fn held(
     hold: Option<&GateHold>,
-    senses_open: Option<bool>,
+    may_say: Option<&GateMaySay>,
+    rings: bool,
     world_holds: &[String],
     act: ActFor,
     output: Output,
 ) -> Option<&'static str> {
-    let (Some(hold), Some(open)) = (hold, senses_open) else {
+    let Some(hold) = hold else {
         return Some("held");
     };
     if hold.holds(act, output) {
         return Some("held");
     }
-    if output == Output::Speak && !open {
-        return Some("shut");
+    if output == Output::Speak {
+        match may_say {
+            None => return Some("held"),
+            Some(may) if !may.lets(rings) => return Some("shut"),
+            Some(_) => {}
+        }
     }
     let world = GateHold {
         scopes: world_holds.to_vec(),
@@ -107,11 +115,9 @@ type Read<T> = Option<(u64, T)>;
 pub struct Starts {
     asks: Subscriber,
     verdicts: Subscriber,
-    senses: Subscriber,
     hold: Subscriber,
     world: Subscriber,
     lines: Verdicts,
-    open: Read<bool>,
     scopes: Read<GateHold>,
     holds: Read<Vec<String>>,
     waiting: Vec<(TasksRequest, u64)>,
@@ -128,16 +134,9 @@ impl Starts {
                 CallVerdict::TYPE,
                 CallVerdict::WRITERS,
             )?,
-            senses: subscribe(
-                bus,
-                GateSenses::TOPIC,
-                GateSenses::TYPE,
-                GateSenses::WRITERS,
-            )?,
             hold: subscribe(bus, GateHold::TOPIC, GateHold::TYPE, GateSenses::WRITERS)?,
             world: bus.subscribe(pai_msgs::WorldView::TOPIC, "tasks_starts")?,
             lines: Verdicts::default(),
-            open: None,
             scopes: None,
             holds: None,
             waiting: Vec::new(),
@@ -157,11 +156,6 @@ impl Starts {
         while let Ok(Some(message)) = self.verdicts.recv(Duration::ZERO) {
             if let Ok(verdict) = message.parse() {
                 self.lines.judged(verdict);
-            }
-        }
-        while let Ok(Some(message)) = self.senses.recv(Duration::ZERO) {
-            if let Ok(senses) = message.parse::<GateSenses>() {
-                self.open = Some((now_us, senses.open));
             }
         }
         while let Ok(Some(message)) = self.hold.recv(Duration::ZERO) {
@@ -211,7 +205,8 @@ impl Starts {
         }
         let why = held(
             fresh(&self.scopes, now_us),
-            fresh(&self.open, now_us).copied(),
+            None,
+            false,
             fresh(&self.holds, now_us).map_or(&[], Vec::as_slice),
             if theirs { ActFor::Person } else { ActFor::Own },
             Output::Move,

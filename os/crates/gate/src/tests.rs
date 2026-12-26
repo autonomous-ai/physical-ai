@@ -925,3 +925,72 @@ fn a_hand_on_the_head_stops_the_lamp_while_it_speaks() {
     muted.muted(Mute::PutToSleep);
     assert_eq!(of(&mut muted, true, 0), None);
 }
+
+/// Contract 0.367: what the lamp may say goes by what a person wants, not by what may come in. Asleep it
+/// says only what they set; muted or behind the slide, nothing. What was asked before they wanted less ends,
+/// and a mute over a sleep ends what sounds then too.
+#[test]
+fn what_the_lamp_may_say_goes_by_what_a_person_wants() {
+    let mut gate = Gate::new();
+    let says = |gate: &mut Gate, at_us: u64| {
+        let says = gate.may_say(at_us);
+        assert!(says.check().is_ok(), "{says:?}");
+        (says.may, says.ends_before_us)
+    };
+    assert_eq!(says(&mut gate, S), (MaySay::Nothing, None));
+    gate.muted(Mute::Open);
+    let open = controls(Some(switch(Some(false))), false);
+    let closed = controls(Some(switch(Some(true))), false);
+    gate.controls(&open, 2 * S);
+    assert_eq!(says(&mut gate, 2 * S), (MaySay::All, None));
+    gate.muted(Mute::PutToSleep);
+    assert_eq!(says(&mut gate, 3 * S), (MaySay::Set, Some(3 * S)));
+    gate.controls(&open, 4 * S);
+    assert_eq!(says(&mut gate, 4 * S), (MaySay::Set, Some(3 * S)));
+    gate.muted(Mute::Muted);
+    assert_eq!(says(&mut gate, 5 * S), (MaySay::Nothing, Some(5 * S)));
+    gate.muted(Mute::Open);
+    assert_eq!(says(&mut gate, 5 * S), (MaySay::All, None));
+    gate.controls(&closed, 6 * S);
+    assert_eq!(says(&mut gate, 6 * S), (MaySay::Nothing, Some(6 * S)));
+    // Begun again on a lamp asleep: whatever sounds is from before.
+    let mut again = Gate::new();
+    again.muted(Mute::PutToSleep);
+    again.controls(&open, 7 * S);
+    assert_eq!(says(&mut again, 7 * S), (MaySay::Set, Some(7 * S)));
+}
+
+/// Nobody asked for quiet as the slide can't be read: what sounds goes on, what they set still sounds, and
+/// a mute asked then counts.
+#[test]
+fn a_fault_takes_away_only_the_lamps_own_words() {
+    let mut gate = read_unmuted();
+    gate.controls(&controls(Some(switch(Some(false))), false), S);
+    let gone = S + CONTROLS_GONE_US;
+    assert_eq!(shut_why(&gate, gone).as_deref(), Some("controls_gone"));
+    let says = gate.may_say(gone);
+    assert_eq!((says.may, says.ends_before_us), (MaySay::Set, None));
+    assert!(says.lets(true) && !says.lets(false) && !says.ends(1));
+    gate.muted(Mute::Muted);
+    let says = gate.may_say(gone + S);
+    assert_eq!((says.may, says.ends(gone)), (MaySay::Nothing, true));
+    assert_eq!(gate.senses(gone + S).slide(), pai_msgs::SlideState::Unknown);
+}
+
+/// A tap on a sleeping lamp only wakes it; while an alarm sounds there it ends that too.
+#[test]
+fn a_tap_on_a_sleeping_lamp_ends_the_alarm_that_sounds() {
+    let mut gate = read_unmuted();
+    assert_eq!(gate.controls(&pressed(1, true), S), None);
+    gate.muted(Mute::PutToSleep);
+    let mut tap = touch(2 * S, 2 * S + 60_000, true);
+    tap.when_asleep = Some(TouchIntent::Wake);
+    assert_eq!(gate.touched(&tap, 2 * S + 70_000), None);
+    gate.voice(VoiceState::of(Voice::Speaking), 3 * S);
+    let mut tap = touch(3 * S, 3 * S + 60_000, true);
+    tap.when_asleep = Some(TouchIntent::Wake);
+    let stop = gate.touched(&tap, 3 * S + 70_000).unwrap();
+    assert_eq!((stop.by, stop.said_us), (StopBy::Touch, Some(3 * S)));
+    gate.voice(VoiceState::of(Voice::Speaking), 9 * S);
+    assert!(gate.controls(&pressed(2, true), 9 * S).is_some());
+}

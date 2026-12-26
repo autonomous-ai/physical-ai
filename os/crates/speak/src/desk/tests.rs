@@ -1,6 +1,6 @@
 use super::*;
 use crate::stand_in::Sound;
-use pai_msgs::{AnswerEnd, Called, CalledWhy};
+use pai_msgs::{AnswerEnd, Called, CalledWhy, MaySay};
 use serde_json::json;
 
 const S: u64 = 1_000_000;
@@ -12,6 +12,7 @@ fn ask(id: &str) -> Ask {
         source: Some("mind".to_owned()),
         whose: ActFor::Own,
         asked_us: S,
+        rings: false,
         by_us: 5 * S,
         waits: false,
         line: None,
@@ -250,10 +251,10 @@ fn a_hold_keeps_the_lamps_own_and_never_a_persons() {
     room.desk.ask(ask("d"), line("t-d")).unwrap();
 }
 
-/// While the senses are shut, what waits its turn or its sound stays silent. What sounds ends if a person shut them,
-/// and goes on when they are shut by a fault. Once they are open the next one is said.
+/// Where nothing may be said, what waits its turn or its sound stays silent. What sounds ends if a person asked for quiet,
+/// and goes on in a fault. Once all may be said the next one is.
 #[test]
-fn while_the_senses_are_shut_nothing_begins_and_a_mute_ends_what_sounds() {
+fn where_nothing_may_be_said_nothing_begins_and_a_mute_ends_what_sounds() {
     for (muted, ends) in [
         (
             true,
@@ -265,11 +266,39 @@ fn while_the_senses_are_shut_nothing_begins_and_a_mute_ends_what_sounds() {
         room.desk.ask(ask("a"), line("t-a")).unwrap();
         room.steps(4);
         room.desk.ask(waits("b"), line("t-b")).unwrap();
-        room.desk.shut(muted);
+        room.desk.may_say(&GateMaySay {
+            may: MaySay::Nothing,
+            ends_before_us: muted.then_some(S + 1),
+        });
         assert_eq!(room.steps(100), ["a: begun", ends[0], ends[1]]);
         room.desk.ask(ask("c"), line("t-c")).unwrap();
         assert_eq!(room.steps(100)[3..], ["c: begun", "c: Did - - 8"]);
     }
+}
+
+/// Put to sleep, a lamp ends its story, says nothing of its own, and still rings when they asked it to.
+#[test]
+fn a_sleeping_lamp_says_only_what_was_set_to_sound() {
+    let asleep = GateMaySay {
+        may: MaySay::Set,
+        ends_before_us: Some(S + 1),
+    };
+    let mut room = Room::new();
+    room.desk.ask(ask("a"), line("t-a")).unwrap();
+    room.steps(4);
+    room.desk.may_say(&asleep);
+    assert_eq!(room.steps(20), ["a: begun", "a: Cut shut pai-gate 0"]);
+    let later = |id: &str, rings: bool| Ask {
+        asked_us: S + 2,
+        rings,
+        ..ask(id)
+    };
+    room.desk.ask(later("b", false), line("t-b")).unwrap();
+    room.desk.may_say(&asleep);
+    assert_eq!(room.steps(20)[2..], ["b: Dropped shut pai-gate 0"]);
+    room.desk.ask(later("c", true), line("t-c")).unwrap();
+    room.desk.may_say(&asleep);
+    assert_eq!(room.steps(100)[3..], ["c: begun", "c: Did - - 8"]);
 }
 
 /// One that waits, and one whose words never come, are over once their time is.
