@@ -4920,7 +4920,9 @@ impl Run<'_, '_> {
 
     /// The units written back, then those restarted on the new build
     /// restarted again in the saved old units' startup dependency order.
-    /// Voice waits for two turns' gap unless it is what failed. Every unit
+    /// Voice waits for two turns' gap unless it is what failed. Without the old
+    /// voice what failed comes first and at once, and the others together in
+    /// such a gap. Every unit
     /// is tried, whatever happens to one, and parts are restarted even when
     /// a file could not be put back. An invalid ordering is refused before
     /// any restoration write, retaining the journal and its recovery prefix.
@@ -4932,7 +4934,7 @@ impl Run<'_, '_> {
         failed: Option<&str>,
         pins: &BTreeMap<String, String>,
     ) -> (Result<(), String>, String, bool) {
-        let again = match self.restore_order(backs) {
+        let mut again = match self.restore_order(backs) {
             Ok(again) => again,
             Err(why) => return (Err(why), String::new(), false),
         };
@@ -4951,6 +4953,10 @@ impl Run<'_, '_> {
         troubles.extend(skills.err());
         let mut watches = Vec::new();
         let mut talk_judged = !self.talk_in_parts();
+        if !talk_judged {
+            // A part that is broken never waits behind one that is well: it is put back first, by itself.
+            again.sort_by_key(|back| failed != Some(back.unit.as_str()));
+        }
         for back in again {
             // Recovery's journal truthfully retains was_active, even when
             // Setup completed while fetching. Recheck its restored product

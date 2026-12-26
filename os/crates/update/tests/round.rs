@@ -1955,6 +1955,30 @@ fn without_the_old_voice_the_gate_is_put_back_between_two_turns() {
     assert!((1_115_000..=1_117_000).contains(&gate[1]), "{all:?}");
 }
 
+/// A broken mind is put back at once, though the gate comes before it in the start order and is well,
+/// and somebody goes on talking: only the gate waits.
+#[test]
+fn without_the_old_voice_a_broken_part_of_a_talk_waits_for_nobody() {
+    let mut lamp = Lamp::without_the_old_voice();
+    let parts = [("lamp-gate", "gate 2"), ("lamp-mind", "mind 2, unwell")];
+    lamp.publish(2, &parts, &[]);
+    lamp.talking = Some(Box::new(|at| (1_100_000..=1_400_000).contains(&at)));
+    let outcome = lamp.round();
+    assert!(
+        matches!(&outcome, Outcome::RolledBack { after: Ok(()), .. }),
+        "{outcome:?}"
+    );
+    let at = |unit: &str| -> Vec<u64> {
+        let all = lamp.systemd.restarted_at.iter();
+        all.filter(|(one, _)| one == unit)
+            .map(|(_, at)| *at)
+            .collect()
+    };
+    let (gate, mind) = (at("pai-gate.service"), at("pai-mind.service"));
+    assert!(mind[1] < 1_110_000, "{mind:?}");
+    assert!((1_405_000..=1_407_000).contains(&gate[1]), "{gate:?}");
+}
+
 /// A build that is taken back takes its parts of a talk back between two turns, in one moment.
 #[test]
 fn without_the_old_voice_the_talk_is_put_back_between_two_turns() {
