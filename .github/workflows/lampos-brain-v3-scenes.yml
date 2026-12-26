@@ -14,7 +14,8 @@ jobs:
       fail-fast: false
       matrix:
         build:
-          - {name: o3, run: 51988863828, ref: cf4d8e6ff2a0b3a6b2f8a9c8c60664581303b3cf}
+          - {name: before, run: 51988863828, ref: cf4d8e6ff2a0b3a6b2f8a9c8c60664581303b3cf}
+          - {name: night, run: 52017563961, ref: eb1dc8d973a1e04aa9e4d156078817cd27b9ec90}
         part: [1, 2, 3, 4, 5, 6, 7, 8]
     env:
       GH_TOKEN: ${{ github.token }}
@@ -40,7 +41,10 @@ jobs:
           rows = check.read(sys.argv[1]); rows = rows[0] if isinstance(rows, tuple) else rows
           ends = collections.defaultdict(list)
           for m in rows:
-              if m.topic == 'robot/outcome': ends[m.payload['ask']].append(m)
+              if m.topic == 'act/progress' and m.payload.get('status') in ('done', 'failed', 'stopped'): ends[m.payload['id']].append(m)
+          calls = {m.payload['id'] for m in rows if m.topic == 'act/request' and m.payload.get('cause') == 'called'}
+          held = {m.payload['id'] for m in rows if m.topic == 'act/turns' and m.payload.get('id') in calls and m.payload.get('turn') == 'passed' and m.payload.get('why') == 'held'}
+          print('LOOK calls', len(calls), 'held', len(held), 'both', len({m.payload['id'] for m in rows if m.topic == 'act/turns' and m.payload.get('id') in held and m.payload.get('turn') == 'given'}))
           two = {k: v for k, v in ends.items() if len(v) > 1}
           print('LOOK rows', len(rows), 'ends', len(ends), 'twice', sorted(two))
           SKIP = ('body/state', 'light/drawn', 'mic2', 'servo', 'aim')
