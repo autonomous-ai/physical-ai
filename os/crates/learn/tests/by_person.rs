@@ -125,3 +125,47 @@ fn what_a_known_person_told_the_lamp_reaches_their_own_list_and_nobody_elses() {
     lamp.talks(5, "I also play chess", None);
     assert!(learner.round(&mut lamp).unwrap().is_none());
 }
+
+/// Both conversations belong to the room. A name found in one can retrieve
+/// the other without opening the other speaker's personal page.
+#[test]
+fn a_second_search_by_name_finds_another_speakers_line_as_theirs() {
+    use pai_mind::{bus_door, remembered::Asked};
+    let dir = tempfile::tempdir().unwrap();
+    let mut lamp = Lamp {
+        store: Days::open(
+            Options {
+                dir: dir.path().join("store"),
+                keep_days: 30,
+                local: LocalTime::Offset(0),
+            },
+            NOW,
+        )
+        .unwrap(),
+        through: BTreeMap::new(),
+        lists: BTreeMap::new(),
+    };
+    lamp.talks(0, "My tutor is Jules.", Some(ANA));
+    lamp.talks(25, "Jules is moving to Lima.", Some(BEN));
+    let mut search = |words: &str| {
+        let mut q = bus_door::recall_ask(&Asked {
+            person: Some(ANA.to_owned()),
+            words: words.to_owned(),
+            ..Default::default()
+        });
+        q["words_first"] = json!(true);
+        bus_door::recalled_lines(&lamp.ask(&q), None).join("\n")
+    };
+    let first = search("tutor");
+    assert!(
+        first.contains("the person here now said: My tutor is Jules."),
+        "{first}"
+    );
+    assert!(!first.contains("Lima"));
+    let next = search("Jules");
+    assert!(
+        next.contains("somebody else said: Jules is moving to Lima."),
+        "{next}"
+    );
+    assert!(!next.contains(BEN));
+}
