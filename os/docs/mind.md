@@ -470,9 +470,9 @@ request, rate limits and fallback. The service logs neither questions nor result
 **The talk says that it looks, and tells what it found when it is there** (0.240, `looked.rs`). The call
 only begins the search, and carries the words the person hears meanwhile (`say`): one ask of the model, and no
 "let me look" without a look. They go unsaid when the model wrote words of its own beside the call. The same goes
-for all that hands something on: a picture (`see`), work for the agent (`start_agent_task`) and a skill it does by
-its page (`start_skill`) (`hand_over.rs`). Work that was taken needs no second round. Work that wasn't has one, to
-say so, and in an answer that asks the person first the `say` isn't heard. When
+for work handed to the agent (`start_agent_task`) and a skill it does by its page (`start_skill`) (`hand_over.rs`).
+Work that was taken needs no second round. Work that wasn't has one, to say so, as has work that went to a computer
+they hadn't named, to say where. In an answer that asks the person first the `say` isn't heard. When
 the search is over, `pai-mind` asks `pai-act` for a turn to speak, as for a reminder that is due
 (`asked_by`, id `found-…`). That nothing was found is told
 too, and so is why nothing came: it took too long, too many look-ups were under way, or the search failed.

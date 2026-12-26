@@ -6540,8 +6540,8 @@ async fn work_goes_where_the_person_said_or_nowhere() {
 }
 
 /// What its agent does is said by the call that hands it over (the PM, 26 Dec): one answer, and never a
-/// word of it when it isn't asked for: after a picture it asks first. Refused, the model is asked again,
-/// to say so.
+/// word of it when it isn't asked for: after a picture it asks first. Refused, or gone to a computer they
+/// hadn't named, the model is asked again, to say so.
 #[tokio::test]
 async fn the_call_that_hands_work_over_says_so_and_none_is_promised_without_it() {
     let given = || Given {
@@ -6552,9 +6552,23 @@ async fn the_call_that_hands_work_over_says_so_and_none_is_promised_without_it()
     let writes = "My agent's writing it.";
     let work = json!({"task": "write a shopping list", "say": writes});
     let hands = || Turn::says(&[]).calling(START_TASK, work.clone());
+    let there = json!({"task": "write a shopping list", "on": "office", "say": writes});
     let shall = || Turn::says(&["Shall my agent do it?"]);
     for (answer, script, heard, rounds, asked) in [
-        (Ok(()), vec![hands()], writes, 1, 1),
+        (
+            Ok(()),
+            vec![Turn::says(&[]).calling(START_TASK, there)],
+            writes,
+            1,
+            1,
+        ),
+        (
+            Ok(()),
+            vec![hands(), Turn::says(&["It runs in the office."])],
+            "My agent's writing it. It runs in the office.",
+            2,
+            1,
+        ),
         (
             Err("no_agent".to_owned()),
             vec![hands(), Turn::says(&["It couldn't."])],
@@ -6565,11 +6579,11 @@ async fn the_call_that_hands_work_over_says_so_and_none_is_promised_without_it()
         (
             Ok(()),
             vec![
-                Turn::says(&[]).calling(see::NAME, json!({"say": "Let me see."})),
+                Turn::says(&[]).calling(see::NAME, json!({})),
                 hands(),
                 shall(),
             ],
-            "Let me see. Shall my agent do it?",
+            "Shall my agent do it?",
             3,
             0,
         ),

@@ -1,4 +1,4 @@
-//! What a person hears as the lamp hands something on, to the web, its eyes or its agent: a part of the
+//! What a person hears as the lamp hands something on, to the web or to its agent: a part of the
 //! call itself (`say`). The words and the call were two things of the model's, and nothing held them
 //! together: on the test lamp it said in 5 of 12 look-ups that it looks and had asked nothing, and that
 //! its agent writes a list nobody had asked it for (26 Dec). With no call there is no such word now.
@@ -7,18 +7,14 @@ use serde_json::{Value, json};
 
 /// The functions that hand something on: what is added to each one's description, and what its `say` is
 /// about. The search's are the words core-loop-m2 counted on the talk's model: 20 of 20 looked up and none
-/// promised, and 9 for 8 of 20 it knows by itself (26 Dec).
-const HANDS_ON: [(&str, &str, &str); 4] = [
+/// promised, and 9 for 8 of 20 it knows by itself (26 Dec). A picture has none: offered with its own `say`, it
+/// was taken before work that needs none, and 8 of 20 asks went to the agent for 12 (Bench M2 (b), 26 Dec).
+const HANDS_ON: [(&str, &str, &str); 3] = [
     (
         crate::search::NAME,
         " While it looks they hear your `say`, so the call is all you write: words that you are looking, \
          with no call, look nothing up.",
         "that you are looking, that fit what they asked. Nothing is found yet, so no answer and no guess.",
-    ),
-    (
-        crate::see::NAME,
-        " While you look they hear your `say`, so the call is all you write.",
-        "that you are having a look, that fit what they asked. You see nothing yet, so no guess.",
     ),
     (
         crate::tasks::START_TASK,
@@ -77,7 +73,7 @@ mod tests {
         {
             let name = tool["function"]["name"].as_str().unwrap().to_owned();
             let says = with_say(tool.clone());
-            let hands_on = name != crate::tasks::STOP_TASK;
+            let hands_on = ![crate::tasks::STOP_TASK, crate::see::NAME].contains(&name.as_str());
             assert_eq!(says != tool, hands_on, "{name}");
             if hands_on {
                 let given = &says["function"]["parameters"];
@@ -104,7 +100,7 @@ mod tests {
         };
         let calls = [
             call("set_light", json!({"say": "not mine"})),
-            call(crate::see::NAME, json!({"say": " "})),
+            call(crate::tasks::START_SKILL, json!({"say": " "})),
             call(
                 crate::tasks::START_TASK,
                 json!({"task": "t", "say": " My agent writes it. "}),

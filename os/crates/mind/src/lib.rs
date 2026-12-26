@@ -3056,8 +3056,15 @@ impl Mind {
                 serde_json::json!({"ok": true, "state": "started",
                     "body_and_light": tasks::SKILL_HAS, "voice": "yours", "now": tasks::SKILL_BEGUN})
             }
-            None => serde_json::json!({"ok": true, "state": "started",
-                "on": outcome.ok().flatten(), "now": tasks::WORK_BEGUN}),
+            None => {
+                let on = outcome.ok().flatten();
+                let mut told = serde_json::json!({"ok": true, "state": "started",
+                    "on": on, "now": tasks::WORK_BEGUN});
+                if tasks::went_unnamed(on.as_deref(), &call.args) {
+                    told["next"] = serde_json::json!(tasks::WHERE_IT_WENT);
+                }
+                told
+            }
             Some(why) => serde_json::json!({"ok": false, "why": why}),
         };
         (Some(Act::new("tasks", verb, Some(setting))), told)

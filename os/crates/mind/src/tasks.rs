@@ -17,6 +17,10 @@ pub const START_TASK: &str = "start_agent_task";
 /// What the talk is told of work it has just handed over.
 pub const WORK_BEGUN: &str = "Your agent is doing it now. You are told when it is over, with what \
                               came of it.";
+/// What is still to be said of work that went to a computer nobody had named: what they heard as it began
+/// was written before the place was known.
+pub const WHERE_IT_WENT: &str = "They named no place and have only heard that it has begun: tell them \
+                                 where it runs.";
 /// Starts a skill the agent does by its page (contracts 0.200 and 0.217).
 pub const START_SKILL: &str = "start_skill";
 /// What the talk is told of a skill it has just started. With "ok" alone it played its own version
