@@ -311,6 +311,7 @@ That they asked to be told as it ends ("let me know when it's done") is a part o
 `world/state` knows both. It includes the last words heard from the lamp in this stay, so the model can judge
 whether they have already exchanged greetings. The [thinking](thought.md) knows that this turn includes
 the greeting. Work for that listener and timers already waiting can go in the same reply. Each keeps its own receipt.
+An alarm that rings on a lamp put to sleep takes no such news along: it waits until the lamp is awake.
 For each additional item the mind checks what the person actually heard, including when they cut the lamp short.
 
 ## Its rules
