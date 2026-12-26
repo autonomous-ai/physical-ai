@@ -531,15 +531,20 @@ impl Mind {
             if let For::Work { id, word } = asked.of {
                 let (question, say) = crate::owed::question(actors.as_ref(), id, word)?;
                 asked.whether = format!("\"{}\"", question.replace('"', "'"));
-                let heard = crate::asked_first::surely_heard(&own, asked.ago(now_us));
-                missing = crate::owed::not_heard(say, &heard);
+                missing = crate::owed::not_heard(say, &asked.told(&own, now_us));
+                asked.will = Some(question);
             }
             let judge = crate::asked_first::to_judge(&asked, &own, &words, now_us)?;
-            Some((judge, missing))
+            let told = asked.told(&own, now_us);
+            Some((judge, missing, asked.will.map(|will| (will, told))))
         });
-        let (judge, missing) = judge.await.ok().flatten()?;
+        let (judge, missing, will) = judge.await.ok().flatten()?;
         let pieces = self.model.ask(judge);
-        Some(Judging { pieces, missing })
+        Some(Judging {
+            pieces,
+            missing,
+            will,
+        })
     }
 
     /// How to answer words that may mean harm, and whether the line with a place to turn follows by

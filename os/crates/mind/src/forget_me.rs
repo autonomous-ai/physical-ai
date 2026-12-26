@@ -43,6 +43,18 @@ pub const MORE: &str = " To tell them again what goes and what stays (their face
 /// What the model is told when they haven't said yes: what would go of theirs, and to ask. `owner`:
 /// whether they set the lamp up, as memory's page of them has it; none when memory didn't say.
 pub fn ask_first(owner: Option<bool>) -> Value {
+    json!({"ok": false, "why": crate::tasks::ASK_FIRST, "would_go": would_go(owner), "stays": STAYS,
+        "next": "Nothing is forgotten yet. If they asked something about it, answer that first. Then ask \
+                 them as a friend would, in two short sentences: what goes, everybody's days and pictures \
+                 too, and what stays, that it can't be undone, and whether you should. Then wait."})
+}
+
+/// All that goes with their yes, which they have to have been told ([`Asked::will`]).
+pub fn will(owner: Option<bool>) -> String {
+    format!("Forgotten for good: {}.", would_go(owner).join("; "))
+}
+
+fn would_go(owner: Option<bool>) -> Vec<&'static str> {
     let mut would_go = vec![
         "everything they told you, their reminders and timers",
         "the days and the pictures you kept, for everybody here",
@@ -52,10 +64,7 @@ pub fn ask_first(owner: Option<bool>) -> Value {
         Some(false) => {}
         None => would_go.push(IF_OWNER),
     }
-    json!({"ok": false, "why": crate::tasks::ASK_FIRST, "would_go": would_go, "stays": STAYS,
-        "next": "Nothing is forgotten yet. If they asked something about it, answer that first. Then ask \
-                 them as a friend would, in two short sentences: what goes, everybody's days and pictures \
-                 too, and what stays, that it can't be undone, and whether you should. Then wait."})
+    would_go
 }
 
 /// What goes besides when it is the one who set the lamp up.

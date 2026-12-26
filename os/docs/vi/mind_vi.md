@@ -227,6 +227,11 @@ Khi dịch vụ giọng nói không liên lạc được (`voice/link`), câu n�
 Cho đến khi được nghe trọn, lần gọi trả lời một câu của người được cho biết nó đã đến hạn, nên "trà của
 tôi xong chưa?" có câu trả lời.
 
+**Điều đang chờ họ trả lời** (`asked_first.rs`, hợp đồng [0.320](../contract/0.320.md)) là một danh sách duy nhất: điều agent hỏi, và điều đèn hỏi trước khi làm.
+Mỗi câu của họ được mô hình xét riêng (`they_said.md`): đồng ý, từ chối, muốn khác đi, trả lời, hay chuyện khác. Với việc không thể hoàn lại và với câu hỏi của
+agent, sau lời đồng ý còn một câu hỏi riêng nữa (`heard_all.md`): trong việc sắp làm (`Asked::will`) có điều gì họ chưa được cho biết kể từ lần hỏi đầu tiên
+không? Nếu có thì không làm gì, và họ được hỏi lại kèm phần còn thiếu.
+
 ## Luật của nó
 
 Kiểm tra trong mã, trước mọi yêu cầu, không bao giờ để cho prompt

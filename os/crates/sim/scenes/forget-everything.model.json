@@ -12,7 +12,12 @@
     {"when": "forget all you know", "first_ms": 400, "calls": [{"name": "forget_everything", "arguments": {}}]},
     {"role": "tool", "first_ms": 300, "say": "All of it, for good?"},
     {"when": "they said next: \"hey lamp, yes, do it", "first_ms": 300, "say": "yes"},
+    {"when": "what will be done: ", "first_ms": 300, "say": "yes"},
     {"when": "yes, do it", "first_ms": 400, "say": "Okay, I'll do that."},
+    {"role": "tool", "first_ms": 300, "say": "Everybody's days and pictures would go too. Shall I?"},
+    {"when": "they said next: \"hey lamp, yes, all of that", "first_ms": 300, "say": "yes"},
+    {"when": "yes, all of that", "first_ms": 400, "say": "Okay, all of it."},
+    {"when": "everybody's days and pictures would go too", "first_ms": 300, "say": "no"},
     {"role": "tool", "first_ms": 300, "say": "It's all gone. I still know your face."},
     {"again": true, "first_ms": 300, "say": "Nothing I still have."}
   ]

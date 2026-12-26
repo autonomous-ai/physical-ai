@@ -1,5 +1,6 @@
 # "Forget everything about me" (contract 0.297), by somebody the lamp knows: it asks once, and nothing is gone yet; it says the
-# time, and a yes after that isn't to its question; asked again, their yes to it is judged, and the mind has it done. From then on
+# time, and a yes after that isn't to its question; asked again, they say yes to half of it, so
+# nothing goes and they are asked for the rest; with their yes to all of it the mind has it done. From then on
 # neither model is told what they had said, and the day's record has nothing of it. They `speak`: a `say` has no face, and the lamp forgets nothing for
 # somebody it can't tell.
 # Run it with `pai-sim run DIR --kit --full --brain --mind-script forget-everything.model.json --thought-script
@@ -13,5 +14,6 @@
 0:56 speak 0:58 Hey Lamp, yes to that
 1:10 speak 1:12 Hey Lamp, forget all you know of me
 1:24 speak 1:26 Hey Lamp, yes, do it
-1:42 speak 1:44 Hey Lamp, what did I tell you just now?
-1:58 end
+1:42 speak 1:44 Hey Lamp, yes, all of that
+2:00 speak 2:02 Hey Lamp, what did I tell you just now?
+2:16 end

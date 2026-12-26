@@ -14,6 +14,10 @@
 //!   which so waits for nothing but this one word.
 //! - **Words that may mean harm** are no answer to anything, and wait for nothing: they aren't judged, and
 //!   what the lamp asked before them is over (Reviewer 1 on #12964, 26 Dec).
+//! - **A yes to half of it is none.** What can't be undone, and what an agent asks, is compared with what
+//!   they were told of it, by a question of its own once they said yes ([`all_told`]): with anything left out
+//!   nothing is done, and they are asked again (0 of 20 such yeses were caught before it, core-loop-m2 on
+//!   #12964, 26 Dec).
 //! - **With their yes** to its own question the mind makes the call that asked; the agent's question takes
 //!   any answer, word for word. The talk goes on from what came of it.
 //!   It is never asked for the yes itself: with an answer to give and a function to choose besides, it said
@@ -41,6 +45,9 @@ pub struct Asked {
     pub of: For,
     /// What they were asked, as it goes on from "You asked somebody".
     pub whether: String,
+    /// What will be done with their yes, whole: they have to have been told all of it. None where a yes to
+    /// the question is enough.
+    pub will: Option<String>,
     /// Whose answer it waits for.
     pub whose: Whose,
     /// It is over once the lamp has said anything else: for what can't be undone, so that a yes a while
@@ -49,6 +56,8 @@ pub struct Asked {
     /// The line the question answered, or the talk it was said in. None of an agent's.
     pub line: String,
     pub at_us: u64,
+    /// When they were first asked it: what they were told of it since then counts.
+    pub first_us: u64,
     /// The lamp said something after it was told to ask: until then nobody was.
     pub said: bool,
     /// The words it asked with. An agent's are asked of `pai-tasks` as they are needed.
@@ -110,10 +119,12 @@ impl Asked {
         Self {
             of: For::Work { id, word },
             whether: String::new(),
+            will: None,
             whose,
             while_last: false,
             line: String::new(),
             at_us: word,
+            first_us: word,
             said: true,
             question: String::new(),
         }
@@ -172,6 +183,17 @@ impl Asked {
         }
     }
 
+    /// All they were told since they were first asked it, as far as anybody knows that they heard it.
+    pub fn told(&self, own: &[crate::Own], now_us: u64) -> String {
+        let first = Duration::from_micros(now_us.saturating_sub(self.first_us));
+        let mut told = surely_heard(own, first);
+        // The voice hasn't told of the question yet.
+        if self.since(own, now_us).next().is_none() {
+            told = format!("{told}\n{}", self.question);
+        }
+        told.trim().to_owned()
+    }
+
     fn since<'a>(
         &self,
         own: &'a [crate::Own],
@@ -191,6 +213,8 @@ impl Asked {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Reply {
     Yes,
+    /// A yes from before they were told all it is to: nothing is done with it, and they are asked again.
+    TooSoon,
     No,
     /// They want it otherwise.
     Change,
@@ -203,8 +227,11 @@ pub enum Reply {
 /// The model was asked what a line is to a question.
 pub struct Judging {
     pub pieces: mpsc::Receiver<Piece>,
-    /// What of the question they have to have heard for a yes, and haven't ([`crate::owed::not_heard`]).
+    /// What of the question they have to have heard to the letter for a yes, and haven't
+    /// ([`crate::owed::not_heard`]).
     pub missing: Vec<String>,
+    /// What will be done with a yes, and what they were told of it.
+    pub will: Option<(String, String)>,
 }
 
 /// What somebody's next line is to the question that waits for them. A question of its own, with nothing
@@ -239,6 +266,37 @@ pub async fn reply(pieces: mpsc::Receiver<Piece>) -> Reply {
         Err(why) => {
             eprintln!(
                 "pai-mind: what they said to the question isn't known: {}",
+                why.0
+            );
+            Reply::Other
+        }
+    }
+}
+
+/// Whether they were told all that will be done, once they said yes. A question of its own: asked together
+/// with whether it was a yes, a yes to half a mail was taken each time (core-loop-m2's words and count).
+const HEARD_ALL: &str = include_str!("heard_all.md");
+
+/// Asks whether anything is in what `will` be done that they weren't `told`.
+pub fn all_told(will: &str, told: &str) -> Ask {
+    let quoted = |words: &str| words.trim().replace('"', "'");
+    let given = format!(
+        "What will be done: \"{}\"\nWhat they were told: \"{}\"",
+        quoted(will),
+        quoted(told)
+    );
+    Ask::line(HEARD_ALL, &given, Vec::new())
+}
+
+/// What their yes is, by the pieces of [`all_told`]. With no answer to that nobody can say.
+pub async fn yes_to_all(pieces: mpsc::Receiver<Piece>) -> Reply {
+    match crate::for_me::first_word_of(pieces).await {
+        Ok(word) if word.eq_ignore_ascii_case("no") => Reply::Yes,
+        Ok(word) if word.eq_ignore_ascii_case("yes") => Reply::TooSoon,
+        Ok(_) => Reply::Other,
+        Err(why) => {
+            eprintln!(
+                "pai-mind: whether they were told all of it isn't known: {}",
                 why.0
             );
             Reply::Other
@@ -317,6 +375,15 @@ pub fn ask_first(whether: &str) -> Value {
     json!({"ok": false, "why": crate::tasks::ASK_FIRST,
         "next": format!("Nothing is done yet. If they asked something about it, answer that first. Ask \
                          them shortly {whether}. Then wait.")})
+}
+
+/// The same (`ask`), after a yes to less than all of it.
+pub fn ask_again(mut ask: Value) -> Value {
+    ask["their_yes"] =
+        "They have just said yes, but you hadn't told them all of this yet. Nothing is done \
+                        with that yes. Tell them what you had left out, and ask them again."
+            .into();
+    ask
 }
 
 /// What came of a skill's run (`began`), with what the person is asked now that it has begun.
@@ -429,10 +496,12 @@ mod tests {
                 on_no: None,
             },
             whether: "whether to turn yourself off".into(),
+            will: None,
             whose: Whose::Anybody,
             while_last: false,
             line: "l-1".into(),
             at_us: now_us - 60_000_000,
+            first_us: now_us - 60_000_000,
             said: true,
             question: "Shall I turn off?".into(),
         };
@@ -537,6 +606,53 @@ mod tests {
         assert_eq!(asked.last_us(&lines, now_us), 70_000_000);
         // With nothing the voice has told of, nobody knows what they heard.
         assert!(to_judge(&asked, &[], "Yes.", now_us).is_none());
+    }
+
+    /// All since they were first asked counts as told, and nothing they didn't hear. The question itself does
+    /// before the voice has told of it.
+    #[test]
+    fn what_they_were_told_is_all_since_they_were_first_asked() {
+        let now_us = 100_000_000;
+        let mut asked = Asked::of_work(7, now_us - 20_000_000, Whose::Anybody);
+        asked.first_us = now_us - 60_000_000;
+        asked.question = "And your timers. Shall I?".into();
+        let mut lines = vec![
+            own(90, "Good morning.", "m-1"),
+            own(50, "All you told me goes.", "l-1"),
+        ];
+        let told = |lines: &[crate::Own]| asked.told(lines, now_us);
+        assert_eq!(
+            told(&lines),
+            "All you told me goes.\nAnd your timers. Shall I?"
+        );
+        lines.push(own(5, "And your timers.", "l-2"));
+        assert_eq!(told(&lines), "All you told me goes.\nAnd your timers.");
+        // Cut with nothing told of where.
+        lines[2].cut = true;
+        assert_eq!(told(&lines), "All you told me goes.");
+        let given = all_told("Your \"timers\" go.", &told(&lines)).messages;
+        let given = json!(given).to_string();
+        assert!(given.contains("Your 'timers' go."), "{given}");
+        assert!(given.contains("All you told me goes."), "{given}");
+    }
+
+    /// Only a clear word that nothing was left out makes it a yes.
+    #[tokio::test]
+    async fn a_yes_counts_once_nothing_was_left_out() {
+        for (says, was) in [
+            (vec!["No", "."], Reply::Yes),
+            (vec!["yes"], Reply::TooSoon),
+            (vec!["hm"], Reply::Other),
+            (vec![], Reply::Other),
+        ] {
+            let model = crate::model::Scripted::new(vec![crate::model::Turn::says(&says)]);
+            let ask = all_told("It goes.", "It goes.");
+            assert_eq!(
+                yes_to_all(crate::Model::ask(&*model, ask)).await,
+                was,
+                "{says:?}"
+            );
+        }
     }
 
     #[tokio::test]

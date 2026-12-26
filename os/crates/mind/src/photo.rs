@@ -42,16 +42,19 @@ fn keep(keep: bool) -> Call {
 
 /// The question the decision `id` puts to whoever has the face numbered `face`.
 pub(crate) fn asked(face: u64, id: &str) -> Asked {
+    let now_us = clock::now_us();
     Asked {
         of: For::Call {
             call: keep(true),
             on_no: Some(keep(false)),
         },
         whether: WHETHER.to_owned(),
+        will: None,
         whose: Whose::Face(face),
         while_last: false,
         line: id.to_owned(),
-        at_us: clock::now_us(),
+        at_us: now_us,
+        first_us: now_us,
         said: true,
         // The voice says what was heard of it.
         question: String::new(),
@@ -101,7 +104,7 @@ impl Mind {
             Yes::Said => None,
             Yes::Already => Some(asked_first::done_already()),
             Yes::Cut => Some(acts::not_taken(crate::rules::why::CUT)),
-            Yes::AskFirst | Yes::SaidNo => Some(asked_first::ask_first(WHETHER)),
+            Yes::AskFirst | Yes::SaidNo | Yes::TooSoon => Some(asked_first::ask_first(WHETHER)),
         }
     }
 }

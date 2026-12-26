@@ -6497,9 +6497,12 @@ async fn what_they_say_to_the_agents_question_goes_to_the_agent() {
         let handed = Handed::answering(took.clone());
         // The answer is made beside the judging, and made anew once there is something to tell of it.
         let anew = judged.is_some() && told != "hasn't got yet";
+        // After a yes, whether they were told all of it.
+        let compared = matches!(judged, Some("yes" | "Yes.")) && told != untold;
         let turns = [
             Some(Turn::says(&["All right."])),
             judged.map(|word| Turn::says(&[word])),
+            compared.then(|| Turn::says(&["no"])),
             anew.then(|| Turn::says(&["It has that."])),
         ];
         let model = Scripted::new(turns.into_iter().flatten().collect());
@@ -6528,9 +6531,10 @@ async fn what_they_say_to_the_agents_question_goes_to_the_agent() {
         let acts: Vec<_> = done.0.acts.iter().map(|act| act.verb.clone()).collect();
         assert_eq!(acts, Vec::from_iter(brought.map(|_| "answer".to_owned())));
         let asked = model.asked();
-        let asks_made = 1 + usize::from(judged.is_some()) + usize::from(anew);
+        let compared = usize::from(compared);
+        let asks_made = 1 + usize::from(judged.is_some()) + compared + usize::from(anew);
         assert_eq!(asked.len(), asks_made);
-        let talk = &asked[if anew { 2 } else { 0 }].system;
+        let talk = &asked[if anew { 2 + compared } else { 0 }].system;
         assert!(talk.contains(told), "{told}: {talk}");
         assert_eq!(talk.contains("answered its question"), brought.is_some());
         if judged.is_some() {
@@ -15180,15 +15184,19 @@ async fn everything_about_them_is_forgotten_once_they_said_yes() {
             assert!(said[3].contains(words), "{}", said[3]);
         }
         assert!(!said[3].contains(IT_WAS_ASKED));
-        assert!(said[4].contains("you_still_know"), "{}", said[4]);
+        // And then, whether they were told all that goes.
+        for words in ["their reminders and timers", "Everything, for good?"] {
+            assert!(said[4].contains(words), "{}", said[4]);
+        }
+        assert!(said[5].contains("you_still_know"), "{}", said[5]);
         // Memory can't tell whose the days are: said before the yes, and after. So what stays.
-        for told in [&said[1], &said[4]] {
+        for told in [&said[1], &said[5]] {
             assert!(told.contains("for everybody"), "{told}");
             assert!(told.to_lowercase().contains("their face and their name"));
         }
         assert!(said[2].contains("(their face and their name)"));
-        assert_eq!(said[4].contains("not_theirs_to_forget"), !owner);
-        assert_eq!(said[4].contains("while you saw nobody you know"), owner);
+        assert_eq!(said[5].contains("not_theirs_to_forget"), !owner);
+        assert_eq!(said[5].contains("while you saw nobody you know"), owner);
         tokio::time::sleep(Duration::from_millis(100)).await;
         let kept = json!(*stage.journalled.lock().unwrap()).to_string();
         assert!(!kept.contains("Yes, do"), "{kept}");
@@ -15337,7 +15345,7 @@ async fn a_yes_after_something_else_the_lamp_said_forgets_nothing() {
         let mut turns = yes_to_it().1;
         if !gone {
             // Whether it was a yes isn't even asked.
-            turns.remove(3);
+            turns.drain(3..5);
         }
         let (mind, model, senses, stage) = remembering(turns, stage);
         let line = |n: &str, words: &str| Line {
@@ -15395,7 +15403,7 @@ async fn a_question_about_it_is_no_yes_and_it_asks_again() {
         assert!(stage.asked().is_empty(), "{:?}", stage.asked());
         assert!(said[4].contains("Nothing is forgotten yet"), "{}", said[4]);
         lines.push(("7", "Then yes."));
-        turns.extend(["Okay.", "Yes.", "It's gone."].map(|says| Turn::says(&[says])));
+        turns.extend(["Okay.", "Yes.", "No.", "It's gone."].map(|says| Turn::says(&[says])));
         let (stage, said) = everything(memory(), schedule(), &(lines, turns)).await;
         assert_eq!(stage.asked().len(), 2, "{:?}", stage.asked());
         assert!(said[6].contains("Your name stays. Shall I?"), "{}", said[6]);
@@ -15421,7 +15429,70 @@ async fn a_question_nobody_answered_is_gone_once_the_talk_is_over() {
         };
         hear(&mind, yes).await;
         assert_eq!(stage.asked().is_empty(), over);
-        assert_eq!(model.asked().len(), if over { 3 } else { 5 });
+        assert_eq!(model.asked().len(), if over { 3 } else { 6 });
+    }
+}
+
+/// A yes to half of it (core-loop-m2 on #12964, 26 Dec): what goes is compared with what they were told of
+/// it, and with anything left out nothing goes. The talk is told all of it and asks again, and what they
+/// were told both times counts.
+#[tokio::test]
+async fn a_yes_to_half_of_it_forgets_nothing_and_they_are_asked_again() {
+    const HALF: &str = "All you told me goes, for good?";
+    const REST: &str = "Everybody's days and pictures too. Shall I?";
+    let stage = Stage::default()
+        .answering(acts::MEMORY_FORGET, Ok(json!({"ok": true})))
+        .answering(acts::SCHEDULE_CALL, Ok(json!({"ok": true})));
+    let says = |words: &str| Turn::says(&[words]);
+    let turns = vec![
+        Turn::says(&[]).calling(acts::FORGET_ME, json!({})),
+        says(HALF),
+        // The answer beside their yes, what that was, and whether anything was left out.
+        says("It's gone."),
+        says("yes"),
+        says("Yes."),
+        says(REST),
+        says("It's gone."),
+        says("yes"),
+        says("no"),
+        says("Now it's gone."),
+    ];
+    let (mind, model, senses, stage) = remembering(turns, stage);
+    let heard = |ago: u64, text: &str, of: &str| Own {
+        ago: Duration::from_millis(ago),
+        theirs: false,
+        by: Sayer::default(),
+        text: text.into(),
+        cut: false,
+        as_is: false,
+        of: vec![of.into()],
+        misnamed: false,
+        unheard: String::new(),
+    };
+    let line = |n: &str, words: &str| Line {
+        line: n.into(),
+        ..from("7", words)
+    };
+    hear(&mind, line("l-0", "Forget everything about me")).await;
+    *senses.own.lock().unwrap() = vec![heard(0, HALF, "l-0")];
+    hear(&mind, line("l-1", "Yes.")).await;
+    assert!(stage.asked().is_empty(), "{:?}", stage.asked());
+    let asked = model.asked();
+    assert_eq!(asked.len(), 6);
+    for words in ["the days and the pictures you kept", HALF] {
+        assert!(asked[4].words.contains(words), "{}", asked[4].words);
+    }
+    let told = json!(asked[5].messages).to_string();
+    for words in ["They have just said yes", "for everybody here"] {
+        assert!(told.contains(words), "{told}");
+    }
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    *senses.own.lock().unwrap() = vec![heard(10, HALF, "l-0"), heard(0, REST, "l-1")];
+    hear(&mind, line("l-2", "Yes, those too.")).await;
+    assert_eq!(stage.asked().len(), 2, "{:?}", stage.asked());
+    let asked = model.asked();
+    for words in [HALF, REST] {
+        assert!(asked[8].words.contains(words), "{}", asked[8].words);
     }
 }
 
@@ -15466,15 +15537,15 @@ async fn what_could_not_be_forgotten_is_said() {
     let (stage, said) = everything(refused, Ok(json!({"ok": true})), &yes_to_it()).await;
     assert_eq!(stage.asked().len(), 1);
     assert!(
-        said[4].contains("no word that anything is gone"),
+        said[5].contains("no word that anything is gone"),
         "{}",
-        said[4]
+        said[5]
     );
     let not_gone = r#""not_gone":["their reminders and timers"]"#;
     for (owner, asked) in [(false, 2), (true, 4)] {
         let gone = json!({"ok": true, "removed": 12, "owner": owner});
         let (stage, said) = everything(gone, Err("no_answer".into()), &yes_to_it()).await;
-        assert!(said[4].contains(not_gone), "{}", said[4]);
+        assert!(said[5].contains(not_gone), "{}", said[5]);
         assert_eq!(stage.asked().len(), asked, "{:?}", stage.asked());
     }
 }
@@ -15493,6 +15564,8 @@ fn yes_to_it() -> Talk {
             Turn::says(&["Everything, for good? "]),
             Turn::says(&["Okay, I'll do that."]),
             Turn::says(&["Yes"]),
+            // Nothing was left out.
+            Turn::says(&["No"]),
             Turn::says(&["It's gone."]),
         ],
     )
@@ -15757,12 +15830,14 @@ async fn a_yes_to_a_question_nobody_heard_forgets_nothing() {
 
 #[tokio::test]
 async fn removing_a_page_takes_the_owners_second_answer_for_that_page_only() {
-    for (owner, yes, skill, interrupted, count) in [
-        (true, "yes", "movie", false, 1),
-        (true, "yes", "movie", true, 0),
-        (true, "no", "movie", false, 0),
-        (true, "yes", "another", false, 0),
-        (false, "yes", "movie", false, 0),
+    for (owner, yes, skill, interrupted, left_out, count) in [
+        (true, "yes", "movie", false, "no", 1),
+        // They weren't told that it is for good, or which one.
+        (true, "yes", "movie", false, "yes", 0),
+        (true, "yes", "movie", true, "no", 0),
+        (true, "no", "movie", false, "no", 0),
+        (true, "yes", "another", false, "no", 0),
+        (false, "yes", "movie", false, "no", 0),
     ] {
         let calls =
             |name: &str| Turn::says(&[]).calling(tasks::REMOVE_SKILL, json!({"skill": name}));
@@ -15774,6 +15849,9 @@ async fn removing_a_page_takes_the_owners_second_answer_for_that_page_only() {
         });
         if owner && !interrupted {
             turns.push(Turn::says(&[if skill == "movie" { yes } else { "other" }]));
+            if (skill, yes) == ("movie", "yes") {
+                turns.push(Turn::says(&[left_out]));
+            }
         }
         turns.push(Turn::says(&["There you are."]));
         let handed = Handed::answering(Ok(()));
@@ -15809,7 +15887,11 @@ async fn removing_a_page_takes_the_owners_second_answer_for_that_page_only() {
             },
         )
         .await;
-        assert_eq!(handed.asks().len(), count, "{owner}, {yes}, {skill}");
+        assert_eq!(
+            handed.asks().len(),
+            count,
+            "{owner}, {yes}, {skill}, {left_out}"
+        );
     }
 }
 
@@ -15907,6 +15989,42 @@ async fn an_agents_question_takes_her_own_words_alone_and_none_of_harm() {
     }
 }
 
+/// A yes to half a mail sends none (core-loop-m2 on #12964, 26 Dec: 0 of 20 such yeses were caught): the talk
+/// is told the whole of it and asks again. With nobody to say whether they were told all, none goes either.
+#[tokio::test]
+async fn a_yes_to_half_a_mail_sends_none_and_the_whole_is_told() {
+    let word = crate::clock::now_us().saturating_sub(40_000_000);
+    let mail = "Shall I do this? To Ben: I can't make it on Friday. Bring the keys.";
+    for (left_out, sent) in [("yes", 0), ("hm", 0), ("no", 1)] {
+        let handed = Handed::answering(Ok(()));
+        let model = Scripted::new(vec![
+            Turn::says(&["It's sent."]),
+            Turn::says(&["yes"]),
+            Turn::says(&[left_out]),
+            Turn::says(&["And that he should bring the keys. Okay?"]),
+        ]);
+        let question = json!({"id": 7, "data": {"ask": mail, "say": []}});
+        let mind = Mind::with_tasks(
+            model.clone(),
+            Arc::new(Two(word, false)),
+            Arc::new(Kept::default()),
+            Arc::new(Stage::default().answering(acts::WORK_WORD, Ok(question))),
+            handed.clone(),
+        );
+        hear(&mind, said_by("l-1", "Yes.", Some(0))).await;
+        assert_eq!(handed.asks().len(), sent, "{left_out}");
+        let asked = model.asked();
+        for words in ["Bring the keys.", "Shall I send it?"] {
+            assert!(asked[2].words.contains(words), "{}", asked[2].words);
+        }
+        let told = asked.get(3).map(|talk| talk.system.as_str());
+        let told = told.is_some_and(|talk| {
+            talk.contains("Bring the keys.") && talk.contains("what of that you had left out")
+        });
+        assert_eq!(told, left_out == "yes", "{left_out}");
+    }
+}
+
 /// With two questions open a line answers the one they were asked last, whichever kind that is. The one
 /// before gets nothing of it and stays open: a yes to a newer question sends no mail (the PM on #12964).
 #[tokio::test]
@@ -15916,11 +16034,13 @@ async fn a_yes_is_to_the_question_they_were_asked_last() {
         let now_us = crate::clock::now_us();
         let ago = |s: u64| now_us.saturating_sub(s * 1_000_000);
         let handed = Handed::answering(Ok(()));
-        let model = Scripted::new(vec![
-            Turn::says(&["All right."]),
-            Turn::says(&["yes"]),
-            Turn::says(&["Good."]),
-        ]);
+        let mut turns = vec![Turn::says(&["All right."]), Turn::says(&["yes"])];
+        if !off_is_last {
+            // They were told all of the mail.
+            turns.push(Turn::says(&["no"]));
+        }
+        turns.push(Turn::says(&["Good."]));
+        let model = Scripted::new(turns);
         let question = json!({"id": 7, "data": {"ask": "Shall I send it?", "say": []}});
         // The agent asked first both times: which they were asked last goes by what was said.
         let mind = Mind::with_tasks(
@@ -15940,10 +16060,12 @@ async fn a_yes_is_to_the_question_they_were_asked_last() {
                 on_no: None,
             },
             whether: "whether to turn yourself off".into(),
+            will: None,
             whose: crate::asked_first::Whose::Anybody,
             while_last: false,
             line: "l-0".into(),
             at_us: ago(30),
+            first_us: ago(30),
             said: true,
             question: "Shall I turn off?".into(),
         };

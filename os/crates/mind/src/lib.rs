@@ -1990,8 +1990,12 @@ impl Mind {
             && let Ok(mut open) = self.asked_first.lock()
         {
             asked.question.clone_from(&answer.text);
-            // Asked once more, it is the same question.
-            open.retain(|one| (&one.whether, &one.whose) != (&asked.whether, &asked.whose));
+            // Asked once more, it is the same question, and what they were told of it before counts.
+            let same = |one: &Asked| (&one.whether, &one.whose) == (&asked.whether, &asked.whose);
+            let before = open.iter().position(same);
+            if let Some(at) = before {
+                asked.first_us = open.remove(at).first_us;
+            }
             open.push(asked);
         }
         // Said by the mind's own asks, it is said only once the voice has: words nobody heard are no
@@ -2808,7 +2812,7 @@ impl Mind {
                     let said = match self.their_yes(call, asked, turn, answer) {
                         Yes::Said => Some(true),
                         Yes::SaidNo => Some(false),
-                        Yes::AskFirst => {
+                        Yes::AskFirst | Yes::TooSoon => {
                             ask_them.push((results.len(), whether));
                             None
                         }
@@ -2974,13 +2978,16 @@ impl Mind {
         // What would go is told by whether they set the lamp up.
         let whose = Whose::Person(person.clone());
         let asked = (acts::FORGET_ME, forget_me::WHETHER, whose);
-        match self.their_yes(call, asked, turn, answer) {
+        let yes = self.their_yes(call, asked, turn, answer);
+        match yes {
             Yes::Said => {}
             Yes::Already => return asked_first::done_already(),
             Yes::Cut => return acts::not_taken(rules::why::CUT),
-            Yes::AskFirst | Yes::SaidNo => {
+            Yes::AskFirst | Yes::SaidNo | Yes::TooSoon => {
                 let page = self.remembered(Some(person)).await.person;
-                return forget_me::ask_first(page.map(|page| page.owner));
+                let owner = page.map(|page| page.owner);
+                let ask = forget_me::ask_first(owner);
+                return answer.asks_of(&yes, forget_me::will(owner), ask);
             }
         }
         let actors = self.actors.clone();
@@ -3007,7 +3014,8 @@ impl Mind {
     ) -> Yes {
         // As the model made it: a skill's own function stands in the run it became.
         let args = call.args.get("args").unwrap_or(&call.args).clone();
-        if let Some((asked, yes, done)) = &mut answer.their_yes
+        let mut too_soon = false;
+        if let Some((asked, reply, done)) = &mut answer.their_yes
             && (asked.call()).is_some_and(|asked| asked.name == function && asked.args == args)
             && asked.whose == whose
         {
@@ -3017,15 +3025,22 @@ impl Mind {
             if answer.out.is_closed() || self.newest.load(Ordering::SeqCst) != turn {
                 return Yes::Cut;
             }
-            *done = true;
-            self.answered_first(asked);
-            return if *yes { Yes::Said } else { Yes::SaidNo };
+            too_soon = *reply == Reply::TooSoon;
+            if !too_soon {
+                *done = true;
+                self.answered_first(asked);
+                return match reply {
+                    Reply::Yes => Yes::Said,
+                    _ => Yes::SaidNo,
+                };
+            }
         }
         let kept = Call {
             id: call.id.clone(),
             name: function.to_owned(),
             args,
         };
+        let now_us = clock::now_us();
         answer.asks_first = Some(Asked {
             of: For::Call {
                 // A skill that asks them once it began is told their no as well.
@@ -3033,14 +3048,19 @@ impl Mind {
                 call: kept,
             },
             whether: whether.to_owned(),
+            will: None,
             whose,
             while_last: [acts::FORGET_ME, tasks::REMOVE_SKILL].contains(&function),
             line: answer.cause_id.clone(),
-            at_us: clock::now_us(),
+            at_us: now_us,
+            first_us: now_us,
             said: false,
             question: String::new(),
         });
-        Yes::AskFirst
+        match too_soon {
+            true => Yes::TooSoon,
+            false => Yes::AskFirst,
+        }
     }
 
     /// What came of `line` as an answer to the question it can answer ([`asked_first`]), if it is one, in
@@ -3061,43 +3081,51 @@ impl Mind {
             Some(judging) => judging,
             None => self.judging(&asked, words.clone()).await?,
         };
-        let reply = asked_first::reply(judging.pieces).await;
+        let mut reply = asked_first::reply(judging.pieces).await;
+        // A yes is one once they were told all it is to.
+        let (will, told) = judging.will.unwrap_or_default();
+        if reply == Reply::Yes && !judging.missing.is_empty() {
+            reply = Reply::TooSoon;
+        } else if reply == Reply::Yes && !will.is_empty() {
+            let ask = asked_first::all_told(&will, &told);
+            reply = asked_first::yes_to_all(self.model.ask(ask)).await;
+        }
         match (asked.of.clone(), reply) {
-            (For::Call { call, .. }, Reply::Yes) => {
-                answer.their_yes = Some((asked, true, false));
+            // The call itself tells the talk what to ask them, when it was too soon.
+            (For::Call { call, .. }, Reply::Yes | Reply::TooSoon) => {
+                answer.their_yes = Some((asked, reply, false));
                 Some(Came::Call(call))
             }
             (For::Call { call, on_no }, Reply::No) => {
                 self.answered_first(&asked);
                 if on_no.as_ref() == Some(&call) {
-                    answer.their_yes = Some((asked, false, false));
+                    answer.their_yes = Some((asked, reply, false));
                 }
                 on_no.map(Came::Call)
             }
             (For::Call { .. }, _) => None,
+            // Whoever says no needn't know all of it. With more said since, that line has these words too, and
+            // is asked about whole.
+            (For::Work { id, .. }, Reply::TooSoon) => {
+                let told = tasks::not_all_heard(&will, &judging.missing);
+                (self.newest.load(Ordering::SeqCst) == turn)
+                    .then_some(Came::Agent(work::Answered { id, told }))
+            }
             (For::Work { id, word }, reply) => {
-                let brought = self.bring(
-                    turn,
-                    line,
-                    words,
-                    (id, word, reply),
-                    &judging.missing,
-                    answer,
-                );
+                let brought = self.bring(turn, line, words, (id, word, reply), answer);
                 brought.await.map(Came::Agent)
             }
         }
     }
 
     /// Their answer to question `word` of the agent at work `id` brought to it, word for word as it was
-    /// heard, before the talk says anything of it. A yes to what they haven't heard whole is none: `missing`.
+    /// heard, before the talk says anything of it.
     async fn bring(
         &self,
         turn: u64,
         line: &Line,
         words: String,
         (id, word, reply): (u64, u64, Reply),
-        missing: &[String],
         answer: &mut Answer,
     ) -> Option<work::Answered> {
         let told = tasks::answered(reply)?;
@@ -3106,11 +3134,6 @@ impl Mind {
             return None;
         }
         let yes = reply == Reply::Yes;
-        // Whoever says no needn't know where it would have gone.
-        if yes && !missing.is_empty() {
-            let told = tasks::not_all_heard(missing);
-            return Some(work::Answered { id, told });
-        }
         let tasks = self.tasks.clone()?;
         let person = person_of(line, self.senses.world().as_ref());
         let ask = self.task_ask(answer.ask_id(0), line, person);
@@ -3277,11 +3300,15 @@ impl Mind {
                     "whether to delete the skill \"{work}\" for good (turning it off would keep it)"
                 );
                 let asked = (tasks::REMOVE_SKILL, whether.as_str(), Whose::Person(who));
-                let not_yet = match self.their_yes(&call, asked, turn, answer) {
+                let yes = self.their_yes(&call, asked, turn, answer);
+                let not_yet = match yes {
                     Yes::Said => None,
                     Yes::Already => Some(asked_first::done_already()),
                     Yes::Cut => Some(acts::not_taken(rules::why::CUT)),
-                    Yes::AskFirst | Yes::SaidNo => Some(asked_first::ask_first(&whether)),
+                    Yes::AskFirst | Yes::SaidNo | Yes::TooSoon => {
+                        let will = format!("The skill \"{work}\" is deleted for good.");
+                        Some(answer.asks_of(&yes, will, asked_first::ask_first(&whether)))
+                    }
                 };
                 if let Some(told) = not_yet {
                     return (None, told);
@@ -3792,6 +3819,8 @@ enum Yes {
     Cut,
     /// They haven't said it: they are asked in this answer.
     AskFirst,
+    /// They said it before they had been told all of it: they are asked again in this answer.
+    TooSoon,
 }
 
 /// One answer as it is made: where its clauses go, what is still to be cut, and what it did.
@@ -3830,8 +3859,8 @@ struct Answer {
     asks_first: Option<Asked>,
     /// What they were asked before this line that it can answer.
     was_asked: Option<Asked>,
-    /// What they answered in this answer, whether that was a yes, and whether it has been done.
-    their_yes: Option<(Asked, bool, bool)>,
+    /// What they answered in this answer, what that was to it, and whether it has been done.
+    their_yes: Option<(Asked, Reply, bool)>,
     /// Memory's id of who said its line, found as the line came: they may be out of view by the
     /// time it is kept. With the newest forget then: one since may have been of them.
     person: Option<(String, u64)>,
@@ -4018,6 +4047,18 @@ impl Answer {
     /// The id its round's call `at` is asked by: no two of one answer have the same.
     fn ask_id(&self, at: usize) -> String {
         format!("{}-a{}", self.id, self.called + at + 1)
+    }
+
+    /// What the talk is told to ask them, `ask`, once it is known what `will` be done with their yes, all of
+    /// which they have to have been told. `yes`: what they have said to it by now.
+    fn asks_of(&mut self, yes: &Yes, will: String, ask: Value) -> Value {
+        if let Some(asked) = &mut self.asks_first {
+            asked.will = Some(will);
+        }
+        match yes {
+            Yes::TooSoon => asked_first::ask_again(ask),
+            _ => ask,
+        }
     }
 
     /// Its decision as its first words go: what it has done so far.

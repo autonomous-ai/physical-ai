@@ -6171,11 +6171,13 @@ def scene_seam_forget(messages, report, args, requests):
 
 def scene_forget_everything(messages, report, args, requests):
     """Contract 0.297: everything about somebody it knows goes with their yes to its question, and not before. After the first
-    the lamp said the time, so the yes after that is none to it; the second is answered at once. The words are never printed."""
+    the lamp said the time, so the yes after that is none to it. The next is to half of what goes, so nothing does and the talk
+    is told to ask for the rest; the last is to all of it. The words are never printed."""
     word, person = "picnic", "p-24d4b96f58da6d4a"
     lines = {}
     for name, words in (("told", "is on friday"), ("asked", "everything about me"), ("late-yes", "yes to that"),
-                        ("asked-again", "all you know of me"), ("yes", "yes, do it"), ("after", "what did i tell you")):
+                        ("asked-again", "all you know of me"), ("half-yes", "yes, do it"), ("yes", "yes, all of that"),
+                        ("after", "what did i tell you")):
         lines[name] = next((m for m in heard_lines(messages) if words in m.payload["text"].lower()), None)
         if not report.check(lines[name] is not None, f"heard-{name}", "they said it" if lines[name] else "that line never came"):
             return
@@ -6185,6 +6187,8 @@ def scene_forget_everything(messages, report, args, requests):
     whose = [m for m in gone if m.at_us > lines["yes"].at_us and m.payload.get("person") == person]
     if not report.check(len(whose) == 1, "gone-with-the-yes", f"`memory/forgot` for them came {len(whose)} time(s) after it"):
         return
+    half = [r for r in requests or [] if any(m.get("role") == "tool" and '"their_yes"' in str(m.get("content")) for m in r.get("body", r)["messages"])]
+    report.check(bool(half), "asks-for-the-rest", f"the talk was told {len(half)} time(s) that their yes was to half of it")
     backs = {}
     for r in requests or []:
         for m in r.get("body", r)["messages"]:

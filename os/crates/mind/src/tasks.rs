@@ -51,16 +51,24 @@ pub(crate) fn answered(reply: Reply) -> Option<&'static str> {
             "they have just answered its question. Your agent has it and goes on with it, and you are \
              told when it is over"
         }
-        Reply::Other => return None,
+        Reply::TooSoon | Reply::Other => return None,
     })
 }
-/// What the talk is told of a yes given before they had heard all it goes to: `missing`, addresses.
-pub(crate) fn not_all_heard(missing: &[String]) -> String {
+/// What the talk is told of a yes given before they had heard all of the agent's `question`, and which
+/// addresses of it they have to hear to the letter and haven't, `missing`.
+pub(crate) fn not_all_heard(question: &str, missing: &[String]) -> String {
+    let goes_to = match missing {
+        [] => String::new(),
+        _ => format!(
+            ", and that it goes to {}, exactly as that is written here",
+            json!(missing)
+        ),
+    };
     format!(
-        "they said yes to its question, but they haven't heard yet all it goes to, so your agent waits \
-         and nothing is done. Tell them that it goes to {}, exactly as that is written here, and ask \
-         them again",
-        json!(missing)
+        "they said yes to its question, but they haven't heard yet all that is in it, so your agent \
+         waits and nothing is done. This is all of it: {}. Tell them what of that you had left \
+         out{goes_to}, and ask them again",
+        json!(question)
     )
 }
 /// What the talk is told when that didn't get to the agent.
