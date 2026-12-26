@@ -4,7 +4,9 @@
 //!
 //! **Each line stands for itself.** One that is over waits here for its words while the next is already open, and the
 //! next is never kept waiting for them.
-use pai_msgs::{Called, HeardBy, HeardSound, HearingLine, HearingTurn, OpenedBy, TurnState};
+use pai_msgs::{
+    Called, HeardBy, HeardSound, HearingLine, HearingTurn, OpenLine, OpenedBy, TurnState,
+};
 
 /// How the reading of a whole line went.
 #[derive(Clone, Debug, PartialEq)]
@@ -159,6 +161,14 @@ impl Lines {
     /// The open line's id.
     pub fn open(&self) -> Option<&str> {
         self.open.as_ref().map(|told| told.line.as_str())
+    }
+
+    /// The lines whose last message is still to come, the oldest first: those over, and the open one.
+    pub fn untold(&self) -> impl Iterator<Item = OpenLine> {
+        self.ended.iter().chain(&self.open).map(|told| OpenLine {
+            id: told.line.clone(),
+            start_us: told.start_us,
+        })
     }
 
     /// The open line's turn, as it is said again while it lasts.

@@ -192,6 +192,15 @@ impl Turn {
         (self.spoke / BLOCK) as f64 * BLOCK_US as f64 / 1e6
     }
 
+    /// Up to when it is decided whose sound it was, heard until `heard_us`: a line that is noticed next begins with what
+    /// was before it.
+    pub fn decided_us(&self, heard_us: u64) -> u64 {
+        match self.before.front() {
+            Some((at_us, ..)) if self.open.is_none() => *at_us,
+            _ => heard_us,
+        }
+    }
+
     /// The open line's sound up to its last speech.
     pub fn spoken(&self) -> &[i16] {
         let sound = self.sound();

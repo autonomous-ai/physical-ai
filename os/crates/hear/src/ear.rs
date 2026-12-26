@@ -17,8 +17,9 @@ use crate::{
 };
 use pai_bus::{Bus, Publisher, Subscriber, Writer, monotonic_us};
 use pai_msgs::{
-    Audio, CallPause, CallVerdict, Diagnostic, Finished, GateSenses, HeardBy, HearingLine,
-    HearingTurn, Level, MicrophoneSound, OpenedBy, SetupLanguage, SpeakerPlayed, WhoseVoice,
+    Audio, CallPause, CallVerdict, Diagnostic, Finished, GateSenses, HeardBy, HearingHeard,
+    HearingLine, HearingTurn, Level, MicrophoneSound, OpenLine, OpenedBy, SetupLanguage,
+    SpeakerPlayed, WhoseVoice,
 };
 use std::{
     io,
@@ -136,6 +137,12 @@ struct Ear {
     turns: Publisher,
     says: Publisher,
     turn_said: Instant,
+    /// Until when it has heard the microphone.
+    heard_us: u64,
+    /// Who says up to where it has listened; none beside the old voice, which hears for the lamp.
+    listens: Option<Publisher>,
+    listened_said: Instant,
+    listened_line: Option<OpenLine>,
     counts: Counts,
 }
 
@@ -401,6 +408,39 @@ impl Ear {
         }
     }
 
+    /// Up to where it has listened. A line is told of until its last message is out, so nobody takes a word in it for one
+    /// that no line had. With two of them, it is decided up to where the second begins.
+    fn listened(&self) -> HearingHeard {
+        let read = self.over.iter().map(|line| OpenLine {
+            id: line.line.clone(),
+            start_us: line.start_us,
+        });
+        let mut untold = read.chain(self.lines.untold());
+        let line = untold.next();
+        let decided_us = self.turn.decided_us(self.heard_us);
+        HearingHeard {
+            until_us: untold
+                .next()
+                .map_or(decided_us, |next| decided_us.min(next.start_us)),
+            line,
+        }
+    }
+
+    /// Says it as often as it is to be said, and at once when the line is another.
+    fn say_listened(&mut self) {
+        let listened = self.listened();
+        let due = self.listened_said.elapsed() >= HearingHeard::EVERY;
+        if !due && listened.line == self.listened_line {
+            return;
+        }
+        if let Some(says) = &mut self.listens {
+            if let Err(error) = says.publish_json(monotonic_us(), &listened) {
+                log(&format!("{}: {error}", HearingHeard::TOPIC));
+            }
+            (self.listened_said, self.listened_line) = (Instant::now(), listened.line);
+        }
+    }
+
     /// The judges that read these lines now, each by its own socket: one that began anew is another. None beside the old
     /// voice, whose lines they read.
     fn judges(&self) -> Vec<String> {
@@ -562,6 +602,9 @@ pub fn serve(
             let _ = tells.send((line, Heard::Voice(voice)));
         })?
     };
+    let listens = (topics.line == HearingLine::TOPIC)
+        .then(|| bus.publisher_declared(HearingHeard::TOPIC, &HearingHeard::declaration(), NAME))
+        .transpose()?;
     let mut ear = Ear {
         runtime: runtime.clone(),
         language: services.live.language.clone(),
@@ -589,6 +632,10 @@ pub fn serve(
         turns,
         says,
         turn_said: Instant::now(),
+        heard_us: 0,
+        listens,
+        listened_said: Instant::now(),
+        listened_line: None,
         counts: Counts::default(),
     };
     log(&format!("started, listening to {}", topics.microphone));
@@ -600,6 +647,7 @@ pub fn serve(
     let mut again_said = Instant::now();
     let mut heard_at: Option<Instant> = None;
     let mut plain_us = 0;
+    let mut gone = true;
     while !stop.load(Ordering::Relaxed) {
         let message = sound.recv(LOOK)?;
         while let Some(message) = senses.recv(Duration::ZERO)? {
@@ -628,6 +676,20 @@ pub fn serve(
             }
         }
         ear.services.door.look(open);
+        match &message {
+            // Nothing is heard of it, and so nobody spoke in it.
+            Some(message) if !open => ear.heard_us = message.header.at_us,
+            Some(_) => gone = false,
+            // Nobody gives any sound: an open line is over, and all there was is decided.
+            None if !gone
+                && heard_at.is_none_or(|at| at.elapsed() >= HearingHeard::EVERY)
+                && bus.publishers(topics.microphone)?.is_empty() =>
+            {
+                gone = true;
+                ear.broken();
+            }
+            None => {}
+        }
         while let Some(message) = played.recv(Duration::ZERO)? {
             if let Ok(played) = message.parse::<SpeakerPlayed>()
                 && played.check().is_ok()
@@ -678,6 +740,7 @@ pub fn serve(
                         block.copy_from_slice(&samples_of(bytes));
                         ear.hears(began_us + n as u64 * BLOCK_US, &block, own);
                     }
+                    ear.heard_us = message.header.at_us;
                 }
                 // Not sound of the kind this listens to.
                 _ => ear.counts.lost += 1,
@@ -715,6 +778,7 @@ pub fn serve(
         {
             ear.say_turn(&turn);
         }
+        ear.say_listened();
         if reported.is_none_or(|at| at.elapsed() >= REPORT) {
             reported = Some(Instant::now());
             let sound = heard_at.is_some_and(|at| at.elapsed() < GateSenses::LASTS);

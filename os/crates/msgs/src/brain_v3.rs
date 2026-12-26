@@ -719,6 +719,53 @@ impl HearingTurn {
     }
 }
 
+/// Up to which moment `pai-hear` has decided about what it hears (`hearing/heard`, contract 0.331): what
+/// sounded before then belongs to a line that has begun, or to none. So whoever heard something in the
+/// same sound knows, without waiting, that nobody spoke. It reaches the end of all the sound there was
+/// once no more comes: a mute, the slide, a microphone that is gone.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HearingHeard {
+    /// On the clock of `mic2/audio`'s own stamps. A little behind the sound: a line takes along what was
+    /// said just before it is noticed.
+    pub until_us: u64,
+    /// The line that is open, if one is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line: Option<OpenLine>,
+}
+
+/// The line that is open as [`HearingHeard`] is said.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OpenLine {
+    pub id: String,
+    /// When it began, as `hearing/line` says it.
+    pub start_us: u64,
+}
+
+impl HearingHeard {
+    pub const TYPE: &str = "pai_msgs/HearingHeard";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "hearing/heard";
+    pub const EVERY: Duration = Duration::from_millis(100);
+    /// With nobody saying it for so long, nobody listens.
+    pub const LASTS: Duration = Duration::from_secs(1);
+
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
+            .every(Self::EVERY)
+            .lasting(Self::LASTS)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        if let Some(line) = &self.line {
+            check_id("line", &line.id)?;
+            if line.start_us == 0 {
+                return invalid("start_us is 0".into());
+            }
+        }
+        Ok(())
+    }
+}
+
 /// Why a line was taken as said to the lamp.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -1859,6 +1906,7 @@ pub fn brain_v3_topics() -> Vec<(&'static str, Declaration)> {
         (RobotOutcome::TOPIC, RobotOutcome::declaration()),
         (crate::ActProgress::TOPIC, crate::ActProgress::declaration()),
         (HearingTurn::TOPIC, HearingTurn::declaration()),
+        (HearingHeard::TOPIC, HearingHeard::declaration()),
         (HearingLine::TOPIC, HearingLine::declaration()),
         (SttUse::TOPIC, SttUse::declaration()),
         (CallVerdict::TOPIC, CallVerdict::declaration()),
