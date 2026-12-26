@@ -876,6 +876,10 @@ async fn all_a_program_gets(line: Value, answers: bool, real: bool) -> Vec<(Stri
                 MindDecision::TOPIC,
                 json!({"id": "d1", "cause": "line", "cause_id": "l1", "said": true}),
             ),
+            (
+                MindDecision::TOPIC,
+                json!({"id": "d1", "cause": "line", "cause_id": "l1", "said": true, "over": "whole"}),
+            ),
             (VoiceState::TOPIC, json!({"state": "resting"})),
             (VoiceNow::TOPIC, json!({"at_us": 9})),
             (ActNow::TOPIC, idle()),
@@ -902,9 +906,11 @@ async fn all_a_program_gets(line: Value, answers: bool, real: bool) -> Vec<(Stri
         tokio::time::sleep(Duration::from_millis(40)).await;
     }
     let mut all = Vec::new();
-    // Until nothing more comes; what `pai-world` says again and again, until nobody talks any more.
+    // Until nothing more comes; what `pai-world` says again and again, until nobody talks any more
+    // and the talk is over: the voice here is heard of once, so `pai-world` soon takes it for gone.
     let mut until = real.then(|| Instant::now() + WAIT);
     let mut quiet = Duration::from_millis(500);
+    let mut open = false;
     while let Ok(event) = tokio::time::timeout(quiet, client.next()).await {
         if let Event::Data {
             subscription,
@@ -917,8 +923,15 @@ async fn all_a_program_gets(line: Value, answers: bool, real: bool) -> Vec<(Stri
                 payload["at_us"] = json!(0);
                 payload["since_us"] = json!(0);
             }
-            if real && own == "talking_over" {
-                until = Some(Instant::now() + Duration::from_millis(1_500));
+            let was_open = open;
+            open = payload["conversation_open"].as_bool().unwrap_or(open);
+            if real && (own == "talking_over" || open != was_open) {
+                let more = if open {
+                    WAIT
+                } else {
+                    Duration::from_millis(1_500)
+                };
+                until = Some(Instant::now() + more);
             }
             all.push((topics[subscription as usize - 1].to_owned(), payload));
         }

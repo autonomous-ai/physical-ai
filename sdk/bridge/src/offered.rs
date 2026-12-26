@@ -263,12 +263,14 @@ pub const ACTIONS: [&str; 2] = ["tasks/run", "voice/say"];
 
 /// The lamp's topics that somebody has looked at and that programs aren't offered, beside those that
 /// stay on the lamp (`pai_msgs::STAYS_ON_THE_LAMP`).
-pub const NOT_OFFERED: [&str; 4] = [
+pub const NOT_OFFERED: [&str; 5] = [
     // An agent's step names no ask, so whose line it came of can't be told.
     "agent/step",
-    // The lamp's own parts ask these three of each other: whether a person speaks in a sound, what
-    // people said on days that are over, and the lamp's words before they are said.
+    // The lamp's own parts ask these four of each other: whether a person speaks in a sound, the next
+    // line for a paired computer, what people said on days that are over, and the lamp's words before
+    // they are said.
     "ears/somebody",
+    "hearing/open",
     "memory/night",
     "speak/say",
 ];
