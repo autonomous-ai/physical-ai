@@ -546,6 +546,8 @@ pub enum Start {
     Begun(Option<String>),
     /// `pai-tasks` has the ask and hasn't said yet what came of it.
     Asked,
+    /// A question on this job has to be answered before the next can begin.
+    Blocked(u64),
 }
 
 /// Where long work goes: the parts on the bus, or a test's list. Blocking: the mind calls it
@@ -783,11 +785,14 @@ impl Tasks for ActTasks {
                 Some(Began::Never) => return Ok(Start::Asked),
                 // Under the same number: work that did begin is not begun a second time.
                 Some(Began::Lost) => {}
-                None => {
+                reply @ (None | Some(Began::Blocked(_))) => {
                     if let Ok(mut asked) = self.asked.lock() {
                         asked.push(request);
                     }
-                    return Ok(Start::Asked);
+                    return Ok(match reply {
+                        Some(Began::Blocked(id)) => Start::Blocked(id),
+                        _ => Start::Asked,
+                    });
                 }
             }
         }
@@ -829,7 +834,7 @@ impl Tasks for ActTasks {
                         *request = again;
                     }
                 }
-                None => {}
+                None | Some(Began::Blocked(_)) => {}
             }
             true
         });

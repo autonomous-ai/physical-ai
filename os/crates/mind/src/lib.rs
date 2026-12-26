@@ -3989,6 +3989,11 @@ impl Mind {
         ask.tell = !is_skill && call.args["tell"] == true;
         let started = blocking(move || tasks.start(&ask, skill.as_deref(), &task)).await;
         let (setting, told) = match started {
+            Ok(tasks::Start::Blocked(id)) => (
+                "asked".to_owned(),
+                serde_json::json!({"ok": true, "state": "asked", "begun": false,
+                    "waiting_for_answer_on_task": id}),
+            ),
             Ok(tasks::Start::Asked) => (
                 "asked".to_owned(),
                 serde_json::json!({"ok": true, "state": "asked", "now": tasks::WORK_ASKED}),

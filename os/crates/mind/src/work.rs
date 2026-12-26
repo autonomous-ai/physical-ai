@@ -148,7 +148,6 @@ pub fn told(work: &[TaskWork], to: To<'_>, now_us: u64, answered: Option<&Answer
          stands now:",
     );
     for one in work {
-        let answered = answered.filter(|answered| answered.id == one.id);
         told.push('\n');
         told.push_str(&line(one, is_theirs(one, to), now_us, answered));
     }
@@ -194,13 +193,22 @@ fn line(work: &TaskWork, theirs: bool, now_us: u64, answered: Option<&Answered>)
         (true, None) => "work".to_owned(),
         (false, _) => "work somebody asked for, whose words are theirs alone".to_owned(),
     };
+    let blocked;
     let stands = match (work.status, work.waits_for) {
         _ if work.why.as_deref() == Some(TaskWork::NOT_STOPPED) => NOT_STOPPED,
         (WorkStatus::Started, Some(WaitsFor::Person)) => {
             "waits for an answer, which it hasn't got yet"
         }
         (WorkStatus::Started, Some(WaitsFor::Turn)) => {
-            "asked for, not begun yet: it waits its turn"
+            if let Some(id) = work
+                .blocked_by
+                .filter(|id| answered.is_none_or(|a| a.id != *id))
+            {
+                blocked = format!("not begun yet, waiting for an answer on work number {id}");
+                &blocked
+            } else {
+                "asked for, not begun yet: it waits its turn"
+            }
         }
         (WorkStatus::Started, None) => "under way",
         (WorkStatus::Done, _) => "done",
@@ -210,7 +218,7 @@ fn line(work: &TaskWork, theirs: bool, now_us: u64, answered: Option<&Answered>)
     };
     let why = work.why.clone().filter(|why| why != TaskWork::NOT_STOPPED);
     // The question is answered: what they said of it is how it stands.
-    let (stands, note) = match answered {
+    let (stands, note) = match answered.filter(|a| a.id == work.id) {
         Some(answered) => (answered.told.as_str(), None),
         None => (stands, note.or_else(|| quoted(&why))),
     };
@@ -242,6 +250,26 @@ mod tests {
             {"id": 15, "status": "stopped", "line_us": 7 * MIN_US, "person": ANA},
         ]}}))
         .unwrap()
+    }
+
+    #[test]
+    fn a_question_holding_up_another_job_is_named_by_number_only() {
+        let mut jobs = work();
+        jobs[0].asks = Some(8);
+        jobs[1].waits_for = Some(WaitsFor::Turn);
+        jobs[1].blocked_by = Some(12);
+        let before = told(&jobs, To::One(Some(ANA)), 12 * MIN_US, None);
+        assert!(before.contains("waiting for an answer on work number 12"));
+        assert_eq!(before.matches("trains to Hanoi").count(), 1);
+        let other = told(&jobs, To::One(None), 12 * MIN_US, None);
+        assert!(!other.contains("train"));
+        let answered = Answered {
+            id: 12,
+            told: "answered".into(),
+        };
+        let after = told(&jobs, To::One(Some(ANA)), 12 * MIN_US, Some(&answered));
+        assert!(!after.contains("waiting for an answer"));
+        assert!(after.contains("waits its turn"));
     }
 
     #[test]

@@ -2510,6 +2510,33 @@ fn a_quiet_thinking_run_is_stuck_at_the_base_limit() {
     assert!(quiet_past(base, &progress, at + base));
 }
 
+#[test]
+fn a_question_blocks_only_a_turn_that_needs_its_place() {
+    for engine in [Engine::Openclaw, Engine::Hermes] {
+        let direct = Direct::new(Box::new(Fake::of(engine)), Arc::new(AtomicBool::new(false)));
+        let turn = |name, id| {
+            direct
+                .enqueue_in(name, Some(id), TurnKind::Spoken, "Go", None)
+                .unwrap()
+        };
+        let first = turn("lamp-x", 7);
+        let same = turn("lamp-x", 8);
+        let next = turn("lamp-y", 9);
+        let blocked = |agent: &str| direct.queued_turn(agent).unwrap().blocked_by;
+        direct.lock().find_mut(&first).unwrap().run = Some(RunId("run-1".into()));
+        assert_eq!(blocked(&next), None);
+        direct.lock().find_mut(&first).unwrap().question = Some(Question::Waiting);
+        assert_eq!(blocked(&same), Some(7));
+        assert_eq!(blocked(&next), (engine == Engine::Openclaw).then_some(7));
+        direct.lock().full_at = Some(1);
+        assert_eq!(blocked(&next), Some(7));
+        direct.lock().find_mut(&first).unwrap().question =
+            Some(Question::Returned(SystemTime::now()));
+        assert_eq!(blocked(&next), None);
+        assert_eq!(blocked(&same), None);
+    }
+}
+
 /// An open question is work in progress. Only its own turn can wait
 /// past the ordinary tool limit, and the answer starts the next quiet spell.
 #[test]

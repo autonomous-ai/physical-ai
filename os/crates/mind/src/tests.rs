@@ -7005,13 +7005,18 @@ use crate::tasks::{AskedWhich, NotStopped, START_TASK, STOP_TASK, Start, TaskAsk
 
 /// Long work handed over: each ask kept with its verb and work, and a start answered as given.
 struct Handed {
+    start: Start,
     answer: Result<(), String>,
     asks: Mutex<Vec<(&'static str, TaskAsk, String)>>,
 }
 
 impl Handed {
     fn answering(answer: Result<(), String>) -> Arc<Self> {
+        Self::with_start(answer, Start::Begun(Some("office".to_owned())))
+    }
+    fn with_start(answer: Result<(), String>, start: Start) -> Arc<Self> {
         Arc::new(Self {
+            start,
             answer,
             asks: Mutex::default(),
         })
@@ -7035,8 +7040,7 @@ impl Tasks for Handed {
             None => ("start", ask.clone(), task.to_owned()),
         };
         self.asks.lock().unwrap().push(kept);
-        let on = || Start::Begun(Some("office".to_owned()));
-        self.answer.clone().map(|()| on())
+        self.answer.clone().map(|()| self.start.clone())
     }
     fn sign_in(&self, ask: &TaskAsk, what: Value) -> Result<Value, String> {
         let kept = ("sign_in", ask.clone(), what.to_string());
@@ -8428,6 +8432,26 @@ fn turns(lines: Vec<Vec<Turn>>) -> Vec<Turn> {
     lines.into_iter().flatten().collect()
 }
 
+#[tokio::test]
+async fn a_question_blocking_the_next_job_reaches_the_talk_on_its_first_reply() {
+    let handed = Handed::with_start(Ok(()), Start::Blocked(12));
+    let script = vec![
+        Turn::says(&["I'll ask."]).calling(START_TASK, json!({"task":"write a plan"})),
+        Turn::says(&["Which train did you want?"]),
+    ];
+    let (mind, model, _) = tasked(script, &handed);
+    let (said, _) = hear(&mind, said_by("l-21", "Write a plan", Some(1))).await;
+    assert_eq!(said.acts, [task("run", "asked")]);
+    assert_eq!(handed.asks().len(), 1);
+    let told = model.asked()[1].messages.last().unwrap().clone();
+    assert_eq!(
+        told["content"],
+        json!({"ok": true, "state":"asked","begun":false,
+        "waiting_for_answer_on_task":12})
+        .to_string()
+    );
+}
+
 /// A job is announced once. Said as it is handed over, those words were the answer, and the model isn't asked again;
 /// with nothing said, or when nobody took the work, it is.
 #[tokio::test]
@@ -8726,6 +8750,19 @@ fn work_is_asked_for_once_and_known_to_have_begun_or_not() {
         assert!(!lost.is_finished());
         works(first.at_us + 1, begun("d-3-a1", "office"));
         assert_eq!(lost.join().unwrap(), there("office"));
+
+        let blocked = scope.spawn(|| start("d-9-a1", Some("office")));
+        let next = seen();
+        let mut queued = begun(&next.id, "office");
+        queued[0]["waits_for"] = json!("turn");
+        queued[0]["blocked_by"] = json!(2);
+        let question = json!({"id":2,"status":"started","line_us":4,"waits_for":"person","asks":7});
+        queued.as_array_mut().unwrap().insert(0, question);
+        works(1, queued);
+        assert_eq!(blocked.join().unwrap(), Ok(Start::Blocked(2)));
+        assert!(tasks::Tasks::refused_since(&act, 0).is_empty());
+        works(1, begun(&next.id, "office"));
+        assert!(tasks::Tasks::refused_since(&act, 0).is_empty());
     });
     // Told as asked, it is owed its end: refused since, that is known once and with why.
     let late = |forgot_us| tasks::Tasks::refused_since(&act, forgot_us);

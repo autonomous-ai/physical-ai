@@ -3810,9 +3810,9 @@ fn owner<C: Clock>(
         }
         if let Some(out) = work_out.as_mut() {
             let mut now = engine.progress(&clock.sample()?, &stop_asked, forgotten.as_ref());
-            engine.waits_at_its_agent(&mut now, crate::direct::lamp_waits);
             now.since_us = Some(began_us);
             person_asks.tell(&mut now);
+            engine.waits_at_its_agent(&mut now, crate::direct::lamp_queue);
             // Said again as it stands: a reader that takes it from this part alone, and begins to listen
             // later, has it too.
             let said = work_said.as_ref();
