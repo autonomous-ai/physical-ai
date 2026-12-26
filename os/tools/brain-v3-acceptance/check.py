@@ -5526,8 +5526,10 @@ def scene_made_new_lamp(messages, report, args, requests):
         if not same:
             wrong.append("no shared person ID and new face track on return")
         stamped = [m for m in met if m.payload.get("face_ms")]
+        # Messages on one simulation tick are already in recorder order.
+        # The preceding sight-only state may carry the same clock value.
         stable = bool(stamped and timestamp and all(m.payload.get("face_ms") == timestamp
-                      for m in met if m.at_us >= stamped[0].at_us))
+                      for m in met[met.index(stamped[0]):]))
         if not stable:
             wrong.append("missing or changed setup face timestamp")
         if stamped and first and not first[0][0] <= stamped[0].at_us < back[0].at_us:
