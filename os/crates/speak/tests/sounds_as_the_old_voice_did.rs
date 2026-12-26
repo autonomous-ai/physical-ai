@@ -117,8 +117,9 @@ fn each_piece_is_asked_for_as_the_old_voice_asked_and_sounds_as_it_came() {
             }
         }
     }
-    assert!(
-        all == include_str!("requests.txt"),
-        "it asks otherwise than the old voice did:\n<<<\n{all}>>>"
-    );
+    let was = include_str!("requests.txt");
+    for (now, was) in all.lines().zip(was.lines()) {
+        assert_eq!(now, was, "it asks otherwise than the old voice did");
+    }
+    assert_eq!(all.len(), was.len(), "more or less than the old voice");
 }
