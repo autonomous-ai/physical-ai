@@ -295,9 +295,18 @@ impl EchoProcessor {
     /// Whose what is left of the newest block is, if somebody hears speech in it: the lamp's own, as [`duplex::own_or_after`] reads
     /// the evidence, or, where that can't tell, nobody of the lamp's if its sound doesn't reach the microphone
     /// ([`evidence::EchoObserver::unheard`]). None: not known.
+    ///
+    /// "Not the lamp's" is said only once the newest sound has been looked for in what the speaker was given, at every
+    /// delay ([`evidence::EchoObserver::explains_the_newest`]): in the moment its echo moves, the lamp's own voice is
+    /// explained by neither place.
     pub fn whose(&self) -> Option<bool> {
+        let evidence = self.evidence()?;
         let unheard = || self.observer.unheard().then_some(false);
-        duplex::own_or_after(&self.evidence()?).or_else(unheard)
+        let own = duplex::own_or_after(&evidence).or_else(unheard);
+        let moved = own == Some(false)
+            && duplex::sounding(&evidence)
+            && duplex::explained(self.observer.explains_the_newest());
+        if moved { Some(true) } else { own }
     }
 
     /// Cached AEC render-buffer alignment, in milliseconds. Reading it does not
