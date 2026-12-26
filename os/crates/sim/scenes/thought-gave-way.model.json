@@ -2,7 +2,7 @@
   "model": "lamp-mind",
   "turns": [
     {
-      "when": "The thought: ",
+      "first": "Now a second thought of its own comes up",
       "again": true,
       "first_ms": 200,
       "every_ms": 10,
