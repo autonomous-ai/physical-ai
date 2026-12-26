@@ -3962,15 +3962,23 @@ pub const TASK_ASKED_ALOUD_RUN: &str = pai_services::task_no_yes::ASKED_ALOUD_RU
 pub use pai_services::catalog::asked_as as service_asked_as;
 
 /// `[permissions] services` by each service's one name: a file from before contract 0.383 may name the way
-/// they signed in.
+/// they signed in. One that names a service twice and wants two things of it is refused: neither is the
+/// one it is held to.
 fn services_asked_as<'de, D: serde::Deserializer<'de>>(
     file: D,
 ) -> Result<BTreeMap<String, String>, D::Error> {
-    let named = BTreeMap::<String, String>::deserialize(file)?;
-    let named = named.into_iter();
-    Ok(named
-        .map(|(service, how)| (service_asked_as(&service).to_owned(), how))
-        .collect())
+    let mut named = BTreeMap::<String, String>::new();
+    for (service, how) in BTreeMap::<String, String>::deserialize(file)? {
+        let own = service_asked_as(&service);
+        if let Some(before) = named.insert(own.to_owned(), how.clone())
+            && before != how
+        {
+            return Err(serde::de::Error::custom(format!(
+                "services: {service} is {own}, which is named twice, as \"{before}\" and as \"{how}\": name it once"
+            )));
+        }
+    }
+    Ok(named)
 }
 
 /// What the voice's model is told of its call of a skill's task the owner
@@ -15810,6 +15818,27 @@ task = { task = "Start a focus session.", run = "scripts/SKILL.md" }
             assert!(refused.contains("is not a grant"), "{name}: {refused}");
         }
         task::set_agent_services_here(None);
+    }
+
+    /// A file from before contract 0.383 may name the way they signed in: it is read by the service's one
+    /// name, and refused where it wants two things of one service.
+    #[test]
+    fn a_files_services_go_by_their_one_name() {
+        let services = |file: &str| {
+            toml::from_str::<Permissions>(&format!("services = {{ {file} }}"))
+                .map(|permissions| permissions.services)
+                .map_err(|error| error.to_string())
+        };
+        let mail = BTreeMap::from([("gmail".to_owned(), "write".to_owned())]);
+        for file in [
+            "gmail = \"write\"",
+            "gmail-app = \"write\"",
+            "gmail = \"write\", gmail-app = \"write\"",
+        ] {
+            assert_eq!(services(file), Ok(mail.clone()), "{file}");
+        }
+        let refused = services("gmail = \"read\", gmail-app = \"write\"").unwrap_err();
+        assert!(refused.contains("named twice"), "{refused}");
     }
 
     /// #8158: a `run = "scripts/main.py"` step loads as a task run with no
