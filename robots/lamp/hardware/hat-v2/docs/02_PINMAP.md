@@ -36,9 +36,9 @@ Code tham chiếu: [`code/drivers/hat_pins.py`](../code/drivers/hat_pins.py).
 | 32 | PD5 | pwm0 kênh 5 | FAN_PWM | PWM | 25 kHz, **đảo** (duty 100% = tắt) | Quạt 4 dây 5V |
 | 33 | PD2 | chip0 / **98** | TOUCH3 → "**Touch 2**" | in | **pull‑up nội**, LOW = đang chạm | Pad touch 2 |
 | 35 | PD3 | chip0 / **99** | TOUCH1 → "**Touch 1**" | in | **pull‑up nội**, LOW = đang chạm | Pad touch 1 |
-| 37 | PD4 | chip0 / 100 | TOUCH2 | — | | **bỏ, không dùng** |
-| 36, 38 | PD6, PD7 | chip0 / 102, 103 | ENC OUTA/OUTB | — | | Encoder EC11: **bỏ, không dùng** |
-| 40 | PL13 | chip1 / 13 | ENC SW | — | | **bỏ, không dùng** |
+| 37 | PD4 | chip0 / 100 | TOUCH2 | — | để mặc định (input) | **không dùng, cấm lái**: net này vẫn bị IC touch ở đầu đèn kéo xuống LOW theo xung ngắn (~94 xung/giây), nên cũng không đọc. Giữ chân này bằng overlay gpio‑hog đã làm 2 board không boot được |
+| 36, 38 | PD6, PD7 | chip0 / 102, 103 | ENC OUTA/OUTB | — | pull‑up 10k + lọc RC trên HAT | Encoder EC11: **bỏ, không gắn**, chân trống |
+| 40 | PL13 | chip1 / 13 | ENC SW | — | pull‑up 10k trên HAT | Nút của encoder EC11: **bỏ, không gắn**, chân trống |
 | 6, 9, 14, 20, 25, 30, 34, 39 | — | — | GND | | | |
 
 ## Overlay (`/boot/orangepiEnv.txt`)
@@ -47,6 +47,15 @@ Code tham chiếu: [`code/drivers/hat_pins.py`](../code/drivers/hat_pins.py).
 overlays=spi3-cs0-cs1-spidev i2c0 uart7 pwm5
 ```
 Danh sách overlay **cấm** bật (vì đè lên chân HAT) có trong [`code/config/orangepiEnv_overlays.txt`](../code/config/orangepiEnv_overlays.txt). Script [`code/hat_test/setup_hat_test.sh`](../code/hat_test/setup_hat_test.sh) tự thêm overlay cần và xoá overlay cấm.
+
+### UART7: mặc định có đăng nhập (25/12)
+
+Kit nhà máy bật sẵn đăng nhập trên cổng này: `serial-getty@ttyS7`, 115200 8N1, user `orangepi` với mật khẩu của nó. Dùng adapter USB‑UART mức 3.3V: chân 8 (TX) nối RX của adapter, chân 10 (RX) nối TX của adapter, GND nối GND. Để hở chân nguồn của adapter. Đã đọc và ghi trên đèn thật ngày 25/12.
+
+- **Connector** chỉ gắn khi cần, tuỳ phiên bản.
+- **Log khởi động** không ra cổng này, chỉ ra cổng debug riêng của board (UART0).
+- **Muốn dùng cổng cho thiết bị của mình** thì giải phóng cổng trước: `sudo systemctl disable --now serial-getty@ttyS7`.
+- **Đèn cài trước 25/12** có cổng nhưng chưa có đăng nhập.
 
 ## USB (1 cáp USB từ OPi → hub CH334P `1a86:8091` trên HAT)
 

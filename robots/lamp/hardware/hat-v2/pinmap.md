@@ -37,9 +37,9 @@ In the kernel's global numbering (`/sys/kernel/debug/gpio`) gpiochip1 starts at 
 | 32 | PD5 | pwm0 channel 5 | FAN_PWM | PWM | 25 kHz, **inverted** (duty 100 % = off) | 4-wire 5 V fan |
 | 33 | PD2 | chip0 / **98** | TOUCH3 → "**Touch 2**" | in | **internal pull-up**, LOW = touched | Touch pad 2 |
 | 35 | PD3 | chip0 / **99** | TOUCH1 → "**Touch 1**" | in | **internal pull-up**, LOW = touched | Touch pad 1 |
-| 37 | PD4 | chip0 / 100 | TOUCH2 | — | | **dropped, unused** |
-| 36, 38 | PD6, PD7 | chip0 / 102, 103 | ENC OUTA/OUTB | — | | EC11 encoder: **dropped, unused** |
-| 40 | PL13 | chip1 / 13 | ENC SW | — | | **dropped, unused** |
+| 37 | PD4 | chip0 / 100 | TOUCH2 | — | leave it an input | **not used, and never to be driven**: the head's touch chip still pulls this net low, about 94 short pulses a second. Don't read it either. Holding it with a gpio-hog overlay kept two boards from booting |
+| 36, 38 | PD6, PD7 | chip0 / 102, 103 | ENC OUTA/OUTB | — | 10k pull-up and an RC filter on the HAT | EC11 encoder: **dropped, not fitted**, free |
+| 40 | PL13 | chip1 / 13 | ENC SW | — | 10k pull-up on the HAT | EC11 encoder's button: **dropped, not fitted**, free |
 | 6, 9, 14, 20, 25, 30, 34, 39 | — | — | GND | | | |
 
 Slide switch (PL9 + PL4, middle pin to GND, 10k pull-ups on the HAT):
@@ -65,6 +65,15 @@ overlays=spi3-cs0-cs1-spidev i2c0 uart7 pwm5
 | `pwm5` | pwm0 channel 5 | FAN_PWM PD5 (pin 32) |
 
 **Never enable** (they take HAT pins): `i2c1` (PB5 = MUTE_AMP), `uart8` (PL9 = switch), `uart2` (PB0–PB3 = I2C0), `spwm2` (PL4 = switch), `pwm0` (PD0 = fan tacho), `pwm2/3/4` (PD2–PD4 = touch), `pwm6/7` (PD6/PD7, old encoder), `i2c2/i2c3` (PE1–PE4 = SPI3 LED). The list is in [`code/config/orangepiEnv_overlays.txt`](code/config/orangepiEnv_overlays.txt); [`code/hat_test/setup_hat_test.sh`](code/hat_test/setup_hat_test.sh) adds the needed overlays and removes the forbidden ones.
+
+### UART7: a login by default (25 Dec)
+
+The factory kit puts a login on this port: `serial-getty@ttyS7`, 115200 8N1, user `orangepi` with its password. Use a USB serial adapter with 3.3 V signals: pin 8 (TX) to its RX, pin 10 (RX) to its TX, and GND to GND. Leave its power pin open. Read and written on a real lamp on 25 Dec.
+
+- **The connector** is fitted on demand, depending on the version.
+- **Boot messages** don't come here, only on the board's own debug port (UART0).
+- **For a part of your own**, free the port first: `sudo systemctl disable --now serial-getty@ttyS7`.
+- **Lamps set up before 25 Dec** have the port, but no login on it.
 
 ## USB (one cable from the OPi to the HAT's CH334P hub, `1a86:8091`)
 
