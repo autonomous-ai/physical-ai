@@ -48,7 +48,7 @@ pub struct Asked {
 /// Whether they said yes, as the model is asked it. Beside its answer and its choice of a function it
 /// took a question or a doubt for a yes 5 times of 20, and by itself 0 of 60, with every one of 30
 /// yeses seen (core-loop-m2 on #12964, 26 Dec).
-const YES: &str = "You are given your question and what they said next. Did they say yes to it? Answer with one word: yes or no. A question about it, a doubt or another subject isn't a yes.";
+const YES: &str = "You are given your question and what they said next. Did they say yes to it? Answer with one word: yes or no. If they ask something back, doubt it, want something changed first or speak of something else, it isn't a yes, even when it begins with one.";
 
 /// Whether `words` are a yes to what they were `asked`. With no clear yes it is none.
 pub async fn is_yes(model: &dyn Model, asked: &Asked, words: &str) -> bool {
