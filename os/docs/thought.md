@@ -140,7 +140,7 @@ once a step was told it, and in the moment, with how long ago, when it came sinc
 ```
 What has happened since, oldest first:
   - 12 s ago, sudden_sound
-  - 9 s ago, your act: talk ask what the noise was (dropped, on a call, your ask)
+  - 9 s ago, your act: talk ask what the noise was (not said: they are on the phone)
   - 3 s ago, your act: move.look_up (did, your ask, 2 times in a row); they: cut in, 1.4 s after
 ```
 
@@ -728,7 +728,12 @@ the agent waits for them when it asked them something. After these it is told th
 or think of is yours to say, now as ever.` Without that it kept quiet about a pan on fire in 7 of 8. And each timer and
 reminder (`self.timers`, `pai_mind::timers::voices`): `Your voice keeps the time for "stretch" and says it by itself, in 42 s.` Only
 one due later than in an hour has its clock time too: beside "It is 7:29", "at 7:29" was taken for now. Without these it answered the question itself, and told a
-reminder as soon as it guessed that the time was over.
+reminder as soon as it guessed that the time was over. From the moment one is due until it was heard (`signals.due`) it is told:
+`A timer or a reminder is due now. Your voice tells them by itself, as soon as it can.`
+
+**Why a talk of its own wasn't said** it is told in words (`why_not_said`), where that is no failure: `not said: they had heard it from you
+already`, `they spoke first`, `they are on the phone`. As the code `unsaid` it read as a voice that had failed: a reminder that the voice
+had just told was wished again and said twice (26 December).
 
 ## `thought/step`
 

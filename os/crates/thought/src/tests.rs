@@ -4299,6 +4299,14 @@ async fn the_moment_says_what_its_voice_looks_up_and_what_it_says_at_its_time() 
     let (words, withheld) = told(world(looks("l-1"), true), false).await;
     assert!(words.contains(&format!("{answering} {web}")), "{words}");
     assert_eq!(withheld, Some(pai_msgs::memory_record::Withheld::Care));
+    // Due, it is to come no more, and its voice still has to say it.
+    let due = json!({"due": {"id": 1, "delivery": 1, "due_unix_ms": 60_000, "late": false}});
+    let (due, _) = told(world(due, false), true).await;
+    assert!(
+        due.contains("due now. Your voice tells them by itself, as soon as it can.\n"),
+        "{due}"
+    );
+    assert!(!words.contains("due now"), "{words}");
     // Whose reminder it is isn't told where not everybody may hear it.
     assert!(!words.contains("stretch"), "{words}");
     // The agent works on it for them, and then has something: the same is told, until they had it.

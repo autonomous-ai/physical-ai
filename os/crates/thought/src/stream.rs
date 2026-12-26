@@ -285,15 +285,24 @@ fn heard_as(state: &Value, line: &str) -> (String, bool) {
 }
 
 /// What its voice keeps for people, and says at its time ([`pai_mind::timers`]), at `wall_ms`:
-/// `private` is a private room, where everybody may hear everything.
+/// `private` is a private room, where everybody may hear everything. One that is due is among those to come no
+/// more, and its voice is at it until they have heard it (`signals.due`).
 pub fn timers_told(world: &Value, private: bool, wall_ms: u64) -> String {
     use pai_mind::timers::{To, of, voices};
     let to = match private {
         true => To::Room,
         false => To::One(None),
     };
-    of(world).map_or_else(String::new, |ahead| voices(&ahead, to, wall_ms))
+    let mut told = of(world).map_or_else(String::new, |ahead| voices(&ahead, to, wall_ms));
+    if world["signals"]["due"].is_object() {
+        told.push_str(DUE_NOW);
+    }
+    told
 }
+
+/// What the thinking is told while a timer or a reminder is due and not heard yet.
+const DUE_NOW: &str =
+    "A timer or a reminder is due now. Your voice tells them by itself, as soon as it can.\n";
 
 /// The lamp as the newest `world/state`, the sleep rule and `robot/online` have it.
 #[derive(Clone, Debug, Default)]
