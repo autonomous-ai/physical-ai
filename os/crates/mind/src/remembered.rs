@@ -204,6 +204,8 @@ pub struct Found {
     pub lines: Vec<String>,
     /// The kept ones among them, by memory's number, which [`CORRECT`] may name, with their words.
     pub kept: Vec<(u64, String)>,
+    /// How many exchanges the days asked for have besides, when they were asked for with words.
+    pub not_told: u64,
 }
 
 /// Why nothing came of a [`RECALL`], as the model is told it.
@@ -259,6 +261,25 @@ pub fn alone_in_view(world: Option<&Value>) -> Option<String> {
     };
     let id = one["person"].as_str()?;
     pai_msgs::known::is_person_id(id).then(|| id.to_owned())
+}
+
+/// What was found, as the model is told it. A day asked for by words that nobody said on it had
+/// "nothing found", and that was told as a day on which nobody came, though memory had both visitors
+/// (eight of nine wrong answers, core-loop-m2, 27 Dec): so it says how much more those days have.
+pub fn told(found: Found) -> Value {
+    let mut told = if found.lines.is_empty() {
+        json!({"ok": false, "why": why::NOTHING_FOUND})
+    } else {
+        json!({"ok": true, "found": found.lines})
+    };
+    if found.not_told > 0 {
+        let besides = format!(
+            "Exchanges of those days that these words didn't find: {}. The days without words give them.",
+            found.not_told
+        );
+        told["besides"] = besides.into();
+    }
+    told
 }
 
 impl Mind {
@@ -322,10 +343,9 @@ impl Mind {
         let how = found.as_ref().map(|found| found.lines.len());
         eprintln!("pai-mind: line {}: recall, days: {how:?}", line.line);
         match found {
-            Ok(found) if found.lines.is_empty() => json!({"ok": false, "why": why::NOTHING_FOUND}),
-            Ok(found) => {
-                kept.extend(found.kept);
-                json!({"ok": true, "found": found.lines})
+            Ok(mut found) => {
+                kept.append(&mut found.kept);
+                told(found)
             }
             Err(why) => json!({"ok": false, "why": why}),
         }
@@ -344,6 +364,25 @@ mod tests {
             text: text.into(),
             until_unix_ms: None,
         }]
+    }
+
+    /// Nothing found by the words is told apart from a day on which nothing was said.
+    #[test]
+    fn what_the_words_did_not_find_of_a_day_is_told() {
+        let found = |lines: &[&str], not_told| {
+            told(Found {
+                lines: lines.iter().map(|&line| line.into()).collect(),
+                not_told,
+                ..Found::default()
+            })
+        };
+        let nothing = json!({"ok": false, "why": why::NOTHING_FOUND});
+        assert_eq!(found(&[], 0), nothing);
+        assert_eq!(found(&["a"], 0), json!({"ok": true, "found": ["a"]}));
+        for lines in [&[][..], &["a"]] {
+            let besides = found(lines, 6)["besides"].clone();
+            assert!(besides.as_str().unwrap().contains("find: 6."), "{besides}");
+        }
     }
 
     /// Past its time a wish is told nowhere, whatever a topic still holds.

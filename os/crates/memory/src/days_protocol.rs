@@ -812,7 +812,8 @@ pub(crate) const ROOM_ANSWER: usize = pai_bus::MOST_BYTES - 4 * 1024;
 /// by time. `id` is the line's number in the whole store, which `correct`
 /// takes; `speaker` is `this` for the one asked for, `other` for another one
 /// memory knows, and absent when nobody knows. `kept_that_day` stands with a kept one: how many were
-/// kept that day in all, as a question finds the ones that fit it.
+/// kept that day in all, as a question finds the ones that fit it. `said_those_days`, when days are
+/// asked with words, is how many exchanges they have in all, found by the words or not.
 fn with_the_room(
     store: &mut Days,
     person: &Person,
@@ -832,11 +833,16 @@ fn with_the_room(
     let days: Vec<Option<String>> = found.iter().map(|line| kept_day(&line.entry)).collect();
     let asked_of: BTreeSet<String> = days.iter().flatten().cloned().collect();
     let mut kept_on: BTreeMap<String, u64> = BTreeMap::new();
+    let by_words = asked.query.is_some_and(|query| !query.trim().is_empty());
+    let mut said_those_days = None;
     for scope in std::iter::once(person).chain((person != &room).then_some(&room)) {
         if !asked_of.is_empty() {
             for (day, many) in store.how_many_kept(scope, &asked_of)? {
                 *kept_on.entry(day).or_default() += many;
             }
+        }
+        if by_words && let Some(many) = store.how_many_said(scope, asked, wider)? {
+            *said_those_days.get_or_insert(0) += many;
         }
         let its: Vec<_> = found.iter().filter(|line| line.scope == *scope).collect();
         if its.is_empty() {
@@ -887,7 +893,11 @@ fn with_the_room(
     }
     told.sort_by_key(|(at, number, _)| (*at, *number));
     let entries: Vec<Value> = told.into_iter().map(|(_, _, entry)| entry).collect();
-    Ok(json!({"ok":true,"entries":entries,"more":more}))
+    let mut answer = json!({"ok":true,"entries":entries,"more":more});
+    if let Some(many) = said_those_days {
+        answer["said_those_days"] = json!(many);
+    }
+    Ok(answer)
 }
 
 /// `strength` on a reply's entry when `words` are a plan or a maybe; none
@@ -3453,6 +3463,62 @@ mod tests {
                 .unwrap();
             assert_eq!(one["kept_that_day"], many, "{person:?} {query} {found}");
         }
+    }
+
+    /// Words that find nothing of a day don't mean that nothing was said on it: the answer says how much
+    /// was, theirs and the room's, and never of what another person has of their own.
+    #[test]
+    fn a_day_asked_with_words_says_how_much_was_said_on_it() {
+        const DAY: u64 = 86_400_000;
+        let (_scratch, mut store) = Scratch::new("how-much-that-day");
+        let (sam, other) = ("p-0123456789abcdef", "p-fedcba9876543210");
+        let yesterday = NOW - DAY;
+        for (n, (person, at)) in [
+            (None, yesterday),
+            (None, yesterday + 1),
+            (Some(sam), yesterday + 2),
+            (Some(other), yesterday + 3),
+            (None, NOW),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let mut ask = json!({"op":"append","at_unix_ms":at,"heard":format!("I am Dora {n}"),"said":"Hello"});
+            if let Some(person) = person {
+                ask["person"] = person.into();
+            }
+            let line = answer(&mut store, ask.to_string().as_bytes(), NOW).line;
+            let told: Value = serde_json::from_str(&line).unwrap();
+            assert_eq!(told["ok"], true, "{ask} {told}");
+        }
+        let day = Day::at(yesterday, &store.local).unwrap().to_string();
+        let mut recall = |person: Option<&str>, words: Option<&str>, days: bool| -> Value {
+            let mut ask = json!({"op":"recall","with_room":true,"fused":true,"limit":200,
+                "max_bytes":32768,"recall_v2":true,"stem":true});
+            if let Some(person) = person {
+                ask["person"] = person.into();
+            }
+            if let Some(words) = words {
+                ask["query"] = words.into();
+            }
+            if days {
+                ask["day_from"] = day.clone().into();
+                ask["day_to"] = day.clone().into();
+            }
+            let line = answer(&mut store, ask.to_string().as_bytes(), NOW).line;
+            serde_json::from_str(&line).unwrap()
+        };
+        for (person, many) in [(Some(sam), 3), (None, 2)] {
+            let found = recall(person, Some("visitor"), true);
+            assert_eq!(found["entries"], json!([]), "{found}");
+            assert_eq!(found["said_those_days"], many, "{found}");
+            // As many as the days alone give.
+            let all = recall(person, None, true);
+            assert_eq!(all["entries"].as_array().unwrap().len(), many, "{all}");
+            assert!(all.get("said_those_days").is_none(), "{all}");
+        }
+        let bare = recall(None, Some("visitor"), false);
+        assert!(bare.get("said_those_days").is_none(), "{bare}");
     }
 
     #[test]
