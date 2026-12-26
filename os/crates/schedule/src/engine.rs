@@ -1327,8 +1327,7 @@ impl<P: Persistence> Engine<P> {
             &self.zone,
         )
         .ok();
-        // When exactly, for the voice's adapter to tell the same timer
-        // asked for twice in a moment (29e7's ids 8 and 9).
+        // The actual time of this setting, also after a change.
         if let Some(first) = item.first_set_unix_ms {
             view["first_set_unix_ms"] = json!(first);
         }

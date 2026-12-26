@@ -1309,38 +1309,29 @@ says so with no snooze is held (the action-claim check,
 `the_0130_plumber_sequence_snoozes_then_cancels`
 (`crates/schedule/tests/it/tools.rs`).
 
-**The same timer asked for twice in a moment is one (29e7, 2 Nov).** One
-"remind me in 5 minutes" left two water timers there, ids 8 and 9, set
-29 s apart: the journal shows the first `set_timer` in request 9's first
-chat round (22:52:12), then request 11, a later two-word line, calling
-`list_reminders` and then `set_timer` again in its second round
-(22:52:41), for two minutes (timer 9 rang at 22:54:41; timer 8, five
-minutes, at 22:57:12). It was not a retried round (each call was answered
-in 29 to 30 ms, and no round was asked twice): the model set a second
-timer on a later line and left the first, and the lamp's "a two-minute
-timer just went off" was timer 9's own length. So, for a voice line:
+**Another timer or a retry?** Someone puts in a second egg and asks
+for another five minutes. Each request gets its own timer, even with
+the same label, duration and start time.
 
-- A line's set reads its own first page (`list_set`) instead of `status`
-  for its guard: the same round trips as before.
-- `set_timer` for the same words (case and spacing aside) and the same
-  length as a timer the line set within `SAME_SET_WITHIN_MS` (2 min) and
-  not yet due, snoozed or said sets nothing: the result is that timer's,
-  `status: "already_set"`, "there is one, not two" (by each item's
-  `set_unix_ms` and the reply's `now_unix_ms`, Schedule's clock).
-- A set whose words match a timer or reminder the line has set and not yet
-  due (another length or time) is set, and its result names the other
-  (`same_words_set`, `{id, kind, clock}`) with `note` (`SAME_WORDS`): if the
-  new one replaces it, cancel the old one by its id; if both are wanted, say
-  there are two. Another end for a
-  timer is `change_timer`'s: it sets the new one before it cancels the old, so
-  a refusal never leaves neither.
-- The app's calls (`call`, `call_plain`) are unchanged.
+The voice sends the id of the line that asked as `cause`. A call can
+have a fresh act id when the same line comes through again. Schedule
+recognizes the original timer by the request id it saved on the item.
+The id is a digest of the store, line, setter, label (ignoring case and
+extra spaces), seconds and wake setting. It fits the existing record.
+The line and setter stay out of the list shown to the model.
 
-Tests (`crates/schedule/tests/it/tools.rs`, against the real Schedule
-service): `a_reminder_said_late_is_listed_as_said_to_its_own_line_only`,
-`the_same_timer_asked_for_twice_in_a_moment_is_one`; and
-`list_set_says_when_each_was_set_to_the_millisecond`
-(`crates/schedule/tests/it/engine.rs`).
+- Schedule checks every visible page for that request id. A retry while
+  the timer is still there gets `status: "already_set"` and the same timer
+  id. The elapsed time between requests plays no part.
+- With no line id, there is no evidence of a retry. An agent's own work
+  keeps its existing request id prefix.
+- A different duration on the same line can set another timer. The first
+  page still supplies `same_words_set` for matching labels. To change the
+  end of an existing timer, use `change_timer`.
+
+The Schedule service tests in `crates/schedule/tests/it/tools.rs` cover
+a second egg, a delayed retry, a timer beyond the first page and requests
+without a line id.
 
 **Whose reminders a line hears (Reviewer-three's after-merge P2 on #4527,
 the first builder's (a), 31 Oct).** After #4527 sent every question about
