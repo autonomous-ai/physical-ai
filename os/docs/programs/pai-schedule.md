@@ -2,11 +2,12 @@
 
 ## What it owns
 
-It keeps every timer and reminder, and says on `schedule/due` when one is due.
+It keeps timers, reminders and scheduled skills. On `schedule/due` it names the next thing to say and the next skill to run separately.
 
 - **The store:** a private database on the lamp. A change is saved before anyone sees it, so a power cut loses nothing that was confirmed.
 - **Time:** repeats, days, time zones, and what happens when the clock was wrong or the lamp was off.
-- **What was missed:** it stays due, however late, until it was said. How late it is goes with it.
+- **What is too late:** an old timer or reminder is dropped, not said.
+- **A [page’s own time](../skill-format.md#a-pages-own-time)** comes from the enabled skills list. When due, `pai-tasks` starts it without a model choosing. If the lamp was off, the schedule skips that start. It keeps the name and time for `pai-mind` to tell someone when the room has company, even if the next run has already happened.
 - **The tools for them:** setting, listing, moving, putting off and cancelling, with the words the model reads and what it is told after each. A change comes from `pai-act` and ends with one `robot/outcome`; the list is answered at once.
 - **One change, once:** each change names the store, its revision and a request id, so the same ask sent twice is done once.
 
@@ -23,6 +24,7 @@ It keeps every timer and reminder, and says on `schedule/due` when one is due.
 | Topic | Kind | Written by |
 |---|---|---|
 | `gate/hold` (the design's; not seen in the code) | kept | `pai-gate` |
+| `skills/changed` | kept | `pai-skills` |
 
 ## What it writes
 
@@ -30,18 +32,19 @@ It keeps every timer and reminder, and says on `schedule/due` when one is due.
 |---|---|---|
 | `act/progress` | event | `pai-skills`, `pai-world` |
 | `robot/outcome` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-seen`, `pai-setup`, `pai-skills`, `pai-thought`, `pai-world` |
-| `schedule/due` | – | `pai-mind`, `pai-skills`, `pai-voice`, `pai-world` |
+| `schedule/due` | – | `pai-mind`, `pai-skills`, `pai-tasks`, `pai-voice`, `pai-world` |
 | `schedule/next` | – | `pai-world` |
 
 ## Asks
 
 | It answers | Asked by |
 |---|---|
-| `schedule/call` | `pai-act`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-skills`, `pai-voice` |
+| `schedule/call` | `pai-act`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-skills`, `pai-tasks`, `pai-voice` |
 
 | It asks | Answered by |
 |---|---|
 | `schedule/call` | – |
+| `skills/brief` | `pai-skills` |
 
 ## Its code and tests
 
@@ -59,7 +62,10 @@ The ruling is in [design-rules.md](../design-rules.md). The audit of 24 Dec 2026
 
 | Rule | What replaces it |
 |---|---|
+| A timer over 10 min late is never rung (`TIMER_TOO_LATE_MS`), a reminder over 2 h late never said (`REMINDER_TOO_LATE_MS`) | The model is told how late it is, and decides |
+| A reminder due on an earlier day is dropped: due 23:58, asked at 00:01, never said (`earlier_day`) | Nothing. It goes |
 | What was just said can be snoozed for 2 min (`SAID_SNOOZABLE_MS`) | The model sees what was said and when, and can set any of it again |
+| Nothing repeats more often than every 15 min (`MIN_EVERY_MINUTES`) | The model can question a short repeat. The engine needs only a minute |
 | Flags for "late" and "waiting for an answer" (`LATE_AFTER_MS`, `SAID_LATE_MS`, `NOTICE_GRACE_MS`) | The age alone |
 
 **Look at these too**, which came with the tools from `pai-actions` and which no audit has read:
@@ -91,7 +97,7 @@ The best acceptance scene is a reminder, from due to said:
 
 - `os/crates/schedule/src/tools.rs`: the tools, and what the model is told after each. `door.rs` is how another part asks for one.
 - `os/crates/schedule/src/protocol.rs`: every request and answer. Short, and it shows the whole job.
-- `os/crates/schedule/src/engine.rs`: the decisions. What is due and how late, and who may see or change a reminder. Its constants are at the top.
+- `os/crates/schedule/src/engine.rs`: the decisions. What is due, late or dropped, and who may see or change a reminder. Its constants are at the top.
 - `os/crates/schedule/src/time.rs`: repeats, days and zones.
 - `os/crates/schedule/src/runtime.rs`: the socket, the bus, and who may call.
 - The long page: [schedule.md](../schedule.md).

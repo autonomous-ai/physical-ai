@@ -373,7 +373,7 @@ SCENES = {
     # A note's whole path (piece 13): memory beside the lamp (`--full`), yesterday's page put in its folder first.
     "thought-note": dict(file="thought-note.scene", at="10:00", speed=1,
                          run=LOOP + ("--thought-script", THOUGHT_NOTE), pages=True),
-    # The hello on a return, picked by the stream; `--kit` for the skills.
+    # A skill that fits somebody who came back, picked by the stream; `--kit` for the skills.
     "thought-welcome": dict(file="thought-welcome.scene", at="10:00", speed=1,
                             run=LOOP + ("--thought-script", THOUGHT_WELCOME)),
     # The first minute (the product owner's bar, 23 Dec), on the stream's virtual lamp.

@@ -25,7 +25,7 @@ export declare const topics: {
   readonly agent_step: Topic<"agent/step", AgentStep>;
   /** The air at the lamp's sensor, from pai-air (air.md): particles under 1, 2.5, 4 and 10 µm (µg/m³), humidity and temperature inside the base (warmed by the lamp, not the room's), carbon dioxide (ppm)… */
   readonly air_state: Topic<"air/state", AirState>;
-  /** A tool call the model made, as checked by whoever answered the line, the voice or `pai-mind`: its own `call` id (`app-<boot>-<request>-<n>`, never reused), the `app`, the tool's `name` and its chec… */
+  /** A tool call the model made, as checked by whoever answered the line, the voice or `pai-mind`: its own `call` id (`app-<boot>-<request>-<n>`, never reused), its `line` as `hearing/line` names it (0.… */
   readonly apps_call: Topic<"apps/call", AppCall>;
   /** A call's answer: its `call` and `app`, and exactly one of the app's `result` (an object of at most 2,048 bytes) and an `error` line (the app's own, or the lamp's word: timeout, too_long, busy, priv… */
   readonly apps_called: Topic<"apps/called", AppCalled>;
@@ -272,7 +272,7 @@ export declare const topics: {
   readonly room_state: Topic<"room/state", RoomState>;
   /** Someone at the desk stood up and left (#1678): `sitting_s`, the sitting they left, and `side` (`left` or `right`, the side of the picture they were last seen at; added 2026-10-20, optional, left ou… */
   readonly room_stood_up: Topic<"room/stood_up", StoodUp>;
-  /** Counts and, only while enabled and ready, the oldest pending occurrence's identity and timing; no reminder text */
+  /** Counts and, while enabled and ready, the identity and timing of the first pending speech and the first pending skill. */
   readonly schedule_due: Topic<"schedule/due", ScheduleDue>;
   /** Whether the owner's opt-in to seen activity stands as `pai-seen` holds it (#6543, seen.md): `on`, yes or no, with no name, time or word; no fresh value is no. */
   readonly seen_opt_in: Topic<"seen/opt_in", SeenOptIn>;
@@ -536,7 +536,7 @@ export type AirState = { pm1_0?: number | null; pm2_5?: number | null; pm4_0?: n
 export type AnswerOver = "whole" | "cut";
 
 /** A call the model made, as checked by the voice (`apps/call`): `call` is the voice's own id for it, unique and never reused (the app's idempotency key), `name` the tool's own name and `args` its che… */
-export type AppCall = { call: string; app: string; name: string; args: unknown };
+export type AppCall = { call: string; line?: string | null; app: string; name: string; args: unknown };
 
 /** An app's answer to a call, or the lamp's word for why there is none (`apps/called`, from pai-control, once a call): exactly one of `result`, a JSON object, and `error`, one plain line. */
 export type AppCalled = { call: string; app: string; result?: unknown | null; error?: string | null };
@@ -1163,7 +1163,7 @@ export type Rules = { person: string; quiet: boolean; quiet_mornings: boolean; r
 export type SaidLine = { text: string; by: LineBy; source: LineSource; app?: string | null; request?: number | null; cut?: boolean; scope?: LineScope | null; ask?: string | null; own?: OwnLine | null; answers?: string | null };
 
 /** The oldest actionable notice from the Schedule owner's persistent queue. */
-export type ScheduleDue = { stamp: ClockStamp; store_id: string; revision: number; enabled: boolean; ready: boolean; pending: number; waiting_for_clock: number; oldest?: ScheduleNotice | null };
+export type ScheduleDue = { stamp: ClockStamp; store_id: string; revision: number; enabled: boolean; ready: boolean; pending: number; waiting_for_clock: number; oldest?: ScheduleNotice | null; skill?: ScheduleNotice | null; missed_skill?: boolean };
 
 /** One pending occurrence, without the person's reminder text. */
 export type ScheduleNotice = { id: number; delivery: number; due_unix_ms: number; late_by_ms?: number | null; late: boolean };

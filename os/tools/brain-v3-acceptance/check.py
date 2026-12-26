@@ -36,9 +36,9 @@ SCENES = ("line", "posture", "reminder", "reminder-stalled", "company-unanswered
           "thought-laugh", "thought-note", "thought-welcome",
           "first-arrival", "first-arrival-awake", "first-look", "first-hey", "first-stop", "first-unnamed", "first-two-talking", "first-faced", "first-rest",
           "sleep-afternoon", "sleep-night", "sleep-wakes", "sleep-muted", "told-to-sleep", "slide-sleeps", "slide-waits", "slide-job", "slide-look", "act-rank", "first-pause", "thought-mood", "first-stop-word")
-# The hello's skill (pai-skills' `welcome-back`): matched by its name exactly.
-HELLO_SKILL = "welcome-back"
-HELLO_ANSWERED = "good to be back"
+# The skill the question picks in `thought-welcome`: matched by its name exactly.
+PICKED_SKILL = "sit-back"
+PICK_ANSWERED = "thanks, i will"
 # Later scenes, apart from the list above so that two PRs that each add one don't conflict there.
 SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", "thought-reply-over",
            "thought-v1-moves", "thought-saw", "thought-feelings", "thought-feeling-acts", "thought-skill", "thought-skill-asked", "thought-skill-twice", "thought-tools",
@@ -1686,50 +1686,41 @@ def page_lines(path):
 
 
 def scene_thought_welcome(messages, report, args, requests):
-    """The hello on a return, picked by the stream: `welcome-back`'s trigger only offers its run; a step of the stream
-    names the skill, and the hello is said once. Nothing of it before the person has come back."""
+    """A skill for somebody who came back and sits, picked by the stream for the moment, by its own question whether a skill
+    fits: it asks for the skill, and its line is said once. Nothing of it before the person has come back."""
     left = [m for m in on(messages, "world/events") if m.payload.get("kind") == "left"]
     back = [m for m in on(messages, "world/events") if left and m.payload.get("kind") == "arrived" and m.n > left[0].n]
     report.check(bool(back), "came-back", "`world/events` left, then arrived again" if back else "nobody left and came back")
     if not back:
         return
-    skill = [m for m in on(messages, "skills/events") if m.payload.get("skill") == HELLO_SKILL]
-
-    def stage(name):
-        return [m for m in skill if m.payload.get("stage") == name]
+    skill = [m for m in on(messages, "skills/events") if m.payload.get("skill") == PICKED_SKILL]
 
     early = [m for m in skill if m.n < back[0].n]
     report.check(not early, "not-before", "nothing of the skill before the return" if not early else f"{ns(early)}")
-    offered = [m for m in stage("triggered") if m.n > back[0].n]
-    report.check(len(offered) == 1, "offered", f"its trigger fired on the return: {len(offered)} ({ns(offered)})")
-    picks = [m for m in on(messages, "thought/step")
-             if any(a.get("kind") == "skill" and a.get("what") == HELLO_SKILL for a in m.payload.get("actions") or [])]
+    picks = [m for m in on(messages, "act/request") if m.payload.get("from") == "thought"
+             and act_kind(m) == "skill" and (m.payload.get("action") or {}).get("what") == PICKED_SKILL]
     report.check(len(picks) == 1 and picks[0].n > back[0].n, "picked",
-                 f"a `thought/step` asked for the skill, after the return: {len(picks)} ({ns(picks)})")
+                 f"the stream asked for the skill, after the return: {len(picks)} ({ns(picks)})")
     if not picks:
         return
-    # The step's own ask is given its turn by `pai-act` (`act/turns`); before the choice went, `answered` said it.
-    asks = {m.payload.get("id") for m in on(messages, "act/request") if m.payload.get("cause") == picks[0].payload.get("id")
-            and act_kind(m) == "skill" and (m.payload.get("action") or {}).get("what") == HELLO_SKILL}
-    let = [m for m in on(messages, "act/turns") if m.payload.get("id") in asks and m.payload.get("turn") == "given"] \
-        or [m for m in stage("answered") if m.payload.get("allowed") is True and m.n > picks[0].n]
-    report.check(bool(offered) and len(let) == 1, "let-through", f"the offered run was let through: {len(let)} ({ns(let)})")
+    let = [m for m in on(messages, "act/turns") if m.payload.get("id") == picks[0].payload.get("id") and m.payload.get("turn") == "given"]
+    report.check(len(let) == 1, "let-through", f"`pai-act` gave it its turn: {len(let)} ({ns(let)})")
     said = [m for m in on(messages, "robot/outcome")
             if m.payload.get("who") == "skills" and m.payload.get("what") == "say"]
-    good = [m for m in said if m.payload.get("outcome") == "did" and m.payload.get("cause") == picks[0].payload.get("id")]
+    good = [m for m in said if m.payload.get("outcome") == "did" and m.payload.get("cause") == picks[0].payload.get("cause")]
     report.check(len(said) == 1 and len(good) == 1, "said-once",
-                 f"one hello said, the step's own: {len(good)} of {len(said)} ({ns(said)})")
-    replies = [m for m in on(messages, "hearing/line") if HELLO_ANSWERED in (m.payload.get("words") or "").lower()]
-    if not good or not need(report, replies, "the-answer", "their answer to the hello"):
+                 f"one line said, the pick's own: {len(good)} of {len(said)} ({ns(said)})")
+    replies = [m for m in on(messages, "hearing/line") if PICK_ANSWERED in (m.payload.get("words") or "").lower()]
+    if not good or not need(report, replies, "the-answer", "their answer to it"):
         return
     reply = replies[0]
     gap = (reply.payload.get("start_us", reply.at_us) - good[0].at_us) / 1e6
-    if not report.check(gap >= 0, "case-after-the-hello", f"they answered {gap:.1f} s after the hello" if gap >= 0 else "they answered before the hello was over"):
+    if not report.check(gap >= 0, "case-after-its-line", f"they answered {gap:.1f} s after its line" if gap >= 0 else "they answered before its line was over"):
         return
     why = [(m.payload.get("called") or {}).get("why") for m in on(messages, "call/verdict")
            if m.payload.get("settled") and m.payload.get("line") == reply.payload.get("line")]
     report.check(why == ["for_me"], "answer-called", "their answer, without the lamp's name, is called: the model says it was for the lamp" if why == ["for_me"]
-                 else f"their answer to the hello isn't called: {why or 'no settled verdict'}")
+                 else f"their answer to it isn't called: {why or 'no settled verdict'}")
 
 
 def scene_thought_note(messages, report, args, requests):

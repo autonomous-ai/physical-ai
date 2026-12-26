@@ -1,6 +1,7 @@
 ---
 name: quiet-focus
 description: When someone has worked head down at the desk for about 45 minutes in one sitting, the lamp waits until they look up, then turns to them and says once, warmly and in a few words, that they've been focused a while and it's nicely done.
+when: When somebody who worked head down at the desk for about 45 minutes in one sitting looks up again, the lamp turns to them and says once, warmly and in a few words, that they've been focused a while and it's nicely done. Never before they look up.
 ---
 
 # Quiet focus

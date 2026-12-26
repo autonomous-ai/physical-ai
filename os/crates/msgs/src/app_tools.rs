@@ -464,6 +464,9 @@ impl AppTools {
 #[serde(deny_unknown_fields)]
 pub struct AppCall {
     pub call: String,
+    /// The line it was asked in, as `hearing/line` names it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line: Option<String>,
     pub app: String,
     pub name: String,
     pub args: Value,
@@ -699,6 +702,7 @@ mod tests {
     fn a_call_and_its_answer_name_a_call_an_app_and_nothing_else() {
         let call = AppCall {
             call: "app-1700000000000-12-1".into(),
+            line: None,
             app: "gym-coach".into(),
             name: "set_plan".into(),
             args: json!({"days": 3}),

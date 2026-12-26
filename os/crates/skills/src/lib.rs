@@ -53,6 +53,7 @@ pub mod kept;
 pub mod knowledge;
 pub mod known;
 pub mod limits;
+pub mod moment;
 pub mod opened;
 pub mod package;
 pub mod product_env;
@@ -330,6 +331,7 @@ struct SkillFile {
     /// tools (contract 0.200): then the file has nothing but [`PAGE_KEYS`].
     #[serde(default)]
     page: bool,
+    schedule: Option<pai_msgs::SkillTime>,
     /// What the skill may read and use; nothing without it.
     #[serde(default)]
     permissions: Permissions,
@@ -601,8 +603,11 @@ pub const STOP_KIND_MOST_BYTES: usize = 32;
 pub const STOP_KIND_LEAD: &str = "When they name a kind ('stop the water nudge', 'no more eye nudges'), give that kind: never all, and never the one that came last.";
 /// The most a `[stop]`'s `about` may say.
 pub const STOP_ABOUT_MOST_BYTES: usize = 512;
-/// The most a `when` may say: `SKILL.md`'s, or a `[stop]`'s (#6218).
+/// The most a `when` may say about a function: `SKILL.md`'s, or a `[stop]`'s (#6218).
 pub const WHEN_MOST_BYTES: usize = 200;
+/// The most `SKILL.md`'s `when` may say in a skill without a function: the one sentence told to whoever
+/// picks its moment (contract 0.326), as long as any other line of the list.
+pub const WHEN_PICKED_MOST_BYTES: usize = pai_msgs::SkillsBriefReply::BRIEF_MOST;
 
 /// Whether `kind` is a `[stop] kind`: a lowercase letter, then lowercase
 /// letters, digits and single hyphens between them, at most
@@ -628,20 +633,20 @@ fn stop_kind_folded(kind: &str) -> String {
         .join("-")
 }
 
-/// A `when` as kept: some text, at most [`WHEN_MOST_BYTES`], with no
+/// A `when` as kept: some text, at most `most` bytes, with no
 /// control characters. Any other is left out with a journal line, never a
 /// refusal: the skill loads as it did without one, so a Store skill's
 /// stray `when:` never stops it loading with the switch off (Twelve's P3
 /// on #6521). The repo's own are held to the bound by its tests.
-fn checked_when(when: Option<String>, whose: &str) -> Option<String> {
+fn checked_when(when: Option<String>, most: usize, whose: &str) -> Option<String> {
     match when {
         Some(when)
             if when.trim().is_empty()
-                || when.len() > WHEN_MOST_BYTES
+                || when.len() > most
                 || when.chars().any(char::is_control) =>
         {
             eprintln!(
-                "pai-skills: {whose} when is left out: at most {WHEN_MOST_BYTES} bytes, not empty, with no control characters"
+                "pai-skills: {whose} when is left out: at most {most} bytes, not empty, with no control characters"
             );
             None
         }
@@ -2578,7 +2583,8 @@ pub struct Skill {
     pub name: String,
     pub description: String,
     /// `SKILL.md`'s `when`, if it has one (#6218): when to call its tool and
-    /// when not, in short, at most [`WHEN_MOST_BYTES`].
+    /// when not, in short, at most [`WHEN_MOST_BYTES`]. Without a tool, the
+    /// sentence its moment is picked by, at most [`WHEN_PICKED_MOST_BYTES`].
     pub when: Option<String>,
     pub enabled: bool,
     pub limits: Option<routine::Limits>,
@@ -2593,6 +2599,9 @@ pub struct Skill {
     /// An agent does it by its page (`page = true`): it has no step, trigger
     /// or function of its own, so `skills/run` can't run it.
     pub page: bool,
+    /// Its own local time, while the skill is on: `[schedule]`, or a lone trigger that is a time and
+    /// nothing else ([`moment::set_time`]).
+    pub schedule: Option<pai_msgs::SkillTime>,
     /// What it may read and use, every read and step within them.
     pub permissions: Permissions,
     pub triggers: Vec<Trigger>,
@@ -2689,6 +2698,17 @@ impl Skill {
             Step::Call(Call::ServiceWrite(write)) => Some(write.as_ref()),
             _ => None,
         })
+    }
+
+    /// Whether nobody picks its moment: it starts itself, as a warning does, it has a function and no
+    /// moment of its own, so a person's word alone starts it, there is nothing in it to start (a
+    /// night's ceilings), or its time is set and `pai-schedule` keeps it.
+    pub fn unpicked(&self) -> bool {
+        impulses::keeps_own_clock(&self.name)
+            || (self.tool.is_some() && self.triggers.is_empty())
+            || (self.steps.is_empty() && !self.page)
+            || (self.schedule.is_some()
+                && (self.triggers.iter()).all(|trigger| trigger.topic == LOCAL_CLOCK_TOPIC))
     }
 
     pub fn is_routine(&self) -> bool {
@@ -3151,6 +3171,7 @@ fn watch_reset(skill: &Skill, trigger: &Trigger, held_us: u64, why: String) -> R
     Run {
         held: None,
         asked: None,
+        picked: false,
         said_us: None,
         generation: None,
         skill: skill.name.clone(),
@@ -4088,7 +4109,7 @@ fn plain_name(name: &str) -> bool {
 }
 
 /// `name` and `description` from `SKILL.md`'s front matter (Agent Skills),
-/// and its `when`, if it has one (#6218).
+/// and its `when`, if it has one (#6218), as it stands: [`with_when`] bounds it.
 fn front_matter(text: &str) -> Result<(String, String, Option<String>), String> {
     let body = text
         .strip_prefix("---\n")
@@ -4102,8 +4123,17 @@ fn front_matter(text: &str) -> Result<(String, String, Option<String>), String> 
             .filter(|value| !value.is_empty())
     };
     let field = |key: &str| optional(key).ok_or(format!("SKILL.md's front matter has no {key}"));
-    let when = checked_when(optional("when"), "SKILL.md's");
-    Ok((field("name")?, field("description")?, when))
+    Ok((field("name")?, field("description")?, optional("when")))
+}
+
+/// `skill` with `SKILL.md`'s `when`: about its function's call, or the sentence its moment is picked by.
+fn with_when(skill: Skill, when: Option<String>) -> Skill {
+    let most = match skill.tool {
+        Some(_) => WHEN_MOST_BYTES,
+        None => WHEN_PICKED_MOST_BYTES,
+    };
+    let when = checked_when(when, most, "SKILL.md's");
+    Skill { when, ..skill }
 }
 
 /// A field's path: names joined by dots, none empty (Jarvis on #1920: a
@@ -4582,7 +4612,7 @@ pub fn load_with(dir: &Path, present: bool) -> Result<Skill, String> {
     let Some(overlay) = table.remove("present") else {
         let file =
             toml::from_str(&manifest_text).map_err(|error| format!("skill.toml: {error}"))?;
-        return manifest(dir, name, description, texts, file).map(|skill| Skill { when, ..skill });
+        return manifest(dir, name, description, texts, file).map(|skill| with_when(skill, when));
     };
     let toml::Value::Table(overlay) = overlay else {
         return Err("skill.toml: [present] is a table".into());
@@ -4601,14 +4631,11 @@ pub fn load_with(dir: &Path, present: bool) -> Result<Skill, String> {
     let own = manifest(dir, name.clone(), description.clone(), texts, own)?;
     let with =
         manifest(dir, name, description, texts, with).map_err(|why| format!("[present]: {why}"))?;
-    Ok(Skill {
-        when,
-        ..if present { with } else { own }
-    })
+    Ok(with_when(if present { with } else { own }, when))
 }
 
 /// All that `skill.toml` may say of a skill an agent does by its page.
-const PAGE_KEYS: [&str; 7] = [
+const PAGE_KEYS: [&str; 8] = [
     "format",
     "enabled",
     "needs",
@@ -4616,6 +4643,7 @@ const PAGE_KEYS: [&str; 7] = [
     "version",
     "permissions",
     "page",
+    "schedule",
 ];
 
 /// That a skill with `page = true` has a page, and nothing in its `skill.toml`
@@ -4647,6 +4675,11 @@ fn manifest(
 ) -> Result<Skill, String> {
     let read =
         |file: &str| fs::read_to_string(dir.join(file)).map_err(|error| format!("{file}: {error}"));
+    if let Some(time) = &file.schedule {
+        pai_schedule::time::skill_when(time).map_err(
+            |_| "skill.toml: [schedule] needs local HH:MM, a lowercase weekday for weekly, or a list of distinct lowercase weekday names for days",
+        )?;
+    }
     match file.format {
         None | Some(1) => {}
         Some(2) => file.permissions.format_2 = true,
@@ -4842,8 +4875,13 @@ fn manifest(
         }
     } else if file.page {
         page_alone(description_text, manifest_text)?;
-    } else if (triggers.is_empty() && file.tool.is_none() && !by_words) || file.steps.is_empty() {
-        return Err("skill.toml needs a trigger or a tool, and at least one [[do]]".into());
+    } else if (triggers.is_empty() && file.tool.is_none() && file.schedule.is_none() && !by_words)
+        || file.steps.is_empty()
+    {
+        return Err(
+            "skill.toml needs a trigger or a tool (or its own [schedule]), and at least one [[do]]"
+                .into(),
+        );
     }
     let watch = file.watch.map(watch::spec).transpose()?;
     let policy = file
@@ -5394,7 +5432,7 @@ fn manifest(
             Some(Stop {
                 tool: stop.tool,
                 about: stop.about,
-                when: checked_when(stop.when, "[stop]"),
+                when: checked_when(stop.when, WHEN_MOST_BYTES, "[stop]"),
                 done,
                 group: stop.group,
                 apart_us,
@@ -5509,11 +5547,11 @@ fn manifest(
         };
         if !matches!(file.steps.as_slice(), [step] if alone(step))
             || file.tool.is_some()
-            || (triggers.is_empty() && !by_words)
+            || (triggers.is_empty() && file.schedule.is_none() && !by_words)
             || triggers.iter().any(|trigger| trigger.each.is_some())
         {
             return Err(format!(
-                "{} is its skill's only step, alone in it, in a skill a trigger starts (no each) and with no tool",
+                "{} is its skill's only step, alone in it, in a skill a trigger or its own [schedule] starts (no each) and with no tool",
                 if writes { "write" } else { "read" }
             ));
         }
@@ -6277,6 +6315,7 @@ fn manifest(
         kind,
         version: file.version,
         page: file.page,
+        schedule: file.schedule,
         permissions: file.permissions,
         triggers,
         conditions,
@@ -6407,6 +6446,10 @@ fn manifest(
         if let Some(why) = skill.permissions.refuses(&call) {
             return Err(format!("not permitted: {why}"));
         }
+    }
+    // A time of its own said as a trigger is the same thing: one place keeps every set time.
+    if skill.schedule.is_none() && skill.kind != SkillKind::Core {
+        skill.schedule = moment::set_time(&skill);
     }
     Ok(skill)
 }
@@ -7697,12 +7740,20 @@ pub struct Run {
     /// The id of the ask it runs for (`skills/run`), if one was: what its steps ask of other parts
     /// carries it as their `cause` (contract 0.115).
     pub asked: Option<String>,
+    /// The lamp picked it for this moment (`skills/run`, on no person's ask): its own doing, as one
+    /// its trigger started is.
+    pub picked: bool,
     /// When what that ask is for was asked, if it said (contract 0.122): a stop asked no later
     /// than it doesn't end the run.
     pub said_us: Option<u64>,
 }
 
 impl Run {
+    /// Whether it is the lamp's own doing: its trigger started it or the lamp picked it, no person.
+    pub fn lamps_own(&self) -> bool {
+        self.picked || self.from.is_some()
+    }
+
     /// A run made outside the engine's own triggers, with its `events` to say
     /// and its `calls` to make: for the tests of what the program does with a
     /// run it is handed.
@@ -7710,6 +7761,7 @@ impl Run {
         Run {
             held: None,
             asked: None,
+            picked: false,
             said_us: None,
             generation: None,
             skill: skill.to_owned(),
@@ -8097,6 +8149,7 @@ fn wait_dropped_run(skill: &Skill, trigger: &Trigger, held_by: Option<String>) -
     Run {
         held: None,
         asked: None,
+        picked: false,
         said_us: None,
         generation: None,
         skill: skill.name.clone(),
@@ -8865,6 +8918,7 @@ impl Engine {
                         ends.push(Run {
                             held: None,
                             asked: None,
+                            picked: false,
                             said_us: None,
                             generation: None,
                             skill: skill.name.clone(),
@@ -9224,6 +9278,7 @@ impl Engine {
             );
             return Ok(Run {
                 asked: None,
+                picked: false,
                 said_us: None,
                 skill: first.clone(),
                 events: vec![event(
@@ -9322,6 +9377,7 @@ impl Engine {
         };
         Ok(Run {
             asked: None,
+            picked: false,
             said_us: None,
             held: None,
             skill: targets[0].clone(),
@@ -9829,6 +9885,7 @@ impl Engine {
                     runs.push(Run {
                         held: None,
                         asked: None,
+                        picked: false,
                         said_us: None,
                         generation: None,
                         skill: skill.name.clone(),
@@ -9982,6 +10039,7 @@ impl Engine {
             ends.push(Run {
                 held: None,
                 asked: None,
+                picked: false,
                 said_us: None,
                 generation: None,
                 skill: name.clone(),
@@ -10626,6 +10684,7 @@ impl Engine {
                     kept_dropped.push(Run {
                         held: None,
                         asked: None,
+                        picked: false,
                         said_us: None,
                         generation: None,
                         skill: name.clone(),
@@ -10671,6 +10730,7 @@ impl Engine {
                 runs.push(Run {
                     held: None,
                     asked: None,
+                    picked: false,
                     said_us: None,
                     generation: None,
                     skill: skill.name.clone(),
@@ -11292,6 +11352,7 @@ impl Engine {
                         runs.push(Run {
                             held: None,
                             asked: None,
+                            picked: false,
                             said_us: None,
                             generation: None,
                             skill: skill.name.clone(),
@@ -11331,6 +11392,7 @@ impl Engine {
                         runs.push(Run {
                             held: None,
                             asked: None,
+                            picked: false,
                             said_us: None,
                             generation: None,
                             skill: skill.name.clone(),
@@ -11707,6 +11769,7 @@ impl Engine {
                             runs.push(Run {
                                 held: None,
                                 asked: None,
+                                picked: false,
                                 said_us: None,
                                 generation: None,
                                 skill: skill.name.clone(),
@@ -11747,6 +11810,7 @@ impl Engine {
                             runs.push(Run {
                                 held: None,
                                 asked: None,
+                                picked: false,
                                 said_us: None,
                                 generation: Some(self.generation.clone()),
                                 skill: skill.name.clone(),
@@ -11792,6 +11856,7 @@ impl Engine {
                         runs.push(Run {
                             held: None,
                             asked: None,
+                            picked: false,
                             said_us: None,
                             generation: None,
                             skill: other.clone(),
@@ -11997,6 +12062,7 @@ impl Engine {
                     runs.push(Run {
                         held: None,
                         asked: None,
+                        picked: false,
                         said_us: None,
                         generation: None,
                         skill: other.clone(),
@@ -12129,6 +12195,7 @@ impl Engine {
         Ok(Run {
             held: None,
             asked: None,
+            picked: false,
             said_us: None,
             generation: skill.scheduled_run(None).then(|| self.generation.clone()),
             skill: skill.name.clone(),
@@ -12248,6 +12315,7 @@ impl Engine {
         let run = Run {
             held: None,
             asked: None,
+            picked: false,
             said_us: None,
             generation: skill.scheduled_run(None).then(|| self.generation.clone()),
             skill: skill.name.clone(),
@@ -12413,6 +12481,7 @@ fn decide(
         return Run {
             held: None,
             asked: None,
+            picked: false,
             said_us: None,
             generation: generation.cloned(),
             skill: skill.name.clone(),
@@ -12435,6 +12504,7 @@ fn decide(
     let run = |events, calls, ask| Run {
         held: None,
         asked: None,
+        picked: false,
         said_us: None,
         generation: generation.cloned(),
         skill: skill.name.clone(),

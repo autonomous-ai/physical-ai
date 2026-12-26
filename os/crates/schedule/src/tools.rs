@@ -1705,7 +1705,7 @@ fn item(value: &Value) -> Result<Item, Failure> {
     if item.id == 0
         || item.delivery == 0
         || !valid_text(&item.text)
-        || !matches!(item.kind.as_str(), "timer" | "reminder")
+        || !matches!(item.kind.as_str(), "timer" | "reminder" | "skill")
         || !matches!(
             item.state.as_str(),
             "pending" | "scheduled" | "waiting_for_clock"
@@ -1717,6 +1717,10 @@ fn item(value: &Value) -> Result<Item, Failure> {
     if let Some(repeat) = &item.repeat {
         let (time_of_day, zone, date) = match repeat {
             Repeat::Daily { time, zone, date }
+            | Repeat::Weekdays { time, zone, date }
+            | Repeat::Days {
+                time, zone, date, ..
+            }
             | Repeat::Weekly {
                 time, zone, date, ..
             }
@@ -1724,6 +1728,11 @@ fn item(value: &Value) -> Result<Item, Failure> {
                 time, zone, date, ..
             } => (time, zone, date),
         };
+        if let Repeat::Days { days, .. } = repeat
+            && !crate::time::valid_days(days)
+        {
+            return Err(Failure::Unavailable);
+        }
         if !time(time_of_day) || validate_zone(zone).is_err() || date.len() != 10 || !day(date) {
             return Err(Failure::Unavailable);
         }

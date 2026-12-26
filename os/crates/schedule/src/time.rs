@@ -58,6 +58,17 @@ pub enum When {
         #[serde(default)]
         zone: Option<String>,
     },
+    Weekdays {
+        time: String,
+        #[serde(default)]
+        zone: Option<String>,
+    },
+    Days {
+        days: Vec<Weekday>,
+        time: String,
+        #[serde(default)]
+        zone: Option<String>,
+    },
     Weekly {
         weekday: Weekday,
         time: String,
@@ -146,6 +157,17 @@ pub enum Repeat {
         zone: String,
         date: String,
     },
+    Weekdays {
+        time: String,
+        zone: String,
+        date: String,
+    },
+    Days {
+        days: Vec<Weekday>,
+        time: String,
+        zone: String,
+        date: String,
+    },
     Weekly {
         weekday: Weekday,
         time: String,
@@ -192,7 +214,18 @@ impl Deadline {
         if let Some(repeat) = &self.repeat {
             let (time, zone, date, weekday) = repeat.parts();
             let date = parse_date(date)?;
-            if weekday.is_some_and(|day| day.index() != date.weekday().to_monday_zero_offset()) {
+            if let Repeat::Days { days, .. } = repeat
+                && (!valid_days(days)
+                    || !days
+                        .iter()
+                        .any(|d| d.index() == date.weekday().to_monday_zero_offset()))
+            {
+                return Err(TimeError::InvalidDeadline);
+            }
+            if weekday.is_some_and(|day| day.index() != date.weekday().to_monday_zero_offset())
+                || (matches!(repeat, Repeat::Weekdays { .. })
+                    && date.weekday().to_monday_zero_offset() >= 5)
+            {
                 return Err(TimeError::InvalidDeadline);
             }
             let time = parse_time(time)?;
@@ -224,7 +257,11 @@ impl Deadline {
 impl Repeat {
     fn parts(&self) -> (&str, &str, &str, Option<Weekday>) {
         match self {
-            Self::Daily { time, zone, date } => (time, zone, date, None),
+            Self::Daily { time, zone, date }
+            | Self::Days {
+                time, zone, date, ..
+            }
+            | Self::Weekdays { time, zone, date } => (time, zone, date, None),
             Self::Weekly {
                 weekday,
                 time,
@@ -551,6 +588,14 @@ pub fn resolve(when: &When, now: &ClockSample, default_zone: &str) -> Result<Dea
         When::Daily { time, zone } => {
             first_repeat(time, zone.as_deref().unwrap_or(default_zone), None, now)
         }
+        When::Weekdays { time, zone } => {
+            let first = first_repeat(time, zone.as_deref().unwrap_or(default_zone), None, now)?;
+            on_days(first, None)
+        }
+        When::Days { time, zone, days } => {
+            let first = first_repeat(time, zone.as_deref().unwrap_or(default_zone), None, now)?;
+            on_days(first, Some(days))
+        }
         When::Weekly {
             weekday,
             time,
@@ -633,6 +678,11 @@ pub fn advance(previous: &Deadline) -> Result<Option<Deadline>, TimeError> {
     let date = add_days(parse_date(date)?, if weekday.is_some() { 7 } else { 1 })?;
     let zone = named_zone(zone_name)?;
     let next = repeated_deadline(date, parse_time(time)?, &zone, weekday)?;
+    let next = match repeat {
+        Repeat::Weekdays { .. } => on_days(next, None)?,
+        Repeat::Days { days, .. } => on_days(next, Some(days))?,
+        _ => next,
+    };
     if next.unix_ms < previous.unix_ms {
         // The requested civil date always advances. A whole-day zone jump can
         // map two different dates to the same instant; retain both occurrences
@@ -700,6 +750,43 @@ pub fn set_at(unix_ms: i64, now: &ClockSample, zone: &str) -> Result<(String, St
         _ => date.to_string(),
     };
     Ok((set.to_string(), day))
+}
+
+pub(crate) fn valid_days(days: &[Weekday]) -> bool {
+    (1..=7).contains(&days.len()) && days.iter().enumerate().all(|(i, d)| !days[..i].contains(d))
+}
+
+/// A weekday is local to the schedule's calendar. Advance civil dates,
+/// including over a change of UTC offset, never multiples of 24 hours.
+fn on_days(mut first: Deadline, days: Option<&[Weekday]>) -> Result<Deadline, TimeError> {
+    let Some(Repeat::Daily { time, zone, date }) = first.repeat.take() else {
+        return Err(TimeError::InvalidDeadline);
+    };
+    let day = parse_date(&date)?;
+    let index = day.weekday().to_monday_zero_offset();
+    let offset = match days {
+        Some(days) if valid_days(days) => days
+            .iter()
+            .map(|d| (d.index() - index).rem_euclid(7))
+            .min()
+            .ok_or(TimeError::InvalidDay)?,
+        Some(_) => return Err(TimeError::InvalidDay),
+        None if index >= 5 => 7 - index,
+        None => 0,
+    };
+    let day = add_days(day, i64::from(offset))?;
+    let actual = compatible(day, parse_time(&time)?, &named_zone(&zone)?)?;
+    let date = day.to_string();
+    let repeat = match days {
+        Some(days) => Repeat::Days {
+            days: days.to_vec(),
+            time,
+            zone,
+            date,
+        },
+        None => Repeat::Weekdays { time, zone, date },
+    };
+    deadline(actual, Some(repeat))
 }
 
 fn first_repeat(
@@ -848,6 +935,46 @@ fn named_zone(name: &str) -> Result<TimeZone, TimeError> {
         .map_err(|_| TimeError::InvalidZone)?;
     zone.iana_name().ok_or(TimeError::InvalidZone)?;
     Ok(zone)
+}
+
+/// A page uses the same civil hours and weekday names as a spoken request.
+pub fn skill_when(schedule: &pai_msgs::SkillTime) -> Result<When, TimeError> {
+    use pai_msgs::SkillTime;
+    let time = match schedule {
+        SkillTime::Daily { time }
+        | SkillTime::Weekdays { time }
+        | SkillTime::Days { time, .. }
+        | SkillTime::Weekly { time, .. } => time,
+    };
+    parse_time(time)?;
+    Ok(match schedule {
+        SkillTime::Daily { .. } => When::Daily {
+            time: time.clone(),
+            zone: None,
+        },
+        SkillTime::Weekdays { .. } => When::Weekdays {
+            time: time.clone(),
+            zone: None,
+        },
+        SkillTime::Days { days, .. } => {
+            let days: Vec<Weekday> = serde_json::from_value(serde_json::json!(days))
+                .map_err(|_| TimeError::InvalidDay)?;
+            if !valid_days(&days) {
+                return Err(TimeError::InvalidDay);
+            }
+            When::Days {
+                days,
+                time: time.clone(),
+                zone: None,
+            }
+        }
+        SkillTime::Weekly { weekday, .. } => When::Weekly {
+            weekday: serde_json::from_value(serde_json::Value::String(weekday.clone()))
+                .map_err(|_| TimeError::InvalidTime)?,
+            time: time.clone(),
+            zone: None,
+        },
+    })
 }
 
 fn parse_time(raw: &str) -> Result<Time, TimeError> {

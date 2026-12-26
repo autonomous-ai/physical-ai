@@ -943,6 +943,35 @@ pub struct PoseAsked<'a> {
 }
 
 impl ActRequest {
+    /// A local skill at the time its owner enabled. Only the private
+    /// schedule reader can attest that its time has come.
+    pub fn scheduled_skill(id: String, cause: String, skill: String, at_us: u64) -> Self {
+        // Like a reminder, use the due ask's own id. There is no new
+        // heard line to wait for. Each step inherits its run's asker.
+        Self {
+            asked_by: Some(id.clone()),
+            id,
+            at_us,
+            cause: Some(cause),
+            from: ActFrom::Talk,
+            action: StepAction {
+                kind: ActionKind::Skill,
+                what: skill,
+                answers: None,
+                args: BTreeMap::from([("at_its_time".into(), serde_json::Value::Bool(true))]),
+            },
+            when: None,
+            withheld: None,
+            forgot_us: None,
+            drawn: None,
+            work: None,
+            piece: None,
+            said_us: None,
+            caller: None,
+            task: None,
+        }
+    }
+
     /// The phrase it goes with, if it goes with one.
     pub fn phrase(&self) -> Option<&ActPhrase> {
         match &self.when {
@@ -968,6 +997,8 @@ impl ActRequest {
     pub const TYPE: &str = "pai_msgs/ActRequest";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "act/request";
+    /// `pai-act`'s name on this topic: it alone carries an ask out. Others read it for a person's stop.
+    pub const READER: &str = "act";
     /// A task's arg that stops work under way: its number, or `true` for the only one going.
     pub const STOP: &str = "stop";
     /// A task's arg, the talk's alone, about signing a person's computer in (contract 0.235): `"start"`

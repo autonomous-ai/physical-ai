@@ -320,6 +320,8 @@ struct ScriptedFiles {
     token: &'static str,
     asked: &'static str,
     settings: &'static str,
+    /// What its script answers beside its own turns.
+    also: Option<fn(pai_model_standin::Script) -> pai_model_standin::Script>,
 }
 
 impl ScriptedFiles {
@@ -328,12 +330,14 @@ impl ScriptedFiles {
         token: "model.token",
         asked: "model.asked.jsonl",
         settings: "second.json",
+        also: None,
     };
     /// The stream's (`pai-thought`): `thought.token`, `thought.asked.jsonl` and `thought.json`.
     const THOUGHT: Self = Self {
         token: "thought.token",
         asked: "thought.asked.jsonl",
         settings: "thought.json",
+        also: Some(no_skill_fits),
     };
 }
 
@@ -352,6 +356,10 @@ fn scripted(
         None => pai_model_standin::Script::parse(default),
     }
     .map_err(io::Error::other)?;
+    let script = match files.also {
+        Some(also) => also(script),
+        None => script,
+    };
     let folder = dir.join("brain");
     std::fs::DirBuilder::new()
         .recursive(true)
@@ -443,6 +451,28 @@ pub fn thought_model(dir: &Path, script: Option<&Path>, clock: Option<&Path>) ->
     }
     Ok(model)
 }
+
+/// The stream's other question, whether a skill fits this moment (`thought/fits.md`), is answered none unless the script
+/// answers it itself: its turns for a step, taken in their order, are never spent on it.
+fn no_skill_fits(mut script: pai_model_standin::Script) -> pai_model_standin::Script {
+    let none = pai_model_standin::Turn {
+        first: Some(SKILLS_ASKED.to_owned()),
+        again: true,
+        first_ms: 200,
+        every_ms: 10,
+        say: "none".to_owned(),
+        ..Default::default()
+    };
+    let (mut turns, steps): (Vec<_>, Vec<_>) =
+        (script.turns.into_iter()).partition(|turn| turn.first.is_some());
+    turns.push(none);
+    turns.extend(steps);
+    script.turns = turns;
+    script
+}
+
+/// What only that question's opening says.
+const SKILLS_ASKED: &str = "these are your skills, each with what it is for";
 
 /// The line that says the lamp runs without the stream, when its binary isn't in `bin`.
 pub fn thought_missing(bin: &Path) -> Option<String> {
@@ -1474,6 +1504,17 @@ mod tests {
         assert_eq!(format!("{path}/chat/completions"), RELAY_CHAT);
         let _ = std::fs::remove_dir_all(&dir);
         let _ = std::fs::remove_dir_all(&bin);
+    }
+
+    /// A script's step turns are never spent on whether a skill fits; its own answer to that comes first.
+    #[test]
+    fn a_scene_that_picks_no_skill_is_answered_none() {
+        let asked = include_str!("../../../deploy/robots/lamp/thought/fits.md");
+        assert!(asked.contains(SKILLS_ASKED));
+        let script = r#"{"turns": [{"say": "a step"}, {"first": "these are your skills", "say": "sit-back"}]}"#;
+        let script = no_skill_fits(pai_model_standin::Script::parse(script).unwrap());
+        let said: Vec<&str> = script.turns.iter().map(|turn| turn.say.as_str()).collect();
+        assert_eq!(said, ["sit-back", "none", "a step"]);
     }
 
     #[test]

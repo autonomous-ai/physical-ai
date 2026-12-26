@@ -8,6 +8,7 @@ mod day_rows;
 pub mod describe;
 pub mod feeling;
 pub mod find;
+pub mod fits;
 pub mod glimpse;
 pub mod lookup;
 pub mod moment;

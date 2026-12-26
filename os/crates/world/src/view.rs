@@ -230,6 +230,8 @@ pub(crate) struct Grown {
     hand: Option<(u64, bool, u64)>,
     touch: Option<(u64, pai_msgs::TouchGesture)>,
     air: Option<(u64, AirState)>,
+    /// Since when it has felt so, once it was heard to turn.
+    air_since: Option<u64>,
     /// The newest turn, and when it was said.
     turn: Option<(u64, WorldTurn)>,
     /// Whether someone was at the lamp, by the newest presence, and since
@@ -1106,6 +1108,12 @@ impl World {
 
     /// `air/state`.
     pub fn air(&mut self, air: &AirState, at_us: u64) {
+        let was = (self.grown.air).filter(|(was_us, _)| at_us.saturating_sub(*was_us) <= AIR_US);
+        self.grown.air_since = match was {
+            Some((_, was)) if was.feel == air.feel => self.grown.air_since,
+            Some(_) => Some(at_us),
+            None => None,
+        };
         self.grown.air = Some((at_us, *air));
     }
 
@@ -1732,6 +1740,7 @@ impl World {
             .map(|(_, air)| WorldAir {
                 feel: air.feel,
                 co2_ppm: air.co2_ppm,
+                since_us: grown.air_since,
             });
         let turn = grown
             .turn

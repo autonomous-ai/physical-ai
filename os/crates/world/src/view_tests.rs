@@ -1233,6 +1233,7 @@ fn posture_touch_and_air_show_while_fresh_and_go_when_old() {
     assert_eq!((touch.kind, touch.ms_ago), (TouchGesture::Stroke, 2_000));
     let air = view.air.unwrap();
     assert_eq!((air.feel, air.co2_ppm), (AirFeel::Stuffy, Some(1_300)));
+    assert_eq!(air.since_us, None, "it was so when the world began");
     assert_eq!(run.world.take_events()[0].kind, WorldEventKind::Touch);
     // Posture is said each second, the air each 5 s, a touch is a moment.
     let later = run.world.view(T0 + 4 * S, false);
@@ -4503,6 +4504,24 @@ fn what_is_stamped_since_its_program_started_is_taken_as_it_comes() {
     assert!(view.air.is_some());
 }
 
+/// Since when the air feels as it does is said once it was heard to turn, and not after a gap.
+#[test]
+fn since_when_the_air_feels_so_is_said_once_it_turned() {
+    let mut run = Replay::new();
+    let mut since = |at: u64, feel: &str| {
+        let air = json!({ "pm1_0": null, "pm2_5": null, "pm4_0": null, "pm10": null,
+                          "humidity": 40.0, "temperature": 24.0, "co2_ppm": 1_300, "feel": feel });
+        run.feed(Input::Air, "air", at, air);
+        run.world.view(at, false).air.unwrap().since_us
+    };
+    assert_eq!(since(T0, "fine"), None);
+    assert_eq!(since(T0 + 5 * S, "stuffy"), Some(T0 + 5 * S));
+    assert_eq!(since(T0 + 10 * S, "stuffy"), Some(T0 + 5 * S));
+    assert_eq!(since(T0 + 15 * S, "fine"), Some(T0 + 15 * S));
+    // Nothing was heard of it for a minute: when it turned isn't known.
+    assert_eq!(since(T0 + 75 * S, "stuffy"), None);
+}
+
 /// The Dec 22 build, piece 16: a laugh in the room reaches the picture as
 /// `heard.laughed_ms_ago`, and its start is one `laughed` event, which the
 /// stream steps on.
@@ -6476,6 +6495,38 @@ fn who_is_only_heard_is_there_no_longer_because_another_stays() {
     });
     // Said to the lamp at 2.6 s, and held 20 s.
     assert_eq!(heard.collect::<Vec<u64>>(), (3..=22).collect::<Vec<_>>());
+}
+
+/// How long somebody had their head down stays known once they look up: a glance up in between ends
+/// nothing, a longer look up does, and the next sitting begins with none of it (contract 0.378).
+#[test]
+fn how_long_a_head_was_down_is_known_once_it_is_up() {
+    let mut run = Replay::new();
+    let mut down = |at_s: u64, state: &str, for_s: u32, sitting_s: u32| {
+        let at = T0 + at_s * S;
+        let seen =
+            json!({"state": state, "for_s": for_s, "sitting_s": sitting_s, "baseline": true});
+        run.feed(Input::Desk, "eyes", at, seen);
+        assert_eq!(run.counts.unreadable, 0);
+        let desk = run.world.view(at, false).signals.unwrap().desk;
+        let down = desk.unwrap().head_down?;
+        Some((
+            (down.since_us - T0) / S,
+            down.until_us.map(|until| (until - T0) / S),
+        ))
+    };
+    assert_eq!(down(300, "at_desk", 300, 300), None);
+    assert_eq!(down(340, "head_down", 0, 340), Some((340, None)));
+    assert_eq!(down(900, "head_down", 560, 900), Some((340, None)));
+    // A glance up, and back over the page.
+    assert_eq!(down(930, "at_desk", 0, 930), Some((340, Some(900))));
+    assert_eq!(down(960, "head_down", 0, 960), Some((340, None)));
+    assert_eq!(down(3_000, "head_down", 2_040, 3_000), Some((340, None)));
+    assert_eq!(down(3_060, "at_desk", 0, 3_060), Some((340, Some(3_000))));
+    // Up for longer: the next is another.
+    assert_eq!(down(3_300, "head_down", 0, 3_300), Some((3_300, None)));
+    // Somebody else sits down.
+    assert_eq!(down(3_400, "at_desk", 0, 0), None);
 }
 
 /// Since when somebody sits is one time through a sitting, whatever their face shows and though the

@@ -395,6 +395,10 @@ pub struct WorldAir {
     pub feel: AirFeel,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub co2_ppm: Option<u16>,
+    /// Since when it has felt so (contract 0.326). Absent when nobody heard it turn: it was so when
+    /// `pai-world` began to hear of the air, or heard of it again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since_us: Option<u64>,
 }
 
 /// A hold in force, as `gate/hold` and the actors say it.
