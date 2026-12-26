@@ -1075,6 +1075,13 @@ fn it_says_up_to_where_it_has_listened() {
     room.hears(1_000, true);
     said("one more", &|heard| heard.line.is_some());
     let now_us = room.clock.unwrap();
+    // The microphone hangs: whoever gives its sound is there, and gives none.
+    said("a microphone that hangs", &|heard| {
+        heard.line.is_none() && heard.until_us == now_us
+    });
+    room.hears(1_000, true);
+    said("and is back", &|heard| heard.line.is_some());
+    let now_us = room.clock.unwrap();
     let nobody = bus
         .publisher_declared("mic9/audio", &Audio::declaration(), "test")
         .unwrap();

@@ -680,10 +680,11 @@ pub fn serve(
             // Nothing is heard of it, and so nobody spoke in it.
             Some(message) if !open => ear.heard_us = message.header.at_us,
             Some(_) => gone = false,
-            // Nobody gives any sound: an open line is over, and all there was is decided.
+            // No sound comes any more, or whoever gives it is gone: an open line is over, and all there was is decided.
             None if !gone
                 && heard_at.is_none_or(|at| at.elapsed() >= HearingHeard::EVERY)
-                && bus.publishers(topics.microphone)?.is_empty() =>
+                && (heard_at.is_none_or(|at| at.elapsed() >= GateSenses::LASTS)
+                    || bus.publishers(topics.microphone)?.is_empty()) =>
             {
                 gone = true;
                 ear.broken();
