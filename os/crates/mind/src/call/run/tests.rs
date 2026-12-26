@@ -503,9 +503,18 @@ async fn paused(lamp: &mut Lamp, pauses: &mut Subscriber) -> (u64, CallPause) {
 
 async fn paused_in(lamp: &mut Lamp, pauses: &mut Subscriber, line: &str) -> (u64, CallPause) {
     lamp.room();
+    pause_on(lamp, pauses, line, "what time is it?").await
+}
+
+async fn pause_on(
+    lamp: &mut Lamp,
+    pauses: &mut Subscriber,
+    line: &str,
+    words: &str,
+) -> (u64, CallPause) {
     let until_us = monotonic_us();
     let line = json!({"line": line, "final": false, "called": {"open": false, "why": null},
-        "who": null, "start_us": until_us - 900_000, "words": "what time is it?",
+        "who": null, "start_us": until_us - 900_000, "words": words,
         "until_us": until_us});
     lamp.lines.publish_json(monotonic_us(), &line).unwrap();
     let by = Instant::now() + Duration::from_secs(10);
@@ -574,6 +583,43 @@ async fn a_reply_that_reaches_the_world_after_the_pause_changes_the_question() {
             .words
             .contains(r#""Set a reminder." (the line you last answered)"#)
     );
+}
+
+/// The oldest thing in a full list is a line. A turn of the head by
+/// someone else takes its place without changing the current conversation.
+#[tokio::test]
+async fn an_old_line_falling_out_of_view_needs_no_second_question() {
+    let to_whom = Scripted::new(vec![Turn::says(&["lamp"]), Turn::says(&["person"])]);
+    let model = Arc::new(AtAPause {
+        to_whom: to_whom.clone(),
+        finished: Scripted::new(vec![Turn::says(&["done"])]),
+    });
+    let mut lamp = Lamp::new("pause-full", Some(model));
+    let mut pauses = lamp.bus.subscribe(CallPause::TOPIC, "test").unwrap();
+    let start = monotonic_us() - 2_000_000;
+    let history = |from: u64| {
+        let end = from + pai_msgs::WorldHappened::ENTRIES_MOST as u64;
+        let entries: Vec<_> = (from..end)
+            .map(|n| {
+                let at = start + n;
+                if n == 1 {
+                    json!({"n":n,"at_us":at,"since_us":at,"kind":"heard","ref":"l-0",
+                    "heard":{"faced":false,"words":"Old news."}})
+                } else {
+                    json!({"n":n,"at_us":at,"since_us":at,"kind":"facing","ref":"f2"})
+                }
+            })
+            .collect();
+        Some(json!({"n":end-1,"entries":entries}))
+    };
+    lamp.room_after(history(1));
+    pause_on(&mut lamp, &mut pauses, "l-1", "what time is it?").await;
+    lamp.room_after(history(2));
+    lamp.says("l-1", "What time is it?");
+    assert!(lamp.settled("l-1").await.called.open);
+    let asked = to_whom.asked();
+    assert_eq!(asked.len(), 1);
+    assert!(asked[0].words.contains("Old news."));
 }
 
 /// At a pause the judge asks both questions of the words so far and tells the voice whether they had
@@ -696,12 +742,14 @@ async fn a_line_over_before_no_answer_came_is_asked_once_more() {
 /// whole line.
 #[tokio::test]
 async fn the_talk_is_begun_at_the_pause_the_line_ends_at() {
-    for (name, whole, asks) in [
-        ("pause-talk", "What time is it?", 1),
-        ("pause-more", "What time is it in London?", 2),
+    for (name, whole, asks, by_name) in [
+        ("pause-talk", "What time is it?", 1, false),
+        ("pause-more", "What time is it in London?", 2, false),
+        ("pause-named", "Hey Lamp, what time is it?", 1, true),
     ] {
+        let to_whom = Scripted::new(vec![Turn::says(&["lamp"]), Turn::says(&["lamp"])]);
         let model = Arc::new(AtAPause {
-            to_whom: Scripted::new(vec![Turn::says(&["lamp"]), Turn::says(&["lamp"])]),
+            to_whom: to_whom.clone(),
             finished: Scripted::new(vec![Turn::says(&["done"])]),
         });
         let turns = vec![Turn::says(&["Half past nine."]); 2];
@@ -710,10 +758,30 @@ async fn the_talk_is_begun_at_the_pause_the_line_ends_at() {
         let mut pauses = lamp.bus.subscribe(CallPause::TOPIC, "test").unwrap();
         let mut decisions = lamp.bus.subscribe(crate::DECISION_TOPIC, "test").unwrap();
         let answering = lamp.answering();
-        let (until_us, _) = paused(&mut lamp, &mut pauses).await;
+        let (until_us, _) = if by_name {
+            let mut names = lamp
+                .bus
+                .publisher_declared(
+                    pai_msgs::NameHeard::TOPIC,
+                    &pai_msgs::NameHeard::declaration(),
+                    "name",
+                )
+                .unwrap();
+            names
+                .publish_json(monotonic_us(), &json!({"score":0.99, "ago_ms":700}))
+                .unwrap();
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            lamp.room();
+            pause_on(&mut lamp, &mut pauses, "l-1", whole).await
+        } else {
+            paused(&mut lamp, &mut pauses).await
+        };
         talk_begun(&talker).await;
-        let over = json!({"line": "l-1", "final": true, "called": {"open": false, "why": null},
+        let mut over = json!({"line": "l-1", "final": true, "called": {"open": false, "why": null},
             "who": null, "start_us": until_us - 900_000, "words": whole});
+        if by_name {
+            over["person_sure"] = json!(97);
+        }
         lamp.lines.publish_json(monotonic_us(), &over).unwrap();
         let by = Instant::now() + Duration::from_secs(10);
         let decision = loop {
@@ -725,6 +793,9 @@ async fn the_talk_is_begun_at_the_pause_the_line_ends_at() {
         };
         assert_eq!(decision.cause_id, "l-1");
         let asked = talker.asked();
+        if by_name {
+            assert!(to_whom.asked().is_empty());
+        }
         assert_eq!(asked.len(), asks, "{whole}");
         assert!(crate::aloud::same_words(&asked[asks - 1].words, whole));
         lamp.stop.store(true, Ordering::Relaxed);
