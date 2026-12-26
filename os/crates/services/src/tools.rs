@@ -23,9 +23,11 @@ pub const WRITE: &str = "service_write";
 pub const KINDS_OPEN: &str =
     "One kind of read, the word alone, of the named service's own, never other words: ";
 
+/// Each service by its one name.
 fn codes() -> Vec<&'static str> {
     catalog::SERVICES
         .iter()
+        .filter(|service| service.way_into.is_none())
         .map(|service| service.code)
         .collect()
 }
@@ -89,7 +91,7 @@ fn catalog_at(offset_minutes: Option<i32>) -> Value {
     // no room for it within its 1,024 bytes.
     let mut whats: Vec<String> = reads::WHATS
         .iter()
-        .filter(|(code, _)| *code != "grokbot")
+        .filter(|(code, _)| *code != "grokbot" && codes.contains(code))
         .map(|(code, whats)| format!("{code}: {whats}"))
         .collect();
     if !mcp.is_empty() {
@@ -129,6 +131,7 @@ fn catalog_at(offset_minutes: Option<i32>) -> Value {
     };
     let mut actions: Vec<String> = writes::ACTIONS
         .iter()
+        .filter(|(code, _)| codes.contains(code))
         .map(|(code, actions)| match *code {
             "google_calendar" => {
                 format!("{code}: {}", writes::CALENDAR_ACTIONS_SHORT)
@@ -314,12 +317,14 @@ mod tests {
             assert!(description.contains("amplitude, notion: "), "{description}");
             assert!(!description.contains("append_text") && !description.contains("page {id}"));
         }
-        // The send-only Google sign-in: a send like gmail's, and no read.
+        // One name for a service, whichever way they signed in.
+        for second in ["gmail-app", "figma-api"] {
+            assert!(!json!(tools).to_string().contains(second), "{second}");
+        }
         let (reads, writes) = (
             tools[1]["description"].as_str().unwrap(),
             tools[2]["description"].as_str().unwrap(),
         );
-        assert!(reads.contains("gmail-app: none, it only sends: reads use gmail"));
         // lamp-9adf, 4 Nov 21:00: "Let me look." before a calendar read
         // opened the lamp's eyes, and the next turn described the room.
         assert!(reads.contains("Never say \"let me look\" for it."));
@@ -330,7 +335,6 @@ mod tests {
                     .contains("RFC 3339 with this lamp's own UTC offset")
             );
         }
-        assert!(writes.contains("gmail-app: send_mail {to, cc, subject, text}"));
         // A draft over the app password's link alone (the owner's 10 Nov),
         // and drafts read back.
         // Its fields are in `draft_id`'s, with no room for them here.

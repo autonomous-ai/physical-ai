@@ -499,12 +499,12 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // Contract 0.261: task-news is no product skill now, the mind tells what came of a person's work.
         // faq's knowledge says which agent and model it runs on are read with the talk's `status`. Text only.
         // 0.326: each skill says in one line (`when`) when it fits, and the thinking picks by it.
-        // Contract 0.328: `mail` is new, and `calendar` puts things in.
+        // Contract 0.328: `mail` is new, also to themselves (`me`), and `calendar` puts things in.
         // Contract 0.320: prepare-unplug says what is asked as it folds (`asks_then`), and its own
         // question after the fold (`ask_off`) is gone: `pai-mind` asks, and brings the yes.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "55c6889119a23ecc6e3250b632c9fe545683a1183c0eb638f2e6e8346ef9ba6b",
+            "cc22d8892f4736dfe3842d5e661d777e1e6534ec91855463b63fc130a2c2e972",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
@@ -540,10 +540,11 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // Contract 0.212 takes out `[onboarding]`, its grant and `from = "onboarding"`: only that skill used them.
         // Contract 0.261 takes out `[news]` and `from = "tasks"`: only task-news did.
         // Contract 0.341 lets an agent page declare its own local [schedule], and 0.358 any skill on its chosen days.
+        // Contract 0.383: each linked service by its one name.
         // Contract 0.328: a skill done by its page may have `"write"` in an account.
         "sdk-python/lampos/skill-format.schema.json" => Some((
             "9b7da564b75e6745658111726aee6b801f0a8431f42104c1832a09591e13c5cd",
-            "ff90cd73a80731a4b44307624360d019f28d227a0a9d08e6fa589ad0dc7c3b74",
+            "c79280acd27277afd08648682c01e4661016c69ff3715c99254af2edccf18ce6",
         )),
         // #11079: FakeLamp's `app.took` answers `taken` as the lamp does (only for a turn
         // `trigger()` named, once).
@@ -588,9 +589,10 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // #11312: the control schema names the grokbot service.
         // #12831: the door of an agent at its work.
         // One connection carries all of an agent's work.
+        // Contract 0.383: each linked service by its one name.
         "sdk-python/lampos/control.schema.json" => Some((
             "8a0d7c7fe6375518f6d857ca0e36284fb25506da7a539945bc53b9ea76480abb",
-            "bcfae859223b264a0f0e5ab96d50be01439bd7d10a2c74d865a15f41e6136e0c",
+            "ad361d99ee5a4d716ca6099a6b4886d2df2fdb995935f6ca18f79793b20087a9",
         )),
         "sdk-python/lampos/lamp.hardware.json" => Some((
             "31eb7a476d3914e3785a3a252d5e9ba767f6a293fc63f2d8512c1954e91edae3",

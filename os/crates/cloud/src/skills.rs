@@ -224,20 +224,12 @@ pub fn linked_codes(socket: &Path) -> Option<Vec<String>> {
 }
 
 /// The services of `services` not in `linked`, `[{"code", "name"}]`, as
-/// `pai_skills::installed::needs_link` tells them: either Gmail code is
-/// linked by the other, as `pai-services` reads it.
+/// `pai_skills::installed::needs_link` tells them: linked is linked, whichever way they signed in.
 pub fn needs_of(services: &[String], linked: &[String]) -> Vec<Value> {
+    let asked_as = pai_services::catalog::asked_as;
     services
         .iter()
-        .filter(|code| {
-            !linked.iter().any(|linked| {
-                linked == *code
-                    || matches!(
-                        (code.as_str(), linked.as_str()),
-                        ("gmail", "gmail-app") | ("gmail-app", "gmail")
-                    )
-            })
-        })
+        .filter(|code| !linked.iter().any(|link| asked_as(link) == asked_as(code)))
         .map(|code| json!({"code": code, "name": pai_services::spoken::name(code)}))
         .collect()
 }
@@ -2817,6 +2809,9 @@ pub mod tests {
             admin(r#"{"ok":true,"connected":[{"code":"gmail-app"},{"code":"google_calendar"}]}"#);
         places.link = Some(both.socket());
         assert_eq!(needs_link_of(&list(&places).unwrap(), "mail-morning"), None);
+        // Figma has two ways in as well.
+        let of = |code: &str| vec![code.to_owned()];
+        assert!(needs_of(&of("figma"), &of("figma-api")).is_empty());
         let reply_off = {
             places.link = None;
             list(&places).unwrap()

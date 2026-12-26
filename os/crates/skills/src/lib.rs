@@ -2061,7 +2061,7 @@ pub struct Permissions {
     /// step reads only a service listed here as a read ([`service_read`]),
     /// a `write` step writes only to one listed as a write
     /// ([`service_write`]).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "services_asked_as")]
     pub services: BTreeMap<String, String>,
 }
 
@@ -2080,6 +2080,13 @@ pub const CORE_GRANTS: [&str; 3] = ["own_move", "prepare_unplug", "startle"];
 pub const ADDON_SAY_GRANT: &str = "quoted";
 
 impl Permissions {
+    /// How it may use the linked service that `service` names.
+    pub fn uses(&self, service: &str) -> Option<&str> {
+        self.services
+            .get(service_asked_as(service))
+            .map(String::as_str)
+    }
+
     /// Why a skill with these permissions may not make `call`, if not.
     pub fn refuses(&self, call: &Call) -> Option<String> {
         // The composite unplug operation moves the body, reads completion
@@ -2121,7 +2128,7 @@ impl Permissions {
             Call::Text(_) => ("messages", self.messages),
             // A write needs its service listed as a write, and the switch.
             Call::ServiceWrite(write) => {
-                if self.services.get(&write.service).map(String::as_str) != Some("write") {
+                if self.uses(&write.service) != Some("write") {
                     return Some(format!(
                         "write to {0} needs services = {{ {0} = \"write\" }} in [permissions], which it does not give",
                         write.service
@@ -2135,7 +2142,7 @@ impl Permissions {
             // A read is said aloud: it needs its service listed as a read,
             // and the voice.
             Call::ServiceRead(read) => {
-                if self.services.get(&read.service).map(String::as_str) != Some("read") {
+                if self.uses(&read.service) != Some("read") {
                     return Some(format!(
                         "read of {0} needs services = {{ {0} = \"read\" }} in [permissions], which it does not give",
                         read.service
@@ -3951,6 +3958,28 @@ pub fn set_no_yes_switch_here(on: Option<bool>) {
 /// `pai_services::task_no_yes::ASKED_ALOUD_RUN`), here for pai-control,
 /// which reads `pai-services` only through this crate.
 pub const TASK_ASKED_ALOUD_RUN: &str = pai_services::task_no_yes::ASKED_ALOUD_RUN;
+/// The one name of a linked service, for `pai-control` as well (`pai_services::catalog::asked_as`).
+pub use pai_services::catalog::asked_as as service_asked_as;
+
+/// `[permissions] services` by each service's one name: a file from before contract 0.383 may name the way
+/// they signed in. One that names a service twice and wants two things of it is refused: neither is the
+/// one it is held to.
+fn services_asked_as<'de, D: serde::Deserializer<'de>>(
+    file: D,
+) -> Result<BTreeMap<String, String>, D::Error> {
+    let mut named = BTreeMap::<String, String>::new();
+    for (service, how) in BTreeMap::<String, String>::deserialize(file)? {
+        let own = service_asked_as(&service);
+        if let Some(before) = named.insert(own.to_owned(), how.clone())
+            && before != how
+        {
+            return Err(serde::de::Error::custom(format!(
+                "services: {service} is {own}, which is named twice, as \"{before}\" and as \"{how}\": name it once"
+            )));
+        }
+    }
+    Ok(named)
+}
 
 /// What the voice's model is told of its call of a skill's task the owner
 /// didn't name (#8475, [`task_call_refused`]): nothing ran, and how to
@@ -15789,6 +15818,27 @@ task = { task = "Start a focus session.", run = "scripts/SKILL.md" }
             assert!(refused.contains("is not a grant"), "{name}: {refused}");
         }
         task::set_agent_services_here(None);
+    }
+
+    /// A file from before contract 0.383 may name the way they signed in: it is read by the service's one
+    /// name, and refused where it wants two things of one service.
+    #[test]
+    fn a_files_services_go_by_their_one_name() {
+        let services = |file: &str| {
+            toml::from_str::<Permissions>(&format!("services = {{ {file} }}"))
+                .map(|permissions| permissions.services)
+                .map_err(|error| error.to_string())
+        };
+        let mail = BTreeMap::from([("gmail".to_owned(), "write".to_owned())]);
+        for file in [
+            "gmail = \"write\"",
+            "gmail-app = \"write\"",
+            "gmail = \"write\", gmail-app = \"write\"",
+        ] {
+            assert_eq!(services(file), Ok(mail.clone()), "{file}");
+        }
+        let refused = services("gmail = \"read\", gmail-app = \"write\"").unwrap_err();
+        assert!(refused.contains("named twice"), "{refused}");
     }
 
     /// #8158: a `run = "scripts/main.py"` step loads as a task run with no

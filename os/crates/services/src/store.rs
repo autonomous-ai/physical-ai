@@ -254,6 +254,12 @@ impl Entry {
         email.cloned().unwrap_or_default()
     }
 
+    /// Whether it has to be linked again: its service refused it, or it has expired by `now` and can't
+    /// be renewed.
+    pub fn ended(&self, now: i64) -> bool {
+        self.refused || (self.expired(now) && self.refresh_token.is_empty())
+    }
+
     /// Whether it has expired by `now`, or its service refused it.
     pub fn expired(&self, now: i64) -> bool {
         self.refused || (self.expires_at != 0 && self.expires_at < now)
@@ -363,8 +369,7 @@ impl Store {
                 json!({
                     "code": entry.connector,
                     "account": entry.account(),
-                    "expired": entry.refused
-                        || (entry.expired(now) && entry.refresh_token.is_empty()),
+                    "expired": entry.ended(now),
                 })
             })
             .collect()
