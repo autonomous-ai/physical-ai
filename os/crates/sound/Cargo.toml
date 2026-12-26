@@ -1,0 +1,36 @@
+[package]
+name = "pai-sound"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "pai-sound"
+path = "src/main.rs"
+
+# The speaker, microphone 2 and the canceller between them (docs/hear-and-speak.md). It plays what it is given and
+# says what it hears; it knows nothing of words, lines or talks.
+[dependencies]
+pai-audio = { path = "../audio" }
+pai-bus = { path = "../bus" }
+pai-env = { path = "../pai-env" }
+pai-ipc = { path = "../ipc" }
+pai-msgs = { path = "../msgs" }
+# How loud a stretch was, on the scale of the ring's face.
+pai-ring-loop = { path = "../ring-loop" }
+# The speaker's volume, on a thread of its own.
+pai-volume = { path = "../volume" }
+signal-hook = "0.4"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+thread-priority = "=3.1.1"
+
+[dev-dependencies]
+# Until it is deleted: the canceller must be given the same sound as there (tests/as_today.rs).
+pai-voice = { path = "../voice" }
+pai-turn-owner = { path = "../turn-owner" }
+serde_json.workspace = true
+
+[lints]
+workspace = true

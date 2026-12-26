@@ -1019,8 +1019,8 @@ declarations are in [`schedule/src/tools.rs`](../crates/schedule/src/tools.rs):
 
 | Tool | Required arguments | Optional arguments | Schedule operation |
 |---|---|---|---|
-| `set_timer` | `text`, `seconds` | none | `Set` with `After` |
-| `set_reminder` | `text`, `time` | `day`, `zone`, `fold` | `Set` with `At` |
+| `set_timer` | `text` | `seconds`: the length they said. Without it nothing is set, the code is `no_length`, and the words say to ask them for how long: a length the call had to have was made up | `Set` with `After` |
+| `set_reminder` | `text` | `time`, as they said it (without it nothing is set and the code is `no_time`, as with a timer's length), `day`, `zone`, `fold` | `Set` with `At` |
 | `repeat_reminder` | `text`, `time`, `every` | `weekday` (required for weekly), `zone` | `Set` with `Daily` or `Weekly` |
 | `list_reminders` | none (empty object allowed) | `pending_only` (default false), `after_id` (default 0) | `ListSet` with the line's `asker`, at most eight source items per page, only the line's own, and the room's (set by no one) |
 | `cancel_reminder` | `id`, or `text` | none | `Cancel` of the selected whole item/series, only the line's own or the room's; by `text`, the one item whose text holds the words (case and edge spaces aside), resolved from the line's own list, else the matches named and nothing cancelled |

@@ -1863,7 +1863,7 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     first, then sign-in unknown, then known signed out, and within each
     `ENGINE` first, then claude, codex and opencode
     (`readiness::Known::chosen`). So a known signed-out engine, which the
-    hand-over would then refuse (`engine_not_signed_in`), never wins over
+    hand-over would then refuse (`agent_not_signed_in`), never wins over
     one that can run: on a laptop with claude installed and signed out and
     codex signed in, the target is codex, and moves back at the first look
     after claude signs in. None known installed: `ENGINE` as before. A
@@ -1881,11 +1881,11 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
   - **Refused at `prepare`,** at once, with nothing made: the computer known
     `offline` is `computer_offline`; the engine said not installed there
     (an explicit `installed: false`, from an older Harness or the raw
-    probe) is `engine_missing`; known `signedIn: false` (Claude Code and
-    Codex only) is `engine_not_signed_in`, in that order. The lamp's own
+    probe) is `agent_missing`; known `signedIn: false` (Claude Code and
+    Codex only) is `agent_not_signed_in`, in that order. The lamp's own
     Codex or Claude Code on its direct session (its switch on and its
     program lamp-update's namespaced one, `pai_tasks::direct::takes_runs`;
-    #9646, #9647) is never refused `engine_not_signed_in`: installed by the
+    #9646, #9647) is never refused `agent_not_signed_in`: installed by the
     app's tap, its login is kept only in its namespace, so Harness's look of
     the lamp reads it signed out; the session's own fence gate decides where
     it runs, and a real logout is learned only at run time. Test:
@@ -7227,7 +7227,7 @@ reported it, also while Harness has not reported at all (no look back yet, or
 Harness's CLI not answering), and never while its wrapper is any other, plain or #9671's
 first, plain tap wrapper included (#9646, #9647). Harness's look of the lamp
 reads such an agent signed out (its login lives only in its namespace), so a
-spoken task's `prepare` for the lamp never refuses it `engine_not_signed_in`
+spoken task's `prepare` for the lamp never refuses it `agent_not_signed_in`
 while its direct session takes runs (above, "Refused at `prepare`").
 
 A skill's `do.task` and a make on Codex or Claude Code, the lamp's default,
@@ -10954,7 +10954,7 @@ refuses a skill that lists `tasks/step`. Not tried on a lamp.
 With `pai-tasks serve --progress` (on in the product unit), pai-tasks keeps
 on the bus the work started since the lamp's start, open or ended
 (`TasksProgress`, contract 0.184). For each: its number (`id`), how it stands
-(`status`: `started`, `done`, `failed` or `stopped`; `waits_for: person`
+(`status`: `started`, `done`, `failed`, `unsure` or `stopped`; `waits_for: person`
 while it has asked something), `line_us`, `cause`, `person`, `goal` and
 `note`.
 
@@ -10969,7 +10969,9 @@ while it has asked something), `line_us`, `cause`, `person`, `goal` and
   is in `tasks/read`.
 - **`why`** (contract 0.261) is the dispatch's `code` for work that failed
   before its agent had it, which has no `note`: `folder_missing`,
-  `engine_not_signed_in`, `start_unsure`.
+  `busy`. What is refused at `prepare` never becomes work: its code goes to whoever asked.
+- **`unsure`** (contract 0.281) is work that was handed over while nobody can tell whether it began (`start_unsure`):
+  it may be going on there, so it is never told as failed.
 - **A forget** (`forget_sessions`, or memory's own word, contract 0.242) clears `person`, `goal` and `note` of the
   work it held. How the work stands is still told, as its acts need that.
 - **Before the hand-over.** Work is told in the pass that starts it, before

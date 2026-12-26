@@ -192,6 +192,7 @@ struct Voices {
 struct TalkTopics {
     said: Publisher,
     phrases: Publisher,
+    sound: crate::brain::Sound,
     request: u64,
 }
 
@@ -462,6 +463,7 @@ fn speak_talk(
     let TalkTopics {
         said,
         phrases,
+        sound,
         request,
     } = &mut *topics;
     let marks = crate::brain::marks_of_trimmed(&talk.words);
@@ -484,6 +486,7 @@ fn speak_talk(
             }
         },
         phrases,
+        sound,
     };
     let mut stopped = None;
     let (_, heard) = crate::brain::say_answer(told, &answer, |begun| {
@@ -888,6 +891,7 @@ fn talk_topics(bus: &Bus) -> io::Result<TalkTopics> {
     Ok(TalkTopics {
         said,
         phrases,
+        sound: crate::brain::Sound::on(bus)?,
         request: 0,
     })
 }

@@ -46,7 +46,7 @@ SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", 
            "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "setting-not-kept", "power-gone", "made-timers", "made-mutes", "made-settings", "made-settings-more", "made-wishes", "made-new-lamp", "made-stops", "made-forgets", "made-reminders", "made-forgets-more",
            "made-timers-restarted", "made-timers-steps", "made-forgets-restarted", "made-forgets-nothing", "made-gate", "made-arrivals",
            "seam-need-focus", "seam-looks-line", "idle-sitting", "idle-feeling", "idle-shift", "repeat-focus", "repeat-quiet", "repeat-long", "mind-arrives", "mind-bang", "mind-both-know", "mind-quiet-talk", "seam-one-judge", "seam-stand-fold", "seam-offer-yes", "seam-asked-stop",
-           "living-heard", "cut-by-sound", "cut-then-go-on", "skill-dance", "skill-dance-stop", "skill-start", "skill-start-stop", "skill-look", "act-dance", "act-dance-stop", "act-nod-called", "act-asks-doing", "act-two-marks", "answer-noise", "act-added",
+           "living-heard", "cut-by-sound", "cut-then-go-on", "skill-dance", "skill-dance-stop", "skill-start", "skill-start-stop", "skill-look", "act-dance", "act-dance-called", "act-dance-stop", "act-nod-called", "act-asks-doing", "act-two-marks", "answer-noise", "act-added",
            "first-hold-silent", "first-hold-wait", "first-hold-stop",
            "split-hey", "split-reply", "split-unnamed", "split-room", "split-long", "split-two", "split-stop",
            "split-conversation", "new-lamp", "new-lamp-restarted", "settings")
@@ -3947,8 +3947,12 @@ def act_lights(messages, ident):
     return shown
 
 
+COLOUR_STANDS_S = 0.6  # of the 529's 0.92 s: a colour a person sees as one of its own
+
+
 def scene_act_dance(messages, report, args, requests):
-    """He asks for the 529 dance: the act's file plays whole, with its moves and its lights, and has one end."""
+    """He asks for the 529 dance: the act's file plays whole, with its moves and its lights, and has one end. Its colours go by the
+    dance and not by the ask, which the body may take later as it looks to him first: none is over as soon as it is shown."""
     act = act_run(messages, report, "dance_529")
     if not act:
         return
@@ -3956,7 +3960,22 @@ def scene_act_dance(messages, report, args, requests):
     hows = [m.payload.get("outcome") for m in moves]
     report.check(end.payload.get("outcome") == "did" and set(hows) == {"did"}, "danced-whole", f"the act ended {end.payload.get('outcome')}, its {len(moves)} move(s) {', '.join(hows)}")
     lights = act_lights(messages, ident)
-    report.check(len(lights) >= 2, "lit", f"{len(lights)} light(s) of the act's were shown")
+    if report.check(len(lights) >= 2, "lit", f"{len(lights)} light(s) of the act's were shown"):
+        stood = [(b.recv_us - a.recv_us) / 1e6 for (a, _), (b, _) in zip(lights, lights[1:])]
+        report.check(min(stood) >= COLOUR_STANDS_S, "colours-stand", f"the shortest of its {len(stood)} colours stood {min(stood):.2f} s, the first {stood[0]:.2f} s")
+
+
+def scene_act_dance_called(messages, report, args, requests):
+    """The same, asked for in the words of the answer to a call while the body still looks to who called: the dance waits for the end
+    of that look, and isn't lost with it."""
+    turns = [m for m in on(messages, "act/turns") if m.payload.get("kind") == "act" and m.payload.get("turn") != "waits"]
+    if not need(report, turns, "act-turn", "what became of the act's turn as its words began"):
+        return
+    before = [m for m in on(messages, "body/now") if m.n < turns[0].n]
+    looked = bool(before) and before[-1].payload.get("reflex") == "called"
+    report.check(looked, "case-looked", "the body still looked to who called as the words with the dance began" if looked
+                 else "the body looked to nobody as the words with the dance began: the scene's case never came")
+    scene_act_dance(messages, report, args, requests)
 
 
 def scene_act_asks_doing(messages, report, args, requests):

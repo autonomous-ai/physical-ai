@@ -15,12 +15,14 @@ const FACED_KEPT: usize = 256;
 pub struct FacedLooks(VecDeque<u64>);
 
 impl FacedLooks {
-    /// A look of the eyes, read at `at_us`. A face whose mouth they saw still doesn't count:
+    /// A look of the eyes, read at `at_us`. Where the eyes read where somebody looks
+    /// (`looking`), that says it: a head turned roughly this way isn't yet a look at the
+    /// lamp. Where they didn't, their head does (`facing`). A face whose mouth they saw still doesn't count:
     /// someone at the desk while others talk. A mouth not read does.
     pub fn look(&mut self, faces: &Faces, at_us: u64) {
         let turned = faces.faces.iter().any(|face| {
             let still = face.speaking.as_ref().map(|speaking| speaking.state);
-            face.facing == Some(true) && still != Some(SpeakingState::No)
+            face.turned_to_lamp() == Some(true) && still != Some(SpeakingState::No)
         });
         if turned {
             self.0.push_back(at_us);
@@ -76,6 +78,22 @@ mod tests {
         assert!(!told(json!([face(true, Some("no"))])).during(9 * S, 11 * S));
         assert!(!told(json!([face(false, Some("yes"))])).during(9 * S, 11 * S));
         assert!(!told(json!([])).during(9 * S, 11 * S));
+        // Their eyes say it where they were read, whichever way the head is.
+        let read = |facing: bool, looking: bool, mouth| {
+            let mut face = face(facing, mouth);
+            face["looking"] = json!(looking);
+            face
+        };
+        assert!(told(json!([read(false, true, None)])).during(9 * S, 11 * S));
+        assert!(!told(json!([read(true, false, None)])).during(9 * S, 11 * S));
+        assert!(!told(json!([read(true, true, Some("no"))])).during(9 * S, 11 * S));
+        // One glance within the line is enough.
+        let mut looks = told(json!([read(true, false, None)]));
+        looks.look(&seen(json!([read(true, true, None)])), 11 * S);
+        assert!(looks.during(9 * S, 12 * S));
+        // Only the largest face's eyes are read: the other's head still says it.
+        let two = json!([read(true, false, None), face(true, None)]);
+        assert!(told(two).during(9 * S, 11 * S));
         // Anyone of several will do.
         let two = json!([face(false, Some("yes")), face(true, None)]);
         assert!(told(two).during(9 * S, 11 * S));

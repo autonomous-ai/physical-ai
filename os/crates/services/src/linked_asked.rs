@@ -17,7 +17,7 @@ const SOURCE: &str = "services";
 /// One wait for an ask.
 const WAIT: Duration = Duration::from_millis(250);
 /// Between two tries for a bus that isn't there yet.
-const AGAIN: Duration = Duration::from_secs(5);
+pub(crate) const AGAIN: Duration = Duration::from_secs(5);
 
 /// A service by the name a person says: `Gmail with Google sign-in` is Gmail.
 fn said(service: &catalog::Service) -> &'static str {

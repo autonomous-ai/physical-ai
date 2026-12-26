@@ -329,6 +329,8 @@ SCENES = {
                                 run=("--brain", "--thought-script", THOUGHT_LOOKS_ALONE)),
     # The head turns to who begins a line, before its words (the living lamp, contract 0.142).
     "act-dance": dict(file="act-dance.scene", at="10:00", speed=1, run=("--brain", "--mind-script", ACT_DANCE)),
+    # The same, and the body looks to who called before the dance begins, as on a lamp.
+    "act-dance-called": dict(file="act-dance-called.scene", at="10:00", speed=1, run=("--brain", "--called-looks", "--mind-script", ACT_DANCE)),
     "answer-noise": dict(file="answer-noise.scene", at="10:00", speed=1, run=ANSWER_NOISE),
     "act-two-marks": dict(file="act-two-marks.scene", at="10:00", speed=1, run=ACT_TWO_MARKS),
     "act-nod-called": dict(file="act-nod-called.scene", at="10:00", speed=1, run=ACT_NOD_CALLED),

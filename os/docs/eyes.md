@@ -4400,10 +4400,22 @@ and it is never said.
   89.4%, and the three-way call `false` of a face looking at the lamp on 16
   of its 483 looks (12 voted at once). Only the gaze's numbers and the vote are kept; no point,
   picture or angle is said or written.
-- **Who reads it.** Not the voice yet: its said-to-me rule reads no
-  `looking` (`speaking_faces`), so no line is held on it and every verdict
-  is as before (second-voice.md). A line held on it is its own later
-  change, measured per line on a lamp against both voice goals: laid over
+- **Who reads it.** A line's `faced` (`FacedLooks`, contract 0.141): one
+  look with the eyes on the lamp, from 1 s before the line to its end,
+  and where the eyes weren't read, the head's `facing`. Counted on the
+  same 180 photos, with the voice's 1,396 recorded line lengths laid over
+  them (lamp-vision-evals `data/look-at-lamp-20261215/scripts/faced_lines.py`):
+
+  | A line said while they | by the head alone | by the eyes, else the head |
+  |---|---|---|
+  | look at the lamp: `faced` | 99.7% | 99.2% (96.9% with the gaze model) |
+  | look away: `faced` all the same | 96.0% | 26.2% (28.4% with it) |
+
+  Photos on a display, not people: a person's eyes move within a line, and
+  that is still to be counted at a lamp.
+- **Who else.** The voice's said-to-me rule reads no
+  `looking` (`speaking_faces`), so no line is held on it (second-voice.md).
+  Measured per line, laid over
   lamp-6baf's photo stretches, real lines up to 6.7 s long would be held
   as looking away on 3.5% of those said looking at the lamp and 82% of
   those said looking away, with the hold on two or more looks read `false`

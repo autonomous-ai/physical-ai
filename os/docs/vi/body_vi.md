@@ -82,8 +82,12 @@ Thân đèn lấy việc giọng nói đang làm (`resting`, `listening`, `think
 xét một lần, trong giọng nói: câu không ai gọi đèn thì không báo ở cả hai nơi, và tiếng động cơ của chính đèn bị nghe
 nhầm thành giọng người không cắt động tác nào. Trước 26/12 giọng nói báo thẳng cho thân đèn mỗi 40 ms bằng datagram;
 trên lamp-dbda, không có ai ở gần, 15 trên 48 động tác đã bị cắt vì thế (#12964). Ba giây không nghe gì là giọng nói đã
-tắt, và đèn nghỉ. Độ to của giọng làm đầu đèn cử động qua Expression (`voice/playout`). `{"quiet":true}` (giữ yên vì
-một người) vẫn đi qua mood socket.
+tắt, và đèn nghỉ. Độ to của giọng làm đầu đèn cử động qua Expression (`voice/playout`). Giữ yên vì một
+người: thân đèn đọc `still` trên `voice/care` (contract 0.277), chỉ nhận từ `pai-voice.service`. Topic này không rời
+khỏi đèn, skill và app không đọc được. Mood socket không còn nhận `{"quiet":true}`.
+
+Lời đèn tự nói (`remark` đi cùng `speaking`, contract 0.286) với thân đèn là lúc nghỉ: không ai vừa nói với đèn. Động tác
+đi cùng lời nói chạy tiếp, ai gọi đèn lúc đó thì được đèn nhìn, và đèn đang gập không đứng dậy vì lời của chính nó.
 
 ## Chuyển động trong Brain v3
 
@@ -423,6 +427,7 @@ Khi người nói "dừng", hoặc bấm nút dừng, động cơ dừng ngay. `
   (`Asked::just_stopped`). Sau đó đèn mới từ từ về tư thế của nó, kể cả khi `gate/hold` còn kéo dài: nó kéo dài cho tới khi
   có người nói với đèn hoặc chạm vào đèn. Trước ngày 26/12 nó về ngay: còn chuyển động 5 đến 23 độ
   trong khoảng một đến ba giây sau lệnh dừng.
+  Nếu trong lúc ấy có người nhờ đèn làm một động tác, đèn thôi đứng yên, về tư thế của nó rồi làm động tác đó.
 - **Đèn vẫn sống:** hơi thở vẫn tiếp tục. Khi lệnh giữ sau khi dừng hết
   (xem dưới), đèn lại nhìn theo khuôn mặt.
   Dừng không có nghĩa là đứng đơ.

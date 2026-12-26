@@ -503,7 +503,7 @@ impl Grown {
                 id,
                 track,
                 height: (face.ymax - face.ymin).clamp(0.0, 1.0),
-                facing: face.facing == Some(true),
+                facing: face.turned_to_lamp() == Some(true),
                 speaking: face.speaking.map(|speaking| speaking.state),
             });
         }

@@ -153,7 +153,7 @@ impl World {
         let facing = faces
             .faces
             .iter()
-            .filter(|face| face.facing == Some(true))
+            .filter(|face| face.turned_to_lamp() == Some(true))
             .count();
         self.faces = Some((at_us, count(faces.faces.len()), count(facing)));
         self.grown.faces(faces, at_us);

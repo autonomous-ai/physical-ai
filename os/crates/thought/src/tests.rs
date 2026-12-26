@@ -793,6 +793,8 @@ async fn an_entry_is_kept_for_what_happens_and_not_for_a_step() {
             at_us: 4_050_000,
             text: "How was your trip?".into(),
             cut: false,
+            heard: None,
+            ask: None,
             own: true,
         }],
         did: vec![
@@ -1145,6 +1147,8 @@ async fn the_page_of_the_day_ends_neither_who_spoke_last_nor_what_is_withheld() 
             at_us: 1,
             text: "I'm here with you".into(),
             cut: false,
+            heard: None,
+            ask: None,
             own: true,
         }],
         ..Fresh::default()
@@ -2437,6 +2441,48 @@ fn a_timer_takes_a_label_and_its_seconds_and_one_without_them_is_left_out() {
     }
 }
 
+/// Of a talk cut short the stream is told what was heard of it and what was not, whether the voice
+/// tells its end before its line or after. What a story that made room for the tea said after all is
+/// not told as unheard.
+#[tokio::test]
+async fn of_a_talk_cut_short_what_was_heard_is_told() {
+    use crate::stream::Said;
+    let model = Scripted::new((0..3).map(|_| Turn::says(&[RECORD])).collect());
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let said = |at_us: u64, text: &str, ask: &str| Said {
+        at_us,
+        text: text.into(),
+        cut: true,
+        heard: None,
+        ask: Some(ask.into()),
+        own: true,
+    };
+    // The end of the second is told before its line, that of the first after it.
+    let end = Fresh {
+        cut: vec![("d-1-p2-s1".into(), 15)],
+        ..Fresh::default()
+    };
+    stream.poll(150_000_000, &awake(), end);
+    let lines = Fresh {
+        said: vec![
+            said(91_000_000, "One day. Then a whale came.", "d-1-s1"),
+            said(99_000_000, "Then a whale came. It sang.", "d-1-p2-s1"),
+        ],
+        cut: vec![("d-1-s1".into(), 7)],
+        ..Fresh::default()
+    };
+    stream.poll(151_000_000, &awake(), lines);
+    until_said(&mut stream, 640_000_000, &awake()).await;
+    until_said(&mut stream, 641_000_000, &awake()).await;
+    let words = all_told(&stream, &model);
+    for told in [
+        "you said: \"One day.\" (cut short)\n",
+        "you said: \"Then a whale came.\" (cut short, and they did not hear: \"It sang.\")",
+    ] {
+        assert!(words.contains(told), "{told}: {words}");
+    }
+}
+
 /// What the lamp itself said is told in every moment, with how long ago, so the stream doesn't say
 /// it again (the PM's 11:53 on #12464): only room lets the oldest go, never its age. It starts no
 /// step; a forget lets it go.
@@ -2449,6 +2495,8 @@ async fn what_the_lamp_said_is_told_while_there_is_room_and_starts_no_step() {
         at_us,
         text: text.into(),
         cut,
+        heard: None,
+        ask: None,
         own: true,
     };
     // Said two minutes and a minute ago, the newest cut short; the first step tells both.
@@ -2856,6 +2904,8 @@ async fn both_sides_of_a_talk_are_told_with_how_long_ago() {
             at_us: 4_000_000,
             text: "Is it nearly done?".into(),
             cut: false,
+            heard: None,
+            ask: None,
             own: true,
         }],
         ..Fresh::default()
@@ -2998,6 +3048,8 @@ async fn each_act_is_told_once_with_what_came_of_it_and_starts_no_step() {
             at_us: 15_000_000,
             text: "Hi!".into(),
             cut: false,
+            heard: None,
+            ask: None,
             own: true,
         }],
         ..Fresh::default()
@@ -3094,6 +3146,8 @@ async fn what_people_did_after_its_acts_follows_them_in_order() {
             at_us: 13_000_000,
             text: "Rain all day, and wind in the evening".into(),
             cut: true,
+            heard: None,
+            ask: None,
             own: true,
         }],
         ..worded(14_000_000, "Stop, I know.")
@@ -3624,6 +3678,54 @@ fn a_picture_on_its_way_at_a_forget_is_let_go() {
     assert_eq!(within(&mut glimpses), Some(picture(2)));
 }
 
+/// A person's stop, from the bus to what the model is asked: the step that began before it is let go, so
+/// the dance it was about to ask for never comes, and the next one is told of the stop, at once. Another
+/// program's ask on the same topic is no stop.
+#[tokio::test]
+async fn a_persons_stop_lets_the_step_go_and_the_next_one_knows_of_it() {
+    use pai_msgs::{ActRequest, GateStop, StopBy};
+    let root = tempfile::tempdir().unwrap();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    // On Linux a lamp takes a stop from `pai-gate` alone; a test names no sender.
+    let mut stops = bus
+        .subscribe_typed(ActRequest::TOPIC, "test", ActRequest::TYPE)
+        .unwrap();
+    let mut gate = bus
+        .publisher_declared(ActRequest::TOPIC, &ActRequest::declaration(), "gate")
+        .unwrap();
+    let slow = Turn::says(&[RECORD]).every(Duration::from_millis(300));
+    let model = Scripted::new(vec![slow, Turn::says(&[RECORD]), Turn::says(&[RECORD])]);
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    stream.poll(1_000_000, &awake(), called("hello"));
+    tokio::time::sleep(Duration::from_millis(30)).await;
+    assert!(stream.stepping());
+    let own = json!({"id": "run-1-0", "at_us": 5, "cause": "run-1", "from": "thought",
+        "action": {"kind": "body", "what": "nod"}});
+    gate.publish_json(pai_bus::monotonic_us(), &own).unwrap();
+    let mut fresh = Fresh::default();
+    assert!(crate::stops::take(&mut stops, &mut stream, &mut fresh).is_none());
+    assert!(stream.stepping() && fresh.own.is_empty());
+    let stop = GateStop {
+        id: "touch-5".into(),
+        by: StopBy::Touch,
+        at_us: 5,
+        said_us: Some(4),
+    };
+    gate.publish_json(pai_bus::monotonic_us(), &stop.asks())
+        .unwrap();
+    let let_go = crate::stops::take(&mut stops, &mut stream, &mut fresh);
+    assert!(matches!(let_go, Some(Out::Cut(_))), "{let_go:?}");
+    assert!(!stream.stepping());
+    stream.poll(1_100_000, &awake(), fresh);
+    tokio::time::sleep(Duration::from_millis(30)).await;
+    let asked = model.asked();
+    let told = "a person stopped you by hand";
+    assert!(!asked[0].words.contains(told), "{}", asked[0].words);
+    // What the step let go was told is told to the next one too.
+    let next = &asked[1].words;
+    assert!(next.contains(told) && next.contains("hello"), "{next}");
+}
+
 /// The camera's permission taken back with a picture in the history, one in the step under way
 /// and one waiting: that step is let go at once, and nothing sent after it carries a picture
 /// (blue's privacy read on #12668).
@@ -3858,6 +3960,8 @@ async fn the_lamp_is_told_it_spoke_last() {
             at_us,
             text: "Is it nearly done?".into(),
             cut: false,
+            heard: None,
+            ask: None,
             own: true,
         }],
         ..Fresh::default()
@@ -5125,6 +5229,8 @@ async fn a_care_lines_words_stay_out_over_a_wake_and_a_forget_ends_it() {
             at_us: 11_000_000,
             text: "I'm here with you".into(),
             cut: false,
+            heard: None,
+            ask: None,
             own: true,
         }],
         ..Fresh::default()

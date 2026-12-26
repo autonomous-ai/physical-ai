@@ -58,6 +58,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `robot/outcome` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-schedule`, `pai-skills`, `pai-tasks`, `pai-voice`, `pai-world` |
 | `robot/pause` | – | – |
 | `schedule/due` | – | `pai-schedule` |
+| `services/offered` | kept | `pai-services` |
 | `skills/changed` | kept | `pai-skills` |
 | `skills/events` | – | `pai-skills` |
 | `skills/impulses` | kept | `pai-skills` |
@@ -68,7 +69,9 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `voice/line` | – | `pai-voice` |
 | `voice/link` | – | `pai-voice` |
 | `voice/now` | – | `pai-voice` |
+| `voice/playout` | – | `pai-voice` |
 | `voice/say` | – | by the design, not seen in the code: `pai-gate` |
+| `voice/sentence` | event | `pai-voice` |
 | `voice/state` | – | `pai-voice` |
 | `voice/turn` | – | `pai-voice` |
 | `world/doing` | kept | `pai-world` |
@@ -78,7 +81,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `act/request` | event | `pai-act`, `pai-body`, `pai-light`, `pai-skills`, `pai-voice` |
+| `act/request` | event | `pai-act`, `pai-body`, `pai-light`, `pai-skills`, `pai-thought`, `pai-voice` |
 | `apps/call` | – | `pai-control` |
 | `call/pause` | event | `pai-voice` |
 | `call/verdict` | kept | `pai-act`, `pai-gate`, `pai-tasks`, `pai-thought`, `pai-voice`, `pai-world` |
@@ -108,6 +111,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `schedule/call` | `pai-schedule` |
 | `search/ask` | `pai-search` |
 | `services/linked` | `pai-services` |
+| `services/read` | `pai-services` |
 | `skills/brief` | `pai-skills` |
 | `tasks/prepare` (not yet) | `pai-tasks` |
 | `tasks/run` (not yet) | `pai-tasks` |
