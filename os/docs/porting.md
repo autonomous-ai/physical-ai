@@ -52,7 +52,7 @@ Omit absent parts. Use the names from step 1 to override audio defaults.
 | `name` | Display name. For IDs other than `lamp`, Voice matches this name in transcripts. The acoustic wake detector is separate. |
 | `schema` | Optional. Defaults to `1`, the only supported version. |
 | `[voice]` | Required. `microphone` and `speaker` are ALSA names. |
-| `[ears]` | `device` selects the listening input. |
+| `[ears]` | `device` selects the listening input. `level = { card = "room", steps = 4 }` is how sensitive its sound card is set: the card's own name (`/proc/asound/cards`, no alias) and its own steps (`amixer -c CARD scontents`). `pai-ears` sets it before each opening. Without it the card stays as it is. |
 | `[eyes]` | `usb` identifies a USB camera, e.g. `"01da:5875"`. For Reachy's camera use `driver = "rpicam"` and omit `usb`. |
 | `[body]` | `program` gives the body program path. `device` selects hardware such as a serial port. |
 | `[light]` | `pixels` is 1–159. `spi` is a device such as `"/dev/spidev3.0"`. |

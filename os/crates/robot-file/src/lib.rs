@@ -101,6 +101,17 @@ pub struct Voice {
 #[serde(deny_unknown_fields)]
 pub struct Ears {
     pub device: Option<String>,
+    pub level: Option<CardLevel>,
+}
+
+/// How sensitive a microphone's sound card is set, before the microphone is opened. Without one the card stays as it
+/// is. The card is named, as a microphone's own name can be an alias, and on another board one for another card.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CardLevel {
+    pub card: String,
+    /// In the card's own steps.
+    pub steps: u16,
 }
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -309,6 +320,11 @@ impl RobotFile {
                 return Err("invalid device setting".into());
             }
         }
+        if let Some(level) = self.ears.as_ref().and_then(|ears| ears.level.as_ref())
+            && (!plain(&level.card) || level.card.contains([':', ',', ' ']))
+        {
+            return Err("a level's card must be a sound card's own name".into());
+        }
         if let Some(light) = &self.light {
             if light.pixels.is_some_and(|n| !(1..=159).contains(&n)) {
                 return Err("light.pixels must be in 1..=159".into());
@@ -333,6 +349,23 @@ id = "reachy-mini"
 name = "Reachy Mini"
 [voice]
 "#;
+
+    #[test]
+    fn a_level_names_its_card() {
+        let with = |level: &str| parse(&format!("{MINIMAL}\n[ears]\nlevel = {level}"));
+        let robot = with("{ card = \"room\", steps = 4 }").unwrap();
+        let (card, steps) = ("room".into(), 4);
+        assert_eq!(robot.ears.unwrap().level, Some(CardLevel { card, steps }));
+        for bad in [
+            "4",
+            "{ steps = 4 }",
+            "{ card = \"\", steps = 4 }",
+            "{ card = \"plug:room\", steps = 4 }",
+            "{ card = \"room\", steps = -1 }",
+        ] {
+            assert!(with(bad).is_err(), "{bad}");
+        }
+    }
 
     #[test]
     fn product_lamp_declares_every_part() {

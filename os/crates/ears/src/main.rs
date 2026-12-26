@@ -261,9 +261,11 @@ mod serve {
         let mut pcm: Option<PCM> = None;
         let mut why: Option<String> = None;
         let mut block = vec![0i16; BLOCK];
+        let mut level = pai_ears::level::Level::installed();
         loop {
             let now = Instant::now();
             if pcm.is_none() {
+                level.set().iter().for_each(|says| log(says));
                 match open(&arguments.device) {
                     Ok(opened) => {
                         if why.take().is_some() {

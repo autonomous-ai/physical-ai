@@ -3204,6 +3204,7 @@ dependencies = [
  "pai-env",
  "pai-ipc",
  "pai-msgs",
+ "pai-robot-file",
  "rustfft",
  "serde_json",
  "sha2",
