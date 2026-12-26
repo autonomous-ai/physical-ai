@@ -84,7 +84,8 @@ Counted on the test lamp's own recordings (25 December, `mic2`, the lamp telling
 
 - **The words** of a line come from `mic1/audio` if it hears the person and the lamp made no sound since the line's sound
   begins, and from `mic2/audio` otherwise. On the lamp's own calls the plain one gave the right words in 26 of 31, the other in 18; with the lamp speaking
-  it was wrong in 23 of 27, the other in 8 of 27 (the PM's count, 26 Dec). It is chosen once, as the line opens.
+  it was wrong in 23 of 27, the other in 8 of 27 (the PM's count, 26 Dec). It is chosen as the line opens. If the lamp begins to
+  sound in its middle, the rest comes from `mic2/audio`.
 - **When somebody speaks** is told from `mic2/audio` alone. Who speaks softly is lost in the plain one's own noise: in 20
   minutes of lines four sentences, one of them a call, were heard in `mic2/audio` alone (26 Dec). So its silence holds
   nothing back.

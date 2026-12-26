@@ -519,7 +519,8 @@ pub fn serve(
             if let Ok(played) = message.parse::<SpeakerPlayed>()
                 && played.check().is_ok()
             {
-                ear.plain.lamp_sounded(played.end_us);
+                let sound = ear.plain.lamp_sounded(played.end_us);
+                ear.give_heard(sound);
             }
         }
         // In the order they were heard, so neither runs ahead: as much of this one as came of the other.
