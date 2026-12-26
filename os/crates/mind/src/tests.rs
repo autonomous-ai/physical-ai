@@ -3558,6 +3558,15 @@ fn the_talker_is_told_what_the_lamp_said_and_when_until_a_forget() {
         let line = json!({"text": format!("line {n}"), "by": "lamp", "source": "reply"});
         voice.publish_json(crate::clock::now_us(), &line).unwrap();
     }
+    // What was heard before it spoke, right after its last remark, and long after that.
+    let heard = pai_msgs::HearingLine::declaration();
+    let mut hear = (bus.publisher_declared(pai_msgs::HearingLine::TOPIC, &heard, "voice")).unwrap();
+    for (n, ago_s) in [(1, 200), (2, 0)] {
+        let line = json!({"line": format!("h-1.2-{n}"), "final": true, "start_us": n,
+            "called": {"open": true}, "words": format!("heard {n}")});
+        let at_us = crate::clock::now_us().saturating_sub(ago_s * 1_000_000);
+        hear.publish_json(at_us, &line).unwrap();
+    }
     let answer =
         json!({"text": "Ten past three.", "by": "lamp", "source": "reply", "answers": "l-1"});
     let rings = json!({"text": "Tea!", "by": "skill", "source": "exact", "app": "reminders"});
@@ -3567,7 +3576,13 @@ fn the_talker_is_told_what_the_lamp_said_and_when_until_a_forget() {
     let kept = senses.own_lines();
     assert_eq!((kept.len(), kept[11].text.as_str()), (OWN_MOST, "Tea!"));
     // What it brought up by itself is there yet, and nothing else.
-    let remarks = senses.own_remarks(0);
+    let mut remarks = senses.own_remarks(0);
+    let answered = remarks.pop().unwrap();
+    assert!(
+        answered.theirs && answered.text == "heard 2",
+        "{answered:?}"
+    );
+    assert!(remarks.iter().all(|own| !own.theirs), "{remarks:?}");
     assert_eq!(remarks[0].text, "What \"kind\"?");
     assert_eq!(remarks.last().unwrap().text, "line 19");
     // Somebody came a minute ago: what was said to those before them is gone.
@@ -3582,6 +3597,7 @@ fn the_talker_is_told_what_the_lamp_said_and_when_until_a_forget() {
             .publish_json(crate::clock::now_us(), &json!({}))
             .unwrap();
         assert_eq!(senses.own_lines(), []);
+        assert_eq!(senses.own_remarks(0), []);
         assert!(senses.forgot_us() > 0);
     }
 }
@@ -16741,6 +16757,64 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
     }
 }
 
+/// The lamp asked something eleven minutes ago, and its last lines are gone. Whoever is there has answered it, or
+/// was silent. What they answered then is asked about, and it may be spoken of further; what they left open stays
+/// unsaid, with nobody asked. What they said after its next remark is no answer to the first.
+#[tokio::test]
+async fn it_knows_for_a_whole_visit_what_they_answered() {
+    let own = |s: u64, text: &str, theirs: bool| Own {
+        ago: Duration::from_secs(s),
+        theirs,
+        by: Sayer::default(),
+        text: text.into(),
+        cut: false,
+        as_is: false,
+        of: vec![format!("t-{s}")],
+        misnamed: false,
+        unheard: String::new(),
+    };
+    let asked = || own(660, "Is that your bag?", false);
+    let answered = || own(655, "Yes, I made it.", true);
+    let later = || {
+        [
+            own(300, "Do you like rain?", false),
+            own(290, "I do.", true),
+        ]
+    };
+    for (what, remarks, words, said) in [
+        (
+            "answered",
+            [vec![asked(), answered()], later().into()].concat(),
+            &["the bag: 1", "yes", "yes", "no"][..],
+            true,
+        ),
+        (
+            "silent",
+            [vec![asked()], later().into()].concat(),
+            &["the bag: 1", "yes", "no", "the bag: 1", "no"][..],
+            false,
+        ),
+    ] {
+        let mut turns = vec![Turn::says(&["How did you make that bag?"])];
+        turns.extend(words.iter().map(|word| Turn::says(&[*word])));
+        let (mind, model, senses, _stage) = remembering(turns, Stage::default());
+        *senses.remarks.lock().unwrap() = remarks;
+        let talk = json!({"id": "s-7-1", "what": "ask how they made the bag"});
+        let talk: pai_msgs::MindTalk = serde_json::from_value(talk).unwrap();
+        let by = std::time::Instant::now() + Duration::from_secs(1);
+        let decision = mind.talk_by(mind.talk_of(&talk), by, |_| ()).await;
+        assert_eq!(decision.said, said, "{what}");
+        let asks = model.asked();
+        assert_eq!(asks.len(), 1 + words.len(), "{what}");
+        let told = "Said since:\n- 10 min ago, somebody said: \"Yes, I made it.\"";
+        assert_eq!(asks[2].words.contains(told), said, "{}", asks[2].words);
+        assert!(
+            asks.iter().all(|ask| !ask.words.contains("I do.")),
+            "{what}"
+        );
+    }
+}
+
 /// Two people talk to each other, or one is on the phone, and the thinking chose a remark before anybody
 /// knew that the line wasn't for the lamp. Once it is worded the model is asked two things, by
 /// themselves and side by side: whether their talk goes on, and whether this can't wait. One that goes on
@@ -18275,6 +18349,8 @@ struct Remembers {
     forgets: bool,
     /// The lamp's own last lines.
     own: Mutex<Vec<Own>>,
+    /// What it brought up by itself, and what was heard right after.
+    remarks: Mutex<Vec<Own>>,
     /// Nobody is known to have set the lamp up.
     nobodys: std::sync::atomic::AtomicBool,
     /// The work there is, as `tasks/progress` and the view tell it.
@@ -18284,6 +18360,9 @@ struct Remembers {
 impl Senses for Remembers {
     fn own_lines(&self) -> Vec<Own> {
         self.own.lock().unwrap().clone()
+    }
+    fn own_remarks(&self, _visit_us: u64) -> Vec<Own> {
+        self.remarks.lock().unwrap().clone()
     }
     fn forgot_us(&self) -> u64 {
         u64::from(self.forgets && self.left.load(Ordering::SeqCst))

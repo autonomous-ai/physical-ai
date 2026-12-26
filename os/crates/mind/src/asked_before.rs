@@ -19,6 +19,8 @@
 //! - **What it is held against:** its last lines, and every remark of its own while whoever is there now was there.
 //!   In the last lines alone, answers among them, the bag was gone after five minutes: of 77 remarks 52 would have
 //!   been said, even by a judge that is never wrong, 14 of them on the bag. With the remarks of the visit 26, and 4.
+//! - **An answer is kept as long as the remark** it was to: what was heard right after each, till the next. In the
+//!   last lines alone "Yes, I made it" was gone after ten minutes, and the bag stood there as left open.
 //! - **What can be known isn't asked:** the lamp's own lines are those said while whoever is there now was there.
 //!   With none of them there is nothing it can have brought up, and nobody is asked. Nor whether it was taken
 //!   up, when nobody has said a word since.
@@ -47,6 +49,8 @@ const HURT: &str = include_str!("may_be_hurt.md");
 pub(crate) struct Before {
     /// Its own lines, oldest first, that whoever is there now was there for.
     its: Vec<Own>,
+    /// What was heard right after each thing it brought up by itself ([`crate::Senses::own_remarks`]).
+    next: Vec<Own>,
     /// All that was said lately, as the wording is told it, and what that was made of.
     lately: String,
     own: Vec<Own>,
@@ -78,6 +82,7 @@ pub(crate) fn before(
         !own.iter()
             .any(|own| !own.of.is_empty() && own.of == remark.of)
     };
+    let next = remarks.iter().filter(|line| line.theirs).cloned().collect();
     let mut its: Vec<Own> = (remarks.iter().filter(older).chain(own))
         .filter(|own| own.lamps() && !own.text.trim().is_empty())
         .filter(there)
@@ -86,6 +91,7 @@ pub(crate) fn before(
     its.sort_by_key(|own| std::cmp::Reverse(own.ago));
     (!its.is_empty()).then(|| Before {
         its,
+        next,
         lately: lately.trim().to_owned(),
         own: own.to_vec(),
         now: now.clone(),
@@ -94,6 +100,22 @@ pub(crate) fn before(
 }
 
 impl Before {
+    /// What was heard right after `line`, until the lamp's next remark, but for what `since` tells already: their
+    /// answer is gone from the last lines ten minutes later, and the remark isn't.
+    fn right_after(&self, line: &Own, since: &str) -> String {
+        let later = self.its.iter().map(|own| own.ago);
+        let later = later
+            .filter(|ago| *ago < line.ago)
+            .max()
+            .unwrap_or_default();
+        let next = self.next.iter();
+        let next = next.filter(|own| own.ago < line.ago && own.ago > later);
+        next.map(|own| (own.ago, quoted(&own.text)))
+            .filter(|(_, words)| !since.contains(words.as_str()))
+            .map(|(when, words)| format!("- {}, somebody said: {words}\n", ago(when)))
+            .collect()
+    }
+
     /// Whether anybody has said a word less than `since` ago that may have been for the lamp: by whose each kept
     /// line is, and by what the room heard and this program's own last word on it. What was for somebody else
     /// takes up nothing. Never by how a line reads.
@@ -176,13 +198,14 @@ impl Mind {
         let line = before.its.get(n.checked_sub(1)?)?;
         let world = before.world.as_ref();
         let since = self.lately_since(&before.own, &before.now, world, line.ago);
+        let next = before.right_after(line, &since);
         let taken = async {
             // Its own words are no answer to it.
-            if !before.said_since(line.ago) {
+            if next.is_empty() && !before.said_since(line.ago) {
                 return Some("no".to_owned());
             }
             let said = format!("The lamp said, {}: {}", ago(line.ago), quoted(&line.text));
-            let taken = format!("{said}\nSaid since:\n{}", since.trim());
+            let taken = format!("{said}\nSaid since:\n{next}{}", since.trim());
             self.small_word(TAKEN, taken, until).await
         };
         let hurt = format!(
@@ -325,6 +348,7 @@ mod tests {
             }));
             let before = Before {
                 its: Vec::new(),
+                next: Vec::new(),
                 lately: String::new(),
                 own: Vec::new(),
                 now: Sayer::default(),

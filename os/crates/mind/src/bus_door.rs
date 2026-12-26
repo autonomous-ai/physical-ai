@@ -359,6 +359,9 @@ struct SaidLately {
     /// Those of them that answered nobody, for as long as the visit they were said in
     /// ([`Senses::own_remarks`]): what it brought up by itself.
     remarks: VecDeque<Kept>,
+    /// What was heard right after each of those, till the next: when, its line and its words. An answer is there
+    /// yet, however long they stay.
+    next: VecDeque<(u64, String, String)>,
     /// When the newest forget came, of one thing or of everything: 0 before any.
     forgot_us: u64,
     /// When it began to hear of forgets: it holds nothing from before.
@@ -408,6 +411,7 @@ impl SaidLately {
             forgets,
             kept: VecDeque::new(),
             remarks: VecDeque::new(),
+            next: VecDeque::new(),
             forgot_us: 0,
             began_us: crate::clock::now_us(),
         }
@@ -427,6 +431,7 @@ impl SaidLately {
             forgets,
             kept,
             remarks,
+            next,
             forgot_us,
             began_us: _,
         } = self;
@@ -525,8 +530,10 @@ impl SaidLately {
         // Each time, as a line said before a forget may be read after it.
         kept.retain(|line| line.of_us > *forgot_us);
         remarks.retain(|line| line.of_us > *forgot_us);
+        next.retain(|(at_us, ..)| *at_us > *forgot_us);
         heard_kept.retain(|(at_us, _)| *at_us > *forgot_us);
         wordless.retain(|(at_us, _)| *at_us > *forgot_us);
+        keep_next(next, heard_kept, remarks);
         while heard_at.len() > crate::LINES_KEPT {
             heard_at.pop_front();
         }
@@ -540,6 +547,31 @@ impl SaidLately {
             kept.pop_front();
         }
     }
+}
+
+/// Keeps in `next` what `heard` has from right after each of `remarks`, the first [`crate::LINES_KEPT`] of it: a
+/// radio may talk on for an hour.
+fn keep_next(
+    next: &mut VecDeque<(u64, String, String)>,
+    heard: &VecDeque<(u64, pai_msgs::HearingLine)>,
+    remarks: &VecDeque<Kept>,
+) {
+    for (at_us, line) in heard {
+        let words = line.words.clone().unwrap_or_default();
+        match next.iter_mut().find(|(_, id, _)| *id == line.line) {
+            Some((.., known)) => *known = words,
+            None => next.push_back((*at_us, line.line.clone(), words)),
+        }
+    }
+    let (mut after, mut n) = (None, 0);
+    next.retain(|(at_us, ..)| {
+        let remark = remarks.iter().rposition(|remark| remark.at_us < *at_us);
+        if remark != after {
+            (after, n) = (remark, 0);
+        }
+        n += 1;
+        remark.is_some() && n <= crate::LINES_KEPT
+    });
 }
 
 /// `kept` as the mind has the lamp's lines, by `now_us`.
@@ -1354,7 +1386,22 @@ impl Senses for BusSenses {
         };
         said.read();
         said.remarks.retain(|line| line.at_us >= visit_us);
-        as_own(&said.remarks, crate::clock::now_us())
+        said.next.retain(|(at_us, ..)| *at_us >= visit_us);
+        let now_us = crate::clock::now_us();
+        let mut own = as_own(&said.remarks, now_us);
+        own.extend(said.next.iter().map(|(at_us, line, words)| crate::Own {
+            ago: Duration::from_micros(now_us.saturating_sub(*at_us)),
+            theirs: true,
+            by: crate::Sayer::default(),
+            text: words.clone(),
+            cut: false,
+            as_is: false,
+            of: vec![line.clone()],
+            misnamed: false,
+            unheard: String::new(),
+        }));
+        own.sort_by_key(|own| std::cmp::Reverse(own.ago));
+        own
     }
 
     fn heard_words(&self, line: &str) -> Option<String> {
