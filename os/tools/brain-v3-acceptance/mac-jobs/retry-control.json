@@ -1,0 +1,92 @@
+[
+  {
+    "launches": 2,
+    "distinct_requests": 2,
+    "restarts": 0,
+    "jobs": [
+      [
+        1,
+        "accepted"
+      ],
+      [
+        2,
+        "accepted"
+      ]
+    ],
+    "replies": [
+      "started",
+      "started"
+    ],
+    "marks": [
+      "one",
+      "two"
+    ]
+  },
+  {
+    "launches": 1,
+    "distinct_requests": 2,
+    "restarts": 1,
+    "jobs": [
+      [
+        1,
+        "accepted"
+      ],
+      [
+        2,
+        "invalidated"
+      ]
+    ],
+    "replies": [
+      "started",
+      "no_status"
+    ],
+    "marks": [
+      "one"
+    ]
+  },
+  {
+    "launches": 2,
+    "distinct_requests": 2,
+    "restarts": 0,
+    "jobs": [
+      [
+        1,
+        "accepted"
+      ],
+      [
+        2,
+        "accepted"
+      ]
+    ],
+    "replies": [
+      "started",
+      "started"
+    ],
+    "marks": [
+      "one",
+      "two"
+    ]
+  },
+  {
+    "launches": 1,
+    "distinct_requests": 2,
+    "restarts": 1,
+    "jobs": [
+      [
+        1,
+        "accepted"
+      ],
+      [
+        2,
+        "invalidated"
+      ]
+    ],
+    "replies": [
+      "started",
+      "timed_out"
+    ],
+    "marks": [
+      "one"
+    ]
+  }
+]

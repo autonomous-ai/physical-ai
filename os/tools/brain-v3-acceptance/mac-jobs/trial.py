@@ -72,7 +72,17 @@ def prompts(c, early, repeat):
     return ask, say
 
 
-def trial(bin_dir, root, kind, variant, early=False, ready=False, repeat=False, closable=False):
+def trial(
+    bin_dir,
+    root,
+    kind,
+    variant,
+    early=False,
+    ready=False,
+    repeat=False,
+    closable=False,
+    restart=False,
+):
     bin_dir = bin_dir.resolve()
     root = root.resolve()
     root.mkdir(mode=0o700)
@@ -168,6 +178,19 @@ def trial(bin_dir, root, kind, variant, early=False, ready=False, repeat=False, 
             root / "computer",
         )
         sim("units", "started", bus, str(tasks.pid), "pai-tasks")
+        if restart:
+
+            def interrupt_once():
+                if tasks.poll() is not None:
+                    raise RuntimeError("task service already exited")
+                tasks.kill()
+                tasks.wait(timeout=5)
+                c.event("interrupted")
+                child = spawn("tasks2", "pai-tasks", *tasks.args[1:])
+                sim("units", "started", bus, str(child.pid), "pai-tasks")
+                c.event("restarted")
+
+            c.after_first_worker = interrupt_once
         spawn("bus", "pai-bus", "--root", bus, "tap", "voice/line")
         if not wait_for(lambda: rec.is_file() and (root / "tasks/request.sock").exists(), 12):
             raise RuntimeError("services " + str([(n, p.poll()) for n, p in children]))
