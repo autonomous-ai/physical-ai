@@ -720,9 +720,9 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
                 CHANGES_WISH: {"type": "integer", "description": "the number, under \"What they \
                     asked of you\", of the one that this changes: text is then all of what they ask, \
                     as it is now"},
-                UNTIL: {"type": "string", "description": "only for the one that this changes, when it \
-                    has an end: the day and time it ends now, by your clock, as YYYY-MM-DDTHH:MM, \
-                    also where that stays as it was"}},
+                UNTIL: {"type": "string", "description": "only beside asked_number, when that one has an \
+                    end: the day and time it ends now, by your clock, as YYYY-MM-DDTHH:MM, also where \
+                    that stays as it was"}},
                 "required": ["text"]}),
         ),
         function(
