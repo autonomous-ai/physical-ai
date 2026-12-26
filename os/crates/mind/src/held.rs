@@ -420,8 +420,15 @@ const ASKED_KEPT: usize = 4;
 /// The lines answered from a picture that are kept: as many as `world/state` keeps of what was said.
 const PICTURED_KEPT: usize = 128;
 
-/// The calls of one answer, each with what came of it.
-pub(crate) type Did = Vec<(crate::model::Call, Value)>;
+/// What one answer did.
+#[derive(Clone, Default)]
+pub(crate) struct Did {
+    /// Its calls, each with what came of it.
+    pub calls: Vec<(crate::model::Call, Value)>,
+    /// A look back at it ([`crate::undone`]) goes on, or was ended before it had an answer: what its words promised may
+    /// still be undone.
+    pub open: bool,
+}
 
 /// The last answer, and the last lines answered.
 #[derive(Default)]
@@ -430,6 +437,8 @@ pub struct Held {
     pictured: Mutex<VecDeque<(String, u64)>>,
     /// What the answers to the last lines set, changed or ended, each with when its line was said.
     did: Mutex<VecDeque<(String, u64, Did)>>,
+    /// How many calls those were, of all lines.
+    calls: std::sync::atomic::AtomicU64,
     telling: Mutex<Option<Telling>>,
     /// What a "wait" cut before the last answer, or cut of that one, once a line came after it.
     paused: Mutex<Option<Paused>>,
@@ -664,28 +673,45 @@ impl Held {
     }
 
     /// The answer to `line`, said at `said_us`, called these too, and that came of them.
-    pub(crate) fn did(&self, line: &str, said_us: u64, calls: Did) {
+    pub(crate) fn did(&self, line: &str, said_us: u64, calls: Vec<(crate::model::Call, Value)>) {
         if calls.is_empty() {
             return;
         }
-        if let Ok(mut did) = self.did.lock() {
-            if let Some((.., before)) = did.iter_mut().find(|(had, ..)| had == line) {
-                before.extend(calls);
-                return;
-            }
-            if did.len() == ASKED_KEPT {
-                did.pop_front();
-            }
-            did.push_back((line.to_owned(), said_us, calls));
+        (self.calls).fetch_add(calls.len() as u64, std::sync::atomic::Ordering::SeqCst);
+        self.of_answer(line, said_us, |did| did.calls.extend(calls));
+    }
+
+    /// How many calls all answers made so far ([`Self::did`]).
+    pub(crate) fn calls(&self) -> u64 {
+        self.calls.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// Whether a look back at the answer to `line` is open ([`Did::open`]).
+    pub(crate) fn looks_back(&self, line: &str, said_us: u64, open: bool) {
+        self.of_answer(line, said_us, |did| did.open = open);
+    }
+
+    fn of_answer(&self, line: &str, said_us: u64, tell: impl FnOnce(&mut Did)) {
+        let Ok(mut all) = self.did.lock() else {
+            return;
+        };
+        if let Some((.., did)) = all.iter_mut().find(|(had, ..)| had == line) {
+            return tell(did);
         }
+        if all.len() == ASKED_KEPT {
+            all.pop_front();
+        }
+        let mut did = Did::default();
+        tell(&mut did);
+        all.push_back((line.to_owned(), said_us, did));
     }
 
     /// What the answer to one of the lines `of` did.
     pub(crate) fn did_for(&self, of: &[String]) -> Did {
-        let did = self.did.lock();
-        did.ok()
-            .and_then(|did| did.iter().find(|(line, ..)| of.contains(line)).cloned())
-            .map(|(.., calls)| calls)
+        let all = self.did.lock();
+        all.ok()
+            .and_then(|all| all.iter().find(|(line, ..)| of.contains(line)).cloned())
+            .map(|(.., did)| did)
             .unwrap_or_default()
     }
 

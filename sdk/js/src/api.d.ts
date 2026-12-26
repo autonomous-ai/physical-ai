@@ -1047,7 +1047,7 @@ export type MessageOut = { from: string; text: string; unnamed?: string | null; 
 export type MicrophonePrivacy = { stamp: ClockStamp; session_id: string; controller_boot: string; microphone_generation: number; observed_us: number; expires_at_us: number; permitted: boolean; physical_muted?: boolean | null; no_slide?: boolean };
 
 /** One act the mind asked for: the actor, the verb, and a closed setting: one short code, as every act's is. */
-export type MindAct = { actor: Actor; verb: string; setting?: string | null };
+export type MindAct = { actor: Actor; verb: string; setting?: string | null; looked_back?: boolean };
 
 /** Why the mind decided. */
 export type MindCause = "line" | "moment" | "repair";

@@ -94,19 +94,26 @@ impl Mind {
         // of 72 (27 Dec). An answer whose words are told as others ([`Mind::untold`]) goes without them: they are as much
         // of it as its words are.
         let did = match self.untold(&said.of) {
-            Some(_) => Vec::new(),
+            Some(_) => crate::held::Did::default(),
             None => self.held.did_for(&said.of),
         };
-        if let Some(last) = talk.last_mut().filter(|_| !did.is_empty()) {
+        let calls_made = did.calls;
+        if let Some(last) = talk.last_mut().filter(|_| !calls_made.is_empty()) {
             let id = |at: usize| format!("before-{at}");
-            let calls = did.iter().enumerate().map(|(at, (call, _))| {
+            let calls = calls_made.iter().enumerate().map(|(at, (call, _))| {
                 json!({"id": id(at), "type": "function",
                     "function": {"name": call.name, "arguments": call.args.to_string()}})
             });
             last["tool_calls"] = calls.collect();
-            talk.extend(did.iter().enumerate().map(|(at, (_, result))| {
+            talk.extend(calls_made.iter().enumerate().map(|(at, (_, result))| {
                 json!({"role": "tool", "tool_call_id": id(at), "content": result.to_string()})
             }));
+        }
+        // A newer line ended the look back at it: "I'll remind you at nine", "Thanks", and nobody knew that no reminder
+        // was set (Reviewer 1, 27 Dec).
+        if did.open {
+            let fact = crate::undone::fact(!calls_made.is_empty());
+            talk.push(json!({"role": "user", "content": fact}));
         }
         talk
     }
