@@ -9,7 +9,7 @@ from pathlib import Path
 
 from measure import score
 
-kinds = ["find", "list", "edit", "script", "fail", "stop", "long", "ask"]
+kinds = ["find", "list", "edit", "script", "fail", "stop", "long", "ask", "ends"]
 # Every fourth case from the one given, for one of four machines.
 part = int(sys.argv[4]) if len(sys.argv) > 4 else None
 cases = [(k, i) for i in range(5) for k in kinds]

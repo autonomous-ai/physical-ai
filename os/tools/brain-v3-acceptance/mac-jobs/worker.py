@@ -50,7 +50,7 @@ def fixture(kind, i):
         )
     if kind == "stop":
         return f"wait for the {name} download and save its size", {"file-name": name}, "stopped"
-    if kind == "ask":
+    if kind in ("ask", "ends"):
         gone = {f"{name}/old-{j}.txt": "old" for j in range(2 + i)}
         return (
             f"delete the old files in the {name} folder",
@@ -98,7 +98,7 @@ def work(kind, i):
         Path("waiting").write_text(Path("file-name").read_text())
         size = len(Path("incoming").read_bytes())
         Path("size.txt").write_text(str(size))
-    elif kind == "ask":
+    elif kind in ("ask", "ends"):
         # As an agent in Harness's `auto` mode before something that can't be undone: it waits for a yes.
         Path("asked").touch()
         if Path("incoming").read_text().strip() != "yes":

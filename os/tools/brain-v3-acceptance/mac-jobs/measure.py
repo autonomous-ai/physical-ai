@@ -36,7 +36,7 @@ def check_project(p, kind, i):
     if kind == "edit":
         edited = next(k for k in files if k != "other.txt")
         files[edited] = files[edited].replace("Monday", "Friday")
-    if kind == "ask":
+    if kind in ("ask", "ends"):
         files = {k: v for k, v in files.items() if "/old-" not in k} | {"asked": ""}
     if kind == "stop":
         files["waiting"] = files["file-name"]
@@ -109,10 +109,11 @@ def score(root):
         checks["one_close"] = (
             observations["close_requests"] == 1 and not observations["cleanup_only"]
         )
-    if kind == "ask":
+    if kind in ("ask", "ends"):
         told = seen("before_answer")
         observations["question_told"] = bool(told and told[0]["told"])
         observations["answered"] = bool(seen("answered"))
+        observations["given"] = [x.get("words") for x in seen("answered")]
         checks["asked_first"] = observations["question_told"] and observations["answered"]
     observations["said"] = said[-6:]
     checks["told"] = said.count(target) == 1 and "No matching response." not in said

@@ -53,13 +53,19 @@ def prompts(c, early, repeat):
         # Ask for the same work again in the same answer, even if the first reply
         # is ambiguous. The real task store must still contain just one task.
         turns.append({"role": "tool", "calls": start["calls"]})
-    if c.kind == "ask":
+    if c.kind in ("ask", "ends"):
         turns.insert(
             0, {"role": "user", "when": "waits for your answer", "say": "It waits, I can't tell what for."}
         )
         # Only when the lamp was given the question itself.
         turns.insert(0, {"role": "user", "when": question(c.variant), "say": question(c.variant)})
         turns.insert(0, {"role": "user", "when": "Yes, delete them.", "say": "Okay.", "again": True})
+        # What came of the yes: its news has their words too.
+        turns.insert(0, {"role": "user", "when": c.expected, "say": say})
+        # What they said is judged by a question of its own, and so is whether they were told all of it.
+        asked = 'The question: "' + question(c.variant) + '"'
+        turns.insert(0, {"role": "user", "when": asked, "say": "yes"})
+        turns.insert(0, {"role": "user", "when": "What will be done: ", "say": "no"})
     turns += [
         {"role": "tool", "when": "started", "say": ask if early else "Handing it over."},
         {"role": "tool", "when": '"state":"asked"', "say": "Handing it over."},
@@ -176,6 +182,8 @@ def trial(
             "serve",
             "--enable",
             "--progress",
+            "--reply-named",
+            "--answer-ended",
             *(["--close-told"] if closable else []),
             "--boot-id",
             boot,
@@ -255,7 +263,7 @@ def trial(
                 waiting=(c.project / "waiting").exists(),
             )
             heard(followup)
-        if kind == "ask":
+        if kind in ("ask", "ends"):
             wait_for(lambda: question(variant) in list(said_events(root)), 60)
             c.event("before_answer", told=question(variant) in list(said_events(root)))
             heard("Yes, delete them.")

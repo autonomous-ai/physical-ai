@@ -39,7 +39,7 @@ class Broker(socketserver.UnixStreamServer):
             dest = self.project / name
             dest.parent.mkdir(parents=True, exist_ok=True)
             dest.write_text(text)
-        if kind in ("stop", "ask"):
+        if kind in ("stop", "ask", "ends"):
             os.mkfifo(self.project / "incoming")
         self.child = None
         self.events = []
@@ -47,6 +47,7 @@ class Broker(socketserver.UnixStreamServer):
         self.answer = ""
         self.state = "idle"
         self.name = ""
+        self.asked = self.goal
         self.answered = False
         (root / "test.json").write_text(
             json.dumps(dict(kind=kind, variant=variant, goal=self.goal))
@@ -77,9 +78,10 @@ class Broker(socketserver.UnixStreamServer):
             self.answer = self.child.stdout.read().strip()
             self.state = "failed" if code else "idle"
             self.event("exit", code=code, answer=self.answer)
-        elif self.child and self.kind == "ask" and self.state == "working" and not self.answered:
+        elif self.child and self.kind in ("ask", "ends") and self.state == "working" and not self.answered:
             if (self.project / "asked").exists():
-                self.state = "needs-input"
+                # A prompt of the program's own, or an ordinary end of the turn with a question.
+                self.state = "needs-input" if self.kind == "ask" else "idle"
                 self.answer = question(self.variant)
                 self.event("asks")
 
@@ -144,7 +146,7 @@ class Broker(socketserver.UnixStreamServer):
             return 0, dict(
                 id=AGENT,
                 state=self.state,
-                ask=self.goal,
+                ask=self.asked,
                 answer=self.answer,
                 truncated=False,
                 tools=1,
@@ -158,6 +160,17 @@ class Broker(socketserver.UnixStreamServer):
                 self.state = "stopped"
                 self.event("terminated", code=self.child.wait(timeout=2))
             return 0, dict(ok=True)
+        # Harness types a program's words only to an agent that has ended its turn.
+        if op == "reply" and AGENT in argv and self.child and self.kind != "ask":
+            if self.state != "idle" or self.answered:
+                return 1, dict(ok=False, error="NOT_IDLE")
+            self.answered = True
+            self.state = "working"
+            self.answer = ""
+            self.asked = argv[-1]
+            self.event("answered", by=op, words=argv[-1])
+            (self.project / "incoming").write_text("yes")
+            return 0, dict(ok=True, id=AGENT)
         # The person's answer to the agent's question, however the lamp brings it.
         if op in ("reply", "keys") and AGENT in argv and self.state == "needs-input":
             self.answered = True
