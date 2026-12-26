@@ -184,6 +184,8 @@ pub struct Owed {
     /// Since when its voice looks it up, or its agent works on it.
     pub since_us: u64,
     pub from: OwedFrom,
+    /// What its voice looks up for it (contract 0.417), so that the rest of what they asked isn't taken for forgotten.
+    pub what: Vec<String>,
     /// They asked in a care turn.
     pub care: bool,
 }
@@ -221,6 +223,7 @@ impl Owed {
                     words,
                     since_us: look.since_us,
                     from: OwedFrom::Web,
+                    what: look.what,
                     care,
                 }
             })
@@ -253,6 +256,7 @@ impl Owed {
                         (None, Some(Person)) => OwedFrom::TheirAnswer,
                         (None, None) => OwedFrom::Agent,
                     },
+                    what: Vec::new(),
                     care,
                 })
             })
@@ -270,7 +274,14 @@ impl Owed {
         };
         let how = match self.from {
             OwedFrom::Web => {
-                format!("it has been looking it up for {long}, and tells them itself what it finds")
+                let what: Vec<String> = (self.what.iter())
+                    .map(|what| format!("\"{}\"", quoted(what)))
+                    .collect();
+                let what = match what.is_empty() {
+                    true => "it".to_owned(),
+                    false => what.join(" and "),
+                };
+                format!("it has been looking {what} up for {long}, and tells them itself what it finds")
             }
             OwedFrom::Agent => format!(
                 "your agent is still at it, for {long} now, and your voice tells them itself what comes \
