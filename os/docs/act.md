@@ -86,7 +86,8 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
 - **It reads:**
   - `act/request`, from its writers alone, as the kernel names them
     (`ActRequest::WRITERS`): `pai-thought` (root), `pai-attention` and
-    `pai-expression` (pai), and the talker (`pai-mind`, pai);
+    `pai-expression` (pai), the talker (`pai-mind`, pai), and the updater
+    (`lamp-update`, root);
   - `gate/senses` and `gate/hold`, and the stops on `act/request`, from `pai-gate` alone, and `body/lease`
     and `body/now`, from `pai-body` alone: what holds the lamp, the head's
     lease, and the body's own look to someone who called, count only from their
@@ -105,7 +106,7 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
 ## `act/request`
 
 ```
-{id, at_us, cause, asked_by?, from: thought|attention|expression|talk|skill|agent, action: {kind, what, answers?, args?}, when?, drawn?, work?, task?}
+{id, at_us, cause, asked_by?, from: thought|attention|expression|talk|skill|agent|part, action: {kind, what, answers?, args?}, when?, drawn?, work?, task?}
 ```
 
 - The type is `pai_msgs::ActRequest`, beside the stream's step (`action` is a
@@ -119,6 +120,11 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
   in `what`. Waiting, it leaves its queue and ends `dropped`, `withdrawn`; a move
   under way is ended by the body. A talk or a run under way can't be yet
   (`not_carried`), nor a light or a timer already set (`over`).
+- A part of the lamp that has something to say (`from: part`) asks for a talk
+  and for nothing else, and the talker finds the words. The updater does, as a
+  person's Update now is about to start the lamp again
+  (`ActRequest::of_update`), and waits for its end on `robot/outcome`. It is
+  the lamp's own remark: it waits for an answer to end, and a mute holds it.
 - A skill's step (`from: skill`) names its run as `cause`: the id of the ask
   that started it. It ranks as whoever asked for the run, which `pai-act` knows
   and the step can't say. A run keeps its own beat: its next move goes as it is

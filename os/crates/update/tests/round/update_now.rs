@@ -31,12 +31,104 @@ impl NowAsk for Asks {
     }
 }
 
+/// A lamp with the action layer: the talk it is asked for ends at `ends`, so many ms after it was
+/// asked and as it says.
+struct TellingEars {
+    ears: FakeEars,
+    ends: (u64, pai_msgs::Went),
+    asked: Vec<u64>,
+    taken_back: usize,
+}
+
+impl Ears for TellingEars {
+    fn listen(&mut self, wait: Duration) -> Vec<Heard> {
+        self.ears.listen(wait)
+    }
+    fn ask_to_tell(&mut self, _round: u64) -> bool {
+        self.asked.push(self.ears.now.get());
+        true
+    }
+    fn told(&mut self) -> Option<pai_msgs::Went> {
+        let since = self.ears.now.get() - self.asked.last()?;
+        (since >= self.ends.0).then_some(self.ends.1)
+    }
+    fn tell_no_more(&mut self) {
+        self.taken_back += 1;
+    }
+    fn health(&mut self) -> Option<Health> {
+        self.ears.health()
+    }
+}
+
 fn round_asked(lamp: &mut Lamp, talking: Talk, asks: &mut Asks) -> Outcome {
     let mut ears = FakeEars {
         now: Rc::clone(&lamp.now),
         root: lamp.root.clone(),
         talking,
     };
+    round_heard(lamp, &mut ears, asks)
+}
+
+/// An Update now on a lamp whose talk of it ends as `ends` says, in a room that is quiet but for
+/// that: how many ms it took from the ask to the switch, and the ears.
+fn told_by_a_talk(ends: (u64, pai_msgs::Went), lamp: &mut Lamp) -> (u64, TellingEars) {
+    build_two(lamp);
+    let act = lamp.systemd.units["lamp-voice.service"].clone();
+    lamp.systemd.units.insert("pai-act.service".into(), act);
+    let mut asks = Asks {
+        now: Rc::clone(&lamp.now),
+        from: 0,
+        told: false,
+        waiting: Vec::new(),
+        asked: 0,
+    };
+    let mut ears = TellingEars {
+        ears: FakeEars {
+            now: Rc::clone(&lamp.now),
+            root: lamp.root.clone(),
+            talking: Box::new(|_| false),
+        },
+        ends,
+        asked: Vec::new(),
+        taken_back: 0,
+    };
+    let outcome = round_heard(lamp, &mut ears, &mut asks);
+    assert_eq!(outcome, Outcome::Switched(2), "{:?}", lamp.said);
+    assert_eq!(ears.asked.len(), 1, "asked once");
+    (voice_restarted_at(lamp) - ears.asked[0], ears)
+}
+
+/// The talk is asked for as any program asks for one, and the switch waits for its end: no 3 s of
+/// silence, in which its words are still being written, counts for it.
+#[test]
+fn update_now_waits_for_the_lamp_to_have_said_so() {
+    let mut lamp = Lamp::new();
+    let (took, ears) = told_by_a_talk((7_000, pai_msgs::Went::Did), &mut lamp);
+    assert!((7_000..9_000).contains(&took), "{took}");
+    assert_eq!(ears.taken_back, 0);
+    let said = |what: &str| lamp.said.iter().any(|line| line.contains(what));
+    assert!(said("the lamp said so"), "{:?}", lamp.said);
+}
+
+/// Not said, as with nobody there or while muted: the switch waits for the quiet alone.
+#[test]
+fn update_now_goes_on_when_the_talk_was_let_go() {
+    let mut lamp = Lamp::new();
+    let (took, ears) = told_by_a_talk((0, pai_msgs::Went::Dropped), &mut lamp);
+    assert!(took < 5_000, "{took}");
+    assert_eq!(ears.taken_back, 0);
+}
+
+/// Not over when its moment is: taken back, so it isn't said by a lamp that is back already.
+#[test]
+fn update_now_takes_back_a_talk_that_comes_too_late() {
+    let mut lamp = Lamp::new();
+    let (took, ears) = told_by_a_talk((60_000, pai_msgs::Went::Did), &mut lamp);
+    assert!((10_000..12_000).contains(&took), "{took}");
+    assert_eq!(ears.taken_back, 1);
+}
+
+fn round_heard(lamp: &mut Lamp, ears: &mut dyn Ears, asks: &mut Asks) -> Outcome {
     let clock = FakeClock(Rc::clone(&lamp.now));
     let disk = FakeDisk(lamp.free);
     let _rounding = rounding();
@@ -45,7 +137,7 @@ fn round_asked(lamp: &mut Lamp, talking: Talk, asks: &mut Asks) -> Outcome {
         &mut World {
             channel: &mut lamp.channel,
             systemd: &mut lamp.systemd,
-            ears: &mut ears,
+            ears,
             disk: &disk,
             clock: &clock,
             say: &mut |line| lamp.said.push(line.to_owned()),

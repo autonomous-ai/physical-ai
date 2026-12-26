@@ -3661,6 +3661,34 @@ mod tests {
     /// Somebody comes in while the lamp answers (tests-9674's `mind-arrives`): the hello waits for
     /// the answer to end. Of two remarks only the newer waits, and the older's asker is told; a hold
     /// that came meanwhile passes it over, told as well; a stop ends it, and its asker can take it back.
+    /// The updater's word that the lamp goes waits for an answer to end, and a mute holds it.
+    #[test]
+    fn the_updaters_talk_waits_for_an_answer_and_is_held_by_a_mute() {
+        let talk = ActRequest::of_update(7, 3);
+        talk.check().unwrap();
+        ActRequest::of_update_over(&talk, 7, 4).check().unwrap();
+        let mut light = talk.clone();
+        light.action.kind = ActionKind::Light;
+        assert!(light.check().is_err(), "a part asks for a talk alone");
+
+        let mut turns = Turns::new();
+        turns.answering(Some(("line-2", 2)));
+        assert_eq!(turns.request(&talk, &open(), &judged, 3), Taken::Waits);
+        turns.answering(None);
+        let done = turns.poll(&open(), &judged, 4);
+        assert!(
+            matches!(&done[..], [(Some(next), Taken::Given(Ask::Talk { .. }))] if next.id == talk.id),
+            "{done:?}"
+        );
+
+        let muted = Gate {
+            world_holds: vec!["speak".into()],
+            ..open()
+        };
+        let held = Turns::new().request(&talk, &muted, &judged, 3);
+        assert_eq!(held, Taken::Passed("world_holds"));
+    }
+
     #[test]
     fn the_lamps_own_remark_waits_for_its_answer_to_end() {
         let own = |id: &str| req(id, id, "thought", "talk", "say hello to who came in");
