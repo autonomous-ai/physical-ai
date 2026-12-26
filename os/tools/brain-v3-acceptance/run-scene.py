@@ -649,6 +649,10 @@ def run(arguments):
         script = ["--mind-script", os.path.join(folder, "made.model.json")]
         if integrated:
             script += ["--met", os.path.join(folder, "etc", "meeting.json")]
+        if integrated and int(arguments.seed) > 320:
+            # A literal "Yes." answers the lamp. The default addressee
+            # stand-in says "person" for this line, before consent can run.
+            script += ["--asked-script", os.path.join(os.path.dirname(MADE), "..", "setup-plays", "yes.asked.json")]
         if os.path.isfile(os.path.join(folder, "made.thought.json")):
             script += ["--thought-script", os.path.join(folder, "made.thought.json")]
         say(f"{scene}: number {arguments.seed}")
@@ -690,7 +694,8 @@ def run(arguments):
         if SIM_PATHS_LINE not in read(folder, "sim.log") + read(folder, "rec.log"):
             raise Failed("these programs are not a sim-paths build (pai-bus says nothing of it): "
                          f"build with --features {FEATURES}, as this script does without --no-build")
-        if integrated:
+        # --full already owns eyes/who. Case 13 only asks to remember words.
+        if integrated and os.environ.get("SETUP_TALK_MEMORY") != "yes":
             eyes = start(pids, "eyes", [os.path.join(release_dir, "setup-test-eyes"), folder, arguments.seed],
                          "eyes.log", environment, folder)
             wait_alive(eyes, 0.5, "the synthetic camera", folder, "eyes.log")
