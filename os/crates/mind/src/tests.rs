@@ -2977,13 +2977,16 @@ async fn a_setting_is_asked_for_by_its_name_and_a_value_it_takes() {
 /// and not only something to agree to. A program's note, which can change none, isn't.
 #[tokio::test]
 async fn a_persons_line_is_told_which_settings_are_on() {
-    struct Set(Vec<(&'static str, bool)>);
+    struct Set(Vec<(&'static str, bool)>, Option<u8>);
     impl Senses for Set {
         fn world(&self) -> Option<Value> {
             Some(standing())
         }
         fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
             Vec::new()
+        }
+        fn speaker_volume(&self) -> Option<u8> {
+            self.1
         }
         fn set_now(&self) -> Vec<(&'static str, bool)> {
             self.0.clone()
@@ -2992,10 +2995,22 @@ async fn a_persons_line_is_told_which_settings_are_on() {
     let told = "Your settings now: watching_desk is on, usage_reports is off. Only set_setting changes one.";
     let set = vec![(pai_msgs::WATCHING_DESK, true), (pai_msgs::REPORTS, false)];
     for (senses, heard, there) in [
-        (Set(set.clone()), line("l-1", "stop watching my desk"), true),
-        (Set(set), note("l-2", "Say: the wash is done."), false),
+        (
+            Set(set.clone(), Some(60)),
+            line("l-1", "stop watching my desk"),
+            true,
+        ),
+        (
+            Set(set, Some(60)),
+            note("l-2", "Say: the wash is done."),
+            false,
+        ),
         // Nobody says how they are: nothing is told.
-        (Set(Vec::new()), line("l-3", "stop watching my desk"), false),
+        (
+            Set(Vec::new(), None),
+            line("l-3", "stop watching my desk"),
+            false,
+        ),
     ] {
         let model = Scripted::new(vec![Turn::says(&["Okay."])]);
         let mind = Mind::new(
@@ -3006,8 +3021,44 @@ async fn a_persons_line_is_told_which_settings_are_on() {
         );
         hear(&mind, heard).await;
         let system = model.asked()[0].system.clone();
+        assert_eq!(
+            system.contains("Your speaker volume is 60 out of 100."),
+            there,
+            "{system}"
+        );
+        assert_eq!(
+            system.contains("To change how loud you stay, call set_setting with name volume"),
+            there
+        );
         assert_eq!(system.contains(told), there, "{system}");
         assert_eq!(system.contains("Your settings now"), there, "{system}");
+    }
+}
+
+#[test]
+fn the_live_level_is_only_what_the_speaker_says() {
+    use pai_msgs::SpeakerVolume;
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let senses = bus_door::BusSenses::new(bus.clone());
+    assert_eq!(senses.speaker_volume(), None);
+    let mut speaker = bus
+        .publisher_declared(
+            SpeakerVolume::TOPIC,
+            &SpeakerVolume::declaration(),
+            SpeakerVolume::SOURCE,
+        )
+        .unwrap();
+    for (volume, muted, want) in [
+        (60, false, Some(60)),
+        (0, true, Some(0)),
+        (0, false, None),
+        (101, false, None),
+    ] {
+        speaker
+            .publish_json(pai_bus::monotonic_us(), &SpeakerVolume { volume, muted })
+            .unwrap();
+        assert_eq!(senses.speaker_volume(), want);
     }
 }
 

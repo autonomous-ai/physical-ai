@@ -1263,6 +1263,13 @@ impl Senses for BusSenses {
         (region, language)
     }
 
+    fn speaker_volume(&self) -> Option<u8> {
+        use pai_msgs::SpeakerVolume;
+        let now = self.kept::<SpeakerVolume>(SpeakerVolume::TOPIC)?;
+        now.check().ok()?;
+        Some(now.volume)
+    }
+
     fn set_now(&self) -> Vec<(&'static str, bool)> {
         let looks =
             (self.consents()).map(|yes| yes.seen_activity.allowed || yes.face_expressions.allowed);

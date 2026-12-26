@@ -985,6 +985,10 @@ pub trait Senses: Send + Sync + 'static {
     fn time(&self) -> Option<String> {
         None
     }
+    /// The current level from the speaker itself. No level is assumed when the writer is away.
+    fn speaker_volume(&self) -> Option<u8> {
+        None
+    }
     /// The settings that go on by themselves, by their names in `pai_msgs::SETTINGS`, and whether
     /// each is on now ([`set_note`]): none by default, and never one whose program doesn't say.
     fn set_now(&self) -> Vec<(&'static str, bool)> {
