@@ -13,9 +13,10 @@ use crate::{Line, Mind, aloud};
 use pai_bus::{Bus, Message, Subscriber};
 use pai_msgs::{
     ActNow, Acting, Actor, AgainHad, BodyLease, BodyNow, BodyPosture, CallKind, CallPause,
-    CallVerdict, Diagnostic, Finished, HearingLine, HearingTurn, Level, LineSource,
-    MindHearRequest, NameHeard, ReadAgain, RobotOutcome, SaidLine, SkillEvent, StopHeard, StopWord,
-    TouchEvent, TouchGesture, TouchSource, VoiceState, WorldState, WorldView,
+    CallVerdict, Diagnostic, Finished, GateHold, HearingHeard, HearingLine, HearingTurn, Level,
+    LineSource, MindHearRequest, NameHeard, ReadAgain, RobotOutcome, SaidLine, SkillEvent,
+    StopHeard, StopSettled, StopWord, TouchEvent, TouchGesture, TouchSource, TurnState, VoiceState,
+    WorldState, WorldView,
 };
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, mpsc};
@@ -93,6 +94,24 @@ fn stop_words(bus: &Bus) -> std::io::Result<Subscriber> {
 #[cfg(any(not(target_os = "linux"), test))]
 fn stop_words(bus: &Bus) -> std::io::Result<Subscriber> {
     bus.subscribe_typed(StopHeard::TOPIC, SUBSCRIBER, StopHeard::TYPE)
+}
+
+/// What the gate holds the lamp for, taken from `pai-gate` alone, as the kernel names it (Linux, every
+/// lamp): a word in it that this judge never read is a stop.
+#[cfg(all(target_os = "linux", not(test)))]
+fn held(bus: &Bus) -> std::io::Result<Subscriber> {
+    bus.subscribe_from(
+        GateHold::TOPIC,
+        SUBSCRIBER,
+        GateHold::TYPE,
+        pai_msgs::GateStop::WRITERS,
+    )
+}
+
+/// Off Linux no kernel names a sender: read by its type alone.
+#[cfg(any(not(target_os = "linux"), test))]
+fn held(bus: &Bus) -> std::io::Result<Subscriber> {
+    bus.subscribe_typed(GateHold::TOPIC, SUBSCRIBER, GateHold::TYPE)
 }
 
 /// What the body says of itself, taken from `pai-body` alone, as the kernel names it (Linux, every
@@ -357,6 +376,10 @@ pub fn serve(
     let mut skills = bus.subscribe_typed(SkillEvent::TOPIC, SUBSCRIBER, SkillEvent::TYPE)?;
     let mut acting = Acting::new();
     let mut stops = stop_words(bus)?;
+    let mut heard = bus.subscribe_typed(HearingHeard::TOPIC, SUBSCRIBER, HearingHeard::TYPE)?;
+    let mut holds = held(bus)?;
+    // The word the gate last said it holds the lamp for.
+    let mut held_for = None;
     let mut lines = bus.subscribe_typed(HearingLine::TOPIC, SUBSCRIBER, HearingLine::TYPE)?;
     // The lines just over, until the look they came in has asked about them.
     let mut over: Vec<HearingLine> = Vec::new();
@@ -366,12 +389,16 @@ pub fn serve(
         bus.publisher_declared(CallVerdict::TOPIC, &CallVerdict::declaration(), PUBLISHER)?;
     let mut pauses =
         bus.publisher_declared(CallPause::TOPIC, &CallPause::declaration(), PUBLISHER)?;
+    let mut known =
+        bus.publisher_declared(StopSettled::TOPIC, &StopSettled::declaration(), PUBLISHER)?;
+    let mut known_said: Option<(StopSettled, u64)> = None;
     let mut diagnostics =
         bus.publisher_declared(Diagnostic::TOPIC, &Diagnostic::declaration(), PUBLISHER)?;
     if crate::clock::other() {
         // The header says whose time it is, so the scene's checks see one clock.
         out.stamp_monotonic_clock();
         pauses.stamp_monotonic_clock();
+        known.stamp_monotonic_clock();
         diagnostics.stamp_monotonic_clock();
     }
     let mut call = Call::new();
@@ -380,6 +407,8 @@ pub fn serve(
     let mut counts = Counts::default();
     let mut said_at: Option<u64> = None;
     let mut voice_seq = 0;
+    // `pai-hear` was there at the last look.
+    let mut listens = false;
     let mut trouble_said = 0;
     eprintln!("pai-call: started, call/verdict said once for each line");
     while !stop.load(Ordering::Relaxed) {
@@ -507,7 +536,7 @@ pub fn serve(
                     });
                     // Said, or a stop word that led to nothing can't be told from one
                     // never read (3 of 18 on a lamp, hear-m2, #12464, 24 Dec).
-                    if !call.stop_heard(word, heard.over, clock_now()) {
+                    if !call.stop_heard(word, heard.over, heard.word_us, clock_now()) {
                         eprintln!(
                             "pai-call: a stop word heard ({:.3}) asks nothing: the lamp neither speaks, moves nor runs a skill, or is paused already",
                             heard.score
@@ -612,9 +641,43 @@ pub fn serve(
                 }
             }
         }
-        // Between two lines too: with no judge there, a stop word heard is a stop (`pai-gate`).
-        let _ = out.alive();
         let now_us = clock_now();
+        // Read after the stop words and the lines, whose own word on them goes first.
+        any |= take(&mut heard, &mut counts, |message| {
+            match message.parse::<HearingHeard>() {
+                Ok(heard) if heard.check().is_ok() => {
+                    // The lines it had open are lost with the program that began again.
+                    if message.publisher_restarted {
+                        let open = heard.line.as_ref().map(|line| line.id.as_str());
+                        call.nobody_listens(open, now_us);
+                        call.lines_lost(open, now_us);
+                    }
+                    if let Some(line) = &heard.line {
+                        call.turn(&line.id, TurnState::Speaking, line.start_us);
+                    }
+                    call.listened(heard.until_us);
+                    listens = true;
+                    true
+                }
+                _ => false,
+            }
+        });
+        if heard.source_gone() {
+            call.nobody_listens(None, now_us);
+            if std::mem::take(&mut listens) {
+                call.lines_lost(None, now_us);
+            }
+        }
+        any |= take(&mut holds, &mut counts, |message| {
+            match message.parse::<GateHold>() {
+                Ok(hold) if hold.check().is_ok() => {
+                    held_for = hold.word_us;
+                    true
+                }
+                _ => false,
+            }
+        });
+        call.held_for(held_for, now_us);
         let verdicts = call.take(now_us);
         for pause in call.pauses_to_ask() {
             let (line, until_us) = (&pause.line, pause.until_us);
@@ -709,6 +772,17 @@ pub fn serve(
                 verdict.waited_ms
             );
             let _ = out.publish_json(now_us, &verdict);
+        }
+        // After the verdicts, so whoever reads that a word is known has read that it was a stop.
+        let settled_now = StopSettled {
+            until_us: call.settled_us(),
+        };
+        let every_us = StopSettled::EVERY.as_micros() as u64;
+        if (known_said.as_ref())
+            .is_none_or(|(was, at)| *was != settled_now || now_us.saturating_sub(*at) >= every_us)
+        {
+            let _ = known.publish_json(now_us, &settled_now);
+            known_said = Some((settled_now, now_us));
         }
         if said_at.is_none_or(|at| now_us.saturating_sub(at) >= DIAGNOSTIC_US) {
             let trouble = counts.unreadable + counts.failing;

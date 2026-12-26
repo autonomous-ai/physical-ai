@@ -45,8 +45,9 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `call/verdict` | kept | – |
 | `consent/state` | – | `pai-setup` |
 | `controls/touch` | – | `pai-controls` |
+| `gate/hold` | kept | `pai-gate` |
 | `gate/senses` | kept | `pai-gate` |
-| `hearing/heard` (the design's; not seen in the code) | kept | `pai-hear` |
+| `hearing/heard` | kept | `pai-hear` |
 | `hearing/line` | event | `pai-voice` |
 | `hearing/turn` | kept | `pai-voice` |
 | `memory/ahead` | kept | `pai-memory` |
@@ -90,6 +91,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `mind/decision` | event | `pai-act`, `pai-skills`, `pai-thought`, `pai-world` |
 | `mind/thread` (not yet) | kept | not yet: `pai-learn`, `pai-memory` |
 | `mind/turn` (the design's; not seen in the code) | event | by the design, not seen in the code: `pai-world` |
+| `stop/settled` | kept | `pai-gate` |
 | `talk/state` | kept | `pai-world` |
 | `tasks/request` | event | `pai-tasks` |
 

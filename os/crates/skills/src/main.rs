@@ -12714,6 +12714,7 @@ mod tests {
             &pai_msgs::GateHold {
                 scopes: vec!["own".into()],
                 why: Some("asleep".into()),
+                word_us: None,
             },
         )
         .unwrap();
@@ -12805,6 +12806,7 @@ mod tests {
             &pai_msgs::GateHold {
                 scopes: vec!["all".into()],
                 why: None,
+                word_us: None,
             },
         )
         .unwrap();

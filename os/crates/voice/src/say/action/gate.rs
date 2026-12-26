@@ -109,6 +109,7 @@ mod tests {
         GateHold {
             scopes: vec![scope.to_owned()],
             why: Some("asleep".to_owned()),
+            word_us: None,
         }
     }
 
@@ -182,6 +183,7 @@ mod tests {
             let hold = GateHold {
                 scopes: scopes.iter().map(|scope| (*scope).to_owned()).collect(),
                 why: Some("asleep".to_owned()),
+                word_us: None,
             };
             publisher
                 .publish_json(bus.now().monotonic_us, &hold)
