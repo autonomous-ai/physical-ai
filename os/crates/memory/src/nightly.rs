@@ -62,7 +62,7 @@ pub const WITHIN_DAYS: u32 = 60;
 pub const MAX_ITEMS: u64 = 512;
 /// Pending nightly jobs of one person.
 pub const MAX_PENDING: u64 = 8;
-/// Settle (#9682, the voice's `PAI_MEMORY_NIGHTLY_SETTLE`): the similar
+/// Settle (#9682, `settle:true`, which nobody sends): the similar
 /// older items one record finds at most, and all a prepare gives at most.
 pub const SETTLE_EACH: usize = 8;
 pub const SETTLE_MOST: usize = 32;
@@ -70,8 +70,7 @@ pub const SETTLE_MOST: usize = 32;
 /// [`MAX_INPUT_BYTES`], so the day's records always keep the rest: an item
 /// that would pass it is left out.
 pub const SETTLE_BYTES: usize = MAX_INPUT_BYTES / 4;
-/// Knowledge (#9425, sent `knowledge:true` by the voice with
-/// `PAI_MEMORY_NIGHTLY_PATTERNS` on, for the owner): a prepare's
+/// Knowledge (#9425, `knowledge:true`, for the owner): a prepare's
 /// `existing` also lists this many of the person's live patterns at most,
 /// most recently used first, so a later night can cite one; and a pattern
 /// seen again grows ([`Apply::grow`]).
@@ -4754,7 +4753,10 @@ mod tests {
         let old = json!({"person":MAI,"day":name(NOW - 20 * DAY_MS),"after_id":0});
         let yesterday = json!({"person":MAI,"day":name(NOW - DAY_MS),"after_id":0});
         let pending = s.ask(json!({"op":"nightly_pending"}), NOW + 10);
-        assert_eq!(pending, json!({"ok":true,"pending":[old, yesterday]}));
+        assert_eq!(
+            pending,
+            json!({"ok":true,"pending":[old, yesterday],"weeks":[]})
+        );
         // Prepared and not applied, it still waits; applied, it is read, and
         // stays read for as long as its exchanges are kept.
         let input = s.prepare(NOW - 20 * DAY_MS, NOW + 20);

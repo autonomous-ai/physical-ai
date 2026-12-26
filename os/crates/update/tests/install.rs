@@ -1938,8 +1938,6 @@ fn the_product_sorts_a_day_into_memory_overnight() {
     let service = section(unit("pai-voice.service"), "Service");
     for line in [
         "Environment=PAI_MEMORY_NIGHTLY=on",
-        "Environment=PAI_MEMORY_NIGHTLY_PATTERNS=on",
-        "Environment=PAI_MEMORY_NIGHTLY_FEELINGS=on",
         "Environment=PAI_MEMORY_DAYS=on",
         "Environment=PAI_VOICE_ROUTE=second",
         "Environment=PAI_MEMORY_SOCKET=/run/pai-memory/memory.sock",
@@ -2000,8 +1998,6 @@ fn the_product_runs_the_measured_memory_profile() {
     for (want, line) in [
         ("pai-voice.service", "PAI_MEMORY_HITS_TOLD=on"),
         ("pai-voice.service", "PAI_MEMORY_NOTE_NIGHTLY_SUMMARY=on"),
-        ("pai-voice.service", "PAI_MEMORY_NIGHTLY_SUMMARY=on"),
-        ("pai-voice.service", "PAI_NIGHTLY_ANY_QUIET=on"),
     ] {
         let set = format!("Environment={line}");
         let switch = format!("{}=", line.split_once('=').unwrap().0);
@@ -10345,7 +10341,6 @@ fn the_product_voice_unit_turns_the_memory_stack_on() {
     for switch in [
         "PAI_DESK_OWNER_HOLD",
         "PAI_LAMP_LINES_OWNER",
-        "PAI_NIGHTLY_RETRY_ONCE",
         "PAI_REFUSED_KEEP_KEEPS_EXCHANGE",
         "PAI_MEMORY_OBSERVE_FOLDS",
         "PAI_MEMORY_DONE_YES_AGAIN",

@@ -414,9 +414,10 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // The five switches of the rules that joined and held a line are out
         // (contract 0.255), and the session person is the eyes' alone. So are the four
         // of who a line was said to: `pai-call` says that.
+        // The night is `pai-learn`'s (0.295): the five switches of the voice's are out.
         "product/pai-voice.service" => Some((
             "7cff9d8695d8a959c6e3a5b8a5c5f167e2d946f5297bc3db7f600040dd3c7e68",
-            "13e218cc805cd60919ec8f880c92304a30ac0004b8f4d29ff090922cdfa37de1",
+            "3deebefe8a80f0a1cf22b03a9f7f3f660ecb8ea5081f9f3aef22cbc35bf8e549",
         )),
         // #10529 group 7 (#11528) rewords the meaning-search comment: a fused
         // recall keeps fusion's order. #10152 then says its socket has the

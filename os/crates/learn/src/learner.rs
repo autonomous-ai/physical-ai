@@ -38,8 +38,13 @@ pub const MOST_PASSED: usize = 3;
 /// Whether to make the list now: quiet for [`QUIET_US`] since the last line heard (or none heard
 /// since the start), and [`EVERY_US`] since the last try (or none yet).
 pub fn due(now_us: u64, last_line_us: Option<u64>, last_try_us: Option<u64>) -> bool {
-    last_line_us.is_none_or(|at| now_us.saturating_sub(at) >= QUIET_US)
+    quiet(now_us, last_line_us)
         && last_try_us.is_none_or(|at| now_us.saturating_sub(at) >= EVERY_US)
+}
+
+/// Whether nobody has been heard for [`QUIET_US`], or at all since the start.
+pub fn quiet(now_us: u64, last_line_us: Option<u64>) -> bool {
+    last_line_us.is_none_or(|at| now_us.saturating_sub(at) >= QUIET_US)
 }
 
 /// The list on the `learned` page as memory wrote it: each `- ` line's text.
