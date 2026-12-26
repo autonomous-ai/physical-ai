@@ -5534,6 +5534,12 @@ async fn the_moment_says_what_its_voice_looks_up_and_what_it_says_at_its_time() 
         words.contains(&format!("{answering} {web}{rest}")),
         "{words}"
     );
+    // Two questions in one line are two look-ups: it is told what each is for (contract 0.417).
+    let both = json!({"looking": [{"line": "l-1", "since_us": 7 * S,
+        "what": ["rain London 27 December", "gold price"]}]});
+    let (both, _) = told(world(both, false), true).await;
+    let looks_up = "looking \"rain London 27 December\" and \"gold price\" up for 3 s, and tells";
+    assert!(both.contains(looks_up), "{both}");
     let stretch = "Your voice keeps the time for \"stretch\" and says it by itself, in 42 s.\n";
     assert!(words.contains(stretch), "{words}");
     assert_eq!(withheld, None);
