@@ -1744,13 +1744,19 @@ async fn a_client_that_never_reads_stays_within_its_budget_while_others_receive(
         .expect("the reading client got every topic's newest")
         .unwrap();
     // What waited for the stalled client: within its budget and the
-    // sockets' own buffers, then the newest, and a word that some went.
+    // sockets' own buffers, then the newest, and a word that some went. Waited
+    // for themselves: a pause says nothing, the kernel tries a full socket
+    // again only at times of its own, seconds apart.
     let (mut bytes, mut newest, mut told) = (0usize, 0, false);
-    while let Ok(event) = tokio::time::timeout(Duration::from_secs(1), stalled.next()).await {
-        match event {
+    let until = tokio::time::Instant::now() + Duration::from_secs(30);
+    while newest != LAST || !told {
+        let event = tokio::time::timeout_at(until, stalled.next()).await;
+        match event.unwrap_or_else(|_| panic!("only up to {newest} came, told {told}")) {
             Event::Data { payload, .. } => {
                 bytes += payload["pad"].as_str().unwrap().len();
-                newest = payload["seq"].as_u64().unwrap();
+                let seq = payload["seq"].as_u64().unwrap();
+                assert!(seq == 0 || seq > newest, "{seq} came after {newest}");
+                newest = seq;
             }
             Event::Json(json) if json["op"] == "status" => {
                 told |= json["message"]
@@ -1765,8 +1771,6 @@ async fn a_client_that_never_reads_stays_within_its_budget_while_others_receive(
         bytes < 24 * 1024 * 1024,
         "{bytes} bytes waited for a client that read nothing"
     );
-    assert_eq!(newest, LAST, "the newest came last");
-    assert!(told, "told once that messages were dropped");
 }
 
 /// `robot/socket` reaches only the kit's own sockets (`Sockets::streams`):
