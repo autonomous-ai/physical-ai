@@ -497,6 +497,7 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
         Input::Pat => message.parse::<HeadPet>().map(|v| {
             if v.check().is_ok() {
                 world.signals.pat(&v, at);
+                world.patted(&v, at);
             }
         }),
         Input::OwnLight => message.parse::<Light>().map(|v| {

@@ -1198,6 +1198,8 @@ fn posture_touch_and_air_show_while_fresh_and_go_when_old() {
     assert!(posture.by_hand);
     let touch = view.touch.unwrap();
     assert_eq!((touch.kind, touch.ms_ago), (TouchGesture::Stroke, 2_000));
+    assert_eq!(touch.source, Some(pai_msgs::TouchSource::Head));
+    assert!(!touch.patted);
     let air = view.air.unwrap();
     assert_eq!((air.feel, air.co2_ppm), (AirFeel::Stuffy, Some(1_300)));
     assert_eq!(run.world.take_events()[0].kind, WorldEventKind::Touch);
@@ -5439,10 +5441,16 @@ fn no_hand_on_its_head_is_told_and_so_is_not_knowing() {
         run.feed(Input::Pat, "controls", now, pat(now, false));
         assert_eq!(head(&mut run, now), (Some(true), Some(pets)));
     }
+    let newest = |run: &mut Replay, at: u64| run.world.view(at, false).touch.unwrap();
+    let touch = newest(&mut run, pets + 200 * MS);
+    assert_eq!((touch.patted, touch.ms_ago), (true, 0));
     let gone = pets + 300 * MS;
     run.feed(Input::Hands, "controls", gone, free(gone));
     run.feed(Input::Pat, "controls", gone, pat(gone, true));
     assert_eq!(head(&mut run, gone), (Some(false), Some(gone)));
+    // The pat stays the newest touch, and it was over with its last stroke.
+    let touch = newest(&mut run, gone + S);
+    assert_eq!((touch.patted, touch.ms_ago), (true, 1_100));
     assert_eq!(run.counts.unreadable, 0);
 }
 

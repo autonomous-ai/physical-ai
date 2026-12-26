@@ -1171,10 +1171,17 @@ my desk. Is it raining?\"\n\
 pub fn now_note(world: &Value) -> String {
     let now_us = world["at_ms"].as_u64().unwrap_or(0).saturating_mul(1_000);
     let words = now::Now::of(world).words(now_us);
-    // Only the talk is told these two. The thinking shares Now::words, never this addition.
-    let words: String = words
-        .lines()
+    // Only the talk is told these three. The thinking shares Now::words, never this addition.
+    let touched = now::touched(world);
+    // The thinking's words say of the newest touch only when it was ([`unseen`]).
+    let once = |line: &'_ str| match line.split_once(LAST_TOUCHED) {
+        Some((before, _)) if touched.is_some() => before.to_owned(),
+        _ => line.to_owned(),
+    };
+    let words: Vec<String> = words.lines().map(once).collect();
+    let words: String = (words.iter().map(String::as_str))
         .chain(now::head(world, now_us).as_deref())
+        .chain(touched.as_deref())
         .chain(feeling(world, now_us).as_deref())
         .map(|line| format!("\n{line}"))
         .collect();
@@ -1191,6 +1198,8 @@ fn whereabouts(world: &Value) -> Option<String> {
         "\nThe country you are in, by the time zone a person set: {country}. It doesn't say which town."
     ))
 }
+
+const LAST_TOUCHED: &str = " Someone last touched you";
 
 /// With no face in view: the last one, and the last words and touch, each with how long ago
 /// (contract 0.123). [`now::Now`] says when it is told. Never that nobody is here: a camera that is
@@ -1220,7 +1229,7 @@ pub fn unseen(world: &Value) -> Option<String> {
         text.push_str(&format!(" Someone last spoke here {spoke}."));
     }
     if let Some(touch) = past(&world["touch"]["ms_ago"]) {
-        text.push_str(&format!(" Someone last touched you {touch}."));
+        text.push_str(&format!("{LAST_TOUCHED} {touch}."));
     }
     Some(text)
 }
@@ -1231,7 +1240,7 @@ pub fn unseen(world: &Value) -> Option<String> {
 /// (0.179); how the lamp breathes and what it feels in numbers, as its feeling is told in words, with
 /// the line (0.175); and what [`now_note`] says in words, whose times are a clock's count. Taken out
 /// before the cut, so that they push nothing else out of it.
-const NOT_TOLD: [&str; 21] = [
+const NOT_TOLD: [&str; 22] = [
     "/signals",
     // Told in words, with its times ([`lately`]), as these two are, which have a part of it.
     "/happened",
@@ -1257,6 +1266,8 @@ const NOT_TOLD: [&str; 21] = [
     "/self/hand",
     // Told in words ([`whereabouts`]).
     "/zone",
+    // Told in words ([`now::touched`]).
+    "/touch",
     // Told in words ([`now::Now::eyes`]): told bare, 14,000 s was read as "fourteen seconds ago".
     "/seen/light",
 ];
