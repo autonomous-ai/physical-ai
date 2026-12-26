@@ -64,6 +64,9 @@ macro_rules! embedded {
 /// `pai-voice` is three programs now, `pai-sound`, `pai-hear` and `pai-speak`
 /// (docs/hear-and-speak.md). Its settings in `/etc/pai/voice` are theirs, and
 /// what it kept in `/var/lib/pai/voice` stays.
+/// `pai-actions` has nothing left to do (25 Dec 2026): the volume is `pai-sound`'s, the light
+/// `pai-light`'s, timers and reminders `pai-schedule`'s. The kept level and the night's limits, which
+/// were its, stay where they are: `pai-sound` and `pai-light` keep them.
 pub const RETIRED: &[(&str, &[&str])] = &[
     ("pai-addons.service", &["/opt/pai/addons"]),
     (
@@ -74,6 +77,7 @@ pub const RETIRED: &[(&str, &[&str])] = &[
     ("pai-mood.service", &["/opt/pai/mood"]),
     ("pai-call.service", &["/opt/pai/call"]),
     ("pai-voice.service", &["/opt/pai/voice"]),
+    ("pai-actions.service", &["/opt/pai/actions"]),
 ];
 
 /// Every unit of the product, by name, as `deploy/product/` has it at the
@@ -95,7 +99,6 @@ pub const PRODUCT: &[(&str, &str)] = &[
     embedded!("pai-eyes.service"),
     embedded!("pai-name.service"),
     embedded!("pai-expression.service"),
-    embedded!("pai-actions.service"),
     embedded!("pai-memory.service"),
     // The lamp on the company broker, for the Autonomous app (#1396); off
     // unless set.
@@ -236,7 +239,6 @@ pub const PRODUCT: &[(&str, &str)] = &[
 pub const EXIT_NOTE_UNITS: &[&str] = &[
     "pai-act-run@.service",
     "pai-act.service",
-    "pai-actions.service",
     "pai-air-clock.service",
     "pai-air.service",
     "pai-apps-folders.service",

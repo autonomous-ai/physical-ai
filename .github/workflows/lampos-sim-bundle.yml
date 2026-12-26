@@ -116,7 +116,7 @@ jobs:
         working-directory: os
         run: |
           cargo build --release --locked -p pai-sim -p pai-body -p pai-control -p pai-skills -p lamp-bridge \
-            -p pai-actions -p pai-phonon -p pai-ears -p pai-name -p pai-tasks \
+            -p pai-phonon -p pai-ears -p pai-name -p pai-tasks \
             -p pai-schedule -p pai-expression -p pai-controls -p pai-world -p pai-posture -p pai-gate -p pai-light -p pai-attention -p pai-mind -p pai-thought -p pai-act \
             -p pai-voice -p pai-same-voice -p pai-memory --features pai-tasks/sim-paths,pai-voice/sim-paths,pai-bus/sim-paths
           cargo build --release --locked -p pai-cloud --example forwarder

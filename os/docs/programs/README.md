@@ -43,4 +43,3 @@ To run one program alone on the virtual lamp: `os/tools/program-pages/alone.sh p
 | [`pai-search`](pai-search.md) | quick web lookups |
 | [`pai-tasks`](pai-tasks.md) | the agents: long work |
 | [`pai-light`](pai-light.md) | drives the ring of light |
-| [`pai-actions`](pai-actions.md) | settings: light |

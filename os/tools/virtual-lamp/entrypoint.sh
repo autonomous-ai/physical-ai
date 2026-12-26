@@ -71,8 +71,8 @@ voice=(--no-speaker)
 voice+=(--page-audio --controls --real-voice=second)
 # The voice's same-voice check (CAM++, as the product's unit sets it) fetches its model once: into the launcher's mounted folder, so it stays.
 if [ -d /models ] && [ -w /models ]; then voice+=(--models /models); fi
-# The real pai-skills, pai-actions and pai-schedule (started below): pai-sim sets the voice's skills and schedule switches only then.
-if [ -x /usr/local/bin/pai-skills ] && [ -x /usr/local/bin/pai-actions ] && [ -x /usr/local/bin/pai-schedule ] && [ -d /opt/lampos/builtin-skills ]; then voice+=(--services-outside); fi
+# The real pai-skills and pai-schedule (started below): pai-sim sets the voice's skills and schedule switches only then.
+if [ -x /usr/local/bin/pai-skills ] && [ -x /usr/local/bin/pai-schedule ] && [ -d /opt/lampos/builtin-skills ]; then voice+=(--services-outside); fi
 # The lamp's own agent, OpenClaw (below): pai-sim is told the REAL pai-tasks serves DIR/tasks, so no stand-in brain answers `agent.task`.
 agent=()
 OC=/var/lib/pai-openclaw
@@ -145,7 +145,7 @@ TRY=$!
 MEMPID=""; AGENTPIDS=(); KITPIDS=()
 stop() {
   for p in ${KITPIDS[@]+"${KITPIDS[@]}"} ${AGENTPIDS[@]+"${AGENTPIDS[@]}"}; do kill -TERM "$p" 2>/dev/null || true; done
-  kill -TERM "$TRY" "$RELAY" 2>/dev/null || true; [ -z "${SKILLSPID:-}" ] || kill -TERM "$SKILLSPID" 2>/dev/null || true; [ -z "${ACTIONSPID:-}" ] || kill -TERM "$ACTIONSPID" 2>/dev/null || true; [ -z "${SCHEDPID:-}" ] || kill -TERM "$SCHEDPID" 2>/dev/null || true; [ -z "${EXPRPID:-}" ] || kill -TERM "$EXPRPID" 2>/dev/null || true; wait "$TRY" 2>/dev/null || true; [ -z "$MEMPID" ] || kill -TERM "$MEMPID" 2>/dev/null || true; exit 0; }
+  kill -TERM "$TRY" "$RELAY" 2>/dev/null || true; [ -z "${SKILLSPID:-}" ] || kill -TERM "$SKILLSPID" 2>/dev/null || true; [ -z "${SCHEDPID:-}" ] || kill -TERM "$SCHEDPID" 2>/dev/null || true; [ -z "${EXPRPID:-}" ] || kill -TERM "$EXPRPID" 2>/dev/null || true; wait "$TRY" 2>/dev/null || true; [ -z "$MEMPID" ] || kill -TERM "$MEMPID" 2>/dev/null || true; exit 0; }
 trap stop TERM INT
 
 # The lamp's folder is the try-it app's own (~/.lampsim-try-PID); wait for its door socket.
@@ -162,7 +162,7 @@ done
 # pai-skills service running on it as pai-skills.service starts it, so the voice's tools folder (PAI_SKILLS_DIR, `skills-tools` here) holds each skill's
 # function. Without them the voice offers only its own 13 functions and "make the light blue" is answered "I cannot change the light colour".
 # The logs are in the lamp's private folder.
-SKILLSPID=""; ACTIONSPID=""
+SKILLSPID=""
 # Each part this script starts itself, outside pai-sim, gets its row in pai-sim's table in the bus root (#11774), as pai-sim's own parts do: the unit and user its product
 # unit names, so a part's private bus services take it as that part. Said when it can't be written; the part runs on (its bus calls may then be refused).
 part_started() { /usr/local/bin/pai-sim units started "$dir/bus" "$1" "$2" 2>> "$PRIV/units.log" || echo "lamp-container: $2 has no row in pai-sim's table (see $PRIV/units.log): its private bus calls may be refused" >&2; }
@@ -184,15 +184,6 @@ if [ "${PAI_EXPRESSION_BODY-${LAMP_EXPRESSION_BODY-}}" = on ]; then
   ( exec /usr/local/bin/pai-expression serve --enable --bus-root "$dir/bus" --catalogue /etc/pai/expression/expression.json --zone system --kernel-clock --head-touch >> "$PRIV/expression.log" 2>&1 ) &
   EXPRPID=$!; part_started "$EXPRPID" pai-expression
 fi
-# The lamp's executive (pai-actions, as pai-actions.service runs it): the voice's light functions come from it, offered while the ring's owner says what it
-# shows (--bus-root). No mixer here (the volume is pai-sim's own stand-in), so no volume functions; output caps off (no persistent caps folder).
-if [ -x /usr/local/bin/pai-actions ]; then
-  mkdir -p -m 700 "$dir/actions"
-  for _ in $(seq 1 100); do [ -d "$dir/bus" ] && break; sleep 0.2; done
-  ( PAI_REQUESTED_AUDIO=on \
-    exec /usr/local/bin/pai-actions --dir "$dir/actions" --bus-root "$dir/bus" >> "$PRIV/actions.log" 2>&1 ) &
-  ACTIONSPID=$!; part_started "$ACTIONSPID" pai-actions
-fi
 if [ -x /usr/local/bin/pai-skills ] && [ -d /opt/lampos/builtin-skills ]; then
   mkdir -p -m 700 "$dir/skills" "$dir/skills-state" "$dir/skills-tools"
   for s in /opt/lampos/builtin-skills/*/; do
@@ -211,7 +202,7 @@ if [ -x /usr/local/bin/pai-skills ] && [ -d /opt/lampos/builtin-skills ]; then
   fi
   ( [ "$runsteps" != yes ] || export PAI_SKILLS_TASKS_SOCKET=/run/pai-tasks/skill-task.sock PAI_SKILLS_DEV_DIR=/var/lib/pai/skills-dev
     PAI_SKILL_ROUTINES=on PAI_OUTPUT_CAPS=on PAI_SKILL_READS=on PAI_PRIVATE_ROOM=on PAI_TOLD_WHEN_ASKED=on PAI_REQUESTED_AUDIO=on \
-    exec /usr/local/bin/pai-skills --dir "$skills" --bus-root "$dir/bus" --say-socket "$dir/say.sock" --actions-socket "$dir/actions/call.sock" \
+    exec /usr/local/bin/pai-skills --dir "$skills" --bus-root "$dir/bus" --say-socket "$dir/say.sock" \
       --tools-dir "$dir/skills-tools" --state-dir "$dir/skills-state" --zone system >> "$PRIV/pai-skills.log" 2>&1 ) &
   SKILLSPID=$!; part_started "$SKILLSPID" pai-skills
   # The action layer, pai-act, is pai-sim's to start, as on every virtual lamp; pai-policy and pai-choice are gone (#11999, 23 Dec 2026).
@@ -306,7 +297,7 @@ if [ "$runsteps" = yes ]; then
   if [ -z "$SKILLSPID" ]; then # no pai-skills above (this image lacks a part): one for the run steps alone
     PAI_SKILLS_TASKS_SOCKET=/run/pai-tasks/skill-task.sock PAI_SKILLS_DEV_DIR=/var/lib/pai/skills-dev \
       /usr/local/bin/pai-skills --dir /var/lib/pai/skills --bus-root "$dir/bus" \
-      --actions-socket "$dir/actions/call.sock" --say-socket "$dir/say.sock" --tools-dir "$dir/skills-tools" --state-dir "$dir/skills-state" >> "$PRIV/pai-skills.log" 2>&1 &
+      --say-socket "$dir/say.sock" --tools-dir "$dir/skills-tools" --state-dir "$dir/skills-state" >> "$PRIV/pai-skills.log" 2>&1 &
     AGENTPIDS+=($!); part_started "$!" pai-skills
   fi
   echo "lamp-container: a skill's run steps run here with no fence (this lamp holds no relay key; the container is the boundary)" >&2
@@ -335,7 +326,6 @@ if [ "$KIT_SWITCH" = on ] && [ -x /usr/local/bin/pai-bridge ]; then
   ln -sfn "$dir/say.sock" "$KIT/lampos-say/say.sock"
   ln -sfn "$dir/mood.sock" "$KIT/lampos-body/mood.sock"
   ln -sfn "$dir/gaze.sock" "$KIT/lampos-body/gaze.sock"
-  ln -sfn "$dir/actions" "$KIT/lampos-actions"
   ln -sfn "$dir/skills-tools" "$KIT/lampos-skills"
   ln -sfn "$dir/schedule/call.sock" "$KIT/lampos-schedule/call.sock"
   ln -sfn "$PRIV/mem/memory.sock" "$KIT/lampos-memory/memory.sock"

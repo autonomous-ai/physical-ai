@@ -429,7 +429,6 @@ mod tests {
         fs::write(config.join("robot.toml"), []).unwrap();
         let core = [
             "board",
-            "actions",
             "memory",
             "schedule",
             "gate",

@@ -80,13 +80,15 @@ pub(super) const BRAIN_V3_ADDED: &[&str] = &[
 /// removed on `first/brain-v3` (it decided nothing, 20 Dec 2026), so a move
 /// retires it as it retires the old camera's. So is the old decision model,
 /// `lamp-policy.service` (the owner's split, 20 Dec 2026). So is
-/// `lamp-mood.service` (23 Dec 2026): `pai-thought` sleeps and feels now.
+/// `lamp-mood.service` (23 Dec 2026): `pai-thought` sleeps and feels now. So is
+/// `lamp-actions.service` (25 Dec 2026): each setting is its own program's.
 pub(super) const RETIRED: &[&str] = &[
     "lamp-eyes-camera.socket",
     "lamp-eyes-camera@.service",
     "lamp-addons.service",
     "lamp-policy.service",
     "lamp-mood.service",
+    "lamp-actions.service",
 ];
 
 /// Whether an activation link names a [`RETIRED`] unit.

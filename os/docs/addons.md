@@ -182,7 +182,7 @@ on a lamp without the head's controls):
 | Talking or speaking | `voice/state` | not `resting`, or nothing fresh (3 s) |
 | A busy room | `room/state` | not `quiet` (`unknown` included), or nothing fresh (3 s) |
 | Colder (a `mood` only) | the proposal | its warmth is below 0: an add-on may warm the lamp, never cool it |
-| The person's light (a `light` only) | `light/command`, `light/state` | the newest `light/command` this boot came from the actions part or the app, and `light/state` shows it (or one of the judge's own glows is over it); with none, the ring shows its own idle light. It stays the person's base for good. Once it **rests**, an add-on light is not dropped but asked for **5 s at most** (`BRIEF_GLOW_US`), and the ring then shows their light again by itself. A light they set **off** never rests: off stays dark. An on light rests when 12 h have passed (`PERSONS_LIGHT_RESTS_US`, the first builder on #2530, 20:1x, after the lamp-75c9 run). Their next choice is fresh again |
+| The person's light (a `light` only) | `light/command`, `light/state` | the newest `light/command` this boot came of a person's own ask, by voice, the app or a program, and `light/state` shows it (or one of the judge's own glows is over it); with none, the ring shows its own idle light. It stays the person's base for good. Once it **rests**, an add-on light is not dropped but asked for **5 s at most** (`BRIEF_GLOW_US`), and the ring then shows their light again by itself. A light they set **off** never rests: off stays dark. An on light rests when 12 h have passed (`PERSONS_LIGHT_RESTS_US`, the first builder on #2530, 20:1x, after the lamp-75c9 run). Their next choice is fresh again |
 | Not yet | the act | `note` (refused at load besides) |
 | Too soon (a `move` only) | `voice/state` | the voice has not rested for a minute since it last spoke or was spoken to, whoever is near (`MOVE_QUIET_US`): after talk, any move reads as an answer |
 | Moved lately (a `move` only) | the judge's own memory | its add-on had a move kept within 30 minutes (`MOVE_EVERY_US`) |
@@ -481,7 +481,7 @@ filled in from another topic, such as `room/state` for `room/presence`:
 |---|---|---|
 | `voice/state` | pai-voice | always |
 | `room/presence` | pai-eyes | `PAI_PRESENCE=on` (not in `docs/switches.md` yet) |
-| `light/state` | pai-actions (the ring) | always |
+| `light/state` | the ring | always |
 | `ears/classes` | pai-ears | `PAI_PRIVACY_CONTROLS=on` |
 | `clock/local` | no bus part: pai-skills computes it inside its engine | the service computes it from the lamp's local time the same way |
 

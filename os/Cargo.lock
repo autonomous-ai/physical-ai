@@ -2958,23 +2958,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "pai-actions"
-version = "0.1.0"
-dependencies = [
- "getrandom 0.4.3",
- "pai-bus",
- "pai-env",
- "pai-ipc",
- "pai-msgs",
- "pai-schedule",
- "rusqlite",
- "rustix",
- "serde",
- "serde_json",
- "tempfile",
-]
-
-[[package]]
 name = "pai-agent-gateway"
 version = "0.1.0"
 dependencies = [
@@ -3475,7 +3458,6 @@ dependencies = [
  "base64 0.22.1",
  "h2",
  "http",
- "pai-actions",
  "pai-bus",
  "pai-care",
  "pai-env",
@@ -4110,7 +4092,6 @@ dependencies = [
  "gpiocdev",
  "httparse",
  "libc",
- "pai-actions",
  "pai-apps",
  "pai-bus",
  "pai-checked-replace",
@@ -4156,7 +4137,6 @@ dependencies = [
  "hyper-util",
  "log",
  "nix 0.29.0",
- "pai-actions",
  "pai-audio",
  "pai-body",
  "pai-bus",

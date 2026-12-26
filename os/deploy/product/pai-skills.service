@@ -13,7 +13,7 @@ Description=lampOS skills (pai-skills)
 PartOf=pai.target
 # Not before setup has finished (#806). The target's own condition holds back none of its parts.
 ConditionPathExists=/var/lib/pai-setup/done
-After=local-fs.target pai-speak.service pai-body.service pai-actions.service
+After=local-fs.target pai-speak.service pai-body.service
 StartLimitIntervalSec=600
 StartLimitBurst=5
 
@@ -96,7 +96,7 @@ InaccessiblePaths=-/var/lib/pai/consent
 InaccessiblePaths=-/var/lib/pai-cloud
 # PAI_WATCH_HOLDS: its why and rules are its row in docs/switches.md (#10046).
 Environment=PAI_WATCH_HOLDS=on
-ExecStart=/opt/pai/skills/current/pai-skills --dir /var/lib/pai/skills --bus-root /run/pai-bus --actions-socket /run/pai-actions/call.sock --say-socket /run/pai-say/say.sock --tools-dir /run/pai-skills --state-dir /var/lib/pai-skills-state --zone system
+ExecStart=/opt/pai/skills/current/pai-skills --dir /var/lib/pai/skills --bus-root /run/pai-bus --say-socket /run/pai-say/say.sock --tools-dir /run/pai-skills --state-dir /var/lib/pai-skills-state --zone system
 Restart=on-failure
 RestartSec=5s
 StandardInput=null

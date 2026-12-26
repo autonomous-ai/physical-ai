@@ -62,9 +62,9 @@ const SERVICES: &str = "services";
 /// `pai_voice::second_provider::MAX_TOOLS`): the voice's own 22 (among them
 /// `make_skill` and `change_skill`, seen activity's two, pai-services'
 /// three and a person's role's two), the
-/// actions part's 18 (`move_reminder` among them) and the skills' 1: `use_skill`, which reaches every
-/// skill's function (`PAI_USE_SKILL=on` since #2826): 41, within the bound
-/// of 64. The voice's five for its settings went last (the language, the
+/// volume's four and the timers' and reminders' seven (`move_reminder` among them) and the skills' 1: `use_skill`, which
+/// reaches every skill's function (`PAI_USE_SKILL=on` since #2826): 34, within the bound
+/// of 64 (the light's own seven went with `pai-actions`: a light is the mind's one `light`). The voice's five for its settings went last (the language, the
 /// voice, sleep and the two for reports: `pai-act` does them since contract
 /// 0.167), and before them its four about a person's own face (0.202);
 /// its two for the sign-in with contract 0.235, and the two for a photo's face with 0.268.
@@ -72,7 +72,7 @@ const SERVICES: &str = "services";
 /// are installed, the skills' stay 1. The test prints this split. A change
 /// to it is a change to what every session is told: say in its pull
 /// request what is left out past the bound, if anything.
-const PRODUCT_FUNCTIONS: usize = 41;
+const PRODUCT_FUNCTIONS: usize = 34;
 
 /// Every `Environment=` of a voice unit's `[Service]`.
 fn voice_environment(unit: &str) -> Vec<(String, String)> {
@@ -194,11 +194,9 @@ fn the_product_voice_s_functions_in_a_process_of_their_own() {
 }
 
 /// What the product voice declares, run in a process of its own with the
-/// product voice unit's environment and `extra` on top: the actions part's
-/// whole catalog, the product skills' tools, and the names given and left
+/// product voice unit's environment and `extra` on top: the product skills' tools, and the names given and left
 /// out by the link.
 struct Product {
-    executive: Vec<pai_actions::Function>,
     skill_tools: Vec<String>,
     declared: Vec<String>,
     left_out: Vec<String>,
@@ -211,16 +209,17 @@ struct Product {
     parameter_bytes: Vec<String>,
 }
 
+/// The volume's functions and Schedule's, which the voice declares from their own catalogs.
+fn settings() -> Vec<&'static str> {
+    let volume = pai_volume::catalog().into_iter().map(|one| one.name);
+    let schedule = pai_schedule::tools::catalog()
+        .into_iter()
+        .map(|one| one.name);
+    volume.chain(schedule).collect()
+}
+
 fn product_with(extra: &[(&str, &str)]) -> Product {
     let folder = tempfile::tempdir().unwrap();
-    // The actions part's catalog with all it offers: sound and light, both
-    // there. The voice adds its own volume's and Schedule's (PAI_SCHEDULE_TOOLS=on).
-    let executive = pai_actions::catalog(true);
-    std::fs::write(
-        folder.path().join(pai_voice::tools::CATALOG_FILE),
-        pai_actions::catalog_file(&executive),
-    )
-    .unwrap();
     // The skills' tools beside it, as `pai-skills --tools-dir` writes them.
     // The skills as install writes them, so those it installs off are off.
     let installed = tempfile::tempdir().unwrap();
@@ -291,7 +290,6 @@ fn product_with(extra: &[(&str, &str)]) -> Product {
             .collect()
     };
     Product {
-        executive,
         // A disabled skill's tool is never written (pai_skills::tools_file).
         skill_tools: skills
             .iter()
@@ -332,7 +330,7 @@ fn a_product_lamp_s_make_skill_parameters_leave_room_within_the_link() {
     );
 }
 
-/// Every function the actions part and the product skills offer reaches a
+/// Every function of the volume, of the timers and of the product skills reaches a
 /// product lamp's chat requests, on the product's second route, none left
 /// out by order or by that route's own description bound (16,384 bytes,
 /// #8756; not Live's 1,024), and the lamp's own are [`PRODUCT_FUNCTIONS`],
@@ -343,7 +341,6 @@ fn a_product_lamp_s_make_skill_parameters_leave_room_within_the_link() {
 #[test]
 fn a_product_lamp_declares_every_function_it_has_within_the_bound() {
     let Product {
-        executive,
         skill_tools,
         chat,
         reached,
@@ -356,7 +353,7 @@ fn a_product_lamp_declares_every_function_it_has_within_the_bound() {
         chat.iter().any(|told| told == pai_voice::remember::RECALL),
         "{chat:?}"
     );
-    for name in executive.iter().map(|function| function.name) {
+    for name in &settings() {
         assert!(
             chat.iter().any(|told| told == name),
             "{name} is left out of a product lamp's chat requests, past {}: {chat:?}",
@@ -374,11 +371,11 @@ fn a_product_lamp_declares_every_function_it_has_within_the_bound() {
         assert!(!chat.contains(name), "{name} by its own name: {chat:?}");
     }
     println!(
-        "A product lamp's chat request offers {} of the lamp's own functions (of at most {} in all): the voice's own {}, the actions part's {}, the skills' 1 ({} reaching {})",
+        "A product lamp's chat request offers {} of the lamp's own functions (of at most {} in all): the voice's own {}, the volume's and the timers' {}, the skills' 1 ({} reaching {})",
         chat.len(),
         pai_voice::second_provider::MAX_TOOLS,
-        chat.len() - executive.len() - 1,
-        executive.len(),
+        chat.len() - settings().len() - 1,
+        settings().len(),
         pai_voice::use_skill::NAME,
         reached.join(", ")
     );
@@ -491,7 +488,6 @@ fn a_product_chat_request_offers_the_core_skills_at_the_bound() {
 #[test]
 fn a_core_skill_stays_at_the_bound() {
     let Product {
-        executive,
         skill_tools,
         declared,
         left_out,
@@ -520,7 +516,7 @@ fn a_core_skill_stays_at_the_bound() {
         "{chat:?}"
     );
     assert!(reached.iter().any(|told| told == "set_pose"), "{reached:?}");
-    for name in executive.iter().map(|function| function.name) {
+    for name in settings() {
         assert!(chat.iter().any(|told| told == name), "{name}: {chat:?}");
     }
 

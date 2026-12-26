@@ -8,7 +8,6 @@ lamp-body-port.service pai-body-port.service
 lamp-eyes.service pai-eyes.service
 lamp-name.service pai-name.service
 lamp-expression.service pai-expression.service
-lamp-actions.service pai-actions.service
 lamp-memory.service pai-memory.service
 lamp-cloud.service pai-cloud.service
 lamp-health.service pai-health.service

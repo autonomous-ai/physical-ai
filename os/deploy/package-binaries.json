@@ -2,7 +2,7 @@
   "_comment": "Workspace executables. core: the parts, packaged with their units. optional: carried when built, no unit. provisioning: factory tools, in the generic package's tools/. development: never packaged. A new binary goes in one list in the same pull request; CI fails otherwise (tools/package-binaries.sh). pai-bridge (optional) is carried for the developer kit (sdk/bridge); its product unit starts only with the existing developer choice on.",
   "core": [
     "pai-keeper", "pai-sound", "pai-hear", "pai-speak", "pai-turn-end", "pai-body", "pai-body-worker",
-    "pai-eyes", "pai-name", "pai-memory", "pai-actions", "pai-controls",
+    "pai-eyes", "pai-name", "pai-memory", "pai-controls",
     "pai-expression", "pai-health", "pai-apps-manage"
   ],
   "optional": [
