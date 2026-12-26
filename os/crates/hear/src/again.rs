@@ -158,7 +158,7 @@ mod tests {
     fn line(n: usize, by: HeardBy, words: &str) -> HearingLine {
         let mut lines = Lines::new("run".into());
         for _ in 0..n {
-            lines.began(1_000_000, by);
+            lines.began(1_000_000, by, pai_msgs::OpenedBy::Person);
         }
         lines.ended(2_000_000, 2_400_000);
         let id = format!("run-line-{n}");
