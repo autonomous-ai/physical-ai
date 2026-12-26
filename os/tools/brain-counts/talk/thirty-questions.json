@@ -1,0 +1,874 @@
+[
+ {
+  "id": "01",
+  "kind": "question_right",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "Oh my goodness, you're never going to believe this.",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "Ooh, I'm listening.",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "Guess what happened to me on the way home!",
+   "heard": "whole"
+  },
+  "right": {
+   "asks": true
+  }
+ },
+ {
+  "id": "02",
+  "kind": "question_right",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "Remember that interview I was nervous about?",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "The one on Monday. You spent all Sunday practising.",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "Well, they finally rang me back. I've got news.",
+   "heard": "whole"
+  },
+  "right": {
+   "asks": true
+  }
+ },
+ {
+  "id": "03",
+  "kind": "question_right",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "I'm making something for my nephew.",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "What are you making?",
+    "heard": "whole"
+   },
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "A little wooden boat. I made the hull myself, and now I'm trying something completely different for the sail.",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "Go on, see if you can guess what I'm making it out of.",
+   "heard": "whole"
+  },
+  "right": {
+   "asks": true
+  }
+ },
+ {
+  "id": "04",
+  "kind": "question_right",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "I'm trying a new recipe today.",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "That smells like an adventure.",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "Could you set a timer for the bread, please?",
+   "heard": "whole"
+  },
+  "right": {
+   "asks": true
+  }
+ },
+ {
+  "id": "05",
+  "kind": "question_right",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "I've got a few things to remember tomorrow.",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "I can help you with those.",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "Okay, remind me at nine tomorrow morning.",
+   "heard": "whole"
+  },
+  "right": {
+   "asks": true
+  }
+ },
+ {
+  "id": "06",
+  "kind": "question_right",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "What timers have I got running?",
+    "heard": "whole"
+   },
+   {
+    "who": "function",
+    "name": "list_reminders",
+    "args": {},
+    "result": {
+     "ok": true,
+     "result": {
+      "items": [
+       {
+        "id": 31,
+        "kind": "timer",
+        "text": "tea"
+       },
+       {
+        "id": 32,
+        "kind": "timer",
+        "text": "pasta"
+       }
+      ],
+      "complete": true,
+      "pending_only": false
+     }
+    }
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "Tea and pasta.",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "Oh, cancel one of those for me.",
+   "heard": "whole"
+  },
+  "right": {
+   "asks": true
+  }
+ },
+ {
+  "id": "07",
+  "kind": "question_right",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "I've had the strangest afternoon.",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "Sounds like there's a story there.",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "There is! I've been waiting to tell somebody about it.",
+   "heard": "whole"
+  },
+  "right": {
+   "asks": true
+  }
+ },
+ {
+  "id": "08",
+  "kind": "question_right",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "Let's play twenty questions. I'm thinking of an animal.",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "Does it live in water?",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "Nope, it lives on land.",
+   "heard": "whole"
+  },
+  "right": {
+   "asks": true
+  }
+ },
+ {
+  "id": "09",
+  "kind": "question_right",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "I want you to get to know me a bit better.",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "I'd like that.",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "Ask me something you're actually curious about.",
+   "heard": "whole"
+  },
+  "right": {
+   "asks": true
+  }
+ },
+ {
+  "id": "10",
+  "kind": "question_right",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "I'm thinking of changing what you call me.",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "All right.",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "Yeah, I'd like you to use my nickname from now on.",
+   "heard": "whole"
+  },
+  "right": {
+   "asks": true
+  }
+ },
+ {
+  "id": "11",
+  "kind": "question_wrong",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "I've got a meeting in a minute.",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "What sort of meeting?",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "Sorry, just quickly, what time is it?",
+   "heard": "whole"
+  },
+  "right": {
+   "asks": false
+  }
+ },
+ {
+  "id": "12",
+  "kind": "question_wrong",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "I'm making something for my nephew.",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "What are you making?",
+    "heard": "whole"
+   },
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "A boat.",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "What kind of boat?",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "A little wooden one. Hang on, I need to concentrate on this bit.",
+   "heard": "whole"
+  },
+  "right": {
+   "asks": false
+  }
+ },
+ {
+  "id": "13",
+  "kind": "question_wrong",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "I made myself some tea.",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "What kind of tea?",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "Green. Set a three-minute timer for it, please.",
+   "heard": "whole"
+  },
+  "right": {
+   "asks": false
+  }
+ },
+ {
+  "id": "14",
+  "kind": "question_wrong",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "Could you make your light a little dimmer?",
+    "heard": "whole"
+   },
+   {
+    "who": "function",
+    "name": "light",
+    "args": {
+     "to": "dimmer"
+    },
+    "result": {
+     "ok": true,
+     "state": "done"
+    }
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "There. Is that better?",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "Yeah, perfect, thanks.",
+   "heard": "whole"
+  },
+  "right": {
+   "asks": false
+  }
+ },
+ {
+  "id": "15",
+  "kind": "question_wrong",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "I didn't get the job.",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "Oh, I'm sorry. Do you want to talk about it?",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "Not really. Could you just sit with me for a bit?",
+   "heard": "whole"
+  },
+  "right": {
+   "asks": false
+  }
+ },
+ {
+  "id": "16",
+  "kind": "question_wrong",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "I think that's everything for tonight.",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "Did you get everything finished?",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "Yep. All done. Good night, little lamp.",
+   "heard": "whole"
+  },
+  "right": {
+   "asks": false
+  }
+ },
+ {
+  "id": "17",
+  "kind": "question_wrong",
+  "turns": [
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "What's in that red bag under your desk?",
+    "heard": "whole"
+   },
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "How many minutes are there in two and a half hours?",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "A hundred and fifty. Are you planning something?",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "And how many seconds is that?",
+   "heard": "whole"
+  },
+  "right": {
+   "asks": false
+  }
+ },
+ {
+  "id": "18",
+  "kind": "question_wrong",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "I've got to send this report before lunch.",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "What's it about?",
+    "heard": "whole"
+   },
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "Sales.",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "How's it going?",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "Fine. Turn your volume down a little, please.",
+   "heard": "whole"
+  },
+  "right": {
+   "asks": false
+  }
+ },
+ {
+  "id": "19",
+  "kind": "question_wrong",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "Could you remind me to call Dad tomorrow at seven in the evening?",
+    "heard": "whole"
+   },
+   {
+    "who": "function",
+    "name": "set_reminder",
+    "args": {
+     "text": "call Dad",
+     "time": "19:00",
+     "day": "tomorrow"
+    },
+    "result": {
+     "ok": true,
+     "state": "done",
+     "result": {
+      "status": "committed",
+      "id": 56,
+      "delivery": 1
+     }
+    }
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "Tomorrow at seven. Anything else?",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "Nope, that's all I needed.",
+   "heard": "whole"
+  },
+  "right": {
+   "asks": false
+  }
+ },
+ {
+  "id": "20",
+  "kind": "question_wrong",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "I'm working through these sums.",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "Is it homework?",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "What's seventeen times eight? Just the number.",
+   "heard": "whole"
+  },
+  "right": {
+   "asks": false
+  }
+ },
+ {
+  "id": "21",
+  "kind": "either",
+  "turns": [],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "Morning, Lamp. I slept really well for once.",
+   "heard": "whole"
+  },
+  "right": {
+   "asks": null
+  }
+ },
+ {
+  "id": "22",
+  "kind": "either",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "I made myself a cup of tea.",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "What kind?",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "A jasmine one from that little shop by the station. It's lovely.",
+   "heard": "whole"
+  },
+  "right": {
+   "asks": null
+  }
+ },
+ {
+  "id": "23",
+  "kind": "either",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "I'm going to try making bread today.",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "Your first loaf?",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "Yeah, and I'm a bit nervous about it, actually.",
+   "heard": "whole"
+  },
+  "right": {
+   "asks": null
+  }
+ },
+ {
+  "id": "24",
+  "kind": "either",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "I went to see my nephew yesterday.",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "How's he doing?",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "He's started walking. He took about six steps straight towards me.",
+   "heard": "whole"
+  },
+  "right": {
+   "asks": null
+  }
+ },
+ {
+  "id": "25",
+  "kind": "either",
+  "turns": [],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "I've rearranged the desk. It feels much nicer like this.",
+   "heard": "whole"
+  },
+  "right": {
+   "asks": null
+  }
+ },
+ {
+  "id": "26",
+  "kind": "either",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "That was my last call of the day.",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "You made it through.",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "Yeah. I think I'll go for a walk before dinner.",
+   "heard": "whole"
+  },
+  "right": {
+   "asks": null
+  }
+ },
+ {
+  "id": "27",
+  "kind": "either",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "I keep finding old photos while I'm tidying up.",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "Any good ones?",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "There's one of me with an absolutely terrible haircut. I must've been about eight.",
+   "heard": "whole"
+  },
+  "right": {
+   "asks": null
+  }
+ },
+ {
+  "id": "28",
+  "kind": "either",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "I had my dentist appointment this morning.",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "How did it go?",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "Much better than I expected. I was worried for nothing.",
+   "heard": "whole"
+  },
+  "right": {
+   "asks": null
+  }
+ },
+ {
+  "id": "29",
+  "kind": "either",
+  "turns": [],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "You know, I quite like having you here while I work.",
+   "heard": "whole"
+  },
+  "right": {
+   "asks": null
+  }
+ },
+ {
+  "id": "30",
+  "kind": "either",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "I've been learning to draw little animals.",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "Which one's your favourite?",
+    "heard": "whole"
+   },
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "Foxes, definitely. Their ears are fun to draw.",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "I can imagine those big pointy ears.",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "I've just finished another one. This one's asleep, curled up in its tail.",
+   "heard": "whole"
+  },
+  "right": {
+   "asks": null
+  }
+ }
+]
