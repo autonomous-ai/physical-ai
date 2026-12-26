@@ -176,7 +176,7 @@ clock was made ahead (#11949, Brain Loop's).
 
 `deploy/product/pai-mind.service` is its unit. It runs the mind as `pai`, with the voice's settings and
 key, and the person's own model keys, as its credentials (`--second-config %d/second --key-file %d/key
---own-keys %d`). `pai-sim run DIR` starts it when the binary is beside pai-sim, with
+--own-keys %d --judge talk`). `pai-sim run DIR` starts it when the binary is beside pai-sim, with
 `DIR/mind/second.json` as its settings when that file is there.
 
 ## Not yet
