@@ -91,6 +91,15 @@ def note(heard, rest, now, later):
     return "\n\n" + told
 
 
+def with_the_pace(body):
+    """`body` with the pace among the settings, as `pai-mind` offers it now: the request was recorded before it was."""
+    about = said("os/crates/msgs/src/setting.rs", r"name: SPEECH_SPEED,.*?about: ")
+    for tool in (tool["function"] for tool in body["tools"] if tool["function"]["name"] == "set_setting"):
+        tool["description"] += f' "speech_speed": {about}. Values: slow, normal, fast.'
+        tool["parameters"]["properties"]["name"]["enum"].append("speech_speed")
+    return body
+
+
 def ask(body):
     request = urllib.request.Request(
         os.environ["LAMP_SENSOR_RELAY_BASE"], json.dumps(body).encode(),
@@ -108,7 +117,7 @@ def tells_again(words, rest):
 
 def play(answer, line, between, now):
     question, heard, rest = answer
-    body = asked(line, True)
+    body = with_the_pace(asked(line, True))
     new = body["messages"].pop()
     body["messages"][0]["content"] += note(heard, rest, now, bool(between))
     body["messages"] += [{"role": "user", "content": question}, {"role": "assistant", "content": heard}]
