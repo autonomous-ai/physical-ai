@@ -174,13 +174,18 @@ So, for every `Stop`:
 | The elbow gave up by itself (a flag), or still pushes at something two seconds after the lamp sat down for it | the elbow is let go while the shoulder holds; once it is seen down the shoulder's own motor lowers the arm | folded |
 | The shoulder gave up by itself | the elbow's motor brings it down at once, 50 counts a step (`drive_elbow_down`), so that the weight is in front before the shoulder is down | with the elbow down |
 | The wire is silent for a second, the fold stops, or an overload under a hand | the elbow alone is let go first | the other four only once it is seen down |
-| The elbow is not seen down within three seconds | **the shoulder keeps holding** (`kept_holding`), for the next start to fold | not at all |
+| The elbow is not seen down within three seconds, a hand holding it up perhaps | **what still holds the arm keeps its torque** (`kept_holding`), for the next start to fold | not at all |
 
 - The report and the journal name the first reason.
-- Which joint gave up is asked of the joints, not of that reason: a second one may
-  give up while the arm already comes down for something else, and the way down is
-  then chosen anew, in the run's own fold, after it, and in that of a refused start
-  (`a_second_joint_that_gives_up_on_the_way_down_is_asked_not_the_first_reason`).
+- Which joint gave up is asked of the joints as they read each time a way down is
+  chosen, not of that reason: flagged, or an arm joint whose torque is off, as a dip of
+  the voltage leaves one. A second one may give up while the arm already comes down for
+  something else, or while the wire is silent
+  (`a_second_joint_that_gives_up_on_the_way_down_is_asked_not_the_first_reason`,
+  `a_joint_that_gives_up_while_nothing_is_read_is_asked_too`). A joint that cannot be read
+  neither ends the way down nor hides the others.
+- `whatever_troubles_meet_the_arm_is_not_let_go_up` plays 300 mixes of two to four troubles
+  at any moment against what must always hold; `PAI_MIXES=FROM..TO` plays others.
 - Each wait is watched as a step of the run is, so that systemd, which ends a body
   it hears nothing of for five seconds, doesn't end it in the middle
   (`every_wait_after_a_run_is_watched`).

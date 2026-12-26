@@ -5388,7 +5388,7 @@ fn let_go_at_end<P: PortIo, R: Runtime>(
     if standing.is_none_or(|up| arm_may_go(bus, report, up, (watch, stands()))) {
         let _ = torque_off(bus, report, &mut Joint::ALL.to_vec());
     } else {
-        shoulder_holds(report);
+        arm_stays(report);
     }
 }
 
@@ -5427,11 +5427,11 @@ fn wait_step<P, R>(
     }
 }
 
-/// The arm stays up on its shoulder, whose torque is left on.
-fn shoulder_holds(report: &mut BodyReport) {
+/// The arm is up and its elbow is not seen down: what holds it keeps its torque.
+fn arm_stays(report: &mut BodyReport) {
     report.kept_holding = true;
     eprintln!(
-        "pai-body: the arm is up and its elbow was not seen to come down: the shoulder keeps holding"
+        "pai-body: the arm is up and its elbow was not seen to come down: its motors keep holding"
     );
 }
 
@@ -5497,30 +5497,32 @@ fn arm_gave_up(stop: &Stop) -> bool {
 /// so that the arm's weight comes to the front before the shoulder is down.
 /// Limp, an elbow held high stays up on its gears meanwhile and goes over
 /// (`tools/body-study/let_go.py`). An elbow that gives up as well is written
-/// nothing more.
+/// nothing more, and nothing is left to wait for. Whether the lamp may be let
+/// go: not while a healthy elbow is not seen down, held up by a hand perhaps.
+/// Its motor then goes on bringing it to the front.
 fn drive_elbow_down<P: PortIo, R: Runtime>(
     bus: &mut Bus<'_, P, R>,
     report: &mut BodyReport,
     up: Standing,
     watch: &mut dyn FnMut(&Glimpse),
-) {
+) -> bool {
     let elbow = Joint::ElbowPitch.index();
-    let Some(found) = report.last else { return };
+    let Some(found) = report.last else {
+        return false;
+    };
     if report.steps == 0 {
         extend_start(bus, LEAVE.as_secs_f32());
     }
     let until = bus.runtime.now() + LEAVE;
     while bus.runtime.now() < until {
         let due = bus.runtime.now() + TICK;
-        if let Ok(now) = bus.samples() {
-            report.last = Some(now);
-        }
+        let _ = look(bus, report);
         let last = report.last.unwrap_or(found);
-        if last[elbow].status != found[elbow].status {
-            bus.left[elbow] = true;
-        }
-        if bus.left[elbow] || arm_rests([up.folded[0], last[elbow].position], up.folded) {
-            return;
+        bus.left[elbow] |= last[elbow].status != 0;
+        // One that cannot be read is given all the time there is instead.
+        let down = !bus.unread[elbow] && arm_rests([up.folded[0], last[elbow].position], up.folded);
+        if bus.left[elbow] || down {
+            return true;
         }
         let at = |joint: Joint| bus.goals[joint.index()].unwrap_or(last[joint.index()].position);
         let to = at(Joint::ElbowPitch)
@@ -5530,11 +5532,12 @@ fn drive_elbow_down<P: PortIo, R: Runtime>(
         if bus.send_holds(head, Some(arm)).is_ok() {
             report.goal_writes += 1;
         } else if bus.refused.take().is_some() {
-            return;
+            return false;
         }
         wait_step(bus, report, (&mut *watch, stands()));
         bus.sleep_until(due);
     }
+    false
 }
 
 /// A run that ended with its arm still raised: the arm is folded, slowly, as
@@ -5546,10 +5549,10 @@ fn drive_elbow_down<P: PortIo, R: Runtime>(
 /// - the elbow: it is let go while the shoulder holds, and once it is down
 ///   the shoulder is lowered by its motor.
 ///
-/// Which joint gave up is asked of the joints, not of the reason the run ended
-/// on: one may give up while the arm already comes down for another (Reviewer 4
-/// on #12964), in the run (`Bus::left`) or here, and each time the way down is
-/// chosen anew. A wire that does not answer, or a fold that stops for anything
+/// Which joint gave up is asked of the joints as they read now, each time a way
+/// down is chosen (`ask_the_joints`), not of the reason the run ended on: one
+/// may give up while the arm already comes down for another, or while the wire
+/// is silent (Reviewers 4 and 5 on #12964). A wire that does not answer, or a fold that stops for anything
 /// else, is left to `let_go_at_end`, which lets the elbow go first. Asked to
 /// stop before the arm is down, it is held where it is. The report keeps the
 /// reason the run ended on.
@@ -5573,67 +5576,63 @@ fn put_down<P: PortIo, R: Runtime>(
     if !raised(report) {
         return;
     }
-    // The joint that ended the run is not judged by what cannot be read of it.
-    for joint in Joint::ALL {
-        match ended {
-            Stop::BadRead { joint: bad, .. } if *bad == joint.id() => {
-                bus.unread[joint.index()] = true;
-            }
-            Stop::BadTemperature { joint: bad, .. } if *bad == joint.id() => {
-                bus.unjudged[joint.index()] = true;
-            }
-            // A head or base joint lying where no goal may be written stays there.
-            Stop::Window { joint: bad, .. } if *bad == joint.id() && !ARM.contains(&joint) => {
-                bus.left[joint.index()] = true;
-            }
-            _ => {}
-        }
-    }
-    // A wire that fell silent is given as long again as the run gave it: the
-    // motors hold meanwhile, and one that answers folds the arm.
-    for _ in 0..WIRE_STEPS {
-        bus.refused = None;
-        let due = bus.runtime.now() + TICK;
-        if bus.samples().is_ok() {
-            break;
-        }
-        wait_step(bus, report, (&mut *watch, stands()));
-        bus.sleep_until(due);
-    }
+    no_longer_judged(bus, ended);
     let [shoulder, elbow] = ARM.map(Joint::index);
     // The elbow is down and limp.
     let mut elbow_limp = false;
     let mut trouble = arm_gave_up(ended).then(|| ended.clone());
-    // Each turn but the last is for one more joint that gave up.
-    for _ in Joint::ALL {
-        bus.refused = None;
-        if let Some(Stop::Status { joint, .. }) = trouble
-            && let Some(joint) = Joint::ALL.into_iter().find(|it| it.id() == joint)
-        {
-            bus.left[joint.index()] = true;
+    // Each joint may give up once on the way, and the wire as often.
+    for _ in 0..2 * Joint::ALL.len() {
+        // A wire that fell silent is given as long again as the run gave it:
+        // the motors hold meanwhile, and one that answers folds the arm.
+        for _ in 0..WIRE_STEPS {
+            let due = bus.runtime.now() + TICK;
+            if look(bus, report).is_ok() {
+                break;
+            }
+            wait_step(bus, report, (&mut *watch, stands()));
+            bus.sleep_until(due);
+        }
+        let Ok(profiles) = ask_the_joints(bus, report) else {
+            break;
+        };
+        if !raised(report) {
+            break;
         }
         if bus.left[shoulder] {
-            drive_elbow_down(bus, report, up, watch);
-            return;
+            if !drive_elbow_down(bus, report, up, watch) {
+                arm_stays(report);
+            }
+            break;
         }
-        if !elbow_limp && (bus.left[elbow] || trouble.as_ref().is_some_and(arm_gave_up)) {
+        let pushing = trouble.take().filter(arm_gave_up);
+        if !elbow_limp && (bus.left[elbow] || pushing.is_some()) {
             if !arm_may_go(bus, report, up, (&mut *watch, stands())) {
-                shoulder_holds(report);
-                return;
+                arm_stays(report);
+                break;
             }
             // A shoulder that pushes at something cannot be lowered.
-            if matches!(trouble, Some(Stop::Load { joint, .. } | Stop::Tracking { joint, .. })
+            if matches!(pushing, Some(Stop::Load { joint, .. } | Stop::Tracking { joint, .. })
                 if joint == Joint::BasePitch.id())
             {
-                return;
+                break;
             }
-            // It stays limp: a goal would wake it.
+            // It stays limp: a goal would wake it. The shoulder is asked again.
             (elbow_limp, bus.left[elbow]) = (true, true);
             let due = bus.runtime.now() + Duration::from_secs_f32(FOLD_PAUSE);
             bus.sleep_until(due);
+            continue;
         }
-        let stop = match fold_once(bus, report, limits, up, elbow_limp, ended, watch) {
-            Ok(()) => return,
+        let stop = match fold_once(
+            bus,
+            report,
+            limits,
+            up,
+            (elbow_limp, profiles),
+            ended,
+            watch,
+        ) {
+            Ok(()) => break,
             Err(stop) => stop,
         };
         eprintln!("pai-body: the raised arm could not be folded: {stop:?}");
@@ -5643,13 +5642,62 @@ fn put_down<P: PortIo, R: Runtime>(
             report.kept_holding = !elbow_limp;
             break;
         }
-        let again = matches!(stop, Stop::Status { .. }) || arm_gave_up(&stop) && !elbow_limp;
-        if !again || !raised(report) {
+        let again = no_longer_judged(bus, &stop)
+            || matches!(stop, Stop::Status { .. } | Stop::Bus { .. })
+            || arm_gave_up(&stop) && !elbow_limp;
+        if !again {
             break;
         }
         trouble = Some(stop);
     }
     bus.refused = None;
+}
+
+/// A joint of which something cannot be read, or a head or base joint lying
+/// where no goal may be written, is not judged by that any more while the arm
+/// is put down: it neither ends the way down nor hides the other joints.
+/// Whether `stop` is of that kind.
+fn no_longer_judged<P: PortIo, R: Runtime>(bus: &mut Bus<'_, P, R>, stop: &Stop) -> bool {
+    let at = |id: u8| Joint::ALL.iter().position(|joint| joint.id() == id);
+    let marks = match stop {
+        Stop::BadRead { joint, .. } => at(*joint).map(|joint| &mut bus.unread[joint]),
+        Stop::BadTemperature { joint, .. } => at(*joint).map(|joint| &mut bus.unjudged[joint]),
+        Stop::Window { joint, .. } if ARM.iter().all(|arm| arm.id() != *joint) => {
+            at(*joint).map(|joint| &mut bus.left[joint])
+        }
+        _ => None,
+    };
+    marks.map(|mark| *mark = true).is_some()
+}
+
+/// What all five read now, kept in the report, while the arm is put down.
+fn look<P: PortIo, R: Runtime>(
+    bus: &mut Bus<'_, P, R>,
+    report: &mut BodyReport,
+) -> Result<[Sample; 5], String> {
+    let now = bus.samples();
+    if let Some(stop) = bus.refused.take() {
+        no_longer_judged(bus, &stop);
+    }
+    now.inspect(|now| report.last = Some(*now))
+}
+
+/// Asks every joint by itself, as it reads now, whether it gave up: flagged by
+/// its own protection, or an arm joint whose torque is off, as a dip of the
+/// voltage leaves one. It is written no goal from here on (`Bus::left`): a goal
+/// wakes such a servo. What the shoulder and the elbow run at.
+fn ask_the_joints<P: PortIo, R: Runtime>(
+    bus: &mut Bus<'_, P, R>,
+    report: &mut BodyReport,
+) -> Result<[(u8, u8, u16, u16); 2], String> {
+    let (now, profiles) = bus.read_back(|bus| Ok((look(bus, report)?, bus.arm_profiles()?)))?;
+    for joint in Joint::ALL {
+        bus.left[joint.index()] |= now[joint.index()].status != 0;
+    }
+    for (joint, profile) in ARM.into_iter().zip(profiles) {
+        bus.left[joint.index()] |= profile.0 != 1;
+    }
+    Ok(profiles)
 }
 
 /// One fold of a raised arm after its run (`put_down`): the whole arm, or with
@@ -5659,14 +5707,13 @@ fn fold_once<P: PortIo, R: Runtime>(
     report: &mut BodyReport,
     limits: &Limits,
     up: Standing,
-    elbow_limp: bool,
+    (elbow_limp, profiles): (bool, [(u8, u8, u16, u16); 2]),
     ended: &Stop,
     watch: &mut dyn FnMut(&Glimpse),
 ) -> Result<(), Stop> {
-    let (now, profiles) = bus
-        .read_back(|bus| Ok((bus.samples()?, bus.arm_profiles()?)))
-        .map_err(|detail| Stop::Bus { detail })?;
-    report.last = Some(now);
+    let Some(now) = report.last else {
+        return Ok(());
+    };
     let fold = if elbow_limp {
         Fold {
             straight: None,
@@ -14478,16 +14525,16 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // lamp sat down for it, cannot fold: the elbow is let go first
         // (`let_go_at_end`).
         if let Some(surprise) = surprise {
-            let flagged = match surprise {
-                Stop::Status { joint, .. } => Joint::ALL.into_iter().find(|j| j.id() == joint),
-                _ => None,
-            };
-            // Not even the hold at the end is written to it.
-            if let Some(joint) = flagged {
-                bus.left[joint.index()] = true;
+            // Not even the hold at the end is written to it, nor to another
+            // flagged in the same read.
+            for joint in Joint::ALL {
+                let (was, is) = (found[joint.index()], samples[joint.index()]);
+                bus.left[joint.index()] |= is.status != was.status;
             }
             if stand <= 0.0
-                || flagged.is_some_and(|j| ARM.contains(&j))
+                || ARM
+                    .into_iter()
+                    .any(|joint| samples[joint.index()].status != found[joint.index()].status)
                 || leaving.is_none() && arm_gave_up(&surprise)
             {
                 break leave_for.take().unwrap_or(surprise);

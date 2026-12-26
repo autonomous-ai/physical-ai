@@ -162,6 +162,9 @@ struct Lamp {
     lost_reads: Vec<(u8, u8)>,
     /// The first register of each sync read asked, in order.
     sync_reads: Vec<u8>,
+    /// Joints that give up by themselves, each at a time: flagged (0x20), or
+    /// as a dip of the voltage leaves them, their torque off and no flag.
+    gives_up: Vec<(Duration, usize, bool)>,
     /// A shoulder or an elbow with its torque off sinks onto its rest at
     /// 1,000 counts a second, as a raised one let go does, and a joint without
     /// torque reads no load whatever `strains` says.
@@ -267,6 +270,7 @@ fn folded(cancel_at: Duration) -> (Lamp, Clock) {
             limit_reads: Vec::new(),
             lost_reads: Vec::new(),
             sync_reads: Vec::new(),
+            gives_up: Vec::new(),
             limp_falls: false,
         },
         Clock {
@@ -309,6 +313,15 @@ impl Lamp {
                 }
             }
         }
+        for &(at, index, flagged) in &self.gives_up {
+            if now >= at {
+                self.servos[index].torque = 0;
+                if flagged {
+                    self.servos[index].status = 0x20;
+                }
+            }
+        }
+        self.gives_up.retain(|(at, ..)| now < *at);
         for (at, index, to) in &self.heats {
             if now >= *at {
                 self.servos[*index].temperature = *to;

@@ -330,6 +330,204 @@ fn a_second_joint_that_gives_up_on_the_way_down_is_asked_not_the_first_reason() 
     assert!(wrong.is_empty(), "{}\n", wrong.join("\n"));
 }
 
+/// Between two reads: an arm joint gives up while the wire is silent, before a
+/// way down is chosen or in the middle of one, or both do at one moment, with a
+/// flag or, as after a dip of the voltage, with their torque off and none
+/// (Reviewers 4 and 5 on #12964). Limp by itself, a shoulder is not a shoulder
+/// that holds: a healthy elbow is driven down, never let go while it is up.
+#[test]
+fn a_joint_that_gives_up_while_nothing_is_read_is_asked_too() {
+    let ms = Duration::from_millis;
+    let at = ms(8_000);
+    let mut wrong = Vec::new();
+    // The wire falls silent as the lamp stands, or a second into the fold for
+    // a head that is hot.
+    for (when, hot, silent) in [
+        ("standing", None, at),
+        ("folding", Some(at), at + ms(2_000)),
+    ] {
+        for flagged in [true, false] {
+            for (name, joints) in [
+                ("the elbow", vec![2usize]),
+                ("the shoulder", vec![1]),
+                ("both", vec![1, 2]),
+            ] {
+                let gone = silent + ms(300);
+                let (report, lamp, _) = gesture_run(&clips::EXCITED, ms(200_000), 60, |lamp| {
+                    lamp.limp_falls = true;
+                    lamp.heats = hot.map(|at| (at, PITCH, 75)).into_iter().collect();
+                    lamp.silent_from = Some(silent);
+                    lamp.silent_until = Some(silent + ms(700));
+                    lamp.gives_up = joints.iter().map(|joint| (gone, *joint, flagged)).collect();
+                });
+                let what = format!("{name}, {when}, flagged {flagged}");
+                // Nothing is written to a joint that gave up but torque off: a goal, or torque on, wakes it.
+                for &joint in &joints {
+                    let id = joint as u8 + 1;
+                    let answers = silent + ms(760);
+                    if let Some((at, write)) =
+                        lamp.goal_times.iter().zip(&lamp.goals).find(|(at, write)| {
+                            **at > answers && write.iter().any(|(to, _)| *to == id)
+                        })
+                    {
+                        wrong.push(format!("{what}: a goal to {id} at {at:?}: {write:?}"));
+                    }
+                }
+                let off = |id: u8| {
+                    (lamp.registers.iter().zip(&lamp.register_positions))
+                        .find(|((to, address, data), _)| {
+                            (*to, *address, data.as_slice()) == (id, 40, &[0])
+                        })
+                        .map(|(_, at)| at[2])
+                };
+                let up = |at: Option<u16>| at.is_some_and(|at| at > 2_047 + ARM_LET_GO_NEAR);
+                if joints == [1] && up(off(3)) {
+                    wrong.push(format!("{what}: the elbow was let go limp at {:?}", off(3)));
+                }
+                if up(off(2)) {
+                    wrong.push(format!(
+                        "{what}: the shoulder was let go with the elbow at {:?}",
+                        off(2)
+                    ));
+                }
+                if joints == [2] && lamp.servos[1].position > 2_050.0 + f32::from(ARM_LET_GO_NEAR) {
+                    wrong.push(format!(
+                        "{what}: the shoulder was not lowered: {}",
+                        lamp.servos[1].position
+                    ));
+                }
+                let ended = format!("{:?}", report.stop);
+                if !ended.starts_with(if hot.is_some() { "Temperature" } else { "Bus" }) {
+                    wrong.push(format!("{what}: ended on {ended}"));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}\n", wrong.join("\n"));
+}
+
+/// What must hold however troubles meet: two to four of them at any moment of a
+/// stand or a quick move and of the way down, each mix from its number. In a
+/// suite 300 mixes are played; `PAI_MIXES=FROM..TO` plays others.
+#[test]
+fn whatever_troubles_meet_the_arm_is_not_let_go_up() {
+    let ms = Duration::from_millis;
+    let (from, to) = std::env::var("PAI_MIXES")
+        .ok()
+        .and_then(|mixes| {
+            let (from, to) = mixes.split_once("..")?;
+            Some((from.parse().ok()?, to.parse().ok()?))
+        })
+        .unwrap_or((0u64, 300u64));
+    let mut wrong = Vec::new();
+    for mix in from..to {
+        // SplitMix64: a mix is the same wherever it is played.
+        let mut state = mix.wrapping_mul(0x9e37_79b9_7f4a_7c15);
+        let mut pick = |below: u64| {
+            state = state.wrapping_add(0x9e37_79b9_7f4a_7c15);
+            let mut z = state;
+            z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+            z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+            (z ^ (z >> 31)) % below
+        };
+        let clip = [&clips::EXCITED, &clips::LAUGH, &clips::HAPPY][pick(3) as usize];
+        let asked = if pick(2) == 0 { ms(200_000) } else { ms(8_000) };
+        let count = 2 + pick(3);
+        let troubles: Vec<(u64, Duration, u64, bool)> = (0..count)
+            .map(|_| (pick(9), ms(8_000 + pick(7_000)), pick(1_500), pick(2) == 0))
+            .collect();
+        let (report, lamp, seen) = gesture_run(clip, asked, 60, |lamp| {
+            lamp.limp_falls = true;
+            lamp.goal_turns_torque_on = true;
+            for &(kind, at, long, flagged) in &troubles {
+                let forever = Duration::from_secs(90);
+                match kind {
+                    0 => lamp.gives_up.push((at, 1, flagged)),
+                    1 => lamp.gives_up.push((at, 2, flagged)),
+                    2 => lamp.gives_up.push((at, PITCH, true)),
+                    3 => lamp.heats.push((at, PITCH, 75)),
+                    4 => lamp.strains.push((at, forever, 2, 990)),
+                    5 => lamp.strains.push((at, forever, PITCH, 990)),
+                    6 => lamp
+                        .misreads
+                        .extend([(at, long as usize % 5, 37_639, u8::MAX); 12]),
+                    7 => lamp.hand = Some((at, at + ms(long * 4), 2, 2_900.0)),
+                    _ => {
+                        lamp.silent_from = Some(at);
+                        lamp.silent_until = flagged.then(|| at + ms(long));
+                    }
+                }
+            }
+        });
+        let what = format!("mix {mix}: {troubles:?}, ended on {:?}", report.stop);
+        // One without a flag comes back with the next goal, as after a dip.
+        let gave_up = |joint: usize| {
+            (troubles.iter())
+                .filter(|(kind, _, _, flagged)| *kind == joint as u64 - 1 && *flagged)
+                .map(|(_, at, ..)| *at)
+                .min()
+        };
+        let answers = |at: Duration| {
+            !(lamp.silent_from.is_some_and(|from| at + ms(100) >= from)
+                && lamp.silent_until.is_none_or(|until| at <= until + ms(100)))
+        };
+        for (((id, address, data), at), places) in lamp
+            .registers
+            .iter()
+            .zip(&lamp.register_times)
+            .zip(&lamp.register_positions)
+        {
+            if (*address, data.as_slice()) != (40, &[0]) {
+                continue;
+            }
+            let up = places[2] > 2_047 + ARM_LET_GO_NEAR;
+            // Nothing falls from a shoulder on its rest.
+            if *id == 2 && up && places[1] > 2_050 + ARM_LET_GO_NEAR {
+                wrong.push(format!(
+                    "{what}: the shoulder let go at {at:?}, the elbow at {}",
+                    places[2]
+                ));
+            }
+            let lost = gave_up(1).is_some_and(|gone| gone + ms(100) < *at) && answers(*at);
+            if *id == 3 && up && lost && gave_up(2).is_none_or(|gone| gone > *at) {
+                wrong.push(format!(
+                    "{what}: a healthy elbow let go limp at {at:?}, at {}, the shoulder gone",
+                    places[2]
+                ));
+            }
+        }
+        for joint in [1usize, 2] {
+            let Some(gone) = gave_up(joint) else { continue };
+            let id = joint as u8 + 1;
+            let woken = lamp.goal_times.iter().zip(&lamp.goals).find(|(at, write)| {
+                **at > gone + ms(100) && answers(**at) && write.iter().any(|(to, _)| *to == id)
+            });
+            if let Some((at, _)) = woken {
+                wrong.push(format!(
+                    "{what}: a goal to {id} at {at:?}, gone at {gone:?}"
+                ));
+            }
+        }
+        let mut times: Vec<Duration> = seen.iter().map(|step| step.0).collect();
+        times.push(lamp.time.get());
+        let longest = times
+            .windows(2)
+            .map(|pair| pair[1] - pair[0])
+            .max()
+            .unwrap();
+        if longest >= ms(2_000) {
+            wrong.push(format!("{what}: nothing watched for {longest:?}"));
+        }
+    }
+    let shown: Vec<_> = wrong.iter().take(12).cloned().collect();
+    assert!(
+        wrong.is_empty(),
+        "{} wrong\n{}\n",
+        wrong.len(),
+        shown.join("\n")
+    );
+}
+
 /// The same while a start that was refused folds the lamp it found standing.
 #[test]
 fn a_joint_that_gives_up_while_a_refused_start_folds_is_asked_too() {
