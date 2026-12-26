@@ -2058,14 +2058,17 @@ def first_minute_test():
     expect("see-says: saying twice that it looks fails", see_says(((20.0, "Let me look. Let me look. By the green plant."), looked[1])), 1, "FAIL says-it-looks")
     expect("see-says: told what it saw after their stop fails", see_says((*looked, (60.0, "It is yellow."))), 1, "FAIL stops-looking")
     expect("see-says: a second picture for one question fails", see_says(pictures=(17.5, 18.5, 34.5, 52.5)), 1, "FAIL one-picture-each")
-    def see_unwatched(off=16.0, again=None, says=((17.0, "I don't watch it now."), (33.0, "Your mouse is black.")), pictures=(32.0,)):
+    def see_unwatched(off=16.0, again=None, says=((17.0, "I don't watch it now."), (33.0, "Your mouse is black.")), pictures=(32.0,), closes=1):
         r = Recording().world(4.0)
         r.add(5.0, "consent/state", {"seen_activity": {"allowed": True}}, source="setup")
         for at, allowed in ((off, False), (again, True)):
             if at:
                 r.add(at, "consent/state", {"seen_activity": {"allowed": allowed}}, source="setup")
-        for at, text in says:
-            r.add(at, "voice/line", {"by": "lamp", "text": text})
+        for at, text in sorted((*says, *((48.0, ""),) * closes)):
+            if text:
+                r.add(at, "voice/line", {"by": "lamp", "text": text})
+            else:
+                r.add(at, "gate/muted", {"muted": True, "reason": "sleep"})
         part = {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64,/9j/"}}
         asks = [{"at_ms": 1, "turn": 0, "scene_us": int(at * S), "body": {"messages": [{"role": "tool", "content": [part]}]}} for at in pictures]
         r.files = {"model.jsonl": "".join(json.dumps(a) + "\n" for a in asks)}
@@ -2074,6 +2077,8 @@ def first_minute_test():
     expect("see-unwatched: refused to look fails", see_unwatched(says=((33.0, "I couldn't look."),), pictures=()), 1, "FAIL looks-when-asked")
     expect("see-unwatched: watching again by itself fails", see_unwatched(again=34.0), 1, "FAIL stays-off")
     expect("see-unwatched: heard behind the closed slide fails", see_unwatched(says=((33.0, "Your mouse is black."), (52.0, "My eyes are shut."))), 1, "FAIL shut-is-shut")
+    expect("see-unwatched: a slide that never closes fails", see_unwatched(closes=0), 1, "FAIL shut-is-shut")
+    expect("see-unwatched: a remark before it closes passes", see_unwatched(says=((33.0, "Your mouse is black."), (44.0, "Quiet here."))), 0, "PASS shut-is-shut")
     expect("see-unwatched: a picture with the camera shut fails", see_unwatched(pictures=(32.0, 51.0)), 1, "FAIL one-picture")
     expect("slide-look: passes", slide_look(), 0, "PASS looks-again")
     expect("slide-look: a picture sent behind the slide fails", slide_look(pictures=(17.0, 35.5, 65.5)), 1, "FAIL no-picture-closed")
