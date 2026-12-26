@@ -411,6 +411,8 @@ export const topics = Object.freeze({
   attention_addressed: new Topic("attention/addressed"),
   /** No longer sent: read tasks/status, which holds the list of tasks and changes when one of them does. */
   brain_events: new Topic("brain/events"),
+  /** No longer sent: nothing on the robot sent it, and nothing replaces it. */
+  devices_event: new Topic("devices/event"),
   /** No longer sent: read light/drawn for the light the ring is showing. */
   expression_light: new Topic("expression/light"),
   /** No longer sent: nothing replaces this receipt; world/state says in privacy whether the camera may see. */
