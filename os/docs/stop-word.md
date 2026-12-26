@@ -680,20 +680,27 @@ On Brain v3's branch the model runs in a program of its own,
 `crates/stop`, not in `pai-name` as proposed above. `pai-name` loads no
 stop model; the offline replay example below still does.
 
-- **It hears** `mic2/over_voice`: the same 20 ms of microphone 2 as
-  `mic2/audio`, cleaned a second way. The canceller's last stage is made for a
+- **It hears** `mic2/audio`. Until 26 Dec 2026 it heard `mic2/over_voice`:
+  the same 20 ms of microphone 2, cleaned a second way. The canceller's last stage is made for a
   phone call, where no scrap of echo may come through: after each sound of the
   lamp's own it takes about 70 ms to open again, and above 2 kHz it opens no
   wider than at 2 kHz. A "stop" said over the lamp loses its beginning, its "s"
   and its "t". Without those two limits (`EchoCanceller::keep_voice_over_echo`,
   `os/third_party/sonora/PATCH.md`) the word stays, and more of the lamp's
-  voice with it. That is right for a listener that knows the word it waits for,
-  and wrong for one that asks whether anybody speaks at all, so the voice's own
-  turn-taking and the eyes stay with `mic2/audio`. So does `pai-name`: its count
-  is still too small to say.
-- **On the lamp,** 26 Dec 2026: a story over its speaker, twice, and 80 lines
-  with "stop" played over it from 1 m. The program's own listener, at its 0.7,
-  heard 30 in `mic2/audio` and 57 in `mic2/over_voice`.
+  voice with it. That more was taken for a "stop", and the lamp fell silent in
+  the middle of its own answers.
+- **Two counts on the lamp, 26 Dec 2026, at its 0.7. They don't agree.**
+
+  | | `mic2/over_voice` | `mic2/audio` |
+  |---|---:|---:|
+  | A recorded story from its speaker, 80 "stop"s from 1 m: heard | 57 | 30 |
+  | It tells stories itself, 67 "stop"s from 1 m: heard | 31 | 29 |
+  | The same, 6.5 minutes of its speech with nobody else: "stop"s nobody said | 7 | 3 |
+  | It talks with somebody, 4.9 minutes of its speech: "stop"s nobody said | 11 | 6 |
+
+  In the second it was `mic2/over_voice` that stopped the lamp. The other sound
+  reached 0.7 before it, or within 0.1 s, in 28 of its 29. So `mic2/audio` halves the
+  false ones and doesn't end them, and may cost real ones.
 - **Its listener** is `pai-name`'s own code: the
   same front end, steps and leading silence. The two front-end files are
   the ones installed for the name. `stop.onnx` is built into the program.

@@ -67,7 +67,7 @@ fn played(
         .subscribe_typed(StopHeard::TOPIC, "test", StopHeard::TYPE)
         .unwrap();
     let mut microphone = bus
-        .publisher_declared(Audio::OVER_VOICE_TOPIC, &Audio::declaration(), "voice")
+        .publisher_declared(Audio::TOPICS[1], &Audio::declaration(), "voice")
         .unwrap();
     let mut said = bus
         .publisher_declared("voice/said", &Speech::declaration(), "voice")
@@ -86,7 +86,7 @@ fn played(
     );
     let up_by = Instant::now() + Duration::from_secs(20);
     // The last topic it subscribes to.
-    while bus.subscribers(Audio::OVER_VOICE_TOPIC).unwrap().is_empty() {
+    while bus.subscribers(Audio::TOPICS[1]).unwrap().is_empty() {
         assert!(Instant::now() < up_by, "pai-stop never listened");
         std::thread::sleep(Duration::from_millis(10));
     }

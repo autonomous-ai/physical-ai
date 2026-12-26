@@ -26,9 +26,10 @@ use std::time::{Duration, Instant};
 
 /// The name it publishes under, and reports as.
 const NAME: &str = "stop";
-/// What it listens to: the microphone with the lamp's own voice taken out,
-/// and a person who speaks over it kept.
-const SOUND: &str = Audio::OVER_VOICE_TOPIC;
+/// What it listens to: the microphone with the lamp's own voice taken out. What `mic2/over_voice`
+/// keeps of that voice was taken for a "stop": on the lamp, 26 Dec, 31 of 67 real ones and 7 that
+/// nobody said in 6.5 minutes of its speech, and here 29 and 3.
+const SOUND: &str = Audio::TOPICS[1];
 const USAGE: &str = "usage: pai-stop --models ABSOLUTE_DIR [--bus-root ABSOLUTE_DIR]\n\
   --models      a directory holding melspectrogram.onnx and embedding_model.onnx, pai-name's\n\
   --bus-root    the bus's directory (default PAI_BUS_ROOT, or /run/pai-bus)";
