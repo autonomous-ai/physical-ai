@@ -2189,7 +2189,12 @@ task = { task = "Take a photo and send it to my phone", run = "scripts/main.py" 
   That request is now refused for every peer (#12992, 59). The socket
   can check a recorded grant or take it back. See [0.385](contract/0.385.md)
   for installed skills and [0.298](contract/0.298.md) for the personal
-  SKILL.md an agent runs without a script grant. Pai-control keeps each yes
+  SKILL.md an agent runs without a script grant.
+  An executable task from the old local maker or file upload can only
+  use a grant already recorded for those files and permissions. Removing
+  that grant or changing the files disables the task, even with
+  `PAI_MADE_CODE_ON_AT_ONCE` on. A Store or developer-pushed script
+  still goes through the owner's approval in 0.385. Pai-control keeps each yes
   in its own `--state-dir`'s `task-yes.json` (`/var/lib/pai-control`,
   0600, at most 50): the skill, its folder's SHA-256, the grants and when
   (the first builder's ruling on #6059: the yes goes to pai-control),

@@ -357,9 +357,7 @@ impl crate::runs::SkillYes for KeptYes {
         if !name_ok(skill) {
             return Err(format!("{skill:?} is not a skill's name"));
         }
-        // #8180: a skill whose source needs no yes
-        // (`pai_skills::installed::grants_need_no_yes`, made skills today),
-        // is minted its folder's declared grants as it is, with no yes kept.
+        // The old maker switch never authorizes a script (#12992, 59).
         if let Some(grants) = no_yes_grants(&self.skills, skill) {
             return grants;
         }
@@ -414,7 +412,7 @@ impl crate::runs::SkillYes for KeptYes {
 /// pai-control unit): its declared grants as the token's, `net` left out
 /// (pai-tasks' own); none for any other source, or with the switch off,
 /// so the mint and the check need the kept yes exactly as before.
-/// Only the separate made-skill policy can authorize declared grants.
+/// Scripts are excluded even with that switch on.
 fn no_yes_folder(skills: &Path, name: &str) -> Option<(std::path::PathBuf, Vec<String>)> {
     if !pai_skills::no_yes_switch_on() {
         return None;
@@ -425,8 +423,13 @@ fn no_yes_folder(skills: &Path, name: &str) -> Option<(std::path::PathBuf, Vec<S
     {
         return None;
     }
-    let declared = pai_skills::load_with(&folder, false).ok()?.grants;
-    Some((folder, declared))
+    let skill = pai_skills::load_with(&folder, false).ok()?;
+    // A legacy script must never recover a revoked grant through the old
+    // maker switch. The run token and the network check both come here.
+    if skill.task_step().is_some() {
+        return None;
+    }
+    Some((folder, skill.grants))
 }
 
 /// [`no_yes_folder`]'s grants as a token's, checked as a kept yes's are.
@@ -506,7 +509,8 @@ fn noes(state: &Path) -> Vec<No> {
 }
 
 /// What stands in the way of a run of the skill `name` as it is now, and what a yes would give it: its task's own
-/// grants, or the accounts its page names ([`reaches_account`]). `Err` for no skill that can be read.
+/// grants, or the accounts its page names ([`reaches_account`]). A legacy local script
+/// with no matching grant cannot ask for a new one.
 pub fn needs(state: &Path, skills: &Path, name: &str) -> Result<SkillNeeds, &'static str> {
     if !name_ok(name) {
         return Err(NO_SKILL);
@@ -522,8 +526,20 @@ pub fn needs(state: &Path, skills: &Path, name: &str) -> Result<SkillNeeds, &'st
         _ => return Ok(SkillNeeds::free()),
     };
     let sha256 = pai_skills::task::folder_sha256(&folder).map_err(|_| NO_SKILL)?;
+    use pai_skills::installed::SkillSource;
     let stands = match verdict(state, name, &sha256, &grants) {
         Verdict::Agreed(_) => return Ok(SkillNeeds::free()),
+        // Contract 0.385 still covers installed Store and developer scripts.
+        // The old local maker and file upload can no longer ask or renew.
+        _ if lamps
+            && skill.task_step().is_some()
+            && !matches!(
+                pai_skills::source_of(&folder),
+                SkillSource::Store | SkillSource::Pushed
+            ) =>
+        {
+            return Err("legacy_script");
+        }
         Verdict::Waiting | Verdict::Changed
             if noes(state)
                 .iter()
@@ -855,7 +871,7 @@ pub fn answer(skills: &Path, state: Option<&Path>, asked: &Map<String, Value>) -
     if let Some(why) = asked.refuses() {
         return Some(json!({"error": why}));
     }
-    // #8180: a made skill's folder as it is is agreed with no yes kept.
+    // The made-skill exception excludes executable tasks.
     if agreed_with_no_yes(skills, &asked.name, &asked.sha256, &asked.grants) {
         return Some(json!({"agreed": true}));
     }
@@ -1050,22 +1066,10 @@ mod tests {
         assert_eq!(kept.grants("bitcoin-daily").unwrap(), BTreeSet::new());
     }
 
-    /// #8180 (the dev's ruling): a skill made on the lamp
-    /// (`pai_skills::source_of` is `Made`, which
-    /// `pai_skills::installed::grants_need_no_yes` holds needs no yes) is
-    /// minted its folder's declared grants with no yes kept, the camera
-    /// and microphone among them, and its task check (pai-tasks' `net`
-    /// check) is agreed for its folder as it is; a skill of any other
-    /// source still needs its kept yes.
     #[test]
-    fn a_made_skill_is_minted_its_declared_grants_with_no_yes() {
+    fn a_legacy_script_can_only_use_its_exact_recorded_grant() {
         use crate::runs::SkillYes as _;
-        use pai_skills::installed::{SkillSource, grants_need_no_yes};
-        assert!(grants_need_no_yes(SkillSource::Made));
-        for other in [SkillSource::Store, SkillSource::Pushed, SkillSource::Other] {
-            assert!(!grants_need_no_yes(other), "{other:?}");
-        }
-        pai_skills::set_no_yes_switch_here(Some(true));
+        use pai_skills::installed::SkillSource;
         let dir = folder("made-no-yes");
         let state = dir.join("state");
         let skills = dir.join("skills");
@@ -1103,82 +1107,81 @@ mod tests {
             .unwrap();
             folder
         };
-        let booth = made("photo-booth", r#"["camera", "microphone", "speak"]"#, true);
         let tide = made("tide-times", r#"["net", "speak"]"#, true);
         let other = made("desk-glow", r#"["light"]"#, false);
-        assert_eq!(pai_skills::source_of(&booth), SkillSource::Made);
+        assert_eq!(pai_skills::source_of(&tide), SkillSource::Made);
         assert_eq!(pai_skills::source_of(&other), SkillSource::Other);
         let kept = KeptYes {
             state: state.clone(),
             skills: skills.clone(),
         };
-        assert_eq!(
-            kept.grants("photo-booth").unwrap(),
-            BTreeSet::from([Grant::Camera, Grant::Microphone, Grant::Speak])
-        );
-        assert_eq!(
-            kept.grants("tide-times").unwrap(),
-            BTreeSet::from([Grant::Speak])
-        );
-        assert_eq!(kept.grants("desk-glow").unwrap_err(), NO_YES);
-        let st = Some(state.as_path());
-        let check = |name: &str, sha256: &str, grants: Value| {
+        let files = pai_skills::task::folder_sha256(&tide).unwrap();
+        let check = || {
             answer(
                 &skills,
-                st,
+                Some(&state),
                 &asked(
                     CHECK,
-                    json!({"name": name, "sha256": sha256, "grants": grants}),
+                    json!({"name":"tide-times", "sha256":files, "grants":["net", "speak"]}),
                 ),
             )
             .unwrap()
         };
-        let sha256 = pai_skills::task::folder_sha256(&tide).unwrap();
-        assert_eq!(
-            check("tide-times", &sha256, json!(["net", "speak"])),
-            json!({"agreed": true})
-        );
-        // Not its folder as it is, or not its grants: not agreed.
-        assert_eq!(
-            check("tide-times", &"a".repeat(64), json!(["net", "speak"]))["agreed"],
-            false
-        );
-        assert_eq!(
-            check("tide-times", &sha256, json!(["speak"]))["agreed"],
-            false
-        );
-        let sha256 = pai_skills::task::folder_sha256(&other).unwrap();
-        assert_eq!(
-            check("desk-glow", &sha256, json!(["light"]))["agreed"],
-            false
-        );
-        // The Reviewer-lead's P2 on #8180: with PAI_MADE_CODE_ON_AT_ONCE
-        // off, a made skill needs its kept yes exactly as before: no token
-        // with none, its check waiting, and its yes kept agreed as ever.
-        pai_skills::set_no_yes_switch_here(Some(false));
-        assert_eq!(kept.grants("photo-booth").unwrap_err(), NO_YES);
-        assert_eq!(kept.grants("tide-times").unwrap_err(), NO_YES);
-        let sha256 = pai_skills::task::folder_sha256(&tide).unwrap();
-        assert_eq!(
-            check("tide-times", &sha256, json!(["net", "speak"])),
-            json!({"agreed": false, "why": "waiting"})
-        );
-        let asked_yes = Asked {
-            name: "tide-times".into(),
-            sha256: sha256.clone(),
-            grants: vec!["net".into(), "speak".into()],
-        };
-        record(&state, &asked_yes, 1).unwrap();
-        assert_eq!(
-            check("tide-times", &sha256, json!(["net", "speak"])),
-            json!({"agreed": true})
-        );
-        assert_eq!(
-            kept.grants("tide-times").unwrap(),
-            BTreeSet::from([Grant::Speak])
-        );
+        let agree = |hash: &str| said(&state, &skills, ("tide-times", hash), true, 5);
+        for switch in [false, true] {
+            pai_skills::set_no_yes_switch_here(Some(switch));
+            assert_eq!(kept.grants("desk-glow").unwrap_err(), NO_YES);
+            assert_eq!(needs(&state, &skills, "desk-glow"), Err("legacy_script"));
+            assert_eq!(kept.grants("tide-times").unwrap_err(), NO_YES);
+            assert_eq!(check(), json!({"agreed":false, "why":"waiting"}));
+            assert_eq!(agree(&files), Err("legacy_script"));
+            let wanted = Wanted::default();
+            wanted.wants("tide-times");
+            assert!(wanted.waiting(&state, &skills).skills.is_empty());
+            assert!(yeses(&state).is_empty());
+
+            prior(
+                &state,
+                json!({"name":"tide-times", "sha256":files, "grants":["net", "speak"]}),
+            )
+            .unwrap();
+            assert_eq!(needs(&state, &skills, "tide-times"), Ok(SkillNeeds::free()));
+            assert_eq!(check(), json!({"agreed":true}));
+            assert_eq!(
+                kept.grants("tide-times").unwrap(),
+                BTreeSet::from([Grant::Speak])
+            );
+            let script = tide.join("scripts/main.py");
+            let original = std::fs::read(&script).unwrap();
+            std::fs::write(&script, "print('different')").unwrap();
+            let changed = pai_skills::task::folder_sha256(&tide).unwrap();
+            assert_eq!(agree(&changed), Err("legacy_script"));
+            assert_eq!(kept.grants("tide-times").unwrap_err(), CHANGED);
+            std::fs::write(&script, original).unwrap();
+            assert!(forget(&state, "tide-times").unwrap());
+            assert_eq!(agree(&files), Err("legacy_script"));
+            assert_eq!(check()["agreed"], false);
+            assert_eq!(kept.grants("tide-times").unwrap_err(), NO_YES);
+        }
         pai_skills::set_no_yes_switch_here(None);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_personal_page_needs_no_script_grant() {
+        let dir = folder("personal");
+        let skills = dir.join("skills");
+        let page = skills.join("movie");
+        std::fs::create_dir_all(&page).unwrap();
+        std::fs::write(
+            page.join("SKILL.md"),
+            "---\nname: movie\ndescription: Film time, lower the light.\n---\nDim the light.",
+        )
+        .unwrap();
+        std::fs::write(page.join("skill.toml"), "page = true\n").unwrap();
+        assert_eq!(needs(&dir, &skills, "movie"), Ok(SkillNeeds::free()));
+        assert!(yeses(&dir).is_empty());
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
@@ -1192,22 +1195,7 @@ mod tests {
         std::fs::create_dir_all(&state).unwrap();
         let pushed = task_skill(&skills, "pushed-booth", r#"["camera", "light"]"#);
         std::fs::write(pushed.join(".pushed.json"), r#"{"computer":"desk"}"#).unwrap();
-        let store = task_skill(&skills, "store-tide", r#"["net", "speak"]"#);
-        let installed = pai_skills::package::Installed {
-            sha256: "cd".repeat(32),
-            manifest: pai_skills::package::Manifest {
-                format: 1,
-                name: "store-tide".into(),
-                version: "1.0.0".into(),
-                files: Vec::new(),
-            },
-            from_store: true,
-        };
-        std::fs::write(
-            store.join(pai_skills::package::INSTALLED_FROM),
-            serde_json::to_vec(&installed).unwrap(),
-        )
-        .unwrap();
+        let store = store_task(&skills, "store-tide", r#"["net", "speak"]"#);
         let other = task_skill(&skills, "hand-glow", r#"["light", "microphone"]"#);
         assert_eq!(pai_skills::source_of(&pushed), SkillSource::Pushed);
         assert_eq!(pai_skills::source_of(&store), SkillSource::Store);
@@ -1228,6 +1216,12 @@ mod tests {
             )
             .unwrap()
         };
+        for name in ["pushed-booth", "store-tide"] {
+            assert_eq!(
+                needs(&state, &skills, name).unwrap().stands,
+                SkillStands::Waiting
+            );
+        }
         let tide_sha = pai_skills::task::folder_sha256(&store).unwrap();
         for name in ["pushed-booth", "store-tide", "hand-glow"] {
             assert_eq!(kept.grants(name).unwrap_err(), NO_YES, "{name}");
@@ -1248,7 +1242,7 @@ mod tests {
         let dir = folder("needs");
         let (state, skills) = (dir.join("state"), dir.join("skills"));
         std::fs::create_dir_all(&state).unwrap();
-        let booth = task_skill(&skills, "photo-booth", r#"["camera", "light"]"#);
+        let booth = store_task(&skills, "photo-booth", r#"["camera", "light"]"#);
         let now = || needs(&state, &skills, "photo-booth").unwrap();
         let say = |files: &str, yes: bool| said(&state, &skills, ("photo-booth", files), yes, 5);
         let first = now();
@@ -1296,8 +1290,8 @@ mod tests {
         let dir = folder("waits");
         let (state, skills) = (dir.join("state"), dir.join("skills"));
         std::fs::create_dir_all(&state).unwrap();
-        let booth = task_skill(&skills, "photo-booth", r#"["camera"]"#);
-        task_skill(&skills, "desk-glow", r#"["light"]"#);
+        let booth = store_task(&skills, "photo-booth", r#"["camera"]"#);
+        store_task(&skills, "desk-glow", r#"["light"]"#);
         let wanted = Wanted::default();
         let waiting = || -> Vec<String> {
             let now = wanted.waiting(&state, &skills);
@@ -1354,6 +1348,26 @@ mod tests {
             }
         }
         assert_eq!(of(&["net", "camera", "notes"]), Ok(()));
+    }
+
+    fn store_task(skills: &Path, name: &str, grants: &str) -> std::path::PathBuf {
+        let store = task_skill(skills, name, grants);
+        let installed = pai_skills::package::Installed {
+            sha256: "cd".repeat(32),
+            manifest: pai_skills::package::Manifest {
+                format: 1,
+                name: name.into(),
+                version: "1.0.0".into(),
+                files: Vec::new(),
+            },
+            from_store: true,
+        };
+        std::fs::write(
+            store.join(pai_skills::package::INSTALLED_FROM),
+            serde_json::to_vec(&installed).unwrap(),
+        )
+        .unwrap();
+        store
     }
 
     fn task_skill(skills: &Path, name: &str, grants: &str) -> std::path::PathBuf {
@@ -1660,8 +1674,7 @@ mod tests {
         assert_eq!(yeses(&dir)[0].agreed_unix_ms, 2);
     }
 
-    /// Off, nothing is recorded or checked; bad fields and grants are
-    /// refused by name; other requests are not these.
+    /// Bad fields and grants are refused by name. Other requests go elsewhere.
     #[test]
     fn a_bad_check_is_refused() {
         let dir = folder("off");
