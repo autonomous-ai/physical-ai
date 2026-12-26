@@ -548,7 +548,7 @@ fn main() -> io::Result<()> {
         &bin,
         &bus_root,
         &dir,
-        &voice_settings,
+        &real_voice::Ready::on_the_relay(voice_settings.clone()),
         pai_sim::bus_speaker::DEVICE,
     )? {
         running.0.push(start(

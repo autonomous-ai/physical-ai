@@ -220,30 +220,31 @@ pub struct Model {
     /// robot's line in its door, so it asks the stand-in and never the relay.
     pub scripted: Option<(String, String)>,
     /// The mind's alone: the door (`--models`) that sends its question, whom a line was said to, to a scripted model of its
-    /// own ([`DEFAULT_ASKED_SCRIPT`]). None with a real voice: it asks the stream's real model, on the relay key.
+    /// own ([`DEFAULT_ASKED_SCRIPT`]). With a real voice it asks the stream's real model on the relay key (none here), or
+    /// the developer's own DeepSeek.
     pub asked: Option<PathBuf>,
     _standin: Option<pai_model_standin::Standin>,
     _asked: Option<pai_model_standin::Standin>,
 }
 
-/// The mind's model. With a real voice, the settings it has too (`voice_settings`: the relay, and the run's private copy of the
-/// key). With none, the scripted model on a free
+/// The mind's model. With a real voice, the settings it has too (`voice`: the relay's or the developer's own services, and the
+/// run's private copies of the keys). With none, the scripted model on a free
 /// loopback port (`script`, else the stand-in's desk script), and beside it the one asked whom a line was said to (`asked`,
 /// else [`DEFAULT_ASKED_SCRIPT`]), with its token in `DIR/brain/model.token` (0600), every request
 /// in `DIR/brain/model.asked.jsonl`, and a settings file for it in `DIR/brain/second.json`.
 pub fn model(
     dir: &Path,
-    voice_settings: Option<&Path>,
+    voice: Option<&crate::real_voice::Ready>,
     script: Option<&Path>,
     asked: Option<&Path>,
     clock: Option<&Path>,
 ) -> io::Result<Model> {
-    if let Some(path) = voice_settings {
+    if let Some(voice) = voice {
         return Ok(Model {
-            second_config: path.to_owned(),
-            told: "the relay's, on your relay key".to_owned(),
+            second_config: voice.settings.clone(),
+            told: voice.told.to_owned(),
             scripted: None,
-            asked: None,
+            asked: voice.door.clone(),
             _standin: None,
             _asked: None,
         });
@@ -2026,7 +2027,8 @@ mod tests {
     #[test]
     fn with_a_real_voice_the_mind_reads_the_voices_own_settings() {
         let dir = folder("voice-model");
-        let model = model(&dir, Some(Path::new("/k/second.json")), None, None, None).unwrap();
+        let voice = crate::real_voice::Ready::on_the_relay("/k/second.json".into());
+        let model = model(&dir, Some(&voice), None, None, None).unwrap();
         assert_eq!(model.second_config, Path::new("/k/second.json"));
         assert!(!dir.join("brain").exists(), "no stand-in, no files");
         std::fs::remove_dir_all(&dir).unwrap();

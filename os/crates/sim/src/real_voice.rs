@@ -1,5 +1,6 @@
 //! The lamp's voice on a developer's computer (`pai-sim run DIR --real-voice=second --microphone`, or `--page`): the programs a lamp
-//! has for it, `pai-sound`, `pai-speak` and `pai-hear`, beside `pai-mind`, on the team's one relay key. pai-sim's microphone is theirs
+//! has for it, `pai-sound`, `pai-speak` and `pai-hear`, beside `pai-mind`, on the developer's own keys when all are there, else on the team's
+//! one relay key. pai-sim's microphone is theirs
 //! (`bus:mic1`, which `mic.rs` or the page feeds), and their speaker is the host's or the page's.
 //!
 //! The key goes into one private copy (`$XDG_RUNTIME_DIR` when that is a private folder, memory-backed; else `DIR/voice/keep`), beside
@@ -43,6 +44,107 @@ pub fn check(args: &[String], bin: &Path) -> Result<(), String> {
             bin.display()
         )),
         None => Ok(()),
+    }
+}
+
+/// Whose keys the voice runs on. Each key goes to its own service alone.
+#[derive(Debug)]
+pub enum Services<'a> {
+    Own(Own<'a>),
+    Relay(Relay<'a>),
+}
+
+/// The developer's own keys: DeepSeek for the answers (at an address of their own when they gave one), Deepgram to hear, and
+/// ElevenLabs or OpenAI to speak.
+#[derive(Debug)]
+pub struct Own<'a> {
+    pub deepseek: &'a Key,
+    pub deepseek_url: &'a str,
+    pub deepgram: &'a Key,
+    pub speech: Speech,
+    pub speech_key: &'a Key,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Speech {
+    ElevenLabs,
+    OpenAi,
+}
+
+/// DeepSeek's own address, and the name its fast model has there.
+const DEEPSEEK_URL: &str = "https://api.deepseek.com";
+const DEEPSEEK_MODEL: &str = "deepseek-flash";
+const OPENAI_URL: &str = "https://api.openai.com/v1";
+
+/// The developer's own keys when all three services have one, as a person's own key goes before the lamp's; else the relay's.
+/// Or why there is neither, in one line that holds no value. An address of theirs that can't be right is said and never worked
+/// around: what they say was meant for their own service.
+pub fn services(keys: &crate::keys::Keys) -> Result<Services<'_>, String> {
+    let deepseek_url = (keys.deepseek_url.as_ref()).map_or(DEEPSEEK_URL, |url| url.expose().trim());
+    if !service_url_ok(deepseek_url) {
+        return Err(
+            "own.deepseek_url must be an https:// address with a host and no ? # or @ (your DeepSeek key is sent there)"
+                .to_owned(),
+        );
+    }
+    let elevenlabs = (keys.elevenlabs.as_ref()).map(|key| (Speech::ElevenLabs, key));
+    let speech = elevenlabs.or((keys.openai.as_ref()).map(|key| (Speech::OpenAi, key)));
+    if let (Some(deepseek), Some(deepgram), Some((speech, speech_key))) =
+        (&keys.deepseek, &keys.deepgram, speech)
+    {
+        return Ok(Services::Own(Own {
+            deepseek,
+            deepseek_url,
+            deepgram,
+            speech,
+            speech_key,
+        }));
+    }
+    let missing: Vec<&str> = [
+        ("own.deepseek", keys.deepseek.is_none()),
+        ("own.deepgram", keys.deepgram.is_none()),
+        ("own.elevenlabs or own.openai", speech.is_none()),
+    ]
+    .into_iter()
+    .filter_map(|(name, missing)| missing.then_some(name))
+    .collect();
+    relay(keys).map(Services::Relay).map_err(|why| {
+        if missing.len() == 3 {
+            why
+        } else {
+            format!(
+                "{why}; of your own keys {} is missing",
+                missing.join(" and ")
+            )
+        }
+    })
+}
+
+/// What the voice's programs and `pai-mind` are started with.
+#[derive(Debug)]
+pub struct Ready {
+    /// The settings they all read, which name the key files.
+    pub settings: PathBuf,
+    /// `pai-mind`'s route for its question, whom a line was said to (`--models`): on the developer's own keys, as the lamp's own
+    /// line for it names the relay.
+    pub door: Option<PathBuf>,
+    /// The folder with the developer's Deepgram key, as `pai-hear` is given a person's own.
+    own: Option<PathBuf>,
+    /// The voice isn't ElevenLabs', so the lamp's model for it isn't asked for.
+    openai: bool,
+    pub told: &'static str,
+}
+
+impl Ready {
+    /// On the relay, by the settings at `settings`.
+    pub fn on_the_relay(settings: PathBuf) -> Self {
+        Self {
+            settings,
+            door: None,
+            own: None,
+            openai: false,
+            told: "the relay's, on your relay key",
+        }
     }
 }
 
@@ -191,18 +293,17 @@ impl Drop for KeyGuard {
     }
 }
 
-/// The key's copy and the settings that name it, in a folder made anew: the settings' path, which the three programs and `pai-mind`
-/// are given. Nothing is left behind when it fails.
-pub fn prepare(home: &KeyHome, relay: &Relay) -> io::Result<PathBuf> {
+/// The keys' copies and the settings that name them, in a folder made anew. Nothing is left behind when it fails.
+pub fn prepare(home: &KeyHome, services: &Services) -> io::Result<Ready> {
     remove_key_home(&home.path);
-    let made = keep(home, relay);
+    let made = keep(home, services);
     if made.is_err() {
         remove_key_home(&home.path);
     }
     made
 }
 
-fn keep(home: &KeyHome, relay: &Relay) -> io::Result<PathBuf> {
+fn keep(home: &KeyHome, services: &Services) -> io::Result<Ready> {
     fs::DirBuilder::new()
         .recursive(true)
         .mode(0o700)
@@ -217,11 +318,45 @@ fn keep(home: &KeyHome, relay: &Relay) -> io::Result<PathBuf> {
         file.write_all(text.as_bytes())?;
         Ok::<_, io::Error>(path)
     };
-    let key = private("relay.key", relay.key.expose())?;
-    let mut settings: serde_json::Value = serde_json::from_str(SETTINGS)?;
-    settings["llm_base_url"] = relay.url.into();
-    settings["llm_credential_file"] = key.display().to_string().into();
-    private("second.json", &settings.to_string())
+    let of = |path: PathBuf| path.display().to_string();
+    let own = match services {
+        Services::Own(own) => own,
+        Services::Relay(relay) => {
+            let key = private("relay.key", relay.key.expose())?;
+            let mut settings: serde_json::Value = serde_json::from_str(SETTINGS)?;
+            settings["llm_base_url"] = relay.url.into();
+            settings["llm_credential_file"] = of(key).into();
+            return private("second.json", &settings.to_string()).map(Ready::on_the_relay);
+        }
+    };
+    let deepseek = of(private("deepseek.key", own.deepseek.expose())?);
+    // By the name `pai-hear` looks for: with it all speech goes to Deepgram's own address.
+    private("own_deepgram.key", own.deepgram.expose())?;
+    let speech = of(private("speech.key", own.speech_key.expose())?);
+    let (provider, speech_url) = match own.speech {
+        Speech::ElevenLabs => ("elevenlabs", pai_msgs::own_voice::ELEVENLABS_API),
+        Speech::OpenAi => ("openai", OPENAI_URL),
+    };
+    let settings = serde_json::json!({
+        "llm_base_url": own.deepseek_url,
+        "llm_model": DEEPSEEK_MODEL,
+        "llm_credential_file": deepseek,
+        // The same address, so that `pai-mind` asks it as DeepSeek, without its thinking, as on a lamp.
+        "deepseek_base_url": own.deepseek_url,
+        "deepseek_model": DEEPSEEK_MODEL,
+        "tts_provider": provider,
+        "tts_base_url": speech_url,
+        "tts_credential_file": speech,
+    });
+    // With no address of its own the line is asked at the settings', so at DeepSeek too.
+    let door = format!("{} {DEEPSEEK_MODEL}\n", crate::brain::THOUGHT_PROGRAM);
+    Ok(Ready {
+        settings: private("second.json", &settings.to_string())?,
+        door: Some(private("models", &door)?),
+        own: Some(home.path.clone()),
+        openai: own.speech == Speech::OpenAi,
+        told: "DeepSeek, on your own key",
+    })
 }
 
 /// The three programs as their product units start them, on the lamp's bus and its settings: what is heard comes from pai-sim's
@@ -230,16 +365,17 @@ pub fn parts(
     bin: &Path,
     bus_root: &Path,
     dir: &Path,
-    settings: &Path,
+    ready: &Ready,
     speaker: &str,
 ) -> io::Result<Vec<Part>> {
+    let settings = &ready.settings;
     let kept = dir.join("speak");
     fs::DirBuilder::new()
         .recursive(true)
         .mode(0o700)
         .create(&kept)?;
     let of = |path: &Path| path.display().to_string();
-    let given: [Vec<String>; 3] = [
+    let mut given: [Vec<String>; 3] = [
         vec![
             "--microphone".into(),
             "bus:mic1".into(),
@@ -249,8 +385,6 @@ pub fn parts(
         vec![
             "--config".into(),
             of(settings),
-            "--model".into(),
-            "eleven_v4_turbo".into(),
             "--recordings".into(),
             of(&dir.join("skills")),
             "--kept".into(),
@@ -263,6 +397,12 @@ pub fn parts(
             of(bin),
         ],
     ];
+    if !ready.openai {
+        given[1].extend(["--model".into(), "eleven_v4_turbo".into()]);
+    }
+    if let Some(own) = &ready.own {
+        given[2].extend(["--own-keys".into(), of(own)]);
+    }
     let part = |(name, mut args): (&'static str, Vec<String>)| {
         args.extend(["--bus-root".to_owned(), of(bus_root)]);
         Part {
@@ -381,7 +521,9 @@ mod tests {
             ),
         ] {
             let keys = keys_with(&set);
-            let settings = prepare(&home, &relay(&keys).unwrap()).unwrap();
+            let ready = prepare(&home, &services(&keys).unwrap()).unwrap();
+            assert!(ready.door.is_none(), "the lamp's own line names the relay");
+            let settings = ready.settings.clone();
             let text = fs::read_to_string(&settings).unwrap();
             assert!(!text.contains(KEY));
             let mut given: serde_json::Value = serde_json::from_str(&text).unwrap();
@@ -403,7 +545,7 @@ mod tests {
                 Path::new("/bin-dir"),
                 Path::new("/bus"),
                 &dir,
-                &settings,
+                &ready,
                 "default",
             )
             .unwrap();
@@ -419,6 +561,105 @@ mod tests {
         drop(KeyGuard::new(&home.path));
         assert!(!home.path.exists());
         let _ = (fs::remove_dir_all(&dir), fs::remove_dir_all(&run));
+    }
+
+    /// Each of the developer's own keys goes to its own service alone, in one private file, and nothing to the relay: the question
+    /// whom a line was said to neither, though the lamp's own line for it names the relay.
+    #[test]
+    fn a_developers_own_keys_go_each_to_its_own_service_and_none_to_the_relay() {
+        let own = [
+            ("LAMPOS_VOICE_DEEPSEEK_KEY", "made-up-deepseek"),
+            ("LAMPOS_VOICE_DEEPGRAM_KEY", "made-up-deepgram"),
+        ];
+        let relay = ("PAI_RELAY_KEY", "made-up-relay");
+        let dir = folder("own");
+        let run = runtime("own-run");
+        let home = key_home(&dir, Some(run.as_os_str()));
+        let read = |path: &Path| fs::read_to_string(path).unwrap();
+        for (speaks, provider, at) in [
+            (
+                "LAMPOS_VOICE_ELEVENLABS_KEY",
+                "elevenlabs",
+                "https://api.elevenlabs.io/v1",
+            ),
+            (
+                "LAMPOS_VOICE_OPENAI_KEY",
+                "openai",
+                "https://api.openai.com/v1",
+            ),
+        ] {
+            // Before the relay's, which is there too.
+            let keys = keys_with(&[own[0], own[1], (speaks, "made-up-speech"), relay]);
+            let ready = prepare(&home, &services(&keys).unwrap()).unwrap();
+            let text = read(&ready.settings);
+            let given: serde_json::Value = serde_json::from_str(&text).unwrap();
+            assert_eq!(given["llm_base_url"], DEEPSEEK_URL);
+            assert_eq!(given["deepseek_base_url"], DEEPSEEK_URL);
+            assert_eq!(given["tts_provider"], provider);
+            assert_eq!(given["tts_base_url"], at);
+            let key = |name: &str| read(Path::new(given[name].as_str().unwrap()));
+            assert_eq!(key("llm_credential_file"), "made-up-deepseek");
+            assert_eq!(key("tts_credential_file"), "made-up-speech");
+            assert_eq!(
+                read(&home.path.join("own_deepgram.key")),
+                "made-up-deepgram"
+            );
+            // The judge's line has no address, so it goes where the settings say.
+            assert_eq!(
+                read(ready.door.as_ref().unwrap()),
+                "pai-thought deepseek-flash\n"
+            );
+            for file in fs::read_dir(&home.path).unwrap() {
+                let file = file.unwrap();
+                assert_eq!(file.metadata().unwrap().mode() & 0o777, 0o600);
+                let text = read(&file.path());
+                assert!(!text.contains("made-up-relay") && !text.contains("campaign-api"));
+            }
+            let parts = parts(
+                Path::new("/bin-dir"),
+                Path::new("/bus"),
+                &dir,
+                &ready,
+                "default",
+            )
+            .unwrap();
+            let args = |at: usize| parts[at].args.join(" ");
+            assert!(
+                parts
+                    .iter()
+                    .all(|part| !part.args.join(" ").contains("made-up"))
+            );
+            assert_eq!(
+                args(1).contains("eleven_v4_turbo"),
+                provider == "elevenlabs"
+            );
+            let theirs = format!("--own-keys {}", home.path.display());
+            assert!(args(2).contains(&theirs), "{}", args(2));
+        }
+        drop(KeyGuard::new(&home.path));
+        let _ = (fs::remove_dir_all(&dir), fs::remove_dir_all(&run));
+    }
+
+    /// With one of their own missing it is the relay's key, and with none of that the line says which is missing.
+    #[test]
+    fn own_keys_that_are_not_all_there_give_way_to_the_relays() {
+        let some = ("LAMPOS_VOICE_DEEPSEEK_KEY", "made-up-deepseek");
+        let keys = keys_with(&[some, ("PAI_RELAY_KEY", "made-up-relay")]);
+        assert!(matches!(services(&keys), Ok(Services::Relay(_))));
+        let why = services(&keys_with(&[some])).unwrap_err();
+        assert!(
+            why.contains("own.deepgram and own.elevenlabs or own.openai is missing"),
+            "{why}"
+        );
+        assert!(!why.contains("made-up"), "{why}");
+        // An address that can't be right is said, with the relay's key there too.
+        let bad = ("LAMPOS_VOICE_DEEPSEEK_URL", "http://plain.invalid");
+        let keys = keys_with(&[some, bad, ("PAI_RELAY_KEY", "made-up-relay")]);
+        let why = services(&keys).unwrap_err();
+        assert!(
+            why.contains("own.deepseek_url") && !why.contains("plain"),
+            "{why}"
+        );
     }
 
     #[test]
