@@ -589,6 +589,36 @@ impl Model for AtAPause {
     }
 }
 
+/// The name in an open line's words, as `pai-hear` tells them, is said on the bus as a call while the line
+/// is open, with no model there; its sound was never heard.
+#[tokio::test]
+async fn a_line_that_opens_with_its_name_is_a_call_before_it_is_over() {
+    let mut lamp = Lamp::new("so-far", None);
+    let mut slowest = Duration::ZERO;
+    for n in 0..20 {
+        let line = format!("l-{n}");
+        let open = json!({"line": line, "final": false, "called": {"open": false},
+            "start_us": monotonic_us(), "words": "Hey Lamp,", "opened": "person"});
+        lamp.lines.publish_json(monotonic_us(), &open).unwrap();
+        let from = Instant::now();
+        let early = loop {
+            assert!(from.elapsed() < Duration::from_secs(5), "never called");
+            if let Some(message) = lamp.verdicts.recv(Duration::from_millis(1)).unwrap() {
+                let verdict: CallVerdict = message.parse().unwrap();
+                if verdict.line == line {
+                    break verdict;
+                }
+            }
+        };
+        slowest = slowest.max(from.elapsed());
+        assert_eq!(early.called.why, Some(CalledWhy::Name));
+        assert!(!early.settled);
+        lamp.says(&line, "Hey Lamp, what time is it?");
+        assert!(lamp.settled(&line).await.called.open);
+    }
+    eprintln!("called at most {slowest:?} after the words");
+}
+
 /// Said on an open line: until when its words are.
 async fn paused(lamp: &mut Lamp, pauses: &mut Subscriber) -> (u64, CallPause) {
     paused_in(lamp, pauses, "l-1").await

@@ -19,9 +19,13 @@ Slice=pai-parts.slice
 # The voice's own settings and key, as pai-mind reads them.
 LoadCredential=second:/etc/pai/voice/second.json
 LoadCredential=key:/etc/pai/voice/credential
+# The person's own keys, as own_<file>. Made if it isn't there: systemd 252 starts no unit whose credential is missing.
+ConfigurationDirectory=pai/voice/own
+ConfigurationDirectoryMode=0700
+LoadCredential=own:/etc/pai/voice/own
 # camera/image's folder: only the units that read the camera see it (#10152).
 InaccessiblePaths=-/run/pai-eyes-image
-ExecStart=/opt/pai/hear/current/pai-hear --bus-root /run/pai-bus --second-config %d/second --key-file %d/key --turn-end /opt/pai/voice/current
+ExecStart=/opt/pai/hear/current/pai-hear --bus-root /run/pai-bus --second-config %d/second --key-file %d/key --own-keys %d --turn-end /opt/pai/voice/current
 Restart=on-failure
 RestartSec=5s
 StandardInput=null

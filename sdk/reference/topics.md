@@ -7711,8 +7711,8 @@ Fields of `HearingHeard` (`crates/msgs/src/brain_v3.rs`):
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
-| `until_us` | integer | µs | On the clock of `mic2/audio`'s own stamps. A little behind the sound: a line takes along what was said just before it is noticed. |
-| `line` | object of `id` and `start_us` (may be absent) | — | The line that is open, if one is. |
+| `until_us` | integer | µs | On the clock of `mic2/audio`'s own stamps. |
+| `line` | object, see [`OpenLine`](#type-openline) (may be absent) | — | The line that is open, if one is. |
 
 Example values (made up from the type, not from a lamp):
 
@@ -7747,7 +7747,7 @@ Fields of `HearingLine` (`crates/msgs/src/brain_v3.rs`):
 | `start_us` | integer | µs | When the person began it. |
 | `words` | string (may be absent) | — | What was said. |
 | `until_us` | integer (may be absent) | µs | On a line not final yet, at a pause: `words` are all that whoever began the line had said by this moment, and they have said nothing since. |
-| `sound` | object, see [`HeardSound`](#type-heardsound) (may be absent) | — | How it sounded, with the final line. |
+| `sound` | object, see [`HeardSound`](#type-heardsound) (may be absent) | — | How it sounded: with the final line, and at a pause (`until_us`), so far (contract 0.332). |
 | `person_sure` | integer (may be absent) | — | How sure the ears are that a person speaks in it, in hundredths, by its sound alone (contract 0.306): the lamp's motors sound like speech to who hears a line begin, and not to them. |
 | `opened` | one of `person`, `touch`, `computer`, `typed` (may be absent) | — | Who opened the line: a fact, not a judgment (contract 0.114). |
 | `care` | boolean (may be absent) | — | It belongs to a care turn (contract 0.121): its words say a person might harm themselves, or ask who they can call soon after such words. |
@@ -9330,6 +9330,17 @@ One act the lamp can do: its file's name, and what it shows.
 | `voice` | string (may be absent) | — | How the voice says the words the act is marked on, in plain words (`whispers`; contract 0.221). |
 | `voice_only` | boolean (may be absent) | — | It has that and asks nothing of the body or the light. |
 | `says` | list of string (may be absent) | — | What the act itself says as it goes (contract 0.256), as its file has it written out: the voice makes each ahead. |
+
+<a id="type-openline"></a>
+
+### `OpenLine`
+
+The line that is open as `HearingHeard` is said.
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `id` | string | — | — |
+| `start_us` | integer | µs | When it began, as `hearing/line` says it. |
 
 <a id="type-outcome"></a>
 

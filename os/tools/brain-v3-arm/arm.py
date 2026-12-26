@@ -59,13 +59,19 @@ NEW = ["pai-posture", "pai-gate", "pai-attention", "pai-mind", "pai-learn", "pai
 # choice, pai-choice, is gone too: pai-act carries the stream's acts out, so no B carries a decider.
 STOP = ["pai-policy", "pai-mood", "pai-call"]
 # What does the old voice's job without it (docs/hear-and-speak.md): its microphone and speaker, its hearing, its
-# speech. With --new-voice they are added and it is stopped, as both want the same devices and topics.
-NEW_VOICE = ["pai-sound", "pai-hear", "pai-speak"]
+# speech, and whose voice said a line, which pai-hear asks (contract 0.332); that one reads the model of the lamp's own
+# pai-voice folder. With --new-voice they are added and it is stopped, as both want the same devices and topics.
+NEW_VOICE = ["pai-sound", "pai-hear", "pai-speak", "pai-same-voice"]
 # What another program takes over from the old voice, as lines added to its unit where that is gone: pai-light draws
 # the ring then, or it stays dark.
 TAKES_OVER = {"pai-light": os.path.join("os", "crates", "light", "pai-light-draws.conf")}
 # And whose program they need beside them: pai-hear reads a line from the plain microphone, which pai-ears gives.
 VOICE_SWAP = ["pai-ears"]
+# And what else the old voice did: the lamp's yeses on consent/state and the settings asked for on voice/set are
+# setup's settings program's (docs/setup.md, "The settings program"). Without it nobody says them once the voice is stopped.
+VOICE_NEW = ["pai-setup-settings"]
+# A part whose unit has another name than the program it starts.
+PROGRAMS = {"pai-setup-settings": "pai-setup"}
 TOOLS = ["pai-bus"]
 # What a swapped program starts beside its own binary (the PM's 04:35 on #11876): carried with it,
 # as a tool is, whenever that program is swapped, on top of what `on` copies from its A folder (the
@@ -199,7 +205,7 @@ def socket_texts(root, name, part):
 
 def unit_text(root, name, program=None):
     """The unit with its comments dropped and its start line pointed at the trial folder."""
-    program = program or name
+    program = program or PROGRAMS.get(name, name)
     with open(unit_file(root, name)) as f:
         lines = [line.rstrip("\n") for line in f if not line.startswith("#")]
     start = re.compile(r"^ExecStart=/opt/pai/[a-z0-9-]+/current/%s( |$)" % re.escape(program))
@@ -281,8 +287,8 @@ def make(artifact, root, swap, new, tools, stop=(), own=()):
         if not NAME.fullmatch(name):
             raise Refused("not a program's name: %r" % name)
     write_carried(root, os.path.join(artifact, CARRIED))
-    names = swap + new + tools
-    if len(set(names + stop)) != len(names + stop):
+    names = [PROGRAMS.get(name, name) for name in swap + new + tools]
+    if len(set(names + stop)) != len(names + stop) or any(part in names for part in PROGRAMS):
         raise Refused("a program is named twice")
     for name in swap:
         unit_file(root, name)  # a swap reads the lamp's own unit, which the product must have
@@ -307,6 +313,7 @@ def make(artifact, root, swap, new, tools, stop=(), own=()):
         "@TOOLS@": " ".join(tools),
         "@SOCKETS@": " ".join(sockets),
         "@HEAR@": HEAR,
+        "@RUNS@": "\n".join("  %s) echo %s;;" % pair for pair in PROGRAMS.items()),
         "@OWN@": "\n".join(own_line(root, name) for name in own),
         "@SETTINGS@": "\n".join(filter(None, (own_settings(root, name) for name in swap))),
         "@FOLDERS@": " ".join(FOLDERS),
@@ -327,7 +334,7 @@ def main(argv):
     p.add_argument("--new", nargs="*", default=NEW, help="Brain v3's own parts, added with their units")
     p.add_argument("--stop", nargs="*", default=STOP, help="today's programs kept down while B is on")
     p.add_argument("--new-voice", action="store_true",
-                   help="%s in pai-voice's place, with the build's %s" % (", ".join(NEW_VOICE), ", ".join(VOICE_SWAP)))
+                   help="%s in pai-voice's place, with the build's %s" % (", ".join(NEW_VOICE + VOICE_NEW), ", ".join(VOICE_SWAP)))
     p.add_argument("--own-line", nargs="*", default=[], metavar="PROGRAM",
                    help="swapped programs that start with the build's own arguments, not the lamp's")
     p.add_argument("--tools", nargs="*", default=TOOLS, help="carried with no unit")
@@ -337,7 +344,7 @@ def main(argv):
     if args.new_voice:
         args.swap = [b for b in args.swap if b != "pai-voice"]
         args.swap += [b for b in VOICE_SWAP if b not in args.swap]
-        args.new, args.stop = NEW_VOICE + args.new, args.stop + ["pai-voice"]
+        args.new, args.stop = NEW_VOICE + VOICE_NEW + args.new, args.stop + ["pai-voice"]
     try:
         text = make(args.artifact, args.root, args.swap, args.new, args.tools, args.stop, args.own_line)
     except (Refused, OSError) as error:

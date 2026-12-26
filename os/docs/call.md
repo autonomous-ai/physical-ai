@@ -40,7 +40,7 @@ the detector missed: the bridge.
 | `stop/heard` | a stop or a pause, from the stop model (`word`; without one, whichever the words tell), and what it was said over (`over`: words, a move, both or nothing). From `pai-stop` alone, which holds its bar and says it at once: `pai-gate` holds the motors by it, without this judge |
 | `hearing/heard` | up to when `pai-hear` has decided what is in a line and what in none, and the open one: whose a stop word was, or nobody's |
 | `gate/hold` | the word the lamp is held for (`word_us`): one never read here is a stop |
-| `hearing/line` | the final line's words: the backup when no model heard the name, a stop or a pause. Never kept or logged |
+| `hearing/line` | the final line's words: the backup when no model heard the name, a stop or a pause. An open line's settled words so far: whether they open with the name (contract 0.350), and what is asked at a pause. Never kept or logged |
 | `world/state` | the room and what was said before, for the question about a line nothing called |
 
 On a verdict of kind `pause`, `pai-voice` cuts the lamp's speech at once and
@@ -49,7 +49,9 @@ On a verdict of kind `pause`, `pai-voice` cuts the lamp's speech at once and
 It says `call/verdict` as `{line, called: {open, why}, score, waited_ms,
 at_us, kind, settled}`. **Early ones** come from the sound, to act on at once:
 the call, a stop or a pause, and the name when it is heard in a line something
-else called first. **One `settled: true`** follows for every line (contract
+else called first. The name in an open line's first words is one too (contract 0.350): `pai-hear`
+reads the line better meanwhile, and the lamp looks up while they still speak. If the whole words open with
+another name, and its sound was not heard, the line is judged like any that nothing called. **One `settled: true`** follows for every line (contract
 0.114), once its final `hearing/line` is read and its call is known: what the
 line was, for good. It repeats what was said before it and cuts nothing: a
 stop or a pause always has a verdict of its own first, so who acts on one passes

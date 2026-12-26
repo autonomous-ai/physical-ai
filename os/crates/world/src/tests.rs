@@ -275,6 +275,40 @@ fn what_was_heard_of_its_sound_is_when_it_last_sounded() {
     assert_eq!(played(0, Some("dropped"), T0 + 3 * S), Some(3_000));
 }
 
+/// "Hey Lam" becomes "Hey Lan" once the line is whole, said to somebody else: the mind called the lamp by
+/// its first words and says no in the end, and no talk with the lamp is open by it. The no to another line
+/// takes nothing from a call.
+#[test]
+fn a_call_ends_with_its_own_lines_no_and_with_no_other() {
+    let turn = |id: u64, state: &str, at: u64| -> HearingTurn {
+        let turn = serde_json::json!({"line": format!("l-{id}"), "state": state, "since_us": at});
+        serde_json::from_value(turn).unwrap()
+    };
+    let early: CallVerdict = serde_json::from_value(serde_json::json!({
+        "line": "l-7", "called": {"open": true, "why": "name"}, "waited_ms": 0, "at_us": T0 + S,
+        "settled": false, "kind": "start"
+    }))
+    .unwrap();
+    for (no_to, open) in [(7, false), (6, true)] {
+        let mut world = World::new();
+        world.hearing_turn(&turn(6, "speaking", T0 - 2 * S), T0 - 2 * S);
+        world.hearing_turn(&turn(6, "ended", T0 - S), T0 - S);
+        world.heard(&heard("and now the news", true, 6), T0 - S);
+        world.hearing_turn(&turn(7, "speaking", T0), T0);
+        world.verdict(&early, T0 + S);
+        assert!(world.snapshot(T0 + S, false).conversation_open);
+        world.hearing_turn(&turn(7, "ended", T0 + 2 * S), T0 + 2 * S);
+        world.heard(&heard("can you pass me that", true, 7), T0 + 2 * S);
+        world.verdict(&judged(no_to, false), T0 + 3 * S);
+        let told = world.snapshot(T0 + 4 * S, false).conversation_open;
+        assert_eq!(told, open, "a no to line {no_to}");
+        // The mind tells its first word of that line again: no new call.
+        world.verdict(&early, T0 + 5 * S);
+        let told = world.snapshot(T0 + 5 * S, false).conversation_open;
+        assert_eq!(told, open, "a no to line {no_to}, told again");
+    }
+}
+
 /// A head turned roughly this way isn't yet a look at the lamp: their eyes say it where they were
 /// read, in both places the moment tells it.
 #[test]

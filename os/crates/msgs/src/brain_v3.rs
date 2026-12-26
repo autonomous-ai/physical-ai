@@ -780,7 +780,7 @@ pub enum CalledWhy {
     Window,
     /// A hand on the lamp.
     Touch,
-    /// A paired computer opened it.
+    /// A paired computer opened it, and a person said it.
     Computer,
     /// With none of the others: the model took it as said to the lamp, asked
     /// by `pai-mind` once its words were in (`call/verdict` only).
@@ -836,6 +836,30 @@ pub struct HeardSound {
     /// Absent when no print was made of it: too short a line, or one said over the lamp's own voice.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub voice: Option<u64>,
+}
+
+/// What `voices/whose` answers (contract 0.332): `pai-hear` attaches the start of a line's own sound from the cleaned
+/// microphone (16 kHz, one channel, S16LE), and is told whose voice it is among those heard lately. The sound is kept
+/// nowhere, the print of the voice in that program's memory alone.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WhoseVoice {
+    /// As [`HeardSound::voice`]: a passing number, never who somebody is. Absent when no print could be made of it, as of a
+    /// line under 1.5 s.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub voice: Option<u64>,
+}
+
+impl WhoseVoice {
+    pub const SERVICE: &str = "voices/whose";
+    pub const TYPE: &str = "pai_msgs/WhoseVoice";
+    pub const CALLERS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-hear.service", "pai")];
+    /// `pai-same-voice`: the only server whose answers are taken.
+    pub const SERVER: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-same-voice.service", "pai")];
+    /// The least of a line that is judged, in samples: 1.5 s.
+    pub const LEAST_SAMPLES: usize = 24_000;
+    /// What is judged of a longer one: its first 1.8 s, the 0.3 s before its first speech with them. They told the voices
+    /// apart no worse than 3 s, and are there before the line is over (`docs/same-voice.md`).
+    pub const ASKED_SAMPLES: usize = 28_800;
 }
 
 /// The speech-to-text model that heard a line ([`HeardSound::heard_by`]).
@@ -947,8 +971,7 @@ pub struct HearingLine {
     /// another voice has spoken in the line since. [`CallPause`] answers it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub until_us: Option<u64>,
-    /// How it sounded, with
-    /// the final line.
+    /// How it sounded: with the final line, and at a pause (`until_us`), so far (contract 0.332).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sound: Option<HeardSound>,
     /// How sure the ears are that a person speaks in it, in hundredths, by its sound alone (contract 0.306): the lamp's
@@ -1006,6 +1029,23 @@ pub enum AgainHad {
     Had,
 }
 
+/// A paired computer opens the next line (`hearing/open`, contract 0.316), asked by `pai-control` of `pai-hear`:
+/// whoever begins to speak within `for_ms` speaks to the lamp. Answered `{line}` as they begin, with that line's
+/// `opened` then `computer`; or refused with `nobody_spoke`, `muted`, or `newer`, when another ask took its place.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HearingOpen {
+    /// How long the asker waits for somebody to speak. 0 takes back the ask that waits, which then ends with `withdrawn`.
+    pub for_ms: u32,
+}
+
+impl HearingOpen {
+    pub const SERVICE: &str = "hearing/open";
+    pub const TYPE: &str = "pai_msgs/HearingOpen";
+    pub const CALLERS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-control.service", "pai")];
+    /// `pai-hear`: the only server whose answers are taken.
+    pub const SERVER: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-hear.service", "pai")];
+}
+
 /// Who opened a line (`hearing/line`'s `opened`, contract 0.114).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -1035,9 +1075,9 @@ impl HearingLine {
     }
 
     /// What somebody said aloud in the room, so far or whole: none of a sound with no words in it, and
-    /// of what was typed or came from a computer.
+    /// of what was typed. A line a computer opened is said by a person as any other.
     pub fn said_aloud(&self) -> Option<&str> {
-        let aloud = !matches!(self.opened, Some(OpenedBy::Computer | OpenedBy::Typed));
+        let aloud = self.opened != Some(OpenedBy::Typed);
         let words = self.words.as_deref().filter(|_| aloud)?;
         words.chars().any(char::is_alphanumeric).then_some(words)
     }
@@ -1053,8 +1093,11 @@ impl HearingLine {
         check_id("line", &self.line)?;
         self.called.check()?;
         check_face(self.face.as_deref(), self.who)?;
-        if !self.r#final && (self.sound.is_some() || self.faced) {
-            return invalid("a line has its sound and faced only once it is final".into());
+        if !self.r#final && self.faced {
+            return invalid("a line has faced only once it is final".into());
+        }
+        if self.sound.is_some() && !self.r#final && self.until_us.is_none() {
+            return invalid("a line has its sound at a pause, and once it is final".into());
         }
         if let Some(until_us) = self.until_us
             && (self.r#final || self.words.is_none() || until_us == 0)
@@ -1280,12 +1323,9 @@ impl CallVerdict {
         self.settled.then_some(self.called.open || halts)
     }
 
-    /// Whether somebody in the room said it aloud to the lamp: not one typed, nor a computer's.
+    /// Whether somebody in the room said it aloud to the lamp: not one typed.
     pub fn said_aloud_to_the_lamp(&self) -> bool {
-        let aloud = !matches!(
-            self.called.why,
-            Some(CalledWhy::Computer | CalledWhy::Typed)
-        );
+        let aloud = self.called.why != Some(CalledWhy::Typed);
         aloud && self.to_the_lamp() == Some(true)
     }
 

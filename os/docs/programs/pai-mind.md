@@ -47,7 +47,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `controls/touch` | – | `pai-controls` |
 | `gate/hold` | kept | `pai-gate` |
 | `gate/senses` | kept | `pai-gate` |
-| `hearing/heard` | kept | by the design, not seen in the code: `pai-hear` |
+| `hearing/heard` | kept | `pai-hear` |
 | `hearing/line` | event | `pai-voice` |
 | `hearing/turn` | kept | `pai-voice` |
 | `memory/ahead` | kept | `pai-memory` |

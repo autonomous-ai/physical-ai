@@ -4,12 +4,16 @@
 //!
 //! **Each line stands for itself.** One that is over waits here for its words while the next is already open, and the
 //! next is never kept waiting for them.
-use pai_msgs::{Called, HeardBy, HeardSound, HearingLine, HearingTurn, OpenedBy, TurnState};
+use pai_msgs::{
+    Called, HeardBy, HeardSound, HearingLine, HearingTurn, OpenLine, OpenedBy, TurnState,
+};
 
 /// How the reading of a whole line went.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Read {
     Words(String),
+    /// These are all it had when speech to text broke off, and nobody could read it whole: some may be wrong or missing.
+    Early(String),
     /// Read whole, with no words in it.
     Nothing,
     /// It couldn't be read, so what was said isn't known.
@@ -28,6 +32,9 @@ struct Told {
     by: HeardBy,
     /// How sure the ears are that a person speaks in it, up to where they last spoke.
     person_sure: Option<u8>,
+    /// Whose voice it is, by its passing number.
+    voice: Option<u64>,
+    opened: OpenedBy,
 }
 
 impl Told {
@@ -47,7 +54,7 @@ impl Told {
             until_us: None,
             person_sure: None,
             sound: None,
-            opened: Some(OpenedBy::Person),
+            opened: Some(self.opened),
             care: false,
             harm: false,
             cut_answer: false,
@@ -66,25 +73,34 @@ impl Told {
         }
     }
 
+    /// How it sounded, up to their last speech at `spoke_us`.
+    fn sound(&self, spoke_us: u64) -> HeardSound {
+        let for_ms = spoke_us.saturating_sub(self.start_us) / 1_000;
+        HeardSound {
+            for_ms: u32::try_from(for_ms).unwrap_or(u32::MAX),
+            over_room_db: None,
+            heard_by: Some(self.by),
+            early: false,
+            voice: self.voice,
+        }
+    }
+
     fn over(&self, read: Read) -> (HearingLine, HearingTurn) {
-        let for_ms = self.spoke_us.saturating_sub(self.start_us) / 1_000;
         let words = match &read {
-            Read::Words(words) => kept(words),
+            Read::Words(words) | Read::Early(words) => kept(words),
             Read::Nothing | Read::Failed => None,
         };
         let turn = self.turn(Some(words.is_some()));
+        let sound = HeardSound {
+            early: words.is_some() && matches!(read, Read::Early(_)),
+            ..self.sound(self.spoke_us)
+        };
         let line = HearingLine {
             r#final: true,
             person_sure: self.person_sure,
             words_unknown: read == Read::Failed,
             words,
-            sound: Some(HeardSound {
-                for_ms: u32::try_from(for_ms).unwrap_or(u32::MAX),
-                over_room_db: None,
-                heard_by: Some(self.by),
-                early: false,
-                voice: None,
-            }),
+            sound: Some(sound),
             ..self.line()
         };
         (line, turn)
@@ -118,11 +134,20 @@ impl Lines {
         }
     }
 
-    /// Somebody began to speak at `spoke_us`; `by` hears it.
-    pub fn began(&mut self, spoke_us: u64, by: HeardBy) -> (HearingLine, HearingTurn) {
-        self.count += 1;
+    /// The id of the line that begins next.
+    pub fn next(&self) -> String {
+        format!("{}-line-{}", self.run, self.count + 1)
+    }
+
+    /// Somebody began to speak at `spoke_us`; `by` hears it. `opened`: who opened the line for them.
+    pub fn began(
+        &mut self,
+        spoke_us: u64,
+        by: HeardBy,
+        opened: OpenedBy,
+    ) -> (HearingLine, HearingTurn) {
         let told = Told {
-            line: format!("{}-line-{}", self.run, self.count),
+            line: self.next(),
             start_us: spoke_us,
             spoke_us,
             state: TurnState::Speaking,
@@ -130,7 +155,10 @@ impl Lines {
             words: None,
             by,
             person_sure: None,
+            voice: None,
+            opened,
         };
+        self.count += 1;
         let said = (told.line(), told.turn(None));
         self.open = Some(told);
         said
@@ -139,6 +167,14 @@ impl Lines {
     /// The open line's id.
     pub fn open(&self) -> Option<&str> {
         self.open.as_ref().map(|told| told.line.as_str())
+    }
+
+    /// The lines whose last message is still to come, the oldest first: those over, and the open one.
+    pub fn untold(&self) -> impl Iterator<Item = OpenLine> {
+        self.ended.iter().chain(&self.open).map(|told| OpenLine {
+            id: told.line.clone(),
+            start_us: told.start_us,
+        })
     }
 
     /// The open line's turn, as it is said again while it lasts.
@@ -169,6 +205,7 @@ impl Lines {
         Some(HearingLine {
             until_us: Some(until_us),
             person_sure: told.person_sure,
+            sound: Some(told.sound(until_us)),
             ..told.line()
         })
     }
@@ -223,6 +260,14 @@ impl Lines {
         }
     }
 
+    /// `line` is said in this voice.
+    pub fn voice(&mut self, line: &str, voice: u64) {
+        let mut told = self.open.iter_mut().chain(&mut self.ended);
+        if let Some(told) = told.find(|told| told.line == line) {
+            told.voice = Some(voice);
+        }
+    }
+
     /// Another reader than the one that began it has read `line`.
     pub fn read_by(&mut self, line: &str, by: HeardBy) {
         if let Some(told) = self.ended.iter_mut().find(|told| told.line == line) {
@@ -257,7 +302,7 @@ mod tests {
     #[test]
     fn a_line_is_told_as_it_begins_grows_pauses_and_is_over() {
         let mut lines = Lines::new("run".into());
-        let (line, turn) = checked(lines.began(1_000_000, HeardBy::Parakeet));
+        let (line, turn) = checked(lines.began(1_000_000, HeardBy::Parakeet, OpenedBy::Person));
         assert_eq!(
             (line.line.as_str(), line.r#final, line.start_us),
             ("run-line-1", false, 1_000_000)
@@ -301,9 +346,9 @@ mod tests {
     #[test]
     fn a_later_line_waits_for_no_earlier_one() {
         let mut lines = Lines::new("run".into());
-        lines.began(1_000_000, HeardBy::Nova);
+        lines.began(1_000_000, HeardBy::Nova, OpenedBy::Person);
         lines.ended(2_000_000, 2_400_000);
-        lines.began(3_000_000, HeardBy::Nova);
+        lines.began(3_000_000, HeardBy::Nova, OpenedBy::Person);
         lines.ended(4_000_000, 4_400_000);
         let second = lines.read("run-line-2", Read::Words("Stop.".into()));
         assert_eq!(checked(second.unwrap()).0.words.as_deref(), Some("Stop."));
@@ -317,9 +362,10 @@ mod tests {
             (Read::Nothing, false),
             (Read::Words(" ".into()), false),
             (Read::Failed, true),
+            (Read::Early(" ".into()), false),
         ] {
             let mut lines = Lines::new("run".into());
-            lines.began(1_000_000, HeardBy::Nova);
+            lines.began(1_000_000, HeardBy::Nova, OpenedBy::Person);
             lines.grew("Hey");
             lines.ended(2_000_000, 2_400_000);
             let (line, turn) = checked(lines.read("run-line-1", read).unwrap());
@@ -331,9 +377,9 @@ mod tests {
     #[test]
     fn a_shut_microphone_ends_every_line_and_tells_none_of_its_words() {
         let mut lines = Lines::new("run".into());
-        lines.began(1_000_000, HeardBy::Nova);
+        lines.began(1_000_000, HeardBy::Nova, OpenedBy::Person);
         lines.ended(2_000_000, 2_400_000);
-        lines.began(3_000_000, HeardBy::Nova);
+        lines.began(3_000_000, HeardBy::Nova, OpenedBy::Person);
         lines.grew("My secret");
         let told = lines.shut(3_500_000);
         assert_eq!(told.len(), 2);
@@ -351,7 +397,7 @@ mod tests {
     #[test]
     fn more_words_than_a_message_holds_are_cut_between_two_letters() {
         let mut lines = Lines::new("run".into());
-        lines.began(1_000_000, HeardBy::Nova);
+        lines.began(1_000_000, HeardBy::Nova, OpenedBy::Person);
         lines.ended(2_000_000, 2_400_000);
         let long = "đèn ".repeat(1_000);
         let (line, _) = checked(lines.read("run-line-1", Read::Words(long)).unwrap());
@@ -362,7 +408,7 @@ mod tests {
     #[test]
     fn how_sure_they_are_is_said_of_the_pause_it_was_asked_at_alone() {
         let mut lines = Lines::new("run".into());
-        lines.began(1_000_000, HeardBy::Nova);
+        lines.began(1_000_000, HeardBy::Nova, OpenedBy::Person);
         lines.pauses(true, 1_900_000);
         lines.sure("run-line-1", 1_900_000, 5);
         let paused = lines.paused(1_900_000, "Okay.").unwrap();
