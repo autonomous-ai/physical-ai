@@ -1645,3 +1645,85 @@ async fn how_near_its_name_was_heard_is_told_at_a_pause_too() {
     };
     assert_eq!((told(&to_whom), told(&finished)), (vec![true], vec![false]));
 }
+
+/// For the count on #12992. Replay the ten fixed histories through the real
+/// judge's bus loop. Its model is scripted here to test the evidence it sees
+/// and which verdict settles. The model's accuracy is counted separately.
+#[tokio::test]
+async fn what_the_judge_hears_on_forty_short_follow_ups() {
+    let talks: std::collections::BTreeMap<String, [[String; 2]; 5]> = serde_json::from_str(
+        include_str!("../../../../../tools/brain-counts/short-lines/talks.json"),
+    )
+    .unwrap();
+    assert_eq!(talks.len(), 10);
+    for (name, rows) in talks {
+        let to_whom = Scripted::new(
+            (0..4)
+                .flat_map(|_| [Turn::says(&["person"]), Turn::says(&["lamp"])])
+                .collect(),
+        );
+        let model = Arc::new(AtAPause {
+            to_whom: to_whom.clone(),
+            finished: Scripted::new(vec![Turn::says(&["done"]); 4]),
+        });
+        let mut lamp = Lamp::new(&format!("short-{name}"), Some(model));
+        let mut pauses = lamp.bus.subscribe(CallPause::TOPIC, "test").unwrap();
+        for turn in 1..rows.len() {
+            let id = format!("l-{turn}");
+            let until = monotonic_us();
+            let mut events = Vec::new();
+            for (i, [question, answer]) in rows[..turn].iter().enumerate() {
+                let at = until - (turn - i) as u64 * 8_000_000;
+                let said = at + 4_000_000;
+                let of = format!("l-{i}");
+                events.push(json!({"n":2*i+1,"kind":"heard","at_us":at,"since_us":at,"ref":of,
+                    "heard":{"words":question,"faced":false,"sound":{"for_ms":900,"voice":(i == 0).then_some(37)}}}));
+                events.push(json!({"n":2*i+2,"kind":"said","at_us":said,"since_us":said,"ref":format!("q-{i}"),
+                    "said":{"by":"lamp","text":answer,"answers":of}}));
+            }
+            let world = json!({
+                "people_in_view":0,"known_in_view":0,"facing_lamp":0,"someone_talking":false,
+                "talking_to":"unknown","voices_recent":1,"conversation_open":true,
+                "window_left_ms":1000,"tasks_running":0,"privacy":"open","muted":false,
+                "quiet_hours":false,"room":"quiet","at_ms":1,"seq":turn,"people":[],
+                "signals":{"camera":true,"faces":{"at_us":until,"faces":[]}},
+                "happened":{"n":events.len(),"entries":events}
+            });
+            lamp.world.publish_json(until, &world).unwrap();
+            let words = &rows[turn][0];
+            let mut line = json!({"line":id,"final":false,"called":{"open":false},
+                "start_us":until-900_000,"until_us":until,"words":words,
+                "sound":{"for_ms":900},"person_sure":97});
+            lamp.lines.publish_json(monotonic_us(), &line).unwrap();
+            // The previous pause can have both a release and a finish.
+            while wait_for_pause(&mut pauses, until).await.1.line != id {}
+            line["final"] = true.into();
+            line["until_us"] = serde_json::Value::Null;
+            line["sound"]["voice"] = 37.into();
+            lamp.lines.publish_json(monotonic_us(), &line).unwrap();
+            assert!(lamp.settled(&id).await.called.open, "{name}.{turn}");
+            let asked = to_whom.asked();
+            assert_eq!(asked.len(), turn * 2, "{name}.{turn}");
+            for (ask, who) in asked[turn * 2 - 2..].iter().zip(["somebody", "voice A"]) {
+                let text = &ask.words;
+                assert!(
+                    text.starts_with("In view: nobody.\nSaid before, oldest first:\n"),
+                    "{text}"
+                );
+                assert_eq!(text.matches(" s ago, ").count(), turn * 2);
+                for (i, [question, answer]) in rows[..turn].iter().enumerate() {
+                    let speaker = if i == 0 { "voice A" } else { "somebody" };
+                    assert!(
+                        text.contains(&format!(", {speaker} said: \"{question}\"")),
+                        "{text}"
+                    );
+                    assert!(
+                        text.contains(&format!(", you said: \"{answer}\"")),
+                        "{text}"
+                    );
+                }
+                assert!(text.ends_with(&format!("Just now, {who} said: \"{words}\"\nBy the sound alone you are 97 of 100 sure that a person spoke just now.")), "{text}");
+            }
+        }
+    }
+}
