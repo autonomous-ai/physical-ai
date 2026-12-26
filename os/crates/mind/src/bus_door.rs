@@ -992,8 +992,8 @@ fn recalled_line(entry: &Value, why: Recalling) -> Option<String> {
     match (side("heard"), side("said")) {
         (None, None) => None,
         (None, Some(_)) if ahead => None,
-        // That it answered, and where its words are: not told of either, it made its answer up when
-        // asked for it, 9 times of 20 (hear-m2, 26 Dec).
+        // That it answered, and where its words are: not told of either, it was right on what it had
+        // answered in 11 of 20, and made it up in 5 (hear-m2, 26 Dec).
         (Some(heard), Some(_)) if ahead => Some(format!(
             "{} said: {heard} (recall has what you answered)",
             whose(entry)
