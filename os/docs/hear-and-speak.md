@@ -85,8 +85,8 @@ language), said once, as an answer to the line:
 | No mind is there | `pai-act` ([act.md](act.md#with-no-mind)) | one of those lines, to who called it |
 | Words of self-harm, with any of these | the same two | the line with a place to turn, in place of all others |
 
-**`pai-speak` keeps the sound of these lines** (`keep.rs`, `--kept DIR`), and of the line with a place to turn. It makes
-them itself, in the lamp's voice and language, while nothing is said: as it starts, and whenever a voice has just said
+**`pai-speak` keeps the sound of these lines** (`keep.rs`, `--kept DIR`), of the line with a place to turn, and of what set-up says
+with no Wi-Fi or as the lamp goes off (`pai_msgs::setup_lines`). It makes them itself, in the lamp's voice and language, while nothing is said: as it starts, and whenever a voice has just said
 something whole, if one is missing. An ask that comes ends the making. A part whose sound is kept in the voice that
 speaks now sounds at once, with nobody asked. One kept in an older voice is used only when no voice can make it. A lamp
 that has never reached its voice's service has none of them, and stays silent. A factory reset removes
