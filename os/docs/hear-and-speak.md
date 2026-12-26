@@ -202,7 +202,7 @@ its topic goes.
 ## When the old voice may go
 
 Every row needs a head that is on the lamp. Then `pai-voice` is deleted, not before (the PM, 26 Dec 2026, #12964). "In" is
-the first build that has it. The state of 26 December, 11:35; what isn't here and turns out to be missing gets a row.
+the first build that has it. The state of 26 December, 11:45; what isn't here and turns out to be missing gets a row.
 
 | What | Head | In | Who |
 |---|---|---|---|
@@ -245,17 +245,17 @@ the first build that has it. The state of 26 December, 11:35; what isn't here an
 | Who said a line (`who`, `face`, `faced`), so that nothing personal is kept while nobody is known | `world/a-talk-stays-open-6`, being built | no | World |
 | What people's own programs read: `voice/heard`, `voice/said`, `voice/mute`, `room/state`, the camera's picture | `blue/bridge-joined` `3532199b77` | no | the laptop team |
 | What people's own programs have it say | none yet | no | the laptop team |
-| What somebody writes to it in the app, with a picture (`chat/in`, `attachments/arrived`, `devices/answer`), and its answer there (`chat/out`, `devices/ask`) | none in any branch | no | Builder 2b |
-| Its account was signed out (`account/state`) | none in any branch | no | nobody yet |
-| "Keep the light on", as a rule of the room that `light-out` reads (`memory/rules`) | none in any branch | no | nobody yet; Builder #2? |
-| The body keeps still for somebody after words of self-harm (`voice/care`'s `still`) | none in any branch | no | Brain Loop |
-| How long its answers take, in the reports (`voice/turn_time`) | none in any branch | no | nobody yet |
+| Its account was signed out (`account/state`): a fact of the world, and one more reason in "never silent" | none yet | no | World, Brain Loop |
+| "Keep the light on", as a rule of the room that `light-out` reads (`memory/rules`) | none yet; `pai-memory` says it | no | Builder #2 |
+| The body keeps still beside somebody after words of self-harm: the talk asks `pai-act` for stillness, and nobody else gets the body meanwhile | none yet | no | Brain Loop, Bus |
+| How long its answers take, in the reports: `pai-cloud` works it out from `hearing/line` and `speaker/played` | none yet | last of all | Bus |
+| A program's note doesn't cut the lamp's answer, and after "good night" it sleeps | none yet over `quiet-2/gate-owns-it` | no | Quiet 2 |
 
 **How the last rows were found:** `os/tools/no-orphans/orphans.py`, run on this branch without the old voice's crate. 32 names then
 have no reader or no writer. Most are in the rows above, or go with the old voice because their readers have another
-source; the last five are facts that nobody would carry on.
+source; the last rows but one are facts that nobody would have carried on.
 
-Not coming back on purpose: the daily count of what it cost, the fixed first walk through what it can do, the desk's height and
+Not coming back on purpose: what somebody writes to it in the app (`chat/in`; it is switched off in the product), the daily count of what it cost, the fixed first walk through what it can do, the desk's height and
 the water bottle, talks saved to the account, and the old checks of finished words.
 
 ## The order
