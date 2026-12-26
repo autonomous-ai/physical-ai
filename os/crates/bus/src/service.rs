@@ -877,20 +877,17 @@ impl Server {
         #[cfg(feature = "sim-paths")]
         let (allowed, kernel) = {
             let mut kernel = kernel;
-            let part = kernel
-                .as_ref()
-                .filter(|_| !allowed)
-                .and_then(|caller| {
-                    let (root, pid) = (self.bus.root(), caller.pid);
-                    let first = crate::sim_units::named(root, pid);
-                    let is = |unit: &str, user: &str| {
-                        first
-                            .as_ref()
-                            .is_some_and(|(its, as_user)| its == unit && as_user == user)
-                            || crate::sim_units::stands_for(root, pid, unit, user)
-                    };
-                    self.named.iter().find(|(unit, user)| is(unit, user))
-                });
+            let part = kernel.as_ref().filter(|_| !allowed).and_then(|caller| {
+                let (root, pid) = (self.bus.root(), caller.pid);
+                let first = crate::sim_units::named(root, pid);
+                let is = |unit: &str, user: &str| {
+                    first
+                        .as_ref()
+                        .is_some_and(|(its, as_user)| its == unit && as_user == user)
+                        || crate::sim_units::stands_for(root, pid, unit, user)
+                };
+                self.named.iter().find(|(unit, user)| is(unit, user))
+            });
             let named = part.is_some();
             if let (Some(caller), Some((unit, _))) = (&mut kernel, part) {
                 caller.unit = Some((*unit).to_owned());
