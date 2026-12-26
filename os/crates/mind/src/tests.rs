@@ -14045,6 +14045,57 @@ fn from(face: &str, words: &str) -> Line {
     }
 }
 
+/// "Read me the whole list": the view has the beginning of what came of their work, and the model
+/// reads the rest, for whoever asked for the work. Nobody else's answer has the way to it, nor has
+/// anybody's while nothing is cut.
+#[tokio::test]
+async fn all_that_came_of_their_work_is_read_when_they_ask() {
+    use crate::work::READ;
+    let all = format!("{}And the last: bus 86.", "A train to Hue. ".repeat(60));
+    for (face, long, theirs) in [("7", true, true), ("7", false, false), ("8", true, false)] {
+        let short: String = all.chars().take(299).chain(['…']).collect();
+        let note = if long { short.as_str() } else { "One train." };
+        let works: pai_msgs::TasksProgress = serde_json::from_value(json!({
+            "store_id": "0a1b2c3d".repeat(4), "tasks": [{"id": 12, "status": "done", "line_us": 5,
+                "person": ANA, "goal": "trains to Hue", "note": note}]}))
+        .unwrap();
+        works.check().unwrap();
+        let mut turns = vec![Turn::says(&["All of them, then."])];
+        if theirs {
+            turns.insert(0, Turn::says(&[]).calling(READ, json!({"number": 12})));
+        }
+        let whole = json!({"ok": true, "id": 12, "goal": "trains to Hue", "note": all});
+        let stage = Stage::default().answering(acts::WORK_READ, Ok(whole));
+        let (mind, model, senses, stage) = remembering(turns, stage);
+        *senses.works.lock().unwrap() = Some(works.clone());
+        let known = mind.clone();
+        tokio::task::spawn_blocking(move || known.work(&works))
+            .await
+            .unwrap();
+        hear(&mind, from(face, "read me the whole list")).await;
+        let asked = model.asked();
+        assert_eq!(
+            asked[0].tools.iter().any(|tool| tool == READ),
+            theirs,
+            "{face}"
+        );
+        assert_eq!(
+            asked[0].messages[0]["content"].to_string().contains(READ),
+            theirs
+        );
+        assert_eq!(stage.asked().len(), usize::from(theirs));
+        if theirs {
+            let body = json!({"store_id": "0a1b2c3d".repeat(4), "id": 12});
+            assert_eq!(
+                (stage.asked()[0].0, &stage.asked()[0].2),
+                ("tasks/read", &body)
+            );
+            let told = asked[1].messages.last().unwrap()["content"].to_string();
+            assert!(told.contains("bus 86"), "{told}");
+        }
+    }
+}
+
 /// Who speaks is asked of memory by the face that said the line, and what the lamp wrote down
 /// stands before anything that moves: the model keeps the start of what it read. Said by a face
 /// memory doesn't know, or by nobody seen, the page of nobody is read.
@@ -14204,57 +14255,6 @@ async fn a_correction_takes_the_old_ones_place() {
             assert_ne!(plainly.1, asked[0].1, "an ask of its own");
             assert!(plainly.2.get("replaces").is_none());
             assert_eq!(plainly.2["text"], "Her sister is Hannah.");
-        }
-    }
-}
-
-/// "Read me the whole list": the view has the beginning of what came of their work, and the model
-/// reads the rest, for whoever asked for the work. Nobody else's answer has the way to it, nor has
-/// anybody's while nothing is cut.
-#[tokio::test]
-async fn all_that_came_of_their_work_is_read_when_they_ask() {
-    use crate::work::READ;
-    let all = format!("{}And the last: bus 86.", "A train to Hue. ".repeat(60));
-    for (face, long, theirs) in [("7", true, true), ("7", false, false), ("8", true, false)] {
-        let short: String = all.chars().take(299).chain(['…']).collect();
-        let note = if long { short.as_str() } else { "One train." };
-        let works: pai_msgs::TasksProgress = serde_json::from_value(json!({
-            "store_id": "0a1b2c3d".repeat(4), "tasks": [{"id": 12, "status": "done", "line_us": 5,
-                "person": ANA, "goal": "trains to Hue", "note": note}]}))
-        .unwrap();
-        works.check().unwrap();
-        let mut turns = vec![Turn::says(&["All of them, then."])];
-        if theirs {
-            turns.insert(0, Turn::says(&[]).calling(READ, json!({"number": 12})));
-        }
-        let whole = json!({"ok": true, "id": 12, "goal": "trains to Hue", "note": all});
-        let stage = Stage::default().answering(acts::WORK_READ, Ok(whole));
-        let (mind, model, senses, stage) = remembering(turns, stage);
-        *senses.works.lock().unwrap() = Some(works.clone());
-        let known = mind.clone();
-        tokio::task::spawn_blocking(move || known.work(&works))
-            .await
-            .unwrap();
-        hear(&mind, from(face, "read me the whole list")).await;
-        let asked = model.asked();
-        assert_eq!(
-            asked[0].tools.iter().any(|tool| tool == READ),
-            theirs,
-            "{face}"
-        );
-        assert_eq!(
-            asked[0].messages[0]["content"].to_string().contains(READ),
-            theirs
-        );
-        assert_eq!(stage.asked().len(), usize::from(theirs));
-        if theirs {
-            let body = json!({"store_id": "0a1b2c3d".repeat(4), "id": 12});
-            assert_eq!(
-                (stage.asked()[0].0, &stage.asked()[0].2),
-                ("tasks/read", &body)
-            );
-            let told = asked[1].messages.last().unwrap()["content"].to_string();
-            assert!(told.contains("bus 86"), "{told}");
         }
     }
 }
