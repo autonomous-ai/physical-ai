@@ -1115,7 +1115,12 @@ fn run(args: Args) -> Result<(), String> {
                         // None of these words is what was heard.
                         line.ask = None;
                     }
-                    fresh.said.push(stream::Said::told(&line, now));
+                    // For a spoken talk pai-speak stamps voice/line and its outcome
+                    // together. Poll time would tie an unrelated line to an alarm.
+                    let at = if line.source == pai_msgs::LineSource::Reply {
+                        message.header.at_us
+                    } else { now };
+                    fresh.said.push(stream::Said::told(&line, at));
                 }
             }
             // One thing's forget is as everything's here: the conversation may hold it anywhere, so
@@ -1357,6 +1362,7 @@ fn run(args: Args) -> Result<(), String> {
             let mut clock = None;
             if let (Some(zone), Some(wall)) = (&zone, wall) {
                 view.time = pai_thought::stream::time_told(wall, zone);
+                view.scheduled_call(zone);
                 view.timers = pai_thought::stream::timers_told(&view.world, private_room(), wall);
                 clock = Some((wall, zone));
                 if let Some((minute, weekday)) = pai_thought::stream::clock(wall, zone) {

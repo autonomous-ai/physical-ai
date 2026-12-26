@@ -215,6 +215,9 @@ struct Missed {
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 struct Item {
+    /// Purpose of the call, kept across snoozes and repeats. No inference from its words.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    wake: bool,
     /// The last missed start of this page. Its next time is independent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     missed: Option<Missed>,
@@ -608,6 +611,7 @@ impl State {
                     if item.id != self.next_id - 1
                         || item.request_id != guard.request_id
                         || item.person != *person
+                        || item.wake != matches!(receipt.request, Request::Set { wake: true, .. })
                         || item.text != Content::new(&receipt.request, text)
                         || item.delivery != 1
                         || item.snooze.is_some()
@@ -1241,6 +1245,9 @@ impl<P: Persistence> Engine<P> {
     /// which the model is told as unknown.
     fn item_view_set(&self, item: &Item, now: &ClockSample) -> Value {
         let mut view = self.item_view(item, now);
+        if item.wake {
+            view["wake"] = json!(true);
+        }
         let set = time::set_at(item.created_unix_ms, now, &self.zone).ok();
         // When exactly, for the voice's adapter to tell the same timer
         // asked for twice in a moment (29e7's ids 8 and 9).
@@ -1444,6 +1451,10 @@ impl<P: Persistence> Engine<P> {
                     };
                     if with_setter && (with_set || *pending_only) {
                         view["person"] = json!(item.person);
+                        // The mind refreshes the pending item just before wording it.
+                        if item.wake {
+                            view["wake"] = json!(true);
+                        }
                     }
                     views.push(view);
                     // Reserve the largest cursor representation. Text is never
@@ -1591,6 +1602,9 @@ impl<P: Persistence> Engine<P> {
                         err("not_found", "That reminder or timer is no longer active.")
                     })?;
                 let mut view = self.item_view(item, now);
+                if item.wake && with_setter {
+                    view["wake"] = json!(true);
+                }
                 if with_setter && item.pending.is_some() {
                     view["person"] = json!(item.person);
                 }
@@ -1685,6 +1699,7 @@ impl<P: Persistence> Engine<P> {
                     .checked_add(1)
                     .ok_or_else(|| err("full", "Schedule identifiers are exhausted."))?;
                 next.items.push(Item {
+                    wake: matches!(request, Request::Set { wake: true, .. }),
                     id,
                     text: content,
                     missed: None,
@@ -2040,6 +2055,63 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_wake_up_call_keeps_its_purpose_across_a_restart() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("store");
+        let mut at = ClockSample {
+            unix_ms: 1_791_964_800_000,
+            boot_ms: 1_000,
+            boot_id: "test-boot".into(),
+            wall_trusted: true,
+        };
+        let open = |at: &ClockSample| {
+            Engine::open(Store::open(&path).unwrap(), "Etc/UTC", at, &"ab".repeat(16)).unwrap()
+        };
+        let mut engine = open(&at);
+        for wake in [false, true] {
+            let guard = Guard {
+                store_id: engine.store_id().into(),
+                revision: engine.revision(),
+                request_id: format!("call-{wake}"),
+            };
+            let request = Request::Set {
+                wake,
+                guard,
+                text: "Seven".into(),
+                when: When::After { seconds: 60 },
+                person: None,
+            };
+            let saved = serde_json::to_value(&request).unwrap();
+            assert_eq!(saved.get("wake").is_some(), wake);
+            engine.answer(request, &at).unwrap();
+        }
+        drop(engine);
+        at.boot_ms += 60_000;
+        at.unix_ms += 60_000;
+        let mut engine = open(&at);
+        let pending = Request::List {
+            after_id: 0,
+            limit: 8,
+            pending_only: true,
+        };
+        let ledger = engine.answer(pending.clone(), &at).unwrap();
+        let refresh = engine.read_for(pending, &at, true).unwrap();
+        for (id, wake) in [(1, false), (2, true)] {
+            let index = (id - 1) as usize;
+            assert!(ledger["items"][index].get("wake").is_none());
+            assert_eq!(refresh["items"][index]["wake"] == true, wake, "{refresh}");
+            let get = Request::Get { id };
+            assert!(
+                engine.answer(get.clone(), &at).unwrap()["item"]
+                    .get("wake")
+                    .is_none()
+            );
+            let item = engine.read_for(get, &at, true).unwrap();
+            assert_eq!(item["item"]["wake"] == true, wake, "{item}");
+        }
+    }
+
+    #[test]
     fn the_setter_follows_the_occurrence_only_on_the_talkers_private_read() {
         let dir = tempfile::tempdir().unwrap();
         let store = Store::open(&dir.path().join("store")).unwrap();
@@ -2059,6 +2131,7 @@ mod tests {
         engine
             .answer(
                 Request::Set {
+                    wake: false,
                     guard,
                     text: "Tea".into(),
                     when: When::After { seconds: 60 },

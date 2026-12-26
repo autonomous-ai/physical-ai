@@ -259,6 +259,10 @@ pub struct MindTalk {
 }
 
 impl MindTalk {
+    /// A step choosing to call again after a scheduled wake-up. Only the stream supplies
+    /// the playback receipt, and only the talk that made it can spend it.
+    pub const WAKE_AGAIN: &str = "wake_again";
+    pub const RANG_US: &str = "rang_us";
     /// The most bytes of `what`: as many as a skill's note may have, and more than a step writes
     /// ([`crate::ThoughtStep::TEXT_MOST`]), so every talk that may be asked is one the mind takes.
     pub const WHAT_MOST: usize = TalkPiece::MOST_BYTES;

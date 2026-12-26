@@ -710,10 +710,23 @@ pub struct TalkState {
     /// The body makes no move of its own then, and the thinking knows it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub in_need_us: Option<u64>,
+    /// The last complete wake-up call, on this boot's clock. No words or identity.
+    /// World leaves it out after a person stirs or speaks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rang: Option<crate::Rang>,
     /// What can't go on until somebody does their part: their guess, their answer to a riddle, what it
     /// has to know for what they asked (contract 0.388). Absent while the talk waits for nobody.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub waits_for: Option<TalkWait>,
+}
+
+/// The wake-up time they set and when the speaker finished the call on this boot.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Rang {
+    /// When the timer or reminder was due, in Unix milliseconds.
+    pub due_unix_ms: i64,
+    /// The speaker's playback completion time on this boot, in microseconds.
+    pub at_us: u64,
 }
 
 /// What the talk waits for from somebody.
@@ -799,6 +812,12 @@ impl TalkState {
         }
         if self.said.len() > Self::SAID_MOST {
             return invalid(format!("said is over {} bytes", Self::SAID_MOST));
+        }
+        if self
+            .rang
+            .is_some_and(|rang| rang.at_us == 0 || rang.at_us > self.at_us)
+        {
+            return invalid("rang.at_us is outside the talk's clock".into());
         }
         self.looking.iter().try_for_each(TalkLook::check)?;
         (self.waits_for.as_ref()).map_or(Ok(()), TalkWait::check)?;
@@ -1110,6 +1129,16 @@ impl ActRequest {
     pub fn rings(&self) -> bool {
         let its_to_say = match self.from {
             ActFrom::Talk => self.asked_by.is_some(),
+            ActFrom::Thought => {
+                self.action.what == crate::MindTalk::WAKE_AGAIN
+                    && self.action.answers.is_none()
+                    && self
+                        .action
+                        .args
+                        .get(crate::MindTalk::RANG_US)
+                        .and_then(serde_json::Value::as_u64)
+                        .is_some_and(|us| us > 0)
+            }
             from => from == ActFrom::Skill,
         };
         its_to_say
