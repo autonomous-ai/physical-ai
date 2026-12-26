@@ -11271,6 +11271,113 @@ async fn words_of_harm_end_what_was_promised_of_a_program() {
     }
 }
 
+/// In a care turn a skill and the agent's work are offered neither, and a start asked for all the
+/// same reaches none: the lamp answers the person itself.
+#[tokio::test]
+async fn a_care_turn_is_never_handed_to_a_skill_or_the_agents_work() {
+    use crate::tasks::{START_SKILL, START_TASK};
+    struct Paged;
+    impl Senses for Paged {
+        fn world(&self) -> Option<Value> {
+            Some(standing())
+        }
+        fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
+            Vec::new()
+        }
+        fn skills_listed(&self) -> acts::Listed {
+            acts::Listed::of(&json!({"skills": [
+                {"skill": "find", "does": "Looks for a thing in the room.", "page": true}]}))
+        }
+    }
+    let words = "I can't go on. Look for my keys.";
+    for (function, args) in [
+        (START_SKILL, json!({"skill": "find", "task": words})),
+        (START_TASK, json!({"task": words})),
+    ] {
+        for care in [false, true] {
+            let handed = Handed::answering(Ok(()));
+            let model = Scripted::new(vec![
+                Turn::says(&[]).calling(function, args.clone()),
+                Turn::says(&["I'm here with you."]),
+            ]);
+            let mind = Mind::with_tasks(
+                model.clone(),
+                Arc::new(Paged),
+                Arc::new(Kept::default()),
+                Stage::none(),
+                handed.clone(),
+            );
+            let line = Line {
+                care,
+                ..line("l-1", words)
+            };
+            hear(&mind, line).await;
+            let offered = model.asked()[0].tools.contains(&function.to_owned());
+            assert_eq!(offered, !care, "{function}");
+            assert_eq!(handed.asks().is_empty(), care, "{function}");
+        }
+    }
+}
+
+/// Words of harm end what an older line promised of a skill or the agent's work too: neither reaches
+/// pai-act's door once the newer line is one of harm. After any other line both still do.
+#[tokio::test]
+async fn words_of_harm_end_what_was_promised_of_a_skill_or_the_agents_work() {
+    use crate::tasks::{START_SKILL, START_TASK};
+    struct Paged;
+    impl Senses for Paged {
+        fn world(&self) -> Option<Value> {
+            Some(standing())
+        }
+        fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
+            Vec::new()
+        }
+        fn skills_listed(&self) -> acts::Listed {
+            acts::Listed::of(&json!({"skills": [
+                {"skill": "find", "does": "Looks for a thing in the room.", "page": true}]}))
+        }
+    }
+    let find = (START_SKILL, json!({"skill": "find", "task": "The keys."}));
+    let task = (START_TASK, json!({"task": "The keys."}));
+    for (function, args) in [find, task] {
+        for (care, words) in [(true, "I want to die."), (false, "What's the time?")] {
+            let handed = Handed::answering(Ok(()));
+            let turns = vec![
+                Turn::says(&["Sure. ", " "])
+                    .every(Duration::from_millis(300))
+                    .calling(function, args.clone()),
+                Turn::says(&["I'm here."]),
+            ];
+            let model = Scripted::new(turns);
+            let mind = Mind::with_tasks(
+                model.clone(),
+                Arc::new(Paged),
+                Arc::new(Kept::default()),
+                Stage::none(),
+                handed.clone(),
+            );
+            let (tx, mut rx) = mpsc::channel(16);
+            let older = tokio::spawn({
+                let mind = mind.clone();
+                async move { mind.hear(line("l-1", "Let's begin."), tx).await }
+            });
+            assert_eq!(rx.recv().await.unwrap(), "Sure. ");
+            let newer = Line {
+                care,
+                ..line("l-2", words)
+            };
+            let (newer, _) = hear(&mind, newer).await;
+            assert!(newer.said);
+            let older = tokio::time::timeout(Duration::from_secs(5), older)
+                .await
+                .expect("the older answer ends")
+                .unwrap();
+            assert_eq!(older.ended, quiet::SUPERSEDED);
+            assert_eq!(handed.asks().is_empty(), care, "{function}: {words}");
+        }
+    }
+}
+
 /// What a program says about itself is told as its own words, and the round that words it can call
 /// nothing. A program's note is offered neither function.
 #[tokio::test]

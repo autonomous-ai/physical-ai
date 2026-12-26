@@ -2808,8 +2808,11 @@ impl Mind {
                 && !self.taken_back(turn)
                 && !self.held.nobody_heard(cause);
             let persons = acts::is_a_persons(&call.name);
+            // A skill or the agent's work would answer them in the lamp's place too: the same door as
+            // a program's own (tasks::hands_over).
             let of_a_program = call.name == app_phrases::START_APP
-                || apps.iter().any(|app| app.function == call.name);
+                || apps.iter().any(|app| app.function == call.name)
+                || tasks::hands_over(&call.name);
             let not_asked = if line.is_note() && persons {
                 Some("not_asked")
             } else if !promised && answer.out.is_closed() {
