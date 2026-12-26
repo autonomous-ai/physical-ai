@@ -36,39 +36,58 @@ Our first robot is Lamp, a desk lamp that looks up when you say its name. You do
 
 ## How it works
 
-Think about what happens when a friend walks into your room. You notice them. You decide to say hello. You look up and speak.
+A friend walks into your room. You notice them. You remember they've been travelling. You look up, smile, and ask how the trip was. Then you watch their face to see if it was the right thing to say.
 
-A robot running PhysicalAI does the same three things, and a different small program does each part.
+A robot running PhysicalAI works the same way, in five layers:
 
 ```text
-      SENSE                    DECIDE                     ACT
-  what is happening?       what should I do?         do it, in the room
-
-  eyes   someone is here   a reflex   at once        body    nod, turn, look up
-  ears   a loud clap       a chat     in seconds     light   glow warm
-  voice  words said        an agent   in minutes     voice   "Welcome back"
+  1  ROBOT       a camera, microphones, touch, motors, a light
+        │  pictures and sound
+        ▼
+  2  SENSES      "there's a face"   "someone clapped"   "Hey Lamp"
+        │  facts
+        ▼
+  3  KNOWLEDGE   what's happening now, and what it remembers    ◀──┐
+        │  one shared picture                                      │
+        ▼                                                          │ what it did,
+  4  BRAIN       reflexes   ·   quick thinking   ·   slow thinking │ and how it went
+        │  "nod", "say hello"                                      │
+        ▼                                                          │
+  5  ACTIONS     the body, the light and the voice  ───────────────┘
 ```
 
-**Why many small programs?** A robot has to keep working when one part fails. If the program that sees crashes, the robot should still hear you. So each program has one job, and none of them reaches inside another.
+**Senses only report.** They say "a face, on the left". They never decide what to do about it.
 
-**How do they work together?** They send messages, in two ways:
+**Knowledge joins the facts together.** Everything the senses notice becomes one picture of right now. Beside it is a memory of people and days gone by. Every part of the brain looks at the same picture, so they don't disagree about whether you're in the room.
+
+**The brain works at three speeds:**
+
+- **Reflexes** are instant and need no internet. Lamp looks up when it hears its name.
+- **Quick thinking** takes a second or two. A fast model talks with you and picks small actions.
+- **Slow thinking** takes minutes. An agent, such as Claude Code or Codex, does a longer task and reports back.
+
+**Actions carry it out,** within what the motors can safely do. Then they report what happened, so the robot knows what it just did.
+
+**We don't write a rule for every situation.** Only reflexes and safety are programmed. Everything else is for the brain to judge, because a rule that's right in one room is wrong in the next.
+
+### How the parts talk
+
+Each layer is made of small programs with one job each. If the one that sees crashes, the robot can still hear you. They don't reach inside each other. They send messages, in two ways:
 
 - A **topic** is news. The eyes announce "someone is here" on a topic called `room/presence`. Any program can listen. The eyes don't know or care who does.
 - A **service** is a request. Your program asks the voice to say "Hi" and waits to hear that it was said.
 
-That is the main idea of the whole system. Your own program is one more small program: it listens to topics and asks for services, just like the ones we wrote.
+Your own program is one more small program. It listens to topics and asks for services, just like the ones we wrote.
 
-**Decisions come at three speeds.** A *reflex* is a few lines of code that react at once. A *chat model* finds words in a few seconds. An *agent*, such as Claude Code or Codex, takes a longer task and reports back. A good robot answers with a reflex first and thinks second. Nobody likes talking to a lamp that freezes for three seconds.
-
-[The architecture guide](ARCHITECTURE.md) follows one "Hey Lamp" from the microphone to the nod, and explains why the system is built this way. It takes about ten minutes to read.
+This is the design we're building towards. [The architecture guide](ARCHITECTURE.md) says which parts run today, and follows one "Hey Lamp" through all five layers. It takes about ten minutes to read.
 
 <a id="1-set-up"></a>
 
 ## Get started
 
-You'll write a reflex: when someone arrives, the robot nods. It's only a few lines, and the first version will be wrong in an interesting way. Give it half an hour, and type the code yourself.
+You'll make a robot, say hello through it, and then write a reflex: when someone arrives, the robot nods. It's only a few lines, and the first version will be wrong in an interesting way. Give it half an hour, and type the code yourself.
 
-### 1. Make a robot
+### Make a robot
 
 You need Python 3.10 to 3.13, ideally in a [virtual environment](sdk/guide/python-setup.md).
 
@@ -76,19 +95,48 @@ You need Python 3.10 to 3.13, ideally in a [virtual environment](sdk/guide/pytho
 pip install physical-ai-sdk
 pai robot new lamp my-lamp         # a virtual lamp, on your computer
 pai robot use my-lamp              # every command now talks to it
+pai env open home-office-night     # puts it on a desk, and shows it
 ```
 
-`pai robot new` prints an address, such as `127.0.0.1:49877`. Open it in your browser to see your lamp.
+Your browser shows the lamp on a desk at night. If it doesn't open by itself, open the address after `Viewer:`. A folder called `home-office-night` appears too. Leave it for now.
 
-Say something through it:
+### Write your first program
+
+You can talk to the robot from the terminal:
 
 ```sh
 pai say "Hello, world"
 ```
 
-### 2. Watch what it notices
+Or from a program. In Python, save this as `hello.py` and run `python hello.py`:
 
-Before you write any code, listen in. Leave this running in a terminal of its own:
+```python
+import pai
+
+robot = pai.connect()              # the robot you chose
+robot.say("Hello, world")
+robot.gesture("nod")
+```
+
+<details>
+<summary>The same in JavaScript</summary>
+
+You need Node.js 22 or newer. Run `npm install @autonomous-ai/physical-ai`, save this as `hello.mjs` and run `node hello.mjs`:
+
+```js
+import * as pai from "@autonomous-ai/physical-ai";
+
+const robot = await pai.connect();
+await robot.say("Hello, world");
+await robot.gesture("nod");
+robot.close();
+```
+
+</details>
+
+### Watch what it notices
+
+Before you write anything bigger, listen in. Leave this running in a terminal of its own:
 
 ```sh
 pai topic sub room/presence
@@ -104,7 +152,7 @@ by: face
 
 `someone` says whether anyone is there. `nobody_s` says for how many seconds nobody has been. To see everything else the robot can tell you, run `pai topic ls`.
 
-### 3. Write a reflex
+### Write a reflex
 
 Save this as `reflex.py`:
 
@@ -120,9 +168,9 @@ for message in pai.listen("room/presence"):
 
 **Before you run it, write down what you think the robot will do.** Then run `python reflex.py`.
 
-It nods. Then it nods again, and it won't stop. Press Ctrl-C and look at step 2 once more. Why does it happen?
+Watch its head, and the small **See** picture, which shows what the lamp sees. It nods. Then it nods again, and it won't stop. Press Ctrl-C and look at those messages once more. Why does it happen?
 
-### 4. Fix it
+### Fix it
 
 The topic tells you how things *are*, again and again. You wanted to know when something *changed*. Try to fix the program yourself before you open this.
 
@@ -153,7 +201,7 @@ pai topic pub room/presence '{"someone": true, "nobody_s": 0}'
 
 One nod. Only do this with a virtual robot. A real one has its own eyes.
 
-### 5. Break it again
+### Break it again
 
 Each of these teaches something you'll need later. Guess first, then try.
 
