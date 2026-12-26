@@ -33,6 +33,7 @@ fn main() -> std::io::Result<()> {
             &NameHeard {
                 score: 0.97,
                 ago_ms: 300,
+                rising: false,
             },
         )?;
         let mut began = None;

@@ -99,7 +99,7 @@ fn what_happened_is_given_once_however_often_the_picture_is_said() {
     assert!(given(&mut world, 1_000_000, json!({})).is_empty());
     let happened = json!({
         "faces": { "at_us": 1_900_000, "faces": [], "age_ms": 80 },
-        "name": { "began_us": 1_200_000, "at_us": 1_900_000, "sure": true },
+        "name": { "began_us": 1_200_000, "at_us": 1_900_000, "sure_percent": 96 },
         "sudden": { "at_us": 1_900_000, "peak_db": -20.0, "floor_db": -50.0,
                     "loud_ms": 40, "short": true, "ago_ms": 60 },
         "own_light": { "on": true, "colour": "warm", "level": 3 },
@@ -133,7 +133,7 @@ fn what_happened_before_the_first_picture_is_over_and_a_first_sign_is_no_name() 
     let mut world = WorldIn::default();
     let old = json!({
         "faces": { "at_us": 900_000, "faces": [] },
-        "name": { "began_us": 200_000, "at_us": 900_000, "sure": true },
+        "name": { "began_us": 200_000, "at_us": 900_000, "sure_percent": 96 },
         "own_light": { "on": true, "colour": "warm", "level": 3 },
         "turn": { "line": "l1", "state": "ended", "since_us": 900_000 },
     });
@@ -142,7 +142,7 @@ fn what_happened_before_the_first_picture_is_over_and_a_first_sign_is_no_name() 
         .map(Input::topic)
         .collect();
     assert_eq!(topics, ["humans/faces/tracked", "light/command"]);
-    let rising = json!({ "name": { "began_us": 1_900_000, "at_us": 2_000_000, "sure": false } });
+    let rising = json!({ "name": { "began_us": 1_900_000, "at_us": 2_000_000, "sure_percent": 96, "rising": true } });
     assert!(given(&mut world, 2_000_000, rising).is_empty());
 }
 

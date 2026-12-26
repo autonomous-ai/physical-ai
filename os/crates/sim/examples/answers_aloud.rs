@@ -744,6 +744,7 @@ fn main() -> io::Result<()> {
                     &NameHeard {
                         score: 0.97,
                         ago_ms: 500,
+                        rising: false,
                     },
                 )?;
             }

@@ -5068,8 +5068,9 @@ fn conversation_with_gate_inner(
     let mut rising_in = rig
         .call_wait_blocks
         .is_some()
-        .then(|| crate::bus_out::NameIn::from_environment_on(pai_msgs::NameHeard::RISING_TOPIC))
-        .flatten();
+        .then(crate::bus_out::NameIn::from_environment)
+        .flatten()
+        .map(crate::bus_out::NameIn::rising);
     leases.keep(rig, owner, &mut stalls)?;
     // A pause said over the lamp, as `pai-call` judged it.
     let mut pauses = crate::pause_in::PauseIn::from_environment();
@@ -5112,8 +5113,9 @@ fn conversation_with_gate_inner(
     let mut asker_shadow: Option<(u64, u64, u64)> = None;
     let mut asker_named = asker_first
         .is_some()
-        .then(|| crate::bus_out::NameIn::from_environment_on(pai_msgs::NameHeard::RISING_TOPIC))
-        .flatten();
+        .then(crate::bus_out::NameIn::from_environment)
+        .flatten()
+        .map(crate::bus_out::NameIn::rising);
     if asker_first.is_some() {
         eprintln!(
             "pai-voice: asker first{}: for {} s while an answer is awaited, speech more than {:.0} dB under the asker's takes no turn; {}",

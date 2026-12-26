@@ -26,11 +26,10 @@ fn hey_lamp_then_quiet(
     sign: Sign,
 ) -> (u16, Option<u64>, usize) {
     let bus = pai_bus::Bus::new(root).unwrap();
-    let mut rising =
-        crate::bus_out::NameIn::on_topic(root, pai_msgs::NameHeard::RISING_TOPIC).unwrap();
+    let mut rising = crate::bus_out::NameIn::on(root).unwrap().rising();
     let mut says = bus
         .publisher_declared(
-            pai_msgs::NameHeard::RISING_TOPIC,
+            pai_msgs::NameHeard::TOPIC,
             &pai_msgs::NameHeard::declaration(),
             "name",
         )
@@ -48,6 +47,7 @@ fn hey_lamp_then_quiet(
             &pai_msgs::NameHeard {
                 score: 0.93,
                 ago_ms: 0,
+                rising: true,
             },
         )
         .unwrap();

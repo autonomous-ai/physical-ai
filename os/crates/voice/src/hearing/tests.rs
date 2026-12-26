@@ -1453,6 +1453,7 @@ fn the_name_in_a_line_leaves_it_its_words_whatever_clock_it_is_stamped_by() {
     let name = NameHeard {
         score: 0.97,
         ago_ms: 300,
+        rising: false,
     };
     names.publish_json(1, &name).unwrap();
     std::thread::sleep(Duration::from_millis(100));

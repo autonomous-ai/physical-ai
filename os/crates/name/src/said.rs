@@ -1,10 +1,10 @@
 //! When a run of scores is one hearing of the name.
 //!
 //! The models give a score every 80 ms, and a name that is said raises it
-//! for several steps in a row. That is one hearing, said once, with the
-//! highest score it reached. A fall or a gap ends the hearing.
-//! Its first sign is said as soon as the score reaches the bar ([`Hearings::rising`],
-//! `name/rising`, #782): a person looks up at their name as it is said.
+//! for several steps in a row. That is one hearing. It is told as soon as the
+//! score reaches the least that is told, again each time it is surer
+//! ([`Hearings::rising`]: a person looks up at their name as it is said), and once
+//! when a fall or a gap ends it, with the highest score it reached.
 use pai_msgs::{NameHeard, StopHeard};
 use std::time::{Duration, Instant};
 
@@ -16,14 +16,23 @@ const SAME_CALL: Duration = Duration::from_millis(320);
 /// Stop words retain their independent one-second cooldown.
 pub const HOLD_OFF: Duration = Duration::from_secs(1);
 
+fn heard(began: Instant, score: f32, now: Instant, rising: bool) -> NameHeard {
+    let ago = now.saturating_duration_since(began).as_millis();
+    NameHeard {
+        score,
+        ago_ms: u32::try_from(ago).unwrap_or(u32::MAX),
+        rising,
+    }
+}
+
 pub struct Hearings {
     least: f32,
     /// A hearing going on: when it began and the highest score so far.
     open: Option<(Instant, f32)>,
     last_score: Option<Instant>,
     closed_through: Option<Instant>,
-    /// Whether the open hearing's first sign has been said.
-    rising_said: bool,
+    /// How sure the open hearing was when it was told last.
+    told: Option<f32>,
 }
 
 impl Hearings {
@@ -34,7 +43,7 @@ impl Hearings {
             open: None,
             last_score: None,
             closed_through: None,
-            rising_said: false,
+            told: None,
         }
     }
 
@@ -43,30 +52,21 @@ impl Hearings {
         self.open.is_some()
     }
 
-    /// The first sign of a hearing that has just begun, once: the score it
-    /// began with, and how long ago it reached the bar. Nothing when no
-    /// hearing is open or its first sign has been said.
+    /// The open hearing, when it has just begun or is surer than it was told last: the score so
+    /// far, and how long ago it began.
     pub fn rising(&mut self, now: Instant) -> Option<NameHeard> {
         let (began, score) = self.open?;
-        if self.rising_said {
+        if self.told.is_some_and(|told| score <= told) {
             return None;
         }
-        self.rising_said = true;
-        Some(NameHeard {
-            score,
-            ago_ms: u32::try_from(now.saturating_duration_since(began).as_millis())
-                .unwrap_or(u32::MAX),
-        })
+        self.told = Some(score);
+        Some(heard(began, score, now, true))
     }
 
     fn close(&mut self, now: Instant) -> Option<NameHeard> {
         let (began, score) = self.open.take()?;
         self.closed_through = self.last_score.take().map(|last| last + SAME_CALL);
-        Some(NameHeard {
-            score,
-            ago_ms: u32::try_from(now.saturating_duration_since(began).as_millis())
-                .unwrap_or(u32::MAX),
-        })
+        Some(heard(began, score, now, false))
     }
 
     /// A score that came at `now`, of the sound at `now`. A hearing, if one
@@ -105,7 +105,7 @@ impl Hearings {
             (Some(_), false) => self.close(now),
             (None, true) => {
                 self.open = Some((at, score.min(1.0)));
-                self.rising_said = false;
+                self.told = None;
                 None
             }
             (None, false) => None,

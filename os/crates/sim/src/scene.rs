@@ -1306,6 +1306,7 @@ pub fn play_with(
                         let heard = NameHeard {
                             score: 0.95,
                             ago_ms: 400,
+                            rising: false,
                         };
                         out.name.publish_json(now_us, &heard)?;
                         played.names += 1;

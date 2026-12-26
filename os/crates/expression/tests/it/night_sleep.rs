@@ -274,6 +274,7 @@ impl Night {
             value: NameHeard {
                 score: 0.97,
                 ago_ms: 400,
+                rising: false,
             },
         });
     }

@@ -39,7 +39,7 @@
 | `gate/hold` | kept | `pai-gate` |
 | `gate/muted` | kept | `pai-gate` |
 | `hearing/line` | event | `pai-mind`, `pai-voice` |
-| `name/heard` | – | `pai-name` |
+| `name/heard` (the design's; not seen in the code) | – | `pai-name` |
 | `robot/pause` | – | – |
 | `robot/selftest` | – | `pai-selftest` |
 | `voice/care` | – | `pai-voice` |

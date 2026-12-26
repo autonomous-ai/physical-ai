@@ -503,6 +503,7 @@ fn a_name_or_conversation_wake_survives_routine_cancellation() {
                         value: NameHeard {
                             score: 0.99,
                             ago_ms: 0,
+                            rising: false,
                         },
                     },
                 )

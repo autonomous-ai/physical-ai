@@ -697,8 +697,8 @@ impl Call {
         });
     }
 
-    /// The lamp's name heard (`name/heard`), or nearly (`name/near`), begun at
-    /// `began_us`.
+    /// Something like the lamp's name heard (`name/heard`), begun at `began_us`, and how sure
+    /// `pai-name` is of it so far. A hearing is told again as it gets surer: the best one counts.
     pub fn heard(&mut self, score: f32, began_us: u64) {
         if !score.is_finite() {
             return;

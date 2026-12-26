@@ -138,6 +138,7 @@ fn a_name_and_legacy_state_cannot_establish_timing_or_readiness() {
             value: NameHeard {
                 score: 0.99,
                 ago_ms: 0,
+                rising: false,
             },
         },
         joints(0, 1),

@@ -1,5 +1,5 @@
 //! `pai-name` counted by its own part of the work: each name its model finds
-//! has its first sign told at once and once, and is told once when it is over;
+//! has its first sign told at once, and is told once when it is over;
 //! the lamp's own words never.
 //!
 //!     PAI_NAME_MODELS=DIR PAI_NAME_CLIPS=DIR \
@@ -27,7 +27,7 @@ const GAP: usize = 3 * 16_000;
 /// Told no later than this after the block that has the model sure of it.
 const AT_ONCE_US: u64 = 200_000;
 /// As the lamp's unit runs it (`deploy/product/pai-name.service`).
-const LEAST: f32 = 0.9;
+const LEAST: f32 = 0.5;
 const STEP_MS: usize = 10;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -77,7 +77,7 @@ fn beside(doing: While, at: usize) -> f64 {
     }
 }
 
-/// The blocks at which the model is first sure of a name in `sound`.
+/// The blocks at which the model first hears something like a name in `sound`.
 fn found(models: &Path, model: &Path, sound: &[i16]) -> Vec<usize> {
     let hearer = Hearer::load_with_name(models, Some(model))
         .and_then(|hearer| hearer.with_step_ms(STEP_MS))
@@ -89,8 +89,9 @@ fn found(models: &Path, model: &Path, sound: &[i16]) -> Vec<usize> {
     for (at, block) in sound.chunks(BLOCK).enumerate() {
         let now = began + Duration::from_millis(20 * at as u64);
         for score in hearer.hear(block).unwrap().scores {
+            let open = hearings.is_open();
             hearings.score(score.name, now);
-            if hearings.rising(now).is_some() {
+            if hearings.rising(now).is_some() && !open {
                 found.push(at);
             }
         }
@@ -125,8 +126,9 @@ fn count(
     let root = std::env::temp_dir().join(format!("pn-{}-{doing:?}{part}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     let bus = Bus::new(&root).unwrap();
-    let hears = |topic| bus.subscribe_typed(topic, "test", NameHeard::TYPE).unwrap();
-    let (mut rising, mut heard) = (hears(NameHeard::RISING_TOPIC), hears(NameHeard::TOPIC));
+    let mut heard = bus
+        .subscribe_typed(NameHeard::TOPIC, "test", NameHeard::TYPE)
+        .unwrap();
     macro_rules! says {
         ($topic:expr, $of:ty) => {
             bus.publisher_declared($topic, &<$of>::declaration(), "voice")
@@ -142,8 +144,8 @@ fn count(
         Command::new(env!("CARGO_BIN_EXE_pai-name"))
             .args(["--models", models.to_str().unwrap()])
             .args(["--name-model", model.to_str().unwrap()])
-            .args(["--microphone", "mic2", "--least", "0.9", "--step-ms", "10"])
-            .args(["--near", "0.5", "--bus-root", root.to_str().unwrap()])
+            .args(["--microphone", "mic2", "--least", "0.5", "--step-ms", "10"])
+            .args(["--bus-root", root.to_str().unwrap()])
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
@@ -164,14 +166,20 @@ fn count(
     // machine that sends late is no lateness of the program's.
     let (start, start_us) = (Instant::now(), monotonic_us());
     let (mut signs, mut told, mut sent) = (Vec::new(), Vec::new(), Vec::new());
+    // Told again as it gets surer: only its first sign counts here.
+    let mut open = false;
     for (at, block) in sound.chunks(BLOCK).enumerate() {
         while let Some(wait) = Duration::from_millis(20 * at as u64).checked_sub(start.elapsed()) {
-            if let Some(message) = rising.recv(wait).unwrap() {
-                signs.push(message.header.at_us);
+            let Some(message) = heard.recv(wait).unwrap() else {
+                continue;
+            };
+            let rising = message.parse::<NameHeard>().unwrap().rising;
+            match (rising, open) {
+                (true, false) => signs.push(message.header.at_us),
+                (true, true) => {}
+                (false, _) => told.push(message.header.at_us),
             }
-        }
-        while let Some(message) = heard.recv(Duration::ZERO).unwrap() {
-            told.push(message.header.at_us);
+            open = rising;
         }
         if speaks {
             // An answer for each clip, whose one sentence begins with it.

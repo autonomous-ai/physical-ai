@@ -237,6 +237,7 @@ impl Lamp {
             value: NameHeard {
                 score: 0.97,
                 ago_ms: 400,
+                rising: false,
             },
         });
     }
@@ -249,6 +250,7 @@ impl Lamp {
             value: NameHeard {
                 score: 0.97,
                 ago_ms,
+                rising: false,
             },
         }
     }

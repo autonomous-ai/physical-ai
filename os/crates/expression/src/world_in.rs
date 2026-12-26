@@ -13,6 +13,9 @@ use pai_msgs::{
     WorldSignals, WorldView,
 };
 
+/// How sure `pai-name` is, in percent, when its name wakes the lamp's own small moves.
+const WAKES_AT: u8 = 90;
+
 /// What was taken from the pictures so far.
 #[derive(Clone, Debug, Default)]
 pub struct WorldIn {
@@ -88,16 +91,17 @@ impl WorldIn {
         // Its first sign is `pai-attention`'s: here only the name itself.
         if let Some(name) = &signals.name
             && another(&mut self.name, name.at_us)
-            && name.sure
+            && !name.rising
+            && name.sure_percent >= WAKES_AT
             && !first
         {
             let ago_ms = name.at_us.saturating_sub(name.began_us) / 1_000;
             inputs.push(Input::Name {
                 stamp: stamp(),
                 value: NameHeard {
-                    // Sure is all the picture says, and all that is asked.
-                    score: 1.0,
+                    score: f32::from(name.sure_percent) / 100.0,
                     ago_ms: u32::try_from(ago_ms).unwrap_or(u32::MAX),
+                    rising: false,
                 },
             });
         }

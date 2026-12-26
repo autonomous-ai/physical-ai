@@ -4869,15 +4869,14 @@ fn the_view_has_what_was_said_for_the_programs_that_act_by_it() {
         "confidence": 0.5, "follows": "f1"});
     let points = vec![json!({"x": 0.5, "y": 0.25, "score": 0.5}); 17];
     let body = |score: f32| json!({"score": score, "keypoints": points});
-    let name = |ago: u64| json!({"score": 0.5, "ago_ms": ago});
+    let name = |score: f32, ago: u64, rising: bool| json!({"score": score, "ago_ms": ago, "rising": rising});
     let faces = json!({"faces": [face], "age_ms": 100});
     let bodies = json!({"stamp": 1.0, "model": "m", "bodies": [body(0.25), body(0.5)]});
     let stop = json!({"line": "l-1", "called": {"open": true, "why": "window"}, "waited_ms": 20,
         "at_us": T0, "settled": false, "kind": "stop"});
     run.feed(Input::Faces, "eyes", T0, faces)
         .feed(Input::Bodies, "eyes", T0, bodies)
-        .feed(Input::NameNearing, "name", T0, name(60))
-        .feed(Input::NameRising, "name", T0, name(40))
+        .feed(Input::NameHeard, "name", T0, name(0.625, 40, true))
         .feed(Input::Verdict, "call", T0, stop)
         .feed(
             Input::StopHeard,
@@ -4915,9 +4914,8 @@ fn the_view_has_what_was_said_for_the_programs_that_act_by_it() {
     assert_eq!(look.it.faces.faces[0].follows.as_deref(), Some("f1"));
     assert_eq!(signals.body.unwrap().it.score, 0.5, "the surest");
     let rising = signals.name.unwrap();
-    assert!(!rising.sure && rising.began_us == T0 - 40 * MS);
-    let near = signals.nearly_name.unwrap();
-    assert_eq!((near.began_us, near.at_us), (T0 - 60 * MS, T0));
+    assert_eq!((rising.sure_percent, rising.rising), (62, true));
+    assert_eq!((rising.began_us, rising.at_us), (T0 - 40 * MS, T0));
     let stop = signals.stop.unwrap();
     assert_eq!((stop.id.as_str(), stop.by), ("l-1", StopBy::Said));
     assert_eq!((stop.said_us, stop.at_us), (T0, T0), "not its line's time");
@@ -4946,9 +4944,18 @@ fn the_view_has_what_was_said_for_the_programs_that_act_by_it() {
     }
     run.feed(Input::Camera, "gate", T0 + 3 * MS, json!({"open": true}));
 
-    run.feed(Input::NameHeard, "name", T0 + 90 * MS, name(130));
+    assert_eq!(run.world.called_at, None, "62 of 100");
+    run.feed(
+        Input::NameHeard,
+        "name",
+        T0 + 90 * MS,
+        name(0.9, 130, false),
+    );
+    let called = run.world.called_at;
+    assert_eq!(called, Some(T0 + 90 * MS), "its name");
     let later = run.world.view(T0 + 4 * S, false).signals.unwrap();
-    assert!(later.name.unwrap().sure);
+    let name = later.name.unwrap();
+    assert_eq!((name.sure_percent, name.rising), (90, false));
     assert!(!later.camera, "a yes runs out");
     assert_eq!(later.sits_since_us, None, "so does the body's word");
     assert!(later.body.is_none(), "so do a body's points");

@@ -27,6 +27,9 @@ pub const LIGHT_SHOWN_BY: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-light
 /// voice's ring worker, and not at all while it draws something else.
 pub const LIGHT_DRAWN: &str = "light/drawn";
 
+/// How sure `pai-name` is, from 0 to 1, when the lamp counts as called in `called_ms_ago` and in
+/// whom somebody talks to, before `pai-mind` has judged the line.
+const CALLED_BY_NAME: f32 = 0.9;
 /// At most this many messages are taken from one topic in one look.
 pub const MOST_AT_ONCE: usize = 64;
 
@@ -39,9 +42,6 @@ pub enum Input {
     Familiar,
     Presence,
     /// The first sign of the lamp's name, while it is still being said.
-    NameRising,
-    /// `name/nearing`: something like the name, from its first sign (contract 0.259).
-    NameNearing,
     NameHeard,
     /// The slide, and a press that says stop.
     Controls,
@@ -149,13 +149,11 @@ pub enum Input {
 }
 
 impl Input {
-    pub const ALL: [Input; 62] = [
+    pub const ALL: [Input; 60] = [
         Input::Faces,
         Input::Bodies,
         Input::Familiar,
         Input::Presence,
-        Input::NameNearing,
-        Input::NameRising,
         Input::NameHeard,
         Input::Controls,
         Input::Press,
@@ -294,8 +292,6 @@ impl Input {
             Input::Pat => (HeadPet::TOPIC, HeadPet::TYPE),
             Input::Familiar => (HumanFamiliar::TOPIC, HumanFamiliar::TYPE),
             Input::Presence => (RoomPresence::TOPIC, RoomPresence::TYPE),
-            Input::NameRising => (NameHeard::RISING_TOPIC, NameHeard::TYPE),
-            Input::NameNearing => (NameHeard::NEARING_TOPIC, NameHeard::TYPE),
             Input::NameHeard => (NameHeard::TOPIC, NameHeard::TYPE),
             Input::VoiceState => (VoiceState::TOPIC, VoiceState::TYPE),
             Input::Said => (Speech::TOPICS[1], Speech::TYPE),
@@ -394,12 +390,6 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
                 world.signals.controls(&v, at);
             }
         }),
-        Input::NameRising => message
-            .parse::<NameHeard>()
-            .map(|v| world.signals.name(&v, false, at)),
-        Input::NameNearing => message
-            .parse::<NameHeard>()
-            .map(|v| world.signals.nearly_name(&v, at)),
         Input::Familiar => message
             .parse::<HumanFamiliar>()
             .map(|v| world.familiar(&v, at)),
@@ -407,8 +397,10 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
             .parse::<RoomPresence>()
             .map(|v| world.presence(&v, at)),
         Input::NameHeard => message.parse::<NameHeard>().map(|v| {
-            world.signals.name(&v, true, at);
-            world.name_heard(at);
+            world.signals.name(&v, at);
+            if !v.rising && v.score >= CALLED_BY_NAME {
+                world.name_heard(at);
+            }
         }),
         Input::VoiceState => message
             .parse::<VoiceState>()
