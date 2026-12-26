@@ -239,6 +239,8 @@ export declare const topics: {
   readonly privacy_state: Topic<"privacy/state", unknown>;
   /** privacy/switch */
   readonly privacy_switch: Topic<"privacy/switch", unknown>;
+  /** Which of the relay's services have a nearer address now (contract 0.309): `read_us` (when the relay said so), and `chat`, `speech`, `listening`, each an `https` address, left out at the relay's own. */
+  readonly relay_near: Topic<"relay/near", RelayNear>;
   /** A part asks for health and crash reports to stop: `share`, and `held` (left out when false) when the line's answer was held. */
   readonly reports_request: Topic<"reports/request", ReportsRequest>;
   /** Whether reports are being sent (`share`: the switch on and the person's choice, on unless they kept a no), how many wait (`queued`), and how the newest choice was made: `by` (`voice`, `app`, `setup`… */
@@ -264,7 +266,7 @@ export declare const topics: {
   readonly lamp_shutdown_request: Topic<"robot/shutdown_request", ShutdownRequest>;
   /** What the face at the desk shows, against the person's own sitting (#1678, eyes.md): `state` (`away`, `at_desk`, `leaning_in`, `head_down`; `leaning_back` and `sitting_low` were dropped after lamp-7… */
   readonly room_activity: Topic<"room/activity", RoomActivity>;
-  /** Whether anyone is at the lamp (#1677, presence.md): `someone`, a face seen or a voice heard within 20 s (`RoomPresence::SOMEONE_WITHIN_S`), held so a reader that acts on a leaving stays calm throug… */
+  /** Whether anyone is at the lamp (#1677, presence.md): `someone`, a face seen within 20 s (`RoomPresence::SOMEONE_WITHIN_S`), held so a reader that acts on a leaving stays calm through a glance away,… */
   readonly room_presence: Topic<"room/presence", RoomPresence>;
   /** Unknown, quiet or busy; and `another_voice`, only where the second worker's one-face rule tracks it (`PAI_PERSON_SCOPE_ONE_FACE=on`): `false` when the conversation has shown no other person, `true`… */
   readonly room_state: Topic<"room/state", RoomState>;
@@ -457,7 +459,7 @@ export type AccountState = { signed_out: boolean; for_s?: number };
 export type ActAskReply = { turn: string; behind?: string | null; why?: string | null; next?: string | null; result?: unknown | null };
 
 /** Who asks for an act on `ActRequest`: the lamp's own minds, which `pai-act` ranks (the design's row 19, the PM's 09:39 and 10:05 on #12464). */
-export type ActFrom = "thought" | "attention" | "expression" | "talk" | "app" | "computer" | "skill" | "gate" | "agent" | "part";
+export type ActFrom = "thought" | "attention" | "expression" | "talk" | "app" | "computer" | "skill" | "gate" | "agent" | "part" | "program";
 
 /** One act that holds a device, or waits for it. */
 export type ActHeld = { id: string; from: ActFrom; asked_by?: string | null; cause?: string | null; what?: string | null; since_us: number };
@@ -644,6 +646,9 @@ export type Claim = { source: string; priority: Priority; clock_id: string; unti
 /** Microseconds on this machine's CLOCK_MONOTONIC, never a publisher's private process clock or Unix time. */
 export type ClockStamp = { clock_id: string; at_us: number; sequence: number };
 
+/** How a feeling comes over time (contract 0.327), whatever it is. */
+export type Comes = "steady" | "around" | "in_bursts";
+
 /** One consent as `consent::allowed` reads its file, and what a reader needs beside it: who kept it, when, and whether there is a file at all. */
 export type Consent = { allowed: boolean; no?: boolean; by?: string | null; at_unix_s?: number | null; gone?: boolean };
 
@@ -703,7 +708,7 @@ export type DevicesEvent = { device_id: string; device_type: DeviceType; event: 
 export type Diagnostic = { level: Level; name: string; message: string; values: Array<KeyValue> };
 
 /** What a feeling is made of (the living lamp, #12872): the movement and the light read the same three, so that they say one thing. */
-export type Dials = { energy: number; warmth: number; direction: number };
+export type Dials = { energy: number; warmth: number; direction: number; comes?: Comes };
 
 /** What the person was last seen doing, as a coarse kind: never the raw label ("eating burger"). */
 export type Doing = "drinking" | "eating" | "break" | "none";
@@ -966,6 +971,9 @@ export type LinkFault = "timeout" | "authentication" | "limited" | "server" | "t
 /** One linked account. */
 export type LinkedAccount = { name: string; ended?: boolean };
 
+/** One second of a face's lips against the sound the lamp heard in it (Light-ASD, `PAI_EYES_SPEAKING_ASD`): read only while a voice is heard, for the one or two faces near the lamp. */
+export type LipsRead = { fit: number; end_us: number };
+
 /** One bounded operational summary. */
 export type Log = { part: string; level: LogLevel; code: string; message: string; attempt: number; created_unix_ms: number };
 
@@ -1096,6 +1104,9 @@ export type Priority = "idle" | "skill" | "conversation" | "safety" | "person";
 
 /** An electrical observation, never microphone permission or software mute. */
 export type PrivacySwitch = { stamp: ClockStamp; reader_session_id: string; muted?: boolean | null; fault?: ControlFault | null };
+
+/** The near addresses: none is the relay's own. */
+export type RelayNear = { read_us: number; chat?: string | null; speech?: string | null; listening?: string | null };
 
 /** Who made the person's newest choice about reports, as `pai-cloud` keeps it: the voice (only ever a stop), the app (`reports.set`), or the answer at setup. */
 export type ReportsBy = "voice" | "app" | "setup";
@@ -1270,7 +1281,7 @@ export type SpeakerState = { stamp: ClockStamp; session_id: string; mute_generat
 export type SpeakerVolume = { volume: number; muted: boolean };
 
 /** A face's mouth, judged from its landmarks over the last second or so. */
-export type Speaking = { state: SpeakingState; score: number; from?: SpeakingFrom | null };
+export type Speaking = { state: SpeakingState; score: number; from?: SpeakingFrom | null; lips?: LipsRead | null };
 
 /** What a face's `speaking` was judged from. */
 export type SpeakingFrom = "corners" | "mesh" | "heard";

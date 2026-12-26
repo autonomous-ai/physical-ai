@@ -61,7 +61,7 @@ pub const PUBLISHERS: [&str; 1] = [PUBLISHER];
 pub const SUBSCRIBERS: [&str; 1] = [SUBSCRIBER];
 
 /// The least a hearing scores to call the lamp: the voice's bar.
-pub const LEAST_SCORE: f32 = 0.9;
+pub const LEAST_SCORE: f32 = pai_msgs::NameHeard::ITS_NAME;
 /// A hearing under the bar, but this high, calls a line whose words are a
 /// greeting alone, or a greeting and a word begun as the name is ("Hey,
 /// Lap"): the sound and the words each nearly have the call. On lamp-dbda on
@@ -671,7 +671,7 @@ impl Call {
         };
         self.words.retain(|word| !waits(word));
         self.before_a_line = None;
-        self.a_stop_nobody_judged(newest_us, now_us);
+        self.say_of_a_word(newest_us, CallKind::Stop, now_us);
     }
 
     /// The `pai-hear` that had lines open is lost, found at `now_us`: they are over, all but `open`, which the
@@ -691,13 +691,14 @@ impl Call {
         let missed = word_us.filter(|word_us| *word_us > self.newest_word_us);
         if missed.is_some() && missed == self.missed_us {
             self.newest_word_us = missed.unwrap_or_default();
-            self.a_stop_nobody_judged(self.newest_word_us, now_us);
+            self.say_of_a_word(self.newest_word_us, CallKind::Stop, now_us);
         }
         self.missed_us = missed.filter(|word_us| *word_us > self.newest_word_us);
     }
 
-    fn a_stop_nobody_judged(&mut self, word_us: u64, now_us: u64) {
-        self.say(String::new(), word_us, CallKind::Stop, now_us);
+    /// A stop or a "wait" that no line has: it ends what was asked before the word was heard, and nothing asked since.
+    fn say_of_a_word(&mut self, word_us: u64, kind: CallKind, now_us: u64) {
+        self.say(String::new(), word_us, kind, now_us);
         if let Some(said) = self.more.last_mut() {
             said.ended_us = Some(word_us);
         }
@@ -754,10 +755,10 @@ impl Call {
         let Some(index) = index else {
             match answer {
                 Answer::Asks(CallKind::Pause) => {
-                    self.say(String::new(), word_us, CallKind::Pause, now_us);
+                    self.say_of_a_word(word_us, CallKind::Pause, now_us);
                 }
                 Answer::Asks(CallKind::Stop) | Answer::NobodyKnows => {
-                    self.a_stop_nobody_judged(word_us, now_us);
+                    self.say_of_a_word(word_us, CallKind::Stop, now_us);
                 }
                 Answer::Asks(CallKind::Start)
                 | Answer::ForTheLamp
@@ -861,7 +862,7 @@ impl Call {
             if line.unsure && !heard.words_unknown {
                 self.was_no_stop(index);
             }
-            self.was_a_pause(index, now_us);
+            self.nobody_can_say(index, now_us);
             return;
         };
         // Asked before a stop was heard in it, the model was told nothing of that.
@@ -897,8 +898,12 @@ impl Call {
                 line.judged = false;
                 line.opening = asked::opening(words);
             }
-            // It was "wait": the pause stands.
-            (Some(CallKind::Pause), Some(CallKind::Pause)) if line.unsure => {}
+            // It was "wait": said, now that it is known.
+            (Some(CallKind::Pause), Some(CallKind::Pause)) if line.unsure => {
+                line.unsure = false;
+                let (id, start_us) = (line.id.clone(), line.start_us);
+                self.say(id, start_us, CallKind::Pause, now_us);
+            }
             (_, Some(kind)) => {
                 if kind == CallKind::Stop {
                     line.unsure = false;
@@ -926,7 +931,7 @@ impl Call {
             (None, None) => line.opening = asked::opening(words),
         }
         self.was_another_name(index);
-        self.was_a_pause(index, now_us);
+        self.nobody_can_say(index, now_us);
     }
 
     /// The line at `index` was called by its first words, and has another name now that they are whole:
@@ -940,13 +945,14 @@ impl Call {
         }
     }
 
-    /// The line at `index` is over, and what the model heard in it is taken for a pause: said, now
-    /// that it is known.
-    fn was_a_pause(&mut self, index: usize, now_us: u64) {
+    /// The line at `index` is over, and nothing tells what the stop word heard in it was: it was a stop, as one in no
+    /// line is. Never a "wait": the lamp is told of that as something somebody said (contract 0.346).
+    fn nobody_can_say(&mut self, index: usize, now_us: u64) {
         let line = &mut self.lines[index];
-        if std::mem::take(&mut line.unsure) && line.asked == Some(CallKind::Pause) {
-            let (id, start_us) = (line.id.clone(), line.start_us);
-            self.say(id, start_us, CallKind::Pause, now_us);
+        if line.unsure {
+            line.asked = None;
+            line.unsure = false;
+            self.ask(index, CallKind::Stop, now_us);
         }
     }
 
@@ -966,7 +972,7 @@ impl Call {
     }
 
     /// The model took the line at `index` for the stop or the "wait" its sound was like: said as any
-    /// other. Where it gave no answer, what was heard stands, a pause, as where no word came.
+    /// other. Where it gave no answer, what was heard stands, a stop, as where no word came.
     fn asks_by_the_model(&mut self, index: usize, now_us: u64) {
         let line = &mut self.lines[index];
         if !line.heard || line.judged {
@@ -976,7 +982,7 @@ impl Call {
             // Of a sound already known it is no new stop: that one was told. A line in which none was
             // heard has its words alone.
             Some(Answer::Asks(kind)) if line.sound_open || line.words_known_us == 0 => kind,
-            Some(Answer::NobodyKnows) if line.sound_open => CallKind::Pause,
+            Some(Answer::NobodyKnows) if line.sound_open => CallKind::Stop,
             _ => return,
         };
         self.ask(index, kind, now_us);
@@ -1003,7 +1009,7 @@ impl Call {
         let known = self.lines.iter().find(|known| known.id == line);
         let ended_us = known
             .and_then(|known| known.ended_us)
-            .filter(|_| kind == CallKind::Stop);
+            .filter(|_| kind != CallKind::Start);
         self.more.push(CallVerdict {
             line,
             called: Called {

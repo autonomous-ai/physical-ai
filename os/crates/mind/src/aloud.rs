@@ -223,7 +223,8 @@ pub fn serve_harm(
         let Some(heard) = heard.filter(|heard| heard.harm) else {
             continue;
         };
-        let Some(line) = line_of_harm(heard).filter(|line| !answered.contains(&line.line)) else {
+        let line = line_of_harm(crate::bus_door::as_seen(bus, heard));
+        let Some(line) = line.filter(|line| !answered.contains(&line.line)) else {
             continue;
         };
         answered.push_back(line.line.clone());
@@ -893,8 +894,14 @@ impl Mind {
                 }
                 self.owed_answered(&answers, self.heard_of(&answers, said));
                 self.looked_answered(&answers);
+                // What it was waiting for is over: not only at the next look for it.
+                self.find_soon();
                 self.let_go_of_the_waiting(talk.lines).await;
-                self.keep_cut(&answers, said);
+                // Over before its first word, with something done for it: the line waits no more, and
+                // only this tells the newer one of it.
+                let lost =
+                    said == Said::Nothing && !newest() && !ended() && self.held.has_acted(&answers);
+                self.keep_cut(&answers, if lost { Said::Unheard } else { said });
                 self.keep_said(&answers, said_us, said);
                 let _ = over_tx.send(match said {
                     Said::Whole => Some(AnswerOver::Whole),

@@ -90,6 +90,7 @@ pub fn held(
         scopes: world_holds.to_vec(),
         why: None,
         word_us: None,
+        told_to_wait: None,
     };
     world.holds(act, output).then_some("world_holds")
 }

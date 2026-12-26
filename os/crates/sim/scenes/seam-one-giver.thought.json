@@ -1,7 +1,7 @@
 {
   "model": "lamp-stream",
   "turns": [
-    {"when": "laughed", "first_ms": 300, "every_ms": 10, "say": "seeing: him, at the desk\nlistening: nothing\nthe people: him, alone\nthe mood: amused\nawareness: he laughed\nthought: what was funny\nhabits: nothing\naction selection: a nod and a warmer light\nlearning: nothing\nactions:\n- body: nod\n- light: warm"},
+    {"when": "laughed", "first_ms": 300, "every_ms": 10, "say": "seeing: him, at the desk\nlistening: nothing\nthe people: him, alone\nthe mood: amused\nawareness: he laughed\nthought: what was funny\nhabits: nothing\naction selection: a nod and a warmer light\nlearning: nothing\nactions:\n- act: nod\n- light: warm"},
     {"again": true, "first_ms": 500, "every_ms": 10, "say": "seeing: him, at the desk\nlistening: nothing\nthe people: him, alone\nthe mood: calm\nawareness: nothing new\nthought: nothing\nhabits: nothing\naction selection: nothing\nlearning: nothing\nactions: nothing"}
   ]
 }

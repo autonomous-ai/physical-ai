@@ -9,6 +9,7 @@ use crate::{
     words::{self, Heard},
 };
 use futures_util::{SinkExt, StreamExt};
+use pai_ipc::near::Near;
 use std::{io, sync::Arc, time::Duration};
 use tokio::{sync::mpsc, task::AbortHandle, time::timeout};
 use tokio_tungstenite::{
@@ -41,9 +42,49 @@ pub struct Service {
     pub language: String,
     /// The words it is told to listen for, the lamp's name first.
     pub terms: Vec<String>,
+    /// What stands behind an address's base.
+    pub path: &'static str,
+    /// The relay's nearer server; made by default it names none.
+    pub near: Near,
+}
+
+/// `base` as a live connection has it.
+pub(crate) fn socket(base: &str) -> String {
+    (base.replacen("https://", "wss://", 1)).replacen("http://127.0.0.1", "ws://127.0.0.1", 1)
+}
+
+/// The nearer server something is asked at, and who named it.
+#[derive(Clone)]
+pub struct Nearer {
+    near: Near,
+    base: String,
+}
+
+impl Nearer {
+    /// It didn't answer, or not to the end: it is left alone until the relay has been asked again.
+    pub fn failed(&self, why: &str) {
+        self.near.failed(&self.base, why);
+    }
 }
 
 impl Service {
+    /// The same service at the nearer server, while one is named that hasn't failed.
+    pub fn nearer(&self) -> Option<(Self, Nearer)> {
+        let base = self.near.now()?;
+        let at = base.trim_end_matches('/');
+        let at = if self.address.starts_with("ws") {
+            socket(at)
+        } else {
+            at.to_owned()
+        };
+        let there = Self {
+            address: format!("{at}/{}", self.path),
+            ..self.clone()
+        };
+        let near = self.near.clone();
+        Some((there, Nearer { near, base }))
+    }
+
     fn uri(&self) -> io::Result<Uri> {
         let asked = [
             ("model", "nova-3-general"),
@@ -87,10 +128,34 @@ pub struct Stream {
     carries: Option<AbortHandle>,
     out: mpsc::Sender<Out>,
     said: mpsc::UnboundedReceiver<Said>,
+    /// The nearer server, if it is open there.
+    nearer: Option<Nearer>,
 }
 
 impl Stream {
+    /// At the nearer server while there is one; at the relay's own address where there is none, or it
+    /// doesn't open.
     pub async fn open(service: &Service) -> io::Result<Self> {
+        if let Some((there, nearer)) = service.nearer() {
+            match Self::open_at(&there).await {
+                Ok(mut stream) => {
+                    stream.nearer = Some(nearer);
+                    return Ok(stream);
+                }
+                Err(error) => nearer.failed(&error.to_string()),
+            }
+        }
+        Self::open_at(service).await
+    }
+
+    /// It broke in the middle of a line, or didn't tell its last words.
+    pub fn failed(&self, why: &str) {
+        if let Some(nearer) = &self.nearer {
+            nearer.failed(why);
+        }
+    }
+
+    async fn open_at(service: &Service) -> io::Result<Self> {
         let mut request = (service.uri()?.into_client_request()).map_err(told)?;
         let mut key = HeaderValue::from_str(&format!("Token {}", service.key))
             .map_err(|_| io::Error::other("speech to text: the key can't be sent"))?;
@@ -121,6 +186,7 @@ impl Stream {
             carries: Some(carries.abort_handle()),
             out,
             said,
+            nearer: None,
         })
     }
 
@@ -146,9 +212,11 @@ impl Stream {
         }
     }
 
-    /// Whether the service is still there: one kept open while nobody spoke may have gone.
+    /// Whether the service is still there: one kept open while nobody spoke may have gone, or be at a nearer server
+    /// that failed since.
     pub fn there(&self) -> bool {
-        !self.out.is_closed()
+        let nearer = self.nearer.as_ref();
+        !self.out.is_closed() && !nearer.is_some_and(|there| there.near.is_left(&there.base))
     }
 
     /// The next result. `Gone` is the last; none after it.
@@ -229,6 +297,8 @@ mod tests {
             signs: "Bearer",
             language: "en".into(),
             terms: vec!["Lamp".into(), "Hey Lamp".into()],
+            path: "ws/listen",
+            near: Near::default(),
         }
     }
 
@@ -375,5 +445,54 @@ mod tests {
             .unwrap()
             .to_string();
         assert_eq!(error, "speech to text: connection refused");
+    }
+
+    /// `own`, whose nearer server is at `base`.
+    fn with_nearer(own: Service, base: String) -> Service {
+        let now = pai_msgs::RelayNear {
+            read_us: 1,
+            listening: Some(base),
+            ..Default::default()
+        };
+        own.near.told(pai_ipc::near::Service::Listening, &now);
+        own
+    }
+
+    #[tokio::test]
+    async fn it_opens_at_the_nearer_server_and_at_the_relays_own_when_that_one_is_gone() {
+        let (own, at_own) = listener(1).await;
+        let (there, at_near) = listener(1).await;
+        let base = there.strip_suffix("/ws/listen").unwrap();
+        let base = format!("{}/v1/", base.replacen("ws", "http", 1));
+        let service = with_nearer(service(own), base);
+        let mut stream = Stream::open(&service).await.unwrap();
+        let opened = at_near.lock().unwrap()[0].clone();
+        assert!(opened.starts_with("/v1/ws/listen?model="), "{opened}");
+        assert!(opened.ends_with("Token the-key"));
+        assert!(at_own.lock().unwrap().is_empty());
+        assert!(stream.hear(&[7; 320]) && stream.ask());
+        assert!(matches!(stream.said().await, Some(Said::Heard(_))));
+
+        // One that is let go is no fault of the server's.
+        drop(stream);
+        assert!(service.nearer().is_some());
+        // Nobody takes a second connection there.
+        let stream = Stream::open(&service).await.unwrap();
+        assert!(stream.nearer.is_none() && service.nearer().is_none());
+        assert_eq!(at_own.lock().unwrap().len(), 1);
+    }
+
+    /// The next line's connection is opened ahead: the nearer server that broke in this one isn't used for it.
+    #[tokio::test]
+    async fn one_opened_ahead_at_a_server_that_failed_since_is_not_there() {
+        let (there, _got) = listener(1).await;
+        let base = there.strip_suffix("/ws/listen").unwrap();
+        let own = service("ws://127.0.0.1:1/ws/listen".into());
+        let service = with_nearer(own, base.replacen("ws", "http", 1));
+        let ahead = Stream::open(&service).await.unwrap();
+        assert!(ahead.there());
+        let (_, other) = service.nearer().unwrap();
+        other.failed("a test");
+        assert!(!ahead.there());
     }
 }

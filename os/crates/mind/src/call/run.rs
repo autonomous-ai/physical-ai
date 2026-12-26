@@ -6,6 +6,7 @@
 //! about ([`for_me`]), and goes on judging the others meanwhile; with no model it calls none of
 //! those, and still hears a stop.
 use super::{Answer, AtAPause, Call, PUBLISHER, SUBSCRIBER, opens_with, saying::Saying};
+use crate::bus_door::as_seen;
 use crate::clock::now_us as clock_now;
 use crate::for_me::{self, Heard, Sounds};
 use crate::model::Model;
@@ -321,7 +322,8 @@ impl Asking {
             .as_ref()
             .is_some_and(|line| line.why == Some(pai_msgs::CalledWhy::Name));
         let for_talk = self.talk.is_some();
-        let talk = self.talk.clone().zip(talk);
+        let mind = self.talk.clone();
+        let talk = mind.clone().zip(talk);
         self.runtime.spawn(async move {
             let began = Instant::now();
             let over = async {
@@ -357,6 +359,9 @@ impl Asking {
             let answer = match answer {
                 Ok((to, named)) => {
                     eprintln!("pai-call: line {line} was said to: {to:?} (asked, {after} ms)");
+                    if let Some(mind) = &mind {
+                        mind.was_said_to(&line, to);
+                    }
                     match to.asks() {
                         Some(kind) => Answer::Asks(kind),
                         None if named => Answer::ByName,
@@ -821,7 +826,7 @@ pub fn serve(
                 })
         });
         for pause in call.pauses_to_ask() {
-            let (line, until_us) = (&pause.line, pause.until_us);
+            let (line, until_us) = (&as_seen(bus, pause.line.clone()), pause.until_us);
             let sounds = call.sounds(&line.line);
             let (from_us, to_us) = said_from(line, now_us);
             let saying = own.between(from_us, to_us);
@@ -878,7 +883,7 @@ pub fn serve(
             // One asked about at its pause that got no answer was over in an earlier look.
             let line = (over.iter().find(|line| line.r#final && line.line == id))
                 .or_else(|| call.over_as_it_paused(&id))
-                .cloned();
+                .map(|line| as_seen(bus, line.clone()));
             let line = line.as_ref();
             let talk = line
                 .zip(call.if_for_me(&id, now_us))

@@ -101,6 +101,7 @@ impl ActionServer {
                 "ack_speech",
                 "told",
                 "work_told",
+                "read",
                 "sign_in_start",
                 "sign_in_state",
                 "sign_in_take_code",

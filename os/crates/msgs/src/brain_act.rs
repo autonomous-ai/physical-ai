@@ -22,8 +22,14 @@ pub fn rank(from: ActFrom) -> u8 {
         ActFrom::App => 2,
         ActFrom::Attention => 3,
         ActFrom::Talk => 4,
-        // A skill's step, an agent's, a computer's or what a part has to say, as the brain's own acts and the run itself.
-        ActFrom::Thought | ActFrom::Skill | ActFrom::Agent | ActFrom::Computer | ActFrom::Part => 5,
+        // A skill's step, an agent's, a computer's or what a part or a program has to say, as the brain's own acts and
+        // the run itself.
+        ActFrom::Thought
+        | ActFrom::Skill
+        | ActFrom::Agent
+        | ActFrom::Computer
+        | ActFrom::Part
+        | ActFrom::Program => 5,
         ActFrom::Expression => 6,
     }
 }
@@ -414,7 +420,9 @@ impl ActAskReply {
             }
             // For the person at the app, and for what its pages have to say.
             Some(Self::APP) => matches!(from, ActFrom::App | ActFrom::Part),
-            Some(Self::BRIDGE) => matches!(from, ActFrom::App | ActFrom::Computer),
+            Some(Self::BRIDGE) => {
+                matches!(from, ActFrom::App | ActFrom::Computer | ActFrom::Program)
+            }
             // An instance of a template has its own number: every unit but `pai-tasks` that may ask at all is a part.
             Some("pai-tasks.service") => from == ActFrom::Agent,
             Some(_) => from == ActFrom::Part,
