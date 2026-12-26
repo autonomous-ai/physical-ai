@@ -39,6 +39,8 @@ fn a_programs_phrases_and_its_help_are_offered_as_they_are() {
     let words = json!(["start my english lesson", "begin my workout"]);
     assert_eq!(takes["words"]["enum"], words);
     assert_eq!(takes["app"]["enum"], json!(["english-lessons", "coach"]));
+    // Which of two is meant is the person's to say, so the model need not name one.
+    assert_eq!(start["parameters"]["required"], json!(["words"]));
     let listed = start["description"].as_str().unwrap();
     for app in ["english-lessons", "coach"] {
         let one = format!("\"start my english lesson\": {app}");

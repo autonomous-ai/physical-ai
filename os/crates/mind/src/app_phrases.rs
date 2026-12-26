@@ -65,10 +65,11 @@ pub fn functions(running: &[AppsTriggers], helps: &[AppsHelp]) -> Vec<Value> {
             &format!(
                 "Hands what they said to a program that is running on you, by one of the words it goes by. \
                  It then speaks for itself, with your voice, and you have nothing to add. The words, each \
-                 with its program: {}. Two may go by the same words: which of them they mean is theirs to say.",
+                 with its program: {}. Two may go by the same words: name the program only when the person did, and you are told which there are.",
                 listed.join("; ")
             ),
             &[("words", words.as_slice()), ("app", programs.as_slice())],
+            &["words"],
         ));
     }
     if !helps.is_empty() {
@@ -78,16 +79,16 @@ pub fn functions(running: &[AppsTriggers], helps: &[AppsHelp]) -> Vec<Value> {
             "What a program on you says about itself: what it does and how it is used. It is all you know \
              of it, so read it before you tell them. Nothing is started.",
             &[("app", apps.as_slice())],
+            &["app"],
         ));
     }
     functions
 }
 
-fn function(name: &str, description: &str, takes: &[(&str, &[&str])]) -> Value {
+fn function(name: &str, description: &str, takes: &[(&str, &[&str])], required: &[&str]) -> Value {
     let properties: serde_json::Map<String, Value> = (takes.iter())
         .map(|(one, of)| ((*one).to_owned(), json!({"type": "string", "enum": of})))
         .collect();
-    let required: Vec<&str> = takes.iter().map(|(one, _)| *one).collect();
     json!({"type": "function", "function": {
         "name": name,
         "description": description,

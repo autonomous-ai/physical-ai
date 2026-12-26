@@ -2689,9 +2689,6 @@ impl Mind {
                 && !self.taken_back(turn)
                 && !self.held.nobody_heard(cause);
             let persons = acts::is_a_persons(&call.name);
-            // A running program started by its phrase, or asked by a function of its own.
-            let of_a_program = call.name == app_phrases::START_APP
-                || apps.iter().any(|app| app.function == call.name);
             let not_asked = if line.is_note() && persons {
                 Some("not_asked")
             } else if !promised && answer.out.is_closed() {
@@ -2700,12 +2697,13 @@ impl Mind {
                 Some(rules::why::SUPERSEDED)
             } else if answer.ask_first && tasks::hands_over(&call.name)
                 || answer.pictured
-                    && (of_a_program
-                        || [acts::FORGET, acts::FORGET_ME].contains(&call.name.as_str()))
+                    && ([acts::FORGET, acts::FORGET_ME, app_phrases::START_APP]
+                        .contains(&call.name.as_str())
+                        || apps.iter().any(|app| app.function == call.name))
             {
                 Some(tasks::ASK_FIRST)
-            } else if line.care && of_a_program {
-                // The lamp answers these words itself, and no program hears of them.
+            } else if line.care && call.name == app_phrases::START_APP {
+                // The program would speak in the lamp's place, and the answer would end there.
                 Some(app_phrases::ANSWER_THEM)
             } else if rules::is_held(&call.name, &rules::hold(self.world().await.as_ref())) {
                 Some(rules::why::HELD)

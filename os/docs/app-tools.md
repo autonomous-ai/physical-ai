@@ -72,10 +72,10 @@ Two fixes were agreed on #8386 the same evening:
   bytes. A call's arguments and its answer are 4,096 bytes at most
   (`MAX_TOOL_JSON_BYTES`), a session has at most 32 functions (`MAX_TOOLS`),
   and the model's arguments are not checked against the schema by the link.
-- **An app running now is already offered to the model:** `start_app(words, app)`,
+- **An app running now is already offered to the model:** `start_app(words, app?)`,
   offered by `pai-mind` for each person's line from the running apps, with only
   checked names and trigger words in quotes ([apps.md](apps.md#the-app-socket)).
-  It is refused in a care turn, which the lamp answers itself. App tools follow
+  In a care turn, which the lamp answers itself, it isn't offered. App tools follow
   the same pattern.
 - **`pai-mind` and pai-control already talk about apps on the bus:**
   `apps/triggers`, `apps/trigger` and `apps/took`; `apps/context` ([apps.md](apps.md#the-app-socket)).
