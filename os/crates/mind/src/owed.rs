@@ -532,8 +532,8 @@ impl Owed {
 impl Owed {
     /// What a line's own call is told of it, and of what is due with it ([`Mind::owed_note`]).
     /// It holds on its own too, once the answer has told them: then nothing more is said. Two that say so were worse. Asked
-    /// about it, the talk told it at once 25 times of 40 with "if this answer doesn't tell them, you do" or "now, if they
-    /// ask about it, else …", and 35 of 40 with this one (Bench M2 on #12992, 26 Dec).
+    /// about it, the talk told it at once 20 times of 40 with "if this answer doesn't tell them, you do", 25 of 40 with "now,
+    /// if they ask about it, else …", and 35 of 40 with this one (Bench M2 on #12992, 26 Dec).
     fn note(&self, world: &Value) -> Option<String> {
         const AFTER: &str =
             "You tell them that yourself, in a line of its own, once this answer is over.";
