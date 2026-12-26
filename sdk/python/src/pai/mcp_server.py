@@ -104,7 +104,7 @@ body/move/reply body/move/request body/posture body/request
 gate/ask_stop/reply gate/ask_stop/request gate/hold gate/mute/reply
 gate/mute/request gate/senses hearing/turn memory/ahead
 mind/decision mind/moment/reply mind/moment/request
-robot/outcome setup/meeting setup/voice setup/zone skills/changed skills/impulses skills/run/reply skills/run/request
+relay/near robot/outcome setup/meeting setup/voice setup/zone skills/changed skills/impulses skills/run/reply skills/run/request
 world/events
 act/ask/reply act/ask/request act/now act/progress act/turns agent/step body/lease body/motors body/now memory/forgot_one
 memory/pages voice/now voice/phrase voice/sentence voice/stt voice/set/reply voice/set/request
