@@ -568,6 +568,8 @@ mod tests {
         Stop(StopBy, u64, Option<u64>, &'static str),
         /// For while nobody is there, and from then on somebody is, or (none) the world says nothing more.
         UntilSomeone(u64, Option<bool>),
+        /// For while nobody is there, and somebody asks for their own light from where they aren't seen.
+        OwnUnseen(u64),
     }
 
     /// `world/state`, by its own type.
@@ -640,14 +642,17 @@ mod tests {
                 Then::Stop(_, _, light_s, _) => light_s.map(|at| at * S),
                 _ => None,
             },
-            until_someone: matches!(then, Then::UntilSomeone(..)),
+            until_someone: matches!(then, Then::UntilSomeone(..) | Then::OwnUnseen(..)),
         };
         asks.light_for(lit, S);
         let mut last = 0;
         for at in 1..=120 {
-            if let Then::UntilSomeone(from_s, then) = then
-                && let Some(someone) = if at < from_s { Some(false) } else { then }
-            {
+            let someone = match then {
+                Then::UntilSomeone(from_s, then) if at >= from_s => then,
+                Then::UntilSomeone(..) | Then::OwnUnseen(..) => Some(false),
+                _ => None,
+            };
+            if let Some(someone) = someone {
                 world.publish_json(at * S, &there(someone)).unwrap();
             }
             if at == shown_s {
@@ -658,7 +663,7 @@ mod tests {
                 ring.publish_json(at * S, &reached).unwrap();
             }
             match then {
-                Then::OwnLight(own_s) if own_s == at => {
+                Then::OwnLight(own_s) | Then::OwnUnseen(own_s) if own_s == at => {
                     let own = Light::new(true, "pink", 2).unwrap();
                     app.publish_json(at * S, &own).unwrap();
                 }
@@ -759,6 +764,9 @@ mod tests {
             };
             assert_eq!(end.outcome, went, "{name}");
         }
+        // Their own light shows as they ask for it, though nobody is seen, and it doesn't go out again.
+        let (last, ends) = a_while("unseen", 100, 2, Then::OwnUnseen(10));
+        assert_eq!((last, ends[0].outcome), (9, Went::Cut));
         // Its time ends it too, with nobody there still.
         assert_eq!(a_while("empty", 70, 2, Then::UntilSomeone(200, None)).0, 71);
     }

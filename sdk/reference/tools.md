@@ -69,7 +69,16 @@ Change your own light, when somebody asks for it. Without seconds it stays as yo
 - `seconds` (may be left out): integer.
 - `to`: `on`, `off`, `brighter`, `dimmer`, `warmer`, `cooler`, `yellow`, `red`, `green`, `blue`, `cyan`, `purple`, `orange`, `pink`, `white`, `warm`, `1`, `2`, `3`, `4`, `5`.
 
-For thinking and agent:
+For thinking:
+
+Your own light, for so many seconds; then it is as it was. pattern is how it moves.
+
+- `pattern` (may be left out): `breathe`, `candle`, `pulse`.
+- `seconds`: integer.
+- `to`: `on`, `off`, `brighter`, `dimmer`, `warmer`, `cooler`, `yellow`, `red`, `green`, `blue`, `cyan`, `purple`, `orange`, `pink`, `white`, `warm`, `1`, `2`, `3`, `4`, `5`.
+- `until_someone` (may be left out): boolean. For while nobody is there: as it was again the moment somebody comes.
+
+For agent:
 
 Your own light, for so many seconds; then it is as it was. pattern is how it moves.
 
