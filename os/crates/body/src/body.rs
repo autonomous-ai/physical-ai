@@ -7157,6 +7157,81 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // would fall along the very path that tips, so it is refused and
         // kept held as below (the Reviewer-lead's P2 on 790f00f2).
         let arm_off = arm_found_off.unwrap_or(arm_profiles.map(|profile| profile.0 != 1));
+        // V1's model says that the fold would tip it: the study is asked, along another way (`way_up`).
+        let mut plan = plan;
+        if may_wake && let Some(Err(NoFold::Tips(tips))) = &plan {
+            match way_up::way_up(up, &found, home, &limits) {
+                Err(why) => eprintln!("pai-body: no way up by itself: {why}"),
+                Ok(way) => {
+                    eprintln!(
+                        "pai-body: found shoulder {} elbow {} head pitch {}: it gets up by itself, its elbow first: its weight stays {:.0} mm inside its feet, its elbow carries {:.2} Nm",
+                        found[Joint::BasePitch.index()].position,
+                        found[Joint::ElbowPitch.index()].position,
+                        found[Joint::WristPitch.index()].position,
+                        way.margin_mm,
+                        way.elbow_nm
+                    );
+                    let watching = watched.then(|| {
+                        (
+                            &mut watch as &mut dyn FnMut(&Glimpse),
+                            Glimpse {
+                                stands: true,
+                                arm_goals: arm_written,
+                                ..Glimpse::default()
+                            },
+                        )
+                    });
+                    match way_up::get_up(bus, &mut report, &limits, up, &way, found, watching) {
+                        Ok(now) => {
+                            found = now;
+                            folded_pose =
+                                Some(COMMANDED.map(|joint| found[joint.index()].position));
+                            not_folded = None;
+                            plan = None;
+                            arm_profiles = match bus.arm_profiles() {
+                                Ok(profiles) => profiles,
+                                Err(detail) => {
+                                    report.stop = Stop::Bus {
+                                        detail: format!("after getting up: {detail}"),
+                                    };
+                                    return report;
+                                }
+                            };
+                            (lift, offs) =
+                                on_the_way(up, ARM.map(|joint| found[joint.index()].position));
+                        }
+                        // It lies where it was found: asked for a hand as if it had never moved.
+                        Err(way_up::Short::Down(stop)) => {
+                            found = report.last.unwrap_or(found);
+                            plan = Some(Err(NoFold::Tips(format!(
+                                "{tips}; on its way up by itself it met {stop:?}"
+                            ))));
+                        }
+                        Err(way_up::Short::Held(stop)) => {
+                            if let Some(last) = report.last {
+                                let at = |joint: Joint| last[joint.index()].position;
+                                let hold = COMMANDED.map(at);
+                                if stop_pushing(bus, &mut report, hold, ARM.map(at)) {
+                                    report.held_at = Some(hold);
+                                }
+                            }
+                            report.pose_wait = Some(PoseWait {
+                                ranges: [(0, 4_095); 3],
+                                joints: ARM.to_vec(),
+                                say: ARM_HELD,
+                                arm: Some(up.folded),
+                                follow_arm: true,
+                                follow_force: start_force,
+                            });
+                            bus.after_arm_wait = true;
+                            report.kept_holding = true;
+                            report.stop = refused(format!("held on its way up: {stop:?}"));
+                            return report;
+                        }
+                    }
+                }
+            }
+        }
         if let Some(Err(NoFold::Tips(why))) = &plan
             && limits.refused_let_go
             && arm_off.iter().all(|off| *off)
@@ -14278,6 +14353,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     };
     report
 }
+
+mod way_up;
 
 #[cfg(test)]
 mod tests;

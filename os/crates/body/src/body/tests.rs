@@ -33152,3 +33152,162 @@ fn a_lamp_sitting_low_plays_every_recording_with_the_arm_it_has_room_for() {
         }
     });
 }
+
+/// lamp-dbda as `body/limits` tells it (26 Dec), with its unit's recovery.
+const DBDA_NOW: Flags = Flags {
+    stand: [1_772, 2_047, 2_044, 2_641, 2_579],
+    folded: [2_048, 2_048],
+    home: [2_014, 2_047, 2_044],
+    load: [560, 560],
+};
+/// As its fall left it, 26 Dec, 09:35 (#12964): yaw, shoulder, elbow, roll, pitch.
+const FALLEN: [u16; 5] = [1_938, 2_057, 3_758, 2_004, 1_566];
+
+fn found_fallen(found: [u16; 5], prepare: impl FnOnce(&mut Lamp)) -> PoweredUp {
+    let lies_still = |lamp: &mut Lamp| {
+        for servo in &mut lamp.servos {
+            servo.load = 0;
+        }
+        prepare(lamp);
+    };
+    let (seconds, wake) = (Duration::from_secs(115), Duration::from_secs(100));
+    powered_up_waking(&DBDA_NOW, found, lies_still, seconds, wake, |limits| {
+        limits.recover_force = Some(300);
+        limits.recover_load = Some(250);
+        limits.recover_speed = Some(100.0);
+    })
+}
+
+/// It gets up by itself from where that fall left it: the elbow first and alone, slowly, the head and
+/// the base home only up there, then folded, and it stands when it is asked. Nothing asks for a hand.
+#[test]
+fn a_lamp_whose_arm_fell_back_gets_up_by_itself() {
+    let powered = found_fallen(FALLEN, |_| {});
+    let report = &powered.report;
+    assert!(report.stood && powered.stood_at_pose, "{report:?}");
+    assert!(powered.said.iter().all(Option::is_none), "{report:?}");
+    let writes = &powered.lamp.goals;
+    let of = |write: &[(u8, u16)], joint: Joint| {
+        write
+            .iter()
+            .find(|(id, _)| *id == joint.id())
+            .map(|(_, goal)| *goal)
+    };
+    let moves = |joint: Joint| {
+        let at = FALLEN[joint.index()];
+        writes
+            .iter()
+            .position(|write| of(write, joint).is_some_and(|goal| goal != at && goal != 0))
+    };
+    let elbow = goals_of(&powered.lamp, Joint::ElbowPitch);
+    let stands = writes
+        .iter()
+        .position(|write| of(write, Joint::ElbowPitch) == Some(2_579))
+        .unwrap();
+    for joint in [Joint::WristPitch, Joint::WristRoll, Joint::BaseYaw] {
+        assert!(
+            moves(joint).unwrap() > stands,
+            "{joint:?} before the head is up"
+        );
+    }
+    // Never faster than the recovery's pace, 100 a second, and never sudden.
+    let rises: Vec<_> = elbow
+        .iter()
+        .copied()
+        .take_while(|goal| *goal > 2_579)
+        .collect();
+    let steps: Vec<_> = rises
+        .windows(2)
+        .map(|two| i32::from(two[0]) - i32::from(two[1]))
+        .collect();
+    assert!(steps.iter().all(|step| (0..=2).contains(step)), "{steps:?}");
+}
+
+/// Something in its way: it goes back down the way it came, as slowly, and only then asks for a hand.
+/// It doesn't stay in the air.
+#[test]
+fn a_lamp_stopped_on_its_way_up_goes_back_down_and_asks_for_a_hand() {
+    let powered = found_fallen(FALLEN, |lamp| {
+        lamp.floor = Some((Joint::ElbowPitch.index(), 3_200.0, 290));
+    });
+    assert!(!powered.report.stood);
+    let first = powered.said.iter().flatten().next();
+    assert_eq!(first, Some(&ARM_FOLD), "{:?}", powered.report);
+    let elbow = goals_of(&powered.lamp, Joint::ElbowPitch);
+    let least = *elbow.iter().filter(|goal| **goal > 0).min().unwrap();
+    assert!((3_000..3_200).contains(&least), "{least}");
+    let lies = powered.lamp.servos[Joint::ElbowPitch.index()].position;
+    assert!((lies - 3_758.0).abs() <= 12.0, "it lies at {lies}");
+    let jump = elbow.windows(2).map(|two| two[0].abs_diff(two[1])).max();
+    assert!(jump <= Some(ARM_GOAL_STEP), "{jump:?}");
+}
+
+/// Two hundred other falls: the elbow anywhere thrown back, the head and the base anywhere they turn.
+/// Each lamp gets up and stands, or asks for a hand with nothing moved. On the way of those that get
+/// up, every goal keeps the weight inside the feet and every motor under its rating, by the study.
+#[test]
+fn from_any_fall_it_gets_up_whole_or_asks_for_a_hand() {
+    let mut draw = 0x9E37_79B9_7F4A_7C15_u64;
+    let mut between = |low: u16, high: u16| {
+        draw ^= draw << 13;
+        draw ^= draw >> 7;
+        draw ^= draw << 17;
+        low + (draw % u64::from(high - low + 1)) as u16
+    };
+    let mut got_up = Vec::new();
+    for _ in 0..200 {
+        let found = [
+            between(1_100, 3_000),
+            between(2_040, 2_080),
+            between(2_999, 3_800),
+            between(1_100, 2_400),
+            between(1_460, 2_600),
+        ];
+        let (mut lamp, asks) = {
+            let powered = found_fallen(found, |_| {});
+            let asks = powered.said.iter().flatten().next().copied();
+            assert!(
+                powered.stood_at_pose != asks.is_some(),
+                "{found:?} {:?}",
+                powered.report
+            );
+            (powered.lamp, asks)
+        };
+        let mut pose = found;
+        let writes = std::mem::take(&mut lamp.goals);
+        for write in &writes {
+            for (id, goal) in write {
+                pose[usize::from(*id) - 1] = *goal;
+            }
+            if asks.is_some() {
+                let moved = (0..5).any(|joint| pose[joint].abs_diff(found[joint]) > STALL_SLACK);
+                assert!(!moved, "{found:?} asks, and moved to {pose:?}");
+                continue;
+            }
+            // Up to where the arm is folded: standing up from there is every start's.
+            if pose[2] <= DBDA_NOW.folded[1] {
+                break;
+            }
+            let at = [pose[4], pose[3], pose[0], pose[1], pose[2]];
+            let held = cog::worst_moving(at, &[[0; 5]; 2], |_| 10_000_000).unwrap();
+            assert!(
+                held.margin_mm >= cog::FEET_MM,
+                "{found:?} at {pose:?}: {held:?}"
+            );
+            for joint in [0, 2, 3, 4] {
+                assert!(
+                    held.load_nm[joint] <= cog::RATED_NM,
+                    "{found:?} at {pose:?}: {held:?}"
+                );
+            }
+        }
+        if asks.is_none() {
+            got_up.push(found);
+        }
+    }
+    eprintln!("{} of 200 get up by themselves", got_up.len());
+    if let Ok(to) = std::env::var("GOT_UP") {
+        std::fs::write(to, format!("{got_up:?}")).unwrap();
+    }
+    assert!(got_up.len() > 100, "{}", got_up.len());
+}

@@ -305,6 +305,8 @@ pub struct Moving {
     /// The most each joint's motor must give over the clip, by servo ID
     /// 1..5, newton metres.
     pub load_nm: [f64; JOINT_COUNT],
+    /// The least of the same, toward more counts: under 0 the motor holds the joint down.
+    pub least_nm: [f64; JOINT_COUNT],
 }
 
 /// `frames` laid over `pose` (both in a clip's order) and played, `step_us`
@@ -335,6 +337,7 @@ pub fn worst_moving(
         frame: 0,
         margin_mm: f64::INFINITY,
         load_nm: [0.0; JOINT_COUNT],
+        least_nm: [f64::INFINITY; JOINT_COUNT],
     };
     for (index, now) in angles.iter().enumerate() {
         // Still before the first frame and after the last, for as long as
@@ -369,6 +372,9 @@ pub fn worst_moving(
         }
         for (most, load) in worst.load_nm.iter_mut().zip(check.torque_nm) {
             *most = most.max(load.abs());
+        }
+        for (least, load) in worst.least_nm.iter_mut().zip(check.torque_nm) {
+            *least = least.min(load);
         }
     }
     Some(worst)
