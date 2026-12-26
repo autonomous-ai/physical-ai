@@ -162,6 +162,13 @@ def programs(texts):
     return of, parts
 
 
+def as_shown(text):
+    """The unit, with each condition on a file of the build's asked of that file. systemd looks itself, on the lamp's own
+    disk, before the program has its own view: a new part was skipped there without a word (26 Dec 2026)."""
+    return re.sub(r"^(?:Condition|Assert)\w+=.*$",
+                  lambda line: re.sub(r"/opt/pai/(?!apps(?:/|$))", SHOWN + "/opt/", line.group()), text, flags=re.M)
+
+
 def reads_skills(name, text):
     return name in READERS or bool(text and SKILLS.search(text))
 
@@ -194,7 +201,7 @@ def carried_files(root, texts, of, parts):
     if not sdk or not any(name.startswith("skills/") for name in files):
         raise Refused("the updater's lists of skills and of the SDK name no file")
     for name, text in texts.items():
-        files["units/" + name] = text.encode()
+        files["units/" + name] = as_shown(text).encode()
     for name in of:
         files["units/%s.d/zz-b-arm.conf" % name] = drop_in(name[:-len(".service")], texts[name]).encode()
     for name in GATEWAYS:
@@ -255,6 +262,7 @@ def make(artifact, root, take=(), leave=None):
         "@STOP@": " ".join(stop),
         "@READERS@": " ".join([n[:-len(".service")] for n in of if reads_skills(n[:-len(".service")], texts[n])] + GATEWAYS),
         "@GATEWAYS@": " ".join(GATEWAYS),
+        "@ASKED@": " ".join(ASKED),
         "@PARTS@": " ".join("%s:%s" % (p, ",".join(sorted(parts[p]))) for p in sorted(parts)),
         "@SUMS@": "\n".join(listed + ["%s  %s" % (sha256(carried), CARRIED)]),
     }

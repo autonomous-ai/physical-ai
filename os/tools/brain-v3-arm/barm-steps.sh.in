@@ -22,11 +22,13 @@ MARK=/run/pai-b-arm   # placed: what is in U; found: how each unit was as A; mut
 STOP="@STOP@"   # what the build no longer has, by its updater's own list
 READERS="@READERS@"   # shown the build's skills and SDK too
 GATEWAYS="@GATEWAYS@"   # not the build's, but they run its tools
+ASKED="@ASKED@"   # goes on only when asked for, and stays off if it was off
 PARTS="@PARTS@"   # each part of the build's and the programs in it
 SKILLS=/var/lib/pai/skills
 SDK=/usr/local/lib/pai/sdk-python
 KEPT=/opt/pai-brain-trial/kept   # a person's skill that can't take its name on the lamp back, or was removed while B was on
 PLACED="/var/lib/lampos-update/state.json /var/lib/pai-update/state.json"   # the updater's record of the skills it placed
+STORES=/var/lib   # where the lamp's programs keep what they know
 PROC=/proc
 START_WAIT=60
 among() { case " $2 " in *" $1 "*) return 0;; esac; return 1; }   # is $1 a word of $2
@@ -127,6 +129,7 @@ place() {
     n=${f##*/}
     if masked "$n"; then echo "$n: masked by the lamp's owner, it stays so"; continue; fi
     if [ ! -d "$f.d" ] && cmp -s "$f" "$ETC/$n"; then continue; fi
+    rm -f "${U:?}/${n:?}"   # held off until now
     echo "unit $n" >> "$MARK/placed"; cp "$f" "$U/$n"
     if [ -d "$f.d" ]; then
       echo "file $n.d/zz-b-arm.conf" >> "$MARK/placed"; mkdir -p "$U/$n.d"; cp "$f.d/zz-b-arm.conf" "$U/$n.d/zz-b-arm.conf"
@@ -145,6 +148,17 @@ place() {
     on_a "$b.service" || { echo "$b: not on this lamp"; continue; }
     echo "file $b.service.d/zz-b-arm.conf" >> "$MARK/placed"
     mkdir -p "$U/$b.service.d"; cp "$SHOWN.new/gateways/$b.service.d/zz-b-arm.conf" "$U/$b.service.d/zz-b-arm.conf"
+  done
+}
+# Each time systemd reads the units again, the lamp's target may start, and with it all it wants (pai-setup-done.path).
+# What goes on only when asked for and was off here stays off then, during B and after it, until it is asked for.
+hold_off() {
+  mkdir -p "$U"
+  for b in $ASKED; do
+    if [ ! -e "$U/$b.service" ] && grep -qxF "$b.service inactive" "$MARK/found" 2>/dev/null; then
+      ln -sf /dev/null "$U/$b.service"
+      echo "$b: it was off, so it is held off. To have it again: rm $U/$b.service; systemctl daemon-reload"
+    fi
   done
 }
 # B's files out of U, by the list of them, and the folders they leave empty.
@@ -248,6 +262,8 @@ earlier() {
   for f in "$EARLIER"/*.service.d/zz-b-arm.conf "$EARLIER"/*.service.d/b-arm.conf; do [ ! -f "$f" ] || return 0; done
   return 1
 }
+# What a program couldn't read, as a newer build had written it: each keeps it whole as FILE.newer-..., and begins empty.
+put_aside() { find -H "$STORES"/pai* "$STORES"/lamp* -name '*.newer-*' 2>/dev/null | sort; }
 case "${1:-}" in
 on)
   SRC=$2
@@ -264,16 +280,16 @@ SUMS
   install -d "$MARK"; [ -s "$MARK/mute-found" ] || mute_now > "$MARK/mute-found"
   if [ ! -s "$MARK/found" ]; then
     for n in $(cd "$SHOWN.new/units" && for f in *.service *.socket *.timer *.path; do [ ! -f "$f" ] || echo "$f"; done) \
-      $(for b in $STOP $GATEWAYS; do echo "$b.service"; done); do
+      $(for b in $STOP $GATEWAYS $ASKED; do echo "$b.service"; done); do
       case "$n" in *@.*) continue;; esac
       ! on_a "$n" || echo "$n $(systemctl is-active "$n" || true)"
-    done > "$MARK/found.new"
+    done | sort -u > "$MARK/found.new"
     mv "$MARK/found.new" "$MARK/found"
   fi
   # 3. What the build no longer has goes first: the old voice holds the devices of the new one. Then B's units.
   before=$(b_units)
   for b in $STOP; do ! on_a "$b.service" || systemctl stop "$b.service" 2>/dev/null || true; done
-  take_off; place
+  take_off; place; hold_off
   for n in $before; do   # what only the B before this one had
     grep -qxF "unit $n" "$MARK/placed" || on_a "$n" || systemctl stop "$n" 2>/dev/null || true
   done
@@ -317,9 +333,13 @@ back)
   for n in $added; do case "$n" in *.socket) systemctl stop "$n" || true;; esac; done
   [ -z "$added" ] || systemctl stop $added || true
   changed=$(b_files | sed 's#\.d/zz-b-arm\.conf$##' | sort -u | tr '\n' ' ')
-  take_off
+  # What was off as A doesn't run on with a program of B's.
+  for n in $changed; do
+    if grep -qxF "$n inactive" "$MARK/found" 2>/dev/null && systemctl is-active "$n" >/dev/null; then systemctl stop "$n" || true; fi
+  done
+  take_off; hold_off
   systemctl daemon-reload
-  up=""; down=""
+  up=""; down=""; aside=$(put_aside)
   if [ -f "$MARK/found" ]; then
     while read -r n was; do
       if [ "$was" != inactive ] && among "$n" "$changed"; then up="$up $n"; fi
@@ -336,6 +356,11 @@ back)
   rm -rf "${SHOWN:?}"
   rm -f "${MARK:?}/mute-found" "${MARK:?}/found"; rmdir "$MARK" 2>/dev/null || true
   # The bench scores the next round as A on this exit code.
+  lost=$(put_aside | while read -r f; do echo "$aside" | grep -qxF "$f" || echo "  $f"; done)
+  if [ -n "$lost" ]; then
+    echo "A can't read what B wrote here, and goes on without it. It is whole, in:" >&2; echo "$lost" >&2
+    [ -n "$down" ] || exit 1
+  fi
   [ -z "$down" ] || { echo "A is not fully back: did not start:$down" >&2; exit 1; }
   echo "A is back: post QUIET on the lamp's issue"
   ;;
