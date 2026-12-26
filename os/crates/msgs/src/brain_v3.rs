@@ -1280,7 +1280,7 @@ pub struct CallPause {
     /// them up to, not with, the second number. Only with a `yes`: they have finished, and others' words follow.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub theirs: Option<(u16, u16)>,
-    /// Whether the line's words so far were said to somebody else, or by a radio (contract 0.388): said as that becomes
+    /// Whether the line's words so far were said to somebody else, or by a radio (contract 0.389): said as that becomes
     /// known, and again once later words of the line say otherwise. Never of what no person may have said at all. Absent:
     /// nothing new of it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
