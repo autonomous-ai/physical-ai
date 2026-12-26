@@ -83,6 +83,10 @@ pub const BODY_END_WITHIN: Duration = Duration::from_secs(2);
 /// A connection idle this long is opened again ahead of a line ([`ChatModel::warm`]): the
 /// client keeps an idle one 25 s.
 pub const WARM_AFTER: Duration = Duration::from_secs(20);
+/// Nothing came for this long on a connection an answer is awaited on: HTTP/2's own ping goes out.
+pub const THERE_AFTER: Duration = Duration::from_secs(1);
+/// The most the ping's answer is waited for: then the connection is gone, whatever the model does.
+pub const THERE_WITHIN: Duration = Duration::from_secs(2);
 /// The most bytes of a settings file, as the voice reads it.
 const MOST_SETTINGS_BYTES: u64 = 16_384;
 /// The model DeepSeek's route asks when the settings name none, as the voice's.
@@ -346,7 +350,11 @@ fn connecting() -> io::Result<reqwest::ClientBuilder> {
         .read_timeout(NEXT_WITHIN)
         // A connection kept warm between lines, as the voice's chat keeps one.
         .pool_idle_timeout(Duration::from_secs(25))
-        .pool_max_idle_per_host(1))
+        .pool_max_idle_per_host(1)
+        // A connection gone without a word (the wifi) would hold every ask on it for as long as an
+        // answer may take. While one is waited for, the service is asked whether it is there.
+        .http2_keep_alive_interval(THERE_AFTER)
+        .http2_keep_alive_timeout(THERE_WITHIN))
 }
 
 fn connect() -> io::Result<reqwest::Client> {
@@ -720,13 +728,28 @@ impl Model for ChatModel {
         let model = self.clone();
         tokio::spawn(async move {
             let body = model.body(&ask).to_string();
-            let (client, nth) = model.connected();
-            let request = client
-                .post(model.route.url.as_str())
-                .header("content-type", "application/json")
-                .header("authorization", model.authorization.as_str())
-                .body(body);
-            let response = match tokio::time::timeout(model.head_within, request.send()).await {
+            let (client, mut nth) = model.connected();
+            let send = |client: reqwest::Client| {
+                client
+                    .post(model.route.url.as_str())
+                    .header("content-type", "application/json")
+                    .header("authorization", model.authorization.as_str())
+                    .body(body.clone())
+                    .send()
+            };
+            let asked = async {
+                match send(client).await {
+                    // The connection was gone, not the service: asked once more, on a new one.
+                    Err(error) if !error.is_connect() && !tx.is_closed() => {
+                        model.leave(nth);
+                        let (client, next) = model.connected();
+                        nth = next;
+                        send(client).await
+                    }
+                    answer => answer,
+                }
+            };
+            let response = match tokio::time::timeout(model.head_within, asked).await {
                 Ok(Ok(response)) if response.status().is_success() => {
                     model.used();
                     response

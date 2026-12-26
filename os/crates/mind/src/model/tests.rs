@@ -6,19 +6,37 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 const WORDS: &str = "words";
 const HALF: &str = "half";
 const NOTHING: &str = "nothing";
+const SLOW: &str = "slow";
 
 /// A door that speaks HTTP/2 without TLS: its port, and how many connections came.
 async fn door() -> (u16, Arc<AtomicUsize>) {
+    let (port, came, _) = door_that_goes().await;
+    (port, came)
+}
+
+/// As [`door`]; told so, the connection there is stays open and does nothing more, as with the wifi gone.
+async fn door_that_goes() -> (u16, Arc<AtomicUsize>, Arc<tokio::sync::Notify>) {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
     let came = Arc::new(AtomicUsize::new(0));
     let count = came.clone();
+    let gone = Arc::new(tokio::sync::Notify::new());
+    let goes = gone.clone();
     tokio::spawn(async move {
         while let Ok((stream, _)) = listener.accept().await {
             count.fetch_add(1, Ordering::SeqCst);
+            let goes = goes.clone();
             tokio::spawn(async move {
                 let mut asks = h2::server::handshake(stream).await.unwrap();
-                while let Some(Ok((asked, mut answer))) = asks.accept().await {
+                loop {
+                    let next = tokio::select! {
+                        biased;
+                        () = goes.notified() => return std::future::pending().await,
+                        next = asks.accept() => next,
+                    };
+                    let Some(Ok((asked, mut answer))) = next else {
+                        return;
+                    };
                     tokio::spawn(async move {
                         let mut body = asked.into_body();
                         let mut said = Vec::new();
@@ -28,6 +46,10 @@ async fn door() -> (u16, Arc<AtomicUsize>) {
                         let said = String::from_utf8(said).unwrap();
                         if said.contains(NOTHING) {
                             return std::future::pending().await;
+                        }
+                        if said.contains(SLOW) {
+                            let past = THERE_AFTER + THERE_WITHIN + Duration::from_millis(500);
+                            tokio::time::sleep(past).await;
                         }
                         let head = http::Response::new(());
                         let mut out = answer.send_response(head, false).unwrap();
@@ -42,7 +64,7 @@ async fn door() -> (u16, Arc<AtomicUsize>) {
             });
         }
     });
-    (port, came)
+    (port, came, gone)
 }
 
 fn over_http2(port: u16) -> ChatModel {
@@ -111,4 +133,29 @@ async fn a_connection_that_gives_no_answer_is_left() {
     assert_eq!(all(ask(&model, WORDS)).await, whole());
     assert_eq!(came.load(Ordering::SeqCst), 2);
     assert_eq!(all(coming).await, whole());
+}
+
+/// The wifi went and nobody was told. The person goes on, so the first ask is let go; the second is
+/// answered on a new connection, long before the 8 s an answer may take.
+#[tokio::test]
+async fn an_ask_on_a_connection_that_went_silent_is_answered_on_another() {
+    let (port, came, gone) = door_that_goes().await;
+    let model = over_http2(port);
+    model.warm().await;
+    gone.notify_waiters();
+    drop(ask(&model, WORDS));
+    let asked = std::time::Instant::now();
+    assert_eq!(all(ask(&model, WORDS)).await, whole());
+    let within = THERE_AFTER + THERE_WITHIN + Duration::from_secs(1);
+    assert!(asked.elapsed() < within, "{:?}", asked.elapsed());
+    assert_eq!(came.load(Ordering::SeqCst), 2);
+}
+
+/// A model that takes longer than the ping's time is not taken for a connection that is gone.
+#[tokio::test]
+async fn a_slow_answer_is_waited_for() {
+    let (port, came) = door().await;
+    let model = over_http2(port);
+    assert_eq!(all(ask(&model, SLOW)).await, whole());
+    assert_eq!(came.load(Ordering::SeqCst), 1);
 }
