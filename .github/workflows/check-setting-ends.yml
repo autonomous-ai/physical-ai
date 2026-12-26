@@ -1,0 +1,51 @@
+name: Check settings over the setup bus and in the virtual lamp
+on:
+  push:
+    branches: [customize/setting-ends-ci]
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [settings, eyes]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: os
+    env:
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_PROFILE_TEST_DEBUG: 0
+      CARGO_TERM_COLOR: never
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libasound2-dev libclang-dev
+      - name: Settings bus
+        if: matrix.part == 'settings'
+        run: |
+          cargo test --locked -p pai-setup --test it -- settings:: --nocapture
+      - name: Voice, act, volume and simulator
+        if: (success() || failure()) && matrix.part == 'settings'
+        run: |
+          cargo test --locked -p pai-act -p pai-setup -p pai-sim --lib --no-fail-fast -- settings:: own_face:: kept_settings:: --test-threads=2
+          cargo test --locked -p pai-volume -- --test-threads=2
+      - name: Eyes permission
+        if: matrix.part == 'eyes'
+        run: |
+          cargo test --locked -p pai-eyes --lib -- visit naming being_named who_callers:: --test-threads=2
+      - name: Formatting and lints
+        if: success() || failure()
+        run: |
+          if [ "${{ matrix.part }}" = eyes ]; then
+            set -- -p pai-eyes
+          else
+            set -- -p pai-act -p pai-setup -p pai-sim -p pai-volume
+          fi
+          cargo fmt --check "$@"
+          cargo clippy --locked "$@" --all-targets --message-format=short -- -D warnings
