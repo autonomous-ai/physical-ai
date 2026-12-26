@@ -3,7 +3,7 @@
 
 # Says something of a line, or of what the lamp does because of it: `talk_lines.rs` takes that out.
 act/now: head voice skills posture
-act/progress: id status kind what cause asked_by from task heard effect why by by_ask began undone at_us took_ms
+act/progress: id status kind what cause asked_by from task heard effect changes why by by_ask began undone at_us took_ms
 act/turns: id cause from kind turn why at_us
 apps/took: turn app
 apps/trigger: turn line app trigger phrase at_ms
@@ -17,7 +17,6 @@ light/request: claim light pattern fade_ms pixels drawn id cause
 light/show: person person_at_ms request taken_at_us
 mind/decision: id cause cause_id also acts models said says quiet withheld over
 relay/near: read_us chat speech listening
-robot/outcome: ask cause who what outcome effect why by by_ask from at_us took_ms undone heard
 speaker/played: of from to start_us end_us level coming ended
 voice/activity: stamp session_id turn request speaking
 voice/decision: request kind tools task engine stage first_reply_ms host_request error
@@ -195,5 +194,5 @@ voice/link: state reason
 voice/mute: muted reason muted_by control hears_name
 voice/permission:
 voice/privacy: stamp session_id controller_boot microphone_generation observed_us expires_at_us permitted physical_muted no_slide
-voice/set/reply: value changed note
+voice/set/reply: value was changed note
 voice/set/request: line name value

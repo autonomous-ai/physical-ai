@@ -20,13 +20,16 @@ fn pace_is_kept_before_answering_and_leaves_the_voice_alone() {
             &|_, word| pace(&language, None, word),
         )
     };
-    for (word, changed) in [
-        ("slow", true),
-        ("slow", false),
-        ("fast", true),
-        ("normal", true),
+    // The first one kept is no change when they hear none by it.
+    for (word, was) in [
+        ("normal", "normal"),
+        ("slow", "normal"),
+        ("slow", "slow"),
+        ("fast", "slow"),
+        ("normal", "fast"),
     ] {
-        let reply = ask(word).unwrap();
+        let (reply, changed) = (ask(word).unwrap(), word != was);
+        assert_eq!(reply["was"], was);
         assert_eq!(reply["value"], word);
         assert_eq!(reply["changed"], changed);
         assert_eq!(std::fs::read_to_string(&path).unwrap().trim(), word);
@@ -246,12 +249,14 @@ fn a_failed_migration_writes_no_done_mark_and_is_tried_again() {
 fn looking_is_stopped_and_begun_again_by_asking() {
     let files = Files::new("asked");
     files.start(true);
+    let was = RefCell::new(String::new());
     let told = |on| {
         let kept = watch(&files.0, true, on).unwrap();
         assert_eq!(kept.value, if on { "on" } else { "off" });
         for key in [SEEN_ACTIVITY, FACE_EXPRESSIONS] {
             assert_eq!(allowed(&files.at(key), key, true), on, "{key}");
         }
+        was.replace(kept.was.unwrap());
         (kept.changed, kept.note.is_some())
     };
     // On by default: nothing to begin, and no file is written for it.
@@ -267,6 +272,7 @@ fn looking_is_stopped_and_begun_again_by_asking() {
     held.keep_no(FACE_EXPRESSIONS, 70, BY_APP).unwrap();
     drop(held);
     assert_eq!(told(true), (true, false));
+    assert_eq!(was.take(), "on for what they do, off for their faces");
 }
 
 /// A stop is newer than every yes the app sent before it, and one that can't be kept is told as not kept.
@@ -290,6 +296,7 @@ fn an_ask_is_kept_as_asked_and_answered_with_what_came_of_it() {
         asked.replace(Some((name.to_owned(), value.to_owned())));
         Ok(VoiceSetReply {
             value: value.to_owned(),
+            was: None,
             changed: true,
             note: None,
         })

@@ -21,8 +21,8 @@ use serde_json::{Value, json};
 pub enum Job {
     /// Answered with nothing to change.
     Over(Outcome),
-    /// This light is to be asked for; once the ring shows it, `then`.
-    Ask { light: Light, then: Outcome },
+    /// This light is to be asked for; once the ring shows it, `said`.
+    Ask { light: Light, said: String },
 }
 
 const UNREAD: &str = "I could not tell what my light is showing.";
@@ -64,14 +64,8 @@ fn failed(said: &str) -> Job {
 }
 
 fn ask(light: Light, said: impl Into<String>) -> Job {
-    let then = Outcome::Done(said.into());
-    Job::Ask { light, then }
-}
-
-/// The light as it was, shown again over what covers it: it goes no further the way they asked.
-fn ask_again(light: Light, said: impl Into<String>) -> Job {
-    let then = Outcome::Already(said.into());
-    Job::Ask { light, then }
+    let said = said.into();
+    Job::Ask { light, said }
 }
 
 /// What `light` was asked for.
@@ -319,7 +313,7 @@ fn brighter(now: Light, covered: bool) -> Job {
     }
     if now.level >= most {
         return if covered {
-            ask_again(now, "My light is at its brightest.")
+            ask(now, "My light is at its brightest.")
         } else {
             already("My light is already at its brightest.")
         };
@@ -341,7 +335,7 @@ fn dimmer(now: Light, covered: bool) -> Job {
     }
     if now.level <= 1 {
         return if covered {
-            ask_again(now, "My light is at its dimmest.")
+            ask(now, "My light is at its dimmest.")
         } else {
             already("My light is already at its dimmest. I can switch it off if you like.")
         };
@@ -372,12 +366,7 @@ fn warmth(now: Light, covered: bool, warmer: bool) -> Job {
             ));
         }
         let said = format!("My light is on, as {end} as it goes, {}.", now.colour);
-        // One that was off comes on, which is a change.
-        return if now.on {
-            ask_again(now, said)
-        } else {
-            ask(Light { on: true, ..now }, said)
-        };
+        return ask(Light { on: true, ..now }, said);
     };
     let said = if at.is_some() {
         format!(

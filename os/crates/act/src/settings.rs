@@ -93,11 +93,18 @@ pub(crate) fn set(
         _ => Err(io::Error::other("unknown_setting")),
     };
     match came {
-        Ok(result) => Replied {
-            result: Some(result),
-            ends: Some(Went::Did),
-            ..Replied::taken()
-        },
+        Ok(result) => {
+            let done = Replied {
+                result: Some(result),
+                ends: Some(Went::Did),
+                ..Replied::taken()
+            };
+            // A computer's name is theirs: that one stays in the reply.
+            match Setting::asked(args) {
+                Some((setting, _)) if setting.owner == SettingOwner::Tasks => done,
+                _ => done.telling(),
+            }
+        }
         Err(error) => {
             let still = still(bus, args);
             // Only the answer was lost: setup says that it is kept.
@@ -208,6 +215,10 @@ fn reports_off(bus: &Bus) -> io::Result<Value> {
         if already {
             result["already"] = json!(true);
         }
+        let was = if already { "off" } else { "on" };
+        if let Some(change) = Setting::change(pai_msgs::REPORTS, was, "off") {
+            change.beside(&mut result);
+        }
         result
     };
     if stopped(bus) == Some(true) {
@@ -259,6 +270,10 @@ fn of_the_voice(
     let mut result = json!({"name": ask.name, "value": kept.value});
     if !kept.changed {
         result["already"] = json!(true);
+    }
+    let was = kept.was.as_deref();
+    if let Some(change) = was.and_then(|was| Setting::change(&ask.name, was, &kept.value)) {
+        change.beside(&mut result);
     }
     if let Some(note) = kept.note {
         result["note"] = json!(note);
@@ -446,16 +461,24 @@ mod tests {
         cloud.join().unwrap();
         assert!(went.accepted);
         assert_eq!(went.ends, Some(Went::Did));
-        assert_eq!(went.result, Some(off("usage_reports")));
-        assert_eq!(went.effect(), None);
+        let reports = |was: &str| {
+            json!({"name": "usage_reports", "value": "off",
+                "thing": "your health and crash reports to Autonomous", "was": was, "now": "off"})
+        };
+        assert_eq!(went.result, Some(reports("on")));
+        assert_eq!(went.effect(), Some(pai_msgs::Effect::Changed));
+        assert_eq!(
+            went.changes,
+            pai_msgs::Change::of_reply(&reports("on")),
+            "what everybody reads on its end"
+        );
         // Off already: said so, and nothing is asked.
         let again = set(&bus);
         assert_eq!(again.effect(), Some(pai_msgs::Effect::Already));
         let again = again.result.unwrap();
-        assert_eq!(
-            again,
-            json!({"name": "usage_reports", "value": "off", "already": true})
-        );
+        let mut same = reports("off");
+        same["already"] = json!(true);
+        assert_eq!(again, same);
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -478,7 +501,7 @@ mod tests {
         .unwrap();
         let voice = thread::spawn(move || {
             for reply in [
-                Ok(json!({"value": "off", "changed": true})),
+                Ok(json!({"value": "off", "was": "on", "changed": true})),
                 Err("not_kept".to_owned()),
             ] {
                 let call = keeper.recv(Duration::from_secs(5)).unwrap().expect("asked");
@@ -500,7 +523,12 @@ mod tests {
                 &off("watching_desk"),
             )
         };
-        assert_eq!(set("s-1").result, Some(off("watching_desk")));
+        let went = set("s-1");
+        let change = pai_msgs::Setting::change("watching_desk", "on", "off").unwrap();
+        assert_eq!(went.changes, std::slice::from_ref(&change));
+        let mut told = off("watching_desk");
+        change.beside(&mut told);
+        assert_eq!(went.result, Some(told));
         let not = set("s-2");
         assert_eq!((not.accepted, not.why.as_str()), (false, "not_kept"));
         assert_eq!(not.ends, Some(Went::Failed));

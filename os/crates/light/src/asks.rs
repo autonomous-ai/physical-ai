@@ -1,9 +1,9 @@
 //! What is asked of the light, and what is shown for it: `light/command`,
 //! `light/request`, what the ring drew (`light/reached`) and a person's stop in, `light/show`,
-//! `light/outranked` and each ask's end (`act/progress`, `robot/outcome`) out.
+//! `light/outranked` and each ask's end (`act/progress`) out.
 use crate::{
     SOURCE, SceneClock,
-    calls::Lit,
+    calls::{Above, Lit},
     jobs::Until,
     requests::{End, Requests, SDK, sent_by_its_own},
 };
@@ -277,6 +277,14 @@ impl Asks {
         Some(held.request.light.clone())
     }
 
+    /// What shows over the person's own light at `now_us`.
+    pub fn above(&self, now_us: u64) -> Above {
+        Above {
+            lives_by: self.lives_by(now_us),
+            light: self.requests.over_theirs(now_us).cloned(),
+        }
+    }
+
     /// The light held for a while for `source` is taken back: the ask `of`, or none, whichever it
     /// is. Whether there was one.
     pub fn take_back(&mut self, source: &str, of: Option<&str>) -> bool {
@@ -548,7 +556,7 @@ fn holds(bus: &Bus) -> io::Result<Subscriber> {
     bus.subscribe_from(GateHold::TOPIC, SOURCE, GateHold::TYPE, GateStop::WRITERS)
 }
 
-/// Where the asks' outcomes go: `act/progress` and `robot/outcome`, stamped on the host's clock,
+/// Where the asks' outcomes go: `act/progress`, stamped on the host's clock,
 /// or on a scene's.
 pub(crate) struct Outcomes {
     ends: ActEnds,
@@ -622,6 +630,7 @@ fn tell(outcomes: &mut Outcomes, end: End, now_us: u64) -> bool {
         what,
         outcome: end.went,
         effect: None,
+        changes: Vec::new(),
         why: end.why.map(str::to_owned),
         by: end.by.filter(|by| is_code(by)),
         by_ask: None,
@@ -698,9 +707,7 @@ mod tests {
         std::fs::create_dir_all(&root).unwrap();
         let bus = Bus::new(&root).unwrap();
         let mut asks = Asks::on(&bus, "boot").unwrap();
-        let mut told = bus
-            .subscribe_typed(RobotOutcome::TOPIC, "test", RobotOutcome::TYPE)
-            .unwrap();
+        let mut told = pai_ipc::act_ends::ends(&bus, "test").unwrap();
         let mut ring = bus
             .publisher_declared(LightReached::TOPIC, &LightReached::declaration(), "voice")
             .unwrap();
@@ -1099,9 +1106,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
         let bus = Bus::new(&root).unwrap();
-        let mut told = bus
-            .subscribe_typed(RobotOutcome::TOPIC, "test", RobotOutcome::TYPE)
-            .unwrap();
+        let mut told = pai_ipc::act_ends::ends(&bus, "test").unwrap();
         let mut asks = Asks::on(&bus, "boot").unwrap();
         for (id, source) in [("a-1", SOURCE), ("a-2", "agent:7"), ("a-3", "agent:8")] {
             let light = Light::new(true, "blue", 3).unwrap();
@@ -1369,9 +1374,7 @@ mod tests {
         let mut read = bus
             .subscribe_typed(LightRequest::TOPIC, "test", LightRequest::TYPE)
             .unwrap();
-        let mut outcomes = bus
-            .subscribe_typed(RobotOutcome::TOPIC, "test", RobotOutcome::TYPE)
-            .unwrap();
+        let mut outcomes = pai_ipc::act_ends::ends(&bus, "test").unwrap();
         let mut sender = bus
             .publisher_declared(LightRequest::TOPIC, &LightRequest::declaration(), "test")
             .unwrap();

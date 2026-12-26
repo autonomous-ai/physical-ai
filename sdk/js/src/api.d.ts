@@ -251,8 +251,6 @@ export declare const topics: {
   /** `online` true, false or absent (nobody knows), `from` the part whose link said so, `down_for_s` while offline */
   readonly robot_online: Topic<"robot/online", Online>;
   readonly lamp_online: Topic<"robot/online", Online>;
-  /** How one act went, exactly one per ask an actor took: `ask`, `cause` (null when none), `who` (`voice`, `body`, `light`, `actions`, `skills`, `tasks`), `what` (the act's name: `say`, `say.<skill>`, ``… */
-  readonly robot_outcome: Topic<"robot/outcome", RobotOutcome>;
   /** Whether the lamp is paused, as `pai-keeper pause` or `resume` last said; kept until the next, read with `latest` by each part that honours it (keeper.md, "Named states and the pause") */
   readonly robot_pause: Topic<"robot/pause", Pause>;
   readonly lamp_pause: Topic<"robot/pause", Pause>;
@@ -370,7 +368,7 @@ export declare const topics: {
   readonly voice_said: Topic<"voice/said", Speech>;
   /** Where a piece of the lamp's words, most often a sentence, lies in its answer's sound: `request`, `at` (the characters of the answer's words before it) and `characters` (its own), `from_ms`, and `to`… */
   readonly voice_sentence: Topic<"voice/sentence", VoiceSentence>;
-  /** What it is once kept: `{value, changed, note?}`, `changed` false when it was so already, `note` what else the person will notice. */
+  /** What it is once kept: `{value, was?, changed, note?}`, `changed` false when it was so already, `note` what else the person will notice. */
   readonly voice_set_reply: Topic<"voice/set/reply", VoiceSetReply>;
   /** A person asked for one of the settings `pai-setup settings` keeps (contract 0.167): `pai-act` alone asks, `{line, name, value}`, the name `watching_desk`, `language` or `voice` */
   readonly voice_set_request: Topic<"voice/set/request", VoiceSetRequest>;
@@ -510,7 +508,7 @@ export type ActHeld = { id: string; from: ActFrom; kind?: ActionKind | null; ask
 export type ActNow = { head: ActQueue; voice: ActQueue; skills: ActQueue; posture?: ActHeld | null };
 
 /** How one act goes: that it waits, its start, or its end. */
-export type ActProgress = { id: string; status: ActStatus; kind: ActSort; what: string; cause?: string | null; asked_by?: string | null; from?: OutcomeFrom | null; task?: number | null; heard?: number | null; effect?: Effect | null; why?: string | null; by?: string | null; by_ask?: string | null; began?: boolean; undone?: Array<Undone>; at_us: number; took_ms: number };
+export type ActProgress = { id: string; status: ActStatus; kind: ActSort; what: string; cause?: string | null; asked_by?: string | null; from?: OutcomeFrom | null; task?: number | null; heard?: number | null; effect?: Effect | null; changes?: Array<Change>; why?: string | null; by?: string | null; by_ask?: string | null; began?: boolean; undone?: Array<Undone>; at_us: number; took_ms: number };
 
 /** One device's turn, and those waiting behind it, the next first. */
 export type ActQueue = { now?: ActHeld | null; waiting: Array<ActHeld> };
@@ -675,6 +673,9 @@ export type CameraPermit = { allowed: boolean };
 
 /** How a call failed. */
 export type CaseOutcome = "error" | "timeout" | "refused";
+
+/** One thing an act was about, as it was before and as it is after (contract 0.420): by it "put it back how it was" has something to go back to, whoever changed it. */
+export type Change = { thing: string; was: State; now: State; kept?: boolean | null };
 
 /** A text the person sent (`chat/in`). */
 export type ChatIn = { run_id: string; session_id?: string | null; text: string; speak?: boolean };
@@ -1180,9 +1181,6 @@ export type RingMarkDrawn = { source: string; clock_id: string; at_us: number };
 /** What the voice tells the ring of a turn, on `voice/progress` beside its timing (Brain v3's contract 0.23), for `pai-light`. */
 export type RingTurn = { face?: RingFace | null; offline?: boolean; hidden?: boolean; tapped?: boolean; accent?: RingAccent | null };
 
-/** How one act went (`robot/outcome`): an actor that takes an ask ends it with exactly one of these, whose `ask` is that ask's id. */
-export type RobotOutcome = { ask: string; cause?: string | null; who: Actor; what: string; outcome: Went; effect?: Effect | null; why?: string | null; by?: string | null; by_ask?: string | null; from?: OutcomeFrom | null; at_us: number; took_ms: number; undone?: Array<Undone>; heard?: number | null };
-
 /** What the room sounds like. */
 export type Room = "unknown" | "quiet" | "busy";
 
@@ -1345,6 +1343,9 @@ export type Stand = "folded" | "rising" | "standing" | "folding";
 /** The stand last asked for (`body/stand_asked`, #4135), by voice or an app: a share of the lamp's own factory stand in percent, 1 to 100 (the stand as made), as pai-body's `--stand-share`. */
 export type StandAsked = { share: number; person?: number | null };
 
+/** How a thing is: a number where it has one, or words. */
+export type State = "Number" | "Words";
+
 /** The person at the desk stood up and left: the face rose and grew smaller, then was lost. */
 export type StoodUp = { sitting_s: number; side?: Side | null };
 
@@ -1476,7 +1477,7 @@ export type VoiceProgress = { audio_generation: number; held: boolean } & VoiceT
 export type VoiceSentence = { request: number; at: number; characters: number; from_ms: number; to_ms?: number | null };
 
 /** `voice/set`'s answer, once the setting is kept. */
-export type VoiceSetReply = { value: string; changed: boolean; note?: string | null };
+export type VoiceSetReply = { value: string; was?: string | null; changed: boolean; note?: string | null };
 
 /** One of the settings `pai-setup settings` keeps, asked for a person's line (`voice/set`, contract 0.167). */
 export type VoiceSetRequest = { line: string; name: string; value: string };

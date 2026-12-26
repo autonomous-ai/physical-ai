@@ -63,7 +63,7 @@ after it, so the agent need not open the page itself. A skill that may not run
 ends `failed` with nothing handed over, its reason in the task's `code`
 (`skills_away` when pai-skills doesn't answer).
 
-Each `tasks/run` goal ends with exactly one `robot/outcome` (Brain v3,
+Each `tasks/run` goal ends with exactly one end on `act/progress` (Brain v3,
 #11875): `who` `tasks`, `what` `run`, `ask` the goal's `call_id`, and
 `cause` the confirm's, when it carries one. The work it began carries the same
 `ask` on `tasks/progress` for as long as it is told there (0.217). A
@@ -93,7 +93,7 @@ The thinking's ask waits for `call/verdict` on its line; one not said to the lam
 or with no line, is the lamp's own, refused while `gate/hold` or the world
 holds its moves (`held`, `world_holds`). That it began is on `tasks/progress`,
 where the work's `ask` is the ask's id; its one end, or why it didn't begin, is
-on `robot/outcome` as a goal's is.
+on `act/progress` as a goal's is.
 
 To follow one request, match its id at each step. All four times use the bus clock.
 
@@ -131,7 +131,7 @@ its own. A refused goal is `dropped` with its code. A taken one is `did`,
 the confirm is `failed` with `uncertain`, since the work may run, and so
 is a goal that could not be taken after the confirm was committed.
 On the request socket, `work`, `confirm`, `cancel` and `stop` are acts too
-(`TASK_ACTS`), each ending with one `robot/outcome` of its own: `did` when
+(`TASK_ACTS`), each ending with one end on `act/progress` of its own: `did` when
 answered `ok`, `dropped` when refused, `failed` otherwise. A person's stop
 whose answer no thread could be started to wait for still ends, `failed`
 with `uncertain`, since the stop is with its engine already

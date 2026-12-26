@@ -513,6 +513,10 @@ fn act_in_words(act: &HappenedAct, list: &WorldHappened) -> Option<String> {
         Went::Failed => format!("your {name} didn't work{why}"),
         Went::Dropped => format!("your {name} didn't start{why}"),
     };
+    let went = match pai_msgs::Change::in_words(&act.changes) {
+        Some(changes) => format!("{went} ({changes})"),
+        None => went,
+    };
     let asked = act.cause.as_ref().is_some_and(|cause| {
         (list.entries.iter()).any(|one| one.heard.is_some() && one.r#ref.as_ref() == Some(cause))
     });
@@ -587,6 +591,11 @@ mod tests {
             (
                 json!({"effect": "already"}),
                 ", and nothing changed: it was so already",
+            ),
+            (
+                json!({"effect": "changed", "changes": [{"thing": "your light",
+                    "was": "white at level 3 of 5", "now": "white at level 2 of 5"}]}),
+                " (your light: white at level 3 of 5 -> white at level 2 of 5)",
             ),
         ] {
             let told = dimmer(effect);

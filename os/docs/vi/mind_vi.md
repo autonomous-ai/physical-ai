@@ -75,7 +75,7 @@ từ chối, không có mặt hoặc không trả lời trong 1,5 s thì mô hì
 (`not_there`, `no_answer`, `not_allowed`, hoặc `why` của nó), và mô hình nói ra điều đó.
 
 Một hành động mà bên hành động đã nhận chỉ được nói là đã làm xong khi kết quả của nó nói vậy
-(`robot/outcome`, bài kiểm tra 35 trong danh sách của bộ óc, `src/outcomes.rs`). Sau các hành động
+(`act/progress`, bài kiểm tra 35 trong danh sách của bộ óc, `src/outcomes.rs`). Sau các hành động
 của một vòng, bộ óc chờ kết quả của chúng cùng lúc, tổng cộng tối đa 1,5 s (0,3 s cho một động tác,
 một tư thế đứng hay một kỹ năng khi người chưa nghe thấy gì: nó kéo dài vài giây, chờ chỉ là im
 lặng), rồi báo cho mô hình
@@ -87,7 +87,7 @@ có kết quả và không được chờ. Trên Linux, kết quả chỉ đư�
 
 Khi người đó chen ngang lời của bộ óc, câu tiếp theo được trả lời với hiểu biết đó (bài kiểm tra
 161 trong danh sách của bộ óc, `src/repair.rs`). Bộ óc giữ các quyết định có lời đã được nói ra,
-8 cái mới nhất, mỗi cái trong 20 s. Giọng nói kết thúc những lời đó bằng một `robot/outcome`: lần nói
+8 cái mới nhất, mỗi cái trong 20 s. Giọng nói kết thúc những lời đó bằng một kết thúc trên `act/progress`: lần nói
 của chính bộ óc, `cut` bởi `person`, hoặc câu trả lời giọng nói đã nói cho một câu, mà pai-world kết
 thúc là `cut`. Một lần cắt bởi một yêu cầu cao hơn ghi tên yêu cầu đó, và không phải là chen ngang.
 Câu tiếp theo trong vòng 20 s được thêm một ghi chú, một lần: người đó có thể chưa nghe phần còn lại,
@@ -130,7 +130,7 @@ người đồng ý ở câu sau) thuộc #11875, không nằm trong danh sách 
 - **Câu trả lời** đi ra qua **`act/ask`** từng đoạn, mỗi câu trả lời là một lời nói (`talk`, hợp đồng
   0.153, 0.160), và `pai-act` chuyển từng đoạn cho giọng nói: bộ óc tự bắt đầu khi `pai-mind` chốt câu đó là nói với đèn, với lời mà `hearing/line` có; phán quyết đến trước thì chờ lời của nó. Mỗi
   đoạn là những gì viết thêm từ đoạn trước, nhiều nhất 900 byte, đoạn cuối có `ended`. Giọng nói nói
-  chúng trong lượt nó giữ mở cho câu đó, và `robot/outcome` của lời nói cho biết bao nhiêu đã được nghe.
+  chúng trong lượt nó giữ mở cho câu đó, và `act/progress` của lời nói cho biết bao nhiêu đã được nghe.
   Câu mới, một "dừng" hay "chờ", hoặc nút dừng thì kết thúc nó. Khi giọng nói còn báo đang trả lời câu
   đó (`voice/now`), bộ óc vẫn đợi, dù lời nói phải chờ hay kéo dài bao lâu.
   Khi có người nói chen vào, giọng nói đứng yên và báo ngay nó dừng ở đâu (`silent` và `heard` trên `voice/now`, hợp đồng
@@ -420,7 +420,7 @@ Câu nói về tự làm hại mình cũng được hỏi như mọi câu khác:
 - `memory/ahead` trong lời gọi (chờ bộ nhớ xác nhận người của câu lúc trao) và `world/doing` (chờ #11858; chỉ trên đèn).
 - `mind/thread` (phía bộ nhớ của cuộc trò chuyện), và các quyết định `repair`: một quyết định của
   chính bộ óc khi một lần chen ngang không để lại lời nào trong căn phòng yên tĩnh (bài kiểm tra 120).
-  Lời bị cắt ở đâu thì chưa được báo: giọng nói không nói điều đó trên `robot/outcome`.
+  Lời bị cắt ở đâu thì chưa được báo: giọng nói không nói điều đó trên `act/progress`.
 - Người của câu trong nhật ký và trong phần gợi lại: cả hai thuộc về căn phòng cho đến khi bộ óc nêu ai đã nói.
 
 ## Tra cứu nhanh trên web

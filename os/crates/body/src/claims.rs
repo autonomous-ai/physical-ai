@@ -480,7 +480,7 @@ fn holder(why: &str, by: Option<Source>) -> Option<&'static str> {
     }
 }
 
-/// Why a clip ended and by whom, as `robot/outcome` tells it, from what `body/gesture` says of it:
+/// Why a clip ended and by whom, as `act/progress` tells it, from what `body/gesture` says of it:
 /// for the part whose clip it was, so its own outcome gives the same codes.
 pub fn told_end(why: Option<&str>, by: Option<&str>) -> (&'static str, Option<&'static str>) {
     let why = why.unwrap_or("dropped");
@@ -719,7 +719,7 @@ fn peer(exe: &std::path::Path, body: &std::path::Path) -> Option<&'static str> {
 
 /// The virtual lamp's scene clock (`pai-sim scene-clock`): a file the scene
 /// player moves, `MONOTONIC_US WALL_MS`, read at each use, and its boot id.
-/// On a scene only the body's `robot/outcome` follows it (the contract's
+/// On a scene only the body's `act/progress` follows it (the contract's
 /// "On a scene's clock": topics only), so the scene's checks see one clock.
 /// Its door and its claims stay the host's, and so do its pose and joints:
 /// `pai-posture` takes a scene's joints from the scene, not from the real
@@ -784,7 +784,7 @@ impl SceneClock {
     }
 
     /// `bus` on this clock and boot id: what the body publishes on a scene
-    /// (`robot/outcome`), and the clock its topic readers also judge by.
+    /// (`act/progress`), and the clock its topic readers also judge by.
     pub fn bus(&self, bus: Bus) -> Bus {
         let (wall, monotonic) = (Arc::clone(&self.reading), Arc::clone(&self.reading));
         bus.clocks(move || wall.now().1, move || monotonic.now().0)
@@ -792,7 +792,7 @@ impl SceneClock {
     }
 }
 
-/// Where the body's outcomes go: `act/progress` and `robot/outcome`, stamped on the host's
+/// Where the body's outcomes go: `act/progress`, stamped on the host's
 /// clock, or on a scene's ([`SceneClock`]).
 pub struct Outcomes {
     ends: pai_ipc::act_ends::ActEnds,
@@ -984,6 +984,7 @@ impl Door {
                             what: named(end.motion.name),
                             outcome: end.outcome,
                             effect: None,
+                            changes: Vec::new(),
                             why: end.why.map(str::to_owned),
                             by: end.by.map(|s| s.as_str().to_owned()),
                             by_ask,
@@ -1008,6 +1009,7 @@ impl Door {
                         what: named(&ask.r#move),
                         outcome: Went::Dropped,
                         effect: None,
+                        changes: Vec::new(),
                         why: Some(why.to_owned()),
                         by: None,
                         by_ask: None,
@@ -1377,9 +1379,7 @@ mod simulated_tests {
         let scene = SceneClock::new(&file, "pai-sim-scene").unwrap();
         let mut outcomes = Outcomes::on_scene(Bus::new(root.join("b")).unwrap(), &scene).unwrap();
         let reader = scene.bus(Bus::new(root.join("b")).unwrap());
-        let mut told = reader
-            .subscribe_typed(RobotOutcome::TOPIC, "t", RobotOutcome::TYPE)
-            .unwrap();
+        let mut told = pai_ipc::act_ends::ends(&reader, "t").unwrap();
         let mut value = RobotOutcome {
             ask: "body-1-1".into(),
             cause: None,
@@ -1387,6 +1387,7 @@ mod simulated_tests {
             what: "move.company-lean".into(),
             outcome: pai_msgs::Went::Did,
             effect: None,
+            changes: Vec::new(),
             why: None,
             by: None,
             by_ask: None,

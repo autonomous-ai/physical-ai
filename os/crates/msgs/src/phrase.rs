@@ -202,7 +202,7 @@ pub struct VoiceNow {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub silent: bool,
     /// How many of its characters were heard until it stood still (contract 0.405). To the last whole word, spaces left
-    /// out, as `robot/outcome` tells it at the end. Absent when nobody heard any of it.
+    /// out, as `act/progress` tells it at the end. Absent when nobody heard any of it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub heard: Option<u32>,
 }

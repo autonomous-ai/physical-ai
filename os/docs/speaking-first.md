@@ -993,7 +993,7 @@ of it, asked while its first words play, has 8 s to begin.
 A goal may also carry `cause` (an id, or null) and `claim`
 (`pai_msgs::Claim`: `source`, `priority`, `clock_id`, `until_us`). The ask's
 id is the goal's call id. A goal with neither is today's: it is taken,
-queued and told exactly as before, and nothing goes on `robot/outcome` for
+queued and told exactly as before, and nothing goes on `act/progress` for
 it. The voice checks a Brain v3 ask at the door, as `pai-body` checks
 `body/move`:
 
@@ -1046,7 +1046,7 @@ made skill's line, a run's name), except the body's plea for a hand, said
 once as the body lets go. It is said as today until the PM rules whether it
 is the lamp's own or a warning.
 
-A Brain v3 ask that is taken ends with exactly one `robot/outcome`
+A Brain v3 ask that is taken ends with exactly one end on `act/progress`
 (`who: voice`, `what: say`, its `ask` and `cause`), published as the
 voice. An outranked one is told once too, as the contract asks:
 
