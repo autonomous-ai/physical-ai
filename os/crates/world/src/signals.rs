@@ -37,7 +37,7 @@ pub struct Signals {
     pat_at: u64,
 }
 
-fn us(time: std::time::Duration) -> u64 {
+pub(crate) fn us(time: std::time::Duration) -> u64 {
     u64::try_from(time.as_micros()).unwrap_or(u64::MAX)
 }
 

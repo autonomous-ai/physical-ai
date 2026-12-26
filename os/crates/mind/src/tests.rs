@@ -6954,6 +6954,32 @@ fn the_light_is_told_in_words_with_whose_it_is_and_since_when() {
     assert_eq!(told(json!(null)), "");
 }
 
+/// What its eyes see is told in words with its age, and never as the numbers it is kept in: "dark for
+/// 2 s, before that light for 4 s" is a film, "dark for 40 min" the evening.
+#[test]
+fn whether_it_is_dark_before_its_eyes_is_told_in_words_as_far_as_they_saw_it_turn() {
+    let told = |light: Value| {
+        let world = json!({"at_ms": 10_000_000, "seen": {"light": light, "face_ms_ago": 5_000}});
+        let now = now::Now::of(&world).words(10_000_000_000);
+        let prompt = prompt(&library::todays(), Some(&world), None, &[]);
+        assert!(prompt.contains(now.trim_end()), "{prompt}");
+        assert!(!prompt.contains("before_us"), "{prompt}");
+        now.lines().next().unwrap_or_default().to_owned()
+    };
+    let at = |minutes_ago: u64| 10_000_000_000 - minutes_ago * 60_000_000;
+    assert_eq!(told(json!({"dark": true})), "Before your eyes it is dark.");
+    assert_eq!(
+        told(json!({"dark": true, "since_us": at(40)})),
+        "Before your eyes it has been dark for 40 min; before that it was light."
+    );
+    assert_eq!(
+        told(json!({"dark": false, "since_us": at(2), "before_us": at(62)})),
+        "Before your eyes it has been light for 2 min; before that it was dark for 1 h."
+    );
+    let nobody_says = now::Now::of(&json!({"at_ms": 1, "seen": {}})).eyes;
+    assert_eq!(nobody_says, None);
+}
+
 /// The talk and the thinking are told what is so now by one function (contract 0.188, section 7):
 /// each fact once, in words with its age, and no clock's count left for the model to read.
 #[test]

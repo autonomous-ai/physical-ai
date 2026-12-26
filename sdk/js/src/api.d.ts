@@ -815,7 +815,7 @@ export type ExpressionSleepClaim = { skill: string; on: boolean };
 export type ExpressionState = { stamp: ClockStamp; enabled: boolean; turn?: number | null; request?: number | null; behaviours: Array<string>; missing: Array<string>; warnings: Array<string>; body: boolean; light: boolean; asleep?: boolean | null; mood?: Mood | null };
 
 /** The mean luma of the eyes' picture (BT.601, 0 black to 255 white). */
-export type EyesLight = { luma: number };
+export type EyesLight = { luma: number; dark?: boolean | null };
 
 /** The near face's height as a share of the picture's, 0 to 1. */
 export type EyesNear = { size: number };
