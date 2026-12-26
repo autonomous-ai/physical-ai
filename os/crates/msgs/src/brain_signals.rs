@@ -50,7 +50,7 @@ pub struct WorldSignals {
     /// Where a hand is on the lamp now.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub held: Vec<HandHeld>,
-    /// Whether a hand is on its head, also when none is (contract 0.356). Absent from an older
+    /// Whether a hand is on its head, also when none is (contract 0.360). Absent from an older
     /// `pai-world` alone.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub head: Option<HeadFelt>,

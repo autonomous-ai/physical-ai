@@ -3702,7 +3702,12 @@ version = "0.1.0"
 dependencies = [
  "hound",
  "libc",
+ "pai-bus",
+ "pai-env",
+ "pai-msgs",
  "rustfft",
+ "serde_json",
+ "signal-hook",
  "tract-onnx",
 ]
 

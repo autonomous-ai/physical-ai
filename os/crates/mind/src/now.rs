@@ -338,7 +338,7 @@ fn new_here(met: &pai_msgs::SetupMeeting) -> String {
     text
 }
 
-/// Whether a hand is on its head, in words (contract 0.356): that none is, too. Told only that it has
+/// Whether a hand is on its head, in words (contract 0.360): that none is, too. Told only that it has
 /// pads there, the talk said that it felt a hand when nobody touched it (a lamp, 26 Dec). For the talk
 /// alone, until the thinking's steps are counted with it.
 pub fn head(world: &Value, now_us: u64) -> Option<String> {

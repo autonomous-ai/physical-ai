@@ -110,7 +110,7 @@ impl Again {
         let words = match read {
             Read::Words(words) => crate::line::kept(&words),
             Read::Nothing => None,
-            Read::Failed => {
+            Read::Failed | Read::Early(_) => {
                 over.line.again = Some(ReadAgain::NotRead);
                 return Some(over.line.clone());
             }
@@ -122,6 +122,8 @@ impl Again {
         });
         if let Some(sound) = &mut over.line.sound {
             sound.heard_by = Some(HeardBy::Nova);
+            // Read whole now: no word of it is an early one any more.
+            sound.early = false;
         }
         over.line.words = words;
         Some(over.line.clone())
@@ -158,7 +160,7 @@ mod tests {
     fn line(n: usize, by: HeardBy, words: &str) -> HearingLine {
         let mut lines = Lines::new("run".into());
         for _ in 0..n {
-            lines.began(1_000_000, by);
+            lines.began(1_000_000, by, pai_msgs::OpenedBy::Person);
         }
         lines.ended(2_000_000, 2_400_000);
         let id = format!("run-line-{n}");
@@ -284,5 +286,24 @@ mod tests {
         // A reading that comes later is nobody's.
         assert_eq!(again.read("run-line-1", Read::Words("Late.".into())), None);
         assert_eq!(again.judged(&verdict(2, true, true), false), None);
+    }
+
+    /// Speech to text broke off, so its words were early ones. Read whole, they are not; not read, they are.
+    #[test]
+    fn early_words_are_early_until_the_line_is_read_whole() {
+        for (read, early) in [
+            (Read::Words("Play some jazz.".into()), false),
+            (Read::Failed, true),
+        ] {
+            let mut again = Again::default();
+            let mut first = line(1, HeardBy::Parakeet, "Play some");
+            first.sound.as_mut().unwrap().early = true;
+            again.over(first, vec![1; 160]);
+            let coming = again.judged(&verdict(1, true, false), false).unwrap();
+            assert!(coming.line.sound.unwrap().early);
+            let line = again.read("run-line-1", read).unwrap();
+            line.check().unwrap();
+            assert_eq!(line.sound.unwrap().early, early);
+        }
     }
 }
