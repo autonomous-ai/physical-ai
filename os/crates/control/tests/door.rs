@@ -905,7 +905,7 @@ async fn a_body_lease_holds_the_body_and_the_bodys_end_is_told() {
 async fn a_look_goes_on_the_bodys_lease_and_its_end_is_the_computers_done() {
     use tokio::io::{AsyncBufReadExt as _, AsyncWriteExt as _};
     let (looks, looked) = tokio::sync::mpsc::unbounded_channel();
-    let parts = pai_control::parts::Lamp::new(None, Arc::new(|_, _| {})).looking(looks);
+    let parts = pai_control::parts::Lamp::new(Arc::new(|_, _| {})).looking(looks);
     let lamp = lamp_with("body-look", Box::new(parts)).await;
     let path = lamp.dir.join("lease.sock");
     let body = tokio::net::UnixListener::bind(&path).unwrap();
@@ -988,7 +988,7 @@ async fn a_look_goes_on_the_bodys_lease_and_its_end_is_the_computers_done() {
 async fn a_waiting_look_ends_with_its_lease_and_never_goes_under_the_next() {
     use tokio::io::AsyncBufReadExt as _;
     let (looks, looked) = tokio::sync::mpsc::unbounded_channel();
-    let parts = pai_control::parts::Lamp::new(None, Arc::new(|_, _| {})).looking(looks);
+    let parts = pai_control::parts::Lamp::new(Arc::new(|_, _| {})).looking(looks);
     let lamp = lamp_with("body-look-ended", Box::new(parts)).await;
     let path = lamp.dir.join("lease.sock");
     let body = tokio::net::UnixListener::bind(&path).unwrap();
@@ -1051,7 +1051,7 @@ async fn a_waiting_look_ends_with_its_lease_and_never_goes_under_the_next() {
 async fn a_hand_on_the_bus_is_told_and_a_look_at_it_has_the_body_follow() {
     let follow = pai_control::body_lease::Follower::default();
     let events: pai_control::parts::Events = Arc::new(|_: &str, _: Value| {});
-    let parts = pai_control::parts::Lamp::new(None, events).following(follow.clone());
+    let parts = pai_control::parts::Lamp::new(events).following(follow.clone());
     let lamp = lamp_with("hand", Box::new(parts)).await;
     let bus = pai_bus::Bus::new(lamp.dir.join("bus")).unwrap();
     let watch = Arc::new(std::sync::Mutex::new(pai_control::watch::Watch::new()));
@@ -1151,7 +1151,7 @@ async fn a_hand_on_the_bus_is_told_and_a_look_at_it_has_the_body_follow() {
 async fn get_body_follows_the_joint_states_on_the_bus() {
     let watch = Arc::new(std::sync::Mutex::new(pai_control::watch::Watch::new()));
     let events: pai_control::parts::Events = Arc::new(|_: &str, _: Value| {});
-    let parts = pai_control::parts::Lamp::new(None, events).watching(watch.clone());
+    let parts = pai_control::parts::Lamp::new(events).watching(watch.clone());
     let lamp = lamp_with("joints", Box::new(parts)).await;
     let bus = pai_bus::Bus::new(lamp.dir.join("bus")).unwrap();
     server::watch_bus(&bus, watch, lamp.shared.clone(), false).unwrap();
@@ -1215,7 +1215,7 @@ async fn get_body_follows_the_joint_states_on_the_bus() {
 async fn a_follow_ends_with_its_clients_lease_and_never_passes_to_the_next_holder() {
     let follow = pai_control::body_lease::Follower::default();
     let events: pai_control::parts::Events = Arc::new(|_: &str, _: Value| {});
-    let parts = pai_control::parts::Lamp::new(None, events).following(follow.clone());
+    let parts = pai_control::parts::Lamp::new(events).following(follow.clone());
     let lamp = lamp_with("hand-next", Box::new(parts)).await;
     let path = lamp.dir.join("lease.sock");
     let body = tokio::net::UnixListener::bind(&path).unwrap();
@@ -2305,8 +2305,7 @@ async fn a_computers_mute_is_held_while_it_is_here_and_let_go_when_it_goes() {
     let said = (bus.subscribe_typed(VoiceMute::GATE_TOPIC, "control", VoiceMute::TYPE)).unwrap();
     let events: pai_control::parts::Events = Arc::new(|_, _| {});
     let mute = pai_control::computers_mute::ComputersMute::start(&bus, said, events.clone());
-    let parts =
-        pai_control::parts::Lamp::new(Some(dir.join("say.sock")), events).muting(mute.unwrap());
+    let parts = pai_control::parts::Lamp::new(events).muting(mute.unwrap());
     let lamp = lamp_with("mute", Box::new(parts)).await;
     let mut next_ask = async || {
         (tokio::time::timeout(Duration::from_secs(5), asked.recv()).await)
@@ -3141,16 +3140,9 @@ async fn a_tried_run_is_minted_the_drafts_grants_and_its_end_tells_its_says() {
 /// words, which pai-tasks gives the make as the try's first words.
 #[tokio::test]
 async fn a_tried_runs_say_is_answered_at_once_while_the_voice_holds_its_turn() {
-    let dir = std::env::temp_dir().join(format!("lamp-control-tried-say-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    let say = dir.join("say.sock");
-    // A voice that takes a line and never answers: its turn held open.
-    let voice = std::os::unix::net::UnixListener::bind(&say).unwrap();
-    voice.set_nonblocking(true).unwrap();
     let lamp = lamp_made(
         "run-try-say",
-        move |events| Box::new(pai_control::parts::Lamp::new(Some(say), events)),
+        |events| Box::new(pai_control::parts::Lamp::new(events)),
         |door, _| door,
     )
     .await;
@@ -3180,17 +3172,12 @@ async fn a_tried_runs_say_is_answered_at_once_while_the_voice_holds_its_turn() {
     assert_eq!(answered.unwrap()["ok"], true);
     let done = done.unwrap();
     assert_eq!((&done["re"], &done["how"]), (&json!(2), &json!("finished")));
-    assert!(
-        matches!(voice.accept(), Err(ref error) if error.kind() == std::io::ErrorKind::WouldBlock),
-        "the voice was never asked"
-    );
     let ended = admin(&lamp, json!({"end": {"run": "try-1"}})).await;
     assert_eq!(
         ended,
         json!({"ended": true, "said": 1, "said_first": words}),
         "{ended}"
     );
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// #8180 (First's condition): a tried run's `say` is checked as the voice
@@ -3213,7 +3200,7 @@ async fn a_tried_runs_say_the_voice_would_refuse_fails_the_try() {
     assert!(pai_voice::say::parse(&line(&"a".repeat(most))).is_ok());
     let lamp = lamp_made(
         "run-try-say-refused",
-        |events| Box::new(pai_control::parts::Lamp::new(None, events)),
+        |events| Box::new(pai_control::parts::Lamp::new(events)),
         |door, _| door,
     )
     .await;
@@ -4709,8 +4696,8 @@ async fn a_task_waiting_on_lamp_tasks_never_holds_another_computers_light() {
             drop(stream);
         }
     });
-    let parts = pai_control::parts::Lamp::new(None, Arc::new(|_, _| {}))
-        .telling_tasks(tasks.clone(), Vec::new());
+    let parts =
+        pai_control::parts::Lamp::new(Arc::new(|_, _| {})).telling_tasks(tasks.clone(), Vec::new());
     let lamp = lamp_with("slow-task", Box::new(parts)).await;
     let mut asker = paired(&lamp, json!(["agent"]), 31).await;
     // One pairing try a second.
@@ -4837,7 +4824,7 @@ async fn a_key_paired_again_without_agent_gets_no_confirm_and_no_task_news() {
         "repair-no-agent",
         move |events| {
             *kept.lock().unwrap() = Some(events.clone());
-            Box::new(pai_control::parts::Lamp::new(None, events).telling_tasks(dir, Vec::new()))
+            Box::new(pai_control::parts::Lamp::new(events).telling_tasks(dir, Vec::new()))
         },
         |door, _| door,
     )

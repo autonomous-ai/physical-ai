@@ -445,7 +445,7 @@ fn a_voice_that_never_answers_does_not_hold_the_reset() {
     .unwrap();
     let voice = pai_setup::wifi_change::SayService {
         bus: Some(bus),
-        recordings: "/opt/pai/voice/notices".into(),
+        recordings: "/opt/pai/speak/notices".into(),
         language: String::new(),
     };
     let mut lines = Vec::new();
@@ -3314,9 +3314,8 @@ fn a_forget_that_hangs_is_killed_at_its_bound_and_never_holds_the_start() {
 /// does not run, are left: the waking face, which every voice start shows
 /// too, and the servo port's oneshot (#8594), run only when the port's
 /// device comes, whose condition keeps it still while setup runs and which a
-/// reset must not start (it would start pai-body). On an office lamp
-/// `pai-peek` was such a unit and kept port 80 from setup (`peek.md`); a
-/// product unit like it fails this until it is named.
+/// reset must not start (it would start pai-body). A
+/// product unit like that fails this until it is named.
 #[test]
 fn every_product_unit_outside_the_target_that_waits_for_setup_is_the_resets() {
     const BOOT_ONLY: [&str; 2] = ["pai-body-port.service", "pai-waking.service"];
@@ -3365,39 +3364,6 @@ fn every_product_unit_outside_the_target_that_waits_for_setup_is_the_resets() {
     assert!(
         unnamed.is_empty(),
         "outside pai.target, waiting for setup, and neither stopped nor started by a reset in place: {unnamed:?}"
-    );
-}
-
-/// An office lamp's `pai-peek` on port 80 (#4536): a reset in place stops
-/// it with the lamp, as a writer, and never starts it again, so setup's page
-/// has the port; the lamp's next boot starts it once setup is done.
-#[test]
-fn a_reset_in_place_stops_lamp_peek_and_leaves_it_off_for_setup() {
-    let root = Root::new();
-    let plan = lamp(&root);
-    let mut fake = product_lamp();
-    fake.writers
-        .push_str("pai-peek.service loaded active running Peek\n");
-    let steps = reset::reset(&plan, &mut fake).unwrap();
-    wiped(&root);
-    assert_eq!(steps.last(), Some(&Step::Started));
-    let argvs = fake.argvs.borrow();
-    let stop = argvs
-        .iter()
-        .find(|argv| argv[1] == "stop" && argv.iter().any(|word| word == "pai.target"))
-        .unwrap();
-    assert!(
-        stop.iter().any(|unit| unit == "pai-peek.service"),
-        "{stop:?}"
-    );
-    let start = argvs.iter().rfind(|argv| argv[1] == "start").unwrap();
-    assert!(
-        !start.iter().any(|unit| unit == "pai-peek.service"),
-        "{start:?}"
-    );
-    assert!(
-        start.iter().any(|unit| unit == "pai-setup.service"),
-        "{start:?}"
     );
 }
 

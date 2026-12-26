@@ -34,6 +34,7 @@ pub mod marks;
 pub mod model;
 pub mod moment;
 pub mod now;
+pub mod old_monitor;
 pub mod outcomes;
 pub mod owed;
 pub mod own;
@@ -56,7 +57,7 @@ pub mod work;
 
 use acts::Actors;
 use model::{Ask, Call, Model, Piece};
-use pai_msgs::memory_record::Withheld;
+use pai_msgs::{AnswerOver, memory_record::Withheld};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::sync::Arc;
@@ -582,6 +583,9 @@ pub struct Decision {
     /// Its words may be in no record, and why (contract 0.235).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub withheld: Option<Withheld>,
+    /// Its words are over, and how (contract 0.359).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub over: Option<AnswerOver>,
 }
 
 /// What one line came to: its decision, and how the answer ended ([`ended`]), which the doors
@@ -2008,7 +2012,7 @@ impl Mind {
         // Said by the mind's own asks, it is said only once the voice has: words nobody heard are no
         // answer, and memory doesn't keep them as one.
         let to_be_said = aloud.is_some();
-        let unheard = match aloud {
+        let over = match aloud {
             Some(told) => {
                 let _ = told.written.send(aloud::Written {
                     end: end_of(ended),
@@ -2016,10 +2020,11 @@ impl Mind {
                 });
                 // No more words: who says them waits for that.
                 answer.out = mpsc::channel(1).0;
-                !told.heard.await.unwrap_or(false)
+                told.over.await.ok().flatten()
             }
-            None => false,
+            None => None,
         };
+        let unheard = to_be_said && over.is_none();
         let unsaid = unheard && answer.said;
         if unsaid {
             answer.said = false;
@@ -2086,6 +2091,7 @@ impl Mind {
             says: Vec::new(),
             quiet: quiet.map(str::to_owned),
             withheld: answer.telling.sign_in(),
+            over: over.filter(|_| answer.said),
         };
         self.told(&answer.telling, &decision, ended, &answer.text);
         // Overtaken by a newer line with nothing said or done, it is answered with that one or right
@@ -2101,8 +2107,9 @@ impl Mind {
         }
         if again {
             self.published(None).await;
-        // Said once its first words went: again, whole, only if it acted after them.
-        } else if answer.told_acts != Some(decision.acts.len()) || unsaid {
+        // Said once its first words went: again, whole, as its last ones are over or if it acted after them.
+        } else if decision.over.is_some() || answer.told_acts != Some(decision.acts.len()) || unsaid
+        {
             self.publish(decision.clone()).await;
         } else {
             // Said only at its first words: gone out before the line is done.
@@ -3855,6 +3862,7 @@ impl Answer {
             says: Vec::new(),
             quiet: None,
             withheld: self.telling.sign_in(),
+            over: None,
         }
     }
 

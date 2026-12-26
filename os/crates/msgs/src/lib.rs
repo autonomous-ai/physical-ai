@@ -344,8 +344,6 @@ mod setup_place;
 mod setup_zone;
 pub use setup_place::*;
 pub use setup_zone::*;
-mod peek_monitor;
-pub use peek_monitor::*;
 mod eyes_near;
 pub use eyes_near::*;
 mod eyes_light;
@@ -3861,7 +3859,6 @@ pub fn declaration_of(topic: &str) -> Option<Declaration> {
         .chain(heat_topics())
         .chain(reports_topics())
         .chain(account_topics())
-        .chain(peek_monitor_topics())
         .chain(eyes_near_topics())
         .chain(eyes_light_topics())
         .chain(bodies_topics())

@@ -4,6 +4,7 @@ pub mod consent_out;
 pub mod first_update;
 pub mod first_volume;
 pub mod http;
+pub mod kept_logs;
 pub mod keys;
 pub mod kit;
 pub mod language_topic;

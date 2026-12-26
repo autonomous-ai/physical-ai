@@ -141,8 +141,8 @@ pub const TURN_OFF_UNIT: &str = "pai-skills.service";
 /// (`Slice=pai-parts.slice` in its product unit), as [`ASKER_CGROUP`].
 pub const TURN_OFF_CGROUP: &str = "/pai.slice/pai-parts.slice/pai-skills.service";
 
-/// The mind, which may ask the change helper for one thing alone, the town the person set gone, once they
-/// asked it to forget everything about them and said yes to its question
+/// The mind, which may ask the change helper for two things alone, the town the person set and the kept
+/// logs gone, once they asked it to forget everything about them and said yes to its question
 /// (contract 0.297; `change::mind_asker_may`).
 pub const MIND_CGROUP: &str = "/pai.slice/pai-parts.slice/pai-mind.service";
 

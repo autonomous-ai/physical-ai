@@ -64,6 +64,9 @@ macro_rules! embedded {
 /// `pai-voice` is three programs now, `pai-sound`, `pai-hear` and `pai-speak`
 /// (docs/hear-and-speak.md). Its settings in `/etc/pai/voice` are theirs, and
 /// what it kept in `/var/lib/pai/voice` stays.
+/// `pai-peek`, the page of what was heard and said, is gone (the PM, 26 Dec 2026, #12964): only a
+/// developer opened it. The turns it kept, with their words, stay for the seven days it promised:
+/// `pai-mind` drops each at that age, and all of them with a "forget everything".
 pub const RETIRED: &[(&str, &[&str])] = &[
     ("pai-addons.service", &["/opt/pai/addons"]),
     (
@@ -74,6 +77,7 @@ pub const RETIRED: &[(&str, &[&str])] = &[
     ("pai-mood.service", &["/opt/pai/mood"]),
     ("pai-call.service", &["/opt/pai/call"]),
     ("pai-voice.service", &["/opt/pai/voice"]),
+    ("pai-peek.service", &["/opt/pai/peek"]),
 ];
 
 /// Every unit of the product, by name, as `deploy/product/` has it at the
@@ -147,9 +151,6 @@ pub const PRODUCT: &[(&str, &str)] = &[
     embedded!("pai-npu.service"),
     // Control's network listener follows the shared SDK choice after setup.
     embedded!("pai-control.service"),
-    // The owner's dev monitor (#5883, docs/peek.md): outside the target,
-    // off unless the owner's switch writes LAMP_PEEK=monitor.
-    embedded!("pai-peek.service"),
     // Retain the inert service for compatibility with installed units.
     embedded!("pai-play.service"),
     embedded!("pai-skills.service"),
@@ -263,7 +264,6 @@ pub const EXIT_NOTE_UNITS: &[&str] = &[
     "pai-mind.service",
     "pai-name.service",
     "pai-npu.service",
-    "pai-peek.service",
     "pai-phonon.service",
     "pai-play.service",
     "pai-posture.service",
@@ -4636,7 +4636,7 @@ mod tests {
     /// (#10152) and pai-npu's `npu/app` (#11189).
     #[test]
     fn the_private_calls_writers_are_the_product_units_as_their_users() {
-        let calls: [(&str, &[pai_bus::Writer]); 5] = [
+        let calls: [(&str, &[pai_bus::Writer]); 6] = [
             (
                 "camera/reauthorize callers",
                 pai_msgs::CameraReauthorize::CALLERS,
@@ -4648,6 +4648,7 @@ mod tests {
             ("npu/app callers", pai_msgs::NpuApp::CALLERS),
             ("npu/app server", pai_msgs::NPU_SERVER),
             ("ears/somebody server", pai_msgs::Somebody::SERVER),
+            ("hearing/open callers", pai_msgs::HearingOpen::CALLERS),
         ];
         for (what, writers) in calls {
             assert!(!writers.is_empty(), "{what}");
