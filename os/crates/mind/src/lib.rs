@@ -181,6 +181,7 @@ impl Line {
             care,
             was,
             early,
+            note,
         } = self;
         // When it ended is told to nobody.
         let over = |was: &Option<LineWas>| (was.clone()).map(|was| (was.over, was.stop_sound));
@@ -193,6 +194,7 @@ impl Line {
             ((who, face) != (&other.who, &other.face), "a_face"),
             (*early != other.early, "words_as_first_heard"),
             (*care != other.care, "care"),
+            (*note != other.note, "another_line"),
             (
                 (line, start_us) != (&other.line, &other.start_us),
                 "another_line",
