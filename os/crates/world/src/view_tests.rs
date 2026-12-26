@@ -6607,3 +6607,292 @@ fn a_call_or_a_hand_with_nobody_in_the_picture_is_a_sign_of_somebody() {
         assert_eq!(here.nobody_since_us, Some(T0 + 500 * S), "hand: {hand}");
     }
 }
+
+/// What `ears/classes` said of the second before `at`, and what the world then told of sounds: the kind, since when, and
+/// the names.
+struct Ears(Replay);
+
+type ToldSound = (WorldEventKind, u64, Vec<(String, u8)>);
+
+impl Ears {
+    fn hear(&mut self, at: u64, kinds: &[(&str, f32)], told: Value) -> &mut Self {
+        let kinds: Vec<Value> = (kinds.iter())
+            .map(|(name, score)| json!({"name": name, "score": score}))
+            .collect();
+        let mut scores = json!({"speech": 0.0, "music": 0.0, "laughter": 0.0});
+        scores
+            .as_object_mut()
+            .unwrap()
+            .extend(told.as_object().unwrap().clone());
+        // The window's own clock isn't the bus's.
+        let own = |at: u64| at + 77 * S;
+        self.0.feed(
+            Input::Sound,
+            "ears",
+            at,
+            json!({"status": "scored", "model_id": "yamnet", "own_voice": "clear", "kinds": kinds, "scores": scores,
+                "window": {"start_us": own(at - S), "end_us": own(at - 20 * MS), "completed_us": own(at), "capture_epoch": 1}}),
+        );
+        self
+    }
+
+    fn knock(&mut self, at: u64) -> &mut Self {
+        let sudden = json!({"peak_db": -18.1, "floor_db": -52.7, "loud_ms": 60, "short": true, "ago_ms": 300});
+        self.0.feed(Input::Sudden, "ears", at, sudden);
+        self
+    }
+
+    fn body(&mut self, at: u64, ask: Value) -> &mut Self {
+        let now = json!({"ask": ask, "reflex": null, "other": false, "since_us": at});
+        self.0.feed(Input::BodyNow, "body", at, now);
+        self
+    }
+
+    /// On `world/events`, since the last time.
+    fn events(&mut self) -> Vec<ToldSound> {
+        use WorldEventKind::{Sound, SuddenSound};
+        let events = self.0.world.take_events().into_iter();
+        let sounds = events.filter(|event| matches!(event.kind, Sound | SuddenSound));
+        sounds
+            .map(|event| {
+                assert_eq!(event.check(), Ok(()));
+                let names = event.sounded_like.into_iter();
+                let names = names.map(|guess| (guess.name, guess.sure_percent));
+                (event.kind, event.since_us.unwrap(), names.collect())
+            })
+            .collect()
+    }
+
+    /// The surest name of each sound in the list, or "?".
+    fn list(&mut self) -> Vec<String> {
+        let list = self.0.world.happened();
+        assert_eq!(list.check(), Ok(()));
+        let sounds = list.entries.into_iter().filter(|entry| {
+            matches!(
+                entry.kind,
+                WorldEventKind::Sound | WorldEventKind::SuddenSound
+            )
+        });
+        sounds
+            .map(|entry| {
+                let surest = entry.sounded_like.into_iter().next();
+                surest.map_or("?".to_owned(), |guess| guess.name)
+            })
+            .collect()
+    }
+}
+
+fn like(names: &[(&str, u8)]) -> Vec<(String, u8)> {
+    let own = |(name, sure): &(&str, u8)| ((*name).to_owned(), *sure);
+    names.iter().map(own).collect()
+}
+
+/// A knock waits for the windows it lies in, and is told once, with what it sounded like in the one that has most of it. One
+/// the model has no name for is told all the same, and one the ears say nothing of at once.
+#[test]
+fn a_sudden_sound_has_its_name_on_its_own_line() {
+    use WorldEventKind::SuddenSound;
+    let mut ears = Ears(Replay::new());
+    let quiet = || json!({});
+    let began = T0 + 700 * MS;
+    ears.hear(T0 + 500 * MS, &[("Bell", 0.9)], json!({"music": 0.95}));
+    ears.knock(T0 + S);
+    ears.hear(T0 + S + 10 * MS, &[("Wood", 0.55)], quiet());
+    let names = [("Knock", 0.84), ("Door", 0.61), ("Tap", 0.4)];
+    assert!(ears.events().is_empty(), "not all its windows are here");
+    ears.hear(T0 + S + 510 * MS, &names, quiet());
+    let like_it = like(&[("Knock", 84), ("Door", 61), ("Wood", 55)]);
+    assert_eq!(ears.events(), [(SuddenSound, began, like_it)]);
+    // What is left of it in the next windows is no second sound, and its end is none.
+    ears.hear(T0 + 2 * S + 10 * MS, &names, quiet());
+    ears.hear(T0 + 2 * S + 510 * MS, &names, quiet());
+    for n in 0..9 {
+        ears.hear(T0 + 3 * S + n * 500 * MS, &[], quiet());
+    }
+    assert!(ears.events().is_empty());
+    assert_eq!(ears.list(), ["Knock"]);
+
+    // Without a name.
+    let at = T0 + 20 * S;
+    ears.hear(at, &[], quiet()).knock(at + 100 * MS);
+    ears.hear(at + 500 * MS, &[("Wood", 0.4)], quiet());
+    ears.hear(at + S, &[("Wood", 0.4)], quiet());
+    assert_eq!(ears.events(), [(SuddenSound, at - 200 * MS, vec![])]);
+
+    // The window with its name may be read before it.
+    let at = T0 + 40 * S;
+    ears.hear(at, &[("Knock", 0.7)], quiet())
+        .knock(at + 100 * MS);
+    ears.hear(at + 500 * MS, &[], quiet());
+    ears.hear(at + S, &[], quiet());
+    let knock = (SuddenSound, at - 200 * MS, like(&[("Knock", 70)]));
+    assert_eq!(ears.events(), [knock]);
+}
+
+/// While it waits the senses shut, or the ears are gone: it is told all the same.
+#[test]
+fn a_sudden_sound_is_told_when_the_ears_say_no_more() {
+    use WorldEventKind::SuddenSound;
+    let mut ears = Ears(Replay::new());
+    ears.hear(T0, &[], json!({})).knock(T0 + 100 * MS);
+    assert!(ears.events().is_empty());
+    let shut = json!({"status": "unavailable", "reason": "privacy"});
+    ears.0.feed(Input::Sound, "ears", T0 + 200 * MS, shut);
+    assert_eq!(ears.events(), [(SuddenSound, T0 - 200 * MS, vec![])]);
+
+    let at = T0 + 10 * S;
+    ears.hear(at, &[], json!({})).knock(at + 100 * MS);
+    ears.0.world.view(at + 2 * S, false);
+    assert!(ears.events().is_empty());
+    ears.0.world.view(at + 4 * S, false);
+    assert_eq!(ears.events(), [(SuddenSound, at - 200 * MS, vec![])]);
+}
+
+/// A dog isn't sudden: it is told once as it begins, with the surest it was, and starts no thought. Its entry says that it
+/// goes on, and after it how long it did. Somebody who types all day with breaks is one entry and news once, so that it
+/// pushes nothing out.
+#[test]
+fn a_sound_that_goes_on_is_told_once() {
+    use WorldEventKind::Sound;
+    let mut ears = Ears(Replay::new());
+    let mut at = T0;
+    for score in [0.62, 0.91, 0.88, 0.7] {
+        let dog = [("Dog", score), ("Bark", score - 0.1)];
+        ears.hear(at, &dog, json!({}));
+        at += 500 * MS;
+    }
+    let dog = (Sound, T0 - S, like(&[("Dog", 91), ("Bark", 81)]));
+    assert_eq!(ears.events(), [dog]);
+    assert!(!Sound.starts_a_step());
+    let view = ears.0.world.view(at, false);
+    assert_eq!(view.news, None, "no name and no such sound in the picture");
+    let goes_on = |ears: &mut Ears| -> Vec<(bool, u64, u64)> {
+        let list = ears.0.world.happened();
+        let entries = list.entries.iter();
+        entries
+            .map(|one| (one.goes_on, one.since_us, one.at_us))
+            .collect()
+    };
+    assert_eq!(goes_on(&mut ears), [(true, T0 - S, T0 + 500 * MS)]);
+    for _ in 0..9 {
+        ears.hear(at, &[], json!({}));
+        at += 500 * MS;
+    }
+    assert_eq!(goes_on(&mut ears), [(false, T0 - S, T0 + 1_500 * MS)]);
+    assert!(ears.events().is_empty(), "its end is no news");
+    for _ in 0..100 {
+        at += 20 * S;
+        ears.hear(at, &[("Typing", 0.52)], json!({}));
+        ears.hear(at + 500 * MS, &[("Typing", 0.49)], json!({}));
+        ears.hear(at + 5 * S, &[], json!({}));
+    }
+    assert_eq!(ears.events().len(), 1);
+    assert_eq!(ears.list(), ["Dog", "Typing"]);
+    // The dog again: it is the newest now.
+    ears.hear(at + 20 * S, &[("Dog", 0.9)], json!({}));
+    ears.hear(at + 21 * S, &[], json!({}));
+    assert_eq!(ears.list(), ["Typing", "Dog"]);
+    // What was heard goes with a forget.
+    ears.0.feed(
+        Input::Forgot,
+        "memory",
+        at + 22 * S,
+        json!({"at_ms": 1, "all": true}),
+    );
+    assert_eq!(ears.list(), [""; 0]);
+}
+
+/// An alarm begins while the lamp turns, and rings on for five minutes: its name comes once the move is over, and in the
+/// fourth minute it still goes on.
+#[test]
+fn an_alarm_that_began_in_a_move_has_its_name_after_it() {
+    let mut ears = Ears(Replay::new());
+    let alarm = [("Alarm clock", 0.9)];
+    ears.body(T0, json!("t1-0"));
+    ears.hear(T0 + 500 * MS, &alarm, json!({}));
+    ears.body(T0 + S, json!("t1-0"))
+        .body(T0 + 2 * S, Value::Null);
+    for n in 1..480 {
+        ears.hear(T0 + S + n * 500 * MS, &alarm, json!({}));
+        if n < 4 {
+            assert!(ears.events().is_empty(), "{n}");
+        }
+    }
+    assert_eq!(ears.events().len(), 1);
+    let list = ears.0.world.happened();
+    assert!(list.entries.iter().all(|entry| entry.goes_on));
+    assert_eq!(list.entries.len(), 1);
+    // Another move, and it rings on: nothing new.
+    ears.body(T0 + 241 * S, json!("t2-0"));
+    ears.hear(T0 + 241 * S + 500 * MS, &alarm, json!({}));
+    ears.body(T0 + 242 * S, Value::Null);
+    ears.hear(T0 + 243 * S + 100 * MS, &alarm, json!({}));
+    ears.hear(T0 + 243 * S + 600 * MS, &alarm, json!({}));
+    assert!(ears.events().is_empty());
+}
+
+/// Its own motors have been "Snoring" and a crow: while a move plays, and in each window that has some of it, no sound has
+/// a name. A knock is told without one. At rest names come again, though it breathes.
+#[test]
+fn no_sound_has_a_name_while_the_lamp_moves() {
+    use WorldEventKind::{Sound, SuddenSound};
+    let mut ears = Ears(Replay::new());
+    let snore = [("Snoring", 0.9)];
+    ears.body(T0, json!("t1-0"));
+    ears.hear(T0 + 500 * MS, &snore, json!({}));
+    ears.knock(T0 + 600 * MS);
+    ears.hear(T0 + S, &snore, json!({}));
+    ears.body(T0 + 1_200 * MS, Value::Null);
+    ears.hear(T0 + 1_500 * MS, &snore, json!({}));
+    ears.hear(T0 + 2 * S, &snore, json!({}));
+    let knock = (SuddenSound, T0 + 300 * MS, vec![]);
+    assert_eq!(ears.events(), [knock], "the last of the move is in these");
+    ears.body(T0 + 2_200 * MS, Value::Null);
+    ears.hear(T0 + 2_500 * MS, &snore, json!({}));
+    ears.hear(T0 + 3 * S, &[], json!({}));
+    let snores = (Sound, T0 + 1_500 * MS, like(&[("Snoring", 90)]));
+    assert_eq!(ears.events(), [snores]);
+    // A body that is gone moves nothing.
+    ears.body(T0 + 20 * S, json!("t2-0"));
+    ears.hear(T0 + 30 * S, &[("Dog", 0.9)], json!({}));
+    ears.hear(T0 + 30 * S + 500 * MS, &[], json!({}));
+    assert_eq!(ears.events().len(), 1);
+}
+
+/// Somebody taps the lamp's head: a knock to the ears, and the touch is told a moment later. It is no knock at a door.
+#[test]
+fn a_hand_on_the_lamp_is_no_sound_in_the_room() {
+    use WorldEventKind::SuddenSound;
+    let mut ears = Ears(Replay::new());
+    ears.hear(T0, &[("Knock", 0.8)], json!({}));
+    ears.knock(T0 + 100 * MS);
+    ears.0.world.grown.sounds.touched(T0 + 300 * MS);
+    ears.hear(T0 + 500 * MS, &[("Knock", 0.9)], json!({}));
+    ears.hear(T0 + S, &[("Scratch", 0.7)], json!({}));
+    assert_eq!(ears.events(), [(SuddenSound, T0 - 200 * MS, vec![])]);
+    ears.hear(T0 + 1_500 * MS, &[("Dog", 0.9)], json!({}));
+    ears.hear(T0 + 2 * S, &[("Dog", 0.9)], json!({}));
+    assert_eq!(ears.events().len(), 1, "a dog a second later is one");
+}
+
+/// Talk, music and a laugh are told by themselves: what is less sure than one of them is no sound of its own. Nor is what
+/// the model isn't surer of than not, or what has the lamp's own voice in it.
+#[test]
+fn what_the_world_tells_already_is_no_sound_of_its_own() {
+    let mut ears = Ears(Replay::new());
+    for (n, (name, score, told)) in [
+        ("Speech", 0.9, json!({"speech": 0.9})),
+        ("Guitar", 0.8, json!({"music": 0.95})),
+        ("Cat", 0.6, json!({"laughter": 0.7})),
+        ("Dog", 0.5, json!({})),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let at = T0 + n as u64 * 10 * S;
+        ears.hear(at, &[(name, score)], told);
+        ears.hear(at + 500 * MS, &[], json!({}));
+        assert!(ears.events().is_empty(), "{name}");
+    }
+    assert!(ears.list().is_empty());
+}

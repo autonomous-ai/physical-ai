@@ -192,7 +192,8 @@ Taken: level and onset now; a classifier only when a behaviour needs one.
   someone else.
 - Any reaction: Expression's startle (#2822, played from an installed
   skill's file) and Mood read `ears/sudden`, and `pai-world` tells a short one to the stream as
-  `sudden_sound` on `world/events` (0.106).
+  `sudden_sound` on `world/events` (0.106). What a sound was like (`kinds` on `ears/classes`) goes with it, or
+  as `sound` when it wasn't sudden ([contract 0.370](contract/0.370.md)).
 - The thresholds: chosen, then to be set from what the lamp hears in the
   office.
 

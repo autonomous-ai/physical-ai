@@ -320,7 +320,7 @@ fn named(value: &impl serde::Serialize) -> String {
 }
 
 fn event_told(event: &WorldEvent) -> String {
-    let kind = named(&event.kind);
+    let kind = named(&event.kind) + &pai_msgs::SoundGuess::in_words(&event.sounded_like);
     match &event.r#ref {
         Some(reference) => format!("{kind} ({reference})"),
         None => kind,

@@ -67,6 +67,55 @@ pub struct Happened {
     /// Given exactly with `outcome`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub went: Option<HappenedAct>,
+    /// What a sound was like, surest first: always with `sound`, and with `sudden_sound` when the sound model had a name
+    /// for it (contract 0.370).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sounded_like: Vec<SoundGuess>,
+    /// Of `sound`: it goes on. Another entry takes the place of this one once it is over, with when it was heard last.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub goes_on: bool,
+}
+
+/// What a sound was like, by the sound model's own name for it ("Dog", "Alarm clock"; contract 0.370). A guess: how sure
+/// the model is stands beside it wherever it is told.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SoundGuess {
+    pub name: String,
+    pub sure_percent: u8,
+}
+
+impl SoundGuess {
+    /// The most told of one sound: the right name is often the second or third.
+    pub const MOST: usize = 3;
+
+    pub(crate) fn check(guesses: &[Self], kind: WorldEventKind) -> Result<(), Invalid> {
+        let sound = matches!(kind, WorldEventKind::Sound | WorldEventKind::SuddenSound);
+        let named =
+            |guess: &Self| !guess.name.is_empty() && (1..=100).contains(&guess.sure_percent);
+        if guesses.len() > Self::MOST
+            || !(guesses.is_empty() || sound)
+            || (guesses.is_empty() && kind == WorldEventKind::Sound)
+            || !guesses.iter().all(named)
+            || !guesses.is_sorted_by(|a, b| a.sure_percent >= b.sure_percent)
+        {
+            return invalid(format!(
+                "sounded_like: of a sound, at most {} names, surest first",
+                Self::MOST
+            ));
+        }
+        Ok(())
+    }
+
+    /// How a model is told: " that sounded like Dog (84% sure) or Bark (61% sure)"; nothing for a sound with no name.
+    pub fn in_words(guesses: &[Self]) -> String {
+        let each: Vec<String> = (guesses.iter())
+            .map(|guess| format!("{} ({}% sure)", guess.name, guess.sure_percent))
+            .collect();
+        if each.is_empty() {
+            return String::new();
+        }
+        format!(" that sounded like {}", each.join(" or "))
+    }
 }
 
 /// The very face something is about.
@@ -254,6 +303,10 @@ impl Happened {
             if given != (self.kind == kind) {
                 return invalid(format!("{kind:?} and what it carries go together"));
             }
+        }
+        SoundGuess::check(&self.sounded_like, self.kind)?;
+        if self.goes_on && self.kind != K::Sound {
+            return invalid("only a sound goes on".into());
         }
         match &self.r#ref {
             Some(reference) => check_id("ref", reference)?,

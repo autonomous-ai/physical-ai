@@ -137,6 +137,7 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
             at_us: monotonic_us(),
             r#ref: Some(line.into()),
             since_us: None,
+            sounded_like: Vec::new(),
         };
         events.publish_json(event.at_us, &event).unwrap();
     };

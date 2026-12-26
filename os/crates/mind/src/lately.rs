@@ -216,7 +216,15 @@ fn in_words(
     if matches!(entry.kind, Facing | FacingAway | MovedBack | Near) {
         return None;
     }
-    let mut words = entry.kind.in_words()?.to_owned();
+    let like = pai_msgs::SoundGuess::in_words(&entry.sounded_like);
+    let mut words = match entry.kind {
+        WorldEventKind::Sound if entry.goes_on => format!("a sound began{like}, and it goes on"),
+        WorldEventKind::Sound => {
+            let long = for_how_long(entry.at_us.saturating_sub(entry.since_us));
+            format!("the end of a sound{like}: it went on for {long}")
+        }
+        kind => format!("{}{like}", kind.in_words()?),
+    };
     let long = match entry.kind {
         WorldEventKind::Unmuted => muted_for(entry, list),
         WorldEventKind::Known => away_for(entry),
@@ -308,7 +316,9 @@ mod tests {
         let entry = |(n, entry): (usize, &Value)| {
             let mut entry = entry.clone();
             entry["n"] = json!(n + 1);
-            entry["since_us"] = entry["at_us"].clone();
+            if entry["since_us"].is_null() {
+                entry["since_us"] = entry["at_us"].clone();
+            }
             entry
         };
         let entries: Vec<Value> = entries.iter().enumerate().map(entry).collect();
@@ -384,6 +394,29 @@ mod tests {
                 "- 3 min ago, you did stretch",
                 "- 1 min ago, another person, not the one speaking to you now, said, not to you: \
                  \"Close the 'window'\"",
+            ]
+        );
+    }
+
+    /// By the sound model's names, each with how sure it is; the ones with no name as before (contract 0.370).
+    #[test]
+    fn a_sound_is_told_with_what_it_sounded_like() {
+        let world = world(&[
+            json!({"kind": "sudden_sound", "at_us": 400 * S}),
+            json!({"kind": "sudden_sound", "at_us": 820 * S, "sounded_like": [
+                {"name": "Knock", "sure_percent": 84}, {"name": "Door", "sure_percent": 61}]}),
+            json!({"kind": "sound", "at_us": 940 * S, "since_us": 937 * S, "sounded_like": [{"name": "Dog", "sure_percent": 91}]}),
+            json!({"kind": "sound", "at_us": 941 * S, "goes_on": true, "sounded_like": [{"name": "Alarm clock", "sure_percent": 72}]}),
+        ]);
+        let told = told(&[], &world, &[], 0);
+        let lines: Vec<&str> = told.trim().lines().skip(1).collect();
+        assert_eq!(
+            lines,
+            [
+                "- 10 min ago, there was a sudden sound",
+                "- 3 min ago, there was a sudden sound that sounded like Knock (84% sure) or Door (61% sure)",
+                "- 1 min ago, the end of a sound that sounded like Dog (91% sure): it went on for 3 s",
+                "- 59 s ago, a sound began that sounded like Alarm clock (72% sure), and it goes on",
             ]
         );
     }

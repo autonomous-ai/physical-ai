@@ -792,6 +792,9 @@ pub enum WorldEventKind {
     /// knock, a clap, something dropped), after none for a few seconds and
     /// not while a gesture of the lamp's own played.
     SuddenSound,
+    /// A sound in the room that wasn't sudden, by what the sound model calls it: a dog, an alarm, typing
+    /// (`ears/classes`' `kinds`, contract 0.370). Told once, however long it lasts.
+    Sound,
     /// A line is over, with its words: in `world/state`'s `happened` alone, as the two
     /// after it (contract 0.149).
     Heard,
@@ -822,6 +825,7 @@ impl WorldEventKind {
             Self::Laughed => "someone laughed",
             Self::HandRaised => "someone raised a hand",
             Self::SuddenSound => "there was a sudden sound",
+            Self::Sound => "there was a sound",
             Self::Called => "someone said your name",
             Self::Conversation => "a talk with you began",
             Self::ConversationOver => "the talk with you ended",
@@ -931,6 +935,9 @@ pub struct WorldEvent {
     /// Always written by `pai-world`; absent from an older one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub since_us: Option<u64>,
+    /// What a sound was like ([`crate::Happened::sounded_like`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sounded_like: Vec<crate::SoundGuess>,
 }
 
 impl WorldEvent {
@@ -946,6 +953,7 @@ impl WorldEvent {
         if self.at_us == 0 {
             return invalid("at_us is 0".into());
         }
+        crate::SoundGuess::check(&self.sounded_like, self.kind)?;
         if let Some(reference) = &self.r#ref {
             check_id("ref", reference)?;
         }

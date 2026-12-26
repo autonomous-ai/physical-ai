@@ -14,6 +14,8 @@ fn world(n: u64, entries: &[(u64, WorldEventKind)]) -> World {
         judged: None,
         said: None,
         went: None,
+        sounded_like: Vec::new(),
+        goes_on: false,
     });
     World {
         happened: Some(WorldHappened {

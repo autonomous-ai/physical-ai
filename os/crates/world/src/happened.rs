@@ -5,7 +5,7 @@ use pai_msgs::memory_record::Withheld;
 use pai_msgs::{
     Actor, CallVerdict, Called, Happened, HappenedAct, HappenedCut, HappenedFace, HappenedLine,
     HappenedSaid, HearingLine, LineSource, MindDecision, OwnLine, PersonSlot, RobotOutcome,
-    SaidLine, Went, WorldEventKind, WorldHappened, WorldPicture,
+    SaidLine, SoundGuess, Went, WorldEventKind, WorldHappened, WorldPicture,
 };
 use std::collections::VecDeque;
 
@@ -58,6 +58,8 @@ fn entry(kind: WorldEventKind, at_us: u64, since_us: u64, reference: Option<Stri
         judged: None,
         said: None,
         went: None,
+        sounded_like: Vec::new(),
+        goes_on: false,
     }
 }
 
@@ -113,6 +115,37 @@ impl List {
             face,
             ..entry(kind, at_us, since_us, reference)
         });
+    }
+
+    /// A sound, and what it was like. One that wasn't sudden takes the place of the last such one, its own beginning too:
+    /// somebody who types all day is one entry, with when it was heard last. Whether it is news: none like it was in the list.
+    pub(crate) fn sound(
+        &mut self,
+        kind: WorldEventKind,
+        at_us: u64,
+        since_us: u64,
+        sounded_like: Vec<SoundGuess>,
+        goes_on: bool,
+    ) -> bool {
+        let of = |list: &[SoundGuess], other: &[SoundGuess]| {
+            (list.first()).is_some_and(|surest| other.iter().any(|one| one.name == surest.name))
+        };
+        let like = |told: &Happened| {
+            told.kind == WorldEventKind::Sound
+                && (of(&told.sounded_like, &sounded_like) || of(&sounded_like, &told.sounded_like))
+        };
+        let before = self.entries.len() + self.new.len();
+        if kind == WorldEventKind::Sound {
+            self.entries.retain(|told| !like(told));
+            self.new.retain(|told| !like(told));
+        }
+        let news = self.entries.len() + self.new.len() == before;
+        self.new.push(Happened {
+            sounded_like,
+            goes_on,
+            ..entry(kind, at_us, since_us, None)
+        });
+        news
     }
 
     /// A line that is over, and who said it when that is known. The voice says one again when
@@ -333,6 +366,10 @@ impl List {
 
     /// Said before the last forget, or about a line that was.
     fn is_forgotten(&self, told: &Happened) -> bool {
+        // What was heard goes with a forget, words or not.
+        if !told.sounded_like.is_empty() {
+            return told.at_us <= self.forgot_us;
+        }
         let line = match (&told.said, told.kind) {
             (Some(said), _) => said.answers.as_ref(),
             (None, WorldEventKind::Heard | WorldEventKind::Judged) => told.r#ref.as_ref(),

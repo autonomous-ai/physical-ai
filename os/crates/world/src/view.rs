@@ -278,6 +278,7 @@ pub(crate) struct Grown {
     light_seen: Option<LightSeen>,
     /// When a short sudden sound was last heard.
     sudden_at: Option<u64>,
+    sounds: crate::sounds::Sounds,
     /// When a person's words were last heard (`hearing/line`), said to the lamp or not.
     spoke_at: Option<u64>,
     /// The light at rest and whose it is, and when that was said: none while
@@ -349,6 +350,22 @@ impl Grown {
         since_us: u64,
         face: Option<HappenedFace>,
     ) {
+        self.is_news(kind, at_us);
+        // An outcome is told there with what it came to ([`Self::outcome`]).
+        if !kind.is_speech_edge() && kind != WorldEventKind::Outcome {
+            self.happened
+                .room(kind, at_us, reference.clone(), since_us.min(at_us), face);
+        }
+        self.send(WorldEvent {
+            kind,
+            at_us,
+            r#ref: reference,
+            since_us: Some(since_us.min(at_us)),
+            sounded_like: Vec::new(),
+        });
+    }
+
+    fn is_news(&mut self, kind: WorldEventKind, at_us: u64) {
         if kind.in_words().is_some() {
             self.news.retain(|(told, _)| *told != kind);
             self.news.push_back((kind, at_us));
@@ -356,19 +373,39 @@ impl Grown {
                 self.news.pop_front();
             }
         }
-        // An outcome is told there with what it came to ([`Self::outcome`]).
-        if !kind.is_speech_edge() && kind != WorldEventKind::Outcome {
-            self.happened
-                .room(kind, at_us, reference.clone(), since_us.min(at_us), face);
-        }
-        self.events.push(WorldEvent {
-            kind,
-            at_us,
-            r#ref: reference,
-            since_us: Some(since_us.min(at_us)),
-        });
+    }
+
+    fn send(&mut self, event: WorldEvent) {
+        self.events.push(event);
         if self.events.len() > EVENTS_KEPT {
             self.events.remove(0);
+        }
+    }
+
+    /// Sounds, with what they were like. A sudden one is in the picture's news too, as before; no name is.
+    fn tell_sounds(&mut self, sounds: Vec<crate::sounds::Sound>, at_us: u64) {
+        use crate::sounds::What;
+        for sound in sounds {
+            let (kind, at_us) = match sound.what {
+                What::Sudden => (WorldEventKind::SuddenSound, at_us),
+                What::Began => (WorldEventKind::Sound, at_us),
+                What::Over => (WorldEventKind::Sound, sound.last_us),
+            };
+            let since_us = sound.since_us.min(at_us);
+            let (names, goes_on) = (sound.names.clone(), sound.what == What::Began);
+            let news = (self.happened).sound(kind, at_us, since_us, names, goes_on);
+            match sound.what {
+                What::Sudden => self.is_news(kind, at_us),
+                What::Began if news => {}
+                What::Began | What::Over => continue,
+            }
+            self.send(WorldEvent {
+                kind,
+                at_us,
+                r#ref: None,
+                since_us: Some(since_us),
+                sounded_like: sound.names,
+            });
         }
     }
 
@@ -945,8 +982,46 @@ impl World {
             return;
         }
         self.grown.touch = Some((at_us, touch.gesture));
+        self.grown.sounds.touched(at_us);
         self.grown.shown(at_us);
         self.grown.event(WorldEventKind::Touch, at_us, None);
+    }
+
+    /// What was heard in a window, by name (`ears/classes`' `kinds`). `at_us` is the bus's time, which the window's own
+    /// needn't be on: it is taken as it lies before the moment it was scored.
+    pub fn kinds(
+        &mut self,
+        window: &pai_msgs::SoundWindow,
+        kinds: &[pai_msgs::SoundKind],
+        scores: &pai_msgs::SoundScores,
+        own_voice: pai_msgs::OwnVoiceEvidence,
+        lamp_quiet: bool,
+        at_us: u64,
+    ) {
+        let on_the_bus =
+            |own_us: u64| at_us.saturating_sub(window.completed_us.saturating_sub(own_us));
+        let of = (on_the_bus(window.start_us), on_the_bus(window.end_us));
+        let whose = !lamps_own(own_voice, lamp_quiet);
+        let sounds = (self.grown.sounds).window(of, kinds, scores, whose, at_us);
+        self.grown.tell_sounds(sounds, at_us);
+    }
+
+    /// The ears hear nothing now, and say why.
+    pub fn no_sound(&mut self, at_us: u64) {
+        let sounds = self.grown.sounds.unheard(at_us);
+        self.grown.tell_sounds(sounds, at_us);
+    }
+
+    /// A hand on the lamp, for whose sound it is (`controls/touch_state`).
+    pub fn handled(&mut self, hands: &pai_msgs::TouchState, at_us: u64) {
+        if hands.enabled && hands.sources.iter().any(|source| source.held_us.is_some()) {
+            self.grown.sounds.touched(at_us);
+        }
+    }
+
+    /// `body/now`, for whose sound it is.
+    pub fn body_now(&mut self, now: &pai_msgs::BodyNow, at_us: u64) {
+        self.grown.sounds.body(now, at_us);
     }
 
     /// A window's laughter score (`ears/classes`). A window with the lamp's
@@ -1091,15 +1166,16 @@ impl World {
             .grown
             .sudden_at
             .is_none_or(|at| at_us.saturating_sub(at) > SUDDEN_APART_US);
-        if apart {
-            self.grown.event(WorldEventKind::SuddenSound, at_us, None);
-        }
         self.grown.sudden_at = Some(at_us);
-        if apart {
-            "told"
-        } else {
-            "not told: just after another"
+        if !apart {
+            return "not told: just after another";
         }
+        let sounds = self.grown.sounds.sudden(began, at_us);
+        if sounds.is_empty() {
+            return "told once the ears have said what it was like";
+        }
+        self.grown.tell_sounds(sounds, at_us);
+        "told"
     }
 
     /// `air/state`.
@@ -1627,6 +1703,8 @@ impl World {
         let begun_at = *self.begun_at.get_or_insert(now_us);
         let state = self.snapshot(now_us, quiet_hours);
         self.grown.outcomes.tick(now_us);
+        let sounds = self.grown.sounds.tick(now_us);
+        self.grown.tell_sounds(sounds, now_us);
         self.grown.settle();
         let fresh = |at: u64, within: u64| now_us.saturating_sub(at) <= within;
         let grown = &self.grown;
