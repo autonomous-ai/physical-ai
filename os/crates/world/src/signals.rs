@@ -380,6 +380,9 @@ impl Signals {
             mind.withheld.take_if(|told| !after(told.at_us));
         }
         now.talk = self.talk_at(now_us);
+        if holds(self.talk_at, us(TalkState::LASTS)) {
+            now.looking.clone_from(&self.talk.looking);
+        }
         now
     }
 }
