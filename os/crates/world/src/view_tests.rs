@@ -2478,6 +2478,18 @@ fn a_line_begun_in_a_talk_keeps_it_open_until_it_is_judged_and_a_televisions_ope
     run.feed(Input::Verdict, "mind", T0 + 31 * S, no);
     assert!(!open(&mut run, T0 + 31 * S));
 
+    // A television talks on: the line begun in the window keeps the talk open while it is said, and
+    // hands it to none of those after it, though nobody has judged the first yet.
+    let mut run = talked();
+    says(&mut run, "tv-1", T0 + 15 * S, T0 + 24 * S);
+    assert!(open(&mut run, T0 + 24 * S));
+    at_the_line(&mut run, "tv-1", "ended", T0 + 24 * S, T0 + 24 * S);
+    for n in 0..5 {
+        let from = T0 + (25 + 5 * n) * S;
+        says(&mut run, &format!("tv-{}", n + 2), from, from + 4 * S);
+        assert!(!open(&mut run, from + 4 * S), "{n}");
+    }
+
     // With the hearing gone, nobody will judge it.
     let mut run = talked();
     says(&mut run, "l-1", T0 + 15 * S, T0 + 30 * S);

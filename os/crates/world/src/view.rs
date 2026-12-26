@@ -1190,9 +1190,33 @@ impl World {
         self.grown.drawn = Some((at_us, light));
     }
 
-    /// The hearing is gone: nobody will say what becomes of a line it was at.
+    /// The hearing is gone, or began again: nobody will say what becomes of a line it was at. One whose
+    /// words are there waits for the mind alone.
     pub fn hearing_gone(&mut self) {
-        self.open_line = None;
+        let pending = &self.pending;
+        self.open_line
+            .take_if(|line| !pending.iter().any(|whole| line.is(whole)));
+    }
+
+    /// Which start of the hearing says the turns.
+    pub fn hearing_boot(&mut self, boot: &str) {
+        if self.hearing_boot != boot {
+            boot.clone_into(&mut self.hearing_boot);
+        }
+    }
+
+    /// The start of the hearing that still owes the words of a line that has ended. Another start
+    /// never says them, and says nothing at all before somebody speaks.
+    pub fn owed_by_hearing(&self) -> Option<&str> {
+        let line = self.open_line.as_ref().filter(|line| line.ended())?;
+        let whole = self.pending.iter().any(|pending| line.is(pending));
+        (!whole).then_some(self.hearing_boot.as_str())
+    }
+
+    /// The mind is gone, or began again: it judges each line once, so nobody will say whom one that
+    /// has ended was for. One still being said the new one judges.
+    pub fn mind_gone(&mut self) {
+        self.open_line.take_if(|line| line.ended());
     }
 
     /// `hearing/turn`: a pause begun is news.

@@ -1,6 +1,6 @@
-//! The line somebody is saying (`hearing/turn`), and whether it is part of a talk with the lamp. The hearing says a turn for every line in the room, a television's too, so
-//! that one is open doesn't yet make it one said to the lamp: it is of the talk it began in, or of
-//! the call that came in it.
+//! The line somebody is saying (`hearing/turn`), and whether it is part of a talk with the lamp. The
+//! hearing says a turn for every line in the room, a television's too, so that one is open doesn't
+//! yet make it one said to the lamp: it is of the talk it began in, or of the call that came in it.
 use crate::contract::TURN_US;
 use pai_msgs::{HearingTurn, TurnState};
 
@@ -46,6 +46,11 @@ impl OpenLine {
     /// The lamp was called by its name.
     pub fn called(&mut self, now_us: u64) {
         self.of_the_talk |= self.being_said(now_us);
+    }
+
+    /// Nobody says it any more: it waits for its words, or to be judged.
+    pub fn ended(&self) -> bool {
+        self.ended
     }
 
     /// Whether it keeps the talk open: while it is said, and from its end until it is judged.

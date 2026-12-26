@@ -115,6 +115,8 @@ pub struct World {
     pending: VecDeque<String>,
     /// The line somebody is saying, or whose judgment the talk waits for.
     open_line: Option<open_line::OpenLine>,
+    /// Which start of the hearing said the newest turn.
+    hearing_boot: String,
     /// Whether the newest judged one was for the lamp, and when that was said.
     verdict: Option<(u64, bool)>,
     speech_score_at: Option<u64>,
@@ -296,15 +298,16 @@ impl World {
         self.voice
             .is_some_and(|(_, voice)| voice == Voice::Listening)
             || self.of_a_talk(now_us)
+            || (self.open_line.as_ref()).is_some_and(|line| line.keeps_the_talk(now_us))
     }
 
-    /// Whether a line begun now is one of a talk with the lamp.
+    /// Whether a line begun now is one of a talk with the lamp: by what the lamp does and by a call,
+    /// and never by the line before it, or a television's would hand the talk from one to the next.
     fn of_a_talk(&self, now_us: u64) -> bool {
         self.voice
             .is_some_and(|(_, voice)| matches!(voice, Voice::Thinking | Voice::Speaking))
             || self.window_left_us(now_us) >= 1_000
             || (self.called_at).is_some_and(|at| now_us.saturating_sub(at) <= CALL_CARRIES_US)
-            || (self.open_line.as_ref()).is_some_and(|line| line.keeps_the_talk(now_us))
     }
 
     /// Whom a line said aloud was for (`call/verdict`), once that is settled.
