@@ -1498,6 +1498,13 @@ impl Act {
                     }
                     None => None,
                 };
+                // The voice has the first words, under an ask its asker doesn't know: what goes with
+                // the talk starts now.
+                if say.is_some() {
+                    let ask = (talk.ask.as_str(), talk.cause.as_deref());
+                    let started = ActProgress::started(ask, talk.who, talk.what.clone(), now_us, 0);
+                    self.going(started, None);
+                }
                 self.talks.answered(talk, say);
             }
             if let Some(say) = say.filter(|_| !replied.accepted) {
@@ -4389,7 +4396,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// A talk the voice took ends as the voice ends the asks that carry its words, a stop's cut too,
+    /// A talk the voice took has begun, and ends as the voice ends the asks that carry its words, a stop's cut too,
     /// though that end is read before the talker's answer.
     #[test]
     fn a_said_talk_ends_as_its_say_does() {
@@ -4448,6 +4455,9 @@ mod tests {
                 "mind",
             )
             .unwrap();
+        let mut goes = bus
+            .subscribe_typed(ActProgress::TOPIC, "test", ActProgress::TYPE)
+            .unwrap();
         act.talks.asked();
         let end = said("d-4-s1", Went::Cut, Some("person"));
         voice.publish_json(5, &end).unwrap();
@@ -4480,6 +4490,16 @@ mod tests {
             (Some("stop"), Some("person"))
         );
         assert_eq!((end.took_ms, end.at_us), (2_400, 5), "the say's own end");
+        // Whoever asked for it is told that its words began, and then how they ended.
+        let mut went = Vec::new();
+        while let Some(message) = goes.recv(Duration::ZERO).unwrap() {
+            let told: ActProgress = message.parse().unwrap();
+            if told.id == "9-0" {
+                went.push(told.status);
+            }
+        }
+        use pai_msgs::ActStatus::{Started, Stopped};
+        assert_eq!(went, [Started, Stopped]);
         act.read(8);
         assert_eq!(next(), None, "ended once");
         let _ = std::fs::remove_dir_all(&root);

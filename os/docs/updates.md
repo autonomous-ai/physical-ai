@@ -2458,7 +2458,8 @@ moment: once, before its switch, it asks `pai-act` for the talk that tells
 whoever is there that the lamp is being updated (contract 0.322), and
 switches when that was said. Was it let go (nobody there, muted), it gives the voice
 `update_now::GIVE_WAY_QUIET` (3 s) of quiet, watched afresh. All of it takes
-`GIVE_WAY_MOST` (10 s) at most; then it switches, said or not, quiet or not, and is not asked quiet again
+`GIVE_WAY_MOST` (10 s) at most, but for a sentence that has begun by then (`act/progress`), which
+ends first; then it switches, said or not, quiet or not, and is not asked quiet again
 at the voice's own boundary. A lamp asleep or muted is quiet at once. The
 setup walk still holds it (pai-cloud refuses Update now during the walk),
 and so do the reset journal and the first 180 s after a boot.

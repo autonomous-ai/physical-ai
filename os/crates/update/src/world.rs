@@ -3,7 +3,9 @@
 //! health), the disk's free room and the clock. The real ones are here.
 use crate::{judge::UnitState, quiet::Heard};
 use pai_bus::{Bus, Publisher, Subscriber};
-use pai_msgs::{ActRequest, Health, MicrophonePrivacy, RobotOutcome, VoiceMute, VoiceState, Went};
+use pai_msgs::{
+    ActProgress, ActRequest, ActStatus, Health, MicrophonePrivacy, VoiceMute, VoiceState,
+};
 use std::{
     collections::BTreeMap,
     fs, io,
@@ -162,8 +164,8 @@ pub trait Ears {
     fn ask_to_tell(&mut self, _round: u64) -> bool {
         false
     }
-    /// How that talk ended, once it has.
-    fn told(&mut self) -> Option<Went> {
+    /// How that talk goes, as last told: it waits, its words have begun, or how it ended.
+    fn told(&mut self) -> Option<ActStatus> {
         None
     }
     /// That talk is taken back: the lamp goes now.
@@ -832,13 +834,14 @@ struct Telling {
     round: u64,
     ask: ActRequest,
     asks: Publisher,
-    /// `robot/outcome`, listened to since before it was asked.
-    ends: Subscriber,
+    /// `act/progress`, listened to since before it was asked, and how it went last.
+    goes: Subscriber,
+    went: Option<ActStatus>,
 }
 
 impl Telling {
     fn ask(bus: &Bus, round: u64) -> io::Result<Self> {
-        let ends = bus.subscribe_typed(RobotOutcome::TOPIC, NAME, RobotOutcome::TYPE)?;
+        let goes = bus.subscribe_typed(ActProgress::TOPIC, NAME, ActProgress::TYPE)?;
         let mut asks =
             bus.publisher_declared(ActRequest::TOPIC, &ActRequest::declaration(), NAME)?;
         let ask = ActRequest::of_update(round, pai_bus::monotonic_us());
@@ -847,7 +850,8 @@ impl Telling {
             round,
             ask,
             asks,
-            ends,
+            goes,
+            went: None,
         })
     }
 }
@@ -1019,16 +1023,16 @@ impl Ears for BusEars {
         self.telling.is_some()
     }
 
-    fn told(&mut self) -> Option<Went> {
+    fn told(&mut self) -> Option<ActStatus> {
         let telling = self.telling.as_mut()?;
-        while let Ok(Some(message)) = telling.ends.recv(Duration::ZERO) {
-            if let Ok(end) = message.parse::<RobotOutcome>()
-                && end.ask == telling.ask.id
+        while let Ok(Some(message)) = telling.goes.recv(Duration::ZERO) {
+            if let Ok(act) = message.parse::<ActProgress>()
+                && act.id == telling.ask.id
             {
-                return Some(end.outcome);
+                telling.went = Some(act.status);
             }
         }
-        None
+        telling.went
     }
 
     fn tell_no_more(&mut self) {

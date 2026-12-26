@@ -45,6 +45,7 @@ use crate::{
     unit::{self, Program},
     world::{Clock, Disk, Ears, Systemd},
 };
+use pai_msgs::ActStatus;
 use ring::digest;
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -3034,11 +3035,12 @@ impl Run<'_, '_> {
     /// The lamp's moment before the switch (#7517), once a round, up to
     /// [`crate::update_now::GIVE_WAY_MOST`]. For a person's Update now the
     /// lamp is asked to say that it is being updated, as any program asks it:
-    /// a talk at `pai-act`, which tells how it ended. Said, the switch goes
-    /// on at once. Not said (nobody there, muted), or for Auto update, it
-    /// goes on after [`crate::update_now::GIVE_WAY_QUIET`] of quiet, watched
-    /// afresh; a lamp asleep or muted is quiet at once. Past the moment, the
-    /// switch goes on anyway.
+    /// a talk at `pai-act`, which tells how it goes. Said, the switch goes on
+    /// at once. Words once begun are said to their end, past the moment too.
+    /// Not said (nobody there, muted), or for Auto update, it goes on after
+    /// [`crate::update_now::GIVE_WAY_QUIET`] of quiet, watched afresh; a lamp
+    /// asleep or muted is quiet at once. Past the moment, the switch goes on
+    /// anyway.
     fn give_way(&mut self) {
         if self.gave_way {
             return;
@@ -3057,16 +3059,30 @@ impl Run<'_, '_> {
         let mut telling = self.asked_now
             && self.stands("pai-act.service") == Some(true)
             && self.world.ears.ask_to_tell(start);
+        let mut begun = false;
         loop {
             let now = self.world.clock.now_ms();
             if telling {
                 match self.world.ears.told() {
-                    Some(pai_msgs::Went::Did) => {
+                    Some(ActStatus::Done) => {
                         self.say(&format!("{asked}: the lamp said so; switching"));
                         break;
                     }
-                    Some(_) => telling = false,
-                    None if now >= until => {
+                    Some(ActStatus::Failed | ActStatus::Stopped) => telling = false,
+                    Some(ActStatus::Started) => {
+                        if !std::mem::replace(&mut begun, true) {
+                            self.quiet = Quiet::new(now);
+                        }
+                        // Silent though nobody told its end: there is no sentence left to cut.
+                        let quiet = crate::update_now::GIVE_WAY_QUIET;
+                        if self.quiet.for_at_least(quiet, now).is_ok() {
+                            self.say(&format!("{asked}: the lamp is silent; switching"));
+                            break;
+                        }
+                        self.listen(LOOK_EVERY);
+                        continue;
+                    }
+                    Some(ActStatus::Waits) | None if now >= until => {
                         self.world.ears.tell_no_more();
                         self.say(&format!(
                             "{asked}: not said in {} s; switching anyway",
@@ -3074,7 +3090,7 @@ impl Run<'_, '_> {
                         ));
                         break;
                     }
-                    None => {
+                    Some(ActStatus::Waits) | None => {
                         self.listen(LOOK_EVERY);
                         continue;
                     }

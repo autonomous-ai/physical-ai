@@ -81,7 +81,8 @@
 //!   other program of the virtual lamp says. Somebody pressed Update now, or the lamp updates by
 //!   itself, and the updater gives the lamp its moment; and the round is over. For Update now it asks
 //!   the action layer for the talk that says so, as the updater does (`ActRequest::of_update`), and
-//!   takes it back at the end. Nothing is updated, and nothing starts again
+//!   takes it back at the end. Words that have begun by then are said to their end first, and the
+//!   round is over with them. Nothing is updated, and nothing starts again
 //! - `slide open`, `slide closed`: the lamp's privacy slide, moved. The
 //!   player only leaves the word beside the clock ([`Clock::slide`]); the
 //!   virtual lamp's stand-in voice (`voice/privacy`) and `controls/state`
@@ -109,10 +110,10 @@ use pai_bus::{Bus, Publisher, Subscriber, Writer};
 use pai_eyes::known_now::{KnownNow, Of, Waiters};
 use pai_msgs::known::KnownAnswer;
 use pai_msgs::{
-    ActRequest, Activity, BodyLimits, CallKind, EyesNear, Face, Faces, FacesAged, JointLimits,
-    JointState, MutedBy, NameHeard, OwnVoiceEvidence, RoomActivity, RoomPresence, SeenBy,
-    SoundClasses, SoundScores, SoundWindow, Speaking, SpeakingFrom, SpeakingState, Speech, StoodUp,
-    StopHeard, SuddenSound, UpdateRound, UpdateStatus, VoiceMute,
+    ActProgress, ActRequest, ActStatus, Activity, BodyLimits, CallKind, EyesNear, Face, Faces,
+    FacesAged, JointLimits, JointState, MutedBy, NameHeard, OwnVoiceEvidence, RoomActivity,
+    RoomPresence, SeenBy, SoundClasses, SoundScores, SoundWindow, Speaking, SpeakingFrom,
+    SpeakingState, Speech, StoodUp, StopHeard, SuddenSound, UpdateRound, UpdateStatus, VoiceMute,
 };
 use serde_json::{Value, json};
 use std::fs;
@@ -771,8 +772,34 @@ struct Out {
     mute: Option<Publisher>,
     /// `update/status` and `act/request`, made at the first `update`.
     update: Option<(Publisher, Publisher)>,
-    /// The updater's talk asked for and not taken back yet, with its round.
-    telling: Option<(u64, ActRequest)>,
+    /// The updater's talk asked for and not taken back yet.
+    telling: Option<Telling>,
+}
+
+/// What the updater keeps of the talk it asked for (`pai_update::round::Run::give_way`).
+struct Telling {
+    round: u64,
+    talk: ActRequest,
+    /// `act/progress`, listened to since before it was asked.
+    goes: Subscriber,
+    /// Its words have begun, and nobody has told their end.
+    saying: bool,
+    /// The scene's `update over` came while they were being said.
+    over: bool,
+}
+
+impl Telling {
+    /// Whether its words are being said now.
+    fn saying(&mut self) -> bool {
+        while let Ok(Some(message)) = self.goes.recv(Duration::ZERO) {
+            if let Ok(act) = message.parse::<ActProgress>()
+                && act.id == self.talk.id
+            {
+                self.saying = act.status == ActStatus::Started;
+            }
+        }
+        self.saying
+    }
 }
 
 impl Out {
@@ -1441,17 +1468,34 @@ pub fn play_with(
                             says(ActRequest::TOPIC, ActRequest::declaration())?,
                         ));
                     }
-                    if let Some((update, asks)) = out.update.as_mut() {
+                    // A sentence once begun is finished before the lamp goes.
+                    if asked.is_none()
+                        && let Some(telling) = out.telling.as_mut()
+                        && telling.saying()
+                    {
+                        telling.over = true;
+                    } else if let Some((update, asks)) = out.update.as_mut() {
                         let round = now_us / 1_000;
                         update.publish_json(now_us, &updater(*asked, round))?;
-                        if let Some((round, talk)) = out.telling.take() {
+                        if let Some(Telling { round, talk, .. }) = out.telling.take() {
                             let over = ActRequest::of_update_over(&talk, round, now_us);
                             asks.publish_json(now_us, &over)?;
                         }
                         if *asked == Some(UpdateRound::ASKED_NOW) {
+                            let goes = bus.subscribe_typed(
+                                ActProgress::TOPIC,
+                                "scene",
+                                ActProgress::TYPE,
+                            )?;
                             let talk = ActRequest::of_update(round, now_us);
                             asks.publish_json(now_us, &talk)?;
-                            out.telling = Some((round, talk));
+                            out.telling = Some(Telling {
+                                round,
+                                talk,
+                                goes,
+                                saying: false,
+                                over: false,
+                            });
                         }
                     }
                 }
@@ -1462,6 +1506,13 @@ pub fn play_with(
                     stands = Some(*up);
                 }
                 Act::End => {}
+            }
+        }
+        let said_so = |telling: &mut Telling| telling.over && !telling.saying();
+        if out.telling.as_mut().is_some_and(said_so) {
+            out.telling = None;
+            if let Some((update, _)) = out.update.as_mut() {
+                update.publish_json(now_us, &updater(None, 0))?;
             }
         }
         if let (Some(on), Some(mute)) = (muted, out.mute.as_mut())
@@ -2155,6 +2206,54 @@ mod tests {
         assert_eq!(talk.action.kind, pai_msgs::ActionKind::Talk);
         assert_eq!(over.action.kind, pai_msgs::ActionKind::Withdraw);
         assert_eq!(over.action.what, talk.id);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// The updater's words have begun when its moment is over: the round goes on until they are said,
+    /// and they aren't taken back.
+    #[test]
+    fn an_update_in_a_scene_lets_the_lamp_finish_its_sentence() {
+        let dir = folder("update-begun");
+        let events = parse("0:01 update now\n0:02 update over\n0:06 end\n").unwrap();
+        let clock = Clock::create(&dir.join("clock"), 1_000_000, 1_766_000_000_000).unwrap();
+        let bus = clock.bus(&dir.join("bus")).unwrap();
+        let mut says = bus
+            .subscribe_typed(UpdateStatus::TOPIC, "scene_test", UpdateStatus::TYPE)
+            .unwrap();
+        let mut asks = bus
+            .subscribe_typed(ActRequest::TOPIC, "scene_test", ActRequest::TYPE)
+            .unwrap();
+        let mut act = bus
+            .publisher_declared(ActProgress::TOPIC, &ActProgress::declaration(), "act")
+            .unwrap();
+        let (mut asked, mut over_at, mut told_at) = (Vec::new(), None, None);
+        play_with(&events, &clock, &bus, &Options::default(), |at| {
+            let mut goes = |ask: &ActRequest, status| {
+                let who = pai_msgs::Actor::Voice;
+                let of = (ask.id.as_str(), None);
+                let started = ActProgress::started(of, who, "talk".into(), 1, 0).unwrap();
+                let act_now = ActProgress { status, ..started };
+                act.publish_json(1, &act_now).unwrap();
+            };
+            while let Some(ask) = asks.recv(Duration::ZERO).unwrap() {
+                let ask: ActRequest = ask.parse().unwrap();
+                goes(&ask, ActStatus::Started);
+                asked.push(ask);
+            }
+            if told_at.is_none() && at >= Duration::from_secs(4) {
+                told_at = Some(at);
+                goes(&asked[0], ActStatus::Done);
+            }
+            while let Some(said) = says.recv(Duration::ZERO).unwrap() {
+                if said.parse::<UpdateStatus>().unwrap().round.is_none() {
+                    over_at = Some(at);
+                }
+            }
+            true
+        })
+        .unwrap();
+        assert_eq!(asked.len(), 1, "not taken back: {asked:?}");
+        assert!(over_at >= told_at && told_at.is_some(), "{over_at:?}");
         let _ = fs::remove_dir_all(&dir);
     }
 

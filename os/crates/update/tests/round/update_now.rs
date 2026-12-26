@@ -3,6 +3,7 @@
 //! 10 s) and switches, talking or not; a round it asked from the start
 //! waits for no 45 s of quiet. Everything after the switch is as any round.
 use super::*;
+use pai_msgs::ActStatus;
 use pai_update::update_now::NowAsk;
 
 /// The round's side of an Update now, heard once from `from` on (the
@@ -31,26 +32,33 @@ impl NowAsk for Asks {
     }
 }
 
-/// A lamp with the action layer: the talk it is asked for ends at `ends`, so many ms after it was
-/// asked and as it says.
+/// A lamp with the action layer: the talk it is asked for goes as `goes` says, each so many ms after
+/// it was asked. It speaks from its start to its end, or to `silent`.
 struct TellingEars {
     ears: FakeEars,
-    ends: (u64, pai_msgs::Went),
+    goes: Vec<(u64, ActStatus)>,
+    silent: u64,
     asked: Vec<u64>,
     taken_back: usize,
 }
 
 impl Ears for TellingEars {
     fn listen(&mut self, wait: Duration) -> Vec<Heard> {
-        self.ears.listen(wait)
+        let mut heard = self.ears.listen(wait);
+        let since = self.asked.last().map(|asked| self.ears.now.get() - asked);
+        if self.told() == Some(ActStatus::Started) && since.is_some_and(|ms| ms < self.silent) {
+            heard.push(Heard::State(Voice::Speaking));
+        }
+        heard
     }
     fn ask_to_tell(&mut self, _round: u64) -> bool {
         self.asked.push(self.ears.now.get());
         true
     }
-    fn told(&mut self) -> Option<pai_msgs::Went> {
+    fn told(&mut self) -> Option<ActStatus> {
         let since = self.ears.now.get() - self.asked.last()?;
-        (since >= self.ends.0).then_some(self.ends.1)
+        let gone = self.goes.iter().rev().find(|(at, _)| *at <= since);
+        gone.map(|(_, status)| *status)
     }
     fn tell_no_more(&mut self) {
         self.taken_back += 1;
@@ -69,9 +77,9 @@ fn round_asked(lamp: &mut Lamp, talking: Talk, asks: &mut Asks) -> Outcome {
     round_heard(lamp, &mut ears, asks)
 }
 
-/// An Update now on a lamp whose talk of it ends as `ends` says, in a room that is quiet but for
-/// that: how many ms it took from the ask to the switch, and the ears.
-fn told_by_a_talk(ends: (u64, pai_msgs::Went), lamp: &mut Lamp) -> (u64, TellingEars) {
+/// An Update now on a lamp whose talk of it goes as `goes` says and is `silent` by then, in a room
+/// that is quiet but for that: how many ms it took from the ask to the switch, and the ears.
+fn told_by_a_talk(goes: &[(u64, ActStatus)], silent: u64, lamp: &mut Lamp) -> (u64, TellingEars) {
     build_two(lamp);
     let act = lamp.systemd.units["lamp-voice.service"].clone();
     lamp.systemd.units.insert("pai-act.service".into(), act);
@@ -88,7 +96,8 @@ fn told_by_a_talk(ends: (u64, pai_msgs::Went), lamp: &mut Lamp) -> (u64, Telling
             root: lamp.root.clone(),
             talking: Box::new(|_| false),
         },
-        ends,
+        goes: goes.to_vec(),
+        silent,
         asked: Vec::new(),
         taken_back: 0,
     };
@@ -103,7 +112,8 @@ fn told_by_a_talk(ends: (u64, pai_msgs::Went), lamp: &mut Lamp) -> (u64, Telling
 #[test]
 fn update_now_waits_for_the_lamp_to_have_said_so() {
     let mut lamp = Lamp::new();
-    let (took, ears) = told_by_a_talk((7_000, pai_msgs::Went::Did), &mut lamp);
+    let goes = [(4_000, ActStatus::Started), (7_000, ActStatus::Done)];
+    let (took, ears) = told_by_a_talk(&goes, 7_000, &mut lamp);
     assert!((7_000..9_000).contains(&took), "{took}");
     assert_eq!(ears.taken_back, 0);
     let said = |what: &str| lamp.said.iter().any(|line| line.contains(what));
@@ -114,16 +124,40 @@ fn update_now_waits_for_the_lamp_to_have_said_so() {
 #[test]
 fn update_now_goes_on_when_the_talk_was_let_go() {
     let mut lamp = Lamp::new();
-    let (took, ears) = told_by_a_talk((0, pai_msgs::Went::Dropped), &mut lamp);
+    let (took, ears) = told_by_a_talk(&[(0, ActStatus::Stopped)], 0, &mut lamp);
     assert!(took < 5_000, "{took}");
     assert_eq!(ears.taken_back, 0);
 }
 
-/// Not over when its moment is: taken back, so it isn't said by a lamp that is back already.
+/// Begun just before its moment is over, as after a long story: said to its end, and not cut.
+#[test]
+fn update_now_lets_the_lamp_finish_its_sentence() {
+    let mut lamp = Lamp::new();
+    let goes = [
+        (0, ActStatus::Waits),
+        (9_000, ActStatus::Started),
+        (16_000, ActStatus::Done),
+    ];
+    let (took, ears) = told_by_a_talk(&goes, 16_000, &mut lamp);
+    assert!((16_000..18_000).contains(&took), "{took}");
+    assert_eq!(ears.taken_back, 0);
+}
+
+/// Begun, and nobody tells its end, as when the action layer starts again: the lamp's silence does.
+#[test]
+fn update_now_goes_on_when_nobody_tells_the_end() {
+    let mut lamp = Lamp::new();
+    let (took, ears) = told_by_a_talk(&[(2_000, ActStatus::Started)], 6_000, &mut lamp);
+    assert!((9_000..12_000).contains(&took), "{took}");
+    assert_eq!(ears.taken_back, 0);
+}
+
+/// Not begun when its moment is over: taken back, so it isn't said by a lamp that is back already.
 #[test]
 fn update_now_takes_back_a_talk_that_comes_too_late() {
     let mut lamp = Lamp::new();
-    let (took, ears) = told_by_a_talk((60_000, pai_msgs::Went::Did), &mut lamp);
+    let goes = [(0, ActStatus::Waits), (60_000, ActStatus::Started)];
+    let (took, ears) = told_by_a_talk(&goes, 70_000, &mut lamp);
     assert!((10_000..12_000).contains(&took), "{took}");
     assert_eq!(ears.taken_back, 1);
 }
