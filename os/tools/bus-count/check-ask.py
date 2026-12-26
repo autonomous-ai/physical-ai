@@ -139,9 +139,12 @@ def check(folder):
                 p.get("skill") == "act-it-out" and p.get("words") in case["action"],
                 "wrong skill",
             )
+            # This is a kept topic. Thought reads its file via bus.latest.
+            # Count the one work it announces, then the terminal outcome
+            # that thought actually receives by datagram below.
             progress = [
                 (t, x)
-                for t, _, body in find("tasks/progress", "take", "pai-thought")
+                for t, _, body in emitted("tasks/progress", "pai-sim")
                 for x in body.get("tasks", [])
                 if x.get("ask") == ask
             ]
