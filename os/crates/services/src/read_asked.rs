@@ -322,6 +322,37 @@ mod tests {
         assert!(of(true)["would"].is_object());
     }
 
+    /// A mail they want written and not sent is kept as a draft on their yes, and goes to nobody: this
+    /// Gmail leaves every mail it is given to send without an answer.
+    #[test]
+    fn a_draft_is_agreed_to_and_saved_and_goes_to_nobody() {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let (_kept, services) = linked_gmail_that(true);
+        let of = |args: &Value, agreed: Option<&pai_msgs::WouldDo>| {
+            let mut ask = json!({"line": "l-1", "args": args});
+            if let Some(agreed) = agreed {
+                ask["agreed"] = json!(agreed);
+            }
+            let told = runtime.block_on(changed(&ask, true, &services));
+            serde_json::from_value::<ServicesChangeReply>(told).unwrap()
+        };
+        let draft = json!({"service": "gmail", "action": "save_draft", "to": ["mom@home.test"],
+            "subject": "Dinner", "text": "Home by 7"});
+        let would = of(&draft, None).would.unwrap();
+        assert!(would.goes_to.is_empty(), "{would:?}");
+        assert!(would.read_back.contains("Home by 7"), "{would:?}");
+        let end = of(&draft, Some(&would));
+        let done = end.done.unwrap();
+        assert_eq!(
+            (&done["saved"], &done["sent"]),
+            (&json!(true), &json!(false))
+        );
+        assert!(done["draft_id"].is_string(), "{done}");
+    }
+
     /// A mail goes only with what the person said yes to, as it still is, and one that was handed over
     /// with no answer may have gone.
     #[test]

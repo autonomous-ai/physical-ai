@@ -33,9 +33,12 @@ there are many, say how many and tell the first ones.
   told you. The subject is yours to choose.
 - It is read to them and goes on their yes. If they want it otherwise, change it and call it again. If they don't want
   it, leave it.
+- When they want it written and not sent, a draft, the what is `save_draft`, with the same. It is asked in the same way,
+  stays in the Drafts of their Gmail for them to send, and goes to nobody. `done` has its `draft_id`: with that and what
+  is to be otherwise, `update_draft` changes it.
 
-Then say in a few words that it is sent, or that it isn't, and why. If nobody can tell whether it went, say that, and
-don't send it again.
+Then say in a few words that it is sent, or saved as a draft, or that it isn't, and why. If nobody can tell whether it
+went, say that, and don't send it again.
 
 If you are told that Gmail isn't linked, tell them that they can link it in the app, under Linked accounts.
 
