@@ -264,7 +264,9 @@ mod tests {
             assert_eq!(ask(name, args)["code"], "bad_request", "{name}");
         }
         assert_eq!(ask("light_on", json!({}))["code"], "unknown_operation");
-        assert_eq!(level(ask("volume_level", json!({}))), 55);
+        // The last valid requests set 40 and muted it. Neither may have changed.
+        assert_eq!(level(ask("volume_level", json!({}))), 0);
+        assert_eq!(level(ask("volume_muted", json!({"muted": false}))), 40);
         let mut none = None::<Volume<sound::tests::Fake>>;
         assert_eq!(
             call(&mut none, "volume_up", &json!({}))["code"],
