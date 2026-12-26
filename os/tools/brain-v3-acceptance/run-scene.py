@@ -41,6 +41,7 @@ SCENE_FILES = os.path.join(OS, "crates", "sim", "scenes")
 # crates/sim/scenes with the word.
 WAITING = os.path.join(os.path.dirname(os.path.abspath(__file__)), "waiting")
 CHECK = os.path.join(HERE, "check.py")
+CHAIN = os.path.join(HERE, "chain.py")
 MADE = os.path.join(HERE, "made-scene.py")
 FEATURES = "pai-bus/sim-paths,pai-sim/sim-paths"
 # The programs of the virtual lamp the scenes need: the bundle's own build
@@ -292,6 +293,9 @@ SCENES = {
     "made-settings-more": dict(made="settings-more", at="10:00", speed=1, run=LOOP + ("--tasks", "--settings", "--setup-helper")),
     "made-wishes": dict(made="wishes", at="10:00", speed=1, run=LOOP),
     "made-new-lamp": dict(made="new-lamp", at="10:00", speed=1, run=("--brain", "--new")),
+    "made-touches": dict(made="touches", at="10:00", speed=1, run=LOOP),
+    "made-slide": dict(made="slides", at="10:00", speed=1, run=LOOP),
+    "made-company": dict(made="company", at="10:00", speed=1, owner="Ana", run=LOOP),
     "made-stops": dict(made="stops", at="10:00", speed=1, run=LOOP),
     "made-forgets": dict(made="forgets", at="10:00", speed=1, record=True, run=LOOP + ("--thought-script", SEAM_NOBODY_THOUGHT)),
     "made-forgets-more": dict(made="forgets-more", at="10:00", speed=1, record=True, pages=True, run=LOOP + ("--thought-script", SEAM_NOBODY_THOUGHT)),
@@ -747,6 +751,7 @@ def check(arguments, scene, folder, recording, speed, loaded=None):
     with open(os.path.join(folder, "check.log"), "w") as out:
         out.write(report)
     write_topics(recording, os.path.join(folder, "topics.txt"))
+    follow_chains(folder, scene, recording)
     for line in report.splitlines():
         if line.startswith(("FAIL", "WARN")):
             print(line)
@@ -761,6 +766,19 @@ def check(arguments, scene, folder, recording, speed, loaded=None):
     if passed == 0:
         raise Failed("the checker said nothing: " + report.strip()[-200:])
     return 0
+
+
+def follow_chains(folder, scene, recording):
+    """Each call, "stop" and thought of its own followed through the topics (chain.py), into chain.log and, to be summed,
+    chain.json. It tells; the scene's own checks decide."""
+    played = os.path.join(folder, "made.scene") if SCENES[scene].get("made") else os.path.join(SCENE_FILES, SCENES[scene]["file"])
+    command = [sys.executable, "-I", CHAIN, recording, "--save", os.path.join(folder, "chain.json")]
+    done = subprocess.run(command + (["--scene", played] if os.path.isfile(played) else []), capture_output=True, text=True)
+    with open(os.path.join(folder, "chain.log"), "w") as out:
+        out.write(done.stdout + done.stderr)
+    for line in done.stdout.splitlines():
+        if line.startswith("flow ") and "none in here" not in line:
+            say(f"chain, {line}")
 
 
 def write_topics(recording, path):
