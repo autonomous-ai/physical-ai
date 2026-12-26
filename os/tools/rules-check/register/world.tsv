@@ -1,4 +1,5 @@
 world/happened.rs LINES_KEPT	plumbing	a bound on memory: the lines known by id, with no words
 world/view.rs LIGHT_US	plumbing	the light topics' own LASTS, in microseconds
 world/view.rs MOTORS_US	plumbing	the topic's own LASTS, in microseconds
+world/view.rs ONLINE_US	plumbing	how long robot/online holds, three of its seconds: a pai-health that says nothing more knows nothing
 world/view.rs TIMERS_US	plumbing	the topic's own LASTS, in microseconds
