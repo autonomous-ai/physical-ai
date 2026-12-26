@@ -87,6 +87,8 @@ after a restart too (`Request::Start`). One is handed over at a time; the next
 queued while the worker checks the agent's readiness. The person can still
 stop it. The owner checks that the same task is first before committing
 the handover. A readiness answer for a stopped task cannot start the next one.
+Work its agent has and hasn't begun waits for its `turn` too, for as long as other work is before it there
+(`Direct::waits`): OpenClaw, Codex and Claude Code do one at a time.
 The thinking's ask waits for `call/verdict` on its line; one not said to the lamp,
 or with no line, is the lamp's own, refused while `gate/hold` or the world
 holds its moves (`held`, `world_holds`). That it began is on `tasks/progress`,
@@ -7119,7 +7121,9 @@ same as OpenClaw's skills. What is Hermes's own:
   wrote there; `null` for a run with no number.
 - **Side by side.** A task is handed over while another runs
   (`direct::side_by_side`); one task's own turns still go in order. Hermes
-  takes 10 runs at once (its `max_concurrent_runs`).
+  takes 10 runs at once (its `max_concurrent_runs`). One more keeps its place
+  and goes once one of them ends (`Error::Full`): to have no room is neither a
+  gateway that is down nor a failed try.
 - **A spoken task.** A Hermes task for the lamp's own machine with no session
   named is queued and answered `joined`, as above. The tasks-harness worker
   waits for Hermes's own session to be ready (`direct::not_ready_for`, at most

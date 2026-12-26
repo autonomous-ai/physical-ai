@@ -328,7 +328,8 @@ pub enum WorkStatus {
 pub enum WaitsFor {
     /// An answer of the person's.
     Person,
-    /// Its turn to be handed over: `pai-tasks` has it, and it hasn't begun.
+    /// Its turn: `pai-tasks` has it, and it hasn't begun, as other work is before it or its agent has
+    /// no room for more.
     Turn,
 }
 
