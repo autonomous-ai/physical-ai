@@ -526,8 +526,8 @@ impl Asking {
             return false;
         };
         let sounds = Sounds {
-            nearly: None,
             stop: true,
+            ..Sounds::default()
         };
         let heard = Heard {
             sounds,

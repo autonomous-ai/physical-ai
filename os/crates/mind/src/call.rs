@@ -1641,6 +1641,7 @@ impl Call {
     pub fn sounds(&self, line: &str) -> Sounds {
         let known = self.lines.iter().find(|known| known.id == line);
         Sounds {
+            over_words: known.is_some_and(|line| line.over_words),
             nearly: self.nearly_named(line),
             stop: known.is_some_and(|line| line.sound_open || line.reconsider.is_some()),
         }
