@@ -274,6 +274,7 @@ SCENES = {
     # A line for the lamp that the talk answers, and the thinking wanted to answer too: its wish is left out, and it is told why.
     # Made from a number (made-scene.py), for a count: `--seed` says which.
     "made-timers": dict(made="timers", at="10:00", speed=1, run=LOOP),
+    "made-company": dict(made="company", at="10:00", speed=1, owner="Ana", run=LOOP),
     "made-arrivals": dict(made="arrivals", at="10:00", speed=1, run=LOOP),
     "made-returns": dict(made="returns", at="10:00", speed=1, owner="Ana", run=LOOP),
     "made-timers-steps": dict(made="timers-steps", at="10:00", speed=1, run=LOOP),
@@ -410,7 +411,7 @@ SCENES = {
                                run=("--brain", "--thought-script", THOUGHT_TALK, "--mind-script", THOUGHT_REPLY_OVER)),
 }
 # The scenes of the stream: their checks read its scripted model's requests too.
-STREAM_SCENES = tuple(name for name in SCENES if name.startswith(("thought-", "first-", "seam-", "repeat-", "mind-", "come-", "made-forgets")) or name in ("made-returns", "asked-from-then-on"))
+STREAM_SCENES = tuple(name for name in SCENES if name.startswith(("thought-", "first-", "seam-", "repeat-", "mind-", "come-", "made-forgets")) or name in ("made-company", "made-returns", "asked-from-then-on"))
 # A Unix socket's name holds 103 bytes on a Mac, and the lamp adds up to 64 to the folder's: the reply socket of a
 # caller that cancels an action, `/bus/voice/say/cancel/reply/subs/rpc.PID.<16 hex>.sock`. Past that a part can't
 # ask, and may say little of it: `pai-thought` got no picture and said "0 given" (24 Dec).

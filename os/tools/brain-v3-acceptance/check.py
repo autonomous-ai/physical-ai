@@ -44,7 +44,7 @@ SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", 
            "thought-v1-moves", "thought-saw", "thought-feelings", "thought-feeling-acts", "thought-skill", "thought-skill-asked", "thought-skill-twice", "thought-tools",
            "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-lets-go", "thought-finds-thing", "thought-learned",
            "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "setting-not-kept", "power-gone", "made-timers", "made-mutes", "made-settings", "made-settings-more", "made-wishes", "made-new-lamp", "made-stops", "made-forgets", "made-reminders", "made-forgets-more",
-           "made-timers-restarted", "made-timers-steps", "made-forgets-restarted", "made-forgets-nothing", "made-gate", "made-arrivals",
+           "made-timers-restarted", "made-timers-steps", "made-forgets-restarted", "made-forgets-nothing", "made-gate", "made-arrivals", "made-company",
            "seam-need-focus", "seam-looks-line", "idle-sitting", "idle-feeling", "idle-shift", "repeat-focus", "repeat-quiet", "repeat-long", "mind-arrives", "mind-bang", "mind-both-know", "mind-quiet-talk", "seam-one-judge", "seam-stand-fold", "seam-offer-yes", "seam-asked-stop",
            "living-heard", "cut-by-sound", "cut-then-go-on", "skill-dance", "skill-dance-stop", "skill-start", "skill-start-stop", "skill-look", "act-dance", "act-dance-called", "act-dance-stop", "act-nod-called", "act-asks-doing", "act-two-marks", "answer-noise", "act-added",
            "first-hold-silent", "first-hold-wait", "first-hold-stop",
@@ -5275,6 +5275,57 @@ def result_value(result):
 
 # How late an arrival may be told: they see at once whether the lamp noticed. A face beside another is told once it has stayed.
 ARRIVAL_TOLD_US, SECOND_TOLD_US = 2_000_000, 6_000_000
+
+
+def scene_made_company(messages, report, args, requests):
+    """Trace the actual change to both the model and the ring. The stand-in decides whether to talk."""
+    case, = the_cases(report, args)
+    kind, answer = case["kind"], case["answer"]
+    label = f"{kind} | {case['number']}"
+    wrong = []
+    frames = [m for m in on(messages, "humans/faces/tracked") if len(m.payload["faces"]) == 2]
+    if not frames:
+        return one_case(report, label, ["no second face"], "")
+    start = frames[0].recv_us
+    came = [m for m in events(messages, "face_came") if m.payload.get("ref") == "another0"]
+    if len(came) != 1:
+        wrong.append(f"{len(came)} arrival events for the newcomer")
+    steps = [r for r in args.thought_requests or [] if request_us(r) >= start]
+    moments = [r for r in steps if all(word in newest_text(r) for word in
+               ("face_came (another0)", "in view (scene0)", "in view (another0)"))]
+    if not moments:
+        wrong.append("no new thought with the arrival and both people")
+    if kind == "familiar" and not any(re.search(r"in view \(another0\): [^\n]*the person you live with", line)
+                                      for r in steps for line in texts(r, newest=True)):
+        wrong.append("the model did not learn who came")
+    if kind == "conversation" and not any(m.payload.get("someone_talking") and m.payload.get("people_in_view") == 2
+                                          for m in on(messages, "world/state")):
+        wrong.append("no human speech during arrival")
+    if kind == "conversation" and not any('"someone_talking":true' in t for r in moments for t in texts(r, newest=True)):
+        wrong.append("the arrival thought missed the conversation")
+
+    # The ring stamps its own clock. Use the recorder's clock for all three times.
+    lifts = [m for m in on(messages, "act/request") if m.recv_us >= start and m.payload.get("cause") == "notice"
+             and m.payload["action"]["args"].get("lasts_ms") == 1500]
+    ids = {m.payload["id"] for m in lifts}
+    shown = [m for m in on(messages, "light/show") if (m.payload.get("request") or {}).get("id") in ids
+             and m.payload["request"]["light"].get("level", 0) > 1]
+    delay = min((m.recv_us - start for m in shown), default=None)
+    if len(lifts) != 1 or delay is None or not 0 <= delay <= 1_000_000:
+        wrong.append(f"{len(lifts)} lifts, first visible after {delay} us")
+    spoken = [m for m in on(messages, "voice/line") if m.payload.get("text")]
+    if [m.payload["text"] for m in spoken] != ([answer] if answer else []):
+        wrong.append(f"unexpected speech or cut line at {ns(spoken)}")
+    if kind == "story":
+        beginnings = [m for m in on(messages, "voice/said") if m.payload.get("text")]
+        if not beginnings or not spoken or not beginnings[0].recv_us < start < spoken[0].recv_us:
+            wrong.append("arrival did not fall within the story")
+    elif [m.payload["text"] for m in on(messages, "voice/said") if m.payload.get("text") and m.recv_us >= start] != (
+            [answer] if answer else []):
+        wrong.append("unexpected words when the visitor joined")
+    report.say("INFO", "company", f"arrival {ns(came)}, lift {ns(lifts)}, shown {ns(shown)}, "
+               f"light delay {delay} us, thought delay {request_us(moments[0]) - start if moments else None} us")
+    one_case(report, label, wrong, "one lift, both people in the thought and no interruption")
 
 
 def scene_made_arrivals(messages, report, args, requests):

@@ -639,13 +639,40 @@ def arrivals(draw):
     return events, [{"again": True, "first_ms": 300, "say": "Hello."}], cases
 
 
-KINDS = {"timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
+def company(seed):
+    """A steady first face, then a second. The model may speak or stay quiet, even for a familiar face."""
+    i, k = divmod(int(seed) - 1, 4)
+    kind = ("quiet", "conversation", "story", "familiar")[k]
+    t = 13 + i * 1.3
+    events = [(3, "arrive"), (6, "sit"), (t, "another arrives"), (t + 14, "end")]
+    turns, thoughts = [], []
+    answer = ""
+    if kind == "conversation":
+        events.append((t - 2, f"talk {at(t + 5 + i)}"))
+    if kind == "story":
+        events.append((t - 2.5 - i, "say Hey Lamp, tell me about bees."))
+        answer = ("Bees tell their nest mates where to find flowers by dancing in the hive. "
+                  "The direction and length of the dance describe the trip.")
+        turns.append({"when": "tell me about bees.", "first_ms": 350, "every_ms": 10, "say": answer})
+    if kind == "familiar":
+        events.append((t + 0.8 + i * 0.2, f"another known {ANA}"))
+    if kind in ("quiet", "familiar") and i % 2 == 0:
+        moment = "known (another0)" if kind == "familiar" else "face_came (another0)"
+        thoughts.append({"when": moment, "first_ms": 600, "every_ms": 5,
+                         "say": "thought: a good moment to say hello\nactions:\n- talk: greet the newcomer"})
+        answer = "Welcome back, Ana!" if kind == "familiar" else "Hello there!"
+    turns.append({"again": True, "first_ms": 350, "every_ms": 10, "say": answer or "Hello!"})
+    thoughts.append({"again": True, "first_ms": 500, "every_ms": 5, "say": "thought: listen quietly\nactions: nothing"})
+    return events, turns, [{"kind": kind, "number": int(seed), "answer": answer}], None, thoughts
+
+
+KINDS = {"company": company, "timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
          "forgets-more": forgets_more, "stops": stops, "returns": returns}
 
 
 def make(kind, seed, folder):
     # Some have a page of yesterday's too, some the thinking's own script.
-    events, turns, cases, yesterday, thoughts = (*KINDS[kind](random.Random(f"{kind}-{seed}")), None, None)[:5]
+    events, turns, cases, yesterday, thoughts = (*KINDS[kind](seed if kind == "company" else random.Random(f"{kind}-{seed}")), None, None)[:5]
     events.sort(key=lambda event: event[0])
     with open(os.path.join(folder, "made.scene"), "w") as out:
         out.write(f"# Made by made-scene.py: {kind}, number {seed}.\n" + "".join(f"{at(when)} {what}\n" for when, what in events))
