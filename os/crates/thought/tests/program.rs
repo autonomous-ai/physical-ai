@@ -653,6 +653,105 @@ fn nonstop_steps_back_to_back() {
     );
 }
 
+/// Contract 0.265, in the program itself: the first words of a line, and a second later its better ones,
+/// said again and again as `pai-hear` says them. The step after that is told of it once, and no later one
+/// has the first words any more.
+#[test]
+fn a_lines_better_words_take_the_first_ones_place() {
+    let root = root("thk");
+    let bus = Bus::new(root.path()).unwrap();
+    let files = tempfile::tempdir().unwrap();
+    let script = pai_model_standin::Script::parse(
+        &serde_json::json!({
+            "turns": [{"again": true, "first_ms": 10, "every_ms": 1, "say": RECORD}]
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let standin = pai_model_standin::Standin::start(script).unwrap();
+    let key = files.path().join("key");
+    private(&key, standin.token());
+    let settings = files.path().join("second.json");
+    private(
+        &settings,
+        &serde_json::json!({
+            "llm_base_url": standin.base_url(),
+            "llm_model": "the-voices-own",
+            "llm_credential_file": key,
+        })
+        .to_string(),
+    );
+    let models = files.path().join("models");
+    private(&models, "pai-thought qwen/qwen4-35b-a3b\n");
+    let mut lines = bus
+        .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
+        .unwrap();
+    let mut world = bus
+        .publisher_declared(
+            WorldState::TOPIC,
+            &WorldState::declaration(),
+            WorldState::SOURCE,
+        )
+        .unwrap();
+    let mut program = Running(
+        Command::new(env!("CARGO_BIN_EXE_pai-thought"))
+            .env_clear()
+            .arg("--bus-root")
+            .arg(root.path())
+            .arg("--second-config")
+            .arg(&settings)
+            .arg("--models")
+            .arg(&models)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    let picture = serde_json::json!({"people_in_view": 1, "muted": false, "privacy": "open"});
+    let asked = || -> Vec<String> {
+        let asked = standin.asked().into_iter();
+        (asked.map(|asked| asked.body["messages"].to_string())).collect()
+    };
+    let began_us = monotonic_us();
+    let mut until = |again: &str, words: &str, told: &dyn Fn(&[String]) -> bool| {
+        let deadline = Instant::now() + Duration::from_secs(20);
+        while !told(&asked()) {
+            assert!(Instant::now() < deadline, "{words} never told: {}", {
+                let _ = program.0.kill();
+                program.stderr()
+            });
+            let line = serde_json::json!({"line": "l-1", "final": true, "called": {"open": false},
+                "start_us": began_us, "words": words, "again": again});
+            lines.publish_json(monotonic_us(), &line).unwrap();
+            world.publish_json(monotonic_us(), &picture).unwrap();
+            thread::sleep(Duration::from_millis(100));
+        }
+    };
+    const FIRST: &str = "King Lamb. Play some jazz.";
+    const BETTER: &str = "Hey, Lamp. Play some jazz.";
+    until("coming", FIRST, &|asked| {
+        asked.iter().any(|asked| asked.contains(FIRST))
+    });
+    let note = "now read a second time and better";
+    let first = |asked: &[String]| asked.iter().position(|asked| asked.contains(note));
+    until("better", BETTER, &|asked| {
+        first(asked).is_some_and(|n| asked.len() > n + 5)
+    });
+    let asked = asked();
+    let after = &asked[first(&asked).unwrap()..];
+    assert!(
+        !after.iter().any(|asked| asked.contains(FIRST)),
+        "{after:?}"
+    );
+    assert!(
+        after.iter().all(|asked| asked.contains(BETTER)),
+        "{after:?}"
+    );
+    assert!(!after[1..].iter().any(|asked| asked.contains(note)));
+    let _ = program.0.kill();
+}
+
 /// Contract 0.180, in the program itself: what a step asks to know goes to no part, no step waits
 /// for it, and a later step is told what came. Here `pai-search` isn't there, so it is told that.
 /// The words are in no journal.

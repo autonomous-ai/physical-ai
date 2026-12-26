@@ -9,7 +9,7 @@ use pai_mind::{door, route};
 use pai_msgs::memory_moment;
 use pai_msgs::{
     ActRequest, Actor, CallVerdict, HearingLine, MemoryPages, MindCause, MindDecision, Online,
-    RobotOutcome, SaidLine, SetupCharacter, SkillsChanged, TaskSignIn, TasksRequest,
+    ReadAgain, RobotOutcome, SaidLine, SetupCharacter, SkillsChanged, TaskSignIn, TasksRequest,
     ThoughtListening, ThoughtStep, Went, WorldEvent, WorldEventKind, WorldState,
 };
 use pai_thought::describe::{Describer, Ended};
@@ -492,6 +492,8 @@ struct Told {
     heard: Option<stream::Heard>,
     /// Its words are of self-harm (contract 0.121).
     care: bool,
+    /// Of a line that is read a second time, how that goes (contract 0.265).
+    again: Option<pai_msgs::ReadAgain>,
 }
 
 /// A heard line as the moment tells it: every field `hearing/line` carries (its id, who, and the
@@ -534,6 +536,7 @@ fn line_told(message: &Message, world: Option<&Value>, now_us: u64) -> Option<To
     if fields.remove("faced").is_some() && line.faced {
         fields.insert(stream::TURNED_TO_YOU.to_owned(), true.into());
     }
+    let again = line.again;
     let heard = line.words.map(|text| stream::Heard {
         at_us: now_us,
         line: line.line.clone(),
@@ -546,6 +549,7 @@ fn line_told(message: &Message, world: Option<&Value>, now_us: u64) -> Option<To
         told: told.to_string(),
         heard,
         care: line.care,
+        again,
     })
 }
 
@@ -553,8 +557,8 @@ fn line_told(message: &Message, world: Option<&Value>, now_us: u64) -> Option<To
 const LINES_KNOWN: usize = 32;
 
 /// Whether the line `id` is told now for the first time, by `known`, the ids
-/// told, newest last. The voice says a line again when `pai-call` comes back
-/// and never settled it (contract 0.114): the person said it once.
+/// told, newest last. A line is said again when it is read a second time (contract 0.265): the person
+/// said it once.
 fn first_told(known: &mut std::collections::VecDeque<String>, id: &str) -> bool {
     if known.iter().any(|told| told == id) {
         return false;
@@ -564,6 +568,53 @@ fn first_told(known: &mut std::collections::VecDeque<String>, id: &str) -> bool 
         known.pop_front();
     }
     true
+}
+
+/// The lines heard so far, by their ids: which are told, and which are not to be told any more.
+#[derive(Default)]
+struct Lines {
+    known: std::collections::VecDeque<String>,
+    /// Those of before the newest forget.
+    forgotten: std::collections::VecDeque<String>,
+    /// The first reader made nothing of them, and the second is at it.
+    unread: std::collections::VecDeque<String>,
+}
+
+/// What a message on `hearing/line` is to the stream.
+#[derive(Debug, PartialEq, Eq)]
+enum Takes {
+    Line,
+    /// A line it was given, read a second time.
+    Again,
+    Nothing,
+}
+
+impl Lines {
+    /// `again` is how its second reading goes, `worded` whether it has words.
+    fn takes(&mut self, id: &str, again: Option<ReadAgain>, worded: bool) -> Takes {
+        // There is no line yet: the other word on it follows (contract 0.265).
+        if again == Some(ReadAgain::Coming) && !worded {
+            first_told(&mut self.unread, id);
+            return Takes::Nothing;
+        }
+        if first_told(&mut self.known, id) {
+            return Takes::Line;
+        }
+        // What was forgotten isn't told anew by its second reading.
+        let read = matches!(again, Some(ReadAgain::Better | ReadAgain::None));
+        match read && !self.forgotten.iter().any(|line| line == id) {
+            true => Takes::Again,
+            false => Takes::Nothing,
+        }
+    }
+
+    /// Everything said until now is forgotten.
+    fn forget(&mut self) {
+        for unread in self.unread.drain(..) {
+            first_told(&mut self.known, &unread);
+        }
+        self.forgotten.clone_from(&self.known);
+    }
 }
 
 /// The newest kept value on `topic`, while it hasn't run out.
@@ -827,10 +878,7 @@ fn run(args: Args) -> Result<(), String> {
     };
     let mut events = subscribe(WorldEvent::TOPIC, WorldEvent::TYPE)?;
     let mut lines = subscribe(HearingLine::TOPIC, HearingLine::TYPE)?;
-    let mut lines_known = std::collections::VecDeque::new();
-    // The lines heard before the last forget: a reply to one may name what was forgotten, so it goes
-    // with its line (contract 0.108).
-    let mut lines_forgotten = std::collections::VecDeque::<String>::new();
+    let mut lines_heard = Lines::default();
     // Whether each line called the lamp, as `pai-call` judged it: the line itself goes out before
     // (contract 0.114).
     let mut verdicts = subscribe(CallVerdict::TOPIC, CallVerdict::TYPE)?;
@@ -1003,12 +1051,23 @@ fn run(args: Args) -> Result<(), String> {
                 told,
                 heard,
                 care,
+                again,
             } in heard
                 .iter()
                 .filter_map(|line| line_told(line, world.as_ref(), now))
             {
-                if !first_told(&mut lines_known, &id) {
-                    continue;
+                match lines_heard.takes(&id, again, heard.is_some()) {
+                    Takes::Line => {}
+                    Takes::Again => {
+                        fresh.care |= care;
+                        fresh.again.push(stream::Again {
+                            line: id,
+                            told,
+                            words: heard.map(|heard| heard.text),
+                        });
+                        continue;
+                    }
+                    Takes::Nothing => continue,
                 }
                 fresh.worded |= heard.is_some();
                 fresh.heard.extend(heard);
@@ -1072,7 +1131,7 @@ fn run(args: Args) -> Result<(), String> {
             for message in lines_said {
                 if let Ok(line) = message.parse::<SaidLine>()
                     && !line.text.trim().is_empty()
-                    && !(line.answers.as_ref()).is_some_and(|of| lines_forgotten.contains(of))
+                    && !(line.answers.as_ref()).is_some_and(|of| lines_heard.forgotten.contains(of))
                 {
                     let mut line = line;
                     if is_secret(&line, &secrets) {
@@ -1103,10 +1162,10 @@ fn run(args: Args) -> Result<(), String> {
                         break;
                     }
                     for line in queued.iter().filter_map(|line| line_told(line, None, now)) {
-                        first_told(&mut lines_known, &line.id);
+                        first_told(&mut lines_heard.known, &line.id);
                     }
                 }
-                lines_forgotten.clone_from(&lines_known);
+                lines_heard.forget();
                 while !take(&mut said).is_empty() {}
                 let (opening, day) = opening_with_day(&asks, &base_opening);
                 told_now = pai_thought::day::Told::new(&day);
@@ -1564,6 +1623,30 @@ mod tests {
         fresh.judged(verdict(Some("had")));
         assert_eq!(fresh.called.len(), 1);
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Each line is taken once, and its second reading as that. What the first reader made nothing of is
+    /// no line until the second is had. After a forget no reading brings one of before it back.
+    #[test]
+    fn a_line_is_taken_once_and_its_second_reading_as_that() {
+        use pai_msgs::ReadAgain::{Better, Coming, None as Sound, NotRead};
+        let mut lines = Lines::default();
+        assert_eq!(lines.takes("l-1", Some(Coming), true), Takes::Line);
+        assert_eq!(lines.takes("l-1", Some(Coming), true), Takes::Nothing);
+        assert_eq!(lines.takes("l-1", Some(Better), true), Takes::Again);
+        assert_eq!(lines.takes("l-2", Some(Coming), true), Takes::Line);
+        assert_eq!(lines.takes("l-2", Some(NotRead), true), Takes::Nothing);
+        assert_eq!(lines.takes("l-3", Some(Coming), true), Takes::Line);
+        assert_eq!(lines.takes("l-3", Some(Sound), false), Takes::Again);
+        assert_eq!(lines.takes("l-4", Some(Coming), false), Takes::Nothing);
+        assert_eq!(lines.takes("l-4", Some(Better), true), Takes::Line);
+        assert_eq!(lines.takes("l-5", Some(Coming), false), Takes::Nothing);
+        assert_eq!(lines.takes("l-6", Some(Coming), true), Takes::Line);
+        lines.forget();
+        for forgotten in ["l-1", "l-5", "l-6"] {
+            assert_eq!(lines.takes(forgotten, Some(Better), true), Takes::Nothing);
+        }
+        assert_eq!(lines.takes("l-7", None, true), Takes::Line);
     }
 
     /// The voice says a line again to a `pai-call` that came back: the model is
