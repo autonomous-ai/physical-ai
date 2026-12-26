@@ -153,9 +153,27 @@ struct Item {
     /// nobody sure, has none and is the room's ([`Asker::may_see`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     person: Option<String>,
+    /// Set while the time of day wasn't known: the wall-clock times of `deadline` and `created_unix_ms` are a guess, until
+    /// it is known on the same boot. Optional stored metadata: an older build leaves it out.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    guessed: bool,
+    /// The same of `snooze`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    snooze_guessed: bool,
 }
 
 impl Item {
+    /// Whether [`Self::effective`]'s wall-clock time is a guess that nothing puts right any more: the lamp began again
+    /// before it knew the time, and how long it was off nobody knows.
+    fn lost_count(&self, now: &ClockSample) -> bool {
+        let guessed = match self.snooze {
+            Some(_) => self.snooze_guessed,
+            None => self.guessed,
+        };
+        let elapsed = self.effective().elapsed.as_ref();
+        guessed && elapsed.is_some_and(|elapsed| elapsed.boot_id != now.boot_id)
+    }
+
     fn effective(&self) -> &Deadline {
         self.snooze.as_ref().unwrap_or(&self.deadline)
     }
@@ -589,9 +607,6 @@ pub struct Engine<P: Persistence> {
     every: bool,
     last_clock: ClockSample,
     recovered: BTreeSet<u64>,
-    /// Those set while the time of day wasn't known: their wall-clock time is a guess, until it is. In memory only: on the
-    /// same boot they are counted, whatever it says.
-    guessed: BTreeSet<u64>,
     failed: bool,
 }
 
@@ -832,7 +847,6 @@ impl<P: Persistence> Engine<P> {
             system,
             last_clock: now.clone(),
             recovered,
-            guessed: BTreeSet::new(),
             failed: false,
         })
     }
@@ -936,25 +950,40 @@ impl<P: Persistence> Engine<P> {
         Ok(changed)
     }
 
-    /// The time of day is known now: those set without it get their real one, for whoever asks when, and for another boot.
-    fn knows_the_time(&mut self, next: &mut State, now: &ClockSample) -> Result<bool, Error> {
-        if !now.wall_trusted || self.guessed.is_empty() {
+    /// The time of day is known now: what was set or put off without it on this boot gets its real one, for whoever asks when,
+    /// and for another boot.
+    fn knows_the_time(&self, next: &mut State, now: &ClockSample) -> Result<bool, Error> {
+        if !now.wall_trusted {
             return Ok(false);
         }
+        let here = |deadline: &Deadline| {
+            let elapsed = deadline.elapsed.as_ref();
+            elapsed.is_some_and(|elapsed| elapsed.boot_id == now.boot_id)
+        };
+        let real =
+            |deadline: &Deadline| time::by_the_clock(deadline, now, &self.zone).map_err(bad_time);
+        let mut changed = false;
         for item in &mut next.items {
-            if self.guessed.contains(&item.id) {
+            if item.guessed && here(&item.deadline) {
                 let was = item.deadline.unix_ms;
-                item.deadline =
-                    time::by_the_clock(&item.deadline, now, &self.zone).map_err(bad_time)?;
+                item.deadline = real(&item.deadline)?;
                 item.created_unix_ms += item.deadline.unix_ms - was;
+                item.guessed = false;
+                changed = true;
+            }
+            if let Some(snooze) = item.snooze.as_mut().filter(|snooze| here(snooze))
+                && item.snooze_guessed
+            {
+                *snooze = real(snooze)?;
+                item.snooze_guessed = false;
+                changed = true;
             }
         }
-        self.guessed.clear();
         // The last change's answer may name one as it was: asked again, that meets the newer revision.
-        if next.check().is_err() {
+        if changed && next.check().is_err() {
             next.last_receipt = None;
         }
-        Ok(true)
+        Ok(changed)
     }
 
     /// The occurrence a pending repeat stands for: after time off its newest
@@ -972,6 +1001,9 @@ impl<P: Persistence> Engine<P> {
         let Some(pending) = &item.pending else {
             return (false, None);
         };
+        if item.lost_count(now) {
+            return (true, None);
+        }
         let shown = Self::shown(item, now);
         let stepped = shown != *item.effective();
         let late_by = time::remaining_ms(&shown, now)
@@ -1034,6 +1066,7 @@ impl<P: Persistence> Engine<P> {
                 item.deadline = deadline;
                 item.pending = None;
                 item.snooze = None;
+                item.snooze_guessed = false;
                 Ok((said, false))
             }
             None => {
@@ -1041,6 +1074,7 @@ impl<P: Persistence> Engine<P> {
                 said.again = Some(Box::new(Item {
                     pending: None,
                     snooze: None,
+                    snooze_guessed: false,
                     ..item
                 }));
                 Ok((said, true))
@@ -1354,9 +1388,6 @@ impl<P: Persistence> Engine<P> {
                 }
                 let deadline = time::resolve(when, now, &self.zone).map_err(bad_time)?;
                 let id = next.next_id;
-                if !now.wall_trusted {
-                    self.guessed.insert(id);
-                }
                 next.next_id = id
                     .checked_add(1)
                     .ok_or_else(|| err("full", "Schedule identifiers are exhausted."))?;
@@ -1370,6 +1401,8 @@ impl<P: Persistence> Engine<P> {
                     delivery: 1,
                     pending: None,
                     person: person.clone(),
+                    guessed: !now.wall_trusted,
+                    snooze_guessed: false,
                 });
                 json!({"id":id,"delivery":1,"due_unix_ms":deadline.unix_ms,"local":deadline.local})
             }
@@ -1423,6 +1456,7 @@ impl<P: Persistence> Engine<P> {
                     .checked_add(1)
                     .ok_or_else(|| err("full", "Delivery identifiers are exhausted."))?;
                 item.snooze = Some(until.clone());
+                item.snooze_guessed = !now.wall_trusted;
                 item.pending = None;
                 json!({"snoozed":true,"id":id,"delivery":item.delivery,"due_unix_ms":until.unix_ms,"local":until.local})
             }

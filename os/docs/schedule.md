@@ -623,7 +623,11 @@ After reboot, an elapsed timer falls back to its persisted Unix deadline. With
 untrusted wall time it waits, rather than guessing how much time passed.
 That fallback was calculated when the timer was created; for one set with a
 trusted clock, a later correction during the original boot does not rewrite it.
-One set without, on a lamp whose power goes again before it knows the time, has a guess there. The same-boot elapsed
+One set or put off without the time keeps with it that its clock time is a guess
+(`guessed`, `snooze_guessed`), over a restart of `pai-schedule` too. If the power
+goes again before the time is known, how long it was off nobody can say: once the
+time is known it is due by the guess, maybe early, `late` with `late_by_ms: null`,
+and the model is told that how late it is isn't known. The same-boot elapsed
 deadline stays correct, but the post-reboot estimate can inherit that earlier
 wall-clock error. Qualifying clock trust and reboot recovery is part of the
 lamp handoff.
@@ -759,8 +763,10 @@ read, so that a person's `forget` reaches it.
 Tests (`crates/schedule/tests/it/engine.rs`):
 `however_late_one_is_it_stays_due_until_it_was_said`,
 `a_repeat_missed_for_days_is_due_once_and_goes_on`,
-`those_an_older_build_dropped_are_read_and_forgotten` and
-`a_timer_is_counted_without_the_time_of_day_and_gets_its_real_one`. A hundred
+`those_an_older_build_dropped_are_read_and_forgotten`,
+`a_timer_is_counted_without_the_time_of_day_and_gets_its_real_one`,
+`a_guessed_time_is_known_for_one_after_a_restart_and_of_a_snooze` and
+`a_guess_from_another_boot_is_never_told_as_how_late_it_is`. A hundred
 wishes from the right call to the ring: `tests/it/hundred.rs`.
 
 Acknowledging a one-off removes it from the items and keeps it in the said

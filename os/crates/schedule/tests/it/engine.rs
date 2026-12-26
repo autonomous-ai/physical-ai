@@ -675,6 +675,90 @@ fn a_timer_is_counted_without_the_time_of_day_and_gets_its_real_one() {
     e.tick(&later).unwrap();
     assert_eq!(due(&e, &later).oldest.unwrap().late_by_ms, Some(0));
 }
+/// The same when only `pai-schedule` begins again meanwhile, and of one put off.
+#[test]
+fn a_guessed_time_is_known_for_one_after_a_restart_and_of_a_snooze() {
+    let disk = Disk::default();
+    let mut at = now(0);
+    at.wall_trusted = false;
+    let mut e = open(disk.clone(), &at);
+    set(&mut e, &at, 60);
+    set(&mut e, &at, 7_200);
+    at.boot_ms = 60_000;
+    at.unix_ms += 60_000;
+    e.tick(&at).unwrap();
+    let snooze = Request::Snooze {
+        guard: guard(&e),
+        id: 1,
+        delivery: 1,
+        seconds: 300,
+        asker: None,
+    };
+    assert_eq!(e.answer(snooze, &at).unwrap()["ok"], true);
+    drop(e);
+    // The same boot, a minute on, and it is eight hours later than it thought.
+    let mut known = now(120_000);
+    known.unix_ms += 8 * HOUR as i64;
+    let mut e = open(disk.clone(), &known);
+    e.tick(&known).unwrap();
+    let dues = |e: &mut Engine<Disk>| -> Vec<i64> {
+        let of = |id| get(e, &known, id)["due_unix_ms"].as_i64().unwrap() - known.unix_ms;
+        [1, 2].map(of).to_vec()
+    };
+    assert_eq!(dues(&mut e), [240_000, 7_080_000]);
+    drop(e);
+    // Real by now, so another boot counts how late each is.
+    let mut later = known.clone();
+    later.boot_id = "boot-b".into();
+    later.boot_ms = 1_000;
+    later.unix_ms += 600_000;
+    let mut e = open(disk, &later);
+    e.tick(&later).unwrap();
+    let late = due(&e, &later).oldest.unwrap();
+    assert_eq!((late.id, late.late_by_ms), (1, Some(360_000)));
+}
+
+/// The power goes again before it knew the time: how long it was off nobody can say, so how late one is neither.
+#[test]
+fn a_guess_from_another_boot_is_never_told_as_how_late_it_is() {
+    for snoozed in [false, true] {
+        let disk = Disk::default();
+        let mut at = now(0);
+        at.wall_trusted = false;
+        let mut e = open(disk.clone(), &at);
+        set(&mut e, &at, 60);
+        if snoozed {
+            at.boot_ms = 60_000;
+            at.unix_ms += 60_000;
+            e.tick(&at).unwrap();
+            let snooze = Request::Snooze {
+                guard: guard(&e),
+                id: 1,
+                delivery: 1,
+                seconds: 60,
+                asker: None,
+            };
+            e.answer(snooze, &at).unwrap();
+        }
+        drop(e);
+        let mut back = now(0);
+        back.boot_id = "boot-b".into();
+        back.boot_ms = 1_000;
+        back.unix_ms += 8 * HOUR as i64;
+        let mut e = open(disk.clone(), &back);
+        e.tick(&back).unwrap();
+        let late = due(&e, &back).oldest.unwrap();
+        assert_eq!((late.late, late.late_by_ms), (true, None), "{snoozed}");
+        let item = get(&mut e, &back, 1);
+        assert_eq!(
+            (&item["late"], &item["late_by_ms"]),
+            (&json!(true), &Value::Null)
+        );
+        // Said, it is done like any other.
+        ack(&mut e, &back, 1, late.delivery);
+        assert_eq!(e.counts(&back), (0, 0, 0));
+    }
+}
 #[test]
 fn backward_elapsed_clock_or_boot_replacement_is_refused_within_one_owner() {
     let mut e = open(Disk::default(), &now(100));

@@ -153,6 +153,12 @@ fn occurrence(item: &Value) -> Option<Occurrence> {
 /// by now, not as it was read. A lamp that slept through it read it the evening before.
 fn told_of(item: &Value, now_ms: Option<u64>) -> Value {
     let mut told = json!({"kind": item["kind"], "text": item["text"], "local": item["local"]});
+    // Set before a power cut by a lamp that didn't know the time: `pai-schedule` has lost count, and its clock time is a guess.
+    if item["late"] == true && item["late_by_ms"].is_null() {
+        told["local"].take();
+        told["late_by"] = json!("not known: the power was gone, and it may even be early");
+        return told;
+    }
     let due_ms = item["due_unix_ms"].as_u64();
     let late_ms = now_ms.zip(due_ms).map(|(now, due)| now.saturating_sub(due));
     let late_s = late_ms.or(item["late_by_ms"].as_u64()).unwrap_or(0) / 1_000;
@@ -1818,6 +1824,13 @@ mod tests {
         // Its time isn't known: as it was read.
         let read = json!({"kind": "timer", "text": "tea", "late": true, "late_by_ms": 90_000});
         assert_eq!(told_of(&read, None)["late_by"], "1 min 30 s");
+
+        // Nobody can tell: said so, and no number made up.
+        let lost = json!({"kind": "timer", "text": "tea", "local": "21:49", "due_unix_ms": 5_000,
+            "late": true, "late_by_ms": null});
+        let told = told_of(&lost, Some(66_245_000));
+        assert!(told["late_by"].as_str().unwrap().starts_with("not known"));
+        assert!(told["local"].is_null());
 
         let (room, mind, model) = lamp(vec![Turn::says(&["Time to call Ana."])]);
         mind.due(&one(1));
