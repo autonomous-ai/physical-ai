@@ -1419,7 +1419,7 @@ each under the quiet rule. A round
    Not run with `--apply off`.
 7. **The quiet moment.** Before anything is switched: the voice says on
    the bus that it is resting (`voice/state`, said once a second, at most
-   3 s old), nothing was heard or said (`voice/heard`, `voice/said`) and the
+   3 s old), nothing was heard or said (`hearing/line` with words, `voice/line`) and the
    voice was in no other state for 45 s, and the program has watched that
    long. Listening means it hears someone, so only resting is quiet. A
    lamp asleep or muted for privacy says no state, only its mute
@@ -1438,10 +1438,9 @@ each under the quiet rule. A round
    cannot be judged. The
    privacy slide closed is quiet at once too (the first builder on #4710):
    its mute isn't `gate/muted`'s, and a voice it muted says no state, so a
-   lamp left on privacy took no update. The round reads the voice's newest
-   lease (`voice/privacy`, renewed every 10 ms) without subscribing, as
-   pai-control does; a valid one at most 3 s old with `physical_muted`
-   true is quiet, under the same "not while a fresh `voice/state` says a
+   lamp left on privacy took no update. The round reads the gate's newest
+   word (`gate/senses`, said twice a second) without subscribing; a valid
+   one at most 1.5 s old, shut for the slide, is quiet, under the same "not while a fresh `voice/state` says a
    turn" (`quiet.rs`, `world.rs`'s `BusEars::slide`). A
    voice that says nothing on the bus cannot be judged and is not switched;
    a voice whose unit is not running hears nobody and is no reason to wait.

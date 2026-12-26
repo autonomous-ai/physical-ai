@@ -15,7 +15,7 @@ path = "src/main.rs"
 
 [dependencies]
 pai-env = { path = "../pai-env" }
-# Which accounts are linked, and a read in one, answered to the mind on the bus.
+# `services/linked`, which accounts are linked, answered to the mind on the bus.
 pai-bus = { path = "../bus" }
 pai-msgs = { path = "../msgs" }
 serde.workspace = true

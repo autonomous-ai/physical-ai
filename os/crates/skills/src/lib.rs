@@ -205,7 +205,7 @@ pub const SITTING_SLOT: &str = "{sitting}";
 /// `voice/care` (contract 0.186) is for the mind alone.
 /// `tasks/request` (contract 0.217) is for `pai-tasks` alone.
 /// `hear2/line` is `hearing/line` as `pai-hear` says it beside the old voice (contract 0.265).
-pub const NEVER_READ: [&str; 35] = [
+pub const NEVER_READ: [&str; 34] = [
     pai_msgs::ActLibrary::TOPIC,
     "tasks/step",
     pai_msgs::TasksProgress::TOPIC,
@@ -240,7 +240,6 @@ pub const NEVER_READ: [&str; 35] = [
     pai_msgs::MemoryWeek::TOPIC,
     pai_msgs::VoiceCare::TOPIC,
     pai_msgs::ScheduleNext::TOPIC,
-    pai_msgs::ServicesOffered::TOPIC,
 ];
 
 /// Whether no skill may read `topic`: one of [`NEVER_READ`], or a person's own topic
@@ -251,10 +250,10 @@ pub fn never_read(topic: &str) -> bool {
 
 /// How a `drops_kept` `[[while]]` reads the privacy slide (#7668): told by
 /// the program on a change ([`Engine::privacy`]), from the bus's newest
-/// `voice/privacy` as the watches read it, never subscribed (the voice
-/// renews that lease every 10 ms: Heron's P2 on #7668).
+/// `gate/senses` as the watches read it, never subscribed.
 const PRIVACY_TOLD: &str = "the privacy slide, told by the program";
-/// The topic a `drops_kept` `[[while]]` reads ([`Engine::privacy`]).
+/// What a skill's file calls the privacy in a `drops_kept` `[[while]]` ([`Engine::privacy`]): the
+/// format's word, kept as skills on lamps have it. The program tells it from `gate/senses`.
 pub const PRIVACY_TOPIC: &str = "voice/privacy";
 
 /// The engine's local clock value, produced internally rather than by a
@@ -2768,8 +2767,7 @@ impl Skill {
     /// the body's clips, a hand, the pause) belong to the program itself.
     pub fn reads(&self) -> Vec<(String, &'static str)> {
         let mut reads = self.listens();
-        // The privacy switch, looked at as it goes, never listened to: the
-        // voice says it a hundred times a second.
+        // The privacy switch, looked at as it goes, never listened to.
         if self.watch.is_some() {
             reads.push((watch::PRIVACY.to_owned(), "a watch"));
         }
@@ -9689,10 +9687,9 @@ impl Engine {
         })
     }
 
-    /// The privacy slide, as the program read it from the bus's newest
-    /// `voice/privacy` (the watches' own reading, `physical_muted`), told
-    /// on a change only (#7668): pai-skills does not subscribe to the
-    /// voice's 10 ms lease. Said to the skills as `voice/privacy` with
+    /// Whether the senses are shut, as the program read it from the bus's
+    /// newest `gate/senses`, told on a change only (#7668): the engine
+    /// doesn't subscribe to it. Said to the skills as `voice/privacy` with
     /// `permitted` (open) or not (closed), a value that lasts until the
     /// next; closing drops every chance a `drops_kept` skill keeps.
     pub fn privacy(&mut self, closed: bool, now_us: u64) -> Vec<Run> {
@@ -10500,8 +10497,12 @@ impl Engine {
         if topic == Speech::TOPICS[0]
             && let Some(text) = value["text"].as_str()
         {
-            self.heard
-                .piece(text, value["finished"].as_bool().unwrap_or(true), now_us);
+            self.heard.piece(
+                value["request"].as_u64(),
+                text,
+                value["finished"].as_bool().unwrap_or(true),
+                now_us,
+            );
         }
         let lifespan_us = expires_ms
             .or((topic == Faces::TOPIC).then_some(FACE_LIFESPAN_MS))
@@ -12249,16 +12250,22 @@ struct Heard {
     at_us: Option<u64>,
     /// Its newest piece was the last: the next begins another.
     finished: bool,
+    /// Which line it is of, when the piece said: each piece of one has all its words so far.
+    line: Option<u64>,
 }
 
 impl Heard {
     /// A piece: added to what was heard, which begins again after a piece
     /// that finished it, or after one that waited more than 20 s for more.
-    fn piece(&mut self, text: &str, finished: bool, now_us: u64) {
+    fn piece(&mut self, line: Option<u64>, text: &str, finished: bool, now_us: u64) {
         let stale = self
             .at_us
             .is_some_and(|at| now_us.saturating_sub(at) > HEARD_WITHIN_US);
-        if self.finished || stale || self.began_us.is_none() {
+        let same = line.is_some() && self.line == line;
+        self.line = line;
+        if same {
+            self.text.clear();
+        } else if self.finished || stale || self.began_us.is_none() {
             self.text.clear();
             self.finished = false;
             self.began_us = Some(now_us);

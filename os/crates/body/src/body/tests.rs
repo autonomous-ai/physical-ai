@@ -4929,7 +4929,6 @@ fn gesture_run_full(
                 energy: 0,
                 someone: None,
                 quiet: false,
-                heard: false,
                 stopped: None,
                 just_stopped: false,
                 held_still: false,
@@ -5103,7 +5102,6 @@ fn expression_stream(
             energy: 0,
             someone: None,
             quiet: quiet_from.is_some_and(|from| time.get() >= from),
-            heard: false,
             stopped: None,
             just_stopped: false,
             held_still: false,
@@ -6589,7 +6587,6 @@ fn speaking_run_with(
             energy: 0,
             someone: None,
             quiet: false,
-            heard: false,
             stopped: None,
             just_stopped: false,
             held_still: false,
@@ -7442,7 +7439,6 @@ fn rest_glances_watched(
             energy: 0,
             someone: None,
             quiet: false,
-            heard: false,
             stopped: None,
             just_stopped: false,
             held_still: false,
@@ -7456,48 +7452,6 @@ fn rest_glances_watched(
         },
     );
     (report, seen)
-}
-
-/// With eyes that look and nobody in view, a line opened from rest is a
-/// call at most every two minutes (`OPENED_ALONE_EVERY`): of lines opened at
-/// 3, 40 and 130 s in an empty office, the one at 40 s gets no glance. Its
-/// name at 150 s still gets one.
-#[test]
-fn alone_a_line_opened_from_rest_is_a_call_at_most_every_two_minutes() {
-    let opened = [3, 40, 130];
-    let moods = move |at: Duration| {
-        if opened
-            .iter()
-            .any(|from| (*from..*from + 3).contains(&at.as_secs()))
-        {
-            Mood::Listening
-        } else {
-            Mood::Resting
-        }
-    };
-    let heard = move |at: Duration| {
-        opened
-            .iter()
-            .any(|from| (from.saturating_sub(1)..*from + 3).contains(&at.as_secs()))
-    };
-    let (_, _, seen) = called_run_by(true, true, moods, heard, &[150], None);
-    // When each glance for a call began.
-    let began: Vec<u64> = seen
-        .windows(2)
-        .filter(|pair| pair[1].1 == Some("called") && pair[0].1 != Some("called"))
-        .map(|pair| pair[1].0.as_secs())
-        .collect();
-    let at = |from: u64, to: u64| {
-        began
-            .iter()
-            .filter(|secs| (from..to).contains(*secs))
-            .count()
-    };
-    assert_eq!(
-        (at(3, 15), at(40, 52), at(130, 142), at(150, 165)),
-        (1, 0, 1, 1),
-        "{began:?}"
-    );
 }
 
 /// After a look it was asked for (here `look_right` at 3 s), Expression's
@@ -7649,7 +7603,6 @@ fn rest_glance_under_a_held_look(down: f32, glance: bool) -> Vec<(Duration, u16,
                 energy: 0,
                 someone: None,
                 quiet: false,
-                heard: false,
                 stopped: None,
                 just_stopped: false,
                 held_still: false,
@@ -9513,7 +9466,6 @@ fn a_lamp_is_not_stood_up_farther_back_than_v1s_line() {
             energy: 0,
             someone: None,
             quiet: false,
-            heard: false,
             stopped: None,
             just_stopped: false,
             held_still: false,
@@ -9603,7 +9555,6 @@ fn a_gesture_waits_for_a_lamp_that_is_rising_and_is_forgotten_by_one_that_is_not
             energy: 0,
             someone: None,
             quiet: false,
-            heard: false,
             stopped: None,
             just_stopped: false,
             held_still: false,
@@ -9711,7 +9662,6 @@ fn the_heads_pitch_is_never_asked_under_its_floor_whatever_adds_up() {
                 energy: 0,
                 someone: None,
                 quiet: false,
-                heard: false,
                 stopped: None,
                 just_stopped: false,
                 held_still: false,
@@ -10527,7 +10477,6 @@ fn it_stands_up_for_somebody_in_front_of_it_and_stays_up_while_they_are_there() 
                     energy: 0,
                     someone: None,
                     quiet: false,
-                    heard: false,
                     stopped: None,
                     just_stopped: false,
                     held_still: false,
@@ -10630,7 +10579,6 @@ fn paused_with_somebody_still_in_front_of_it_a_standing_lamp_folds() {
                 energy: 0,
                 someone: None,
                 quiet: false,
-                heard: false,
                 stopped: None,
                 just_stopped: false,
                 held_still: false,
@@ -10738,7 +10686,6 @@ fn put_to_sleep_by_the_head_with_somebody_in_front_of_it_a_standing_lamp_folds_n
                 energy: 0,
                 someone: None,
                 quiet: false,
-                heard: false,
                 stopped: None,
                 just_stopped: false,
                 held_still: false,
@@ -12287,6 +12234,48 @@ fn a_heads_weight_holds_it_below_its_goal_and_never_above() {
     );
 }
 
+/// lamp-dbda, 26 Dec (#12964): each quick tilt read 150 to 190 on the roll, over its 150, for as long as it turned, and
+/// 23 of them in two hours were told as a hand with nobody in the room. A hand that holds it back still is one.
+#[test]
+fn a_quick_tilt_of_the_head_is_no_hand_and_one_held_back_is() {
+    let ms = Duration::from_millis;
+    let ran = |against: Option<(f32, f32)>| {
+        let (mut lamp, mut clock) = folded(Duration::from_secs(12));
+        // It tilts at half the real one's pace here, so it reads more at rest to come over its bound as that did.
+        lamp.costs = Some((ROLL, 120.0, 0.3));
+        lamp.against = against.map(|(load, share)| (ms(6_000), ms(8_000), load, share));
+        let limits = Limits {
+            give_way: Some(GiveWay::Return),
+            wake: true,
+            ..Limits::folded_with(Tuning {
+                reach: [100, 80, 100, 40],
+                speed: 800,
+                servo_speed: 1_000,
+                servo_acceleration: 150,
+            })
+            .unwrap()
+        };
+        let mut seen = Vec::new();
+        let time = clock.time.clone();
+        let report = run(
+            &mut lamp,
+            &mut clock,
+            limits,
+            Some([HOME[0], HOME[1] - 75, HOME[2]]),
+            rest_then_listen(&time),
+            |glimpse| seen.push(*glimpse),
+        );
+        (report, seen)
+    };
+    let (report, seen) = ran(None);
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    assert!(report.peak_load[1] > 150, "never a quick one: {report:?}");
+    assert_eq!(report.eased[1], 0, "{report:?}");
+    assert!(seen.iter().all(|g| !g.hand), "{report:?}");
+    let (report, seen) = ran(Some((60.0, 0.2)));
+    assert!(seen.iter().any(|g| g.hand), "{report:?}");
+}
+
 /// The same way in a step that came late is a slower turn, and a hand's turn costs the motor nothing.
 #[test]
 fn what_turning_costs_goes_by_the_real_time_and_toward_the_goal() {
@@ -13569,26 +13558,6 @@ fn called_run(
     calls: &'static [u64],
     face_from: Option<u64>,
 ) -> (BodyReport, Lamp, Vec<CalledStep>) {
-    called_run_by(
-        look_at_name,
-        idle,
-        move |_| mood,
-        |_| false,
-        calls,
-        face_from,
-    )
-}
-
-/// What `called_run` does, with the voice's mood, and whether a person's
-/// line is heard (`hearing/turn`), given by the time.
-fn called_run_by(
-    look_at_name: bool,
-    idle: bool,
-    moods: impl Fn(Duration) -> Mood + 'static,
-    heard_by: impl Fn(Duration) -> bool + 'static,
-    calls: &'static [u64],
-    face_from: Option<u64>,
-) -> (BodyReport, Lamp, Vec<CalledStep>) {
     let (run_for, awake) = match calls.last() {
         Some(last) if idle => (20 + last, 3_600),
         _ => (20, 30),
@@ -13607,7 +13576,6 @@ fn called_run_by(
         .unwrap()
     };
     let time = clock.time.clone();
-    let mood_time = clock.time.clone();
     let watched = clock.time.clone();
     let mut answered = 0;
     let mut last = Duration::ZERO;
@@ -13619,7 +13587,7 @@ fn called_run_by(
         Some(HOME),
         Some(standing(100, awake).idling(idle)),
         Some(Looking::new([342, 200], [250, 120]).unwrap()),
-        move || Some((moods(mood_time.get()), 0)),
+        move || Some((mood, 0)),
         move || {
             let now = time.get();
             let called = calls
@@ -13673,7 +13641,6 @@ fn called_run_by(
                 energy: 0,
                 someone: None,
                 quiet: false,
-                heard: heard_by(now),
                 stopped: None,
                 just_stopped: false,
                 held_still: false,
@@ -13794,7 +13761,6 @@ fn called_standing_run(
                 energy: 0,
                 someone: None,
                 quiet: false,
-                heard: false,
                 stopped: None,
                 just_stopped: false,
                 held_still: false,
@@ -13913,97 +13879,6 @@ fn called_twice_with_nobody_in_view_it_glances_a_little_differently() {
         first.0.abs_diff(second.0) >= 3 || first.1.abs_diff(second.1) >= Duration::from_millis(40),
         "{first:?} {second:?}"
     );
-}
-
-/// Spoken to from rest with nobody in view, when the name's hearing
-/// missed the name (`OPENED_AFTER`): a person's line is heard
-/// (`hearing/turn`) and the voice opens it, and the lamp glances once, as for
-/// a call. Not for the lamp's own written line (opened the same way, with no
-/// line heard), not for a follow-up within 20 s of its own words, not with a
-/// face in view, and not for a line already open when the body started.
-#[test]
-fn a_line_opened_from_rest_with_nobody_in_view_gets_the_calls_glance() {
-    let glances = |seen: &[CalledStep]| seen.iter().filter(|step| step.1 == Some("called")).count();
-    let during = |mood: Mood, from: u64, to: u64| {
-        move |at: Duration| {
-            if (from..to).contains(&at.as_secs()) {
-                mood
-            } else {
-                Mood::Resting
-            }
-        }
-    };
-    let spoken = |at: Duration| (2..6).contains(&at.as_secs());
-    let (report, _, seen) = called_run_by(
-        true,
-        false,
-        during(Mood::Listening, 3, 6),
-        spoken,
-        &[],
-        None,
-    );
-    assert_eq!((report.calls, report.gestures), (1, 1), "{report:?}");
-    assert!(glances(&seen) > 0);
-    // A voice that goes from rest straight to thinking opens it too.
-    let (report, _, seen) =
-        called_run_by(true, false, during(Mood::Thinking, 3, 6), spoken, &[], None);
-    assert_eq!(report.calls, 1, "{report:?}");
-    assert!(glances(&seen) > 0);
-    // The lamp's own written line: opened the same way, nothing heard.
-    let (report, _, seen) = called_run_by(
-        true,
-        false,
-        during(Mood::Listening, 3, 6),
-        |_| false,
-        &[],
-        None,
-    );
-    assert_eq!((report.calls, glances(&seen)), (0, 0), "{report:?}");
-    // A follow-up: the lamp spoke until 4 s, the line opens at 8 s.
-    let follow_up = |at: Duration| match at.as_secs() {
-        1..4 => Mood::Speaking,
-        8..10 => Mood::Listening,
-        _ => Mood::Resting,
-    };
-    let (report, _, seen) = called_run_by(
-        true,
-        false,
-        follow_up,
-        |at| (7..10).contains(&at.as_secs()),
-        &[],
-        None,
-    );
-    assert_eq!((report.calls, glances(&seen)), (0, 0), "{report:?}");
-    // Started in the middle of someone's line: never read at rest before it.
-    let (report, _, seen) = called_run_by(
-        true,
-        false,
-        during(Mood::Listening, 0, 6),
-        |at| at.as_secs() < 6,
-        &[],
-        None,
-    );
-    assert_eq!((report.calls, glances(&seen)), (0, 0), "{report:?}");
-    // Someone in view: the gaze has them, no glance.
-    let (report, _, seen) = called_run_by(
-        true,
-        false,
-        during(Mood::Listening, 3, 6),
-        spoken,
-        &[],
-        Some(0),
-    );
-    assert_eq!((report.calls, glances(&seen)), (1, 0), "{report:?}");
-    // Off: nothing.
-    let (report, _, _) = called_run_by(
-        false,
-        false,
-        during(Mood::Listening, 3, 6),
-        spoken,
-        &[],
-        None,
-    );
-    assert_eq!(report.calls, 0);
 }
 
 /// Asked to look at someone (`look_at_face`) with nobody in view, under

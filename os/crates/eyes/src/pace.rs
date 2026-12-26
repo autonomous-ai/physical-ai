@@ -42,8 +42,8 @@
 //!   `GLANCE_EVERY` stays as it was, for the heat.
 //!
 //! The sleep is the permission's wait (`permit::Permit::wait`): any grant
-//! the voice gives (a yes, a no, a receipt's ask), on
-//! `voice/camera_permit`, wakes the loop at once, so the camera still
+//! the gate gives (a yes or a no), on
+//! `gate/senses`, wakes the loop at once, so the camera still
 //! closes the moment it is taken back; and it never outlasts the permission
 //! (`main.rs`), so one that runs out closes the camera on time too.
 

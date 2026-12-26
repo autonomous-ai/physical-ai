@@ -68,7 +68,7 @@ face-expressions yes, by the same rule as `pitch` and `looking`: the yes as
 `consent/state` holds it, none heard, run out or a no being no;
 a smile or someone low starts it, so without the yes `pai-skills` takes
 `felt` out and the skill gets the rest, `Mood::for_skills`, #1671).
-A skill never reads `humans/seems`, `humans/doing_now`, `world/doing`, `voice/level`, `hearing/line`, `thought/listening`, `call/verdict`, `mind/turn`, `tasks/progress`, `memory/today`, `memory/week`, `voice/care`, `schedule/next`, `services/offered` or `robot/outcome` (`NEVER_READ`), nor anything below `memory/people`, each person's own topic (`never_read`). Of `world/state` it is never given `signals`, `happened` or `memory` (`WorldView::for_skills`): what the senses said, the room's words, and what the lamp remembers.
+A skill never reads `humans/seems`, `humans/doing_now`, `world/doing`, `voice/level`, `hearing/line`, `thought/listening`, `call/verdict`, `mind/turn`, `tasks/progress`, `memory/today`, `memory/week`, `voice/care`, `schedule/next` or `robot/outcome` (`NEVER_READ`), nor anything below `memory/people`, each person's own topic (`never_read`). Of `world/state` it is never given `signals`, `happened` or `memory` (`WorldView::for_skills`): what the senses said, the room's words, and what the lamp remembers.
 
 Declared for #6543 (cloud perception), with no publisher yet:
 `humans/doing` (seconds since a drink, eating or a stretch was seen this
@@ -1468,13 +1468,13 @@ run began and has one of `if_heard` among its whole words, any case, an entry of
 with those words in a row; else the model is answered with `told` as an
 error, and nothing is done. Whole words (Seventh on #1012): "danc" matched
 "guidance" and "again" "against". `voice/heard` is an event topic, so the
-bus keeps no latest of it: `pai-skills` subscribes to it when a loaded
-skill has `[again]`, and reads what is queued before it answers a call.
+bus keeps no latest of it: `pai-skills` listens when a loaded
+skill has `[again]` (to `hearing/line`, below), and reads what is queued before it answers a call.
 The voice says what it hears in pieces, and `pai-skills` joins them as
 the voice's thread does (`crates/voice/src/thread.rs`, `person`): a piece
 is added to the last, whitespace as one space and at most 300 bytes, and
 a piece after one with `finished: true`, or more than 20 s after the last,
-begins another. So "Lamp, do it again," then " please." is asked, and "one"
+begins another. Pieces that name their line (`request`) have all its words so far, so the next takes the place of the last. So "Lamp, do it again," then " please." is asked, and "one"
 then " more" is "one more". What was heard began when its first piece came, so the ask's own words, finished after its call, and a noise joined to an ask never finished, unlock nothing (the reviewer, 01:56). Words still coming (`finished: false`) count,
 as the call may come before the end.
 The window is counted from when the last run began, the moment the call
@@ -1782,9 +1782,8 @@ pai-voice's unit (`/pai.slice/pai-voice.slice/pai-voice.service`,
   (`watch::NOT_THE_VOICE`: "only the voice may authorize or finish requested
   audio").
 - A `call` is served only on a fresh privacy reading that permits capture
-  (`routine::private_for_others`): the newest `voice/privacy` lease valid,
-  on this boot's clock and not past its life, permitting with the switch
-  read open (or a lamp with no slide), and the voice neither muted for
+  (`routine::private_for_others`): the newest `gate/senses` open and
+  not past its life, and the lamp neither muted for
   privacy nor asleep. Otherwise it is refused with why
   (`watch::PRIVATE_FOR_OTHERS`: "the lamp's skills are not called for
   another program while the lamp is private: ..."), and a reading that is
@@ -2071,13 +2070,13 @@ mark = { colour = "blue", level = 1 }   # a faint light while on: level 1 or 2, 
   the thread waits again. A watch says only
   known or not; the name stays in the program, to tell the person who
   asked, whose face back after they left ends the watch, from anyone else.
-- **The privacy switch**, `voice/privacy`'s `physical_muted`, is looked at
+- **The privacy switch**, the slide on `gate/senses`, is looked at
   with the eyes' last answer on each pass of the program's loop while a
   watch is on: closed, one line each closing, none within a minute of the
   last; and while it is closed the watch takes nothing about the desk.
 - **Its permissions:** `light` (the mark), `messages` (the text) and
   `known_faces`, and `room/presence`, `humans/faces/tracked`, `voice/heard`
-  and `voice/privacy` in `topics`; without any of them it is not loaded.
+  and `voice/privacy` (the skill format's word for the switch) in `topics`; without any of them it is not loaded.
   Each text and the mark are checked again as they leave the program.
 - **Its cases** are replayed through the watch: the mark is `light`, the
   mark given back `ends`, a text `text`. Who the eyes know is not on the
@@ -3507,6 +3506,9 @@ core = []       # a core skill's alone (kind = "core"): its core-only grants
   ["own_move"] requires kind = core: ...`. Each grant is checked again
   where its call leaves the program, like every other permission.
 
+- **`voice/heard` is told by `pai-skills`.** It makes it for the skills from `hearing/line`, which no skill
+  may read: `text`, `finished` and `request` (when the line began), at a pause and once the line is over.
+  Not what was typed or came from a computer, and never the words of a care turn.
 - **At load.** Every topic the skill reads must be in `topics`: those its
   triggers and `[[while]]` conditions name, `humans/faces/tracked` for a
   look at a face, and `voice/heard` for a tool's `[again]` (what a person

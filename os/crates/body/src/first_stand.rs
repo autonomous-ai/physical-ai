@@ -83,9 +83,6 @@ const YES_PHRASES: [[&str; 2]; 5] = [
 const HEARD_YOU_WORDS: [&str; 4] = ["okay", "ok", "please", "now"];
 /// A spoken yes is a short line: a longer one is someone talking.
 const YES_MOST_WORDS: usize = 5;
-/// Past this a line's pieces are not joined: a yes is far shorter (the
-/// onboarding's 4 KiB).
-const LINE_MOST_BYTES: usize = 4_096;
 /// Lines the voice began hearing this soon after the ask's words ended are
 /// the lamp's own, its echo through a weak canceller (the Reviewer-lead and
 /// El on #2893).
@@ -222,8 +219,6 @@ pub struct SpokenYes {
     closed: bool,
     touch_only: bool,
     other_voice: bool,
-    line: String,
-    line_early: bool,
 }
 
 impl SpokenYes {
@@ -246,7 +241,7 @@ impl SpokenYes {
         self.opens_at_us = Some(spoken_us.saturating_add(ECHO_TAIL_US));
     }
 
-    /// The lamp itself said something (`voice/said`), stamped `at_us`: lines
+    /// The lamp itself said something (`voice/line`), or is speaking still, at `at_us`: lines
     /// begun before [`ECHO_TAIL_US`] after it may be its echo, and count
     /// for nothing (El on #3093).
     pub fn lamp_said(&mut self, at_us: u64) {
@@ -260,32 +255,15 @@ impl SpokenYes {
         self.closed = true;
     }
 
-    /// A piece of a line the voice heard, stamped `at_us` by the voice, with
-    /// whether the room is busy and a face is near now.
-    pub fn line(
-        &mut self,
-        piece: &str,
-        at_us: u64,
-        finished: bool,
-        busy: bool,
-        near: bool,
-    ) -> Heard {
-        if self.opens_at_us.is_none_or(|opens| at_us < opens) {
-            self.line_early = true;
-        }
-        if self.line.len() + piece.len() <= LINE_MOST_BYTES {
-            self.line.push_str(piece);
-        }
-        if !finished {
-            return Heard::Nothing;
-        }
-        let text = std::mem::take(&mut self.line);
-        let early = std::mem::take(&mut self.line_early);
+    /// A line somebody said, begun at `begun_us`, with whether the room is busy and a face is near
+    /// now.
+    pub fn line(&mut self, text: &str, begun_us: u64, busy: bool, near: bool) -> Heard {
+        let early = self.opens_at_us.is_none_or(|opens| begun_us < opens);
         // An empty line is no voice; the lamp's own words are none either.
-        if early || self.closed || text.trim().is_empty() || is_echo(&text, self.asked()) {
+        if early || self.closed || text.trim().is_empty() || is_echo(text, self.asked()) {
             return Heard::Nothing;
         }
-        if !is_yes(&text) {
+        if !is_yes(text) {
             // Someone said something else: a second voice, or the person
             // talking of something else. Only the touch counts from now.
             self.other_voice = true;
@@ -742,10 +720,14 @@ mod run {
     fn ask_and_wait(options: &Options, bus: &pai_bus::Bus) -> Option<bool> {
         // What the voice hears, from before the ask: only a line begun
         // after the ask was spoken whole, and its echo's tail, can be its
-        // yes, so the lamp's own words never count. Without the bus's \`voice/heard\` (the voice
-        // with \`PAI_BUS=on\`), the touch alone is the yes.
+        // yes, so the lamp's own words never count. Without `hearing/line`, the touch alone is
+        // the yes.
         let mut heard = bus
-            .subscribe_typed(pai_msgs::Speech::TOPICS[0], SKILL, pai_msgs::Speech::TYPE)
+            .subscribe_typed(
+                pai_msgs::HearingLine::TOPIC,
+                SKILL,
+                pai_msgs::HearingLine::TYPE,
+            )
             .map_err(|error| {
                 say(&format!(
                     "what the voice hears isn't read ({error}): the touch alone is the yes"
@@ -755,7 +737,7 @@ mod run {
         // What the lamp itself says, so a late echo of it is no yes (El on
         // #3093). Without it, the spoken yes isn't listened for.
         let mut said = heard.as_ref().and_then(|_| {
-            bus.subscribe_typed(pai_msgs::Speech::TOPICS[1], SKILL, pai_msgs::Speech::TYPE)
+            bus.subscribe_typed(pai_msgs::SaidLine::TOPIC, SKILL, pai_msgs::SaidLine::TYPE)
                 .map_err(|error| {
                     say(&format!(
                         "what the lamp says isn't read ({error}): the touch alone is the yes"
@@ -876,17 +858,17 @@ mod run {
         while let Ok(Some(message)) = said.recv(Duration::ZERO) {
             spoken_yes.lamp_said(message.header.at_us);
         }
+        // `voice/line` comes once the words are over.
+        if speaking_now(bus) {
+            spoken_yes.lamp_said(pai_bus::monotonic_us());
+        }
         let mut verdict = Heard::Nothing;
         while let Ok(Some(message)) = heard.recv(Duration::ZERO) {
-            if let Ok(line) = message.parse::<pai_msgs::Speech>() {
-                let at_us = message.header.at_us;
-                match spoken_yes.line(
-                    &line.text,
-                    at_us,
-                    line.finished,
-                    busy_now(bus),
-                    near_now(options),
-                ) {
+            let line = message.parse::<pai_msgs::HearingLine>().ok();
+            if let Some((line, words)) =
+                (line.as_ref()).and_then(|line| line.said_whole().map(|words| (line, words)))
+            {
+                match spoken_yes.line(words, line.start_us, busy_now(bus), near_now(options)) {
                     Heard::Yes => return Heard::Yes,
                     Heard::NotTaken(why) => verdict = Heard::NotTaken(why),
                     Heard::Nothing => {}
@@ -906,14 +888,14 @@ mod run {
             .is_some_and(|voice| voice.state == pai_msgs::Voice::Speaking)
     }
 
-    /// Whether the voice says the room is busy now (`room/state`).
+    /// Whether people talk to each other in the room now (`world/state`).
     fn busy_now(bus: &pai_bus::Bus) -> bool {
-        bus.latest(pai_msgs::RoomState::TOPIC)
+        bus.latest(pai_msgs::WorldState::TOPIC)
             .ok()
             .flatten()
             .filter(|message| !message.expired)
-            .and_then(|message| message.parse::<pai_msgs::RoomState>().ok())
-            .is_some_and(|room| room.state == pai_msgs::Room::Busy)
+            .and_then(|message| message.parse::<pai_msgs::WorldState>().ok())
+            .is_some_and(|now| now.room == pai_msgs::Room::Busy)
     }
 
     /// [`GOING`], waited for a few seconds at most, then the beat.
@@ -1411,82 +1393,59 @@ mod tests {
     fn a_spoken_yes_is_taken_only_after_the_ask_alone_and_with_someone_near() {
         // The lamp's own "say yes", heard before the ask ended.
         let mut window = SpokenYes::new(false);
-        assert_eq!(window.line("yes", 1, true, false, true), Heard::Nothing);
+        assert_eq!(window.line("yes", 1, false, true), Heard::Nothing);
         window.open(10_000_000);
         assert_eq!(
-            window.line("yes", AFTER, false, false, true),
-            Heard::Nothing,
-            "unfinished"
-        );
-        assert_eq!(
-            window.line("", AFTER, true, false, false),
+            window.line("yes", AFTER, false, false),
             Heard::NotTaken("nobody is seen near")
         );
-        assert_eq!(
-            window.line("yes, wait", AFTER, true, false, true),
-            Heard::Nothing
-        );
+        assert_eq!(window.line("yes, wait", AFTER, false, true), Heard::Nothing);
         // After "yes, wait", another line was heard: only the touch now.
         assert_eq!(
-            window.line("yes", AFTER, true, false, true),
+            window.line("yes", AFTER, false, true),
             Heard::NotTaken("another voice was heard after the ask")
         );
 
         let mut busy = opened(false);
         assert_eq!(
-            busy.line("yes", AFTER, true, true, true),
+            busy.line("yes", AFTER, true, true),
             Heard::NotTaken("the room is busy")
         );
         let mut asked_busy = opened(true);
         assert_eq!(asked_busy.asked(), ASK_TOUCH_ONLY);
         assert_eq!(
-            asked_busy.line("yes", AFTER, true, false, true),
+            asked_busy.line("yes", AFTER, false, true),
             Heard::NotTaken("the ask took the touch alone")
         );
 
         let mut plain = opened(false);
         assert_eq!(plain.asked(), ASK);
-        assert_eq!(
-            plain.line("Yes, go ahead", AFTER, true, false, true),
-            Heard::Yes
-        );
+        assert_eq!(plain.line("Yes, go ahead", AFTER, false, true), Heard::Yes);
 
         // After the window: nothing counts.
         let mut late = opened(false);
         late.close();
-        assert_eq!(late.line("yes", AFTER, true, false, true), Heard::Nothing);
+        assert_eq!(late.line("yes", AFTER, false, true), Heard::Nothing);
     }
 
-    /// The Reviewer-lead's P1 on #2893: the line's pieces are joined, and
-    /// the whole line is judged.
+    /// The Reviewer-lead's P1 on #2893: the whole line is judged.
     #[test]
-    fn the_joined_line_is_judged_not_each_piece() {
-        // "No, not now… okay": the last piece alone would be a yes.
+    fn the_whole_line_is_judged() {
+        // "No, not now… okay": its end alone would be a yes.
         let mut window = opened(false);
         assert_eq!(
-            window.line("No, not now…", AFTER, false, false, true),
+            window.line("No, not now… okay", AFTER, false, true),
             Heard::Nothing
         );
         assert_eq!(
-            window.line(" okay", AFTER + 1, true, false, true),
-            Heard::Nothing
-        );
-        assert_eq!(
-            window.line("yes", AFTER + 2, true, false, true),
+            window.line("yes", AFTER + 2, false, true),
             Heard::NotTaken("another voice was heard after the ask")
         );
-        // A yes whose closing piece is empty is still the yes.
-        let mut window = opened(false);
-        assert_eq!(
-            window.line("Yes", AFTER, false, false, true),
-            Heard::Nothing
-        );
-        assert_eq!(window.line("", AFTER + 1, true, false, true), Heard::Yes);
         // A line of nothing is no other voice: a yes after it is taken.
         let mut window = opened(false);
-        assert_eq!(window.line("", AFTER, true, false, true), Heard::Nothing);
-        assert_eq!(window.line(" ", AFTER, true, false, true), Heard::Nothing);
-        assert_eq!(window.line("yeah", AFTER, true, false, true), Heard::Yes);
+        assert_eq!(window.line("", AFTER, false, true), Heard::Nothing);
+        assert_eq!(window.line(" ", AFTER, false, true), Heard::Nothing);
+        assert_eq!(window.line("yeah", AFTER, false, true), Heard::Yes);
     }
 
     /// The Reviewer-lead's and El's P2s on #2893: the lamp's own words never
@@ -1495,46 +1454,33 @@ mod tests {
     fn the_lamps_own_words_are_never_its_yes() {
         // Heard in the echo's tail, read after the window opened.
         let mut window = opened(false);
-        assert_eq!(
-            window.line("yes", AFTER - 1, true, false, true),
-            Heard::Nothing
-        );
+        assert_eq!(window.line("yes", AFTER - 1, false, true), Heard::Nothing);
         // Begun while the lamp spoke, finished after it.
-        assert_eq!(
-            window.line("yes", 9_000_000, false, false, true),
-            Heard::Nothing
-        );
-        assert_eq!(window.line("", AFTER, true, false, true), Heard::Nothing);
+        assert_eq!(window.line("yes", 9_000_000, false, true), Heard::Nothing);
         // Neither counts as another voice: the person's yes is taken.
-        assert_eq!(window.line("yes", AFTER, true, false, true), Heard::Yes);
+        assert_eq!(window.line("yes", AFTER, false, true), Heard::Yes);
         // The ask heard back late is no other voice either.
         let mut window = opened(false);
         assert_eq!(
-            window.line("When you're ready, say yes", AFTER, true, false, true),
+            window.line("When you're ready, say yes", AFTER, false, true),
             Heard::Nothing
         );
-        assert_eq!(window.line("yes", AFTER, true, false, true), Heard::Yes);
+        assert_eq!(window.line("yes", AFTER, false, true), Heard::Yes);
         // Whatever else the lamp says in the window moves the tail on.
         let mut window = opened(false);
         window.lamp_said(AFTER + 5_000_000);
         assert_eq!(
-            window.line(
-                "yes",
-                AFTER + 5_000_000 + ECHO_TAIL_US - 1,
-                true,
-                false,
-                true
-            ),
+            window.line("yes", AFTER + 5_000_000 + ECHO_TAIL_US - 1, false, true),
             Heard::Nothing
         );
         assert_eq!(
-            window.line("yes", AFTER + 5_000_000 + ECHO_TAIL_US, true, false, true),
+            window.line("yes", AFTER + 5_000_000 + ECHO_TAIL_US, false, true),
             Heard::Yes
         );
         // Said before the ask ended, it changes nothing.
         let mut window = opened(false);
         window.lamp_said(1);
-        assert_eq!(window.line("yes", AFTER, true, false, true), Heard::Yes);
+        assert_eq!(window.line("yes", AFTER, false, true), Heard::Yes);
         assert!(is_echo("ready, say", ASK));
         assert!(!is_echo("yes", ASK));
         assert!(!is_echo("yes, go ahead", ASK));
@@ -1561,28 +1507,28 @@ mod tests {
         std::fs::create_dir_all(&root).unwrap();
         let bus = pai_bus::Bus::new(&root).unwrap();
         let mut heard = bus
-            .subscribe_typed(pai_msgs::Speech::TOPICS[0], SKILL, pai_msgs::Speech::TYPE)
+            .subscribe_typed(
+                pai_msgs::HearingLine::TOPIC,
+                SKILL,
+                pai_msgs::HearingLine::TYPE,
+            )
             .unwrap();
         let mut voice = bus
             .publisher_declared(
-                pai_msgs::Speech::TOPICS[0],
-                &pai_msgs::Speech::declaration(),
+                pai_msgs::HearingLine::TOPIC,
+                &pai_msgs::HearingLine::declaration(),
                 "voice",
             )
             .unwrap();
-        let line = pai_msgs::Speech {
-            text: "yes".into(),
-            finished: true,
-            locale: None,
-            request: None,
-        };
-        voice.publish_json(42, &line).unwrap();
+        let line = serde_json::json!({"line": "l-1", "final": true, "called": {"open": false},
+            "start_us": 42, "words": "yes", "opened": "person"});
+        voice.publish_json(50, &line).unwrap();
         let message = heard
             .recv(Duration::from_secs(5))
             .unwrap()
             .expect("the line");
-        assert_eq!(message.header.at_us, 42);
-        assert_eq!(message.parse::<pai_msgs::Speech>().unwrap().text, "yes");
+        let line = message.parse::<pai_msgs::HearingLine>().unwrap();
+        assert_eq!((line.said_whole(), line.start_us), (Some("yes"), 42));
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -1605,7 +1551,7 @@ mod tests {
         let mut window = opened(touch_alone);
         assert_eq!(window.asked(), ASK_TOUCH_ONLY);
         assert_eq!(
-            window.line("yes", AFTER, true, false, true),
+            window.line("yes", AFTER, false, true),
             Heard::NotTaken("the ask took the touch alone")
         );
         for language in ["vi", "zh", " ko ", "fr", "da\n", "es"] {
@@ -1617,7 +1563,7 @@ mod tests {
             assert!(!touch_alone, "{language:?}");
             let mut window = opened(touch_alone);
             assert_eq!(window.asked(), ASK);
-            assert_eq!(window.line("yes", AFTER, true, false, true), Heard::Yes);
+            assert_eq!(window.line("yes", AFTER, false, true), Heard::Yes);
         }
         assert!(takes_touch_alone(true, None, Some("en")));
         assert!(takes_touch_alone(false, Some("off"), None));

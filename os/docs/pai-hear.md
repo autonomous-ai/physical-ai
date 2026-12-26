@@ -16,7 +16,7 @@ lamp's voice, and has no switch. A line with no words is said as one with no wor
 | Topic | From | For |
 |---|---|---|
 | `mic2/audio` | `pai-voice` today, `pai-sound` later | the sound, with the lamp's own voice taken out, and with each block whether what is left was the lamp's own (`own`: yes, no or not known, from `EchoProcessor::evidence`) |
-| `gate/senses` | `pai-gate` | shut, or not said for 3 s: it takes nothing in, ends its open line without words, and forgets the sound it holds |
+| `gate/senses` | `pai-gate` | shut, or not said for 1.5 s: it takes nothing in, ends its open line without words, and forgets the sound it holds |
 | `call/verdict` | `pai-mind` | a line called, or a talk going on: which speech to text hears it (below); and that it has a second reading's words |
 | `call/pause` | `pai-mind` | whether the person has finished (hear-m2's contract, not joined yet) |
 | `act/library`, `skills/tools` | `pai-act`, `pai-skills` | the names speech to text is told to listen for |

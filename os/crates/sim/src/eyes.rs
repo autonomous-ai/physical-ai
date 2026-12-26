@@ -2,9 +2,8 @@
 //! them, by the eyes' own code (`pai_eyes::camera_image`), the only way any part of the lamp gets a picture (#10152):
 //! pai-control's snapshot and stream (`--camera-image-folder`, [`image_folder`]) and the developer kit's `camera/jpeg`
 //! read these frames, and nothing reads the lamp's own picture file but these eyes. While a
-//! permission to see is in force ([`open`]: the real voice's grant on `voice/camera_permit`
-//! (`PAI_EYES_PERMIT_SOCKET`, `pai_msgs::CameraPermit`, renewed every 0.5 s while the microphone is permitted,
-//! no writer list in the single-user simulator, crates/voice/src/body_link.rs); a client's mark or the always switch, as the ring tells it with
+//! permission to see is in force ([`open`]: the real `pai-gate`'s word on `gate/senses`
+//! (`pai_msgs::GateSenses`, said every second and good for three; no writer list in the single-user simulator); a client's mark or the always switch, as the ring tells it with
 //! [`note_host`]; or the developer kit asking, [`note_kit`]), each new picture the lamp's camera makes (`DIR/sight.jpg`,
 //! the simulator's own picture file: the MuJoCo head camera, the host's or the page's) is written to the eyes' file
 //! under the lamp's own `/run` ([`image_file`]: `DIR/run/pai-eyes-image/camera.jpg`, written beside it and renamed
@@ -18,7 +17,7 @@
 
 use pai_bus::Bus;
 use pai_eyes::camera_image::{self, CameraImage};
-use pai_msgs::CameraPermit;
+use pai_msgs::{CameraPermit, GateSenses};
 use std::io::{self, Read as _};
 use std::os::unix::fs::DirBuilderExt as _;
 use std::path::{Path, PathBuf};
@@ -26,7 +25,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-/// The stand-in's subscriber's name on `voice/camera_permit`.
+/// The stand-in's subscriber's name on `gate/senses`.
 pub const SUBSCRIBER: &str = "sim_eyes";
 /// The lamp's own `/run`, in its folder: what the eyes keep under `/run` for a picture (their image folder).
 pub const RUN: &str = "run";
@@ -105,7 +104,7 @@ fn beside(file: &Path) -> PathBuf {
     PathBuf::from(beside)
 }
 
-/// What the real voice is told of its eyes: where their grant goes, `voice/camera_permit`, as the product's unit names it.
+/// What the real voice is told of its eyes: that it says `voice/camera_permit` for its readers left, as the product's unit names it.
 pub fn voice_environment() -> Vec<(String, String)> {
     vec![(
         "PAI_EYES_PERMIT_SOCKET".to_owned(),
@@ -113,8 +112,8 @@ pub fn voice_environment() -> Vec<(String, String)> {
     )]
 }
 
-/// Which cameras are open: `(the simulated head, the host's webcam)`. The always switch or a client's mark opens both; the voice's permit (`voice/camera_permit`) opens
-/// only the simulated head, and only when `--camera` is on: the host's own webcam is never opened for the voice's listening. A developer kit's
+/// Which cameras are open: `(the simulated head, the host's webcam)`. The always switch or a client's mark opens both; the gate's word (`gate/senses`) opens
+/// only the simulated head, and only when `--camera` is on: the host's own webcam is never opened for the lamp's own looking. A developer kit's
 /// subscription to `camera/jpeg` (`kit`, [`kit_wants`]) opens both, as a mark does.
 pub fn camera_open(
     always: bool,
@@ -144,11 +143,11 @@ pub fn kit_wants(file: Option<&Path>, now: SystemTime) -> bool {
     .is_some_and(|at| now.duration_since(at).unwrap_or_default() < KIT_WANTED_FOR)
 }
 
-/// When the voice last said the camera may be open (a yes on `voice/camera_permit`, repeated every 0.5 s while the microphone is
-/// permitted), in unix milliseconds; 0 after a no. One lamp to a process.
+/// When the gate last said the camera may be open (an open on `gate/senses`, repeated every second), in unix
+/// milliseconds; 0 after a shut. One lamp to a process.
 static PERMITTED_AT_MS: AtomicU64 = AtomicU64::new(0);
-/// The real eyes close when the permission has not come for a second and a half.
-const PERMIT_FOR_MS: u64 = 1_500;
+/// How long the ring's word that the host's camera or the kit's is wanted holds.
+const WANTED_FOR_MS: u64 = 1_500;
 /// When the ring last saw the host camera wanted (a client's mark with `--camera`, or `--camera=always`), in unix milliseconds; 0 when not.
 static HOST_AT_MS: AtomicU64 = AtomicU64::new(0);
 /// When the ring last saw the developer kit want the camera ([`kit_wants`]), in unix milliseconds; 0 when not.
@@ -166,20 +165,20 @@ fn note(at: &AtomicU64, wanted: bool) {
     );
 }
 
-/// Whether `at` was set within the last [`PERMIT_FOR_MS`] of `now`.
+/// Whether `at` was set within the last [`WANTED_FOR_MS`] of `now`.
 fn recent(at: &AtomicU64, now: SystemTime) -> bool {
     let at = at.load(Ordering::Relaxed);
-    at != 0 && unix_ms(now).saturating_sub(at) < PERMIT_FOR_MS
+    at != 0 && unix_ms(now).saturating_sub(at) < WANTED_FOR_MS
 }
 
 /// The ring says, every tick, whether the host camera is wanted (the second of [`camera_open`]'s answers): a mark or the always switch keep the eyes
-/// open as the voice's permit does.
+/// open as the gate's word does.
 pub fn note_host(wanted: bool) {
     note(&HOST_AT_MS, wanted);
 }
 
 /// The ring says, every tick, whether the developer kit wants the camera ([`kit_wants`]): a kit program reading `camera/jpeg` keeps the eyes open
-/// as the voice's permit does, so the bridge, which reads only `camera/image`, gets the frames of the camera that opened for it (the simulated
+/// as the gate's word does, so the bridge, which reads only `camera/image`, gets the frames of the camera that opened for it (the simulated
 /// head, the page's) or the kit's test card ([`Frames::with_card`]).
 pub fn note_kit(wanted: bool) {
     note(&KIT_AT_MS, wanted);
@@ -190,7 +189,7 @@ pub fn kit_looking(now: SystemTime) -> bool {
     recent(&KIT_AT_MS, now)
 }
 
-/// Whether any permission to see is in force at `now`: the voice's permit, the host camera's mark/always or the kit asking. A frame is written and
+/// Whether any permission to see is in force at `now`: the gate's word, the host camera's mark/always or the kit asking. A frame is written and
 /// said only then.
 pub fn open(now: SystemTime) -> bool {
     permitted(now) || recent(&HOST_AT_MS, now) || kit_looking(now)
@@ -206,19 +205,18 @@ fn unix_us(now: SystemTime) -> u64 {
         .map_or(0, |since| since.as_micros() as u64)
 }
 
-/// A grant on `voice/camera_permit` (`pai_msgs::CameraPermit`): what the voice says to the eyes, yes or no. Anything
-/// else is not one.
-pub fn permit(message: &pai_bus::Message) -> Option<bool> {
+/// The gate's word on `gate/senses` (`pai_msgs::GateSenses`), as the real eyes take it: open, or shut, which one that
+/// can't be read is too.
+pub fn permit(message: &pai_bus::Message) -> bool {
     message
-        .parse::<CameraPermit>()
-        .ok()
-        .map(|grant| grant.allowed)
+        .parse::<GateSenses>()
+        .is_ok_and(|senses| senses.check().is_ok() && senses.open)
 }
 
-/// Whether the voice lets the camera be open now, as the real eyes take it: a yes within the last 1.5 s.
+/// Whether the gate lets the camera be open now, as the real eyes take it: an open within the last 1.5 s.
 pub fn permitted(now: SystemTime) -> bool {
     let at = PERMITTED_AT_MS.load(Ordering::Relaxed);
-    at != 0 && unix_ms(now).saturating_sub(at) < PERMIT_FOR_MS
+    at != 0 && u128::from(unix_ms(now).saturating_sub(at)) < GateSenses::LASTS.as_millis()
 }
 
 /// Whether `jpeg` begins with a start of image and ends with an end of image, as every frame the eyes keep does
@@ -350,7 +348,7 @@ impl Frames {
     }
 }
 
-/// The eyes' thread and subscription: while it lives the voice's permits are heard and the camera's frames said; dropping it (the lamp's end)
+/// The eyes' thread and subscription: while it lives the gate's word is heard and the camera's frames said; dropping it (the lamp's end)
 /// stops the thread, removes the eyes' file and the voice's still (as the voice's unit removes it after any stop).
 pub struct Eyes {
     stop: Arc<AtomicBool>,
@@ -366,7 +364,7 @@ impl Drop for Eyes {
     }
 }
 
-/// The lamp's `/run` made ready ([`run_folder`]), `voice/camera_permit` subscribed to and `camera/image` declared on the bus at `bus_root`: the permits are
+/// The lamp's `/run` made ready ([`run_folder`]), `gate/senses` subscribed to and `camera/image` declared on the bus at `bus_root`: the permits are
 /// heard and the frames said on a thread for as long as the returned [`Eyes`] lives, with the kit's test card `card`, if given, said while the kit
 /// asks ([`note_kit`]) and no page holds a camera ([`Frames::with_card`]). Started before pai-control, whose camera is these frames, for the lamp's
 /// whole run.
@@ -374,7 +372,7 @@ pub fn start(dir: &Path, bus_root: &Path, card: Option<Vec<u8>>) -> io::Result<E
     run_folder(dir)?;
     let bus = Bus::new(bus_root)?;
     let mut frames = Frames::new(&bus, dir)?.with_card(card);
-    let mut grants = bus.subscribe_typed(CameraPermit::TOPIC, SUBSCRIBER, CameraPermit::TYPE)?;
+    let mut grants = bus.subscribe_typed(GateSenses::TOPIC, SUBSCRIBER, GateSenses::TYPE)?;
     let stop = Arc::new(AtomicBool::new(false));
     let thread_stop = Arc::clone(&stop);
     let thread = std::thread::Builder::new()
@@ -383,13 +381,15 @@ pub fn start(dir: &Path, bus_root: &Path, card: Option<Vec<u8>>) -> io::Result<E
             while !thread_stop.load(Ordering::Relaxed) {
                 match grants.recv(EVERY) {
                     Ok(Some(message)) => {
-                        // An expired grant is never handed over; a kept one is, as datagrams are.
-                        if let Some(yes) = permit(&message) {
-                            PERMITTED_AT_MS.store(
-                                if yes { unix_ms(SystemTime::now()) } else { 0 },
-                                Ordering::Relaxed,
-                            );
-                        }
+                        // An expired word is never handed over; a kept one is, as datagrams are.
+                        PERMITTED_AT_MS.store(
+                            if permit(&message) {
+                                unix_ms(SystemTime::now())
+                            } else {
+                                0
+                            },
+                            Ordering::Relaxed,
+                        );
                     }
                     Ok(None) => {}
                     Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
@@ -463,15 +463,15 @@ mod tests {
     }
 
     #[test]
-    fn the_camera_is_open_for_a_second_and_a_half_after_a_yes_and_shut_by_a_no() {
+    fn the_camera_is_open_for_three_seconds_after_an_open_and_shut_by_a_shut() {
         let _turn = PERMIT.lock().unwrap_or_else(|e| e.into_inner());
         let message = |payload: &[u8]| pai_bus::Message {
             header: pai_bus::Header {
-                topic: CameraPermit::TOPIC.into(),
+                topic: GateSenses::TOPIC.into(),
                 kind: pai_bus::Kind::Latest,
                 enc: pai_bus::JSON.into(),
-                type_name: Some(CameraPermit::TYPE.into()),
-                source: "voice".into(),
+                type_name: Some(GateSenses::TYPE.into()),
+                source: "gate".into(),
                 boot: "0123456789abcdef".into(),
                 seq: 1,
                 at_us: 1,
@@ -484,17 +484,16 @@ mod tests {
             publisher_restarted: false,
             expired: false,
         };
-        assert_eq!(permit(&message(br#"{"allowed":true}"#)), Some(true));
-        assert_eq!(permit(&message(br#"{"allowed":false}"#)), Some(false));
-        assert_eq!(
-            permit(&message(br#"{"look_full":3}"#)),
-            None,
-            "no still is asked of these eyes"
+        assert!(permit(&message(br#"{"open":true}"#)));
+        assert!(!permit(&message(br#"{"open":false,"why":"slide"}"#)));
+        assert!(
+            !permit(&message(br#"{"allowed":true}"#)),
+            "a word that isn't the gate's is no yes"
         );
         PERMITTED_AT_MS.store(unix_ms(SystemTime::now()), Ordering::Relaxed);
         assert!(permitted(SystemTime::now()));
         assert!(
-            !permitted(SystemTime::now() + Duration::from_secs(2)),
+            !permitted(SystemTime::now() + GateSenses::LASTS),
             "no yes for 1.5 s: the eyes close"
         );
         PERMITTED_AT_MS.store(0, Ordering::Relaxed);
@@ -704,10 +703,10 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// The thread as a lamp runs it: the voice's yes on `voice/camera_permit` opens the eyes and the picture is said; its
+    /// The thread as a lamp runs it: the gate's open on `gate/senses` opens the eyes and the picture is said; its
     /// no removes the file at once; the lamp's end removes the file.
     #[test]
-    fn the_voices_yes_says_the_frames_and_its_no_and_the_end_remove_them() {
+    fn the_gates_open_says_the_frames_and_its_shut_and_the_end_remove_them() {
         let _turn = PERMIT.lock().unwrap_or_else(|e| e.into_inner());
         note_host(false);
         note_kit(false);
@@ -716,11 +715,12 @@ mod tests {
         let bus = Bus::new(root.join("bus")).unwrap();
         let eyes = start(&dir, &root.join("bus"), None).unwrap();
         let mut client = bus
-            .publisher_declared(CameraPermit::TOPIC, &CameraPermit::declaration(), "voice")
+            .publisher_declared(GateSenses::TOPIC, &GateSenses::declaration(), "gate")
             .unwrap();
-        let mut say = |allowed| {
+        let mut say = |open: bool| {
+            let why = (!open).then(|| "slide".to_owned());
             client
-                .publish_json(pai_bus::monotonic_us(), &CameraPermit { allowed })
+                .publish_json(pai_bus::monotonic_us(), &GateSenses { open, why })
                 .unwrap();
         };
         say(true);
@@ -731,7 +731,7 @@ mod tests {
         while said(&bus).is_none() && std::time::Instant::now() < until {
             std::thread::sleep(Duration::from_millis(20));
         }
-        let (message, image) = said(&bus).expect("a frame said under the voice's yes");
+        let (message, image) = said(&bus).expect("a frame said under the gate's open");
         assert_eq!(message.header.source, "eyes");
         assert_eq!(image.path, file.display().to_string());
         assert!(file.exists());
@@ -749,7 +749,7 @@ mod tests {
     }
 
     #[test]
-    fn the_voice_s_permit_opens_the_simulated_head_and_never_the_host_webcam() {
+    fn the_gates_word_opens_the_simulated_head_and_never_the_host_webcam() {
         // (always, on_mark, marked, permitted) -> (head, host)
         assert_eq!(
             camera_open(false, true, false, true, false),
