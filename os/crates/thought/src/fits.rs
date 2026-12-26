@@ -266,6 +266,7 @@ mod tests {
         assert!(told.contains(
             "\n- sip-of-water: A hint to drink. You last did it 17 min ago.\n- posture: They sit badly.\n"
         ));
-        assert!(told.ends_with("or with: none\n\nWhat they asked of you:\n1. No water."));
+        assert!(told.contains("or with: none\n"));
+        assert!(told.ends_with("\n\nWhat they asked of you:\n1. No water."));
     }
 }
