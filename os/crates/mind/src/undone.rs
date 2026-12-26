@@ -32,10 +32,11 @@ const LOOK: &str = " What they want done, or no longer want, and what you have j
 function, without a word. What you have just asked them or offered them, they haven't answered yet: wait for it. If \
 there is nothing to do, answer: nothing.";
 
-/// What was done with a line whose answer `called` something, or nothing, and whose marks made the body `moves`: they
-/// are taken out of its words, and told "so far: nothing" of "[nod] There." it nodded once more. A marked light isn't
-/// told: it goes back by itself, and the one they asked for is still to be made. Behind an exchange whose look back was
-/// ended it stands alone: with [`LOOK`] too, the next answer said no word, 12 times of 12 (27 Dec).
+/// What was done with a line whose answer `called` something, or nothing, and whose marks asked the body for `moves`:
+/// they are taken out of its words, and told "so far: nothing" of "[nod] There." it nodded once more. Asked for, not
+/// made: whether the body did them isn't known here. A marked light isn't told: it goes back by itself, and the one they
+/// asked for is still to be made. Behind an exchange whose look back was ended it stands alone: with [`LOOK`] too, the
+/// next answer said no word, 12 times of 12 (27 Dec).
 pub(crate) fn fact(called: bool, moves: &[String]) -> String {
     if !called && moves.is_empty() {
         return format!("{NOTHING}{STILL}");
@@ -48,7 +49,7 @@ pub(crate) fn fact(called: bool, moves: &[String]) -> String {
     let moved = match moves {
         [] => String::new(),
         moves => format!(
-            " Your body has made the moves you marked: {}.",
+            " Your body has been asked for the moves you marked: {}.",
             moves.join(", ")
         ),
     };

@@ -424,7 +424,7 @@ const PICTURED_KEPT: usize = 128;
 pub(crate) struct Did {
     /// Its calls, each with what came of it.
     pub calls: Vec<(crate::model::Call, Value)>,
-    /// The moves its marks made, once a look back at it began.
+    /// The moves its marks asked for, once a look back at it began.
     pub moves: Vec<String>,
     /// A look back at it ([`crate::undone`]) goes on, or was ended before it had an answer: what its words promised may
     /// still be undone.
