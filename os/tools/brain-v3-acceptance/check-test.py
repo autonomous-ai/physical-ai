@@ -1822,6 +1822,22 @@ def first_minute_test():
     expect("slide-job: news told twice fails", slide_job(told=2), 1, "FAIL told-once")
     expect("slide-job: news told behind the slide fails", slide_job(told=0, early=True), 1, "FAIL says-nothing-closed")
     expect("slide-job: an answer to the question it cut fails", slide_job(answers=True), 1, "FAIL cut-stays-cut")
+    def story_due(told=(26.0,), goes_on=True):
+        r = Recording().world(4.0).add(17.0, "voice/state", {"state": "speaking"})
+        r.add(24.0, "schedule/due", {"pending": 1})
+        r.outcome(25.5, "l-1", "l-1", who="voice", what="reply", outcome="cut", took_ms=8_700)
+        r.add(25.6, "voice/state", {"state": "listening"})
+        for at in told:
+            r.add(at, "voice/state", {"state": "speaking"}).add(at + 1.0, "voice/line", {"by": "lamp", "text": "Your eggs are ready."})
+            r.outcome(at + 1.1, "due-1", "due-1", who="voice", what="talk", took_ms=1_000).add(at + 1.2, "voice/state", {"state": "listening"})
+        if goes_on:
+            r.outcome(58.0, "l-1-2", "l-1", who="voice", what="reply", took_ms=20_000)
+        return r.run("story-due")
+    expect("story-due: passes", story_due(), 0, "PASS goes-on")
+    expect("story-due: told after the whole story fails", story_due(told=(50.0,)), 1, "FAIL told-soon")
+    expect("story-due: told twice fails", story_due(told=(26.0, 40.0)), 1, "FAIL told-once")
+    expect("story-due: never told fails", story_due(told=()), 1, "FAIL told-once")
+    expect("story-due: a story that stops there fails", story_due(goes_on=False), 1, "FAIL goes-on")
     def slide_look(pictures=(35.5, 65.5), says=(70.0,)):
         r = Recording().world(4.0).add(5.0, "gate/muted", {"muted": False})
         r.add(15.8, "gate/muted", {"muted": True, "reason": "sleep"}).add(25.0, "gate/muted", {"muted": False})
