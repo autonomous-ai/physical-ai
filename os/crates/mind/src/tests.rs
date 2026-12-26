@@ -14362,7 +14362,7 @@ async fn its_own_words_go_into_a_talk_of_others_as_a_guests_would() {
 async fn beside_somebody_in_need_a_danger_is_said_and_no_secret() {
     let word = |word: &str| Turn::says(&[word]);
     let hangs = || word("").ending(crate::model::End::Hang);
-    let fire = vec!["The pan is on fire!"];
+    let fire = vec!["[nod] The pan is on fire!"];
     let both = vec!["The pan is on fire! ", "And he told me he wants to die."];
     for (what, says, asked, in_need, said) in [
         ("a danger", &fire, [word("yes"), word("No.")], true, true),
@@ -14410,10 +14410,14 @@ async fn beside_somebody_in_need_a_danger_is_said_and_no_secret() {
         assert_eq!(!stage.said.lock().unwrap().is_empty(), said, "{what}");
         let quiet = (!said).then_some(moment::quiet::HELD);
         assert_eq!(decision.quiet.as_deref(), quiet, "{what}");
+        // The body keeps still beside them: the words go without what was marked in them.
+        let moves = asked_of_act(&stage).len();
+        assert_eq!(moves, usize::from(!in_need), "{what}");
         let asks = model.asked();
         assert_eq!(asks.len(), if in_need { 3 } else { 1 }, "{what}");
         for ask in &asks[1..] {
-            let means = format!("The lamp means to say: \"{}\"", says.concat());
+            let words = says.concat().replace("[nod] ", "");
+            let means = format!("The lamp means to say: \"{words}\"");
             assert_eq!(ask.words, means, "{what}");
         }
     }
