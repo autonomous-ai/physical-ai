@@ -4670,12 +4670,24 @@ def scene_go_on_after_wait(messages, report, args, requests):
     asks = [m for m in on(messages, "act/request") if act_kind(m) == "act" and act_what(m) == "music_hype"]
     again = [m for m in asks if m.n > goes[1].n]
     report.check(len(asks) == 2 and len(again) == 1, "dances-again", f"asked {len(asks)} time(s), {len(again)} after the second \"go on\"")
-    ends = [m for m in on(messages, "robot/outcome") if asks and m.payload.get("ask") == asks[0].payload.get("id")]
+
+    def dance_ends(ask):
+        ident = ask.payload.get("id")
+        return [m for m in on(messages, "robot/outcome") if ident and m.payload.get("ask") == ident]
+
+    ends = dance_ends(asks[0]) if asks else []
     gate = [m.payload.get("id") for m in on(messages, STOPS) if m.payload.get("by") == "wait"]
     if need(report, ends, "act-ended", "the end of the first dance"):
-        names = ends[0].payload.get("by_ask")
-        right = bool(gate) and names == gate[-1]
-        report.check(right, "end-names-the-wait", "the dance's end names the gate's ask" if right else f"it names {'another ask' if names else 'none'}")
+        end = ends[0].payload
+        names = end.get("by_ask")
+        right = len(gate) == 2 and bool(names) and names == gate[1] and end.get("outcome") == "cut"
+        report.check(right, "end-names-the-wait", "the second wait cut the dance" if right else
+                     f"{len(gate)} wait(s), dance ended {end.get('outcome')} by {names or 'no ask'}")
+    # Asking a second time is not enough: the body may have refused or been interrupted again.
+    if len(again) == 1:
+        outcomes = [m.payload.get("outcome") for m in dance_ends(again[0])]
+        report.check(outcomes == ["did"], "dance-finished", "the resumed dance completed once" if outcomes == ["did"] else
+                     f"the resumed dance ended {outcomes or 'without a result'}")
 
 
 LETS_GO_US = (8_000_000, 20_000_000)     # let go of, the head waits as after talk, then goes back: judged once it has
