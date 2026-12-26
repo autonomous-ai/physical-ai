@@ -590,7 +590,7 @@ FIELDS = {
     "voice/timing": {"state": _enum(*VOICE), "event": _enum("state", "scheduled", "interrupted", "cancelled", "finished"),
                      "request": _number(0, 10 ** 12, True), "first_audio_us": _number(0, 10 ** 12, True)},
     "voice/turn": {"request": _number(0, 10 ** 12, True), "verdict": _enum("answered", "held_back")},
-    "name/heard": {"score": _number(0, 1)},
+    "name/heard": {"score": _number(0, 1), "rising": _boolean},
     "policy/decisions": {"about": _ident, "choice": _ident, "probability": _number(0, 1), "by": _ident,
                          "took_ms": _number(0, 600000, True),
                          "impulse": _id, "verdict": _enum("go", "wait", "dropped"), "why": _code,

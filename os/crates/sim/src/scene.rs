@@ -1280,8 +1280,10 @@ pub fn play_with(
                 Act::Say(text) => {
                     if calls_the_lamp(text) {
                         let heard = NameHeard {
+                            hearing: 0,
                             score: 0.95,
                             ago_ms: 400,
+                            rising: false,
                         };
                         out.name.publish_json(now_us, &heard)?;
                         played.names += 1;

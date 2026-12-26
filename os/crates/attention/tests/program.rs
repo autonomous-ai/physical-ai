@@ -193,7 +193,7 @@ fn a_clock_file_without_its_boot_id_is_refused() {
     assert_eq!(status.code(), Some(2));
 }
 
-/// The lamp's name rising in the picture (pai-name's first sign, not yet sure)
+/// The lamp's name rising in the picture (pai-name's first sign, still being said)
 /// turns the focus to who calls: the larger of two faces, though the other
 /// came first and is the focus.
 #[test]
@@ -236,7 +236,7 @@ fn a_rising_name_in_the_picture_makes_the_caller_the_focus() {
             json!({"faces": {"at_us": at_us, "faces": [f1]}})
         };
         if both {
-            signals["name"] = json!({"began_us": at_us - 100_000, "at_us": at_us, "sure": false});
+            signals["name"] = json!({"began_us": at_us - 100_000, "at_us": at_us, "sure_percent": 93, "rising": true});
         }
         world.publish_json(at_us, &picture(signals)).unwrap();
         while let Some(message) = said.recv(Duration::from_millis(40)).unwrap() {

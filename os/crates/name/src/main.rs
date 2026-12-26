@@ -7,7 +7,7 @@ use pai_name::{
     hear::Hearer,
     own,
     quiet::{self, Loudness, Quiet},
-    said::{GAP, Hearings},
+    said::{GAP, Hearings, Telling},
 };
 use std::{
     io::{self, Write},
@@ -16,25 +16,21 @@ use std::{
     time::{Duration, Instant},
 };
 
-const USAGE: &str = "usage: pai-name --models ABSOLUTE_DIR [--name-model ABSOLUTE_FILE] [--microphone mic1|mic2] [--least SCORE] [--step-ms 80|40|20|10] [--near SCORE] [--nearing SCORE] [--bus-root ABSOLUTE_DIR]\n       pai-name check MODELS_DIR [--name-model ABSOLUTE_FILE] [--step-ms 80|40|20|10 [--wake SCORE]] FILE...";
+const USAGE: &str = "usage: pai-name --models ABSOLUTE_DIR [--name-model ABSOLUTE_FILE] [--microphone mic1|mic2] [--least SCORE] [--step-ms 80|40|20|10] [--bus-root ABSOLUTE_DIR]\n       pai-name check MODELS_DIR [--name-model ABSOLUTE_FILE] [--step-ms 80|40|20|10 [--wake SCORE]] FILE...";
 const HELP: &str = "Hears the lamp's name in what its microphone hears. See docs/name.md.
 
   --models      a directory holding melspectrogram.onnx, embedding_model.onnx and name.onnx
   --name-model  absolute path to the robot's classifier (default: name.onnx in --models)
   --microphone  whose sound to listen to, as the voice publishes it on the bus (mic2)
-  --least       the score from which the name counts as heard, 0.5 to 1 (0.9)
+  --least       the score from which a hearing is told, 0.05 to 1 (0.5): how sure it is goes with
+                it, and who reads it decides what is sure enough
   --step-ms     80, 40, 20 or 10: a step's score is the highest of 80 / STEP_MS grids, each this
                 much later than the one before, so a name between two steps of 80 ms is
                 scored where it lies (#694); the models' work grows as many times (80)
-  --near        also say each hearing that reaches this lower bar, 0.05 to under --least,
-                on name/near when it is over, with its highest score; nothing else changes.
-  --nearing     also say the first sign of each hearing that reaches this score, 0.05 to
-                under --least, on name/nearing, while the word is still being said.
   --bus-root    the bus's directory (PAI_BUS_ROOT, or /run/pai-bus)
 
-It listens to MICROPHONE/audio and publishes name/rising as each hearing begins,
-name/heard when it is over, name/near with --near, name/nearing with --nearing, and how
-it is on diagnostics.
+It listens to MICROPHONE/audio and publishes each hearing on name/heard: from its first
+sign, again each time it is surer, and once more when it is over. How it is goes on diagnostics.
 It keeps no sound and writes none down.
 
 pai-name check MODELS_DIR FILE... runs the same models over files of sound (16 kHz, one
@@ -46,9 +42,9 @@ the former cascade. Live scoring runs all selected grids.";
 
 /// The name it publishes under, and reports as.
 const NAME: &str = "name";
-const DEFAULT_LEAST: f32 = 0.9;
-#[cfg(test)]
-const DEFAULT_NEAR: f32 = 0.5;
+const DEFAULT_LEAST: f32 = 0.5;
+/// `check` prints a hearing from this score on, as every count of the model so far.
+const CHECKED: f32 = 0.9;
 /// The floor of a run of scores that stayed under both bars and is still
 /// worth a journal line (#3923): a "Lamp" misheard as "Ma'am" or "Blake"
 /// is lost under the near bar, and the line tells about 0.3 from about 0.
@@ -66,10 +62,6 @@ struct Arguments {
     least: f32,
     /// `--step-ms`: the grids a step's score is the highest of (`hear::Grids`).
     step_ms: usize,
-    /// `--near`: the lower bar of the hearings said on `name/near`.
-    near: Option<f32>,
-    /// `--nearing`: the bar of the first signs said on `name/nearing`.
-    nearing: Option<f32>,
     bus: Option<PathBuf>,
 }
 
@@ -84,8 +76,6 @@ fn parse(mut arguments: impl Iterator<Item = String>) -> Result<Option<Arguments
     let (mut models, mut microphone, mut least, mut bus) = (None, None, None, None);
     let mut name_model = None;
     let mut step_ms = None;
-    let mut near = None;
-    let mut nearing = None;
     while let Some(option) = arguments.next() {
         if option == "--help" || option == "-h" {
             return Ok(None);
@@ -110,13 +100,11 @@ fn parse(mut arguments: impl Iterator<Item = String>) -> Result<Option<Arguments
                 let score: f32 = value
                     .parse()
                     .ok()
-                    .filter(|score| (0.5..=1.0).contains(score))
-                    .ok_or("--least is a score from 0.5 to 1")?;
+                    .filter(|score| (0.05..=1.0).contains(score))
+                    .ok_or("--least is a score from 0.05 to 1")?;
                 least.replace(score).is_some()
             }
             "--step-ms" => step_ms.replace(step_of(&value)?).is_some(),
-            "--near" => near.replace(near_of(&value)?).is_some(),
-            "--nearing" => nearing.replace(near_of(&value)?).is_some(),
             other => return Err(format!("unknown option {other}")),
         };
         if twice {
@@ -124,34 +112,14 @@ fn parse(mut arguments: impl Iterator<Item = String>) -> Result<Option<Arguments
         }
     }
     let step_ms = step_ms.unwrap_or(80);
-    let least = least.unwrap_or(DEFAULT_LEAST);
-    if [near, nearing]
-        .into_iter()
-        .flatten()
-        .any(|bar| bar >= least)
-    {
-        return Err("--near and --nearing are under --least".into());
-    }
     Ok(Some(Arguments {
         name_model,
         models: models.ok_or("--models is required")?,
         microphone: microphone.unwrap_or_else(|| "mic2".to_owned()),
-        least,
+        least: least.unwrap_or(DEFAULT_LEAST),
         step_ms,
-        near,
-        nearing,
         bus,
     }))
-}
-
-/// `--near`'s score: from 0.05 to under 1 (and under `--least`, checked
-/// once both are read).
-fn near_of(value: &str) -> Result<f32, String> {
-    value
-        .parse()
-        .ok()
-        .filter(|score| (0.05..1.0).contains(score))
-        .ok_or_else(|| "--near is a score from 0.05 to under --least".to_owned())
 }
 
 /// `--step-ms`'s step: one of `hear::STEPS_MS`.
@@ -230,13 +198,6 @@ fn report(
         .with("sound_lost", counted.lost)
 }
 
-/// Both event topics are shown alive while no name is heard, so that a
-/// quiet longer than the bus's lease never takes either for gone (#891).
-fn renew(heard: &mut Publisher, rising: &mut Publisher) {
-    let _ = heard.alive();
-    let _ = rising.alive();
-}
-
 fn run(arguments: &Arguments) -> io::Result<()> {
     let started = Instant::now();
     let models = Hearer::load_with_name(&arguments.models, arguments.name_model.as_deref())
@@ -257,38 +218,13 @@ fn run(arguments: &Arguments) -> io::Result<()> {
     let mut voice = own::Voice::on(&bus, NAME, own::its_name)?;
     let mut heard: Publisher =
         bus.publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), NAME)?;
-    // The first sign of each hearing, as soon as the score reaches the bar
-    // (#782): what looks up at the name, and a call's wait, read it.
-    let mut rising: Publisher =
-        bus.publisher_declared(NameHeard::RISING_TOPIC, &NameHeard::declaration(), NAME)?;
     let mut health: Publisher =
         bus.publisher_declared(Diagnostic::TOPIC, &Diagnostic::declaration(), NAME)?;
-    // Hearings that reach the lower bar (`--near`), on a topic of their own.
-    let mut nears = arguments.near.map(Hearings::new);
-    let mut near_heard: Option<Publisher> = match arguments.near {
-        Some(_) => {
-            Some(bus.publisher_declared(NameHeard::NEAR_TOPIC, &NameHeard::declaration(), NAME)?)
-        }
-        None => None,
-    };
-    // The first sign of something so like the name that it may be it, while
-    // the word is still being said (`--nearing`).
-    let mut nearing = match arguments.nearing {
-        Some(bar) => {
-            let declared = NameHeard::declaration();
-            let said = bus.publisher_declared(NameHeard::NEARING_TOPIC, &declared, NAME)?;
-            Some((Hearings::new(bar), said))
-        }
-        None => None,
-    };
     log(&format!(
-        "started models={} loaded_ms={} listening_to={topic} sleep_source=off least={} near={} quiet_below=off step_ms={} embedding={} stop_least=off rescue=off not_while_speaking=off bus_root={}",
+        "started models={} loaded_ms={} listening_to={topic} sleep_source=off least={} quiet_below=off step_ms={} embedding={} stop_least=off rescue=off not_while_speaking=off bus_root={}",
         arguments.models.display(),
         loaded.as_millis(),
         arguments.least,
-        arguments
-            .near
-            .map_or("off".to_owned(), |score| score.to_string()),
         arguments.step_ms,
         // Shared: the second model's layers once a frame for all the grids
         // (`embed.rs`); whole: each grid's 76 frames through the model.
@@ -298,12 +234,14 @@ fn run(arguments: &Arguments) -> io::Result<()> {
         },
         bus.root().display(),
     ));
-    let mut hearings = Hearings::new(arguments.least);
+    let mut telling = Telling::new(arguments.least);
     // Whatever the switches are: a missed call shows how near it came.
-    let mut under_bars = UnderBars::new(arguments.near.unwrap_or(arguments.least));
+    let mut under_bars = UnderBars::new(arguments.least);
     if let Some(line) = under_bars.off() {
         log(&line);
     }
+    // The hearing being told: when its first sign was.
+    let mut hearing: Option<u64> = None;
     let mut counted = Counted::default();
     let (mut total_heard, mut total_steps) = (0u64, 0u64);
     let mut source = Source::default();
@@ -348,14 +286,8 @@ fn run(arguments: &Arguments) -> io::Result<()> {
                 .own
                 .is_saying(at_us(now).saturating_sub(u64::from(name.ago_ms) * 1000))
         };
-        // A late batch can contain more than one call. Save the near
-        // run at each fall, before the next call can change it.
-        let mut finished = Vec::new();
-        let mut record = |name: Option<NameHeard>, near: Option<NameHeard>| {
-            if name.is_some() || near.is_some() {
-                finished.push((name, near));
-            }
-        };
+        // In the order they came: a late batch can contain more than one call.
+        let mut news: Vec<NameHeard> = Vec::new();
         if let Some(message) = message
             && failed.is_none()
         {
@@ -378,13 +310,7 @@ fn run(arguments: &Arguments) -> io::Result<()> {
                     if follows != Follows::On {
                         counted.lost += u64::from(lost);
                         hearer.forget();
-                        if let Some((signs, _)) = &mut nearing {
-                            signs.cut(made);
-                        }
-                        record(
-                            hearings.cut(made),
-                            nears.as_mut().and_then(|nears| nears.cut(made)),
-                        );
+                        telling.cut(made, &mut news);
                         if let Some(line) = under_bars.cut(made) {
                             log(&line);
                         }
@@ -414,27 +340,9 @@ fn run(arguments: &Arguments) -> io::Result<()> {
                                 // sound that much older.
                                 let of = sound_at(made, newest - step + u64::from(score.late));
                                 let judged = score.name;
-                                record(
-                                    hearings.score_of(judged, of, made),
-                                    nears
-                                        .as_mut()
-                                        .and_then(|near| near.score_of(judged, of, made)),
-                                );
+                                telling.score_of(judged, of, made, &mut news);
                                 if let Some(line) = under_bars.score(judged, made) {
                                     log(&line);
-                                }
-                                if let Some((signs, said)) = &mut nearing {
-                                    signs.score_of(judged, of, made);
-                                    if let Some(first) = signs.rising(made) {
-                                        let first = older(first, behind);
-                                        let _ = said.publish_json(at_us(now), &first);
-                                    }
-                                }
-                                if let Some(first) = hearings.rising(made) {
-                                    let first = older(first, behind);
-                                    if !its_own(&first) {
-                                        let _ = rising.publish_json(at_us(now), &first);
-                                    }
                                 }
                             }
                         }
@@ -448,41 +356,34 @@ fn run(arguments: &Arguments) -> io::Result<()> {
                 _ => counted.lost += 1,
             }
         }
-        if let Some((signs, _)) = &mut nearing {
-            signs.tick(made);
-        }
-        record(
-            hearings.tick(made),
-            nears.as_mut().and_then(|near| near.tick(made)),
-        );
+        telling.tick(made, &mut news);
         if let Some(line) = under_bars.tick(made) {
             log(&line);
         }
-        for (name_said, near_said) in finished {
-            let near_said = near_said.map(|near| older(near, behind));
-            if let (Some(near), Some(publisher)) =
-                (near_said.filter(|near| !its_own(near)), near_heard.as_mut())
-            {
-                let _ = publisher.publish_json(at_us(now), &near);
-                log(&format!(
-                    "near its name: score={:.3} began_ms_ago={}",
-                    near.score, near.ago_ms
-                ));
+        for name in news {
+            let mut name = older(name, behind);
+            hearing = hearing.or(Some(at_us(now)));
+            name.hearing = hearing.unwrap_or_default();
+            if !name.rising {
+                hearing = None;
             }
-            if let Some(name) = name_said {
-                let name = older(name, behind);
-                if its_own(&name) {
-                    log(&format!("its own name: score={:.3}", name.score));
-                    continue;
-                }
-                total_heard += 1;
-                counted.heard += 1;
+            let own = its_own(&name);
+            if !own {
                 let _ = heard.publish_json(at_us(now), &name);
-                log(&format!(
-                    "heard its name: score={:.3} began_ms_ago={}",
-                    name.score, name.ago_ms,
-                ));
             }
+            if name.rising {
+                continue;
+            }
+            if own {
+                log(&format!("its own name: score={:.3}", name.score));
+                continue;
+            }
+            total_heard += 1;
+            counted.heard += 1;
+            log(&format!(
+                "heard its name: score={:.3} began_ms_ago={}",
+                name.score, name.ago_ms,
+            ));
         }
         if now.duration_since(reported) >= Duration::from_millis(950) {
             reported = now;
@@ -497,13 +398,9 @@ fn run(arguments: &Arguments) -> io::Result<()> {
                     total_heard,
                 ),
             );
-            renew(&mut heard, &mut rising);
-            if let Some(publisher) = near_heard.as_mut() {
-                let _ = publisher.alive();
-            }
-            if let Some((_, publisher)) = nearing.as_mut() {
-                let _ = publisher.alive();
-            }
+            // Shown alive while no name is heard, so that a quiet longer than the bus's lease never
+            // takes the topic for gone (#891).
+            let _ = heard.alive();
         }
         // Include the loudest sample of each step in the minute's diagnostics.
         if now.duration_since(told) >= Duration::from_secs(60) {
@@ -669,7 +566,7 @@ fn check(models: &str, options: &CheckOptions<'_>) -> io::Result<()> {
             // Each block waits for the woken grids, so a file scores the
             // same every time.
             Some(bar) => loaded
-                .with_wake(*bar, DEFAULT_LEAST)
+                .with_wake(*bar, CHECKED)
                 .map(|loaded| loaded.waiting(true)),
             None => Ok(loaded),
         })
@@ -680,7 +577,7 @@ fn check(models: &str, options: &CheckOptions<'_>) -> io::Result<()> {
     for file in *files {
         let samples = samples_of(&std::fs::read(file)?);
         hearer.forget();
-        let mut hearings = Hearings::new(DEFAULT_LEAST);
+        let mut hearings = Hearings::new(CHECKED);
         let (mut highest, mut at_step) = (0f32, 0u64);
         // Each score is of the file's sound to the end of its step, the
         // first 80 ms after the start's silence (`quiet::LEAD`, #6114).
@@ -824,47 +721,22 @@ mod tests {
         parse(text.split_whitespace().map(str::to_owned))
     }
 
-    /// #891: a quiet longer than the lease leaves both topics with their
-    /// publisher, as the heartbeat renews both; renewing one alone loses
-    /// the other.
+    /// #891: a quiet longer than the lease leaves the topic with its publisher, as the heartbeat
+    /// renews it.
     #[test]
-    fn a_quiet_longer_than_the_lease_keeps_both_topics_alive() {
+    fn a_quiet_longer_than_the_lease_keeps_the_topic_alive() {
         let root = std::path::PathBuf::from(format!("/tmp/lnr-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
         let bus = Bus::new(&root).unwrap().lease(Duration::from_millis(300));
-        let declared = NameHeard::declaration();
         let mut heard = bus
-            .publisher_declared(NameHeard::TOPIC, &declared, NAME)
+            .publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), NAME)
             .unwrap();
-        let mut rising = bus
-            .publisher_declared(NameHeard::RISING_TOPIC, &declared, NAME)
-            .unwrap();
-        let live = |topic: &str| bus.publishers(topic).unwrap().len();
-        // Each half is half a second, still longer than the lease, renewed
-        // every 100 ms as before: what lapses is 200 ms past its lease at
-        // the check, and what is renewed is never within 200 ms of it
-        // (#1128).
         for _ in 0..5 {
-            renew(&mut heard, &mut rising);
-            std::thread::sleep(Duration::from_millis(100));
-        }
-        assert_eq!(
-            (live(NameHeard::TOPIC), live(NameHeard::RISING_TOPIC)),
-            (1, 1)
-        );
-        // The heartbeat as it was: only one renewed, every 100 ms, until the
-        // other has lapsed, not a fixed half second (#1806).
-        let until = std::time::Instant::now() + Duration::from_secs(5);
-        while live(NameHeard::RISING_TOPIC) != 0 {
-            assert!(std::time::Instant::now() < until, "never lapsed");
             let _ = heard.alive();
             std::thread::sleep(Duration::from_millis(100));
         }
-        assert_eq!(
-            (live(NameHeard::TOPIC), live(NameHeard::RISING_TOPIC)),
-            (1, 0)
-        );
+        assert_eq!(bus.publishers(NameHeard::TOPIC).unwrap().len(), 1);
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -896,64 +768,20 @@ mod tests {
         }
     }
 
-    /// `--nearing`: off unless set, under the bar, apart from `--near`; its sign comes while the word is
-    /// still being said, before the name's own.
     #[test]
-    fn a_nearing_bar_says_the_first_sign_under_the_bar() {
-        let bars = |text: &str| of(text).map(|read| read.map(|read| (read.near, read.nearing)));
-        assert_eq!(bars("--models /m --near 0.5"), Ok(Some((Some(0.5), None))));
-        assert_eq!(
-            bars("--models /m --near 0.5 --nearing 0.85"),
-            Ok(Some((Some(0.5), Some(0.85))))
-        );
-        for refused in ["0.9", "0.01", "x", "0.85 --nearing 0.8"] {
-            assert!(of(&format!("--models /m --nearing {refused}")).is_err());
-        }
-        let start = Instant::now();
-        let (mut name, mut signs) = (Hearings::new(0.9), Hearings::new(0.85));
-        let mut said = Vec::new();
-        for (step, score) in [0.6, 0.87, 0.88, 0.93, 0.95].into_iter().enumerate() {
-            let at = start + Duration::from_millis(10 * step as u64);
-            signs.score_of(score, at, at);
-            name.score_of(score, at, at);
-            said.extend(signs.rising(at).map(|_| ("near", step)));
-            said.extend(name.rising(at).map(|_| ("name", step)));
-        }
-        assert_eq!(said, [("near", 1), ("name", 3)]);
-    }
-
-    #[test]
-    fn a_near_bar_says_hearings_under_the_bar_and_changes_nothing_else() {
-        let near = |text: &str| of(text).map(|read| read.unwrap().near);
-        assert_eq!(near("--models /m"), Ok(None));
-        assert_eq!(near("--models /m --near 0.5"), Ok(Some(0.5)));
-        assert_eq!(near("--models /m --least 0.95 --near 0.9"), Ok(Some(0.9)));
+    fn the_least_told_is_a_score_and_the_old_bars_are_gone() {
+        let least = |text: &str| of(text).map(|read| read.unwrap().least);
+        assert_eq!(least("--models /m"), Ok(0.5));
+        assert_eq!(least("--models /m --least 0.05"), Ok(0.05));
         for refused in [
-            "--models /m --near 0.9",
-            "--models /m --near 0.95",
-            "--models /m --near 0.01",
-            "--models /m --near x",
-            "--models /m --near 0.5 --near 0.6",
+            "--least 0.01",
+            "--least 1.1",
+            "--least x",
+            "--near 0.5",
+            "--nearing 0.85",
         ] {
-            assert!(of(refused).is_err(), "{refused}");
+            assert!(of(&format!("--models /m {refused}")).is_err(), "{refused}");
         }
-        // One run of scores up to 0.62: near, and not the name.
-        let start = Instant::now();
-        let (mut name, mut nears) = (Hearings::new(0.9), Hearings::new(DEFAULT_NEAR));
-        let (mut heard, mut near) = (Vec::new(), Vec::new());
-        for (step, score) in [0.1, 0.55, 0.62, 0.58, 0.2, 0.1].into_iter().enumerate() {
-            let at = start + Duration::from_millis(80 * step as u64);
-            heard.extend(name.score(score, at));
-            near.extend(nears.score(score, at));
-        }
-        assert!(heard.is_empty());
-        assert_eq!(
-            near,
-            [NameHeard {
-                score: 0.62,
-                ago_ms: 240
-            }]
-        );
     }
 
     /// #3923: a run that stayed under both bars is one journal line with
@@ -962,7 +790,7 @@ mod tests {
     fn a_run_under_both_bars_is_one_line_and_one_at_the_near_bar_is_none() {
         let start = Instant::now();
         let at = |step: u64| start + Duration::from_millis(80 * step);
-        let mut under = UnderBars::new(DEFAULT_NEAR);
+        let mut under = UnderBars::new(DEFAULT_LEAST);
         let lines: Vec<String> = [0.01, 0.12, 0.31, 0.22, 0.02]
             .into_iter()
             .zip(0..)
@@ -970,14 +798,14 @@ mod tests {
             .collect();
         assert_eq!(lines, ["under its bars: best=0.310 began_ms_ago=160"]);
         // A quiet room's runs, under the floor, are no line.
-        let mut under = UnderBars::new(DEFAULT_NEAR);
+        let mut under = UnderBars::new(DEFAULT_LEAST);
         let lines: Vec<String> = [0.01, 0.12, 0.18, 0.15, 0.02]
             .into_iter()
             .zip(0..)
             .filter_map(|(score, step)| under.score(score, at(step)))
             .collect();
         assert!(lines.is_empty(), "{lines:?}");
-        let mut under = UnderBars::new(DEFAULT_NEAR);
+        let mut under = UnderBars::new(DEFAULT_LEAST);
         let lines: Vec<String> = [0.01, 0.2, 0.5, 0.3, 0.02]
             .into_iter()
             .zip(0..)
@@ -996,7 +824,6 @@ mod tests {
         );
         assert!(UnderBars::new(0.05).off().is_some());
         assert_eq!(UnderBars::new(0.21).off(), None);
-        assert_eq!(UnderBars::new(DEFAULT_NEAR).off(), None);
         assert_eq!(UnderBars::new(DEFAULT_LEAST).off(), None);
         // And it is true: a run of 0.19 under a 0.2 bar is no line.
         let start = Instant::now();
@@ -1016,7 +843,7 @@ mod tests {
     #[test]
     fn under_its_bars_is_ten_lines_a_minute_at_most() {
         let start = Instant::now();
-        let mut under = UnderBars::new(DEFAULT_NEAR);
+        let mut under = UnderBars::new(DEFAULT_LEAST);
         let mut lines = Vec::new();
         // A run of 0.3 every 1.2 s for two minutes.
         for run in 0..100u64 {
@@ -1041,10 +868,8 @@ mod tests {
                 name_model: None,
                 models: "/opt/pai/name/models".into(),
                 microphone: "mic2".into(),
-                least: 0.9,
+                least: 0.5,
                 step_ms: 80,
-                near: None,
-                nearing: None,
                 bus: None,
             }
         );
@@ -1058,8 +883,6 @@ mod tests {
                 microphone: "mic1".into(),
                 least: 0.999,
                 step_ms: 80,
-                near: None,
-                nearing: None,
                 bus: Some("/run/pai-bus".into()),
             }
         );
@@ -1245,7 +1068,7 @@ mod tests {
             "",
             "--models relative",
             "--models /m --microphone mic3",
-            "--models /m --least 0.2",
+            "--models /m --least 0.02",
             "--models /m --least high",
             "--models /m --least 1.5",
             "--models /m --bus-root relative",
@@ -1263,8 +1086,10 @@ mod tests {
         let waited = behind_by(10_000_000, 7_600_000);
         assert_eq!(waited, Duration::from_millis(2_400));
         let heard = NameHeard {
+            hearing: 0,
             score: 0.92,
             ago_ms: 80,
+            rising: false,
         };
         assert_eq!(older(heard, waited).ago_ms, 2_480);
         // Sent after it was read, or on a clock that isn't the host's.
