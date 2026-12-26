@@ -568,6 +568,8 @@ impl TasksRequest {
     pub const TYPE: &str = "pai_msgs/TasksRequest";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "tasks/request";
+    /// `pai-tasks`' name on this topic.
+    pub const READER: &str = "tasks_starts";
     /// The two minds, as the kernel names them.
     pub const WRITERS: &[pai_bus::Writer] = &[
         pai_bus::Writer::new("pai-mind.service", "pai"),

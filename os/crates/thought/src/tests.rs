@@ -3240,7 +3240,8 @@ async fn how_they_sit_now_and_music_are_told_to_the_skill_question() {
             desk["head_down"] = down;
         }
         let world = json!({"signals": {"desk": desk}, "heard": {"music_playing_s": 240},
-            "self": {"health": "fault_camera"}});
+            "self": {"unwell": [{"part": "camera", "level": "error", "says": "does not open",
+                "since_us": 60_000_000}]}});
         let now = pai_mind::now::Now::of(&world);
         let view = View {
             now,
@@ -3255,7 +3256,7 @@ async fn how_they_sit_now_and_music_are_told_to_the_skill_question() {
             "{asked}"
         );
         assert!(
-            asked.contains("A part of you isn't well: fault_camera."),
+            asked.contains("Not working in you now: camera, for 47 min: does not open"),
             "{asked}"
         );
     }

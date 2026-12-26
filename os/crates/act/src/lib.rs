@@ -66,7 +66,7 @@ use std::{
 pub const SOURCE: &str = "pai-act";
 /// How it names itself on the bus, as a publisher and a caller: a bus name
 /// is `[a-z][a-z0-9_]`.
-pub const BUS_NAME: &str = "act";
+pub const BUS_NAME: &str = ActRequest::READER;
 /// The talker's service and the skills', with the types they are declared as.
 pub const MIND_MOMENT_SERVICE: &str = "mind/moment";
 pub const MIND_MOMENT_TYPE: &str = "pai_msgs/MindMoment";

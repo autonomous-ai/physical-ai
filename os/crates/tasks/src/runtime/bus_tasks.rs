@@ -341,13 +341,17 @@ fn guard_now(current: &Mutex<Report>, request_id: String) -> io::Result<Guard> {
 #[cfg(all(target_os = "linux", not(test)))]
 fn asks(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
     let (kind, writers) = (TasksRequest::TYPE, TasksRequest::WRITERS);
-    bus.subscribe_from(TasksRequest::TOPIC, "tasks_starts", kind, writers)
+    bus.subscribe_from(TasksRequest::TOPIC, TasksRequest::READER, kind, writers)
 }
 
 /// Read typed off a lamp, as the verdicts are ([`yes::subscribe`]).
 #[cfg(not(all(target_os = "linux", not(test))))]
 fn asks(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
-    bus.subscribe_typed(TasksRequest::TOPIC, "tasks_starts", TasksRequest::TYPE)
+    bus.subscribe_typed(
+        TasksRequest::TOPIC,
+        TasksRequest::READER,
+        TasksRequest::TYPE,
+    )
 }
 
 /// `tasks/request` and what a start is weighed by, each from its own writers.

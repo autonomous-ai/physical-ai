@@ -823,15 +823,6 @@ fn how_the_air_is(air: &pai_msgs::WorldAir, now_us: u64) -> String {
     }
 }
 
-/// A part of the lamp that has failed or stopped answering, as `world/state`'s `self.health` names it;
-/// nothing while it is well.
-fn own_health(view: &View) -> String {
-    match view.world["self"]["health"].as_str() {
-        Some(health) if health != "ok" => format!("A part of you isn't well: {health}.\n"),
-        _ => String::new(),
-    }
-}
-
 /// The minute a time is in: how long a thing has been so is told, and compared, in whole minutes.
 fn whole_minute(at_us: u64) -> u64 {
     const MINUTE: u64 = 60_000_000;
@@ -2509,7 +2500,6 @@ impl Stream {
         text.push_str(&view.now.words(now_us));
         text.push_str(&of_the_desk(view, now_us));
         text.push_str(&as_they_sit(view, now_us));
-        text.push_str(&own_health(view));
         text.push_str(&self.under_way(view, now_us));
         text.push_str(&in_need(view, now_us));
         if let Some(talk) = &view.talk {
@@ -2556,9 +2546,14 @@ impl Stream {
                 ..eyes
             },
         });
+        // Which part isn't well and how badly: its own words are said anew every few seconds.
+        let unwell: String = (view.now.unwell.iter())
+            .map(|one| format!("{} {:?}\n", one.part, one.level))
+            .collect();
         let now = pai_mind::now::Now {
             desk,
             eyes,
+            unwell: Vec::new(),
             posture: None,
             sits: None,
             unseen: None,
@@ -2574,7 +2569,7 @@ impl Stream {
             view.asked,
             now.words(now_us),
             of_the_desk(view, now_us),
-            own_health(view),
+            unwell,
             self.under_way(view, minute)
         )
     }

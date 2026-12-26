@@ -997,6 +997,8 @@ impl ActRequest {
     pub const TYPE: &str = "pai_msgs/ActRequest";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "act/request";
+    /// `pai-act`'s name on this topic: it alone carries an ask out. Others read it for a person's stop.
+    pub const READER: &str = "act";
     /// A task's arg that stops work under way: its number, or `true` for the only one going.
     pub const STOP: &str = "stop";
     /// A task's arg, the talk's alone, about signing a person's computer in (contract 0.235): `"start"`

@@ -308,43 +308,44 @@ fn skills_told(reply: &Value) -> Option<String> {
     (!told.is_empty()).then(|| told.join("\n\n"))
 }
 
-/// Asks `act` of `pai-act`: what is told of it when nobody took it. What the lamp feels is told no end, taken
-/// or not.
+/// Asks `act` of `pai-act`: what is told of it when it wasn't there to take it. What the lamp feels is told
+/// no end, taken or not.
 fn ask_act(acts: &mut Publisher, now: u64, act: &ActRequest) -> Option<stream::Did> {
     let checked = act.check().map_err(|why| why.to_string());
-    let error = ask(acts, now, checked, act).err()?;
+    let error = ask(acts, ActRequest::READER, now, checked, act).err()?;
     let did = lost(ActRequest::TOPIC, now, &act.id, &act.action.what, &error);
     (act.action.kind != pai_msgs::ActionKind::Feel).then_some(did)
 }
 
-/// Asks `start` of `pai-tasks`: what is told of it when nobody took it.
+/// Asks `start` of `pai-tasks`: the same.
 fn ask_start(starts: &mut Publisher, now: u64, start: &TasksRequest) -> Option<stream::Did> {
     let checked = start.check().map_err(|why| why.to_string());
-    let error = ask(starts, now, checked, start).err()?;
-    Some(lost(
-        TasksRequest::TOPIC,
-        now,
-        &start.id,
-        &start.skill,
-        &error,
-    ))
+    let error = ask(starts, TasksRequest::READER, now, checked, start).err()?;
+    let (topic, skill) = (TasksRequest::TOPIC, &start.skill);
+    Some(lost(topic, now, &start.id, skill, &error))
 }
 
-/// Publishes `what` once it is `checked`; an error too when nobody was there to take it.
+/// Publishes `what` once it is `checked`; an error too when `reader`, the one that carries it out, took
+/// none of it. Others may read the same topic: a person's stop comes on `act/request`, and whoever ends
+/// something at a stop takes each ask there, this process too.
 fn ask(
     to: &mut Publisher,
+    reader: &str,
     now: u64,
     checked: Result<(), String>,
     what: &impl serde::Serialize,
 ) -> Result<(), String> {
     checked?;
-    match to
-        .publish_json(now, what)
-        .map_err(|e| e.to_string())?
-        .delivered
-    {
-        0 => Err("nobody is there to take it".to_owned()),
-        _ => Ok(()),
+    let before = to.subscribers();
+    to.publish_json(now, what).map_err(|e| e.to_string())?;
+    let took = to.subscribers().iter().any(|now| {
+        let was = before.iter().find(|was| was.socket == now.socket);
+        now.socket.split('.').next() == Some(reader)
+            && now.delivered > was.map_or(0, |was| was.delivered)
+    });
+    match took {
+        true => Ok(()),
+        false => Err("nobody is there to take it".to_owned()),
     }
 }
 
@@ -829,8 +830,11 @@ fn run(args: Args) -> Result<(), String> {
     let mut out = bus
         .publisher_declared(ThoughtStep::TOPIC, &ThoughtStep::declaration(), SOURCE)
         .map_err(|error| format!("{}: {error}", ThoughtStep::TOPIC))?;
-    // The step's acts, for `pai-act`, the one that carries them out (the design's row 19).
+    // The step's acts, for `pai-act`, the one that carries them out (the design's row 19), also as soon as
+    // it is up.
     let mut acts = bus
+        .clone()
+        .rescan_every(Duration::ZERO)
         .publisher_declared(ActRequest::TOPIC, &ActRequest::declaration(), SOURCE)
         .map_err(|error| format!("{}: {error}", ActRequest::TOPIC))?;
     // The skills a step starts, for `pai-tasks`, also as soon as it is up.
@@ -1763,10 +1767,11 @@ mod tests {
         );
     }
 
-    /// An act that nobody was there to take is told as ended, so a skill picked for the moment isn't "under
-    /// way" for good; one that was taken has its end from who took it. A feeling is told no end either way.
+    /// An act that `pai-act` wasn't there to take is told as ended, so a skill picked for the moment isn't
+    /// "under way" for good, whoever else reads the topic for a person's stop: this process does. One it
+    /// took has its end from there. A feeling is told no end either way.
     #[test]
-    fn an_act_nobody_took_is_told_as_ended() {
+    fn an_act_its_doer_did_not_take_is_told_as_ended() {
         let dir = tempfile::Builder::new()
             .prefix("th")
             .tempdir_in("/tmp")
@@ -1775,6 +1780,7 @@ mod tests {
         let mut acts = (bus.clone().rescan_every(Duration::ZERO))
             .publisher_declared(ActRequest::TOPIC, &ActRequest::declaration(), SOURCE)
             .unwrap();
+        let _stops = pai_thought::stops::listen(&bus, SOURCE).unwrap();
         let act = |kind: &str, what: &str| -> ActRequest {
             let told = serde_json::json!({"id": "run-1-fits", "at_us": 5, "from": "thought",
                 "cause": "run-1-fits", "action": {"kind": kind, "what": what}});
@@ -1787,13 +1793,18 @@ mod tests {
         assert_eq!(did.ask, water.id);
         assert_eq!(did.went, "dropped, nobody is there to take it, your ask");
         assert!(ask_act(&mut acts, 9, &act("feel", "calm")).is_none());
-        let mut there = bus.subscribe(ActRequest::TOPIC, "act").unwrap();
-        assert!(ask_act(&mut acts, 10, &water).is_none());
-        let taken = there
-            .recv(Duration::from_secs(2))
-            .unwrap()
-            .expect("the act");
-        assert_eq!(taken.parse::<ActRequest>().unwrap().id, water.id);
+        for _ in 0..2 {
+            // It is up, and ends again.
+            let mut doer = bus
+                .subscribe(ActRequest::TOPIC, ActRequest::READER)
+                .unwrap();
+            assert!(ask_act(&mut acts, 10, &water).is_none());
+            assert!(ask_act(&mut acts, 11, &water).is_none());
+            let taken = doer.recv(Duration::from_secs(2)).unwrap().expect("the act");
+            assert_eq!(taken.parse::<ActRequest>().unwrap().id, water.id);
+            drop(doer);
+            assert!(ask_act(&mut acts, 12, &water).is_some());
+        }
     }
 
     /// The skills' list closes the opening: one line a skill, its steps named, nothing for none.
