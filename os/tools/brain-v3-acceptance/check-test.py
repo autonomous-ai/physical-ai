@@ -3131,10 +3131,11 @@ def made_slide_test():
         slide(10.0, False)
         if how == "over its words":
             r.add(18.0, "voice/state", {"state": "speaking"})
-            r.add(quiet, "voice/state", {"state": "resting"})
         if played:
             slide(20.0, True)
             slide(26.0, False)
+        if how == "over its words":
+            r.add(quiet, "voice/state", {"state": "resting"})
         for t in range(12, 38):
             shut = asleep <= t < awake or t == again
             mute(t + 0.01, shut and not chosen, chosen and (t < 26 or kept))
