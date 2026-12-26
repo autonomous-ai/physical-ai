@@ -6380,6 +6380,7 @@ Fields of `RobotOutcome` (`crates/msgs/src/brain_v3.rs`):
 | `who` | one of `voice`, `body`, `light`, `actions`, `skills`, `tasks`, `schedule`, `apps` | — | — |
 | `what` | string | — | The act, by name (`is_act_name`, contract 0.10): the verb, then after a dot what it acted on where it names one (`say`, `say.<skill>`, `move.nod`, `set_reminder`). |
 | `outcome` | one of `did`, `dropped`, `failed`, `cut` | — | — |
+| `effect` | one of `changed`, `already`, `partly`, `nothing` (may be absent) | — | Of one that was done: what it changed. |
 | `why` | string (may be absent) | — | Why, as a short code. |
 | `by` | string (may be absent) | — | Who cut or outranked it: the claim's source (a part's name, or a skill's as `skill:<name>`). |
 | `by_ask` | string (may be absent) | — | Which ask of that one's (stage 1, seam 1): the ask that took this one's place, or that held it so that this one was dropped. |
@@ -6398,6 +6399,7 @@ Example values (made up from the type, not from a lamp):
   "who": "voice",
   "what": "example",
   "outcome": "did",
+  "effect": "changed",
   "why": "example",
   "by": "example",
   "by_ask": "example",
@@ -6902,6 +6904,7 @@ Fields of `ActProgress` (`crates/msgs/src/act_progress.rs`):
 | `from` | one of `reflex`, `other` (may be absent) | — | For an act nobody asked for by an id: what it came from. |
 | `task` | integer (may be absent) | — | The work it was for, by `pai-tasks`' number, where its teller knows it. |
 | `heard` | integer (may be absent) | — | Of speech: how many of its characters were played to their end, spaces left out. |
+| `effect` | one of `changed`, `already`, `partly`, `nothing` (may be absent) | — | Of one that was done: what it changed (0.420). |
 | `why` | string (may be absent) | — | — |
 | `by` | string (may be absent) | — | Who ended it, or had the turn. |
 | `by_ask` | string (may be absent) | — | Which ask of theirs. |
@@ -6923,6 +6926,7 @@ Example values (made up from the type, not from a lamp):
   "from": "reflex",
   "task": 1,
   "heard": 1,
+  "effect": "changed",
   "why": "example",
   "by": "example",
   "by_ask": "example",

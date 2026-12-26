@@ -154,6 +154,12 @@ struct Replied {
 }
 
 impl Replied {
+    /// What it changed, where its part's answer says so and its end is told here.
+    fn effect(&self) -> Option<pai_msgs::Effect> {
+        let done = self.ends == Some(Went::Did);
+        (self.result.as_ref().filter(|_| done)).and_then(pai_msgs::Effect::of_reply)
+    }
+
     fn taken() -> Self {
         Self {
             accepted: true,
@@ -322,6 +328,7 @@ impl Ended {
             who: self.who,
             what: self.what,
             outcome: went,
+            effect: None,
             // What was done has no reason to give.
             why: (!why.is_empty()).then(|| why.to_owned()),
             by: None,
@@ -1897,7 +1904,11 @@ impl Act {
                 }
             }
             if let (Some(work), Some(went), false) = (work, replied.ends, told) {
-                self.end(work, went, &replied.why, now_us);
+                let end = pai_msgs::RobotOutcome {
+                    effect: replied.effect(),
+                    ..work.outcome(went, &replied.why, now_us)
+                };
+                self.tell_end(&end, now_us);
             }
             if let Some(at) = self.asking.iter().position(|(asked, _)| *asked == id) {
                 let (_, call) = self.asking.swap_remove(at);
@@ -5842,6 +5853,7 @@ mod tests {
             who: pai_msgs::Actor::Voice,
             what: "say".to_owned(),
             outcome: Went::Did,
+            effect: None,
             why: None,
             by: None,
             by_ask: None,
@@ -5917,6 +5929,7 @@ mod tests {
             who: pai_msgs::Actor::Voice,
             what: "say.mind".to_owned(),
             outcome,
+            effect: None,
             why: by.map(|_| "stop".to_owned()),
             by: by.map(str::to_owned),
             by_ask: None,
