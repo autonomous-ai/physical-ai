@@ -65,6 +65,7 @@ pub mod service_write;
 pub mod stops;
 pub mod task;
 pub mod task_sure;
+pub mod turn_off;
 pub mod unplug;
 pub mod usage;
 pub mod visits;

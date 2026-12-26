@@ -32,18 +32,14 @@
 | `body/unplug_state` | – | – |
 | `call/verdict` | kept | `pai-mind` |
 | `character/energy` | – | `pai-cloud` |
-| `controls/state` | – | `pai-controls` |
 | `controls/touch_state` | – | `pai-controls` |
 | `expression/body` | – | `pai-expression`, `pai-selftest` |
-| `eyes/near` | – | `pai-eyes` |
 | `gate/hold` | kept | `pai-gate` |
 | `gate/muted` | kept | `pai-gate` |
-| `hearing/line` | event | `pai-mind`, `pai-voice` |
 | `name/heard` | – | `pai-name` |
 | `robot/pause` | – | – |
 | `robot/selftest` | – | `pai-selftest` |
 | `voice/care` | – | `pai-voice` |
-| `voice/line` | – | `pai-voice` |
 | `voice/state` | – | `pai-voice` |
 | `world/state` | kept | `pai-world` |
 

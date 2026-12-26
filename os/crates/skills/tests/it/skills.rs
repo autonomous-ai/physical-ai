@@ -14732,6 +14732,18 @@ fn unplug_tool_returns_before_folding_and_says_ready_only_after_render_receipt()
     );
 }
 
+/// Their yes or no to the turn-off question, as `pai-act` brings it
+/// (`skills/turn_off`).
+fn their_answer(bus: &Bus, yes: bool) -> std::io::Result<serde_json::Value> {
+    use pai_msgs::SkillsTurnOffRequest;
+    let (service, stem) = (SkillsTurnOffRequest::SERVICE, SkillsTurnOffRequest::STEM);
+    pai_bus::service::Client::new_private(bus, service, stem, "act")?.call(
+        "a1",
+        &serde_json::json!(SkillsTurnOffRequest { yes }),
+        Duration::from_secs(2),
+    )
+}
+
 /// What the product's `prepare-unplug` asks before it turns the lamp off,
 /// as its `skill.toml` words it (#5774's P2).
 const ASK_OFF: &str = "Shall I turn myself off now";
@@ -14745,15 +14757,13 @@ const INSTALLING: &str = "an update is being installed: try again once it is don
 /// setup change helper, #5763's P1), driven to a confirmed fold: a running
 /// lamp, its storage still written, must never say "You can unplug me now".
 /// The helper answers each line with the next of `answers` (the last again
-/// after them). `heard`, when given, is a line the person says that many ms
-/// after the lamp asks whether to turn off (past the echo tail at 1.5 s, or
-/// inside it). With `busy`, the room is busy throughout. Runs `for_s`
-/// seconds; returns what the helper was asked, every say asked, and whether
-/// the fold was cancelled (the lamp stood up).
+/// after them). `answered`, when given, is their yes or no, as `pai-act`
+/// brings it once the lamp asks whether to turn off. Runs `for_s` seconds;
+/// returns what the helper was asked, every say asked, and whether the fold
+/// was cancelled (the lamp stood up).
 fn unplug_with_turn_off(
     answers: &[serde_json::Value],
-    heard: Option<(&str, u64)>,
-    busy: bool,
+    answered: Option<bool>,
     for_s: u64,
 ) -> (Vec<String>, Vec<serde_json::Value>, bool) {
     use pai_body::unplug::{Phase, Request, State};
@@ -14800,26 +14810,6 @@ fn unplug_with_turn_off(
         assert!(Instant::now() < deadline, "skill never became available");
         std::thread::sleep(Duration::from_millis(10));
     }
-    let mut voice = bus
-        .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
-        .unwrap();
-    let mut room = bus
-        .publisher_declared(
-            pai_msgs::WorldState::TOPIC,
-            &pai_msgs::WorldState::declaration(),
-            "world",
-        )
-        .unwrap();
-    if busy {
-        room.publish_json(
-            pai_ipc::monotonic_us(),
-            &json!({"people_in_view": 0, "known_in_view": 0, "facing_lamp": 0, "someone_talking": false,
-"talking_to": "each_other", "voices_recent": 1, "conversation_open": false, "window_left_ms": 0,
-"tasks_running": 0, "privacy": "open", "muted": false, "quiet_hours": false, "room": "busy",
-"at_ms": 1, "seq": 1}),
-        )
-        .unwrap();
-    }
     let mut caller = UnixStream::connect(tools.join("call.sock")).unwrap();
     caller
         .set_read_timeout(Some(Duration::from_secs(2)))
@@ -14865,7 +14855,6 @@ fn unplug_with_turn_off(
     let (mut asked, mut said) = (Vec::new(), Vec::new());
     let mut answers = answers.iter();
     let mut answer = answers.next().unwrap().clone();
-    let mut heard_at = None;
     // Every say asked and every helper line, answered, for `for_s` s of proof.
     let until = Instant::now() + Duration::from_secs(for_s);
     while Instant::now() < until {
@@ -14907,28 +14896,17 @@ fn unplug_with_turn_off(
             // words, never a note the model may decline or reword.
             assert_eq!(ask["exact"], true, "{ask}");
             assert!(ask.get("note").is_none(), "{ask}");
-            if let Some((_, after_ms)) = heard
+            if let Some(yes) = answered
                 && ask["text"]
                     .as_str()
                     .is_some_and(|text| text.contains(ASK_OFF))
             {
-                heard_at = Some(Instant::now() + Duration::from_millis(after_ms));
+                assert_eq!(their_answer(&bus, yes).unwrap()["taken"], true);
             }
             said.push(ask);
             // Begun, then spoken, as the voice answers: a stay cancels at its begun.
             writeln!(&stream, "{}", json!({"event":"begun"})).unwrap();
             writeln!(&stream, "{}", json!({"outcome":"spoken"})).unwrap();
-        }
-        if let (Some(at), Some((text, _))) = (heard_at, heard)
-            && Instant::now() >= at
-        {
-            heard_at = None;
-            voice
-                .publish_json(
-                    pai_ipc::monotonic_us(),
-                    &heard_line(text, pai_ipc::monotonic_us()),
-                )
-                .unwrap();
         }
         std::thread::sleep(Duration::from_millis(10));
     }
@@ -14953,14 +14931,13 @@ fn notes(said: &[serde_json::Value]) -> Vec<String> {
 }
 
 /// #5774's P2: a confirmed fold turns the lamp off only after it asked and
-/// heard a spoken yes, the lamp's one yes (`first_stand::is_yes`). The ask
-/// is said before the runner, which says the last words itself.
+/// was told yes. The ask is said before the runner, which says the last words
+/// itself.
 #[test]
-fn a_lamp_with_a_turn_off_socket_turns_off_at_the_fold_only_after_a_spoken_yes() {
+fn a_lamp_with_a_turn_off_socket_turns_off_at_the_fold_only_after_a_yes() {
     let (asked, said, stood) = unplug_with_turn_off(
         &[serde_json::json!({"done":{"shutting_down":true}})],
-        Some(("yes", 1_700)),
-        false,
+        Some(true),
         5,
     );
     let notes = notes(&said);
@@ -14972,14 +14949,13 @@ fn a_lamp_with_a_turn_off_socket_turns_off_at_the_fold_only_after_a_spoken_yes()
 }
 
 /// #5774's P2: a false fold (a TV's "I'm unplugging you", "I'm unplugging
-/// the kettle") that hears no yes never powers off: it says it will stay
+/// the kettle") that is told no never powers off: it says it will stay
 /// and stands up, as a "never mind" does.
 #[test]
-fn a_fold_that_hears_no_yes_stands_up_and_never_turns_off() {
+fn a_fold_that_is_told_no_stands_up_and_never_turns_off() {
     let (asked, said, stood) = unplug_with_turn_off(
         &[serde_json::json!({"done":{"shutting_down":true}})],
-        Some(("no, the kettle", 1_700)),
-        false,
+        Some(false),
         5,
     );
     let notes = notes(&said);
@@ -15002,8 +14978,7 @@ fn a_fold_that_hears_no_yes_stands_up_and_never_turns_off() {
 fn a_refused_turn_off_says_not_to_unplug_yet_and_never_says_unplug_me_now() {
     let (asked, said, stood) = unplug_with_turn_off(
         &[serde_json::json!({"refused":"the change helper is busy"})],
-        Some(("yes, go ahead", 1_700)),
-        false,
+        Some(true),
         5,
     );
     assert_eq!(asked, [r#"{"shutdown":"lamp"}"#]);
@@ -15031,8 +15006,7 @@ fn a_turn_off_held_by_an_update_stands_up_at_once_and_asks_to_be_told_again() {
             serde_json::json!({"refused": INSTALLING}),
             serde_json::json!({"done":{"shutting_down":true}}),
         ],
-        Some(("yes", 1_700)),
-        false,
+        Some(true),
         6,
     );
     let notes = notes(&said);
@@ -15042,31 +15016,12 @@ fn a_turn_off_held_by_an_update_stands_up_at_once_and_asks_to_be_told_again() {
     assert!(stood, "the fold was left latched: {notes:?}");
 }
 
-/// #5777's P3: a yes in a busy room (`room/state`) is not taken: the lamp
-/// stays and stands up, never off.
+/// With no answer in the 30 s wait the lamp stays and stands up.
 #[test]
-fn a_yes_in_a_busy_room_stands_up_and_never_turns_off() {
+fn an_ask_nobody_answers_ends_standing_up() {
     let (asked, said, stood) = unplug_with_turn_off(
         &[serde_json::json!({"done":{"shutting_down":true}})],
-        Some(("yes", 1_700)),
-        true,
-        5,
-    );
-    let notes = notes(&said);
-    assert!(asked.is_empty(), "asked {asked:?}, said {notes:?}");
-    assert!(notes[1].contains("Okay, I'll stay"), "{notes:?}");
-    assert!(stood);
-}
-
-/// #5777's P3: a yes heard inside the ask's echo tail (1.5 s) is the lamp's
-/// own, never taken; with no other line in the 30 s wait the lamp stays and
-/// stands up.
-#[test]
-fn a_yes_in_the_echo_tail_is_not_taken_and_the_wait_ends_standing_up() {
-    let (asked, said, stood) = unplug_with_turn_off(
-        &[serde_json::json!({"done":{"shutting_down":true}})],
-        Some(("yes", 500)),
-        false,
+        None,
         34,
     );
     let notes = notes(&said);

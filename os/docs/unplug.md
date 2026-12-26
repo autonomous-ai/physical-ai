@@ -124,7 +124,7 @@ below). An ordinary bedtime request belongs to the bedtime skill.
    `ask_off` line ("My arm is folded. Shall I turn myself off now? Say yes,
    and I will."), said before anything turns off, and waits 30 s
    (`OFF_YES_WAIT`) for a spoken yes, the lamp's one spoken yes
-   (`first_stand::is_yes`, as the first stand's, body.md): a short line
+   (`pai_skills::turn_off_yes::is_yes`): a short line
    opening with yes, heard 1.5 s or more after the ask's words ended (never
    their echo), in a room that isn't busy (`world/state`'s `room`). The first finished
    line after the ask decides; any other words, a busy room, no line within

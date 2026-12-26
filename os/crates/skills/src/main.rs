@@ -1566,6 +1566,9 @@ fn serve(
         dev: options.dev_dir.clone(),
     };
     let wake = waker.clone();
+    if let Err(error) = pai_skills::turn_off::serve(&asks) {
+        eprintln!("pai-skills: skills/turn_off not served: {error}");
+    }
     let opens = pai_skills::opened::Opens::serve(&asks, folders, move || {
         let _ = rustix::io::write(&*wake, &[1]);
     })
@@ -5630,7 +5633,7 @@ fn prepare_unplug(skill: &str, sockets: &Sockets, bus: &Bus) -> (String, RunWent
             // with one, shutdown.md): a false fold stands up, never off.
             Ok(Progress::Ready) if pai_env::var_os(unplug::OFF_SOCKET_ENVIRONMENT).is_some() => {
                 let socket = pai_env::var_os(unplug::OFF_SOCKET_ENVIRONMENT).unwrap_or_default();
-                return match yes_to_turn_off(skill, sockets, bus) {
+                return match yes_to_turn_off(skill, sockets) {
                     Ok(()) => turn_off(sockets, bus, &request, since, Path::new(&socket)),
                     Err(why) => {
                         let by = (why == HEARD_NO).then_some("person");
@@ -5988,7 +5991,7 @@ fn say_unplug_failure(skill: &str, sockets: &Sockets) -> String {
 /// `RESTART_WAIT`: the helper reads one line and checks one lock).
 const TURN_OFF_REQUEST: &str = r#"{"shutdown":"lamp"}"#;
 const TURN_OFF_WAIT: Duration = Duration::from_secs(2);
-/// How long a spoken yes to the turn-off is waited for, once the ask's
+/// How long a yes to the turn-off is waited for, once the ask's
 /// words have ended (#5774's P2).
 const OFF_YES_WAIT: Duration = Duration::from_secs(30);
 /// The helper's refusal while an update installs
@@ -5997,56 +6000,14 @@ const OFF_YES_WAIT: Duration = Duration::from_secs(30);
 /// P2): the lamp says `updating`, stands up at once, and is asked again.
 const OFF_UPDATING: &str = "an update is being installed: try again once it is done";
 
-/// At a proven fold with a turn-off socket: the skill's `ask_off` said,
-/// then a spoken yes waited for, judged by the lamp's one spoken yes
-/// (`first_stand::is_yes`, as the first stand's): a short line opening
-/// with yes, heard 1.5 s or more after the ask's words ended (never their
-/// echo), in a room that isn't busy, within [`OFF_YES_WAIT`]. The first
-/// finished line after the ask decides: any other words are no yes. In a
-/// language other than English nothing is asked, since the yes is heard by
-/// English words only: the lamp stays (#5774's P2).
-/// Words at the turn-off ask that are no yes and no "no" (a TV, someone
-/// else talking): the line first, as silence.
-const NOT_A_YES: &str = "words that aren't a yes were heard";
-/// A spoken no at the turn-off ask ([`says_no`]): it stands first.
-const HEARD_NO: &str = "a spoken no was heard";
+/// A person's no at the turn-off ask: it stands first.
+const HEARD_NO: &str = "they said no";
 
-/// Whether `heard` is a short line opening with a no ("No.", "Nope, stay",
-/// "Don't", "Not now", "Never mind"): as short as a yes, so a TV's long line
-/// that happens to open with "no" stays [`NOT_A_YES`].
-fn says_no(heard: &str) -> bool {
-    let words: Vec<String> = heard
-        .split_whitespace()
-        .map(|word| {
-            word.replace('\u{2019}', "'")
-                .trim_matches(|c: char| !c.is_alphanumeric() && c != '\'')
-                .to_lowercase()
-        })
-        .filter(|word| !word.is_empty())
-        .collect();
-    words.len() <= 5
-        && words.first().is_some_and(|first| {
-            ["no", "nope", "nah", "not", "never"].contains(&first.as_str())
-                || first.ends_with("n't")
-        })
-}
-
-/// Whether the owner's language, as setup keeps it on the bus
-/// (`setup/language`, #10709's A41: published at each start of the lamp and
-/// after each new language), is one other than English. None kept yet, or
-/// one that can't be read or isn't setup's, is English, as no language file
-/// was. Read where the ask is decided, so a language set since is followed.
-fn owner_speaks_other_than_english(bus: &Bus) -> bool {
-    bus.latest(pai_msgs::SetupLanguage::TOPIC)
-        .ok()
-        .flatten()
-        .and_then(|message| message.parse::<pai_msgs::SetupLanguage>().ok())
-        .filter(|language| language.check().is_ok())
-        .is_some_and(|language| language.other_than_english())
-}
-
-fn yes_to_turn_off(skill: &str, sockets: &Sockets, bus: &Bus) -> Result<(), String> {
-    use pai_body::first_stand;
+/// At a proven fold with a turn-off socket: the skill's `ask_off` said, then
+/// their answer waited for ([`pai_skills::turn_off`]): `pai-mind` understands
+/// it, in any language, and `pai-act` brings it. None within [`OFF_YES_WAIT`]
+/// of the ask's words is no yes: the lamp stays (#5774's P2).
+fn yes_to_turn_off(skill: &str, sockets: &Sockets) -> Result<(), String> {
     let lines = sockets
         .may
         .unplug
@@ -6055,56 +6016,25 @@ fn yes_to_turn_off(skill: &str, sockets: &Sockets, bus: &Bus) -> Result<(), Stri
     if let Some(refused) = sockets.may.refuses(&Call::Say(String::new())) {
         return Err(refused);
     }
-    if owner_speaks_other_than_english(bus) {
-        return Err("a spoken yes is heard in English words only".into());
-    }
-    // Subscribed before the ask, so no line after it is missed.
-    let mut heard = bus
-        .subscribe_typed(HearingLine::TOPIC, "skills_unplug_yes", HearingLine::TYPE)
-        .map_err(|error| format!("{} not read: {error}", HearingLine::TOPIC))?;
+    let question = pai_skills::turn_off::Question::put();
+    let mut begun = false;
     let said = say(
         &sockets.say,
         "unplug: turn-off asked",
         skill,
         exact(&lines.ask_off, 8),
         &[],
-        || {},
+        || begun = true,
     );
-    if !said.ends_with(": spoken") {
+    // Begun and cut by the person: what they said may be the answer.
+    if !begun && !said.ends_with(": spoken") {
         return Err(said);
     }
-    let opens = pai_ipc::monotonic_us().saturating_add(first_stand::ECHO_TAIL_US);
-    let until = Instant::now() + OFF_YES_WAIT;
-    while Instant::now() < until {
-        let Some(message) = receive(&mut heard, Duration::from_millis(200)) else {
-            continue;
-        };
-        let Ok(line) = message.parse::<HearingLine>() else {
-            continue;
-        };
-        let Some(text) = line.said_whole() else {
-            continue;
-        };
-        if line.start_us < opens || first_stand::is_echo(text, &lines.ask_off) {
-            continue;
-        }
-        if !first_stand::is_yes(text) {
-            return Err(if says_no(text) { HEARD_NO } else { NOT_A_YES }.into());
-        }
-        let busy = bus
-            .latest(pai_msgs::WorldState::TOPIC)
-            .ok()
-            .flatten()
-            .filter(|message| !message.expired)
-            .and_then(|message| message.parse::<pai_msgs::WorldState>().ok())
-            .is_some_and(|now| now.room == pai_msgs::Room::Busy);
-        return if busy {
-            Err("a yes in a busy room is not taken".into())
-        } else {
-            Ok(())
-        };
+    match question.answer(OFF_YES_WAIT) {
+        Some(true) => Ok(()),
+        Some(false) => Err(HEARD_NO.into()),
+        None => Err(format!("no yes within {} s", OFF_YES_WAIT.as_secs())),
     }
-    Err(format!("no spoken yes within {} s", OFF_YES_WAIT.as_secs()))
 }
 
 /// At a confirmed fold, with a turn-off socket: Ready read once more, then
@@ -9576,37 +9506,6 @@ mod tests {
         assert!(started.elapsed() <= OWNER_WITHIN + Duration::from_secs(1));
     }
 
-    /// #10709's A41: the turn-off's spoken yes reads the owner's language
-    /// from setup's kept `setup/language`, never the file. None kept, `en`,
-    /// or a value not setup's is English, as no file was; any other of
-    /// setup's codes is not, so no English yes is asked.
-    #[test]
-    fn the_owners_language_is_read_from_setups_kept_topic() {
-        let dir = tempfile::tempdir().unwrap();
-        let bus = Bus::new(dir.path().join("bus")).unwrap();
-        assert!(!owner_speaks_other_than_english(&bus));
-        let mut setup = bus
-            .publisher_declared(
-                pai_msgs::SetupLanguage::TOPIC,
-                &pai_msgs::SetupLanguage::declaration(),
-                "setup",
-            )
-            .unwrap();
-        let mut keep = |language: serde_json::Value| {
-            setup
-                .publish_json(pai_ipc::monotonic_us(), &json!({ "language": language }))
-                .unwrap();
-        };
-        keep(json!("vi"));
-        assert!(owner_speaks_other_than_english(&bus));
-        keep(json!("en"));
-        assert!(!owner_speaks_other_than_english(&bus));
-        keep(json!(null));
-        assert!(!owner_speaks_other_than_english(&bus));
-        keep(json!("xx"));
-        assert!(!owner_speaks_other_than_english(&bus));
-    }
-
     /// #10683: only a skill's own trigger run's note is asked as a moment;
     /// a run a person asked for, exact words and a made skill's say never.
     #[test]
@@ -11164,9 +11063,8 @@ mod tests {
 
     /// lamp-52e6, build 12130: "No." to the turn-off ask, the stay line
     /// expired and nothing was cancelled, so the lamp stayed folded. A
-    /// heard no stands even unsaid; silence, and words that are no yes and
-    /// no "no" (a TV, someone else: the Reviewer-lead's P2 on #6519), still
-    /// cancel nothing before the line.
+    /// heard no stands even unsaid; silence, and an ask that was not said,
+    /// still cancel nothing before the line.
     #[test]
     fn a_heard_no_stands_even_when_the_stay_line_expires() {
         let dir = tempfile::Builder::new()
@@ -11179,7 +11077,7 @@ mod tests {
         let sockets = nowhere(dir.path(), unplug_grants());
         let silent = not_turned_off(&sockets, &bus, "r1", "no spoken yes within 30 s");
         assert!(silent.contains("nothing cancelled"), "{silent}");
-        let other = not_turned_off(&sockets, &bus, "r1", NOT_A_YES);
+        let other = not_turned_off(&sockets, &bus, "r1", "the ask was not said");
         assert!(other.contains("nothing cancelled"), "{other}");
         assert!(cancels(&bus).is_none());
         let outcome = not_turned_off(&sockets, &bus, "r1", HEARD_NO);
@@ -11216,29 +11114,6 @@ mod tests {
             "the cancel was out before the line reached the voice, and the line came once"
         );
         assert_eq!(cancels(&bus), Some(1));
-    }
-
-    /// Only a short line opening with a no is a heard no; a TV's or another
-    /// person's words are not (the Reviewer-lead's P2 on #6519).
-    #[test]
-    fn a_no_is_a_short_line_opening_with_one() {
-        for no in [
-            "No.",
-            "Nope, stay.",
-            "Don\u{2019}t.",
-            "Not now",
-            "Never mind",
-        ] {
-            assert!(says_no(no), "{no}");
-        }
-        for not in [
-            "I'm unplugging the kettle",
-            "No way he scored from there, unbelievable",
-            "Hmm",
-            "",
-        ] {
-            assert!(!says_no(not), "{not}");
-        }
     }
 
     /// While the timeout's line is being asked, a "never mind" stands the

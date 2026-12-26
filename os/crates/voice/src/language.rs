@@ -536,33 +536,6 @@ const FIXED_LINES: &[(&str, [&str; 7])] = &[
             "Está bien, lo conservo.",
         ],
     ),
-    // The first stand's ask and its "here I go", sent to the say service as
-    // text (Fourth's finding on #4710). In another language than English it
-    // asks for the touch alone, never the spoken yes.
-    (
-        pai_body::first_stand::ASK_TOUCH_ONLY,
-        [
-            "Mình muốn vươn vai lần đầu tiên. Khi nào bạn sẵn sàng thì đặt tay lên đầu mình nhé.",
-            "はじめて体を伸ばしてみたいな。準備ができたら、頭に手をのせてね。",
-            "我想第一次伸个懒腰。你准备好了，就把手放在我头上吧。",
-            "처음으로 몸을 좀 풀어 보고 싶어요. 준비되면 제 머리에 손을 살짝 올려 주세요.",
-            "J'aimerais m'étirer pour la première fois. Posez la main sur ma tête quand vous le souhaitez.",
-            "Jeg vil gerne strække mig for første gang. Læg din hånd på mit hoved, når du er klar.",
-            "Me gustaría estirarme por primera vez. Pon tu mano sobre mi cabeza cuando quieras.",
-        ],
-    ),
-    (
-        pai_body::first_stand::GOING,
-        [
-            "Được rồi, mình bắt đầu đây.",
-            "よし、いくよ。",
-            "好，我开始啦。",
-            "좋아요, 시작할게요.",
-            "Bon, c'est parti.",
-            "Okay, så er det nu.",
-            "Bueno, allá voy.",
-        ],
-    ),
     // A seated lamp's one line, sent by pai-body as exact words (#7281).
     (
         pai_body::seat_say::RESTS,
@@ -1420,32 +1393,6 @@ mod tests {
             Language::Vietnamese.fixed(pai_msgs::SLEEP_LINE),
             Some("Mình ngủ đây. Chạm vào đầu mình để đánh thức nhé.")
         );
-        // The first stand's ask and "here I go" (#4710).
-        assert_eq!(
-            fixed_in(Some(Language::Korean), pai_body::first_stand::GOING),
-            "좋아요, 시작할게요."
-        );
-        assert_eq!(
-            fixed_in(None, pai_body::first_stand::ASK_TOUCH_ONLY),
-            pai_body::first_stand::ASK_TOUCH_ONLY
-        );
-    }
-
-    /// The first stand reads the voice's language file, and takes a language
-    /// as not English exactly where the voice does.
-    #[test]
-    fn the_first_stand_reads_the_language_as_the_voice_does() {
-        use pai_body::first_stand::{LANGUAGE_FILE, speaks_other_than_english};
-        assert_eq!(LANGUAGE_FILE, FILE_ENVIRONMENT);
-        for text in [
-            "", "en", "vi", "ja\n", "zh", " ko ", "fr", "da\n", "es", "de", "JA",
-        ] {
-            assert_eq!(
-                speaks_other_than_english(Some(text)),
-                matches!(Language::parse(text), Ok(Some(_))),
-                "{text:?}"
-            );
-        }
     }
 
     #[test]
