@@ -326,6 +326,10 @@ def call(bus, case):
     ended = one_end(bus, its) if its else (WRONG, "nothing was asked for")
     steps.append((WRONG, "the same words end under two ids") if ended[0] == RIGHT and doubled else ended)
     steps.append(world_knows(bus, talks, e) if talks else (WRONG, "nothing to know"))
+    # Muted before its answer was over, the lamp is to be silent: that shows nothing of its words, right or wrong.
+    if bus.on("voice/mute", a, z, lambda b: b.get("muted")):
+        silent = ("nothing said", "never", "cut", "no end told", "nothing was asked for", "nothing to know")
+        steps = [(UNSEEN, "muted meanwhile") if how == WRONG and why in silent else (how, why) for how, why in steps]
     return steps
 
 
