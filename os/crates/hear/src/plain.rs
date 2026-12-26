@@ -148,6 +148,11 @@ impl Plain {
             .map(|line| all(line.other))
     }
 
+    /// Whether the lamp itself sounded after `from_us`.
+    pub fn lamp_sounded_since(&self, from_us: u64) -> bool {
+        self.lamp_us > from_us
+    }
+
     /// The line is over.
     pub fn over(&mut self) {
         self.line = None;

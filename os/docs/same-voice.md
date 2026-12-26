@@ -111,6 +111,26 @@ without a number. One person alone never got a second number (60 lines a
 round). **Not measured:** people's own voices, and a lamp's microphone in a
 room.
 
+**With `pai-hear` in the old voice's place** the number comes from `pai-same-voice` as a program of its own, `pai-same-voice
+whose MODEL`: `pai-hear` asks it over the bus (`voices/whose`, [contract 0.332](contract/0.332.md); `same-voice/src/whose.rs`),
+and a line is held against all lines of a voice, on average, and not against the likest one, so a long talk makes the next
+person no more alike (`lately.rs`). There are two bars: under `DIFFERENT_BELOW` (0.30) it is another voice, from `SAME_FROM`
+(0.45) on the same, and between them no number is said. It lets every voice go when the gate says that the senses are shut,
+or says nothing any more.
+
+Counted on 26 December 2026 on a lamp's `mic2` (the PM's lines of 05:30 to 05:50, 34 of them quiet around, 11 computer voices
+whose names are known, the first 1.8 s of each): one voice's lines are 0.58 alike in the middle, 0.37 or more in 90 of 100
+pairs; two voices' 0.20 in the middle, 0.44 or less in 95 of 100. 600 made-up talks of the five voices with five lines and more:
+
+| A line is held against | The next person under the first one's number, after 4 lines | Two taking turns: a line under the other's number, with none | One person told as two |
+|---|---:|---:|---:|
+| the likest line, 0.30 (the old voice's way) | 36% | 12%, 0 | 4% |
+| all lines, 0.30 | 22% | 10%, 0 | 6% |
+| all lines, 0.40 | 10% | 4%, 0 | 27% |
+| **all lines, 0.30 and 0.45** | **5%** | **4%, 13%** | **7%** |
+
+**Not measured:** people's own voices, another lamp, and lines the bars weren't chosen on.
+
 ## Measured (fourth builder's Intel Mac, 2026-10-15)
 
 47 played lines from lamp-4ace's runs of 14 October, as the second

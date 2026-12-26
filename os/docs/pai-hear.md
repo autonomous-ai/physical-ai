@@ -29,7 +29,7 @@ lamp's voice, and has no switch. A line with no words is said as one with no wor
 |---|---|
 | `hearing/turn` | each 100 ms while a line is open, and once as it ends. Speech that is the lamp's own opens none (below), so whoever a turn is of, it isn't the lamp |
 | `hearing/line` | as it opens, each time its words so far grow, at a pause (`until_us`), once final, and once more when it was read again (below) |
-| `voice/stt` | as each speech to text opens and closes |
+| `hearing/heard` | each 100 ms, and at once when the line is another: up to which moment of the sound it is decided whose it was, and the line whose last message is still to come. With no line that is 0.3 s behind the sound, as a line takes along what was said just before it is noticed. On a mute, or when no more sound comes, it goes to the end of all there was. `pai-mind` settles by it a "stop" that nobody said |
 | `diagnostics` | that it runs, and what is wrong |
 
 Beside the old one, with `--beside`, it says the first two as `hear2/turn` and `hear2/line`, the same types. Nobody
@@ -40,13 +40,15 @@ acts on those; only the comparison reads them.
 | Field | Whose | Today |
 |---|---|---|
 | `line`, `final`, `start_us`, `words`, `words_unknown`, `until_us` | `pai-hear` | `pai-voice` |
-| `sound.for_ms`, `sound.heard_by`, `sound.early`, `sound.voice` | `pai-hear` | `pai-voice` |
+| `person_sure` | `pai-hear`, from `pai-ears` | nobody |
+| `sound.for_ms`, `sound.heard_by`, `sound.early` | `pai-hear` | `pai-voice` |
+| `sound.voice`, whose voice it was | `pai-hear`, from `pai-same-voice` | `pai-voice` |
 | `sound.over_room_db` | whoever needs it, from `ears/level` | `pai-voice` copies it |
 | `called` | `pai-mind`, on `call/verdict`. `pai-hear` always says "not called" | `pai-voice` |
 | `who`, `face`, `faced` | `pai-world`, which has the faces and their times | `pai-voice` joins them |
 | `care`, `harm` | `pai-hear`, by the one check all programs share (`pai-care`); `pai-mind` checks again and answers | `pai-voice`, by the same check |
 | `cut_answer` | goes: the mind knows which answer was cut, from `pai-speak` | `pai-voice` |
-| `opened` | `person` always. A touch, a typed line and a computer's aren't sound, and go to the mind by their own way | `pai-voice` |
+| `opened` | `pai-hear`: `computer` when one asked for the turn (`hearing/open`), else `person`. A touch and a typed line go to the mind by their own way | `pai-voice` |
 
 ## How a line goes
 
@@ -66,7 +68,8 @@ acts on those; only the comparison reads them.
 5. **Its words** are said on the final line as soon as they are there. **Each line stands for itself:** a
    later line never waits for an earlier one's words.
 6. **The live reading failed:** the line's own sound, which `pai-hear` still has, is read whole in one request.
-   If that fails too, the line is final with `words_unknown`. The next line opens a new connection.
+   If that fails too, it is told with the words that were there before it broke off, marked `sound.early`, and with
+   `words_unknown` if there were none. The next line opens a new connection.
 
 ## The lamp's own voice
 
@@ -157,6 +160,19 @@ line was for. `pai-hear` compares it with nothing and drops nothing. No words wa
 there yet goes without. Counted by Sounds on one lamp's recordings of a morning (26 Dec), the surest second of a whole
 line: 52 lines of a person 95 or more, 15 lines of the motors 37 or less. The lamp's own voice is a voice too, and isn't
 told apart by this.
+
+**Whose voice is it?** As soon as 1.8 s of a line are spoken, or at its pause if it is shorter, `pai-hear` hands its start to
+`pai-same-voice` (`voices/whose`, [contract 0.332](contract/0.332.md)), once for each line. That program makes a print of the
+voice and says which of those heard lately it is, by a passing number, never who somebody is. The number goes with the line's
+`sound`, at a pause and at its end, and no words wait for it. A line of less than 1.5 s has none, and neither has one the
+lamp itself sounded in. So the judge is told "voice A" and "voice B" where nobody was seen speaking.
+
+**A paired computer opens a line** (`hearing/open`, [contract 0.316](contract/0.316.md)): whoever speaks next speaks to
+the lamp, without its name. `pai-hear` hears as always and says that line with `opened: computer`; `pai-control`, which
+asked, is told the line's id, or that nobody spoke in the time it gave.
+
+**A person's own key for Deepgram** ([own-keys.md](own-keys.md)): all their speech goes to Deepgram with it, the room's
+lines too, and none to the relay. Deepgram has no Parakeet, so its Nova hears the room as well.
 
 **The sound after a mute.** The live connection is cut, and what still waited to go out is thrown away, in the program and
 in the system's own buffer. A line that was over before the mute and is being read whole at that moment is given up too, but

@@ -226,7 +226,11 @@ pub async fn read(
     if let Some(why) = why {
         told(Told::Broke(why));
     }
-    told(Told::Whole(read));
+    // What it had before it broke off is more than nothing.
+    told(match words.all().filter(|_| read == Read::Failed) {
+        Some(early) => Told::Read(Read::Early(early)),
+        None => Told::Whole(read),
+    });
     Some((sound, ahead))
 }
 
@@ -266,6 +270,7 @@ mod tests {
         Service {
             address,
             key: "the-key".into(),
+            signs: "Bearer",
             language: "en".into(),
             terms: Vec::new(),
         }
@@ -490,6 +495,24 @@ mod tests {
         let told = line(None, &whole).await;
         assert_eq!(told.last(), Some(&Told::Whole(Read::Failed)));
         assert_eq!(told.len(), 4);
+    }
+
+    /// The network went in the middle of the line: "Hey Lamp," was there, and is told as what it is.
+    #[tokio::test]
+    async fn words_from_before_it_broke_off_are_told_when_nobody_can_read_it() {
+        let whole = whole("503 Busy", "").await;
+        let told = line(Some(live(&["Hey Lamp,"], Then::Closes).await), &whole).await;
+        let early = Told::Read(Read::Early("Hey Lamp,".into()));
+        assert_eq!(told.last(), Some(&early), "{told:?}");
+        let mut lines = crate::line::Lines::new("run".into());
+        lines.began(1, pai_msgs::HeardBy::Nova, pai_msgs::OpenedBy::Person);
+        lines.ended(2, 3);
+        let (line, _) = lines
+            .read("run-line-1", Read::Early("Hey Lamp,".into()))
+            .unwrap();
+        line.check().unwrap();
+        assert!(line.sound.unwrap().early && !line.words_unknown);
+        assert_eq!(line.words.as_deref(), Some("Hey Lamp,"));
     }
 
     #[tokio::test]
