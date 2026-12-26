@@ -2326,6 +2326,73 @@ fn the_lamps_own_words_are_no_conversation_until_a_person_joins() {
     assert!(run.kinds().contains(&WorldEventKind::ConversationOver));
 }
 
+fn turn_of(line: &str, state: &str, since_us: u64) -> Value {
+    json!({"line": line, "state": state, "since_us": since_us})
+}
+
+fn at_the_line(run: &mut Replay, line: &str, state: &str, since_us: u64, at: u64) {
+    run.feed(
+        Input::HearingTurn,
+        "hear",
+        at,
+        turn_of(line, state, since_us),
+    );
+}
+
+#[test]
+fn a_line_begun_in_a_talk_keeps_it_open_until_it_is_judged_and_a_televisions_opens_none() {
+    // The lamp's words end at 1 s, so its window is over at 21 s.
+    let talked = || {
+        let mut run = Replay::new();
+        run.voice(T0, "speaking");
+        run.voice(T0 + S, "resting");
+        run
+    };
+    let says = |run: &mut Replay, line: &str, from: u64, to: u64| {
+        let mut at = from;
+        while at < to {
+            at_the_line(run, line, "speaking", from, at);
+            run.voice(at, "resting");
+            at += 100_000;
+        }
+    };
+    let open = |run: &mut Replay, at: u64| run.world.view(at, false).state.conversation_open;
+
+    let mut run = talked();
+    says(&mut run, "l-1", T0 + 15 * S, T0 + 30 * S);
+    assert!(open(&mut run, T0 + 30 * S));
+    at_the_line(&mut run, "l-1", "ended", T0 + 30 * S, T0 + 30 * S);
+    run.voice(T0 + 31 * S, "resting");
+    // Its words are still read, and nobody has said yet whom it was for.
+    assert!(open(&mut run, T0 + 31 * S));
+    let no = verdict("l-1", false, true, T0 + 31 * S);
+    run.feed(Input::Verdict, "mind", T0 + 31 * S, no);
+    assert!(!open(&mut run, T0 + 31 * S));
+
+    // With the hearing gone, nobody will judge it.
+    let mut run = talked();
+    says(&mut run, "l-1", T0 + 15 * S, T0 + 30 * S);
+    at_the_line(&mut run, "l-1", "ended", T0 + 30 * S, T0 + 30 * S);
+    crate::read::gone(&mut run.world, Input::HearingTurn, T0 + 30 * S);
+    assert!(!open(&mut run, T0 + 30 * S));
+
+    // The old voice says "listening" of the very line: that alone makes it none of a talk either.
+    let mut run = talked();
+    run.voice(T0 + 22 * S, "listening");
+    at_the_line(&mut run, "l-1", "speaking", T0 + 22 * S, T0 + 22 * S);
+    at_the_line(&mut run, "l-1", "ended", T0 + 23 * S, T0 + 23 * S);
+    run.voice(T0 + 23 * S, "resting");
+    assert!(!open(&mut run, T0 + 23 * S));
+
+    // Begun after the window, it is of no talk, until the lamp is called in it.
+    let mut run = talked();
+    says(&mut run, "l-1", T0 + 22 * S, T0 + 25 * S);
+    assert!(!open(&mut run, T0 + 25 * S));
+    run.world.name_heard(T0 + 25 * S);
+    says(&mut run, "l-1", T0 + 25 * S, T0 + 45 * S);
+    assert!(open(&mut run, T0 + 45 * S));
+}
+
 /// A room where people talk among themselves, a line every 3 s: each line
 /// brings events, and none starts a step of the stream (#12464). Its name
 /// does, each time, also with the conversation it opened still going.
