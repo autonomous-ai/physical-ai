@@ -806,7 +806,7 @@ pub fn answer(
 /// tester's lamp, 11 Nov: it waited 70 minutes on an unreadable switch,
 /// and the app couldn't make a skill): making one needs no microphone.
 pub fn start_from_environment(asks: Option<crate::say::OwnAsks>) {
-    let Some(keeping) = made_skill::Keeping::from_environment() else {
+    let Some(mut keeping) = made_skill::Keeping::from_environment() else {
         eprintln!(
             "pai-voice: an app's skill needs {}=on; not started",
             made_skill::ENVIRONMENT
@@ -820,6 +820,11 @@ pub fn start_from_environment(asks: Option<crate::say::OwnAsks>) {
         );
         return;
     };
+    // arm.py stages a complete matching set. Never execute a program
+    // from an arbitrary sibling directory or the caller's search path.
+    if let Ok(running) = crate::process::own_binary() {
+        keeping.program = installer_for(&running);
+    }
     let path = pai_env::var_os(SOCKET_ENVIRONMENT)
         .map_or_else(|| PathBuf::from(DEFAULT_SOCKET), PathBuf::from);
     let groups = fs::read_to_string("/etc/group").unwrap_or_default();
@@ -852,6 +857,14 @@ pub fn start_from_environment(asks: Option<crate::say::OwnAsks>) {
             "pai-voice: an app's skill: cannot listen at {}: {error}",
             path.display()
         ),
+    }
+}
+
+fn installer_for(running: &Path) -> PathBuf {
+    if running == Path::new("/opt/pai-brain-trial/bin/pai-voice") {
+        running.with_file_name("pai-skills")
+    } else {
+        PathBuf::from(made_skill::PROGRAM)
     }
 }
 
@@ -1002,7 +1015,16 @@ pub fn typed(keeping: &made_skill::Keeping, brief: &str, request_id: &str, at: u
         made_skill::request_of(brief),
         &from,
     );
-    if reply["on"] != true {
+    if reply["on"] == true {
+        if let Some(name) = reply["name"].as_str()
+            && let Some(made) = made_skill::kept_on_named(&keeping.directory, name)
+            && let Some(needs) = made_skill::needs_link(&made.uses, || {
+                crate::services::linked_codes(Path::new(crate::services::FOLDER))
+            })
+        {
+            link_noted(&keeping.directory, request_id, &needs);
+        }
+    } else {
         crate::made_counts::refused(&keeping.directory, made_skill::Maker::App);
         not_kept(&keeping.directory, &from, result_line(&reply));
     }
@@ -1134,6 +1156,24 @@ fn accept(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn skill_installer_is_pinned_to_the_product_or_the_brain_trial() {
+        assert_eq!(
+            installer_for(Path::new("/opt/pai-brain-trial/bin/pai-voice")),
+            Path::new("/opt/pai-brain-trial/bin/pai-skills")
+        );
+        for path in [
+            "/tmp/pai-voice",
+            "/opt/pai/voice/current/pai-voice",
+            "/opt/pai-brain-trial/bin/other",
+        ] {
+            assert_eq!(
+                installer_for(Path::new(path)),
+                Path::new(made_skill::PROGRAM)
+            );
+        }
+    }
 
     #[test]
     fn talk_and_app_cannot_use_each_others_door() {
