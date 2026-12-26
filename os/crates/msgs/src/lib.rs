@@ -61,6 +61,8 @@ pub mod status;
 pub mod timer_tool;
 /// What the lamp says when it has no answer to give.
 pub mod trouble;
+/// What it says as a person's Update now is about to start it again.
+pub mod update_line;
 pub mod word_for_word;
 pub use service_call::{ServiceCall, ServiceResult};
 pub use services_change::*;
