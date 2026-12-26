@@ -184,7 +184,13 @@ impl Files {
                 .clone()
                 .or(given(config.tts_model))
                 .unwrap_or(model.to_owned()),
-            speed: self.speed,
+            speed: match line(&self.language.with_file_name(pai_msgs::SPEECH_SPEED_FILE)).as_deref()
+            {
+                Some("slow") => 0.8,
+                Some("normal") => 1.0,
+                Some("fast") => 1.2,
+                _ => self.speed,
+            },
         };
         if provider == Provider::ElevenLabs {
             let language = line(&self.language).unwrap_or_default();

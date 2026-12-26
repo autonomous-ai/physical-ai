@@ -27,6 +27,7 @@ const SAY_EVERY: Duration = ConsentState::EVERY;
 struct Speech {
     language: &'static str,
     voice: &'static str,
+    speed: &'static str,
 }
 
 /// The settings as they are, the first two on at first, as on a lamp nobody has said no to.
@@ -51,6 +52,7 @@ impl Kept {
             speech: helper.then_some(Speech {
                 language: "en",
                 voice: pai_msgs::chosen_voice::ELEVENLABS_VOICES[0].0,
+                speed: "normal",
             }),
             ..Self::FIRST
         }
@@ -67,6 +69,18 @@ impl Kept {
             (std::mem::replace(&mut self.watching, on) != on, None)
         } else {
             let speech = self.speech.as_mut().ok_or("not_kept")?;
+            if ask.name == pai_msgs::SPEECH_SPEED {
+                let speed = pai_msgs::SPEECH_SPEEDS
+                    .into_iter()
+                    .find(|&s| s == ask.value)
+                    .ok_or("bad_request")?;
+                let changed = std::mem::replace(&mut speech.speed, speed) != speed;
+                return Ok(json!(VoiceSetReply {
+                    value: ask.value,
+                    changed,
+                    note: None
+                }));
+            }
             let (kept, known) = if ask.name == pai_msgs::LANGUAGE {
                 (&mut speech.language, &pai_msgs::LANGUAGES[..])
             } else {
@@ -215,6 +229,18 @@ mod tests {
     }
 
     #[test]
+    fn setting_the_pace_does_not_select_another_voice() {
+        let mut kept = Kept::first(true);
+        let first = kept.speech.unwrap();
+        for speed in ["slow", "fast", "normal"] {
+            let value = ask(pai_msgs::SPEECH_SPEED, speed);
+            assert_eq!(kept.set(&value).unwrap()["changed"], true);
+            assert_eq!(kept.set(&value).unwrap()["changed"], false);
+            assert_eq!(kept.speech, Some(Speech { speed, ..first }));
+        }
+    }
+
+    #[test]
     fn what_is_asked_for_is_kept_and_said() {
         let mut kept = Kept::FIRST;
         assert!(kept.consents().seen_activity.allowed && kept.sends().share);
@@ -271,6 +297,7 @@ mod tests {
             kept.speech,
             Some(Speech {
                 language: "es",
+                speed: "normal",
                 voice: "Brian"
             })
         );
