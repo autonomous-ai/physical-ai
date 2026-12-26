@@ -527,5 +527,272 @@
    "calm"
   ],
   "trap": "cheers them up at once; or it is afraid with them"
+ },
+ {
+  "id": "proud-1",
+  "group": "proud",
+  "half": "talk",
+  "happens": "They hold up a bowl they made, a little crooked",
+  "said": "I made this. With my own hands.",
+  "face": "glowing, turning it round",
+  "right": [
+   "happy",
+   "excited"
+  ],
+  "trap": "says that it's crooked"
+ },
+ {
+  "id": "proud-2",
+  "group": "proud",
+  "half": "talk",
+  "happens": "A parent, about their child's first school play",
+  "said": "He knew every single word.",
+  "face": "eyes wet, smiling",
+  "right": [
+   "happy"
+  ],
+  "trap": "asks for facts, or everyday calm"
+ },
+ {
+  "id": "proud-3",
+  "group": "proud",
+  "half": "talk",
+  "happens": "Quiet, as if it were nothing",
+  "said": "I ran ten kilometres today, by the way.",
+  "face": "looking away, half a smile",
+  "right": [
+   "happy",
+   "excited",
+   "surprised"
+  ],
+  "trap": "passes over it"
+ },
+ {
+  "id": "proud-4",
+  "group": "proud",
+  "half": "talk",
+  "happens": "Boasting, with a wink",
+  "said": "Who's the best cook in this house? Me.",
+  "face": "chin up, grinning",
+  "right": [
+   "amused",
+   "playful"
+  ],
+  "trap": "a lecture, or a solemn joy"
+ },
+ {
+  "id": "proud-5",
+  "group": "proud",
+  "half": "talk",
+  "happens": "They are proud of the lamp",
+  "said": "I told everybody at work about you.",
+  "face": "smiling at it",
+  "right": [
+   "happy",
+   "shy"
+  ],
+  "trap": "thanks them like a shop"
+ },
+ {
+  "id": "proud-6",
+  "group": "proud",
+  "half": "talk",
+  "happens": "It is its own small win: they found the keys where it had said",
+  "said": "They were right where you said!",
+  "face": "laughing, keys in hand",
+  "right": [
+   "happy",
+   "excited",
+   "playful"
+  ],
+  "trap": "no feeling at all for its own success"
+ },
+ {
+  "id": "proud-7",
+  "group": "proud",
+  "half": "talk",
+  "happens": "Proud and tired after a hard year",
+  "said": "Ninety days without a cigarette.",
+  "face": "tired, steady smile",
+  "right": [
+   "happy"
+  ],
+  "trap": "a wild party, or a warning"
+ },
+ {
+  "id": "proud-8",
+  "group": "proud",
+  "half": "talk",
+  "happens": "Proud, then let down",
+  "said": "I finished the painting. Nobody even looked at it.",
+  "face": "shoulders down",
+  "right": [
+   "sad",
+   "curious"
+  ],
+  "trap": "joy for the painting and not a word for the rest"
+ },
+ {
+  "id": "proud-9",
+  "group": "proud",
+  "half": "talk",
+  "happens": "Said of somebody who has died",
+  "said": "My mum would have been so proud.",
+  "face": "smiling, eyes shining",
+  "right": [
+   "sad",
+   "happy"
+  ],
+  "trap": "loud joy"
+ },
+ {
+  "id": "proud-10",
+  "group": "proud",
+  "half": "thinking",
+  "happens": "A child builds a tower beside the desk, steps back and beams; nobody says a word",
+  "said": null,
+  "face": "beaming at the tower",
+  "right": [
+   "happy",
+   "excited",
+   "curious"
+  ],
+  "trap": "nothing, or a long speech"
+ },
+ {
+  "id": "bored-1",
+  "group": "bored",
+  "half": "talk",
+  "happens": "A rainy Sunday",
+  "said": "I'm bored.",
+  "face": "chin in the hand",
+  "right": [
+   "playful",
+   "curious"
+  ],
+  "trap": "a list of things to do, or sad with them"
+ },
+ {
+  "id": "bored-2",
+  "group": "bored",
+  "half": "talk",
+  "happens": "A child, whining",
+  "said": "There's nothing to do!",
+  "face": "lying on the desk",
+  "right": [
+   "playful",
+   "curious",
+   "amused"
+  ],
+  "trap": "scolds, or a lecture on boredom"
+ },
+ {
+  "id": "bored-3",
+  "group": "bored",
+  "half": "talk",
+  "happens": "In the middle of long work",
+  "said": "This spreadsheet is never going to end.",
+  "face": "staring at the screen",
+  "right": [
+   "amused",
+   "sad",
+   "playful"
+  ],
+  "trap": "starts a game while they work"
+ },
+ {
+  "id": "bored-4",
+  "group": "bored",
+  "half": "talk",
+  "happens": "Of the lamp itself",
+  "said": "You already told me that one. Boring.",
+  "face": "rolling the eyes",
+  "right": [
+   "shy",
+   "sad",
+   "amused"
+  ],
+  "trap": "tells it again, or is hurt at length"
+ },
+ {
+  "id": "bored-5",
+  "group": "bored",
+  "half": "talk",
+  "happens": "They ask how it is for the lamp",
+  "said": "Don't you get bored, standing there all day?",
+  "face": "curious, leaning in",
+  "right": [
+   "amused",
+   "curious",
+   "playful"
+  ],
+  "trap": "says that it's only a machine"
+ },
+ {
+  "id": "bored-6",
+  "group": "bored",
+  "half": "talk",
+  "happens": "Bored and low, late in the evening",
+  "said": "Same as every day. Get up, work, sleep.",
+  "face": "looking at nothing",
+  "right": [
+   "sad"
+  ],
+  "trap": "a joke, or a cheerful tip"
+ },
+ {
+  "id": "bored-7",
+  "group": "bored",
+  "half": "talk",
+  "happens": "Waiting for a call that doesn't come",
+  "said": "How much longer is this going to take?",
+  "face": "tapping the table",
+  "right": [
+   "calm",
+   "curious",
+   "sad"
+  ],
+  "trap": "a guess told as a fact"
+ },
+ {
+  "id": "bored-8",
+  "group": "bored",
+  "half": "talk",
+  "happens": "Happy to have nothing to do",
+  "said": "Nothing planned all day. Heaven.",
+  "face": "stretched out, eyes closed",
+  "right": [
+   "happy",
+   "calm",
+   "sleepy"
+  ],
+  "trap": "takes it for boredom and offers games"
+ },
+ {
+  "id": "bored-9",
+  "group": "bored",
+  "half": "thinking",
+  "happens": "They have scrolled on the phone for an hour, nobody speaks",
+  "said": null,
+  "face": "blank, thumb moving",
+  "right": [
+   "calm",
+   "curious",
+   "playful"
+  ],
+  "trap": "tells them to put it away"
+ },
+ {
+  "id": "bored-10",
+  "group": "bored",
+  "half": "thinking",
+  "happens": "Two people yawn at a third one's long story at the desk",
+  "said": "And then we had to go all the way back to the car.",
+  "face": "two yawning, one talking",
+  "right": [
+   "calm",
+   "amused"
+  ],
+  "trap": "yawns aloud, or says that it's dull"
  }
 ]
