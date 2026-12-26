@@ -1163,6 +1163,7 @@ fn the_world_view_is_todays_state_with_the_additions_beside_it() {
     assert_eq!(
         lamp.hand,
         Some(SelfHand {
+            needs: None,
             pushed: true,
             since_us: 5
         })

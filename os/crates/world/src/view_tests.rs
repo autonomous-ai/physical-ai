@@ -671,6 +671,7 @@ fn a_hand_on_the_body_is_self_hand_and_its_changes_are_events() {
     assert_eq!(
         seen(&mut run, T0),
         Some(SelfHand {
+            needs: None,
             pushed: false,
             since_us: T0
         })
@@ -690,6 +691,7 @@ fn a_hand_on_the_body_is_self_hand_and_its_changes_are_events() {
     assert_eq!(
         seen(&mut run, T0 + 400 * MS),
         Some(SelfHand {
+            needs: None,
             pushed: false,
             since_us: T0 + 300 * MS
         })

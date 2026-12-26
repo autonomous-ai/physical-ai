@@ -3341,6 +3341,9 @@ pub struct Hand {
     /// nothing else until then.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub wanted: bool,
+    /// What for (contract 0.355).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub needs: Option<Needed>,
 }
 
 impl Hand {

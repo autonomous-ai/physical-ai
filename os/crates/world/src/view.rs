@@ -227,7 +227,7 @@ pub(crate) struct Grown {
     motors_were: Vec<(String, u8)>,
     /// The body's newest `body/hand`: when it was heard, whether pushed, and
     /// since when it has been so.
-    hand: Option<(u64, bool, u64)>,
+    hand: Option<(u64, pai_msgs::SelfHand)>,
     touch: Option<(u64, pai_msgs::TouchGesture)>,
     air: Option<(u64, AirState)>,
     /// The newest turn, and when it was said.
@@ -923,8 +923,8 @@ impl World {
         let was = self
             .grown
             .hand
-            .filter(|(heard, _, _)| at_us.saturating_sub(*heard) <= HAND_US)
-            .map(|(_, pushed, since)| (pushed, since));
+            .filter(|(heard, _)| at_us.saturating_sub(*heard) <= HAND_US)
+            .map(|(_, hand)| (hand.pushed, hand.since_us));
         let since = match was {
             Some((pushed, since)) if pushed == hand.pushed => since,
             _ => at_us,
@@ -937,7 +937,12 @@ impl World {
             (Some(true), false) => self.grown.event(WorldEventKind::HandOff, at_us, None),
             _ => {}
         }
-        self.grown.hand = Some((at_us, hand.pushed, since));
+        let hand = pai_msgs::SelfHand {
+            pushed: hand.pushed,
+            since_us: since,
+            needs: hand.needs,
+        };
+        self.grown.hand = Some((at_us, hand));
     }
 
     /// A touch the controls recognised (`controls/touch`). One with touch
@@ -1674,8 +1679,8 @@ impl World {
             });
         let hand = grown
             .hand
-            .filter(|(at, _, _)| fresh(*at, HAND_US))
-            .map(|(_, pushed, since_us)| pai_msgs::SelfHand { pushed, since_us });
+            .filter(|(at, _)| fresh(*at, HAND_US))
+            .map(|(_, hand)| hand);
         let motors = grown
             .motors
             .as_ref()

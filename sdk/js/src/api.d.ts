@@ -609,11 +609,15 @@ export type BodyMoveReply = { accepted: boolean; why?: string | null };
 /** Play a named move (`body/move`, asked by `pai-mind` and `pai-skills`, served by `pai-body`). */
 export type BodyMoveRequest = { id: string; cause?: string | null; claim: Claim; renews?: string | null; move: string; drawn?: DrawnMove | null; asked_at_us?: number | null; said_us?: number | null; instead?: string | null | null; level?: number | null; from?: ActFrom | null };
 
+export type BodyNeed = "gently_center" | "head_held_up_needs_support" | "gently_fold_arm" | "arm_wrapped_bring_forward_then_gently_fold" | "recovery_stopped_gently_fold_arm" | "arm_off_path_gently_fold_then_power_cycle" | "arm_fault_power_cycle" | "arm_hot_cool_before_power_cycle" | "set_up_home";
+
 /** What the body's head and arm really play now (`body/now`; stage 1, seam 1), written by `pai-body` alone: on change, and once a second. */
 export type BodyNow = { ask?: string | null; reflex?: string | null; other?: boolean; since_us: number; sits_since_us?: number | null };
 
 /** Offsets in radians, not servo counts or absolute readback positions. */
 export type BodyOffsets = { base_yaw: number; shoulder: number; elbow: number; head_roll: number; head_pitch: number };
+
+export type BodyPart = "base_yaw" | "shoulder" | "elbow" | "head_roll" | "head_pitch" | "arm" | "body";
 
 /** Where the lamp's own body is (`body/posture`), from the joints' raw angles and the body's folded and standing poses. */
 export type BodyPosture = { stand: Stand; share: number; aim: Aim; moving: boolean; at_us: number; since_us?: number; asked?: AskedStand | null; by_hand?: boolean; waits_for_hand?: boolean };
@@ -828,7 +832,7 @@ export type Gesture = "tap" | "double_tap" | "multi_tap" | "long_press" | "pet";
 export type GestureState = "began" | "over" | "dropped";
 
 /** Whether a hand is pushing the lamp now (`body/hand`), as the body feels it: a head or base joint that met resistance and is held where it gave way, for as long as it is held. */
-export type Hand = { pushed: boolean; since_us: number; wanted?: boolean };
+export type Hand = { pushed: boolean; since_us: number; wanted?: boolean; needs?: Needed | null };
 
 /** Where a hand-over stands (`VoiceDecision::stage`). */
 export type HandStage = "prepared" | "started" | "declined";
@@ -1031,6 +1035,9 @@ export type MutedBy = "sleep" | "button" | "restart_guard" | "unreadable";
 
 /** Something like the lamp's name was heard in what its microphone hears (`name/heard`): "Hey Lamp" or "Lamp ơi", as a sound, by a part that listens for nothing else, and how sure that part is. */
 export type NameHeard = { hearing?: number; score: number; ago_ms: number; rising?: boolean };
+
+/** What the body needs somebody to do now, as `body/hand` says it (contract 0.355). */
+export type Needed = { joint: BodyPart; need: BodyNeed };
 
 /** Why the lamp has no answer from the cloud. */
 export type NoAnswer = "timeout" | "away" | "unlisted" | "busy" | "cancelled";

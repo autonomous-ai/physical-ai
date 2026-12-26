@@ -973,6 +973,7 @@ impl Publishing {
             let hand = Hand {
                 pushed: glimpse.hand,
                 wanted: glimpse.waiting.is_some(),
+                needs: (glimpse.help).map(|(joint, need)| pai_msgs::Needed { joint, need }),
                 since_us: self.pushed_since.unwrap_or(0),
             };
             self.hand.expires_after(Some(left));
@@ -1489,11 +1490,15 @@ mod tests {
         for waiting in [Some("Please fold my arm."), None] {
             let seen = Glimpse {
                 waiting,
+                help: waiting.map(|_| (pai_msgs::BodyPart::Elbow, BodyNeed::GentlyFoldArm)),
                 ..glimpse(0)
             };
             publishing.step(&seen, false, Instant::now());
             let said = bus.latest(Hand::TOPIC).unwrap().unwrap();
-            assert_eq!(said.parse::<Hand>().unwrap().wanted, waiting.is_some());
+            let said = said.parse::<Hand>().unwrap();
+            assert_eq!(said.wanted, waiting.is_some());
+            let needs = said.needs.map(|needed| needed.fact());
+            assert_eq!(needs.is_some(), waiting.is_some(), "{needs:?}");
         }
         let _ = std::fs::remove_dir_all(&root);
     }

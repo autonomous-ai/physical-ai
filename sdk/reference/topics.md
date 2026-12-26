@@ -120,6 +120,7 @@ Fields of `Hand` (`crates/msgs/src/lib.rs`):
 | `pushed` | boolean | — | — |
 | `since_us` | integer | µs | — |
 | `wanted` | boolean (may be absent) | — | The body can't get into its place by itself: it waits for a hand to set it straight, and does nothing else until then. |
+| `needs` | object, see [`Needed`](#type-needed) (may be absent) | — | What for (contract 0.355). |
 
 Example values (made up from the type, not from a lamp):
 
@@ -127,7 +128,11 @@ Example values (made up from the type, not from a lamp):
 {
   "pushed": true,
   "since_us": 1,
-  "wanted": true
+  "wanted": true,
+  "needs": {
+    "joint": "base_yaw",
+    "need": "gently_center"
+  }
 }
 ```
 
@@ -8986,6 +8991,17 @@ One act the lamp can do: its file's name, and what it shows.
 | `voice_only` | boolean (may be absent) | — | It has that and asks nothing of the body or the light. |
 | `says` | list of string (may be absent) | — | What the act itself says as it goes (contract 0.256), as its file has it written out: the voice makes each ahead. |
 
+<a id="type-needed"></a>
+
+### `Needed`
+
+What the body needs somebody to do now, as `body/hand` says it (contract 0.355).
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `joint` | one of `base_yaw`, `shoulder`, `elbow`, `head_roll`, `head_pitch`, `arm`, `body` | — | — |
+| `need` | string, see [`BodyNeed`](#type-bodyneed) | — | — |
+
 <a id="type-outcome"></a>
 
 ### `Outcome`
@@ -9685,6 +9701,22 @@ One of an app's tools, as its checked tools file gives it.
 | `description` | string | — | — |
 | `parameters` | any JSON (may be absent) | — | — |
 | `outside` | boolean (may be absent) | — | In the file's `outside` list: it acts outside the lamp and the app's own data, so it needs the person's plain yes first. |
+
+<a id="type-bodyneed"></a>
+
+### `BodyNeed`
+
+| Value | Meaning |
+|---|---|
+| `gently_center` | — |
+| `head_held_up_needs_support` | — |
+| `gently_fold_arm` | — |
+| `arm_wrapped_bring_forward_then_gently_fold` | — |
+| `recovery_stopped_gently_fold_arm` | — |
+| `arm_off_path_gently_fold_then_power_cycle` | — |
+| `arm_fault_power_cycle` | — |
+| `arm_hot_cool_before_power_cycle` | — |
+| `set_up_home` | — |
 
 <a id="type-fault"></a>
 

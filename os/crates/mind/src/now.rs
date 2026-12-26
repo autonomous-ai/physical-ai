@@ -48,6 +48,8 @@ pub struct Now {
     pub meeting: Option<pai_msgs::SetupMeeting>,
     /// The lamp's own parts that aren't well, each in its own words (`self.unwell`, contract 0.321).
     pub unwell: Vec<pai_msgs::SelfUnwell>,
+    /// What its body needs somebody to do now (`self.hand`, contract 0.355).
+    pub needs: Option<pai_msgs::Needed>,
 }
 
 /// An act that waits for the body, the voice or a skill's turn.
@@ -150,6 +152,7 @@ impl Now {
             waiting: Vec::new(),
             meeting: serde_json::from_value(lamp["meeting"].clone()).ok(),
             unwell: serde_json::from_value(lamp["unwell"].clone()).unwrap_or_default(),
+            needs: serde_json::from_value(lamp["hand"]["needs"].clone()).ok(),
         }
     }
 
@@ -228,20 +231,15 @@ impl Now {
                 text.push_str(&format!("Someone {what}, for {}.\n", long(*since)));
             }
         }
-        // What it waits for the body itself says: that is told here, and not once more among what is unwell.
         let waits = self.posture.as_ref().is_some_and(|now| now.waits_for_hand);
-        let its_own =
-            |one: &pai_msgs::SelfUnwell| waits && one.part == "body" && !one.says.is_empty();
         if waits {
-            let needs = match self.unwell.iter().find(|one| its_own(one)) {
-                Some(body) => format!("What you need, as you would say it: {}", body.says),
-                None => {
-                    "What you need is somebody who sets you upright with their hands.".to_owned()
-                }
-            };
-            text.push_str(&format!(
-                "Your body lies as it fell or was left. You can't get up or move by yourself. {needs}\n"
-            ));
+            text.push_str(
+                "Your body lies as it fell or was left. You can't get up or move by yourself.",
+            );
+            text.push_str(match self.needs {
+                Some(_) => "\n",
+                None => " What you need is somebody who sets you upright with their hands.\n",
+            });
         } else if let Some(posture) = &self.posture {
             text.push_str(&format!(
                 "Your body: {}, {}% up",
@@ -271,7 +269,11 @@ impl Now {
             ));
         }
         let works = |one: &&pai_msgs::SelfUnwell| one.level == pai_msgs::Level::Warn;
-        let unwell = self.unwell.iter().filter(|one| !its_own(one));
+        // What the body needs somebody to do, it says itself: told once, and not among what is unwell too.
+        if let Some(needs) = &self.needs {
+            text.push_str(&format!("{}\n", needs.fact()));
+        }
+        let unwell = (self.unwell.iter()).filter(|one| self.needs.is_none() || one.part != "body");
         let (off, down): (Vec<_>, Vec<_>) = unwell.partition(works);
         for (what, parts) in [
             ("Not working in you now", down),

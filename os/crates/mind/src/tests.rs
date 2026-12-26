@@ -7199,21 +7199,28 @@ fn the_talker_is_told_how_long_someone_is_here_and_how_it_stands() {
         !told.contains("folded") && !told.contains(", for "),
         "{told}"
     );
-    // What it needs is the body's to say, once: a head that is propped wants no help to stand up.
+    // What it needs is the body's to say, once: a head tipped too far wants no help to stand up.
     let warm =
         json!({"part": "eyes", "level": "warn", "says": "the camera does not open", "since_us": 0});
-    let body = json!({"part": "body", "level": "error", "says": "Please fold my arm gently down.", "since_us": 0});
+    let body =
+        json!({"part": "body", "level": "error", "says": "Please fold my arm.", "since_us": 0});
     fell["self"]["unwell"] = json!([body, warm]);
+    let needs = pai_msgs::Needed {
+        joint: pai_msgs::BodyPart::HeadPitch,
+        need: pai_msgs::BodyNeed::HeadHeldUpNeedsSupport,
+    };
+    fell["self"]["hand"] = json!({"pushed": false, "since_us": 0, "needs": needs});
     let told = now_note(&fell);
     assert!(
-        told.contains("as you would say it: Please fold my arm gently down.\n"),
+        told.contains("or move by yourself.\nYour head is tipped up and needs gentle support"),
         "{told}"
     );
-    assert_eq!(told.matches("fold my arm").count(), 1, "{told}");
     assert!(
-        !told.contains("sets you upright") && told.contains("the camera does not open"),
+        !told.contains("sets you upright") && !told.contains("fold my arm"),
         "{told}"
     );
+    assert!(told.contains("the camera does not open"), "{told}");
+    fell["self"]["hand"] = json!(null);
     // Standing, what isn't right with the body is told among the rest.
     fell["self"]["posture"] = json!({"stand": "standing", "share": 100});
     let told = now_note(&fell);

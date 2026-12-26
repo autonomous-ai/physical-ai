@@ -846,6 +846,7 @@ fn the_bodys_hand_counts_only_fresh_and_from_the_body() {
         .unwrap();
     body.expires_after(Some(Duration::from_secs(1)));
     let said = |pushed| Hand {
+        needs: None,
         pushed,
         since_us: u64::from(pushed) * 5_000_000,
         wanted: false,
@@ -895,6 +896,7 @@ mod body_hand {
         body.publish_json(
             at,
             &Hand {
+                needs: None,
                 pushed,
                 // Body's monotonic origin is independent of Controls'.
                 since_us: if pushed { 5_000_000 } else { 0 },

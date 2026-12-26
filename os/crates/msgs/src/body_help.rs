@@ -51,20 +51,18 @@ pub struct BodyHelp {
     pub state: HelpState,
 }
 
-impl BodyHelp {
-    pub const KEY: &str = "body_help";
+/// What the body needs somebody to do now, as `body/hand` says it (contract 0.355).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Needed {
+    pub joint: BodyPart,
+    pub need: BodyNeed,
+}
 
-    /// One current fact for both the world's account and the request for
-    /// help. Recovery ends it. No words from the diagnostic enter the model.
-    pub fn fact(&self) -> Option<String> {
+impl Needed {
+    /// In words, told to the lamp of itself.
+    pub fn fact(&self) -> String {
         use BodyNeed::*;
         use BodyPart::*;
-        if matches!(
-            self.state,
-            HelpState::PoseBackInRange | HelpState::ArmFolded
-        ) {
-            return None;
-        }
         let part = match self.joint {
             BaseYaw => "base",
             Shoulder => "shoulder",
@@ -73,7 +71,7 @@ impl BodyHelp {
             Arm => "arm",
             Body => "body",
         };
-        Some(match self.need {
+        match self.need {
             GentlyCenter => format!("Your {part} is turned too far and needs a gentle turn back to the middle."),
             HeadHeldUpNeedsSupport => "Your head is tipped up and needs gentle support without pushing it down.".into(),
             GentlyFoldArm => format!("Your {part} has not folded all the way. Your arm needs to be folded gently down."),
@@ -83,7 +81,24 @@ impl BodyHelp {
             ArmFaultPowerCycle => format!("The lamp cannot stand because of its {part}. The whole lamp needs to be turned off and back on."),
             ArmHotCoolBeforePowerCycle => format!("Your {part} is hot. It must cool down before anyone turns the lamp off and back on."),
             SetUpHome => "Your resting position is missing. The lamp needs to be set up again to learn its resting position.".into(),
-        })
+        }
+    }
+}
+
+impl BodyHelp {
+    pub const KEY: &str = "body_help";
+
+    /// One current fact for both the world's account and the request for
+    /// help. Recovery ends it. No words from the diagnostic enter the model.
+    pub fn fact(&self) -> Option<String> {
+        if matches!(
+            self.state,
+            HelpState::PoseBackInRange | HelpState::ArmFolded
+        ) {
+            return None;
+        }
+        let (joint, need) = (self.joint, self.need);
+        Some(Needed { joint, need }.fact())
     }
 
     pub fn read(report: &Diagnostic) -> Option<Self> {

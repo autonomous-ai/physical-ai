@@ -137,6 +137,9 @@ pub struct SelfPosture {
 pub struct SelfHand {
     pub pushed: bool,
     pub since_us: u64,
+    /// What the body needs somebody to do (contract 0.355).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub needs: Option<crate::Needed>,
 }
 
 /// One of the lamp's motors, as `body/motors` last said it (contract 0.144).
