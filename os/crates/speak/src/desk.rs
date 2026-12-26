@@ -370,10 +370,11 @@ impl Desk {
         }
     }
 
-    /// The senses are shut, by the slide or because a person muted the lamp: whoever's words these are, they end, and
-    /// none begin that were asked for before.
-    pub fn shut(&mut self) {
-        for saying in &mut self.asks {
+    /// The senses are shut: what nobody has heard yet stays silent. `ends`: a person shut them, by the slide or by a mute,
+    /// and then what sounds ends too, whoever's words they are.
+    pub fn shut(&mut self, ends: bool) {
+        let asks = self.asks.iter_mut();
+        for saying in asks.filter(|one| ends || one.begun.is_none()) {
             saying.end("shut", Some(GATE.to_owned()));
         }
     }
