@@ -2710,7 +2710,7 @@ pub(crate) fn held(request: &ActRequest, gate: &Gate) -> Option<&'static str> {
         return Some("held");
     }
     if gate.nobody && request.only_if_here() {
-        return Some("nobody_here");
+        return Some("world_holds");
     }
     let theirs = matches!(request.from, ActFrom::App | ActFrom::Computer) && !a_line(request);
     if theirs || request.owed() {
@@ -2858,7 +2858,7 @@ mod tests {
         (update.action.args).insert(ActRequest::SOURCE.into(), json!("part:update"));
         assert_eq!(held(&update, &empty), None, "another part's line");
         (update.action.args).insert(ActRequest::ONLY_IF_HERE.into(), json!(true));
-        assert_eq!(held(&update, &empty), Some("nobody_here"));
+        assert_eq!(held(&update, &empty), Some("world_holds"));
         assert_eq!(held(&update, &open()), None, "somebody is there");
     }
 
