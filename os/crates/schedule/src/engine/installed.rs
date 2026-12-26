@@ -2,6 +2,7 @@
 //! Matching by name and declared time keeps both through a reload or boot.
 use super::*;
 use pai_msgs::SkillTime;
+use std::collections::BTreeMap;
 
 impl Content {
     pub(super) fn installed(&self) -> bool {
@@ -85,6 +86,9 @@ impl<P: Persistence> Engine<P> {
                 pending: None,
                 missed: None,
                 person: None,
+                // Set only once the time of day is known.
+                guessed: false,
+                snooze_guessed: false,
             });
             changed = true;
         }
