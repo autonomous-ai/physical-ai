@@ -3365,7 +3365,7 @@ async fn a_skill_is_told_with_how_long_ago_it_was_done() {
         water.did_ms = did_ms;
         let (model, mut stream) = Picks::stream(&["none"], &[water]);
         let view = View {
-            wall_ms: 1_000_000,
+            wall_ms: Some(1_000_000),
             ..awake()
         };
         picked(&mut stream, 60_000_000, &view, Fresh::default()).await;

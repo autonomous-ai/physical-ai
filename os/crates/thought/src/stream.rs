@@ -346,7 +346,7 @@ pub struct View {
     /// Its eyes and ears are shut, by the slide or the mute.
     pub closed: bool,
     /// The wall clock, which `pai-skills` says by when a skill was last done.
-    pub wall_ms: u64,
+    pub wall_ms: Option<u64>,
     pub people: u8,
     /// Somebody in view is turned to the lamp.
     pub faced: bool,
@@ -446,7 +446,7 @@ pub fn view(world: Option<&Value>, online: Option<bool>) -> View {
     };
     View {
         closed: false,
-        wall_ms: 0,
+        wall_ms: None,
         awake: awake(world, online),
         people: state["people_in_view"].as_u64().unwrap_or(0).min(255) as u8,
         faced: state["facing_lamp"]
@@ -2695,7 +2695,8 @@ impl Stream {
         let (skills, page) = &self.skills;
         let last = |skill: &crate::fits::Skill| {
             let here = (self.did_skill.get(&skill.name)).map(|at_us| now_us.saturating_sub(*at_us));
-            let kept = (skill.did_ms).and_then(|at_ms| view.wall_ms.checked_sub(at_ms));
+            let kept = (skill.did_ms.zip(view.wall_ms))
+                .and_then(|(at_ms, now_ms)| now_ms.checked_sub(at_ms));
             here.or(kept.map(|ms| ms * 1_000)).map(ago)
         };
         let told = crate::fits::opening(skills, last, page);
