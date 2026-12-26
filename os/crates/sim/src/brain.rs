@@ -853,6 +853,7 @@ pub fn heard_line(
         start_us: at_us.max(1),
         words: Some(words.trim().to_owned()),
         until_us: None,
+        person_sure: None,
         sound: None,
         opened: Some(OpenedBy::Person),
         care: false,

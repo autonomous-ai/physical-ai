@@ -6,6 +6,7 @@
 #
 # NAME<TAB>END (publisher, reader, server or caller)<TAB>the piece that brings it
 policy/decisions	reader	none on the lamp: the why tool and the rc12 SDK's apps read it until it goes on 10 January 2027 (contract 0.81)
+voice/camera_permit	reader	nobody: the eyes, the thinking and the world view go by gate/senses; it goes with the old voice (#12964)
 voice/stt	reader	tests-9674's split scenes: which model heard a line, and a re-read's time (#12779)
 thought/listening	reader	Core Loop: nobody reads it since pai-mind asks the model itself (step 3 of the one mind, #12831); it goes out with the other old topics, in the last commit of that step
 gate/mute	caller	Quiet 2: the piece of the button (pai-controls), a computer (pai-control) and a spoken "go to sleep" (pai-mind) that ask for the mute here, in the build in which the old voice goes (#12964)

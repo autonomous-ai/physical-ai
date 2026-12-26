@@ -2193,9 +2193,9 @@ mod tests {
         // Each way a cue would be out of place: asked of nothing.
         for (topic, on, off) in [
             (
-                "voice/privacy",
-                json!({"permitted": false}),
-                json!({"permitted": true}),
+                "gate/senses",
+                json!({"open": false, "why": "slide"}),
+                json!({"open": true}),
             ),
             (
                 "robot/pause",
@@ -2466,7 +2466,7 @@ mod tests {
         watch
             .lock()
             .unwrap()
-            .take("voice/privacy", &json!({"permitted": false}), 1);
+            .take("gate/senses", &json!({"open": false, "why": "slide"}), 1);
         assert_eq!(
             lamp.reply("c_1", 3, &pose, 0).unwrap_err().code,
             ErrorCode::Private

@@ -69,10 +69,9 @@ use std::collections::BTreeMap;
 /// The topics a watch listens to: who is at the lamp, the faces in view,
 /// and what was heard (a call is turned on only just after someone spoke).
 pub const LISTENS: [&str; 3] = ["room/presence", "humans/faces/tracked", "voice/heard"];
-/// The privacy switch, read as the watch goes: `physical_muted` is the
-/// switch closed. Said a hundred times a second, so looked at, never
-/// listened to.
-pub const PRIVACY: &str = "voice/privacy";
+/// The privacy slide by the skill format's word, as a skill's file and its recorded tests have it
+/// (`physical_muted`: closed). The program tells a watch from `gate/senses` ([`Watches::privacy`]).
+pub const PRIVACY: &str = crate::PRIVACY_TOPIC;
 /// A face at least this share of the picture's height is someone at the
 /// desk: the eyes recognise from 0.10 (`pai-eyes`, `NEAR_ENOUGH`).
 pub const NEAR: f32 = 0.10;
@@ -1170,7 +1169,7 @@ impl Watches {
     }
 
     /// A message on a topic a watch reads, at `now_us`, at local `minute`.
-    /// `voice/privacy` is taken too, as a replay has it. The ears' room
+    /// [`PRIVACY`] is taken too, as a recorded test has it. The ears' room
     /// sound classes only with [`Self::sounds`], by a watch that may hear
     /// them.
     pub fn observe(
@@ -2392,7 +2391,6 @@ mod tests {
         assert_eq!(LISTENS[0], pai_msgs::RoomPresence::TOPIC);
         assert_eq!(LISTENS[1], Faces::TOPIC);
         assert_eq!(LISTENS[2], pai_msgs::Speech::TOPICS[0]);
-        assert_eq!(PRIVACY, pai_msgs::MicrophonePrivacy::TOPIC);
         assert_eq!(SOUNDS, SoundClasses::TOPIC);
         assert_eq!(VOICE, VoiceState::TOPIC);
     }

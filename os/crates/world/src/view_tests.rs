@@ -62,7 +62,6 @@ impl Replay {
     fn feed(&mut self, input: Input, source: &str, at: u64, value: Value) -> &mut Self {
         let message = message(input, source, at, value);
         let clock = Clock {
-            boot: None,
             now_us: at,
             now_unix_ms: 1_900_000_000_000,
         };
@@ -413,6 +412,115 @@ fn the_motors_are_told_beside_what_they_read_when_it_stood_up() {
     run.feed(Input::Motors, "app", T0 + 7 * s, motors(20));
     assert_eq!(elbow(&mut run, T0 + 7 * s), Some((44, Some(50))));
     assert_eq!(elbow(&mut run, T0 + 9 * s + MS), None);
+}
+
+/// The line the voice answers now is `signals.talk` with the talk's words to it (contract 0.162): each
+/// new word is a new moment, words to another line or from before a forget aren't told, and it lasts
+/// as long as the voice says so.
+#[test]
+fn the_talk_is_told_while_the_voice_answers_and_what_was_noticed_until_a_forget() {
+    let mut run = Replay::new();
+    let s = 1_000 * MS;
+    let voice = |run: &mut Replay, at: u64, line: Value| {
+        let now = json!({"answers": line, "at_us": at});
+        run.feed(Input::Answers, "voice", at, now);
+    };
+    let says = |run: &mut Replay, at: u64, line: &str, said: &str| {
+        // "l-2" was begun before the forget below, the later ones after it.
+        let knows = if line <= "l-2" { T0 } else { T0 + 4 * s + MS };
+        let talk = json!({"at_us": at, "answers": line, "said": said, "withheld": "care",
+                          "forgot_us": knows});
+        run.feed(Input::Talk, "mind", at, talk);
+    };
+    let at_it = |run: &mut Replay, at: u64, line: &str, said: &str| {
+        let talk = json!({"at_us": at, "answers": line, "at_it": true, "said": said,
+                          "withheld": "care", "forgot_us": T0 + 4 * s + MS});
+        run.feed(Input::Talk, "mind", at, talk);
+    };
+    let talk = |run: &mut Replay, at: u64| {
+        let view = run.world.view(at, false);
+        assert_eq!(view.check(), Ok(()));
+        let talk = view.signals.unwrap().talk;
+        talk.map(|talk| (talk.line, talk.since_us, talk.said, talk.withheld.is_some()))
+    };
+    let told = |line: &str, since: u64, said: &str| {
+        Some((line.to_owned(), since, said.to_owned(), !said.is_empty()))
+    };
+    // Words alone are no talk: the voice says when it answers, and whom.
+    says(&mut run, T0, "l-1", "Once ");
+    assert_eq!(talk(&mut run, T0), None);
+    voice(&mut run, T0, json!("l-1"));
+    assert_eq!(talk(&mut run, T0), told("l-1", T0, "Once "));
+    let first = run.world.view(T0, false);
+    says(&mut run, T0 + s, "l-1", "Once a fox ");
+    voice(&mut run, T0 + s, json!("l-1"));
+    assert_eq!(talk(&mut run, T0 + s), told("l-1", T0, "Once a fox "));
+    let more = run.world.view(T0 + s, false);
+    assert!(!same_view(&first, &more));
+    voice(&mut run, T0 + 2 * s, json!("l-1"));
+    says(&mut run, T0 + 2 * s, "l-1", "Once a fox ");
+    assert!(same_view(&more, &run.world.view(T0 + 2 * s, false)));
+    // A new line, whose words the talk hasn't written yet.
+    voice(&mut run, T0 + 3 * s, json!("l-2"));
+    assert_eq!(talk(&mut run, T0 + 3 * s), told("l-2", T0 + 3 * s, ""));
+    says(&mut run, T0 + 3 * s, "l-2", "Hm.");
+    let aware = |at: u64, what: &str| {
+        json!({"at_us": at, "thinking": true, "since_us": T0, "aware": {"at_us": at, "what": what},
+               "withheld": {"at_us": at, "why": "care"}})
+    };
+    let mind = |run: &mut Replay, at: u64| {
+        let mind = run.world.view(at, false).signals.unwrap().mind.unwrap();
+        (mind.aware.map(|aware| aware.what), mind.withheld.is_some())
+    };
+    let sad = aware(T0 + 3 * s, "He is low.");
+    run.feed(Input::Mind, "thought", T0 + 3 * s, sad.clone());
+    assert_eq!(
+        mind(&mut run, T0 + 3 * s),
+        (Some("He is low.".into()), true)
+    );
+    // A forget: neither the words nor what was noticed until then, also said again.
+    run.feed(Input::Forgot, "memory", T0 + 4 * s, json!({}));
+    says(&mut run, T0 + 4 * s, "l-2", "Hm. Your party");
+    run.feed(Input::Mind, "thought", T0 + 4 * s, sad.clone());
+    voice(&mut run, T0 + 4 * s, json!("l-2"));
+    assert_eq!(talk(&mut run, T0 + 4 * s), told("l-2", T0 + 3 * s, ""));
+    assert_eq!(mind(&mut run, T0 + 4 * s), (None, false));
+    // Memory's own time for it counts, not when this was told: a step that began after, from facts
+    // from before, says what was forgotten; one that knows of it doesn't, however soon it began.
+    run.world.forget(T0 + 4 * s + 9 * MS, T0 + 4 * s + MS);
+    for (knows, kept) in [(T0 + 4 * s, None), (T0 + 4 * s + MS, Some("He is low."))] {
+        let mut on = sad.clone();
+        on["at_us"] = json!(T0 + 4 * s + 20 * MS);
+        on["aware"] =
+            json!({"at_us": T0 + 4 * s + 5 * MS, "what": "He is low.", "forgot_us": knows});
+        run.feed(Input::Mind, "thought", T0 + 4 * s + 20 * MS, on);
+        assert_eq!(mind(&mut run, T0 + 4 * s + 20 * MS).0.as_deref(), kept);
+    }
+    // Over as the voice says so, and once the voice says nothing more.
+    voice(&mut run, T0 + 5 * s, json!("l-3"));
+    says(&mut run, T0 + 5 * s, "l-3", "Yes.");
+    assert_eq!(talk(&mut run, T0 + 5 * s), told("l-3", T0 + 5 * s, "Yes."));
+    assert_eq!(talk(&mut run, T0 + 8 * s + MS), None);
+    voice(&mut run, T0 + 9 * s, json!("l-3"));
+    assert_eq!(talk(&mut run, T0 + 9 * s), told("l-3", T0 + 9 * s, ""));
+    voice(&mut run, T0 + 9 * s, Value::Null);
+    assert_eq!(talk(&mut run, T0 + 9 * s), None);
+    // A line the talk took up by itself, which `voice/now` never names: while the talk is at it, also
+    // as the voice ends the one before.
+    voice(&mut run, T0 + 10 * s, json!("l-3"));
+    at_it(&mut run, T0 + 10 * s, "l-4", "Sure.");
+    assert_eq!(
+        talk(&mut run, T0 + 11 * s),
+        told("l-4", T0 + 10 * s, "Sure.")
+    );
+    voice(&mut run, T0 + 12 * s, Value::Null);
+    at_it(&mut run, T0 + 12 * s, "l-4", "Sure.");
+    assert_eq!(
+        talk(&mut run, T0 + 12 * s),
+        told("l-4", T0 + 10 * s, "Sure.")
+    );
+    says(&mut run, T0 + 12 * s, "l-4", "Sure.");
+    assert_eq!(talk(&mut run, T0 + 12 * s), None);
 }
 
 /// `mind/state` is `signals.mind`, as the mind said it (contract 0.152): what it attends to is a new moment
@@ -963,7 +1071,7 @@ fn an_act_whose_first_piece_is_passed_over_is_told_once() {
         one: vec![false; ears.len()],
         also: false,
     };
-    crate::read::look_on(&mut world, &mut ears, Some(&none), None, &mut counts, &now);
+    crate::read::look_on(&mut world, &mut ears, Some(&none), &mut counts, &now);
     assert_eq!(counts.received, 0);
     // Told which have one, it reads them all.
     let ready = pai_bus::ready_or(
@@ -972,7 +1080,7 @@ fn an_act_whose_first_piece_is_passed_over_is_told_once() {
         std::time::Duration::ZERO,
     )
     .unwrap();
-    crate::read::look_on(&mut world, &mut ears, Some(&ready), None, &mut counts, &now);
+    crate::read::look_on(&mut world, &mut ears, Some(&ready), &mut counts, &now);
     // Each end is on both topics, and taken from one.
     assert_eq!((counts.received, counts.unreadable), (5, 0));
     let lamp = world.view(at, false).lamp.unwrap();
@@ -1550,7 +1658,6 @@ fn the_eyes_beginning_again_is_no_new_person() {
         let mut again = message(Input::Faces, "eyes", at, json!({ "faces": faces }));
         again.header.boot = "00000000000000ff".into();
         let clock = Clock {
-            boot: None,
             now_us: at,
             now_unix_ms: 1_900_000_000_000,
         };
@@ -1590,7 +1697,6 @@ fn an_old_number_given_again_is_here_since_it_came() {
     let mut again = message(Input::Faces, "eyes", at, faces);
     again.header.boot = "00000000000000ff".into();
     let clock = Clock {
-        boot: None,
         now_us: at,
         now_unix_ms: 1_900_000_000_000,
     };
@@ -2955,7 +3061,6 @@ fn an_id_from_before_the_eyes_began_again_is_nobodys() {
     let mut again = message(Input::Faces, "eyes", T0 + 2 * S, two("f3"));
     again.header.boot = "00000000000000ff".into();
     let clock = Clock {
-        boot: None,
         now_us: T0 + 2 * S,
         now_unix_ms: 1_900_000_000_000,
     };
@@ -3999,7 +4104,6 @@ fn what_is_stamped_since_its_program_started_is_taken_as_it_comes() {
     let came = |run: &mut Replay, input: Input, source: &str, now_us: u64, value: Value| {
         let message = message(input, source, 5 * S, value);
         let clock = Clock {
-            boot: None,
             now_us,
             now_unix_ms: 1_900_000_000_000,
         };
@@ -4515,7 +4619,6 @@ fn it_says_which_forget_it_knows_of() {
         run.feed(Input::HearingLine, "voice", at + MS, said("l-1", at + MS));
         let message = message(input, "memory", at, json!({}));
         let clock = Clock {
-            boot: None,
             now_us: at + 30 * MS,
             now_unix_ms: 1_900_000_000_000,
         };
@@ -4752,7 +4855,7 @@ fn the_view_has_what_was_said_for_the_programs_that_act_by_it() {
             T0,
             json!({"score": 0.5, "ago_ms": 80}),
         )
-        .feed(Input::Camera, "voice", T0, json!({"allowed": true}))
+        .feed(Input::Camera, "gate", T0, json!({"open": true}))
         .feed(
             Input::BodyNow,
             "body",
@@ -4803,6 +4906,15 @@ fn the_view_has_what_was_said_for_the_programs_that_act_by_it() {
         assert_eq!(left["people"][0]["track"], "f2");
         assert_eq!(left["focus"], json!({"track": "f2", "why": "heard"}));
     }
+
+    // The gate's shut, and a word of it that can't be read, close the camera at once.
+    for shut in [json!({"open": false, "why": "slide"}), json!({"open": 1})] {
+        run.feed(Input::Camera, "gate", T0 + MS, json!({"open": true}))
+            .feed(Input::Camera, "gate", T0 + 2 * MS, shut.clone());
+        let now = run.world.view(T0 + 2 * MS, false).signals.unwrap();
+        assert!(!now.camera, "{shut}");
+    }
+    run.feed(Input::Camera, "gate", T0 + 3 * MS, json!({"open": true}));
 
     run.feed(Input::NameHeard, "name", T0 + 90 * MS, name(130));
     let later = run.world.view(T0 + 4 * S, false).signals.unwrap();

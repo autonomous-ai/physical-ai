@@ -659,9 +659,12 @@ def signals_as_said(messages, report, speed=1):
     times = sorted({m.at_us for m in messages})
     jumps = [at for at, then in zip(times, times[1:]) if then - at > CLOCK_JUMPS_US]
     lost, took, soon, jumped = [], [], 0, 0
+    forgets = [m.at_us for topic in ("memory/forgot", "memory/forgot_one") for m in on(messages, topic)]
     for name, topic in SIGNALS.items():
         timed = name in SAID_AT
-        what = lambda p: in_32_bits({k: v for k, v in p.items() if v is not None and not (timed and k == "at_us")})
+        # What the mind noticed before a forget goes with it (contract 0.162): the world leaves it out, though the mind may still say it.
+        gone = lambda k, v, at: name == "mind" and k in ("aware", "saw", "withheld") and any(v["at_us"] <= f <= at + within_us for f in forgets)
+        what = lambda p, at: in_32_bits({k: v for k, v in p.items() if v is not None and not (timed and k == "at_us") and not gone(k, v, at)})
         said = [m for m in on(messages, topic) if views[0].at_us <= m.at_us <= until]
         k = 0
         for i, m in enumerate(said):
@@ -672,7 +675,7 @@ def signals_as_said(messages, report, speed=1):
                 if view.at_us > m.at_us + within_us:
                     break
                 held = view.payload["signals"].get(name)
-                if held is not None and as_said(name, what(held), what(m.payload)):
+                if held is not None and as_said(name, what(held, m.at_us), what(m.payload, m.at_us)):
                     told = view
                     break
             if told is not None:
@@ -4784,11 +4787,20 @@ def age_told(request, words, newest=False):
     return [int(n) * (60 if unit.startswith("min") else 1) for line in held for n, unit in AGE.findall(line)] if held else None
 
 
+def camera_turns(messages):
+    """When the gate opened or shut the camera, as (at_us, open): `gate/senses` where it changed."""
+    turns = []
+    for m in on(messages, "gate/senses"):
+        if not turns or turns[-1][1] != (m.payload.get("open") is True):
+            turns.append((m.at_us, m.payload.get("open") is True))
+    return turns
+
+
 def scene_seam_sight_age(messages, report, args, requests):
     """Seam 4: a sight reaches the talker with how long ago it was seen, and a line the stream with how long ago it was said,
     once, in the moment after it; from then on the stream's history keeps it under its time of the day."""
     lines = [m for m in heard_lines(messages) if "holding" in m.payload["text"].lower()]
-    shut = [m.at_us for m in on(messages, "voice/camera_permit") if m.payload.get("allowed") is False]
+    shut = [at for at, is_open in camera_turns(messages) if not is_open]
     if not (need(report, lines, "the-line", "his question") and
             report.check(any(at < lines[0].at_us for at in shut), "case-shut", "the camera was shut before he asked")):
         return
@@ -6356,16 +6368,16 @@ def has_picture(request):
 
 def scene_thought_saw(messages, report, args, requests):
     """What the camera sees reaches the stream while it is open, and nothing does once it is shut: the step's look is `did`; an
-    ask carries a picture within 5 s of `voice/camera_permit`'s yes; none does before it, nor from half a second after its no,
+    ask carries a picture within 5 s of `gate/senses`' open; none does before it, nor from half a second after its shut,
     though the stream goes on."""
     steps_well_made(messages, report)
     ids = {m.payload.get("id") for m in steps(messages)}
     looks = [m for m in on(messages, "robot/outcome") if m.payload.get("who") == "body" and m.payload.get("outcome") == "did"
              and str(m.payload.get("what", "")).startswith("move.look") and m.payload.get("cause") in ids]
     need(report, looks, "looked", "a look of the stream's step `did`")
-    permits = on(messages, "voice/camera_permit")
-    opened = next((m.at_us for m in permits if m.payload.get("allowed") is True), None)
-    shut = next((m.at_us for m in permits if opened is not None and m.at_us > opened and m.payload.get("allowed") is False), None)
+    turns = camera_turns(messages)
+    shut = next((at for at, is_open in reversed(turns) if not is_open), None)
+    opened = next((at for at, is_open in reversed(turns) if is_open and shut is not None and at < shut), None)
     if not report.check(opened is not None and shut is not None, "camera", "the camera opened, then shut"
                         if shut is not None else "the camera didn't open and then shut: the scene doesn't make the case"):
         return

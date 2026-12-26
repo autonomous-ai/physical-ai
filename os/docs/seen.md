@@ -173,7 +173,7 @@ lamp also says once when the opt-in is turned off.
 
   | Rule | Read from | Closed when |
   |---|---|---|
-  | The opt-in | `consent/state`'s `seen_activity`, from the voice's service alone (below) | no good message (none yet, the last run out, or one that can't be read), no kept yes, or a forget came after it |
+  | The opt-in | `consent/state`'s `seen_activity`, from `pai-setup-settings.service` alone (below) | no good message (none yet, the last run out, or one that can't be read), no kept yes, or a forget came after it |
   | The opt-in said back | the said-back record (below) | the on line for the kept yes has not begun (`not_said_yet`), so no frame goes before the lamp said it would look; the default's yes under `PAI_NOTICING_BY_DEFAULT` needs no line (#7767) |
   | The privacy is open | `voice/privacy` (`MicrophonePrivacy`) | the lease is invalid, is not permitted, or is older than 50 ms. The camera looks exactly while the microphone may listen ([eyes.md](eyes.md#when-the-camera-is-open)) |
   | Someone is at the desk | `room/presence` (`someone`) and `humans/faces/tracked` | nobody, no face in view, or either value stale |
@@ -238,12 +238,11 @@ lamp also says once when the opt-in is turned off.
   `/var/lib/pai/consent/seen-activity.json`, present only while the yes
   stands:
   `{"version":1,"seen_activity":"yes","at_unix_s":N,"by":"voice"|"app"}`,
-  as `pai_msgs::consent::bytes` writes it. That folder is the voice's and
-  root's helper's own store: `pai-seen` neither reads nor writes it.
+  as `pai_msgs::consent::bytes` writes it. That folder is its writers' own store: `pai-seen` neither reads nor writes it.
   - **Taken on `consent/state`** (`opt_in::Topic`, subscriber
     `seen_consent`): `pai_msgs::ConsentState`'s `seen_activity`, from
-    `pai-voice.service` run as root alone, said at each change and every
-    second, each message good for 3 s, as the voice reads the file by the
+    `pai-setup-settings.service` run as root alone, said at each change and every
+    second, each message good for 3 s, as it reads the file by the
     one rule (`pai_msgs::consent::read_or`: exactly `"yes"` is a yes;
     missing, unreadable, over 4096 bytes, not JSON or anything else is no,
     the default aside). It carries who kept it (`by`), when

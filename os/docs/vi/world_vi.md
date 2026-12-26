@@ -11,7 +11,7 @@ cử động gì. Unit sản phẩm khởi động nó sau khi thiết lập.
  room/presence ────────┤
  name/heard ───────────┤
  hearing/line, call/verdict, voice/state, voice/line, voice/said, voice/playout
- voice/mute, voice/privacy ─► pai-world ──► world/state  (khi thay đổi, và mỗi giây một lần)
+ gate/muted, gate/senses ───► pai-world ──► world/state  (khi thay đổi, và mỗi giây một lần)
  tasks/status ─────────┤                         │
  schedule/due ─────────┤                         ├─► Policy (bước 3, công tắc riêng)
  humans/gestures ──────┤                         │
@@ -102,7 +102,7 @@ Trên nhánh Brain v3 (`docs/brain-v3-contract.md`), `world/state` thêm các tr
 
 `world/state` vẫn được gửi ngay khi có thay đổi và mỗi giây một lần, và kèm mỗi sự kiện. Từ contract 0.149, không thay đổi nào phải chờ: pai-world ngủ cho đến khi có tin trên một topic nó đọc, và khi không có tin thì chỉ nhìn lại theo nhịp bus yêu cầu ở người đọc (`Bus::looks_every`, 200 ms); đó cũng là lúc những gì hết hạn chỉ vì thời gian trôi được báo. Khi có tin, nó chỉ đọc những topic đang có tin chờ (`pai_bus::ready_or`); còn mọi topic thì được nhìn lại theo đúng nhịp `looks_every` ấy. Riêng `touch.ms_ago`, các thời gian trong `heard` và `seen`, `news` `here_s` của một người, thay đổi thì không tính là thay đổi, còn mỗi lần mắt nhìn thì có (điều `news` kể đến cùng sự kiện của nó). Mỗi bản được kiểm bằng `WorldView::check` trước khi gửi.
 
-**Việc một người đang làm gì** (contract 0.5, quyết định của người phụ trách vision trên #10529). pai-world là chương trình mới duy nhất đọc `humans/doing_now`, được ghi tên kèm lý do trong bộ kiểm `crates/msgs/tests/doing_now_stays_home.rs`. Nó cũng đọc `consent/state`, chỉ nhận từ giọng nói (`ConsentState::WRITERS`).
+**Việc một người đang làm gì** (contract 0.5, quyết định của người phụ trách vision trên #10529). pai-world là chương trình mới duy nhất đọc `humans/doing_now`, được ghi tên kèm lý do trong bộ kiểm `crates/msgs/tests/doing_now_stays_home.rs`. Nó cũng đọc `consent/state`, chỉ nhận từ `pai-setup-settings.service` (`ConsentState::WRITERS`).
 - **Không có gì của nó trong `world/state` hay `world/events`.** Kết quả đọc chỉ được nhận khi sự đồng ý seen-activity của chủ đèn còn hiệu lực (được nói là yes trong vòng 3 s), và kéo dài tối đa 15 s. Khi sự đồng ý hết hiệu lực (một lần no, hoặc không có tin trong 3 s), kết quả đọc bị bỏ ngay, và một lần yes sau đó không mang nó trở lại.
 - **Loại hoạt động đi trên `world/doing`** (`pai_msgs::WorldDoing`), được giữ lại, chỉ cho `pai-mind`: `{track, kind, sure, since_s}`. `track` là của khuôn mặt gần nhất, `kind` là loại mắt đọc dưới dạng mã, `sure` từ 0 đến 1, và `since_s` là thời gian loại đó đã kéo dài. Nó được gửi ngay khi có thay đổi và mỗi giây khi còn hiệu lực, và bị xoá ngay (`kind` `none`, không có track) khi kết quả đọc hết hạn hoặc sự đồng ý hết hiệu lực. Nó ở lại trên đèn (`STAYS_ON_THE_LAMP`), và không skill nào đọc nó (`NEVER_READ` của pai-skills).
 
@@ -130,7 +130,8 @@ Trên nhánh Brain v3 (`docs/brain-v3-contract.md`), `world/state` thêm các tr
 | `desk` | `{state, since_us, sitting_since_us}`: khuôn mặt của người ngồi trước đèn cho thấy gì (`leaning_in`, `head_down`, `at_desk`, `away`) và từ lúc nào; và họ đã ngồi đó từ lúc nào, bỏ qua lần nhìn đi dưới 2 phút, không có khi không ai ngồi (contract 0.170). Mắt đếm lại từ đầu khi một người khác ngồi xuống | `room/activity` |
 | `stood_up` | có người đứng dậy và rời đi: họ đã ngồi bao lâu, và đi ra phía nào của khung hình; trong 5 s | `room/stood_up` |
 | `pat` | `{contact_id, began_us, resting}`: một bàn tay đang vuốt đầu đèn; vắng mặt khi tay đã rời ra | `controls/pet` |
-| `mind` | `{at_us, thinking, why, since_us, attends}`: bộ não có nghĩ được không và đang chú ý đến gì, chuyển tiếp đúng như nó đã nói (contract 0.152), theo đồng hồ của nó. Khi nó im lặng 3 s thì `why` là `gone`, cả khi nó chưa nói lần nào từ lúc pai-world chạy. Chỉ vắng mặt trong 3 s đầu của pai-world, cho đến khi bộ não nói: chưa biết | `mind/state` |
+| `mind` | `{at_us, thinking, why, since_us, attends, aware, saw, felt, withheld}`: bộ não có nghĩ được không và đang chú ý đến gì, vừa nhận thấy gì (0.162; mất khi có lệnh quên), chuyển tiếp đúng như nó đã nói (contract 0.152), theo đồng hồ của nó. Khi nó im lặng 3 s thì `why` là `gone`, cả khi nó chưa nói lần nào từ lúc pai-world chạy. Chỉ vắng mặt trong 3 s đầu của pai-world, cho đến khi bộ não nói: chưa biết | `mind/state` |
+| `talk` | `{line, since_us, said, withheld}`: câu của người mà đèn đang trả lời, từ khi nào, và câu trả lời tới lúc này (contract 0.162): câu mà phần nói báo là đang trả lời, nếu không thì câu mà `voice/now` nêu, mỗi bên trong 3 s của nó. `said` lấy từ `talk/state` khi cùng một câu, nếu không thì rỗng, và rỗng khi bộ nhớ đã quên điều gì từ lúc bắt đầu. Mỗi chữ mới là một khoảnh khắc mới | `voice/now`, `talk/state` |
 
 `signals`, `happened` và `memory` ở lại trên đèn, và `pai-skills` bỏ chúng khỏi `world/state` trước khi một skill nhìn thấy. Không mô hình nào được kể toàn bộ `signals`: bộ não nêu tên từng trường mà nó dùng. Một tin không bao giờ dài hơn mức bus nhận: các mục cũ nhất của `happened` bị bỏ trước.
 

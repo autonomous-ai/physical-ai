@@ -140,7 +140,9 @@ pub fn run<D: CaptureDevice>(
     counts: &Counts,
     stop: &AtomicBool,
 ) -> Result<()> {
-    let mut echo = EchoProcessor::new(false).with_over_voice();
+    // Microphone 2 jumps, and the canceller needs its echo in one place.
+    let mut echo =
+        EchoProcessor::with_reference(false, pai_audio::Reference::Steady).with_over_voice();
     let mut reference = Reference::default();
     let mut microphone: Option<Microphone<D>> = None;
     let mut tried: Option<Instant> = None;

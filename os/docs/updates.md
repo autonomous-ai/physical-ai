@@ -1438,10 +1438,9 @@ each under the quiet rule. A round
    cannot be judged. The
    privacy slide closed is quiet at once too (the first builder on #4710):
    its mute isn't `gate/muted`'s, and a voice it muted says no state, so a
-   lamp left on privacy took no update. The round reads the voice's newest
-   lease (`voice/privacy`, renewed every 10 ms) without subscribing, as
-   pai-control does; a valid one at most 3 s old with `physical_muted`
-   true is quiet, under the same "not while a fresh `voice/state` says a
+   lamp left on privacy took no update. The round reads the gate's newest
+   word (`gate/senses`, said twice a second) without subscribing; a valid
+   one at most 1.5 s old, shut for the slide, is quiet, under the same "not while a fresh `voice/state` says a
    turn" (`quiet.rs`, `world.rs`'s `BusEars::slide`). A
    voice that says nothing on the bus cannot be judged and is not switched;
    a voice whose unit is not running hears nobody and is no reason to wait.
@@ -4373,10 +4372,12 @@ The yeses on `consent/state` are another. A reader from before the topic
 folder itself, which the voice and root's helper still keep as before, so
 a new voice changes nothing for it; under a new unit, which hides the
 folder, it would read no, the safe side, but the update brings each unit
-with its build. A new reader beside an old voice hears
+with its build. Since 26 Dec 2026 the topic comes from
+`pai-setup-settings.service`, and a new reader takes it from that alone. Beside
+an old voice, or before that unit runs, it hears
 no message and takes every yes for no (no face read, no room sounds
 classified, no desk picture, no gaze for skills, the four seen reactions
-shown not allowed on the app's skills page, #10709) until the new voice says
+shown not allowed on the app's skills page, #10709) until the unit says
 it, within a second of its start: the safe side. Root's helper no longer
 restarts pai-ears after the app's room sounds yes (pai-ears follows the
 topic); an old pai-ears beside a new helper, which read that yes only at

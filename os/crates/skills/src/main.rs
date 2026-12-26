@@ -16,8 +16,8 @@ macro_rules! eprintln {
 
 use pai_bus::{Bus, Declaration, Kind, Publisher, Subscriber};
 use pai_msgs::{
-    ActFor, ActNow, ActionKind, Drawn, DrawnMove, DrawnPath, Hand, HearingLine, LampDid, Light,
-    LightOutranked, LightReached, MessageOut, Pause, RequestedAudioContext,
+    ActFor, ActNow, ActionKind, Drawn, DrawnMove, DrawnPath, GateSenses, Hand, HearingLine,
+    LampDid, Light, LightOutranked, LightReached, MessageOut, Pause, RequestedAudioContext,
     RequestedAudioOperation, RobotOutcome, SkillEvent, SkillStage, Speech, Undone, Voice,
     VoiceState, Went,
 };
@@ -42,7 +42,11 @@ use std::{
     },
     path::{Path, PathBuf},
     process::ExitCode,
-    sync::{Arc, Mutex, mpsc},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    },
     time::{Duration, Instant, SystemTime},
 };
 
@@ -1047,6 +1051,11 @@ fn said_lately<T: serde::de::DeserializeOwned>(bus: &Bus, topic: &str) -> Option
     said_within(bus, topic, 3_000)
 }
 
+/// The gate's word on the senses, while it is good ([`GateSenses::LASTS`]).
+fn senses_now(bus: &Bus) -> Option<GateSenses> {
+    said_within(bus, GateSenses::TOPIC, GateSenses::LASTS.as_millis() as u64)
+}
+
 /// The same, said within `most_ms`.
 fn said_within<T: serde::de::DeserializeOwned>(bus: &Bus, topic: &str, most_ms: u64) -> Option<T> {
     let message = bus.latest(topic).ok()??;
@@ -1747,7 +1756,7 @@ fn serve(
             // nothing given back, never tried again (#9053).
             let begun = runs.told_begun(&skill);
             if begun == Some(false) {
-                let lease = said_lately::<serde_json::Value>(&runner.bus, watch::PRIVACY);
+                let lease = senses_now(&runner.bus);
                 if lets_pass(&mut engine, &skill, lease.as_ref()) {
                     eprintln!(
                         "pai-skills: {skill}'s line went unheard behind the privacy slide or a mute: let pass, its cooldown spent, not tried again"
@@ -1814,6 +1823,10 @@ fn serve(
                 for run in ends {
                     handle(run, &mut runs, &mut out, &runner);
                 }
+            }
+            // Turned off or on since, by voice or in the app, or its morning came.
+            if let Some(changed) = changed.as_mut().filter(|changed| changed.briefed.is_some()) {
+                changed.looked(briefed(&engine));
             }
             // Potential file I/O stays outside the authority lock. A stalled
             // scan cannot keep old leases alive: authorization checks its age.
@@ -2136,11 +2149,68 @@ const RUN_ANSWER_WITHIN: Duration = Duration::from_secs(1);
 const GIVES_WAY_WITHIN: Duration = Duration::from_millis(800);
 
 /// One `skills/brief` ask (contract 0.7: the mind alone asks, and the reply
-/// is words, so the service is private), passed to the main loop, which
-/// answers from the skills as loaded now.
-struct BriefAsk {
+/// is words, so the service is private) or `skills/turn` ask, passed to the
+/// main loop, which answers from the skills as loaded now.
+struct AnsweredAsk {
     body: serde_json::Value,
     answer: mpsc::Sender<Result<serde_json::Value, String>>,
+    settled: Settled,
+}
+
+/// Set by the first of the two to reach an ask: the main loop, which then answers it, or its
+/// server, which gives it up and says `busy`. So one told as `busy` is never carried out.
+type Settled = Arc<AtomicBool>;
+
+/// The server's end of an [`AnsweredAsk`].
+struct WaitsForAnswer {
+    answered: mpsc::Receiver<Result<serde_json::Value, String>>,
+    settled: Settled,
+}
+
+impl WaitsForAnswer {
+    fn answer(self, within: Duration) -> Result<serde_json::Value, String> {
+        if let Ok(answer) = self.answered.recv_timeout(within) {
+            return answer;
+        }
+        let in_hand = self.settled.swap(true, Ordering::AcqRel);
+        // The main loop has it in hand: its answer is what became of it.
+        let late = in_hand.then(|| self.answered.recv().ok()).flatten();
+        late.unwrap_or_else(|| Err("busy".into()))
+    }
+}
+
+impl AnsweredAsk {
+    fn of(body: serde_json::Value) -> (Self, WaitsForAnswer) {
+        let (answer, answered) = mpsc::channel();
+        let settled = Settled::default();
+        let waits = WaitsForAnswer {
+            answered,
+            settled: settled.clone(),
+        };
+        let ask = Self {
+            body,
+            answer,
+            settled,
+        };
+        (ask, waits)
+    }
+
+    /// Answers it by `carry_out`, unless its asker was told that it is not done.
+    fn settle(
+        self,
+        service: &str,
+        carry_out: impl FnOnce(&serde_json::Value) -> Result<serde_json::Value, String>,
+    ) {
+        if self.settled.swap(true, Ordering::AcqRel) {
+            eprintln!("pai-skills: {service}: given up before its turn: not carried out");
+            return;
+        }
+        let answer = carry_out(&self.body);
+        if let Err(why) = &answer {
+            eprintln!("pai-skills: {service} refused: {why}");
+        }
+        let _ = self.answer.send(answer);
+    }
 }
 
 /// One `skills/run` ask, passed from its server's thread to the main loop,
@@ -2163,7 +2233,9 @@ struct ImpulseSide {
     /// A person's asks waiting for the lamp's own run of that skill to end ([`Self::waits`]).
     waiting: Vec<RunAsk>,
     /// `skills/brief` asks, answered from the skills as loaded now.
-    briefs: mpsc::Receiver<BriefAsk>,
+    briefs: mpsc::Receiver<AnsweredAsk>,
+    /// `skills/turn` asks (contract 0.296).
+    turns: mpsc::Receiver<AnsweredAsk>,
     /// This process's start, and the direct acts begun, for their ids.
     tag: String,
     directs: u64,
@@ -2240,7 +2312,20 @@ impl ImpulseSide {
                     }
                 }
             })?;
-        let briefs = serve_briefs(asks_bus, waker)?;
+        let briefs = serve_asks(
+            asks_bus,
+            waker,
+            pai_msgs::SkillsBriefRequest::SERVICE,
+            pai_msgs::SkillsBriefRequest::STEM,
+            &skills_brief_callers(),
+        )?;
+        let turns = serve_asks(
+            asks_bus,
+            waker,
+            pai_msgs::SkillsTurnRequest::SERVICE,
+            pai_msgs::SkillsTurnRequest::STEM,
+            &pai_skills::with_own_user(pai_msgs::SkillsTurnRequest::CALLERS.to_vec()),
+        )?;
         let mut topic = bus.publisher_declared(
             pai_skills::impulses::TOPIC,
             &pai_msgs::Impulses::declaration(),
@@ -2264,6 +2349,7 @@ impl ImpulseSide {
             asks,
             waiting: Vec::new(),
             briefs,
+            turns,
             tag: start_tag(),
             directs: 0,
             pending_direct: HashMap::new(),
@@ -2894,50 +2980,58 @@ fn impulse_run_ended(skill: &str, went: &RunWent) -> bool {
     })
 }
 
-/// `skills/brief` on its own thread (contract 0.7): private, asked by the
-/// mind alone, each ask passed to the main loop, which wakes for it.
-fn serve_briefs(
+/// A private service answered from the engine (`skills/brief`, `skills/turn`), on its own thread:
+/// each ask is passed to the main loop, which wakes for it.
+fn serve_asks(
     bus: &Bus,
     waker: &Arc<std::os::fd::OwnedFd>,
-) -> io::Result<mpsc::Receiver<BriefAsk>> {
-    let mut server = pai_bus::service::Server::bind_private(
-        bus,
-        pai_msgs::SkillsBriefRequest::SERVICE,
-        pai_msgs::SkillsBriefRequest::STEM,
-        "skills",
-        &skills_brief_callers(),
-    )?;
-    let (asks_in, asks) = waking::<BriefAsk>(waker);
+    service: &'static str,
+    stem: &str,
+    callers: &[pai_bus::Writer],
+) -> io::Result<mpsc::Receiver<AnsweredAsk>> {
+    let mut server = pai_bus::service::Server::bind_private(bus, service, stem, "skills", callers)?;
+    let (asks_in, asks) = waking::<AnsweredAsk>(waker);
     std::thread::Builder::new()
-        .name("skills-brief".into())
+        .name(service.replace('/', "-"))
         .spawn(move || {
             loop {
                 match server.recv(Duration::from_millis(200)) {
                     Ok(Some(request)) => {
-                        let (answer, answered) = mpsc::channel();
-                        let ask = BriefAsk {
-                            body: request.body.clone(),
-                            answer,
-                        };
+                        let (ask, waits) = AnsweredAsk::of(request.body.clone());
                         if asks_in.send(ask).is_err() {
                             return;
                         }
-                        let answer = answered
-                            .recv_timeout(RUN_ANSWER_WITHIN)
-                            .unwrap_or_else(|_| Err("busy".into()));
+                        let answer = waits.answer(RUN_ANSWER_WITHIN);
                         if let Err(error) = server.reply(request, answer) {
-                            eprintln!("pai-skills: skills/brief not answered: {error}");
+                            eprintln!("pai-skills: {service} not answered: {error}");
                         }
                     }
                     Ok(None) => {}
                     Err(error) => {
-                        eprintln!("pai-skills: skills/brief: {error}");
+                        eprintln!("pai-skills: {service}: {error}");
                         std::thread::sleep(Duration::from_secs(1));
                     }
                 }
             }
         })?;
     Ok(asks)
+}
+
+/// The answer to one `skills/turn` ask, once it is kept.
+fn turn_answer(
+    engine: &mut Engine,
+    body: &serde_json::Value,
+    now_us: u64,
+) -> Result<serde_json::Value, String> {
+    let ask = pai_msgs::SkillsTurnRequest::of(body).ok_or("bad_request")?;
+    let reply = engine.turn(&ask, now_us)?;
+    if let Some(to) = ask.to {
+        eprintln!(
+            "pai-skills: a person turned {} {to:?}",
+            ask.skills.join(", ")
+        );
+    }
+    serde_json::to_value(reply).map_err(|_| "bad_request".to_owned())
 }
 
 /// The answer to one `skills/brief` ask: `{brief}` from the skill's
@@ -3022,7 +3116,7 @@ impl SkillsTold {
         })
     }
 
-    /// The skills as they are now, looked at after each reload.
+    /// The skills as they are now and how each stands, looked at after each reload and every [`RELOAD_EVERY`].
     fn looked(&mut self, briefed: Briefed) {
         if self.briefed.as_ref() == Some(&briefed) {
             return;
@@ -3046,13 +3140,14 @@ impl SkillsTold {
     }
 }
 
-/// The stream's list (contract 0.36, `all`): every skill its owner hasn't
-/// turned off, what it does (its `SKILL.md` description, else its brief) in
+/// The minds' list (contract 0.36, `all`): every skill loaded and how it stands
+/// (contract 0.296), what it does (its `SKILL.md` description, else its brief) in
 /// one line, its steps by name when it has several, for `args.on`, what else
 /// it takes in `args` (contract 0.118), and whether an agent does it by its
 /// page (contract 0.200).
 fn listed(engine: &Engine) -> Vec<pai_msgs::SkillListed> {
     let mut list = Vec::new();
+    let now_us = clock::now_us();
     for skill in engine.skills().iter().filter(|skill| skill.enabled) {
         let does =
             one_line(&skill.description).or_else(|| engine.brief(&skill.name).and_then(one_line));
@@ -3075,6 +3170,9 @@ fn listed(engine: &Engine) -> Vec<pai_msgs::SkillListed> {
             asked: skill.tool.is_some(),
             page: skill.page,
             camera_waits: skill.looks() && engine.picture_refused(&skill.name).is_some(),
+            turned: pai_skills::package::cannot_turn_off(&skill.name, &skill.permissions)
+                .is_none()
+                .then(|| engine.turned(&skill.name, now_us)),
             on,
             // Its words are a manifest's, whose line breaks the contract refuses: on one line, so a
             // skill isn't left out for them.
@@ -3320,11 +3418,20 @@ fn impulse_turn(engine: &mut Engine, runs: &mut Runs, out: &mut Publisher, runne
             let _ = ask.answer.send(answer);
         }
         while let Ok(ask) = side.briefs.try_recv() {
-            let answer = brief_answer(engine, &ask.body);
-            if let Err(why) = &answer {
-                eprintln!("pai-skills: skills/brief refused: {why}");
-            }
-            let _ = ask.answer.send(answer);
+            ask.settle(pai_msgs::SkillsBriefRequest::SERVICE, |body| {
+                brief_answer(engine, body)
+            });
+        }
+        while let Ok(ask) = side.turns.try_recv() {
+            ask.settle(pai_msgs::SkillsTurnRequest::SERVICE, |body| {
+                turn_answer(engine, body, clock::now_us())
+            });
+        }
+        // Turned off, by voice or in the app: what it had offered goes with it.
+        if !side.offered.is_empty() {
+            let now_us = clock::now_us();
+            side.offered
+                .retain(|skill, _| !engine.stopped(skill, now_us));
         }
         if let Some(message) = side.impulses.due_message(now)
             && let Err(error) = side.topic.publish_json(now, &message)
@@ -3921,7 +4028,7 @@ fn watched(outs: Outs, watching: &mut Watching, out: &mut Publisher, runner: &Ru
     }
 }
 
-/// The privacy switch as the voice last said it, told to the watches
+/// The privacy slide as the gate last said it, told to the watches
 /// first: closed, every watch is off, and none goes on (#2562).
 fn privacy_now(watching: &mut Watching, runner: &Runner) -> Outs {
     watching
@@ -3929,31 +4036,29 @@ fn privacy_now(watching: &mut Watching, runner: &Runner) -> Outs {
         .privacy(privacy_closed(&runner.bus).unwrap_or(false))
 }
 
-/// Whether the privacy switch is closed, as the voice last said it within
-/// 3 s (none said then: `None`): the bus's newest `voice/privacy`, read
-/// when wanted, never subscribed (the voice renews it every 10 ms).
+/// Whether the privacy slide is closed, as the gate last said it within
+/// 3 s (none said then: `None`): the bus's newest `gate/senses`, read
+/// when wanted, never subscribed.
 fn privacy_closed(bus: &Bus) -> Option<bool> {
-    said_lately::<serde_json::Value>(bus, watch::PRIVACY)
-        .map(|privacy| privacy["physical_muted"] == json!(true))
+    senses_now(bus).map(|senses| senses.slide() == pai_msgs::SlideState::Closed)
 }
 
 /// Whether the skills that read the privacy switch (`drops_kept`, #7668)
-/// must hold their tongue, from the newest `voice/privacy` lease said
-/// within 3 s: closed unless the lease's whole `permitted` is true, so the
-/// voice's software mute, a no-slide lamp's only closer, and an unknown
-/// physical state close it too (Heron's HOLD c7017400653); none said: closed.
-/// The watches keep `physical_muted` ([`privacy_closed`]).
-fn closed_for_skills(lease: Option<&serde_json::Value>) -> bool {
-    lease.is_none_or(|privacy| privacy["permitted"] != json!(true))
+/// must hold their tongue, from the newest `gate/senses` said within 3 s:
+/// closed unless it is open, so a person's mute, a no-slide lamp's only
+/// closer, and a slide not known close it too (Heron's HOLD c7017400653); none said: closed.
+/// The watches keep the slide alone ([`privacy_closed`]).
+fn closed_for_skills(senses: Option<&GateSenses>) -> bool {
+    senses.is_none_or(|senses| !senses.open)
 }
 
 /// Whether `skill`'s line, never heard, is let pass (#9053): the privacy
 /// slide closed or the lamp muted, read as the seen reactions' `drops_kept`
-/// is ([`closed_for_skills`]: closed unless `permitted`, none said within
+/// is ([`closed_for_skills`]: closed unless open, none said within
 /// 3 s closed), and `skill` in an `apart` group ([`Engine::let_pass`]).
 /// Otherwise its line is told unsaid as before, and may be tried again.
-fn lets_pass(engine: &mut Engine, skill: &str, lease: Option<&serde_json::Value>) -> bool {
-    closed_for_skills(lease) && engine.let_pass(skill)
+fn lets_pass(engine: &mut Engine, skill: &str, senses: Option<&GateSenses>) -> bool {
+    closed_for_skills(senses) && engine.let_pass(skill)
 }
 
 /// The privacy switch told to the skills that read it (`drops_kept`,
@@ -3965,7 +4070,7 @@ fn privacy_to_skills(engine: &mut Engine, runs: &mut Runs, out: &mut Publisher, 
     }
     // Not said within 3 s: closed for the skills, erring toward silence
     // (Heron's P3 1 on #7668); the watches keep their own reading.
-    let lease = said_lately::<serde_json::Value>(&runner.bus, watch::PRIVACY);
+    let lease = senses_now(&runner.bus);
     let closed = closed_for_skills(lease.as_ref());
     let made = engine.privacy(closed, clock::now_us());
     dispatch(made, runs, out, runner);
@@ -9146,8 +9251,7 @@ impl pai_skills::service_read::Room for LampRoom {
         let private = pai_skills::routine::kept_asleep(&self.bus)
             .map(str::to_owned)
             .or_else(|| {
-                let open = said_lately::<serde_json::Value>(&self.bus, watch::PRIVACY)
-                    .is_some_and(|privacy| privacy["permitted"] == json!(true));
+                let open = senses_now(&self.bus).is_some_and(|senses| senses.open);
                 (!open).then(|| "the microphones are not known open".to_owned())
             });
         let paused = self
@@ -9719,6 +9823,39 @@ mod tests {
         assert!(!stopped_on_its_way(&ask(json!(999)), warning));
     }
 
+    /// Reviewer 5 on #12964: an ask told as `busy` stayed in the queue and was carried out all the
+    /// same, so a skill was off that the person had heard was not.
+    #[test]
+    fn an_ask_told_as_busy_is_never_carried_out() {
+        let turn = || AnsweredAsk::of(json!({"skills": ["sip-of-water"], "to": "off"}));
+        let off = || Ok(json!({"skills": {"sip-of-water": "off"}}));
+        let (ask, waits) = turn();
+        assert_eq!(waits.answer(Duration::from_millis(5)), Err("busy".into()));
+        ask.settle("skills/turn", |_| {
+            panic!("carried out after it was given up")
+        });
+
+        // One in hand as its time runs out is told as it went.
+        let (ask, waits) = turn();
+        let (begun_in, begun) = mpsc::channel();
+        let main_loop = std::thread::spawn(move || {
+            ask.settle("skills/turn", |body| {
+                begun_in.send(()).unwrap();
+                std::thread::sleep(Duration::from_millis(50));
+                assert_eq!(body["to"], "off");
+                off()
+            });
+        });
+        begun.recv().unwrap();
+        assert_eq!(waits.answer(Duration::from_millis(5)), off());
+        main_loop.join().unwrap();
+
+        // The main loop is gone: nobody waits for ever.
+        let (ask, waits) = turn();
+        drop(ask);
+        assert_eq!(waits.answer(Duration::from_millis(5)), Err("busy".into()));
+    }
+
     /// Contract 0.115: the count moves when what `skills/brief` answers does, and is said again
     /// each second unmoved.
     #[test]
@@ -9937,28 +10074,27 @@ mod tests {
         voice.join().unwrap();
     }
 
-    /// Heron's HOLD c7017400653 on #7668: the seen reactions are told the
-    /// lease's whole `permitted`, not the slide alone. A software mute (or a
-    /// no-slide lamp's) with `physical_muted` false or absent keeps them
-    /// quiet, though the watches, which read the slide, stay on.
-    #[test]
-    fn the_skills_are_told_the_voices_whole_permission_not_the_slide_alone() {
-        for lease in [
-            json!({"permitted": false, "physical_muted": false}),
-            json!({"permitted": false}),
-            json!({"permitted": false, "physical_muted": null}),
-        ] {
-            assert!(closed_for_skills(Some(&lease)), "{lease}");
-            assert_ne!(lease["physical_muted"], json!(true), "{lease}");
+    fn senses(open: bool, why: Option<&str>) -> GateSenses {
+        GateSenses {
+            open,
+            why: why.map(Into::into),
         }
-        assert!(closed_for_skills(Some(
-            &json!({"permitted": false, "physical_muted": true})
-        )));
-        assert!(closed_for_skills(Some(&json!({"physical_muted": false}))));
+    }
+
+    /// Heron's HOLD c7017400653 on #7668: the seen reactions are told whether
+    /// anything may be taken in, not the slide alone. A mute, or a slide not
+    /// known, keeps them quiet, though the watches, which read the slide, stay on.
+    #[test]
+    fn the_skills_are_told_the_gates_whole_word_not_the_slide_alone() {
+        for why in ["muted", "put_to_sleep", "slide_fault"] {
+            let said = senses(false, Some(why));
+            assert!(closed_for_skills(Some(&said)), "{why}");
+            assert_ne!(said.slide(), pai_msgs::SlideState::Closed, "{why}");
+        }
+        assert!(closed_for_skills(Some(&senses(false, Some("slide")))));
         assert!(closed_for_skills(None), "none said within 3 s");
-        assert!(!closed_for_skills(Some(
-            &json!({"permitted": true, "physical_muted": false})
-        )));
+        assert!(!closed_for_skills(Some(&senses(true, None))));
+        assert!(!closed_for_skills(Some(&senses(true, Some("no_slide")))));
     }
 
     /// Our person (30 Nov, #9053): "if it pass because of privacy slide or
@@ -9975,19 +10111,10 @@ mod tests {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
         let face = br#"{"faces":[{"id":"a1","xmin":0.3,"ymin":0.2,"xmax":0.6,"ymax":0.6,"confidence":0.9}]}"#;
         for (lease, closed) in [
-            (
-                Some(json!({"permitted": false, "physical_muted": true})),
-                true,
-            ),
-            (
-                Some(json!({"permitted": false, "physical_muted": false})),
-                true,
-            ),
+            (Some(senses(false, Some("slide"))), true),
+            (Some(senses(false, Some("muted"))), true),
             (None, true),
-            (
-                Some(json!({"permitted": true, "physical_muted": false})),
-                false,
-            ),
+            (Some(senses(true, None)), false),
         ] {
             let skill = pai_skills::load_with(&root.join("rest-your-eyes"), true).unwrap();
             let mut engine = Engine::new(vec![skill]);
@@ -10054,8 +10181,8 @@ mod tests {
             .map(|name| pai_skills::load_with(&root.join(name), true).unwrap())
             .collect();
         let mut engine = Engine::new(skills);
-        let closed = json!({"permitted": false});
-        let open = json!({"permitted": true});
+        let closed = senses(false, Some("slide"));
+        let open = senses(true, None);
         for name in members.iter().chain(&["stuffy-air"]) {
             assert!(!lets_pass(&mut engine, name, Some(&open)), "{name}");
             assert!(lets_pass(&mut engine, name, Some(&closed)), "{name}");

@@ -270,7 +270,33 @@ fn the_mind_is_given_a_skills_brief_from_its_manifest() {
     for one in &list.skills {
         assert!(!one.does.is_empty() && !one.does.contains('\n'), "{listed}");
         assert!(!one.asked, "neither has a function: {listed}");
+        assert_eq!(one.turned, Some(pai_msgs::SkillTurn::On), "{listed}");
     }
+    // Turned off for a person (contract 0.296): the list says so at once.
+    let mut turner = pai_bus::service::Client::new_private(
+        &bus,
+        pai_msgs::SkillsTurnRequest::SERVICE,
+        pai_msgs::SkillsTurnRequest::STEM,
+        "act",
+    )
+    .unwrap();
+    let off = json!({"skills": ["seen-drink"], "to": "off"});
+    let told = ask(&mut turner, "t1", off).unwrap();
+    assert_eq!(told["skills"], json!({"seen-drink": "off"}));
+    let listed = ask(&mut client, "b7", json!({"skill": "", "all": true})).unwrap();
+    let list: pai_msgs::SkillsBriefReply = serde_json::from_value(listed.clone()).unwrap();
+    for one in &list.skills {
+        let stands = match one.skill.as_str() {
+            "seen-drink" => pai_msgs::SkillTurn::Off,
+            _ => pai_msgs::SkillTurn::On,
+        };
+        assert_eq!(one.turned, Some(stands), "{listed}");
+    }
+    let nobodys = json!({"skills": ["nobodys"], "to": "off"});
+    assert_eq!(
+        ask(&mut turner, "t2", nobodys).unwrap_err().to_string(),
+        pai_msgs::SkillsTurnReply::NO_SKILL
+    );
     assert!(
         ask(
             &mut client,

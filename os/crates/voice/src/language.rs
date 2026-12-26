@@ -1149,6 +1149,15 @@ pub fn without_vocative(name: &str, language: Option<Language>) -> &str {
 mod tests {
     use super::*;
 
+    /// The table a model is offered names languages this voice speaks.
+    #[test]
+    fn the_settings_table_has_the_languages_the_voice_speaks() {
+        for (code, _) in pai_msgs::LANGUAGES {
+            let spoken = Language::parse(code).unwrap();
+            assert_eq!(spoken.is_none(), code == "en", "{code}");
+        }
+    }
+
     /// Set-up's own lines are the same words here and where they go when this program does.
     #[test]
     fn set_ups_lines_are_the_same_in_their_new_home() {
