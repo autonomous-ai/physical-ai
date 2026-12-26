@@ -185,8 +185,11 @@ pub fn said_already(calls: &[Call], results: &[Value]) -> bool {
             result["next"].is_null()
                 && result[CLOSEST].is_null()
                 && (all_did(std::slice::from_ref(result))
-                    // The job ended before its first reply. Its news already has a teller.
-                    || (call.name == crate::tasks::START_TASK && result["reported_separately"] == true)
+                    // A later report can tell how a job ended. A refusal to start
+                    // can contradict the words just spoken and needs a reply now.
+                    || (call.name == crate::tasks::START_TASK
+                        && result["reported_separately"] == true
+                        && result["begun"] != false)
                     || ((goes_on(&call.name) || call.name == crate::tasks::START_TASK)
                         && result["ok"] == true
                         && result["state"] == "started"))
