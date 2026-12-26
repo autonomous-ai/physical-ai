@@ -1321,7 +1321,7 @@ fn said_by_act(
     match acts.ask(ask) {
         Ok(reply) if reply.turn != "refused" => {}
         Ok(reply) => {
-            return dropped(&format!("refused: {}", reply.why.unwrap_or_default()));
+            return dropped(&format!("refused: {}", in_words(reply.why)));
         }
         Err(why) => return dropped(&format!("the voice did not take it: {why}")),
     }
@@ -1350,11 +1350,17 @@ fn said_by_act(
             Went::Dropped | Went::Failed if stopped() => {
                 dropped(&format!("dropped: {STOPPED_BY_ASKER}"))
             }
-            Went::Dropped | Went::Failed => {
-                dropped(&format!("dropped: {}", end.why.unwrap_or_default()))
-            }
+            Went::Dropped | Went::Failed => dropped(&format!("dropped: {}", in_words(end.why))),
         },
         Err(why) => dropped(why),
+    }
+}
+
+/// Why `pai-act` had nothing said, as a computer is told it: a closed slide or a mute in words, any other by its code.
+fn in_words(why: Option<String>) -> String {
+    match why.as_deref() {
+        Some("shut") => "the lamp is muted".into(),
+        _ => why.unwrap_or_default(),
     }
 }
 

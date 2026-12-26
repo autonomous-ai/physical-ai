@@ -642,7 +642,7 @@ pub enum ActFrom {
     Gate,
     /// An agent, or a script it runs, doing the work [`ActRequest::task`] (0.188).
     Agent,
-    /// A part of the lamp that has something of its own to say: set-up, of a new Wi-Fi (0.304).
+    /// A part of the lamp that has something of its own to say: set-up, of a new Wi-Fi.
     Part,
 }
 
@@ -1211,7 +1211,7 @@ pub fn brain_thought_topics() -> Vec<(&'static str, Declaration)> {
 mod tests {
     use super::*;
 
-    /// A part of the lamp says something, a recording too, and does nothing else (0.304).
+    /// A part of the lamp says something, a recording too, and does nothing else.
     #[test]
     fn a_part_has_something_to_say_and_nothing_else() {
         let act = |from: &str, kind: &str, args: serde_json::Value| -> ActRequest {

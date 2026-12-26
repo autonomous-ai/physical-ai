@@ -736,9 +736,19 @@ fn take(
     done: &mpsc::Sender<(String, Ended)>,
     voices: &Voices,
 ) -> Option<Taken> {
-    let body = goal.body.clone();
+    let mut body = goal.body.clone();
     let asked_us = door.bus.now().monotonic_us;
     let mut talk = None;
+    // A recording is played as a computer's clip is.
+    let file = body["file"].as_str().map(str::to_owned);
+    if let Some(file) = &file {
+        if !std::path::Path::new(file).is_file() {
+            let _ = door.server.refuse(goal, "not_played");
+            return None;
+        }
+        body["clip"] = json!(file);
+        body["exact"] = json!(true);
+    }
     if body.get("talk").is_some_and(|talk| !talk.is_null()) {
         let piece = TalkPiece::deserialize(&body).ok();
         let Some(piece) = piece.filter(|piece| piece.check().is_ok()) else {
@@ -774,9 +784,10 @@ fn take(
         };
         let _ = begun.take(piece);
         talk = Some(begun);
-    } else if body["text"]
-        .as_str()
-        .is_none_or(|text| text.trim().is_empty())
+    } else if file.is_none()
+        && body["text"]
+            .as_str()
+            .is_none_or(|text| text.trim().is_empty())
     {
         let _ = door.server.refuse(goal, "no_text");
         return None;

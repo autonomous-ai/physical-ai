@@ -2547,9 +2547,11 @@ fn own_move(request: &ActRequest) -> bool {
 
 /// Why the gate or the world holds a request now, if they do. A person's
 /// own app or computer is never held by the lamp's own holds, nor is a light that is owed
-/// ([`ActRequest::owed`]); the lamp's minds are.
+/// ([`ActRequest::owed`]); the lamp's minds are. Its line is a line as a skill's is: none is said
+/// while the slide is closed or a person has muted the lamp.
 pub(crate) fn held(request: &ActRequest, gate: &Gate) -> Option<&'static str> {
-    if matches!(request.from, ActFrom::App | ActFrom::Computer) || request.owed() {
+    let theirs = matches!(request.from, ActFrom::App | ActFrom::Computer) && !a_line(request);
+    if theirs || request.owed() {
         return None;
     }
     // The light that stays is the person's own: the thinking and an agent's work may light it for a
@@ -5351,6 +5353,48 @@ mod tests {
             Turns::new().request(&answer("t3", "line-7"), &shut, &judged, 0),
             Taken::Passed("shut")
         );
+    }
+
+    /// Muted, the lamp says nobody's line, a computer's or a part's no more than its own; what a computer moves still
+    /// goes. A hold on the lamp's own words holds no line.
+    #[test]
+    fn nobodys_line_is_said_while_the_slide_is_closed() {
+        let line = |from: &str, source: &str| {
+            let mut line = req("l1", "l1", from, "talk", "say");
+            line.cause = None;
+            let piece = json!({"talk": "l1", "n": 1, "text": "Time for tea.", "ended": "whole"});
+            line.piece = serde_json::from_value(piece).unwrap();
+            line.action.args = [("source".to_owned(), json!(source))].into();
+            assert_eq!(line.check(), Ok(()));
+            line
+        };
+        let shut = Gate {
+            senses_open: Some(false),
+            ..open()
+        };
+        let held = Gate {
+            hold: Some(GateHold {
+                scopes: vec!["all".into()],
+                why: Some("stop".into()),
+            }),
+            ..open()
+        };
+        for (from, source) in [
+            ("skill", "skill:tea"),
+            ("part", "part:wifi"),
+            ("computer", "control:c_1"),
+        ] {
+            let line = line(from, source);
+            let asked = |gate| Turns::new().request(&line, gate, &judged, 0);
+            assert_eq!(asked(&shut), Taken::Passed("shut"), "{from}");
+            assert!(matches!(asked(&held), Taken::Given(_)), "{from}");
+        }
+        let mut nod = req("m1", "m1", "computer", "body", "nod");
+        nod.action.args = [("source".to_owned(), json!("control:c_1"))].into();
+        assert!(matches!(
+            Turns::new().request(&nod, &shut, &judged, 0),
+            Taken::Given(_)
+        ));
     }
 
     /// A talk the voice can't say leaves its step's move and light: muted, the
