@@ -28,6 +28,10 @@ In both cases the departure time stays in the task.
 
 `schedule/due` carries separate notices for speech and work. A skill can start while the lamp waits for a chance to say a reminder.
 Only `pai-tasks` can ask for `get_skill` with the store, id and delivery. It gets the instruction only while that occurrence is pending.
+The private reply includes `work.because`, a sentence saying whether a person
+or the skill scheduled this run. When the clock is trusted it gives the due
+occurrence's weekday, date, time and zone, even if work begins late. It
+contains no name or copy of the instruction. Older replies omit it.
 It sends `ack_skill` after saving the task. If the answer is lost, the same occurrence keeps its task id on retry.
 The normal task result goes to the talker. No part says the instruction as a reminder.
 

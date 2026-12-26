@@ -3000,7 +3000,8 @@ fn scheduled_skill_and_timer_due_together_are_collected_independently() {
     let work = engine.answer(get(STORE, id, 1), &at).unwrap();
     assert_eq!(
         work["work"],
-        json!({"skill":"agenda","cause":"line-42","words":"Read my agenda"})
+        json!({"skill":"agenda","cause":"line-42","words":"Read my agenda",
+            "because":"A person scheduled this run for Wednesday 2026-10-14 at 08:00:01 (Etc/UTC)."})
     );
     assert_eq!(work["person"], "p-0123456789abcdef");
     engine
@@ -3015,6 +3016,54 @@ fn scheduled_skill_and_timer_due_together_are_collected_independently() {
         .unwrap();
     assert!(due(&engine, &at).skill.is_none());
     assert!(engine.answer(get(STORE, id, 1), &at).is_err());
+}
+
+#[test]
+fn scheduled_skill_explains_the_due_day_after_a_late_restart() {
+    let disk = Disk::default();
+    let mut engine = open(disk.clone(), &now(0));
+    let id = schedule_skill(
+        &mut engine,
+        &now(0),
+        When::Daily {
+            time: "08:30".into(),
+            zone: Some("Asia/Ho_Chi_Minh".into()),
+        },
+    );
+    drop(engine);
+    // Friday 07:00 UTC is Friday 14:00 in the scheduled zone.
+    let late = now(47 * 3_600_000);
+    let mut engine = open(disk, &late);
+    engine.tick(&late).unwrap();
+    let get = Request::GetSkill {
+        store_id: STORE.into(),
+        id,
+        delivery: 1,
+    };
+    let reply = engine.answer(get.clone(), &late).unwrap();
+    let why = &reply["work"]["because"];
+    assert_eq!(
+        why,
+        "A person scheduled this run for Friday 2026-10-16 at 08:30:00 (Asia/Ho_Chi_Minh)."
+    );
+    assert_eq!(engine.answer(get, &late).unwrap()["work"]["because"], *why);
+}
+
+#[test]
+fn scheduled_skill_without_a_known_clock_never_reports_a_guessed_day() {
+    let at = |ms| ClockSample {
+        wall_trusted: false,
+        ..now(ms)
+    };
+    let mut engine = open(Disk::default(), &at(0));
+    let id = schedule_skill(&mut engine, &at(0), When::After { seconds: 1 });
+    let get = Request::GetSkill {
+        store_id: STORE.into(),
+        id,
+        delivery: 1,
+    };
+    let reply = engine.answer(get, &at(1000)).unwrap();
+    assert_eq!(reply["work"]["because"], "A person scheduled this run.");
 }
 
 #[test]
@@ -3286,6 +3335,10 @@ fn installed_page_is_due_once_and_only_while_still_listed() {
     assert!(e.answer(get.clone(), &at).is_err());
     e.installed(Some(&pages), &at).unwrap();
     let item = e.answer(get.clone(), &at).unwrap();
+    assert_eq!(
+        item["work"]["because"],
+        "The skill scheduled this run for Wednesday 2026-10-14 at 08:30:00 (Etc/UTC)."
+    );
     assert_eq!(item["work"]["skill"], "agenda");
     assert!(item["person"].is_null());
     e.installed(None, &at).unwrap();
