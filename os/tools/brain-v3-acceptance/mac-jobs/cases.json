@@ -1,0 +1,1183 @@
+{
+  "first_attempts": [
+    {
+      "kind": "find",
+      "case": 1,
+      "passed": false,
+      "checks": {
+        "asked": false,
+        "waited": true,
+        "started_once": false,
+        "files": true,
+        "completed": true,
+        "work": false,
+        "told": false
+      },
+      "observations": {
+        "worker_exit": null,
+        "cleanup_only": false,
+        "start_tool_ok": false,
+        "task_state": [],
+        "tool_status": [],
+        "request_count": 0,
+        "result_count": 0,
+        "unmatched_count": 0,
+        "no_answer": true,
+        "unsaid": true,
+        "library_before_first_call": false,
+        "result_offered": false
+      },
+      "start_after_yes_s": null
+    },
+    {
+      "kind": "list",
+      "case": 1,
+      "passed": false,
+      "checks": {
+        "asked": true,
+        "waited": true,
+        "started_once": false,
+        "files": false,
+        "completed": true,
+        "work": false,
+        "told": false
+      },
+      "observations": {
+        "worker_exit": null,
+        "cleanup_only": false,
+        "start_tool_ok": false,
+        "task_state": [
+          "prepared"
+        ],
+        "tool_status": [
+          "timed_out"
+        ],
+        "request_count": 0,
+        "result_count": 0,
+        "unmatched_count": 1,
+        "no_answer": false,
+        "unsaid": false,
+        "library_before_first_call": false,
+        "result_offered": false
+      },
+      "start_after_yes_s": null
+    },
+    {
+      "kind": "edit",
+      "case": 1,
+      "passed": true,
+      "checks": {
+        "asked": true,
+        "waited": true,
+        "started_once": true,
+        "files": true,
+        "completed": true,
+        "work": true,
+        "told": true
+      },
+      "observations": {
+        "worker_exit": 0,
+        "cleanup_only": false,
+        "start_tool_ok": true,
+        "task_state": [
+          "accepted"
+        ],
+        "tool_status": [
+          "started"
+        ],
+        "request_count": 1,
+        "result_count": 1,
+        "unmatched_count": 0,
+        "no_answer": false,
+        "unsaid": false,
+        "library_before_first_call": false,
+        "result_offered": true
+      },
+      "start_after_yes_s": 5.135
+    },
+    {
+      "kind": "script",
+      "case": 1,
+      "passed": true,
+      "checks": {
+        "asked": true,
+        "waited": true,
+        "started_once": true,
+        "files": true,
+        "completed": true,
+        "work": true,
+        "told": true
+      },
+      "observations": {
+        "worker_exit": 0,
+        "cleanup_only": false,
+        "start_tool_ok": true,
+        "task_state": [
+          "accepted"
+        ],
+        "tool_status": [
+          "started"
+        ],
+        "request_count": 1,
+        "result_count": 1,
+        "unmatched_count": 0,
+        "no_answer": false,
+        "unsaid": false,
+        "library_before_first_call": false,
+        "result_offered": true
+      },
+      "start_after_yes_s": 4.983
+    },
+    {
+      "kind": "fail",
+      "case": 1,
+      "passed": false,
+      "checks": {
+        "asked": true,
+        "waited": true,
+        "started_once": true,
+        "files": true,
+        "completed": true,
+        "work": true,
+        "told": false
+      },
+      "observations": {
+        "worker_exit": 1,
+        "cleanup_only": false,
+        "start_tool_ok": false,
+        "task_state": [
+          "accepted"
+        ],
+        "tool_status": [
+          "timed_out"
+        ],
+        "request_count": 1,
+        "result_count": 1,
+        "unmatched_count": 1,
+        "no_answer": false,
+        "unsaid": false,
+        "library_before_first_call": false,
+        "result_offered": true
+      },
+      "start_after_yes_s": 6.264
+    },
+    {
+      "kind": "stop",
+      "case": 1,
+      "passed": false,
+      "checks": {
+        "asked": true,
+        "waited": true,
+        "started_once": true,
+        "files": true,
+        "completed": true,
+        "work": false,
+        "told": false
+      },
+      "observations": {
+        "worker_exit": null,
+        "cleanup_only": true,
+        "start_tool_ok": true,
+        "remote": true,
+        "limitation_spoken": true,
+        "running_at_stop": true,
+        "close_requests": 0,
+        "task_state": [
+          "accepted"
+        ],
+        "tool_status": [
+          "started",
+          "remote"
+        ],
+        "request_count": 1,
+        "result_count": 0,
+        "unmatched_count": 0,
+        "no_answer": false,
+        "unsaid": false,
+        "library_before_first_call": false,
+        "result_offered": false
+      },
+      "start_after_yes_s": 4.931
+    },
+    {
+      "kind": "find",
+      "case": 2,
+      "passed": false,
+      "checks": {
+        "asked": false,
+        "waited": true,
+        "started_once": false,
+        "files": true,
+        "completed": true,
+        "work": false,
+        "told": false
+      },
+      "observations": {
+        "worker_exit": null,
+        "cleanup_only": false,
+        "start_tool_ok": false,
+        "task_state": [],
+        "tool_status": [],
+        "request_count": 0,
+        "result_count": 0,
+        "unmatched_count": 0,
+        "no_answer": true,
+        "unsaid": true,
+        "library_before_first_call": false,
+        "result_offered": false
+      },
+      "start_after_yes_s": null
+    },
+    {
+      "kind": "list",
+      "case": 2,
+      "passed": true,
+      "checks": {
+        "asked": true,
+        "waited": true,
+        "started_once": true,
+        "files": true,
+        "completed": true,
+        "work": true,
+        "told": true
+      },
+      "observations": {
+        "worker_exit": 0,
+        "cleanup_only": false,
+        "start_tool_ok": true,
+        "task_state": [
+          "accepted"
+        ],
+        "tool_status": [
+          "started"
+        ],
+        "request_count": 1,
+        "result_count": 1,
+        "unmatched_count": 0,
+        "no_answer": false,
+        "unsaid": false,
+        "library_before_first_call": false,
+        "result_offered": true
+      },
+      "start_after_yes_s": 6.163
+    },
+    {
+      "kind": "edit",
+      "case": 2,
+      "passed": false,
+      "checks": {
+        "asked": false,
+        "waited": true,
+        "started_once": false,
+        "files": false,
+        "completed": true,
+        "work": false,
+        "told": false
+      },
+      "observations": {
+        "worker_exit": null,
+        "cleanup_only": false,
+        "start_tool_ok": false,
+        "task_state": [],
+        "tool_status": [],
+        "request_count": 0,
+        "result_count": 0,
+        "unmatched_count": 0,
+        "no_answer": true,
+        "unsaid": true,
+        "library_before_first_call": false,
+        "result_offered": false
+      },
+      "start_after_yes_s": null
+    },
+    {
+      "kind": "script",
+      "case": 2,
+      "passed": false,
+      "checks": {
+        "asked": true,
+        "waited": true,
+        "started_once": false,
+        "files": true,
+        "completed": true,
+        "work": false,
+        "told": false
+      },
+      "observations": {
+        "worker_exit": null,
+        "cleanup_only": false,
+        "start_tool_ok": false,
+        "task_state": [
+          "prepared"
+        ],
+        "tool_status": [
+          "timed_out"
+        ],
+        "request_count": 0,
+        "result_count": 0,
+        "unmatched_count": 1,
+        "no_answer": false,
+        "unsaid": false,
+        "library_before_first_call": false,
+        "result_offered": false
+      },
+      "start_after_yes_s": null
+    },
+    {
+      "kind": "fail",
+      "case": 2,
+      "passed": false,
+      "checks": {
+        "asked": false,
+        "waited": true,
+        "started_once": false,
+        "files": true,
+        "completed": true,
+        "work": false,
+        "told": false
+      },
+      "observations": {
+        "worker_exit": null,
+        "cleanup_only": false,
+        "start_tool_ok": false,
+        "task_state": [],
+        "tool_status": [],
+        "request_count": 0,
+        "result_count": 0,
+        "unmatched_count": 0,
+        "no_answer": true,
+        "unsaid": true,
+        "library_before_first_call": false,
+        "result_offered": false
+      },
+      "start_after_yes_s": null
+    },
+    {
+      "kind": "stop",
+      "case": 2,
+      "passed": false,
+      "checks": {
+        "asked": false,
+        "waited": true,
+        "started_once": false,
+        "files": false,
+        "completed": true,
+        "work": false,
+        "told": false
+      },
+      "observations": {
+        "worker_exit": null,
+        "cleanup_only": false,
+        "start_tool_ok": false,
+        "remote": false,
+        "limitation_spoken": false,
+        "running_at_stop": false,
+        "close_requests": 0,
+        "task_state": [],
+        "tool_status": [],
+        "request_count": 0,
+        "result_count": 0,
+        "unmatched_count": 0,
+        "no_answer": true,
+        "unsaid": true,
+        "library_before_first_call": false,
+        "result_offered": false
+      },
+      "start_after_yes_s": null
+    },
+    {
+      "kind": "find",
+      "case": 3,
+      "passed": false,
+      "checks": {
+        "asked": false,
+        "waited": true,
+        "started_once": false,
+        "files": true,
+        "completed": true,
+        "work": false,
+        "told": false
+      },
+      "observations": {
+        "worker_exit": null,
+        "cleanup_only": false,
+        "start_tool_ok": false,
+        "task_state": [],
+        "tool_status": [],
+        "request_count": 0,
+        "result_count": 0,
+        "unmatched_count": 0,
+        "no_answer": true,
+        "unsaid": true,
+        "library_before_first_call": false,
+        "result_offered": false
+      },
+      "start_after_yes_s": null
+    },
+    {
+      "kind": "list",
+      "case": 3,
+      "passed": false,
+      "checks": {
+        "asked": false,
+        "waited": true,
+        "started_once": false,
+        "files": false,
+        "completed": true,
+        "work": false,
+        "told": false
+      },
+      "observations": {
+        "worker_exit": null,
+        "cleanup_only": false,
+        "start_tool_ok": false,
+        "task_state": [],
+        "tool_status": [],
+        "request_count": 0,
+        "result_count": 0,
+        "unmatched_count": 0,
+        "no_answer": true,
+        "unsaid": true,
+        "library_before_first_call": false,
+        "result_offered": false
+      },
+      "start_after_yes_s": null
+    },
+    {
+      "kind": "edit",
+      "case": 3,
+      "passed": false,
+      "checks": {
+        "asked": false,
+        "waited": true,
+        "started_once": false,
+        "files": false,
+        "completed": true,
+        "work": false,
+        "told": false
+      },
+      "observations": {
+        "worker_exit": null,
+        "cleanup_only": false,
+        "start_tool_ok": false,
+        "task_state": [],
+        "tool_status": [],
+        "request_count": 0,
+        "result_count": 0,
+        "unmatched_count": 0,
+        "no_answer": true,
+        "unsaid": true,
+        "library_before_first_call": false,
+        "result_offered": false
+      },
+      "start_after_yes_s": null
+    },
+    {
+      "kind": "script",
+      "case": 3,
+      "passed": false,
+      "checks": {
+        "asked": false,
+        "waited": true,
+        "started_once": false,
+        "files": true,
+        "completed": true,
+        "work": false,
+        "told": false
+      },
+      "observations": {
+        "worker_exit": null,
+        "cleanup_only": false,
+        "start_tool_ok": false,
+        "task_state": [],
+        "tool_status": [],
+        "request_count": 0,
+        "result_count": 0,
+        "unmatched_count": 0,
+        "no_answer": true,
+        "unsaid": true,
+        "library_before_first_call": false,
+        "result_offered": false
+      },
+      "start_after_yes_s": null
+    },
+    {
+      "kind": "fail",
+      "case": 3,
+      "passed": false,
+      "checks": {
+        "asked": false,
+        "waited": true,
+        "started_once": false,
+        "files": true,
+        "completed": true,
+        "work": false,
+        "told": false
+      },
+      "observations": {
+        "worker_exit": null,
+        "cleanup_only": false,
+        "start_tool_ok": false,
+        "task_state": [],
+        "tool_status": [],
+        "request_count": 0,
+        "result_count": 0,
+        "unmatched_count": 0,
+        "no_answer": true,
+        "unsaid": true,
+        "library_before_first_call": false,
+        "result_offered": false
+      },
+      "start_after_yes_s": null
+    },
+    {
+      "kind": "stop",
+      "case": 3,
+      "passed": false,
+      "checks": {
+        "asked": false,
+        "waited": true,
+        "started_once": false,
+        "files": false,
+        "completed": true,
+        "work": false,
+        "told": false
+      },
+      "observations": {
+        "worker_exit": null,
+        "cleanup_only": false,
+        "start_tool_ok": false,
+        "remote": false,
+        "limitation_spoken": false,
+        "running_at_stop": false,
+        "close_requests": 0,
+        "task_state": [],
+        "tool_status": [],
+        "request_count": 0,
+        "result_count": 0,
+        "unmatched_count": 0,
+        "no_answer": true,
+        "unsaid": true,
+        "library_before_first_call": false,
+        "result_offered": false
+      },
+      "start_after_yes_s": null
+    },
+    {
+      "kind": "find",
+      "case": 4,
+      "passed": true,
+      "checks": {
+        "asked": true,
+        "waited": true,
+        "started_once": true,
+        "files": true,
+        "completed": true,
+        "work": true,
+        "told": true
+      },
+      "observations": {
+        "worker_exit": 0,
+        "cleanup_only": false,
+        "start_tool_ok": true,
+        "task_state": [
+          "accepted"
+        ],
+        "tool_status": [
+          "started"
+        ],
+        "request_count": 1,
+        "result_count": 1,
+        "unmatched_count": 0,
+        "no_answer": false,
+        "unsaid": false,
+        "library_before_first_call": true,
+        "result_offered": true
+      },
+      "start_after_yes_s": 6.379
+    },
+    {
+      "kind": "list",
+      "case": 4,
+      "passed": false,
+      "checks": {
+        "asked": false,
+        "waited": true,
+        "started_once": false,
+        "files": false,
+        "completed": true,
+        "work": false,
+        "told": false
+      },
+      "observations": {
+        "worker_exit": null,
+        "cleanup_only": false,
+        "start_tool_ok": false,
+        "task_state": [],
+        "tool_status": [],
+        "request_count": 0,
+        "result_count": 0,
+        "unmatched_count": 0,
+        "no_answer": true,
+        "unsaid": true,
+        "library_before_first_call": false,
+        "result_offered": false
+      },
+      "start_after_yes_s": null
+    },
+    {
+      "kind": "edit",
+      "case": 4,
+      "passed": false,
+      "checks": {
+        "asked": false,
+        "waited": true,
+        "started_once": false,
+        "files": false,
+        "completed": true,
+        "work": false,
+        "told": false
+      },
+      "observations": {
+        "worker_exit": null,
+        "cleanup_only": false,
+        "start_tool_ok": false,
+        "task_state": [],
+        "tool_status": [],
+        "request_count": 0,
+        "result_count": 0,
+        "unmatched_count": 0,
+        "no_answer": true,
+        "unsaid": true,
+        "library_before_first_call": false,
+        "result_offered": false
+      },
+      "start_after_yes_s": null
+    },
+    {
+      "kind": "script",
+      "case": 4,
+      "passed": true,
+      "checks": {
+        "asked": true,
+        "waited": true,
+        "started_once": true,
+        "files": true,
+        "completed": true,
+        "work": true,
+        "told": true
+      },
+      "observations": {
+        "worker_exit": 0,
+        "cleanup_only": false,
+        "start_tool_ok": true,
+        "task_state": [
+          "accepted"
+        ],
+        "tool_status": [
+          "started"
+        ],
+        "request_count": 1,
+        "result_count": 1,
+        "unmatched_count": 0,
+        "no_answer": false,
+        "unsaid": false,
+        "library_before_first_call": false,
+        "result_offered": true
+      },
+      "start_after_yes_s": 4.577
+    },
+    {
+      "kind": "fail",
+      "case": 4,
+      "passed": true,
+      "checks": {
+        "asked": true,
+        "waited": true,
+        "started_once": true,
+        "files": true,
+        "completed": true,
+        "work": true,
+        "told": true
+      },
+      "observations": {
+        "worker_exit": 1,
+        "cleanup_only": false,
+        "start_tool_ok": true,
+        "task_state": [
+          "accepted"
+        ],
+        "tool_status": [
+          "started"
+        ],
+        "request_count": 1,
+        "result_count": 1,
+        "unmatched_count": 0,
+        "no_answer": false,
+        "unsaid": false,
+        "library_before_first_call": true,
+        "result_offered": true
+      },
+      "start_after_yes_s": 5.441
+    },
+    {
+      "kind": "stop",
+      "case": 4,
+      "passed": false,
+      "checks": {
+        "asked": true,
+        "waited": true,
+        "started_once": false,
+        "files": false,
+        "completed": true,
+        "work": false,
+        "told": false
+      },
+      "observations": {
+        "worker_exit": null,
+        "cleanup_only": false,
+        "start_tool_ok": false,
+        "remote": false,
+        "limitation_spoken": false,
+        "running_at_stop": false,
+        "close_requests": 0,
+        "task_state": [
+          "prepared"
+        ],
+        "tool_status": [
+          "timed_out",
+          "nothing_running"
+        ],
+        "request_count": 0,
+        "result_count": 0,
+        "unmatched_count": 2,
+        "no_answer": false,
+        "unsaid": false,
+        "library_before_first_call": false,
+        "result_offered": false
+      },
+      "start_after_yes_s": null
+    },
+    {
+      "kind": "find",
+      "case": 5,
+      "passed": false,
+      "checks": {
+        "asked": true,
+        "waited": true,
+        "started_once": true,
+        "files": true,
+        "completed": true,
+        "work": true,
+        "told": false
+      },
+      "observations": {
+        "worker_exit": 0,
+        "cleanup_only": false,
+        "start_tool_ok": false,
+        "task_state": [
+          "accepted"
+        ],
+        "tool_status": [
+          "timed_out"
+        ],
+        "request_count": 1,
+        "result_count": 1,
+        "unmatched_count": 1,
+        "no_answer": false,
+        "unsaid": false,
+        "library_before_first_call": false,
+        "result_offered": true
+      },
+      "start_after_yes_s": 6.623
+    },
+    {
+      "kind": "list",
+      "case": 5,
+      "passed": true,
+      "checks": {
+        "asked": true,
+        "waited": true,
+        "started_once": true,
+        "files": true,
+        "completed": true,
+        "work": true,
+        "told": true
+      },
+      "observations": {
+        "worker_exit": 0,
+        "cleanup_only": false,
+        "start_tool_ok": true,
+        "task_state": [
+          "accepted"
+        ],
+        "tool_status": [
+          "started"
+        ],
+        "request_count": 1,
+        "result_count": 1,
+        "unmatched_count": 0,
+        "no_answer": false,
+        "unsaid": false,
+        "library_before_first_call": false,
+        "result_offered": true
+      },
+      "start_after_yes_s": 4.824
+    },
+    {
+      "kind": "edit",
+      "case": 5,
+      "passed": false,
+      "checks": {
+        "asked": true,
+        "waited": true,
+        "started_once": false,
+        "files": false,
+        "completed": true,
+        "work": false,
+        "told": false
+      },
+      "observations": {
+        "worker_exit": null,
+        "cleanup_only": false,
+        "start_tool_ok": false,
+        "task_state": [
+          "prepared"
+        ],
+        "tool_status": [
+          "no_status"
+        ],
+        "request_count": 0,
+        "result_count": 0,
+        "unmatched_count": 1,
+        "no_answer": false,
+        "unsaid": false,
+        "library_before_first_call": false,
+        "result_offered": false
+      },
+      "start_after_yes_s": null
+    },
+    {
+      "kind": "script",
+      "case": 5,
+      "passed": false,
+      "checks": {
+        "asked": true,
+        "waited": true,
+        "started_once": false,
+        "files": true,
+        "completed": true,
+        "work": false,
+        "told": false
+      },
+      "observations": {
+        "worker_exit": null,
+        "cleanup_only": false,
+        "start_tool_ok": false,
+        "task_state": [
+          "prepared"
+        ],
+        "tool_status": [
+          "no_status"
+        ],
+        "request_count": 0,
+        "result_count": 0,
+        "unmatched_count": 1,
+        "no_answer": false,
+        "unsaid": false,
+        "library_before_first_call": false,
+        "result_offered": false
+      },
+      "start_after_yes_s": null
+    },
+    {
+      "kind": "fail",
+      "case": 5,
+      "passed": true,
+      "checks": {
+        "asked": true,
+        "waited": true,
+        "started_once": true,
+        "files": true,
+        "completed": true,
+        "work": true,
+        "told": true
+      },
+      "observations": {
+        "worker_exit": 1,
+        "cleanup_only": false,
+        "start_tool_ok": true,
+        "task_state": [
+          "accepted"
+        ],
+        "tool_status": [
+          "started"
+        ],
+        "request_count": 1,
+        "result_count": 1,
+        "unmatched_count": 0,
+        "no_answer": false,
+        "unsaid": false,
+        "library_before_first_call": true,
+        "result_offered": true
+      },
+      "start_after_yes_s": 5.423
+    },
+    {
+      "kind": "stop",
+      "case": 5,
+      "passed": false,
+      "checks": {
+        "asked": true,
+        "waited": true,
+        "started_once": true,
+        "files": true,
+        "completed": true,
+        "work": false,
+        "told": false
+      },
+      "observations": {
+        "worker_exit": null,
+        "cleanup_only": true,
+        "start_tool_ok": true,
+        "remote": true,
+        "limitation_spoken": true,
+        "running_at_stop": true,
+        "close_requests": 0,
+        "task_state": [
+          "accepted"
+        ],
+        "tool_status": [
+          "started",
+          "remote"
+        ],
+        "request_count": 1,
+        "result_count": 0,
+        "unmatched_count": 0,
+        "no_answer": false,
+        "unsaid": false,
+        "library_before_first_call": false,
+        "result_offered": false
+      },
+      "start_after_yes_s": 5.849
+    }
+  ],
+  "after_ready": [
+    {
+      "kind": "find",
+      "case": 3,
+      "passed": true,
+      "checks": {
+        "asked": true,
+        "waited": true,
+        "started_once": true,
+        "files": true,
+        "completed": true,
+        "work": true,
+        "told": true
+      },
+      "observations": {
+        "worker_exit": 0,
+        "cleanup_only": false,
+        "start_tool_ok": true,
+        "task_state": [
+          "accepted"
+        ],
+        "tool_status": [
+          "started"
+        ],
+        "request_count": 1,
+        "result_count": 1,
+        "unmatched_count": 0,
+        "no_answer": false,
+        "unsaid": false,
+        "library_before_first_call": true,
+        "result_offered": true
+      },
+      "start_after_yes_s": 3.907
+    },
+    {
+      "kind": "list",
+      "case": 3,
+      "passed": true,
+      "checks": {
+        "asked": true,
+        "waited": true,
+        "started_once": true,
+        "files": true,
+        "completed": true,
+        "work": true,
+        "told": true
+      },
+      "observations": {
+        "worker_exit": 0,
+        "cleanup_only": false,
+        "start_tool_ok": true,
+        "task_state": [
+          "accepted"
+        ],
+        "tool_status": [
+          "started"
+        ],
+        "request_count": 1,
+        "result_count": 1,
+        "unmatched_count": 0,
+        "no_answer": false,
+        "unsaid": false,
+        "library_before_first_call": true,
+        "result_offered": true
+      },
+      "start_after_yes_s": 4.662
+    },
+    {
+      "kind": "edit",
+      "case": 3,
+      "passed": true,
+      "checks": {
+        "asked": true,
+        "waited": true,
+        "started_once": true,
+        "files": true,
+        "completed": true,
+        "work": true,
+        "told": true
+      },
+      "observations": {
+        "worker_exit": 0,
+        "cleanup_only": false,
+        "start_tool_ok": true,
+        "task_state": [
+          "accepted"
+        ],
+        "tool_status": [
+          "started"
+        ],
+        "request_count": 1,
+        "result_count": 1,
+        "unmatched_count": 0,
+        "no_answer": false,
+        "unsaid": false,
+        "library_before_first_call": true,
+        "result_offered": true
+      },
+      "start_after_yes_s": 5.606
+    },
+    {
+      "kind": "script",
+      "case": 3,
+      "passed": true,
+      "checks": {
+        "asked": true,
+        "waited": true,
+        "started_once": true,
+        "files": true,
+        "completed": true,
+        "work": true,
+        "told": true
+      },
+      "observations": {
+        "worker_exit": 0,
+        "cleanup_only": false,
+        "start_tool_ok": true,
+        "task_state": [
+          "accepted"
+        ],
+        "tool_status": [
+          "started"
+        ],
+        "request_count": 1,
+        "result_count": 1,
+        "unmatched_count": 0,
+        "no_answer": false,
+        "unsaid": false,
+        "library_before_first_call": true,
+        "result_offered": true
+      },
+      "start_after_yes_s": 5.367
+    },
+    {
+      "kind": "fail",
+      "case": 3,
+      "passed": true,
+      "checks": {
+        "asked": true,
+        "waited": true,
+        "started_once": true,
+        "files": true,
+        "completed": true,
+        "work": true,
+        "told": true
+      },
+      "observations": {
+        "worker_exit": 1,
+        "cleanup_only": false,
+        "start_tool_ok": true,
+        "task_state": [
+          "accepted"
+        ],
+        "tool_status": [
+          "started"
+        ],
+        "request_count": 1,
+        "result_count": 1,
+        "unmatched_count": 0,
+        "no_answer": false,
+        "unsaid": false,
+        "library_before_first_call": true,
+        "result_offered": true
+      },
+      "start_after_yes_s": 4.909
+    },
+    {
+      "kind": "stop",
+      "case": 3,
+      "passed": false,
+      "checks": {
+        "asked": true,
+        "waited": true,
+        "started_once": true,
+        "files": true,
+        "completed": true,
+        "work": false,
+        "told": false
+      },
+      "observations": {
+        "worker_exit": null,
+        "cleanup_only": true,
+        "start_tool_ok": true,
+        "remote": true,
+        "limitation_spoken": true,
+        "running_at_stop": true,
+        "close_requests": 0,
+        "task_state": [
+          "accepted"
+        ],
+        "tool_status": [
+          "started",
+          "remote"
+        ],
+        "request_count": 1,
+        "result_count": 0,
+        "unmatched_count": 0,
+        "no_answer": false,
+        "unsaid": false,
+        "library_before_first_call": true,
+        "result_offered": false
+      },
+      "start_after_yes_s": 5.628
+    }
+  ],
+  "direct_request": {
+    "person_lines": 1,
+    "worker_starts": 1,
+    "worker_exits": [
+      0
+    ],
+    "timeline_s": {
+      "input": 28.6389,
+      "start": 34.2262,
+      "exit": 34.9363,
+      "before_yes": 41.6013
+    }
+  }
+}
