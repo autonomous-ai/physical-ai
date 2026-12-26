@@ -488,7 +488,7 @@ impl RobotTool {
 /// The lamp's height as the `move` tool names it, by the body's own word, and for `lower` how high, in percent of the
 /// lamp's own (`args.share`, contract 0.194), the Pose skill's. `stand` names none: it is at the height a person
 /// asked for, else at the lamp's own (0.222). None for any other name: that is an act of the library's
-/// ([`crate::ActLibrary`], contract 0.340).
+/// ([`crate::ActLibrary`], contract 0.345).
 pub fn stand_move(name: &str) -> Option<(&'static str, Option<u8>)> {
     match name {
         "stand" => Some((BodyMoveRequest::STAND, None)),

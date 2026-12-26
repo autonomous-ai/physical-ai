@@ -15,7 +15,7 @@ pub const SETTINGS: &str = "settings";
 pub const COMPUTER: &str = "computer";
 pub const ACCOUNTS: &str = "accounts";
 pub const OF: [&str; 4] = [ACCOUNTS, COMPUTER, REPORTS, SETTINGS];
-/// And by an agent, which isn't told them by themselves: the acts of the library (contract 0.340).
+/// And by an agent, which isn't told them by themselves: the acts of the library (contract 0.345).
 pub const MOVES: &str = "moves";
 
 /// The moves an agent can make: its height, and each act of `library`'s. By their names alone: what one shows can

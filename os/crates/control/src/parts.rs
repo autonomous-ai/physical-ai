@@ -436,7 +436,7 @@ impl Lamp {
                     return tell("dropped", Some("away"));
                 }
             };
-            // An act of the library's is played as its file has it (contract 0.340). Any other name
+            // An act of the library's is played as its file has it (contract 0.345). Any other name
             // is the body's to know: how it stands, where it looks.
             let library = acts.library().filter(|_| ask.drawn.is_none());
             if library.is_some_and(|library| library.has_move(&ask.action.what)) {
