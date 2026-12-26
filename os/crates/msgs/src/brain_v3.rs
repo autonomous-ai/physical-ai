@@ -1124,6 +1124,20 @@ impl SttUse {
     }
 }
 
+/// Where the caller may be in a reading of the whole line (0.412).
+/// The two voice comparisons are independent. An absent comparison is unknown.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NameInLine {
+    /// Approximate word at the sound of the name, counting from zero.
+    pub word: u16,
+    /// Whether the voice at the start differs from the caller's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before_other: Option<bool>,
+    /// Whether the latest voice differs from the caller's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after_other: Option<bool>,
+}
+
 /// A heard line (`hearing/line`): every one heard while the lamp is awake,
 /// said to it or not. Written by `pai-hear`, and by `pai-mind` for a line typed on the lamp; read by `pai-thought` and `pai-mind` (its
 /// words), `pai-mind` (the words of a line only the stream could tell was for the lamp), `pai-world`
@@ -1166,8 +1180,18 @@ pub struct HearingLine {
     /// another voice has spoken in the line since. [`CallPause`] answers it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub until_us: Option<u64>,
-    /// With `until_us`, but at no pause (contract 0.331): somebody was speaking already as the lamp's name was said, and
-    /// `words` are what was heard from the name on until that moment, whoever said it. [`CallPause::theirs`] answers it.
+    /// On the whole line, including a pause: its reader already had words
+    /// in the sound before a sure hearing of the name. Absent when unknown
+    /// and on the separate reading from the name on. Says nothing of whose
+    /// words they were.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub words_before_name: bool,
+    /// With `since_name`, a timed reading from the beginning of speech (0.412).
+    /// Older senders gave only the words from the name on, without this field.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name_in_line: Option<NameInLine>,
+    /// With `until_us`, but at no pause: whose words are they beside other speech?
+    /// [`CallPause::theirs`] indexes the words sent, including any before the name.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub since_name: bool,
     /// With `since_name`: by its sound the voice that speaks there is another than the one that called the lamp
@@ -1333,6 +1357,19 @@ impl HearingLine {
             && (self.r#final || self.words.is_none() || until_us == 0)
         {
             return invalid("until_us is a moment, of an open line's words".into());
+        }
+        if let Some(name) = self.name_in_line
+            && (!self.since_name
+                || self
+                    .words
+                    .as_deref()
+                    .and_then(|words| words.split_whitespace().nth(usize::from(name.word)))
+                    .is_none())
+        {
+            return invalid("name_in_line needs a word in the caller reading".into());
+        }
+        if self.since_name && self.words_before_name {
+            return invalid("words_before_name belongs to the whole line".into());
         }
         if self.since_name && self.until_us.is_none() {
             return invalid("since_name is of the words until until_us".into());

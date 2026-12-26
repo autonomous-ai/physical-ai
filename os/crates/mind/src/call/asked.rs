@@ -100,9 +100,16 @@ pub struct Opening {
     pub nearly: bool,
     /// With "Hey Lamp", "Hi Lamp" or "Hello Lamp".
     pub names: bool,
+    /// Hearing "lamp" may mean an ordinary word in the sentence.
+    pub mention: bool,
 }
 
 pub fn opening(text: &str) -> Opening {
+    opening_at(text, false)
+}
+
+/// The reader may have timed words before the detector heard the name.
+pub(super) fn opening_at(text: &str, words_before_name: bool) -> Opening {
     let words = plain(text);
     let mut words = words
         .iter()
@@ -113,7 +120,22 @@ pub fn opening(text: &str) -> Opening {
     Opening {
         nearly: greets && next.is_none_or(|word| word.starts_with("la")),
         names: greets && next.is_some_and(|word| NAMES.contains(&word)),
+        mention: pai_msgs::address::needs_judge_at(text, words_before_name),
     }
+}
+
+/// Where a greeting stands among the current words. Use the same address
+/// as the opening check. A mention alone locates nothing, nor do two possible calls.
+/// Only the greeting and name can go in the system note, never the surrounding speech.
+pub(crate) fn within(text: &str, heard_name: bool) -> Option<String> {
+    let words = plain(text);
+    let mut calls = words
+        .windows(2)
+        .filter(|pair| GREETINGS.contains(&pair[0].as_str()) && NAMES.contains(&pair[1].as_str()));
+    let pair = calls.next()?;
+    // Without a sound to support an alternate spelling, quote only the actual name.
+    (calls.next().is_none() && !opening(text).names && (heard_name || pair[1] == "lamp"))
+        .then(|| pair.join(" "))
 }
 
 /// Only a word explicitly identified by the judge stands for the name.
@@ -283,6 +305,7 @@ mod tests {
             let both = Opening {
                 nearly: true,
                 names: true,
+                mention: false,
             };
             assert_eq!(opening(text), both, "{text}");
         }
@@ -295,8 +318,8 @@ mod tests {
             ("Um, hey, Lap.", true),
             ("Hey", true),
         ] {
-            let names = false;
-            assert_eq!(opening(text), Opening { nearly, names }, "{text}");
+            let first = opening(text);
+            assert_eq!((first.nearly, first.names), (nearly, false), "{text}");
         }
     }
 }
