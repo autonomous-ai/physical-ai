@@ -2974,6 +2974,26 @@ def made_new_lamp_test():
     expect("made-new-lamp: a line never heard is bad", run(hear=False), 1, "CASE bad new-lamp: a line was never heard")
 
 
+def made_updates_test():
+    def run(told=True, ends=((25.0, "did"),), rounds=((20.0, 30.0),)):
+        r = Recording().world(4.0)
+        for start, end in rounds:
+            r.add(start, "update/status", {"now": "switching", "round": {"started_at_unix_ms": 7, "asked": "now", "waiting": "give_way"}})
+            r.add(end, "update/status", {"now": "idle", "round": None})
+        for number, (at, went) in enumerate(ends):
+            r.add(at, "robot/outcome", {"ask": f"update-7-{number}", "who": "voice", "what": "talk", "outcome": went, "why": None})
+        r.files = {"cases.json": json.dumps({"cases": [{"at_s": 20, "when": "quiet" if told else "muted", "told": told}]})}
+        return r.world(40.0).run("made-updates", "--cases", "{dir}/cases.json")
+    expect("made-updates: told once in its moment passes", run(), 0, "CASE ok update-1: quiet: told by 5.0 s")
+    expect("made-updates: never told is bad", run(ends=()), 1, "CASE bad update-1: told 0 time(s), no ask of it ended")
+    expect("made-updates: cut is bad", run(ends=((25.0, "stopped"),)), 1, "CASE bad update-1: told 0 time(s), its asks ended: stopped")
+    expect("made-updates: told twice is bad", run(ends=((23.0, "did"), (27.0, "did"))), 1, "CASE bad update-1: told 2 time(s)")
+    expect("made-updates: told once it had gone is bad", run(ends=((33.0, "did"),)), 1, "CASE bad update-1: told to its end 3.0 s after")
+    expect("made-updates: silent when it should be passes", run(told=False, ends=()), 0, "CASE ok update-1: muted: not a word")
+    expect("made-updates: told all the same is bad", run(told=False), 1, "CASE bad update-1: it told of it")
+    expect("made-updates: a round that wasn't played is no count", run(rounds=()), 1, "FAIL every-update-played")
+
+
 def made_mutes_test():
     def run(shut=20.4, opens=26.4, slip=None, says=None, mutes=((20.0, 26.0),)):
         r = Recording().world(4.0)
@@ -4054,6 +4074,7 @@ def main():
     made_timers_test()
     made_timers_steps_test()
     made_mutes_test()
+    made_updates_test()
     restarts_test()
     made_reminders_test()
     made_settings_test()
