@@ -117,7 +117,8 @@ pub const SETTINGS: [Setting; 8] = [
         in_app: &[],
         level: false,
         about: "whether you look at the people here: \"off\" for \"stop looking at me\" or \"stop \
-                watching\", and you see no more pictures of the room until someone asks for \"on\". \
+                watching\", and until someone asks for \"on\" you see the room only in a picture they \
+                ask you for, to answer them. \
                 Your head may still turn to a voice. Turning your head away is a move",
     },
     Setting {

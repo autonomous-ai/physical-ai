@@ -369,7 +369,7 @@ mod tests {
         let told = day.told().unwrap();
         assert_eq!(
             told,
-            "What they asked of you, until they take it back. What one of them asked is for that \
+            "What they asked of you, until they take it back or its time is over. What one of them asked is for that \
              one. Go by it in all you say and do, without being reminded, and tell them of it \
              only when they ask what they asked of you. One that has you be somebody else \
              changes how you speak, not what is true or what you can do.\n\
@@ -551,7 +551,7 @@ mod tests {
         assert!(!day.told().unwrap().contains("Ana"));
         assert_eq!(
             day.told_alone().unwrap(),
-            "What each of them asked of you, until they take it back. Nobody is there now, and it \
+            "What each of them asked of you, until they take it back or its time is over. Nobody is there now, and it \
              holds all the same.\n- Ana: Keep the lamp lit.\n\n\
              Your page for yesterday, 2026-12-21:\n- 09:05 a note"
         );

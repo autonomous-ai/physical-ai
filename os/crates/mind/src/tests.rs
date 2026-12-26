@@ -1773,7 +1773,7 @@ async fn a_slow_memory_is_not_waited_for_past_its_time() {
 fn the_talkers_voice_is_a_character_with_example_moments_not_rules() {
     let speaking = PERSONA.strip_prefix(CHARACTER).unwrap();
     assert!(speaking.contains("You talk like a curious kid: short, warm, everyday words"));
-    assert!(speaking.contains("How you sound, in a few moments:"));
+    assert!(speaking.contains("How you sound, in a few moments, by your words alone:"));
     assert!(speaking.contains("You: \"Is that coffee?\""));
     // Called and asked nothing, it says so little; 82 of 131 such answers told the hour or "you're
     // still up" (26 Dec).
@@ -16953,6 +16953,12 @@ async fn what_its_words_left_undone_is_done_behind_them() {
         let shown = &asked[1].messages[asked[1].messages.len() - 2..];
         assert_eq!(shown[0]["content"], "Okay, no nuts.");
         assert_eq!(shown[1]["content"], undone::NOTHING);
+        // It is given what sets, changes or ends something, and nothing that would come too late.
+        let given = |at: usize, name: &str| asked[at].tools.iter().any(|tool| tool == name);
+        assert!(given(1, "remember") && given(1, "light"));
+        for late in [acts::ACT, acts::LOOK, acts::STOP, remembered::RECALL] {
+            assert!(given(0, late) && !given(1, late), "{late}");
+        }
         let remembers = |ask: &&(&str, String, Value)| ask.0 == "memory/remember";
         assert_eq!(stage.asked().iter().filter(remembers).count(), kept);
     }
