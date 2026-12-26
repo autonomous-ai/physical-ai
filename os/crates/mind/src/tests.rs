@@ -3695,6 +3695,14 @@ flowers on the desk.";
         Some(format!("39 s ago: Sam is back.\n{saw}"))
     );
     assert_eq!(told(json!({"saw": vase}), 0).as_deref(), Some(saw));
+    // How somebody looked as they spoke: "I'm fine" says less than a face that has been crying.
+    let face = json!({"at_us": 46_000_000, "what": "him, close to tears", "forgot_us": 7});
+    let looked = "How the people there looked to you 3 s ago: him, close to tears";
+    assert_eq!(
+        told(json!({"aware": back, "saw": vase, "people": face}), 0),
+        Some(format!("39 s ago: Sam is back.\n{looked}\n{saw}"))
+    );
+    assert_eq!(told(json!({"people": face}), 8), None);
     // Nothing told from what doesn't know of the last forget, also before the world has heard of it.
     let after = told(json!({"aware": back, "saw": vase}), 7).unwrap();
     assert!(!after.contains("vase") && after.contains("Sam"), "{after}");

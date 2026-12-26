@@ -3969,10 +3969,82 @@ async fn a_new_picture_comes_with_what_it_saw_before_and_is_never_nothing_new() 
         (saw.at_us, saw.what.as_str()),
         (4_000_000, "a man at the desk, typing")
     );
+    let people = noticed.people.expect("it said how they looked");
+    assert_eq!(
+        (people.at_us, people.what.as_str()),
+        (4_000_000, "one, the owner")
+    );
     assert!(noticed.aware.is_some());
     stream.afresh("opening".into());
     stream.forget_said();
     assert_eq!(stream.noticed(), crate::back::Noticed::default());
+}
+
+/// How somebody looked goes with them: the newest picture decides, also when the step says nothing of
+/// anybody. A step that was shown none changes nothing.
+#[tokio::test]
+async fn how_people_looked_goes_as_a_picture_shows_nobody() {
+    let empty = RECORD.replace("people: one, the owner\n", "people:\n");
+    let model = Scripted::new(vec![
+        Turn::says(&[RECORD]),
+        Turn::says(&[&empty]),
+        Turn::says(&[RECORD]),
+    ]);
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let settle = || tokio::time::sleep(Duration::from_millis(20));
+    let picture = |at_us: u64| Fresh {
+        frames: vec![Frame {
+            at_us,
+            jpeg: b"rose".to_vec(),
+            changed_pct: None,
+            large: None,
+        }],
+        ..Fresh::default()
+    };
+    let looked = |stream: &Stream| {
+        stream
+            .noticed()
+            .people
+            .map(|people| (people.at_us, people.what))
+    };
+    stream.poll(1_000_000, &awake(), picture(1_000_000));
+    settle().await;
+    stream.poll(4_000_000, &awake(), picture(4_000_000));
+    assert_eq!(looked(&stream), Some((1_000_000, "one, the owner".into())));
+    settle().await;
+    stream.poll(4_000_001, &awake(), Fresh::default());
+    assert_eq!(looked(&stream), None);
+    assert!(stream.noticed().saw.is_some());
+}
+
+/// Whoever shuts the camera isn't described to the next one who asks: how they looked goes with the
+/// pictures, and a step without one brings nothing back.
+#[tokio::test]
+async fn how_people_looked_goes_as_the_camera_is_shut() {
+    let model = Scripted::new((0..3).map(|_| Turn::says(&[RECORD])).collect());
+    let mut stream = Stream::new(model, "opening".into());
+    let settle = || tokio::time::sleep(Duration::from_millis(20));
+    let frame = Frame {
+        at_us: 1_000_000,
+        jpeg: b"rose".to_vec(),
+        changed_pct: None,
+        large: None,
+    };
+    let picture = Fresh {
+        frames: vec![frame],
+        ..Fresh::default()
+    };
+    stream.poll(1_000_000, &awake(), picture);
+    settle().await;
+    stream.poll(1_000_001, &awake(), Fresh::default());
+    assert!(stream.noticed().people.is_some());
+    stream.eyes_closed();
+    assert!(stream.noticed().people.is_none());
+    settle().await;
+    stream.poll(9_000_000, &awake(), heard("Hi, how are you two?"));
+    settle().await;
+    stream.poll(9_000_001, &awake(), Fresh::default());
+    assert!(stream.noticed().people.is_none());
 }
 
 /// A long quiet with someone there is told: a minute or more with no words heard or said.
