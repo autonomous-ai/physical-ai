@@ -167,6 +167,11 @@ pub fn turns_the_head(name: &str) -> bool {
     matches!(name, LOOK | SET_POSE)
 }
 
+/// Whether a call changes what a picture asked after it shows: where the head looks, or the light it looks by.
+pub fn changes_the_view(name: &str) -> bool {
+    turns_the_head(name) || name == LIGHT
+}
+
 /// Whether the words the person already heard are the whole answer to a round's acts: each did
 /// what was asked ([`all_did`]), or it is under way: a motion ([`goes_on`]), or work the agent has begun, whose
 /// end is told as a line of its own. A second call could only say the same again ("Like this!", then "I'm
@@ -207,6 +212,9 @@ pub const GO_TO_SLEEP: &str = "go_to_sleep";
 
 /// The function an act of the library is asked by.
 pub const ACT: &str = "act";
+
+/// The function that sets its light (`pai-light`'s).
+const LIGHT: &str = "light";
 
 /// The function that turns its head to a place, by the one list's name and places
 /// (`pai_msgs::RobotTool`).

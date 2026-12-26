@@ -5374,6 +5374,7 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         names_it: false,
         telling: crate::record::Telling::default(),
         pictures: Default::default(),
+        view_us: 0,
     };
     let ended = mind.answer(0, &line("l-41", "dance"), &mut answer).await;
     assert_eq!(ended, ended::WHOLE);
@@ -11932,6 +11933,48 @@ async fn a_picture_asked_with_a_turn_is_taken_once_the_head_is_there() {
         let picture = read(&picture["content"][0]["text"]);
         assert_eq!(picture["ok"], true);
         assert_eq!(picture["your_head"], Value::Null, "{picture}");
+    }
+}
+
+/// "Light it up and read it to me": the picture is one taken since the light was changed, whether both are asked at once or
+/// the picture in the next round. The light is no turn of the head.
+#[tokio::test]
+async fn a_picture_asked_with_the_light_is_taken_once_that_shines() {
+    const LIT: Duration = Duration::from_millis(400);
+    let light = || Turn::says(&[]).calling("light", json!({"to": "on"}));
+    for rounds in [
+        vec![light().calling(see::NAME, json!({}))],
+        vec![light(), Turn::says(&[]).calling(see::NAME, json!({}))],
+    ] {
+        let at_once = rounds.len() == 1;
+        let said = Turn::says(&["Quince jam."]);
+        let model = Scripted::new(rounds.into_iter().chain([said]).collect());
+        let given = Given {
+            world: Some(standing()),
+            recalled: Vec::new(),
+            recall_wait: Duration::ZERO,
+        };
+        let stage = Stage {
+            settings: acts::settings(),
+            ..Stage::default()
+        }
+        .answering(ACT_CALL, Ok(json!({"ok": true, "result": {"ok": true}})))
+        .ending(ACT_CALL, LIT, Went::Did, None);
+        let senses = Arc::new(Eyed(given, Ok(b"a label"), AtomicU64::new(0)));
+        let kept = Arc::new(Kept::default());
+        let mind = Mind::new(model.clone(), senses.clone(), kept, Arc::new(stage));
+        let began_us = pai_bus::monotonic_us();
+        let (_, out) = hear(&mind, line("l-lit", "light it up and read it to me")).await;
+        assert_eq!(out.concat(), "Quince jam.", "{at_once}");
+        let since_us = senses.2.load(Ordering::SeqCst);
+        assert!(since_us >= began_us + LIT.as_micros() as u64, "{at_once}");
+        let asked = model.asked();
+        let told = &asked.last().unwrap().messages.last().unwrap()["content"][0]["text"];
+        let told: Value = serde_json::from_str(told.as_str().unwrap()).unwrap();
+        assert_eq!(
+            (&told["ok"], &told["your_head"]),
+            (&json!(true), &Value::Null)
+        );
     }
 }
 
