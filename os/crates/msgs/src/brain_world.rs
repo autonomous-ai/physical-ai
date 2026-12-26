@@ -1077,6 +1077,7 @@ impl GateStop {
                 args: Default::default(),
             },
             when: None,
+            withheld: None,
             forgot_us: None,
             drawn: None,
             work: None,

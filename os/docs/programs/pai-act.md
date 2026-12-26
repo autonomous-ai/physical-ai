@@ -76,6 +76,7 @@ Turns. The lamp's own minds say what they want done; `pai-act` gives each device
 | `mind/moment` | `pai-mind` |
 | `schedule/call` | `pai-schedule` |
 | `skills/run` | `pai-skills` |
+| `skills/turn` | `pai-skills` |
 | `tasks/prepare` | `pai-tasks` |
 | `tasks/run` | `pai-tasks` |
 | `tasks/status` | `pai-tasks` |

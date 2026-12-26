@@ -35,13 +35,13 @@ export declare const topics: {
   readonly apps_installed: Topic<"apps/installed", InstalledApps>;
   /** An installed app's exact `say` that played whole (`app`, `name` as `app_fact::said_name`, `words` tidied and cut at a word to at most 200 characters, `app_fact::said_words`); the voice's coordinato… */
   readonly apps_said: Topic<"apps/said", AppSaid>;
-  /** The app took that line (`turn`, `app`): it answers it itself, and `pai-mind` says nothing to it; from pai-control (#7415 piece 6, 0.255) */
+  /** The app took that line (`turn`, `app`): it speaks for itself, and `pai-mind` says nothing more to it; from pai-control (#7415 piece 6, 0.303) */
   readonly apps_took: Topic<"apps/took", AppTook>;
   /** The tools of the apps running now, each with a session open: the app's name, title, session start and its checked tools (at most 8, the Store's checks: name, plain-words description, schema subset,… */
   readonly apps_tools: Topic<"apps/tools", AppTools>;
-  /** The voice holds a final line that says an app's trigger: the request (`turn`), its `line` as `hearing/line` names it, the `app`, its `trigger`, the words heard and the time; the voice to pai-contro… */
+  /** A person's line handed to a running app by one of its triggers: `turn` is the start's own number, always higher than the one before, with its `line` as `hearing/line` names it, the `app`, its `trig`… */
   readonly apps_trigger: Topic<"apps/trigger", AppTrigger>;
-  /** The spoken triggers of the apps running now (each manifest's `triggers`, at most 8 an app); written by pai-control, read by the voice; local, no audio (#7415 piece 6, apps.md) */
+  /** The spoken triggers of the apps running now (each manifest's `triggers`, at most 8 an app); written by pai-control, read by `pai-mind`; local, no audio (#7415 piece 6, apps.md) */
   readonly apps_triggers: Topic<"apps/triggers", AppTriggers>;
   /** Where an attachment from the app is, never its bytes: `path` (`/run/pai-attachments/<id>` on a lamp), `id` (16 lowercase hex, its SHA-256's start), `kind` (`photo` or `text`), `mime` (`image/jpeg`;… */
   readonly attachments_arrived: Topic<"attachments/arrived", AttachRef>;
@@ -237,8 +237,6 @@ export declare const topics: {
   readonly mind_moment_reply: Topic<"mind/moment/reply", MindMomentReply>;
   /** The ask `mind/moment` (stem `pai_msgs/MindMoment`), from `pai-choice`: 1 to 32 `impulses` by id, `opening`, `deadline_ms`, and a step's `talk` (`MindTalk`: `id`, `what` 1 to 480 bytes, a step's own… */
   readonly mind_moment_request: Topic<"mind/moment/request", MindMomentRequest>;
-  /** What the mind says back to the world (contract 0.152), from the program that thinks alone (`MindState::WRITERS`): `at_us` (when it was said), `thinking`, `why` when it can't (`asleep`, `offline`, ``… */
-  readonly mind_state: Topic<"mind/state", MindState>;
   /** The lamp's name was heard in what its microphone hears: how sure the listener was, from 0 to 1, and how many milliseconds before this was sent the name began. */
   readonly name_heard: Topic<"name/heard", NameHeard>;
   /** Diagnostic event from `pai-name --near` with the peak score and time since crossing its threshold. */
@@ -561,7 +559,7 @@ export type AppHelps = { apps: Array<AppsHelp> };
 /** An installed app's exact `say` that played whole (`apps/said`, #8422): the voice's coordinator, where the line plays, to its second-route worker, which tells it to the model as a quoted note for 2… */
 export type AppSaid = { app: string; name: string; words: string };
 
-/** The app took the line (`apps/took`, from pai-control; `turn` is the request it answers, as `apps/trigger` had it): it speaks for itself, so `pai-mind` answers that line no more. */
+/** The app took the line (`apps/took`, from pai-control; `turn` as `apps/trigger` had it): it speaks for itself, so `pai-mind` says nothing more to that line. */
 export type AppTook = { turn: number; app: string };
 
 /** One of an app's tools, as its checked tools file gives it. */
@@ -570,7 +568,7 @@ export type AppTool = { name: string; description: string; parameters?: unknown 
 /** The tools of the apps running now, each with a session open, the newest kept (`apps/tools`, from pai-control). */
 export type AppTools = { apps: Array<AppsTools> };
 
-/** The voice holds a final line that says a trigger: `turn` is its request, `phrase` the words heard, `trigger` the manifest's own (`apps/trigger`). */
+/** A person's line handed to a running app (`apps/trigger`, from `pai-mind`): `turn` is the start's own number, always higher than the one before, `trigger` the manifest's phrase it is started by, and… */
 export type AppTrigger = { turn: number; line?: string | null; app: string; trigger: string; phrase: string; at_ms: number };
 
 /** The triggers of the apps running now, the newest kept (`apps/triggers`). */
@@ -588,9 +586,6 @@ export type AskedStand = { share: number; at_unix_ms: number };
 
 /** Where an attachment from the app is and what it is. */
 export type AttachRef = { path: string; id: string; kind: string; mime: string; bytes: number; sent_at: number };
-
-/** What the lamp attends to when nothing asks for its head (0.143). */
-export type AttendsTo = "person" | "thing" | "nothing";
 
 /** One block of sound from a microphone (`mic1/audio`, `mic2/audio`). */
 export type Audio = { sample_rate: number; channels: number; sample_format: string; sequence: number };
@@ -1048,11 +1043,8 @@ export type MindMomentReply = { taken: Array<string>; said: boolean; why?: strin
 /** Everything waiting, at an opening (`mind/moment`, asked by `pai-policy`, served by `pai-mind`). */
 export type MindMomentRequest = { impulses: Array<string>; opening: Opening; deadline_ms: number; talk?: MindTalk | null };
 
-/** What the mind says back to the world (`mind/state`, contract 0.152): whether it can think, and what it attends to when nothing asks for its head. */
-export type MindState = { at_us: number; thinking: boolean; why?: string | null; since_us: number; attends?: ThoughtAttends | null };
-
 /** A step's `talk` (contract 0.33): what to say, never the words, from `pai-choice`, which asks it only while speech is open, one at a time. */
-export type MindTalk = { id: string; what: string; answers?: string | null; args?: Record<string, unknown>; task?: string | null; forgot_us?: number | null };
+export type MindTalk = { id: string; what: string; answers?: string | null; args?: Record<string, unknown>; task?: string | null; withheld?: Withheld | null; forgot_us?: number | null };
 
 /** A brain's model call or web search through pai-cloud's forwarder (`cloud/model_calls`, #10724 step 5), said once answered. */
 export type ModelCall = { route: string; status: number; bytes_in: number; ms: number; at_unix_ms: number };
@@ -1380,9 +1372,6 @@ export type TaskStep = { task: number; engine: string; n: number; at_unix_ms: nu
 /** How a turn's end reads as software, apart from the v1 `outcome`: no value here says the answer was right or that anyone heard it. */
 export type Terminal = "completed" | "completed_with_gaps" | "completed_local" | "provider_failed" | "no_audio" | "cancelled_person" | "cancelled_privacy" | "cancelled_deadline" | "cancelled_fault" | "cancelled_other" | "unknown";
 
-/** What the lamp attends to when nothing asks for its head (contract 0.143): kept until a step names another. */
-export type ThoughtAttends = { step: string; to: AttendsTo; since_us: number; said_at_us?: number | null; seen_at_us?: number | null; at?: brain_thought_Place | null };
-
 export type TouchEvent = { stamp: ClockStamp; session_id: string; reader_session_id: string; enabled: boolean; source: TouchSource; name: string; contact_id: number; gesture: TouchGesture; when_speaking: TouchIntent; when_quiet: TouchIntent; when_asleep?: TouchIntent | null; began_us: number; observed_us: number; released_us?: number | null; active_mask: number; active_names: Array<string>; position?: number | null; toward_pad?: number | null; distance: number; speed: number };
 
 export type TouchGesture = "touch" | "tap" | "stroke" | "hold" | "slide";
@@ -1511,9 +1500,6 @@ export type WorldState = { people_in_view: number; known_in_view: number; facing
 
 /** What the voice is doing. */
 export type _Voice = "resting" | "listening" | "thinking" | "speaking";
-
-/** A place in a picture: from its left and from its top, each 0 to 1 of it. */
-export type brain_thought_Place = { x: number; y: number };
 
 /** Whether a record's turn was admitted as an input before it finished. */
 export type doctor_Admission = "admitted" | "unadmitted" | "unknown";

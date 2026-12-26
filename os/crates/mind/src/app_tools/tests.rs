@@ -20,6 +20,11 @@ pub(crate) struct Played {
     pub running: Vec<AppsTools>,
     pub answer: Result<Value, String>,
     pub asked: Mutex<Vec<(String, String, Value)>>,
+    pub phrases: Vec<AppsTriggers>,
+    pub helps: Vec<AppsHelp>,
+    /// Whether a start is taken, and each one asked: its line, app and phrase.
+    pub takes: bool,
+    pub started: Mutex<Vec<(String, String, String)>>,
 }
 
 impl Apps for Played {
@@ -33,13 +38,28 @@ impl Apps for Played {
             .push((app.to_owned(), tool.to_owned(), args));
         self.answer.clone()
     }
+    fn phrases(&self) -> Vec<AppsTriggers> {
+        self.phrases.clone()
+    }
+    fn helps(&self) -> Vec<AppsHelp> {
+        self.helps.clone()
+    }
+    fn start(&self, line: &str, app: &str, phrase: &str) -> bool {
+        let asked = (line.to_owned(), app.to_owned(), phrase.to_owned());
+        self.started.lock().unwrap().push(asked);
+        self.takes
+    }
 }
 
-fn played(answer: Result<Value, String>) -> Played {
+pub(crate) fn played(answer: Result<Value, String>) -> Played {
     Played {
         running: vec![coach()],
         answer,
         asked: Mutex::default(),
+        phrases: Vec::new(),
+        helps: Vec::new(),
+        takes: false,
+        started: Mutex::default(),
     }
 }
 

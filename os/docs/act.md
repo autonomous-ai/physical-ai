@@ -30,7 +30,8 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
   - **Who runs it:** `pai-act-run@.service`, which systemd starts for each connection of `pai-act`'s to
     `/run/pai-act-run/run.sock`: a user of its own, no bus, no network, nothing to write. Not a child of
     `pai-act`, which the bus would take for `pai-act` itself. The virtual lamp has no systemd, so there `pai-act`
-    starts the same command (no `--acts-socket`).
+    starts the same command (no `--acts-socket`). One is always started ahead and waits for its first line, so an act
+    begins without waiting for a program's start (0.23 to 0.60 s on a lamp); within a second of it the next one waits.
   - **What they say,** a line of JSON each way. In: `{act, args}` or `{list: true}`, then `{id, begins: true}` as
     the body begins a move of the act's, and `{id, went, why?}` for each ask's end. A script that times a light or a
     word by its move waits for that beginning (`robot.begins(move)`, `Flow.at`): the lamp may first look to who called. Out: `{id, action, drawn?, with?}` for each ask, and last `{done: true}` or `{failed: why, id?}`, `id` the ask it couldn't go on without.
@@ -427,7 +428,8 @@ before that.
   timer or a reminder to `pai-schedule` on `schedule/call`, any other to
   `pai-actions` on `actions/call`. `remember_face` and `forget_face` go to `pai-eyes` on
   `eyes/who`, the forget by memory's id of who said the line (contract 0.202); so does `keep_photo_face`, for the face
-  they asked about (0.268). `set_setting {name, value}` goes to the program
+  they asked about (0.268). `turn_skills {skills, to?}`, a skill turned off, on or off until tomorrow, or only asked
+  about, goes to `pai-skills` on `skills/turn` ([contract 0.296](contract/0.296.md)). `set_setting {name, value}` goes to the program
   that keeps that setting ([contract 0.167](contract/0.167.md)): the volume to `pai-voice` on `volume/call`, the
   reports to `pai-cloud` on `reports/request`, being looked at, the
   language and the voice to `pai-setup settings` on `voice/set`, and where work goes to `pai-tasks` on

@@ -98,6 +98,7 @@ A skill's trigger starts nothing by itself. The run is kept as an offer, and the
 | `skills/open` | `pai-tasks` |
 | `skills/run` | `pai-act` |
 | `skills/state` | `pai-cloud` |
+| `skills/turn` | `pai-act` |
 
 | It asks | Answered by |
 |---|---|
