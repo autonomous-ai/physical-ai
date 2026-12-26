@@ -17610,8 +17610,11 @@ async fn what_they_ask_from_now_on_is_kept_as_theirs() {
 async fn a_wish_that_memory_cannot_hold_whole_is_not_kept() {
     let text = "Đừng bật nhạc khi có khách, ".repeat(10) + "trừ khi tôi nhờ.";
     let mut holds = Vec::new();
-    // Its end and its light stand beside the words, and leave them less.
-    for beside in [json!({}), json!({"light_stays_on": true})] {
+    // An end still stands beside the words and leaves them less room.
+    let (zone, now) = crate::time::zone_now().unwrap();
+    let (y, m, d) = pai_local_time::civil(zone.day(now + 86_400_000));
+    let tomorrow = format!("{y}-{m:02}-{d:02}T12:30");
+    for beside in [json!({}), json!({"until": tomorrow})] {
         let mut args = beside.clone();
         args["text"] = json!(text);
         let (mind, model, _, stage) = remembering(
