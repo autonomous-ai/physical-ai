@@ -108,7 +108,15 @@ pub(crate) fn tell_others(
         wish,
         |answer| match answer["visits"].as_str() {
             Some(kept) if kept == value => {
-                did(json!({"name": pai_msgs::TELL_OTHERS, "value": kept}))
+                let mut result = json!({"name": pai_msgs::TELL_OTHERS, "value": kept});
+                if let Some(was @ ("yes" | "no")) = answer["was"].as_str()
+                    && let Some(change) =
+                        pai_msgs::Setting::change(pai_msgs::TELL_OTHERS, was, kept)
+                {
+                    change.beside(&mut result);
+                }
+                // Their permission stays in the answer to who asked.
+                did(result)
             }
             _ => not_done(answer),
         },
@@ -550,6 +558,14 @@ mod tests {
             vec![
                 (
                     json!({"theirs": id, "do": "dont_tell"}),
+                    json!({"visits": "no", "was": "yes"}),
+                ),
+                (
+                    json!({"theirs": id, "do": "dont_tell"}),
+                    json!({"visits": "no", "was": "no"}),
+                ),
+                (
+                    json!({"theirs": id, "do": "dont_tell"}),
                     json!({"visits": "no"}),
                 ),
                 (
@@ -561,8 +577,22 @@ mod tests {
         let mut client = None;
         let mut tell =
             |ask: &str, value: &str| tell_others(&bus, &mut client, ask, value, Some(&id));
+        for (ask, was, effect) in [
+            ("s-1", "yes", pai_msgs::Effect::Changed),
+            ("s-same", "no", pai_msgs::Effect::Already),
+        ] {
+            let reply = tell(ask, "no");
+            assert_eq!(reply.effect(), Some(effect));
+            assert!(reply.changes.is_empty());
+            let mut expected = json!({"name": pai_msgs::TELL_OTHERS, "value": "no"});
+            pai_msgs::Setting::change(pai_msgs::TELL_OTHERS, was, "no")
+                .unwrap()
+                .beside(&mut expected);
+            assert_eq!(reply.result, Some(expected));
+        }
+        // Older eyes said only what is kept.
         assert_eq!(
-            tell("s-1", "no").result,
+            tell("s-old", "no").result,
             Some(json!({"name": "tell_others_i_was_here", "value": "no"}))
         );
         let not = tell("s-2", "yes");
