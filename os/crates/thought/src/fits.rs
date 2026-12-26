@@ -65,11 +65,11 @@ fn with_page(told: &str, page: &str) -> String {
 }
 
 /// The skill named in `answer`, among `skills`: its first word, whatever marks are around it.
-fn named<'a>(answer: &str, names: impl Iterator<Item = &'a str>) -> Option<&'a str> {
+fn named<'a>(answer: &str, mut names: impl Iterator<Item = &'a str>) -> Option<&'a str> {
     let word = answer.trim_start_matches(|c: char| !c.is_alphanumeric());
     let end = word.find(|c: char| !(c.is_alphanumeric() || c == '-' || c == '_'));
     let word = &word[..end.unwrap_or(word.len())];
-    names.into_iter().find(|name| *name == word)
+    names.find(|name| *name == word)
 }
 
 /// One question under way.
