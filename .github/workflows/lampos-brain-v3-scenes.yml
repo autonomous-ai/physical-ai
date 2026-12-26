@@ -14,16 +14,13 @@ jobs:
       fail-fast: false
       matrix:
         build:
-          - {name: five, run: 52006070488, ref: c27a286823f3c9c9d82348899fa83a20ab9aa766}
+          - {name: night, run: 52017563961, ref: eb1dc8d973a1e04aa9e4d156078817cd27b9ec90}
         scenes:
           - 'made-skills:1 made-skills:2'
           - 'made-skills:3 made-skills:4'
-          - 'thought-welcome light-at-its-lowest'
-          - 'go-on-after-wait seam-stop-waits asleep-called-off'
-          - 'first-stop-word first-pause skill-dance-mind-gone'
-          - 'first-stop alone-awake idle-shift'
-          - 'asked-while-writing thought-gave-way settings'
-          - 'thought-cancel seam-one-giver thought-skill'
+          - 'light-at-its-lowest settings'
+          - 'setting-not-kept go-on-after-wait'
+          - 'seam-stop-waits first-stop-word'
     env:
       GH_TOKEN: ${{ github.token }}
       SCENES: ${{ matrix.scenes }}
