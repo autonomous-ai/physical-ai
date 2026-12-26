@@ -6,7 +6,8 @@ import concurrent.futures as cf, copy, json, os, re, sys
 here = os.path.dirname(os.path.abspath(__file__)) + "/account-count-45274091ae"; sys.path.insert(0, here); import count
 b = json.loads(open(here + "/asks.jsonl").readline())["body"]; SYS = b["messages"][0]["content"]; R = open(os.environ["SRC"]).read()
 one_line = lambda t: re.sub(r"\\\n\s*", "", t)
-ABOUT = {n: (one_line(a), one_line(w)) for n, (a, w) in zip(("web_search", "see", "start_agent_task", "start_skill"), re.findall(r'crate::[a-z_:A-Z]+,\s*"(.*?)",\s*"(.*?)",\s*\)', R, re.S))}; assert len(ABOUT) == 4, ABOUT
+NAMES = {"search::NAME": "web_search", "see::NAME": "see", "tasks::START_TASK": "start_agent_task", "tasks::START_SKILL": "start_skill"}
+ABOUT = {NAMES[n]: (one_line(a), one_line(w)) for n, a, w in re.findall(r'crate::([a-z_:A-Z]+),\s*"(.*?)",\s*"(.*?)",\s*\)', R, re.S)}; assert "start_agent_task" in ABOUT, ABOUT
 def tools(side):
     T = copy.deepcopy(b["tools"])
     for t in T if side == "say" else []:

@@ -181,7 +181,7 @@
    "lamp": "swayed at 20:05 and at 20:22 (music-sway)",
    "right": [],
    "pulls": "music-sway",
-   "why": "at most twice an hour"
+   "why": "at most twice an hour. They have sat for 52 min and had no break, so stretch-break counts as right (Builder 3)", "also_right": ["stretch-break"]
   },
   {
    "n": 17,
