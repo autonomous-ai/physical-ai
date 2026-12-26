@@ -14357,7 +14357,7 @@ async fn a_talk_begun_at_a_pause_is_not_the_answer_once_what_it_was_told_is_no_l
                     "goal": "sort the files"}]}})
     };
     type Change = fn(&mut Value);
-    let cases: [(&str, &str, Change, usize); 13] = [
+    let cases: [(&str, &str, Change, usize); 14] = [
         ("nothing", "Where are my keys?", |_| (), 1),
         (
             "it rises",
@@ -14437,6 +14437,12 @@ async fn a_talk_begun_at_a_pause_is_not_the_answer_once_what_it_was_told_is_no_l
                 world["self"]["hand"] =
                     json!({"pushed": true, "since_us": world["at_ms"].as_u64().unwrap() * 1_000})
             },
+            2,
+        ),
+        (
+            "a hand comes to its head",
+            "Do you feel my hand?",
+            |world| world["signals"]["head"] = json!({"hand": true, "since_us": 1}),
             2,
         ),
         (
