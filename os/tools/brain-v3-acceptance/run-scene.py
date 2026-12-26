@@ -453,6 +453,9 @@ def free_ports(count, host="127.0.0.1"):
 def run_command(scene, folder, kit_port, listen_port):
     """`pai-sim run`'s arguments for this scene, on the ports found."""
     args = ["run", folder]
+    if scene == "made-new-lamp" and os.environ.get("SETUP_TALK_MEMORY") == "yes":
+        # The same local memory service as the other memory scenes.
+        args.extend([f"--kit={kit_port}", "--full"])
     if os.environ.get("SETUP_TEST_BIN") and scene == "made-new-lamp":
         args += ["--bin-dir", os.environ["SETUP_TEST_BIN"]]
     for part in SCENES[scene]["run"]:

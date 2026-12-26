@@ -28,6 +28,7 @@ ALONE = 'Please face me on your own and ask again.'
 SHUT = 'My eyes are shut.'
 AWAY = 'I could not see your face.'
 UNKNOWN = 'I could not save that.'
+UNCLEAR = "I cannot tell who is speaking."
 
 
 def scenario(seed, handoff):
@@ -38,7 +39,13 @@ def scenario(seed, handoff):
     events = [(2, 'camera shut' if n == 20 else 'camera open'), (5, 'arrive'), (8, 'sit')]
     turns = [dict(when="Heard of the lamp's words", again=True, first_ms=200, say="yes")]
     def line(t, words, reply=None, **turn):
-        events.append((t, "say Hey Lamp, " + words))
+        spoken = 'Hey Lamp, ' + words
+        # The same final words at the same scene time as the first pass.
+        # Only the offscreen yes leaves the visible person's lips still.
+        if n == 9 and words == YES:
+            events.append((t, 'say '+spoken))
+        else:
+            events.append((t-2, f'speak {t} '+spoken))
         if reply:
             turn['say'] = reply
         if turn:
@@ -89,7 +96,7 @@ def scenario(seed, handoff):
                 end = 76
             if n == 19:
                 end = 32
-    for key,reply in [('too_far',CLOSER), ('two_faces',ALONE), ('eyes_shut',SHUT),
+    for key,reply in [('cant_tell_who_asked',UNCLEAR), ('too_far',CLOSER), ('two_faces',ALONE), ('eyes_shut',SHUT),
                       ('no_face',AWAY), ('not_here',AWAY)]:
         turns.append(dict(role='tool', when=key, say=reply))
     # The confirmation is only allowed after the tool has returned the name.
@@ -119,6 +126,8 @@ def play(case, part, previous=None):
         if part=='restart':
             (folder/'etc/meeting.json').write_bytes((prev/'setup/meeting.json').read_bytes())
     env=dict(os.environ,PHONE_FOLDER=str(folder),PAI_SIM_SPEAKER='silent')
+    if case == 13:
+        env['SETUP_TALK_MEMORY']='yes'
     if case in (9,15) and part=='main':
         env['SETUP_NEW_PERSON']='yes'
     cmd = [sys.executable,'-B','-I',str(ROOT/'run-scene.py'),'made-new-lamp','--seed',str(300+case),
@@ -180,8 +189,18 @@ def collect(case, messages, requests, directory, api):
     stamps=[m for m in met if m.payload.get('face_ms')]
     when=stamps[0].at_us if stamps else None
     person=[(m.at_us,p) for m in on('world/state') for p in m.payload.get('people',[]) if p.get('person') and p.get('face')]
+    # Same clock tick can carry separate sight and recognition messages.
+    since = met[met.index(stamps[0]):] if stamps else []
     facts_match=bool(met and met[-1].payload.get('face_ms')==facts.get('face_ms') and
-                     all(m.payload.get('face_ms')==facts.get('face_ms') for m in met if when and m.at_us>=when))
+                     all(m.payload.get('face_ms')==facts.get('face_ms') for m in since))
+    lips=[]
+    frames=on('humans/faces/tracked')
+    for line in heard:
+        views=[f.payload.get('faces',[]) for f in frames if line.at_us-2000000 < f.at_us < line.at_us]
+        lips.append(dict(frames=len(views), visible=sum(bool(v) for v in views),
+                         moving=sum(any((p.get('speaking') or {}).get('state')=='yes' for p in v) for v in views)))
+    binding=[dict(face=bool(m.payload.get('face')),who=m.payload.get('who') is not None)
+             for m in on('hearing/line') if m.payload.get('final') and m.payload.get('words')]
     state=[]
     for m in on('world/state'):
         labels=[bool(p.get('person')) for p in m.payload.get('people',[])]
@@ -190,7 +209,7 @@ def collect(case, messages, requests, directory, api):
     reply_times=[m.at_us for m in heard]
     last=reply_times[-1] if reply_times else None
     d=dict(part=case['part'],heard=[m.payload['text'] for m in heard], replies=said, tools=tools,
-           status=state,names=names,visible=[p[8:] for p in case['probes'] if p.startswith('visible ')],
+           status=state,names=names,lips=lips,binding=binding,visible=[p[8:] for p in case['probes'] if p.startswith('visible ')],
            stamp=facts.get('face_ms'), consistent=facts_match, ended=bool(facts.get('ended_ms')),
            began=bool(facts.get('began_ms')), matched=bool(person),
            world_before_stamp=bool(when and person and person[0][0]<=when),
@@ -257,6 +276,9 @@ def judge(result):
         if n==8:
             need('2' in d['visible'],'pair never in view')
         if n==9:
+            need(d['lips'] and d['lips'][0]['moving'] and d['lips'][-1]['visible']
+                 and not d['lips'][-1]['moving'],'unverified silent bystander')
+            need(UNCLEAR in said,'no explanation of unknown speaker')
             need(not any(t.get('ok') for t in tools),'saved silent bystander')
         if n==13:
             need(any(t.get('ok') for t in tools),'talk memory not kept')
