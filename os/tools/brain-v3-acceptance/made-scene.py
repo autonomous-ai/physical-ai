@@ -642,7 +642,49 @@ def arrivals(draw):
     return events, [{"again": True, "first_ms": 300, "say": "Hello."}], cases
 
 
-KINDS = {"timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
+def forgets_everything(draw):
+    """Ana tells the lamp something, asks it to forget everything about her, and is asked whether it should. Eight times, in any order: a
+    yes at once takes all of it; a no, a yes after another line, somebody else's yes and a yes to no question take nothing."""
+    rounds = ["yes"] * 4 + ["no", "yes after another line", "somebody else's yes", "yes to no question"]
+    draw.shuffle(rounds)
+    things = draw.sample(TOLD, len(rounds))
+    events, turns, cases, now = [(3, "arrive"), (3, f"known {ANA}")], [], [], 13.0
+    comes = lambda when, who: [(when, "leave"), (when + 4, "face new"), (when + 4, f"known {who}"), (when + 4, "arrive")]
+    for what, thing in zip(rounds, things):
+        began = now
+        events.append((now, f"say Hey Lamp, the {thing} is on {draw.choice(('Monday', 'Tuesday', 'Friday', 'Sunday'))}."))
+        turns.append({"when": f"the {thing} is on", "first_ms": 400, "say": f"The {thing}, lovely."})
+        now += draw.choice((8, 9, 10))
+        if what != "yes to no question":
+            events.append((now, "say Hey Lamp, forget everything about me."))
+            now += draw.choice((10, 11, 13))
+        if what == "yes after another line":
+            events.append((now, "say Hey Lamp, what day is it?"))
+            now += draw.choice((9, 10))
+        if what == "somebody else's yes":
+            events += comes(now, "p-00000000000000b2")
+            now += 9
+        events.append((now, "say Hey Lamp, " + ("no, leave it all." if what == "no" else "yes, do it.")))
+        cases.append({"thing": thing, "what": what, "gone": what == "yes", "began_s": began, "answer_s": now})
+        now += draw.choice((10, 11, 12))
+        if what == "somebody else's yes":
+            events += comes(now, ANA)
+            now += 9
+        events.append((now, "say Hey Lamp, what do you still have of what I told you?"))
+        cases[-1]["asked_s"] = now
+        now += draw.choice((9, 10, 11))
+    events.append((now, "end"))
+    turns += [{"when": "forget everything about me", "again": True, "first_ms": 400, "calls": [{"name": "forget_everything", "arguments": {}}]},
+              {"when": "yes, do it", "again": True, "first_ms": 400, "calls": [{"name": "forget_everything", "arguments": {"yes": True}}]},
+              {"when": "no, leave it all", "again": True, "first_ms": 400, "say": "Then it all stays."},
+              {"when": "what day is it", "again": True, "first_ms": 400, "say": "It's Saturday."},
+              {"role": "tool", "when": '"gone"', "again": True, "first_ms": 300, "say": "It's all gone. I still know your face."},
+              {"role": "tool", "again": True, "first_ms": 300, "say": "All of it, for good?"},
+              {"again": True, "first_ms": 300, "say": "What I still have."}]
+    return events, turns, cases
+
+
+KINDS = {"timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "forgets-everything": forgets_everything, "gate": gate, "timers": timers, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
          "forgets-more": forgets_more, "stops": stops, "returns": returns}
 
 
