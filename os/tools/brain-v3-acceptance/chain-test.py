@@ -1,0 +1,166 @@
+"""chain.py's own tests, on made-up messages: a right chain is right, and each single break is found at its own step."""
+import copy
+import importlib.util
+import os
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+spec = importlib.util.spec_from_file_location("chain", os.path.join(HERE, "chain.py"))
+chain = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(chain)
+S = 1_000_000
+
+
+def world(at, *asks):
+    return (at, "world/state", "lamp_world", {"self": {"last": [{"ask": ask, "outcome": "did"} for ask in asks], "passed": []}})
+
+
+def end(at, who, ask, status="done", kind="speech", **more):
+    return (at, "act/progress", who, {"id": ask, "status": status, "kind": kind, **more})
+
+
+CALL = [
+    (9.9, "name/heard", "name", {"score": .95}),
+    (10, "act/request", "expression", {"id": "called-1", "cause": "called", "from": "expression", "action": {"kind": "light", "what": "warm", "args": {}}}),
+    (10, "act/request", "attention", {"id": "look-1", "cause": "attention", "from": "attention", "action": {"kind": "body", "what": "look", "args": {"line": "l1"}}}),
+    end(10.2, "light", "called-1", "started", "light"),
+    end(10.2, "body", "look-1", "done", "move"),
+    (11, "hearing/line", "hear", {"line": "l1", "final": True, "words": "Hey Lamp, what day is it?"}),
+    (11, "call/verdict", "call", {"line": "l1", "called": {"open": True, "why": "name"}, "settled": True}),
+    (11.5, "act/turns", "act", {"id": "d1-s1", "cause": "d1", "from": "talk", "kind": "talk", "turn": "given"}),
+    (11.6, "mind/decision", "mind", {"id": "d1", "cause": "line", "cause_id": "l1", "said": True, "says": ["d1-s1"]}),
+    (12, "voice/state", "speak", {"state": "speaking"}),
+    (13, "voice/line", "speak", {"by": "lamp", "text": "It's Saturday.", "ask": "d1-s1", "answers": "l1"}),
+    end(13, "speak", "d1-s1", cause="d1"),
+    (13, "voice/state", "speak", {"state": "resting"}),
+    world(13.2, "d1-s1"),
+    world(30, "d1-s1"),
+]
+STOP = [
+    end(8, "speak", "d2-s1", "started", cause="d2"),
+    (8, "act/turns", "act", {"id": "d2-s1", "cause": "d2", "from": "talk", "kind": "talk", "turn": "given"}),
+    (8, "voice/state", "speak", {"state": "speaking"}),
+    (10, "stop/heard", "stop", {"score": .95}),
+    (10, "gate/hold", "gate", {"scopes": ["move", "speak"], "why": "maybe_stop"}),
+    end(10.1, "speak", "d2-s1", "stopped", by="person", cause="d2"),
+    (10.1, "voice/state", "speak", {"state": "resting"}),
+    world(10.3, "d2-s1"),
+    world(30, "d2-s1"),
+]
+OWN = [
+    world(9.8),
+    (10, "act/request", "thought", {"id": "t1-0", "cause": "t1", "from": "thought", "action": {"kind": "talk", "what": "the tea"}}),
+    (10, "thought/step", "thought", {"id": "t1"}),
+    (10, "act/turns", "act", {"id": "t1-0", "cause": "t1", "from": "thought", "kind": "talk", "turn": "given"}),
+    (8, "hearing/turn", "hear", {"line": "l0", "state": "speaking"}),
+    (9, "hearing/turn", "hear", {"line": "l0", "state": "ended"}),
+    (11, "mind/decision", "mind", {"id": "d3", "cause": "moment", "cause_id": "t1-0", "said": True, "says": ["d3-s1"]}),
+    (11, "voice/line", "speak", {"by": "lamp", "text": "Your tea is ready.", "ask": "d3-s1"}),
+    end(13, "act", "t1-0", cause="t1"),
+    world(13.2, "t1-0"),
+    world(30, "t1-0"),
+]
+
+
+def bus(messages, topics=None):
+    return chain.Bus([chain.Told(int(at * S), topic, by, body) for at, topic, by, body in messages], topics)
+
+
+def called(messages, topics=None, words="Hey Lamp, what day is it?"):
+    case = {"from": 10 * S, "to": 11 * S, "until": 30 * S, "words": words, "spoken": [10 * S], "id": "a call"}
+    return chain.follow(4, bus(messages, topics), case)
+
+
+def stopped(messages):
+    return chain.follow(1, bus(messages), {"from": 10 * S, "until": 30 * S, "id": "a stop"})
+
+
+def thought(messages):
+    all_of = bus(messages)
+    ask = next(m for m in all_of.of["act/request"] if m.body["from"] == "thought")
+    return chain.follow(3, all_of, {"ask": ask, "id": "talk"})
+
+
+def without(messages, topic, so=lambda body: True):
+    return [m for m in messages if m[1] != topic or not so(m[3])]
+
+
+def but(messages, topic, signed=None, so=lambda body: True, **changes):
+    out = copy.deepcopy(messages)
+    return [(at, name, signed or who, {**body, **changes}) if name == topic and so(body) else (at, name, who, body) for at, name, who, body in out]
+
+
+class Chain(unittest.TestCase):
+    def breaks(self, flow, steps, *names):
+        told = [chain.FLOWS[flow][1][n][0] for n, (how, _) in enumerate(steps) if how == chain.WRONG]
+        self.assertEqual(told, list(names), steps)
+
+    def test_a_right_chain_is_right_at_every_step(self):
+        for steps in (called(CALL), stopped(STOP), thought(OWN)):
+            self.assertEqual({how for how, _ in steps}, {chain.RIGHT}, steps)
+
+    def test_a_call_breaks_where_it_breaks(self):
+        self.breaks(4, called(without(CALL, "name/heard") + [(1, "name/heard", "name", {})]), "its name is heard, by the sound")
+        self.breaks(4, called(CALL, words="Hey Lamp, turn the light off please"), "the line is heard once, with the right words")
+        self.breaks(4, called(but(CALL, "call/verdict", called={"open": False})), "it is judged once: for the lamp")
+        self.breaks(4, called(without(CALL, "act/progress", lambda b: b["kind"] == "light")), "its light lifts")
+        self.breaks(4, called(without(CALL, "act/request", lambda b: b["from"] == "attention")), "it turns to whoever spoke")
+        self.breaks(4, called(but(CALL, "voice/line", ask="another")), "its words go through the shared action")
+        late = [(at + 5 if topic == "voice/state" else at, topic, by, body) for at, topic, by, body in CALL]
+        self.breaks(4, called(late), "it begins within 4 s")
+        self.breaks(4, called(but(CALL, "act/progress", so=lambda b: b["kind"] == "speech", status="stopped")), "it speaks to its end")
+        self.breaks(4, called(CALL + [(20, "hearing/line", "hear", {"line": "l2", "final": True, "words": "you"})]), "nothing is heard that nobody said")
+        self.breaks(4, called(CALL + [end(13.1, "world_outcomes", "voice-1", cause="d1")]), "one end for every ask")
+        self.breaks(4, called(without(CALL, "world/state") + [world(30, "another")]), "the world knows how it went")
+
+    def test_the_words_are_compared_without_the_name_and_with_numbers_as_they_come(self):
+        self.assertEqual(chain.like("Hey Lam, set a timer for 10 minutes", "Hey Lamp, set a timer for ten minutes"), 1)
+        self.assertEqual(chain.like("Hey Lamp, hôm nay là thứ mấy", "Hey Lamp, hôm nay là thứ mấy?"), 1)
+        self.assertLess(chain.like("Hey Lamp", "Hey Lamp, what day is it?"), .8)
+
+    def test_two_minds_on_one_question(self):
+        ask = (12, "act/request", "thought", {"id": "t9-0", "cause": "t9", "from": "thought", "action": {"kind": "talk"}})
+        turn = (12, "act/turns", "act", {"id": "t9-0", "cause": "t9", "from": "thought", "kind": "talk", "turn": "given"})
+        self.breaks(4, called(CALL + [ask, turn]), "one mind takes it")
+        # What the shared action passed over was never a second answer.
+        self.breaks(4, called(CALL + [ask, (12, "act/turns", "act", {**turn[3], "turn": "passed"})]))
+        self.breaks(4, called(CALL + [(14, "mind/decision", "mind", {"id": "d9", "cause": "line", "cause_id": "l1", "said": False})]), "one mind takes it")
+
+    def test_words_a_person_cut_are_no_fault_and_words_it_cut_itself_are(self):
+        cut = but(CALL, "act/progress", so=lambda b: b["kind"] == "speech", status="stopped", by="person")
+        self.assertEqual(called(cut)[9][0], chain.WRONG)
+        case = {"from": 10 * S, "to": 11 * S, "until": 30 * S, "words": "Hey Lamp, what day is it?", "spoken": [10 * S, int(12.5 * S)], "id": ""}
+        self.assertEqual(chain.follow(4, bus(cut), case)[9][0], chain.RIGHT)
+
+    def test_a_stop_breaks_where_it_breaks(self):
+        self.breaks(1, stopped(without(STOP, "gate/hold") + [(1, "gate/hold", "gate", {"scopes": []})]), "the gate holds the lamp still")
+        nobody = [(at, topic, by, {key: value for key, value in body.items() if key != "by"}) for at, topic, by, body in STOP]
+        self.breaks(1, stopped(nobody), "the cut words have one end, by a person")
+        self.breaks(1, stopped(STOP + [end(12, "body", "m1", "started", "move", cause="t1")]), "no move goes on or begins")
+        self.breaks(1, stopped(STOP + [(13, "voice/state", "speak", {"state": "speaking"})]), "nothing is said again until somebody speaks")
+
+    def test_its_own_words_break_where_they_break(self):
+        self.breaks(3, thought(without(OWN, "thought/step") + [(1, "thought/step", "thought", {"id": "t0"})]), "one step chooses it")
+        self.breaks(3, thought(without(OWN, "hearing/turn", lambda b: b["state"] == "ended")), "not over anybody's words")
+        self.breaks(3, thought(OWN + [end(13.5, "speak", "t1-0")]), "one end for the ask")
+        self.breaks(3, thought([(a - 5 if t == "world/state" and a < 10 else a, t, w, b) for a, t, w, b in OWN]), "it knows the world as it is")
+
+    def test_another_program_or_none_told_is_never_right(self):
+        self.assertEqual(called(but(CALL, "voice/line", signed="voice"))[7], (chain.OLD, "by voice"))
+        nameless = [(at, topic, None, body) for at, topic, _, body in CALL]
+        self.assertEqual(called(nameless)[7][0], chain.UNNAMED)
+        # A topic the recording never took is unseen, not missing.
+        self.assertEqual(called(without(CALL, "mind/decision"))[5], (chain.UNSEEN, "no mind/decision in here"))
+
+    def test_a_scene_tells_what_was_said(self):
+        import tempfile
+        with tempfile.NamedTemporaryFile("w", suffix=".scene", delete=False) as out:
+            out.write("# a day\n0:10 say Hey Lamp, what day is it?\n1:12.5 stop sound\n80 say nice weather\n")
+        try:
+            self.assertEqual([(at, kind) for at, kind, _ in chain.scene_lines(out.name)], [(10, "call"), (72.5, "cut"), (80, "said")])
+        finally:
+            os.unlink(out.name)
+
+
+if __name__ == "__main__":
+    unittest.main()
