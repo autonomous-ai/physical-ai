@@ -4,8 +4,8 @@
     python3 -B ends_of_a_night.py RECORDING [RECORDING …]
 
 The recordings are `pai-bus record`'s, the parts of one night in their order, plain or `.gz`. An ask is what stands on
-`act/request`, on `act/progress` before its end, or on a part's list (`act/holds/<part>`); a feeling, a note and a person's
-stop have no end and are none. Its end is right when there is one, it says why where it must, and nothing else in the
+`act/request`, on `act/progress` before its end, or on a part's list (`act/holds/<part>`). What no part does is none (NO_ACT),
+and is counted beside them: a feeling and its light, a note, a stop, an ask taken back, an intention, a search. Its end is right when there is one, it says why where it must, and nothing else in the
 recording says otherwise: `speaker/played` how much of its words sounded, `body/now` whether the body had it,
 `tasks/progress` whether there is such work, and the last word of `act/now`, `body/now` and the lists that it is over.
 
@@ -21,8 +21,10 @@ import re
 import sys
 
 PROGRESS, OLD, HOLDS = "act/progress", "robot/outcome", "act/holds/"
-READ = ("act/request", "act/now", PROGRESS, OLD, "speaker/played", "body/now", "tasks/progress", "tasks/status")
+READ = ("act/request", "act/turns", "act/now", PROGRESS, OLD, "speaker/played", "body/now", "tasks/progress", "tasks/status")
 TOPIC = re.compile(r'"topic": ?"((?:%s)|act/holds/[a-z_-]+)"' % "|".join(READ))
+# As `pai-act` has it (`Ended::of`): nothing of these is told on `act/progress`.
+NO_ACT = ("feel", "note", "stop", "withdraw", "intention", "search")
 ENDS = ("done", "failed", "stopped")
 KIND = {"body": "move", "act": "move", "talk": "speech", "voice": "speech", "schedule": "timer", "actions": "setting", "skills": "skill",
         "tasks": "work"}
@@ -33,12 +35,12 @@ SAYS = ("status", "kind", "what", "why", "by", "by_ask", "began", "at_us")
 class Ask:
     def __init__(self, ident, kind, what, at, asker=None):
         self.id, self.kind, self.what, self.at, self.asker = ident, kind, what, at, asker
-        self.began, self.ends, self.old = False, [], None
+        self.began, self.ends, self.old, self.turn = False, [], None, None
 
 
 class Night:
     def __init__(self):
-        self.asks, self.last, self.at = {}, {}, 0
+        self.asks, self.last, self.at, self.none = {}, {}, 0, {}
         self.count, self.missed, self.lost_at = {}, collections.Counter(), {}
         self.played, self.whole, self.had, self.works = collections.Counter(), {}, set(), set()
 
@@ -69,9 +71,13 @@ class Night:
         if topic == "act/request":
             action = says.get("action") or {}
             kind = action.get("kind")
-            if kind in ("feel", "note", "stop") or kind == "light" and says.get("cause") == "feeling":
+            feelings = kind == "light" and says.get("cause") == "feeling"
+            if kind in NO_ACT or feelings:
+                self.none[says["id"]] = "a feeling's light" if feelings else kind
                 return
             self.ask(says["id"], KIND.get(kind, kind), action.get("what"), at, says.get("from")).asker = says.get("from")
+        elif topic == "act/turns" and says.get("id") in self.asks:
+            self.asks[says["id"]].turn = " ".join(filter(None, (says.get("turn"), says.get("why"))))
         elif topic == PROGRESS:
             one = self.ask(says["id"], says["kind"], says["what"], at)
             one.kind, one.what = says["kind"], says["what"]
@@ -108,7 +114,9 @@ class Night:
                 return "not recorded", ""
             if held:
                 return "going", ""
-            return "wrong", "no end" if one.old is None else f"an end on {OLD} alone"
+            if one.old is not None:
+                return "wrong", f"an end on {OLD} alone"
+            return "wrong", f"no end, its turn: {one.turn}" if one.turn else "no end, and no turn told"
         first = one.ends[0]
         if any(end.get("after") for end in one.ends):
             return "wrong", "goes on after its end"
@@ -156,6 +164,8 @@ def table(night, out=print):
     everything = sum(kinds.values(), collections.Counter())
     for kind, had in [*sorted(kinds.items(), key=lambda kind: str(kind[0])), ("all", everything)]:
         out(f"| {kind} | {sum(had.values())} | {had['right']} | {had['going']} | {had['not recorded']} | {had['wrong']} |")
+    if night.none:
+        out("No acts, so with no end: " + ", ".join(f"{kind} {many}" for kind, many in collections.Counter(night.none.values()).most_common()))
     why = collections.Counter((why, one.kind, one.what, one.asker) for why, one in wrong)
     for (why_wrong, kind, what, asker), times in why.most_common():
         first = next(one for reason, one in wrong if (reason, one.kind, one.what, one.asker) == (why_wrong, kind, what, asker))

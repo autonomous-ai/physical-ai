@@ -54,7 +54,8 @@ class EndsOfANight(unittest.TestCase):
         self.is_(Recording().goes("done", kind="light", what="light.warm"), "right")
 
     def test_no_end_is_wrong_unless_it_goes_on_or_the_recorder_missed_it(self):
-        self.is_(Recording().asks().goes("started"), "wrong", "no end")
+        self.is_(Recording().asks().goes("started"), "wrong", "no end, and no turn told")
+        self.is_(Recording().asks().say("act/turns", id="a1", turn="passed", why="busy"), "wrong", "no end, its turn: passed busy")
         self.is_(Recording().asks().say("body/now", ask="a1"), "going")
         self.is_(Recording().asks().say("act/now", head={"now": None, "waiting": [{"id": "a1"}]}), "going")
         self.is_(Recording().say("act/holds/voice", asks=[{"id": "a1", "who": "voice", "what": "say"}]), "going")
@@ -62,7 +63,7 @@ class EndsOfANight(unittest.TestCase):
         self.is_(lost, "not recorded")
         self.assertIn("Missed by the recorder: act/progress 1", lost.judged()[2])
         # What it missed before the ask hides no end of it.
-        self.is_(Recording().goes("done", "a0").goes("done", "a3").say("act/progress", 2, id="a4", status="done", kind="move", what="x", at_us=1).asks(), "wrong", "no end")
+        self.is_(Recording().goes("done", "a0").goes("done", "a3").say("act/progress", 2, id="a4", status="done", kind="move", what="x", at_us=1).asks(), "wrong", "no end, and no turn told")
         self.is_(Recording().asks().say("robot/outcome", ask="a1", outcome="did"), "wrong", "an end on robot/outcome alone")
 
     def test_two_ends_that_differ_and_one_that_goes_on_after_it_are_wrong(self):
@@ -92,14 +93,16 @@ class EndsOfANight(unittest.TestCase):
         self.is_(work(3), "right")
         self.is_(work(4), "wrong", "done, it says, and there is no such work")
 
-    def test_a_feeling_a_note_and_a_stop_are_no_asks(self):
+    def test_what_no_part_does_is_no_ask_and_is_counted_beside_them(self):
         quiet = Recording().asks("f", "feel", "calm").asks("n", "note").asks("s", "stop", "voice").asks("l", "light", "warm", cause="feeling")
-        self.assertEqual(quiet.judged()[0], {})
+        judged, _, said = quiet.asks("w", "withdraw", "a1").judged()
+        self.assertEqual(judged, {})
+        self.assertIn("No acts, so with no end: feel 1, note 1, stop 1, a feeling's light 1, withdraw 1", said)
 
     def test_it_prints_no_word_that_was_said(self):
         said = Recording().say("act/request", id="a1", **{"from": "talk"}, action={"kind": "talk", "what": "say", "args": {"text": "a secret"}})
         self.assertNotIn("secret", said.judged()[2])
-        self.assertIn("1 times: no end: speech `say` of talk", said.judged()[2])
+        self.assertIn("1 times: no end, and no turn told: speech `say` of talk", said.judged()[2])
 
 
 if __name__ == "__main__":
