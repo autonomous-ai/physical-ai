@@ -7459,10 +7459,9 @@ fn the_talk_is_told_where_it_was_touched() {
     // While a hand is there, that is told alone.
     alone["signals"] = json!({"head": {"hand": true, "since_us": 721_000_000},
         "pat": {"contact_id": 4, "began_us": 721_000_000, "resting": false}});
-    assert!(
-        now_note(&alone).ends_with("\nSomebody is patting your head now, for 4 s."),
-        "{}",
-        now_note(&alone)
+    assert_eq!(
+        now_note(&alone),
+        format!("\n{seen}\nSomebody is patting your head now, for 4 s.")
     );
 }
 

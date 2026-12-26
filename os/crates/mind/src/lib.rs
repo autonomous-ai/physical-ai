@@ -1170,18 +1170,17 @@ my desk. Is it raining?\"\n\
 /// for what the view doesn't know.
 pub fn now_note(world: &Value) -> String {
     let now_us = world["at_ms"].as_u64().unwrap_or(0).saturating_mul(1_000);
-    let words = now::Now::of(world).words(now_us);
+    let mut now = now::Now::of(world);
+    if world["touch"]["source"].is_string() {
+        // The talk is told more of the touch below.
+        now.unseen = now.unseen.and_then(|_| not_seen(world));
+    }
+    let words = now.words(now_us);
     // Only the talk is told these three. The thinking shares Now::words, never this addition.
-    let touched = now::touched(world);
-    // The thinking's words say of the newest touch only when it was ([`unseen`]).
-    let once = |line: &'_ str| match line.split_once(LAST_TOUCHED) {
-        Some((before, _)) if touched.is_some() => before.to_owned(),
-        _ => line.to_owned(),
-    };
-    let words: Vec<String> = words.lines().map(once).collect();
-    let words: String = (words.iter().map(String::as_str))
+    let words: String = words
+        .lines()
         .chain(now::head(world, now_us).as_deref())
-        .chain(touched.as_deref())
+        .chain(now::touched(world).as_deref())
         .chain(feeling(world, now_us).as_deref())
         .map(|line| format!("\n{line}"))
         .collect();
@@ -1199,13 +1198,21 @@ fn whereabouts(world: &Value) -> Option<String> {
     ))
 }
 
-const LAST_TOUCHED: &str = " Someone last touched you";
-
 /// With no face in view: the last one, and the last words and touch, each with how long ago
 /// (contract 0.123). [`now::Now`] says when it is told. Never that nobody is here: a camera that is
 /// closed, or a person out of its sight, looks the same. `None` with a face in view, or with
 /// nothing known.
 pub fn unseen(world: &Value) -> Option<String> {
+    let mut text = not_seen(world)?;
+    if let Some(touch) = world["touch"]["ms_ago"].as_u64() {
+        let touch = ago(Duration::from_millis(touch));
+        text.push_str(&format!(" Someone last touched you {touch}."));
+    }
+    Some(text)
+}
+
+/// The same without the touch.
+fn not_seen(world: &Value) -> Option<String> {
     let in_view = match world["people_in_view"].as_u64() {
         Some(faces) => faces > 0,
         None => world["here"]["someone"] != false,
@@ -1227,9 +1234,6 @@ pub fn unseen(world: &Value) -> Option<String> {
     };
     if let Some(spoke) = past(&world["heard"]["spoke_ms_ago"]) {
         text.push_str(&format!(" Someone last spoke here {spoke}."));
-    }
-    if let Some(touch) = past(&world["touch"]["ms_ago"]) {
-        text.push_str(&format!("{LAST_TOUCHED} {touch}."));
     }
     Some(text)
 }
