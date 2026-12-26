@@ -7,7 +7,7 @@ use crate::talk::{How, Refused, Talk};
 use pai_msgs::{
     ActFor, CallKind, CallPause, CallVerdict, GateHold, GateMaySay, GateStop, HearingTurn,
     LineSource, MindCause, MindDecision, Output, SaidLine, SpeakerPlayed, StopBy, TalkPiece,
-    TurnState, Voice, VoiceSaying, Went,
+    TurnState, Voice, VoiceNow, VoiceSaying, Went,
 };
 
 /// Who asks, and what for.
@@ -27,6 +27,8 @@ pub struct Ask {
     pub waits: bool,
     /// The lamp's own remark: nobody asked for it, and it is for this moment.
     pub own: bool,
+    /// The mind's, and no answer to a line: a remark, or what is due or was looked up.
+    pub answers_nobody: bool,
     /// What `voice/line` tells of it; nothing of a recording. A talk's words come as it ends.
     pub line: Option<SaidLine>,
     /// Another of the lamp's voices than the one it speaks in, by name: heard before it is chosen.
@@ -176,6 +178,11 @@ impl Desk {
     fn may(&self, ask: &Ask) -> Result<(), &'static str> {
         if self.holds(ask.whose) {
             return Err("held");
+        }
+        // It came just after the verdict that would have ended it here ([`Desk::settled`]). Kept to wait, it
+        // would have the voice's turn, for which that answer waits.
+        if ask.answers_nobody && self.owed.as_ref().is_some_and(|owed| owed.settled) {
+            return Err(VoiceNow::ANSWER_FIRST);
         }
         let goes_before =
             |one: &Saying| one.stands_behind(ask) || one.ask.gives_way && !ask.gives_way;

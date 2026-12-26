@@ -896,7 +896,7 @@ impl Mind {
             .iter()
             .map(|answers| answers.line.clone())
             .collect();
-        // A line begun since it was asked goes first, and may ask of it.
+        // An answer made knowing of it since goes first, and may tell it.
         let ids = std::slice::from_ref(&talk.id);
         if due && !ahead && (self.owed_waits(ids) || self.found_waits(ids).await) {
             return self
@@ -1328,7 +1328,7 @@ impl Mind {
                 self.found_words(&ids, &written);
             }
         }
-        // A line begun while what is due was worded goes first too, and these words are kept.
+        // So does one made while this was worded, and these words are kept.
         if self.owed_waits(&ids) || self.found_waits(&ids).await {
             self.let_go(&ids);
             let decision = decide(false, Some(quiet::SUPERSEDED));
@@ -1347,6 +1347,8 @@ impl Mind {
             }
             Ok(_) => (None, false),
             Err(why) if why == "no_answer" => (Some(quiet::LATE), true),
+            // Its words are good for the next ask.
+            Err(why) if why == pai_msgs::VoiceNow::ANSWER_FIRST => (Some(quiet::SUPERSEDED), false),
             Err(_) => (Some(quiet::VOICE), false),
         };
         if let Some(why) = why {
