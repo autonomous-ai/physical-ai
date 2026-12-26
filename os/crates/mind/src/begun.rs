@@ -775,10 +775,7 @@ impl Mind {
             tools.push(crate::forget_me::tool());
             tools.extend(crate::see::tool());
             tools.extend(acts::turn_skills(&read.turnable));
-            // In a care turn the lamp answers the person itself: nothing of a program is offered.
-            if !line.care {
-                tools.extend(crate::app_phrases::functions(&read.phrases, &read.helps));
-            }
+            tools.extend(crate::app_phrases::functions(&read.phrases, &read.helps));
             // A call with nothing in it that can be read is offered nothing, below.
             if !line.all_words().trim().is_empty() {
                 system.push_str(crate::see::TOLD);
@@ -817,6 +814,19 @@ impl Mind {
                 tools.push(sign_in::tool());
                 tasks::offer_skills(&mut tools, &read.paged);
             }
+        }
+        // In a care turn the lamp answers the person itself: ONLY a look, a setting, a stop (of
+        // itself or of its own work) and sleep are offered, from the one place both the offer and
+        // the door read ([acts::kept_in_care]); a gesture still rides the words as a mark
+        // ([marks]). Whatever this leaves out is a function added since, or one not yet decided
+        // for a care turn: it is shut until someone lets it in here, not by a list kept here too.
+        if line.care {
+            tools.retain(|tool| {
+                acts::kept_in_care(
+                    tool["function"]["name"].as_str().unwrap_or_default(),
+                    &read.settings,
+                )
+            });
         }
         let words = if line.worded() {
             line.words.clone()

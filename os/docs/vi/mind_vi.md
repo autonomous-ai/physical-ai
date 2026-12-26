@@ -142,6 +142,10 @@ người đồng ý ở câu sau) thuộc #11875, không nằm trong danh sách 
   gọi cho ai. Lời của chính đèn vọng lại không phải là của ai cả. Khi một câu trả lời như thế bị cắt và ba giây sau không ai nói gì,
   đèn nói một lần rằng nó vẫn ở đây, kèm câu đó (`still_here`); tắt tiếng thì bỏ qua. `PAI_REGION_FILE` và `PAI_CARE_LINES_FILE` là bản sao hai tệp của
   giọng nói mà unit trao cho, đọc khi trí óc khởi động.
+  Trong lượt chăm sóc đó, mô hình không được mời gọi một kỹ năng, việc của tác nhân, hay một hành động theo tên
+  riêng; một lời gọi vẫn tới được cũng bị chặn ở đó. Nhìn, một thiết lập (đèn, âm lượng, dừng lại) và ngủ đều có
+  hàm riêng của chúng và vẫn còn; một dấu trong lời nói vẫn có thể gọi tên một cảm xúc hay một ánh đèn, không bao
+  giờ một hành động.
 - **`mind/hear`** (riêng tư, unit của giọng nói): `pai_msgs::MindHearRequest`, có kiểm tra. Một ghi chú
   không ai nói: được trả lời ngay, và được diễn đạt như một câu, bằng một lời nói mang id của ghi chú. Với
   `again` thì đó là lúc lần đọc thứ hai của một câu đã nghe kết thúc (khi tách hai mô hình nghe), và câu ấy được trả lời ngay lúc đó, theo
