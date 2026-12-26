@@ -319,23 +319,23 @@ fn added_digest(name: &str) -> Option<&'static str> {
         // Brain v3's new parts, on `first/brain-v3` only: added units no
         // lamp has (`migration::catalog::ADDED`), pinned as read.
         "product/pai-posture.service" => {
-            Some("2dbde2617113b06dc349bec7fec7d8cd6455d5ac30b49591a2c3357acd06df81")
+            Some("94b00ce48dc96a2a1060965b530685043ecd781d1338c755a5f08c225c68142a")
         }
         // It no longer waits for `pai-mood.service`, retired (#12577).
         "product/pai-gate.service" => {
-            Some("5ef2513a3d834a4e7845d20692e0b7720c2bec672bc8146d1321e26acfed58b0")
+            Some("9d4d9e9b4c0c685f30b087731aa16acb20c46e50f51bd128f7fc99f249fc539f")
         }
         "product/pai-attention.service" => {
-            Some("0576666f262f5808fa5eed382fcc9a5eaaf906b66e82fb3159af084d9679ec13")
+            Some("9ae4862d228b34ddbcd4e2a9dfe4ce567ffee5f6d699703749376acba3c1b084")
         }
         "product/pai-light.service" => {
             Some("c2db20757702fbf8b683621fd081d2593aae092b7179b7b74f283e0f929c98c0")
         }
         "product/pai-learn.service" => {
-            Some("0459d8e4fdfcc65f6affddb087babf5bd914a25b2a39a7a660d549c03f6c23c3")
+            Some("6db5bc32537c2eb81b5879bea0428e5bc002b86e1cc157941b8a9747d3e3dc4d")
         }
         "product/pai-act.service" => {
-            Some("820193b2b3373e67b1ce71202bec7f44965192e7d9e6743e1ce38573af9a0d20")
+            Some("092c0eed174aab6e143d7cd0f868c8b4506041e9106e475330568bd1c1133ded")
         }
         // One act of the library's, in a unit of its own (contract 0.197).
         "product/pai-act-run@.service" => {
@@ -350,7 +350,7 @@ fn added_digest(name: &str) -> Option<&'static str> {
             Some("4bcf332181d3780935f256550b2de919fc2b569335206c17b1d193ea438cc409")
         }
         "product/pai-thought.service" => {
-            Some("57b4a5235766ec686b8ae246d9fe59d32775d6ebfd5cdabbb57aafdb5ac6a260")
+            Some("131d54973fa19ef5f1d3a0a6ba90bc60fd7e4ce20caa82c8910283a1bb10192a")
         }
         // The mind's web look-ups, from its crate's folder (#12578).
         "product/pai-search.service" => {
@@ -1078,6 +1078,42 @@ const EDITED: &[(&str, &str, &str)] = &[
         "product/pai-setup-change@.service",
         "# which pai-voice says on consent/state (#11414); the privacy",
         "# which pai-setup-settings.service says on consent/state; the privacy",
+    ),
+    // The programs the lamp is deaf, blind or still without are never given up on, and expected by pai-health.
+    (
+        "product/pai-name.service",
+        "StartLimitIntervalSec=600\nStartLimitBurst=5\n",
+        "# Started again for as long as it takes (docs/keeper.md, \"Restart limits\"): nobody can call the lamp while it is gone.\nStartLimitIntervalSec=0\n",
+    ),
+    (
+        "product/pai-expression.service",
+        "StartLimitIntervalSec=600\nStartLimitBurst=5\n",
+        "# Started again for as long as it takes (docs/keeper.md, \"Restart limits\"): no feeling shows while it is gone.\nStartLimitIntervalSec=0\n",
+    ),
+    (
+        "product/pai-controls.service",
+        "StartLimitIntervalSec=600\nStartLimitBurst=5\n",
+        "# Started again for as long as it takes (docs/keeper.md, \"Restart limits\"): the slide can't be read while it is gone, so the gate stays shut.\nStartLimitIntervalSec=0\n",
+    ),
+    (
+        "product/pai-ears.service",
+        "StartLimitIntervalSec=600\nStartLimitBurst=5\n",
+        "# Started again for as long as it takes (docs/keeper.md, \"Restart limits\"): nothing is heard while it is gone.\nStartLimitIntervalSec=0\n",
+    ),
+    (
+        "product/pai-world.service",
+        "StartLimitIntervalSec=600\nStartLimitBurst=5\n",
+        "# Started again for as long as it takes (docs/keeper.md, \"Restart limits\"): nobody knows who is here while it is gone.\nStartLimitIntervalSec=0\n",
+    ),
+    (
+        "product/pai-world.service",
+        "RestartSec=10s\n",
+        "RestartSec=2s\n",
+    ),
+    (
+        "product/pai-health.service",
+        " --expect air",
+        " --expect air --expect gate --expect world --expect call --expect thought --expect act --expect attention --expect learn --expect posture --expect light",
     ),
 ];
 
