@@ -280,9 +280,13 @@ pace alone. Sad keeps the plain pace, since the pace leaves the lamp and
 
 **Its own light has the feeling's colour and shape** (`Face::feeling`): while the ring holds the light that shows what
 the lamp feels (its source is `LightRequest::FEELING`), a cold feeling makes white cool, and the breath has the
-feeling's direction. Toward somebody, a wide bright side goes round once a breath; away, the breath draws in to the foot
-of the ring; with neither the whole ring breathes as one. Both ease in over about a second. A colour somebody chose
-stays, and nobody else's light is changed.
+feeling's shape (`Shape`, from its dials). Away, the breath draws in to the foot of the ring; else the whole ring moves
+as one. One that comes `around` has a wide bright side going round once a breath. A feeling livelier than at rest beats
+in place of its breath: wholly from an energy of 0.8 on, about once a second, and twice with all the energy there is, so
+always under three flashes a second. One that comes `in_bursts` has its beats in half a breath, beginning with them, and
+rests for the other half: a laugh. A light that moves has its shape from its first moment, and fades in over the ring as
+it was; the fade doesn't slow its own motion. Later changes ease in over about a second. A colour somebody chose stays,
+and nobody else's light is changed.
 
 The breath begins where the plain one is and moves on at the pace, so a
 change of pace never makes it jump. With no fresh `world/state` the ring goes back to the
