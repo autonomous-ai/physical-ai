@@ -10,9 +10,9 @@ Its paired room and task check on lamp-dbda is scheduled for 14 December
 ```
  humans/faces/tracked ─┐
  humans/familiar ──────┤
- room/presence, room/state
+ room/presence ────────┤
  name/heard ───────────┤
- voice/state, voice/line, voice/heard, voice/said, voice/playout, voice/turn
+ hearing/line, call/verdict, voice/state, voice/line, voice/said, voice/playout
  gate/muted, voice/privacy ─► pai-world ──► world/state  (on change, and once a second)
  tasks/status ─────────┤                         │
  schedule/due ─────────┤                         ├─► the Policy (step 3, its own switch)
@@ -32,9 +32,9 @@ second, each value good for 3 s.
 | `people_in_view` | Faces in view now | `humans/faces/tracked`, fresh within 5 s |
 | `known_in_view` | Of them, a person the eyes recognise, as a count: 0 or 1, never who, and never more than the faces in view. A face list with nobody in it forgets the recognition: the next face counts once the eyes recognise it | `humans/familiar`, fresh within 5 s |
 | `facing_lamp` | Faces that look at the lamp: by their eyes where those were read, else by the head | the faces' `looking`, else `facing` |
-| `someone_talking` | A person's line heard within the last 2 s, or the ears' speech score at 0.6 or more in a window without the lamp's own voice | `voice/heard`, `ears/classes` |
-| `talking_to` | `lamp` when the newest line was answered; `each_other` when it was held back with two or more people in view or another voice heard; `unknown` otherwise, and 30 s after the newest verdict | `voice/turn`, or, when the voice says no verdicts, a finished line answered (`voice/said` with its request) or not within 10 s |
-| `voices_recent` | 0 with no line heard in 60 s, 1 with lines, 2 when the voice saw another voice | `voice/heard`, `room/state`'s `another_voice` |
+| `someone_talking` | A person's line heard within the last 2 s, or the ears' speech score at 0.6 or more in a window without the lamp's own voice | `hearing/line`, `ears/classes` |
+| `talking_to` | `lamp` when the newest line somebody said aloud was for the lamp; `each_other` when it wasn't and two or more people are in view; `unknown` otherwise, and 30 s after it was judged. A typed line and a computer's tell nothing of the room | `hearing/line`, and its settled `call/verdict` |
+| `voices_recent` | 0 with no line said aloud in 60 s, 1 with one | `hearing/line` |
 | `lamp_last_spoke_ms_ago` | How long ago the lamp's newest words ended; 0 while the voice says it speaks (a state said within 3 s). Absent until it has spoken | `voice/playout`, `voice/state` leaving `speaking`, a reply's `voice/line` |
 | `lamp_last_spoke_kind` | `answer` (a reply to a request), `reminder` (a line with no request within 60 s of a due reminder), `greeting` (never since the voice's hello on `voice/arrival` went, #2825: no program says `voice/arrival`, and pai-world no longer reads it, 21 Dec 2026), `other` | `voice/line`, `schedule/due` |
 | `conversation_open` | A turn under way (listening, thinking or speaking, as the voice said within 3 s), the window open, or a call let out within its 15 s carry | `voice/state`, `name/heard` |
@@ -43,7 +43,7 @@ second, each value good for 3 s.
 | `privacy` | The microphone slide: `open`, `closed`, or `unknown` when not read within the last second or read with a fault. Only a reading the voice's own reader would take counts (`MicrophonePrivacy::from_message` on this boot's clock): an unsound lease, another boot's, or one whose message and lease disagree is refused. Never guessed open | `voice/privacy` |
 | `muted` | A person's mute as the gate has it, apart from the slide, as said within its 3 s; not said, not muted | `gate/muted` |
 | `quiet_hours` | Inside the owner's quiet hours from the app (off by default: never), in the lamp's own zone | `pai_local_time::quiet_hours`, `--zone system` |
-| `room` | `quiet`, `busy` or `unknown`; `unknown` once its publisher is gone | `room/state` |
+| `room` | `busy` once 3 lines not for the lamp fall within 60 s (2 in a room known to be quiet), until 60 s after the last of them, or after the first line for the lamp since. `quiet` then, and after 5 minutes with none. `unknown` before. A line said over the lamp's own words goes on with a busy room's talk and makes none | the same two |
 | `at_ms`, `seq` | When the snapshot was made (the lamp's monotonic clock, ms) and its number since pai-world began | |
 
 ## When a sense stops
@@ -57,9 +57,8 @@ Each state is only as good as its topic says it is (#9161):
   new publisher's first state shows the voice began again, the window goes
   with the voice: a voice begun again keeps none, and only its own words
   open one.
-- `room/state` is said only when it changes, by a publisher that says it is
-  alive between changes: it stands however long it is unchanged, and is
-  `unknown` once the bus says its publisher is gone.
+- `room` is judged by `pai-world` itself (`talk.rs`), and it keeps no file: after a start it
+  is `unknown` until people have talked, or 5 minutes have gone by without that.
 - `room/presence` and `gate/muted` last 3 s, faces and a recognition 5 s:
   older, they are not known.
 - `tasks/status` keeps its last value: it is said when it changes.
@@ -160,7 +159,7 @@ On the Brain v3 branch (`docs/brain-v3-contract.md`), `world/state` adds these f
 
 `signals`, `happened` and `memory` stay on the lamp, and `pai-skills` takes them out of `world/state` before a skill sees it. No model is told `signals` as a whole: the mind names each field it takes. A message is never longer than the bus takes: the oldest entries of `happened` go first.
 
-**What happened, with the words: `happened`** (`pai_msgs::WorldHappened`, contract 0.149; `happened.rs`). A `said` whose words no record may have (`mind/decision`'s `withheld`) says so as `withheld`, and whoever keeps the list leaves them out (contract 0.235). One list in `world/state`, so that no program has to put the moment together from the senses' own topics. An entry is a line heard (`heard`), `pai-mind`'s word on it (`judged`), what the lamp said (`said`), what an act came to (`outcome`), or a change in the room as `world/events` has it. `at_us` is when it was over, and `since_us` when it began: a line's first word; for an act, when it was asked for. So a line that began between an act's two times came over it, and the act was cut there if its `outcome` is `cut`. For words, the time to their first sound is between the two as well: a line that began then came before the lamp was heard, and is no interruption.
+**What happened, with the words: `happened`** (`pai_msgs::WorldHappened`, contract 0.149; `happened.rs`). A `said` whose words no record may have (`mind/decision`'s `withheld`) says so as `withheld`, and whoever keeps the list leaves them out (contract 0.235). One list in `world/state`, so that no program has to put the moment together from the senses' own topics. An entry is a line heard (`heard`), `pai-mind`'s word on it (`judged`), what the lamp said (`said`), what an act came to (`outcome`), or a change in the room as `world/events` has it. What is about somebody's face has `face{n, away_s}` (contract 0.284), written once: `n` is that very face's number, as in `people[].face.n`, since `ref` may be the first id of somebody who has another by now; `away_s`, with `known`, is how long they had been away. `at_us` is when it was over, and `since_us` when it began: a line's first word; for an act, when it was asked for. So a line that began between an act's two times came over it, and the act was cut there if its `outcome` is `cut`. For words, the time to their first sound is between the two as well: a line that began then came before the lamp was heard, and is no interruption.
 
 - **Each once, in order, numbered.** `n` only grows, also across a restart, so a reader keeps the last one it took. What one look read is put in the order of its times. A line said again is told once, and a say that was done is told by its words alone.
 - **Cut off, when and by whom** (contract 0.234): from the cut on as an `outcome` with `by`, `why` and `heard`, how much of it was played. The words come from the voice later; their `said` then takes its place, with the same in `ended` and the time of the cut.
