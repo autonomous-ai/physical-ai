@@ -42,6 +42,7 @@
 | `robot/pause` | – | – |
 | `robot/selftest` | – | `pai-selftest` |
 | `room/state` | – | `pai-voice` |
+| `voice/care` | – | `pai-voice` |
 | `voice/heard` | – | `pai-voice` |
 | `voice/said` | – | `pai-voice` |
 | `voice/state` | – | `pai-voice` |

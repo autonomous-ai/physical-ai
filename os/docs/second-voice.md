@@ -2017,8 +2017,8 @@ that follows their cut care turn, below), never on its own.
   the hold holds, an answer's gesture is a nod or nothing: no greeting,
   laugh, surprise or headshake, and no lively fill. Nothing a skill or app
   reads changes.
-- **The body keeps still** (#7689 part 2, `BodyLink::quiet`): the voice
-  tells the body `{"quiet":true}` on its own mood socket while the hold
+- **The body keeps still** (#7689 part 2, `Care::told`): the voice
+  says `still` on `voice/care` while the hold
   holds, so it makes no shift at rest, plays a plain nod only (any other
   gesture, a skill's, a paired computer's or an app's, is dropped and its
   asker told only `held`) and pai-control's lease stands back as in a
