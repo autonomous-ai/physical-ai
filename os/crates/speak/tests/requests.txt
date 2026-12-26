@@ -1,0 +1,144 @@
+POST /elevenlabs/text-to-speech/rzgrf9VyEb0LLa824k8Q/stream?output_format=pcm_24000 HTTP/1.1
+xi-api-key: a-key
+content-type: application/json
+accept: */*
+host: HERE
+content-length: 86
+
+{"model_id":"eleven_v4_turbo","text":"It is warm and ","voice_settings":{"speed":1.0}}
+--- 6b2f41b67ba1bfa26b5025943f6782e9e01e5288ab14b8abf23b71c2b3f5e773
+POST /elevenlabs/text-to-speech/rzgrf9VyEb0LLa824k8Q/stream?output_format=pcm_24000 HTTP/1.1
+xi-api-key: a-key
+content-type: application/json
+accept: */*
+host: HERE
+content-length: 97
+
+{"model_id":"eleven_v4_turbo","text":"sunny in \"Hanoi\" today. ","voice_settings":{"speed":1.0}}
+--- 6b2f41b67ba1bfa26b5025943f6782e9e01e5288ab14b8abf23b71c2b3f5e773
+POST /elevenlabs/text-to-speech/rzgrf9VyEb0LLa824k8Q/stream?output_format=pcm_24000 HTTP/1.1
+xi-api-key: a-key
+content-type: application/json
+accept: */*
+host: HERE
+content-length: 105
+
+{"model_id":"eleven_v4_turbo","text":"[whispers] Don't tell — anyone! ","voice_settings":{"speed":1.0}}
+--- 6b2f41b67ba1bfa26b5025943f6782e9e01e5288ab14b8abf23b71c2b3f5e773
+POST /elevenlabs/text-to-speech/rzgrf9VyEb0LLa824k8Q/stream?output_format=pcm_24000 HTTP/1.1
+xi-api-key: a-key
+content-type: application/json
+accept: */*
+host: HERE
+content-length: 95
+
+{"model_id":"eleven_v4_turbo","text":" It's 3.5 °C, 你好。","voice_settings":{"speed":1.0}}
+--- 6b2f41b67ba1bfa26b5025943f6782e9e01e5288ab14b8abf23b71c2b3f5e773
+POST /elevenlabs/text-to-speech/a3AkyqGG4v8Pg7SWQ0Y3/stream?output_format=pcm_24000 HTTP/1.1
+xi-api-key: a-key
+content-type: application/json
+accept: */*
+host: HERE
+content-length: 88
+
+{"model_id":"eleven_flash_v2_5","text":"It is warm and ","voice_settings":{"speed":1.0}}
+--- 6b2f41b67ba1bfa26b5025943f6782e9e01e5288ab14b8abf23b71c2b3f5e773
+POST /elevenlabs/text-to-speech/a3AkyqGG4v8Pg7SWQ0Y3/stream?output_format=pcm_24000 HTTP/1.1
+xi-api-key: a-key
+content-type: application/json
+accept: */*
+host: HERE
+content-length: 99
+
+{"model_id":"eleven_flash_v2_5","text":"sunny in \"Hanoi\" today. ","voice_settings":{"speed":1.0}}
+--- 6b2f41b67ba1bfa26b5025943f6782e9e01e5288ab14b8abf23b71c2b3f5e773
+POST /elevenlabs/text-to-speech/a3AkyqGG4v8Pg7SWQ0Y3/stream?output_format=pcm_24000 HTTP/1.1
+xi-api-key: a-key
+content-type: application/json
+accept: */*
+host: HERE
+content-length: 97
+
+{"model_id":"eleven_flash_v2_5","text":" Don't tell — anyone! ","voice_settings":{"speed":1.0}}
+--- 6b2f41b67ba1bfa26b5025943f6782e9e01e5288ab14b8abf23b71c2b3f5e773
+POST /elevenlabs/text-to-speech/a3AkyqGG4v8Pg7SWQ0Y3/stream?output_format=pcm_24000 HTTP/1.1
+xi-api-key: a-key
+content-type: application/json
+accept: */*
+host: HERE
+content-length: 97
+
+{"model_id":"eleven_flash_v2_5","text":" It's 3.5 °C, 你好。","voice_settings":{"speed":1.0}}
+--- 6b2f41b67ba1bfa26b5025943f6782e9e01e5288ab14b8abf23b71c2b3f5e773
+POST /elevenlabs/text-to-speech/abcDEF123/stream?output_format=pcm_24000 HTTP/1.1
+xi-api-key: a-key
+content-type: application/json
+accept: */*
+host: HERE
+content-length: 80
+
+{"model_id":"eleven_v3","text":"It is warm and ","voice_settings":{"speed":1.0}}
+--- 6b2f41b67ba1bfa26b5025943f6782e9e01e5288ab14b8abf23b71c2b3f5e773
+POST /elevenlabs/text-to-speech/abcDEF123/stream?output_format=pcm_24000 HTTP/1.1
+xi-api-key: a-key
+content-type: application/json
+accept: */*
+host: HERE
+content-length: 91
+
+{"model_id":"eleven_v3","text":"sunny in \"Hanoi\" today. ","voice_settings":{"speed":1.0}}
+--- 6b2f41b67ba1bfa26b5025943f6782e9e01e5288ab14b8abf23b71c2b3f5e773
+POST /elevenlabs/text-to-speech/abcDEF123/stream?output_format=pcm_24000 HTTP/1.1
+xi-api-key: a-key
+content-type: application/json
+accept: */*
+host: HERE
+content-length: 99
+
+{"model_id":"eleven_v3","text":"[whispers] Don't tell — anyone! ","voice_settings":{"speed":1.0}}
+--- 6b2f41b67ba1bfa26b5025943f6782e9e01e5288ab14b8abf23b71c2b3f5e773
+POST /elevenlabs/text-to-speech/abcDEF123/stream?output_format=pcm_24000 HTTP/1.1
+xi-api-key: a-key
+content-type: application/json
+accept: */*
+host: HERE
+content-length: 89
+
+{"model_id":"eleven_v3","text":" It's 3.5 °C, 你好。","voice_settings":{"speed":1.0}}
+--- 6b2f41b67ba1bfa26b5025943f6782e9e01e5288ab14b8abf23b71c2b3f5e773
+POST /audio/speech HTTP/1.1
+authorization: ***
+content-type: application/json
+accept: */*
+host: HERE
+content-length: 81
+
+{"input":"It is warm and","model":"tts-1","response_format":"pcm","voice":"nova"}
+--- 6b2f41b67ba1bfa26b5025943f6782e9e01e5288ab14b8abf23b71c2b3f5e773
+POST /audio/speech HTTP/1.1
+authorization: ***
+content-type: application/json
+accept: */*
+host: HERE
+content-length: 92
+
+{"input":"sunny in \"Hanoi\" today.","model":"tts-1","response_format":"pcm","voice":"nova"}
+--- 6b2f41b67ba1bfa26b5025943f6782e9e01e5288ab14b8abf23b71c2b3f5e773
+POST /audio/speech HTTP/1.1
+authorization: ***
+content-type: application/json
+accept: */*
+host: HERE
+content-length: 89
+
+{"input":"Don't tell — anyone!","model":"tts-1","response_format":"pcm","voice":"nova"}
+--- 6b2f41b67ba1bfa26b5025943f6782e9e01e5288ab14b8abf23b71c2b3f5e773
+POST /audio/speech HTTP/1.1
+authorization: ***
+content-type: application/json
+accept: */*
+host: HERE
+content-length: 90
+
+{"input":"It's 3.5 °C, 你好。","model":"tts-1","response_format":"pcm","voice":"nova"}
+--- 6b2f41b67ba1bfa26b5025943f6782e9e01e5288ab14b8abf23b71c2b3f5e773
