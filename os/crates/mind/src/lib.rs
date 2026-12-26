@@ -2088,6 +2088,7 @@ impl Mind {
             said: false,
             acts: Vec::new(),
             spaced: true,
+            written: Vec::new(),
             after_acts: false,
             told: 0,
             id: id.clone(),
@@ -2370,9 +2371,22 @@ impl Mind {
             if let (true, Some(stopped)) = (calls.is_empty(), answer.stopped) {
                 return stopped;
             }
+            let written = std::mem::take(&mut answer.written);
             // With no functions to call, whatever it calls is none of the lamp's.
-            if calls.is_empty() || ask.tools.is_empty() {
+            if calls.is_empty() && written.is_empty() || ask.tools.is_empty() {
                 return ended::WHOLE;
+            }
+            if calls.is_empty() {
+                if self.newest.load(Ordering::SeqCst) != turn {
+                    return quiet::SUPERSEDED;
+                }
+                let said = answer.text[told..].trim();
+                if !said.is_empty() {
+                    (ask.messages).push(serde_json::json!({"role": "assistant", "content": said}));
+                }
+                ask.messages.push(written_note(&written));
+                answer.after_acts = true;
+                continue;
             }
             // As the model asked them, which it is told them back as, and as the acts they are.
             let asked: Vec<Call> = calls.into_iter().take(acts::MOST_ACTS).collect();
@@ -2429,7 +2443,7 @@ impl Mind {
             // goes. Words of a round before were of what it did then ("Let me see").
             let said = answer.text[told..].trim().to_owned();
             let worded = !said.is_empty();
-            if worded && acts::said_already(&calls, &results) {
+            if worded && written.is_empty() && acts::said_already(&calls, &results) {
                 return ended::WHOLE;
             }
             // With what it said as it called: told only the calls, it said "Let me look" again beside
@@ -2458,6 +2472,9 @@ impl Mind {
                 ask.messages.push(serde_json::json!({
                     "role": "tool", "tool_call_id": call.id, "content": content,
                 }));
+            }
+            if !written.is_empty() {
+                ask.messages.push(written_note(&written));
             }
             // What an app says is data: from its answer on, nothing is called ([`app_tools`]).
             if calls.iter().any(|call| {
@@ -2644,6 +2661,10 @@ impl Mind {
         }
         let mut bits = std::collections::VecDeque::from(bits);
         while let Some(bit) = bits.pop_front() {
+            // What it writes after a call that is none tells of a deed nobody did ("There. Better?").
+            if !answer.written.is_empty() && !matches!(bit, marks::Bit::Call(_)) {
+                continue;
+            }
             match bit {
                 marks::Bit::Mark(marks::Marked::GoOn) => {
                     match self.held.go_on() {
@@ -2663,6 +2684,7 @@ impl Mind {
                     }
                 }
                 marks::Bit::Mark(mark) => answer.waiting.push(mark),
+                marks::Bit::Call(call) => answer.written.push(call),
             }
         }
         if answer.goes_on {
@@ -4271,6 +4293,8 @@ struct Answer {
     acts: Vec<Act>,
     /// The text sent so far ends in whitespace, or none was sent.
     spaced: bool,
+    /// The calls it wrote as words in this round: nothing was called, and the model is told so.
+    written: Vec<String>,
     /// The acts have run, and the next words are the first after them.
     after_acts: bool,
     /// How much of `text` was sent before this round.
@@ -4494,6 +4518,16 @@ fn told_rounds(rounds: &[Round]) -> String {
 /// The most times one answer asks the model: a bound against one that never stops calling, far above
 /// what an ask takes.
 pub const MOST_ROUNDS: usize = 8;
+
+/// The model is told that what it wrote is no call: it calls then, or says that it didn't. Not told, it had said "There,
+/// a reading light for you. Better?" in the dark: 13 of 15 lights that were asked for and not made (Bench M2, 26 Dec).
+fn written_note(written: &[String]) -> Value {
+    let each = written.join(" ");
+    serde_json::json!({"role": "user", "content": format!(
+        "(For you to know, not said by anybody: you wrote {each} in your words. That is no call: nothing was called and \
+    nothing is done yet. They heard neither it nor what you wrote after it. Call the function, or tell them that it isn't done.)"
+    )})
+}
 
 impl Answer {
     /// The id its round's call `at` is asked by: no two of one answer have the same.
