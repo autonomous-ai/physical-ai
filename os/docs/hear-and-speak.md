@@ -249,7 +249,7 @@ its topic goes.
 ## When the old voice may go
 
 Every row needs a head that is on the lamp. Then `pai-voice` is deleted, not before (the PM, 26 Dec 2026, #12964). "In" is
-the first build that has it, asked of git: 7 is `first/build-7-o`, which isn't on the lamp yet. The state of 26 December, 19:30; what isn't here and turns out to be missing gets a row.
+the first build that has it, asked of git: 7 is `first/build-7-p`, which isn't on the lamp yet. The state of 26 December, 20:05; what isn't here and turns out to be missing gets a row.
 
 | What | Head | In | Who |
 |---|---|---|---|
@@ -276,7 +276,7 @@ the first build that has it, asked of git: 7 is `first/build-7-o`, which isn't o
 | "Speak Spanish", "use another voice": hearing in that language | `90d900d20e` | 7 | Radio |
 | "Hm?" to a tap, the sounds of falling asleep and waking | `touch/sound-acts-7-h` `d0875e6e6e` | 7 | Touch |
 | "Shall I remember you?" | `welcome/joined-7n-2` `22108b3a0e` | no | Welcome |
-| "I'm updating" | `tests-9674/for-build-7m` `91abd11276` | no | tests-9674 |
+| "I'm updating" | `tests-9674/for-build-7m`, a line of it held | no | tests-9674 |
 | An update waits for the end of a talk | `world/update-waits-for-the-talk` `3984ec33a4` | 7 | World, and Hearing in the swap |
 | A paired computer's turn (`turn.start`) | `mirror/turn-on-build-7` `cb738be3dc` | 7 | Hear 2, Mirror PM |
 | A person's own key for speech to text | `hear-2/own-key-over-6` `408401f7ae` | 7 | Hear 2 |
@@ -313,7 +313,10 @@ the first build that has it, asked of git: 7 is `first/build-7-o`, which isn't o
 | The code itself: `pai-update`, and the bundle for developers | `quiet-update-without-voice` `47f059b4cb`, `quiet-bundle-with-the-new-voice` `163b772bf7` | no | Quiet |
 | Asking for the yes to what a skill from the store, an older one or a changed one may do, and having it written down | `welcome/skill-yes-7n-2` `c5f783f470` (0.385) | no | Welcome |
 | How many skills were made, by voice and in the app, in the daily reports: `pai-cloud` asks for `counts`, and `pai-tasks` has no such answer (`reports/skills.rs`) | being written | no | Customize |
-| Its fixed lines in the lamp's language, two of them about safety ("please do not unplug yet", "the air reads like smoke"): 11 of 43 have a new home, the others are in `voice/src/language.rs` alone | `mood-2/a-timer-with-no-internet` `cc3d574613` | no | Mood 2 |
+| A long story makes room for a reminder: the mind knew by `voice/playout` and `voice/sentence` where a sentence ends | `hearing-dec-22/what-nobody-said-any-more` `731dbbb2f3` | no | Hearing |
+| `pai-seen` looks for the skills (the break after a long sitting): its gate went by `voice/privacy` | `hearing-dec-22/what-nobody-said-any-more` `731dbbb2f3` | no | Hearing |
+| With the voice's service or the internet away, what is due is said in the lamp's own line, whose sound is kept: the mind went by `voice/link` | `mood-2/a-timer-with-no-voice` `7baa49f58a` | no | Mood 2 |
+| Its fixed lines in the lamp's language, two of them about safety ("please do not unplug yet", "the air reads like smoke"): 11 of 43 have a new home, the others are in `voice/src/language.rs` alone | `mood-2/a-timer-with-no-voice` `7baa49f58a` | no | Mood 2 |
 | How a feeling sounds, in its sentence | `699c196a6f`, over 7-h | 7 | Mood 2, Hearing |
 | Its account was signed out (`account/state`): a fact of the world, and one more reason in "never silent" | `world/signed-out-7` `d79f1e3c59` (0.343) | 7 | World, Brain Loop |
 | "Keep the light on", as a rule of the room that `light-out` reads (`memory/rules`) | `f4cbac26a9` (0.263) | 7 | Builder #2 |
@@ -325,8 +328,14 @@ the first build that has it, asked of git: 7 is `first/build-7-o`, which isn't o
 have no reader or no writer. Most are in the rows above, or go with the old voice because their readers have another
 source; the last rows but one are facts that nobody would have carried on.
 
+**Tried without the crate** (`hearing-dec-22/without-the-crate`, 26 December): every crate compiles without it. What named it and had to change:
+two tests that read its unit, the writers of `act/progress`, the Mac workflow, and the release's own check, which asks for the program by
+name. That trial is also how the three jobs above were found: `orphans.py` without the crate shows who still reads what nobody says.
+
 **Looked at, and no loss** (Mood 2 and Touch, 26 December): who may claim the body as a person's ask (`MOST_BY_UNIT`) is a list nobody
 reads, and a mood of the body comes from apps alone, through the bridge.
+Every private service that let the old voice in has another caller beside it. Slower: that the internet is gone was seen by the old
+voice's link after about 5 s, and is seen by `pai-health`'s own probe after up to 34 s.
 
 Not coming back on purpose: what somebody writes to it in the app (`chat/in`; it is switched off in the product), an app's live line while it runs
 ("set 2 of 3", `apps/context`: the product refuses it, so no program can say one; a new feature on a later day), the daily count of what it cost, the fixed first walk through what it can do, the desk's height and
