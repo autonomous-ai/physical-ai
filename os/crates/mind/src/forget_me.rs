@@ -45,8 +45,10 @@ pub const MORE: &str = " To tell them again what goes and what stays (their face
 pub fn ask_first(owner: Option<bool>) -> Value {
     json!({"ok": false, "why": crate::tasks::ASK_FIRST, "would_go": would_go(owner), "stays": STAYS,
         "next": "Nothing is forgotten yet. If they asked something about it, answer that first. Then ask \
-                 them as a friend would, in two short sentences: what goes, for everybody who lives \
-                 here too, and what stays, that it can't be undone, and whether you should. Then wait."})
+                 them as a friend would, in few and plain words. Their yes is good only for what you \
+                 name, so name each part of would_go, and which of it goes for everybody who lives \
+                 here too. Say what stays, that it can't be undone, and ask whether you should. Then \
+                 wait."})
 }
 
 /// All that goes with their yes, which they have to have been told ([`Asked::will`]).
