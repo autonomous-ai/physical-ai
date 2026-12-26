@@ -558,6 +558,7 @@ impl Mind {
         // Only the lamp's own settings reach the model, and only they may be asked (R11, R12).
         let (offered, catalog, running, (phrases, helps), listed, search, places) = offered.0;
         let settings = rules::settings(&offered);
+        let owner = remembered.person.as_ref().is_some_and(|who| who.owner);
         Read {
             aware: self.aware(world.0.as_ref()),
             world: world.0,
@@ -566,7 +567,7 @@ impl Mind {
             time: time.0,
             recalled: recalled.0,
             remembered,
-            skills: acts::skill_functions(&catalog, &settings),
+            skills: acts::skills_for(&catalog, &settings, owner),
             settings,
             running,
             phrases,
