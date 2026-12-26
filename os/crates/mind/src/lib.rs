@@ -2063,7 +2063,7 @@ impl Mind {
             stopped: None,
             text: String::new(),
             back_at: None,
-            marks: marks::Marks::of(self.senses.acts()),
+            marks: marks::Marks::of(self.senses.acts(), line.care),
             waiting: Vec::new(),
             goes_on: false,
             feeling: None,
@@ -2907,9 +2907,13 @@ impl Mind {
                         || [acts::FORGET, acts::FORGET_ME].contains(&call.name.as_str()))
             {
                 Some(tasks::ASK_FIRST)
-            } else if of_a_program && (line.care || self.in_care.load(Ordering::SeqCst) > turn) {
-                // The program would speak in the lamp's place, whether these are the words of harm or
-                // they came after the words that promised it.
+            } else if (line.care || self.in_care.load(Ordering::SeqCst) > turn)
+                && !acts::kept_in_care(&call.name, settings)
+            {
+                // In a care turn only a look, a setting, a stop and sleep answer in the lamp's
+                // own place (0.339); anything else would, whether these are the words of harm or
+                // they came after the words that promised it. The same door, read once with the
+                // offer ([begun::first]).
                 Some(app_phrases::ANSWER_THEM)
             } else {
                 None
