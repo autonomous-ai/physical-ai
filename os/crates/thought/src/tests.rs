@@ -3198,6 +3198,61 @@ async fn the_lamps_own_doing_never_asks_whether_a_skill_fits() {
     assert!(told.contains("Stuffiness from CO₂: stuffy."), "{told}");
 }
 
+/// Nor what its acts came to, whichever part asked for them, nor work it began by itself: a droop that is
+/// under way brought on the next one, and so did a glow that wasn't shown. They are told with the next
+/// question. Work that a person asked for is a change.
+#[tokio::test]
+async fn what_its_own_acts_came_to_never_asks_whether_a_skill_fits() {
+    let ill = skill(
+        "not-feeling-well",
+        "When a part of it has failed.",
+        &[],
+        false,
+    );
+    let (model, mut stream) = Picks::stream(&["not-feeling-well: the body has failed"], &[ill]);
+    let work = |ask: &str, cause: Option<&str>| View {
+        works: serde_json::from_value(json!({"store_id": "5".repeat(32), "since_us": 1, "tasks": [
+            {"id": 1, "status": "started", "ask": ask, "line_us": 59_000_000, "cause": cause,
+                "skill": "look-for-things", "goal": "look for the keys"}]}))
+        .unwrap(),
+        ..awake()
+    };
+    let did = |ask: &str, what: &str, went: &str| Fresh {
+        did: vec![crate::stream::Did {
+            at_us: 61_000_000,
+            ask: ask.into(),
+            what: what.into(),
+            went: went.into(),
+        }],
+        ..Fresh::default()
+    };
+    let picks = picked(&mut stream, 60_000_000, &awake(), Fresh::default()).await;
+    assert_eq!(picks.len(), 1, "{picks:?}");
+    let ask = picks[0].ask();
+    for fresh in [
+        did("skill.65-1", "act.sleepy", "dropped, not_there"),
+        did("called-7", "light.warm", "dropped, not_shown"),
+        did(&ask, "run.not-feeling-well", "did"),
+    ] {
+        let again = picked(&mut stream, 62_000_000, &awake(), fresh).await;
+        assert!(again.is_empty(), "{again:?}");
+    }
+    let own = work(&ask, None);
+    picked(&mut stream, 63_000_000, &own, Fresh::default()).await;
+    assert_eq!(model.asked().len(), 1, "{:?}", model.asked());
+    let theirs = work("line-4-1", Some("line-4"));
+    picked(&mut stream, 64_000_000, &theirs, Fresh::default()).await;
+    let asked = model.asked();
+    assert!(asked.len() >= 2, "{asked:?}");
+    for told in [
+        "act.sleepy",
+        "light.warm",
+        "look-for-things (a person asked",
+    ] {
+        assert!(asked[1].contains(told), "{told}: {}", asked[1]);
+    }
+}
+
 /// What is measured anew with each look is no change: how they sit and for how long they were seen at
 /// work. Another work is one, and that it got dark is from the next whole minute on.
 #[tokio::test]
