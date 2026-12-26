@@ -551,7 +551,7 @@ impl Call {
     }
 
     /// Whether the words at that pause were said to `others`, when that is news of the line: an answer the lamp is giving
-    /// needn't wait for people who talk to each other, or for a radio (contract 0.388).
+    /// needn't wait for people who talk to each other, or for a radio (contract 0.389).
     pub fn to_others(
         &mut self,
         line: &str,

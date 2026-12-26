@@ -85,7 +85,7 @@ impl Mind {
     }
 
     /// Whom `line` was said to, as far as that is known: its settled verdict, or else that its words so far are for others
-    /// (contract 0.388).
+    /// (contract 0.389).
     pub(crate) fn said_to_by_now(&self, line: &str) -> Option<crate::held::SaidTo> {
         let others = || {
             let said = self.said_to.lock().ok()?;
