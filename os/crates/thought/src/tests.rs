@@ -2833,6 +2833,37 @@ async fn still_asks_for_nothing_and_goes_by_what_is_held() {
     );
 }
 
+/// Nor does `still` bring back a feeling from before a forget: `pai-expression` knows of none and may hold it yet.
+#[tokio::test]
+async fn still_after_a_forget_takes_up_no_feeling_from_before() {
+    let still = RECORD.replace("calm", "still");
+    for (since_us, felt) in [(1_500_000, None), (2_500_000, Some(2_500_000))] {
+        let model = Scripted::new(vec![Turn::says(&[&still])]);
+        let mut stream = Stream::new(model, "opening".into());
+        let asleep = View {
+            awake: false,
+            ..awake()
+        };
+        stream.poll(2_000_000, &asleep, Fresh::default());
+        assert!(stream.afresh("opening".into()).is_none());
+        let breath = json!({"phase": 0.5, "pace": 1.0, "at_us": 1});
+        let sad = json!({"kind": "sad", "until_us": 91_000_000, "since_us": since_us});
+        let mood = json!({"energy": 0.3, "warmth": 0.6, "breath": breath, "felt": sad});
+        let view = View {
+            world: json!({"self": {"mood": mood}}),
+            ..awake()
+        };
+        stream.poll(3_000_000, &view, Fresh::default());
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        let out = stream.poll(4_000_000, &view, Fresh::default());
+        let said = out.iter().find_map(|out| match out {
+            Out::Step(step, _) => Some(step.felt.map(|felt| felt.since_us)),
+            _ => None,
+        });
+        assert_eq!(said, Some(felt));
+    }
+}
+
 /// The `attending` line, as the model may write it. Anything else in it changes nothing.
 #[test]
 fn a_record_says_what_it_attends_to() {

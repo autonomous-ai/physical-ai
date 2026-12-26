@@ -33,6 +33,9 @@ const TOO_SOON: &str = "too_soon";
 #[derive(Clone, Debug, PartialEq)]
 pub struct Held {
     felt: Option<Felt>,
+    /// The newest ask that came before the feeling had stayed [`FELT_STAYS_US`]: taken once it has. A step names a
+    /// change once and says `still` after it, so one let go here never came (Reviewer 4, 26 Dec).
+    waits: Option<FeelAsk>,
     breath: MoodBreath,
 }
 
@@ -40,6 +43,7 @@ impl Held {
     pub fn new(now_us: u64) -> Self {
         Self {
             felt: None,
+            waits: None,
             breath: MoodBreath {
                 phase: below_one(plain_breath_phase(now_us)),
                 pace: 1.0,
@@ -49,9 +53,27 @@ impl Held {
     }
 
     /// The lamp is to feel something. The step it is felt by, or none for calm; `Err`, a short code
-    /// for why it isn't taken, and nothing has changed.
+    /// for why it isn't taken, and what is felt hasn't changed. One [`TOO_SOON`] waits its turn
+    /// ([`Self::tick`]), the newest alone.
     pub fn asked(&mut self, ask: &FeelAsk, now_us: u64) -> Result<Option<String>, &'static str> {
         let kind = FeelAsk::named(&ask.kind).ok_or(NO_SUCH)?;
+        if let Some(dials) = &ask.dials {
+            dials.check().map_err(|_| BAD_DIALS)?;
+        }
+        self.waits = None;
+        let taken = self.taken(kind, ask, now_us);
+        if taken == Err(TOO_SOON) {
+            self.waits = Some(ask.clone());
+        }
+        taken
+    }
+
+    fn taken(
+        &mut self,
+        kind: Option<FeltKind>,
+        ask: &FeelAsk,
+        now_us: u64,
+    ) -> Result<Option<String>, &'static str> {
         let talk = ask.from == Some(pai_msgs::ActFrom::Talk) && ask.id.is_some();
         let taken = match kind {
             None => {
@@ -86,7 +108,6 @@ impl Held {
         now_us: u64,
     ) -> Result<String, &'static str> {
         let dials = ask.dials.unwrap_or_else(|| kind.dials());
-        dials.check().map_err(|_| BAD_DIALS)?;
         let step = ask
             .id
             .clone()
@@ -117,8 +138,12 @@ impl Held {
         Ok(step)
     }
 
-    /// Time passes: one that nobody named for [`FELT_HOLD_US`] goes.
+    /// Time passes: one that nobody named for [`FELT_HOLD_US`] goes, and what waited for its
+    /// [`FELT_STAYS_US`] is taken.
     pub fn tick(&mut self, now_us: u64) {
+        if let Some(ask) = self.waits.take() {
+            let _ = self.asked(&ask, now_us);
+        }
         if self
             .felt
             .as_ref()
@@ -456,7 +481,34 @@ mod tests {
             (json!({"id": "t-2", "kind": "calm"}), TOO_SOON),
         ] {
             assert_eq!(held.asked(&ask(body.clone()), 11 * S), Err(why), "{body}");
-            assert_eq!(held, before);
+            assert_eq!(held.mood(), before.mood());
+        }
+    }
+
+    /// Sad, and three seconds later it is over: the step says so once, then `still`, which asks for nothing. It isn't
+    /// sad for 90 s. The newest ask alone waits, and one that came to nothing puts away what waited.
+    #[test]
+    fn what_came_too_soon_is_taken_once_the_feeling_has_been_seen() {
+        for (asks, then) in [
+            (&["calm"][..], None),
+            (&["amused"][..], Some(FeltKind::Amused)),
+            (&["amused", "calm"][..], None),
+            (&["calm", "happy"][..], Some(FeltKind::Happy)),
+            (&["calm", "sad"][..], Some(FeltKind::Sad)),
+        ] {
+            let mut held = Held::new(S);
+            assert!(mind(&mut held, "sad", "small", "t-1", 10 * S));
+            for (n, kind) in (2..).zip(asks) {
+                let taken = mind(&mut held, kind, "small", &format!("t-{n}"), (10 + n) * S);
+                assert_eq!(taken, *kind == "sad", "{asks:?}");
+            }
+            held.tick(10 * S + FELT_STAYS_US - 1);
+            assert_eq!(kind(&held), Some(FeltKind::Sad), "{asks:?}");
+            held.tick(10 * S + FELT_STAYS_US);
+            assert_eq!(kind(&held), then, "{asks:?}");
+            let since = held.felt().and_then(|felt| felt.since_us);
+            held.tick(17 * S);
+            assert_eq!(held.felt().and_then(|felt| felt.since_us), since);
         }
     }
 

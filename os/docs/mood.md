@@ -32,7 +32,8 @@ head, the ring and the arm breathe as one with nothing said for each breath.
 **How long it lasts.** 90 s after it was last named (`FELT_HOLD_US`). Another takes its
 place, or `calm` ends it, only once it has stayed 5 s (`FELT_STAYS_US`). A step with nothing
 new to feel says `still`, which asks for nothing: what is held goes on. Asked sooner, the answer is
-`too_soon` and nothing changes; `pai-act` puts that code in its journal.
+`too_soon`, which `pai-act` puts in its journal, and the ask waits: the newest one is taken when the 5 s are over, as a
+step names a change only once.
 
 The numbers are authored, not fitted to a lamp. They are the mood's and not a feeling's. `felt` carries the feeling, and it
 never leaves the lamp, and the numbers do, so `sad`, `scared`, `shy`, `sleepy`
