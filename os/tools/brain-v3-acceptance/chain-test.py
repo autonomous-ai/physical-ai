@@ -171,6 +171,9 @@ class Chain(unittest.TestCase):
         self.assertEqual(called(cut)[10][0], chain.WRONG)
         case = {"from": 10 * S, "to": 11 * S, "until": 30 * S, "words": "Hey Lamp, what day is it?", "spoken": [10 * S, int(12.5 * S)], "id": ""}
         self.assertEqual(chain.follow(4, bus(cut), case)[10][0], chain.RIGHT)
+        # Theirs, and told as the action layer's own.
+        other = but(cut, "act/progress", so=lambda b: b["kind"] == "speech", by="pai-act")
+        self.assertEqual(chain.follow(4, bus(other), case)[10], (chain.WRONG, "a person cut it, and its end names another"))
 
     def test_a_stop_breaks_where_it_breaks(self):
         self.breaks(1, stopped(without(STOP, "gate/hold") + [(1, "gate/hold", "gate", {"scopes": []})]), "the gate holds the lamp still")

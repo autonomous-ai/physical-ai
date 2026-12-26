@@ -373,12 +373,13 @@ def call(bus, case):
         steps.append((WRONG, "later") if began[0].at_us - e > 4 * S else by_whom(began[:1], "voice/state"))
     ends = [end for i in talks for end in bus.ends[i]]
     # Somebody may cut it: with a "stop", a hand or their next words. Nobody there, and it cut itself.
-    theirs = lambda m: m.body.get("by") == "person" and any(m.at_us - 3 * S <= at <= m.at_us + 2 * S for at in case["spoken"] if at > e)
-    cut = [m for m in ends if m.body.get("status") != "done" and not theirs(m)]
+    came = case["spoken"] + [m.at_us for m in bus.on("voice/mute", a, z, lambda b: b.get("muted"))][:1]
+    near = lambda m: any(m.at_us - 3 * S <= at <= m.at_us + 2 * S for at in came if at > e)
+    cut = [m for m in ends if m.body.get("status") != "done" and not (near(m) and m.body.get("by") == "person")]
     if not talks or not ends:
         steps.append((WRONG, "no end told"))
     else:
-        steps.append((WRONG, "cut" if any(m.body.get("status") == "stopped" for m in cut) else "failed") if cut else by_whom(ends, "end speech"))
+        steps.append((WRONG, "failed" if not any(m.body.get("status") == "stopped" for m in cut) else "a person cut it, and its end names another" if all(near(m) for m in cut) else "cut") if cut else by_whom(ends, "end speech"))
     more = bus.on("hearing/line", e + 4 * S, z - S // 2, lambda b: b.get("final") and (b.get("words") or "").strip())
     steps.append((WRONG, f"{len(more)} line(s)") if more else unknown if case.get("guessed") else (RIGHT, ""))
 
@@ -389,7 +390,7 @@ def call(bus, case):
     steps.append(world_knows(bus, talks, e) if talks else (WRONG, "nothing to know"))
     # Muted before its answer was over, the lamp is to be silent: that shows nothing of its words, right or wrong.
     if bus.on("voice/mute", a, z, lambda b: b.get("muted")):
-        silent = ("nothing said", "never", "cut", "no end told", "nothing was asked for", "nothing to know")
+        silent = ("nothing said", "never", "no end told", "nothing was asked for", "nothing to know")
         steps = [(NOTHING, "muted meanwhile") if how == WRONG and why in silent else (how, why) for how, why in steps]
     # It breaks once: what comes after a line that never came, or was judged not to be the lamp's, had nothing to do.
     if not finals:
