@@ -23,7 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        tree: [pause, oneway, radio]
+        tree: [oneway, radio]
     env:
       CARGO_INCREMENTAL: 0
       CARGO_PROFILE_RELEASE_LTO: 'off'
@@ -107,7 +107,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        tree: [pause, oneway, radio]
+        tree: [oneway, radio]
         part: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4

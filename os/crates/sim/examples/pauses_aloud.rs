@@ -4,7 +4,8 @@
 //! `KIND<TAB>FILE.wav|WORDS<TAB>SECONDS<TAB>FILE.wav|WORDS ...`: what is said, each part after that much silence,
 //! 16 kHz mono 16-bit. A line may begin with a voice behind it all, `behind<TAB>FILE.wav|WORDS`: it talks from 4 s
 //! before the ask to 12 s after it, as a radio does. Its last part may be `over<TAB>FILE.wav|WORDS`, said a second into the
-//! answer (with `PAUSES_SAID` set), or `between<TAB>...`, the same while the voice behind makes a pause.
+//! answer (with `PAUSES_SAID` set), or `between<TAB>...`, the same while the voice behind makes a pause, or
+//! `last<TAB>...`, just before the answer is over, the voice behind gone for good.
 //!
 //! Stood in for: speech to text (word by word, by where in the ask the sound it got lies; the voice behind is heard
 //! where the asker is silent), text to speech (a tone as long as the words), the models (scripted: an ask's own words
@@ -49,8 +50,8 @@ struct Clip {
     gaps: Vec<f64>,
     /// Who talks behind it all.
     behind: Option<Part>,
-    /// What is said into its answer, and whether the voice behind makes a pause for it.
-    over: Option<(Part, bool)>,
+    /// What is said into its answer, and how: `over`, `between` or `last`.
+    over: Option<(Part, String)>,
 }
 
 /// How long the voice behind talks before the ask and after it, in blocks.
@@ -134,7 +135,8 @@ impl Ask {
 
 impl Ask {
     /// `said` from block `at` on, in a pause of the voice behind or over it: the block it is over at.
-    fn also(&mut self, said: &Part, pause: bool, at: usize) -> usize {
+    fn also(&mut self, said: &Part, how: &str, at: usize) -> usize {
+        let pause = how != "over";
         let sound = samples(&said.sound);
         let from = at + if pause { 25 } else { 0 };
         let last = from
@@ -142,8 +144,13 @@ impl Ask {
                 .iter()
                 .rposition(|loud| *loud > 300.0)
                 .unwrap_or(0);
+        let until = if how == "last" {
+            self.blocks.len()
+        } else {
+            last + 25
+        };
         if pause {
-            for block in self.blocks.iter_mut().take(last + 25).skip(at) {
+            for block in self.blocks.iter_mut().take(until).skip(at) {
                 block.fill(0);
             }
         }
@@ -152,7 +159,7 @@ impl Ask {
                 *sample = sample.saturating_add(*more);
             }
         }
-        let covered = if pause { at..=last + 25 } else { from..=last };
+        let covered = if pause { at..=until } else { from..=last };
         self.words.retain(|(word, _)| !covered.contains(word));
         let words = placed(&sound, &said.words).into_iter();
         self.words
@@ -365,8 +372,8 @@ fn clips(folder: &Path) -> io::Result<Vec<Clip>> {
             over: None,
         };
         while let (Some(gap), Some(next)) = (of.next(), of.next()) {
-            if ["over", "between"].contains(&gap) {
-                clip.over = Some((part(line, next)?, gap == "between"));
+            if ["over", "between", "last"].contains(&gap) {
+                clip.over = Some((part(line, next)?, gap.to_owned()));
                 continue;
             }
             clip.gaps.push(gap.parse().map_err(|_| bad(line))?);
@@ -846,12 +853,12 @@ fn main() -> io::Result<()> {
         let over = Arc::new(Mutex::new((false, None::<Instant>)));
         let (saying, tell) = (over.clone(), words.clone());
         let (into, blocks) = (
-            clip.over.as_ref().map(|(part, pause)| {
+            clip.over.as_ref().map(|(part, how)| {
                 let part = Part {
                     words: part.words.clone(),
                     sound: part.sound.clone(),
                 };
-                (part, *pause)
+                (part, how.clone())
             }),
             ask.blocks.len(),
         );
@@ -860,9 +867,9 @@ fn main() -> io::Result<()> {
             for n in 0..blocks {
                 if said_last.is_none()
                     && saying.lock().unwrap().0
-                    && let Some((part, pause)) = &into
+                    && let Some((part, how)) = &into
                 {
-                    said_last = Some(ask.also(part, *pause, n));
+                    said_last = Some(ask.also(part, how, n));
                     let sound: Vec<i16> = ask.blocks.concat();
                     *tell.lock().unwrap() = (loudness(&sound), ask.words.clone());
                 }
@@ -913,6 +920,14 @@ fn main() -> io::Result<()> {
         };
         // Until its answer is over and the speaker is quiet; whatever comes, 24 s: a care answer takes 13.
         let mut began = None;
+        // How far into the answer, of some 7.4 s, its words begin: the last ones end some 0.2 s before it.
+        let into_it = match &clip.over {
+            Some((part, how)) if how == "last" => {
+                let long = samples(&part.sound).len() as f64 / 16_000.0;
+                (7.2 - 0.5 - long).max(1.0)
+            }
+            _ => 1.0,
+        };
         let mut quiet = (Instant::now(), sound_us.load(Ordering::Relaxed));
         // When it was stopped, and what had sounded by then.
         let mut stopped: Option<(Instant, u64)> = None;
@@ -937,7 +952,7 @@ fn main() -> io::Result<()> {
                     .map_err(io::Error::other)?;
                 stopped = Some((Instant::now(), sound));
             }
-            if says && began.is_some_and(|began| ended.elapsed().as_secs_f64() > began + 1.0) {
+            if says && began.is_some_and(|began| ended.elapsed().as_secs_f64() > began + into_it) {
                 over.lock().unwrap().0 = true;
             }
             if quiet.0.elapsed() > BETWEEN && began.is_some() {
@@ -952,12 +967,12 @@ fn main() -> io::Result<()> {
                 (quiet.1 - sound) / 1_000
             );
         }
-        if says && let (Some((part, pause)), Some(at)) = (&clip.over, over.lock().unwrap().1) {
+        if says && let (Some((part, how)), Some(at)) = (&clip.over, over.lock().unwrap().1) {
             let ms = |to: Instant| to.saturating_duration_since(at).as_millis();
             println!(
                 "SAID {:3} {} {:?}: sound until {} ms after it | {:?}",
                 number + 1,
-                if *pause { "between" } else { "over" },
+                how,
                 part.words,
                 ms(quiet.0),
                 told.0
