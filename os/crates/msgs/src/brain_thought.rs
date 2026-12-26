@@ -151,6 +151,21 @@ pub struct StepAction {
 impl StepAction {
     /// A [`ActionKind::Feel`]'s arg: how strongly.
     pub const STRENGTH: &str = "strength";
+    /// An [`ActionKind::Talk`]'s arg: when it is said. Absent: now.
+    pub const WHEN: &str = "when";
+    /// The one time a talk waits for: somebody turns to the lamp, or speaks to it. Until then the
+    /// stream keeps it, and lets it go if they leave first.
+    pub const TURNED: &str = "turned";
+
+    /// Whether it is a talk kept until somebody turns to the lamp ([`Self::TURNED`]).
+    pub fn waits_for_a_turn(&self) -> bool {
+        self.kind == ActionKind::Talk
+            && self
+                .args
+                .get(Self::WHEN)
+                .and_then(serde_json::Value::as_str)
+                == Some(Self::TURNED)
+    }
 
     /// How strongly a [`ActionKind::Feel`] is felt.
     pub fn strength(&self) -> Result<crate::FeltStrength, Invalid> {

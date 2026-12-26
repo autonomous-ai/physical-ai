@@ -837,6 +837,10 @@ fn run(args: Args) -> Result<(), String> {
                         // Told below from `robot/outcome` itself, which says what and why.
                         continue;
                     }
+                    fresh.turned |= event.kind == WorldEventKind::Facing;
+                    if event.kind == WorldEventKind::Muted {
+                        fresh.is_over(event.at_us, "they muted you");
+                    }
                     if event.kind.is_of_a_line() {
                         fresh.once.push(event_told(&event));
                     }
@@ -1261,6 +1265,17 @@ fn run(args: Args) -> Result<(), String> {
                             );
                         }
                         alive_us = Some(now);
+                    }
+                    Out::Say(act) => {
+                        if let Err(error) = act.check().map_err(|why| why.to_string()).and_then(|()| {
+                            acts.publish_json(now, &*act).map_err(|e| e.to_string())
+                        }) {
+                            eprintln!(
+                                "pai-thought: {} {} not sent: {error}",
+                                ActRequest::TOPIC,
+                                act.id
+                            );
+                        }
                     }
                     Out::Refused(id, why) => eprintln!("pai-thought: step {id}: refused: {why}"),
                     Out::Failed(id, why) => eprintln!("pai-thought: step {id}: failed: {why}"),
