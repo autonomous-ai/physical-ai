@@ -676,10 +676,19 @@ impl State {
     }
 }
 
+/// A late heartbeat changes whether a skill may start. It cannot withdraw a
+/// time from the last complete list this boot.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Pages {
+    Unknown,
+    LastKnown,
+    Current,
+}
+
 pub struct Engine<P: Persistence> {
     persistence: P,
     /// The saved deadlines are inert until this boot has the enabled list.
-    pages_live: bool,
+    pages: Pages,
     // Only the live enabled list can say that an installed skill has code.
     code_skills: BTreeSet<String>,
     /// Missing from the store for lack of room, in the enabled list's name order.
@@ -937,7 +946,7 @@ impl<P: Persistence> Engine<P> {
         let recovered = state.items.iter().map(|item| item.id).collect();
         Ok(Self {
             persistence,
-            pages_live: false,
+            pages: Pages::Unknown,
             code_skills: BTreeSet::new(),
             unplaced: Vec::new(),
             set_aside: set_aside.map(|(_, name)| name),
@@ -1320,7 +1329,7 @@ impl<P: Persistence> Engine<P> {
             skill: oldest(|text| !text.spoken()),
             yours: offered(Content::yours).into_iter().map(notice).collect(),
             missed_skill: ready
-                && self.pages_live
+                && self.pages == Pages::Current
                 && self.state.items.iter().any(|i| i.missed.is_some()),
         }
     }
@@ -1328,7 +1337,9 @@ impl<P: Persistence> Engine<P> {
     /// What is still to come, the soonest first (`schedule/next`, contract 0.189).
     pub fn next(&self) -> ScheduleNext {
         let mut ahead: Vec<&Item> = (self.state.items.iter())
-            .filter(|item| self.active(item) && item.pending.is_none())
+            .filter(|item| {
+                item.pending.is_none() && (self.pages != Pages::Unknown || !item.text.installed())
+            })
             .collect();
         ahead.sort_by_key(|item| (item.effective().unix_ms, item.id));
         let more = ahead.len().saturating_sub(ScheduleNext::MOST);
@@ -1408,7 +1419,7 @@ impl<P: Persistence> Engine<P> {
                     .partition_point(|name| after.as_ref().is_some_and(|a| name <= a));
                 let end = (start + usize::from(MAX_PAGE_SIZE)).min(self.unplaced.len());
                 let names = &self.unplaced[start..end];
-                let mut page = json!({"skills": names, "confirmed": self.pages_live});
+                let mut page = json!({"skills": names, "confirmed": self.pages == Pages::Current});
                 if end < self.unplaced.len() {
                     page["next_after"] = json!(names.last());
                 }

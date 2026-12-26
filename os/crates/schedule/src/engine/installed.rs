@@ -32,7 +32,7 @@ impl<P: Persistence> Engine<P> {
     }
 
     pub(super) fn active(&self, item: &Item) -> bool {
-        self.pages_live || !item.text.installed()
+        self.pages == Pages::Current || !item.text.installed()
     }
 
     /// A missing answer pauses these starts. Only a complete list can
@@ -42,7 +42,9 @@ impl<P: Persistence> Engine<P> {
         pages: Option<&BTreeMap<String, SkillTime>>,
         now: &ClockSample,
     ) -> Result<(), Error> {
-        self.pages_live = false;
+        if self.pages == Pages::Current {
+            self.pages = Pages::LastKnown;
+        }
         self.unplaced.clear();
         self.code_skills.clear();
         let Some(pages) = pages else { return Ok(()) };
@@ -100,7 +102,7 @@ impl<P: Persistence> Engine<P> {
             next.last_receipt = None;
             self.save(next)?;
         }
-        self.pages_live = true;
+        self.pages = Pages::Current;
         Ok(())
     }
 }

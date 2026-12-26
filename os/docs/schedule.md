@@ -1710,6 +1710,10 @@ due_unix_ms, due_local, again}, more}`. `more` counts those past the sixteenth. 
 has left it and is `schedule/due`'s. An empty list says that none is set; while the storage
 worker doesn't progress nothing is said, so no old list is taken for today's.
 
+An installed skill first appears after the skills service confirms its time on this boot.
+If a later list is delayed, the time stays visible. A complete list can move or remove it.
+When the time comes it leaves this list as usual. Starting the skill still requires a current list.
+
 It holds people's words, so it is in `STAYS_ON_THE_LAMP` and pai-skills' `NEVER_READ`.
 `pai-world` puts it in `world/state` as `self.timers`. On a scene's clock its times are the
 scene's, as its readers count on that clock. Test:

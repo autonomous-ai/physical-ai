@@ -2971,6 +2971,41 @@ fn scheduled_skill_timeout_at_seven_then_off_at_seven_oh_one_is_told_once() {
 }
 
 #[test]
+fn a_late_list_keeps_the_last_known_time_but_cannot_start_the_skill() {
+    use std::collections::BTreeMap;
+    let disk = Disk::default();
+    let pages = BTreeMap::from([(
+        "agenda".to_owned(),
+        pai_msgs::SkillTime::Weekdays {
+            time: "08:30".into(),
+        },
+    )]);
+    let mut e = open(disk.clone(), &now(0));
+    e.installed(Some(&pages), &now(0)).unwrap();
+    let set = e.next();
+    let id = set.items[0].id;
+    let mut e = open(disk, &now(100));
+    assert!(e.next().items.is_empty());
+    e.installed(Some(&pages), &now(100)).unwrap();
+    for ms in [200, 300, 400] {
+        e.installed(None, &now(ms)).unwrap();
+        assert_eq!(e.next(), set);
+    }
+    e.installed(Some(&BTreeMap::new()), &now(500)).unwrap();
+    assert!(e.next().items.is_empty());
+    e.installed(Some(&pages), &now(600)).unwrap();
+    let new = e.next().items[0].id;
+    assert_ne!(id, new);
+    e.installed(None, &now(700)).unwrap();
+    let at = now(1_800_000);
+    e.tick(&at).unwrap();
+    assert!(e.next().items.is_empty());
+    assert!(due(&e, &at).skill.is_none());
+    e.installed(Some(&pages), &at).unwrap();
+    assert_eq!(due(&e, &at).skill.unwrap().id, new);
+}
+
+#[test]
 fn installed_page_is_due_once_and_only_while_still_listed() {
     use std::collections::BTreeMap;
     let disk = Disk::default();
