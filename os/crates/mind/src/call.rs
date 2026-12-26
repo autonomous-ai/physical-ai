@@ -188,6 +188,9 @@ struct Line {
     unsure: bool,
     /// When a model last heard a stop or a pause in it.
     stop_at_us: Option<u64>,
+    /// What that was isn't known yet. Once a pause told, nobody is asked of it again as the line ends:
+    /// it would stop the lamp a second time.
+    sound_open: bool,
     /// How it was called, once judged, and the name's score.
     called: Option<(Called, Option<f32>)>,
     /// It is over, its words read if it had any: once judged, its settled
@@ -312,6 +315,7 @@ impl Call {
             asked: asked.map(|heard| heard.kind),
             unsure: asked.is_some_and(|heard| heard.unsure),
             stop_at_us: asked.map(|heard| heard.at_us),
+            sound_open: asked.is_some(),
             called: None,
             heard: false,
             wordless: false,
@@ -551,6 +555,7 @@ impl Call {
                 let line = &mut self.lines[index];
                 line.unsure = unsure && (line.unsure || line.asked.is_none());
                 line.stop_at_us = Some(now_us);
+                line.sound_open = true;
                 self.ask(index, kind, now_us);
             }
             None => {
@@ -578,12 +583,14 @@ impl Call {
     }
 
     /// `pai-hear` is gone, or began again, read at `now_us`: no words will come for a stop word heard
-    /// until now, so nobody can say that it was none. It was a stop.
-    pub fn nobody_listens(&mut self, now_us: u64) {
+    /// until now, so nobody can say that it was none. It was a stop. Not one in the line `open`, which the
+    /// one that began again has.
+    pub fn nobody_listens(&mut self, open: Option<&str>, now_us: u64) {
+        let lost = |line: &Line| !line.heard && Some(line.id.as_str()) != open;
         let lines = &self.lines;
         let waits = |word: &Word| {
             let line = word.line.as_ref();
-            line.is_none_or(|id| lines.iter().any(|line| line.id == *id && !line.heard))
+            line.is_none_or(|id| lines.iter().any(|line| line.id == *id && lost(line)))
         };
         let Some(newest_us) = (self.words.iter().filter(|word| waits(word)))
             .map(|word| word.at_us)
@@ -594,6 +601,16 @@ impl Call {
         self.words.retain(|word| !waits(word));
         self.before_a_line = None;
         self.a_stop_nobody_judged(newest_us, now_us);
+    }
+
+    /// The `pai-hear` that had lines open is lost, found at `now_us`: they are over, all but `open`, which the
+    /// one that began again has. A later stop word is in none of them.
+    pub fn lines_lost(&mut self, open: Option<&str>, now_us: u64) {
+        for line in &mut self.lines {
+            if !line.heard && Some(line.id.as_str()) != open {
+                line.ended_us.get_or_insert(now_us);
+            }
+        }
     }
 
     /// `pai-gate` holds the lamp for the word heard at `word_us` (`gate/hold`), as each look finds it. One
@@ -684,8 +701,10 @@ impl Call {
         // Asked before a stop was heard in it, the model was told nothing of that.
         line.pause = pause.filter(|pause| {
             let before = pause.heard.words.as_deref().unwrap_or_default();
-            line.stop_at_us.is_none() && same_words(before, words)
+            !line.sound_open && same_words(before, words)
         });
+        let told = |pause: &Pause| matches!(pause.to, ToWhom::Said(Answer::Asks(_)));
+        let told_at_its_pause = line.pause.as_ref().is_some_and(told);
         if let Some(pause) = &mut line.pause {
             pause.heard = heard.clone();
             if let ToWhom::Said(answer) = pause.to {
@@ -701,6 +720,7 @@ impl Call {
             // With no word at all, what it heard stands too. The line is never answered.
             (Some(_), None)
                 if words.trim().is_empty()
+                    || told_at_its_pause
                     || !line.unsure && words.split_whitespace().nth(1).is_none() => {}
             // It asked more than the stop the model heard, or the model was wrong, or it was a stop
             // and its words are written wrong ("So."): asked about as any other line, and told what
@@ -765,6 +785,7 @@ impl Call {
             return;
         }
         line.words_known_us = up_to_us;
+        line.sound_open = false;
         self.was_no_stop(index);
         if let Answer::Asks(kind) = answer {
             self.ask(index, kind, now_us);
@@ -780,7 +801,7 @@ impl Call {
         }
         let kind = match line.answer {
             Some(Answer::Asks(kind)) => kind,
-            Some(Answer::NobodyKnows) if line.stop_at_us.is_some() => CallKind::Pause,
+            Some(Answer::NobodyKnows) if line.sound_open => CallKind::Pause,
             _ => return,
         };
         self.ask(index, kind, now_us);
@@ -992,7 +1013,7 @@ impl Call {
         let known = self.lines.iter().find(|known| known.id == line);
         Sounds {
             nearly: self.nearly_named(line),
-            stop: known.is_some_and(|line| line.stop_at_us.is_some()),
+            stop: known.is_some_and(|line| line.sound_open),
         }
     }
 
