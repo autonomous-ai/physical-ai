@@ -307,22 +307,37 @@ fn over_note(line: &Line, told: bool) -> String {
     format!("\n\n{at}{sound}")
 }
 
-/// What the model answers for `line`, whose own words are `words`: those, or, when lines said to the
-/// lamp before it wait for the same answer, each of them and then these, a line each and oldest first,
-/// with who said it, beside who said `line`, and how long ago. In the talk itself: told of them in the
-/// system message, under all else and with the newest alone in the talk, it answered that one and did
-/// what the others asked in 10 of 20 cases, twice saying that it had; so, in 19 (core-loop-m2, 26 Dec).
+/// What the model answers for `line`, whose own words are `words`: those, or, with lines before it that
+/// wait for the same answer, each of them and then these, a line each and oldest first, with who said it,
+/// beside who said `line`, and how long ago. First those answered already with nobody hearing it, the
+/// `open`, with what was asked for them; then those said to the lamp meanwhile.
+///
+/// In the talk itself: told of them in the system message, under all else and with the newest alone in the
+/// talk, it answered that one and did what those said meanwhile asked in 10 of 20 cases, twice saying that
+/// it had; so, in 19 (core-loop-m2, 26 Dec). Of what nobody had heard the answer to it did none of 70 by a
+/// note; so, 46 of 100, and in none of 50 once more what was asked for already (Builder 4, 26 Dec).
 fn all_said(
     line: &Line,
+    open: &[held::StillOpen],
     words: String,
     world: Option<&Value>,
     now_us: u64,
     moved_for: impl Fn(&str) -> Option<String>,
 ) -> String {
-    if line.earlier.is_empty() {
+    if line.earlier.is_empty() && open.is_empty() {
         return words;
     }
     let mut text = String::new();
+    let mut whose: Vec<whose::Same> = open.iter().map(whose::Same::of_open).collect();
+    for (open, same) in open.iter().zip(&whose) {
+        let ago = Duration::from_micros(now_us.saturating_sub(open.at_us)).as_secs();
+        text.push_str(&format!(
+            "({ago} s ago, {}, not answered yet:) {}{}\n",
+            same.told(),
+            open.words.replace(['\n', '\r'], " "),
+            open.asked_for
+        ));
+    }
     let same: Vec<whose::Same> = (line.earlier.iter())
         .map(|earlier| whose::Same::of(earlier, line, world))
         .collect();
@@ -353,7 +368,8 @@ fn all_said(
                 .unwrap_or_default()
         ));
     }
-    text + whose::now(&same) + &words
+    whose.extend(same);
+    text + whose::now(&whose) + &words
 }
 
 /// Who said the line `id`, by the `face` the eyes saw saying it: what the model is told beside the

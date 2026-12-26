@@ -8862,9 +8862,16 @@ async fn a_line_over_an_answer_nobody_heard_takes_its_acts_over_at_once() {
         assert!(stage.asked().is_empty(), "waits {waits}");
         let asked = model.asked();
         assert_eq!(asked.len(), 2);
-        let system = &asked[1].system;
-        assert!(system.contains("- \"tell me a story\""), "{system}");
-        assert!(system.contains("asked for nothing"), "{system}");
+        // It waits still: it is in the talk before the new line, and no more in what is past.
+        let (system, said) = (&asked[1].system, &asked[1].messages);
+        let said = said.last().unwrap()["content"].as_str().unwrap();
+        let (open, now) = said.split_once('\n').expect("two lines");
+        assert!(
+            open.contains("not answered yet:) tell me a story"),
+            "{said}"
+        );
+        assert_eq!(now, "(now, someone:) about a fox");
+        assert!(!system.contains("tell me a story"), "{system}");
     }
 }
 
@@ -12911,7 +12918,7 @@ fn a_call_with_no_words_beside_a_newer_line_is_told_as_one() {
         voice: None,
         face: None,
     }];
-    let told = all_said(&newer, newer.words.clone(), None, 3_000_001, |_| None);
+    let told = all_said(&newer, &[], newer.words.clone(), None, 3_000_001, |_| None);
     assert_eq!(
         told,
         "(3 s ago, someone called you, and no words of it came to you)\n(now, someone:) what time is it?"
@@ -16432,6 +16439,32 @@ async fn who_said_it_stays_who_said_it_when_they_leave_during_the_answer() {
         }
         let kept = stage.journalled.lock().unwrap()[0].clone();
         assert_eq!(kept["speaker"].as_str(), then);
+    }
+}
+
+/// Words in need, and nobody heard any of the answer: they are answered with the next line, and that is a care turn
+/// too. Not when somebody known to be another says it: they are told nothing of it.
+#[tokio::test]
+async fn what_waits_in_need_makes_the_next_answer_a_care_turn() {
+    let ben = "p-fedcba9876543210";
+    for (first, care, then) in [(ANA, true, true), (ANA, false, false), (ben, true, false)] {
+        let (mind, _, _, _) = remembering(Vec::new(), Stage::default());
+        let by = Sayer {
+            person: Some(first.to_owned()),
+            ..Sayer::default()
+        };
+        let whose = held::Whose { by, care };
+        mind.held.answering("l-0", whose, "I can't go on.", 1);
+        let next = |unheard: bool| Line {
+            cut: Some(CutHeard {
+                line: "l-0".into(),
+                heard: 0,
+                unheard,
+            }),
+            ..from("7", "Hello?")
+        };
+        assert_eq!(mind.open_in_care(&next(true)), then, "{first} {care}");
+        assert!(!mind.open_in_care(&next(false)), "they heard its answer");
     }
 }
 

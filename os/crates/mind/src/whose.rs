@@ -1,6 +1,7 @@
 //! Whose words are whose, where lines of more than one person may wait for one answer: what the model is
 //! told of each beside the newest, and for whom a call of that answer keeps or forgets something.
 
+use crate::held::StillOpen;
 use crate::model::Call;
 use crate::{EarlierLine, Line, Sayer, acts, remembered, tasks, work};
 use serde_json::{Value, json};
@@ -26,6 +27,11 @@ impl Same {
             (Some(one), Some(two)) => Self::Heard(one == two),
             _ => Self::Unknown,
         }
+    }
+
+    /// The same of a line whose answer nobody heard.
+    pub(crate) fn of_open(open: &StillOpen) -> Self {
+        open.theirs.map_or(Self::Unknown, Self::Seen)
     }
 
     pub(crate) fn told(self) -> &'static str {
@@ -77,18 +83,21 @@ pub(crate) struct Several {
 }
 
 impl Several {
-    pub(crate) fn of(line: &Line, world: Option<&Value>, forgot_us: u64) -> Self {
-        let one = (line.earlier.iter()).all(|earlier| {
-            matches!(
-                Same::of(earlier, line, world),
-                Same::Seen(true) | Same::Heard(true)
-            )
-        });
+    pub(crate) fn of(
+        line: &Line,
+        open: &[StillOpen],
+        world: Option<&Value>,
+        forgot_us: u64,
+    ) -> Self {
+        let mut same = (open.iter().map(Same::of_open))
+            .chain((line.earlier.iter()).map(|earlier| Same::of(earlier, line, world)));
+        let one = same.all(|same| matches!(same, Same::Seen(true) | Same::Heard(true)));
         let earlier = line.earlier.iter().map(|one| (&one.face, &one.words));
-        let lines: Vec<(Sayer, String)> = earlier
+        let said = earlier
             .chain([(&line.face, &line.words)])
-            .map(|(face, words)| (Sayer::seen(face.as_deref(), world), plain(words)))
-            .collect();
+            .map(|(face, words)| (Sayer::seen(face.as_deref(), world), plain(words)));
+        let open = open.iter().map(|one| (one.by.clone(), plain(&one.words)));
+        let lines: Vec<(Sayer, String)> = open.chain(said).collect();
         if one || line.is_note() || lines.iter().all(|(by, _)| by.person.is_none()) {
             return Self::default();
         }
@@ -226,7 +235,7 @@ mod tests {
         let world = world();
         let (first, then) = ("Remember that I hate olives.", "And I love them!");
         let line = two((first, Some("f1"), None), (then, Some("f2"), None));
-        let several = Several::of(&line, Some(&world), 7);
+        let several = Several::of(&line, &[], Some(&world), 7);
         let call = |name: &str, words: &str| Call {
             id: "c-1".into(),
             name: name.into(),
@@ -259,7 +268,7 @@ mod tests {
     #[test]
     fn one_persons_lines_are_told_apart_by_nobody() {
         let world = world();
-        let of = |line: &Line| Several::of(line, Some(&world), 0).lines.len();
+        let of = |line: &Line| Several::of(line, &[], Some(&world), 0).lines.len();
         let (one, two_) = ("Dim it.", "No, leave it.");
         assert_eq!(of(&line("l-1", one)), 0);
         assert_eq!(
@@ -273,5 +282,35 @@ mod tests {
         assert_eq!(of(&two((one, None, None), (two_, Some("f2"), None))), 0);
         // Ana was seen saying the first, and nobody can tell whose the second is.
         assert_eq!(of(&two((one, Some("f1"), None), (two_, None, None))), 2);
+    }
+
+    /// What Ana asked, with nobody hearing the answer, is still hers in the answer to who speaks next.
+    #[test]
+    fn a_wish_whose_answer_nobody_heard_stays_its_own_persons() {
+        let world = world();
+        let mut now = line("l-2", "What's the time?");
+        now.face = Some("f2".into());
+        let open = |theirs| StillOpen {
+            line: "l-1".into(),
+            words: "Remember that I hate olives.".into(),
+            by: Sayer::seen(Some("f1"), Some(&world)),
+            theirs,
+            at_us: 1,
+            asked_for: String::new(),
+            care: false,
+        };
+        let several = Several::of(&now, &[open(Some(false))], Some(&world), 0);
+        let call = Call {
+            id: "c-1".into(),
+            name: "remember".into(),
+            args: json!({ASKED_IN: "Remember that I hate olives."}),
+        };
+        let (by, _) = several.asked(&call).unwrap().unwrap();
+        assert_eq!(by.person.as_deref(), Some(ANA));
+        assert!(
+            Several::of(&now, &[open(Some(true))], Some(&world), 0)
+                .lines
+                .is_empty()
+        );
     }
 }
