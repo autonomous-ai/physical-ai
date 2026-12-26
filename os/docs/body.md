@@ -249,6 +249,12 @@ servo stuck short of its goal still ends on tracking
 
 Two loads are the body's own, and never a hand:
 
+- **What getting faster costs.** A motor that starts something reads highest before it moves fast. For each count a second
+  a joint gains in a second, `STARTING_COST` is taken off: pitch 0.0175, roll 0.006, base 0.0072, the lower of two nights
+  with nobody near (27,000 reads). With that and the next point, what is left of the load is no part of the move, so a
+  hand is judged by the same bounds in a move as at rest. Until 26 Dec the bound was raised to 700 (`GESTURE_LOAD`) while
+  a move played, and the motors may give 600 at most (`--force-limit`): no hand on a moving head was ever felt. Only a
+  body without `--give-way` still has that raised bound.
 - **What turning costs the base and the roll, and lifting the head.** A motor drives harder the faster it goes, so 0.25 for each count
   a second it really turns toward its goal is taken off before the load is judged (`left_over`, `TURNING_COST`). The
   pitch's only on its way up, against the head's weight. By the real speed, not
@@ -1498,7 +1504,7 @@ Always on in the product's body (#4899, after lamp-52e6's runs on #4501;
   and its health holds one warning, `seated: the elbow retreated twice in an
   hour (strained); hold its head a second, or run a health check, to let it
   stand again` (`Glimpse::seated`). A head pad or the primary button held
-  a second (`first_stand::Touches`, read from `controls/touch_state`'s head
+  a second (`unseat_in::Touches`, read from `controls/touch_state`'s head
   and primary sources: the product's head pads are never in
   `controls/state`, whose `head_active` needs the pins' `legacy_head`), a
   self-test started since it was seated
@@ -3510,10 +3516,10 @@ so they are the conversation's.
   ends the moment a conversation begins, the mood turning from anything
   else to `listening`, `thinking` or `speaking` (a call taken counts),
   `ended: by conversation`; or a hand comes on the head (a joint gave way
-  and is held), `ended: by a hand`. Whatever `--arbitration`. Checked every
+  and is held), `ended: by a hand`. Whatever `--arbitration`. Something in the way of a move as it plays (a joint of the head or the base over its own bound, less what the move costs it) ends the move whoever asked for it, the person's own dance too, all but safety's; the joint in the hand stays where the hand has it, the others slow down as fast as the move itself has changed their speed, stand, and the lamp eases back. A move that waits its turn behind it, and one asked while the hand is said to be there, is `dropped: held by a hand`. Checked every
   motor step, no wait: the step that reads the mood is the first of the
   same 0.7 s ease out as above, and `body/gesture` says it as any `ended`.
-  One of the conversation's, safety's or a person's plays on; one at
+  As a conversation begins, one of the conversation's, safety's or a person's plays on; one at
   `skill` or `idle` still waiting to begin is dropped as `busy,
   conversation`. It is the turn into a conversation that ends it: a
   gesture a skill starts while the lamp already listens, or on the very
@@ -4123,95 +4129,13 @@ its torque and nothing is written (`a_down_lamp_is_let_go_and_each_joint_reads_b
 `a_lamp_found_up_keeps_its_torque`). It exits 0 only when every joint reads
 back let go.
 
-**The first stand of a moved lamp, confirmed at the lamp** (#2396; the
-first builder on #1711, 21 Oct). `pai-body-measure first-stand`
-(`crates/body/src/first_stand.rs`, run as root by
-`pai-first-stand.service`, a template removed on 24 December 2026) is how a seated lamp gets its standing file without the factory:
-
-- **The ask.** Once a face at least 0.12 of the picture's height has been in
-  `eyes/near` (the eyes' near face) for 5 s, the lamp says "I'd like to stretch for
-  the first time. When you're ready, say yes, or rest your hand on my
-  head." through the
-  voice's say service (`PAI_SAY=on` in the generic voice unit). The say
-  service says it only after 15 s of quiet. Nothing is asked in the run's
-  first 2 minutes, so an update's 45 s check that every part runs never
-  meets the body stopped.
-- **The yes.** A touch on the head pads or a button, held 1 s, read from
-  `controls/state` (`head_active`, `buttons[].pressed`). It counts only if
-  begun once the ask's words have ended (a hand on the head while the lamp
-  speaks, a pet, is no answer): a hand already on the head must be lifted
-  and put back. An ask not said to its end is asked again later, and the
-  journal says why (`dropped (user_interrupted)`, `expired`).
-- **Or a spoken yes** (the owner, 22 Oct: a customer doesn't know to touch):
-  a line on `hearing/line`, judged whole once it
-  is over, within the same window. It must have begun
-  (`start_us`) at least 1.5 s after the ask's words ended, so the lamp's
-  own words and their echo never count, nor a line begun while it spoke; a
-  line that is a run of the ask's own words is passed over too, and so is a
-  line begun within 1.5 s of anything else the lamp says (`voice/line`) or of
-  the voice last seen speaking (`voice/state`), so the tail runs from the end
-  of what it plays. The
-  ask ends on words that aren't a yes. The line must be short (5 words at
-  most), no question, open with yes, yeah, yep, yup, sure, okay, ok, ready or
-  go, and hold **only** those words, "please", "now", and the whole phrases
-  "I'm ready", "do it", "let's go" and "go ahead"; and be more than "okay" or
-  "ok", which are only "I heard you". "Yeah, I'm ready" and "Yes, go ahead"
-  are a yes; "Yes?", "Go to sleep", "Okay, bye", "Yeah, nah", "okay hold on",
-  a line cut off as "okay let's" and a lone "okay" are not (El on #2893 and
-  #3093; `first_stand::is_yes`). A face must be near when it is heard. And, since a
-  yes starts the arm (the first builder on #2602, 22 Oct 12:0x), **never in a
-  busy room** (`world/state`'s `room`): an ask made in one says only "Rest your hand on
-  my head when you're ready", and takes the touch alone; nor once another
-  line was heard in the window (a second voice, or "yes, wait"; an empty
-  line is none), nor after
-  the window (`first_stand::SpokenYes`). A yes not taken has a journal line
-  saying why.
-- **A beat before moving.** Once the yes is taken, by touch or by voice, the
-  lamp says "Okay, here I go.", waits 1 s, and then starts. The words are read in
-  memory and never journaled. It needs the voice on the bus (`PAI_BUS=on`),
-  `hearing/line` and `voice/line` read as the subscriber `first_stand`;
-  without them, or with `PAI_FIRST_STAND_SPOKEN=off` in the unit's
-  environment, the ask is the touch-only one and the touch alone is the yes.
-  So too when the owner's language is not English (`vi`, `ja`, `zh` or `ko`
-  in the voice's file, which the unit names with `PAI_LANGUAGE_FILE`;
-  `first_stand::takes_touch_alone`): the spoken yes is heard by English
-  words only (Fourth's finding on #4710). The touch-only ask and "Okay, here
-  I go." are then said in the owner's words (second-voice.md, "The fixed
-  lines"); English is as before.
-- **The stand.** `steps.sh`'s body step:
-  1. `pai-body.service` is stopped and the lamp is read at rest. A lamp
-     held with torque on is first let go by a body run.
-  2. The arm stands at 30% and then at 100%, by `pai-body` run by hand as
-     the body's user, with `--wake on` and the same options.
-  3. The shoulder and elbow of its last full stand are written into
-     `/etc/pai/body/lamp.env`, never over one already there.
-  4. `pai-body.service` is started again, on that file.
-- **A second touch while it moves stops it.** The body is sent SIGTERM,
-  eases back and lets go, and nothing is written.
-  - Controls that aren't known for 1 s while it moves stop it the same way,
-    since a touch could no longer be seen.
-  - The yes hand must be off the head and buttons before anything moves
-    (up to 10 s, or nothing moves), so any touch while it moves is a stop.
-  - The body and its read run as the body's user through `setpriv`, which
-    execs them (`setpriv` is util-linux's, on the lamps' Debian base): the SIGTERM
-    reaches the body itself, never a `runuser` that
-    passes it on and kills the body 2 s later, mid-fold (Jarvis on #2541).
-    However its run ends, a body still running is sent SIGTERM and given
-    20 s to ease back, fold (about 6 s) and let go; only past that is it
-    killed. So none is left holding the servo lock or cut short.
-  - Its folder is a new one in the unit's private `/tmp`.
-  - `lamp.env` is synced to disk before it is linked into place.
-- **No yes, nothing moves.** Without a yes, touched or said, within 2 minutes the lamp
-  waits. It asks at most twice, 10 minutes apart. After that a person asks
-  again by removing the record and restarting the unit.
-- **The record.** `/var/lib/pai-body/first-stand.json`: `asks`,
-  `outcome` (`no_answer`, `stood`, `stopped` or `failed`), `at_unix_ms`,
-  and `shoulder` and `elbow` once it stood. The app and the rollback read it
-  there.
-- **It always ends well.** A failed stand leaves the lamp seated and the
-  unit active (`RemainAfterExit`).
-- **Not built yet.** The app showing the same line has no path on a moved
-  lamp, which has no `pai-cloud`.
+**No lamp asks for its first stand any more.** Until 26 December 2026
+`pai-body-measure first-stand` asked a lamp moved from V1 "I'd like to stretch
+for the first time" and listened for the yes itself, on `hearing/line`, by a
+list of words (#2396). Its unit went on 24 December with the V1 lamps' others,
+so nothing started it; a product lamp's standing file is the factory's. The body
+hears no words: what a person says is `pai-mind`'s to understand. A lamp may
+still hold the record, `/var/lib/pai-body/first-stand.json`; nothing reads it.
 
 The body does **not** read that file one release forward, on purpose
 (#1680's one exception, a safety rule): an option a newer measure wrote that

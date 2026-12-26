@@ -1175,13 +1175,6 @@ impl Senses for BusSenses {
             .and_then(|said| said.parse::<GateSenses>().ok())
             .is_some_and(|gate| gate.open)
     }
-    fn voice_away(&self) -> bool {
-        use pai_msgs::{Link, VoiceLink};
-        let link = self.bus.latest(VoiceLink::TOPIC).ok().flatten();
-        link.filter(|said| !said.expired)
-            .and_then(|said| said.parse::<VoiceLink>().ok())
-            .is_some_and(|link| link.state == Link::Unavailable)
-    }
     fn time(&self) -> Option<String> {
         crate::time::told_now()
     }
@@ -1208,7 +1201,9 @@ impl Senses for BusSenses {
         let answers = self.answering_now();
         let mine = |by: &String| by == line || answers.as_ref() == Some(by);
         let mut asks = self.at_voice().into_iter();
-        asks.any(|ask| ask.asked_by.is_some_and(|by| !mine(&by)))
+        asks.any(|ask| {
+            ask.from == pai_msgs::ActFrom::Part || ask.asked_by.is_some_and(|by| !mine(&by))
+        })
     }
     fn sentence_ends(&self) -> Option<(u32, Duration)> {
         let sounds = self.sounds.lock().ok()?;
@@ -1305,7 +1300,10 @@ impl Senses for BusSenses {
                 theirs: false,
                 by: crate::Sayer::default(),
                 text: heard.to_owned(),
-                cut: line.cut,
+                // Broken off as its last word ended, it was heard whole.
+                cut: line.cut
+                    && (line.heard)
+                        .is_none_or(|heard| !crate::held::split(&line.text, heard).1.is_empty()),
                 as_is: false,
                 of: line.of.clone(),
                 misnamed: false,

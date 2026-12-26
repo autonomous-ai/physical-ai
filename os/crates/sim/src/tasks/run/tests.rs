@@ -34,6 +34,7 @@ fn ask(id: &str, line: &str) -> TaskAsk {
     TaskAsk {
         id: id.to_owned(),
         cause: Some(line.to_owned()),
+        line_us: Some(5),
         person: Some("p-00000000000000aa".to_owned()),
     }
 }

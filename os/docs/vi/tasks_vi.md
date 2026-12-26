@@ -70,7 +70,7 @@ lý do nó không bắt đầu, có trên `robot/outcome` như của một yêu 
 
 pai-act (lớp hành động, bên ghi duy nhất các lệnh của các phần, cho cả hai nửa của mind) được gọi `tasks/status`, `tasks/prepare` và
 `tasks/run` bên cạnh Voice, theo đường của Voice; không gọi `tasks/cancel`.
-pai-mind chỉ được đọc `tasks/targets`, không gì khác, cho `status` của nó.
+pai-mind chỉ được đọc hai thứ: `tasks/targets` cho `status` của nó, và `tasks/get_observation` để có trọn lời cuối của việc một người đã nhờ, khi `tasks/progress` chỉ có phần đầu ([0.312](../contract/0.312.md)).
 Voice tự giữ lời đồng ý trước một confirm. Với pai-act (chuyển điều
 luồng suy nghĩ muốn làm, mà luồng bước theo mọi thứ nó nghe và thấy), pai-tasks
 tự kiểm: confirm của nó bị từ chối, `dropped` kèm mã, trừ khi task do pai-act
@@ -3844,7 +3844,9 @@ grant skill-start của nó, giống hệt kỹ năng của OpenClaw. Phần ri�
   không có số.
 - **Song song.** Một việc được giao trong khi việc khác đang chạy
   (`direct::side_by_side`); các lượt của cùng một việc vẫn đi theo thứ tự.
-  Hermes nhận 10 lượt cùng lúc (`max_concurrent_runs` của nó).
+  Hermes nhận 10 lượt cùng lúc (`max_concurrent_runs` của nó). Việc thứ mười
+  một giữ chỗ của mình và đi khi một lượt kết thúc (`Error::Full`): hết chỗ
+  không phải là gateway chết, cũng không phải một lần thử hỏng.
 - **Việc nói ra.** Một việc Hermes cho chính máy của đèn, không nêu tên phiên,
   được xếp hàng và trả lời `joined`, như trên. Worker tasks-harness chờ chính
   phiên của Hermes sẵn sàng (`direct::not_ready_for`, tối đa 60 s,
@@ -6298,6 +6300,11 @@ theo dõi và đóng, từ cả hai nhật ký.
 Việc nhờ bằng lời thì `pai-mind` kể, như một lời nhắc đến giờ: `tasks/progress` có số của lời cuối
 (`untold`) cho đến khi người nhờ đã nghe, rồi `tasks/work_told` trả số đó lại. Việc gõ trong app thì được trả
 lời ở đó. Xem [0.261](../contract/0.261.md).
+
+**Điều một agent hỏi người dùng** (`ask_person`, hợp đồng [0.312](../contract/0.312.md)): `person_asks.rs` giữ câu hỏi
+trong bộ nhớ, nhận từ `pai-control` (`tasks/ask_person`, `tasks/asked`) và nhận câu trả lời từ `pai-act`
+(`tasks/answer_ask`). Trên `tasks/progress`, việc đó chờ người dùng, `note` là câu hỏi và `asks` là số của nó, nên được kể
+như trên. Sau 25 phút không ai trả lời thì là `no_answer`.
 
 ## Đóng harness của chính đèn khi việc xong, chờ kể tin tối đa một phút (#6530)
 

@@ -219,6 +219,7 @@ impl Work {
             note: self.answered().and_then(TaskWork::shown),
             why: None,
             untold: self.owed().then_some(LAST_WORD),
+            asks: None,
             tell: self.tell,
         }
     }

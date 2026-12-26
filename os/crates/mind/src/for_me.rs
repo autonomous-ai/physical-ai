@@ -590,7 +590,7 @@ pub async fn finished(
         (AT_A_LONGER_PAUSE, &["done", "ask"][..], "wait")
     };
     let ask = Ask::line(question.trim_end(), &told, Vec::new());
-    let word = first_of(model.ask_telling(ask, taken)).await?;
+    let word = first_word_of(model.ask_telling(ask, taken)).await?;
     match word.to_ascii_lowercase().as_str() {
         word if yes.contains(&word) => Ok(true),
         word if word == no => Ok(false),
@@ -669,10 +669,11 @@ fn where_they_stand(copied: &str, words: &[&str]) -> Result<(usize, usize), NoAn
 
 /// The first whole word of the model's answer; what it may write after it isn't waited for.
 pub(crate) async fn one_word(model: &dyn Model, ask: Ask) -> Result<String, NoAnswer> {
-    first_of(model.ask(ask)).await
+    first_word_of(model.ask(ask)).await
 }
 
-async fn first_of(mut pieces: mpsc::Receiver<Piece>) -> Result<String, NoAnswer> {
+/// The same, of an ask already with the model.
+pub(crate) async fn first_word_of(mut pieces: mpsc::Receiver<Piece>) -> Result<String, NoAnswer> {
     let mut text = String::new();
     while let Some(piece) = pieces.recv().await {
         match piece {

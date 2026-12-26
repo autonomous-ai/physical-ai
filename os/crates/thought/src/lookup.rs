@@ -101,6 +101,11 @@ fn flat(words: &str) -> String {
     words.replace('"', "'").replace(['\n', '\r'], " ")
 }
 
+/// The pages of a look-up the thinking is told, and how much of each: they stand in its history for the rest
+/// of the day, where the talk's go with one answer. `pai-search` has more of both.
+const PAGES: usize = 3;
+const PAGE_CHARS: usize = 500;
+
 /// `search/ask`'s answer: each page's words under its own address.
 pub fn pages(reply: &Value) -> Came {
     if reply["why"] == "busy" {
@@ -114,8 +119,11 @@ pub fn pages(reply: &Value) -> Came {
             _ => why::AWAY,
         });
     };
-    let part = |result: &Value, name: &str| flat(result[name].as_str().unwrap_or_default());
-    Ok((results.iter())
+    let part = |result: &Value, name: &str| {
+        let words = result[name].as_str().unwrap_or_default();
+        flat(&words.chars().take(PAGE_CHARS).collect::<String>())
+    };
+    Ok((results.iter().take(PAGES))
         .map(|result| {
             let url = part(result, "url");
             let site = url.split('/').nth(2).unwrap_or(&url).to_owned();

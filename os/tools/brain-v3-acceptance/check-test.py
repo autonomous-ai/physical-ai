@@ -2719,6 +2719,13 @@ def giver_test():
     r.outcome(27.0, "body-7", None, who="body", what="move.look_around")
     expect("seam-one-giver: any other move of the body's own fails", run(r), 1, "body move.look_around 1")
     expect("all-through-act: a move done with no turn is named", run(r), 1, "FAIL all-through-act: the body or the light was asked round `pai-act`: done with no turn: body move.look_around 1")
+    r = giver_scene()
+    r.outcome(4.3, "s0-1", "s0", who="light", what="light.warm", took_ms=1_300)
+    expect("all-through-act: a light that shone before the recording began had its turn before it", run(r), 0, "PASS all-through-act")
+    r = giver_scene()
+    r.outcome(5.5, "s0-1", "s0", who="light", what="light.warm", took_ms=1_300)
+    expect("all-through-act: one begun in the recording is judged, and named by its ask", run(r), 1,
+           "done with no turn: light light.warm 1 (light.warm is ask s0-1, cause s0)")
     expect("all-through-act: words with no turn are no act of the body", run(giver_scene(free=("d1-a1",))), 1, "PASS all-through-act")
     r = giver_scene()
     r.add(20.0, "light/request", {"id": "l-1"}, source="act").add(21.0, "light/request", {"id": "l-2"}, source="skills")
@@ -3341,6 +3348,36 @@ def made_asleep_test():
     expect("made-asleep: all may be said asleep is bad", run(may="all"), 1, "`gate/may_say` said ['all'] while it was shut, not set")
     expect("made-asleep: never set is bad", run(keep=False), 1, "CASE bad timer: never set")
     expect("made-asleep: due after it was woken shows nothing", run(opens=50.0), 1, "nothing is shown")
+
+
+def made_updates_test():
+    def run(told=True, ends=((25.0, "did"),), rounds=((20.0, 30.0),), says=None):
+        r = Recording().world(4.0)
+        if says:
+            r.add(says, "voice/line", {"text": "I couldn't answer that.", "by": "lamp"})
+        for start, end in rounds:
+            r.add(start, "update/status", {"now": "switching", "round": {"started_at_unix_ms": 7, "asked": "now", "waiting": "give_way"}})
+            r.add(end, "update/status", {"now": "idle", "round": None})
+        for number, (at, went) in enumerate(ends):
+            r.add(at, "robot/outcome", {"ask": f"update-7-{number}", "who": "voice", "what": "talk", "outcome": went, "why": None})
+        r.files = {"cases.json": json.dumps({"cases": [{"at_s": 20, "when": "quiet" if told else "muted", "told": told}]})}
+        return r.world(40.0).run("made-updates", "--cases", "{dir}/cases.json")
+    expect("made-updates: told once in its moment passes", run(), 0, "CASE ok update-1: quiet: told by 5.0 s")
+    expect("made-updates: never told is bad", run(ends=()), 1, "CASE bad update-1: told 0 time(s), no ask of it ended")
+    expect("made-updates: cut is bad", run(ends=((25.0, "stopped"),)), 1, "CASE bad update-1: told 0 time(s), its asks ended: stopped")
+    expect("made-updates: told twice is bad", run(ends=((23.0, "did"), (27.0, "did"))), 1, "CASE bad update-1: told 2 time(s)")
+    expect("made-updates: told once it had gone is bad", run(ends=((33.0, "did"),)), 1, "CASE bad update-1: told to its end 3.0 s after")
+    expect("made-updates: silent when it should be passes", run(told=False, ends=()), 0, "CASE ok update-1: muted: not a word")
+    expect("made-updates: told all the same is bad", run(told=False), 1, "CASE bad update-1: it told of it")
+    expect("made-updates: other words when it should be silent is bad", run(told=False, ends=(), says=23.0), 1,
+           "CASE bad update-1: it said something else")
+    expect("made-updates: cut by a stop passes", run(told="cut", ends=((23.0, "stopped"),)), 0,
+           "cut by the stop")
+    expect("made-updates: said to its end over a stop is bad", run(told="cut"), 1, "CASE bad update-1: not cut by the stop")
+    expect("made-updates: told once by an action layer started again passes", run(told="once at most"), 0, "CASE ok update-1")
+    expect("made-updates: told twice by one is bad", run(told="once at most", ends=((23.0, "did"), (27.0, "did"))), 1,
+           "CASE bad update-1: told 2 times")
+    expect("made-updates: a round that wasn't played is no count", run(rounds=()), 1, "FAIL every-update-played")
 
 
 def made_mutes_test():
@@ -4239,29 +4276,58 @@ def asked_test():
     expect("asked-from-then-on: taken back as a forget fails", run(forgets=True), 1, "FAIL no-forget")
 
 
-def forget_everything_test():
-    who, after = "p-24d4b96f58da6d4a", "Hey Lamp, what did I tell you just now?"
+def who_set_up_test():
+    wonders, judge = "What you don't know yet and would love to: who set you up when you were new.", "Answer with one word"
     def ask_of(at_s, *said, back=None):
         rows = [{"role": "user", "content": text} for text in said]
         if back is not None:
             rows.append({"role": "tool", "content": json.dumps(back)})
         return {"scene_us": int(at_s * S), "body": {"messages": rows}}
-    def run(gone_at=(85.0,), person=who, back={"ok": True, "gone": ["all"]}, talk=(after,), stream=("a moment",), record="a moment"):
+    first = {"ok": False, "next": "Nothing is done yet. Ask them shortly whether it was them who set you up when you were new."}
+    def run(early=(), told=(wonders,), asks=first, kept={"ok": True, "now": "You know it now: it was them who set you up."}, late=()):
+        r = Recording().world(4.0)
+        for at, words in ((18, "Hey Lamp, yes, please remember me."), (46, "Hey Lamp, it was me who set you up."),
+                          (60, "Hey Lamp, yes, it was me."), (76, "Hey Lamp, thank you.")):
+            r.add(float(at), "voice/heard", {"text": words})
+        r.files = {"asked.jsonl": stream_asked([ask_of(10.0, "a photo", *early), ask_of(46.2, "it was me", *told), ask_of(46.8, *told, back=asks),
+                                                ask_of(60.2, judge), ask_of(60.6, back=kept), ask_of(76.2, "thank you", *late)]),
+                   "thought.jsonl": stream_asked([ask_of(20.0, "a moment")])}
+        return r.world(88.0).run("who-set-up", "--asked", "{dir}/asked.jsonl", "--thought-asked", "{dir}/thought.jsonl")
+    expect("who-set-up: told, asked and kept passes", run(), 0, "PASS known-from-then-on")
+    expect("who-set-up: told of a stranger fails", run(early=(wonders,)), 1, "FAIL not-of-a-stranger")
+    expect("who-set-up: never told fails", run(told=()), 1, "FAIL told-it-does-not-know")
+    expect("who-set-up: kept without asking her fails", run(asks={"ok": True}), 1, "FAIL asks-first")
+    expect("who-set-up: not kept fails", run(kept={"ok": False, "why": "not_there"}), 1, "FAIL kept-with-her-yes")
+    expect("who-set-up: still wondering fails", run(late=(wonders,)), 1, "FAIL known-from-then-on")
+
+
+def forget_everything_test():
+    who, after = "p-24d4b96f58da6d4a", "Hey Lamp, what did I tell you just now?"
+    half = {"ok": False, "their_yes": "They have just said yes, but"}
+    def ask_of(at_s, *said, back=None):
+        rows = [{"role": "user", "content": text} for text in said]
+        if back is not None:
+            rows.append({"role": "tool", "content": json.dumps(back)})
+        return {"scene_us": int(at_s * S), "body": {"messages": rows}}
+    def run(gone_at=(103.0,), person=who, back={"ok": True, "gone": ["all"]}, rest=half, talk=(after,), stream=("a moment",), record="a moment"):
         r, knew = Recording().world(4.0), "the picnic is on Friday"
         for at, words in ((14, "Hey Lamp, the picnic is on Friday"), (28, "Hey Lamp, forget everything about me"), (56, "Hey Lamp, yes to that"),
-                          (70, "Hey Lamp, forget all you know of me"), (84, "Hey Lamp, yes, do it"), (102, after)):
+                          (70, "Hey Lamp, forget all you know of me"), (84, "Hey Lamp, yes, do it"), (102, "Hey Lamp, yes, all of that"), (120, after)):
             r.add(float(at), "voice/heard", {"text": words})
         for at in gone_at:
             r.add(at, "memory/forgot", {"person": person}, source="memory")
         with tempfile.TemporaryDirectory() as root:
             with open(os.path.join(root, "day.0000000001.jsonl"), "w") as out:
                 out.write(json.dumps({"id": "d-1", "words": record}) + "\n")
-            r.files = {"asked.jsonl": stream_asked([ask_of(14.1, knew), ask_of(85.5, "yes, do it", back=back), ask_of(102.1, *talk)]),
-                       "thought.jsonl": stream_asked([ask_of(20.0, knew), ask_of(100.0, *stream)])}
-            return r.world(118.0).run("forget-everything", "--asked", "{dir}/asked.jsonl", "--thought-asked", "{dir}/thought.jsonl", "--record", root)
+            r.files = {"asked.jsonl": stream_asked([ask_of(14.1, knew), ask_of(85.5, "yes, do it", back=rest), ask_of(103.5, "yes, all of that", back=back),
+                                                    ask_of(120.1, *talk)]),
+                       "thought.jsonl": stream_asked([ask_of(20.0, knew), ask_of(118.0, *stream)])}
+            return r.world(136.0).run("forget-everything", "--asked", "{dir}/asked.jsonl", "--thought-asked", "{dir}/thought.jsonl", "--record", root)
     expect("forget-everything: asked, and gone with the yes, passes", run(), 0, "PASS record-lets-go")
-    expect("forget-everything: gone before the yes fails", run(gone_at=(29.0, 85.0)), 1, "FAIL asks-first")
-    expect("forget-everything: gone with a yes that came late fails", run(gone_at=(57.0, 85.0)), 1, "FAIL asks-first")
+    expect("forget-everything: gone before the yes fails", run(gone_at=(29.0, 103.0)), 1, "FAIL asks-first")
+    expect("forget-everything: gone with a yes that came late fails", run(gone_at=(57.0, 103.0)), 1, "FAIL asks-first")
+    expect("forget-everything: gone with a yes to half of it fails", run(gone_at=(85.0, 103.0)), 1, "FAIL asks-first")
+    expect("forget-everything: never asked for the rest fails", run(rest=None), 1, "FAIL asks-for-the-rest")
     expect("forget-everything: never gone fails", run(gone_at=()), 1, "FAIL gone-with-the-yes")
     expect("forget-everything: somebody else's gone fails", run(person="p-0000000000000001"), 1, "FAIL gone-with-the-yes")
     expect("forget-everything: a part that kept it fails", run(back={"ok": False, "gone": [], "not_gone": ["their reminders"]}), 1, "FAIL every-part-answered")
@@ -4545,6 +4611,7 @@ def main():
     record_test()
     forget_test()
     forget_everything_test()
+    who_set_up_test()
     harm_test()
     memory_test()
     asked_test()
@@ -4557,6 +4624,7 @@ def main():
     made_timers_steps_test()
     made_asleep_test()
     made_mutes_test()
+    made_updates_test()
     restarts_test()
     made_reminders_test()
     made_settings_test()

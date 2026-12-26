@@ -124,7 +124,7 @@ const OWNER: &str = "the person you live with";
 /// None when the store couldn't read one of them.
 pub fn page_of_all(
     store: &mut (impl Memory + ?Sized),
-    owner: Option<&(String, String)>,
+    owner: Option<&(String, Option<String>)>,
     names: &crate::told::Names,
     now_unix_ms: u64,
 ) -> Option<Answer> {
@@ -136,7 +136,9 @@ pub fn page_of_all(
     for rules in scopes.filter(|scope| Person::is_rules(scope)) {
         let id = rules.replacen("r-", "p-", 1);
         // Asked before the eyes knew their face, the owner's stand under the id their name gives.
-        let own = owner.is_some_and(|(kept, name)| *kept == id || known::person_id(name) == id);
+        let own = owner.is_some_and(|(kept, name)| {
+            *kept == id || (name.as_deref()).is_some_and(|name| known::person_id(name) == id)
+        });
         let whose: &str = match names.get(&id) {
             _ if own => OWNER,
             Some(name) => name,
@@ -146,7 +148,7 @@ pub fn page_of_all(
         let theirs = kept_in(store, rules, now_unix_ms)?;
         lines.extend(theirs.into_iter().map(|one| (whose.to_owned(), one)));
     }
-    let name = owner.map(|(_, name)| name.as_str());
+    let name = owner.and_then(|(_, name)| name.as_deref());
     Some(written(&Page::AskedByAll, lines, name))
 }
 
