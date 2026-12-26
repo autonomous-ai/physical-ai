@@ -33,13 +33,9 @@ PROC=/proc
 START_WAIT=60
 among() { case " $2 " in *" $1 "*) return 0;; esac; return 1; }   # is $1 a word of $2
 prop() { systemctl show -p "$1" --value "$2" 2>/dev/null || true; }
-# How a unit is. Between two tries of a start that fails it is `inactive` for a moment, with systemd's job for the next try there: a
-# start under way still, so both are asked in one answer.
-state() {
-  s=$(systemctl show -p ActiveState -p Job "$1" 2>/dev/null || true)
-  case "$s" in *Job=[1-9]*) echo activating;; *) echo "$s" | sed -n 's/^ActiveState=//p';; esac
-}
-down_before() { grep -qxE "$1 (failed|activating)" "$MARK/found" 2>/dev/null; }   # it didn't run as A either
+# A start is still under way: a program that failed is `deactivating` while what is left of it ends, and `activating` till its next try.
+under_way() { case "$1" in activating|deactivating) return 0;; esac; return 1; }
+down_before() { grep -qxE "$1 (failed|activating|deactivating)" "$MARK/found" 2>/dev/null; }   # it didn't run as A either
 # start_all UNIT...: started again together. One whose first start fails is waited for, as its unit starts it
 # again by itself (the body does after 15 s: 25 Dec 2026, one late reply of a servo at its first read left
 # a lamp half on the old build). Which one was late is said; one that stays down is a failure, unless it was as A.
@@ -49,10 +45,10 @@ start_all() {
   k=0; left=""
   for u in "$@"; do
     began=$k
-    # `activating` is a start under way or waited for. `inactive` is one its own condition skipped: `check` judges it.
-    while st=$(state "$u"); [ "$st" = activating ] && [ "$k" -lt "$START_WAIT" ]; do k=$((k + 1)); sleep 1; done
+    # `inactive` is one its own condition skipped: `check` judges it.
+    while st=$(systemctl is-active "$u" || true); under_way "$st" && [ "$k" -lt "$START_WAIT" ]; do k=$((k + 1)); sleep 1; done
     case "$st" in
-    failed|activating)
+    failed|activating|deactivating)
       if down_before "$u"; then echo "$u is $st, as it was before B"
       elif [ "$st" = failed ]; then echo "$u failed to start" >&2; left="$left $u"
       else echo "$u did not come up in $START_WAIT s" >&2; left="$left $u"; fi;;
@@ -297,7 +293,7 @@ SUMS
     for n in $(cd "$SHOWN.new/units" && for f in *.service *.socket *.timer *.path; do [ ! -f "$f" ] || echo "$f"; done) \
       $(for b in $STOP $GATEWAYS $ASKED; do echo "$b.service"; done); do
       case "$n" in *@.*) continue;; esac
-      ! on_a "$n" || echo "$n $(state "$n")"
+      ! on_a "$n" || echo "$n $(systemctl is-active "$n" || true)"
     done | sort -u > "$MARK/found.new"
     mv "$MARK/found.new" "$MARK/found"
   fi
@@ -402,7 +398,7 @@ check)
   why() { echo "B is not fully on: $*" >&2; bad=1; }
   [ -f "$MARK/placed" ] || { why "there is no B"; exit 1; }
   for n in $(to_start); do
-    st=$(state "$n"); said=""
+    st=$(systemctl is-active "$n" || true); said=""
     if [ "$st" = inactive ]; then
       # A condition of its own holds it off (its unit's Condition or ExecCondition lines), or it ended well by itself.
       if [ "$(prop ConditionResult "$n")" = no ] || [ "$(prop Result "$n")" = exec-condition ]; then said="not due on this lamp"
@@ -430,7 +426,7 @@ check)
   done
   for b in $STOP; do
     on_a "$b.service" || continue
-    st=$(state "$b"); printf '%-32s %s (the build no longer has it)\n' "$b.service" "$st"
+    st=$(systemctl is-active "$b" || true); printf '%-32s %s (the build no longer has it)\n' "$b.service" "$st"
     case "$st" in active|activating|reloading) why "$b is $st, though the build no longer has it";; esac
   done
   # The mind's own word on its model (#11951): why it won't start (the file it can't read, named),

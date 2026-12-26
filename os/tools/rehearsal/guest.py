@@ -217,7 +217,8 @@ def step(out, name, *args, wait=300):
 def between_tries():
     """What systemd says of a unit whose start fails again and again: `inactive` between two tries, and is its next start's job there?"""
     unit = Path("/run/systemd/system/never-up.service")
-    unit.write_text("[Unit]\nStartLimitIntervalSec=0\n[Service]\nType=notify\nExecStart=/bin/false\nRestart=on-failure\nRestartSec=20ms\n")
+    unit.write_text("[Unit]\nStartLimitIntervalSec=0\n[Service]\nType=notify\nExecStart=/bin/false\nExecStopPost=/bin/sleep 0.05\n"
+                    "Restart=on-failure\nRestartSec=20ms\n")
     sh("systemctl", "daemon-reload")
     sh("systemctl", "start", "--no-block", unit.name)
     seen, until = {}, time.monotonic() + 40
