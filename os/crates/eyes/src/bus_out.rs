@@ -112,6 +112,10 @@ pub struct Ids {
     /// one from each time they came, by their newest id ([`Ids::printed`]): in
     /// memory only, and gone with the camera.
     prints: VecDeque<Here>,
+    /// The newest prints read, each with the id its face had and the time of its look.
+    read: VecDeque<(u32, u64, Vec<f32>)>,
+    /// The faces whose mouth moves by the last look, each since when.
+    speaking: Vec<(u32, u64)>,
     /// Each id whose print is that of a face that was here before under
     /// another, with that one's id, while the new one is kept.
     again: Vec<(u32, u32)>,
@@ -134,8 +138,6 @@ pub fn follows_on(known_hold: bool, refound: bool) -> bool {
 struct Here {
     /// Their newest id.
     id: u32,
-    /// Each id they were printed under, and when that was.
-    ids: Vec<(u32, u64)>,
     /// The sum of one print from each time they came.
     print: Vec<f32>,
     /// Those of [`Ids::prints`] who were in one look with them, by their newest ids: other people,
@@ -292,6 +294,10 @@ impl Ids {
     /// once they moved, hid or turned away for longer than an id is kept.
     /// Two faces in one look are two people, however alike.
     pub fn printed(&mut self, id: u32, print: &[f32]) {
+        if self.read.len() >= who::PRINTED_IDS_KEPT {
+            self.read.pop_front();
+        }
+        self.read.push_back((id, self.looked_us, print.to_vec()));
         if self.prints.iter().any(|here| here.id == id) {
             return;
         }
@@ -304,7 +310,6 @@ impl Ids {
         alike.sort_by(|a, b| b.0.total_cmp(&a.0));
         let mut here = Here {
             id,
-            ids: vec![(id, self.looked_us)],
             print: one_long(print),
             beside: Vec::new(),
         };
@@ -327,7 +332,6 @@ impl Ids {
                 *all += one;
             }
             here.beside.extend(kept.beside);
-            here.ids.extend(kept.ids);
             for other in &mut self.prints {
                 for beside in &mut other.beside {
                     if *beside == was {
@@ -336,7 +340,6 @@ impl Ids {
                 }
             }
         }
-        here.ids.truncate(who::PRINTED_IDS_KEPT);
         if let Some(was) = first {
             self.again.push((id, was));
         }
@@ -383,15 +386,49 @@ impl Ids {
             .map(|(index, _)| index)
     }
 
-    /// The print of whoever had this passing id when they said something at `said_us`. An id is handed
-    /// on by place, so it may be somebody else's by now, and only a print read before that is theirs.
+    /// The mouths of these faces move by the last look.
+    fn speak(&mut self, now: &[u32]) {
+        let since = |id: u32| (self.speaking.iter()).find(|(was, _)| *was == id);
+        let speaking = (now.iter())
+            .map(|id| {
+                (
+                    *id,
+                    since(*id).map_or(self.looked_us, |(_, since_us)| *since_us),
+                )
+            })
+            .collect();
+        self.speaking = speaking;
+    }
+
+    /// A face of the last look that speaks and is near enough for a print, with none read since its mouth
+    /// began to move, nor for as long as a check may take to come round: whoever says a line is printed
+    /// as they say it ([`Ids::print_of`]).
+    pub fn speaks_unread(&self, heights: &[f32]) -> Option<usize> {
+        let every_us = who::RECOGNISE_EVERY.as_micros() as u64;
+        let due = |id: &u32| {
+            let began = self.speaking.iter().find(|(speaks, _)| speaks == id);
+            let read = self.read.iter().rfind(|(read, ..)| read == id);
+            began.is_some_and(|(_, began_us)| {
+                read.is_none_or(|(_, read_us, _)| {
+                    read_us < began_us || self.looked_us.saturating_sub(*read_us) >= every_us
+                })
+            })
+        };
+        (self.last.iter().zip(heights))
+            .position(|(id, height)| *height >= who::NEAR_ENOUGH && due(id))
+    }
+
+    /// The print of whoever said a line, read while they said it: an id is handed on by place, so before
+    /// and after the line it may be somebody else's. None when none was read then, or two people's.
     pub fn print_of(&self, said: &who::SaidBy) -> Option<Vec<f32>> {
         let id: u32 = said.face.strip_prefix('f')?.parse().ok()?;
-        let theirs = |here: &&Here| {
-            (here.ids.iter()).any(|(had, at_us)| *had == id && *at_us <= said.said_us)
-        };
-        let here = self.prints.iter().find(theirs)?;
-        Some(one_long(&here.print))
+        let mut during = (self.read.iter())
+            .filter(|(read, at_us, _)| *read == id && (said.from_us..=said.to_us).contains(at_us))
+            .map(|(_, _, print)| print);
+        let first = during.next()?;
+        during
+            .all(|print| who::likeness(first, print) >= who::SAME_PERSON)
+            .then(|| first.clone())
     }
 
     /// The id the face `new` had when it was here before ([`Self::printed`]).
@@ -405,6 +442,7 @@ impl Ids {
     /// here is told again by their face.
     pub fn forget_prints(&mut self) {
         self.prints.clear();
+        self.read.clear();
         self.again.clear();
     }
 
@@ -564,17 +602,16 @@ fn message_observed(
             })
         })
         .collect::<Vec<Face>>();
-    ids.said = (
-        faces.len(),
-        faces
-            .iter()
-            .filter(|face| {
-                face.speaking
-                    .as_ref()
-                    .is_some_and(|speaking| speaking.state == pai_msgs::SpeakingState::Yes)
-            })
-            .count(),
-    );
+    let speaking: Vec<u32> = (faces.iter())
+        .filter(|face| {
+            face.speaking
+                .as_ref()
+                .is_some_and(|speaking| speaking.state == pai_msgs::SpeakingState::Yes)
+        })
+        .filter_map(|face| face.id.strip_prefix('f')?.parse().ok())
+        .collect();
+    ids.said = (faces.len(), speaking.len());
+    ids.speak(&speaking);
     Faces { faces }
 }
 
@@ -847,6 +884,11 @@ impl BusOut {
     /// The print of whoever said something ([`Ids::print_of`]).
     pub fn print_of(&self, said: &who::SaidBy) -> Option<Vec<f32>> {
         self.ids.print_of(said)
+    }
+
+    /// Whoever speaks and is to be printed as they do ([`Ids::speaks_unread`]).
+    pub fn speaks_unread(&self, heights: &[f32]) -> Option<usize> {
+        self.ids.speaks_unread(heights)
     }
 
     /// The face of the last look to print next, if one is due ([`Ids::unprinted`]).
@@ -1617,35 +1659,67 @@ mod tests {
         assert_eq!(ids.was(6), None);
     }
 
-    /// Whose yes it was is asked by the id they had as they said it. Somebody who took their place, and
-    /// with it their id, has another print, and one first read after the line may be anybody's.
+    /// Whose yes it was goes by a print read as they said it. Whoever sat there before, and whoever comes
+    /// after them, has the same id by the place, and another print.
     #[test]
-    fn whoever_said_it_is_told_by_the_print_from_before_it() {
-        let at = |x: f32| [x, 0.2, x + 0.1, 0.4];
-        let said = |face: &str, said_us| who::SaidBy {
+    fn whoever_said_it_is_told_by_the_print_read_as_they_said_it() {
+        const S: u64 = 1_000_000;
+        let said = |face: &str, from_us, to_us| who::SaidBy {
             face: face.into(),
-            said_us,
+            from_us,
+            to_us,
         };
-        let alike =
-            |print: Option<Vec<f32>>, to: usize| who::likeness(&print.unwrap(), &print_of(to));
+        let one = [[0.1, 0.2, 0.2, 0.4]];
         let mut ids = Ids::default();
-        assert_eq!(ids.of(&[at(0.1)], 1_000_000), [1]);
+        // A child has sat there for a while.
+        assert_eq!(ids.of(&one, S), [1]);
         ids.printed(1, &print_of(1));
-        // Another leans in over their place: the same id, and the print stays the first one's.
-        assert_eq!(ids.of(&[at(0.12)], 2_000_000), [1]);
+        // A parent leans in front, says it, and sits back.
+        assert_eq!(ids.of(&one, 2 * S), [1]);
         ids.printed(1, &print_of(2));
-        assert!(alike(ids.print_of(&said("f1", 1_500_000)), 1) > 0.99);
-        // Back under a new id: both ids are theirs, each from when it was printed.
-        assert_eq!(ids.of(&[at(0.6)], 9_000_000), [2]);
-        ids.printed(2, &print_of(1));
-        assert!(alike(ids.print_of(&said("f1", 1_500_000)), 1) > 0.99);
-        assert!(alike(ids.print_of(&said("f2", 9_000_000)), 1) > 0.99);
-        assert_eq!(ids.print_of(&said("f2", 8_000_000)), None);
-        // Never printed, no id at all, or the camera closed since.
-        assert_eq!(ids.print_of(&said("f9", 9_000_000)), None);
-        assert_eq!(ids.print_of(&said("x", 9_000_000)), None);
+        assert_eq!(ids.of(&one, 16 * S / 5), [1]);
+        ids.printed(1, &print_of(1));
+        let line = said("f1", 3 * S / 2, 3 * S);
+        assert_eq!(ids.print_of(&line), Some(print_of(2)));
+        // None read as it was said, though one was just before and one between its end and its words.
+        assert_eq!(ids.print_of(&said("f1", 11 * S / 5, 31 * S / 10)), None);
+        // Both were there in one line: nobody can tell which of them said it.
+        assert_eq!(ids.print_of(&said("f1", S, 3 * S)), None);
+        // Another's id, no id at all, or the camera closed since.
+        assert_eq!(ids.print_of(&said("f9", 0, 9 * S)), None);
+        assert_eq!(ids.print_of(&said("x", 0, 9 * S)), None);
         ids.forget_prints();
-        assert_eq!(ids.print_of(&said("f1", 9_000_000)), None);
+        assert_eq!(ids.print_of(&line), None);
+    }
+
+    /// A face is printed as its mouth begins to move, wherever it sits, and again while it goes on.
+    #[test]
+    fn whoever_begins_to_speak_is_printed() {
+        const S: u64 = 1_000_000;
+        let (two, near) = ([[0.1, 0.2, 0.2, 0.4], [0.6, 0.2, 0.8, 0.5]], [0.2, 0.3]);
+        let mut ids = Ids::default();
+        let mut at = |at_us: u64, speaking: &[u32]| {
+            assert_eq!(ids.of(&two, at_us), [1, 2]);
+            ids.speak(speaking);
+            let due = ids.speaks_unread(&near);
+            for id in due.into_iter().map(|index| index as u32 + 1) {
+                ids.printed(id, &print_of(id as usize));
+            }
+            due
+        };
+        assert_eq!(at(S, &[]), None);
+        assert_eq!(at(S + S / 5, &[1]), Some(0));
+        assert_eq!(at(S + 2 * S / 5, &[1]), None);
+        // Still speaking two seconds on, and then again after a pause.
+        assert_eq!(at(2 * S + S / 5, &[1]), None);
+        assert_eq!(at(3 * S + S / 5, &[1]), Some(0));
+        assert_eq!(at(3 * S + 2 * S / 5, &[]), None);
+        assert_eq!(at(3 * S + 3 * S / 5, &[1, 2]), Some(0));
+        assert_eq!(at(3 * S + 4 * S / 5, &[1, 2]), Some(1));
+        // Too far off for a print.
+        ids.speak(&[1]);
+        ids.read.clear();
+        assert_eq!(ids.speaks_unread(&[0.01, 0.3]), None);
     }
 
     /// Who came in turned away once is still known by the looks before it.
