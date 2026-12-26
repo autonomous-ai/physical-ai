@@ -132,7 +132,7 @@ fn offer(
             None
         }
         Err(why) => {
-            if reply["blocked"] != true {
+            if reply["blocked"].as_str() != Some(why.as_str()) {
                 call(
                     json!({"op":"skill_blocked","store_id":due.store_id,"id":id,"delivery":delivery,"why":why}),
                 );
