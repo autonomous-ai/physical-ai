@@ -162,7 +162,7 @@ with all its fields, isn't told twice.
   its steps wrote.
 
 **The lamp's own lines** (`stream::Said`) say whether they were cut short, and then tell what was heard, as the
-voice counts it (`heard` on `robot/outcome`), and apart from it what they did not hear, until the lamp has said that
+voice counts it (`heard` on `act/progress`), and apart from it what they did not hear, until the lamp has said that
 after all. They come from
 `voice/line`, the voice's one message for each line it plays,
 the lamp's own words and never a person's, so the stream knows what it already said and doesn't
@@ -170,7 +170,7 @@ say it again (the product owner at the desk, the PM's 11:53 on #12464). They sta
 forget lets them go, since a reply can hold what was forgotten; a wake keeps them, so its fresh
 conversation still knows what it said a minute ago.
 
-**The lamp's acts** (`stream::Did`, from `robot/outcome`) are in that list with how each went: `did`, `failed`,
+**The lamp's acts** (`stream::Did`, from the ends on `act/progress`) are in that list with how each went: `did`, `failed`,
 `cut` or `dropped`, why, and by whom. `your ask` says that a step of this run asked for it, and the act is
 then told in the words that step wrote (`talk ask what the noise was`); any other, a skill's or the talker's,
 by its own name. So the stream knows it is already looking at someone (the PM's 12:25 on #12464: 192 looks at

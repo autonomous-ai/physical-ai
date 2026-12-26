@@ -1,7 +1,7 @@
 //! The judge as `pai-mind` runs it, on a thread of its own: reads the lines a person begins
 //! (`hearing/turn`), the lamp's name heard (`name/heard`), taps of its head and presses of its main
 //! button (`controls/touch`), whether it speaks (`voice/state`; a line that never shows there begins
-//! on `voice/line` and ends on `robot/outcome`), and says once for each line, on `call/verdict`,
+//! on `voice/line` and ends on `act/progress`), and says once for each line, on `call/verdict`,
 //! whether it was called and why (`docs/call.md`). A line no name and no hand called it asks a model
 //! about ([`for_me`]), and goes on judging the others meanwhile; with no model it calls none of
 //! those, and still hears a stop.
@@ -12,9 +12,9 @@ use crate::model::Model;
 use crate::{Line, Mind, aloud};
 use pai_bus::{Bus, Message, Subscriber};
 use pai_msgs::{
-    ActNow, Acting, Actor, AgainHad, BodyLease, BodyNow, BodyPosture, CallKind, CallPause,
-    CallVerdict, Diagnostic, Finished, HearingLine, HearingTurn, Level, LineSource,
-    MindHearRequest, NameHeard, ReadAgain, RobotOutcome, SaidLine, SkillEvent, StopHeard, StopWord,
+    ActNow, ActProgress, ActSort, ActStatus, Acting, AgainHad, BodyLease, BodyNow, BodyPosture,
+    CallKind, CallPause, CallVerdict, Diagnostic, Finished, HearingLine, HearingTurn, Level,
+    LineSource, MindHearRequest, NameHeard, ReadAgain, SaidLine, SkillEvent, StopHeard, StopWord,
     TouchEvent, TouchGesture, TouchSource, VoiceState, WorldState, WorldView,
 };
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -365,7 +365,7 @@ pub fn serve(
     let mut touches = bus.subscribe_typed(TouchEvent::TOPIC, SUBSCRIBER, TouchEvent::TYPE)?;
     let mut voice = bus.subscribe_typed(VoiceState::TOPIC, SUBSCRIBER, VoiceState::TYPE)?;
     let mut said_lines = bus.subscribe_typed(SaidLine::TOPIC, SUBSCRIBER, SaidLine::TYPE)?;
-    let mut outcomes = bus.subscribe_typed(RobotOutcome::TOPIC, SUBSCRIBER, RobotOutcome::TYPE)?;
+    let mut ends = pai_ipc::act_ends::subscribe(bus, SUBSCRIBER)?;
     let mut posture = bus.subscribe_typed(BodyPosture::TOPIC, SUBSCRIBER, BodyPosture::TYPE)?;
     let mut body = of_the_body(bus, BodyNow::TOPIC, BodyNow::TYPE)?;
     let mut lease = of_the_body(bus, BodyLease::TOPIC, BodyLease::TYPE)?;
@@ -418,7 +418,7 @@ pub fn serve(
                 Err(_) => false,
             }
         });
-        // Which ask a line is said for, never its words. Read before the outcomes: it is told first.
+        // Which ask a line is said for, never its words. Read before the ends: it is told first.
         any |= take(&mut said_lines, &mut counts, |message| {
             match message.parse::<SaidLine>() {
                 Ok(line) => {
@@ -430,11 +430,12 @@ pub fn serve(
                 Err(_) => false,
             }
         });
-        any |= take(&mut outcomes, &mut counts, |message| {
-            match message.parse::<RobotOutcome>() {
-                Ok(outcome) => {
-                    if outcome.who == Actor::Voice {
-                        call.said(&outcome.ask, outcome.at_us);
+        any |= take(&mut ends, &mut counts, |message| {
+            match message.parse::<ActProgress>() {
+                Ok(act) => {
+                    let goes_on = matches!(act.status, ActStatus::Waits | ActStatus::Started);
+                    if act.kind == ActSort::Speech && !goes_on {
+                        call.said(&act.id, act.at_us);
                     }
                     true
                 }

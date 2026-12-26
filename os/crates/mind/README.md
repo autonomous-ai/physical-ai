@@ -144,12 +144,11 @@ mind never reuses one), the line it answers as its cause, and `asked_by` that li
 asked. The work goes whole in `work`. The answer is waited for as long as `pai-act` takes at most,
 and one ask's limit more.
 
-pai-tasks ends every `tasks/run` goal with one `robot/outcome` (`who: "tasks"`, `what: "run"`,
+pai-tasks ends every `tasks/run` goal with one end on `act/progress` (`who: "tasks"`, `what: "run"`,
 `ask` the goal's call id, `cause` the confirm's): refused is `dropped` with its code, then `did`, `cut` or
 `failed` as the task ends (`crates/tasks/src/runtime/bus_tasks.rs`). An owner's `uncertain` or
 `storage` on a confirm is `failed`, `uncertain`, as `actions/done` tells it; so is a confirm the
-owner committed whose goal could not then be taken. pai-world's bridge does not cover these: it
-reads `actions/done`, which only pai-tasks' socket requests publish.
+owner committed whose goal could not then be taken.
 
 ## The model
 

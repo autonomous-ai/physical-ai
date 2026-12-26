@@ -70,6 +70,9 @@ not fit, and removes every file nobody is bound to. So a dead subscriber
 never takes a place under the cap of 64, and the sockets a voice leaves at
 each restart go at the next publish, however seldom the topic is published
 (#8272).
+A private service publishes no answer, it sends each to its caller. So it
+looks through its callers itself, at the first request after somebody came
+or went.
 Both reach `subs/` through its handle, and only a name that is a socket.
 A publisher connects to each subscriber's socket once and sends on that
 connection. A file is removed only while its name is still the socket that
@@ -651,7 +654,7 @@ An [action](#actions) is built from a service and topics, and no new Brain v3 pa
 |---|---|---|---|---|
 | `body/posture` | latest | 1 s, each good for 3 s | `pai-posture` (merged on the branch) | `pai-world`; `pai-stop`, which rests while the lamp is still ([stop-word.md](stop-word.md)); `pai-mind`: a stop is for a lamp that stands up or folds too; `pai-act`: how the lamp stands, for a lamp nobody can think for ([act.md](act.md), 0.136) |
 | `body/motors` | latest | 1 s, each good for 3 s | `pai-body` (contract 0.144) | `pai-world`, as `self.motors` |
-| `robot/outcome` | event | none | every actor: `pai-body` (merged on the branch); `pai-voice` for each `voice/say` goal that carries a cause or a claim (draft #11909, [speaking-first.md](speaking-first.md#asking-on-the-bus-10152)); `pai-actions`, `pai-tasks` and `pai-skills` (draft #11829); `pai-tasks` for each `tasks/run` goal on the bus (#11875); `pai-light` for each `light/request` with an `id` ([light.md](light.md)); `pai-act` for an act it passed over, a talk left unsaid and a light it couldn't send ([act.md](act.md)); until each does, `pai-world` builds it from today's topics, as `world_outcomes` (merged), the voice's other lines included | `pai-world`, `pai-act`, `pai-mind`; pai-thought, which tells the body's and the light's in each moment for a minute |
+| `robot/outcome` | event | none | every actor: `pai-body` (merged on the branch); `pai-voice` for each `voice/say` goal that carries a cause or a claim (draft #11909, [speaking-first.md](speaking-first.md#asking-on-the-bus-10152)); `pai-actions`, `pai-tasks` and `pai-skills` (draft #11829); `pai-tasks` for each `tasks/run` goal on the bus (#11875); `pai-light` for each `light/request` with an `id` ([light.md](light.md)); `pai-act` for an act it passed over, a talk left unsaid and a light it couldn't send ([act.md](act.md)) | nobody: each reader takes the same end on `act/progress` (contract 0.336) |
 | `hearing/turn` | latest | no period (every 100 ms while a line is open), good for 500 ms | `pai-voice`; until it does, `pai-world` says it from today's voice topics (merged on the branch) | `pai-world`, `pai-mind`; `pai-expression` and `pai-attention` take it from `world/state` |
 | `hearing/line` | event | none | `pai-voice`; `pai-mind`, a line typed on the lamp itself ([call.md](call.md)) | `pai-thought` and `pai-mind` (its words), `pai-mind` (the words of a line only the stream could tell was for the lamp), `pai-memory`. Every line heard while awake, its words and sound on the final one: it stays on the lamp, no skill reads it, and a mute or the slide stops it |
 | `skills/impulses` | latest | no period (each second while any stands), good for 3 s | `pai-skills` (merged, #11808 in Brain train 1). | `pai-world`, `pai-mind` |

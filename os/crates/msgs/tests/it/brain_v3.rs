@@ -1816,6 +1816,41 @@ fn ids_and_lists_are_bounded() {
     );
     assert!(busy(WorldSelf::LIST_MOST + 1, 0).check().is_err());
     assert!(busy(0, WorldSelf::LIST_MOST + 1).check().is_err());
+    let ill = |parts: usize, says: &str| WorldView {
+        lamp: Some(WorldSelf {
+            unwell: vec![
+                SelfUnwell {
+                    part: "eyes".into(),
+                    level: Level::Warn,
+                    says: says.into(),
+                    since_us: 1,
+                };
+                parts
+            ],
+            ..lamp.clone()
+        }),
+        ..view.clone()
+    };
+    let longest = "x".repeat(WorldSelf::SAYS_MOST);
+    assert_eq!(ill(WorldSelf::LIST_MOST, &longest).check(), Ok(()));
+    assert!(ill(WorldSelf::LIST_MOST + 1, "").check().is_err());
+    assert!(ill(1, &format!("{longest}x")).check().is_err());
+    assert!(ill(1, "two\nlines").check().is_err());
+}
+
+/// What is the matter with the lamp is for its own mind: no skill is given it and it doesn't leave.
+#[test]
+fn what_is_not_well_stays_on_the_lamp() {
+    let said = json!({"self": {"health": "warn:eyes",
+        "unwell": [{"part": "eyes", "level": "warn", "says": "the camera does not open", "since_us": 1}]}});
+    let payload = serde_json::to_vec(&said).unwrap();
+    let left = json!({"self": {"health": "warn:eyes"}});
+    for cut in [
+        WorldView::for_skills(WorldView::TOPIC, &payload),
+        pai_msgs::leaving_the_lamp(WorldView::TOPIC, &payload),
+    ] {
+        assert_eq!(serde_json::from_slice::<Value>(&cut).unwrap(), left);
+    }
 }
 
 /// The verdict's `by` is a name and its model's answers are bounded.

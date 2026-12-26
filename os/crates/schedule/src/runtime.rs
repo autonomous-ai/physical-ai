@@ -551,6 +551,16 @@ fn answer(line: &[u8], deadline: Instant, owner: &SyncSender<Work>) -> Value {
         Job::Store(_) => None,
     };
     let began_us = pai_ipc::robot_outcome::now_us();
+    if let Some(ask) = &ask
+        && let Some(act) = ask.act()
+    {
+        let (id, cause) = (ask.id.as_deref(), ask.cause.as_deref());
+        if !pai_ipc::robot_outcome::holds(act, id, cause, deadline) {
+            let reply = ask.unanswered(false);
+            tell(ask, &reply, began_us);
+            return reply;
+        }
+    }
     let (tx, rx) = mpsc::sync_channel(1);
     let queued = Work {
         job,
@@ -795,6 +805,8 @@ fn serve_bound<C: Clock>(
     let mut last_revision = None;
     let mut was_ready = None;
     let mut publish_errors = 0u64;
+    // Those the last report had counted: how it is now is what failed since.
+    let mut reported_errors = 0u64;
     let mut failure = None;
     while !stop.load(Ordering::Acquire)
         && config.run_for.is_none_or(|limit| started.elapsed() < limit)
@@ -854,7 +866,7 @@ fn serve_bound<C: Clock>(
                 let set_aside = crate::store::kept_aside(&config.dir).ok().flatten();
                 let (level, message) = if !ready {
                     (Level::Error, "Schedule storage worker is not progressing")
-                } else if publish_errors > 0 {
+                } else if publish_errors > reported_errors {
                     (Level::Warn, "Schedule has bus publication failures")
                 } else if set_aside.is_some() {
                     (
@@ -898,6 +910,7 @@ fn serve_bound<C: Clock>(
                 if let Some((asked, zone)) = &report.zone_fallback {
                     report_out = report_out.with("zone_asked", asked).with("zone", zone);
                 }
+                reported_errors = publish_errors;
                 publish(&mut diagnostic, at_us, &report_out, &mut publish_errors);
                 last_revision = Some(state.revision);
                 was_ready = Some(ready);

@@ -25,6 +25,7 @@ The stream: one conversation with a model that goes on all day. As soon as one s
 | Topic | Kind | Written by |
 |---|---|---|
 | `act/now` | – | `pai-act` |
+| `act/progress` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-schedule`, `pai-skills`, `pai-sound`, `pai-speak`, `pai-tasks`, `pai-voice` |
 | `act/request` | event | `pai-attention`, `pai-expression`, `pai-gate`, `pai-mind` |
 | `call/verdict` | kept | `pai-hear`, `pai-mind` |
 | `camera/decoded` (the design's; not seen in the code) | kept | by the design, not seen in the code: `pai-eyes` |
@@ -37,7 +38,6 @@ The stream: one conversation with a model that goes on all day. As soon as one s
 | `memory/week` | kept | `pai-memory` |
 | `mind/decision` | event | `pai-mind` |
 | `robot/online` | – | – |
-| `robot/outcome` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-schedule`, `pai-skills`, `pai-sound`, `pai-speak`, `pai-tasks`, `pai-voice`, `pai-world` |
 | `skills/changed` | kept | `pai-skills` |
 | `tasks/progress` | kept | `pai-tasks` |
 | `tasks/sign_in` | kept | `pai-tasks` |

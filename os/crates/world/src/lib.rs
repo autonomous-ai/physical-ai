@@ -9,11 +9,11 @@ pub mod contract;
 mod happened;
 pub mod known;
 mod open_line;
-pub mod outcome;
 pub mod read;
 pub mod replay;
 mod signals;
 mod talk;
+pub mod under_way;
 mod view;
 
 pub use changes::{GONE_US, HELD_US, SLOW_US};
@@ -30,11 +30,7 @@ pub const PUBLISHER: &str = pai_msgs::WorldState::SOURCE;
 pub const SUBSCRIBER: &str = "world";
 /// Every name pai-world publishes under. A new one is added here, and a
 /// test holds each to the bus's own rule (`tests/program.rs`).
-pub const PUBLISHERS: [&str; 2] = [PUBLISHER, OUTCOMES];
-/// The bus name the bridge's `robot/outcome` is published under
-/// ([`outcome`]): pai-world reads that topic from every actor, and passes
-/// over what it published itself, which it took in as it made it.
-pub const OUTCOMES: &str = "world_outcomes";
+pub const PUBLISHERS: [&str; 1] = [PUBLISHER];
 /// Every name pai-world subscribes under, held to the same rule.
 pub const SUBSCRIBERS: [&str; 1] = [SUBSCRIBER];
 
@@ -43,7 +39,7 @@ use std::collections::VecDeque;
 use pai_msgs::{
     AgentState, CallKind, CallVerdict, CalledWhy, Faces, FacesAged, GateSenses, HearingLine,
     HumanFamiliar, LineBy, LineSource, OverWhat, OwnVoiceEvidence, ReadAgain, RoomPresence,
-    SaidLine, ScheduleDue, SlideState, SoundClasses, SpeakerPlayed, Speech, SpokeKind, TalkingTo,
+    SaidLine, ScheduleDue, SlideState, SoundClasses, SpeakerPlayed, SpokeKind, TalkingTo,
     TaskStatus, Voice, VoiceMute, VoicePlayout, VoiceState, WorldState,
 };
 
@@ -217,7 +213,7 @@ impl World {
     }
 
     pub fn voice_state(&mut self, state: &VoiceState, at_us: u64) {
-        self.grown.outcomes.voice_state(state, at_us);
+        self.grown.under_way.voice_state(state, at_us);
         let was = self.voice.replace((at_us, state.state));
         if was.is_some_and(|(_, voice)| voice == Voice::Speaking) && state.state != Voice::Speaking
         {
@@ -230,7 +226,7 @@ impl World {
     /// itself is not known, and the window it kept went with it: a voice
     /// begun again keeps none (#9161).
     pub fn voice_gone(&mut self, at_us: u64) {
-        self.grown.outcomes.voice_gone(at_us);
+        self.grown.under_way.voice_gone();
         self.signals.lines_over(at_us);
         self.signals.voice_gone();
         self.voice_unknown();
@@ -346,16 +342,9 @@ impl World {
         }
     }
 
-    /// Words the lamp says, with their request (`voice/said`): only the old voice says them, for when
-    /// its reply began. `pai-speak` tells how its own words went. This goes with that voice.
-    pub fn said(&mut self, speech: &Speech, at_us: u64) {
-        self.grown.outcomes.said(speech, at_us);
-    }
-
     /// A line the lamp says (`voice/line`): a reply when it has played to
     /// its end or been cut, any other line as it begins.
     pub fn line(&mut self, line: &SaidLine, at_us: u64) {
-        self.grown.outcomes.line(line, at_us);
         self.grown.happened.said(line, at_us);
         // It only says that the care line followed the answer before it.
         if line.own == Some(pai_msgs::OwnLine::Care) {

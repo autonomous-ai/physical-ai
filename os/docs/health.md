@@ -30,7 +30,9 @@ a part reports whether or not anybody listens. The skill Not feeling well
 since its lamp check, row 8 on lamp-52e6 (20 Oct; `install::PRODUCT_SKILLS`).
 
 Asked how it is, the lamp answers from `world/state` ([world.md](world.md)), whose `self.health` is this
-topic's level with the worst part's name. Until 24 Dec 2026 the voice told its
+topic's level with the worst part's name, and whose `self.unwell` has each part that isn't well in its
+own words. So a part's message is read by the lamp's own mind: a plain sentence, with nothing of a
+person in it. Until 24 Dec 2026 the voice told its
 own chat of it (`PAI_HEALTH_FACTS`); both are gone.
 
 ## The commands

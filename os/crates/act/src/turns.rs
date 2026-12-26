@@ -1181,6 +1181,7 @@ impl Turns {
         self.answer = line.map(|(line, at_us)| ActHeld {
             id: line.to_owned(),
             from: ActFrom::Talk,
+            kind: None,
             asked_by: Some(line.to_owned()),
             cause: None,
             what: None,
@@ -1967,6 +1968,7 @@ impl Turns {
             None => Some(ActHeld {
                 id: end.ask.clone(),
                 from: ActFrom::Talk,
+                kind: None,
                 asked_by: end.cause.clone(),
                 cause: end.cause.clone(),
                 what: Some(name.to_owned()),
@@ -2412,6 +2414,7 @@ fn act_of(request: &ActRequest, since_us: u64) -> ActHeld {
     ActHeld {
         id: request.id.clone(),
         from: request.from,
+        kind: Some(action.kind),
         asked_by: request.asked_by.clone().or_else(|| action.answers.clone()),
         cause: request.cause.clone(),
         what: what.filter(|name| pai_msgs::RobotOutcome::act("run", Some(name)).is_some()),

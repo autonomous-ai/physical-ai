@@ -3229,9 +3229,7 @@ fn the_talker_is_told_what_the_lamp_said_and_when_until_a_forget() {
          - 2 min ago, you said: \"What 'kind'?\"\n- 0 s ago, you said: \"Oh, a long one\" (cut short)"
     );
     // Of a talk cut short, what was heard of it, whichever of the two the voice tells first.
-    let mut ends = bus
-        .publisher_declared(RobotOutcome::TOPIC, &RobotOutcome::declaration(), "voice")
-        .unwrap();
+    let mut ends = pai_ipc::act_ends::ActEnds::on(&bus, "voice").unwrap();
     let mut talk = |ask: &str| {
         let line = json!({"text": "One day. Then a whale came.", "by": "lamp", "source": "reply",
             "cut": true, "ask": ask});
@@ -3241,7 +3239,8 @@ fn the_talker_is_told_what_the_lamp_said_and_when_until_a_forget() {
         let end = json!({"ask": ask, "cause": "d-1", "who": "voice", "what": "say",
             "outcome": "cut", "why": "cancelled", "by": "pai-act", "at_us": 1, "took_ms": 900,
             "heard": 7});
-        ends.publish_json(crate::clock::now_us(), &end).unwrap();
+        let end: RobotOutcome = serde_json::from_value(end).unwrap();
+        ends.tell(crate::clock::now_us(), &end).unwrap();
     };
     talk("d-1-s1");
     assert!(senses.own_lines()[2].text.ends_with("whale came."));
@@ -3287,9 +3286,7 @@ fn a_find_is_told_what_was_heard_of_a_remark_that_was_cut() {
     let mut voice = bus
         .publisher_declared(SaidLine::TOPIC, &SaidLine::declaration(), "voice")
         .unwrap();
-    let mut ends = bus
-        .publisher_declared(RobotOutcome::TOPIC, &RobotOutcome::declaration(), "voice")
-        .unwrap();
+    let mut ends = pai_ipc::act_ends::ActEnds::on(&bus, "voice").unwrap();
     // As `pai-speak` ends such a line, then as `pai-voice` does, with no word of how much was heard.
     let all = "I think a person has two hundred and six bones.";
     for (ask, went, heard, was) in [
@@ -3310,7 +3307,8 @@ fn a_find_is_told_what_was_heard_of_a_remark_that_was_cut() {
         let end = json!({"ask": ask, "cause": "d-1", "who": "voice", "what": "say", "outcome": went,
             "why": cut.then_some("user_interrupted"), "by": cut.then_some("person"), "at_us": 1,
             "took_ms": 900, "heard": heard});
-        ends.publish_json(crate::clock::now_us(), &end).unwrap();
+        let end: RobotOutcome = serde_json::from_value(end).unwrap();
+        ends.tell(crate::clock::now_us(), &end).unwrap();
         let own = senses.own_lines();
         let last = own.last().unwrap();
         assert_eq!(
@@ -4500,8 +4498,7 @@ async fn the_voice_hanging_up_before_a_word_stops_the_acts() {
 }
 
 /// The decision goes out with the first words, not at the end, however long the answer. It is
-/// handed to the decisions' thread as they go (#11952), so it may land just after them; pai-world
-/// gives a reply its decision within 5 s either way (`world/src/outcome.rs`).
+/// handed to the decisions' thread as they go (#11952), so it may land just after them.
 #[tokio::test]
 async fn the_decision_is_said_with_the_first_words() {
     let (mind, _, kept) = lamp(vec![
@@ -7326,8 +7323,19 @@ fn a_new_lamp_is_told_what_it_has_not_met_yet() {
         "\nYou have not yet learned anybody's face, had your head touched, or been called by your name."
     );
     assert_eq!(now_note(&json!({"at_ms": 100_000, "self": {}})), "");
-    let world = json!({"self": {"meeting": {"updating": false}, "health": "ok"}});
-    assert_eq!(told_world(&world), json!({"self": {"health": "ok"}}));
+    let world = json!({"self": {"meeting": {"updating": false}, "health": "ok",
+        "needs": {"rest": 1}}});
+    assert_eq!(told_world(&world), json!({"self": {"needs": {"rest": 1}}}));
+    // What isn't well with it is told in the part's own words, once.
+    let world = json!({"at_ms": 200_000, "self": {"unwell": [
+        {"part": "eyes", "level": "warn", "says": "the camera does not open", "since_us": 20_000_000},
+        {"part": "light", "level": "stale", "says": "", "since_us": 188_000_000}]}});
+    assert_eq!(
+        now_note(&world),
+        "\nNot working in you now: light, for 12 s.\n\
+         Working in you, but not as it should: eyes, for 3 min: the camera does not open."
+    );
+    assert_eq!(told_world(&world)["self"], json!({}));
     // Whose a face is, and how long they had been away before (0.245), is for the programs and the
     // thinking.
     let world = json!({"people": [{"track": "f1", "ids": ["f1"], "near": true,
@@ -7475,7 +7483,7 @@ async fn the_line_after_a_cut_in_is_told_of_it_once() {
     assert!(first.said);
     stage
         .outcomes
-        .keep(words_ended(&first.id, repair::REPLY, Went::Cut, None));
+        .keep(words_ended(&first.id, "say", Went::Cut, Some("person")));
     hear(&mind, line("l-162", "wait, wait")).await;
     hear(&mind, line("l-163", "what time is it")).await;
     let asked = model.asked();
@@ -7699,7 +7707,7 @@ async fn a_line_after_the_lamp_went_on_is_not_told_of_the_cut() {
         let (first, _) = hear(&mind, line("l-1", "tell me a story")).await;
         stage
             .outcomes
-            .keep(words_ended(&first.id, repair::REPLY, Went::Cut, None));
+            .keep(words_ended(&first.id, "say", Went::Cut, Some("person")));
         let sound = Line {
             cut: Some(CutHeard {
                 line: "l-1".into(),
@@ -7790,8 +7798,8 @@ fn a_pause_on_the_bus_reaches_the_mind() {
 async fn only_the_persons_cut_in_on_the_minds_own_words_is_told() {
     for (n, ended) in [
         words_ended("", "say.mind", Went::Cut, Some("skill:reminders")),
-        words_ended("", repair::REPLY, Went::Did, None),
-        words_ended("d-not-the-minds", repair::REPLY, Went::Cut, None),
+        words_ended("", "say", Went::Did, None),
+        words_ended("d-not-the-minds", "say", Went::Cut, Some("person")),
     ]
     .into_iter()
     .enumerate()
@@ -7814,19 +7822,16 @@ async fn only_the_persons_cut_in_on_the_minds_own_words_is_told() {
     }
 }
 
-/// A story that made room for a timer was cut there by the mind, which `pai-world`'s reply can't say. Its
-/// rest was said to the end, so nobody cut in. One whose rest they talked over, or never heard, was cut.
+/// A story that made room for a timer was cut there by the mind, and its end says so: nobody cut in, however
+/// far its rest came. One whose rest they talked over was cut.
 #[tokio::test]
 async fn a_story_that_made_room_and_was_said_to_its_end_was_not_cut_in_on() {
     let own = |went, by| words_ended("", "say.mind", went, by);
-    let parted = [
-        own(Went::Cut, Some("pai-mind")),
-        words_ended("", repair::REPLY, Went::Cut, None),
-    ];
+    let parted = [own(Went::Cut, Some("pai-mind"))];
     for (rest, cut) in [
         (Some(own(Went::Did, None)), false),
         (Some(own(Went::Cut, Some("person"))), true),
-        (None, true),
+        (None, false),
     ] {
         let (mind, model, _, stage) = acting(
             vec![Turn::says(&["A long story."]), Turn::says(&["Okay."])],
@@ -10240,6 +10245,7 @@ fn what_waits_for_the_voice_beside_an_answer_is_read_off_the_bus() {
     let held = |id: &str, asked_by: Option<&str>| ActHeld {
         id: id.to_owned(),
         from: ActFrom::Talk,
+        kind: None,
         asked_by: asked_by.map(str::to_owned),
         cause: None,
         what: None,

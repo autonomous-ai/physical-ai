@@ -357,7 +357,8 @@ impl Asks {
             self.requests.refuse_sender(&request, now_us);
             return;
         }
-        if self.requests.knows(&request) {
+        let known = self.requests.knows(&request);
+        if known {
             self.counts.requests += 1;
         } else {
             self.counts.unreadable += 1;
@@ -367,6 +368,21 @@ impl Asks {
         // reads, so a clock set back cannot hold a later request off;
         // across looks, reading order is.
         let before_person = person_in_look.is_some_and(|at| message.header.at_unix_ms <= at);
+        // A new ask stands on the light's list before it is taken. One asked again is there, or over.
+        let new = (request.id.as_ref()).filter(|id| known && self.requests.is_new(id));
+        let ask = new.map(|id| pai_msgs::ActHeldAsk {
+            id: id.clone(),
+            cause: request.cause.clone(),
+            who: Actor::Light,
+            what: named(&request.light),
+            at_us: now_us,
+        });
+        if let Some(ask) = ask
+            && !self.outcomes.keeps(ask)
+        {
+            self.requests.refuse(&request, "busy", now_us);
+            return;
+        }
         self.requests.take(request, now_us, before_person);
     }
 
@@ -462,6 +478,18 @@ impl Outcomes {
         outcome.check().is_ok() && self.ends.tell(at_us, &outcome).is_ok()
     }
 
+    /// `ask` is the light's until its end is told. Whether its asker still waits, until `deadline`.
+    pub(crate) fn takes(&self, ask: pai_msgs::ActHeldAsk, deadline: std::time::Instant) -> bool {
+        self.keeps(ask) && std::time::Instant::now() < deadline
+    }
+
+    /// The same for an ask on the topic, which has no yes for anybody to wait for.
+    fn keeps(&self, mut ask: pai_msgs::ActHeldAsk) -> bool {
+        let at_us = self.scene.as_ref().map_or(ask.at_us, SceneClock::now_us);
+        ask.at_us = at_us.max(1);
+        self.ends.holds().keeps(ask)
+    }
+
     /// The light `what` of the ask `(id, cause)` shows, first asked at `asked_us`. Whether it was sent.
     fn started(
         &mut self,
@@ -472,8 +500,8 @@ impl Outcomes {
     ) -> bool {
         let at_us = self.scene.as_ref().map_or(now_us, SceneClock::now_us);
         let took_ms = now_us.saturating_sub(asked_us) / 1_000;
-        ActProgress::started(ask, Actor::Light, what, at_us.max(1), took_ms)
-            .is_some_and(|act| act.check().is_ok() && self.ends.goes_on(&act).is_ok())
+        let act = ActProgress::started(ask, pai_msgs::ActSort::Light, what, at_us.max(1), took_ms);
+        act.check().is_ok() && self.ends.goes_on(&act).is_ok()
     }
 }
 

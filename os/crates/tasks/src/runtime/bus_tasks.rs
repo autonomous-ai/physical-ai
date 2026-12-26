@@ -11,6 +11,7 @@ use pai_bus::{
     action::{self, Outcome},
     service::{self, Writer},
 };
+use pai_ipc::act_ends::ActEnds;
 use pai_ipc::start_asks::{Starts, Weighed};
 use pai_msgs::{Actor, RobotOutcome, TasksRequest, Went};
 use std::collections::VecDeque;
@@ -154,6 +155,8 @@ struct RunAsk {
     id: String,
     cause: Option<String>,
     began_us: u64,
+    /// The work it became, by its number, once there is one.
+    task: Option<u64>,
 }
 enum Active {
     Task {
@@ -178,8 +181,8 @@ pub(super) struct Bridge {
     confirmations: Vec<Confirmation>,
     active: BTreeMap<String, Active>,
     answers: VecDeque<(String, Value)>,
-    /// `robot/outcome`, when it could be declared.
-    outcomes: Option<Publisher>,
+    /// Where each run's end is told, when it could be declared.
+    outcomes: Option<ActEnds>,
     /// Each accepted goal's ask, by key.
     asks: BTreeMap<String, RunAsk>,
     /// The sign-in being asked about and the lines called for the lamp, for its answer.
@@ -188,13 +191,13 @@ pub(super) struct Bridge {
     starts: Option<Starts>,
 }
 
-/// One `tasks/run` ask's end on `robot/outcome`, with the confirm's cause when
+/// One `tasks/run` ask's end (`act/progress`), with the confirm's cause when
 /// it carried one (one that is no id is left out). A reason that is no
 /// short code is left out; a failure with none says `failed`. A call id the
 /// contract takes as no ask id (too long, or other than letters, digits and
 /// `-_.:@`) gets no outcome: the message's own check refuses it, and the goal
 /// is served as before.
-fn tell(out: &mut Option<Publisher>, ask: &RunAsk, went: Went, why: Option<&str>) {
+fn tell(out: &mut Option<ActEnds>, ask: &RunAsk, went: Went, why: Option<&str>) {
     let Some(out) = out else { return };
     let at_us = pai_bus::monotonic_us();
     let why = why
@@ -217,7 +220,7 @@ fn tell(out: &mut Option<Publisher>, ask: &RunAsk, went: Went, why: Option<&str>
         heard: None,
     };
     if outcome.check().is_ok() {
-        let _ = out.publish_json(at_us, &outcome);
+        let _ = out.tell_for(at_us, &outcome, ask.task);
     }
 }
 
@@ -384,9 +387,8 @@ impl Bridge {
         }
         let run =
             action::Server::bind_private(bus, "tasks/run", "pai_msgs/TasksRun", "tasks", &allowed)?;
-        let outcomes = bus
-            .publisher_declared(RobotOutcome::TOPIC, &RobotOutcome::declaration(), "tasks")
-            .inspect_err(|error| eprintln!("pai-tasks: robot/outcome: {error}"))
+        let outcomes = ActEnds::on(bus, "tasks")
+            .inspect_err(|error| eprintln!("pai-tasks: act/progress: {error}"))
             .ok();
         Ok(Self {
             services,
@@ -402,6 +404,46 @@ impl Bridge {
             yeses: yes::Yeses::bind(bus),
             starts: starts(bus),
         })
+    }
+
+    /// The asks `open` as the tasks part starts: each ends here as its work does, as if it had begun now.
+    /// Whoever held the goal lost it with the last run, so no goal is told, as of a skill's.
+    /// Of the asks the last run had (`left`), one with no work kept never became any: it ends here.
+    pub(super) fn take_up(
+        &mut self,
+        open: Vec<crate::engine::OpenAsk>,
+        left: Vec<pai_msgs::ActHeldAsk>,
+    ) {
+        for left in left {
+            if open.iter().any(|one| one.ask == left.id) {
+                continue;
+            }
+            let ask = RunAsk {
+                id: left.id,
+                cause: left.cause,
+                began_us: left.at_us,
+                task: None,
+            };
+            let not_known = Some(pai_ipc::act_ends::NOT_KNOWN);
+            tell(&mut self.outcomes, &ask, Went::Failed, not_known);
+        }
+        for one in open {
+            let key = format!("{}/{}", TasksRequest::TOPIC, one.ask);
+            let task = Active::Task {
+                id: one.task,
+                begun: 0,
+                last: Value::Null,
+                stop: None,
+            };
+            self.active.insert(key.clone(), task);
+            let ask = RunAsk {
+                id: one.ask,
+                cause: one.cause,
+                began_us: one.line_us,
+                task: Some(one.task),
+            };
+            self.asks.insert(key, ask);
+        }
     }
 
     fn services(&mut self, owner: &SyncSender<Work>) {
@@ -474,12 +516,32 @@ impl Bridge {
         }
     }
 
+    /// `ask` is this part's from here on, until its end is told. False when it couldn't be written down.
+    fn keeps(&self, ask: &RunAsk) -> bool {
+        let Some(outcomes) = self.outcomes.as_ref().filter(|_| pai_msgs::is_id(&ask.id)) else {
+            return true;
+        };
+        let held = pai_msgs::ActHeldAsk {
+            id: ask.id.clone(),
+            cause: ask.cause.clone().filter(|cause| pai_msgs::is_id(cause)),
+            who: Actor::Tasks,
+            what: "run".to_owned(),
+            at_us: ask.began_us.max(1),
+        };
+        outcomes.holds().keeps(held)
+    }
+
     fn goal(&mut self, owner: &SyncSender<Work>, goal: action::Goal) -> io::Result<()> {
         let mut ask = RunAsk {
             id: goal.call_id.clone(),
-            cause: None,
+            cause: goal.body["cause"].as_str().map(str::to_owned),
             began_us: pai_bus::monotonic_us(),
+            task: None,
         };
+        if !self.keeps(&ask) || Instant::now() >= goal.deadline {
+            tell(&mut self.outcomes, &ask, Went::Dropped, Some("too_late"));
+            return self.run.refuse(goal, "too_late");
+        }
         if goal.caller.unit.as_deref() == Some(SKILLS) {
             let job = self
                 .port
@@ -554,7 +616,7 @@ impl Bridge {
         })();
         match result {
             Ok((id, cause, wait)) => {
-                ask.cause = cause;
+                (ask.cause, ask.task) = (cause, Some(id));
                 self.confirmations.push(Confirmation {
                     goal: Some(goal),
                     id: Some(id),
@@ -579,7 +641,12 @@ impl Bridge {
             id: asked.id.clone(),
             cause: asked.cause.clone(),
             began_us: pai_bus::monotonic_us(),
+            task: None,
         };
+        // Nobody waits for a yes to it.
+        if !self.keeps(&ask) {
+            return tell(&mut self.outcomes, &ask, Went::Dropped, Some("busy"));
+        }
         let sent = may.and_then(|()| {
             if !self.watch {
                 return Err("watch_disabled");
@@ -652,33 +719,37 @@ impl Bridge {
         for i in (0..self.confirmations.len()).rev() {
             if let Some(answer) = self.confirmations[i].wait.take() {
                 let Confirmation { goal, id, ask, .. } = self.confirmations.swap_remove(i);
+                let mut ask = ask;
                 // The owner committed a confirm it answered `ok`: if the goal can't be
                 // taken then, the work may run anyway, so it is `failed`, `uncertain`.
                 let refused = match answer {
                     // No goal is told how a skill goes: its key is no goal's.
-                    Ok(v) if v["ok"] == true => match goal.map_or_else(
-                        || Ok(format!("{}/{}", TasksRequest::TOPIC, ask.id)),
-                        |goal| self.run.accept(goal),
-                    ) {
-                        Ok(key) => {
-                            self.asks.insert(key.clone(), ask.clone());
-                            self.active.insert(
-                                key,
-                                Active::Task {
-                                    id: id.or(v["id"].as_u64()).unwrap_or_default(),
-                                    begun: v["revision"].as_u64().unwrap_or_default(),
-                                    last: Value::Null,
-                                    stop: None,
-                                },
-                            );
-                            None
+                    Ok(v) if v["ok"] == true => {
+                        ask.task = ask.task.or(v["id"].as_u64());
+                        match goal.map_or_else(
+                            || Ok(format!("{}/{}", TasksRequest::TOPIC, ask.id)),
+                            |goal| self.run.accept(goal),
+                        ) {
+                            Ok(key) => {
+                                self.asks.insert(key.clone(), ask.clone());
+                                self.active.insert(
+                                    key,
+                                    Active::Task {
+                                        id: id.or(v["id"].as_u64()).unwrap_or_default(),
+                                        begun: v["revision"].as_u64().unwrap_or_default(),
+                                        last: Value::Null,
+                                        stop: None,
+                                    },
+                                );
+                                None
+                            }
+                            Err(_) => {
+                                let why = Some("uncertain");
+                                tell(&mut self.outcomes, &ask, Went::Failed, why);
+                                None
+                            }
                         }
-                        Err(_) => {
-                            let why = Some("uncertain");
-                            tell(&mut self.outcomes, &ask, Went::Failed, why);
-                            None
-                        }
-                    },
+                    }
                     Err(code) => {
                         let _ = goal.map(|goal| self.run.refuse(goal, &code));
                         // As `actions/done` tells it (runtime.rs): a storage error can follow

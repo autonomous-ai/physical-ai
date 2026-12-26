@@ -3,9 +3,7 @@
 //! and the news the moment should give (Brain v3: the world view grows).
 use super::*;
 use crate::World;
-use crate::contract::{
-    Actor, FocusWhy, SelfDoing, Stand, TurnState, Went, WorldEventKind, WorldHere,
-};
+use crate::contract::{Actor, FocusWhy, SelfDoing, Stand, TurnState, WorldEventKind, WorldHere};
 use crate::read::{Clock, Counts, Input, feed};
 use pai_bus::{Header, Kind, Message};
 use pai_msgs::{
@@ -88,16 +86,15 @@ impl Replay {
         )
     }
 
-    /// An end as its part tells it: on both topics, an act's on `act/progress` too.
+    /// An end as its part tells it, on `act/progress`.
     fn ended(&mut self, source: &str, at: u64, end: Value) -> &mut Self {
-        let act = serde_json::from_value(end.clone()).ok();
-        let act = act.and_then(|end| pai_msgs::ActProgress::of(&end));
-        self.feed(Input::Outcome, source, at, end);
-        if let Some(act) = act {
-            let act = serde_json::to_value(act).unwrap();
-            self.feed(Input::Progress, source, at, act);
-        }
-        self
+        let act = pai_msgs::ActProgress::of(&serde_json::from_value(end).unwrap()).unwrap();
+        self.feed(
+            Input::Progress,
+            source,
+            at,
+            serde_json::to_value(act).unwrap(),
+        )
     }
 }
 
@@ -156,10 +153,6 @@ fn a_nod_a_skill_asked_for_is_doing_while_it_plays_and_the_bodys_own_outcome_end
         }]
     );
     run.gesture(T0 + 900 * MS, json!({ "name": "nod", "state": "over" }));
-    assert!(
-        run.world.take_outcomes().is_empty(),
-        "the body tells its own (#11816)"
-    );
     run.ended(
         "body",
         T0 + 900 * MS,
@@ -236,7 +229,7 @@ fn the_bodys_own_moves_at_rest_are_not_doing_nor_one_of_the_last_acts() {
 }
 
 #[test]
-fn a_gesture_dropped_or_cut_makes_no_outcome_of_the_bridges_and_ends_what_it_is_doing() {
+fn a_gesture_dropped_or_cut_ends_what_it_is_doing() {
     let mut run = Replay::new();
     run.gesture(
         T0,
@@ -255,7 +248,6 @@ fn a_gesture_dropped_or_cut_makes_no_outcome_of_the_bridges_and_ends_what_it_is_
         T0 + 2 * S,
         json!({ "name": "laugh", "state": "dropped", "why": "ended: by conversation" }),
     );
-    assert!(run.world.take_outcomes().is_empty());
     assert!(
         run.world
             .view(T0 + 2 * S, false)
@@ -263,98 +255,6 @@ fn a_gesture_dropped_or_cut_makes_no_outcome_of_the_bridges_and_ends_what_it_is_
             .unwrap()
             .doing
             .is_empty()
-    );
-}
-
-#[test]
-fn a_reply_ends_as_its_line_says_played_or_cut_and_no_word_of_it_is_kept() {
-    let mut run = Replay::new();
-    run.voice(T0, "thinking");
-    for (at, text, finished) in [
-        (T0 + 300 * MS, "Secret ", false),
-        (T0 + 600 * MS, "words.", true),
-    ] {
-        run.feed(
-            Input::Said,
-            "voice",
-            at,
-            json!({ "text": text, "finished": finished, "request": 7 }),
-        );
-    }
-    run.voice(T0 + 700 * MS, "speaking");
-    let view = run.world.view(T0 + 800 * MS, false);
-    assert_eq!(view.lamp.clone().unwrap().doing[0].what, "speaking");
-    run.feed(
-        Input::Line,
-        "voice",
-        T0 + 3 * S,
-        json!({ "text": "Secret words.", "by": "lamp", "source": "reply", "request": 7 }),
-    );
-    run.voice(T0 + 3 * S, "listening");
-    // A second reply, talked over.
-    run.feed(
-        Input::Said,
-        "voice",
-        T0 + 10 * S,
-        json!({ "text": "More", "finished": true, "request": 8 }),
-    );
-    run.feed(
-        Input::Line,
-        "voice",
-        T0 + 11 * S,
-        json!({ "text": "More", "by": "lamp", "source": "reply", "request": 8, "cut": true }),
-    );
-    let outcomes = run.world.take_outcomes();
-    assert_eq!(outcomes.len(), 2, "{outcomes:?}");
-    assert_eq!(
-        (outcomes[0].ask.as_str(), outcomes[0].outcome),
-        ("voice-7", Went::Did)
-    );
-    assert_eq!(outcomes[0].what, "reply");
-    assert_eq!(
-        outcomes[0].took_ms, 2_700,
-        "from its first words to its line"
-    );
-    assert_eq!(
-        (outcomes[1].ask.as_str(), outcomes[1].outcome),
-        ("voice-8", Went::Cut)
-    );
-    let said = serde_json::to_string(&outcomes).unwrap()
-        + &beside_the_list(run.world.view(T0 + 12 * S, false));
-    assert!(!said.contains("Secret") && !said.contains("More"), "{said}");
-}
-
-#[test]
-fn a_fixed_line_ends_when_the_voice_stops_speaking_or_the_next_line_begins() {
-    let mut run = Replay::new();
-    let exact =
-        json!({ "text": "Time to drink.", "by": "skill", "source": "exact", "app": "water" });
-    run.voice(T0, "speaking");
-    run.feed(Input::Line, "voice", T0, exact.clone());
-    assert!(run.world.take_outcomes().is_empty(), "it has only begun");
-    run.voice(T0 + 2 * S, "resting");
-    run.voice(T0 + 5 * S, "speaking");
-    run.feed(Input::Line, "voice", T0 + 5 * S, exact.clone());
-    run.feed(
-        Input::Line,
-        "voice",
-        T0 + 6 * S,
-        json!({ "text": "x", "by": "lamp", "source": "cached" }),
-    );
-    let outcomes = run.world.take_outcomes();
-    assert_eq!(outcomes.len(), 2, "{outcomes:?}");
-    assert_eq!(
-        (outcomes[0].what.as_str(), outcomes[0].took_ms),
-        ("exact", 2_000)
-    );
-    assert_eq!(
-        (outcomes[1].what.as_str(), outcomes[1].took_ms),
-        ("exact", 1_000)
-    );
-    assert!(
-        outcomes
-            .iter()
-            .all(|o| o.who == Actor::Voice && o.outcome == Went::Did)
     );
 }
 
@@ -718,216 +618,47 @@ fn a_hand_on_the_body_is_self_hand_and_its_changes_are_events() {
     assert!(kinds(&mut run).is_empty());
 }
 
-/// A line that says a Brain v3 ask (`voice/line`'s `ask`, #11909) is the
-/// voice's to end with its own `robot/outcome`: the bridge tells none for
-/// it, so "spoken" is counted once. The line before it still ends as it
-/// begins, a line whose `ask` is no id is told as before, and a skill's
-/// between the mind's decision and its answer leaves the answer its cause
-/// (Reviewer 4's P2).
+/// What was said is told by its words, and how an ask went by the part that did it, once: neither a line, nor
+/// a voice that is gone in the middle of one, makes an act of the world's own (contract 0.336).
 #[test]
-fn a_line_that_says_an_ask_is_left_to_the_voices_own_outcome() {
+fn the_end_of_an_ask_is_its_parts_alone() {
     let mut run = Replay::new();
-    let exact =
-        json!({ "text": "Time to drink.", "by": "skill", "source": "exact", "app": "water" });
-    let claimed = json!({ "text": "Smoke.", "by": "skill", "source": "exact",
-                          "app": "smoky-air", "ask": "say-b0-1" });
+    let line = json!({ "text": "a", "by": "lamp", "source": "reply", "request": 9,
+        "answers": "line-1", "ask": "dec-1-s1", "cut": true });
+    let last = |run: &mut Replay, at: u64| run.world.view(at, false).lamp.unwrap().last;
     run.voice(T0, "speaking");
-    run.feed(Input::Line, "voice", T0, exact.clone());
-    run.feed(
-        Input::Decision,
-        "mind",
-        T0 + S,
-        json!({ "id": "dec-1", "cause": "line", "cause_id": "line-1",
-                "acts": [{ "actor": "voice", "verb": "say", "setting": null }],
-                "said": true, "quiet": null }),
-    );
-    run.feed(Input::Line, "voice", T0 + 2 * S, claimed);
-    run.voice(T0 + 3 * S, "resting");
-    let outcomes = run.world.take_outcomes();
-    assert_eq!(outcomes.len(), 1, "only the line before: {outcomes:?}");
-    assert_eq!(
-        (outcomes[0].what.as_str(), outcomes[0].took_ms),
-        ("exact", 2_000)
-    );
-    // The mind's answer, after the skill's claimed line, keeps its cause.
-    run.feed(
-        Input::Said,
-        "voice",
-        T0 + 3 * S,
-        json!({ "text": "a", "finished": true, "request": 9 }),
-    );
-    run.feed(
-        Input::Line,
-        "voice",
-        T0 + 4 * S,
-        json!({ "text": "a", "by": "lamp", "source": "reply", "request": 9,
-                "answers": "line-1" }),
-    );
-    let odd = json!({ "text": "x", "by": "lamp", "source": "cached", "ask": "no id" });
-    run.voice(T0 + 5 * S, "speaking");
-    run.feed(Input::Line, "voice", T0 + 5 * S, odd);
-    run.voice(T0 + 6 * S, "resting");
-    let outcomes = run.world.take_outcomes();
-    assert_eq!(
-        outcomes
-            .iter()
-            .map(|o| (o.ask.as_str(), o.what.as_str(), o.cause.as_deref()))
-            .collect::<Vec<_>>(),
-        [
-            ("voice-9", "reply", Some("dec-1")),
-            (
-                format!("voice-line-{}", T0 + 5 * S).as_str(),
-                "cached",
-                None
-            )
-        ]
-    );
-}
-
-#[test]
-fn a_voice_gone_mid_line_fails_what_it_had_begun() {
-    let mut run = Replay::new();
-    run.voice(T0, "speaking");
-    run.feed(
-        Input::Said,
-        "voice",
-        T0,
-        json!({ "text": "a", "finished": false, "request": 3 }),
-    );
-    run.feed(
-        Input::Line,
-        "voice",
-        T0,
-        json!({ "text": "b", "by": "lamp", "source": "exact" }),
-    );
+    run.feed(Input::Line, "voice", T0 + S, line);
     run.world.voice_gone(T0 + S);
-    let outcomes = run.world.take_outcomes();
-    assert_eq!(outcomes.len(), 2, "{outcomes:?}");
-    assert!(
-        outcomes
-            .iter()
-            .all(|o| o.outcome == Went::Failed && o.why.as_deref() == Some("voice_gone"))
-    );
-    assert!(
-        run.world
-            .view(T0 + S, false)
-            .lamp
-            .clone()
-            .unwrap()
-            .doing
-            .is_empty()
-    );
-}
-
-/// The body's door is told here for a mood it refused; `pai-actions`' and
-/// `pai-tasks`' receipts are not: they say their own `robot/outcome`.
-#[test]
-fn a_doors_refusal_is_told_and_the_actions_and_tasks_say_their_own() {
-    let mut run = Replay::new();
-    let done = |server: &str, op: &str, outcome: &str, reason: Option<&str>, id: u64| {
-        let mut value = json!({ "server": server, "caller": "voice", "operation": op,
-            "outcome": outcome, "elapsed_us": 40_000, "request_id": id });
-        if let Some(reason) = reason {
-            value["reason"] = json!(reason);
-        }
-        value
-    };
-    run.feed(
-        Input::Action,
-        "actions",
-        T0,
-        done("actions", "light_on", "done", None, 1),
-    );
-    run.feed(
-        Input::Action,
-        "actions",
-        T0,
-        done("actions", "volume_level", "done", None, 2),
-    );
-    run.feed(
-        Input::Action,
-        "body_mood",
-        T0,
-        done("body_mood", "gesture", "done", None, 3),
-    );
-    // The body tells a refused gesture itself (#11816); a refused mood it does not.
-    run.feed(
-        Input::Action,
-        "body_mood",
-        T0,
-        done("body_mood", "gesture", "refused", Some("busy"), 4),
-    );
-    run.feed(
-        Input::Action,
-        "body_mood",
-        T0,
-        done("body_mood", "mood", "refused", Some("busy"), 7),
-    );
-    run.feed(
-        Input::Action,
-        "actions",
-        T0,
-        done("actions", "set_timer", "failed", Some("io"), 5),
-    );
-    run.feed(
-        Input::Action,
-        "tasks",
-        T0,
-        done("tasks", "work", "refused", Some("busy"), 8),
-    );
-    // A receipt whose sender is not its server is not read.
-    run.feed(
-        Input::Action,
+    assert!(last(&mut run, T0 + S).is_empty());
+    let end = told(
         "voice",
-        T0,
-        done("actions", "light_off", "done", None, 6),
+        "dec-1-s1",
+        Some("dec-1"),
+        "say",
+        "failed",
+        T0 + 2 * S,
     );
-    assert_eq!(run.counts.unreadable, 1);
-    let outcomes = run.world.take_outcomes();
-    let told: Vec<_> = outcomes
-        .iter()
-        .map(|o| {
-            (
-                o.ask.as_str(),
-                o.who,
-                o.what.as_str(),
-                o.outcome,
-                o.why.as_deref(),
-            )
-        })
-        .collect();
-    assert_eq!(
-        told,
-        [(
-            "body_mood-7",
-            Actor::Body,
-            "mood",
-            Went::Dropped,
-            Some("busy")
-        ),]
-    );
-    assert!(outcomes.iter().all(|o| o.took_ms == 40));
+    run.ended("voice", T0 + 2 * S, end);
+    let lamp = run.world.view(T0 + 2 * S, false).lamp.unwrap();
+    assert!(lamp.doing.is_empty(), "{:?}", lamp.doing);
+    let asks: Vec<_> = lamp.last.iter().map(|act| act.ask.as_str()).collect();
+    assert_eq!(asks, ["dec-1-s1"]);
 }
 
 #[test]
-fn an_actors_own_outcome_is_taken_and_the_bridges_own_is_passed_over() {
+fn a_parts_end_is_taken_and_words_where_a_code_goes_are_not() {
     let mut run = Replay::new();
     let outcome = |ask: &str| {
         json!({ "ask": ask, "cause": null, "who": "skills", "what": "sip_of_water",
                 "outcome": "did", "why": null, "by": null, "at_us": T0, "took_ms": 5 })
     };
     run.ended("skills", T0, outcome("skills-1"));
-    run.ended(crate::OUTCOMES, T0, outcome("body-1"));
     // Words where a code goes are refused.
     run.ended("skills", T0, outcome("You said hello"));
     assert_eq!(run.counts.unreadable, 1);
     let view = run.world.view(T0, false);
     assert_eq!(view.lamp.clone().unwrap().last.len(), 1);
     assert_eq!(view.lamp.clone().unwrap().last[0].act, "sip_of_water");
-    assert!(
-        run.world.take_outcomes().is_empty(),
-        "nothing to publish again"
-    );
 }
 
 /// An act of the library's is one thing the lamp did: `tada`, a rise, a light and two sweeps, was
@@ -1032,17 +763,6 @@ fn an_act_under_way_is_told_by_its_name_and_with_who_asked() {
     let piece = goes("act-7-0", "move", "done", "move.drawn", T0 + 2 * S);
     run.feed(Input::Progress, "body", T0 + 2 * S, piece);
     assert_eq!(doing(&mut run, T0 + 2 * S), [danced]);
-    // Its end on the old topic says nothing: the new one tells it.
-    let end = told(
-        "body",
-        "d-1-0",
-        Some("l-1"),
-        "act.dance_529",
-        "did",
-        T0 + 3 * S,
-    );
-    run.feed(Input::Outcome, "act", T0 + 3 * S, end);
-    assert_eq!(doing(&mut run, T0 + 3 * S)[0].1, "dance_529");
     let over = goes("d-1-0", "move", "done", "act.dance_529", T0 + 3 * S);
     run.feed(Input::Progress, "act", T0 + 3 * S, over);
     assert_eq!(doing(&mut run, T0 + 3 * S), []);
@@ -1076,7 +796,7 @@ fn an_act_whose_first_piece_is_passed_over_is_told_once() {
     let root = tempfile::tempdir().unwrap();
     let bus = pai_bus::Bus::new(root.path()).unwrap();
     let mut ears: Vec<_> = (Input::ALL.into_iter())
-        .filter(|input| matches!(input, Input::Turns | Input::Progress | Input::Outcome))
+        .filter(|input| matches!(input, Input::Turns | Input::Progress))
         .map(|input| {
             let topic = input.topic_and_type().0;
             (input, bus.subscribe(topic, "world").unwrap())
@@ -1089,6 +809,8 @@ fn an_act_whose_first_piece_is_passed_over_is_told_once() {
     turns.publish_json(at, &turn).unwrap();
     for (ask, cause, what, went, why) in [
         ("act-7-0", "d-1-0", "move.drawn", "dropped", "busy"),
+        ("d-1-0", "l-1", "act.dance_529", "failed", "script"),
+        // Told twice (contract 0.336).
         ("d-1-0", "l-1", "act.dance_529", "failed", "script"),
     ] {
         let mut end = told("body", ask, Some(cause), what, went, at);
@@ -1113,8 +835,7 @@ fn an_act_whose_first_piece_is_passed_over_is_told_once() {
     )
     .unwrap();
     crate::read::look_on(&mut world, &mut ears, Some(&ready), &mut counts, &now);
-    // Each end is on both topics, and taken from one.
-    assert_eq!((counts.received, counts.unreadable), (5, 0));
+    assert_eq!((counts.received, counts.unreadable), (4, 0));
     let lamp = world.view(at, false).lamp.unwrap();
     let last: Vec<_> = lamp.last.iter().map(|act| act.act.as_str()).collect();
     assert_eq!(last, ["act.dance_529"]);
@@ -2822,125 +2543,6 @@ fn a_view_is_said_at_once_on_a_change_and_each_second() {
     assert_eq!(held.unwrap().state.seq, 5);
 }
 
-/// The voice says which line a reply answers (`voice/line`, contract 0.124)
-/// and the mind which line it decided on, so a reply's cause is no guess of
-/// times: a decision published after the words began (#11952) is still its
-/// own, and none is another line's.
-#[test]
-fn a_replys_cause_is_the_minds_decision_for_the_line_it_answers() {
-    let mut run = Replay::new();
-    let decision = |id: &str, cause: &str, line: &str, said: bool| json!({ "id": id, "cause": cause, "cause_id": line, "acts": [], "said": said });
-    let said = |request: u64| json!({ "text": "a", "finished": true, "request": request });
-    let line = |request: u64, answers: &str| {
-        json!({ "text": "a", "by": "lamp", "source": "reply", "request": request,
-                "answers": answers })
-    };
-    // What the mind says of its own accord is `voice/say`'s, not the next reply's.
-    let own = decision("dec-1", "moment", "imp-1", true);
-    run.feed(Input::Decision, "mind", T0, own);
-    // The words first, and the decision long after: pai-mind's ids carry
-    // its start tag, capitals included.
-    run.feed(Input::Said, "voice", T0 + S, said(1));
-    let first = decision("d-7F3A-a1", "line", "line-1", true);
-    run.feed(Input::Decision, "mind", T0 + 9 * S, first);
-    // The next line's is in before this reply ends: each keeps its own.
-    let mut second = decision("d-7F3A-a2", "line", "line-3", true);
-    // An answer to an earlier line too (0.117) is that line's.
-    second["also"] = json!(["line-2"]);
-    run.feed(Input::Decision, "mind", T0 + 9 * S, second);
-    run.feed(Input::Line, "voice", T0 + 9 * S, line(1, "line-1"));
-    run.feed(Input::Said, "voice", T0 + 30 * S, said(2));
-    run.feed(Input::Line, "voice", T0 + 31 * S, line(2, "line-2"));
-    // The voice's own words to that line, a line the mind stayed quiet to,
-    // and a reply that names none.
-    let mut lost = line(3, "line-3");
-    lost["own"] = json!("turn_lost");
-    run.feed(Input::Line, "voice", T0 + 32 * S, lost);
-    let quiet = decision("d-7F3A-a3", "line", "line-4", false);
-    run.feed(Input::Decision, "mind", T0 + 40 * S, quiet);
-    run.feed(Input::Line, "voice", T0 + 42 * S, line(4, "line-4"));
-    let mut nobodys = line(5, "");
-    nobodys.as_object_mut().unwrap().remove("answers");
-    run.feed(Input::Line, "voice", T0 + 44 * S, nobodys);
-    // A fixed line is no answer of the mind's, whenever it is said.
-    run.voice(T0 + 47 * S, "speaking");
-    let fixed = json!({ "text": "c", "by": "lamp", "source": "exact" });
-    run.feed(Input::Line, "voice", T0 + 47 * S, fixed);
-    run.voice(T0 + 48 * S, "listening");
-    let causes: Vec<_> = run
-        .world
-        .take_outcomes()
-        .into_iter()
-        .map(|o| (o.ask, o.cause))
-        .collect();
-    let of = |ask: &str, cause: Option<&str>| (ask.to_string(), cause.map(str::to_string));
-    assert_eq!(
-        causes,
-        [
-            of("voice-1", Some("d-7F3A-a1")),
-            of("voice-2", Some("d-7F3A-a2")),
-            of("voice-3", None),
-            of("voice-4", None),
-            of("voice-5", None),
-            of(&format!("voice-line-{}", T0 + 47 * S), None),
-        ]
-    );
-}
-
-#[test]
-fn the_last_acts_carry_each_asks_id_and_cause_and_ids_come_again_on_a_replay() {
-    let run =
-        || {
-            let mut run = Replay::new();
-            run.feed(Input::Decision, "mind", T0,
-            json!({ "id": "dec-7", "cause": "line", "cause_id": "l1", "acts": [], "said": true }));
-            run.voice(T0 + S, "speaking");
-            run.feed(
-                Input::Said,
-                "voice",
-                T0 + S,
-                json!({ "text": "x", "finished": true, "request": 7 }),
-            );
-            run.feed(
-                Input::Line,
-                "voice",
-                T0 + 2 * S,
-                json!({ "text": "x", "by": "lamp", "source": "reply", "request": 7,
-                        "answers": "l1" }),
-            );
-            run.voice(T0 + 2 * S, "listening");
-            run.feed(
-                Input::Line,
-                "voice",
-                T0 + 3 * S,
-                json!({ "text": "y", "by": "lamp", "source": "cached" }),
-            );
-            run.feed(
-                Input::Line,
-                "voice",
-                T0 + 3 * S,
-                json!({ "text": "z", "by": "lamp", "source": "cached" }),
-            );
-            run.voice(T0 + 4 * S, "speaking");
-            run.voice(T0 + 5 * S, "listening");
-            run.world.view(T0 + 6 * S, false).lamp.unwrap().last
-        };
-    let last = run();
-    let ids: Vec<_> = last
-        .iter()
-        .map(|l| (l.ask.clone(), l.cause.clone()))
-        .collect();
-    assert_eq!(
-        ids,
-        [
-            ("voice-7".to_string(), Some("dec-7".to_string())),
-            (format!("voice-line-{}", T0 + 3 * S), None),
-            (format!("voice-line-{}-1", T0 + 3 * S), None),
-        ]
-    );
-    assert_eq!(run(), last, "the same messages give the same ids");
-}
-
 /// A face as the eyes say it: `height` a share of the picture's.
 fn face_json(id: &str, height: f32, facing: bool, speaking: Option<&str>) -> Value {
     let mut face = json!({ "id": id, "xmin": 0.3, "ymin": 0.1, "xmax": 0.5,
@@ -3268,6 +2870,63 @@ fn the_lamps_mood_and_health_show_while_fresh() {
             .health
             .is_none()
     );
+}
+
+/// Each part that isn't well is told with its own words and since when, however its words change, until
+/// it is well; one never heard from too. All of it goes when nobody says the lamp's health any more.
+#[test]
+fn each_part_that_is_not_well_is_told_with_its_words_and_since_when() {
+    let mut run = Replay::new();
+    let item = |name: &str, level: &str, message: &str, age_ms: u64| json!({"name": name, "level": level, "message": message, "age_ms": age_ms});
+    let mut told = |at: u64, level: &str, items: Vec<Value>, missing: Vec<&str>| {
+        let said = json!({"level": level, "message": "", "items": items, "missing": missing});
+        run.feed(Input::Health, "health", at, said);
+        let me = run.world.view(at, false).lamp.clone().unwrap();
+        let unwell = me.unwell.into_iter();
+        (unwell.map(|one| (one.part, one.says, one.since_us))).collect::<Vec<_>>()
+    };
+    let eyes = |says: &str| ("eyes".to_owned(), says.to_owned(), T0);
+    let light = item("light", "ok", "", 100);
+    let first = item("eyes", "warn", "the camera does not open", 0);
+    assert_eq!(
+        told(T0, "warn", vec![first, light.clone()], vec![]),
+        [eyes("the camera does not open")]
+    );
+    let quiet = "the camera does not open; not heard from for 6 s";
+    assert_eq!(
+        told(
+            T0 + 6 * S,
+            "warn",
+            vec![
+                item("eyes", "warn", quiet, 6_000),
+                item("light", "stale", "not heard from for 5 s", 5_000)
+            ],
+            vec!["learn"]
+        ),
+        [
+            eyes(quiet),
+            (
+                "light".to_owned(),
+                "not heard from for 5 s".to_owned(),
+                T0 + S
+            ),
+            (
+                "learn".to_owned(),
+                "has never reported".to_owned(),
+                T0 + 6 * S
+            )
+        ]
+    );
+    let well = item("eyes", "ok", "", 0);
+    assert_eq!(told(T0 + 8 * S, "ok", vec![well, light], vec![]), []);
+    // Ill anew is since then, and with nobody to say it nothing is known.
+    let again = item("eyes", "error", "two\nlines", 0);
+    assert_eq!(
+        told(T0 + 10 * S, "error", vec![again], vec![]),
+        [("eyes".to_owned(), "two lines".to_owned(), T0 + 10 * S)]
+    );
+    let later = run.world.view(T0 + 26 * S, false).lamp.clone().unwrap();
+    assert!(later.unwell.is_empty() && later.health.is_none());
 }
 
 #[test]
@@ -3625,66 +3284,6 @@ fn a_move_cut_short_is_no_longer_doing_once_the_body_says_so() {
     assert_eq!(doing(&mut run, T0 + 12 * S), 1);
     run.ended("body", T0 + 13 * S, cut("b-4", T0 + 13 * S));
     assert_eq!(doing(&mut run, T0 + 13 * S), 0);
-}
-
-#[test]
-fn the_body_doors_malformed_move_and_failures_are_told_and_only_its_busy_refusals_left_to_it() {
-    let mut run = Replay::new();
-    let done = |op: &str, outcome: &str, reason: &str, id: u64| {
-        json!({ "server": "body_mood", "caller": "voice", "operation": op,
-                "outcome": outcome, "reason": reason, "elapsed_us": 2_000, "request_id": id })
-    };
-    // A malformed inline move never reaches the body's choice of a gesture.
-    run.feed(
-        Input::Action,
-        "body_mood",
-        T0,
-        done("move", "refused", "bad_request", 42),
-    );
-    run.feed(
-        Input::Action,
-        "body_mood",
-        T0,
-        done("gesture", "failed", "io", 43),
-    );
-    // A busy refusal the body tells itself on robot/outcome.
-    run.feed(
-        Input::Action,
-        "body_mood",
-        T0,
-        done("gesture", "refused", "busy", 44),
-    );
-    run.feed(
-        Input::Action,
-        "body_mood",
-        T0,
-        done("move", "refused", "busy", 45),
-    );
-    let told: Vec<_> = run
-        .world
-        .take_outcomes()
-        .into_iter()
-        .map(|o| (o.ask, o.who, o.what, o.outcome, o.why))
-        .collect();
-    assert_eq!(
-        told,
-        [
-            (
-                "body_mood-42".to_string(),
-                Actor::Body,
-                "move".to_string(),
-                Went::Dropped,
-                Some("bad_request".to_string())
-            ),
-            (
-                "body_mood-43".to_string(),
-                Actor::Body,
-                "gesture".to_string(),
-                Went::Failed,
-                Some("io".to_string())
-            ),
-        ]
-    );
 }
 
 /// The consents as the voice says them, the seen-activity yes as `yes`.
@@ -5732,11 +5331,10 @@ fn a_line_is_told_with_who_said_it_and_never_with_a_guess() {
 }
 
 /// The voice's own words as it says them, a reply by its request and a fixed line with neither
-/// request nor ask, are one entry each, whole or cut. A reply that failed told no words: its
-/// outcome is told.
+/// request nor ask, are one entry each, whole or cut.
 #[test]
 fn a_reply_and_a_fixed_line_are_told_once() {
-    use WorldEventKind::{Outcome, Said};
+    use WorldEventKind::Said;
     let mut run = Replay::new();
     let reply = |request: u64, cut: bool| {
         json!({"text": "Okay.", "by": "lamp", "source": "reply", "request": request,
@@ -5764,18 +5362,6 @@ fn a_reply_and_a_fixed_line_are_told_once() {
         run.voice(T0 + (at + 1) * S, "listening");
     }
     assert_eq!(kinds(&mut run, T0 + 9 * S), [Said; 5]);
-    // Each still has its outcome for the others.
-    let ends = run.world.take_outcomes();
-    assert_eq!(ends.len(), 5, "{ends:?}");
-    run.feed(
-        Input::Said,
-        "voice",
-        T0 + 10 * S,
-        json!({"request": 3, "text": "Well", "finished": false}),
-    );
-    run.world.voice_gone(T0 + 11 * S);
-    let after = kinds(&mut run, T0 + 11 * S);
-    assert_eq!(after[5..], [Outcome]);
 }
 
 /// `self.sign_in` (contract 0.235): how far a sign-in is as `pai-tasks` said it last, gone when there is

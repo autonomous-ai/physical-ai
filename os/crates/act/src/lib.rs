@@ -31,7 +31,6 @@ mod alone;
 mod alone_tests;
 pub mod carried;
 mod fold;
-mod moves;
 pub mod opening;
 mod own_face;
 pub mod phrases;
@@ -88,6 +87,7 @@ const TALKERS_LINE_US: u64 = 15_000_000;
 /// A timer waits this long before it is judged: the stream may ask it of a line whose verdict comes
 /// just after the ask. One that names its line waits for that line's own verdict.
 const TIMER_WAITS_US: u64 = 1_000_000;
+use pai_ipc::act_ends::{self, Where};
 /// A kept topic not renewed in this long is taken as gone.
 use pai_ipc::start_asks::{STALE_US, Verdicts, world_holds};
 /// A talk is worded and begun within this or not at all.
@@ -98,10 +98,8 @@ const TALK_ANSWER_GRACE_MS: u64 = 1_500;
 const NO_ANSWER: &str = "no_answer";
 /// The talker answered, and left the talk unsaid.
 const NOT_SAID: &str = "not_said";
-/// The refusals of a talk's first piece the voice tells the end of itself, on `robot/outcome`.
-/// What the voice says under an ask of its own, by name, on `robot/outcome`.
+/// What the voice says under an ask of its own, by name, on `act/progress`.
 const SAY: &str = "say";
-const VOICE_TELLS: [&str; 3] = ["held", "outranked", TAKEN_BACK];
 /// The voice had a talk's first piece after all, too late to tell: the talk was taken back from it.
 const TAKEN_BACK: &str = "taken_back";
 /// How long a part has to take or refuse an ask.
@@ -152,6 +150,12 @@ struct Replied {
     /// Of work for the agent, a setting, or a move the body was never asked: how the ask ended, when
     /// its program tells no end of it.
     ends: Option<Went>,
+    /// The part said no itself, so it tells the end.
+    told: bool,
+    /// Its answer didn't come, and its part's list has how it ended.
+    known: Option<Box<ActProgress>>,
+    /// Its answer didn't come, and the list couldn't be read: looked at again.
+    look_again: bool,
 }
 
 impl Replied {
@@ -172,6 +176,14 @@ impl Replied {
         Self {
             why: why.into(),
             ..Self::default()
+        }
+    }
+
+    /// The voice's own no, whose end it tells itself.
+    fn told(why: &str) -> Self {
+        Self {
+            told: true,
+            ..Self::refused(why)
         }
     }
 
@@ -231,16 +243,7 @@ impl Ended {
             ActionKind::Talk => (Actor::Voice, "talk".to_owned()),
             ActionKind::Skill => (Actor::Skills, named("run", Some(what))),
             ActionKind::Timer => (Actor::Schedule, "set_timer".to_owned()),
-            ActionKind::Call => {
-                let args = json!(request.action.args);
-                let who = Actor::of_ask(what, &args);
-                let on = match what {
-                    pai_msgs::SET_SETTING => args["name"].as_str(),
-                    _ => args["to"].as_str().filter(|_| who == Actor::Light),
-                };
-                let name = RobotOutcome::act(what, on);
-                (who, name.unwrap_or_else(|| "call".to_owned()))
-            }
+            ActionKind::Call => Self::of_call(what, &json!(request.action.args)),
             ActionKind::Task => (Actor::Tasks, "task".to_owned()),
             ActionKind::Feel
             | ActionKind::Note
@@ -252,6 +255,54 @@ impl Ended {
         Some(Self {
             ask: request.id.clone(),
             cause: request.cause.clone(),
+            who,
+            what,
+        })
+    }
+
+    /// Who does the call `name`, and the name its end has.
+    fn of_call(name: &str, args: &Value) -> (pai_msgs::Actor, String) {
+        let who = pai_msgs::Actor::of_ask(name, args);
+        let on = match name {
+            pai_msgs::SET_SETTING => args["name"].as_str(),
+            _ => args["to"]
+                .as_str()
+                .filter(|_| who == pai_msgs::Actor::Light),
+        };
+        let what = pai_msgs::RobotOutcome::act(name, on);
+        (who, what.unwrap_or_else(|| "call".to_owned()))
+    }
+
+    /// The ends a `pai-act` that is gone left untold, by the last it said of itself (`act/now`): what
+    /// still waited never began, and how a talk or an act of the library's went isn't known. What a
+    /// part of its own had under way, that part ends (contract 0.151).
+    fn left(now: &ActNow) -> Vec<(Self, Went)> {
+        use pai_msgs::ActionKind::{Act, Talk};
+        let queues = [&now.head, &now.voice, &now.skills];
+        let began = (queues.iter().filter_map(|queue| queue.now.as_ref()))
+            .filter(|held| matches!(held.kind, Some(Act | Talk)))
+            .map(|held| (held, Went::Failed));
+        let waited = queues.iter().flat_map(|queue| &queue.waiting);
+        (began.chain(waited.map(|held| (held, Went::Dropped))))
+            .filter_map(|(held, went)| Some((Self::of_held(held)?, went)))
+            .collect()
+    }
+
+    fn of_held(held: &pai_msgs::ActHeld) -> Option<Self> {
+        use pai_msgs::{ActionKind, Actor, RobotOutcome};
+        let named = |verb: &str| {
+            RobotOutcome::act(verb, held.what.as_deref()).unwrap_or_else(|| verb.to_owned())
+        };
+        let (who, what) = match held.kind? {
+            ActionKind::Body => (Actor::Body, named(RobotOutcome::MOVE)),
+            ActionKind::Act => (Actor::Body, named("act")),
+            ActionKind::Skill => (Actor::Skills, named("run")),
+            ActionKind::Talk => (Actor::Voice, "talk".to_owned()),
+            _ => return None,
+        };
+        Some(Self {
+            ask: held.id.clone(),
+            cause: held.cause.clone(),
             who,
             what,
         })
@@ -329,6 +380,8 @@ pub struct Act {
     /// `act/now`, and what it last said and when.
     now: pai_bus::Publisher,
     said: Option<(ActNow, u64)>,
+    /// The last word of the `pai-act` before this one, until what it left open is ended.
+    left: Option<ActNow>,
     /// `robot/outcome`, for an act no part will tell the end of.
     ended: pai_ipc::act_ends::ActEnds,
     /// `policy/decisions`, written until 10 January for the SDK's apps.
@@ -373,8 +426,14 @@ pub struct Act {
     lit: Vec<Lit>,
     /// The talks being worded or said, whose end is told here.
     talks: talks::Talks,
-    /// The moves the body has, whose end is told here once the body can't.
-    moves: moves::Moves,
+    /// The asks that ended last. An end can come twice, told again or found on a list as well as heard:
+    /// the first one counts.
+    over: std::collections::VecDeque<String>,
+    /// The asks to look up on the lists, each once this time is past: the lights, which nobody answers and
+    /// none is taken once its claim is over, and those whose list couldn't be read.
+    unread: Vec<(Ended, u64)>,
+    /// Where the parts keep their lists of what they have.
+    lists: Bus,
     /// The talks said as they are written, open now.
     pieces: pieces::Pieces,
     /// `mind/decision`: the voice's asks that carry a talk's words.
@@ -477,7 +536,7 @@ impl Act {
                 pai_msgs::CallVerdict::TYPE,
                 pai_msgs::CallVerdict::WRITERS,
             )?,
-            outcomes: bus.subscribe(pai_msgs::RobotOutcome::TOPIC, BUS_NAME)?,
+            outcomes: pai_ipc::act_ends::subscribe(bus, BUS_NAME)?,
             // The body's lease (`pai-body` alone): while a paired computer
             // holds the head, the lamp's own minds wait for it.
             lease: one_writer(bus, BodyLease::TOPIC, BodyLease::TYPE, BodyLease::WRITERS)?,
@@ -517,6 +576,7 @@ impl Act {
             told: bus.publisher_declared(ActTurn::TOPIC, &ActTurn::declaration(), BUS_NAME)?,
             now: bus.publisher_declared(ActNow::TOPIC, &ActNow::declaration(), BUS_NAME)?,
             said: None,
+            left: (bus.latest(ActNow::TOPIC)?).and_then(|last| last.parse().ok()),
             ended: pai_ipc::act_ends::ActEnds::on(bus, BUS_NAME)?,
             decisions: bus.publisher_declared(
                 pai_msgs::Decision::TOPIC,
@@ -541,7 +601,9 @@ impl Act {
             stopped: None,
             lit: Vec::new(),
             talks: talks::Talks::default(),
-            moves: moves::Moves::default(),
+            over: Default::default(),
+            unread: Vec::new(),
+            lists: bus.clone(),
             pieces: pieces::Pieces::default(),
             minds: one_writer(
                 bus,
@@ -631,6 +693,17 @@ impl Act {
     /// gives each new request its turn or passes it over, and sends a step's
     /// next move when its turn comes.
     pub fn poll(&mut self, now_us: u64) {
+        for (ended, went) in self.left.take().iter().flat_map(Ended::left) {
+            // The last one's own list knows better, if it came to write that end.
+            if self.ended.holds().knows_the_end_of(&ended.ask) {
+                continue;
+            }
+            (self.note)(format!(
+                "act/request {}: left by the last pai-act",
+                ended.ask
+            ));
+            self.end(ended, went, "not_known", now_us);
+        }
         self.read(now_us);
         self.look_at_library(now_us);
         let gate = self.gate(now_us);
@@ -1277,6 +1350,20 @@ impl Act {
                     };
                     lit(&mut self.lit, asked, back);
                 }
+                let until_us = pai_ipc::monotonic_us().saturating_add(lasts_us);
+                match self.unread.iter_mut().find(|(asked, _)| asked.ask == id) {
+                    Some((_, until)) => *until = until_us,
+                    None if back => {}
+                    None => self.unread.push((
+                        Ended {
+                            ask: id.clone(),
+                            cause: cause.clone(),
+                            who: pai_msgs::Actor::Light,
+                            what: "light".to_owned(),
+                        },
+                        until_us,
+                    )),
+                }
                 let shown = Shown {
                     light,
                     pattern,
@@ -1309,19 +1396,6 @@ impl Act {
                 if matches!(ask, turns::Ask::Talk { .. }) {
                     self.talks.asked();
                 }
-                if let turns::Ask::Move {
-                    id, cause, name, ..
-                } = &ask
-                {
-                    let what =
-                        pai_msgs::RobotOutcome::act(pai_msgs::RobotOutcome::MOVE, Some(name));
-                    self.moves.sent(Ended {
-                        ask: id.clone(),
-                        cause: cause.clone(),
-                        who: pai_msgs::Actor::Body,
-                        what: what.unwrap_or_else(|| pai_msgs::RobotOutcome::MOVE.to_owned()),
-                    });
-                }
                 if let turns::Ask::Timer { by, .. } | turns::Ask::Call { by, .. } = &mut ask {
                     let line = by.line.as_deref();
                     by.person = line.and_then(|line| said_by(line, self.world_seen.as_ref()?));
@@ -1329,6 +1403,44 @@ impl Act {
                 self.parts.send(ask);
             }
         }
+    }
+
+    /// An act ended so, as its part told it: its turn is free, and what waited for it goes on. The move
+    /// that goes next.
+    fn ended_so(
+        &mut self,
+        outcome: &pai_msgs::RobotOutcome,
+        gate: &turns::Gate,
+        now_us: u64,
+    ) -> Option<turns::Ask> {
+        if self.over.contains(&outcome.ask) {
+            return None;
+        }
+        self.over.push_back(outcome.ask.clone());
+        if self.over.len() > pai_msgs::ActHolds::ENDS_KEPT {
+            self.over.pop_front();
+        }
+        self.turns.stood(outcome, now_us);
+        self.turns.refused(outcome);
+        let next = (self.turns).outcome(&outcome.ask, &outcome.outcome, gate, now_us);
+        self.record.did(outcome, now_us);
+        let by = outcome.by.clone().map(|by| (by, outcome.by_ask.clone()));
+        self.step_over(&outcome.ask, outcome.outcome, outcome.why.as_deref(), by);
+        self.pieces.over(&outcome.ask);
+        self.alone
+            .ended(&outcome.ask, outcome.outcome, outcome.heard);
+        self.unread.retain(|(asked, _)| asked.ask != outcome.ask);
+        self.talks.ended(outcome);
+        // Of a talk given up before its first word the voice begins no phrase, so it tells no end of
+        // one: this is its end.
+        if outcome.who == pai_msgs::Actor::Voice
+            && outcome.outcome != Went::Did
+            && let Some(of) = self.phrases.speech_of_ask(&outcome.ask)
+        {
+            self.phrases.ends(&of, true);
+            self.turns.speech_cut(&of);
+        }
+        next
     }
 
     /// The one end of an act no part will tell: `act/progress` and `robot/outcome` under its id.
@@ -1350,15 +1462,15 @@ impl Act {
     /// An act taken that can't go yet: only here is it known.
     fn waits(&mut self, act: Ended, asked_by: Option<String>, now_us: u64) {
         let ask = (act.ask.as_str(), act.cause.as_deref());
-        let waits = ActProgress::waits(ask, act.who, act.what, now_us);
+        let Some(kind) = pai_msgs::ActSort::of(act.who) else {
+            return;
+        };
+        let waits = ActProgress::waits(ask, kind, act.what, now_us);
         self.going(waits, asked_by);
     }
 
     /// An act that waits or started, on `act/progress`, with the work and the person it is for.
-    fn going(&mut self, told: Option<ActProgress>, asked_by: Option<String>) {
-        let Some(told) = told else {
-            return;
-        };
+    fn going(&mut self, told: ActProgress, asked_by: Option<String>) {
         let task = self.turns.task_of(&told.id);
         let told = ActProgress {
             task,
@@ -1517,8 +1629,6 @@ impl Act {
         while let Ok(Some(message)) = self.plays.recv(Duration::ZERO) {
             match message.parse::<BodyNow>() {
                 Ok(plays) => {
-                    let said = &message.header;
-                    self.moves.body(&said.boot, &plays, said.at_us, now_us);
                     self.reflex_at = Some((now_us, plays.reflex.is_some() || plays.other));
                     self.other_plays = plays.other;
                     if let Some(ask) = &plays.ask {
@@ -1577,7 +1687,6 @@ impl Act {
         while let Ok(Some(message)) = self.voice.recv(Duration::ZERO) {
             match message.parse::<pai_msgs::VoiceNow>() {
                 Ok(voice) if voice.check().is_ok() => {
-                    self.talks.voice(&message.header.boot, now_us);
                     self.voice_at = now_us;
                     let line = voice.answers.as_deref();
                     self.turns.answering(line.map(|line| (line, voice.at_us)));
@@ -1607,39 +1716,72 @@ impl Act {
         }
         let gate = self.gate(now_us);
         let mut next = Vec::new();
-        while let Ok(Some(message)) = self.outcomes.recv(Duration::ZERO) {
-            if let Ok(outcome) = message.parse::<pai_msgs::RobotOutcome>() {
-                self.turns.stood(&outcome, now_us);
-                self.turns.refused(&outcome);
-                next.extend(
-                    self.turns
-                        .outcome(&outcome.ask, &outcome.outcome, &gate, now_us),
-                );
-                self.record.did(&outcome, now_us);
-                let by = outcome.by.clone().map(|by| (by, outcome.by_ask.clone()));
-                self.step_over(&outcome.ask, outcome.outcome, outcome.why.as_deref(), by);
-                self.pieces.over(&outcome.ask);
-                self.alone
-                    .ended(&outcome.ask, outcome.outcome, outcome.heard);
-                self.moves.over(&outcome.ask);
-                self.talks.ended(&outcome);
-                // Of a talk given up before its first word the voice begins no phrase, so it tells no
-                // end of one: this is its end.
-                if outcome.who == pai_msgs::Actor::Voice
-                    && outcome.outcome != Went::Did
-                    && let Some(of) = self.phrases.speech_of_ask(&outcome.ask)
-                {
-                    self.phrases.ends(&of, true);
-                    self.turns.speech_cut(&of);
-                }
+        // Whoever has an ask is on a list, and strikes it off after telling its end. So what is told is
+        // read after the lists, and the answers, which name what to look for, before them.
+        let came: Vec<Answer> = (self.came.take().into_iter())
+            .chain(std::iter::from_fn(|| self.answers.try_recv().ok()))
+            .collect();
+        for answer in &came {
+            if let Some(talk) = answer.talk.clone() {
+                let words = match &answer.replied.worded {
+                    Some(Worded::Said(Some(say))) => talks::Words::Asked(say.clone()),
+                    // No answer is not a no: the talk may still be said.
+                    Some(Worded::Said(None)) | None => talks::Words::Unknown,
+                    Some(Worded::Unsaid) => talks::Words::None,
+                };
+                self.talks.answered(talk, words);
             }
+        }
+        let find = |parts: &[&str], ask: &str| act_ends::find(&self.lists, parts, ask);
+        if self.talks.is_open() {
+            self.talks
+                .look_at_the_talkers(|ask| find(&["mind"], ask) != Where::Nobody);
         }
         while let Ok(Some(message)) = self.minds.recv(Duration::ZERO) {
             if let Ok(decision) = message.parse::<pai_msgs::MindDecision>() {
                 for line in decision.also.iter().chain([&decision.cause_id]) {
                     self.alone.over(line);
                 }
-                self.talks.decided(&message.header.boot, decision, now_us);
+                self.talks.decided(decision);
+            }
+        }
+        if self.talks.is_open() {
+            self.talks
+                .look_at_the_voices(|ask| find(act_ends::VOICE, ask));
+        }
+        let now = pai_ipc::monotonic_us();
+        let (mut nobodys, mut missed) = (Vec::new(), Vec::new());
+        self.unread.retain(|(asked, until_us)| {
+            if *until_us >= now {
+                return true;
+            }
+            match find(lists_of(asked.who), &asked.ask) {
+                Where::Unreadable => return true,
+                // Its part tells the end.
+                Where::Held => {}
+                Where::Ended(end) => missed.push(end),
+                Where::Nobody | Where::NoList => nobodys.push(asked.clone()),
+            }
+            false
+        });
+        missed.extend(
+            came.iter()
+                .filter_map(|answer| answer.replied.known.clone()),
+        );
+        while let Ok(Some(message)) = self.outcomes.recv(Duration::ZERO) {
+            if let Ok(act) = message.parse::<ActProgress>()
+                && let Some(outcome) = act.end()
+            {
+                next.extend(self.ended_so(&outcome, &gate, now_us));
+            }
+        }
+        // Told already, maybe not heard: how it ended stands on its part's list.
+        for end in missed.iter().filter_map(|end| end.end()) {
+            next.extend(self.ended_so(&end, &gate, now_us));
+        }
+        for asked in nobodys {
+            if !self.over.contains(&asked.ask) {
+                self.end(asked, Went::Dropped, NO_ANSWER, now_us);
             }
         }
         while let Ok(Some(message)) = self.lines_said.recv(Duration::ZERO) {
@@ -1652,47 +1794,54 @@ impl Act {
                 self.record.light(&show, now_us);
             }
         }
-        while let Some(Answer {
+        for Answer {
             id,
             replied,
             talk,
             say,
             work,
-        }) = (self.came.take()).or_else(|| self.answers.try_recv().ok())
+        } in came
         {
-            self.moves.answered(&id, replied.accepted, now_us);
+            // One its part had and is through with has its end, whatever came of the answer.
+            let told = self.over.contains(&id);
+            if replied.look_again
+                && !told
+                && let Some(asked) = say.as_ref().or(work.as_ref())
+            {
+                self.unread.push((asked.clone(), 0));
+            }
             if !replied.accepted {
                 self.timers.running.retain(|timer| timer.id != id);
                 (self.note)(format!("act/request {id}: refused ({})", replied.why));
                 self.turns.outcome(&id, &Went::Dropped, &gate, now_us);
                 self.step_over(&id, Went::Dropped, Some(&replied.why), None);
             }
-            if let Some(talk) = talk {
-                // No answer is not a no: the talk may still be said, so its end isn't known.
-                let say = match &replied.worded {
-                    Some(Worded::Said(say)) => say.clone(),
-                    Some(Worded::Unsaid) => {
-                        self.end(talk.clone(), Went::Dropped, &replied.why, now_us);
-                        None
-                    }
-                    None => None,
-                };
+            match (talk, &replied.worded) {
+                (Some(talk), Some(Worded::Unsaid)) => {
+                    self.end(talk, Went::Dropped, &replied.why, now_us);
+                }
                 // The voice has the first words, under an ask its asker doesn't know: what goes with
                 // the talk starts now.
-                if say.is_some() {
+                (Some(talk), Some(Worded::Said(Some(_)))) => {
                     let ask = (talk.ask.as_str(), talk.cause.as_deref());
-                    let started = ActProgress::started(ask, talk.who, talk.what.clone(), now_us, 0);
+                    let started = ActProgress::started(
+                        ask,
+                        pai_msgs::ActSort::Speech,
+                        talk.what.clone(),
+                        now_us,
+                        0,
+                    );
                     self.going(started, None);
                 }
-                self.talks.answered(talk, say, now_us);
+                _ => {}
             }
             if let Some(say) = say.filter(|_| !replied.accepted) {
                 self.pieces.over(&id);
-                if !VOICE_TELLS.contains(&replied.why.as_str()) {
+                if !told && !replied.told {
                     self.end(say, Went::Dropped, &replied.why, now_us);
                 }
             }
-            if let (Some(work), Some(went)) = (work, replied.ends) {
+            if let (Some(work), Some(went), false) = (work, replied.ends, told) {
                 self.end(work, went, &replied.why, now_us);
             }
             if let Some(at) = self.asking.iter().position(|(asked, _)| *asked == id) {
@@ -1702,14 +1851,6 @@ impl Act {
         }
         for end in self.talks.over(now_us) {
             self.tell_end(&end, now_us);
-        }
-        // Heard back here as any other end, so its turn is free and its act goes on.
-        for ended in self.moves.untold(now_us) {
-            (self.note)(format!(
-                "act/request {}: the body that took it is gone",
-                ended.ask
-            ));
-            self.end(ended, Went::Failed, "not_known", now_us);
         }
         for ask in next {
             (self.note)(format!("act/request {}: the next move goes", ask.id()));
@@ -2321,6 +2462,30 @@ fn part(name: &str, bus: Bus, answers: Sender<Answer>) -> Sender<turns::Ask> {
                     what: pai_msgs::RobotOutcome::act(pai_msgs::RobotOutcome::MOVE, Some(name))
                         .unwrap_or_else(|| pai_msgs::RobotOutcome::MOVE.to_owned()),
                 }),
+                turns::Ask::Skill { cause, skill, .. } => Some(Ended {
+                    ask: id.clone(),
+                    cause: cause.clone(),
+                    who: pai_msgs::Actor::Skills,
+                    what: pai_msgs::RobotOutcome::act("run", Some(skill))
+                        .unwrap_or_else(|| "run".to_owned()),
+                }),
+                turns::Ask::Timer { cause, .. } => Some(Ended {
+                    ask: id.clone(),
+                    cause: cause.clone(),
+                    who: pai_msgs::Actor::Schedule,
+                    what: "set_timer".to_owned(),
+                }),
+                turns::Ask::Call {
+                    name, args, cause, ..
+                } => {
+                    let (who, what) = Ended::of_call(name, &json!(args));
+                    Some(Ended {
+                        ask: id.clone(),
+                        cause: cause.clone(),
+                        who,
+                        what,
+                    })
+                }
                 _ => None,
             };
             let clients = Clients {
@@ -2373,9 +2538,15 @@ struct Clients<'a> {
     voice: &'a mut voice::Voice,
 }
 
+type MakesClient = fn(&Bus) -> io::Result<Client>;
+
 /// What a part's reply says: taken, or refused with its short code. A
 /// failed call leaves the client in doubt: a new one next time.
-fn taken(reply: io::Result<Value>, slot: &mut Option<Client>) -> Replied {
+fn taken(
+    reply: io::Result<Value>,
+    slot: &mut Option<Client>,
+    (bus, parts, id): (&Bus, &[&str], &str),
+) -> Replied {
     match reply {
         Ok(mut reply) => {
             // `memory/note` says `taken`.
@@ -2403,7 +2574,7 @@ fn taken(reply: io::Result<Value>, slot: &mut Option<Client>) -> Replied {
         }
         Err(error) => {
             *slot = None;
-            Replied::failed(&error)
+            unanswered(bus, parts, id, &error)
         }
     }
 }
@@ -2493,12 +2664,12 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
                 Client::new(bus, "body/move", "pai_msgs/BodyMove", BUS_NAME)
             })
             .and_then(|client| client.call(&id, &asked, ACT_WAIT));
-            let replied = taken(reply, clients.body);
+            let replied = taken(reply, clients.body, (bus, &["body"], &id));
             // A `stand` the body doesn't take leaves the height as it was, unless another asked since.
             // One it didn't answer may have been taken.
             if let Some((was, to)) = before
                 && !replied.accepted
-                && replied.why != NO_ANSWER
+                && (replied.why != NO_ANSWER || replied.ends.is_some())
                 && height(bus).is_ok_and(|kept| kept == to)
             {
                 let _ = keep_height(bus, was);
@@ -2513,7 +2684,7 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
                 Client::new(bus, "body/move", "pai_msgs/BodyMove", BUS_NAME)
             })
             .and_then(|client| client.call(&id, &json!({"id": id, "end": of}), ACT_WAIT));
-            taken(reply, clients.body)
+            taken(reply, clients.body, (bus, &["body"], &id))
         }
         Ask::Unlight { id, source, of } => {
             let mut claim = claim(Priority::Idle);
@@ -2521,7 +2692,7 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
             let asked = json!({"op": "withdraw", "id": id, "of": of, "claim": claim});
             let reply = held(clients.light, || light_client(bus))
                 .and_then(|client| client.call(&id, &asked, ACT_WAIT));
-            taken(reply, clients.light)
+            taken(reply, clients.light, (bus, &["light"], &id))
         }
         Ask::Skill {
             id,
@@ -2535,7 +2706,7 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
                 "said_us": said_us, "skill": skill, "impulse": null, "args": args});
             let reply = held(clients.skills, || skills_client(bus))
                 .and_then(|client| client.call(&id, &asked, ACT_WAIT));
-            taken(reply, clients.skills)
+            taken(reply, clients.skills, (bus, &["skills"], &id))
         }
         Ask::Talk {
             id,
@@ -2577,7 +2748,13 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
                 },
                 Err(error) => {
                     *clients.mind = None;
-                    Replied::failed(&error)
+                    // One that had it and let it go has told its decision.
+                    let never = error.kind() != io::ErrorKind::TimedOut
+                        && unanswered(bus, &["mind"], &id, &error).ends.is_some();
+                    Replied {
+                        worded: never.then_some(Worded::Unsaid),
+                        ..Replied::failed(&error)
+                    }
                 }
             }
         }
@@ -2593,7 +2770,7 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
             asked["caller"] = self::caller(&by, private_room());
             let reply = held(clients.schedule, || schedule_client(bus))
                 .and_then(|client| client.call(&id, &asked, ACT_WAIT));
-            taken(reply, clients.schedule)
+            taken(reply, clients.schedule, (bus, &["schedule"], &id))
         }
         Ask::Call {
             source,
@@ -2627,40 +2804,38 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
             }
             let mut asked = json!({"op": "call", "name": name, "args": args, "id": id,
                 "cause": cause, "claim": claim});
-            let (slot, client): (_, fn(&Bus) -> io::Result<Client>) =
-                match pai_msgs::Actor::of_ask(&name, &given) {
-                    pai_msgs::Actor::Voice => (clients.volume, volume_client),
-                    pai_msgs::Actor::Light => {
-                        asked["said_us"] = json!(said_us);
-                        (clients.light, light_client)
+            let who = pai_msgs::Actor::of_ask(&name, &given);
+            let (slot, client): (_, MakesClient) = match who {
+                pai_msgs::Actor::Voice => (clients.volume, volume_client),
+                pai_msgs::Actor::Light => {
+                    asked["said_us"] = json!(said_us);
+                    (clients.light, light_client)
+                }
+                pai_msgs::Actor::Schedule => {
+                    // An app and a skill's step say whose it is; for a line a person said, it is
+                    // the line's own. A program's whole line says so itself.
+                    if name != pai_msgs::Actor::SCHEDULE_CHANGE {
+                        asked["caller"] = caller
+                            .map_or_else(|| self::caller(&by, private_room()), |own| json!(own));
                     }
-                    pai_msgs::Actor::Schedule => {
-                        // An app and a skill's step say whose it is; for a line a person said, it is
-                        // the line's own. A program's whole line says so itself.
-                        if name != pai_msgs::Actor::SCHEDULE_CHANGE {
-                            asked["caller"] = caller.map_or_else(
-                                || self::caller(&by, private_room()),
-                                |own| json!(own),
-                            );
-                        }
-                        (clients.schedule, schedule_client)
-                    }
-                    _ => (clients.actions, actions_client),
-                };
+                    (clients.schedule, schedule_client)
+                }
+                _ => (clients.actions, actions_client),
+            };
             let reply =
                 held(slot, || client(bus)).and_then(|part| part.call(&id, &asked, ACT_WAIT));
-            taken(reply, slot)
+            taken(reply, slot, (bus, lists_of(who), &id))
         }
         Ask::Note(note) => {
             let asked = json!(note);
             let reply = held(clients.memory, || memory_client(bus))
                 .and_then(|client| client.call(&note.id, &asked, ACT_WAIT));
-            taken(reply, clients.memory)
+            taken(reply, clients.memory, (bus, &["memory"], &note.id))
         }
         Ask::Feel { id, feel } => {
             let reply = held(clients.expression, || expression_client(bus))
                 .and_then(|client| client.call(&id, &json!(feel), ACT_WAIT));
-            taken(reply, clients.expression)
+            taken(reply, clients.expression, (bus, &["expression"], &id))
         }
         Ask::Task {
             id,
@@ -2766,6 +2941,47 @@ fn taken_of(reply: &Value) -> Vec<String> {
         .flatten()
         .filter_map(|id| id.as_str().map(str::to_owned))
         .collect()
+}
+
+/// What became of the ask `id` when its call failed with `error`, by the list of the part that was asked.
+/// Held: it is taken, though its yes didn't come. Over already: taken too, and that is its end. On no
+/// list: nobody has it, so it ends here, unless its part has told an end since. Where a part keeps no
+/// list, one that only didn't answer may have it.
+fn unanswered(bus: &Bus, parts: &[&str], id: &str, error: &io::Error) -> Replied {
+    use io::ErrorKind::{NotConnected, PermissionDenied, WouldBlock};
+    let failed = Replied::failed(error);
+    match act_ends::find(bus, parts, id) {
+        Where::Held => Replied::taken(),
+        Where::Ended(end) => Replied {
+            known: Some(end),
+            ..Replied::taken()
+        },
+        Where::Unreadable => Replied {
+            look_again: true,
+            ..Replied::taken()
+        },
+        Where::Nobody => failed.ended(Went::Dropped),
+        Where::NoList if matches!(error.kind(), NotConnected | PermissionDenied | WouldBlock) => {
+            failed.ended(Went::Dropped)
+        }
+        Where::NoList => failed,
+    }
+}
+
+/// The parts an ask of `who` may be with, by the names of their lists.
+fn lists_of(who: pai_msgs::Actor) -> &'static [&'static str] {
+    use pai_msgs::Actor;
+    match who {
+        // Its volume is the sound card's.
+        Actor::Voice => &["voice", "speak", "sound"],
+        Actor::Body => &["body"],
+        Actor::Light => &["light"],
+        Actor::Actions => &["actions"],
+        Actor::Schedule => &["schedule"],
+        Actor::Skills => &["skills"],
+        Actor::Tasks => &["tasks"],
+        Actor::Apps => &[],
+    }
 }
 
 /// The client in `slot`, made by `make` when there is none.
@@ -3001,7 +3217,11 @@ mod tests {
     /// result, or refused with its code, and `pai-actions`' own words.
     #[test]
     fn a_parts_answer_is_the_askers() {
-        let answer = |reply: Value| answered(taken(Ok(reply), &mut None));
+        let root = std::env::temp_dir().join(format!("act-answers-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let of = |reply| taken(reply, &mut None, (&bus, &["body"], "m1"));
+        let answer = |reply: Value| answered(of(Ok(reply)));
         let given = answer(json!({"accepted": true, "next": "Say it has begun."}));
         assert_eq!(given.check(), Ok(()));
         assert_eq!(
@@ -3029,7 +3249,7 @@ mod tests {
         assert_eq!(words.why.as_deref(), Some("refused"));
         assert!(refused("The arm is folded.").check().is_err());
         // A call that failed says how by a code too, never by the bus's own words.
-        let failed = |error: io::Error| answered(taken(Err(error), &mut None));
+        let failed = |error: io::Error| answered(of(Err(error)));
         for (error, why) in [
             (io::ErrorKind::TimedOut.into(), "no_answer"),
             (io::ErrorKind::NotConnected.into(), "not_there"),
@@ -3047,6 +3267,96 @@ mod tests {
                 ("refused", Some(why))
             );
         }
+        // With a list of what the body has: held, its yes was lost alone. Off it, nobody has the ask.
+        let timed_out = || Err(io::ErrorKind::TimedOut.into());
+        let unknown = of(timed_out());
+        assert_eq!((unknown.accepted, unknown.ends), (false, None));
+        let (holds, _) = act_ends::Holds::on(&bus, "body").unwrap();
+        for held in [true, false] {
+            if held {
+                let soon = std::time::Instant::now() + Duration::from_secs(9);
+                assert!(holds.takes(has("m1", pai_msgs::Actor::Body), soon));
+            } else {
+                holds.over("m1").unwrap();
+            }
+            for gone in [io::ErrorKind::TimedOut, io::ErrorKind::NotConnected] {
+                let replied = of(Err(gone.into()));
+                let ends = (!held).then_some(Went::Dropped);
+                assert_eq!((replied.accepted, replied.ends), (held, ends), "{gone:?}");
+            }
+        }
+        // Over already: taken, and how it ended is on the list.
+        drop(holds);
+        let mut body = act_ends::ActEnds::on(&bus, "body").unwrap();
+        let did = Ended {
+            ask: "m1".to_owned(),
+            cause: None,
+            who: pai_msgs::Actor::Body,
+            what: "move.nod".to_owned(),
+        };
+        let did = did.outcome(Went::Did, "", 5);
+        body.tell(5, &did).unwrap();
+        let replied = of(timed_out());
+        let known = replied.known.and_then(|end| end.end());
+        assert_eq!((replied.accepted, known), (true, Some(did)));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    fn has(id: &str, who: pai_msgs::Actor) -> pai_msgs::ActHeldAsk {
+        pai_msgs::ActHeldAsk {
+            id: id.to_owned(),
+            cause: None,
+            who,
+            what: "nod".to_owned(),
+            at_us: 1,
+        }
+    }
+
+    /// Nobody answers a light asked for on its topic. One that nobody took by the time its claim is
+    /// over ends here, and one that `pai-light` has ends there.
+    #[test]
+    fn a_light_nobody_took_ends() {
+        let root = std::env::temp_dir().join(format!("act-light-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut heard = act_ends::subscribe(&bus, "mind").unwrap();
+        let mut act = Act::open(&bus, Box::new(|_| {})).unwrap();
+        let (holds, _) = act_ends::Holds::on(&bus, "light").unwrap();
+        let soon = std::time::Instant::now() + Duration::from_secs(9);
+        assert!(holds.takes(has("lit", pai_msgs::Actor::Light), soon));
+        // The volume is asked in the voice's name and set by the sound card's program.
+        let (sound, _) = act_ends::Holds::on(&bus, "sound").unwrap();
+        assert!(sound.takes(has("louder", pai_msgs::Actor::Voice), soon));
+        let louder = Ended {
+            ask: "louder".to_owned(),
+            cause: None,
+            who: pai_msgs::Actor::Voice,
+            what: "volume_set".to_owned(),
+        };
+        let light = |id: &str| Ended {
+            ask: id.to_owned(),
+            cause: None,
+            who: pai_msgs::Actor::Light,
+            what: "light".to_owned(),
+        };
+        let later = pai_ipc::monotonic_us() + 60_000_000;
+        act.unread = vec![
+            (light("lit"), 1),
+            (louder, 1),
+            (light("lost"), 1),
+            (light("new"), later),
+        ];
+        act.read(6);
+        act.read(7);
+        let mut ends = Vec::new();
+        while let Ok(Some(message)) = heard.recv(Duration::ZERO) {
+            let end = message.parse::<ActProgress>().unwrap().end().unwrap();
+            ends.push((end.ask, end.outcome, end.why));
+        }
+        let lost = ("lost".to_owned(), Went::Dropped, Some(NO_ANSWER.to_owned()));
+        assert_eq!(ends, [lost]);
+        assert_eq!(act.unread.len(), 1);
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     /// Who calls a lamp with no mind is told so by the voice, once; so is who called one whose mind went in
@@ -5133,13 +5443,7 @@ mod tests {
         };
         let (answers_in, answers) = mpsc::channel();
         act.answers = answers;
-        let mut voice = bus
-            .publisher_declared(
-                pai_msgs::RobotOutcome::TOPIC,
-                &pai_msgs::RobotOutcome::declaration(),
-                "voice",
-            )
-            .unwrap();
+        let mut voice = pai_ipc::act_ends::ActEnds::on(&bus, "voice").unwrap();
         let mut mind = bus
             .publisher_declared(
                 pai_msgs::MindDecision::TOPIC,
@@ -5149,7 +5453,7 @@ mod tests {
             .unwrap();
         act.talks.asked();
         let end = said("d-4-s1", Went::Cut, Some("person"));
-        voice.publish_json(5, &end).unwrap();
+        voice.tell(5, &end).unwrap();
         assert_eq!(next(), Some(end), "the voice's own");
         let decided = json!({"id": "d-4", "cause": "moment", "cause_id": "9-0", "said": true,
             "says": ["d-4-s1"]});
@@ -5181,32 +5485,25 @@ mod tests {
         assert_eq!((end.took_ms, end.at_us), (2_400, 5), "the say's own end");
         act.read(8);
         assert_eq!(next(), None, "ended once");
-        // One the voice never ended: not while that voice is there, at once when another one is.
-        let speaks = || {
-            (bus.publisher_declared(
-                pai_msgs::VoiceNow::TOPIC,
-                &pai_msgs::VoiceNow::declaration(),
-                "voice",
-            ))
-            .unwrap()
-        };
-        let there = json!({"answers": null, "at_us": 9});
-        let mut old = speaks();
-        old.publish_json(9, &there).unwrap();
+        // One the voice never ended: not while a voice has it, at once when none does.
+        let soon = std::time::Instant::now() + Duration::from_secs(9);
+        let its = has("d-5-s1", pai_msgs::Actor::Voice);
+        assert!(voice.holds().takes(its, soon));
         act.talks.asked();
-        (act.talks).answered(talk("10-0"), Some("d-5-s1".to_owned()), 9);
+        (act.talks).answered(talk("10-0"), talks::Words::Asked("d-5-s1".to_owned()));
         let decided = json!({"id": "d-5", "cause": "moment", "cause_id": "10-0", "said": true,
             "says": ["d-5-s1"]});
         mind.publish_json(9, &decided).unwrap();
         act.read(10);
-        old.publish_json(11, &there).unwrap();
         act.read(11);
         assert_eq!(next(), None, "it is being said");
-        speaks().publish_json(12, &there).unwrap();
+        voice.holds().over("d-5-s1").unwrap();
         act.read(12);
         let end = next().expect("the talk ends");
         assert_eq!((end.ask.as_str(), &end.outcome), ("10-0", &Went::Failed));
         assert_eq!(end.why.as_deref(), Some("not_known"));
+        act.read(13);
+        assert_eq!(next(), None, "once");
         let _ = std::fs::remove_dir_all(&root);
     }
 

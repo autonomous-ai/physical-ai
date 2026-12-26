@@ -1,4 +1,4 @@
-//! What each act came to (`robot/outcome`, contract "An ask, a claim, an outcome"; the mind's
+//! What each act came to (the ends on `act/progress`, contract "An ask, a claim, an outcome"; the mind's
 //! checklist, test 35): an actor that takes an ask ends it with one outcome, and the model is told
 //! an act is done only when that outcome says so, and that it failed when it says that.
 //!
@@ -13,7 +13,7 @@
 //! - The voice's end of the mind's own words is kept too: a cut by the person is what the next
 //!   line is told of ([`Kept::cut_of`], `crate::repair`).
 use pai_bus::Bus;
-use pai_msgs::{RobotOutcome, TasksProgress, Went};
+use pai_msgs::{ActProgress, RobotOutcome, TasksProgress, Went};
 use serde_json::Value;
 use std::collections::VecDeque;
 use std::io;
@@ -109,12 +109,9 @@ impl Kept {
         }
     }
 
-    /// Which of `decisions` had its words cut by the person, the newest kept: the voice's
-    /// outcome of the words caused by it ended `cut`, by `person` (a say the person cut in on),
-    /// or a reply the voice said for it and stopped (pai-world's `reply`, which names no one).
-    /// A cut by a higher claim or by the mind's own cancel is no person's. Nor is such a reply once the
-    /// voice said the decision's words to their end: a talk that made room was cut there by the mind,
-    /// and its rest said after it (contract 0.275).
+    /// Which of `decisions` had its words cut by the person, the newest kept: the voice's end of the
+    /// words caused by it is `cut`, by `person`. A cut by a higher claim or by the mind's own cancel, to
+    /// make room, is no person's.
     pub fn cut_of(&self, decisions: &[String]) -> Option<String> {
         let said = self.said.lock().ok()?;
         said.outcomes
@@ -126,7 +123,6 @@ impl Kept {
                     .cause
                     .as_ref()
                     .filter(|cause| decisions.contains(cause))
-                    .filter(|cause| outcome.what != crate::repair::REPLY || !said.whole(cause))
                     .cloned()
             })
     }
@@ -137,44 +133,7 @@ impl Said {
         let mut newest = self.outcomes.iter().rev();
         newest.find(|outcome| outcome.ask == ask)
     }
-
-    /// Whether the words of `decision` were said to their end, by the voice's own word of the last of them.
-    fn whole(&self, decision: &str) -> bool {
-        let mut newest = self.outcomes.iter().rev();
-        newest
-            .find(|end| {
-                end.who == pai_msgs::Actor::Voice
-                    && end.what != crate::repair::REPLY
-                    && end.cause.as_deref() == Some(decision)
-            })
-            .is_some_and(|end| end.outcome == Went::Did)
-    }
 }
-
-/// The actors whose outcomes are taken, as their units run (`deploy/product`): those the mind asks,
-/// pai-tasks among them (the run of an agent task), pai-light (how a light asked for went, contract
-/// 0.28), and the two that end its words. A writer left out has its outcomes refused by the bus
-/// here, unseen.
-#[cfg_attr(any(not(target_os = "linux"), test), allow(dead_code))]
-const ACTORS: &[pai_bus::Writer] = &[
-    pai_bus::Writer::new("pai-body.service", "pai"),
-    pai_bus::Writer::new("pai-actions.service", "pai"),
-    pai_bus::Writer::new("pai-schedule.service", "pai"),
-    pai_bus::Writer::new("pai-skills.service", "pai"),
-    pai_bus::Writer::new("pai-tasks.service", "pai"),
-    // How each light asked with an `id` went: the main test lamp's mind refused them all
-    // (23 Dec 06:47, Builder 3's journal read on #12464).
-    pai_bus::Writer::new("pai-light.service", "pai"),
-    // Who says the mind's words ends them: `pai-speak`, and the old voice until it goes. And pai-world a reply the
-    // voice said for a line.
-    pai_bus::Writer::new("pai-voice.service", "root"),
-    pai_bus::Writer::new("pai-speak.service", "pai"),
-    // The volume: with it left out, "turn it down" is heard as only begun.
-    pai_bus::Writer::new("pai-sound.service", "pai"),
-    pai_bus::Writer::new("pai-world.service", "pai"),
-    // An ask passed over, which no part will tell the end of (contract 0.115).
-    pai_bus::Writer::new("pai-act.service", "pai"),
-];
 
 /// `tasks/progress`' reader, by its one writer.
 #[cfg(target_os = "linux")]
@@ -189,16 +148,9 @@ fn subscribe_works(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
     bus.subscribe_typed(TasksProgress::TOPIC, SUBSCRIBER, TasksProgress::TYPE)
 }
 
-/// `robot/outcome`'s reader: on Linux it takes an outcome only from one of the actors.
-#[cfg(all(target_os = "linux", not(test)))]
+/// `act/progress`' reader.
 pub(crate) fn subscribe(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
-    bus.subscribe_from(RobotOutcome::TOPIC, SUBSCRIBER, RobotOutcome::TYPE, ACTORS)
-}
-
-/// Off Linux, and in a test, no sender is named, so a writer list would take nothing.
-#[cfg(any(not(target_os = "linux"), test))]
-pub(crate) fn subscribe(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
-    bus.subscribe_typed(RobotOutcome::TOPIC, SUBSCRIBER, RobotOutcome::TYPE)
+    pai_ipc::act_ends::subscribe(bus, SUBSCRIBER)
 }
 
 /// Starts the thread that keeps each outcome on `bus` in `kept`, for as long as the mind runs.
@@ -218,9 +170,11 @@ pub fn read_works(bus: &Bus, kept: Arc<Kept>) -> io::Result<()> {
 
 /// The reading thread, on a subscription already made (a test names its senders).
 pub fn keep_from(subscriber: pai_bus::Subscriber, kept: Arc<Kept>) -> io::Result<()> {
-    each(subscriber, "mind-outcomes", move |outcome: RobotOutcome| {
-        if outcome.check().is_ok() {
-            kept.keep(outcome);
+    each(subscriber, "mind-outcomes", move |act: ActProgress| {
+        if act.check().is_ok()
+            && let Some(end) = act.end()
+        {
+            kept.keep(end);
         }
     })
 }
@@ -282,8 +236,8 @@ pub fn told(mut taken: Value, outcome: Option<&RobotOutcome>) -> Value {
 mod tests {
     use super::*;
 
-    /// Every actor the mind asks writes its own `robot/outcome`, and the mind takes each, as its
-    /// product unit runs it: pai-tasks' was refused until it was listed (the agent task's run).
+    /// Every part the mind asks tells its own ends, and the mind takes each, as its product unit runs it:
+    /// pai-tasks' was refused until it was listed (the agent task's run).
     #[test]
     fn every_actor_the_mind_asks_is_taken_as_its_unit_runs() {
         let units = [
@@ -324,10 +278,6 @@ mod tests {
                 include_str!("../../../deploy/product/pai-sound.service"),
             ),
             (
-                "pai-world",
-                include_str!("../../../deploy/product/pai-world.service"),
-            ),
-            (
                 "pai-act",
                 include_str!("../../../deploy/product/pai-act.service"),
             ),
@@ -340,13 +290,13 @@ mod tests {
                 .trim();
             let unit_name = format!("{name}.service");
             assert!(
-                ACTORS
+                ActProgress::WRITERS
                     .iter()
                     .any(|writer| writer.unit == unit_name && writer.user == user),
                 "{unit_name} as {user}"
             );
         }
-        assert_eq!(ACTORS.len(), units.len());
+        assert_eq!(ActProgress::WRITERS.len(), units.len());
     }
     use pai_msgs::Actor;
     use serde_json::json;
@@ -442,17 +392,14 @@ mod tests {
         let bus = Bus::new(root.path()).unwrap();
         let kept = Arc::new(Kept::default());
         let subscriber = bus
-            .subscribe_typed(RobotOutcome::TOPIC, SUBSCRIBER, RobotOutcome::TYPE)
+            .subscribe_typed(ActProgress::TOPIC, SUBSCRIBER, ActProgress::TYPE)
             .unwrap();
         keep_from(subscriber, Arc::clone(&kept)).unwrap();
-        let mut body = bus
-            .publisher_declared(RobotOutcome::TOPIC, &RobotOutcome::declaration(), "body")
-            .unwrap();
+        let mut body = pai_ipc::act_ends::ActEnds::on(&bus, "body").unwrap();
         let mut unchecked = outcome("bad ask", Went::Did, None);
         unchecked.what = "nod".into();
-        body.publish_json(1, &unchecked).unwrap();
-        body.publish_json(2, &outcome("l-9-a1", Went::Did, None))
-            .unwrap();
+        body.tell(1, &unchecked).unwrap();
+        body.tell(2, &outcome("l-9-a1", Went::Did, None)).unwrap();
         let until = Instant::now() + Duration::from_secs(2);
         assert_eq!(kept.wait("l-9-a1", until).unwrap().outcome, Went::Did);
         assert!(kept.wait("bad ask", Instant::now()).is_none());

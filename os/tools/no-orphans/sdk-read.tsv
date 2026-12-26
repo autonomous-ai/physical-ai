@@ -9,7 +9,6 @@
 actions/coverage	pai.api.actions_coverage (sdk/python/src/pai/api.py), api.actions_coverage (sdk/js/src/api.js, api.d.ts): how much of what it did the lamp could count
 apps/installed	pai.api.apps_installed (sdk/python/src/pai/api.py), api.apps_installed (sdk/js/src/api.js, api.d.ts): the apps on the lamp
 apps/said	pai.api.apps_said (sdk/python/src/pai/api.py), api.apps_said (sdk/js/src/api.js, api.d.ts): an app's line that played whole; the voice's own second process reads it too
-devices/event	pai.api.devices_event (sdk/python/src/pai/api.py), api.devices_event (sdk/js/src/api.js, api.d.ts): a desk's or a bottle's own news; sent by no lamp today, as `PAI_DEVICES` is in no unit
 humans/doing_seen	pai.api.humans_doing_seen (sdk/python/src/pai/api.py), api.humans_doing_seen (sdk/js/src/api.js, api.d.ts): when each thing seen at the desk was last seen
 speaker/state	pai.api.speaker_state (sdk/python/src/pai/api.py), api.speaker_state (sdk/js/src/api.js, api.d.ts): the volume, and whether it's muted
 speaker1/play	pai.api.speaker1_play (sdk/python/src/pai/api.py), api.speaker1_play (sdk/js/src/api.js, api.d.ts): the voice's sound, for a simulator; pai-sim and the Mirror play it

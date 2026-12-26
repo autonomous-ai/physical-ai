@@ -3,9 +3,9 @@
 //! what was said before it.
 use pai_msgs::memory_record::Withheld;
 use pai_msgs::{
-    Actor, CallVerdict, Called, Happened, HappenedAct, HappenedCut, HappenedFace, HappenedLine,
-    HappenedSaid, HearingLine, LineSource, MindDecision, OwnLine, RobotOutcome, SaidLine, Went,
-    WorldEventKind, WorldHappened, WorldPicture,
+    CallVerdict, Called, Happened, HappenedAct, HappenedCut, HappenedFace, HappenedLine,
+    HappenedSaid, HearingLine, MindDecision, OwnLine, RobotOutcome, SaidLine, Went, WorldEventKind,
+    WorldHappened, WorldPicture,
 };
 use std::collections::VecDeque;
 
@@ -319,17 +319,9 @@ impl List {
         told.at_us <= self.forgot_us || line_us.is_some_and(|at| at <= self.forgot_us)
     }
 
-    /// The words of this say were told by its `said`: its end adds nothing. An act named after a
-    /// line's source is `outcome.rs`' own, made from the `voice/line` that told the words.
+    /// The words of this say were told by its `said`: its end adds nothing.
     fn told_by_its_words(&self, told: &Happened) -> bool {
         let Some(went) = &told.went else { return false };
-        let of_a_line = || {
-            went.who == Actor::Voice
-                && serde_json::from_value::<LineSource>(went.what.as_str().into()).is_ok()
-        };
-        if matches!(went.outcome, Went::Did | Went::Cut) && of_a_line() {
-            return true;
-        }
         let cut = || {
             told.r#ref
                 .as_ref()

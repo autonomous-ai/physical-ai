@@ -204,9 +204,8 @@ pub fn follow(
     until: Instant,
     mut look: impl FnMut(bool) -> Look,
 ) -> io::Result<Ended> {
-    // Both are read from before the ask: neither can come unheard.
-    let mut ends = bus.subscribe_typed(RobotOutcome::TOPIC, asker, RobotOutcome::TYPE)?;
-    let mut goes = bus.subscribe_typed(ActProgress::TOPIC, asker, ActProgress::TYPE)?;
+    // Read from before the ask: nothing of it can come unheard.
+    let mut goes = crate::act_ends::subscribe(bus, asker)?;
     let id = crate::actions_call::call_id(asker);
     let within = ANSWERS_WITHIN.min(until.saturating_duration_since(Instant::now()));
     if within.is_zero() {
@@ -217,15 +216,11 @@ pub fn follow(
     }
     let (mut begun, mut taken_back) = (false, false);
     loop {
-        // Its end is looked at first: a start told before it is read below all the same.
-        let end = ends
-            .recv(LOOK)?
-            .and_then(|end| end.parse::<RobotOutcome>().ok());
-        while let Some(told) = goes.recv(Duration::ZERO)? {
-            begun |= (told.parse::<ActProgress>())
-                .is_ok_and(|told| told.id == id && told.status == ActStatus::Started);
-        }
-        if let Some(end) = end.filter(|end| end.ask == id) {
+        let told = goes.recv(LOOK)?;
+        let told = told.and_then(|told| told.parse::<ActProgress>().ok());
+        let told = told.filter(|told| told.id == id);
+        begun |= (told.as_ref()).is_some_and(|told| told.status == ActStatus::Started);
+        if let Some(end) = told.and_then(|told| told.end()) {
             return Ok(match (end.outcome, end.why.as_deref()) {
                 (Went::Did, _) => Ended::of(true, Ended::SPOKEN, None),
                 (Went::Cut, _) => Ended::of(true, "dropped", end.why),
@@ -285,10 +280,7 @@ pub fn fake_act(
         .expect("a test's pai-act");
     let (tell, asked) = std::sync::mpsc::channel();
     let over = Instant::now() + SERVES_FOR;
-    let declared = RobotOutcome::declaration();
-    let mut ends = bus
-        .publisher_declared(RobotOutcome::TOPIC, &declared, "speak")
-        .expect("ends");
+    let mut ends = crate::act_ends::ActEnds::on(bus, "speak").expect("ends");
     let mut end = move |ask: &str, how: &str| {
         let now_us = crate::monotonic_us();
         let (outcome, why) = match how {
@@ -297,7 +289,8 @@ pub fn fake_act(
         };
         let end = json!({"ask": ask, "cause": null, "who": "voice", "what": "say", "outcome": outcome,
             "why": why, "at_us": now_us, "took_ms": 1});
-        let _ = ends.publish_json(now_us, &end);
+        let end: RobotOutcome = serde_json::from_value(end).expect("an end");
+        let _ = ends.tell(now_us, &end);
     };
     std::thread::spawn(move || {
         while Instant::now() < over {

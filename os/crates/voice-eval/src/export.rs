@@ -786,7 +786,6 @@ const BUS_TOPICS: &[&str] = &[
     "controls/touch_state",
     "devices/answer",
     "devices/ask",
-    "devices/event",
     "diagnostics",
     "ears/body",
     "ears/classes",

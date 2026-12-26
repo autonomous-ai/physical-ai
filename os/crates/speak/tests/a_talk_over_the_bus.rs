@@ -6,6 +6,7 @@ use pai_bus::{
     monotonic_us,
     service::Caller,
 };
+use pai_ipc::act_ends::{self, Where};
 use pai_msgs::{
     ActRequest, CallVerdict, Diagnostic, GateHold, GateSenses, GateStop, HearingTurn, LineSource,
     MindDecision, RobotOutcome, SaidLine, SpeakerPlay, SpeakerPlayed, StopBy, TurnState, Voice,
@@ -860,10 +861,20 @@ fn it_says_that_it_thinks_until_its_answer_is_heard() {
 #[test]
 fn after_it_died_in_the_middle_it_is_heard_again() {
     let mut lamp = Lamp::new();
+    let at = |lamp: &Lamp, id| act_ends::find(&lamp.bus, act_ends::VOICE, id);
+    assert_eq!(at(&lamp, "c-1"), Where::Nobody);
     lamp.goal("c-1", talk(1, "Hello. I", json!({}))).unwrap();
+    // It is written down before the yes, so whoever got none knows who has it.
+    assert_eq!(at(&lamp, "c-1"), Where::Held);
     lamp.soon(|heard| heard.contains(&2));
     lamp.dies();
+    assert_eq!(at(&lamp, "c-1"), Where::Held);
     lamp.starts();
+    let left = lamp.outcome();
+    assert_eq!(
+        (left.ask.as_str(), left.outcome, left.why.as_deref()),
+        ("c-1", pai_msgs::Went::Failed, Some(act_ends::NOT_KNOWN))
+    );
     lamp.heard.lock().unwrap().clear();
     let again = json!({"talk": "t-2", "ended": "whole"});
     lamp.goal("c-2", talk(1, "Hi.", again)).unwrap();
@@ -873,4 +884,31 @@ fn after_it_died_in_the_middle_it_is_heard_again() {
         ("c-2", pai_msgs::Went::Did)
     );
     assert!(!lamp.heard.lock().unwrap().is_empty());
+    assert!(matches!(at(&lamp, "c-2"), Where::Ended(_)));
+}
+
+/// Each no to an ask is its end, told once by whoever says it: at the door, and where it was written
+/// down already. A no to a later piece of a talk ends nothing.
+#[test]
+fn an_ask_it_says_no_to_ends_there() {
+    let mut lamp = Lamp::new();
+    let whole = json!({"ended": "whole"});
+    let first = talk(1, "Hello. I am here and I say a long line.", json!({}));
+    lamp.goal("c-1", first).unwrap();
+    let no_line = json!({"text": "Hi.", "expires_in_ms": 900});
+    let busy = json!({"text": "Hi.", "exact": true, "expires_in_ms": 900, "skill": "s"});
+    let mut whys = Vec::new();
+    for (id, body) in [("c-2", no_line), ("c-3", busy)] {
+        let why = lamp.goal(id, body).unwrap_err();
+        let end = lamp.outcome();
+        assert_eq!((end.ask.as_str(), end.why.as_deref()), (id, Some(&*why)));
+        assert_eq!(end.outcome, pai_msgs::Went::Dropped);
+        whys.push(why);
+    }
+    let later = json!({"talk": "t-9", "n": 2, "text": "Nobody's."});
+    assert!(lamp.goal("c-4", later).is_err());
+    lamp.goal("c-5", talk(2, "", whole)).unwrap();
+    assert_eq!(lamp.outcome().ask, "c-1", "{whys:?}");
+    let list = act_ends::held(&lamp.bus, NAME).unwrap().unwrap();
+    assert_eq!((list.asks, list.telling), (Vec::new(), Vec::new()));
 }
