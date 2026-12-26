@@ -1900,6 +1900,8 @@ impl Act {
                 line: line.clone(),
                 stop: Some(turns::Which::Task(task)),
                 sign_in: None,
+                answer: None,
+                line_us: None,
                 person: None,
             });
         }
@@ -2460,13 +2462,19 @@ fn part(name: &str, bus: Bus, answers: Sender<Answer>) -> Sender<turns::Ask> {
                 _ => None,
             };
             let work = match &ask {
-                turns::Ask::Task { line, sign_in, .. } => Some(Ended {
+                turns::Ask::Task {
+                    line,
+                    sign_in,
+                    answer,
+                    ..
+                } => Some(Ended {
                     ask: id.clone(),
                     cause: line.clone(),
                     who: pai_msgs::Actor::Tasks,
-                    what: match sign_in {
-                        Some(_) => "sign_in",
-                        None => "stop",
+                    what: match (sign_in, answer) {
+                        (Some(_), _) => "sign_in",
+                        (None, Some(_)) => "answer",
+                        (None, None) => "stop",
                     }
                     .to_owned(),
                 }),
@@ -2881,18 +2889,26 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
             line,
             stop,
             sign_in,
+            answer,
+            line_us,
             person,
         } => {
             let asked = tasks::TaskAsk {
                 id,
                 cause: line,
+                line_us,
                 person,
             };
             let tasks = clients
                 .tasks
                 .get_or_insert_with(|| tasks::Work::new(bus.clone()));
-            if let Some(sign_in) = sign_in {
-                return match tasks.sign_in(&asked, sign_in) {
+            let brought = match (sign_in, answer) {
+                (Some(sign_in), _) => Some(tasks.sign_in(&asked, sign_in)),
+                (None, Some(to)) => Some(tasks.answer(&asked, &to)),
+                (None, None) => None,
+            };
+            if let Some(told) = brought {
+                return match told {
                     Ok(told) => Replied {
                         result: Some(told),
                         ends: Some(Went::Did),
@@ -5354,7 +5370,7 @@ mod tests {
             ..written
         };
         skills.action.args = serde_json::from_value(json!({
-            "to": "off", "seconds": 60, "until_someone": true, "source": "skill:light-out",
+            "to": "off", "seconds": 60, "until": "someone", "source": "skill:light-out",
         }))
         .unwrap();
         skills.check().unwrap();
@@ -5367,7 +5383,7 @@ mod tests {
         assert_eq!(call.body["said_us"], Value::Null);
         assert_eq!(
             call.body["args"],
-            json!({"to": "off", "seconds": 60, "until_someone": true})
+            json!({"to": "off", "seconds": 60, "until": "someone"})
         );
         light.reply(call, Ok(json!({"ok": true}))).unwrap();
         let _ = std::fs::remove_dir_all(&root);

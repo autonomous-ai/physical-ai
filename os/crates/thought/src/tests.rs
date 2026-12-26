@@ -515,9 +515,9 @@ fn the_picture_keeps_who_is_here_and_leaves_the_rest() {
     // Which passing ids a face has had, and whose it is, are for programs, not for the model
     // (contracts 0.139 and 0.159).
     let world = json!({"people": [{"track": "f1", "ids": ["f1", "f9"],
-        "person": "p-0123456789abcdef", "near": true, "away_s": 3_600}]});
+        "person": "p-0123456789abcdef", "near": true, "away_s": 3_600, "photo": "to_ask"}]});
     let told: serde_json::Value = serde_json::from_str(&picture(&world)).unwrap();
-    // How long they had been away is told in words (0.245).
+    // How long they had been away (0.245), and that their face came from a photo, is told in words.
     assert_eq!(told, json!({"people": [{"track": "f1", "near": true}]}));
 }
 
@@ -535,6 +535,7 @@ fn the_picture_says_of_here_that_somebody_is_and_no_time() {
         felt_us: Some(6),
         unseen_since_us: Some(4),
         last_sign_us: Some(5),
+        seen_empty: false,
     };
     let world = json!({"people_in_view": 0, "here": here});
     let told: serde_json::Value = serde_json::from_str(&picture(&world)).unwrap();
@@ -619,6 +620,7 @@ fn worded(at_us: u64, words: &str) -> Fresh {
         heard: vec![crate::stream::Heard {
             at_us,
             line: format!("line-{at_us}"),
+            read: words.into(),
             text: words.into(),
             to_lamp: None,
         }],
@@ -1632,6 +1634,33 @@ async fn what_answers_a_line_said_to_the_lamp_is_left_to_the_talker() {
     }
 }
 
+/// A line is judged the lamp's only after the step that heard it. What the step would say goes out with that line,
+/// so that whoever says it knows the talk has it by then. An idea beside no line names none.
+#[tokio::test]
+async fn what_it_would_say_names_the_line_it_came_from() {
+    let says = "listening: he wants rhymes with lamp\nactions:\n- talk: clam, slam, ham\n";
+    for line in [true, false] {
+        let model = Scripted::new(vec![Turn::says(&[says])]);
+        let mut stream = Stream::new(model.clone(), "opening".into());
+        let fresh = match line {
+            true => heard("what rhymes with lamp?"),
+            false => Fresh::default(),
+        };
+        let id = fresh.line_ids.first().cloned();
+        stream.poll(1_000_000, &awake(), fresh);
+        let out = until_said(&mut stream, 2_000_000, &awake()).await;
+        let step = out.iter().find_map(|out| match out {
+            Out::Step(step, _) => Some(step),
+            _ => None,
+        });
+        let actions = &step.expect("a step").actions;
+        let named: Vec<_> = (actions.iter())
+            .map(|action| action.args.get(pai_msgs::MindTalk::HEARD).cloned())
+            .collect();
+        assert_eq!(named, [id.map(|id| json!(id))], "{actions:?}");
+    }
+}
+
 /// What was left to the talker is told with why, as what is so to the next step and as what was from then on: its
 /// record comes back without it, and with nothing said of it the model wishes it again. Why is what is known of
 /// the line now, never the step's own "for me": whom it was for, and what the voice made of it.
@@ -1986,7 +2015,11 @@ async fn a_talk_may_name_a_line_the_moment_told_and_no_other() {
     let out = talk_step(&format!("listening: nothing\n{named}"), heard("hello")).await;
     let (step, _) = step_of(&out);
     assert_eq!(step.actions[0].answers, None);
-    assert_eq!(json!(step.actions[0].args), json!({"soft": true}));
+    // It says which line it came from, and no more of it.
+    assert_eq!(
+        json!(step.actions[0].args),
+        json!({"heard": "line-3", "soft": true})
+    );
     let stranger = "thought: x\nactions:\n- talk: answer {\"answers\": \"line-99\"}\n";
     let out = talk_step(stranger, heard("hello")).await;
     assert!(matches!(out.as_slice(), [Out::Refused(1, _)]), "{out:?}");
@@ -3162,7 +3195,7 @@ async fn the_lamps_own_doing_never_asks_whether_a_skill_fits() {
     }
     let told = model.asked().pop().unwrap();
     assert!(told.contains("Your body: rising, 60% up"), "{told}");
-    assert!(told.contains("The air is stuffy."), "{told}");
+    assert!(told.contains("Stuffiness from CO₂: stuffy."), "{told}");
 }
 
 /// What is measured anew with each look is no change: how they sit and for how long they were seen at
@@ -3427,11 +3460,23 @@ async fn who_has_just_left_the_desk_and_how_the_air_is_are_told_to_the_skill_que
         ),
         (
             air(json!({"feel": "stuffy", "co2_ppm": 1_300, "since_us": 60_000_000})),
-            "The air has been stuffy for 6 min.\n",
+            "Stuffiness from CO₂: stuffy for 6 min.\n",
         ),
         (
             air(json!({"feel": "very_stuffy"})),
-            "The air is very stuffy.\n",
+            "Stuffiness from CO₂: very stuffy.\n",
+        ),
+        (
+            air(json!({"feel": "fresh", "dust":"dusty"})),
+            "Stuffiness from CO₂: not stuffy.\nThe air is dusty.\n",
+        ),
+        (
+            air(json!({"feel": "unknown", "dust":"dusty"})),
+            "The air is dusty.\n",
+        ),
+        (
+            air(json!({"feel": "stuffy", "dust":"not_elevated"})),
+            "Stuffiness from CO₂: stuffy.\nFine dust is not elevated.\n",
         ),
         (
             air(json!({"feel": "fresh", "dust":"dusty"})),
@@ -3462,6 +3507,50 @@ async fn who_has_just_left_the_desk_and_how_the_air_is_are_told_to_the_skill_que
             "" => assert!(!asked.contains("The air"), "{asked}"),
             told => assert!(asked.contains(told), "{asked}"),
         }
+    }
+}
+
+/// The same sample reaches the ordinary step and the skill question. The time
+/// since the CO₂ band changed cannot tell how long the dust has been there.
+#[tokio::test]
+async fn the_air_at_87_is_dusty_to_both_questions_even_with_good_co2() {
+    for (ppm, feel, ordinary, spoken) in [
+        (560, "fresh", "not_stuffy", "not stuffy"),
+        (900, "fine", "fine", "fine"),
+    ] {
+        let world = json!({"air":{"feel":feel,"co2_ppm":ppm,"since_us":60_000_000,
+            "dust":"dusty","pm2_5_ug_m3":87.0,
+            "pm2_5_times_dust_mark":pai_msgs::AirDust::times_mark(Some(87.0))}});
+        let picture: serde_json::Value = serde_json::from_str(&picture(&world)).unwrap();
+        let air = &picture["air"];
+        assert_eq!(air["stuffiness_from_co2"], ordinary);
+        assert_eq!(air["dust"], "dusty");
+        assert_eq!(air["pm2_5_ug_m3"], 87.0);
+        assert_eq!(air["co2_ppm"], ppm);
+        let dust = skill("dusty-air", "A word about dust.", &[], false);
+        let (model, mut stream) = Picks::stream(&[], &[dust]);
+        let view = View {
+            now: pai_mind::now::Now::of(&world),
+            world,
+            ..awake()
+        };
+        picked(&mut stream, 420_000_000, &view, Fresh::default()).await;
+        let asked = model.asked().pop().unwrap();
+        assert!(
+            asked.contains(&format!("Stuffiness from CO₂: {spoken} for 6 min.")),
+            "{asked}"
+        );
+        assert!(asked.contains(&format!("CO₂: {ppm} ppm.")), "{asked}");
+        assert!(asked.contains("The air is dusty."), "{asked}");
+        assert!(asked.contains("PM2.5: 87 µg/m³"), "{asked}");
+        assert!(
+            asked.contains(air["pm2_5_vs_dust_mark"].as_str().unwrap()),
+            "{asked}"
+        );
+        assert!(
+            !asked.contains("The air is fresh") && !asked.contains("The air is fine"),
+            "{asked}"
+        );
     }
 }
 
@@ -3670,6 +3759,7 @@ async fn both_sides_of_a_talk_are_told_with_how_long_ago() {
         heard: vec![Heard {
             at_us,
             line: id.into(),
+            read: words.into(),
             text: words.into(),
             to_lamp,
         }],
@@ -5170,12 +5260,19 @@ async fn the_moment_says_what_its_voice_looks_up_and_what_it_says_at_its_time() 
     let due = json!({"due": {"id": 1, "delivery": 1, "due_unix_ms": 60_000, "late": false}});
     let (due, _) = told(world(due, false), true).await;
     assert!(
-        due.contains("due now. Your voice tells them by itself, as soon as it can.\n"),
+        due.contains("due now. Your voice tells them by itself, as soon as it can. If they are back, it says hello with it.\n"),
         "{due}"
     );
     assert!(!words.contains("due now"), "{words}");
     // Whose reminder it is isn't told where not everybody may hear it.
     assert!(!words.contains("stretch"), "{words}");
+    // One that is due, and that nobody has heard.
+    let due = json!({"due": {"id": 1, "delivery": 1, "kind": "reminder"}});
+    let (words, _) = told(world(due, false), true).await;
+    assert!(
+        words.contains("A timer or a reminder is due now. Your voice tells"),
+        "{words}"
+    );
     // The agent works on it for them, and then has something: the same is told, until they had it.
     let work = |more: serde_json::Value| {
         let mut one = json!({"id": 1, "status": "started", "line_us": 6 * S, "cause": "l-1"});
@@ -5227,7 +5324,9 @@ async fn the_moment_says_what_its_voice_looks_up_and_what_it_says_at_its_time() 
         ),
     ] {
         let words = work(stands).await;
-        let told = format!("{asked} {told} itself as soon as they are there.\n");
+        let told = format!(
+            "{asked} {told} itself as soon as they are there, and says hello to them with it.\n"
+        );
         assert!(words.contains(&told), "{told} {words}");
     }
     // It waits for them, not they for it.
@@ -5549,8 +5648,9 @@ fn the_opening_tells_each_tool_by_the_lists_name_and_with_its_words() {
         let tool = RobotTool::named(name).unwrap();
         assert!(tool.inputs(ToolCaller::Thinking).is_some(), "{name}");
     }
-    // The list's `start_task` is two kinds here: no tool's name goes inside another tool.
-    assert!(told("skill").is_some() && told("task").is_some());
+    // Ordinary steps start work by task. Talk handles direct requests,
+    // and the moment picker has its own list.
+    assert!(told("task").is_some() && told("skill").is_none());
     assert!(told("body").is_none() && told("search").is_none() && told("start_task").is_none());
     let words = |tool: &str, input: &str| -> Vec<String> {
         let inputs = RobotTool::named(tool).unwrap().inputs(ToolCaller::Thinking);
@@ -7081,4 +7181,258 @@ fn air_unavailable_is_told_to_the_thinking() {
     let world = json!({"air_unavailable":"sensor_not_fitted"});
     let told: serde_json::Value = serde_json::from_str(&picture(&world)).unwrap();
     assert_eq!(told["air_unavailable"], "sensor_not_fitted");
+}
+
+/// A line as `hearing/line` gives it, with its words.
+fn heard_words(id: &str, words: &str) -> Fresh {
+    Fresh {
+        lines: vec![json!({"line": id, "called": {"open": false}, "words": words}).to_string()],
+        line_ids: vec![id.into()],
+        worded: true,
+        heard: vec![crate::stream::Heard {
+            at_us: 1_000_000,
+            line: id.into(),
+            read: words.into(),
+            text: words.into(),
+            to_lamp: None,
+        }],
+        ..Fresh::default()
+    }
+}
+
+fn read_again(id: &str, words: Option<&str>) -> Fresh {
+    let mut told = json!({"line": id, "called": {"open": false}});
+    if let Some(words) = words {
+        told["words"] = words.into();
+    }
+    Fresh {
+        again: vec![crate::stream::Again {
+            line: id.into(),
+            told: told.to_string(),
+            words: words.map(Into::into),
+        }],
+        ..Fresh::default()
+    }
+}
+
+fn by_name(id: &str) -> Fresh {
+    let called = pai_msgs::Called {
+        open: true,
+        why: Some(pai_msgs::CalledWhy::Name),
+    };
+    Fresh {
+        called: vec![(id.into(), called)],
+        named: vec![id.into()],
+        ..Fresh::default()
+    }
+}
+
+/// Every word the model is given in its ask `n`, once it has had it.
+async fn asks_until(stream: &mut Stream, model: &Scripted, n: usize) -> String {
+    let began = Instant::now();
+    let mut at = 70_000_000;
+    while model.asked().len() <= n && began.elapsed() < Duration::from_secs(3) {
+        at += 30_000_000;
+        stream.poll(at, &awake(), Fresh::default());
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    let ask = &model.asked()[n];
+    let said = ask
+        .messages
+        .iter()
+        .filter_map(|one| one["content"].as_str());
+    said.collect::<Vec<_>>().join("\n")
+}
+
+const FIRST: &str = "Hey Helen. What's the weather?";
+const HEY: &str = "Hey, Lamp. What's the weather?";
+const NOTED: &str = "seeing: a man\nlistening: nothing\nactions: none";
+
+/// A line has one text, the newest: read a second time before any step was told of it, it is told with
+/// those words alone. That it called the lamp by its name was judged by the first ones, and isn't said
+/// of these; one with other marks and capitals alone is the same line.
+#[tokio::test]
+async fn a_line_read_again_before_it_is_told_has_its_new_words() {
+    for (better, told_as, named) in [
+        (HEY, HEY, false),
+        (
+            "Hey helen, what's the weather?",
+            "Lamp, what's the weather?",
+            true,
+        ),
+        (
+            "Hey, Sam. What's the weather?",
+            "Hey, Sam. What's the weather?",
+            false,
+        ),
+    ] {
+        let model = Scripted::new(vec![Turn::says(&[NOTED]), Turn::says(&[NOTED])]);
+        let mut stream = Stream::new(model.clone(), "opening".into());
+        // The first step runs meanwhile.
+        stream.poll(1_000_000, &awake(), Fresh::default());
+        stream.poll(1_000_001, &awake(), heard_words("l-1", FIRST));
+        stream.poll(1_000_002, &awake(), by_name("l-1"));
+        stream.poll(1_000_003, &awake(), read_again("l-1", Some(better)));
+        let told = asks_until(&mut stream, &model, 1).await;
+        assert!(!told.contains("Helen. What"), "{told}");
+        assert_eq!(told.matches(told_as).count(), 1, "{told}");
+        assert!(!told.contains("read a second time"), "{told}");
+        assert_eq!(told.contains(r#""why":"name""#), named, "{told}");
+        assert!(told.contains("your_voice_is_answering_this"), "{told}");
+    }
+}
+
+/// Read a second time after a step was told of it, or while one is: the next is told so once, and the
+/// history has the new words. The same words with other marks are no news.
+#[tokio::test]
+async fn a_line_read_again_after_it_was_told_is_told_as_that() {
+    let note = "A line you were told before, now read a second time and better:";
+    for (again, during, want) in [
+        (
+            Some(HEY),
+            true,
+            Some(format!(
+                "they said to you, and that is your voice's to answer: \"{HEY}\""
+            )),
+        ),
+        (
+            Some(HEY),
+            false,
+            Some(format!(
+                "they said to you, and that is your voice's to answer: \"{HEY}\""
+            )),
+        ),
+        (
+            None,
+            false,
+            Some("it was a sound, and nobody said a word".to_owned()),
+        ),
+        (Some("Hey helen, what's the weather?"), false, None),
+    ] {
+        let model = Scripted::new(vec![Turn::says(&[NOTED]); 4]);
+        let mut stream = Stream::new(model.clone(), "opening".into());
+        let mut first = heard_words("l-1", FIRST);
+        first.called = by_name("l-1").called;
+        stream.poll(1_000_000, &awake(), first);
+        // The first step has it. It is still at it, or whole and the next one is too.
+        let told_by = if during { 1 } else { 2 };
+        asks_until(&mut stream, &model, told_by - 1).await;
+        stream.poll(80_000_000, &awake(), read_again("l-1", again));
+        let told = asks_until(&mut stream, &model, told_by).await;
+        assert_eq!(told.contains(note), want.is_some(), "{told}");
+        if let Some(want) = &want {
+            assert!(told.contains(want), "{want} in {told}");
+        }
+        assert!(!told.contains("Helen. What"), "{told}");
+        let next = asks_until(&mut stream, &model, told_by + 1).await;
+        assert!(!next.contains(note), "once: {next}");
+        assert!(!next.contains("Helen. What"), "{next}");
+        assert_eq!(next.contains(HEY), again == Some(HEY), "{next}");
+    }
+}
+
+/// What a step says to a line's better words names that line, as what it says to a new one does: the talk may
+/// have it by then, and it is no second answer.
+#[tokio::test]
+async fn what_it_says_to_better_words_names_their_line() {
+    let says = "listening: she asks for the weather\nactions:\n- talk: It looks like rain.\n";
+    let mut turns = vec![Turn::says(&[NOTED]), Turn::says(&[NOTED])];
+    turns.push(Turn::says(&[says]));
+    turns.extend(vec![Turn::says(&[NOTED]); 3]);
+    let model = Scripted::new(turns);
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    stream.poll(1_000_000, &awake(), heard_words("l-1", FIRST));
+    asks_until(&mut stream, &model, 1).await;
+    stream.poll(80_000_000, &awake(), read_again("l-1", Some(HEY)));
+    let (began, mut at) = (Instant::now(), 80_000_000);
+    let step = loop {
+        assert!(began.elapsed() < Duration::from_secs(3), "no step spoke");
+        at += 30_000_000;
+        let out = stream.poll(at, &awake(), Fresh::default());
+        let step = out.into_iter().find_map(|out| match out {
+            Out::Step(step, _) if !step.actions.is_empty() => Some(step),
+            _ => None,
+        });
+        if let Some(step) = step {
+            break step;
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    };
+    let named = step.actions[0].args.get(pai_msgs::MindTalk::HEARD);
+    assert_eq!(named, Some(&json!("l-1")), "{:?}", step.actions);
+}
+
+/// A step that was told of a line and failed tells it again, with the words it has by then, and not that
+/// it was read a second time. After a forget no second reading brings a line back.
+#[tokio::test]
+async fn a_failed_step_and_a_forget_tell_no_second_reading() {
+    let model = Scripted::new(vec![
+        Turn::says(&[]).ending(End::Failed),
+        Turn::says(&[NOTED]),
+        Turn::says(&[NOTED]),
+    ]);
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    stream.poll(1_000_000, &awake(), heard_words("l-1", FIRST));
+    stream.poll(1_000_001, &awake(), read_again("l-1", Some(HEY)));
+    for n in [1, 2] {
+        let told = asks_until(&mut stream, &model, n).await;
+        assert!(told.contains(HEY) && !told.contains("Helen"), "{told}");
+        assert!(!told.contains("read a second time"), "{told}");
+    }
+    let model = Scripted::new(vec![Turn::says(&[NOTED]); 3]);
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    stream.poll(1_000_000, &awake(), heard_words("l-1", FIRST));
+    asks_until(&mut stream, &model, 1).await;
+    stream.afresh("opening".into());
+    stream.forget_said();
+    stream.poll(90_000_000, &awake(), read_again("l-1", Some(HEY)));
+    let next = model.asked().len();
+    let told = asks_until(&mut stream, &model, next).await;
+    assert!(!told.contains("weather"), "{told}");
+}
+
+/// Learn's case (26 Dec): the first words open with the lamp's own name misread, and the judge says so; the
+/// second reading opens with another's. The first is told as its name and the second as it stands, in the
+/// moment and in the history, whether the judge's word comes before the second reading or after it.
+#[tokio::test]
+async fn a_name_confirmed_in_the_first_words_is_none_in_others() {
+    const SAM: &str = "Hey, Sam. What's the weather?";
+    for (first_read, judged) in [(true, 0), (true, 1), (true, 2), (false, 0), (false, 1)] {
+        let model = Scripted::new(vec![Turn::says(&[NOTED]); 5]);
+        let mut stream = Stream::new(model.clone(), "opening".into());
+        let mut at = 1_000_000;
+        let mut next = |stream: &mut Stream, fresh: Fresh| {
+            at += 1;
+            stream.poll(at, &awake(), fresh);
+        };
+        if !first_read {
+            // The first step runs meanwhile.
+            next(&mut stream, Fresh::default());
+        }
+        next(&mut stream, heard_words("l-1", FIRST));
+        for when in 0..3 {
+            if when == judged {
+                next(&mut stream, by_name("l-1"));
+            }
+            if when == 0 && first_read && judged > 0 {
+                asks_until(&mut stream, &model, 1).await;
+            }
+            if when == 1 {
+                next(&mut stream, read_again("l-1", Some(SAM)));
+            }
+        }
+        asks_until(&mut stream, &model, 0).await;
+        // One begun before the second reading is asked by now.
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        let from = model.asked().len();
+        for n in from..from + 2 {
+            let told = asks_until(&mut stream, &model, n).await;
+            assert!(told.contains(SAM), "{first_read}, {judged}: {told}");
+            assert!(!told.contains("Helen. What"), "{told}");
+            assert!(
+                !told.contains("Lamp. What"),
+                "{first_read}, {judged}: {told}"
+            );
+        }
+    }
 }

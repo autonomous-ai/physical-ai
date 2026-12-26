@@ -422,7 +422,7 @@ pub(crate) fn read_better(mind: &Mind, mut line: Line, read: MindHearRequest) ->
 
 /// Whether `one` and `other` differ in case and marks alone. A mark parts two words ("1.5" is not
 /// "15"), but for an apostrophe, and any that says something is told: a question's, a "%".
-pub(crate) fn same_words(one: &str, other: &str) -> bool {
+pub fn same_words(one: &str, other: &str) -> bool {
     let words = |text: &str| {
         let mut plain = String::new();
         for char in text.chars() {
@@ -1759,8 +1759,13 @@ impl Left {
         self.went_out
             .truncate(self.went_out.len().saturating_sub(next.len()));
         self.before += cut;
+        // The feeling that holds there is told again before the rest, for the voice begins anew. Its move was made.
+        let mut feelings = (marks.iter()).filter(|(mark, _)| mark.holds && mark.at <= cut);
+        let holds = feelings.next_back().map(|(mark, _)| mark.clone());
+        let holds = holds.filter(|mark| mark.at < at && mark.voice.is_some());
         let still = marks.into_iter().filter(|(mark, _)| mark.at >= at);
-        self.marks = still
+        self.marks = (holds.into_iter().map(|mark| (mark, None)))
+            .chain(still)
             .map(|(mut mark, request)| {
                 mark.at = mark.at.saturating_sub(cut);
                 (mark, request)

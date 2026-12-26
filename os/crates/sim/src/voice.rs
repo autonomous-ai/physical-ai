@@ -980,7 +980,10 @@ fn volume_on(
     bus: &Bus,
     stop: &std::sync::atomic::AtomicBool,
 ) -> std::io::Result<()> {
-    pai_ipc::robot_outcome::start(bus, pai_msgs::Actor::Voice, "voice")?;
+    // Under the name it has on a lamp, where `pai-sound` tells it. A process tells one part's ends on the
+    // clock of whoever opens that part first: as the voice's, this one's put the stand-in's own ends on the
+    // host's clock, and in a scene `pai-act` never heard that an answer was over (#12992).
+    pai_ipc::robot_outcome::start(bus, pai_msgs::Actor::Voice, "sound")?;
     let speaker = pai_volume::service::Speaker {
         sound: Some(Volume::new(Control(50), 100)),
         owed: None,

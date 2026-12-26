@@ -2648,6 +2648,10 @@ impl<P: Persistence> Engine<P> {
             // The work records are held by the service (#7930,
             // [`crate::works`]): one that reaches here is not read.
             Request::WorkTold { .. } => unreachable!("answered above"),
+            // A question to the person is held by the service ([`crate::person_asks`]).
+            Request::AskPerson { .. } | Request::Asked { .. } | Request::AnswerAsk { .. } => {
+                return Err(err("unsupported", "Questions are held by the service."));
+            }
             Request::Work { .. } | Request::WorkList { .. } => {
                 return Err(err("unsupported", "Work records are held by the service."));
             }
@@ -3099,6 +3103,7 @@ impl<P: Persistence> Engine<P> {
                     note: TaskWork::shown("The agent is writing the skill."),
                     why: None,
                     untold: None,
+                    asks: None,
                     tell: false,
                 });
                 self.save(next)?;
@@ -3723,6 +3728,16 @@ impl<P: Persistence> Engine<P> {
             .any(|task| task.dispatch.state == DispatchState::Queued)
     }
 
+    /// The worker may check readiness for this task, but has no permission
+    /// to send it. A stop or expiry can still remove it from the queue.
+    pub(crate) fn next_launch(&self) -> Option<(u64, &Launch)> {
+        self.state
+            .tasks
+            .iter()
+            .find(|t| t.dispatch.state == DispatchState::Queued)
+            .map(|task| (task.id, &task.launch))
+    }
+
     pub fn begin_launch(&mut self, now: &Clock) -> Result<Option<LaunchJob>, Error> {
         self.tick(now)?;
         if self.active() {
@@ -4290,6 +4305,7 @@ impl<P: Persistence> Engine<P> {
                     .filter(|_| status == WorkStatus::Failed && end.is_none()),
             },
             untold,
+            asks: None,
             tell: asked.tell,
         })
     }
@@ -5441,6 +5457,7 @@ mod tests {
             note: None,
             why: None,
             untold: None,
+            asks: None,
             tell: false,
         };
         assert_eq!(told.tasks, [work.clone()], "and nothing handed over yet");

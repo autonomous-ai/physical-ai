@@ -19,7 +19,7 @@ use pai_msgs::{
     ActFor, ActNow, ActProgress, ActionKind, Drawn, DrawnMove, DrawnPath, GateSenses, Hand,
     HearingLine, LampDid, Light, LightOutranked, LightReached, MessageOut, Pause,
     RequestedAudioContext, RequestedAudioOperation, RobotOutcome, RoomPresence, SeenBy, SkillEvent,
-    SkillStage, Speech, Undone, Voice, VoiceState, Went,
+    SkillStage, SkillsRunRequest, Speech, Undone, Voice, VoiceState, Went,
 };
 use pai_skills::glow::{Glow, Glows};
 use pai_skills::impulses::{RunCut, RunWent};
@@ -198,6 +198,8 @@ struct May {
     moment: bool,
     /// When what the run is for was asked ([`pai_skills::Run::said_us`]).
     said_us: Option<u64>,
+    /// The person's yes or no to what the skill asks ([`pai_skills::Run::said_yes`]).
+    said_yes: Option<bool>,
     /// The id of the ask it runs for ([`pai_skills::Run::asked`]): its steps' `cause`.
     run: Option<String>,
 }
@@ -2624,6 +2626,11 @@ impl ImpulseSide {
         let Some(skill) = body["skill"].as_str() else {
             return refuse("no_skill");
         };
+        // The person's yes or no is the ask's, no argument of the skill's function.
+        let mut args = body["args"].clone();
+        let said_yes = (args.as_object_mut())
+            .and_then(|args| args.remove(SkillsRunRequest::SAID_YES))
+            .and_then(|yes| yes.as_bool());
         let now_us = clock::now_us();
         // At its own time (contract 0.358), by the one who takes what is due: switching it on was its
         // owner's ask, so it runs as asked for, its own steps, and its words are said.
@@ -2642,7 +2649,7 @@ impl ImpulseSide {
                 .run_now_on(skill, None, now_us)
                 .map(|run| (run, false))
         } else {
-            made_for(engine, skill, id, &body["args"], now_us)
+            made_for(engine, skill, id, &args, now_us)
         };
         let (mut run, by_function) = match made {
             Ok(made) => made,
@@ -2746,6 +2753,7 @@ impl ImpulseSide {
         run.asked = Some(asked.ask.clone());
         run.picked = act == ActFor::Own;
         run.said_us = body["said_us"].as_u64();
+        run.said_yes = said_yes;
         self.running.insert(skill.to_owned(), asked);
         // Nothing but the note for the asker's line: given back with the answer, as the voice's
         // own call is told it (`tool_call`), and the run is over.
@@ -3457,6 +3465,7 @@ fn as_presence(message: &pai_bus::Message) -> Option<pai_bus::Message> {
             let gone_s = message.header.at_us.saturating_sub(gone_us) / 1_000_000;
             u32::try_from(gone_s).unwrap_or(u32::MAX)
         }),
+        seen_empty: here.seen_empty,
         by: by.filter(|_| gone_us.is_none()),
     };
     let mut message = message.clone();
@@ -3689,7 +3698,12 @@ impl Runs {
                     let begun = start(
                         run.skill,
                         calls,
-                        (run.held, moment, false, (run.asked, run.said_us)),
+                        (
+                            run.held,
+                            moment,
+                            false,
+                            (run.asked, run.said_us, run.said_yes),
+                        ),
                         hides,
                         &mut self.busy,
                         out,
@@ -3735,7 +3749,12 @@ fn start_or_queue(
         let begun = start(
             run.skill,
             calls,
-            (run.held, moment, let_go, (run.asked, run.said_us)),
+            (
+                run.held,
+                moment,
+                let_go,
+                (run.asked, run.said_us, run.said_yes),
+            ),
             hides,
             &mut runs.busy,
             out,
@@ -4271,6 +4290,7 @@ impl Runner {
             made: self.made.borrow().contains(skill),
             moment: false,
             said_us: None,
+            said_yes: None,
             run: None,
         };
         sockets
@@ -4340,7 +4360,12 @@ fn unix_ms() -> u64 {
 }
 
 /// What a run is started for, as [`start`] takes it.
-type RunFor = (Option<String>, bool, bool, (Option<String>, Option<u64>));
+type RunFor = (
+    Option<String>,
+    bool,
+    bool,
+    (Option<String>, Option<u64>, Option<bool>),
+);
 
 /// Whether the person asked for a stop after what this `skills/run` ask is for (contract 0.122):
 /// it was on its way as they did, so it never begins.
@@ -4362,7 +4387,7 @@ fn start(
     // call in a conversation), or `skills/run` asked the gate already. A
     // trigger's run is the lamp's. And the id of the ask it runs for, if any,
     // and when what it is for was asked.
-    (held, moment, let_go, (asked, said_us)): RunFor,
+    (held, moment, let_go, (asked, said_us, said_yes)): RunFor,
     hides: bool,
     busy: &mut HashSet<String>,
     out: &mut Publisher,
@@ -4509,6 +4534,7 @@ fn start(
     );
     sockets.may.moment = moment;
     sockets.may.said_us = said_us;
+    sockets.may.said_yes = said_yes;
     sockets.may.run = asked.clone();
     let before = light_now(&bus);
     // A run that holds something until its trigger ends waits for the end.
@@ -5016,7 +5042,7 @@ fn tool_call(
         let made = start(
             run.skill,
             made,
-            (None, false, true, (None, None)),
+            (None, false, true, (None, None, None)),
             hides,
             busy,
             out,
@@ -5514,6 +5540,15 @@ fn prepare_unplug(skill: &str, sockets: &Sockets, bus: &Bus) -> (String, RunWent
             RunWent::not_made("not_enabled"),
         );
     }
+    // Asked whether it turns itself off, they said no: it stands up again.
+    if sockets.may.said_yes == Some(false) {
+        return stand_up(sockets, bus);
+    }
+    // Whoever says it has a hand on the plug: it folds at once. A lamp that
+    // turns itself off at the fold does that with their yes alone (contract
+    // 0.320), whichever way the run came to be.
+    let off_socket = unplug::off_socket();
+    let asks_them = off_socket.is_some() && sockets.may.said_yes.is_none();
     let began = clock::now_us();
     let (request, since) = match unplug::begin(bus, &sockets.may.permissions, began) {
         Ok(request) => request,
@@ -5529,6 +5564,18 @@ fn prepare_unplug(skill: &str, sockets: &Sockets, bus: &Bus) -> (String, RunWent
         let (sockets, bus, request) = (sockets.clone(), bus.clone(), request.clone());
         let minutes = unplug::STAY_MIN;
         std::thread::spawn(move || {
+            // Nobody waits for the fold of a run that is over: seen to here.
+            if asks_them {
+                match folded(&bus, &request, since, began) {
+                    Ok(Fold::Proven) => {}
+                    Ok(Fold::TakenBack) => return,
+                    Err(why) => {
+                        let said = say_unplug_failure(&sockets.may.skill, &sockets);
+                        eprintln!("pai-skills: unplug preparation failed: {why}; {said}");
+                        return;
+                    }
+                }
+            }
             if let Some(outcome) =
                 stay_after(&sockets, &bus, &request, Duration::from_secs(minutes * 60))
             {
@@ -5536,25 +5583,33 @@ fn prepare_unplug(skill: &str, sockets: &Sockets, bus: &Bus) -> (String, RunWent
             }
         });
     }
+    if asks_them {
+        return (
+            format!("unplug: folding for {request}; they are asked whether to turn off"),
+            RunWent::default(),
+        );
+    }
+    // A product lamp turns off at the fold (#5763's P1): a running lamp, its
+    // storage still written, never says it may be unplugged. They said yes.
+    if let Some(socket) = off_socket {
+        return match folded(bus, &request, since, began) {
+            Ok(Fold::Proven) => turn_off(sockets, bus, &request, since, Path::new(&socket)),
+            Ok(Fold::TakenBack) => taken_back(&request),
+            Err(why) => {
+                // The run that began the fold says so itself.
+                let said = match since == began {
+                    true => say_unplug_failure(skill, sockets),
+                    false => "said where it began".to_owned(),
+                };
+                (
+                    format!("unplug preparation failed: {why}; {said}"),
+                    RunWent::over(Went::Failed, "not_confirmed", None),
+                )
+            }
+        };
+    }
     let failure = loop {
         match unplug::read(bus, &request, since, clock::now_us()) {
-            // A product lamp turns off at the fold (#5763's P1): a running
-            // lamp, its storage still written, never says it may be unplugged.
-            // Only after a spoken yes (#5774's P2: a voice turn-off only
-            // with one, shutdown.md): a false fold stands up, never off.
-            Ok(Progress::Ready) if pai_env::var_os(unplug::OFF_SOCKET_ENVIRONMENT).is_some() => {
-                let socket = pai_env::var_os(unplug::OFF_SOCKET_ENVIRONMENT).unwrap_or_default();
-                return match yes_to_turn_off(skill, sockets, bus) {
-                    Ok(()) => turn_off(sockets, bus, &request, since, Path::new(&socket)),
-                    Err(why) => {
-                        let by = (why == HEARD_NO).then_some("person");
-                        (
-                            not_turned_off(sockets, bus, &request, &why),
-                            RunWent::over(Went::Cut, "no_yes", by),
-                        )
-                    }
-                };
-            }
             Ok(Progress::Ready) => {
                 // Recheck after the socket opens, immediately before sending.
                 // The voice must not queue a readiness claim for a later scene.
@@ -5568,6 +5623,7 @@ fn prepare_unplug(skill: &str, sockets: &Sockets, bus: &Bus) -> (String, RunWent
                 }
             }
             Ok(Progress::Failed(why)) => break why,
+            Ok(Progress::TakenBack) => return taken_back(&request),
             Err(error) => break format!("completion evidence could not be read: {error}"),
             Ok(Progress::Waiting) => {}
         }
@@ -5582,6 +5638,69 @@ fn prepare_unplug(skill: &str, sockets: &Sockets, bus: &Bus) -> (String, RunWent
     (
         format!("unplug preparation failed: {failure}; {outcome}"),
         RunWent::over(Went::Failed, "not_confirmed", None),
+    )
+}
+
+/// How the wait for a fold ended.
+enum Fold {
+    Proven,
+    /// They said "no" or "never mind" while it folded.
+    TakenBack,
+}
+
+/// The run of a fold they took back. It says nothing: whoever took it back is told by what they said it to.
+fn taken_back(request: &str) -> (String, RunWent) {
+    (
+        format!("unplug: {request} was taken back while it folded"),
+        RunWent::over(Went::Cut, "taken_back", None),
+    )
+}
+
+/// Waits until the fold `request` asks for is proven or not wanted any more, or why it isn't proven.
+fn folded(bus: &Bus, request: &str, since: u64, began: u64) -> Result<Fold, String> {
+    use pai_skills::unplug::{self, Progress};
+    loop {
+        match unplug::read(bus, request, since, clock::now_us()) {
+            Ok(Progress::Ready) => return Ok(Fold::Proven),
+            Ok(Progress::TakenBack) => return Ok(Fold::TakenBack),
+            Ok(Progress::Failed(why)) => return Err(why),
+            Err(error) => return Err(format!("completion evidence could not be read: {error}")),
+            Ok(Progress::Waiting) => {}
+        }
+        if clock::now_us().saturating_sub(began) >= unplug::WAIT_US {
+            return Err("the body and asleep presentation were not confirmed in time".into());
+        }
+        clock::sleep(POLL);
+    }
+}
+
+/// They said no to turning off (contract 0.320): the lamp stands up again, as after a "never mind". The
+/// talk says so itself, and only a body that can't stand is told of here.
+fn stand_up(sockets: &Sockets, bus: &Bus) -> (String, RunWent) {
+    use pai_skills::unplug;
+    let now = clock::now_us();
+    let request = match unplug::may_stay(bus, now, false) {
+        Ok(request) => request,
+        Err(why) => return (why, RunWent::not_made("not_folded")),
+    };
+    if let Err(error) = unplug::cancel(bus, &request, now) {
+        return (
+            format!("the cancel was not published: {error}"),
+            RunWent::over(Went::Failed, "not_cancelled", None),
+        );
+    }
+    let (sockets, bus, cancelled) = (sockets.clone(), bus.clone(), request.clone());
+    std::thread::spawn(move || {
+        if failed_after_cancel(&bus, &cancelled) {
+            eprintln!(
+                "pai-skills: unplug: it can't stand up again: {}",
+                say_check(&sockets)
+            );
+        }
+    });
+    (
+        format!("unplug: they said no; cancel published for {request}"),
+        RunWent::default(),
     )
 }
 
@@ -5641,35 +5760,6 @@ fn never_mind(sockets: &Sockets, bus: &Bus, request: &str, line: &str) -> String
     stay_even_unsaid(sockets, bus, request, line, Cancel::First)
 }
 
-/// No yes to the turn-off ask: the stay line, then it stands. A heard no
-/// ([`HEARD_NO`]) stands first, the line after, even if it never begins: the
-/// person is there and said no (lamp-52e6, builds 12130 and 12200). Other
-/// words (a TV, someone else talking), silence, or a yes not taken keep the
-/// line-first rule of [`stay`]: a person mid-unplug hears it before the arm
-/// moves (the Reviewer-lead's P2 on #6519).
-fn not_turned_off(sockets: &Sockets, bus: &Bus, request: &str, why: &str) -> String {
-    let line = sockets
-        .may
-        .unplug
-        .as_ref()
-        .map(|lines| lines.stay.clone())
-        .unwrap_or_default();
-    format!(
-        "unplug: not turned off: {why}; {}",
-        stay_even_unsaid(
-            sockets,
-            bus,
-            request,
-            &line,
-            if why == HEARD_NO {
-                Cancel::First
-            } else {
-                Cancel::AfterLine
-            }
-        )
-    )
-}
-
 /// The line first; only once it has begun is the cancel published, and the
 /// body waits a further 3 s before any motion. A line never begun cancels
 /// nothing: a person mid-unplug must hear it before the arm moves.
@@ -5685,16 +5775,16 @@ enum Cancel {
     /// Once the line has begun, or after it if it never began: a turn-off
     /// that failed never leaves the lamp kept folded.
     EvenUnsaid,
-    /// Before the line: the person is there and asked to stay (a heard "no",
-    /// a spoken "never mind"), so the lamp stands at once and the line plays
+    /// Before the line: the person is there and asked to stay (a spoken
+    /// "never mind"), so the lamp stands at once and the line plays
     /// when the voice is free. When the voice model opened its own turn, the
     /// exact line waits until it expires (30 s), and a cancel after it held
     /// the arm down that long (lamp-52e6, build 12200, #6515).
     First,
 }
 
-/// The stay lines being asked, by bus and request: a heard "no", a "never
-/// mind" and the timeout racing for the same request say the line once
+/// The stay lines being asked, by bus and request: a "never mind" and the
+/// timeout racing for the same request say the line once
 /// (the Reviewer-lead's P3 on #6519). A claim lasts while its line is asked.
 static SAYING: Mutex<Vec<(PathBuf, String)>> = Mutex::new(Vec::new());
 
@@ -5902,123 +5992,32 @@ fn say_unplug_failure(skill: &str, sockets: &Sockets) -> String {
 /// `RESTART_WAIT`: the helper reads one line and checks one lock).
 const TURN_OFF_REQUEST: &str = r#"{"shutdown":"lamp"}"#;
 const TURN_OFF_WAIT: Duration = Duration::from_secs(2);
-/// How long a spoken yes to the turn-off is waited for, once the ask's
-/// words have ended (#5774's P2).
-const OFF_YES_WAIT: Duration = Duration::from_secs(30);
 /// The helper's refusal while an update installs
 /// (`pai_keeper::restart::INSTALLING`). An install round restarts
 /// pai-skills, so nothing may wait here for the update to end (#5777's
 /// P2): the lamp says `updating`, stands up at once, and is asked again.
 const OFF_UPDATING: &str = "an update is being installed: try again once it is done";
 
-/// At a proven fold with a turn-off socket: the skill's `ask_off` said,
-/// then a spoken yes waited for, judged by the lamp's one spoken yes
-/// (`first_stand::is_yes`, as the first stand's): a short line opening
-/// with yes, heard 1.5 s or more after the ask's words ended (never their
-/// echo), in a room that isn't busy, within [`OFF_YES_WAIT`]. The first
-/// finished line after the ask decides: any other words are no yes. In a
-/// language other than English nothing is asked, since the yes is heard by
-/// English words only: the lamp stays (#5774's P2).
-/// Words at the turn-off ask that are no yes and no "no" (a TV, someone
-/// else talking): the line first, as silence.
-const NOT_A_YES: &str = "words that aren't a yes were heard";
-/// A spoken no at the turn-off ask ([`says_no`]): it stands first.
-const HEARD_NO: &str = "a spoken no was heard";
-
-/// Whether `heard` is a short line opening with a no ("No.", "Nope, stay",
-/// "Don't", "Not now", "Never mind"): as short as a yes, so a TV's long line
-/// that happens to open with "no" stays [`NOT_A_YES`].
-fn says_no(heard: &str) -> bool {
-    let words: Vec<String> = heard
-        .split_whitespace()
-        .map(|word| {
-            word.replace('\u{2019}', "'")
-                .trim_matches(|c: char| !c.is_alphanumeric() && c != '\'')
-                .to_lowercase()
-        })
-        .filter(|word| !word.is_empty())
-        .collect();
-    words.len() <= 5
-        && words.first().is_some_and(|first| {
-            ["no", "nope", "nah", "not", "never"].contains(&first.as_str())
-                || first.ends_with("n't")
-        })
-}
-
-/// Whether the owner's language, as setup keeps it on the bus
-/// (`setup/language`, #10709's A41: published at each start of the lamp and
-/// after each new language), is one other than English. None kept yet, or
-/// one that can't be read or isn't setup's, is English, as no language file
-/// was. Read where the ask is decided, so a language set since is followed.
-fn owner_speaks_other_than_english(bus: &Bus) -> bool {
+/// The owner's language, as setup keeps it on the bus (`setup/language`, #10709's A41: published at each start of
+/// the lamp and after each new language). None when none is kept yet, or it can't be read or isn't setup's.
+fn owners_language(bus: &Bus) -> Option<pai_msgs::SetupLanguage> {
     bus.latest(pai_msgs::SetupLanguage::TOPIC)
         .ok()
         .flatten()
         .and_then(|message| message.parse::<pai_msgs::SetupLanguage>().ok())
         .filter(|language| language.check().is_ok())
-        .is_some_and(|language| language.other_than_english())
 }
 
-fn yes_to_turn_off(skill: &str, sockets: &Sockets, bus: &Bus) -> Result<(), String> {
-    use pai_body::first_stand;
-    let lines = sockets
-        .may
-        .unplug
-        .as_ref()
-        .ok_or("the skill says no [unplug] words")?;
-    if let Some(refused) = sockets.may.refuses(&Call::Say(String::new())) {
-        return Err(refused);
+/// A line said word for word is written in English, and is said in the owner's language. Whoever asks for it knows that
+/// it is one: the voice, which gets a model's words as well, can't tell.
+fn in_owners_language(bus: &Bus, asking: &mut serde_json::Value) {
+    let language = owners_language(bus).and_then(|language| language.language);
+    if let (Some(language), Some(true), Some(line)) =
+        (language, asking["exact"].as_bool(), asking["text"].as_str())
+    {
+        let said = pai_msgs::word_for_word::in_language(line, &language).into_owned();
+        asking["text"] = said.into();
     }
-    if owner_speaks_other_than_english(bus) {
-        return Err("a spoken yes is heard in English words only".into());
-    }
-    // Subscribed before the ask, so no line after it is missed.
-    let mut heard = bus
-        .subscribe_typed(HearingLine::TOPIC, "skills_unplug_yes", HearingLine::TYPE)
-        .map_err(|error| format!("{} not read: {error}", HearingLine::TOPIC))?;
-    let said = say(
-        &sockets.mouth(),
-        "unplug: turn-off asked",
-        skill,
-        exact(&lines.ask_off, 8),
-        &[],
-        || {},
-    );
-    if !said.ends_with(": spoken") {
-        return Err(said);
-    }
-    let opens = pai_ipc::monotonic_us().saturating_add(first_stand::ECHO_TAIL_US);
-    let until = Instant::now() + OFF_YES_WAIT;
-    while Instant::now() < until {
-        let Some(message) = receive(&mut heard, Duration::from_millis(200)) else {
-            continue;
-        };
-        let Ok(line) = message.parse::<HearingLine>() else {
-            continue;
-        };
-        let Some(text) = line.said_whole() else {
-            continue;
-        };
-        if line.start_us < opens || first_stand::is_echo(text, &lines.ask_off) {
-            continue;
-        }
-        if !first_stand::is_yes(text) {
-            return Err(if says_no(text) { HEARD_NO } else { NOT_A_YES }.into());
-        }
-        let busy = bus
-            .latest(pai_msgs::WorldState::TOPIC)
-            .ok()
-            .flatten()
-            .filter(|message| !message.expired)
-            .and_then(|message| message.parse::<pai_msgs::WorldState>().ok())
-            .is_some_and(|now| now.room == pai_msgs::Room::Busy);
-        return if busy {
-            Err("a yes in a busy room is not taken".into())
-        } else {
-            Ok(())
-        };
-    }
-    Err(format!("no spoken yes within {} s", OFF_YES_WAIT.as_secs()))
 }
 
 /// At a confirmed fold, with a turn-off socket: Ready read once more, then
@@ -6076,6 +6075,13 @@ fn turn_off(
         Ok(answer) => format!("the turn-off was not taken: {answer}"),
         Err(error) => format!("the turn-off could not be asked: {error}"),
     };
+    // Taken back just now: it stands up already.
+    if matches!(
+        pai_skills::unplug::read(bus, request, since, clock::now_us()),
+        Ok(pai_skills::unplug::Progress::TakenBack)
+    ) {
+        return taken_back(request);
+    }
     // Not off: the note, then it stands up as a "never mind" makes it, even
     // when the note never began; a kept request would hold it folded until
     // a reboot (lamp-52e6, build 11913).
@@ -7291,11 +7297,14 @@ fn say_with(
     mouth: &Mouth,
     what: &str,
     skill: &str,
-    asking: serde_json::Value,
+    mut asking: serde_json::Value,
     rest_permits: &[Permit],
     mut begun: impl FnMut(),
     handle: Option<&SayHandle>,
 ) -> Step {
+    if let Some(acts) = &mouth.acts {
+        in_owners_language(acts.topics(), &mut asking);
+    }
     if let Some(acts) = &mouth.acts
         && let Some(step) = said_by_act(
             (acts, mouth.run.as_deref()),
@@ -9362,7 +9371,7 @@ fn make(call: &Call, sockets: &Sockets, bus: &Bus) -> Step {
         // light back. The run is over once it is asked.
         Call::OutWhileAlone => {
             let source = format!("skill:{}", sockets.may.skill);
-            let args = json!({ "to": "off", "seconds": 86_400, "until_someone": true,
+            let args = json!({ "to": "off", "seconds": 86_400, "until": "someone",
                 "source": source });
             made(
                 "light out until somebody is there",
@@ -9728,37 +9737,6 @@ mod tests {
         assert!(started.elapsed() <= OWNER_WITHIN + Duration::from_secs(1));
     }
 
-    /// #10709's A41: the turn-off's spoken yes reads the owner's language
-    /// from setup's kept `setup/language`, never the file. None kept, `en`,
-    /// or a value not setup's is English, as no file was; any other of
-    /// setup's codes is not, so no English yes is asked.
-    #[test]
-    fn the_owners_language_is_read_from_setups_kept_topic() {
-        let dir = tempfile::tempdir().unwrap();
-        let bus = Bus::new(dir.path().join("bus")).unwrap();
-        assert!(!owner_speaks_other_than_english(&bus));
-        let mut setup = bus
-            .publisher_declared(
-                pai_msgs::SetupLanguage::TOPIC,
-                &pai_msgs::SetupLanguage::declaration(),
-                "setup",
-            )
-            .unwrap();
-        let mut keep = |language: serde_json::Value| {
-            setup
-                .publish_json(pai_ipc::monotonic_us(), &json!({ "language": language }))
-                .unwrap();
-        };
-        keep(json!("vi"));
-        assert!(owner_speaks_other_than_english(&bus));
-        keep(json!("en"));
-        assert!(!owner_speaks_other_than_english(&bus));
-        keep(json!(null));
-        assert!(!owner_speaks_other_than_english(&bus));
-        keep(json!("xx"));
-        assert!(!owner_speaks_other_than_english(&bus));
-    }
-
     /// #10683: only a skill's own trigger run's note is asked as a moment;
     /// a run a person asked for, exact words and a made skill's say never.
     #[test]
@@ -9868,7 +9846,7 @@ mod tests {
         let _ = start(
             "welcome-back".into(),
             calls(),
-            (None, false, false, (None, None)),
+            (None, false, false, (None, None, None)),
             false,
             &mut HashSet::new(),
             &mut out,
@@ -10507,6 +10485,7 @@ mod tests {
                 someone,
                 someone_now: None,
                 nobody_s: u32::try_from(left).unwrap(),
+                seen_empty: false,
                 by: someone.then_some(SeenBy::Face),
             };
             world.presence(&presence, second * S);
@@ -10994,6 +10973,7 @@ mod tests {
                 made: false,
                 moment: false,
                 said_us: None,
+                said_yes: None,
                 run: None,
             },
         }
@@ -11028,7 +11008,8 @@ mod tests {
                 not_off:
                     "I couldn't turn myself off just now, so please don't unplug me yet."
                         .into(),
-                ask_off: "My arm is folded. Shall I turn myself off now? Say yes, and I will.".into(),
+                asks_then: "whether to turn yourself off now".into(),
+                ask_off: None,
                 updating: "I'm in the middle of an update, so I can't turn myself off yet. I'll get back up; ask me again once it's done.".into(),
             }
         );
@@ -11320,85 +11301,6 @@ mod tests {
         })
     }
 
-    /// lamp-52e6, build 12130: "No." to the turn-off ask, the stay line
-    /// expired and nothing was cancelled, so the lamp stayed folded. A
-    /// heard no stands even unsaid; silence, and words that are no yes and
-    /// no "no" (a TV, someone else: the Reviewer-lead's P2 on #6519), still
-    /// cancel nothing before the line.
-    #[test]
-    fn a_heard_no_stands_even_when_the_stay_line_expires() {
-        let dir = tempfile::Builder::new()
-            .prefix("uh")
-            .tempdir_in("/tmp")
-            .unwrap();
-        let bus = Bus::new(dir.path().join("bus")).unwrap();
-        latched(&bus, "ready");
-        let _voice = expiring(UnixListener::bind(dir.path().join("say.sock")).unwrap());
-        let sockets = nowhere(dir.path(), unplug_grants());
-        let silent = not_turned_off(&sockets, &bus, "r1", "no spoken yes within 30 s");
-        assert!(silent.contains("nothing cancelled"), "{silent}");
-        let other = not_turned_off(&sockets, &bus, "r1", NOT_A_YES);
-        assert!(other.contains("nothing cancelled"), "{other}");
-        assert!(cancels(&bus).is_none());
-        let outcome = not_turned_off(&sockets, &bus, "r1", HEARD_NO);
-        assert!(outcome.contains("expired"), "{outcome}");
-        assert!(outcome.contains("cancel published for r1"), "{outcome}");
-        assert!(cancels(&bus).is_some());
-    }
-
-    /// lamp-52e6, build 12200 (#6515): the model answered "No." with its own
-    /// turn, the exact stay line waited 30 s to expire, and the arm stayed
-    /// down that long. A heard "no" cancels before its line; the model's
-    /// `stay_plugged_in` on the same "No." then finds it cancelled and does
-    /// not say the line again.
-    #[test]
-    fn a_heard_no_cancels_before_its_line_and_says_it_once() {
-        let dir = tempfile::Builder::new()
-            .prefix("uf")
-            .tempdir_in("/tmp")
-            .unwrap();
-        let bus = Bus::new(dir.path().join("bus")).unwrap();
-        latched(&bus, "ready");
-        let heard = voice(
-            UnixListener::bind(dir.path().join("say.sock")).unwrap(),
-            bus.clone(),
-        );
-        let sockets = nowhere(dir.path(), unplug_grants());
-        let outcome = not_turned_off(&sockets, &bus, "r1", HEARD_NO);
-        assert!(outcome.contains("cancel published for r1"), "{outcome}");
-        let again = never_mind(&sockets, &bus, "r1", &unplug_lines().stay);
-        assert!(again.contains("already cancelled"), "{again}");
-        assert_eq!(
-            heard.join().unwrap(),
-            [(unplug_lines().stay, true)],
-            "the cancel was out before the line reached the voice, and the line came once"
-        );
-        assert_eq!(cancels(&bus), Some(1));
-    }
-
-    /// Only a short line opening with a no is a heard no; a TV's or another
-    /// person's words are not (the Reviewer-lead's P2 on #6519).
-    #[test]
-    fn a_no_is_a_short_line_opening_with_one() {
-        for no in [
-            "No.",
-            "Nope, stay.",
-            "Don\u{2019}t.",
-            "Not now",
-            "Never mind",
-        ] {
-            assert!(says_no(no), "{no}");
-        }
-        for not in [
-            "I'm unplugging the kettle",
-            "No way he scored from there, unbelievable",
-            "Hmm",
-            "",
-        ] {
-            assert!(!says_no(not), "{not}");
-        }
-    }
-
     /// While the timeout's line is being asked, a "never mind" stands the
     /// lamp up but does not say the line again (the Reviewer-lead's P3 on
     /// #6519); a second timeout says nothing either.
@@ -11442,26 +11344,6 @@ mod tests {
         assert_eq!(heard.join().unwrap(), [(unplug_lines().stay, true)]);
     }
 
-    /// Silence at the turn-off ask keeps the line first: nobody asked to
-    /// stay, and someone may be unplugging it, hands at the arm.
-    #[test]
-    fn silence_at_the_ask_says_its_line_before_the_cancel() {
-        let dir = tempfile::Builder::new()
-            .prefix("ui")
-            .tempdir_in("/tmp")
-            .unwrap();
-        let bus = Bus::new(dir.path().join("bus")).unwrap();
-        latched(&bus, "ready");
-        let heard = voice(
-            UnixListener::bind(dir.path().join("say.sock")).unwrap(),
-            bus.clone(),
-        );
-        let sockets = nowhere(dir.path(), unplug_grants());
-        let outcome = not_turned_off(&sockets, &bus, "r1", "no spoken yes within 30 s");
-        assert!(outcome.contains("cancel published for r1"), "{outcome}");
-        assert_eq!(heard.join().unwrap(), [(unplug_lines().stay, false)]);
-    }
-
     /// The same lamp: "never mind" 75 s after the ask had ended. No run is
     /// under way, only the kept request; it is taken and stands the lamp up
     /// even when its line expires.
@@ -11480,6 +11362,76 @@ mod tests {
         assert!(outcome.contains("expired"), "{outcome}");
         assert!(outcome.contains("cancel published for r1"), "{outcome}");
         assert!(cancels(&bus).is_some());
+    }
+
+    /// "Please do not unplug yet" is said in the owner's language, as it is by then. Only a line said word for word is
+    /// one of the table's: a note is for a model to word, and it may hold the same sentence.
+    #[test]
+    fn a_line_said_word_for_word_is_asked_in_the_owners_language() {
+        let dir = tempfile::Builder::new()
+            .prefix("ol")
+            .tempdir_in("/tmp")
+            .unwrap();
+        let bus = Bus::new(dir.path().join("bus")).unwrap();
+        let mut kept = bus
+            .publisher_declared(
+                pai_msgs::SetupLanguage::TOPIC,
+                &pai_msgs::SetupLanguage::declaration(),
+                "setup",
+            )
+            .unwrap();
+        let asked = |asking: serde_json::Value| {
+            let mut asking = asking;
+            in_owners_language(&bus, &mut asking);
+            asking["text"].as_str().unwrap_or_default().to_owned()
+        };
+        let not_yet = pai_skills::lines::UNPLUG_FAILED;
+        assert_eq!(asked(exact(not_yet, 5)), not_yet, "no language is set");
+        for (language, begins) in [("en", "I could not"), ("da", "Jeg"), ("vi", "Mình")] {
+            kept.publish_json(1, &json!({ "language": language }))
+                .unwrap();
+            let said = asked(exact(not_yet, 5));
+            assert!(said.starts_with(begins), "{language}: {said}");
+            assert_eq!(asked(json!({"text": not_yet})), not_yet);
+            assert_eq!(
+                asked(json!({"text": "Two new mails.", "exact": true})),
+                "Two new mails."
+            );
+        }
+        // And so it reaches `pai-act`, the language still the last one.
+        use pai_msgs::ActAskReply;
+        let mut server = pai_bus::service::Server::bind_private_for_test(
+            &bus,
+            ActAskReply::SERVICE,
+            ActAskReply::STEM,
+            "act",
+            &[pai_bus::Writer::new("pai-skills.service", "root")],
+            pai_bus::service::Caller {
+                pid: 1,
+                uid: 0,
+                unit: Some("pai-skills.service".into()),
+            },
+        )
+        .unwrap();
+        let serving = std::thread::spawn(move || {
+            let call = server.recv(Duration::from_secs(20)).unwrap().unwrap();
+            let asked = call.body.to_string();
+            let reply = ActAskReply {
+                turn: "refused".into(),
+                why: Some("muted".into()),
+                ..ActAskReply::default()
+            };
+            server.reply(call, Ok(json!(reply))).unwrap();
+            asked
+        });
+        let mut sockets = nowhere(dir.path(), unplug_grants());
+        sockets.acts = Some(pai_skills::acts::Acts::on(&bus));
+        say_unplug_failure("prepare-unplug", &sockets);
+        let asked = serving.join().unwrap();
+        assert!(
+            asked.contains("Bạn đừng rút điện vội nhé.") && !asked.contains(not_yet),
+            "{asked}"
+        );
     }
 
     /// lamp-52e6 on build 11913: a turn-off not taken left the request
@@ -12527,7 +12479,7 @@ mod tests {
                         Call::Cue,
                         light("warm"),
                     ],
-                    (None, false, false, (None, None)),
+                    (None, false, false, (None, None, None)),
                     false,
                     &mut HashSet::new(),
                     &mut out,
@@ -12616,7 +12568,7 @@ mod tests {
         let told = start(
             "study".into(),
             vec![task()],
-            (None, false, false, (None, None)),
+            (None, false, false, (None, None, None)),
             false,
             &mut HashSet::new(),
             &mut out,
@@ -12712,7 +12664,7 @@ mod tests {
                 Some("room/activity has held for 3000 s".into()),
                 false,
                 false,
-                (None, None),
+                (None, None, None),
             ),
             false,
             &mut busy,
@@ -12735,7 +12687,7 @@ mod tests {
         let _ = start(
             "water".into(),
             nudge(),
-            (None, false, true, (None, None)),
+            (None, false, true, (None, None, None)),
             false,
             &mut busy,
             &mut out,
@@ -12748,7 +12700,7 @@ mod tests {
         let _ = start(
             "smoky-air".into(),
             smoke(),
-            (Some("room/air".into()), false, false, (None, None)),
+            (Some("room/air".into()), false, false, (None, None, None)),
             false,
             &mut busy,
             &mut out,
@@ -12769,7 +12721,7 @@ mod tests {
         let _ = start(
             "smoky-air".into(),
             smoke(),
-            (Some("room/air".into()), false, false, (None, None)),
+            (Some("room/air".into()), false, false, (None, None, None)),
             false,
             &mut busy,
             &mut out,
@@ -14386,7 +14338,7 @@ mod tests {
             let _ = start(
                 skill.into(),
                 calls,
-                (None, false, false, (Some("mind-7".into()), None)),
+                (None, false, false, (Some("mind-7".into()), None, None)),
                 hides,
                 &mut HashSet::new(),
                 &mut self.out,
@@ -14629,6 +14581,34 @@ mod tests {
         // Another part's impulse goes by the skill's steps (`run_now`), never as a person's call:
         // Pose has none, so it is refused, and its args choose no height.
         assert!(made_for(&mut engine, "pose", Some("i-1"), &json!({"pose": "sit"}), 1).is_err());
+    }
+
+    /// The voice receives the full tool description. The shorter brief
+    /// must keep the same warning, even when the examples no longer fit.
+    #[test]
+    fn the_unplug_warning_survives_the_brief_limit() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
+        let unplug = pai_skills::load_with(&root.join("prepare-unplug"), true).unwrap();
+        let engine = Engine::new(vec![unplug]);
+        let list = listed(&engine);
+        let row = list
+            .iter()
+            .find(|row| row.skill == "prepare-unplug")
+            .unwrap();
+        assert!(row.asked);
+        assert!(row.when.is_none());
+        assert!(row.does.len() <= pai_msgs::SkillsBriefReply::BRIEF_MOST);
+        assert!(
+            row.does
+                .contains("the initial answer is not permission to unplug"),
+            "{}",
+            row.does
+        );
+        assert!(row.does.contains("Only the skill can confirm readiness."));
+        let tools = pai_skills::tools_file(engine.skills());
+        let full = tools["tools"][0]["description"].as_str().unwrap();
+        assert!(full.contains("the initial answer is not permission to unplug"));
+        assert!(full.contains("quoted/example unplug sentence"));
     }
 
     /// The stream's list says what a skill takes in `args`, and each thing it says is taken: a

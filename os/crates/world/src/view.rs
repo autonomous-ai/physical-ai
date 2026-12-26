@@ -18,8 +18,8 @@ use crate::{World, same};
 use pai_msgs::{
     AirState, BodyGesture, BodyMotors, ConsentState, DoingNow, EyesLight, Faces, HappenedFace,
     Health, HumanDoingNow, HumanGesture, HumanGestureKind, Level, Light, LightOwner, LightShow,
-    LipsRead, MusicStyle, OpenedBy, SeenLight, SelfUnwell, SpeakingState, SuddenSound, TouchEvent,
-    Voice, WorldDoing, WorldHappened, WorldLight, WorldSignals, WorldState, consent,
+    LipsRead, MusicStyle, OpenedBy, PhotoAsk, SeenLight, SelfUnwell, SpeakingState, SuddenSound,
+    TouchEvent, Voice, WorldDoing, WorldHappened, WorldLight, WorldSignals, WorldState, consent,
 };
 use std::collections::VecDeque;
 
@@ -489,6 +489,7 @@ impl Grown {
             felt_us: None,
             unseen_since_us: None,
             last_sign_us: None,
+            seen_empty: false,
         });
         match was {
             Some(false) => self.arrived(at_us),
@@ -1606,6 +1607,15 @@ impl World {
         known.any(|known| known.person == whose).then_some(whose)
     }
 
+    /// Whether the person of `face` was asked about it, if it is the one from a photo.
+    fn photo_of(&self, face: &str) -> Option<PhotoAsk> {
+        let (one, ask) = self.photo_face.as_ref()?;
+        // The same person under another passing id, but by no guess: they are told of the photo and its name.
+        let sure = |id: &str| self.grown.kept(id).filter(|kept| !kept.guessed);
+        let same = || Some(sure(one)?.track == sure(face)?.track);
+        (one == face || same() == Some(true)).then_some(*ask)
+    }
+
     /// `call/verdict`: whether a line was for the lamp, once it is settled.
     pub fn verdict(&mut self, verdict: &pai_msgs::CallVerdict, at_us: u64) {
         // One said again for the line's second reading: another line may have been judged since.
@@ -1824,6 +1834,7 @@ impl World {
                 .filter(|felt| *felt >= here.since_us),
             unseen_since_us: self.unseen_since,
             last_sign_us,
+            seen_empty: self.seen_empty,
             ..here
         });
         let people = self.people(&state, now_us);
@@ -2049,6 +2060,7 @@ impl World {
                     // the eyes' read of it stays on the lamp (#10529).
                     here_s: u32::try_from(now_us.saturating_sub(since) / 1_000_000)
                         .unwrap_or(u32::MAX),
+                    photo: self.photo_of(&face.id),
                 }
             })
             .collect()

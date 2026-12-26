@@ -58,7 +58,6 @@ pub mod collide;
 pub mod command;
 pub mod control;
 pub mod energy;
-pub mod first_stand;
 pub mod gate_hold_in;
 pub mod gaze;
 pub mod gesture;

@@ -9,4 +9,4 @@ speak = true
 policy = "nudge"
 
 [[do]]
-say = { note = "Let them know in one short sentence what the dust at the desk is now." }
+say = { note = "Tell them in one short sentence what the fine dust reading at the desk is now." }

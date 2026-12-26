@@ -1004,6 +1004,7 @@ fn here_and_turn_are_facts_and_the_picture_judges_no_moment() {
             felt_us: None,
             unseen_since_us: (!someone).then_some(T0 - 300 * S),
             last_sign_us: (!someone).then_some(T0 - 300 * S),
+            seen_empty: false,
         })
     };
     assert_eq!(run.world.view(T0, false).here, here(false, T0));
@@ -2190,6 +2191,45 @@ fn a_guess_does_not_cost_somebody_their_number_when_the_list_is_full() {
     let who: Vec<_> = people.iter().map(|one| one.track.as_str()).collect();
     assert_eq!(who, ["f2", "f1"]);
     assert!(people[0].here_s > 100, "{}", people[0].here_s);
+}
+
+/// Somebody whose face came from a photo is said so by their own face, whichever of its passing ids
+/// the eyes name, with whether they were asked: nobody else is, and nobody is known by it.
+#[test]
+fn a_face_from_a_photo_is_said_of_its_own_person_until_they_said() {
+    use pai_msgs::PhotoAsk::{Asked, ToAsk};
+    let mut run = Replay::new();
+    let (left, right) = (
+        |id: &str| face_json(id, 0.2, true, None),
+        face_json("f2", 0.3, true, None),
+    );
+    desk_second(&mut run, T0, 60, &[]);
+    seen_here(&mut run, T0 + S, &[left("f1"), right.clone()]);
+    run.world.photo_face(Some(("f1".into(), ToAsk)));
+    let said =
+        |run: &mut Replay, at: u64| -> Vec<(String, Option<pai_msgs::PhotoAsk>, Option<String>)> {
+            let people = run.world.view(at, false).people.into_iter();
+            let mut said: Vec<_> = people
+                .map(|one| (one.track, one.photo, one.person))
+                .collect();
+            said.sort_by(|a, b| a.0.cmp(&b.0));
+            said
+        };
+    let one = |track: &str, photo| (track.to_owned(), photo, None);
+    assert_eq!(
+        said(&mut run, T0 + S),
+        [one("f1", Some(ToAsk)), one("f2", None)]
+    );
+    run.world.photo_face(Some(("f1".into(), Asked)));
+    assert_eq!(
+        said(&mut run, T0 + S),
+        [one("f1", Some(Asked)), one("f2", None)]
+    );
+    // One the eyes named that is in view no more is nobody's.
+    run.world.photo_face(Some(("f9".into(), ToAsk)));
+    assert_eq!(said(&mut run, T0 + S), [one("f1", None), one("f2", None)]);
+    run.world.photo_face(None);
+    assert_eq!(said(&mut run, T0 + S), [one("f1", None), one("f2", None)]);
 }
 
 /// A print never makes two people one: not while the one it names is in view, and not once the eyes
@@ -6904,4 +6944,22 @@ fn a_hand_on_the_lamp_with_nobody_in_view_is_somebody() {
     assert!(run.kinds().contains(&WorldEventKind::HandOn));
     let here = run.world.view(T0 + 5 * S, false).here.unwrap();
     assert_eq!((here.someone, here.felt_us), (false, None));
+}
+
+/// That the eyes have seen the place empty is passed on as they say it, whoever else is there by their
+/// voice, and is no word more than theirs.
+#[test]
+fn a_place_seen_empty_is_told_as_the_eyes_say_it() {
+    let mut run = Replay::new();
+    for (s, empty) in [(0, false), (30, false), (31, true), (32, false)] {
+        let at = T0 + s * S;
+        let mut said = json!({"someone": false, "someone_now": false, "nobody_s": 100 + s});
+        if empty {
+            said["seen_empty"] = json!(true);
+        }
+        run.feed(Input::Presence, "eyes", at, said);
+        assert_eq!(run.counts.unreadable, 0);
+        let here = run.world.view(at, false).here.unwrap();
+        assert_eq!((here.someone, here.seen_empty), (false, empty), "{s}");
+    }
 }

@@ -61,7 +61,9 @@ This page says what is on `first/brain-v3`. Drafts that change it are named wher
 | `apps/help` (read, not asked) | pai-control | `app_help`: what an installed app says about itself, in its English words, told as the app's data; the round that words it can call nothing | |
 | `memory/remember` (private) | `pai-memory` | something the person asked it to keep; and each line it heard, with what it said to it, once the answer ends (`journal`, off the answer's path, on a client of its own so a slow save never holds up the next line's asks; a line with no words isn't kept, nor a program's note, `called.why: computer`, which nobody said, nor a care turn, `care: true`), the room's, with `speaker`, memory's id of who said it when their face is known. Lines of two people with one answer are kept one by one, each with its own speaker, and the answer stands with the newest. `correct {text, number?}` puts what is right in the place of the kept thing of that number; when memory keeps none by it, it is kept plainly | `{op: remember, at_unix_ms, text, speaker?}`, a correction with `replaces` and `shown` beside them (0.239); `{op: append, at_unix_ms, heard, said, speaker?}` |
 | `memory/forget` (private) | `pai-memory` | one thing the person asked it to forget, by its key words (contract [0.105](contract/0.105.md)): the room's talk, kept things and page lines with all of the words go for good, and what the night wrote of it (0.278). The line that asked isn't journalled, since it names the thing. Never offered on a program's note, which nobody said | `{op: forget_about, about: [[word]], speaker?}` |
-| `memory/forget`, `schedule/call`, `tasks/forget_sessions` (private), and `pai-setup change`'s socket | `pai-memory`, `pai-schedule`, `pai-tasks`, `pai-setup` | everything about the person who asks, once they said yes to the lamp's one question (`forget_everything`, contract [0.297](contract/0.297.md)): the first call does nothing and gives the model what would go. The yes is theirs alone, on the next line said to the lamp, and the model is asked once more by itself whether it was one. Each part answers for itself, memory first, and the lamp says what is gone and what isn't. The sessions, the town and the kept logs only for who set the lamp up. Their face and name stay. Never offered on a program's note | `{op: forget_person, person, said: true}`; `{op: schedule_forget, person}`; `{}`; `{"owner_place": null}`; `{"kept_logs": null}` |
+| `memory/forget`, `schedule/call`, `tasks/forget_sessions` (private), and `pai-setup change`'s socket | `pai-memory`, `pai-schedule`, `pai-tasks`, `pai-setup` | everything about the person who asks, once they said yes to the lamp's one question (`forget_everything`, contract [0.297](contract/0.297.md)): the model's call does nothing and gives it what would go. The yes is theirs alone, the model is asked by itself whether a line is one, and with it the mind has it done ([0.320](contract/0.320.md)). Each part answers for itself, memory first, and the lamp says what is gone and what isn't. The sessions, the town and the kept logs only for who set the lamp up. Their face and name stay. Never offered on a program's note | `{op: forget_person, person, said: true}`; `{op: schedule_forget, person}`; `{}`; `{"owner_place": null}`; `{"kept_logs": null}` |
+| `skills/run` (kind `skill`), with a person's yes or no | `pai-act`, for `pai-skills` | a skill that asks them once it began (`tools.json`'s `asks_then`: folding up, then whether to turn itself off): it begins at once and the talk asks; when the model, asked by itself, says a line of theirs is the yes or the no, the mind runs it again itself, with `said_yes` (contract [0.320](contract/0.320.md), `src/asked_first.rs`) | `args: {said_yes: true}` or `{said_yes: false}` |
+| `memory/remember` (private) | `pai-memory` | who set the lamp up, by their own word (`ask_who_set_you_up`, contract [0.366](contract/0.366.md), `src/set_up.rs`): only while memory says on the page of whoever speaks that it may have been them (`may_have_set_up`), never on a program's note. The model's call keeps nothing and has it ask; their own yes or no, judged as for all that waits for one ([0.320](contract/0.320.md)), is then kept. | `{op: set_up, person, yes}` |
 | `/var/lib/pai-peek/turns.jsonl` | a file, on a lamp whose old monitor was on | the turns the retired monitor kept with their words: each dropped at the seven days it promised, all with a "forget everything", and the file with the last (`old_monitor.rs`) |
 | `memory/remember` and `memory/forget` (private) | `pai-memory` | what a person asks of the lamp from now on, and one of it taken back (contract [0.263](contract/0.263.md)): the model's `from_now_on` and `not_any_more`, never offered on a program's note. Whose it is the mind writes, by the face that said the line, else the room's. A wish is named by its place in the list as it was told. Such a line is answered, words or none (`acted`). | `{op: asked, at_unix_ms, text, person?, until_unix_ms?}`; `{op: asked_back, id, person?}` |
 | `memory/recall` (private) | `pai-memory` | above; and `recall {words?, from?, to?}`, which the model may call to think back when what someone asks about isn't in what it was told: a read, by its own words, by days (14 at most), or both, within 2 s | |
@@ -268,6 +270,8 @@ library, and goes as `kind: act` too.
 
 **The sign-in the stream asks about** (contract 0.235). A `talk` whose `what` is `sign_in` is the question whether a person's computer may sign in as the account they approved there. The mind asks `pai-act` for that account only as it is about to word it, since the time for their yes counts from then. With none waiting, or none read in time, it says nothing (`not_offered`). Its decision and its rows are marked `withheld: sign_in`.
 
+**The question about a face from a photo** (contract 0.300, `src/photo.rs`). While `world/state` says beside somebody in view that their face came from a photo and that they weren't asked (`people[].photo`: `to_ask`), the question is due, as a reminder is (`src/owed.rs`). The mind asks the eyes for the name it was added under (`eyes/who`, `photo_here`), and the talk is asked for this alone: to tell them of the photo and the name, and to ask. It waits for a line, a call, or another question that waits for its answer. Once they **heard** it the eyes are told (`photo_asked`); cut or gone before it, it stays due. **Their answer** is judged as for all that waits for a yes (`src/asked_first.rs`, contract 0.320), and only what the person with that very face said is looked at. With a yes the mind has the face kept (`keep_photo_face`), with a no it has it let go: the talk needn't call anything. When it calls that by itself, it is told to ask first.
+
 **Work the stream offers** (contract 0.109). A `talk` with a `task` is an offer of work for the lamp's agent. The model is told to say in a few words what the work is and ask. Nothing is started, and nothing waits: the person's yes is a line of theirs, which the talk answers by handing the work over (`start_agent_task`), knowing what it asked from the lines before. On a lamp with no agent the talk is said without its offer; one that is nothing but the offer (`MindTalk::OFFER_TASK`) and answers nobody stays unsaid (`quiet: not_offered`).
 
 It never takes an **owed** impulse: a reminder's words stay with its skill and never travel on the
@@ -275,6 +279,13 @@ bus, so the choice runs the skill plain. **Past the deadline nothing is said**: 
 expires with the choice's deadline, so the voice never starts words asked too late. The choice runs
 a skill plain only on this answer, never on its own clock, so words the voice took by the deadline
 are taken, and any it took past it are stopped (`cancel`). The lamp never says a hello twice.
+
+**Who set a reminder.** The talker compares the setter of each item with the people in view.
+It tells the model in words whether it sees that person, sees company or cannot tell. World can also
+say that somebody spoke out of view. This goes with the list, with a reminder due while somebody asks,
+and with each item the lamp announces together. The talker checks again when given the turn. Words
+prepared earlier that nobody heard are rewritten if the company changed. The model chooses how to
+put it. The reminder still rings on time, even in an empty room.
 
 **A due reminder or timer** (`owed.rs`; contract 0.177, 0.209) is a talk the mind itself asks
 `pai-act` for, at a person's rank. Its words go to the voice as a talk of one piece, so its end says
@@ -286,19 +297,40 @@ of are said at the next ask as they were written, but not past a forget or a mut
 is told that it is due, so "is my tea ready?" has an answer.
 
 **A long talk makes room for it** (`aloud.rs`, `sounding.rs`; contract 0.275). While something a person asked for waits for the
-voice (`act/now`), the mind ends its own talk as the sentence under way ends (`voice/sentence`, `voice/playout`, each taken as it comes; sound whose
-telling was lost on the way has played too, and a pause of the voice has not). What waits has its
+voice (`act/now`), the mind ends its own talk as the sentence under way ends (`voice/saying`, which says where it
+lies in the sound, and `speaker/played`, which of that sound plays when). What waits has its
 turn, and the rest of the talk is said after it as it was written, with the moves that go with it. An answer to words that may mean harm
 makes no room, nor does one that the line with a place to turn is to follow.
 
 **What came of a person's work** (`owed.rs`; contract 0.261) goes the same way, with the same code: `tasks/progress` has the number
 of its last word (`untold`) until `tasks/work_told` gives it back. It is asked for once somebody is there to hear it, and not over
-their call. The work's own words are for whoever asked, once they are in view, or for whoever is there in a private room; else only
-that work is done, failed or waits is said. Of a long result the topic has the beginning alone, so the mind reads the whole
+their call. The talker checks the faces in view and World's `here.heard_us` with `here.someone` when asking for the turn and when it begins.
+A visitor alone cannot take someone else's news. In a private room (`PAI_PRIVATE_ROOM=on`), someone the lamp cannot
+identify can still hear it, including a person who spoke from beside the lamp and has since fallen silent.
+Outside a private room, when nobody knows who asked, it says only that work is done, failed or waiting. Of a long result the topic has the beginning alone, so the mind reads the whole
 from `pai-tasks` (`tasks/read`) before it is worded. "Read me the whole list" is answered from there too: while there is more of a
 work of theirs to read, the talk's model has `read_work`, by the work's number (`work.rs`). Work that failed before its agent had it has no words: `why` says what stood in its way. Work nobody can tell of whether it began (`unsure`, contract [0.281](contract/0.281.md)) is told as that, never as failed.
 That they asked to be told as it ends ("let me know when it's done") is a part of `start_agent_task` (`tell`, contract
 [0.363](contract/0.363.md)) and stays with the work.
+
+**[Coming back to news.](contract/0.310.md)** The talker tells the model how long the listener was away and how long they have been back, when
+`world/state` knows both. It includes the last words heard from the lamp in this stay, so the model can judge
+whether they have already exchanged greetings. The [thinking](thought.md) knows that this turn includes
+the greeting. Work for that listener and timers already waiting can go in the same reply. Each keeps its own receipt.
+An alarm that rings on a lamp put to sleep takes no such news along: it waits until the lamp is awake.
+For each additional item the mind checks what the person actually heard, including when they cut the lamp short.
+
+**What an agent asks them** (`ask_person`, contract [0.312](contract/0.312.md)) is told in the same way, to the letter
+(`tasks/get_observation`, by the question's own number), and only to whoever gave the work: while
+another is there and they aren't, it waits. An answer goes to the agent word for word, by `pai-act`, and the talk is told what it was.
+
+**What waits for their answer** (`asked_first.rs`) is one list: what an agent asked, and what the lamp asks before it does it (contract
+[0.320](contract/0.320.md)). Once they have heard a question, each line of theirs is looked at for the answer, beside the talk's own
+(`their_answer`), by a question of its own to the model (`they_said.md`): is it a yes, a no, a change, an answer or something else? It is given the last they
+heard the lamp say, so a yes to something it asked since, or to a question's first words, is none. With two open, a line can answer the one they were asked
+last; the one before stays open, and the talk is told to ask it again once the other is settled. For what can't be undone, and for an agent's question, a yes is
+followed by one more question of its own (`heard_all.md`): is anything in what will be done (`Asked::will`) that they weren't told since they were first asked?
+Then nothing is done, and they are asked again with the rest.
 
 ## Its rules
 

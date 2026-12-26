@@ -121,9 +121,10 @@ fn writes_replay_once_and_both_transports_invalidate_recall() {
             let caller = Caller {
                 pid: std::process::id(),
                 uid: 0,
-                unit: Some(VOICE.unit.into()),
+                unit: Some(MIND.unit.into()),
             };
-            service::Server::bind_private_for_test(&bus, name, ty, "memory", allowed, caller)
+            let allowed = rooted(allowed);
+            service::Server::bind_private_for_test(&bus, name, ty, "memory", &allowed, caller)
         })
         .unwrap();
     let mut receipts = bus.subscribe("memory/remember/done", "watch").unwrap();
@@ -156,7 +157,7 @@ fn writes_replay_once_and_both_transports_invalidate_recall() {
     let mut recall = client(&bus, Operation::Recall);
     let mut forget = client(&bus, Operation::Forget);
     // #10709's A42: a person's name goes to `pai-skills` alone; this test's
-    // callers are all the voice's, so it is refused, with nothing said.
+    // callers are all the mind's, so it is refused, with nothing said.
     let mut person = client(&bus, Operation::Person);
     assert!(
         person
@@ -210,7 +211,7 @@ fn writes_replay_once_and_both_transports_invalidate_recall() {
             .unwrap()["entries"],
         json!([])
     );
-    let erase = json!({"op":"forget_all","person":PERSON});
+    let erase = json!({"op":"forget_person","person":PERSON,"said":true});
     let removed = forget.call("erase1", &erase, WAIT).unwrap();
     assert_eq!(removed["removed"], 1);
     assert!(forgot.recv(WAIT).unwrap().is_some());
@@ -301,7 +302,7 @@ fn the_mind_recalls_keeps_journals_and_forgets_one_thing_alone() {
             .line(Some(MIND.unit), about.clone())
             .is_ok()
     );
-    for unit in [VOICE.unit, CLOUD.unit, CONTROL.unit, LEARN.unit] {
+    for unit in [CLOUD.unit, CONTROL.unit, LEARN.unit] {
         assert!(Operation::Forget.line(Some(unit), about.clone()).is_err());
     }
     for body in [json!({"op":"forget_all"}), json!({"op":"forget","id":1})] {
@@ -522,7 +523,7 @@ fn what_was_asked_of_the_lamp_is_kept_for_that_person_until_they_take_it_back() 
         ["Never tell them the weather."]
     );
     // Nobody else's to ask, and no other shape.
-    for unit in [VOICE.unit, THOUGHT.unit, LEARN.unit, CLOUD.unit] {
+    for unit in [THOUGHT.unit, LEARN.unit, CLOUD.unit] {
         assert!(
             Operation::Remember
                 .line(Some(unit), keep(None, "x"))
@@ -1216,12 +1217,12 @@ fn the_owners_name_is_memorys_credential_and_only_skills_asks_it() {
 #[test]
 fn a_steps_note_is_on_todays_page_and_only_the_stream_reads_it() {
     let _turn = one_store_at_a_time();
-    // The stream and the voice, as a lamp's kernel names them. The library itself refuses another
+    // The stream, the talk and one that may not, as a lamp's kernel names them. The library itself refuses another
     // uid for the stream; on the virtual lamp it admits the part pai-sim's table names (`sim-paths`).
     for (unit, uid, answered) in [
         (THOUGHT.unit, 0, true),
         (MIND.unit, 0, true),
-        (VOICE.unit, 0, false),
+        (CLOUD.unit, 0, false),
     ] {
         let root = PathBuf::from(format!(
             "/tmp/lmg{}{}{}",
@@ -1300,6 +1301,9 @@ fn a_steps_note_is_on_todays_page_and_only_the_stream_reads_it() {
             );
             let place = page.call("place", &json!({"page": "place"}), WAIT).unwrap();
             assert_eq!(place["text"], "");
+            // What each of them asked is the thinking's alone: the talk would say it aloud.
+            let all = page.call("all", &json!({"page": "asked_by_all"}), WAIT);
+            assert_eq!(all.is_ok(), unit == THOUGHT.unit);
             // All that is told before a talk is the talk's alone.
             let told = pai_msgs::MemoryTold::ask(None);
             assert_eq!(page.call("told", &told, WAIT).is_ok(), unit == MIND.unit);
@@ -1893,6 +1897,86 @@ fn an_owner_under_a_new_name_is_still_the_owner_when_all_of_theirs_is_forgotten(
     worker.join().unwrap();
 }
 
+/// Somebody's own word that they set the lamp up is taken from the mind alone, of a face the eyes know,
+/// while nobody is known to have: no yes takes the place of an owner (contract 0.366).
+#[test]
+fn a_word_of_who_set_it_up_is_taken_while_nobody_is_known_to_have() {
+    const FRIEND: &str = "p-fedcba9876543210";
+    let _turn = one_store_at_a_time();
+    for unit in [MIND.unit, VOICE.unit] {
+        let root = PathBuf::from(format!("/tmp/lms{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir(&root).unwrap();
+        let scratch = Scratch(root);
+        let (bus_root, store_dir) = (scratch.0.join("b"), scratch.0.join("store"));
+        let bus = Bus::new(&bus_root).unwrap();
+        let mut server = Server::bind(&scratch.0.join("m")).unwrap();
+        server
+            .bind_with(|op| {
+                let (name, ty, allowed) = op.descriptor();
+                let caller = Caller {
+                    pid: std::process::id(),
+                    uid: 0,
+                    unit: Some(unit.into()),
+                };
+                let allowed = rooted(allowed);
+                service::Server::bind_private_for_test(&bus, name, ty, "memory", &allowed, caller)
+            })
+            .unwrap();
+        let options = Options {
+            dir: store_dir.clone(),
+            keep_days: 30,
+            local: LocalTime::Offset(0),
+        };
+        let mut store = Days::open(options, NOW).unwrap();
+        let pages = crate::pages::Pages::open(&store_dir, LocalTime::Offset(0), 30).unwrap();
+        server.keeping_pages(pages);
+        let told = crate::told::ToldOut::on_clock(&bus_root, crate::ahead::Clock::Host).unwrap();
+        server.telling(told);
+        let said = json!({"people": ["Binh", "Chi"], "ids": [PERSON, FRIEND]});
+        let _eyes = pai_ipc::eyes_who::fake_eyes(&bus_root, "pai-memory.service", vec![said; 80]);
+        let stop = server.stopper();
+        let worker = thread::spawn(move || {
+            server.run(&mut store, &mut || NOW, &mut |_| {}).unwrap();
+        });
+        let mut remember = client(&bus, Operation::Remember);
+        let mut n = 0;
+        let mut say = |body: &Value| {
+            n += 1;
+            remember
+                .call(&format!("s-{n}"), body, 4 * WAIT)
+                .map_err(|why| why.to_string())
+        };
+        let of = |person: &str, yes: bool| json!({"op": "set_up", "person": person, "yes": yes});
+        if unit != MIND.unit {
+            let why = say(&of(PERSON, true)).unwrap_err();
+            assert!(why.contains("not allowed"), "{why}");
+        } else {
+            for bad in [json!({"op": "set_up", "person": PERSON}), of("Binh", true)] {
+                assert!(say(&bad).is_err(), "{bad}");
+            }
+            assert!(
+                say(&of("p-00000000000000bb", true)).is_err(),
+                "nobody the eyes know"
+            );
+            // The eyes may miss an ask on a busy computer: one of the next has them.
+            assert!((0..20).any(|_| say(&of(FRIEND, false)).is_ok()));
+            assert!(say(&of(PERSON, true)).is_ok());
+            let why = say(&of(FRIEND, true)).unwrap_err();
+            assert!(why.contains("known_already"), "{why}");
+            let mut recall = client(&bus, Operation::Recall);
+            for (who, owner) in [(PERSON, true), (FRIEND, false)] {
+                let answer = recall
+                    .call(who, &json!({"is_owner": who}), 4 * WAIT)
+                    .unwrap();
+                assert_eq!(answer["owner"], owner, "{who}");
+            }
+        }
+        stop.stop();
+        worker.join().unwrap();
+    }
+}
+
 /// The stream hands memory a moment with its picture attached (contract 0.103): both are kept,
 /// and told as a line of the `moments` page. It writes nothing else.
 #[test]
@@ -2191,18 +2275,11 @@ fn only_the_minds_correction_goes_by_the_number_of_a_line() {
         serde_json::from_slice::<Value>(&line).unwrap()["op"].clone()
     };
     assert_eq!(op_of(MIND.unit, &ask), "correct");
-    assert_eq!(op_of(VOICE.unit, &ask), "remember");
     let plain = json!({"at_unix_ms": NOW, "text": "she is called Hannah"});
     assert_eq!(op_of(MIND.unit, &plain), "keep");
     let itself =
         json!({"op": "correct", "at_unix_ms": NOW, "text": "x", "replaces": 7, "shown": [7]});
-    for unit in [MIND.unit, VOICE.unit] {
-        assert!(
-            Operation::Remember
-                .line(Some(unit), itself.clone())
-                .is_err()
-        );
-    }
+    assert!(Operation::Remember.line(Some(MIND.unit), itself).is_err());
 }
 
 /// The night (contract 0.295), through the application's server loop, Days store and bus, with

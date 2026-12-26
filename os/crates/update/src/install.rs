@@ -315,6 +315,8 @@ pub const EXIT_NOTE: &str = include_str!("../../../deploy/product/exit-note.conf
 pub const PRODUCT_SKILLS: &[&str] = &[
     // Done by the agent, by its page alone, with the robot's own tools (#12831).
     "act-it-out",
+    "calendar",
+    "mail",
     "bedtime-morning",
     // A failed part shown as a creature a little unwell (#1681): row 8 on
     // lamp-52e6 with the lead, 20 Oct 11:35, read it as unwell, not broken.
@@ -519,6 +521,10 @@ pub const SETTINGS: &[(&str, &str)] = &[
     // itself.
     skill_file!("act-it-out", "SKILL.md"),
     skill_file!("act-it-out", "skill.toml"),
+    skill_file!("calendar", "SKILL.md"),
+    skill_file!("calendar", "skill.toml"),
+    skill_file!("mail", "SKILL.md"),
+    skill_file!("mail", "skill.toml"),
     skill_file!("bedtime-morning", "skill.toml"),
     skill_file!("bedtime-morning", "SKILL.md"),
     skill_file!("not-feeling-well", "skill.toml"),

@@ -83,8 +83,11 @@ where. `tell` is that they asked to be told as it ends ([0.363](contract/0.363.m
 it is kept with the work and told with it on `tasks/progress`. The ask's id is
 the work's number: the same ask again is the same work,
 after a restart too (`Request::Start`). One is handed over at a time; the next
-`waits_for` its `turn`, over a restart of pai-tasks too. The
-thinking's ask waits for `call/verdict` on its line; one not said to the lamp,
+`waits_for` its `turn`, over a restart of pai-tasks too. The task stays
+queued while the worker checks the agent's readiness. The person can still
+stop it. The owner checks that the same task is first before committing
+the handover. A readiness answer for a stopped task cannot start the next one.
+The thinking's ask waits for `call/verdict` on its line; one not said to the lamp,
 or with no line, is the lamp's own, refused while `gate/hold` or the world
 holds its moves (`held`, `world_holds`). That it began is on `tasks/progress`,
 where the work's `ask` is the ask's id; its one end, or why it didn't begin, is
@@ -92,8 +95,9 @@ on `robot/outcome` as a goal's is.
 
 pai-act may ask `tasks/status`, `tasks/tasks_now`, `tasks/get_task`, `tasks/stop`, `tasks/targets`,
 `tasks/remote_default` and `tasks/remote_default_clear` beside Voice, on Voice's route: a person's
-stop, an agent's sign-in and where their work goes. It starts nothing. pai-mind may read
-`tasks/targets` and nothing else, for its `status`. The voice holds the yes before a confirm of
+stop, an agent's sign-in, their answer to its question (`answer_ask`, [0.312](contract/0.312.md)) and where their work goes. It starts nothing. pai-mind may read
+`tasks/targets`, for its `status`, `tasks/read`, the whole words of one piece of work, and
+`tasks/get_observation`, what an agent asks, to the letter. The voice holds the yes before a confirm of
 its own. A refused goal is `dropped` with its code. A taken one is `did`,
 `cut` or `failed` as the task ends. An `uncertain` or `storage` answer to
 the confirm is `failed` with `uncertain`, since the work may run, and so
@@ -2809,7 +2813,7 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     (`{"alias":"office","engine":"claude","agents":["hermes","openclaw"]}`).
     An OpenClaw launch on a computer found from the machines (project
     `MACHINES_PROJECT`) never waits for the lamp's Gateway
-    (`gateway::launch_with` and the cold-launch hold skip it). Tests:
+    (`gateway::not_ready_for` and the cold-launch hold skip it). Tests:
     `engine::tests::a_computer_runs_an_agent_named_only_while_it_is_known_to_have_it`,
     `gateway::tests::an_openclaw_launch_on_a_computer_never_waits_for_the_lamps_gateway`. The default is passed to Harness by its name
     (`harness new <engine>` in the lamp's folder, as Harness starts that
@@ -6774,7 +6778,7 @@ With a session built:
   is read from its run. The routing is one variant of the production backend
   (`runtime::Production::Direct`): the lamp's OpenClaw turns go to the direct
   session, every other call to the Harness backend inside it. The
-  tasks-harness worker's wait (`gateway::launch_with`) stays the same, but its
+  tasks-harness worker's wait (`gateway::not_ready_for`) stays the same, but its
   probe is the session's readiness (`Direct::gateway`, a
   `gateway::Probe`), not the port. The launch waits for the session to be
   ready, at most 60 s (`gateway::READY_WITHIN`). Not ready by then, it is `not_sent`
@@ -8164,6 +8168,13 @@ used only to say it.
   back (`tasks/work_told`) once they heard it. Its harness is then
   [closed](#closing-a-finished-harness-1390-serve---close-told-on-in-the-product-unit).
   Who is told, and what a cut does, is in [0.261](contract/0.261.md).
+- **What an agent asks the person** (`ask_person`, contract [0.312](contract/0.312.md)).
+  `person_asks.rs` keeps the question, in memory: `tasks/ask_person` and
+  `tasks/asked` from `pai-control`, `tasks/answer_ask` from `pai-act`. On
+  `tasks/progress` the work then waits for the person, with the question as its
+  `note` and its number in `asks`, so it is told as above. After 25 minutes
+  with no answer it is `no_answer`: a run quiet for longer is taken for stuck.
+  What of it they have to hear as it stands comes in `say` ([0.328](contract/0.328.md)).
 - **Work typed in the app** is answered there. A thread of the voice
   (`crates/voice/src/task_news.rs`) reads `list`, `get_task` and
   `get_observation` every 10 s while such work is open, and gives what came of
