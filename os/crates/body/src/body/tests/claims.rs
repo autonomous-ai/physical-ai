@@ -3047,3 +3047,69 @@ fn a_stand_that_cannot_be_fails_and_is_not_kept_for_later() {
     // The turn is over; the arm, already on its way, is up by nobody's choice until it is asked down.
     assert_eq!(was.when(39), 1.0);
 }
+
+/// Kept still for someone (#7689), the lamp still nods when its minds ask for the library's act: each
+/// piece of an act is named `drawn`, and `pai-act` says of which act (Reviewer 5 on #12964). Any other
+/// act is held, and so is a drawn move of no act. A nod under way goes on as the stillness begins.
+#[test]
+fn kept_still_for_someone_the_librarys_nod_plays_and_no_other_act() {
+    let nod = clips::NOD.frames;
+    let drawn = json!({"step_ms": clips::NOD.step_ms, "frames": nod});
+    // Still from the start, or from a moment into the move.
+    for (act, still_from, plays) in [
+        (Some("nod"), 0, true),
+        (Some("laugh"), 0, false),
+        (None, 0, false),
+        (Some("nod"), 8_300, true),
+        (Some("laugh"), 8_300, false),
+    ] {
+        let mut f = Fixture::new("pai-act.service");
+        // At the rank of an answer: whatever a skill asked ends as the stillness begins, a nod too.
+        let mut more = json!({"claim": {"source": "pai-act", "priority": "conversation",
+            "clock_id": pai_bus::kernel_boot_id().unwrap(),
+            "until_us": pai_bus::monotonic_us() + 25_000_000}});
+        if let Some(act) = act {
+            more["act"] = json!(act);
+        }
+        let reply = f.draw("m1", "drawn", &drawn, more);
+        assert!(reply.accepted, "{act:?}: {reply:?}");
+        let mut due = f.door.borrow().take();
+        let (mut lamp, mut clock) = folded(Duration::from_secs(14));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        let time = clock.time.clone();
+        let mut fates = Vec::new();
+        let report = run_told(
+            &mut lamp,
+            &mut clock,
+            gesture_limits(),
+            Some(HOME),
+            Some(standing(100, 5)),
+            None,
+            || Some((Mood::Listening, 60)),
+            || {
+                let now = time.get();
+                let asked = Asked {
+                    quiet: now >= Duration::from_millis(still_from),
+                    ..Asked::default()
+                };
+                match due.take_if(|_| now >= Duration::from_secs(8)) {
+                    Some((clip, by, source)) => (
+                        Asked {
+                            gesture: Some(clip),
+                            ..asked
+                        },
+                        by,
+                        Some(source),
+                    ),
+                    None => (asked, Priority::Conversation, None),
+                }
+            },
+            |glimpse| fates.extend(glimpse.gesture_fates),
+        );
+        let held = fates.contains(&("drawn", crate::body::QUIET_HELD));
+        assert_eq!(held, !plays, "{act:?} from {still_from}: {fates:?}");
+        let began = u32::from(plays || still_from > 0);
+        assert_eq!(u32::from(report.gestures), began, "{act:?} {fates:?}");
+    }
+}
