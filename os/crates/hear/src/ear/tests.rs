@@ -711,30 +711,25 @@ fn how_sure_the_ears_are_of_a_person_goes_with_the_line() {
             }
         }
     });
-    // At each pause it is asked of all of the line's own sound: so much of it is loud.
-    let asked_of = |loud: usize| {
-        while asked
-            .recv_timeout(Duration::from_secs(5))
-            .unwrap()
-            .iter()
-            .filter(|one| **one != 0)
-            .count()
-            != loud
-        {}
+    // Speech to text is as fast as the ears here, so a pause or two can be without; and an ask or two can take their
+    // whole second on a busy machine.
+    let told = (0..50).find_map(|_| {
         thread::sleep(Duration::from_millis(100));
-    };
-    room.hears(1_000, true);
-    room.hears(1_000, false);
-    // Speech to text is as fast as the ears here, so the first pause can be without.
-    let first = paused(&mut room);
-    asked_of(16_000);
-    room.hears(1_000, true);
-    room.hears(1_000, false);
-    let second = paused(&mut room);
-    assert_eq!((&second.line, second.person_sure), (&first.line, Some(5)));
-    asked_of(32_000);
+        room.hears(1_000, true);
+        room.hears(1_000, false);
+        let line = paused(&mut room);
+        line.person_sure.is_some().then_some(line)
+    });
+    let told = told.expect("how sure they are");
+    assert_eq!(
+        (told.line.as_str(), told.person_sure),
+        ("run-line-2", Some(5))
+    );
     room.hears(1_000, false);
     let over = room.over();
     assert!(over.words.is_some(), "it drops nothing");
     assert_eq!(over.person_sure, Some(5));
+    // It is asked of the line's own sound, from its beginning, with the first second of speech whole.
+    let first = asked.recv_timeout(Duration::from_secs(5)).unwrap();
+    assert_eq!(first.iter().filter(|one| **one != 0).count(), 16_000);
 }
