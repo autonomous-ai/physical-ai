@@ -4140,15 +4140,15 @@ lamp-update check-units --cat units.txt --image robots/lamp --variant pro
     reboot keeps nothing of the old owner's boot at that shutdown (Twelve's
     P2 on #5365; a reset started in place empties the journal itself). The
     owner's own "forget everything about
-    me" removes them with the setup's (`pai-voice`'s
-    `setup_journal::forget_with_everything`), with their links, and leaves
+    me" removes them with the setup's (`pai-mind` asks `pai-setup change`:
+    `kept_logs::forget`), with their links, and leaves
     `.forgotten-boot` holding this boot's id
     (`/proc/sys/kernel/random/boot_id`), so this boot's shutdown keeps
     nothing of it, even with nothing kept yet; at the next boot's shutdown the mark is spent and the
     keep goes on as before. Tests: `image_ramlog.rs`'s
     `a_boot_the_owner_forgot_is_not_kept_at_its_shutdown` and
-    `the_kept_boots_are_kept_72_hours_at_most`; `pai-voice`'s
-    `setup_journal` tests; `pai-setup`'s reset tests list both folders,
+    `the_kept_boots_are_kept_72_hours_at_most`; `pai-setup`'s
+    `kept_logs` tests; its reset tests list both folders,
     and `a_reset_marks_this_boot_so_its_shutdown_keeps_no_journal`. The
     script tests run with a `journalctl`, `systemctl` and `pkill` that fail
     them if called, and with a `date` before 2026 that deletes nothing.
@@ -4182,10 +4182,10 @@ lamp-update check-units --cat units.txt --image robots/lamp --variant pro
     `pai-journal-setup` run delete older, `… a fault's kept lines are
     deleted after 72 hours`), a reset wipes it (both plans wipe
     `/var/lib/pai-journal`), and the owner's "forget everything" removes
-    the folder (`setup_journal.rs`) and leaves `.forgotten-boot`, after
+    the folder (`pai-setup`'s `kept_logs.rs`) and leaves `.forgotten-boot`, after
     which no fault of that boot is kept.
   - **Tests:** `tests/it/image_journal_fault.rs` pins the drop-in and runs
-    the script; `pai-voice`'s `setup_journal` tests and `pai-setup`'s
+    the script; `pai-setup`'s `kept_logs` tests and its
     reset store list cover the folder.
   - **Existing lamps:** a build carries the drop-in and the script with
     the image's files (`LAMP_UPDATE_IMAGE=on`), then a daemon-reload: the
@@ -4237,10 +4237,10 @@ lamp-update check-units --cat units.txt --image robots/lamp --variant pro
     before the lamp's clock was set (before 2026) is dated anew once it is.
     The owner's own "forget everything about me", once their memory is
     emptied (the same mark and rule as their place and voice print),
-    deletes it at once: `pai-voice`'s `setup_journal::forget_with_everything`
+    deletes it at once: `pai-setup`'s `kept_logs::forget`, asked by `pai-mind`,
     removes the copies and their links, with the last two boots' (#5358,
-    above), the answer says `kept_logs: "forgotten too"` (or `everything:
-    false` with the reason when one can't be removed), and it leaves
+    above), the lamp says that they are gone, or that they aren't yet
+    when one can't be removed, and it leaves
     `.forgotten`, so nothing more of that walk is copied, even a file being
     copied then; a redo after that walk ends starts anew.
   - **Its bound:** 24 MB on the eMMC, each file written once, stopping at
@@ -4265,10 +4265,10 @@ lamp-update check-units --cat units.txt --image robots/lamp --variant pro
     start before the clock was set dated anew), nothing more of a forgotten
     walk; the script's steps are
     `pai_msgs::ONBOARDING_STEPS`; and the units pinned, read by
-    `systemd-analyze verify` where it exists. `pai-voice`'s
-    `setup_journal` tests: only the owner's emptied forget removes the
-    copies and links (never #2602's), and one that can't be removed is
-    said. `pai-setup`'s reset tests: both plans wipe the folder.
+    `systemd-analyze verify` where it exists. `pai-setup`'s
+    `kept_logs` tests: the copies and links go, the keep is told, and one
+    that can't be removed is said. Its reset tests: both plans wipe the
+    folder.
   - **Existing lamps:** a newly imaged lamp has it. A build carries the
     three files with the image's files (`LAMP_UPDATE_IMAGE=on`, then
     `systemctl daemon-reload`), and the timer starts at the next boot; by

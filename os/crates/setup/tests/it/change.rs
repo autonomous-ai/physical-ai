@@ -1351,10 +1351,11 @@ fn a_reply_to_a_caller_gone_is_not_taken_and_not_an_error() {
     assert_eq!(taken, b"{\"done\":{\"language\":\"es\"}}\n");
 }
 
-/// "Forget everything about me" (contract 0.297): the mind has the town cleared, and can neither set
-/// it nor change anything else.
+/// "Forget everything about me" (contract 0.297): the mind has the town cleared and the kept logs
+/// removed, and can neither set a town nor change anything else.
 #[test]
-fn the_mind_may_only_clear_the_town() {
+fn the_mind_may_only_have_the_town_and_the_kept_logs_gone() {
+    assert!(change::mind_asker_may("{\"kept_logs\": null}\n"));
     let clear = "{\"owner_place\": null}\n";
     assert!(change::mind_asker_may(clear));
     let root = Root::new();
@@ -1369,6 +1370,8 @@ fn the_mind_may_only_clear_the_town() {
         r#"{"person_name":"","owner_place":null}"#,
         r#"{"display_name":""}"#,
         r#"{"language":"fr"}"#,
+        r#"{"kept_logs":"x"}"#,
+        r#"{"kept_logs":null,"owner_place":null}"#,
         r#"{"shutdown":"lamp"}"#,
         r#"["person_name",""]"#,
         "",

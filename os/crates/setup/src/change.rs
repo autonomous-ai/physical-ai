@@ -1155,10 +1155,18 @@ pub fn reply_sent(out: &mut impl io::Write, reply: &Value) -> bool {
 }
 
 /// What the mind (`keys::MIND_UNIT`) may ask the helper: the person's town gone, exactly as the
-/// app sends it for none. It can't set one.
+/// app sends it for none, and the kept logs gone. It can't set a town.
 pub fn mind_asker_may(line: &str) -> bool {
-    serde_json::from_str::<Value>(line.trim_end_matches(['\n', '\r']))
-        .is_ok_and(|value| value == json!({"owner_place": null}))
+    crate::kept_logs::asked(line)
+        || serde_json::from_str::<Value>(line.trim_end_matches(['\n', '\r']))
+            .is_ok_and(|value| value == json!({"owner_place": null}))
+}
+
+/// The kept logs gone ([`crate::kept_logs`]), by this program in a unit of its own, as [`System`]'s
+/// steps are: this helper's may not write where they are.
+pub fn forget_journal() -> Result<(), String> {
+    let this = std::env::current_exe().map_err(|error| error.to_string())?;
+    System::run(&this.to_string_lossy(), &["forget-journal"])
 }
 
 /// The reply to a restart or shutdown that `line` asks, read against

@@ -79,6 +79,10 @@ usage: pai-setup COMMAND [OPTIONS]
       update installs: answered first, then pai.target is restarted once
       the voice rests (45 s at most), or `shutdown` is started.
       Without --enable every request is refused.
+  forget-journal
+      Remove the logs the image keeps past a restart, with their links, and
+      keep nothing of this boot. What `change` starts, in a unit of its own,
+      once a person asked the lamp to forget everything about them.
   wifi --config FILE [--enable]
       Root's helper for the Wi-Fi changed after setup (#1959): one request
       line on standard input from pai-cloud, the new network and the broker
@@ -300,6 +304,20 @@ fn run() -> Result<bool, Box<dyn std::error::Error>> {
         } else {
             shutdown_now(dry_run)
         };
+    }
+    if command == "forget-journal" {
+        use pai_setup::kept_logs;
+        if given.next().is_some() {
+            return Err("forget-journal takes no options".into());
+        }
+        let kept = pai_env::kept_journal(Path::new("/"));
+        let any = kept_logs::forget(
+            &kept,
+            Path::new(kept_logs::LINKS),
+            Path::new(kept_logs::BOOT_ID),
+        )?;
+        eprintln!("pai-setup: the kept logs are gone (there were any: {any})");
+        return Ok(true);
     }
     if command == "wifi-restore" {
         let boot = match given.next().as_deref() {
@@ -748,7 +766,7 @@ fn change(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std::erro
     let config = serve_config(&config_path)?;
     // Only pai-cloud may ask on the socket, as for the keys, pai-skills
     // for the unplug's turn-off alone (#5747), and pai-mind for the
-    // person's town gone alone (contract 0.297): any other peer is
+    // person's town and the kept logs gone alone (contract 0.297): any other peer is
     // refused before its line is read.
     let not_the_cloud = pai_setup::keys::socket_peer_refused();
     let turn_off_only = not_the_cloud && pai_setup::keys::peer_is_turn_off_asker();
@@ -783,9 +801,21 @@ fn change(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std::erro
         writeln!(out, "{}", serde_json::json!({"refused": NOT_THE_CLOUD}))?;
         out.flush()?;
         eprintln!(
-            "pai-setup: change refused: {} may only have the person's town cleared",
+            "pai-setup: change refused: {} may only have the person's town and the kept logs gone",
             pai_setup::keys::MIND_UNIT
         );
+        return Ok(true);
+    }
+    if mind_only && pai_setup::kept_logs::asked(&line) {
+        let gone = match enabled {
+            true => change::forget_journal(),
+            false => Err("off".to_owned()),
+        };
+        if let Err(why) = &gone {
+            eprintln!("pai-setup: change: the kept logs are not gone: {why}");
+        }
+        let reply = pai_setup::kept_logs::answer(gone);
+        change::reply_sent(&mut io::stdout().lock(), &reply);
         return Ok(true);
     }
     // The privacy light's look (#8696, the first builder's rule): its set

@@ -15174,6 +15174,7 @@ async fn everything_about_them_is_forgotten_once_they_said_yes() {
             asked.extend([
                 ("tasks/forget_sessions", json!({})),
                 ("set_up", json!({"owner_place": null})),
+                ("set_up", json!({"kept_logs": null})),
             ]);
         }
         let did: Vec<_> = stage
@@ -15472,6 +15473,25 @@ fn what_the_old_monitor_kept_goes_too() {
     };
     let said = forget_me::forget(&stage, ANA, "a-1").to_string();
     assert!(!said.contains("your old monitor kept"), "{said}");
+}
+
+/// The town and the kept logs of who set the lamp up are gone only once their helper says so.
+#[test]
+fn what_the_helper_refuses_is_not_told_as_gone() {
+    for helper in [Ok(json!({"ok": true})), Err("refused".to_owned())] {
+        let took = helper.is_ok();
+        let stage = Stage::default()
+            .answering(acts::MEMORY_FORGET, Ok(json!({"ok": true, "owner": true})))
+            .answering(acts::SCHEDULE_CALL, Ok(json!({"ok": true})))
+            .answering(acts::FORGET_SESSIONS, Ok(json!({"forgotten": true})));
+        stage.replies.lock().unwrap().insert("set_up", helper);
+        let said = forget_me::forget(&stage, ANA, "a-1");
+        let list = said[if took { "gone" } else { "not_gone" }].to_string();
+        for what in ["the town they set", "the logs you kept"] {
+            assert!(list.contains(what), "{said}");
+        }
+        assert_eq!(said["ok"], took);
+    }
 }
 
 const IT_WAS_ASKED: &str = "you asked whether to forget everything about them";

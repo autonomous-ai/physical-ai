@@ -1001,8 +1001,11 @@ is taken (`change::turn_off_asker_may`); any other line from it, a restart
 or a setting included, gets the same refusal with nothing changed. The
 third is `pai-mind.service`, by its cgroup (`keys::MIND_CGROUP`), for the
 person's "forget everything about me" (contract
-[0.297](contract/0.297.md)): only exactly `{"owner_place": null}` is taken
-(`change::mind_asker_may`), so it can have the town cleared and set none;
+[0.297](contract/0.297.md)): only exactly `{"owner_place": null}` or
+`{"kept_logs": null}` is taken (`change::mind_asker_may`), so it can have the
+town cleared and set none, and the kept logs of
+[install.md](install.md) removed (`kept_logs.rs`; `pai-setup forget-journal`
+in a unit of its own, as this helper may not write there);
 `PAI_SETTINGS_CHANGE` does not gate it. A
 language or a voice asked out loud at the lamp ("Lamp, speak Spanish from now
 on", "use Brian's voice") does not come here: `pai-act` asks the settings

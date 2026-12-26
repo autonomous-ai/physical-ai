@@ -1247,8 +1247,8 @@ fn private(bus: &Bus, name: &str, stem: &str, _service: Service) -> io::Result<C
 }
 
 /// `pai-setup change`'s socket, for the group the mind is in
-/// (`deploy/product/pai-setup-change.socket`). The helper takes one line of the mind's and no other:
-/// the person's town, gone (`pai_setup::change::mind_asker_may`).
+/// (`deploy/product/pai-setup-change.socket`). The helper takes two lines of the mind's and no other:
+/// the person's town, or the kept logs, gone (`pai_setup::change::mind_asker_may`).
 const SET_UP: &str = "/run/pai-setup-change/change.sock";
 
 /// One line to the helper at `socket`, and its one answer.

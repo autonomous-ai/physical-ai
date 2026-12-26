@@ -12,7 +12,7 @@
 //! - **Whose** it is, is memory's own word for who said the line. When nobody can tell, nothing goes.
 //! - **Each part that keeps something is asked for itself** and answers, so the lamp says what is gone
 //!   and what isn't. Memory is first: while it hasn't let go, nothing else does.
-//! - **The town set in the app, and the agents' conversations,** are the one's who set the lamp up,
+//! - **The town set in the app, the agents' conversations and the kept logs** are the one's who set the lamp up,
 //!   whom memory knows by the name they typed.
 //! - **Their face and their name stay** (the PM, #12964): the face is `forget_face`'s, for whoever
 //!   wants it gone too.
@@ -204,6 +204,10 @@ pub fn forget(actors: &dyn Actors, person: &str, ask: &str) -> Value {
             "the town they set in the app",
             actors.set_up(&json!({"owner_place": null})).is_ok(),
         );
+        part(
+            "the logs you kept of your last days",
+            actors.set_up(&json!({"kept_logs": null})).is_ok(),
+        );
     }
     let mut told = json!({"ok": not_gone.is_empty(), "gone": gone,
         "you_still_know": "their face and their name: forget_face takes the face too, if they ask"});
@@ -215,7 +219,8 @@ pub fn forget(actors: &dyn Actors, person: &str, ask: &str) -> Value {
     }
     if kept["owner"] != true {
         told["not_theirs_to_forget"] =
-            "the town set in the app, and what your agent worked on: whoever set you up can".into();
+            "the town set in the app, what your agent worked on and the logs of your last days: whoever set you up can"
+                .into();
     }
     if !not_gone.is_empty() {
         told["not_gone"] = json!(not_gone);
