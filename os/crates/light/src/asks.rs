@@ -4,6 +4,7 @@
 use crate::{
     SOURCE, SceneClock,
     calls::Lit,
+    jobs::Until,
     requests::{End, Requests, SDK, sent_by_its_own},
 };
 use pai_bus::{Bus, Message, Publisher, Subscriber};
@@ -51,8 +52,28 @@ struct ForAWhile {
     shown_us: Option<u64>,
     /// When a person asked for it ([`Lit::said_us`]).
     said_us: Option<u64>,
-    /// It ends sooner, once somebody is there ([`Lit::until_someone`]).
-    until_someone: bool,
+    /// It ends sooner, by who is there ([`Lit::until`]).
+    until: Option<Until>,
+}
+
+/// Who is there, as the world last said.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum There {
+    Somebody,
+    /// Nobody, and whether its eyes see enough to say so: in the dark, or with the camera shut, somebody may
+    /// lie there still.
+    Nobody {
+        seen: bool,
+    },
+}
+
+/// Whether a light that is there `until` then is over, by who is `there`. While that isn't known it errs on the
+/// person's side: none stays out on one the lamp doesn't see, and none grows bright on one who may still be there.
+fn over(until: Until, there: Option<There>) -> bool {
+    match until {
+        Until::Someone => !matches!(there, Some(There::Nobody { .. })),
+        Until::Nobody => there == Some(There::Nobody { seen: true }),
+    }
 }
 
 /// How long a light takes to go out while nobody is there: slowly, as something falling asleep (the owner,
@@ -77,8 +98,8 @@ pub struct Asks {
     holds: Subscriber,
     /// The world as `pai-world` has it: whether anybody is there.
     world: Subscriber,
-    /// Until when nobody is there, by the world's last word.
-    nobody_until_us: Option<u64>,
+    /// Who is there by the world's last word, and until when that holds.
+    there: Option<(There, u64)>,
     /// When the gate last said that the lamp may have been told to stop, while that is its last word.
     maybe_stop_us: Option<u64>,
     clock_id: String,
@@ -143,7 +164,7 @@ impl Asks {
             stops,
             holds,
             world,
-            nobody_until_us: None,
+            there: None,
             maybe_stop_us: None,
             clock_id: clock_id.to_owned(),
             person,
@@ -154,10 +175,10 @@ impl Asks {
 
     /// Hold `light` for `seconds` from when the ring first shows it, for the ask `id`; a newer one
     /// of the same asker's takes its place. It ends as every ask does: at its time, or as the person asks for their own
-    /// light, and at a person's stop, unless it is theirs; one for while nobody is there, also as somebody comes.
+    /// light, and at a person's stop, unless it is theirs; one with an `until`, also by who is there ([`over`]).
     /// One the ring never shows lapses with its first claim.
     pub fn light_for(&mut self, lit: Lit, now_us: u64) {
-        let goes_out = lit.until_someone && !lit.light.on;
+        let goes_out = lit.until == Some(Until::Someone) && !lit.light.on;
         let request = LightRequest {
             claim: Claim {
                 source: lit.source,
@@ -182,7 +203,7 @@ impl Asks {
             for_us: lit.seconds * 1_000_000,
             shown_us: None,
             said_us: lit.said_us,
-            until_someone: lit.until_someone,
+            until: lit.until,
         });
     }
 
@@ -229,6 +250,16 @@ impl Asks {
             .stand_still(self.maybe_stop_us.is_some(), now_us);
     }
 
+    /// The light held at `now_us` over the person's own for as long as they are there, once the ring has shown it.
+    pub fn lives_by(&self, now_us: u64) -> Option<Light> {
+        let theirs = |held: &&ForAWhile| {
+            let shows = held.shown_us.is_some() && now_us < held.request.claim.until_us;
+            held.until == Some(Until::Nobody) && shows
+        };
+        let held = self.for_a_while.iter().rev().find(theirs)?;
+        Some(held.request.light.clone())
+    }
+
     /// The light held for a while for `source` is taken back: the ask `of`, or none, whichever it
     /// is. Whether there was one.
     pub fn take_back(&mut self, source: &str, of: Option<&str>) -> bool {
@@ -246,8 +277,7 @@ impl Asks {
         goes
     }
 
-    /// Whether nobody is there. A world that is gone or can't tell counts as somebody: no light stays out on one the
-    /// lamp doesn't see.
+    /// Who is there, for as long as the world's word holds.
     fn world(&mut self, now_us: u64) {
         for _ in 0..MOST_AT_ONCE {
             let Ok(Some(message)) = self.world.recv(Duration::ZERO) else {
@@ -256,19 +286,27 @@ impl Asks {
             if message.header.source != WorldState::SOURCE {
                 continue;
             }
-            let view = message.parse::<WorldView>().ok();
-            let nobody = (view.and_then(|view| view.here)).is_some_and(|here| !here.someone);
-            self.nobody_until_us = nobody.then(|| now_us + WorldState::LASTS.as_micros() as u64);
+            self.there = message.parse::<WorldView>().ok().and_then(|view| {
+                let there = if view.here?.someone {
+                    There::Somebody
+                } else {
+                    let light = view.seen.and_then(|seen| seen.light);
+                    There::Nobody {
+                        seen: light.is_some_and(|light| !light.dark),
+                    }
+                };
+                Some((there, now_us + WorldState::LASTS.as_micros() as u64))
+            });
         }
-        self.nobody_until_us = self.nobody_until_us.filter(|&until| now_us < until);
+        self.there = self.there.filter(|(_, until)| now_us < *until);
     }
 
     /// Renew the claim of each light held for a while, until its time is up.
     fn renew(&mut self, now_us: u64) {
-        let nobody = self.nobody_until_us.is_some();
+        let there = self.there.map(|(there, _)| there);
         let requests = &mut self.requests;
         self.for_a_while.retain_mut(|held| {
-            if held.until_someone && !nobody {
+            if held.until.is_some_and(|until| over(until, there)) {
                 // Its claim ends here, as at its time: it did what it was for.
                 held.request.claim.until_us = now_us;
                 requests.take(held.request.clone(), now_us, false);
@@ -566,20 +604,22 @@ mod tests {
         OwnLight(u64),
         /// A stop, when a person asked for the light, if one did, and whose it is.
         Stop(StopBy, u64, Option<u64>, &'static str),
-        /// For while nobody is there, and from then on somebody is, or (none) the world says nothing more.
-        UntilSomeone(u64, Option<bool>),
+        /// For whoever is there, or while nobody is: whether somebody is there at each second and whether its eyes
+        /// see but the dark, by the world, which may say nothing.
+        Until(Until, fn(u64) -> Option<(bool, Option<bool>)>),
         /// For while nobody is there, and somebody asks for their own light from where they aren't seen.
         OwnUnseen(u64),
     }
 
     /// `world/state`, by its own type.
-    fn there(someone: bool) -> WorldView {
+    fn there(someone: bool, dark: Option<bool>) -> WorldView {
+        let light = dark.map(|dark| serde_json::json!({ "dark": dark }));
         let view = serde_json::json!({
             "people_in_view": 0, "known_in_view": 0, "facing_lamp": 0, "someone_talking": false,
             "talking_to": "unknown", "voices_recent": 0, "conversation_open": false,
             "window_left_ms": 0, "tasks_running": 0, "privacy": "open", "muted": false,
             "quiet_hours": false, "room": "quiet", "at_ms": 1, "seq": 1,
-            "here": {"someone": someone, "since_us": 1},
+            "here": {"someone": someone, "since_us": 1}, "seen": {"light": light},
         });
         serde_json::from_value(view).unwrap()
     }
@@ -642,18 +682,23 @@ mod tests {
                 Then::Stop(_, _, light_s, _) => light_s.map(|at| at * S),
                 _ => None,
             },
-            until_someone: matches!(then, Then::UntilSomeone(..) | Then::OwnUnseen(..)),
+            until: match then {
+                Then::Until(until, _) => Some(until),
+                Then::OwnUnseen(..) => Some(Until::Someone),
+                _ => None,
+            },
         };
         asks.light_for(lit, S);
         let mut last = 0;
         for at in 1..=120 {
-            let someone = match then {
-                Then::UntilSomeone(from_s, then) if at >= from_s => then,
-                Then::UntilSomeone(..) | Then::OwnUnseen(..) => Some(false),
+            let says = match then {
+                Then::Until(_, says) => says(at),
+                Then::OwnUnseen(..) => Some((false, None)),
                 _ => None,
             };
-            if let Some(someone) = someone {
-                world.publish_json(at * S, &there(someone)).unwrap();
+            if let Some((someone, dark)) = says {
+                let view = there(someone, dark);
+                world.publish_json(at * S, &view).unwrap();
             }
             if at == shown_s {
                 let reached = LightReached {
@@ -679,9 +724,14 @@ mod tests {
                 _ => {}
             }
             asks.look(at * S);
-            if asks.requests.shown(at * S).is_some() {
+            let shows = asks.requests.shown(at * S).is_some();
+            if shows {
                 last = at;
             }
+            // The light they live by, for as long as the ring shows it, and only one that stays while they do.
+            let stays = matches!(then, Then::Until(Until::Nobody, _));
+            let lives_by = (shows && stays && at >= shown_s).then(|| light.clone());
+            assert_eq!(asks.lives_by(at * S), lives_by, "{name} at {at}");
         }
         let mut ends = Vec::new();
         while let Some(message) = told.recv(Duration::from_millis(20)).unwrap() {
@@ -712,7 +762,7 @@ mod tests {
             seconds: 4,
             priority: Priority::Conversation,
             said_us: None,
-            until_someone: false,
+            until: None,
         };
         asks.light_for(lit, S);
         asks.look(S);
@@ -752,12 +802,21 @@ mod tests {
     /// what it was for. So it does once nobody can tell, and it never shows to one who is there already.
     #[test]
     fn a_light_for_while_nobody_is_there_ends_as_somebody_comes() {
-        for (name, from_s, then, lasts_s, went) in [
-            ("comes", 50, Some(true), 49, Went::Did),
-            ("silent", 50, None, 51, Went::Did),
-            ("there", 1, Some(true), 0, Went::Dropped),
-        ] {
-            let (last, ends) = a_while(name, 100, 2, Then::UntilSomeone(from_s, then));
+        type Says = fn(u64) -> Option<(bool, Option<bool>)>;
+        let cases: [(&str, Says, u64, Went); 4] = [
+            ("comes", |at| Some((at >= 50, None)), 49, Went::Did),
+            (
+                "silent",
+                |at| (at < 50).then_some((false, None)),
+                51,
+                Went::Did,
+            ),
+            // It went dark by its own light: nobody is there for all that.
+            ("night", |at| Some((at >= 50, Some(true))), 49, Went::Did),
+            ("there", |_| Some((true, None)), 0, Went::Dropped),
+        ];
+        for (name, says, lasts_s, went) in cases {
+            let (last, ends) = a_while(name, 100, 2, Then::Until(Until::Someone, says));
             assert_eq!(last, lasts_s, "{name}");
             let [end] = &ends[..] else {
                 panic!("{name}: {ends:?}")
@@ -768,7 +827,48 @@ mod tests {
         let (last, ends) = a_while("unseen", 100, 2, Then::OwnUnseen(10));
         assert_eq!((last, ends[0].outcome), (9, Went::Cut));
         // Its time ends it too, with nobody there still.
-        assert_eq!(a_while("empty", 70, 2, Then::UntilSomeone(200, None)).0, 71);
+        let nobody = Then::Until(Until::Someone, |_| Some((false, None)));
+        assert_eq!(a_while("empty", 70, 2, nobody).0, 71);
+    }
+
+    /// A light that is dimmed for the night stays for as long as they do, and ends once they are seen to have gone.
+    /// It never grows bright on one who may lie there still: in the dark, with the camera shut, or while the
+    /// world says nothing.
+    #[test]
+    fn a_light_for_whoever_is_there_stays_until_they_have_gone() {
+        type Says = fn(u64) -> Option<(bool, Option<bool>)>;
+        let cases: [(&str, Says, u64); 7] = [
+            ("gone", |at| Some((at < 50, Some(false))), 49),
+            ("stays", |_| Some((true, Some(false))), 101),
+            ("dark", |at| Some((at < 50, Some(true))), 101),
+            ("shut", |at| Some((at < 50, None)), 101),
+            ("quiet", |at| (at < 50).then_some((true, Some(false))), 101),
+            // They sleep, and are gone as it grows light.
+            ("morning", |at| Some((at < 30, Some(at < 80))), 79),
+            // The world begins anew and has seen nobody yet.
+            (
+                "anew",
+                |at| {
+                    Some((
+                        !(50..60).contains(&at),
+                        (!(50..60).contains(&at)).then_some(false),
+                    ))
+                },
+                101,
+            ),
+        ];
+        for (name, says, lasts_s) in cases {
+            let (last, ends) = a_while(name, 100, 2, Then::Until(Until::Nobody, says));
+            assert_eq!(last, lasts_s, "{name}");
+            let [end] = &ends[..] else {
+                panic!("{name}: {ends:?}")
+            };
+            assert_eq!(end.outcome, Went::Did, "{name}");
+        }
+        // Asked for as they have gone already, it never shows.
+        let gone = Then::Until(Until::Nobody, |_| Some((false, Some(false))));
+        let (last, ends) = a_while("before", 100, 2, gone);
+        assert_eq!((last, ends[0].outcome), (0, Went::Dropped));
     }
 
     /// The person's own light ends it, and it doesn't come back.
@@ -831,7 +931,7 @@ mod tests {
                 seconds,
                 priority,
                 said_us: None,
-                until_someone: false,
+                until: None,
             };
             asks.light_for(lit, at * S);
             let light = Light::new(true, colour, 3).unwrap();
@@ -875,7 +975,7 @@ mod tests {
                 seconds: 60,
                 priority: Priority::Skill,
                 said_us: None,
-                until_someone: false,
+                until: None,
             };
             asks.light_for(lit, S);
             asks.requests.reached(source, &light);

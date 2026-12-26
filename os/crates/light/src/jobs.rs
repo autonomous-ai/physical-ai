@@ -79,12 +79,21 @@ pub struct Asked {
     pub seconds: Option<u64>,
     /// How it moves, for a light that ends by itself.
     pub pattern: Option<PatternKind>,
-    /// A light that ends by itself ends sooner, once somebody is there ([`UNTIL_SOMEONE`]).
-    pub until_someone: bool,
+    /// A light that ends by itself ends sooner, by who is there.
+    pub until: Option<Until>,
 }
 
-/// The argument for a light that is for while nobody is there: whoever comes has their own light at once.
-pub const UNTIL_SOMEONE: &str = "until_someone";
+/// The argument for a light that ends sooner, by who is there: one of [`Until`].
+pub const UNTIL: &str = "until";
+
+/// Who has to be there, or gone, for a light to end before its time.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Until {
+    /// It is for while nobody is there: whoever comes has their own light at once.
+    Someone,
+    /// It is for whoever is there now, and stays for as long as they do.
+    Nobody,
+}
 
 /// The longest a light may be asked for to end by itself: a day. Longer is a light that stays.
 pub const MOST_SECONDS: u64 = 24 * 60 * 60;
@@ -98,8 +107,7 @@ pub fn asked(args: &Value) -> Option<Asked> {
     if let Some(light) = args.get(WHOLE).filter(|_| args.len() == 1) {
         return whole(light);
     }
-    let known =
-        |name: &String| ["to", "seconds", "pattern", UNTIL_SOMEONE].contains(&name.as_str());
+    let known = |name: &String| ["to", "seconds", "pattern", UNTIL].contains(&name.as_str());
     if !args.keys().all(known) {
         return None;
     }
@@ -111,11 +119,15 @@ pub fn asked(args: &Value) -> Option<Asked> {
         None => None,
         Some(pattern) => Some(serde_json::from_value(pattern.clone()).ok()?),
     };
-    let until_someone = match args.get(UNTIL_SOMEONE) {
-        None => false,
-        Some(until) => until.as_bool()?,
+    let until = match args.get(UNTIL) {
+        None => None,
+        Some(until) => Some(match until.as_str()? {
+            "someone" => Until::Someone,
+            "nobody" => Until::Nobody,
+            _ => return None,
+        }),
     };
-    if (pattern.is_some() || until_someone) && seconds.is_none() {
+    if (pattern.is_some() || until.is_some()) && seconds.is_none() {
         return None;
     }
     Some(Asked {
@@ -123,7 +135,7 @@ pub fn asked(args: &Value) -> Option<Asked> {
         whole: None,
         seconds,
         pattern,
-        until_someone,
+        until,
     })
 }
 
@@ -144,7 +156,7 @@ fn whole(light: &Value) -> Option<Asked> {
         whole: Some(light),
         seconds: None,
         pattern: None,
-        until_someone: false,
+        until: None,
     })
 }
 
@@ -239,6 +251,12 @@ pub fn job(args: &Value, shown: Option<Light>, covered: bool) -> Job {
             None => colour(to, now, covered),
         },
     }
+}
+
+/// Whether `args` ask for a light worked out from the one they see: a step, a level or a colour. On and off are
+/// about their own.
+pub fn goes_from_what_shows(args: &Value) -> bool {
+    asked(args).is_some_and(|asked| asked.whole.is_none() && !["on", "off"].contains(&&*asked.to))
 }
 
 /// On, in the colour and at the level it had.

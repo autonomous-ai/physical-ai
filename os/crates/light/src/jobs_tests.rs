@@ -311,8 +311,9 @@ fn what_the_light_cannot_do_is_refused() {
         json!({"to": "blue", "pattern": "breathe"}),
         json!({"to": "blue", "seconds": 5, "pattern": "blink"}),
         // The person's own light stays, whoever is there.
-        json!({"to": "off", "until_someone": true}),
-        json!({"to": "off", "seconds": 5, "until_someone": "yes"}),
+        json!({"to": "off", "until": "someone"}),
+        json!({"to": "off", "seconds": 5, "until": "morning"}),
+        json!({"to": "off", "seconds": 5, "until": true}),
         json!({"to": null}),
         json!({}),
         Value::Null,
@@ -343,7 +344,7 @@ fn the_one_tool_offers_what_the_light_takes() {
             whole: None,
             seconds: None,
             pattern: None,
-            until_someone: false,
+            until: None,
         };
         assert_eq!(asked(&json!({ "to": to })), Some(stays));
     }

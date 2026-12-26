@@ -5061,7 +5061,7 @@ mod tests {
             ..written
         };
         skills.action.args = serde_json::from_value(json!({
-            "to": "off", "seconds": 60, "until_someone": true, "source": "skill:light-out",
+            "to": "off", "seconds": 60, "until": "someone", "source": "skill:light-out",
         }))
         .unwrap();
         skills.check().unwrap();
@@ -5074,7 +5074,7 @@ mod tests {
         assert_eq!(call.body["said_us"], Value::Null);
         assert_eq!(
             call.body["args"],
-            json!({"to": "off", "seconds": 60, "until_someone": true})
+            json!({"to": "off", "seconds": 60, "until": "someone"})
         );
         light.reply(call, Ok(json!({"ok": true}))).unwrap();
         let _ = std::fs::remove_dir_all(&root);

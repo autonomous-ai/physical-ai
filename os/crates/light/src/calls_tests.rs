@@ -89,7 +89,7 @@ impl Rig {
     fn until<T>(&mut self, mut done: impl FnMut(&mut Self, bool) -> Option<T>) -> T {
         let started = Instant::now();
         loop {
-            let asked = self.calls.look(pai_bus::monotonic_us());
+            let asked = self.calls.look(pai_bus::monotonic_us(), None);
             if let Some(done) = done(self, asked) {
                 return done;
             }
@@ -122,12 +122,12 @@ fn done_is_answered_once_the_ring_shows_it_and_the_loop_never_waits() {
     rig.until(|_, asked| asked.then_some(()));
     assert_eq!(rig.wanted(), light("blue", 2));
     let started = Instant::now();
-    assert!(!rig.calls.look(pai_bus::monotonic_us()));
+    assert!(!rig.calls.look(pai_bus::monotonic_us(), None));
     assert!(started.elapsed() < Duration::from_millis(100));
     assert!(answer.try_recv().is_err(), "nothing shows it yet");
     // Another light the ring says first is not the one asked for.
     rig.ring.publish_json(2, &light("warm", 2)).unwrap();
-    assert!(!rig.calls.look(pai_bus::monotonic_us()));
+    assert!(!rig.calls.look(pai_bus::monotonic_us(), None));
     assert!(answer.try_recv().is_err());
 
     rig.ring.publish_json(3, &light("blue", 2)).unwrap();
@@ -172,7 +172,7 @@ fn the_rings_word_is_taken_before_the_bus_has_stored_it() {
     let kept: Light = rig.bus.latest(STATE).unwrap().unwrap().parse().unwrap();
     assert_eq!(kept, light("pink", 2), "stored as before the word");
 
-    rig.calls.look(pai_bus::monotonic_us());
+    rig.calls.look(pai_bus::monotonic_us(), None);
     let told = first.recv_timeout(Duration::from_secs(2)).unwrap();
     assert_eq!(
         told["result"]["result"],
@@ -203,7 +203,7 @@ fn a_second_ask_waits_for_the_first_and_goes_on_from_it() {
     rig.until(|_, asked| asked.then_some(()));
     let second = rig.ask("ask-2", "brighter");
     std::thread::sleep(Duration::from_millis(20));
-    assert!(!rig.calls.look(pai_bus::monotonic_us()));
+    assert!(!rig.calls.look(pai_bus::monotonic_us(), None));
     assert_eq!(rig.wanted(), light("pink", 3));
     rig.ring.publish_json(2, &light("pink", 3)).unwrap();
     rig.until(|rig, asked| {
@@ -233,7 +233,8 @@ fn a_light_never_shown_is_told_as_not_confirmed() {
     rig.until(|_, asked| asked.then_some(()));
     let now_us = pai_bus::monotonic_us();
     assert!(rig.calls.rest(now_us) <= CONFIRM_WAIT);
-    rig.calls.look(now_us + CONFIRM_WAIT.as_micros() as u64);
+    rig.calls
+        .look(now_us + CONFIRM_WAIT.as_micros() as u64, None);
     let told = answer.recv_timeout(Duration::from_secs(2)).unwrap();
     assert_eq!(told, json!({"ok": false, "error": jobs::UNCONFIRMED}));
     assert_eq!(rig.end().outcome, Went::Failed);
@@ -300,14 +301,42 @@ fn a_light_for_a_while_is_answered_at_once_and_handed_on() {
         (lit.priority, lit.said_us),
         (Priority::Conversation, Some(7))
     );
-    assert!(!lit.until_someone);
-    let args = json!({"to": "off", "seconds": 10, "until_someone": true});
+    assert_eq!(lit.until, None);
+    let args = json!({"to": "off", "seconds": 10, "until": "someone"});
     let answer = rig.call("ask-2", jobs::LIGHT, args);
     rig.until(|_, _| answer.try_recv().ok());
-    assert!(rig.calls.for_a_while().unwrap().until_someone);
+    let until = rig.calls.for_a_while().unwrap().until;
+    assert_eq!(until, Some(jobs::Until::Someone));
     assert_eq!(rig.calls.for_a_while(), None);
     assert!(rig.bus.latest(Light::TOPICS[0]).unwrap().is_none());
     assert!(rig.ends.recv(Duration::from_millis(50)).unwrap().is_none());
+}
+
+/// Dimmed for the evening over their own, brighter light: a step, a level or a colour goes from the light they see,
+/// so "a bit dimmer" never makes it brighter. On is their own light again.
+#[test]
+fn a_step_goes_from_the_light_they_live_by() {
+    for (to, wanted) in [
+        ("dimmer", light("warm", 1)),
+        ("brighter", light("warm", 3)),
+        ("orange", light("orange", 2)),
+        ("5", light("warm", 5)),
+        ("on", light("white", 4)),
+    ] {
+        let mut rig = Rig::new();
+        rig.ring.publish_json(1, &light("white", 4)).unwrap();
+        let _answer = rig.ask("ask-1", to);
+        let evening = Some(light("warm", 2));
+        let started = Instant::now();
+        while !rig.calls.look(pai_bus::monotonic_us(), evening.clone()) {
+            assert!(
+                started.elapsed() < Duration::from_secs(5),
+                "never asked: {to}"
+            );
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        assert_eq!(rig.wanted(), wanted, "{to}");
+    }
 }
 
 /// A pattern asked for while the light is off or at its lowest is shown as asked, in a light it is
