@@ -275,6 +275,28 @@ fn what_was_heard_of_its_sound_is_when_it_last_sounded() {
     assert_eq!(played(0, Some("dropped"), T0 + 3 * S), Some(3_000));
 }
 
+/// Two people say its name to each other, and the mind says no: no talk with the lamp is open by it.
+#[test]
+fn a_name_the_mind_says_no_to_opens_no_talk() {
+    let turn = |id: u64, state: &str, at: u64| -> HearingTurn {
+        let turn = serde_json::json!({"line": format!("l-{id}"), "state": state, "since_us": at});
+        serde_json::from_value(turn).unwrap()
+    };
+    for for_it in [true, false] {
+        let mut world = World::new();
+        world.hearing_turn(&turn(7, "speaking", T0), T0);
+        // Told early by its name, as the mind does, and settled later.
+        let early = serde_json::json!({"line": "l-7", "called": {"open": true, "why": "name"}, "waited_ms": 0,
+            "at_us": T0 + S, "settled": false, "kind": "start"});
+        world.verdict(&serde_json::from_value(early).unwrap(), T0 + S);
+        world.hearing_turn(&turn(7, "ended", T0 + 2 * S), T0 + 2 * S);
+        world.heard(&heard("you just say hey lamp", true, 7), T0 + 2 * S);
+        world.verdict(&judged(7, for_it), T0 + 3 * S);
+        let told = world.snapshot(T0 + 4 * S, false).conversation_open;
+        assert_eq!(told, for_it, "for the lamp: {for_it}");
+    }
+}
+
 /// A head turned roughly this way isn't yet a look at the lamp: their eyes say it where they were
 /// read, in both places the moment tells it.
 #[test]

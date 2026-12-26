@@ -408,6 +408,25 @@ fn the_name_calls_a_line_the_model_said_no_to() {
     assert_eq!(why(&mut call, 103 * S), Some(CalledWhy::Name));
 }
 
+/// Two people talk about the lamp, and say its name to each other. The sound alone doesn't tell that from a call: whom it was
+/// for is asked, as of any other line, and a no stands.
+#[test]
+fn a_name_said_about_the_lamp_is_asked_about_and_may_be_no_call() {
+    for (said, name_us) in [
+        ("You just say hey lamp and it lights up.", 900 * MS),
+        ("Hey, lamp's broken again, did you see?", 100 * MS),
+        ("I told him, hey lamp, and nothing happened.", 1_100 * MS),
+    ] {
+        let mut call = Call::new();
+        begun(&mut call, "l-1", 100 * S);
+        call.heard(0.97, 100 * S + name_us, 1);
+        call.take(100 * S + name_us + 300 * MS);
+        words(&mut call, "l-1", said, 103 * S);
+        call.take(103 * S);
+        assert_eq!(call.to_ask(), ["l-1"], "nobody is asked: {said}");
+    }
+}
+
 #[test]
 fn a_line_whose_words_never_come_is_given_up() {
     let mut call = Call::new();
