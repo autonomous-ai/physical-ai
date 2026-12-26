@@ -2475,6 +2475,11 @@ impl Mind {
                 let ask = answer.ask_id(at);
                 answer.telling.result(&ask, &call.name, result);
             }
+            // As the model asked them: so they go along with this exchange at the next line.
+            let lasting = (calls.iter().zip(asked.iter().zip(&results)))
+                .filter(|(call, _)| undone::lasts(&call.name))
+                .map(|(_, (asked, result))| (asked.clone(), result.clone()));
+            (self.held).did(&line.line, line.said_us(), lasting.collect());
             answer.called += calls.len();
             // Stopped once its words were heard: the acts they promised are asked, and nothing
             // more is said.
