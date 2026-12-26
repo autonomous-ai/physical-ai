@@ -1827,7 +1827,7 @@ mod tests {
                 "openclaw_gateway_not_ready",
                 "the agent that does the job wasn't ready",
             ),
-            ("not_sent", "the job was never handed to the agent"),
+            ("not_sent", "It didn't get as far as starting"),
         ] {
             for missed in [true, false] {
                 let (room, mind, model) = lamp(vec![Turn::says(&["The calendar couldn't start."])]);

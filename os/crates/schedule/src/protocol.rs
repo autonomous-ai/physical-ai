@@ -19,7 +19,7 @@ pub const NOT_HANDED_OVER: &str = "not_sent";
 pub fn start_fact(code: &str) -> &str {
     match code {
         AGENT_NOT_READY => "the agent that does the job wasn't ready",
-        NOT_HANDED_OVER => "the job was never handed to the agent",
+        NOT_HANDED_OVER => "It didn't get as far as starting",
         _ => code,
     }
 }
