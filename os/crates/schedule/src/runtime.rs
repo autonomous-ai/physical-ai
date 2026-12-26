@@ -176,7 +176,7 @@ struct Report {
 /// What one line asks of the store's thread.
 enum Job {
     /// The store's own request.
-    Store(Request),
+    Store { request: Request, for_talk: bool },
     /// A person's ask of a tool ([`crate::tools`]): all its reads and its change in one go.
     Tool(Ask),
 }
@@ -388,7 +388,11 @@ fn work<C: Clock>(
                         ask.answer(&|request| {
                             store
                                 .borrow_mut()
-                                .answer(request.clone(), &now)
+                                .read_for(
+                                    request.clone(),
+                                    &now,
+                                    matches!(request, Request::ListSet { .. }),
+                                )
                                 .unwrap_or_else(|error| refusal(error.code, error.message))
                         })
                     };
@@ -407,9 +411,9 @@ fn work<C: Clock>(
                         code: "timeout",
                         message: "The queued request expired before it started.",
                     }));
-                } else if let Job::Store(request) = work.job {
+                } else if let Job::Store { request, for_talk } = work.job {
                     let now = clock.sample()?;
-                    let result = engine.answer(request, &now);
+                    let result = engine.read_for(request, &now, for_talk);
                     requests = requests.saturating_add(1);
                     let failed = engine.failed();
                     let _ = work.response.try_send(result);
@@ -557,7 +561,10 @@ fn answer(line: &[u8], deadline: Instant, owner: &SyncSender<Work>, unit: Option
         }
         Some(ask) => Job::Tool(ask),
         None => match Request::parse(line) {
-            Ok(request) if permits(unit, &request) => Job::Store(request),
+            Ok(request) if permits(unit, &request) => Job::Store {
+                request,
+                for_talk: unit == Some("pai-mind.service"),
+            },
             Ok(_) => return refusal("not_allowed", "Wrong caller for that work."),
             Err(code) => {
                 return refusal(
@@ -569,7 +576,7 @@ fn answer(line: &[u8], deadline: Instant, owner: &SyncSender<Work>, unit: Option
     };
     let ask = match &job {
         Job::Tool(ask) => Some(ask.clone()),
-        Job::Store(_) => None,
+        Job::Store { .. } => None,
     };
     let began_us = pai_ipc::robot_outcome::now_us();
     if let Some(ask) = &ask
