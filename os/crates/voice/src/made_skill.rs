@@ -16298,6 +16298,7 @@ light = { colour = "green", level = 3, for = "20s" }
                 json(serde_json::to_value(pai_msgs::AirState {
                     pm1_0: None,
                     pm2_5: None,
+                    pm2_5_times_dust_mark: None,
                     dust: None,
                     pm4_0: None,
                     pm10: None,

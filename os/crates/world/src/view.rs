@@ -1557,6 +1557,7 @@ impl World {
                 co2_ppm: air.co2_ppm,
                 pm2_5_ug_m3: air.pm2_5,
                 dust: air.dust,
+                pm2_5_times_dust_mark: air.pm2_5_times_dust_mark,
                 inside_warm_lamp_base_celsius: air.temperature,
                 inside_warm_lamp_base_humidity_percent: air.humidity,
             });
