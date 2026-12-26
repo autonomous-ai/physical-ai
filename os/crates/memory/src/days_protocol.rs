@@ -813,7 +813,8 @@ pub(crate) const ROOM_ANSWER: usize = pai_bus::MOST_BYTES - 4 * 1024;
 /// takes; `speaker` is `this` for the one asked for, `other` for another one
 /// memory knows, and absent when nobody knows. `kept_that_day` stands with a kept one: how many were
 /// kept that day in all, as a question finds the ones that fit it. `said_those_days`, when days are
-/// asked with words, is how many exchanges they have in all, found by the words or not.
+/// asked, is how many exchanges they have in all, found by the words or not, and here or not: none for a
+/// request that leaves some out by itself (`guest`, `not_ids`).
 fn with_the_room(
     store: &mut Days,
     person: &Person,
@@ -833,7 +834,7 @@ fn with_the_room(
     let days: Vec<Option<String>> = found.iter().map(|line| kept_day(&line.entry)).collect();
     let asked_of: BTreeSet<String> = days.iter().flatten().cloned().collect();
     let mut kept_on: BTreeMap<String, u64> = BTreeMap::new();
-    let by_words = asked.query.is_some_and(|query| !query.trim().is_empty());
+    let of_all = !wider.guest && wider.not_ids.is_empty();
     let mut said_those_days = None;
     for scope in std::iter::once(person).chain((person != &room).then_some(&room)) {
         if !asked_of.is_empty() {
@@ -841,7 +842,7 @@ fn with_the_room(
                 *kept_on.entry(day).or_default() += many;
             }
         }
-        if by_words && let Some(many) = store.how_many_said(scope, asked, wider)? {
+        if of_all && let Some(many) = store.how_many_said(scope, asked, wider)? {
             *said_those_days.get_or_insert(0) += many;
         }
         let its: Vec<_> = found.iter().filter(|line| line.scope == *scope).collect();
@@ -3492,6 +3493,17 @@ mod tests {
             assert_eq!(told["ok"], true, "{ask} {told}");
         }
         let day = Day::at(yesterday, &store.local).unwrap().to_string();
+        // Asked for a part of the lines alone, it isn't told what the days have in all.
+        for part in [json!({"guest":true}), json!({"not_ids":[1]})] {
+            let mut ask = json!({"op":"recall","with_room":true,"fused":true,"recall_v2":true,
+                "query":"visitor","day_from":day,"day_to":day});
+            let part = part.as_object().unwrap().clone();
+            ask.as_object_mut().unwrap().extend(part);
+            let line = answer(&mut store, ask.to_string().as_bytes(), NOW).line;
+            let told: Value = serde_json::from_str(&line).unwrap();
+            assert_eq!(told["ok"], true, "{ask} {told}");
+            assert!(told.get("said_those_days").is_none(), "{ask} {told}");
+        }
         let mut recall = |person: Option<&str>, words: Option<&str>, days: bool| -> Value {
             let mut ask = json!({"op":"recall","with_room":true,"fused":true,"limit":200,
                 "max_bytes":32768,"recall_v2":true,"stem":true});
@@ -3512,10 +3524,10 @@ mod tests {
             let found = recall(person, Some("visitor"), true);
             assert_eq!(found["entries"], json!([]), "{found}");
             assert_eq!(found["said_those_days"], many, "{found}");
-            // As many as the days alone give.
+            // As many as the days alone give, and they say so too: a long day may not fit.
             let all = recall(person, None, true);
             assert_eq!(all["entries"].as_array().unwrap().len(), many, "{all}");
-            assert!(all.get("said_those_days").is_none(), "{all}");
+            assert_eq!(all["said_those_days"], many, "{all}");
         }
         let bare = recall(None, Some("visitor"), false);
         assert!(bare.get("said_those_days").is_none(), "{bare}");
