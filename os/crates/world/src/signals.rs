@@ -107,6 +107,14 @@ impl Signals {
         }
     }
 
+    /// The line somebody is saying now, and since when: none once its turn has ended.
+    pub fn being_said(&self) -> Option<(String, u64)> {
+        let line = self.now.line.as_ref()?;
+        let turn = self.now.turn.as_ref();
+        let ended = |turn: &HearingTurn| turn.line == line.line && turn.state == TurnState::Ended;
+        (!turn.is_some_and(ended)).then(|| (line.line.clone(), line.start_us))
+    }
+
     /// Memory forgot at `at_us`, or the voice was gone or begun again then: the line begun before
     /// goes, however often it is said again.
     pub fn lines_over(&mut self, at_us: u64) {

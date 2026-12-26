@@ -1,0 +1,1 @@
+eyes/bus_out.rs WORLD_LASTS_US	plumbing	`world/state`'s own lifespan, so that a world that says nothing any more keeps nobody looked for

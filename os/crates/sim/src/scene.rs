@@ -105,9 +105,9 @@ use pai_eyes::known_now::{KnownNow, Of, Waiters};
 use pai_msgs::known::KnownAnswer;
 use pai_msgs::{
     Activity, BodyLimits, CallKind, EyesNear, Face, Faces, FacesAged, JointLimits, JointState,
-    MutedBy, NameHeard, OwnVoiceEvidence, RoomActivity, RoomPresence, SeenBy, SoundClasses,
-    SoundScores, SoundWindow, Speaking, SpeakingFrom, SpeakingState, Speech, StoodUp, StopHeard,
-    SuddenSound, VoiceMute,
+    MutedBy, NameHeard, OwnVoiceEvidence, RoomActivity, RoomPresence, SoundClasses, SoundScores,
+    SoundWindow, Speaking, SpeakingFrom, SpeakingState, Speech, StoodUp, StopHeard, SuddenSound,
+    VoiceMute,
 };
 use serde_json::{Value, json};
 use std::fs;
@@ -1597,8 +1597,7 @@ pub fn play_with(
             }
         }
         // Presence, once a second and at once when it changes, as `people.rs` says it.
-        let last = person.last_us.map(|at| (at, SeenBy::Face));
-        let presence = crate::people::presence_at(now_us, start_us, last);
+        let presence = crate::people::presence_at(now_us, start_us, person.last_us);
         if said.is_none_or(|(at, someone)| {
             someone != presence.someone
                 || now_us.saturating_sub(at) >= RoomPresence::EVERY.as_micros() as u64

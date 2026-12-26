@@ -3969,7 +3969,7 @@ switched on, a kind and a confidence, good for 15 s.
 
 With `PAI_PRESENCE=on` beside `PAI_BUS=on`, the eyes also say on
 `room/presence` (`pai_msgs::RoomPresence`) whether anyone is at the lamp:
-`someone` while a face was seen or a voice heard within 20 s, else
+`someone` while a face was seen within 20 s, else
 `nobody_s`, how long nobody has been there; and `someone_now`, the same
 within 5 s only, the exact reading the presence goal is measured on
 (`someone` holds it so that what readers do on a leaving stays calm,
@@ -3980,15 +3980,16 @@ when `someone` or `someone_now` changes, each good for 3 s
 `humans/faces/tracked` that the detector is at least 0.70 sure of or that
 is at least 0.10 of the picture tall by its own height, before the
 picture's edge cuts it (`away::face_counts`): a far face it is
-unsure of, as the empty desk's evenings found them, is nobody; a voice is
-any line with words on `hearing/line`, which the eyes
-subscribe to as `eyes_presence`, timed by when the voice heard it. A sure
+unsure of, as the empty desk's evenings found them, is nobody. Who is only
+heard is not on it: `pai-world` adds them, in `world/state`'s `here`
+(contract 0.324), which the eyes read as `eyes_presence` to look for their
+body. A sure
 body in view (both shoulders, `bodies::sure`) on `humans/bodies/tracked`,
 the eyes' own runs read back off the bus as `eyes_presence`, holds someone
-a face or a voice showed, as a face would: head down writing, or turned
+a face showed, as a face would: head down writing, or turned
 away. It never begins anyone: it counts only while `someone` holds, and for
-at most 10 minutes after the last face or voice (`away::Away::body_run`,
-`away::BODY_HOLDS_AT_MOST_US`); `by` stays that face or voice ("The body
+at most 10 minutes after the last face (`away::Away::body_run`,
+`away::BODY_HOLDS_AT_MOST_US`) ("The body
 in view", below). A run that finds no sure body is the body looked for and
 nobody found: after 3 such runs at least 1 s apart since the newest
 evidence (`away::LOOKED_RUNS`), the room is seen empty and `someone` ends
@@ -4162,12 +4163,14 @@ face is out of view: standing at the desk, a back turned) and the gestures
 (a raised hand) (`crates/eyes/src/bodies.rs`).
 
 - **Only while someone is at the lamp:** the eyes' own `room/presence`
-  says `someone`, the camera open. A sure body holds `someone` as a face
-  would, for at most 10 minutes after the last face or voice, so a person
+  says `someone`, or `world/state`'s `here` does, of one the lamp only heard
+  (contract 0.324), so that who calls from out of the picture is looked for;
+  and the camera open. A sure body holds `someone` as a face
+  would, for at most 10 minutes after the last face, so a person
   who turned their back or bent over a page and is silent is still
   followed, and runs that find nobody end `someone`'s pause sooner (3.5 s
   after a face that left with no body seen after it, 5 s after a body seen
-  after the face or a voice, none after a body that held them alone for 3 s
+  after the face, none after a body that held them alone for 3 s
   or in a dark picture, `Away::seen_empty_ends`); that is decided once, in `away.rs` (`Away::body_run`), from
   the body said on this topic, and the runs read it (`bodies::Worker::offer`).
   Until 16 Dec the body's own gate held the runs the same way (a sure body

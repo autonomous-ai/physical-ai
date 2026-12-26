@@ -1214,7 +1214,7 @@ pub fn unseen(world: &Value) -> Option<String> {
 /// (0.179); how the lamp breathes and what it feels in numbers, as its feeling is told in words, with
 /// the line (0.175); and what [`now_note`] says in words, whose times are a clock's count. Taken out
 /// before the cut, so that they push nothing else out of it.
-const NOT_TOLD: [&str; 22] = [
+const NOT_TOLD: [&str; 23] = [
     "/signals",
     // Told in words, with its times ([`lately`]), as these two are, which have a part of it.
     "/happened",
@@ -1234,6 +1234,7 @@ const NOT_TOLD: [&str; 22] = [
     "/self/sign_in",
     "/here/since_us",
     "/here/nobody_since_us",
+    "/here/heard_us",
     "/turn",
     "/self/doing",
     "/self/posture",

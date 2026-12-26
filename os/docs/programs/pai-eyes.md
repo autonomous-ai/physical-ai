@@ -33,7 +33,6 @@ one picture for one ask, is.
 | Topic | Kind | Written by |
 |---|---|---|
 | `body/joint_states` | – | `pai-body` |
-| `call/verdict` | kept | `pai-mind` |
 | `gate/senses` | kept | `pai-gate` |
 | `hearing/line` | event | `pai-mind`, `pai-voice` |
 | `humans/bodies/tracked` | – | – |
@@ -43,6 +42,7 @@ one picture for one ask, is.
 | `update/status` | – | – |
 | `voice/activity` | – | `pai-voice` |
 | `voice/state` | – | `pai-voice` |
+| `world/state` | kept | `pai-world` |
 
 From the hardware: the camera.
 
