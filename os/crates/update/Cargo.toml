@@ -62,12 +62,10 @@ pai-bus = { path = "../bus", features = ["test-seam"] }
 pai-schedule = { path = "../schedule" }
 # Read installed Store records and stop marks across a migration.
 pai-apps = { path = "../apps" }
-# The functions a product lamp declares to a session, worked out by the
-# voice, the volume, the timers and the skills' own code (tests/functions.rs).
-pai-voice = { path = "../voice" }
+# The talk, which the product skills' functions have to reach (tests/functions.rs).
+pai-mind = { path = "../mind" }
 pai-volume = { path = "../volume" }
 pai-skills = { path = "../skills" }
-pai-gemini = { path = "../gemini" }
 # Controls' own check of the pins and settings install leaves (#1798).
 pai-controls = { path = "../controls" }
 

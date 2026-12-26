@@ -13,7 +13,6 @@ use pai_msgs::memory_moment::Moment;
 use serde_json::Value;
 use std::{io, path::Path, time::Duration};
 
-const VOICE: Writer = Writer::new("pai-voice.service", "root");
 const CLOUD: Writer = Writer::new("pai-cloud.service", "pai");
 const CONTROL: Writer = Writer::new("pai-control.service", "pai");
 /// Brain v3's mind (`pai-mind`, run as `pai`): it recalls, takes
@@ -72,18 +71,10 @@ impl Operation {
             Self::Remember => (
                 "memory/remember",
                 "pai_msgs/Remember",
-                &[VOICE, MIND, LEARN, THOUGHT],
+                &[MIND, LEARN, THOUGHT],
             ),
-            Self::Recall => (
-                "memory/recall",
-                "pai_msgs/Recall",
-                &[VOICE, MIND, THOUGHT, LEARN],
-            ),
-            Self::Forget => (
-                "memory/forget",
-                "pai_msgs/Forget",
-                &[VOICE, CLOUD, CONTROL, MIND],
-            ),
+            Self::Recall => ("memory/recall", "pai_msgs/Recall", &[MIND, THOUGHT, LEARN]),
+            Self::Forget => ("memory/forget", "pai_msgs/Forget", &[CLOUD, CONTROL, MIND]),
             Self::Person => (
                 pai_msgs::memory_person::SERVICE,
                 pai_msgs::memory_person::TYPE,
@@ -139,20 +130,11 @@ impl Operation {
         let object = body.as_object_mut().ok_or_else(denied)?;
         let op = object.get("op").and_then(Value::as_str);
         match self {
-            Self::Remember | Self::Recall
-                if unit == Some(VOICE.unit)
-                    || (self == Self::Recall
-                        && (unit == Some(MIND.unit) || unit == Some(THOUGHT.unit))) =>
-            {
-                let expected = if self == Self::Remember {
-                    "remember"
-                } else {
-                    "recall"
-                };
-                if object.contains_key("op") && op != Some(expected) {
+            Self::Recall if unit == Some(MIND.unit) || unit == Some(THOUGHT.unit) => {
+                if object.contains_key("op") && op != Some("recall") {
                     return Err(denied());
                 }
-                object.insert("op".into(), expected.into());
+                object.insert("op".into(), "recall".into());
             }
             // The mind's two writes, on the one write service: a thing kept
             // (`remember`, the default) or a line it answered (`append`),
@@ -179,14 +161,6 @@ impl Operation {
             // other forget.
             Self::Forget if unit == Some(MIND.unit) => {
                 if forgets_them(object).is_none() && forgotten_subjects(object).is_none() {
-                    return Err(denied());
-                }
-            }
-            Self::Forget if unit == Some(VOICE.unit) => {
-                if !matches!(
-                    op,
-                    Some("forget" | "forget_last" | "forget_all" | "forget_person" | "forget_said")
-                ) {
                     return Err(denied());
                 }
             }
@@ -664,10 +638,7 @@ impl Server {
             // The person whose turn it is: what was kept goes only to them.
             let person = request.body["person"].as_str().map(str::to_owned);
             let unit = request.caller.unit.as_deref();
-            let result = if unit == Some(VOICE.unit)
-                || unit == Some(MIND.unit)
-                || unit == Some(THOUGHT.unit)
-            {
+            let result = if unit == Some(MIND.unit) || unit == Some(THOUGHT.unit) {
                 self.ahead
                     .as_ref()
                     .ok_or_else(|| "none".to_owned())
