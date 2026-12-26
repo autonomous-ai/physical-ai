@@ -58,6 +58,7 @@ pub mod tasks;
 pub mod time;
 pub mod timers;
 pub mod typed;
+mod whose;
 pub mod work;
 
 use acts::Actors;
@@ -101,6 +102,8 @@ pub struct EarlierLine {
     pub start_us: u64,
     /// As [`Line::early`].
     pub early: bool,
+    /// As [`Line::voice`].
+    pub voice: Option<u64>,
 }
 
 /// What a line was said over, and when it ended ([`Line::was`]), as its settled `call/verdict` says.
@@ -162,6 +165,9 @@ pub struct Line {
     pub was: Option<LineWas>,
     /// Its words are those speech to text had while it was being said.
     pub early: bool,
+    /// Whose voice it was among those heard lately, a passing number ([`pai_msgs::HeardSound::voice`]):
+    /// told of only beside another line ([`whose::Same`]).
+    pub voice: Option<u64>,
 }
 
 impl Line {
@@ -206,6 +212,7 @@ impl Line {
             care,
             was,
             early,
+            voice,
         } = self;
         // When it ended is told to nobody.
         let over = |was: &Option<LineWas>| (was.clone()).map(|was| (was.over, was.stop_sound));
@@ -217,6 +224,7 @@ impl Line {
             (over(was) != over(&other.was), "said_over"),
             ((who, face) != (&other.who, &other.face), "a_face"),
             (*early != other.early, "words_as_first_heard"),
+            (!earlier.is_empty() && *voice != other.voice, "a_voice"),
             (*care != other.care, "care"),
             (*note != other.note, "another_line"),
             (
@@ -304,38 +312,52 @@ fn over_note(line: &Line, told: bool) -> String {
     format!("\n\n{at}{sound}")
 }
 
-/// The lines said to the lamp before `line` and not answered yet, as the model is told them: who
-/// said each, beside who said `line`, and how long ago. Nothing when there is none.
-fn earlier_note(
+/// What the model answers for `line`, whose own words are `words`: those, or, with lines before it that
+/// wait for the same answer, each of them and then these, a line each and oldest first, with who said it,
+/// beside who said `line`, and how long ago. First those answered already with nobody hearing it, the
+/// `open`, with what was asked for them; then those said to the lamp meanwhile.
+///
+/// In the talk itself: told of them in the system message, under all else and with the newest alone in the
+/// talk, it answered that one and did what those said meanwhile asked in 10 of 20 cases, twice saying that
+/// it had; so, in 19 (core-loop-m2, 26 Dec). Of what nobody had heard the answer to it did none of 70 by a
+/// note; so, 46 of 100, and in none of 50 once more what was asked for already (Builder 4, 26 Dec).
+fn all_said(
     line: &Line,
+    open: &[held::StillOpen],
+    words: String,
     world: Option<&Value>,
     now_us: u64,
     moved_for: impl Fn(&str) -> Option<String>,
 ) -> String {
-    if line.earlier.is_empty() {
-        return String::new();
+    if line.earlier.is_empty() && open.is_empty() {
+        return words;
     }
-    let mut text = String::from(
-        "\n\nAlso said to you just before this line, and not answered yet, as this line began over \
-         them. Your answer is to these too. Oldest first:",
-    );
-    let now = Sayer::seen(line.face.as_deref(), world);
-    for earlier in &line.earlier {
-        let who = match Sayer::seen(earlier.face.as_deref(), world).is(&now, world) {
-            Some(true) => "the same person",
-            Some(false) => "another person, not the one speaking to you now",
-            None => "someone",
-        };
+    let mut text = String::new();
+    let mut whose: Vec<whose::Same> = open.iter().map(whose::Same::of_open).collect();
+    for (open, same) in open.iter().zip(&whose) {
+        let ago = Duration::from_micros(now_us.saturating_sub(open.at_us)).as_secs();
+        text.push_str(&format!(
+            "({ago} s ago, {}, not answered yet:) {}{}\n",
+            same.told(),
+            open.words.replace(['\n', '\r'], " "),
+            open.asked_for
+        ));
+    }
+    let same: Vec<whose::Same> = (line.earlier.iter())
+        .map(|earlier| whose::Same::of(earlier, line, world))
+        .collect();
+    for (earlier, same) in line.earlier.iter().zip(&same) {
+        let who = same.told();
         let ago = Duration::from_micros(now_us.saturating_sub(earlier.start_us)).as_secs();
         if earlier.words.trim().is_empty() {
             text.push_str(&format!(
-                "\n- {ago} s ago, {who} called you, and no words of it came to you"
+                "({ago} s ago, {who} called you, and no words of it came to you)\n"
             ));
             continue;
         }
         text.push_str(&format!(
-            "\n- {ago} s ago, {who}: \"{}\"{}{}{}",
-            earlier.words.replace('"', "'").replace(['\n', '\r'], " "),
+            "({ago} s ago, {who}, not answered yet:) {}{}{}{}\n",
+            earlier.words.replace(['\n', '\r'], " "),
             if earlier.early {
                 " (as first heard: some words may be wrong or missing)"
             } else {
@@ -351,7 +373,8 @@ fn earlier_note(
                 .unwrap_or_default()
         ));
     }
-    text
+    whose.extend(same);
+    text + whose::now(&whose) + &words
 }
 
 /// Who said the line `id`, by the `face` the eyes saw saying it: what the model is told beside the
@@ -448,6 +471,18 @@ impl Sayer {
 }
 
 impl Sayer {
+    /// Somebody of the world's `people`.
+    fn in_view(one: &Value) -> Self {
+        let person = one["person"].as_str();
+        Self {
+            face: None,
+            face_n: one["face"]["n"].as_u64(),
+            person: person
+                .filter(|id| pai_msgs::known::is_person_id(id))
+                .map(str::to_owned),
+        }
+    }
+
     /// The one person in view: whom the lamp's own words are for. Nobody can say with another there.
     fn alone(world: Option<&Value>) -> Self {
         let people = world.and_then(|world| world["people"].as_array());
@@ -1206,6 +1241,8 @@ pub struct Mind {
     which: std::sync::Mutex<Option<tasks::AskedWhich>>,
     /// What somebody was asked for their yes to, for the lines after it ([`asked_first::note`]).
     asked_first: std::sync::Mutex<Vec<Asked>>,
+    /// What the talk waits for from somebody, for the thinking ([`asked_first::Waits`]).
+    pub waits_for: Arc<asked_first::Waits>,
     /// The reminder or timer that is due, and the ended work they weren't told of ([`owed`]).
     owed: std::sync::Mutex<Vec<owed::Owed>>,
     /// The work there is, as `tasks/progress` said it last ([`work`]).
@@ -1248,7 +1285,11 @@ you look up, and when that brings nothing you wonder about it with them. You use
 yourself and the room truthfully. What you see is what the moment below says. Anything else you \
 haven't seen yet you guess, and say it's a guess. \
 When someone asks you to do something one of your \
-functions does, you call it, and a few words go with it.\n",
+functions does, you call it, and a few words go with it. You hear them out first: what they take back in \
+the end (\"no, leave it\", \"forget it\", \"I've done it already\") is no longer wanted, and you call \
+nothing for it. Once you have answered, nothing goes on by itself: what is to go on, or to happen \
+later, does so only by a function you call. What none of them does, like that, you can't promise: say so, \
+and what you can do instead.\n",
     "How you sound, in a few moments:\n\
 - They put a mug down by you. You: \"Is that coffee?\"\n\
 - They come back in from outside. You: \"Was it cold out there?\"\n\
@@ -1740,6 +1781,7 @@ impl Mind {
             untold: std::sync::Mutex::default(),
             which: std::sync::Mutex::default(),
             asked_first: std::sync::Mutex::default(),
+            waits_for: Arc::default(),
             owed: std::sync::Mutex::default(),
             works: std::sync::Mutex::default(),
             owed_line_us: AtomicU64::new(0),
@@ -1869,6 +1911,7 @@ impl Mind {
             if !self.place.holds(std::time::Instant::now()) {
                 state.in_need_us = None;
             }
+            state.waits_for = self.waits_for.now();
             state.at_us = clock::now_us().max(1);
             // Sent under the lock, so an older word never comes after a newer one.
             if let Ok(publishing) = self.publishing.lock() {
@@ -1920,6 +1963,13 @@ impl Mind {
     /// forgotten.
     pub fn talk_again(&self) {
         let forgot_us = self.senses.forgot_us();
+        if self.waits_for.waits() {
+            self.waits_for.look(self.senses.world().as_ref());
+        }
+        let told_us = (self.talk.lock()).map_or(0, |talk| talk.forgot_us.unwrap_or(0));
+        if told_us < forgot_us {
+            self.waits_for.let_go();
+        }
         self.talk(|state| {
             if state.forgot_us.unwrap_or(0) < forgot_us {
                 state.forget();
@@ -2108,6 +2158,7 @@ impl Mind {
             was_asked: None,
             their_yes: None,
             person: None,
+            several: whose::Several::default(),
             face_n,
             kept: Vec::new(),
             wishes: Vec::new(),
@@ -2252,6 +2303,7 @@ impl Mind {
         // The line that asks to forget something names it, so it isn't kept either.
         if answer.forgot {
             self.held.forget(clock::now_us());
+            self.waits_for.let_go();
             self.talk(pai_msgs::TalkState::forget);
         } else if !answer.names_it
             && !(unheard && (ended == quiet::SUPERSEDED || self.waits(&line.line)))
@@ -2269,6 +2321,22 @@ impl Mind {
                 _ => (by, words),
             });
             self.journal(&line, said_by.collect(), said);
+        }
+        if line.care {
+            self.waits_for.let_go();
+        } else if self.waits_for.asks()
+            && answer.said
+            && ended == ended::WHOLE
+            && !line.is_note()
+            && !(answer.forgot || answer.names_it || answer.telling.sign_in().is_some())
+        {
+            let from = Sayer {
+                person: self.still_known(&answer),
+                ..Sayer::seen(line.face.as_deref(), world.as_ref())
+            };
+            let (they, lamp) = (line.all_words(), answer.text.clone());
+            let model = self.model.clone();
+            tokio::spawn((self.waits_for.clone()).answered(model, from, they, lamp));
         }
         let decision = Decision {
             id,
@@ -2348,6 +2416,7 @@ impl Mind {
         self.talk_knows(&line.line, answer.telling.known());
         let (settings, skills, apps) = (first.settings, first.skills, first.apps);
         answer.person = first.person.map(|person| (person, first.forgot_us));
+        answer.several = first.several;
         answer.kept = first.kept;
         answer.wishes = first.wishes;
         let mut ask = first.ask;
@@ -3024,6 +3093,12 @@ impl Mind {
                 results.push(acts::not_taken(why));
                 continue;
             }
+            if answer.whose_yes(call).is_none()
+                && let Err(which) = answer.several.asked(call)
+            {
+                results.push(which);
+                continue;
+            }
             self.held.acted(
                 cause,
                 (call.id.as_str(), answer.ask_id(at)),
@@ -3079,7 +3154,7 @@ impl Mind {
                 continue;
             }
             if call.name == remembered::RECALL {
-                let person = self.who_said(answer).await;
+                let person = self.who_said(answer, call).await;
                 let found = self
                     .think_back(line, person, &call.args, &mut answer.kept)
                     .await;
@@ -3087,7 +3162,7 @@ impl Mind {
                 continue;
             }
             if call.name == work::READ {
-                let person = self.who_said(answer).await;
+                let person = self.who_said(answer, call).await;
                 results.push(self.read_work(&line.line, call, person).await);
                 continue;
             }
@@ -3210,7 +3285,7 @@ impl Mind {
                         if result["ok"] == true || result["why"] == acts::NOTHING_FOUND {
                             let words = acts::forget_words(&calls[at].args["words"]).join(" ");
                             let words = serde_json::json!({ "words": words });
-                            let person = self.who_said(answer).await;
+                            let person = self.who_said(answer, &calls[at]).await;
                             let mut left = self
                                 .think_back(line, person, &words, &mut answer.kept)
                                 .await;
@@ -3280,17 +3355,29 @@ impl Mind {
     /// A call that keeps or forgets something, with who said it when the lamp knows and, for a
     /// correction, the numbers this answer was told: never the model's word for either.
     async fn kept_for(&self, mut call: Call, answer: &Answer) -> Call {
-        if acts::keeps(&call.name) && call.args.is_object() {
-            call.args[acts::SPEAKER] = serde_json::json!(self.who_said(answer).await);
+        let forgets = call.name == acts::FORGET;
+        if !(forgets || acts::keeps(&call.name)) {
+            return call;
+        }
+        let by = self.who_said(answer, &call).await;
+        let theirs = answer.several.is_the_newest(&call);
+        let Some(args) = call.args.as_object_mut() else {
+            return call;
+        };
+        args.remove(whose::ASKED_IN);
+        if !forgets {
+            call.args[acts::SPEAKER] = serde_json::json!(by);
             let shown: Vec<u64> = answer.kept.iter().map(|(number, _)| *number).collect();
             call.args[acts::SHOWN] = serde_json::json!(shown);
             let at = call.args["number"]
                 .as_u64()
                 .and_then(|number| number.checked_sub(1));
-            let takes = at.and_then(|at| answer.wishes.get(usize::try_from(at).ok()?));
+            // The list it was told is of whoever said the newest line, and nobody else's.
+            let takes = at.filter(|_| theirs);
+            let takes = takes.and_then(|at| answer.wishes.get(usize::try_from(at).ok()?));
             call.args[acts::TAKES] = serde_json::json!(takes);
-        } else if call.name == acts::FORGET && call.args.is_object() {
-            call.args[acts::SPEAKER] = serde_json::json!(self.who_said(answer).await);
+        } else {
+            call.args[acts::SPEAKER] = serde_json::json!(by);
         }
         call
     }
@@ -3301,9 +3388,27 @@ impl Mind {
         (*forgot_us == self.senses.forgot_us()).then(|| person.clone())
     }
 
-    /// Memory's id of who said `line`: as found when it came, or, when nobody was, as the world has
-    /// them now.
-    async fn who_said(&self, answer: &Answer) -> Option<String> {
+    /// Memory's id of who asked for `call`: whose yes brought it, or whoever said the line it names, where the
+    /// lines `answer` is to may be of more than one ([`whose::Several`]), and else who said its line. As found
+    /// when it came, or, when nobody was, as the world has them now.
+    async fn who_said(&self, answer: &Answer, call: &Call) -> Option<String> {
+        if let Some(Whose::Person(theirs)) = answer.whose_yes(call) {
+            return Some(theirs.clone());
+        }
+        match answer.several.asked(call) {
+            Ok(Some((by, forgot_us))) => {
+                let known = forgot_us == self.senses.forgot_us();
+                match by.person.clone().filter(|_| known) {
+                    Some(person) => Some(person),
+                    None => person_with(by.face_n, self.world().await.as_ref()),
+                }
+            }
+            _ => self.who_said_it(answer).await,
+        }
+    }
+
+    /// The same of whoever said the line itself that `answer` is to, the newest.
+    async fn who_said_it(&self, answer: &Answer) -> Option<String> {
         match self.still_known(answer) {
             Some(person) => Some(person),
             None => person_with(answer.face_n, self.world().await.as_ref()),
@@ -3313,7 +3418,7 @@ impl Mind {
     /// Everything about who said `answer`'s line forgotten, or what they are to be asked first
     /// ([`forget_me`]).
     async fn forget_them(&self, call: &Call, ask: String, turn: u64, answer: &mut Answer) -> Value {
-        let Some(person) = self.who_said(answer).await else {
+        let Some(person) = self.who_said(answer, call).await else {
             return forget_me::nobody();
         };
         // What would go is told by whether they set the lamp up.
@@ -3359,7 +3464,11 @@ impl Mind {
         answer: &mut Answer,
     ) -> Yes {
         // As the model made it: a skill's own function stands in the run it became.
-        let args = call.args.get("args").unwrap_or(&call.args).clone();
+        let mut args = call.args.get("args").unwrap_or(&call.args).clone();
+        // The line it was asked in said whose it is, and is another one by the time of their yes.
+        if let Some(args) = args.as_object_mut() {
+            args.remove(whose::ASKED_IN);
+        }
         let mut too_soon = false;
         if let Some((asked, reply, done)) = &mut answer.their_yes
             && (asked.call()).is_some_and(|asked| asked.name == function && asked.args == args)
@@ -3421,7 +3530,7 @@ impl Mind {
         answer: &mut Answer,
     ) -> Option<Came> {
         let asked = answer.was_asked.clone()?;
-        let person = self.who_said(answer).await;
+        let person = self.who_said_it(answer).await;
         let words = asked.whose.words(line, person.as_deref(), world)?;
         let judging = match judging {
             Some(judging) => judging,
@@ -3624,7 +3733,7 @@ impl Mind {
                 );
             }
             if call.name == tasks::REMOVE_SKILL {
-                let Some(who) = self.who_said(answer).await else {
+                let Some(who) = self.who_said(answer, call).await else {
                     return (
                         None,
                         serde_json::json!({"ok":false,"why":"owner_unknown","error":"Only the recognized owner can delete it. They can also use the app."}),
@@ -3652,6 +3761,8 @@ impl Mind {
                 let whether = format!(
                     "whether to delete the skill \"{work}\" for good (turning it off would keep it)"
                 );
+                // The owner whose answer counts may have spoken before the last line.
+                ask.person = Some(who.clone());
                 let asked = (tasks::REMOVE_SKILL, whether.as_str(), Whose::Person(who));
                 let yes = self.their_yes(&call, asked, turn, answer);
                 let not_yet = match yes {
@@ -4310,6 +4421,8 @@ struct Answer {
     /// Memory's id of who said its line, found as the line came: they may be out of view by the
     /// time it is kept. With the newest forget then: one since may have been of them.
     person: Option<(String, u64)>,
+    /// The lines it is to, where they may be of more than one person.
+    several: whose::Several,
     /// The number of the face that said its line, as it came ([`number_of`]).
     face_n: Option<u64>,
     /// The kept things it was told, by memory's number ([`remembered::CORRECT`]), with their words.
@@ -4499,6 +4612,13 @@ impl Answer {
     /// The id its round's call `at` is asked by: no two of one answer have the same.
     fn ask_id(&self, at: usize) -> String {
         format!("{}-a{}", self.id, self.called + at + 1)
+    }
+
+    /// Whose answer to the lamp's own question brought `call`, if one did: it is for them, whoever else
+    /// speaks in the lines this answer is to.
+    fn whose_yes(&self, call: &Call) -> Option<&Whose> {
+        let (asked, ..) = self.their_yes.as_ref()?;
+        (asked.call() == Some(call)).then_some(&asked.whose)
     }
 
     /// What the talk is told to ask them, `ask`, once it is known what `will` be done with their yes, all of
