@@ -231,7 +231,11 @@ impl Ear {
     }
 
     fn hears(&mut self, at_us: u64, block: &[i16; BLOCK], own: Option<bool>) {
-        let step = self.turn.hear(at_us, block, own);
+        let step = if own == Some(true) && self.lines.is_beside() {
+            self.turn.covered(block)
+        } else {
+            self.turn.hear(at_us, block, own)
+        };
         if self.sound.is_some() && step != Step::Resumed {
             let sound = self.plain.other(at_us + BLOCK_US, block);
             self.give_heard(sound);

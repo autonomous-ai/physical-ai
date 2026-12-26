@@ -166,6 +166,14 @@ fn who_called_the_lamp_has_finished_though_a_radio_talks_on() {
     with.speaks(RADIO, 1_000);
     assert_eq!(with.turn().state, TurnState::GoesOn);
 
+    // The lamp's own answer covers the radio. That is no pause of it: it is the same voice still, in the same line.
+    with.room.hears_of(3_000, true, Some(true));
+    let covered = with.turn();
+    assert_eq!(
+        (&covered.line, covered.state),
+        (&goes_on.line, TurnState::GoesOn)
+    );
+
     // Its pause is nobody's, and somebody who calls the lamp in the middle of it is heard as before.
     with.speaks(RADIO, 3_000);
     with.room.hears(300, false);

@@ -240,6 +240,18 @@ impl Turn {
         self.scored(at_us, block, score)
     }
 
+    /// The next block of a line that somebody says beside the lamp's own words (`TurnState::GoesOn`), and it is the lamp's
+    /// own sound. Whether they go on can't be heard in it: it is neither speech nor quiet. What is heard between the lamp's
+    /// words says it.
+    pub fn covered(&mut self, block: &[i16; BLOCK]) -> Step {
+        score(&mut self.vad, block);
+        if let Some(open) = self.open.as_mut() {
+            open.sound.extend_from_slice(block);
+            open.speaks.push(false);
+        }
+        Step::Goes
+    }
+
     /// Whether they have finished is asked of the mind, for the pause after `until_us`. Until it says
     /// something, the line stays open for as long as it does at most by its sound.
     pub fn ask(&mut self, until_us: u64) {
@@ -293,7 +305,8 @@ impl Turn {
         open.judged = Judged::Not;
         self.judge.cancel();
         self.utterance += 1;
-        self.spoke = open.sound.len() - usize::from(open.quiet) * BLOCK;
+        let spoke = open.speaks.iter().rposition(|speaks| *speaks);
+        self.spoke = spoke.map_or(0, |last| (last + 1) * BLOCK);
         Some(over)
     }
 
@@ -602,6 +615,26 @@ mod tests {
 
     /// The lamp's first words, before anybody can tell them from a person's, begin no line. A line that a person began
     /// goes on through such sound, and only the lamp's own ends it.
+    #[test]
+    fn under_the_lamps_own_words_nobody_can_hear_that_a_voice_beside_them_paused() {
+        let mut heard = Heard::new(None);
+        assert!(matches!(
+            heard.hears(30, 0.9)[..],
+            [(6, Step::Began { .. })]
+        ));
+        for _ in 0..500 {
+            assert_eq!(heard.turn.covered(&[1; BLOCK]), Step::Goes);
+        }
+        assert!(heard.turn.open());
+        // Not heard between the lamp's words either, the voice has stopped: what quiet there is adds up.
+        assert_eq!(heard.hears(19, 0.0), []);
+        heard.turn.covered(&[1; BLOCK]);
+        assert!(matches!(
+            heard.hears(41, 0.0)[..],
+            [(1, Step::Pauses { .. }), (41, Step::Ended { .. })]
+        ));
+    }
+
     #[test]
     fn sound_that_may_be_anybodys_begins_no_line_and_keeps_one_open() {
         let mut heard = Heard::new(None);
