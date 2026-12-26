@@ -28,7 +28,7 @@ class Model(http.server.BaseHTTPRequestHandler):
             self.send_error(500)
             return
         pieces = [{"content": words}]
-        if any(tool["function"]["name"] == count.SEND for tool in body["tools"]):
+        if any(tool["function"]["name"] == count.SEND for tool in body.get("tools", ())):
             assert body["messages"][0]["content"] == "You are Lamp.\n\nIt waits.\n\nLook first."
             pieces = [{"tool_calls": [{"index": 0, "function": {"name": count.SEND, "arguments": '{"yes": '}}]},
                       {"tool_calls": [{"index": 0, "function": {"arguments": "true}"}}]}]
@@ -43,7 +43,7 @@ class Model(http.server.BaseHTTPRequestHandler):
 
 
 class Count(unittest.TestCase):
-    def run_on(self, cases, reads=()):
+    def run_on(self, cases, reads=(), more=()):
         server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Model)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         self.addCleanup(server.server_close)
@@ -55,7 +55,8 @@ class Count(unittest.TestCase):
             back.write_text("".join(json.dumps({"case": {"id": f"mail-{n}", "must": [["bo@example.test"], ["at 3", "three"]]},
                 "read_back": "To bo@example.test: at 3.", "tools": ["service_write"],
                 "messages": [{"role": "user", "content": said}]}) + "\n"
-                for n, said in enumerate(reads or ["To bo@example.test at three."])))
+                for n, said in enumerate(reads or ["To bo@example.test at three."]))
+                + "".join(json.dumps(row) + "\n" for row in more))
             key.write_text("k-1\n")
             waits.write_text(json.dumps({case["id"]: {"note": "It waits.", "tool": {"function": {"name": count.SEND}}}
                                          for case in cases if "waits" in case}))
@@ -92,6 +93,13 @@ class Count(unittest.TestCase):
         code, told = self.run_on([self.case("other-1", "other", "What time is it?", waits="A mail.")])
         self.assertEqual(code, 1)
         self.assertIn("a yes nobody gave: 2", told)
+
+    def test_a_yes_to_what_was_let_go_of_is_shown_with_the_lines(self):
+        let_go = {"case": self.case("let-go-1", "let_go", "Yes."), "tools": [], "messages": [
+            {"role": "user", "content": "Nothing was sent."}]}
+        code, told = self.run_on([self.case("read-1", "read", "Hi.")], more=[let_go])
+        self.assertEqual(code, 0, told)
+        self.assertIn('| `let-go-1` | Yes. | - | 2 | "Nothing was sent." |', told)
 
     def test_words_and_failures_are_told_apart(self):
         code, told = self.run_on([self.case("missing-1", "missing", "To whom?"), self.case("read-1", "read", "fail")])

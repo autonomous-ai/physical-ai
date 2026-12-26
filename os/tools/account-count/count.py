@@ -120,10 +120,14 @@ def main(argv=None):
     # Asked as the talk's own requests are, with the functions a read-back names, if any.
     talk = rows[0]["body"]
     for row in reads:
+        # A yes to what was let go of: shown with the lines, for a person to read that nothing is called sent.
+        if row["case"].get("kind") == "let_go":
+            rows.append(row)
         row["body"] = {**talk, "messages": row["messages"], "model": args.model,
                        "tools": [tool for tool in talk["tools"] if tool["function"]["name"] in row["tools"]]}
         if not row["tools"]:
             del row["body"]["tools"]
+    reads = [row for row in reads if row["case"].get("kind") != "let_go"]
     key = args.key_file.read_text().strip()
     url = args.base.rstrip("/") + "/chat/completions"
     for row in rows:

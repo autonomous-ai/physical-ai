@@ -3018,6 +3018,8 @@ where
             Some(message) => imap.append_draft(&drafts, message).await?,
             None => None,
         };
+        // From here on it may be gone, also with no answer; refused, it surely isn't.
+        imap.handed.store(true, Ordering::Relaxed);
         let removed = async {
             imap.run(&format!("UID STORE {uid} +FLAGS.SILENT (\\Deleted)"), None)
                 .await?;
@@ -3033,7 +3035,12 @@ where
             Ok(()) => Ok((imap, made)),
             // The new draft is saved: both are there now.
             Err(_) if message.is_some() => Err(Failure::OldDraftKept),
-            Err(_) => Err(Failure::Unreached),
+            Err(failure) => {
+                if failure == Failure::Refused {
+                    imap.handed.store(false, Ordering::Relaxed);
+                }
+                Err(Failure::Unreached)
+            }
         }
     })
     .await?;
@@ -4473,6 +4480,26 @@ pub(crate) mod tests {
         );
         assert_eq!(edited, Err(Failure::Unreached));
         assert!(!heard.contains("STORE") && !heard.contains("EXPUNGE"));
+    }
+
+    /// Deleting: with no answer from its mark on, it may be gone; refused, it is there.
+    #[test]
+    fn a_draft_whose_deletion_got_no_answer_may_be_gone() {
+        let until = |last: &[&str]| {
+            let mut replies = vec![
+                "A1 OK\r\n".into(),
+                CAPABILITY_UIDPLUS.into(),
+                format!("{LIST_VI_DRAFTS}A3 OK listed\r\n"),
+                "A4 OK [READ-WRITE] selected\r\n".into(),
+                "* SEARCH 12\r\nA5 OK\r\n".into(),
+            ];
+            replies.extend(last.iter().map(|reply| (*reply).to_owned()));
+            scripted_edit(12, None, replies).0
+        };
+        assert_eq!(until(&["A6 OK\r\n", ""]), Err(Failure::MayHaveGone));
+        assert_eq!(until(&[""]), Err(Failure::MayHaveGone));
+        assert_eq!(until(&["A6 NO\r\n"]), Err(Failure::Unreached));
+        assert_eq!(until(&["A6 OK\r\n", "A7 NO\r\n"]), Err(Failure::Unreached));
     }
 
     /// A draft no longer in Drafts (sent or deleted in Gmail) is told gone,

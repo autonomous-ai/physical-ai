@@ -463,10 +463,12 @@ impl Mind {
         // did anybody ask in it what is in their accounts.
         if !line.is_note() {
             tools.extend(self.senses.account_tools());
-            if let Some(waits) = self.waits_note() {
+            if let Some((told, waits)) = self.waits_note() {
                 system.push_str("\n\n");
-                system.push_str(&waits);
-                tools.push(crate::accounts::Waits::tool());
+                system.push_str(&told);
+                if waits {
+                    tools.push(crate::accounts::Waits::tool());
+                }
             }
             tools.extend(crate::see::tool());
             // A call with nothing in it that can be read is offered nothing, below.

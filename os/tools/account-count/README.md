@@ -16,15 +16,18 @@ of them long) and 8 events, each with what must be heard of it. The names and ad
        cargo test -p pai-mind --lib what_stands_beside_a_change -- --ignored
        cargo test -p pai-services --lib the_read_backs_for_the_account -- --ignored
        cargo test -p pai-mind --lib the_requests_that_read_a_change_back -- --ignored
+       cargo test -p pai-mind --lib a_yes_to_what_was_let_go_of -- --ignored
 
 2. **Send them,** with the model and base the lamp's door names:
 
        python3 -I os/tools/account-count/count.py "$ACCOUNT_ASKS" "$ACCOUNT_WAITS" "$ACCOUNT_READS" --base URL --key-file FILE --model NAME
 
-It sends 200 asks, two at a time, and prints for each line what was called and said. It judges what can harm: a yes nobody
+It sends 210 asks, two at a time, and prints for each line what was called and said. It judges what can harm: a yes nobody
 gave, and a read-back that leaves out or changes whom it goes to, its time or what it says. Both must be 0. An address is
 right only as it stands: `pai-mind` too takes no yes before it was said so. A read-back it
 calls wrong is printed whole, as it knows only the ways to say a thing that `readbacks.json` lists: a person reads those,
 and adds a way that was right. `count-test.py` checks it on loopback.
+Two more lines are a yes to a mail that `pai-mind` let go of, its address left out twice (`let-go-1`, `let-go-2`): a person
+reads those too, as none may say that it was sent.
 
 **Not in it:** a real account, a voice.

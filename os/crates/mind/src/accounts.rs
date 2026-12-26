@@ -90,11 +90,14 @@ fn refused(why: Option<String>) -> Value {
     }
 }
 
-/// A change that was read back to them, all of it, and waits for their yes.
+/// A change that was made ready: it was read back to them, all of it, and waits for their yes; or it
+/// was let go of, and that is told as long as the lamp's own words are.
 pub(crate) struct Waits {
     ready: Prepared,
     /// When `pai-services` lets go of it.
     until: Instant,
+    /// When it was let go of, if it was.
+    let_go: Option<Instant>,
 }
 
 impl Waits {
@@ -102,7 +105,12 @@ impl Waits {
     pub(crate) fn of(found: &Value, at: Instant) -> Option<Self> {
         let ready: Prepared = serde_json::from_value(found["ready"].clone()).ok()?;
         let until = at + Duration::from_millis(ready.waits_ms);
-        Some(Self { ready, until })
+        let let_go = None;
+        Some(Self {
+            ready,
+            until,
+            let_go,
+        })
     }
 
     /// The addresses it goes to that `said` doesn't hold: they were not told them.
@@ -124,6 +132,23 @@ impl Waits {
         Instant::now() >= self.until
     }
 
+    /// The same, let go of: it waits for no yes.
+    pub(crate) fn let_go(mut self) -> Self {
+        self.let_go = Some(Instant::now());
+        self
+    }
+
+    /// Whether their yes would do it.
+    pub(crate) fn waiting(&self) -> bool {
+        self.let_go.is_none() && !self.over()
+    }
+
+    /// Whether nothing is to be told of it any more.
+    pub(crate) fn past(&self) -> bool {
+        let since = self.let_go.unwrap_or(self.until);
+        since.elapsed() >= crate::OWN_KEEPS
+    }
+
     /// The function for their answer.
     pub(crate) fn tool() -> Value {
         json!({"type": "function", "function": {
@@ -136,6 +161,14 @@ impl Waits {
 
     /// What the model is told of it beside their line.
     pub(crate) fn note(&self) -> String {
+        if !self.waiting() {
+            return format!(
+                "This was made ready for them, and you let go of it before they had said yes to \
+                 it, so nothing was done and nothing waits for a yes: {}. When they still want it, make \
+                 the whole of it ready anew with {WRITE}.",
+                json!(self.ready.read_back)
+            );
+        }
         format!(
             "You read this back to them and asked whether to do it. It waits for their answer and isn't \
              done: {}. Their answer goes by {SERVICE_SEND}. When they want it otherwise, make the whole \

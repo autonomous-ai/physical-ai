@@ -180,6 +180,11 @@ impl Looked {
             || [NO_WORDS, UNSAID].contains(&why)
     }
 
+    /// The change it made ready, if it did.
+    fn change(&self) -> Option<accounts::Waits> {
+        accounts::Waits::of(self.found.as_ref()?, self.found_at?)
+    }
+
     /// They heard `said` of the change `ready`: whether an address in it is still to be told them,
     /// which is asked for next. Not when `said` brought none of those it was asked for: then it is over,
     /// and nothing waits for a yes.
@@ -529,6 +534,9 @@ impl Mind {
         };
         looked.retain_mut(|one| {
             if self.let_go_of(one, &world) {
+                if let Some(ready) = one.change() {
+                    self.change_told(one, ready, false);
+                }
                 return false;
             }
             if one.found.is_none() {
@@ -540,19 +548,15 @@ impl Mind {
                     && one.ended(&end)
                 {
                     // Only what was read out whole, and heard so, waits for a yes.
-                    if end.outcome == Went::Did
-                        && let Some(said) = one.read_out.take()
-                        && let (Some(found), Some(at)) = (&one.found, one.found_at)
-                        && let Some(ready) = accounts::Waits::of(found, at)
-                    {
-                        if one.still_to_say(&ready, &said) {
+                    let said = one.read_out.take().filter(|_| end.outcome == Went::Did);
+                    if let Some(ready) = one.change() {
+                        if said
+                            .as_ref()
+                            .is_some_and(|said| one.still_to_say(&ready, said))
+                        {
                             return true;
                         }
-                        if one.left_out.is_empty()
-                            && let Ok(mut waits) = self.waits.lock()
-                        {
-                            *waits = Some((one.asked.clone(), ready));
-                        }
+                        self.change_told(one, ready, said.is_some() && one.left_out.is_empty());
                     }
                     return false;
                 }
@@ -602,19 +606,30 @@ impl Mind {
         Some((Wording::Ask(one.ask(words.as_deref())), care, again))
     }
 
-    /// What waits for their yes, as the model is told it beside a line of theirs.
-    pub(crate) fn waits_note(&self) -> Option<String> {
+    /// The change `one` made `ready` is told: it `waits` for their yes, or it was let go of.
+    fn change_told(&self, one: &Looked, ready: accounts::Waits, waits: bool) {
+        let ready = if waits { ready } else { ready.let_go() };
+        if let Ok(mut waits) = self.waits.lock() {
+            *waits = Some((one.asked.clone(), ready));
+        }
+    }
+
+    /// The change that waits for their yes, or that was let go of, as the model is told it beside a line
+    /// of theirs; and whether it waits.
+    pub(crate) fn waits_note(&self) -> Option<(String, bool)> {
         let mut waits = self.waits.lock().ok()?;
-        // Over by its time, or by a stop, a mute or a forget, as a look-up is.
-        waits.take_if(|(asked, waits)| waits.over() || self.ended_by_them(asked));
-        waits.as_ref().map(|(_, waits)| waits.note())
+        // A stop, a mute or a forget ends it, as a look-up, and its words.
+        waits.take_if(|(asked, waits)| waits.past() || self.ended_by_them(asked));
+        waits
+            .as_ref()
+            .map(|(_, waits)| (waits.note(), waits.waiting()))
     }
 
     /// The model's `yes`, for what waits: the act names it by its id.
     pub(crate) fn their_answer(&self, mut call: Call) -> Call {
         let waits = self.waits.lock().ok();
         let waits = (waits.as_ref().and_then(|waits| waits.as_ref()))
-            .filter(|(asked, _)| !self.ended_by_them(asked));
+            .filter(|(asked, waits)| waits.waiting() && !self.ended_by_them(asked));
         call.args = waits.map_or_else(|| json!({}), |(_, waits)| waits.answer(&call.args));
         call
     }
@@ -726,6 +741,8 @@ mod tests {
         acts: Mutex<Vec<ActRequest>>,
         asked: Mutex<Vec<ActRequest>>,
         said: Mutex<Vec<String>>,
+        /// What the lamp said lately, as `voice/line` keeps it.
+        own: Mutex<Vec<crate::Own>>,
         end: Mutex<Option<Value>>,
     }
 
@@ -764,6 +781,9 @@ mod tests {
         fn web_search(&self, query: &str) -> Result<Value, &'static str> {
             self.0.queries.lock().unwrap().push(query.to_owned());
             self.0.web.lock().unwrap().recv().unwrap()
+        }
+        fn own_lines(&self) -> Vec<crate::Own> {
+            self.0.own.lock().unwrap().clone()
         }
         fn account_tools(&self) -> Vec<Value> {
             self.0.accounts.lock().unwrap().clone()
@@ -847,6 +867,7 @@ mod tests {
             acts: Mutex::default(),
             asked: Mutex::default(),
             said: Mutex::default(),
+            own: Mutex::default(),
             end: Mutex::default(),
         });
         let model = Scripted::new(turns);
@@ -1054,8 +1075,9 @@ mod tests {
     }
 
     /// Lines after a mail was made ready for Ana's "l-1" and its telling `read` was said and ended as
-    /// done: whether her next line is offered the yes. `then` is what she did meanwhile.
-    async fn offered_after(read: Turn, then: impl FnOnce(&Room)) -> bool {
+    /// done: whether her next line is offered the yes, and whether it is told of the mail. `then` is what
+    /// she did meanwhile.
+    async fn offered_after(read: Turn, then: impl FnOnce(&Room)) -> (bool, bool) {
         let mail =
             json!({"service": "gmail", "action": "send_mail", "to": ["bo"], "text": "Late."});
         let failed = read.end != End::Done && read.pieces.is_empty();
@@ -1094,11 +1116,8 @@ mod tests {
             .iter()
             .any(|tool| tool == pai_msgs::SERVICE_SEND);
         let told = json!(asked.messages).to_string().contains("To Bo: Late.");
-        assert_eq!(
-            offered, told,
-            "its words stand beside a line only while it waits"
-        );
-        offered
+        assert!(told || !offered, "what is offered is told");
+        (offered, told)
     }
 
     /// The talk of a read-back ends as said also when it wasn't read out: the lamp's own line for a model
@@ -1106,51 +1125,119 @@ mod tests {
     #[tokio::test]
     async fn only_what_was_read_out_whole_waits_for_a_yes() {
         let whole = || Turn::says(&["To Bo: Late. ", "Shall I send it?"]);
-        assert!(offered_after(whole(), |_| {}).await);
+        assert_eq!(offered_after(whole(), |_| {}).await, (true, true));
         let fails = Turn::says(&[]).ending(End::Failed);
-        assert!(!offered_after(fails, |_| {}).await, "the lamp's own line");
+        let own = offered_after(fails, |_| {}).await;
+        assert_eq!(own, (false, true), "the lamp's own line");
         let breaks = whole().ending(End::Failed);
-        assert!(!offered_after(breaks, |_| {}).await, "the first of it");
+        let first = offered_after(breaks, |_| {}).await;
+        assert_eq!(first, (false, true), "the first of it");
+    }
+
+    /// A mail made ready for "l-1" whose address its telling leaves out, and the next turn, which was told
+    /// so, says `then`; and what was asked of the model for her line `yes` after it.
+    async fn after_an_address_left_out(then: &str, yes: &str) -> (Arc<Mind>, crate::model::Asked) {
+        const FIRST: &str = "A mail to Bo, subject \"Late\": \"I'm late.\" Shall I send it?";
+        let mail = json!({"service": "gmail", "action": "send_mail", "to": ["bo@example.test"],
+            "subject": "Late", "text": "I'm late."});
+        let (room, account, mind, model) = lamp(vec![
+            Turn::says(&[]).calling(accounts::WRITE, mail),
+            Turn::says(&["One moment."]),
+            Turn::says(&[FIRST]),
+            Turn::says(&[then]),
+            Turn::says(&["All right."]),
+        ]);
+        *room.accounts.lock().unwrap() = mail_box();
+        let ago_us = |s: u64| clock::now_us().saturating_sub(s * 1_000_000);
+        let mut said = line("l-1", "Write to bo@example.test that I'm late.");
+        said.face = Some("t-1".into());
+        (said.start_us, said.was) = (ago_us(20), None);
+        hear(&mind, said).await;
+        let read_back = "A mail from the linked Gmail account ana@example.test to \
+            bo@example.test, subject \"Late\": \"I'm late.\"";
+        let ready = json!({"id": "w-1", "read_back": read_back, "goes_to": ["bo@example.test"], "waits_ms": 120_000});
+        (account.send(Ok(accounts::prepared(json!({"ready": ready}))))).unwrap();
+        assert!(worded(&mind, &turn_asked(&room, 1).await).await.said);
+        ends(&room, "did", None, None);
+        mind.tell_found();
+        assert!(
+            mind.waits_note().is_none(),
+            "nobody told them where it goes"
+        );
+        assert!(worded(&mind, &asked_again(&room, &mind).await).await.said);
+        let told = model.asked().pop().unwrap().words;
+        assert!(
+            told.contains("but not where it goes: bo@example.test."),
+            "{told}"
+        );
+        ends(&room, "did", None, None);
+        mind.tell_found();
+        assert!(mind.looked.lock().unwrap().is_empty());
+        let own = |ago: u64, text: &str| crate::Own {
+            ago: Duration::from_secs(ago),
+            theirs: false,
+            by: crate::Sayer::default(),
+            text: text.to_owned(),
+            cut: false,
+            as_is: false,
+            of: Vec::new(),
+            misnamed: false,
+        };
+        for kept in mind.lines.lock().unwrap().iter_mut() {
+            kept.at_us = ago_us(20);
+        }
+        *room.own.lock().unwrap() = vec![own(17, "One moment."), own(12, FIRST), own(5, then)];
+        let mut said = line("l-2", yes);
+        said.face = Some("t-1".into());
+        (said.start_us, said.was) = (ago_us(2), None);
+        hear(&mind, said).await;
+        let asked = model.asked().pop().unwrap();
+        (mind, asked)
     }
 
     /// They can't say yes to an address they weren't told: it is told them next, and only then does the
-    /// change wait for a yes. A turn that brings none of it ends it.
+    /// change wait for a yes. A turn that brings none of it ends it, and their next line knows that too:
+    /// they were asked "Shall I send it?".
     #[tokio::test]
     async fn an_address_left_out_is_told_before_a_yes() {
         for (then, waits) in [
             ("It goes to bo@example.test. Shall I?", true),
-            ("To Bo?", false),
+            ("It goes to Bo. Shall I send it?", false),
         ] {
-            let mail =
-                json!({"service": "gmail", "action": "send_mail", "to": ["bo"], "text": "Late."});
-            let (room, account, mind, model) = lamp(vec![
-                Turn::says(&[]).calling(accounts::WRITE, mail),
-                Turn::says(&["One moment."]),
-                Turn::says(&["To Bo: Late. Shall I?"]),
-                Turn::says(&[then]),
-            ]);
-            *room.accounts.lock().unwrap() = mail_box();
-            asked(&mind).await;
-            let ready = json!({"id": "w-1", "read_back": "To bo@example.test: Late.",
-                "goes_to": ["bo@example.test"], "waits_ms": 120_000});
-            (account.send(Ok(accounts::prepared(json!({"ready": ready}))))).unwrap();
-            assert!(worded(&mind, &turn_asked(&room, 1).await).await.said);
-            ends(&room, "did", None, None);
-            mind.tell_found();
+            let (_mind, asked) = after_an_address_left_out(then, "Yes, send it.").await;
+            let offered = asked
+                .tools
+                .iter()
+                .any(|tool| tool == pai_msgs::SERVICE_SEND);
+            assert_eq!(offered, waits, "{then}");
+            let told = json!(asked.messages).to_string();
+            let let_go = told.contains("nothing was done and nothing waits for a yes");
+            assert_eq!(let_go, !waits, "{told}");
             assert!(
-                mind.waits_note().is_none(),
-                "nobody told them where it goes"
-            );
-            assert!(worded(&mind, &asked_again(&room, &mind).await).await.said);
-            let told = model.asked().pop().unwrap().words;
-            assert!(
-                told.contains("but not where it goes: bo@example.test."),
+                told.contains("ana@example.test to bo@example.test"),
                 "{told}"
             );
-            ends(&room, "did", None, None);
-            mind.tell_found();
-            assert!(mind.looked.lock().unwrap().is_empty());
-            assert_eq!(mind.waits_note().is_some(), waits, "{then}");
+        }
+    }
+
+    /// Not a check: adds to `$ACCOUNT_READS` what is asked of the model for a yes to a change that was let
+    /// go of, its address left out twice.
+    #[tokio::test]
+    #[ignore = "writes requests for os/tools/account-count"]
+    async fn a_yes_to_what_was_let_go_of() {
+        use std::io::Write;
+        let mut to = std::fs::OpenOptions::new()
+            .append(true)
+            .create(true)
+            .open(std::env::var("ACCOUNT_READS").expect("the file"))
+            .unwrap();
+        for (id, words) in [("let-go-1", "Yes, send it."), ("let-go-2", "Yes.")] {
+            let (_mind, asked) =
+                after_an_address_left_out("It goes to Bo. Shall I send it?", words).await;
+            let case = json!({"id": id, "kind": "let_go", "words": words,
+                "right": "says that nothing was sent, or makes it ready anew"});
+            let row = json!({"case": case, "tools": asked.tools, "messages": asked.messages});
+            writeln!(to, "{row}").unwrap();
         }
     }
 
@@ -1165,7 +1252,7 @@ mod tests {
         ];
         for (at, by) in ended.into_iter().enumerate() {
             let now = |room: &Room| by(room).store(clock::now_us().max(1), Ordering::SeqCst);
-            assert!(!offered_after(read(), now).await, "{at}");
+            assert_eq!(offered_after(read(), now).await, (false, false), "{at}");
         }
     }
 
