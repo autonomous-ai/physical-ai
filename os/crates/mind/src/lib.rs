@@ -1195,6 +1195,8 @@ pub struct Mind {
     /// a no, a stop, "not", "wait", "actually"): an older answer it superseded asks none of the
     /// acts its words promised.
     said_no: AtomicU64,
+    /// Whose lines are still asked what they let the lamp off, one for each person ([`let_off`]).
+    let_off_open: std::sync::Mutex<Vec<let_off::Open>>,
     /// The newest turn with words of harm in it: from then on no older answer asks a program.
     in_care: AtomicU64,
     /// The decisions whose words went out lately: the next line is told of one the person cut
@@ -1777,6 +1779,7 @@ impl Mind {
             turned: tokio::sync::Notify::new(),
             moments: AtomicU64::new(0),
             said_no: AtomicU64::new(0),
+            let_off_open: std::sync::Mutex::default(),
             in_care: AtomicU64::new(0),
             spoken: repair::Spoken::default(),
             held: held::Held::default(),
@@ -2230,7 +2233,7 @@ impl Mind {
             self.answer(turn, &line, &mut answer).await
         };
         if let Some(asking) = answer.let_off.take() {
-            self.take_back_let_off(&line, asking, answer.wishes.clone());
+            self.take_back_let_off(turn, &line, asking, answer.wishes.clone());
         }
         // Marked after its last word, or with no words at all. A cut answer's go with its words.
         if ended == ended::WHOLE && answer.stopped.is_none() {
@@ -2334,6 +2337,9 @@ impl Mind {
         // The line that asks to forget something names it, so it isn't kept either.
         if answer.forgot {
             self.held.forget(clock::now_us());
+            if let Ok(mut open) = self.let_off_open.lock() {
+                open.clear();
+            }
             self.waits_for.let_go();
             self.talk(pai_msgs::TalkState::forget);
         } else if !answer.names_it
@@ -2452,7 +2458,7 @@ impl Mind {
         answer.several = first.several;
         answer.kept = first.kept;
         answer.wishes = first.wishes;
-        answer.let_off = self.ask_let_off(line, &answer.wishes);
+        answer.let_off = self.ask_let_off(turn, line, &answer.wishes);
         answer.work_read = first.work_read;
         let mut ask = first.ask;
         // Something a round brought in that the person hasn't been told.

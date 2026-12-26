@@ -20506,6 +20506,49 @@ async fn what_a_line_lets_the_lamp_off_is_taken_back() {
     }
 }
 
+/// What somebody goes on to say before the question is answered is asked with it, and only that answer counts.
+#[tokio::test]
+async fn a_line_that_goes_on_is_asked_with_the_one_before_it() {
+    use pai_msgs::memory_asked::TakeBack;
+    let first = "You can talk to me again.";
+    for (face, more, now, back) in [
+        ("7", "No, wait, not yet.", "1 stands", 0),
+        ("7", "When Ben's gone.", "1 stands", 0),
+        ("7", "And turn the light down.", "1 over", 1),
+        // Somebody else's line is asked by itself, and the first one's answer counts.
+        ("8", "Turn the light down.", "1 stands", 1),
+        ("8", "No, wait, not yet.", "1 stands", 0),
+    ] {
+        let (mind, _, _, stage) = remembering(
+            vec![Turn::says(&["Sure!"]), Turn::says(&["Okay."])],
+            Stage::default().answering(acts::MEMORY_FORGET, Ok(json!({"ok": true, "removed": 1}))),
+        );
+        let thinks = Scripted::new(vec![
+            Turn::says(&["1 over", "\n"]).every(Duration::from_millis(200)),
+            Turn::says(&[now]),
+        ]);
+        mind.thinks_first_with(thinks.clone());
+        hear(&mind, from("7", first)).await;
+        let second = Line {
+            line: "l-2".into(),
+            ..from(face, more)
+        };
+        hear(&mind, second).await;
+        tokio::time::sleep(Duration::from_millis(700)).await;
+        let asked: Vec<Value> = stage.asked().into_iter().map(|asked| asked.2).collect();
+        assert_eq!(
+            asked,
+            vec![json!(TakeBack::of(Some(ANA), 1)); back],
+            "{face} {more}"
+        );
+        if let Some(question) = thinks.asked().get(1) {
+            let both = format!("\"{first} {more}\"");
+            assert_eq!(question.words.contains(&both), face == "7", "{more}");
+        }
+        assert!(mind.let_off_open.lock().unwrap().is_empty(), "{more}");
+    }
+}
+
 /// A program's note lets the lamp off nothing: nobody said it.
 #[tokio::test]
 async fn a_note_lets_the_lamp_off_nothing() {

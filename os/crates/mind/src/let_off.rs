@@ -13,6 +13,9 @@
 //! - **What it is about** is told in its first words: a robot at home, and no riddle. "The lamp they live with" was
 //!   taken for one with a genie in it, and what they said for a trick to be seen through. It thought on until its room
 //!   was up in 12 of 216, and in five of eight where the day's date stood in the question.
+//! - **What they went on to say meanwhile** counts with it: "No, wait, not yet.", "When Ben's gone.", "And turn the light
+//!   down." A line whose question is still open is asked again in the next one's of the same person, and its own answer
+//!   counts for nothing then ([`Open`]). One that a line after it took back is over as every act of an answer is.
 //! - **Only this once** is an answer of its own, and changes nothing.
 //! - **Taken back after the answer,** by the function the talk has for it and as whose it is. One that the answer took
 //!   back itself, or put another in the place of, is on the list no more, and memory finds nothing.
@@ -29,6 +32,14 @@ const QUESTION: &str = include_str!("let_off.md");
 
 /// The longest of 648 took 72 s, and nobody waits for it. A service that hangs holds nothing.
 const WITHIN: Duration = Duration::from_secs(90);
+
+/// What somebody said whose question isn't answered yet, oldest first, each line with its id: their next line is asked
+/// together with it, in its place.
+pub(crate) struct Open {
+    turn: u64,
+    face: Option<String>,
+    said: Vec<(String, String)>,
+}
 
 /// Which of the wishes a line was told with it lets the lamp off, as places in their list.
 pub(crate) type Asking = JoinHandle<Vec<usize>>;
@@ -90,7 +101,7 @@ impl Mind {
 
     /// Asks beside its answer what `line` lets the lamp off of `wishes`; none where nothing stands, for a program's note
     /// and for a care turn.
-    pub(crate) fn ask_let_off(&self, line: &Line, wishes: &[Wish]) -> Option<Asking> {
+    pub(crate) fn ask_let_off(&self, turn: u64, line: &Line, wishes: &[Wish]) -> Option<Asking> {
         if wishes.is_empty() || line.is_note() || line.care {
             return None;
         }
@@ -98,9 +109,26 @@ impl Mind {
         // The list is of whoever said the newest line: what somebody else said before it lets nothing on it go.
         let theirs = line.earlier.iter();
         let theirs = theirs.filter(|before| before.face == line.face);
-        let words = theirs.map(|before| before.words.as_str());
-        let words: Vec<_> = words.chain([line.words.as_str()]).collect();
-        let (ask, most) = (ask(wishes, &words.join("\n")), wishes.len());
+        let theirs = theirs.map(|before| (before.line.clone(), before.words.clone()));
+        let now: Vec<_> = theirs
+            .chain([(line.line.clone(), line.words.clone())])
+            .collect();
+        let words = {
+            let mut open = self.let_off_open.lock().ok()?;
+            let at = open.iter().position(|one| one.face == line.face);
+            let mut said = at.map_or_else(Vec::new, |at| open.remove(at).said);
+            said.retain(|(id, _)| now.iter().all(|(line, _)| line != id));
+            said.extend(now);
+            let words: Vec<_> = said.iter().map(|(_, words)| words.as_str()).collect();
+            let words = words.join("\n");
+            open.push(Open {
+                turn,
+                face: line.face.clone(),
+                said,
+            });
+            words
+        };
+        let (ask, most) = (ask(wishes, &words), wishes.len());
         Some(tokio::spawn(async move {
             let answer = tokio::time::timeout(WITHIN, answered(model.as_ref(), ask));
             let answer = answer.await.ok().flatten().unwrap_or_default();
@@ -108,14 +136,34 @@ impl Mind {
         }))
     }
 
-    /// The answer to `line` is over: what the line let the lamp off is taken back now.
-    pub(crate) fn take_back_let_off(&self, line: &Line, asking: Asking, wishes: Vec<Wish>) {
+    /// Whether the answer to `turn`'s question counts: not once a newer one has its words, nor when they were taken back
+    /// or forgotten meanwhile.
+    fn let_off_counts(&self, turn: u64) -> bool {
+        let Ok(mut open) = self.let_off_open.lock() else {
+            return false;
+        };
+        let before = open.len();
+        open.retain(|one| one.turn != turn);
+        open.len() < before && !self.taken_back(turn)
+    }
+
+    /// The answer to `line` is over: what the line let the lamp off is taken back, once that is known.
+    pub(crate) fn take_back_let_off(
+        &self,
+        turn: u64,
+        line: &Line,
+        asking: Asking,
+        wishes: Vec<Wish>,
+    ) {
         let Some(mind) = self.me.upgrade() else {
             return;
         };
         let (line, said_us) = (line.line.clone(), line.said_us());
         tokio::spawn(async move {
             let over = asking.await.unwrap_or_default();
+            if !mind.let_off_counts(turn) {
+                return;
+            }
             for at in over {
                 let Some(wish) = wishes.get(at) else {
                     continue;
