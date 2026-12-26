@@ -364,9 +364,10 @@ pub(super) enum SpeechOrigin {
     /// A skill's own sound (`crate::say`, #938): local PCM, no answer.
     SkillSound,
     /// A paired computer's exact line or clip (`crate::say`'s `exact` and
-    /// `clip`): local PCM, no answer. Unshown to the head, the room and the
-    /// voice's state, as a skill's sound is, so a computer's lease isn't
-    /// suspended by its own say; but shown on the ring ([`Self::ring_unshown`]),
+    /// `clip`), or a line of the lamp's own that the mind words: local PCM, no
+    /// answer. No turn for the head or the room, as a skill's sound is none; but
+    /// `voice/state` says `speaking` while it sounds (`voice_phase`; a talk takes
+    /// no computer's lease, #12464), and it is shown on the ring ([`Self::ring_unshown`]),
     /// its speaking face from the line's own level with the camera's mark on
     /// it (the local leader's lamp-29e7 finding, 4 Nov: a line the ring
     /// didn't show left it unwritten, the mark undrawn, and `camera.stream`
@@ -376,7 +377,7 @@ pub(super) enum SpeechOrigin {
     RequestedAudio,
     /// A paired computer's own sound (`speaker.stream`, [`crate::speaker_stream`]):
     /// local PCM that comes as it is sent, no answer. Shown as an exact line
-    /// is: unshown to the head, the room and the voice's state, on the ring.
+    /// is on the ring; unshown to the head, the room and the voice's state.
     ComputerStream,
 }
 impl SpeechOrigin {
@@ -385,7 +386,8 @@ impl SpeechOrigin {
         self != Self::Provider
     }
     /// A turn that is only a short sound of the lamp's own, and none for the
-    /// face, the head, the room or the voice's state.
+    /// face, the head, the room or the voice's state. An exact line is one
+    /// too, but for the voice's state (`voice_phase`).
     pub(super) fn unshown(self) -> bool {
         matches!(
             self,

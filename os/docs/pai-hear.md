@@ -18,7 +18,7 @@ lamp's voice, and has no switch. A line with no words is said as one with no wor
 | `mic2/audio` | `pai-voice` today, `pai-sound` later | the sound, with the lamp's own voice taken out, and with each block whether what is left was the lamp's own (`own`, contract 0.266: yes, no or not known). `pai-voice` never says it |
 | `mic1/audio` | `pai-ears` | the plain microphone in the base: the words of a line said while the lamp was silent (below) |
 | `speaker/played` | `pai-sound` | until when the lamp itself sounded |
-| `gate/senses` | `pai-gate` | shut, or not said for 3 s: it takes nothing in, ends its open line without words, and forgets the sound it holds |
+| `gate/senses` | `pai-gate` | shut, or not said for 1.5 s: it takes nothing in, ends its open line without words, and forgets the sound it holds |
 | `call/verdict` | `pai-mind` | a line called, or a talk going on: which speech to text hears it (below); and that it has a second reading's words |
 | `call/pause` | `pai-mind` | whether the person has finished (contract 0.249) |
 
@@ -66,8 +66,14 @@ acts on those; only the comparison reads them.
 ## The lamp's own voice
 
 The canceller leaves scraps of it in the sound, and the detector hears them as speech. A block that `pai-sound` says is
-the lamp's own counts as none: it begins no line and keeps none open, and nothing else changes. Sound of which nobody
-knows whose it is counts as before.
+the lamp's own counts as none: it begins no line and keeps none open, and nothing else changes. While the lamp speaks and
+the canceller hasn't lined up the speaker with the microphone yet, and for 0.3 s after its last word, nobody knows whose
+the sound is. Then nobody knows that a person spoke: such sound begins no line, and only keeps one open that a person
+began. The old voice counted it so too.
+
+A lamp that speaks so quietly that its own microphone doesn't hear it is never lined up. That is known as well: once it
+has spoken for one to two seconds, every delay has been tried and its voice explains the microphone's sound at none
+(`EchoObserver::unheard`). Then what is heard isn't the lamp's, and a person who speaks begins a line as ever.
 
 Counted on the test lamp's own recordings (25 December, `mic2`, the lamp telling a story for 204 s):
 
@@ -77,6 +83,15 @@ Counted on the test lamp's own recordings (25 December, `mic2`, the lamp telling
 | Somebody speaks over it, 90 sentences: lines at no sentence | 22 | 1 |
 | Sentences with a line at them | 73 | 63 |
 | Of those, about how many by chance (the first recording has a line at that time too) | 35 | 4 |
+
+And what "not known begins no line" does, on the same three recordings (`lines_of`, 26 December):
+
+| | Before | Now |
+|---|---:|---:|
+| 32 answers of about 8 s, each as the first after a start, nobody else in the room: how many open a line | 8 | 6 |
+| Of those lines, 150 ms and longer | 5 | 2 |
+| Somebody speaks over it, 90 sentences: how many have a line at them | 63 | 57 |
+| It speaks unheard, 19 minutes of people beside it: of their 71 lines of 0.6 s and longer, how many are found | 71 | 70 |
 
 ## Two microphones
 

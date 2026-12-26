@@ -1222,7 +1222,7 @@ fn the_talkers_own_say_is_one_the_voice_reads() {
     let bus = Bus::new(&path).unwrap();
     let mut server = pai_bus::action::Server::bind_private_for_test(
         &bus,
-        "voice/say",
+        pai_msgs::SAY_ACTION,
         "pai_msgs/Say",
         "voice",
         &[pai_bus::service::Writer::new("pai-mind.service", "root")],

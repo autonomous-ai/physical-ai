@@ -348,6 +348,8 @@ pub struct Act {
     /// `body/now`, when last read: whether something plays that asked no
     /// turn: a reflex of the body's, or a move that came another way.
     reflex_at: Option<(u64, bool)>,
+    /// Whether the move the body plays came another way than here (`body/now`): an app's, the voice's nod.
+    other_plays: bool,
     /// `body/now`, when last read: the ask whose move plays.
     plays_at: Option<(u64, Option<String>)>,
     /// The last person's stop read: each is acted on once. None until the
@@ -521,6 +523,7 @@ impl Act {
             opening_at: None,
             lease_at: None,
             reflex_at: None,
+            other_plays: false,
             plays_at: None,
             stopped: None,
             lit: Vec::new(),
@@ -1028,7 +1031,11 @@ impl Act {
                 });
                 Ok(true)
             }
-            turns::Withdrawn::Holds(turns::Device::Voice) if self.pieces.sent(id) => {
+            // A long talk's turn has run out while the voice still says it: the voice has it until its
+            // end is told.
+            turns::Withdrawn::Holds(turns::Device::Voice) | turns::Withdrawn::Over
+                if request.from == pai_msgs::ActFrom::Talk && self.pieces.sent(id) =>
+            {
                 self.parts.send(turns::Ask::Hush {
                     id: request.id.clone(),
                     of: id.to_owned(),
@@ -1379,6 +1386,7 @@ impl Act {
                     let said = &message.header;
                     self.moves.body(&said.boot, &plays, said.at_us, now_us);
                     self.reflex_at = Some((now_us, plays.reflex.is_some() || plays.other));
+                    self.other_plays = plays.other;
                     if let Some(ask) = &plays.ask {
                         self.turns.began(ask, now_us);
                     }
@@ -1421,7 +1429,7 @@ impl Act {
                     if let Some(of) = said["of"].as_str() {
                         match said["ended"].as_str() {
                             Some("cut") => self.turns.speech_cut(of),
-                            Some(_) => self.turns.speech_said(of),
+                            Some(_) => self.turns.speech_said(of, self.other_plays),
                             None => {}
                         }
                     }
@@ -2765,7 +2773,7 @@ mod tests {
     use super::*;
     use std::sync::{
         Arc,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
     };
 
     /// A part's answer comes back to the asker of `act/ask` as it came: taken with its note and its
@@ -3363,20 +3371,31 @@ mod tests {
                 "action": {"kind": "withdraw", "what": "p1"}}),
         ];
         let ask_bus = bus.clone();
+        // It is taken back after its turn has run out, as in the middle of a long story.
+        let later_us = std::sync::Arc::new(AtomicU64::new(0));
+        let later = std::sync::Arc::clone(&later_us);
         let asker = thread::spawn(move || {
             let mut client =
                 Client::new_private(&ask_bus, ActAskReply::SERVICE, ActAskReply::STEM, "mind")
                     .unwrap();
             asks.map(|body| {
                 let id = body["id"].as_str().unwrap().to_owned();
+                if id == "w1" {
+                    later.store(2 * turns::HOLDS_US, Ordering::SeqCst);
+                    thread::sleep(Duration::from_millis(50));
+                }
                 let reply = client.call(&id, &body, Duration::from_secs(5)).unwrap();
                 serde_json::from_value::<ActAskReply>(reply).unwrap()
             })
         });
         while !asker.is_finished() {
-            act.poll(pai_ipc::monotonic_us());
+            let now = pai_ipc::monotonic_us() + later_us.load(Ordering::SeqCst);
+            act.senses_at = Some((now, true));
+            act.hold_at = Some((now, Vec::new()));
+            act.poll(now);
             thread::sleep(Duration::from_millis(1));
         }
+        assert!(!act.turns.has("p1"), "its turn has run out");
         let replies = asker.join().unwrap();
         let _ = done.send(());
         let heard = speaks.join().unwrap();
@@ -3500,6 +3519,102 @@ mod tests {
         assert_eq!(
             (&said["skill"], &said["file"], &said["text"]),
             (&json!("wifi"), &json!(lost), &Value::Null)
+        );
+    }
+
+    /// Each turn says itself on `policy/decisions` as the rc12 SDK reads it
+    /// (blue's fields, the PM's 18:23): the whole `ImpulseDecision`, its
+    /// `impulse` the request's id and its `why` a code, never words.
+    #[test]
+    fn each_turn_says_itself_as_an_impulse_decision_for_the_sdks_apps() {
+        use pai_msgs::{ImpulseVerdict, Opening};
+        let ask = |id: &str, kind: &str, what: &str| -> ActRequest {
+            serde_json::from_value(
+                json!({"id": id, "at_us": 1, "cause": "s1", "from": "thought",
+                "action": {"kind": kind, "what": what}}),
+            )
+            .unwrap()
+        };
+        let talk = decision(
+            &ask("s1-0", "talk", "tell him the time"),
+            "given",
+            None,
+            Opening::ToMe,
+        )
+        .unwrap();
+        talk.check().unwrap();
+        assert_eq!(talk.verdict, ImpulseVerdict::Go);
+        assert_eq!(talk.to, Some(pai_msgs::DecisionTo::Mind));
+        assert_eq!(talk.deadline_ms, Some(10_000));
+        let wire = serde_json::to_value(&talk).unwrap();
+        assert_eq!(
+            (
+                &wire["about"],
+                &wire["choice"],
+                &wire["probability"],
+                &wire["by"]
+            ),
+            (&json!("impulse"), &json!("go"), &json!(1.0), &json!("rule"))
+        );
+        assert_eq!(
+            (&wire["took_ms"], &wire["shadow"]),
+            (&json!(0), &json!(false))
+        );
+        assert_eq!(wire["answers"], json!({}));
+        assert_eq!(
+            (&wire["impulse"], &wire["opening"]),
+            (&json!("s1-0"), &json!("to_me"))
+        );
+        assert!(!wire.to_string().contains("time"), "no words: {wire}");
+        let nod = decision(&ask("s1-1", "body", "nod"), "given", None, Opening::Settled).unwrap();
+        assert_eq!(
+            (nod.to, nod.deadline_ms),
+            (Some(pai_msgs::DecisionTo::Skill), Some(20_000))
+        );
+        for (turn, why, verdict, said) in [
+            ("follows", None, ImpulseVerdict::Wait, "follows"),
+            ("waits", None, ImpulseVerdict::Wait, "waits"),
+            ("passed", Some("busy"), ImpulseVerdict::Dropped, "busy"),
+            ("passed", Some("held"), ImpulseVerdict::Dropped, "held"),
+        ] {
+            let decided = decision(&ask("s2-0", "body", "nod"), turn, why, Opening::Busy).unwrap();
+            decided.check().unwrap();
+            assert_eq!(
+                (decided.verdict, decided.why.as_str()),
+                (verdict, said),
+                "{turn}"
+            );
+            assert_eq!(
+                (
+                    decided.to,
+                    decided.deadline_ms,
+                    decided.decision.probability
+                ),
+                (None, None, 0.0)
+            );
+        }
+        assert!(decision(&ask("s3-0", "body", "nod"), "renewed", None, Opening::Away).is_none());
+    }
+
+    /// A step's work for the agent reaches the talker as the talk's own `task`, beside the package.
+    #[test]
+    fn a_talk_takes_its_steps_work_to_the_talker() {
+        let args = json!({"light": "warm", "task": "find a pancake recipe"});
+        let Value::Object(args) = args else {
+            unreachable!()
+        };
+        let talk = talk_of("s1-0", "tell him you can", Some("l-1"), args);
+        assert_eq!(
+            talk,
+            json!({"id": "s1-0", "what": "tell him you can", "answers": "l-1",
+                   "args": {"light": "warm"}, "task": "find a pancake recipe"})
+        );
+        let talk: pai_msgs::MindTalk = serde_json::from_value(talk).unwrap();
+        talk.check().unwrap();
+        let plain = talk_of("s1-0", "greet him", None, Default::default());
+        assert_eq!(
+            plain,
+            json!({"id": "s1-0", "what": "greet him", "answers": null})
         );
     }
 

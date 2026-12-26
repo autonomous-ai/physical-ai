@@ -123,7 +123,7 @@ pub struct Serve {
     answered: Option<(Option<String>, u64)>,
     state: Publisher,
     /// The state told last, and when.
-    told: Option<(Voice, u64)>,
+    told: Option<(VoiceState, u64)>,
     bus: Bus,
     /// Until when the newest hold and the newest turn stand, if nobody says them again.
     hold_until: Option<u64>,
@@ -507,12 +507,15 @@ impl Serve {
     /// Whether it speaks: as that changes, and once a second.
     fn says_state(&mut self) -> io::Result<()> {
         let now_us = monotonic_us();
-        let state = if self.desk.speaks() {
-            Voice::Speaking
-        } else {
-            Voice::Resting
+        let state = VoiceState {
+            state: if self.desk.speaks() {
+                Voice::Speaking
+            } else {
+                Voice::Resting
+            },
+            remark: self.desk.remarks(),
         };
-        let again = |(told, at): (Voice, u64)| {
+        let again = |(told, at): (VoiceState, u64)| {
             told != state || now_us >= at + VoiceState::LASTS.as_micros() as u64 / 3
         };
         if self.told.is_none_or(again) {
@@ -520,7 +523,7 @@ impl Serve {
             // The mind shows itself on this topic also while it has nothing to say.
             let minds = self.bus.publishers(MindDecision::TOPIC)?;
             self.desk.is_judged(!minds.is_empty());
-            self.state.publish_json(now_us, &VoiceState { state })?;
+            self.state.publish_json(now_us, &state)?;
         }
         Ok(())
     }

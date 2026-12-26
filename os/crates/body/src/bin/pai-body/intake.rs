@@ -260,7 +260,7 @@ impl Door {
             // and content. All unplayable/malformed requests get the same
             // coarse code, without interpreting or copying that text.
             Heard::Dropped(_) | Heard::Refused(_, _) => (None, Some(ActionReason::BadRequest)),
-            Heard::Mood(_, _) | Heard::Quiet(_) => (None, None),
+            Heard::Mood(_, _) => (None, None),
         };
         // The returned selection is the one the loop applies. A later
         // command or the motion guard may supersede it; that is not a

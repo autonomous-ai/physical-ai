@@ -1335,9 +1335,9 @@ fn the_worlds_events_the_notes_and_the_gate_are_the_contracts() {
         .check()
         .is_err()
     );
-    for (topic, declaration) in [
-        ("gate/senses", GateSenses::declaration()),
-        ("gate/hold", GateHold::declaration()),
+    for (topic, declaration, every, lasts) in [
+        ("gate/senses", GateSenses::declaration(), 500, 1_500),
+        ("gate/hold", GateHold::declaration(), 1_000, 3_000),
     ] {
         assert_eq!(
             (
@@ -1345,7 +1345,7 @@ fn the_worlds_events_the_notes_and_the_gate_are_the_contracts() {
                 declaration.period_ms,
                 declaration.lifespan_ms
             ),
-            (Kind::Latest, Some(1_000), Some(3_000))
+            (Kind::Latest, Some(every), Some(lasts))
         );
         declared(topic, declaration);
     }

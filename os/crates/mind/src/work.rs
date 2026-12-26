@@ -10,6 +10,10 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::time::Duration;
 
+/// How work stands that was handed over while nobody can tell whether it began.
+pub(crate) const UNSURE: &str =
+    "handed over, but nobody can tell whether it began: it may be going on there or not";
+
 /// The work as `world` has it; none while nobody knows.
 pub fn of(world: &Value) -> Option<Vec<TaskWork>> {
     Deserialize::deserialize(&world["self"]["tasks"]).ok()
@@ -21,10 +25,12 @@ pub fn told(work: &[TaskWork], to: To<'_>, now_us: u64) -> String {
         return "No work has been handed over since you started.".to_owned();
     }
     // Counted on the talk's model (c8058410495, and its correction by core-loop-m2): "handed over" read as
-    // somebody else's work, and "What are you working on?" got "Nothing".
+    // somebody else's work, and "What are you working on?" got "Nothing". That it was read now, as the
+    // clock is, tells it that there is nothing to look up.
     let mut told = String::from(
         "What you are working on, your agent doing it while you talk, and what you have worked on \
-         since you started, each with its number:",
+         since you started, each with its number. This was read as they asked, so it is how each \
+         stands now:",
     );
     for one in work {
         let theirs = match to {
@@ -55,6 +61,7 @@ fn line(work: &TaskWork, theirs: bool, now_us: u64) -> String {
         (WorkStatus::Started, None) => "under way",
         (WorkStatus::Done, _) => "done",
         (WorkStatus::Failed, _) => "failed",
+        (WorkStatus::Unsure, _) => UNSURE,
         (WorkStatus::Stopped, _) => "stopped, as somebody asked",
     };
     let note = note.or_else(|| quoted(&work.why));
@@ -88,7 +95,7 @@ mod tests {
     fn whoever_asked_hears_what_it_is_for_what_it_asks_and_what_came_of_it() {
         assert_eq!(
             told(&work(), To::One(Some(ANA)), 12 * MIN_US),
-            "What you are working on, your agent doing it while you talk, and what you have worked on since you started, each with its number:\n\
+            "What you are working on, your agent doing it while you talk, and what you have worked on since you started, each with its number. This was read as they asked, so it is how each stands now:\n\
              - \"trains to Hanoi\" (number 12), asked for 11 min ago: waits for an answer: \"day train or \\\"night\\\" train?\"\n\
              - work somebody asked for, whose words are theirs alone (number 13), asked for 7 min ago: under way\n\
              - \"the glasses\" (number 14), asked for 6 min ago: done: \"On the shelf.\"\n\
@@ -114,8 +121,11 @@ mod tests {
         let mut work = work().remove(1);
         work.status = WorkStatus::Failed;
         work.why = Some("folder_missing".to_owned());
-        let said = told(&[work], To::Room, 12 * MIN_US);
+        let said = told(&[work.clone()], To::Room, 12 * MIN_US);
         assert!(said.ends_with(": failed: \"folder_missing\""), "{said}");
+        (work.status, work.why) = (WorkStatus::Unsure, None);
+        let said = told(&[work], To::Room, 12 * MIN_US);
+        assert!(said.ends_with("may be going on there or not"), "{said}");
     }
 
     /// Whose work it is may be unknown, and so may who speaks: neither makes them the same person.

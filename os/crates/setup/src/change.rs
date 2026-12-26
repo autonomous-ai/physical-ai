@@ -513,7 +513,7 @@ pub struct Done {
     pub restart_speaker: bool,
     /// What setup keeps on the bus must be published again: a language
     /// (`setup/language`, #10709's A41), a voice (`setup/voice`) or a time zone
-    /// (`setup/zone`) was set.
+    /// (`setup/zone`) was set, or the area it stands in (`setup/place`) set or cleared.
     pub publish: bool,
     /// The journal's line: what changed, never a name.
     pub said: String,
@@ -619,7 +619,7 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_control: false,
                 restart_peek: false,
                 restart_speaker: false,
-                publish: false,
+                publish: true,
                 said: "the owner's place was set".into(),
             })
         }
@@ -1052,7 +1052,7 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_control: false,
                 restart_peek: false,
                 restart_speaker: false,
-                publish: false,
+                publish: true,
                 said: "the owner's place was cleared".into(),
             })
         }
@@ -2002,7 +2002,7 @@ pub fn wait_for_rest(ears: &mut impl Ears, long: Duration, most: Duration) -> Re
 /// (`[a-z][a-z0-9_]{0,31}`), and refused, quiet can never be judged.
 pub const SUBSCRIBER: &str = "setup_change";
 
-/// The real bus: `voice/state`, `voice/heard` and `voice/said`.
+/// The real bus: `voice/state`, `hearing/line` and `voice/line`.
 pub struct BusEars {
     state: Option<pai_bus::Subscriber>,
     speech: Vec<pai_bus::Subscriber>,
@@ -2013,7 +2013,7 @@ impl BusEars {
     /// Subscribes under [`SUBSCRIBER`]; a topic that can't be subscribed to
     /// is said and left out, and quiet then cannot be judged.
     pub fn new(bus: &pai_bus::Bus, say: &mut dyn FnMut(&str)) -> Self {
-        use pai_msgs::{Speech, VoiceState};
+        use pai_msgs::VoiceState;
         let mut subscribe = |topic: &str, type_name: &str| match bus
             .subscribe_typed(topic, SUBSCRIBER, type_name)
         {
@@ -2024,9 +2024,9 @@ impl BusEars {
             }
         };
         let state = subscribe(VoiceState::TOPIC, VoiceState::TYPE);
-        let speech = Speech::TOPICS
+        let speech = pai_update::quiet::SPEECH
             .iter()
-            .filter_map(|topic| subscribe(topic, Speech::TYPE))
+            .filter_map(|(topic, type_name)| subscribe(topic, type_name))
             .collect();
         Self {
             state,
@@ -2060,8 +2060,10 @@ impl Ears for BusEars {
                 None => std::thread::sleep(left.min(Duration::from_millis(250))),
             }
             for speech in &mut self.speech {
-                while let Ok(Some(_)) = speech.recv(Duration::ZERO) {
-                    heard.push(Heard::Speech);
+                while let Ok(Some(message)) = speech.recv(Duration::ZERO) {
+                    if pai_update::quiet::is_speech(&message) {
+                        heard.push(Heard::Speech);
+                    }
                 }
             }
             if std::time::Instant::now() >= until {

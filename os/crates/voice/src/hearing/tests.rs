@@ -48,12 +48,7 @@ fn a_line_is_speaking_pausing_resumed_and_ended_said_each_100_ms_and_once_as_it_
         let speaking = now < 1_500 * MS || (2 * S..2_400 * MS).contains(&now);
         h.activity(&activity(7, speaking, now), now);
         if now == 2_600 * MS {
-            h.voice_state(
-                &VoiceState {
-                    state: Voice::Thinking,
-                },
-                now,
-            );
+            h.voice_state(&VoiceState::of(Voice::Thinking), now);
         }
     });
     let (turns, lines) = hearing.take();
@@ -106,9 +101,7 @@ fn the_ended_turn_says_whether_the_line_had_words_once_they_are_heard_whole() {
         let ended = turns.into_iter().filter(|t| t.state == TurnState::Ended);
         ended.map(|t| (t.line, t.since_us, t.words)).collect()
     };
-    let thinking = VoiceState {
-        state: Voice::Thinking,
-    };
+    let thinking = VoiceState::of(Voice::Thinking);
     let line = |n| format!("t-line-{n}");
     let mut h = Hearing::new("t");
     // Ended at 2 s, its words not back yet; at 2.3 s they are, and there are none.
@@ -118,9 +111,7 @@ fn the_ended_turn_says_whether_the_line_had_words_once_they_are_heard_whole() {
     h.words(1, " . ", 2_300 * MS);
     assert_eq!(ended(&mut h), [(line(1), 2 * S, Some(false))]);
     // No answer is owed to it: the lamp listens again as the next one begins.
-    let listening = VoiceState {
-        state: Voice::Listening,
-    };
+    let listening = VoiceState::of(Voice::Listening);
     h.voice_state(&listening, 2_350 * MS);
     h.activity(&activity(7, true, 2_400 * MS), 2_400 * MS);
     h.voice_state(&thinking, 2_500 * MS);
@@ -184,12 +175,7 @@ fn the_name_or_a_touch_just_before_calls_the_line_from_its_start() {
 fn a_line_whose_words_never_come_is_said_as_it_is_told_so() {
     let mut hearing = Hearing::new("t");
     hearing.activity(&activity(2, true, 10 * S), 10 * S);
-    hearing.voice_state(
-        &VoiceState {
-            state: Voice::Thinking,
-        },
-        11 * S,
-    );
+    hearing.voice_state(&VoiceState::of(Voice::Thinking), 11 * S);
     hearing.take();
     hearing.tick(60 * S);
     assert!(hearing.take().1.is_empty(), "its words may still come");
@@ -297,12 +283,7 @@ fn a_name_heard_in_an_open_line_says_it_called_at_once() {
 fn a_name_after_a_line_ended_does_not_call_it() {
     let mut hearing = Hearing::new("t");
     hearing.activity(&activity(1, true, S), S);
-    hearing.voice_state(
-        &VoiceState {
-            state: Voice::Thinking,
-        },
-        2 * S,
-    );
+    hearing.voice_state(&VoiceState::of(Voice::Thinking), 2 * S);
     hearing.name_heard(3 * S);
     hearing.words(1, "what time is it?", 4 * S);
     assert_eq!(finals(&mut hearing)[0].called, not_called());
@@ -692,9 +673,7 @@ fn finals(hearing: &mut Hearing) -> Vec<HearingLine> {
 #[test]
 fn a_line_not_for_the_lamp_is_one_line_with_its_words_and_sound() {
     let mut hearing = Hearing::new("t");
-    let resting = VoiceState {
-        state: Voice::Resting,
-    };
+    let resting = VoiceState::of(Voice::Resting);
     run(&mut hearing, S, 5 * S, |h, now| {
         h.activity(&activity(41, now <= 4 * S, now), now);
         h.level(&RoomSound {
@@ -1744,4 +1723,35 @@ fn an_open_line_says_since_when_its_person_is_quiet() {
         said(&mut hearing),
         [(Some("Set a timer for ten minutes".into()), None)]
     );
+}
+
+/// A remark of the lamp's own may sound while people in the room talk: their open line goes on through
+/// it, one line with its words. The lamp's answer to somebody ends it, right after a remark too.
+#[test]
+fn a_remark_of_the_lamps_own_leaves_the_open_line_and_an_answer_ends_it() {
+    let speaking = VoiceState::of(Voice::Speaking);
+    let remark = VoiceState {
+        remark: true,
+        ..speaking
+    };
+    let mut h = Hearing::new("t");
+    h.activity(&activity(1, true, S), S);
+    h.voice_state(&remark, 2 * S);
+    h.activity(&activity(1, true, 3 * S), 3 * S);
+    h.voice_state(&VoiceState::of(Voice::Resting), 4 * S);
+    assert!(h.take().0.iter().all(|turn| turn.state != TurnState::Ended));
+    h.words(1, "and then we went home", 5 * S);
+    let said = finals(&mut h);
+    assert_eq!(said.len(), 1);
+    assert_eq!(said[0].words.as_deref(), Some("and then we went home"));
+
+    h.activity(&activity(2, true, 6 * S), 6 * S);
+    h.voice_state(&remark, 7 * S);
+    h.voice_state(&speaking, 8 * S);
+    let ended = h
+        .take()
+        .0
+        .into_iter()
+        .filter(|turn| turn.state == TurnState::Ended);
+    assert_eq!(ended.map(|turn| turn.since_us).collect::<Vec<_>>(), [8 * S]);
 }

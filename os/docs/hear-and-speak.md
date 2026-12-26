@@ -47,7 +47,7 @@ It says what it is given, at once, stops when told, and tells what was heard.
 
 **What ends its words:** a withdrawal by `pai-act`, the gate, or somebody who says something to the lamp over them. Each
 end names which. **What only silences them:** a noise, a word to somebody else, or a sound that may be a stop
-(`gate/hold`, `maybe_stop`). It goes on from the sample where it stopped. An answer that hadn't begun waits in the same
+(`gate/hold`, `maybe_stop`), also over an answer somebody asked for, as that is what they would stop. It goes on from the sample where it stopped, and after a sound that may be a stop only once the gate says so. An answer that hadn't begun waits in the same
 way, so nobody who only paused is talked over. With no hearing or no mind there to say what a line was, it goes on.
 **What never does:** the line they answer. Words belong to their ask, not to a turn, so nothing around a line can hold
 them or let them run out.
@@ -55,7 +55,7 @@ them or let them run out.
 **Talking over it** is speech that isn't the lamp's own. What the canceller leaves of the lamp's voice looks like a
 person to a speech detector ([echo-evidence.md](echo-evidence.md)), so without that fact the lamp would cut itself off.
 `pai-sound` alone sees both sides. It says it with the sound, and `hearing/turn` carries it. Where it can't tell, it
-says "not known", and that ends the lamp's words, as today; the count with nobody in the room shows how often.
+says "not known", and that begins no line: nobody has been heard for sure.
 Whether a person's words were meant for the lamp nobody knows yet: they end its words as today, and the brain decides
 what comes now.
 
@@ -179,15 +179,15 @@ programs' pages; each reader's code is read before its topic goes.
 | `voice/now` | `pai-speak`, as the old voice did: which line of a person's is answered, until that answer is over. `pai-mind` takes an answer for lost when nobody says so |
 | `voice/progress`, `voice/timing`, `voice/activity`, `voice/sound`, `voice/level`, `light/reached` | `pai-light` and `pai-expression`, from `hearing/turn`, `voice/state` and `speaker/played` |
 | `voice/said`, `voice/sentence`, `voice/playout` | `voice/saying` and `speaker/played`: what is said, where, and how much of it was heard |
-| `voice/heard` | Its readers move to `hearing/line`. For released programs `pai-bridge` makes the old message from it (the laptop team) |
+| `voice/heard` | Its readers read `hearing/line` (contract 0.290), and `pai-skills` tells it to the skills. For released programs `pai-bridge` makes the old message from it (the laptop team) |
 | `voice/state`, `voice/line` | Stay, with today's fields. `listening` and `thinking` no longer come on `voice/state`; `pai-bridge` can make them from `hearing/turn` |
-| `voice/turn` | Goes: `call/verdict` says whether a line was the lamp's |
+| `voice/turn` | Goes: `call/verdict` says whether a line was the lamp's, and its readers read that (contract 0.290) |
 | `voice/exchange`, `voice/decision` | Go: they tell of the old brain. `mind/decision` tells of the new one |
 | `voice/turn_record` | Goes: it is off on every lamp |
 | `voice/turn_time` | `pai-cloud` works it out from `hearing/line` and `speaker/played` |
 | `voice/link` | Goes: each program says on `diagnostics` whether its own service answers |
 | `consent/state` | The settings' helper of `pai-setup`, which runs as root and keeps the files it is read from |
-| `room/state` | `pai-world`, which knows whether anybody talks |
+| `room/state` | Goes: `pai-world` judges `world/state`'s `room` itself, from `hearing/line` and `call/verdict` (contract 0.290) |
 | `memory/rules` | `pai-memory` |
 | `reports/request` | `pai-act`, which writes it already |
 | `account/state`, `update/status` | Read by `pai-mind`, which words what they tell |

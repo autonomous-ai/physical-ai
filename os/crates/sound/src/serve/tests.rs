@@ -310,7 +310,7 @@ fn with_the_gate_shut_the_microphone_is_closed_and_the_speaker_plays() {
     });
 }
 
-/// The word of a gate that is gone is good for three seconds and no longer.
+/// The word of a gate that is gone is good for [`GateSenses::LASTS`] and no longer.
 #[test]
 fn a_gate_that_says_nothing_more_shuts_the_microphone() {
     let mut lamp = Lamp::new("gone-gate");
@@ -325,7 +325,8 @@ fn a_gate_that_says_nothing_more_shuts_the_microphone() {
         }
     }
     let lasted = last_us - since_us;
-    assert!((2_000_000..4_000_000).contains(&lasted), "{lasted} us");
+    let word = GateSenses::LASTS.as_micros() as u64;
+    assert!((word / 2..word * 2).contains(&lasted), "{lasted} us");
 }
 
 /// A drop ends the sound, and `speaker/played` says how much of it was heard.

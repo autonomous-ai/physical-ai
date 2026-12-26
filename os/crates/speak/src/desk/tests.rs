@@ -453,13 +453,24 @@ fn a_maybe_stop_holds_its_words_and_doesnt_end_them() {
         scopes: vec![scope.to_owned()],
         why: Some(GateHold::MAYBE_STOP.to_owned()),
     };
-    let mut room = Room::new();
-    room.desk.ask(ask("a"), line("t-a")).unwrap();
-    room.steps(4);
-    room.desk.hold(Some(hold("speak")));
-    assert_eq!(room.steps(100), ["a: begun"]);
-    room.desk.hold(None);
-    assert_eq!(room.steps(100), ["a: begun", "a: Did - - 8"]);
+    // Whoever asked for them: a story somebody wanted is what they stop.
+    for whose in [ActFor::Own, ActFor::Owed, ActFor::Person] {
+        let mut room = Room::new();
+        let story = Ask { whose, ..ask("a") };
+        room.desk.ask(story, line("t-a")).unwrap();
+        room.steps(4);
+        room.desk.hold(Some(hold("speak")));
+        assert_eq!(room.steps(100), ["a: begun"]);
+        // The line it was heard in was for nobody: still the gate alone lets the words go on.
+        room.desk.talks(of_line("l-2", TurnState::Speaking, None));
+        room.desk
+            .talks(of_line("l-2", TurnState::Ended, Some(true)));
+        room.desk.judged(&verdict("l-2", false));
+        assert_eq!(room.steps(100), ["a: begun"]);
+        // One that holds the motors alone is none of its words'.
+        room.desk.hold(Some(hold("move")));
+        assert_eq!(room.steps(100), ["a: begun", "a: Did - - 8"]);
+    }
 }
 
 /// A line that may wait begins once nobody talks, and holds up no answer.

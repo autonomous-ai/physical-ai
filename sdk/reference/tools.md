@@ -189,7 +189,7 @@ Done by `pai-schedule`.
 
 Timers and reminders. `seconds` is how long from now, ten minutes is 600; `time` is a time of day; `every`, `every_hours` and `every_minutes` are for one that comes again and again.
 
-- `day` (may be left out): string. today, tomorrow or YYYY-MM-DD. Left out: the next time it is that time.
+- `day` (may be left out): string. today, tomorrow or YYYY-MM-DD. Left out: the next time it is that time, or with change the date it has.
 - `every` (may be left out): `daily`, `weekly`, `interval`.
 - `every_hours` (may be left out): integer. For interval: every so many hours.
 - `every_minutes` (may be left out): integer. For interval: every so many minutes.

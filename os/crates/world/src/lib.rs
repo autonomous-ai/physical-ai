@@ -12,6 +12,7 @@ pub mod outcome;
 pub mod read;
 pub mod replay;
 mod signals;
+mod talk;
 mod view;
 
 pub use changes::{GONE_US, HELD_US, SLOW_US};
@@ -36,11 +37,13 @@ pub const OUTCOMES: &str = "world_outcomes";
 /// Every name pai-world subscribes under, held to the same rule.
 pub const SUBSCRIBERS: [&str; 1] = [SUBSCRIBER];
 
+use std::collections::VecDeque;
+
 use pai_msgs::{
-    AgentState, Faces, FacesAged, HumanFamiliar, LineBy, LineSource, MicrophonePrivacy,
-    OwnVoiceEvidence, Room, RoomPresence, RoomState, SaidLine, ScheduleDue, SlideState,
-    SoundClasses, Speech, SpokeKind, TalkingTo, TaskStatus, TurnVerdict, Voice, VoiceMute,
-    VoicePlayout, VoiceState, VoiceTurn, WorldState,
+    AgentState, CallVerdict, Faces, FacesAged, HearingLine, HumanFamiliar, LineBy, LineSource,
+    MicrophonePrivacy, OverWhat, OwnVoiceEvidence, ReadAgain, RoomPresence, SaidLine, ScheduleDue,
+    SlideState, SoundClasses, Speech, SpokeKind, TalkingTo, TaskStatus, Voice, VoiceMute,
+    VoicePlayout, VoiceState, WorldState,
 };
 
 /// The voice's follow-on window after the lamp's words
@@ -60,9 +63,8 @@ pub const SEEN_US: u64 = 5_000_000;
 /// The slide's reading is published many times a second: older than this,
 /// it is not known.
 pub const SLIDE_US: u64 = 1_000_000;
-/// A held line with no answer this long after it was heard was held back,
-/// when the voice says no verdicts of its own (`voice/turn`).
-pub const ANSWER_WAIT_US: u64 = 10_000_000;
+/// At most this many lines wait to be judged.
+const PENDING_MOST: usize = 16;
 /// A reminder due this recently makes the lamp's next words a reminder.
 pub const DUE_US: u64 = 60_000_000;
 /// A speech score this high in a fresh window is someone talking.
@@ -97,8 +99,7 @@ pub struct World {
     /// room empty: a call is carried through a turn away
     /// (`pai_msgs::HeldPresence`).
     presence_held: pai_msgs::HeldPresence,
-    room: Option<Room>,
-    another_voice_at: Option<u64>,
+    talk: talk::Talk,
     /// The voice's state, and when it said it.
     voice: Option<(u64, Voice)>,
     /// When the voice was last gone, or began again: the window it kept
@@ -109,9 +110,10 @@ pub struct World {
     called_at: Option<u64>,
     heard_at: Option<u64>,
     line_heard_at: Option<u64>,
-    pending: Vec<(u64, u64)>,
-    verdict: Option<(u64, TurnVerdict)>,
-    turns_said: bool,
+    /// The lines said aloud that nobody has judged yet.
+    pending: VecDeque<String>,
+    /// Whether the newest judged one was for the lamp, and when that was said.
+    verdict: Option<(u64, bool)>,
     speech_score_at: Option<u64>,
     slide: Option<(u64, SlideState)>,
     /// The voice's mute, and when it said it.
@@ -151,7 +153,7 @@ impl World {
         let facing = faces
             .faces
             .iter()
-            .filter(|face| face.facing == Some(true))
+            .filter(|face| face.turned_to_lamp() == Some(true))
             .count();
         self.faces = Some((at_us, count(faces.faces.len()), count(facing)));
         self.grown.faces(faces, at_us);
@@ -187,20 +189,6 @@ impl World {
         }
         self.presence = Some((at_us, nobody_since));
         self.grown.presence(presence.someone, nobody_since, at_us);
-    }
-
-    pub fn room(&mut self, room: &RoomState, at_us: u64) {
-        self.room = Some(room.state);
-        if room.another_voice == Some(true) {
-            self.another_voice_at = Some(at_us);
-        }
-    }
-
-    /// `room/state`'s source is gone (the bus's `SourceGone`). It says the
-    /// room only when it changes: with nobody to say it, the room is not
-    /// known (#9161).
-    pub fn room_gone(&mut self) {
-        self.room = None;
     }
 
     /// pai-name heard its name: the call a line may be let out on, and
@@ -241,40 +229,54 @@ impl World {
         }
     }
 
-    /// A person's line, heard as it comes and when it is finished. Only its
-    /// time and its request number are kept: never its words.
-    pub fn heard(&mut self, speech: &Speech, at_us: u64) {
-        self.heard_at = Some(at_us);
-        if speech.finished && speech.text.chars().any(char::is_alphanumeric) {
-            self.line_heard_at = Some(at_us);
-            if let Some(request) = speech.request {
-                self.pending.retain(|(_, pending)| *pending != request);
-                self.pending.push((at_us, request));
-                if self.pending.len() > 16 {
-                    self.pending.remove(0);
+    /// A line as it is said and when it is over (`hearing/line`): its time alone.
+    fn heard(&mut self, line: &HearingLine, at_us: u64) {
+        let words = line.said_aloud().is_some();
+        if line.r#final {
+            match line.again {
+                // It waits for its judgment from here on, also with no words yet: the second reading
+                // may find what the first one missed, as after a call by name.
+                None | Some(ReadAgain::Coming) if words || line.again.is_some() => {
+                    self.pending.retain(|pending| *pending != line.line);
+                    self.pending.push_back(line.line.clone());
+                    if self.pending.len() > PENDING_MOST {
+                        self.pending.pop_front();
+                    }
                 }
+                // Read a second time and nobody said a word: there is no line to judge.
+                Some(_) if !words => self.pending.retain(|pending| *pending != line.line),
+                // The same line, judged already or still waiting.
+                _ => {}
+            }
+        }
+        if words {
+            self.heard_at = Some(at_us);
+            if line.r#final {
+                self.line_heard_at = Some(at_us);
             }
         }
     }
 
-    /// The lamp answered `request`: said to the lamp, when the voice says
-    /// no verdicts of its own.
+    /// Whom a line said aloud was for (`call/verdict`), once that is settled.
+    fn judged(&mut self, verdict: &CallVerdict, at_us: u64) {
+        let line = self.pending.iter().position(|line| *line == verdict.line);
+        let Some((line, to_it)) = line.zip(verdict.to_the_lamp()) else {
+            return;
+        };
+        self.pending.remove(line);
+        self.verdict = Some((at_us, to_it));
+        if to_it {
+            self.talk.for_the_lamp(at_us);
+        } else {
+            let over = verdict.over.contains(&OverWhat::Words);
+            self.talk.for_somebody_else(at_us, over);
+        }
+    }
+
+    /// Words the lamp says, with their request (`voice/said`): only the old voice says them, for when
+    /// its reply began. `pai-speak` tells how its own words went. This goes with that voice.
     pub fn said(&mut self, speech: &Speech, at_us: u64) {
         self.grown.outcomes.said(speech, at_us);
-        if let Some(request) = speech.request {
-            let before = self.pending.len();
-            self.pending.retain(|(_, pending)| *pending != request);
-            if self.pending.len() < before && !self.turns_said {
-                self.verdict = Some((at_us, TurnVerdict::Answered));
-            }
-        }
-    }
-
-    /// The voice's verdict on a turn (`voice/turn`): the truth, when said.
-    pub fn turn(&mut self, turn: &VoiceTurn, at_us: u64) {
-        self.turns_said = true;
-        self.pending.retain(|(_, pending)| *pending != turn.request);
-        self.verdict = Some((at_us, turn.verdict));
     }
 
     /// A line the lamp says (`voice/line`): a reply when it has played to
@@ -288,7 +290,7 @@ impl World {
         }
         let kind = if line.by == LineBy::Lamp
             && line.source == LineSource::Reply
-            && line.request.is_some()
+            && (line.request.is_some() || line.answers.is_some())
         {
             SpokeKind::Answer
         } else if line.request.is_none() && self.within(self.due_at, DUE_US, at_us) {
@@ -387,7 +389,6 @@ impl World {
     /// The moment, as of `now_us` on the lamp's monotonic clock, with the
     /// lamp's quiet hours told. `seq` and `at_ms` are the caller's.
     pub fn snapshot(&mut self, now_us: u64, quiet_hours: bool) -> WorldState {
-        self.held_back_unanswered(now_us);
         if self
             .voice
             .is_some_and(|(at, _)| now_us.saturating_sub(at) > VOICE_STATE_US)
@@ -407,14 +408,7 @@ impl World {
         };
         let someone_talking = self.heard_at.is_some_and(|at| fresh(at, TALKING_US))
             || self.speech_score_at.is_some_and(|at| fresh(at, TALKING_US));
-        let another_voice = self.another_voice_at.is_some_and(|at| fresh(at, VOICES_US));
-        let voices_recent = if another_voice {
-            2
-        } else if self.line_heard_at.is_some_and(|at| fresh(at, VOICES_US)) {
-            1
-        } else {
-            0
-        };
+        let voices_recent = u8::from(self.line_heard_at.is_some_and(|at| fresh(at, VOICES_US)));
         let nobody_long = match self.presence {
             Some((at, Some(since))) if fresh(at, PRESENCE_US) => {
                 now_us.saturating_sub(since) > CALL_CARRIES_US
@@ -422,12 +416,10 @@ impl World {
             _ => false,
         };
         let talking_to = match self.verdict {
-            Some((at, verdict)) if fresh(at, VERDICT_US) && !nobody_long => match verdict {
-                TurnVerdict::Answered => TalkingTo::Lamp,
-                TurnVerdict::HeldBack if people_in_view >= 2 || another_voice => {
-                    TalkingTo::EachOther
-                }
-                TurnVerdict::HeldBack => TalkingTo::Unknown,
+            Some((at, to_it)) if fresh(at, VERDICT_US) && !nobody_long => match to_it {
+                true => TalkingTo::Lamp,
+                false if people_in_view >= 2 => TalkingTo::EachOther,
+                false => TalkingTo::Unknown,
             },
             _ => TalkingTo::Unknown,
         };
@@ -482,7 +474,7 @@ impl World {
             privacy,
             muted: matches!(self.mute, Some((at, true)) if fresh(at, MUTE_US)),
             quiet_hours,
-            room: self.room.unwrap_or(Room::Unknown),
+            room: self.talk.room(now_us),
             at_ms: now_us / 1_000,
             seq: 1,
         }
@@ -500,26 +492,6 @@ impl World {
         }
         if let Some(kind) = kind {
             self.words_kind = Some(kind);
-        }
-    }
-
-    /// With no verdicts from the voice, a finished line still unanswered
-    /// after [`ANSWER_WAIT_US`] was held back.
-    fn held_back_unanswered(&mut self, now_us: u64) {
-        if self.turns_said {
-            return;
-        }
-        if let Some(&(at, _)) = self
-            .pending
-            .iter()
-            .rev()
-            .find(|(at, _)| now_us.saturating_sub(*at) > ANSWER_WAIT_US)
-        {
-            self.pending
-                .retain(|(pending_at, _)| now_us.saturating_sub(*pending_at) <= ANSWER_WAIT_US);
-            if self.verdict.is_none_or(|(verdict_at, _)| verdict_at < at) {
-                self.verdict = Some((at, TurnVerdict::HeldBack));
-            }
         }
     }
 }
