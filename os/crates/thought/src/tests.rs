@@ -1974,7 +1974,7 @@ async fn the_step_after_an_ask_begins_with_its_answer() {
 #[tokio::test]
 async fn a_skill_that_never_began_is_no_longer_told_as_asked_for() {
     let own = "seeing: a desk\nlistening: nothing\nactions:\n- task: be a storm {\"skill\": \"act-it-out\"}";
-    for forgot in [false, true] {
+    for (forgot, refused) in [(false, false), (false, true), (true, false)] {
         let model = Scripted::new(
             [own, RECORD, RECORD]
                 .map(|said| Turn::says(&[said]))
@@ -1987,6 +1987,16 @@ async fn a_skill_that_never_began_is_no_longer_told_as_asked_for() {
         tokio::time::sleep(Duration::from_millis(20)).await;
         assert!(model.asked()[1].words.contains("not begun yet"));
         let mut fresh = Fresh::default();
+        let mut view = awake();
+        let why = if refused {
+            view.works = serde_json::from_value(json!({"store_id": "5".repeat(32),
+                "since_us": 500_000, "tasks": [{"id": 1, "status": "failed", "why": "no_skill",
+                "line_us": 7, "ask": "1-0", "skill": "act-it-out"}]}))
+            .unwrap();
+            "failed, no_skill, your ask"
+        } else {
+            "dropped, held, your ask"
+        };
         if forgot {
             stream.afresh("opening".into());
         } else {
@@ -1994,14 +2004,19 @@ async fn a_skill_that_never_began_is_no_longer_told_as_asked_for() {
                 at_us: 3_000_000,
                 ask: "1-0".into(),
                 what: "act-it-out".into(),
-                went: "dropped, held, your ask".into(),
+                went: why.into(),
             });
         }
-        stream.poll(3_000_000, &awake(), fresh);
+        stream.poll(3_000_000, &view, fresh);
         tokio::time::sleep(Duration::from_millis(20)).await;
         let told = &model.asked()[2].words;
         assert!(!told.contains("under way"), "{told}");
-        let dropped = "your act: task be a storm (dropped, held, your ask)";
+        assert!(!told.contains("(began,"), "{told}");
+        let dropped = if refused {
+            "your act: task be a storm (failed, no skill, your ask)"
+        } else {
+            "your act: task be a storm (dropped, held, your ask)"
+        };
         assert_eq!(told.contains(dropped), !forgot, "{told}");
     }
 }

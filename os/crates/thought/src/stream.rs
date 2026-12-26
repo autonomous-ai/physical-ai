@@ -2176,6 +2176,10 @@ impl Stream {
             let work = (works.tasks.iter()).find(|work| work.ask.as_ref() == Some(&start.ask));
             let went = match work {
                 Some(work) if work.waits_for == Some(pai_msgs::WaitsFor::Turn) => return true,
+                // A refused dispatch never began. Its reason comes on act/progress.
+                Some(work) if work.status == pai_msgs::WorkStatus::Failed && work.why.is_some() => {
+                    return false;
+                }
                 Some(_) => format!("began, {}, your ask", start.skill),
                 None if works.since_us > Some(start.at_us) => {
                     "dropped, lost in a restart, your ask".to_owned()

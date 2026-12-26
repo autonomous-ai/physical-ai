@@ -2180,7 +2180,7 @@ impl Work {
 
 #[derive(Clone)]
 struct Report {
-    actions: BTreeMap<u64, (&'static str, Option<u64>)>,
+    actions: BTreeMap<u64, crate::engine::ActionState>,
     updated: Instant,
     summary: Value,
     requests: u64,
