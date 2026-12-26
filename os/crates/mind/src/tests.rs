@@ -1081,7 +1081,32 @@ async fn a_programs_note_can_forget_nothing() {
     assert!(!offered(0) && offered(2));
 }
 
-/// Why the voice took the line is kept from its ask: a note only for `computer`.
+/// What a person says when a paired computer has opened the line for them is theirs, though a computer is
+/// why it is for the lamp: the world is told that it is answered, and until when, and memory keeps it. A
+/// program's note comes by another way (`mind/hear`), and nobody said that.
+#[tokio::test]
+async fn what_a_person_says_in_a_computers_turn_is_no_note() {
+    let turns = vec![Turn::says(&["At three."])];
+    let mut lamp = OnABus::new(says_all(), turns).await;
+    let said = json!({"words": "when is the meeting?", "opened": "computer"});
+    lamp.heard("h-1.2-3", said);
+    lamp.settled("h-1.2-3", Some("computer"));
+    let by = std::time::Instant::now() + Duration::from_secs(5);
+    while lamp.stage.pieces.lock().unwrap().is_empty() {
+        assert!(std::time::Instant::now() < by, "never answered");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    let told = lamp.mind.talk.lock().unwrap().clone();
+    assert_eq!(told.answers.as_deref(), Some("h-1.2-3"));
+    while lamp.mind.talk.lock().unwrap().at_it {
+        assert!(std::time::Instant::now() < by, "never over");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    let journalled = lamp.stage.journalled.lock().unwrap().len();
+    assert_eq!(journalled, 1, "it is kept");
+}
+
+/// Why the voice took the line is kept from its ask: with nobody's verdict on it, a note only for `computer`.
 #[test]
 fn only_a_computers_line_is_a_note() {
     use pai_msgs::CalledWhy;
@@ -3479,22 +3504,27 @@ async fn a_row_knows_no_more_of_a_forget_than_all_it_was_told_from() {
     }
 }
 
-/// The stream asks one question again before it has heard the lamp ask it. The talker is told what
-/// the lamp said since the step that chose it began, and nothing of what it said before.
+/// The stream asks one question again before it has heard the lamp ask it. What the lamp said since
+/// the step that chose it began is held against it first, in a question of its own: done already, it
+/// is taken and never worded; if not, or if nobody knows, it is worded, knowing what was said.
+/// Nothing the lamp said before is held against it.
 #[tokio::test]
-async fn a_talk_is_told_what_the_lamp_said_since_it_was_chosen() {
-    let ask = async |chosen_s: Option<u64>| {
-        let model = Scripted::new(vec![Turn::says(&["[quiet]"])]);
-        let mind = Mind::new(
+async fn a_talk_is_held_against_what_the_lamp_said_since_it_was_chosen() {
+    let ask = async |what: &str, task: Option<&str>, chosen_s: Option<u64>, turns: Vec<Turn>| {
+        let model = Scripted::new(turns);
+        let stage = Arc::new(Stage::default());
+        let tasks = Handed::answering(Ok(()));
+        let mind = Mind::with_tasks(
             model.clone(),
             Arc::new(AskedWhatKind(0.into())),
             Arc::new(Kept::default()),
-            Arc::new(Stage::default()),
+            stage.clone(),
+            tasks,
         );
         let talk = mind.talk_of(&pai_msgs::MindTalk {
-            task: None,
+            task: task.map(str::to_owned),
             id: "s-2-1".into(),
-            what: "ask what kind".into(),
+            what: what.into(),
             answers: None,
             withheld: None,
             forgot_us: None,
@@ -3503,22 +3533,57 @@ async fn a_talk_is_told_what_the_lamp_said_since_it_was_chosen() {
                 .map(|at| (pai_msgs::MindTalk::CHOSEN_US.to_owned(), json!(at)))
                 .collect(),
         });
+        let (tx, rx) = std::sync::mpsc::channel();
         let by = std::time::Instant::now() + Duration::from_secs(3);
-        let decision = mind.talk_by(talk, by, |_| {}).await;
-        assert_eq!(decision.quiet.as_deref(), Some(moment::quiet::UNSAID));
-        model.asked()[0].words.clone()
+        let decision = mind.talk_by(talk, by, move |taken| tx.send(taken).unwrap());
+        let decision = decision.await;
+        assert_eq!(rx.recv().unwrap().taken, ["s-2-1"]);
+        let asked: Vec<_> = model.asked().into_iter().map(|ask| ask.words).collect();
+        (decision.quiet, asked, stage.said.lock().unwrap().len())
     };
     // The lamp asked "What kind?" 5 s ago.
-    let told = ask(Some(6)).await;
-    let first = "Your own stream of thought chose something to say: ask what kind\n\
-                 The last thing you said, 5 s ago: \"What kind?\"\n\
-                 Is it the same, or better left unsaid now? Then write only [quiet].";
-    assert!(told.starts_with(first), "{told}");
-    assert!(!told.contains("Say now"), "{told}");
+    let kind = "ask what kind";
+    let held = "It said: \"What kind?\"\nThe thought: \"ask what kind\"";
+    // The work it offers is held against them too, and a sign-in's question in its own words.
+    let offers = "It said: \"What kind?\"\nThe thought: \"ask what kind\nIt offers work your agent \
+                  could do, not started yet: look for a cake. Say what it is in a few words and ask \
+                  if you should.\"";
+    let sign_in = format!(
+        "It said: \"What kind?\"\nThe thought: \"{}\"",
+        crate::sign_in::question("someone@example.com")
+    );
+    for (what, task, held) in [
+        (kind, None, held),
+        (kind, Some("look for a cake."), offers),
+        (pai_msgs::MindTalk::SIGN_IN, None, sign_in.as_str()),
+    ] {
+        let (quiet, asked, said) = ask(what, task, Some(6), vec![Turn::says(&["Yes."])]).await;
+        assert_eq!(
+            quiet.as_deref(),
+            Some(moment::quiet::ALREADY_SAID),
+            "{what}"
+        );
+        assert_eq!((asked, said), (vec![held.to_owned()], 0), "{what}");
+    }
+    // One that writes on and on leaves the time the wording needs.
+    let late = Turn::says(&["y"; 40]).every(Duration::from_millis(100));
+    for word in [Turn::says(&["no"]), Turn::says(&["Maybe"]), late] {
+        let turns = vec![word.clone(), Turn::says(&["Which one?"])];
+        let (quiet, asked, said) = ask(kind, None, Some(6), turns).await;
+        assert_eq!((quiet, said), (None, 1), "{word:?}");
+        let worded = format!(
+            "{} ask what kind\nSince you chose it, you said, 5 s ago: \"What kind?\"\n\
+             If it is better left unsaid now, write only [quiet].",
+            moment::TALK_ASK
+        );
+        assert_eq!(asked, [held.to_owned(), worded], "{word:?}");
+    }
     for chosen_s in [Some(4), None] {
-        let told = ask(chosen_s).await;
-        assert!(told.starts_with(moment::TALK_ASK), "{told}");
-        assert!(told.ends_with("If it is better left unsaid now, write only [quiet]."));
+        let (quiet, asked, said) =
+            ask(kind, None, chosen_s, vec![Turn::says(&["Which one?"])]).await;
+        assert_eq!((quiet, said, asked.len()), (None, 1, 1), "{chosen_s:?}");
+        assert!(asked[0].starts_with(moment::TALK_ASK), "{asked:?}");
+        assert!(!asked[0].contains("Since you chose it"), "{asked:?}");
     }
 }
 
