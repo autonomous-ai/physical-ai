@@ -1959,6 +1959,29 @@ def first_minute_test():
     expect("story-due: the story begun again from the start fails", story_due(rest=tale, heard=50), 1, "FAIL nothing-lost-or-twice")
     expect("story-due: a sentence left out fails", story_due(rest="One night it snowed. The end."), 1, "FAIL nothing-lost-or-twice")
     expect("story-due: a sentence told twice fails", story_due(heard=50), 1, "FAIL nothing-lost-or-twice")
+    def paused_story(resume=100, continued=28.0, complete=True, again=False, cut=False):
+        r = Recording().world(4.0)
+        def play(at, until, ask, first, last):
+            r.add(at, "speaker/played", {"of": ask, "start_us": int(at*S), "end_us": int(until*S), "from": first, "to": last})
+        play(17.0, 25.0, "d", 0, 100)
+        r.add(24.0, "schedule/due", {"pending": 1})
+        play(26.0, 27.0, "due", 0, 10)
+        r.add(27.0, "voice/line", {"by":"lamp", "text":"Your eggs are ready.", "ask":"due", "cut":cut})
+        r.outcome(27.1, "due", "due", who="voice", what="say", took_ms=1100)
+        if complete:
+            play(continued, 31.0, "d", resume, 200)
+        r.add(31.1, "voice/line", {"by":"lamp", "text":tale, "answers":"l-1", "ask":"d"})
+        r.outcome(31.2, "d", "d", who="voice", what="say", took_ms=14200)
+        if again:
+            r.add(32.0, "voice/line", {"by":"lamp", "text":tale, "answers":"l-1", "ask":"d2"})
+        return r.run("story-due")
+    expect("story-due: the same ask goes on", paused_story(), 0, "PASS nothing-lost-or-twice")
+    expect("story-due: a cut timer", paused_story(cut=True), 1, "FAIL timer-end")
+    expect("story-due: overlap", paused_story(continued=26.5), 1, "FAIL stops-the-story")
+    expect("story-due: stopped early", paused_story(complete=False), 1, "FAIL stops-the-story")
+    expect("story-due: skipped samples", paused_story(resume=101), 1, "FAIL nothing-lost-or-twice")
+    expect("story-due: repeated samples", paused_story(resume=99), 1, "FAIL nothing-lost-or-twice")
+    expect("story-due: a new answer too", paused_story(again=True), 1, "FAIL goes-on")
     def called_off(rang=(), pills=(83.0,), early=False):
         r = Recording().world(4.0).add(5.0, "gate/may_say", {"may": "all"})
         r.add(20.0, "hearing/line", {"line": "l-2", "words": "no alarm please, I'm off tomorrow"})

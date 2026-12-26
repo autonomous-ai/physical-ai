@@ -2917,12 +2917,38 @@ def scene_story_due(messages, report, args, requests):
     begun_us = story[0].at_us - 1000 * (story[0].payload.get("took_ms") or 0)
     report.check(begun_us < due[0].at_us < story[0].at_us, "due-in-the-story", f"it fell due {(due[0].at_us - begun_us) / 1e6:.1f} s into it, which ended {(story[0].at_us - due[0].at_us) / 1e6:.1f} s after that")
     report.check(len(told) == 1, "told-once", f"told {len(told)} time(s) ({ns(told)}); ends of its words: {spoke}")
-    if told:
-        timer = outcomes(told[0])
-        began = words_began(messages, timer[0]) if timer else None
-        wait = (began - due[0].at_us) / 1e6 if began is not None else None
-        report.check(wait is not None and 0 <= wait <= 8, "told-soon",
-                     f"told {wait:.1f} s after it fell due" if wait is not None else "no start for the timer's words")
+    if not told:
+        return
+    timer = outcomes(told[0])
+    finished_timer = len(timer) == 1 and timer[0].payload.get("outcome") == "did" and not told[0].payload.get("cut")
+    if not report.check(finished_timer, "timer-end", "timer finished" if finished_timer else "no whole timer"):
+        return
+
+    def played(line):
+        ask = line.payload.get("ask")
+        return [m.payload for m in on(messages, "speaker/played") if ask and m.payload.get("of") == ask
+                and m.payload.get("to", 0) > m.payload.get("from", 0)]
+    call = played(told[0])
+    began = call[0]["start_us"] if call else words_began(messages, timer[0])
+    wait = (began - due[0].at_us) / 1e6 if began is not None else None
+    report.check(wait is not None and 0 <= wait <= 8, "told-soon",
+                 f"told {wait:.1f} s after it fell due" if wait is not None else "no start for the timer's words")
+    if not tale.payload.get("cut"):
+        # Since 0.401 the speaker can resume the same ask. One complete line alone
+        # would also pass if the timer waited until the end or spoke over the story.
+        parts = played(tale)
+        if not report.check(bool(parts and call), "both-sounds", f"{len(parts)} story blocks, {len(call)} timer blocks"):
+            return
+        split = next((i for i, part in enumerate(parts) if part["start_us"] >= call[-1]["end_us"]), None)
+        between = split and parts[split - 1]["end_us"] <= began
+        if not report.check(bool(between), "stops-the-story", "the timer fits in a pause" if between else "no pause held the timer"):
+            return
+        whole = story[0].payload.get("outcome") == "did" and len([m for m in said if m.payload.get("answers") == tale.payload["answers"]]) == 1
+        report.check(whole, "goes-on", "one whole answer" if whole else "story interrupted or restarted")
+        continuous = parts[0]["from"] == 0 and all(a["to"] == b["from"] for a, b in zip(parts, parts[1:]))
+        report.check(continuous, "nothing-lost-or-twice",
+                     f'story paused at sample {parts[split - 1]["to"]}, continued at {parts[split]["from"]}')
+        return
     # A cut line contains the whole text. Its outcome says how much was heard.
     cut = tale.payload.get("cut") and story[0].payload.get("outcome") == "cut"
     if not report.check(bool(cut), "stops-the-story", "cut for the timer" if cut else "no answer was cut"):
