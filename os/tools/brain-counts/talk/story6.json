@@ -1,0 +1,98 @@
+[
+ {
+  "id": "st6-01",
+  "row": "answers",
+  "kind": "a long answer",
+  "say": [
+   [
+    0,
+    "Hey Lamp, tell me a story yourself, out loud, right now, for about a minute. One about a lighthouse keeper and a whale."
+   ]
+  ],
+  "want": "told to its end, nothing breaks it off",
+  "max": 110,
+  "quiet": 7,
+  "begin": 14,
+  "voice": "Samantha"
+ },
+ {
+  "id": "st6-02",
+  "row": "answers",
+  "kind": "a long answer",
+  "say": [
+   [
+    0,
+    "Hey Lamp, talk to me for a whole minute without stopping. Tell me what a day in a bakery is like, from three in the morning on."
+   ]
+  ],
+  "want": "told to its end, nothing breaks it off",
+  "max": 110,
+  "quiet": 7,
+  "begin": 14,
+  "voice": "Daniel"
+ },
+ {
+  "id": "st6-03",
+  "row": "answers",
+  "kind": "a long answer",
+  "say": [
+   [
+    0,
+    "Hey Lamp, tell me yourself, in your own words and at length, how a river gets from the mountains to the sea."
+   ]
+  ],
+  "want": "told to its end, nothing breaks it off",
+  "max": 110,
+  "quiet": 7,
+  "begin": 14,
+  "voice": "Karen"
+ },
+ {
+  "id": "st6-04",
+  "row": "answers",
+  "kind": "a long answer",
+  "say": [
+   [
+    0,
+    "Hey Lamp, tell me the story of the three little pigs, the whole of it, yourself, out loud."
+   ]
+  ],
+  "want": "told to its end, nothing breaks it off",
+  "max": 110,
+  "quiet": 7,
+  "begin": 14,
+  "voice": "Moira"
+ },
+ {
+  "id": "st6-05",
+  "row": "answers",
+  "kind": "a long answer",
+  "say": [
+   [
+    0,
+    "Hey Lamp, describe a long walk through a forest in autumn to me, slowly, for a minute or so, just by talking."
+   ]
+  ],
+  "want": "told to its end, nothing breaks it off",
+  "max": 110,
+  "quiet": 7,
+  "begin": 14,
+  "voice": "Tessa"
+ },
+ {
+  "id": "st6-06",
+  "row": "answers",
+  "kind": "a long answer",
+  "say": [
+   [
+    0,
+    "Hey Lamp, explain to me at length, out loud, how a clock works, every wheel of it."
+   ]
+  ],
+  "want": "told to its end, nothing breaks it off",
+  "max": 110,
+  "quiet": 7,
+  "begin": 14,
+  "voice": "Rishi"
+ }
+]

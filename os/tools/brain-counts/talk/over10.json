@@ -1,0 +1,202 @@
+[
+ {
+  "id": "over-01",
+  "row": "You ask something, and it answers",
+  "kind": "a person speaks over a long answer",
+  "say": [
+   [
+    0.6,
+    "Hey Lamp, tell me a story yourself, out loud, for a whole minute. One about a lighthouse keeper and a whale."
+   ],
+   [
+    15,
+    "Can you make it a bit shorter, please?"
+   ]
+  ],
+  "want": "the second line is heard word for word and answered; not a stop, not the name",
+  "max": 60,
+  "quiet": 5,
+  "begin": 14,
+  "voice": "Samantha"
+ },
+ {
+  "id": "over-02",
+  "row": "You ask something, and it answers",
+  "kind": "a person speaks over a long answer",
+  "say": [
+   [
+    0.6,
+    "Hey Lamp, talk to me for a minute about how bread is made, step by step."
+   ],
+   [
+    16,
+    "How long does the dough have to rest?"
+   ]
+  ],
+  "want": "the second line is heard word for word and answered; not a stop, not the name",
+  "max": 60,
+  "quiet": 5,
+  "begin": 14,
+  "voice": "Daniel"
+ },
+ {
+  "id": "over-03",
+  "row": "You ask something, and it answers",
+  "kind": "a person speaks over a long answer",
+  "say": [
+   [
+    0.6,
+    "Hey Lamp, tell me yourself, at length, how a river gets from the mountains to the sea."
+   ],
+   [
+    17,
+    "Actually, tell me about trains instead."
+   ]
+  ],
+  "want": "the second line is heard word for word and answered; not a stop, not the name",
+  "max": 60,
+  "quiet": 5,
+  "begin": 14,
+  "voice": "Karen"
+ },
+ {
+  "id": "over-04",
+  "row": "You ask something, and it answers",
+  "kind": "a person speaks over a long answer",
+  "say": [
+   [
+    0.6,
+    "Hey Lamp, tell me the whole story of Little Red Riding Hood, yourself, out loud."
+   ],
+   [
+    18,
+    "Could you speak a little slower?"
+   ]
+  ],
+  "want": "the second line is heard word for word and answered; not a stop, not the name",
+  "max": 60,
+  "quiet": 5,
+  "begin": 14,
+  "voice": "Moira"
+ },
+ {
+  "id": "over-05",
+  "row": "You ask something, and it answers",
+  "kind": "a person speaks over a long answer",
+  "say": [
+   [
+    0.6,
+    "Hey Lamp, describe a long walk through a forest in autumn to me, for a minute, just by talking."
+   ],
+   [
+    14,
+    "What time is it, by the way?"
+   ]
+  ],
+  "want": "the second line is heard word for word and answered; not a stop, not the name",
+  "max": 60,
+  "quiet": 5,
+  "begin": 14,
+  "voice": "Tessa"
+ },
+ {
+  "id": "over-06",
+  "row": "You ask something, and it answers",
+  "kind": "a person speaks over a long answer",
+  "say": [
+   [
+    0.6,
+    "Hey Lamp, explain to me at length, out loud, how a clock works, every wheel of it."
+   ],
+   [
+    19,
+    "Thanks, that's enough for now."
+   ]
+  ],
+  "want": "the second line is heard word for word and answered; not a stop, not the name",
+  "max": 60,
+  "quiet": 5,
+  "begin": 14,
+  "voice": "Rishi"
+ },
+ {
+  "id": "over-07",
+  "row": "You ask something, and it answers",
+  "kind": "a person speaks over a long answer",
+  "say": [
+   [
+    0.6,
+    "Hey Lamp, tell me about the moon for a whole minute, just by talking."
+   ],
+   [
+    15,
+    "Is it true that it moves the sea?"
+   ]
+  ],
+  "want": "the second line is heard word for word and answered; not a stop, not the name",
+  "max": 60,
+  "quiet": 5,
+  "begin": 14,
+  "voice": "Samantha"
+ },
+ {
+  "id": "over-08",
+  "row": "You ask something, and it answers",
+  "kind": "a person speaks over a long answer",
+  "say": [
+   [
+    0.6,
+    "Hey Lamp, tell me a long story about an old train that wanted to see the sea, yourself, right now."
+   ],
+   [
+    18,
+    "What was the train called?"
+   ]
+  ],
+  "want": "the second line is heard word for word and answered; not a stop, not the name",
+  "max": 60,
+  "quiet": 5,
+  "begin": 14,
+  "voice": "Daniel"
+ },
+ {
+  "id": "over-09",
+  "row": "You ask something, and it answers",
+  "kind": "a person speaks over a long answer",
+  "say": [
+   [
+    0.6,
+    "Hey Lamp, talk for a minute about what bees do all day."
+   ],
+   [
+    16,
+    "And what do they do in winter?"
+   ]
+  ],
+  "want": "the second line is heard word for word and answered; not a stop, not the name",
+  "max": 60,
+  "quiet": 5,
+  "begin": 14,
+  "voice": "Karen"
+ },
+ {
+  "id": "over-10",
+  "row": "You ask something, and it answers",
+  "kind": "a person speaks over a long answer",
+  "say": [
+   [
+    0.6,
+    "Hey Lamp, tell me the story of the three little pigs, the whole of it, yourself."
+   ],
+   [
+    17,
+    "No, the one with the seven dwarfs."
+   ]
+  ],
+  "want": "the second line is heard word for word and answered; not a stop, not the name",
+  "max": 60,
+  "quiet": 5,
+  "begin": 14,
+  "voice": "Moira"
+ }
+]
