@@ -978,6 +978,9 @@ impl ActRequest {
     /// `true` on an act of the library asked for its moves alone (contract 0.347): its light and its
     /// sounds are left out. A program's gesture is one, as the program lights the ring itself.
     pub const MOVES_ALONE: &str = "moves_alone";
+    /// The feeling that a talk's move shows ([`crate::FeltKind`]), where the talk named only the
+    /// feeling and nobody chose the move (contract 0.337). What the words ask next takes its place.
+    pub const SHOWS: &str = "shows";
     /// `true` on a skill's light that is owed ([`Self::owed`]).
     pub const OWED: &str = "owed";
     /// How high a `stand` is to be, 1 to 100 percent of the lamp's own ([`Self::share`]).
@@ -1156,6 +1159,11 @@ impl ActRequest {
             && self.action.kind == ActionKind::Talk
             && (self.action.args.get(Self::PRIORITY))
                 .is_some_and(|named| *named == serde_json::json!(crate::Priority::Safety))
+    }
+
+    /// Whether it is the move of a feeling a talk named ([`Self::SHOWS`]).
+    pub fn shows_a_feeling(&self) -> bool {
+        self.from == ActFrom::Talk && self.action.args.contains_key(Self::SHOWS)
     }
 
     /// The priority a computer's program names for its act, if it names one.

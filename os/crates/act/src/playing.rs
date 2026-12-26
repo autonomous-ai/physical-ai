@@ -211,6 +211,7 @@ impl Act {
             ActRequest::SOURCE,
             ActRequest::PRIORITY,
             ActRequest::MOVES_ALONE,
+            ActRequest::SHOWS,
         ];
         args.retain(|name, _| !said.contains(&name.as_str()));
         let args = args.into_iter().collect();
@@ -1114,6 +1115,26 @@ mod tests {
             lamp.until("its end", |lamp| !lamp.end_of(id).is_empty());
             assert_eq!(lamp.end_of(id), [(Went::Did, None)]);
         }
+    }
+
+    /// A feeling's move that still runs as the words come to the next act ends there, and the next one
+    /// plays: it was the feeling that was named, and the act that was chosen.
+    #[test]
+    fn an_act_marked_in_an_answer_takes_the_place_of_its_feelings_move() {
+        let mut lamp = Lamp::new("a9feels", SWAYS);
+        lamp.until("the list", |lamp| lamp.act.library.has("sway"));
+        for (id, args) in [("a1", json!({"shows": "happy"})), ("a2", json!({}))] {
+            let now = pai_ipc::monotonic_us();
+            let ask = json!({"id": id, "at_us": now, "cause": "l-7", "from": "talk",
+                "action": {"kind": "act", "what": "sway", "args": args}, "when": {"of": "l-7", "mark": id}});
+            lamp.requests.publish_json(now, &ask).unwrap();
+            lamp.act.phrases.begins("l-7", id, now);
+            let moves = lamp.moves();
+            lamp.until("its move", |lamp| lamp.moves() == moves + 1);
+        }
+        lamp.until("the feeling's end", |lamp| !lamp.end_of("a1").is_empty());
+        assert_eq!(lamp.end_of("a1"), [(Went::Cut, Some("instead".into()))]);
+        assert!(lamp.end_of("a2").is_empty());
     }
 
     /// The voice gave a talk up before its first word, so it begins no phrase of it and tells no end of

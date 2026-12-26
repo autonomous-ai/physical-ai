@@ -352,7 +352,9 @@ before that.
     (`withdrawn`), and a speech that is cut takes it along (`speech_over`). Behind a move that came another way,
     which may be long, so does a speech said to its end;
   - while the same speech's mark before it still plays, it waits for that one to end (`follows`): a living
-    thing finishes its nod, then tilts its head. One place: the next mark takes it (`withdrawn`). A gesture belongs to
+    thing finishes its nod, then tilts its head. Only the move of a feeling doesn't make it wait (`args.shows`,
+    [0.337](contract/0.337.md)): the talk named the feeling and not the move, so this one takes its place there
+    (`cut`, `instead`). One place: the next mark takes it (`withdrawn`). A gesture belongs to
     its words: once they are all said and it still waits, it goes no further (`speech_over`). An act asked for with the tool
     is never cut by a mark, and one that waits goes before the next mark (`busy`);
   - once its speech is over with its phrase never begun, it is

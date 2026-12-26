@@ -13389,15 +13389,24 @@ async fn a_feeling_in_a_reply_makes_the_smaller_move() {
     for (says, moves) in [
         (
             "[feel happy] That's lovely!",
-            vec![("delight", json!({"size": 0.5, "speed": 0.8}))],
+            vec![(
+                "delight",
+                json!({"shows": "happy", "size": 0.5, "speed": 0.8}),
+            )],
         ),
         (
             "[feel excited] You got it!",
-            vec![("delight", json!({"size": 0.6, "speed": 1.6}))],
+            vec![(
+                "delight",
+                json!({"shows": "excited", "size": 0.6, "speed": 1.6}),
+            )],
         ),
         (
             "[feel sad] Oh. [delight] But look!",
-            vec![("droop", json!({"size": 0.5})), ("delight", json!({}))],
+            vec![
+                ("droop", json!({"shows": "sad", "size": 0.5})),
+                ("delight", json!({})),
+            ],
         ),
     ] {
         let stage = Arc::new(Stage {

@@ -42,9 +42,7 @@ pub enum Marked {
     /// An act of the library, by its name.
     Act(String),
     /// The act a feeling makes where it is named, chosen here ([`Marked::gesture`]) and never written:
-    /// the move of medium strength. The whole gesture is for the thinking's big one, the rare moment. In
-    /// a reply it went on for 5 s after the last word, and 17 of 21 moves that the model had marked for
-    /// its words were never made (the forty moments, 26 Dec).
+    /// the move of medium strength. The whole gesture is for the thinking's big one, the rare moment.
     Shown(FeltKind, String),
     Light(&'static str),
     /// A name from the same vocabulary as the thinking, never an act inferred from its words.
@@ -206,14 +204,17 @@ impl Marked {
         }
     }
 
-    /// How far the act goes and how quickly, where that isn't as its file has it.
+    /// Of a feeling's own act: the feeling, and how far and how quickly it goes where that isn't as its
+    /// file has it.
     fn args(&self) -> std::collections::BTreeMap<String, serde_json::Value> {
         let Self::Shown(kind, name) = self else {
             return Default::default();
         };
         let near = pai_expression::gesture::nearest_at_medium(kind.dials());
         let made = near.iter().find(|made| made.name == name);
-        made.map(|made| made.args()).unwrap_or_default()
+        let mut args = made.map(|made| made.args()).unwrap_or_default();
+        args.insert(ActRequest::SHOWS.to_owned(), serde_json::json!(kind));
+        args
     }
 
     /// The ask of `pai-act`, as the talker's: at the phrase `when` names, or at once. None for a

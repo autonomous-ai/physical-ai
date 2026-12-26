@@ -418,6 +418,8 @@ struct Turn {
     source: Option<String>,
     /// The speech it is marked in ([`speech_of`]).
     speech: Option<String>,
+    /// Whether it is the move of a feeling a talk named: the words' next act takes its place.
+    of_a_feeling: bool,
     rank: u8,
     /// Whether it's a person's: they asked for it ([`by_a_person`]), or it's
     /// the turn to their call ([`reflex`]).
@@ -1081,6 +1083,7 @@ impl Turns {
             // A paired one's takes any other's too: another computer's, a skill's, the lamp's own. Not
             // what a person asked for, nor a higher rank's.
             let next_step = same_plan && request.from == ActFrom::Skill
+                || device == Device::Head && self.takes_the_place(request, turn)
                 || request.from == ActFrom::Computer && turn.source.as_deref() == request.source()
                 || paired(request) && !turn.asked && rank_of(request) <= turn.rank;
             if same_plan && !next_step {
@@ -1090,9 +1093,8 @@ impl Turns {
                 self.following.push_back(request.clone());
                 return Taken::Follows;
             }
-            let instead =
-                next_step || device == Device::Head && self.takes_the_place(request, turn);
-            if !instead && (!goes_before(request, turn, device) || self.answered_by(request, turn))
+            if !next_step
+                && (!goes_before(request, turn, device) || self.answered_by(request, turn))
             {
                 // Turning to who spoke is short, and the lamp's first words come within it: the laugh marked on them
                 // waits it out, where it was lost, and a second look too: a call asks for two. A gesture marked
@@ -1127,6 +1129,7 @@ impl Turns {
             Turn {
                 source: request.source().map(str::to_owned),
                 speech: speech_of(request).map(str::to_owned),
+                of_a_feeling: request.shows_a_feeling(),
                 act: act_of(request, now_us),
                 rank: rank_of(request),
                 asked: by_a_person(request) || reflex(request),
@@ -1231,6 +1234,7 @@ impl Turns {
             .or_insert_with(|| Turn {
                 source: act.source().map(str::to_owned),
                 speech: speech_of(act).map(str::to_owned),
+                of_a_feeling: act.shows_a_feeling(),
                 act: act_of(act, now_us),
                 rank: rank_of(act),
                 asked: by_a_person(act),
@@ -1671,6 +1675,11 @@ impl Turns {
     /// first; with either unknown it waits. Moves of one line are one plan, and go in order. A skill's
     /// step counts by the line its run was asked in, so an older dance takes nothing back.
     fn takes_the_place(&self, request: &ActRequest, turn: &Turn) -> bool {
+        // The talk chose this one, and of the other it named only the feeling. Waiting it out, 15 of 19
+        // moves chosen for the words were never made (the forty moments, 26 Dec).
+        if request.from == ActFrom::Talk && turn.of_a_feeling {
+            return true;
+        }
         let older = turn.act.asked_by.as_ref();
         let older = older.and_then(|line| found(&self.lines_ended, line));
         by_a_person(request) && older.is_some_and(|older| self.line_us(request) > Some(older))
@@ -2024,6 +2033,7 @@ impl Turns {
                     Turn {
                         source: request.source().map(str::to_owned),
                         speech: speech_of(&request).map(str::to_owned),
+                        of_a_feeling: request.shows_a_feeling(),
                         act: act_of(&request, now_us),
                         rank: rank_of(&request),
                         asked: by_a_person(&request),
@@ -5626,6 +5636,50 @@ mod tests {
         assert_eq!(fourth, Taken::Passed("busy"));
         assert!(turns.has_head("d1"));
         assert_eq!(turns.waiting(), 0);
+    }
+
+    /// The move of a feeling gives way to what the words ask next, and waits for what they asked before.
+    #[test]
+    fn a_feelings_move_gives_way_to_the_next_one_of_the_words() {
+        let no = &unjudged;
+        let marked = |id: &str, of: &str, feeling: Option<&str>| {
+            let mut request = req(id, of, "talk", "body", "nod");
+            request.when = Some(pai_msgs::ActWhen::Phrase(pai_msgs::ActPhrase {
+                of: of.into(),
+                mark: id.into(),
+            }));
+            let feeling = feeling.map(|kind| (ActRequest::SHOWS.to_owned(), json!(kind)));
+            request.action.args.extend(feeling);
+            request
+        };
+        let given = |taken: Taken| matches!(taken, Taken::Given(_));
+        // Its own answer's mark, a feeling its words turn to, and the next answer's.
+        for next in [
+            marked("m2", "l-7", None),
+            marked("m2", "l-7", Some("playful")),
+            marked("m2", "l-8", None),
+        ] {
+            let mut turns = Turns::new();
+            let sad = marked("m1", "l-7", Some("sad"));
+            assert!(given(turns.request(&sad, &open(), no, 10)));
+            assert!(given(turns.request(&next, &open(), no, 20)), "{next:?}");
+            assert!(turns.has_head("m2") && turns.waiting() == 0);
+        }
+        // One the talk chose is made to its end first, and nobody else's takes the feeling's place.
+        let mut turns = Turns::new();
+        assert!(given(turns.request(
+            &marked("m1", "l-7", None),
+            &open(),
+            no,
+            10
+        )));
+        let sad = marked("m2", "l-7", Some("sad"));
+        assert_eq!(turns.request(&sad, &open(), no, 20), Taken::Follows);
+        let mut turns = Turns::new();
+        assert!(given(turns.request(&sad, &open(), no, 10)));
+        let own = req("t1", "s-1", "thought", "body", "nod");
+        assert!(!given(turns.request(&own, &open(), no, 20)));
+        assert!(turns.has_head("m2"));
     }
 
     /// A move marked on the lamp's first words waits out its turn to who spoke, 2 s at most, and then plays: a laugh at
