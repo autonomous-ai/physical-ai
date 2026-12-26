@@ -7431,3 +7431,56 @@ fn eyes_shut_never_invents_a_wish_from_a_gap_or_a_fault() {
     );
     assert_eq!(shut(&mut run, after), None);
 }
+
+#[test]
+fn the_face_that_asked_stays_with_the_job_until_forgotten() {
+    let mut run = Replay::new();
+    run.feed(
+        Input::Faces,
+        "eyes",
+        T0,
+        json!({"faces": [face_json("f1", 0.3, true, None)]}),
+    );
+    let mut line = over("l-1", Some("Find the trains."), T0 + S);
+    line["face"] = json!("f1");
+    line["who"] = json!(1);
+    run.feed(Input::HearingLine, "voice", T0 + S, line);
+    let work = json!({"store_id":"a".repeat(32), "tasks":[{"id":1,"status":"started",
+        "line_us": T0 + S,"cause":"l-1","goal":"Find the trains"}]});
+    run.feed(Input::Work, "tasks", T0 + 2 * S, work.clone());
+    let first = run
+        .world
+        .view(T0 + 2 * S, false)
+        .happened
+        .unwrap()
+        .task_faces;
+    assert!(first.contains_key("l-1"));
+    for n in 3..45 {
+        let at = T0 + n * S;
+        run.feed(
+            Input::HearingLine,
+            "voice",
+            at,
+            over(&format!("l-{n}"), Some("Another line."), at),
+        );
+    }
+    run.feed(Input::Work, "tasks", T0 + 45 * S, work.clone());
+    assert_eq!(
+        run.world
+            .view(T0 + 45 * S, false)
+            .happened
+            .unwrap()
+            .task_faces,
+        first
+    );
+    run.world.forget(T0 + 46 * S, T0 + 46 * S);
+    run.feed(Input::Work, "tasks", T0 + 47 * S, work);
+    assert!(
+        run.world
+            .view(T0 + 47 * S, false)
+            .happened
+            .unwrap()
+            .task_faces
+            .is_empty()
+    );
+}

@@ -82,6 +82,21 @@ impl Mind {
         let Some((store_id, one)) = one else {
             return not_taken("no_such_work_of_theirs");
         };
+        if one.waits_with().is_some() {
+            let world = self.senses.world().unwrap_or_default();
+            let face = self.sayer_of(line).and_then(|speaker| speaker.face_n);
+            if crate::owed::answerer(
+                &one,
+                person.as_deref(),
+                face,
+                &world,
+                self.senses.private_room(),
+            )
+            .is_none()
+            {
+                return not_taken("no_such_work_of_theirs");
+            }
+        }
         let actors = self.actors.clone();
         let read = move || words_of(actors.as_ref(), &store_id, &one);
         let read = tokio::task::spawn_blocking(read).await;

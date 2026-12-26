@@ -12,6 +12,10 @@ use serde::{Deserialize, Serialize};
 /// ([`crate::FIELDS_STAY_ON_THE_LAMP`]) and no skill is given it ([`crate::WorldView::for_skills`]).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorldHappened {
+    /// What face said each line that gave the lamp unnamed work. The
+    /// number belongs only to this world. The words are not kept here.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub task_faces: std::collections::BTreeMap<String, u64>,
     /// The newest picture the eyes looked at. The picture itself comes from `camera/glimpse`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub picture: Option<WorldPicture>,
