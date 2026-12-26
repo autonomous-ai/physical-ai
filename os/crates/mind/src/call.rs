@@ -484,7 +484,7 @@ impl Call {
     ///
     /// With no word named (`None`), the model couldn't say which: a pause here,
     /// and nothing is said of it. `pai-gate` has the lamp still already
-    /// (contract 0.305); the line's words then tell what it was, and only that
+    /// (contract 0.308); the line's words then tell what it was, and only that
     /// is said.
     ///
     /// False when it asked nothing: there was nothing for it to stop.

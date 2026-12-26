@@ -1143,7 +1143,7 @@ pub struct CallVerdict {
     pub over: Vec<OverWhat>,
     /// `pai-stop` heard what may be a stop in the line, or just before it
     /// began (contract 0.122), and this verdict says what it was: `pai-gate`,
-    /// which holds the motors since, lets them go (contract 0.305). None is
+    /// which holds the motors since, lets them go (contract 0.308). None is
     /// said on the line before that is known. A fact for the model that
     /// answers, too, which judges by the words.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]

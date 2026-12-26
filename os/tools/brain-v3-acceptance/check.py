@@ -6304,7 +6304,7 @@ def lifted_after(messages, held, after_us):
 
 def scene_first_hold_silent(messages, report, args, requests):
     """The hold, alone (PM 13:16): a stop or wait heard with no word over the lamp's words holds the body at once, nothing is
-    judged of it before its words are read (contract 0.305), and with no words after it the hold lifts by itself about 3 s
+    judged of it before its words are read (contract 0.308), and with no words after it the hold lifts by itself about 3 s
     later."""
     found = unnamed_hearing(messages, report)
     if not found:

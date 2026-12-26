@@ -889,7 +889,7 @@ fn a_line_whose_start_was_never_read_is_judged_from_its_words() {
 }
 
 /// The one-score stop model can't say "stop" from "wait": `pai-gate` has the lamp still at once
-/// (contract 0.305), and the words say what it was, once, and that the word was heard.
+/// (contract 0.308), and the words say what it was, once, and that the word was heard.
 #[test]
 fn a_hearing_with_no_word_named_is_said_as_the_words_tell() {
     let told = |call: &mut Call, now_us: u64| -> Vec<_> {

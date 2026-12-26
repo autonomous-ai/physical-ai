@@ -2334,7 +2334,7 @@ pub struct StopHeard {
     /// the lamp then goes still, and the words settle it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub word: Option<StopWord>,
-    /// What the lamp was at as it was said, or a moment before (contract 0.305): what there was to
+    /// What the lamp was at as it was said, or a moment before (contract 0.308): what there was to
     /// stop. With neither they are words of a talk, and `pai-gate` holds nothing.
     #[serde(default, skip_serializing_if = "StopOver::is_nothing")]
     pub over: StopOver,

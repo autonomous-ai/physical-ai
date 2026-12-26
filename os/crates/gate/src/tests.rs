@@ -578,7 +578,7 @@ fn told(line: &str, kind: Option<CallKind>, at_us: u64) -> CallVerdict {
     }
 }
 
-/// A stop word heard over something to stop (contract 0.305): the body is held
+/// A stop word heard over something to stop (contract 0.308): the body is held
 /// at once, no stop is said, and what the mind makes of the line's words ends
 /// it: "stop" as a stop, "wait" or anything else at once, no words by itself.
 #[test]

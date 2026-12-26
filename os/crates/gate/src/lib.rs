@@ -22,7 +22,7 @@
 //!   stopped, and when (the PM's 8078240533, 4: a lamp told to stop in the evening
 //!   greeted nobody in the morning).
 //! - A stop word `pai-stop` hears over something to stop (`stop/heard`,
-//!   contract 0.305) may be a "wait", or neither: `gate/hold` holds `move`
+//!   contract 0.308) may be a "wait", or neither: `gate/hold` holds `move`
 //!   (why `maybe_stop`) at once, until `pai-mind` says by the line's words what
 //!   it was, for [`GateStop::HOLDS`] at most. With no mind there to say it, it
 //!   was a stop: the first second of a stop waits for no judgment.

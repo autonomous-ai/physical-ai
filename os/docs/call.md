@@ -157,7 +157,7 @@ by a model, with the words as backup, and `pai-call` decides.
   line it opened is not called.
 - **A hearing that doesn't name its word** (the one-score model can't tell
   "stop" from "wait") is not judged here before its words are read (contract
-  [0.305](contract/0.305.md)): `pai-gate` holds the motors and the voice goes
+  [0.308](contract/0.308.md)): `pai-gate` holds the motors and the voice goes
   quiet at once, by `stop/heard` itself. The line's words then say it once: a
   stop, a pause for a "wait", or a line like any other. Each of these verdicts
   has `stop_sound`, and that ends the gate's hold. With no words, or one
