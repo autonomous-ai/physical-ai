@@ -477,10 +477,11 @@ When the stop model heard a stop in the line (`stop/heard`) and its words name n
 sound was much like "stop" or "wait", that the lamp went still for it, and that the words may be written
 wrong. Then it may answer `stop` or `wait` too, and `pai-mind` says that verdict. It is told what those two mean: a stop
 or a hold is all they want, and a line that wants more ("Wait, what did she say?") is `lamp`. While the lamp was speaking it
-may also answer `own`: the words were the lamp's own voice, back by its microphone. When the ears have said how
-sure they are that a person spoke (`person_sure`, [contract 0.306](contract/0.306.md)), it is told after the line what is
-likelier, a person or a noise such as its own motors, and it may answer `nobody`. Told so, it took 4 of 20 noises of the
-motors for itself in place of 20, and a person's same words 20 of 20 as before (core-loop-m2, 26 Dec). Voices are told as "voice A" and "voice B",
+may also answer `own`: the words were the lamp's own voice, back by its microphone. When the ears find a noise likelier than speech
+(`person_sure`, [contract 0.306](contract/0.306.md)), the judge hears how likely a noise was and may answer `nobody`.
+The question about noise came from the lamp hearing its own motors as words (core-loop-m2, 26 Dec). When the ears
+favour speech, give both the same chance or have no result, the ordinary question stands. A late result only
+changes the question if it adds, removes or changes the evidence for noise. Voices are told as "voice A" and "voice B",
 never by an id or a name.
 
 `Heard::of` fills it from the line and `world/state`: all that `happened` still tells was said before
