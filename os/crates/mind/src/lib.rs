@@ -992,10 +992,16 @@ pub trait Senses: Send + Sync + 'static {
     fn said_to(&self, _line: &str) -> Option<held::SaidTo> {
         None
     }
-    /// The line the voice is answering now (`voice/now`): none by default, while it answers nobody,
+    /// The line the voice is answering now, or owes an answer (`voice/now`): none by default, while it answers nobody,
     /// or once the voice is gone.
     fn answering_now(&self) -> Option<String> {
         None
+    }
+    /// Whether the voice has the answer to `line`, and it isn't over: no longer than the voice says so.
+    /// One that is only owed (`voice/now`'s `owed`) is not there: the voice waits for the mind's word on
+    /// it, so the mind may not wait for the voice's.
+    fn voice_has(&self, line: &str) -> bool {
+        self.answering_now().as_deref() == Some(line)
     }
     /// The asks that have the voice's turn or wait for it, by `pai-act`'s word (`act/now`): none by
     /// default, or once it is gone.
@@ -3082,6 +3088,15 @@ impl Mind {
         }
         self.came_to(awaited, &mut results).await;
         self.not_done(cause, calls, &results);
+        if (calls.iter()).any(|call| pai_schedule::tools::is_tool(&call.name))
+            && let Ok(Some((zone, now_ms))) = tokio::task::spawn_blocking(time::zone_now).await
+        {
+            for (call, result) in calls.iter().zip(&mut results) {
+                if pai_schedule::tools::is_tool(&call.name) {
+                    time::when_in_words(result, &zone, now_ms);
+                }
+            }
+        }
         for (call, result) in calls.iter().zip(&results) {
             if call.name == acts::ACT && result["ok"] == true {
                 answer

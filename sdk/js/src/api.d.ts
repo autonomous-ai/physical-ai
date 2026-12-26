@@ -430,6 +430,8 @@ export declare const topics: {
   readonly onboarding_pending: Topic<"onboarding/pending", unknown>;
   /** No longer sent: nothing on the robot says it any more, and nothing replaces it. */
   readonly peek_monitor: Topic<"peek/monitor", unknown>;
+  /** No longer sent: read tasks/status for the tasks under way; think_slow tells its own steps to on_step. */
+  readonly tasks_step: Topic<"tasks/step", unknown>;
   /** No longer sent: read world/events and take the events of kind arrived. */
   readonly voice_arrival: Topic<"voice/arrival", unknown>;
   /** No longer sent: nothing on the robot sends it, and nothing replaces it. */
@@ -1451,7 +1453,7 @@ export type VoiceLink = { state: Link; reason?: LinkFault | null };
 export type VoiceMute = { muted: boolean; reason?: MuteReason | null; muted_by?: MutedBy | null; control?: boolean; hears_name?: boolean };
 
 /** `voice/now`: which line of a person's the voice is answering now (contract 0.120), kept, so one lost is made good within a second. */
-export type VoiceNow = { answers?: string | null; at_us: number };
+export type VoiceNow = { answers?: string | null; at_us: number; owed?: boolean };
 
 /** `voice/phrase`: a marked phrase plays at `at_us`, or, with `ended`, no more of `of`'s phrases will. */
 export type VoicePhrase = { of: string; mark?: string | null; at_us: number; ended?: PhrasesEnd | null };

@@ -234,7 +234,7 @@ fn forgotten_subjects(ask: &serde_json::Map<String, Value>) -> Option<Vec<Vec<St
         return None;
     }
     let about: Vec<Vec<String>> = serde_json::from_value(ask.get("about")?.clone()).ok()?;
-    let subjects = crate::service_records::subjects_of(&about);
+    let subjects = crate::subjects::subjects_of(&about);
     let fits = (1..=4).contains(&about.len())
         && subjects.len() == about.len()
         && about

@@ -20,10 +20,6 @@ const MAY_NAME_IT: &[(&str, &str)] = &[
         "names the topic in NEVER_READ, so that no skill is ever given it",
     ),
     (
-        "voice-eval",
-        "names the topic only to count a left-out message by it (BUS_TOPICS), never reads one",
-    ),
-    (
         "update",
         "its stable_writes test pins pai-eyes.service, whose comment names the topic",
     ),
