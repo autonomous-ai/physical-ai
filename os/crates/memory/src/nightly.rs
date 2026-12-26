@@ -1196,7 +1196,7 @@ impl Days {
     /// observations only, so a line said and never kept had nothing to
     /// match and stayed; this keeps the night from keeping it. A person's
     /// mark reaches every line of theirs, the room's too; one asked of the
-    /// room, whoever asked it, every line the room keeps ([`FORGOT_AT`]). A
+    /// room by nobody the lamp knows, every line the room keeps ([`FORGOT_AT`]). A
     /// rules scope has no night and marks nothing.
     pub fn forget_mark(&mut self, person: &Person) -> Result<()> {
         if !pai_msgs::known::is_person_id(person.as_str()) && person.as_str() != Person::EVERYONE {
@@ -2946,6 +2946,48 @@ mod tests {
             );
         }
         assert_eq!(read, []);
+    }
+
+    /// Whose forget it was: the night passes over what the one who asked it
+    /// said, and still reads what others did; over everybody's when nobody
+    /// known asked. What has the words goes, whoever said it.
+    #[test]
+    fn a_forget_keeps_the_night_off_the_askers_lines_alone() {
+        const LAN: &str = "p-00000000000000b2";
+        let days = [NOW, NOW + DAY_MS];
+        for (speaker, theirs) in [
+            (json!(LAN), true),
+            (json!(MAI), false),
+            (json!("guest-1"), false),
+            (Value::Null, false),
+        ] {
+            let mut s = Scratch::new("said-asker");
+            for at in days {
+                room_line(&mut s, at, "My sister moved to Hue.", Some(MAI));
+                room_line(&mut s, at + 1, "The party is on Friday.", Some(MAI));
+                room_line(&mut s, at + 2, "We dance all night then.", Some(LAN));
+            }
+            let mut ask = json!({"op":"forget_about","about":[["party"]]});
+            if !speaker.is_null() {
+                ask["speaker"] = speaker.clone();
+            }
+            assert_eq!(s.ask(ask, NOW + 2 * DAY_MS)["removed"], 2, "{speaker}");
+            for at in days {
+                let mais: &[&str] = if theirs {
+                    &["My sister moved to Hue."]
+                } else {
+                    &[]
+                };
+                assert_eq!(heard(&s.prepare(at, NOW + 3 * DAY_MS)), mais, "{speaker}");
+                let day = Day::at(at, &crate::store::LocalTime::Offset(0)).unwrap();
+                let lans = s.ask(
+                    json!({"op":"nightly_prepare","person":LAN,"day":day.to_string()}),
+                    NOW + 3 * DAY_MS,
+                );
+                let read = speaker == json!(MAI);
+                assert_eq!(heard(&lans).len(), usize::from(read), "{speaker} {lans}");
+            }
+        }
     }
 
     /// A forget the memory refused forgot nothing, so the night still reads.

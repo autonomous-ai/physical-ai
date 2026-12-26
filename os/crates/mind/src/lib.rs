@@ -2640,8 +2640,8 @@ impl Mind {
         }
     }
 
-    /// A call that keeps something, with who said it when the lamp knows and, for a correction, the
-    /// numbers this answer was told: never the model's word for either.
+    /// A call that keeps or forgets something, with who said it when the lamp knows and, for a
+    /// correction, the numbers this answer was told: never the model's word for either.
     async fn kept_for(&self, mut call: Call, answer: &Answer) -> Call {
         if acts::keeps(&call.name) && call.args.is_object() {
             call.args[acts::SPEAKER] = serde_json::json!(self.who_said(answer).await);
@@ -2652,6 +2652,8 @@ impl Mind {
                 .and_then(|number| number.checked_sub(1));
             let takes = at.and_then(|at| answer.wishes.get(usize::try_from(at).ok()?));
             call.args[acts::TAKES] = serde_json::json!(takes);
+        } else if call.name == acts::FORGET && call.args.is_object() {
+            call.args[acts::SPEAKER] = serde_json::json!(self.who_said(answer).await);
         }
         call
     }
