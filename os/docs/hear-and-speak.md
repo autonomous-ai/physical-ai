@@ -170,7 +170,7 @@ programs' pages; each reader's code is read before its topic goes.
 | `apps/context`, `apps/said`: a program's live line, what it said aloud | `pai-mind`, beside the programs' tools it has already |
 | `speaker/audio`: a paired computer's sound | `pai-speak`, with its ask on the socket |
 | `selftest/speaker/request`, `selftest/speaker` | `pai-speak` |
-| `voice/now` | Nobody, once the code of its two readers, `pai-act` and `pai-mind`, is gone: an answer is an ask of `pai-act`'s, and it knows its own |
+| `voice/now` | Nobody, once the code of its two readers, `pai-act` and `pai-mind`, is gone: an answer is an ask of `pai-act`'s, and it knows its own. `pai-act` also knows by it that a voice began again; another message `pai-speak` keeps can say that |
 | `voice/progress`, `voice/timing`, `voice/activity`, `voice/sound`, `voice/level`, `light/reached` | `pai-light` and `pai-expression`, from `hearing/turn`, `voice/state` and `speaker/played` |
 | `voice/heard` | Its readers read `hearing/line` (contract 0.290), and `pai-skills` tells it to the skills. For released programs `pai-bridge` makes the old message from it (the laptop team) |
 | `voice/state`, `voice/line` | Stay, with today's fields. `listening` and `thinking` no longer come on `voice/state`; `pai-bridge` can make them from `hearing/turn` |
