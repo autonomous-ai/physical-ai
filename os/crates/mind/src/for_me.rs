@@ -656,18 +656,24 @@ pub(crate) async fn ask_beside(
 }
 
 fn whose_voice(own: &str, heard: &Heard) -> Ask {
-    let system = "Whose voice was that? Answer with one word, mine or theirs.";
+    // Bench M2 (b), #12992, 8105388006. Who "mine" and "theirs" are
+    // matters here, especially for a short interruption.
+    let system = "You are a small lamp on somebody's desk. You were speaking just now, and your \
+                  microphone hears you too. A short scrap of your own voice may be written down as \
+                  other words. A person may also speak over you, even briefly. Decide whose voice \
+                  a sound was. Answer with one word: mine, if it was your own voice, or theirs, if \
+                  a person said it.";
     let mut words = format!(
-        "You were saying {}\nYour microphone heard {}",
+        "You yourself were saying {}. Just then your microphone heard: {}",
         quoted(own),
         quoted(&heard.words)
     );
     if let Some(ms) = heard.speech_ms {
-        let _ = write!(
-            words,
-            "\nIn the sound, {}.",
-            crate::held::speech_duration(ms)
-        );
+        let mut duration = crate::held::speech_duration(ms);
+        if let Some(first) = duration.get_mut(..1) {
+            first.make_ascii_uppercase();
+        }
+        let _ = write!(words, "\n{duration}.");
     }
     Ask::line(system, &words, Vec::new())
 }
@@ -1457,6 +1463,25 @@ mod tests {
                 assert_eq!(ask_in(question, &*model, &heard).await, Ok(expected));
             }
         }
+    }
+
+    #[test]
+    fn the_voice_question_tells_who_may_have_interrupted() {
+        let heard = Heard {
+            words: "3 and the morning.".into(),
+            speech_ms: Some(80),
+            ..logo()
+        };
+        let ask = whose_voice("Three in the morning, and the old keeper", &heard);
+        assert_eq!(
+            ask.messages[1]["content"],
+            "You yourself were saying \"Three in the morning, and the old keeper\". Just then your microphone heard: \"3 and the morning.\"\nWhat sounded like speech in it lasted 0.1 s."
+        );
+        let question = ask.messages[0]["content"].as_str().unwrap();
+        assert!(question.contains("A person may also speak over you, even briefly."));
+        assert!(
+            question.ends_with("mine, if it was your own voice, or theirs, if a person said it.")
+        );
     }
 
     #[tokio::test]
