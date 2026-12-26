@@ -838,7 +838,7 @@ lamp too (#11774). The open PR that moves a caller is given beside it.
 | `light/call` | pai-light, `pai` | pai-act as `pai` | pai-act, the `light` tool, whoever asked it ([light.md](light.md#the-light-tool)) | none |
 | `voice/set` | pai-setup settings, root | pai-act as `pai` | pai-act, a person's "stop looking at me", "speak Spanish from now on" or "use Brian's voice" ([contract 0.167](contract/0.167.md)) | none |
 | `services/linked` | pai-services, root | pai-mind and pai-control as `pai` | pai-mind, a person's "which of my accounts are linked?" ([contract 0.191](contract/0.191.md)) | none |
-| `schedule/call` | pai-schedule, `pai` | pai-act, pai-mind, pai-cloud, pai-skills and pai-control as `pai`; pai-voice as root | all of them: pai-act for every change, the others for the list and a person's whole forget ([schedule.md](schedule.md#who-asks-and-how)) | none: `/run/pai-schedule/call.sock` stays for a hand and the developer kit |
+| `schedule/call` | pai-schedule, `pai` | pai-act, pai-mind, pai-tasks, pai-cloud, pai-skills and pai-control as `pai`, pai-voice as root | pai-mind alone sets a skill, pai-tasks alone collects and acknowledges it. Timer and reminder changes go through pai-act ([schedule.md](schedule.md#who-asks-and-how)) | none: `/run/pai-schedule/call.sock` stays for a hand and the developer kit |
 | `cloud/day_used` | pai-cloud, `pai` | pai-skills as `pai` | pai-skills, the relay's day used before a skill's run and in its run line (`pai_skills::relay_share`, #10709 A43): one empty call, the forwarder's reading as the reply, `{}` with none; no answer within 500 ms is not known, so the run goes | none: pai-skills read the forwarder's `/var/lib/pai-cloud/day-used.json` before, which is now pai-cloud's alone |
 | `memory/remember`, `memory/recall` | pai-memory, `pai-memory` | pai-voice as root | pai-thought, a moment kept for good, its picture attached (`memory/remember`'s `op: "moment"`, contract 0.103; `thought.md` "A moment kept for good") | `/run/pai-memory/memory.sock`: pai-voice (`PAI_MEMORY_SOCKET`); pai-cloud's face removal, a tool run as root by hand (`face_remove.rs`): its ask is memory's `forget_person`, a forget, so it moves to `memory/forget` |
 | `memory/forget` | pai-memory, `pai-memory` | pai-voice as root; pai-mind (`forget_about`, 0.105, `asked_back`, and `forget_person` with `said`, 0.297), pai-cloud and pai-control as `pai` | none | `/run/pai-memory/forget.sock`: pai-cloud (`PAI_MEMORY_FORGET_SOCKET`, #11760); pai-control (#11759). The face-removal tool's `forget_person` on `memory.sock` (row above) belongs here too, once the service names root by hand, as `eyes/who` does |
@@ -873,7 +873,8 @@ writer list, since a one-shot writer is never alive to be named
 ([setup.md](setup.md), "The owner's language on the bus"). `setup/zone`, the
 time zone a person gave, goes with it, for `pai-world`, and `setup/voice`, the
 voice the lamp speaks in, for `pai-mind`, as is `setup/place`, the area a
-person set in the app. The voice and
+person set in the app. `setup/character`, how they wrote that they would like
+the lamp to be, is for `pai-mind` and `pai-thought` (contract 0.375). The voice and
 the first stand still read the file.
 
 A caller may give a call up while it waits (`Client::call_while`, which
@@ -1042,7 +1043,7 @@ of each, and its kind and period as a declaration, are in
 
 | Topic | What it carries | Kind | Published by | How often |
 |---|---|---|---|---|
-| `mic2/over_voice` | The same 20 ms of microphone 2 as on `mic2/audio`, with a person over the lamp's voice kept, and more of that voice: for `pai-stop`, and for `pai-hear`, which reads the sound around such a word | stream | The voice, with `mic2/audio` | 50 a second |
+| `mic2/over_voice` | The same 20 ms of microphone 2 as on `mic2/audio`, with a person over the lamp's voice kept, and more of that voice: for `pai-stop`, and for `pai-hear`, which reads from it what is said over that voice. It is told just before the block of `mic2/audio` it goes with | stream | The voice, with `mic2/audio` | 50 a second |
 | `speaker/play` | The lamp's own sound, to be played, and "drop the rest" (0.252) | stream | `pai-speak`, not built yet | 50 a second while it speaks |
 | `speaker/played` | What of it was heard, and when, and how it ended (0.252) | stream | `pai-sound`, not built yet | 50 a second while it speaks |
 | `mic1/audio` | Sound, 20 ms at a time (16 kHz, one channel), as `json+pcm`: the plain microphone in the base. Read by `pai-hear` ([pai-hear.md](pai-hear.md)) | stream | The ears, with `PAI_BUS_AUDIO=on` in their unit and the senses open ([ears.md](ears.md)) | 50 a second |
@@ -1287,8 +1288,8 @@ observed on the lamp in this review.
 
 | Topic | Kind | Published by | Intended reader |
 |---|---|---|---|
-| `schedule/due` | latest, 1 s period, 3 s lifespan | `pai-schedule` | The mind, to have a due one said ([0.177](contract/0.177.md)); the voice, to render its clip; the world view and the stream |
-| `schedule/next` | latest, 1 s period, 3 s lifespan | `pai-schedule` | The world view, for `self.timers` ([0.189](contract/0.189.md)): the timers and reminders still to come, in people's words. In `STAYS_ON_THE_LAMP` and pai-skills' `NEVER_READ`: never off the lamp, never read by a skill |
+| `schedule/due` | latest, 1 s period, 3 s lifespan | `pai-schedule` | pai-tasks for a scheduled skill, the mind to have a due reminder said ([0.177](contract/0.177.md)), the voice, to render its clip; the world view and the stream |
+| `schedule/next` | latest, 1 s period, 3 s lifespan | `pai-schedule` | The world view, for `self.timers` ([0.189](contract/0.189.md)): upcoming timers, reminders and skills. Skills carry their name alone. In `STAYS_ON_THE_LAMP` and pai-skills' `NEVER_READ`: never off the lamp, never read by a skill |
 
 The additive [`ScheduleDue` message](msgs.md#optional-schedule-contract)
 carries a shared monotonic `ClockStamp`, persistent store identity and
@@ -1323,7 +1324,6 @@ are unchanged.
 | `tasks/progress` | latest, no period, no lifespan | `pai-tasks serve --progress` (contract 0.184): the work started since the lamp's start, open or ended, each with its number, how it stands (`started`, `done`, `failed`, `unsure`: nobody can tell whether it began ([0.281](contract/0.281.md)), `stopped`; `waits_for`: `person`), when the line that asked for it ended (`line_us`), that line's id, the ask that started it (`ask`), memory's id of who asked, what it is for (`goal`) its own last word (`note`: what it asks, or what came of it) and that word's number while who asked aloud has not been told it (`untold`, contract 0.261). Work from before the lamp's start stays while who asked aloud is owed it, its `line_us` 0. `why` is the reason of work that failed before its agent had it. Told before the work is handed over. `since_us` is when that `pai-tasks` began. It stays on the lamp, and no skill reads it ([tasks.md](tasks.md#who-asked-for-the-work-tasksprogress)) |
 | `tasks/sign_in` | latest, no period, no lifespan | `pai-tasks serve --sign-in-by-code` (contract 0.235): how far signing a person's computer in has come, `none`, `starting`, `code`, `asking`, `answered`, `done` or `failed` with why; never its code or the account | `pai-world` |
 | `tasks/status` | latest, no period, no lifespan | `pai-tasks serve --progress` | The voice's task news, for a task newly settled (#560, [tasks.md](tasks.md), "Telling") |
-| `tasks/step` | event, no period, no lifespan | Nobody on the lamp: `pai-tasks` said it for `pai-peek`'s monitor mode alone, and both went on 26 Dec 2026 (#12964); the virtual lamp's stand-in says it | One step an agent took on a task ([msgs.md](msgs.md), `TaskStep`), never a skill's to read. `pai-control` passes one on as `task.progress` |
 | `tasks/engines` | latest, no period, no lifespan | `pai-tasks serve --progress` (#10724 step 1): the lamp's default agent (the engine choice) and each direct engine's `ready`, `why` (a fixed list) and `since_unix_ms`, at start and on each change, looked at every 250 ms without reading a file ([tasks.md](tasks.md#brain-data-on-the-bus-10724-steps-1-2)) | `pai-mind`, for which agent it runs on, when somebody asks ([mind.md](mind.md), `status`); `pai-bus latest tasks/engines`. Names and numbers only, never the gateway's words. No skill may read it (`pai-skills` `NEVER_READ`) |
 | `agent/step` | event, no period, no lifespan | `pai-tasks serve`, `pai-skills` and `pai-cloud`, always (contract [0.340](contract/0.340.md)): one step of an agent's job, said once it is done by whoever did it: the words handed over, a tool or a phase it went on to, a question for leave, a skill started or called, a model asked, a stop, its end. Which job and which task, a name, how it went, milliseconds and bytes; never a word, a tool's arguments or its result ([tasks.md](tasks.md#what-an-agents-job-does-agentstep)). Off the job's path: a step tries a 64-step queue (`pai_ipc::receipts`), and a full queue or a slow bus drops the step, never the job. No skill may read it (`pai-skills` `NEVER_READ`) | Robot Monitor: "What its agents did, and where the seconds went" |
 
@@ -1334,16 +1334,6 @@ in the tasks part and are read from its socket only when the lamp will speak
 holds every task, so a subscriber that starts late has them all. Without
 `--progress` the topic is never made.
 
-The [`TaskStep` message](msgs.md#the-tasks-contract) (#7267) is one step an
-agent took: the task's number, its engine, the step's number, when, its kind
-(`call`, `reply`, `error`, or `prompt` for step 0, the task's prompt,
-#9211), the tool called (at most 40 bytes), and whether it succeeded when
-the transcript says. Its arguments and result (a call's or an error's at
-most 120 bytes, a reply's or the prompt's at most 4,096, cut on a whole
-character) are words, so on the bus they are always empty (#9211). Nobody on the
-lamp says it since `pai-peek` went (26 Dec 2026). The task's number is the same one
-`tasks/status` and `voice/decision` give.
-
 ## Optional skills topic (seventh builder, 2026-10-16)
 
 | Topic | Kind | Published by | Intended reader |
@@ -1351,7 +1341,7 @@ lamp says it since `pai-peek` went (26 Dec 2026). The task's number is the same 
 | `skills/events` | event, no period, no lifespan | `pai-skills` | `pai-stop` and `pai-mind`: whether a skill runs, so a stop is for it ([stop-word.md](stop-word.md), [call.md](call.md)). People and the lamp's app: what each physical skill did and why ([skills.md](skills.md)) |
 | `skills/tasks` | event, no period, no lifespan | `pai-tasks` (with `--progress`), `pai-skills` | None since `pai-peek` went (26 Dec 2026): each skill's `do.task` run, its engine and end, and its answer held for its gate, then told or dropped ([msgs.md](msgs.md) `SkillTask`) |
 | `skills/holds` | latest, no period, no lifespan | `pai-skills`, at a change and every 30 s while a hold is kept (#10709; `holds.json` in its runtime folder before) | `pai-skills` itself at its start, to take back a long held trigger and the nudges' limits on the same boot; the voice, for a skill's snooze, rest and last run (`skill_about`). Said `"unknown": true` when the holds can't be kept ([msgs.md](msgs.md) `SkillHolds`, [skills.md](skills.md), "A hold kept across a restart") |
-| `skills/changed` | latest, 1 s, no lifespan | `pai-skills`, on a change and each second (contract 0.115) | `pai-thought` and `pai-mind`: ask `skills/brief` again when the count moved |
+| `skills/changed` | latest, 1 s, no lifespan | `pai-skills`, on a change and each second (contract 0.115) | `pai-schedule`, `pai-thought` and `pai-mind` ask `skills/brief` again when the count moved |
 | `skills/tools` | latest, no period, no lifespan | `pai-skills` with `--tools-dir`, once at its start (#10709) | The voice: the path of the skills' `tools.json`, read at each session and look (`tools::skills_catalog`); the file itself may be over the bus's cap ([msgs.md](msgs.md) `SkillTools`, [skills.md](skills.md), "Tools for the model") |
 | `skills/folder` | latest, no period, no lifespan | The manage helper (`pai-skills-manage@`, root) after each install, remove and request, for the product's folder alone, and lamp-update after each round, each only when the folder is not what the bus keeps (#10709; `pai_update::product_skills::say_folder`); `pai-skills say-folder` after a write by anything else (`deploy/sync-skills.sh`, a trial's copy). lamp-update's install says nothing: services stopped. Not writer-checked: the helper's template units can't be named (skills.md, "Not writer-checked") | `pai-skills`, which reads its folder again when the fingerprint said for its `--dir` changes, and looks at the folder itself while nothing is said or another folder is; the voice, for the skills folder it reads (`skill_words::installed_folder`): the product's whatever is said, a said path never read. The path and a fingerprint, never the files ([msgs.md](msgs.md) `SkillFolder`, [skills.md](skills.md), "The skills folder on the bus") |
 | `skills/push_kept` | latest, no period, no lifespan | `pai-control` with `--bus-root`, once per skill push it keeps for the manage helper, after `push.json` and `package.tar` are written and before the helper is asked (#10709; `push::say_kept`); a say that fails refuses the push. Not writer-checked: the one-shot helper reads the kept value (skills.md, "The skill push on the bus") | The manage helper, for each `install_pushed` (`package::push_said`): a push of another SHA-256 said for its own `--push-dir` is refused; a value for another folder is passed over, never read; nothing said, the kept files alone, as before. The push folder and the package's SHA-256, never the files ([msgs.md](msgs.md) `SkillPush`, [skills.md](skills.md), "The skill push on the bus") |

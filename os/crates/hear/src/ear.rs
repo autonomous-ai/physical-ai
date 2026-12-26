@@ -12,7 +12,7 @@ use crate::{
     reading::{self, Ahead, LAST_WORDS, Sound, Told},
     somebody::{Asked, Asker, Of},
     stream::{Service, Stream},
-    turn::{BLOCK, BLOCK_US, Beside, Step, Turn},
+    turn::{BLOCK, BLOCK_US, Beside, LEAD, Step, Turn},
     whole::Whole,
     word::OverVoice,
 };
@@ -23,6 +23,7 @@ use pai_msgs::{
     SetupLanguage, SpeakerPlayed, StopHeard, WhoseVoice, WorldState,
 };
 use std::{
+    collections::VecDeque,
     io,
     sync::atomic::{AtomicBool, Ordering},
     time::{Duration, Instant},
@@ -119,6 +120,8 @@ struct Ear {
     beside: Beside,
     plain: Plain,
     over_voice: OverVoice,
+    /// What a line that begins now is read from: the last blocks of it, as many as [`Turn`] keeps from before one.
+    before: VecDeque<[i16; BLOCK]>,
     /// The newest stop word told, and those whose sound is being read.
     word_us: u64,
     words: Vec<u64>,
@@ -295,14 +298,28 @@ impl Ear {
         }
     }
 
+    /// What a line has of this block of microphone 2. Who speaks, and until when, is told from `mic2/audio`; there the
+    /// person goes with the lamp's voice, in holes of up to 0.6 s. So what they say is read where they are kept.
+    fn is_read(&mut self, at_us: u64, block: &[i16; BLOCK]) -> [i16; BLOCK] {
+        let of_two = self.topics.microphone == SOUND;
+        let kept = (self.over_voice.block(at_us)).filter(|_| of_two);
+        let read = kept.unwrap_or(*block);
+        if self.before.len() == LEAD {
+            self.before.pop_front();
+        }
+        self.before.push_back(read);
+        read
+    }
+
     fn hears(&mut self, at_us: u64, block: &[i16; BLOCK], own: Option<bool>) {
         let step = if self.lines.is_beside() && self.plain.lamp_sounded_since(at_us) {
             self.turn.covered(at_us, block, own)
         } else {
             self.turn.hear(at_us, block, own)
         };
+        let read = self.is_read(at_us, block);
         if self.sound.is_some() && step != Step::Resumed {
-            let sound = self.plain.other(at_us + BLOCK_US, block);
+            let sound = self.plain.other(at_us + BLOCK_US, &read);
             self.give_heard(sound);
         }
         match step {
@@ -321,13 +338,15 @@ impl Ear {
                 let plain = self.plain.begins(at_us, known && hears);
                 self.counts.plain += u64::from(plain.is_some());
                 (self.began_us, self.whose_asked) = (at_us, false);
-                self.began(spoke_us, plain.unwrap_or(sound));
+                let from = self.before.len().saturating_sub(sound.len() / BLOCK);
+                let read = || self.before.range(from..).flatten().copied().collect();
+                self.began(spoke_us, plain.unwrap_or_else(read));
             }
             Step::Pauses { since_us } => self.paused(since_us),
             Step::Resumed => {
                 self.asked = None;
                 self.give(Sound::Speaks);
-                let sound = self.plain.other(at_us + BLOCK_US, block);
+                let sound = self.plain.other(at_us + BLOCK_US, &read);
                 self.give_heard(sound);
                 self.pauses(false, at_us);
             }
@@ -697,6 +716,7 @@ impl Ear {
         self.beside.forget();
         self.plain.shut();
         self.over_voice.shut();
+        self.before.clear();
         self.words.clear();
         self.ahead.clear();
         self.held = None;
@@ -795,6 +815,7 @@ pub fn serve(
         beside: Beside::default(),
         plain: Plain::default(),
         over_voice: OverVoice::default(),
+        before: VecDeque::with_capacity(LEAD),
         word_us: 0,
         words: Vec::new(),
         says_word,
@@ -914,6 +935,15 @@ pub fn serve(
                 ear.give_heard(sound);
             }
         }
+        // It is told before the block of `mic2/audio` it goes with.
+        while let Some(message) = over_voice.recv(Duration::ZERO)? {
+            if let Ok((header, samples)) = Audio::split(&message.payload)
+                && open
+                && heard_as_wanted(&header)
+            {
+                (ear.over_voice).heard(message.header.at_us, samples_of(samples));
+            }
+        }
         if let Some(message) = message.filter(|_| open) {
             match MicrophoneSound::split(&message.payload) {
                 Ok((MicrophoneSound { audio: header, own }, samples))
@@ -943,14 +973,6 @@ pub fn serve(
                 }
                 // Not sound of the kind this listens to.
                 _ => ear.counts.lost += 1,
-            }
-        }
-        while let Some(message) = over_voice.recv(Duration::ZERO)? {
-            if let Ok((header, samples)) = Audio::split(&message.payload)
-                && open
-                && heard_as_wanted(&header)
-            {
-                (ear.over_voice).heard(message.header.at_us, samples_of(samples));
             }
         }
         while let Some(message) = words.recv(Duration::ZERO)? {

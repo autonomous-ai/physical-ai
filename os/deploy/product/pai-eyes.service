@@ -58,7 +58,7 @@ Environment=PAI_PRESENCE=on
 # memory owner's yes (#4710, 4 Nov), after Sixth's lamp-52e6 check.
 Environment=PAI_EYES_SPEAKING_STEADY=on
 # Attention (#9157's switch-on): who is speaking, read from the eyes' own speech detector on mic2/audio
-# joined with the voice's speech marks (SPEECH_OWN, HEARD_ACTIVITY), the one near face speaking while that line is
+# (SPEECH_OWN) and no other program's word, the one near face speaking while that line is
 # open (SPAN), unless Light-ASD says its lips don't match the sound (SPEAKING_ASD, its MFCCs always made here from
 # mic2/audio; its last veto carried to a new line, ASD_CARRY); a due look waits for Light-ASD's NPU
 # read (ASD_LOOK_WAITS) and each camera read runs at real-time priority 21, under LimitRTPRIO (CAMERA_READ_RT).
@@ -68,7 +68,6 @@ Environment=PAI_EYES_SPEAKING_STEADY=on
 # paths models.json places them, so a new pin restarts the eyes; without a read to veto by, SPAN reads as without it
 # (docs/eyes.md).
 Environment=PAI_EYES_SPEAKING_HEARD=on
-Environment=PAI_EYES_HEARD_ACTIVITY=on
 Environment=PAI_EYES_SPEECH_OWN=on
 Environment=PAI_EYES_SPEECH_OWN_MODEL=/opt/pai/eyes/models/silero_vad_16k_op15.onnx
 Environment=PAI_EYES_SPEAKING_SPAN=on

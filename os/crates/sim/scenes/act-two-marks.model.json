@@ -5,7 +5,7 @@
       "when": "out in the rain",
       "first_ms": 300,
       "every_ms": 10,
-      "say": "[nod] Oh yes. [headshake] No, wait, my wires would never forgive me."
+      "say": "Hm, the two of us out in the rain, let me think about that one for a moment. [nod] Oh yes. [headshake] No, wait, my wires would never forgive me."
     },
     {
       "again": true,

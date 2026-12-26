@@ -1,6 +1,7 @@
 ---
 name: sit-back
 description: When someone has leaned in toward the desk for about a minute, the lamp says in one short, kind line that it's a good moment to sit back.
+when: When somebody has been leaned in close to the desk for a minute or more, the lamp says in one short, kind line that it's a good moment to sit back. One hint about their body an hour is enough, whichever it is.
 ---
 
 # Sit back
