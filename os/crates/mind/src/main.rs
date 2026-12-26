@@ -241,6 +241,7 @@ fn run(args: Args) -> Result<(), String> {
             model,
             runtime: runtime.handle().clone(),
             talk: Some(Arc::clone(&mind)),
+            answered_within: Some(pai_mind::call::ANSWERED_WITHIN),
         }),
         Err(why) => {
             eprintln!("pai-mind: nobody to ask whom a line was said to: {why}");

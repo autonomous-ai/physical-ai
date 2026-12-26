@@ -468,7 +468,8 @@ may also answer `own`: the words were the lamp's own voice, back by its micropho
 sure they are that a person spoke (`person_sure`, [contract 0.306](contract/0.306.md)), it is told after the line what is
 likelier, a person or a noise such as its own motors, and it may answer `nobody`. Told so, it took 4 of 20 noises of the
 motors for itself in place of 20, and a person's same words 20 of 20 as before (core-loop-m2, 26 Dec). Voices are told as "voice A" and "voice B",
-never by an id or a name.
+never by an id or a name. A line it took for somebody else's that nobody has answered is asked about once more, with that
+fact behind it ("Nobody has answered it, for 3 s."; [call.md](call.md), rule 3).
 
 `Heard::of` fills it from the line and `world/state`: all that `happened` still tells was said before
 the line. A line of self-harm (`care`) and the answer to it are told too, as the stream is told
