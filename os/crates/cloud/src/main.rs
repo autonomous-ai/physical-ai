@@ -157,7 +157,7 @@ fn main() -> ExitCode {
         // do, through the forwarder with the voice's own key. Nothing that
         // needs the account runs.
         say("no setup account: only the agents' forwarder, with the voice's key");
-        return forwarder_only(&credentials);
+        return forwarder_only(&credentials, bus_root);
     };
     let account = rotated
         .as_deref()
@@ -174,6 +174,7 @@ fn main() -> ExitCode {
     // pai-cloud's loopback forwarder, with this key. The voice's
     // second.json, when the unit hands it in as `second`, names the relay.
     let hermes_key = key.clone();
+    let near_key = key.clone();
     let hermes_second = std::fs::read_to_string(credentials.join("second")).ok();
     // Derive movement energy only for saved words without an explicit level.
     let energy_rater = pai_cloud::energy_rate::Rater::new(
@@ -183,6 +184,9 @@ fn main() -> ExitCode {
     .map_err(|why| say(&why))
     .ok();
     let hermes_state = std::env::var_os("STATE_DIRECTORY").map(PathBuf::from);
+    // The relay's nearer servers, for the programs that ask it (`relay/near`).
+    let near_url =
+        pai_cloud::relay_near::url(&pai_cloud::hermes_llm::relay_base(hermes_second.as_deref()));
     // The person's own model for the agent too (#8735), with PAI_OWN_KEYS=on:
     // the model service's files the unit hands in, read once.
     // The reasoning agents' own model too (#10758), when the app set one.
@@ -277,6 +281,7 @@ fn main() -> ExitCode {
         .clone()
         .zip(login.as_ref().map(|login| login.watch()));
     let alerts_bus = bus.clone();
+    let near_bus = bus.clone();
     // The heartbeat's OpenClaw, Hermes and Harness versions (#8881), read
     // from lamp-update's kept status.
     let beat_bus = bus.clone();
@@ -572,6 +577,8 @@ fn main() -> ExitCode {
                 None => std::future::pending().await,
             }
         };
+        let mut said_near = |line: &str| say(line);
+        let nearing = pai_cloud::relay_near::run(near_bus, near_url, near_key, &mut said_near);
         let mut said_hermes = |line: &str| say(line);
         // systemd's stop (SIGTERM, as at the keys helper's restart after a
         // model key's change, #8735): the forwarder drains the agent's chats
@@ -605,6 +612,7 @@ fn main() -> ExitCode {
             () = reporting => false,
             () = telling => false,
             () = energy => false,
+            () = nearing => false,
         }
     });
     if stopped {
@@ -626,7 +634,7 @@ fn no_account(path: &Path) -> bool {
 
 /// pai-cloud with no setup account: the agents' forwarder alone, with the
 /// voice's key and its relay as in the whole service, until SIGTERM.
-fn forwarder_only(credentials: &Path) -> ExitCode {
+fn forwarder_only(credentials: &Path, bus_root: Option<PathBuf>) -> ExitCode {
     let key = std::fs::read_to_string(credentials.join("key"))
         .map(|key| key.trim().to_owned())
         .unwrap_or_default();
@@ -635,6 +643,12 @@ fn forwarder_only(credentials: &Path) -> ExitCode {
         return ExitCode::from(2);
     }
     let second = std::fs::read_to_string(credentials.join("second")).ok();
+    let bus = match bus_root {
+        Some(root) => pai_bus::Bus::new(&root).ok(),
+        None => pai_bus::Bus::from_environment().ok(),
+    };
+    let near_url =
+        pai_cloud::relay_near::url(&pai_cloud::hermes_llm::relay_base(second.as_deref()));
     let own = (pai_env::var(pai_cloud::settings::KEYS_ENVIRONMENT).as_deref() == Ok("on"))
         .then(|| pai_cloud::hermes_llm::OwnKeys::credentials(credentials));
     let state = std::env::var_os("STATE_DIRECTORY").map(PathBuf::from);
@@ -658,15 +672,20 @@ fn forwarder_only(credentials: &Path) -> ExitCode {
             }
         };
         let mut said = |line: &str| say(line);
-        pai_cloud::hermes_llm::run(
+        let mut said_near = |line: &str| say(line);
+        let nearing = pai_cloud::relay_near::run(bus, near_url, key.clone(), &mut said_near);
+        let forwarding = pai_cloud::hermes_llm::run(
             state.as_deref(),
             second.as_deref(),
             &key,
             own,
             stop,
             &mut said,
-        )
-        .await
+        );
+        tokio::select! {
+            () = forwarding => {}
+            () = nearing => {}
+        }
     });
     ExitCode::SUCCESS
 }

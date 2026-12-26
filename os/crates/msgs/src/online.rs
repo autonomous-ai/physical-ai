@@ -54,9 +54,12 @@ impl Online {
     }
 }
 
-/// The reachability topic, separate from the original seventeen.
+/// The reachability topics, separate from the original seventeen.
 pub fn online_topics() -> Vec<(&'static str, Declaration)> {
-    vec![(Online::TOPIC, Online::declaration())]
+    vec![
+        (Online::TOPIC, Online::declaration()),
+        (crate::RelayNear::TOPIC, crate::RelayNear::declaration()),
+    ]
 }
 
 #[cfg(test)]
