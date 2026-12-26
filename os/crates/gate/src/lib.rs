@@ -15,7 +15,7 @@
 //!   line `pai-call` judged a stop (`call/verdict`'s `kind: "stop"`), or a
 //!   press the controls read as one (`controls/state`'s `latest_stop`), or a
 //!   hand on the head while the lamp speaks (`controls/touch`'s
-//!   `when_speaking`, by `voice/state`; contract 0.289).
+//!   `when_speaking`, by `voice/state`; contract 0.293).
 //!   Every actor ends what it has under way, a person's own included, and
 //!   `pai-body` stops the motors on it without waiting for any other part.
 //!   After it, `gate/hold` holds `all` (why `stop`) until someone speaks to
