@@ -365,7 +365,7 @@ impl Tasks for ActTasks {
         use std::os::unix::net::UnixStream;
         let request = match what {
             MAKE_SKILL => {
-                json!({"make":{"request_id":ask.cause.as_ref().unwrap_or(&ask.id),"words":work,"person":ask.person,"line_us":ask.line_us}})
+                json!({"make":{"request_id":ask.id,"cause":ask.cause,"words":work,"person":ask.person,"line_us":ask.line_us}})
             }
             REMOVE_SKILL => json!({"remove_page":work}),
             _ => return Err("bad_request".into()),

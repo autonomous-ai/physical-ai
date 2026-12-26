@@ -1050,6 +1050,12 @@ The time zone a person gave goes the same way, as `setup/zone`
 zone. It is `null` for the zone install wrote from the image's, which `zone.env`
 tells apart by its second line. `pai-world` reads it for `world/state`'s `zone`.
 
+The area a person set in the app goes with them, as `setup/place`
+(`pai_msgs::SetupPlace`, contract 0.302): its name alone, never the position, and
+`null` while none is set. The change helper publishes it at once after a set or a
+clear. `pai-mind` reads it for a search about here ([owner-place.md](owner-place.md)).
+Neither the journal nor what `language` prints has it.
+
 What a new lamp has met goes as `setup/meeting` (`pai_msgs::SetupMeeting`,
 contract 0.212). Setup writes `/var/lib/pai-setup/meeting.json`, with nothing
 met, just before its marker. `pai-setup meeting --config FILE --bus-root
