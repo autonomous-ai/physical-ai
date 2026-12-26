@@ -1,18 +1,18 @@
-//! pai-learn: in each quiet, makes the list of what the lamp has learned about the people it
+//! pai-learn: between conversations, makes the list of what the lamp has learned about the people it
 //! talks with, and keeps it as pai-memory's `learned` pages (`docs/learn.md`, contract 0.100).
 //! And once a day is over it has it read and written down, for each person who spoke on it
-//! ([`by_night`], contract 0.295). `world/state`'s `happened` tells it when somebody was heard, and
+//! ([`by_night`], contract 0.295). `world/state` says when the talk is open, and
 //! `gate/senses` whether the privacy slide is open. It runs until SIGTERM or SIGINT,
 //! and then says that it stops on purpose.
 mod by_night;
 
 use pai_bus::{Bus, Message, Subscriber, monotonic_us};
-use pai_learn::{Heard, PUBLISHER, SUBSCRIBER, World};
+use pai_learn::{BetweenTalks, PUBLISHER, SUBSCRIBER};
 use pai_msgs::{Diagnostic, Level, WorldView};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::Duration;
 
@@ -21,7 +21,7 @@ const HEALTH_NAME: &str = "learn";
 const USAGE: &str = "usage: pai-learn [--bus-root ABSOLUTE_DIR] --second-config FILE\n\
   --bus-root    the bus's directory (default PAI_BUS_ROOT, or /run/pai-bus)\n\
   --second-config  the voice's second route's settings: the model the list is asked of,\n\
-                made in each quiet and kept in pai-memory's learned pages\n\
+                made between conversations and kept in pai-memory's learned pages\n\
                 (docs/learn.md, \"The list\")\n\
        pai-learn list --second-config FILE [--model NAME]\n\
   the list engine once, off the bus: what's new and the current list as JSON on\n\
@@ -80,36 +80,24 @@ fn run(root: PathBuf, config: PathBuf) -> std::io::Result<()> {
     let mut diagnostics =
         bus.publisher_declared(Diagnostic::TOPIC, &Diagnostic::declaration(), PUBLISHER)?;
     diagnostics.stamp_monotonic_clock();
-    // When the last line was heard, for the learner's quiet.
-    let heard_us = Arc::new(AtomicU64::new(0));
+    let between = Arc::new(BetweenTalks::default());
     let (mut slide, open) = by_night::Slide::new(&bus)?;
     // Never joined: a stop is not held up by a model's answer on its way.
     let _night = {
         let (root, config) = (root.clone(), config.clone());
-        let (heard_us, stop) = (Arc::clone(&heard_us), Arc::clone(&stop));
-        thread::spawn(move || by_night::run(root, config, heard_us, open, stop))
+        let (between, stop) = (Arc::clone(&between), Arc::clone(&stop));
+        thread::spawn(move || by_night::run(root, config, between, open, stop))
     };
     let _learner = {
-        let (heard_us, stop) = (Arc::clone(&heard_us), Arc::clone(&stop));
-        thread::spawn(move || learning(root, config, heard_us, stop))
+        let (between, stop) = (Arc::clone(&between), Arc::clone(&stop));
+        thread::spawn(move || learning(root, config, between, stop))
     };
-    let mut heard = Heard::default();
     let mut counts = Counts::default();
     let mut said_at: Option<u64> = None;
     let mut trouble_said = 0;
     eprintln!("pai-learn: started");
     while !stop.load(Ordering::Relaxed) {
-        let any = take(&mut world, &mut counts, |message| {
-            match message.parse::<World>() {
-                Ok(view) if view.fits() => {
-                    if heard.hears(&view) {
-                        heard_us.store(monotonic_us(), Ordering::Relaxed);
-                    }
-                    true
-                }
-                _ => false,
-            }
-        });
+        let any = take(&mut world, &mut counts, |message| between.read(message));
         slide.look();
         let now = monotonic_us();
         if said_at.is_none_or(|at| now.saturating_sub(at) >= DIAGNOSTIC_US) {
@@ -282,11 +270,10 @@ const LEARN_LOOK: Duration = Duration::from_secs(5);
 const MEMORY_WITHIN: Duration = Duration::from_secs(5);
 
 /// The learner (contract 0.100), on a thread of its own, so an answer on its way holds up no stop:
-/// in each quiet ([`pai_learn::learner::due`]) each known speaker's new lines go to the engine
+/// between conversations ([`pai_learn::learner::due`]) each known speaker's new lines go to the engine
 /// with their current list, and the new list replaces that speaker's
-/// `learned` page. `heard_us` is when the last line was heard, 0 for
-/// none yet.
-fn learning(root: PathBuf, config: PathBuf, heard_us: Arc<AtomicU64>, stop: Arc<AtomicBool>) {
+/// `learned` page.
+fn learning(root: PathBuf, config: PathBuf, between: Arc<BetweenTalks>, stop: Arc<AtomicBool>) {
     use pai_bus::service::Client;
     use pai_learn::learner;
     let opened = (|| -> Result<_, String> {
@@ -320,12 +307,14 @@ fn learning(root: PathBuf, config: PathBuf, heard_us: Arc<AtomicU64>, stop: Arc<
     let mut learner = learner::Learner::default();
     let mut tried: Option<u64> = None;
     let mut said: Option<String> = None;
-    eprintln!("pai-learn: the list is made in each quiet of 60 s, at most every 5 min");
+    eprintln!(
+        "pai-learn: the list is made between conversations, at least {:?} apart",
+        Duration::from_micros(learner::EVERY_US)
+    );
     while !stop.load(Ordering::Relaxed) {
         thread::sleep(LEARN_LOOK);
         let now = monotonic_us();
-        let heard = heard_us.load(Ordering::Relaxed);
-        if !learner::due(now, (heard != 0).then_some(heard), tried) {
+        if !learner::due(now, &between, tried) {
             continue;
         }
         tried = Some(now);
