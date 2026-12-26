@@ -5038,8 +5038,8 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
     );
     assert_eq!(told_rounds(&[]), "");
     assert_eq!(
-        told_reads(&[ms(2), ms(0), ms(190), ms(4), ms(3)]),
-        "world 2 ms, time 0 ms, memory 190 ms, settings 4 ms, own lines 3 ms"
+        told_reads(&[ms(2), ms(0), ms(190), ms(4), ms(3), ms(1)]),
+        "world 2 ms, time 0 ms, memory 190 ms, settings 4 ms, own lines 3 ms, learned 1 ms"
     );
 }
 

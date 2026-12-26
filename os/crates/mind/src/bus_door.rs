@@ -1267,6 +1267,14 @@ impl Senses for BusSenses {
     /// Asked anew at every line, so a forget is gone from the very next one.
     fn learned(&self, person: &str) -> Vec<String> {
         use pai_msgs::memory_page::{Page, SERVICE, TYPE};
+        // The newest forget there is by now, as for the other pages.
+        let forgot_us = self.knows_us();
+        let held = (self.pages.lock().ok()).map(|mut pages| pages.learned(person, forgot_us));
+        let mark = match held {
+            Some(Ok(list)) => return list,
+            Some(Err(mark)) => mark,
+            None => None,
+        };
         let page = Page::LearnedOf(person.to_owned());
         let reply = lent(
             &self.page,
@@ -1274,7 +1282,16 @@ impl Senses for BusSenses {
             |client| client.call(&crate::new_id("learned"), &page.ask(), RECALL_LIMIT),
         );
         match reply {
-            Some(Ok(reply)) => learned_lines(&reply),
+            Some(Ok(reply)) => {
+                let list = learned_lines(&reply);
+                // A refusal is no empty list.
+                if reply["text"].is_string()
+                    && let (Some(mark), Ok(mut pages)) = (mark, self.pages.lock())
+                {
+                    pages.keep_learned(person, mark, &list);
+                }
+                list
+            }
             _ => Vec::new(),
         }
     }

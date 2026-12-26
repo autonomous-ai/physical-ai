@@ -567,9 +567,9 @@ impl Mind {
                 )
             }),
             timed(self.last_lines(&answering)),
-            self.learned(person.clone())
+            timed(self.learned(person.clone()))
         );
-        let took = [world.1, time.1, recalled.1, offered.1, own.1];
+        let took = [world.1, time.1, recalled.1, offered.1, own.1, learned.1];
         // Only the lamp's own settings reach the model, and only they may be asked (R11, R12).
         let (offered, catalog, running, (phrases, helps), listed, search) = offered.0;
         let settings = rules::settings(&offered);
@@ -590,7 +590,7 @@ impl Mind {
             turnable: listed.turnable,
             search,
             own: own.0,
-            learned,
+            learned: learned.0,
             took,
         }
     }

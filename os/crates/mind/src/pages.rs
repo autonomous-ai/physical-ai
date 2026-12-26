@@ -8,6 +8,7 @@
 //! asked anew.
 use crate::remembered::Remembered;
 use pai_bus::{Bus, Subscriber};
+use pai_msgs::MemoryPages;
 use pai_msgs::memory_told::{MemoryOfPerson, MemoryToday, MemoryTold, MemoryWeek};
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use serde::de::DeserializeOwned;
@@ -71,12 +72,21 @@ fn subscribe(bus: &Bus, topic: &str, kind: &str) -> std::io::Result<Subscriber> 
     bus.subscribe_typed(topic, "mind", kind)
 }
 
+/// What a learned list was read at: this start of memory, how often the lists have changed since, and
+/// the newest forget, as memory and as the talk know it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Mark(String, u64, String, u64);
+
 /// The week, today, and each person asked for since the start.
 pub struct Pages {
     bus: Bus,
     week: Followed<MemoryWeek>,
     today: Followed<MemoryToday>,
     people: HashMap<String, Followed<MemoryOfPerson>>,
+    /// Which of memory's pages have changed: said each second, and at each change.
+    changed: Followed<MemoryPages>,
+    /// Each person's learned list, and what it was read at.
+    learned: HashMap<String, (Mark, Vec<String>)>,
     /// The newest forget when they were last asked for.
     forgot_us: u64,
 }
@@ -88,6 +98,8 @@ impl Pages {
             week: Followed::new(bus, MemoryWeek::TOPIC, MemoryWeek::TYPE),
             today: Followed::new(bus, MemoryToday::TOPIC, MemoryToday::TYPE),
             people: HashMap::new(),
+            changed: Followed::new(bus, MemoryPages::TOPIC, MemoryPages::TYPE),
+            learned: HashMap::new(),
             forgot_us: 0,
         }
     }
@@ -96,18 +108,40 @@ impl Pages {
     fn read(&mut self) {
         self.week.read();
         self.today.read();
+        self.changed.read();
         self.people.values_mut().for_each(Followed::read);
     }
 
     /// The topics' sockets, to be waited on by who doesn't hold the pages.
     fn sockets(&self) -> std::io::Result<Vec<OwnedFd>> {
         let people = self.people.values().map(|page| &page.said);
-        [&self.week.said, &self.today.said]
+        [&self.week.said, &self.today.said, &self.changed.said]
             .into_iter()
             .chain(people)
             .flatten()
             .map(|said| said.as_fd().try_clone_to_owned())
             .collect()
+    }
+
+    /// The learned list of `person`, held until memory says that one has changed or something was
+    /// forgotten: asked for at each question, it waited there behind the search for the question's
+    /// words. Not held: what to [`Self::keep_learned`] it at once memory has answered, none while
+    /// memory hasn't said how its pages stand.
+    pub fn learned(&mut self, person: &str, forgot_us: u64) -> Result<Vec<String>, Option<Mark>> {
+        self.read();
+        let mark = self.changed.told().map(|now| {
+            let (run, forgot) = (now.run, now.forgot);
+            Mark(run, now.pages.learned, forgot, forgot_us)
+        });
+        match (self.learned.get(person), &mark) {
+            (Some((at, list)), Some(mark)) if at == mark => Ok(list.clone()),
+            _ => Err(mark),
+        }
+    }
+
+    /// Holds the `list` of `person`, asked for at `mark`.
+    pub fn keep_learned(&mut self, person: &str, mark: Mark, list: &[String]) {
+        (self.learned).insert(person.to_owned(), (mark, list.to_owned()));
     }
 
     /// What is remembered, of `person` too; `ask`ed of memory only for what isn't held.
@@ -304,5 +338,51 @@ mod tests {
         let told = pages.told(Some(ANA), 7, || all(Some(""), ""));
         assert_eq!(told.person, Some(of("")));
         assert_eq!(pages.told(Some(ANA), 7, unasked), told);
+    }
+
+    /// The learned list is asked for once, and again once memory says that a list has changed, after a
+    /// forget and after memory's new start. A change that comes while it is asked for is the newer.
+    #[test]
+    fn the_learned_list_is_held_until_memory_says_it_changed() {
+        let root = tempfile::Builder::new()
+            .prefix("mpl")
+            .tempdir_in("/tmp")
+            .unwrap();
+        let bus = Bus::new(root.path()).unwrap();
+        let mut pages = Pages::new(&bus);
+        let list = ["likes tea".to_owned()];
+        assert_eq!(pages.learned(ANA, 0), Err(None), "memory hasn't spoken");
+        let mut says = Says::new(&bus, MemoryPages::TOPIC, &MemoryPages::declaration());
+        let mut say = |run: &str, learned: u64, forgot: &str| {
+            let pages = pai_msgs::PageCounts {
+                learned,
+                ..Default::default()
+            };
+            says.say(&json!({"run": run, "pages": pages, "forgot": forgot, "at_us": 1}));
+        };
+        say("a", 1, "f");
+        let mark = pages.learned(ANA, 0).unwrap_err().unwrap();
+        pages.keep_learned(ANA, mark.clone(), &list);
+        assert_eq!(pages.learned(ANA, 0), Ok(list.to_vec()));
+        assert!(
+            pages.learned("p-fedcba9876543210", 0).is_err(),
+            "hers alone"
+        );
+        say("a", 1, "f");
+        assert!(pages.learned(ANA, 0).is_ok(), "nothing changed");
+        for (run, learned, forgot, forgot_us) in [
+            ("a", 2, "f", 0),
+            ("a", 2, "g", 0),
+            ("a", 2, "g", 7),
+            ("b", 2, "g", 7),
+        ] {
+            say(run, learned, forgot);
+            let now = pages.learned(ANA, forgot_us).unwrap_err().unwrap();
+            // Read before the change, it is not held for what came after it.
+            pages.keep_learned(ANA, mark.clone(), &list);
+            assert!(pages.learned(ANA, forgot_us).is_err());
+            pages.keep_learned(ANA, now, &list);
+            assert!(pages.learned(ANA, forgot_us).is_ok());
+        }
     }
 }
