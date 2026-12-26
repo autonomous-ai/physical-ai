@@ -124,6 +124,9 @@ pub struct ScheduleDue {
     /// The skill and the person's words stay on the private service.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub skill: Option<ScheduleNotice>,
+    /// A page came due while off. Only the talker can read its name.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub missed_skill: bool,
 }
 
 impl ScheduleDue {
@@ -164,6 +167,9 @@ impl ScheduleDue {
                 "schedule oldest requires enabled, ready and positive pending, and is required then"
                     .into(),
             ));
+        }
+        if self.missed_skill && !(self.enabled && self.ready) {
+            return Err(Invalid("a missed skill needs a ready schedule".into()));
         }
         if let Some(work) = &self.skill {
             if !self.enabled

@@ -72,6 +72,7 @@ impl<P: Persistence> Engine<P> {
                 snooze: None,
                 delivery: 1,
                 pending: None,
+                missed: None,
                 person: None,
             });
             changed = true;

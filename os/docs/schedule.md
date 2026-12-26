@@ -36,7 +36,7 @@ Before the work is due, `schedule/next` gives the talker its name, time, repeat 
 The full instruction stays in the private store.
 
 A weekday repeat uses Monday through Friday in the time zone where it was set.
-A repeat that fell due while the lamp was off comes up once on return and advances to the next future time after acknowledgement.
+A repeat set in conversation that fell due while the lamp was off comes up once on return and advances to the next future time after acknowledgement.
 The list shows the skill by name. Cancellation removes a future run and forgetting the person removes their schedules.
 The store writes schema 3 while it contains a skill or a weekday repeat. Older builds set that store aside on downgrade.
 With ordinary timers and reminders alone the store still uses schema 1 or 2.
@@ -50,6 +50,11 @@ A reload that keeps the same name and time keeps the same occurrence and deliver
 A different time replaces the old one. Disabling or removing the skill withdraws its own time.
 A time the person set separately stays theirs to cancel. The task owner opens the page at launch,
 so the skill owner still checks whether the skill is on and permitted.
+
+When the lamp was off at a page’s own time, the scheduler advances to the next future occurrence.
+It keeps the latest missed delivery for that page. The talker reads its name and time privately,
+waits until somebody is there and says what was missed. Acknowledging that news leaves later runs alone.
+A start that had already been offered before shutdown keeps its existing delivery for recovery.
 
 The store writes schema 4 while a page has its own time. An earlier build sets the whole
 store aside, including ordinary reminders. Reading older stores still works.
@@ -1033,7 +1038,7 @@ readiness changes. The period is `runtime::REPORT_EVERY`, given as
 does not wait a second for it (#1806). Its fields are `stamp`, `store_id`, `revision`, `enabled`,
 `ready`, the pending speech count, the waiting-for-clock count and two optional notices.
 `oldest` names the first timer or reminder and `skill` the first agent job. Each carries
-`id`, `delivery`, `due_unix_ms`, `late`, and optional `late_by_ms`. There is no
+`id`, `delivery`, `due_unix_ms`, `late`, and optional `late_by_ms`. The optional `missed_skill` flag asks the talker to read a missed start privately. There is no
 reminder text in this topic. It is a hint to inspect durable work, not a queue
 of speech commands. Multiple due items remain in the private store even though
 the topic carries only the oldest of each kind.

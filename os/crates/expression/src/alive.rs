@@ -2160,6 +2160,7 @@ mod routine_tests {
                     pending: 1,
                     waiting_for_clock: 0,
                     skill: None,
+                    missed_skill: false,
                     oldest: Some(ScheduleNotice {
                         id: 1,
                         delivery: 1,
