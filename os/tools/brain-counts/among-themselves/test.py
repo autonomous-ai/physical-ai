@@ -1,5 +1,5 @@
 """python3 test.py: both counts against rows made by hand, with no model."""
-import before, loop, short
+import before, loop, real, short
 
 
 def verdict(at, line, why=None):
@@ -28,4 +28,20 @@ assert "(" not in seen[-1].replace("(s)", ""), seen[-1]
 # What nobody can know isn't told: of the caller's own words never that it wasn't they.
 for row in short.ROWS:
     assert "unlike" not in short.told("today", row, short.OTHER, True) and "voice A said" in short.told("ears", row, short.OWN, False)
+# A real run: called by its name, answered; a line left alone; then one taken. Of that one: what it was told, and what it wasn't.
+S = 1_000_000
+entries = [{"n": 1, "at_us": 1 * S, "ref": "l1", "heard": {"words": "Hey Lamp, hello", "called": {"open": True, "why": "name"}, "sound": {"voice": 7}}},
+           {"n": 2, "at_us": 3 * S, "ref": "a1", "said": {"text": "Hi.", "answers": "l1"}},
+           {"n": 3, "at_us": 9 * S, "ref": "l2", "heard": {"words": "SECRET one", "sound": {"voice": 8}}}, {"n": 4, "at_us": 10 * S, "ref": "l2", "judged": {"open": False}}]
+rows = [(1, "world/state", {"signals": {"camera": True, "faces": {"it": {"faces": {"faces": []}}}}, "happened": {"entries": entries}}),
+        (2, "hearing/line", {"line": "l3", "final": True, "words": "SECRET two", "person_sure": 97, "sound": {"voice": 8}}),
+        (3, "call/verdict", {"line": "l3", "settled": True, "called": {"open": True, "why": "for_me"}, "at_us": 14 * S})]
+(one,) = real.lines_of(rows)
+so = dict(real.facts(*one, {"l2": "Person"}))
+assert so["in view"] == "0" and so["* it had last spoken for"] == "name" and so["* the line before was"] == "left alone", so
+assert so["* its own word of the line before"] == "Person" and so["* this voice, till then"] == "only spoke to others", so
+assert "SECRET" not in str(so)
+text = real.told_text("to", *one, {"l2": "Person"})
+assert text.startswith("In view: nobody.\nSaid before, oldest first:\n- 13 s ago, voice A said:") and "(You took that to be said to another person.)" in text, text
+assert "(" not in real.told_text("today", *one, {})
 print("ok")
