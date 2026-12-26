@@ -7435,6 +7435,16 @@ async fn what_they_say_to_the_agents_question_goes_to_the_agent() {
             "hasn't got yet",
         ),
         (
+            work(json!({"person":null,"cause":"l-door"})),
+            "",
+            all,
+            true,
+            Some("yes"),
+            &took,
+            Some(true),
+            "with a yes",
+        ),
+        (
             work(json!({"person":null,"cause":"l-same"})),
             "",
             all,

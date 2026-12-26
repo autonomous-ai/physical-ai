@@ -414,8 +414,24 @@ fn matches_requester(
         Some(id) if person == Some(id) => Some(Whose::Person(id.to_owned())),
         Some(_) => None,
         None if private => {
-            let by = world["happened"]["task_faces"].get(cause?)?.as_u64()?;
-            (face == Some(by)).then_some(Whose::Face(by))
+            if let Some(by) = world["happened"]["task_faces"]
+                .get(cause?)
+                .and_then(Value::as_u64)
+            {
+                return (face == Some(by)).then_some(Whose::Face(by));
+            }
+            // A voice out of view, or the world began again. Only the
+            // one person alone here can hear and answer that question.
+            let [one] = world["people"].as_array()?.as_slice() else {
+                return None;
+            };
+            let alone = one["face"]["n"].as_u64()?;
+            if face.is_some_and(|n| n != alone)
+                || person.is_some_and(|id| one["person"].as_str() != Some(id))
+            {
+                return None;
+            }
+            Some(Whose::Face(alone))
         }
         None => None,
     }
@@ -3722,6 +3738,40 @@ mod tests {
         assert!(answerer(&ended, Some(ANA), None, &world, true).is_some());
         assert!(answerer(&ended, Some("p-00000000000000bb"), Some(5), &world, true).is_none());
         assert!(answerer(&ended, None, Some(5), &world, true).is_none());
+    }
+
+    #[test]
+    fn a_question_from_an_unseen_voice_needs_one_person_alone_in_private() {
+        let work = TaskWork {
+            asks: Some(3),
+            status: WorkStatus::Started,
+            cause: Some("door".to_owned()),
+            person: None,
+            ..works(Some(3)).tasks.remove(0)
+        };
+        let one = json!({"face":{"n":2}});
+        let other = json!({"face":{"n":3}});
+        for (people, private, allowed) in [
+            (json!([]), true, false),
+            (json!([one]), false, false),
+            (json!([one, other]), true, false),
+            (json!([one]), true, true),
+        ] {
+            let world = json!({"people":people});
+            assert_eq!(told_to(&work, &world, private), allowed.then_some(true));
+            for face in [None, Some(2), Some(3)] {
+                assert_eq!(
+                    answerer(&work, None, face, &world, private).is_some(),
+                    allowed && face != Some(3)
+                );
+            }
+        }
+        let mut world = json!({"people":[one],"happened":{"task_faces":{"door":3}}});
+        assert_eq!(told_to(&work, &world, true), None);
+        assert!(answerer(&work, None, Some(2), &world, true).is_none());
+        world["happened"] = json!({});
+        assert_eq!(told_to(&work, &world, true), Some(true));
+        assert!(answerer(&work, None, Some(2), &world, true).is_some());
     }
 
     /// Refused after the talk had told them that it was asked: they are told it didn't begin and why, once
