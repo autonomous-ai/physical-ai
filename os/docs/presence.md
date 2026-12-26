@@ -454,21 +454,13 @@ start then. A light that went out before 23:00 stays out until someone
 comes, whatever the hour.
 
 **"Keep the light on."** Said to the lamp ("keep the light on", "don't turn
-your light off when I leave"), it is kept by the talk's `from_now_on` with
-`light_stays_on`, as the room's wish whoever says it, since the light is one
+your light off when I leave"), it is kept by the talk's `from_now_on` as a
+wish for everybody (`for_everybody`), whoever says it, since the light is one
 thing everyone at the lamp shares and it goes out only when nobody is there
-(the first builder, 19 Oct). `memory/rules`, said by `pai-memory`, then has
-`keep_light_on: true`, and the skill's condition stops it:
-
-    [[while]]
-    topic = "memory/rules"
-    field = "keep_light_on"
-    not_equals = true
-    unknown = "holds"
-
-`unknown = "holds"` lets it run while `memory/rules` says nothing; a value
-that has run out still does not hold. `pai-memory` says it as it starts, so
-the wish holds after a reboot before anyone has spoken. "You can turn your
+(the first builder, 19 Oct). It stands under "What they asked of you", which
+the thinking reads as it weighs whether `light-out` fits the moment, and the
+skill's own sentence says that it isn't for then. No field and no condition
+says it a second time. The wish holds after a reboot. "You can turn your
 light off again" takes it back, whoever asks (`not_any_more`). A person who asks for their
 light while it is out gets it at once (the person's `light/command` is over
 any skill's ask); said into a dark lamp, "keep the light on" is a voice
