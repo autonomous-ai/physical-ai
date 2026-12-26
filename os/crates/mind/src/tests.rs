@@ -9597,7 +9597,7 @@ async fn the_old_voice_still_words_a_failed_answer_itself() {
 
 /// `world/state` where the internet is reached, or not, or nobody knows, and `there` are in view.
 fn reached(online: Option<bool>, there: u8) -> Value {
-    json!({"people_in_view": there, "here": {"someone": there > 0},
+    json!({"people_in_view": there, "here": {"someone": there > 0, "since_us": 1},
         "self": {"online": online.map(|reached| json!({"reached": reached, "since_us": 1}))}})
 }
 
@@ -9667,7 +9667,17 @@ async fn once_it_is_back_nobody_is_told_what_somebody_else_had_asked() {
         world["people"] = json!(people);
         world
     };
-    for (there, told) in [(vec![ana], true), (vec![bo], false), (vec![bo, ana], true)] {
+    // Whose face it was isn't always known: then it is told to who has been here ever since.
+    let known = Some(format!("t-{ana}"));
+    for (face, there, left, told) in [
+        (&known, vec![ana], false, true),
+        (&known, vec![bo], false, false),
+        (&known, vec![bo, ana], true, true),
+        (&known, vec![], false, true),
+        (&known, vec![], true, false),
+        (&None, vec![bo], false, true),
+        (&None, vec![bo], true, false),
+    ] {
         let room = Room::default();
         *room.world.lock().unwrap() = Some(world(false, &[ana]));
         let turns = vec![
@@ -9677,15 +9687,20 @@ async fn once_it_is_back_nobody_is_told_what_somebody_else_had_asked() {
         let (mind, model, room, _, _) = in_a_room(room, Some(Went::Did), turns);
         let asked = Line {
             why: Some(pai_msgs::CalledWhy::Name),
-            face: Some(format!("t-{ana}")),
+            face: face.clone(),
             ..said_ago("h-1.2-3", "how is my test?", 0)
         };
         mind.hear_aloud(asked).await.expect("tried");
-        *room.world.lock().unwrap() = Some(world(true, &there));
+        let mut now = world(true, &there);
+        if left {
+            now["here"]["since_us"] = json!(crate::clock::now_us());
+        }
+        *room.world.lock().unwrap() = Some(now);
         tokio::time::sleep(Duration::from_millis(1_500)).await;
         let note = model.asked()[1].messages.last().unwrap().to_string();
         assert!(note.contains("The internet is there again"), "{note}");
-        assert_eq!(note.contains("how is my test?"), told, "{there:?}: {note}");
+        let words = note.contains("how is my test?");
+        assert_eq!(words, told, "{face:?} {there:?} {left}: {note}");
     }
 }
 

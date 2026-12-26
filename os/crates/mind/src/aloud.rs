@@ -1255,13 +1255,20 @@ impl Mind {
                 if let Some(world) =
                     world.filter(|world| online(world).is_some_and(|it| it.reached))
                 {
-                    break (world["here"]["someone"] == true).then(|| {
+                    let here = &world["here"];
+                    break (here["someone"] == true).then(|| {
                         let people = world["people"].as_array();
-                        let mut there = people.into_iter().flatten();
-                        let others = there.clone().next().is_some();
-                        !others
-                            || asker.is_none()
-                            || there.any(|one| one["person"].as_str() == asker.as_deref())
+                        let mut there = people.into_iter().flatten().peekable();
+                        match asker.as_deref() {
+                            Some(asker) if there.peek().is_some() => {
+                                there.any(|one| one["person"] == asker)
+                            }
+                            // Not known who asked, or who is there: they are, if somebody has been
+                            // here all along.
+                            _ => here["since_us"]
+                                .as_u64()
+                                .is_some_and(|since| since <= began_us),
+                        }
                     });
                 }
             };
