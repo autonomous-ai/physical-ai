@@ -1670,7 +1670,8 @@ impl Life {
     }
 
     /// The current stretch and its contribution, shared with cancellation so
-    /// switching to release preserves both the pose and the other layer's weight.
+    /// switching to release preserves both the pose and the other layer's weight. It stretches by as much
+    /// as it had fallen asleep: `kept` is what was awake still as it woke.
     fn waking(
         &self,
         now_us: u64,
@@ -1687,7 +1688,8 @@ impl Life {
         let share = elapsed as f64 / length;
         let stretch = self.alive.wake.as_ref().map_or(BodyOffsets::ZERO, |wake| {
             let at = (elapsed as f64 / pace) as u64;
-            add(BodyOffsets::ZERO, wake.sample(at), size(self.alive.energy))
+            let whole = size(self.alive.energy);
+            add(BodyOffsets::ZERO, wake.sample(at), whole * (1.0 - kept))
         });
         (
             add(stretch, from, 1.0 - ease(share)),
@@ -1841,6 +1843,30 @@ mod routine_tests {
         let now = night(&mut life);
         life.set_rule_asleep(None);
         assert!(life.step(now + 60 * SECOND, &resting()).asleep);
+    }
+
+    /// Asleep for a moment, as by a privacy slide that is only brushed, it doesn't stretch as after a night.
+    #[test]
+    fn it_stretches_by_as_much_as_it_slept() {
+        let stretch = |slept_us: u64| {
+            let mut life = life();
+            let woken = night(&mut life) + slept_us;
+            let mut now = START;
+            while now < woken {
+                now += SECOND / 50;
+                life.step(now, &resting());
+            }
+            life.set_rule_asleep(Some(false));
+            let mut least: f64 = 0.0;
+            while now < woken + 5 * SECOND {
+                now += SECOND / 50;
+                least = least.min(life.step(now, &resting()).offsets.head_pitch);
+            }
+            least
+        };
+        let (night, moment) = (stretch(60 * SECOND), stretch(SECOND / 5));
+        assert!(night < -0.03, "{night}");
+        assert!(moment > night / 5.0, "{moment} of {night}");
     }
 
     /// The rule says awake every second: a person's own sleep (a hand held on
