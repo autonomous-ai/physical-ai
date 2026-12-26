@@ -599,10 +599,11 @@ watch read it, and `pai-world`, to tell an act and not its pieces.
 `pai-mind` tells whoever called the lamp why it has no answer. While it is gone, or starting, `pai-act` does
 (`alone.rs`): no program publishes `mind/decision` then, which the bus itself says, so no time is waited for.
 
-- **Whom it answers:** the newest line, if `call/verdict` said it was for the lamp before the mind went, if the lamp's
-  name was heard at its start (`name/heard`, by the same bound as `pai-mind`'s: `NameHeard::opens`), or if a hand or a
-  paired computer opened it. A line without
-  the name in a talk under way isn't answered: with no mind nobody can say it was for the lamp.
+- **Whom it answers:** the newest line, if `call/verdict` said it was for the lamp before the mind went,
+  a hand or a paired computer opened it, or the lamp heard its name in it. A sure sound may come anywhere
+  in the line (`NameHeard::opens` through the line's end). It counts when the words show an address or
+  the reader missed the name. An ordinary mention such as “the lamp” still needs the mind's verdict.
+  A second reading can change that distinction until a verdict settles it.
 - **What it says:** one of the lamp's lines ([hear-and-speak.md](hear-and-speak.md#when-there-is-no-answer)), as a
   `talk` that answers the line, once. Words of self-harm (`harm`) get the line with a place to turn, whoever they were
   said to. If that wasn't heard whole it is said once more.

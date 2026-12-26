@@ -190,6 +190,16 @@ impl Line {
         self
     }
 
+    /// Locate the greeting in this reading only after the line is for the lamp.
+    /// The judge can know whom it was for without a sound from the name detector.
+    fn call_within(&self) -> Option<String> {
+        use pai_msgs::CalledWhy::{ForMe, Name};
+        if self.is_note() || !matches!(self.why, Some(Name | ForMe)) {
+            return None;
+        }
+        call::within(&self.words, self.why == Some(Name))
+    }
+
     /// Whether nobody said it: a note the lamp or one of its programs wrote (an app's `voice/say`
     /// to be worded, a hello, a task's news), which the voice hands over as any line.
     pub fn is_note(&self) -> bool {
