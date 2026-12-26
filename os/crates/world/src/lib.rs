@@ -101,6 +101,8 @@ pub struct World {
     presence: Option<(u64, Option<u64>)>,
     /// The same by the eyes' word alone.
     seen_here: Option<(u64, Option<u64>)>,
+    /// With nobody in view, since when, by the eyes' own word before anything is held.
+    unseen_since: Option<u64>,
     /// Somebody who said something to the lamp and wasn't seen saying it.
     heard_here: Option<here::Heard>,
     /// `room/presence` held 20 s, as it read before the eyes could see the
@@ -199,6 +201,15 @@ impl World {
     /// Whom the eyes see (`room/presence`). Nobody at the lamp for a while clears who was talking to
     /// whom.
     pub fn presence(&mut self, presence: &RoomPresence, at_us: u64) {
+        let nobody_s = u64::from(presence.nobody_s) * 1_000_000;
+        self.unseen_since = (!presence.someone).then(|| {
+            let since = at_us.saturating_sub(nobody_s);
+            // The eyes count in whole seconds: the first count stands, unless they saw somebody since.
+            let was = self
+                .unseen_since
+                .filter(|was| since.saturating_sub(*was) < 1_000_000);
+            was.unwrap_or(since)
+        });
         let presence = self.presence_held.read(*presence, at_us);
         let nobody_since = (!presence.someone)
             .then(|| at_us.saturating_sub(u64::from(presence.nobody_s) * 1_000_000));

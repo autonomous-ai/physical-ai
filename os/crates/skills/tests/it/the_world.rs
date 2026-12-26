@@ -125,6 +125,7 @@ impl Sense {
                         since_us: at_us - u64::from(said.nobody_s) * 1_000_000,
                         nobody_since_us: None,
                         heard_us: (said.by == Some(SeenBy::Voice)).then_some(at_us),
+                        unseen_since_us: None,
                         last_sign_us: (!said.someone)
                             .then(|| at_us - u64::from(said.nobody_s) * 1_000_000),
                     });

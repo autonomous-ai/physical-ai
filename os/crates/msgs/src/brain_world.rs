@@ -416,8 +416,13 @@ pub struct WorldHere {
     /// since someone came.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub heard_us: Option<u64>,
-    /// With nobody seen or heard now: the last sign of anybody. Absent while somebody is. `someone`
-    /// holds a stay a minute on from here, so a reader to whom an empty desk is news goes by this.
+    /// With nobody in view: when the eyes last saw somebody. Absent while they see somebody. Told from
+    /// their first word of it on: a look away is told so too, and is no leaving.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unseen_since_us: Option<u64>,
+    /// With nobody in view and nobody heard who may still be there (`heard_us`): the last sign of
+    /// anybody, seen or heard. `someone` goes on for as long as a stay is held, so whoever has to know of
+    /// an empty desk goes by this.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_sign_us: Option<u64>,
 }

@@ -1232,6 +1232,7 @@ fn here_and_turn_are_facts_and_the_picture_judges_no_moment() {
             since_us,
             nobody_since_us: None,
             heard_us: None,
+            unseen_since_us: (!someone).then_some(T0 - 300 * S),
             last_sign_us: (!someone).then_some(T0 - 300 * S),
         })
     };
@@ -1277,21 +1278,52 @@ fn here_and_turn_are_facts_and_the_picture_judges_no_moment() {
     );
 }
 
-/// The minute is the stay's. That nobody is there now is told from 20 s on, with their last sign, until
-/// somebody is there again.
+/// The minute is the stay's. That nobody is in view is told at once and with one time, though the eyes
+/// count in whole seconds, and somebody only heard meanwhile is a sign of its own.
 #[test]
 fn an_empty_desk_is_told_while_the_stay_is_still_held() {
     let mut run = Replay::new();
     run.presence(T0, true, 0);
-    for s in 1..=100 {
+    let mut told = |ms: u64, someone: bool, nobody_s: u32| {
+        run.presence(T0 + ms * MS, someone, nobody_s);
+        let here = run.world.view(T0 + ms * MS, false).here.unwrap();
+        (here.someone, here.unseen_since_us, here.last_sign_us)
+    };
+    for s in 1..=50 {
+        // A little later each time than the second it tells of.
+        let at = told(s * 1_000 + s * 9, false, u32::try_from(s).unwrap());
+        let gone = Some(T0 + 9 * MS);
+        assert_eq!(at, (true, gone, gone), "{s}");
+    }
+    // Seen for a moment between two words of the eyes, and gone again.
+    let again = Some(T0 + 50_500 * MS);
+    assert_eq!(told(52_500, false, 2), (true, again, again));
+    assert_eq!(told(53_000, true, 0), (true, None, None));
+}
+
+/// Ana leaves, and somebody out of view says something to the lamp: nobody is in view since she left, and
+/// somebody is there for as long as that voice holds them.
+#[test]
+fn nobody_in_view_and_somebody_heard_are_two_facts() {
+    let mut run = Replay::new();
+    run.presence(T0, true, 0);
+    run.world.view(T0, false);
+    run.presence(T0 + S, false, 1);
+    hears(&mut run, "l-1", T0 + S, &[]);
+    // Said to the lamp at 3.6 s, and held 20 s.
+    let heard = Some(T0 + 3_600 * MS);
+    for s in 4..=30 {
         run.presence(T0 + s * S, false, u32::try_from(s).unwrap());
         let here = run.world.view(T0 + s * S, false).here.unwrap();
-        let gone = (s >= 20).then_some(T0);
-        assert_eq!((here.someone, here.last_sign_us), (s < 80, gone), "{s}");
+        let held = s <= 23;
+        assert_eq!((here.someone, here.heard_us.is_some()), (true, held), "{s}");
+        let gone = if held { None } else { heard };
+        assert_eq!(
+            (here.unseen_since_us, here.last_sign_us),
+            (Some(T0), gone),
+            "{s}"
+        );
     }
-    run.presence(T0 + 101 * S, true, 0);
-    let back = run.world.view(T0 + 101 * S, false).here.unwrap();
-    assert_eq!((back.someone, back.last_sign_us), (true, None));
 }
 
 /// Somebody who comes back is told with since when nobody was there: the last sign of whoever left. The
