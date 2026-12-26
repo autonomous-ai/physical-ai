@@ -20282,7 +20282,7 @@ async fn called_again_after_their_yes_it_is_told_what_came_of_it() {
         talk.1.insert(5, again);
         let (stage, given) = everything(memory, Ok(json!({"ok": true})), &talk).await;
         let forgets = (stage.asked().iter())
-            .filter(|asked| asked.0 == acts::MEMORY_FORGET)
+            .filter(|asked| asked.0 == acts::MEMORY_FORGET.name)
             .count();
         assert_eq!(forgets, 1);
         let told = given.iter().find(|told| told.contains("a second time"));

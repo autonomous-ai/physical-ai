@@ -4549,11 +4549,6 @@ struct Answer {
     was_asked: Option<Asked>,
     /// What they answered in this answer, what that was to it, and whether it has been done.
     their_yes: Option<(Asked, Reply, bool)>,
-    /// Which call of its round is being asked for, from 0.
-    asking: usize,
-    /// What came of each question they answered, once that was acted on: by which call of its round, and
-    /// what the model was told of it at the round's end.
-    came_of_yes: Vec<(Asked, usize, Option<Value>)>,
     /// The work this answer has stopped, by its number; none for the only one that was going. The world
     /// view may still have it as going.
     work_stopped: Vec<Option<u64>>,
@@ -4564,6 +4559,11 @@ struct Answer {
     several: whose::Several,
     /// The number of the face that said its line, as it came ([`number_of`]).
     face_n: Option<u64>,
+    /// Which call of its round is being asked for, from 0.
+    asking: usize,
+    /// What came of each question they answered, once that was acted on: by which call of its round, and
+    /// what the model was told of it at the round's end.
+    came_of_yes: Vec<(Asked, usize, Option<Value>)>,
     /// The kept things it was told, by memory's number ([`remembered::CORRECT`]), with their words.
     kept: Vec<(u64, String)>,
     /// Each wish it was told, in its order ([`acts::NOT_ANY_MORE`]).
