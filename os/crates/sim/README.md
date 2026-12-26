@@ -231,7 +231,7 @@ scripted person: one event per line, `TIME WORD [TEXT]`, with `TIME` in seconds
 or `M:SS`, and the words `arrive` (`arrive left` and `arrive right`: the face comes in at that side of the
 picture and is in the middle a second later, so the head has somewhere to turn; `arrive left stays` and
 `arrive right stays`: it stays at that side until they leave), `sit`, `say TEXT`, `stop sound` (a stop or a wait
-heard in the sound, on `stop/heard`, as the stop model says it, with no word named and what the lamp was at, and half a second later on `hearing/word` the words said around it, if any were; `stop sound stop` and
+heard in the sound, on `stop/heard`, as the stop model says it, with no word named and what the lamp was at, and half a second later on `hearing/word` for one that isn't named the words said around it, if any were (`stop sound saying TEXT`: these, which no line has); `stop sound stop` and
 `stop sound pause` name it; its words, if any come, are a `say` after it), `speak UNTIL TEXT` (a line that begins now, on `hearing/turn`, and whose words are heard at `UNTIL`), `sound UNTIL` (a voice of which no word can be made out: a line that begins now and is over at `UNTIL` with no words; over the lamp's words it cuts them), `talk UNTIL` (talking
 until that scene time: the face's `speaking`, and the ears' speech score on
 `ears/classes`, which `pai-world` reads as someone talking), `look away` and `look back`

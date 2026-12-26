@@ -36,7 +36,8 @@
 //!   with "Hey Lamp" or "Lamp" also sets off `name/heard`, as the name does.
 //! - `stop sound`: a stop or a wait heard in the sound, before or without any words (`stop/heard`, as the stop model will
 //!   say it), the model not telling which; `stop sound stop` and `stop sound pause`: it tells. Words, if any come, are a
-//!   `say` after it.
+//!   `say` after it. `stop sound saying TEXT`: only that sound has the words (`hearing/word`), as over the lamp's own voice,
+//!   where no line begins.
 //! - `stand`: they get up; `room/stood_up` with the sitting's length.
 //! - `leave`: the face is gone; `room/presence` turns to nobody once
 //!   `RoomPresence::SOMEONE_WITHIN_S` has passed, as the eyes say it.
@@ -352,6 +353,8 @@ pub enum Act {
     Say(String),
     /// The stop model hears a stop or a pause in the sound, and which, when it can tell.
     StopSound(Option<CallKind>),
+    /// The same with no kind told, and these words in that sound alone: no line has them.
+    StopSaid(String),
     /// Talking until this scene time.
     Talk(Duration),
     /// Saying a line from now until this scene time, when its words are heard.
@@ -410,14 +413,9 @@ pub struct Event {
 /// How long the better reader takes for the sound a stop word was heard in, about as on a lamp.
 const WORD_READ: Duration = Duration::from_millis(500);
 
-/// What stands in the sound a stop word was heard in at `at` (`hearing/word`): the word a scene names, that part of a `speak`'s
+/// What stands in the sound a stop word was heard in at `at` (`hearing/word`): that part of a `speak`'s
 /// words the sound holds, or a `say` that comes with it. None when nobody said anything.
-fn around(events: &[Event], at: Duration, kind: Option<CallKind>) -> Option<String> {
-    match kind {
-        Some(CallKind::Stop) => return Some("Stop.".to_owned()),
-        Some(CallKind::Pause) => return Some("Wait.".to_owned()),
-        _ => {}
-    }
+fn around(events: &[Event], at: Duration) -> Option<String> {
     let heard_of = Duration::from_micros(StopHeard::HEARD_OF_US);
     let spoken = |event: &Event| match &event.act {
         Act::Speak(until, text) if (event.at..=*until).contains(&at) => {
@@ -502,6 +500,9 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("stop", "sound") => Act::StopSound(None),
             ("stop", "sound stop") => Act::StopSound(Some(CallKind::Stop)),
             ("stop", "sound pause") => Act::StopSound(Some(CallKind::Pause)),
+            ("stop", rest) if rest.starts_with("sound saying ") => {
+                Act::StopSaid(rest["sound saying ".len()..].trim().to_owned())
+            }
             ("talk", until) => match time_of(until) {
                 Some(until) if until > at => Act::Talk(until),
                 _ => return Err(bad("talk takes the time the talk ends, after its own")),
@@ -588,7 +589,7 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("end", "") => Act::End,
             _ => {
                 return Err(bad(
-                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, arrive left there, arrive right there, another arrives, another leaves, another new, blur, blur over, sit, say TEXT, stop sound, stop sound stop, stop sound pause, talk UNTIL, speak UNTIL TEXT, sound UNTIL, knock, camera open, camera shut, look away, look back, face new, known ID, known nobody, another known ID, another known nobody, pass UNTIL, stand, leave, lamp stands, lamp folds, slide open, slide closed, mute, unmute, press, restart PROGRAM, restart PROGRAM SECONDS, remind AT TEXT and end",
+                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, arrive left there, arrive right there, another arrives, another leaves, another new, blur, blur over, sit, say TEXT, stop sound, stop sound stop, stop sound pause, stop sound saying TEXT, talk UNTIL, speak UNTIL TEXT, sound UNTIL, knock, camera open, camera shut, look away, look back, face new, known ID, known nobody, another known ID, another known nobody, pass UNTIL, stand, leave, lamp stands, lamp folds, slide open, slide closed, mute, unmute, press, restart PROGRAM, restart PROGRAM SECONDS, remind AT TEXT and end",
                 ));
             }
         };
@@ -1184,7 +1185,7 @@ pub fn play_with(
     // Before the warm-up, as every event topic: its readers have found it by the first one.
     if events
         .iter()
-        .any(|event| matches!(event.act, Act::StopSound(_)))
+        .any(|event| matches!(event.act, Act::StopSound(_) | Act::StopSaid(_)))
     {
         out.stop = Some(stamped(bus.publisher_declared(
             StopHeard::TOPIC,
@@ -1281,6 +1282,7 @@ pub fn play_with(
                 // A muted lamp hears no line.
                 Act::Say(_)
                 | Act::StopSound(_)
+                | Act::StopSaid(_)
                 | Act::Speak(..)
                 | Act::Sound(_)
                 | Act::SoundOver
@@ -1310,7 +1312,12 @@ pub fn play_with(
                     };
                     out.heard.publish_json(now_us, &heard)?;
                 }
-                Act::StopSound(kind) => {
+                Act::StopSound(_) | Act::StopSaid(_) => {
+                    let (kind, words) = match &event.act {
+                        Act::StopSound(kind) => (*kind, around(events, event.at)),
+                        Act::StopSaid(text) => (None, Some(text.clone())),
+                        _ => (None, None),
+                    };
                     if let Some(stop) = &mut out.stop {
                         let heard = StopHeard {
                             score: 0.95,
@@ -1329,15 +1336,18 @@ pub fn play_with(
                             heard["word"] = serde_json::to_value(kind)?;
                         }
                         stop.publish_json(now_us, &heard)?;
-                        let word_us = now_us.max(1);
-                        let word = HearingWord {
-                            word_us,
-                            from_us: word_us.saturating_sub(StopHeard::HEARD_OF_US),
-                            until_us: word_us + WORD_READ.as_micros() as u64,
-                            words: around(events, event.at, *kind),
-                            words_unknown: false,
-                        };
-                        read.push((event.at + WORD_READ, word));
+                        // One that is named is acted on as it is heard, and read by nobody.
+                        if kind.is_none() {
+                            let word_us = now_us.max(1);
+                            let word = HearingWord {
+                                word_us,
+                                from_us: word_us.saturating_sub(StopHeard::HEARD_OF_US),
+                                until_us: word_us + WORD_READ.as_micros() as u64,
+                                words,
+                                words_unknown: false,
+                            };
+                            read.push((event.at + WORD_READ, word));
+                        }
                     }
                 }
                 Act::Say(text) => {
@@ -1833,7 +1843,7 @@ pub fn run(file: &Path, dir: &Path, speed: Option<f64>) -> io::Result<Played> {
     // `stop/heard` is read from pai-stop alone: a scene with a stop sound says it as that part too.
     if events
         .iter()
-        .any(|event| matches!(event.act, Act::StopSound(_)))
+        .any(|event| matches!(event.act, Act::StopSound(_) | Act::StopSaid(_)))
     {
         for writer in StopHeard::WRITERS.iter().chain(HearingWord::WRITERS) {
             crate::units::standing_in_too(&fs::canonicalize(&root)?, writer.unit, writer.user)?;
@@ -2847,7 +2857,7 @@ mod tests {
     fn a_stop_sound_is_heard_with_its_word_only_when_it_is_told() {
         let dir = folder("stop-sound");
         let events = parse(
-            "0:01 stop sound\n0:02 stop sound pause\n0:03 stop sound stop\n0:04 mute\n0:06 stop sound\n0:07 end",
+            "0:01 stop sound\n0:02 stop sound pause\n0:03 stop sound stop\n0:03.6 stop sound saying Stop it.\n0:04.2 mute\n0:06 stop sound\n0:07 end",
         )
         .unwrap();
         assert!(parse("0:01 stop").is_err());
@@ -2877,17 +2887,21 @@ mod tests {
         .unwrap();
         assert_eq!(
             words,
-            [None, Some("pause".to_owned()), Some("stop".to_owned())]
+            [
+                None,
+                Some("pause".to_owned()),
+                Some("stop".to_owned()),
+                None
+            ]
         );
         assert_eq!(played.lines, 0);
-        // What stands in each is told half a second later, by the time of its sound.
+        // What stands in each that isn't named is told half a second later, by the time of its sound.
         let start_us = read[0].0 - 1_000_000;
         assert_eq!(
             read,
             [
                 (start_us + 1_000_000, None),
-                (start_us + 2_000_000, Some("Wait.".to_owned())),
-                (start_us + 3_000_000, Some("Stop.".to_owned())),
+                (start_us + 3_600_000, Some("Stop it.".to_owned())),
             ]
         );
         let _ = fs::remove_dir_all(&dir);
@@ -2898,7 +2912,7 @@ mod tests {
     fn what_stands_in_a_stop_sound_is_what_was_said_then() {
         let at = |text: &str, ms: u64| {
             let events = parse(&format!("{text}\n0:30 end")).unwrap();
-            around(&events, Duration::from_millis(ms), None)
+            around(&events, Duration::from_millis(ms))
         };
         let long = "0:10 speak 0:20 one two three four five six seven eight nine ten";
         assert_eq!(at(long, 9_000), None);

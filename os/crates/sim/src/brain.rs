@@ -611,7 +611,10 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
         // As the real ears say it: up to when what sounded is in a line that has begun, or in none.
         let open = open_turn.as_ref().map(|(turn, _)| turn);
         while let Some(stop) = stop_sounds.recv(Duration::ZERO)? {
-            if let Ok(stop) = stop.parse::<StopHeard>() {
+            // One that is named is acted on as it is heard, and read by nobody.
+            if let Ok(stop) = stop.parse::<StopHeard>()
+                && stop.word.is_none()
+            {
                 unread.push(stop.word_us);
             }
         }
