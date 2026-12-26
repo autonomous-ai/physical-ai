@@ -271,7 +271,11 @@ pub(crate) fn laid_on(contact: u64, sequence: u64, now_us: u64) -> TouchEvent {
         stamp: stamp(sequence, now_us),
         gesture: TouchGesture::Touch,
         when_speaking: TouchIntent::Stop,
+        when_quiet: TouchIntent::Notice,
+        when_asleep: None,
         released_us: None,
+        active_mask: 1,
+        active_names: vec!["head".to_owned()],
         ..tap(contact, now_us)
     }
 }

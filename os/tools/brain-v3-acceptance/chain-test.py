@@ -221,6 +221,56 @@ class Chain(unittest.TestCase):
         # One that came and wasn't felt, and one felt that never came.
         self.assertEqual([case["there"] for case in cases(PUSH, [4])[12]], [True, False])
 
+    def test_a_line_begins_when_it_was_said_on_whatever_clock(self):
+        line = lambda **body: chain.began(chain.Told(100 * S, "hearing/line", "hear", body))
+        self.assertEqual(line(start_us=97 * S), 97 * S)
+        self.assertEqual(line(start_us=4 * S, sound={"for_ms": 2000}), 97 * S)
+        self.assertEqual(line(start_us=900 * S), 100 * S)
+
+    def test_what_it_senses_breaks_where_it_breaks(self):
+        face = lambda *ids: {"faces": [{"id": i} for i in ids]}
+        def told(at, faces=("f1",), stand="standing", co2=640, **more):
+            return at, "world/state", "lamp_world", {"signals": {"faces": face(*faces)}, "self": {"posture": {"stand": stand}}, "air": {"co2_ppm": co2}, **more}
+        sound = [(n * .02, f"{mic}/audio", "voice", {}) for n in range(3100) for mic in ("mic1", "mic2")]
+        rows = sound + [(n * .1, "camera/image", "eyes", {}) for n in range(620)]
+        rows += [(n * .2, "humans/faces/tracked", "eyes", face("f1") if n < 150 else face()) for n in range(310)]
+        rows += [(n, "body/posture", "posture", {"stand": "standing"}) for n in range(62)] + [(n * 5, "air/state", "air", {"co2_ppm": 640}) for n in range(13)]
+        rows += [(n, "ears/classes", "ears", {"scores": {"laughter": 0.95 if n == 40 else 0.0}, "own_voice": "clear"}) for n in range(62)]
+        heard = lambda n: {"heard": {"laughed_ms_ago": (n - 40) * 1000}} if n >= 40 else {}
+        rows += [told(n + .5, ("f1",) if n < 30 else (), **heard(n)) for n in range(62)]
+        def follow(these):
+            messages = bus(these)
+            cases = chain.cases_of(messages, [], 0)[13]
+            self.assertEqual(len(cases), 1)
+            return chain.follow(13, messages, cases[0])
+        self.breaks(13, follow(rows))
+        hole = lambda topic, a, z: [m for m in rows if m[1] != topic or not a < m[0] < z]
+        self.breaks(13, follow(hole("mic1/audio", 20, 20.5)), "the first microphone's sound comes without a gap")
+        self.breaks(13, follow(hole("mic2/audio", 20, 20.5)), "the second's too")
+        self.breaks(13, follow(hole("camera/image", 20, 23)), "the pictures come without a gap")
+        world = lambda change: [change(m) if m[1] == "world/state" else m for m in rows]
+        put = lambda m, **new: (*m[:3], {**m[3], **new})
+        self.breaks(13, follow(world(lambda m: put(m, signals={"faces": face("f1")}))), "the faces in them are in the world, and those gone aren't")
+        self.breaks(13, follow(world(lambda m: put(m, heard={}))), "a laugh is in the world")
+        self.breaks(13, follow(world(lambda m: put(m, air={}))), "the air is in the world")
+        self.breaks(13, follow(world(lambda m: put(m, self={"posture": {"stand": "folded"}}))), "how it stands is in the world")
+        # The senses were shut: what they don't give shows nothing.
+        self.assertEqual(follow(world(lambda m: put(m, privacy="closed")))[0][0], chain.UNSEEN)
+
+    def test_a_look_up_breaks_where_it_breaks(self):
+        rows = [(9, "hearing/line", "hear", {"line": "l1", "final": True, "words": "who won"}),
+                (10, "mind/decision", "mind", {"id": "d1", "cause": "line", "cause_id": "l1", "said": False}),
+                (14, "search/ask/done", "search", {"unit": "pai-mind.service", "status": "ok"}),
+                (16, "mind/decision", "mind", {"id": "d1", "cause": "line", "cause_id": "l1", "said": True, "says": ["d1-s1", "d1-s2"]}),
+                end(15, "speak", "d1-s1"), end(20, "speak", "d1-s2"), world(40)]
+        def follow(these):
+            messages = bus(these)
+            return chain.follow(14, messages, chain.cases_of(messages, None, 0)[14][0])
+        self.breaks(14, follow(rows))
+        self.breaks(14, follow([(*m[:3], {**m[3], "status": "failed"}) if m[1] == "search/ask/done" else m for m in rows]), "the search answers")
+        self.breaks(14, follow([m for m in rows if m[0] != 20] + [end(13, "speak", "d1-s2")]), "what it found is said, to its end")
+        self.assertEqual(follow([m for m in rows if m[1] != "hearing/line"])[0][0], chain.UNSEEN)
+
     def test_its_own_words_break_where_they_break(self):
         self.breaks(3, thought(without(OWN, "thought/step") + [(1, "thought/step", "thought", {"id": "t0"})]), "one step chooses it")
         self.breaks(3, thought(without(OWN, "hearing/turn", lambda b: b["state"] == "ended")), "not over anybody's words")
@@ -309,7 +359,7 @@ class Chain(unittest.TestCase):
         done = lambda at, what: (at, f"memory/{what}/done", "memory", {"unit": "pai-mind.service", "status": "ok"})
         rows = [(9, "hearing/line", "hear", {"line": "l1", "final": True, "words": "call me Captain"}), done(9.1, "recall"), done(9.5, "remember"),
                 (9.6, "memory/today", "memory", {"asked": [1]}), (10, "mind/decision", "mind", {"id": "d1", "cause": "line", "cause_id": "l1", "said": True}),
-                done(14, "remember"), (15, "world/state", "lamp_world", {"memory": {"today": {}}}), world(40)]
+                done(14, "remember"), world(40)]
         def follow(these):
             messages = bus(these)
             return chain.follow(8, messages, chain.cases_of(messages, None, 0)[8][0])
@@ -319,8 +369,7 @@ class Chain(unittest.TestCase):
         self.breaks(8, follow([m for m in forgets if m[0] != 14]))
         self.breaks(8, follow(forgets))
         self.breaks(8, follow(forgets + [(9.5, "memory/forgot_one", "memory", {"forgot": "x"})]), "what was said is kept, and a forget isn't")
-        self.breaks(8, follow([(20 if m[1] == "memory/today" else m[0], *m[1:]) for m in rows]), "a wish or a forget: memory tells what it holds now")
-        self.breaks(8, follow([m for m in rows if m[0] != 15]), "the world tells what memory holds")
+        self.breaks(8, follow([(20 if m[1] == "memory/today" else m[0], *m[1:]) for m in rows]), "a wish or a forget: memory tells the talk and the thinking what it holds now")
         late = [(12 if m[0] == 9.1 else m[0], *m[1:]) for m in rows]
         self.breaks(8, follow(late), "the talk has memory before it answers")
 

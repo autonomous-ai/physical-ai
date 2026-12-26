@@ -32,6 +32,7 @@ SAYS = {
     "call/verdict": {"call", "mind"}, "mind/decision": {"mind"}, "thought/step": {"thought"}, "gate/hold": {"gate"},
     "act/turns": {"act"}, "voice/line": {"speak"}, "voice/state": {"speak"}, "world/state": {"lamp_world"},
     "act/request light": {"expression"}, "act/request look": {"attention"}, "act/request stop": {"gate"}, "act/request thought": {"thought"},
+    "mic1/audio": {"voice", "sound"}, "mic2/audio": {"voice", "sound"}, "camera/image": {"eyes", "eyes-capture"}, "search/ask/done": {"search"},
     "controls/touch": {"controls"}, "body/hand": {"body"}, "schedule/due": {"schedule"}, "tasks/progress": {"tasks"}, "memory": {"memory"},
     "end tool": {"act", "schedule", "setup", "skills", "tasks", "memory", "volume", "light", "body"},
     "end speech": {"speak", "act"}, "end move": {"body", "act"}, "end light": {"light", "act"},
@@ -73,6 +74,21 @@ FLOWS = {
         ("the shared action gives it one turn", "act/turns"),
         ("its part does it", "act/progress"),
         ("one end for every ask", "act/turns, act/progress"),
+    ]),
+    # The front of flow 3 and of every other: what the senses say reaches the one place for what is so now. Judged minute by minute.
+    13: ("What it senses, minute by minute", [
+        ("the first microphone's sound comes without a gap", "mic1/audio"),
+        ("the second's too", "mic2/audio"),
+        ("the pictures come without a gap", "camera/image"),
+        ("the faces in them are in the world, and those gone aren't", "humans/faces/tracked, world/state"),
+        ("a laugh is in the world", "ears/classes, world/state"),
+        ("the air is in the world", "air/state, world/state"),
+        ("how it stands is in the world", "body/posture, world/state"),
+    ]),
+    14: ("A tool: a look-up", [
+        ("the talk asks for it, for somebody's line", "search/ask/done, mind/decision"),
+        ("the search answers", "search/ask/done"),
+        ("what it found is said, to its end", "mind/decision, act/progress"),
     ]),
     3: ("It thinks by itself", [
         ("it knows the world as it is", "world/state"),
@@ -129,8 +145,7 @@ FLOWS = {
     8: ("Memory: an answered line", [
         ("the talk has memory before it answers", "memory/recall/done, mind/decision"),
         ("what was said is kept, and a forget isn't", "memory/remember/done, mind/decision"),
-        ("a wish or a forget: memory tells what it holds now", "memory/today"),
-        ("the world tells what memory holds", "world/state"),
+        ("a wish or a forget: memory tells the talk and the thinking what it holds now", "memory/today"),
     ]),
     9: ("What it owes you: a timer or a reminder is due", [
         ("the schedule tells that it is due", "schedule/due"),
@@ -342,7 +357,7 @@ def thinks(bus, case):
         steps.append(one(lines, "voice/line", "said"))
     else:
         shown = bus.starts[i] or [m for m in bus.ends[i] if m.body.get("status") == "done"]
-        steps.append(by_whom(shown[:1], "end move") if shown else (WRONG, "not done"))
+        steps.append(by_whom(shown[:1], "end light" if shown[0].body.get("kind") == "light" else "end move") if shown else (WRONG, "not done"))
     if talk and lines:
         open_turns = {}
         for m in bus.on("hearing/turn", at - 60 * S, lines[0].at_us):
@@ -571,8 +586,64 @@ def kept(bus, case):
     changes = sorted(good(asked("memory/remember/done", since, decided.at_us)) + forgets, key=lambda m: m.at_us)
     news = bus.on("memory/today", changes[0].at_us, changes[-1].at_us + 2 * S) if changes else []
     steps.append((RIGHT, "") if not changes else by_whom(news[:1], "memory") if news else (WRONG, "nothing new told"))
-    holds = [m for m in bus.on("world/state", since, until) if m.body.get("memory")]
-    steps.append(by_whom(holds[:1], "world/state") if holds else (WRONG, "it says nothing of memory"))
+    return steps
+
+
+# The longest a stream may be silent and still be whole: sound comes each 20 ms, a picture several times a second.
+GAPS = {"mic1/audio": S // 10, "mic2/audio": S // 10, "camera/image": S}
+
+
+def senses(bus, case):
+    """Flow 13. `case`: a whole minute of the recording."""
+    a, z = case["from"], case["until"]
+    worlds = bus.on("world/state", a, z + 3 * S // 2)
+    shut = any(m.body.get("privacy") == "closed" for m in worlds)
+
+    def flows(topic):
+        if shut:
+            return UNSEEN, "the slide was shut"
+        times = [a] + [m.at_us for m in bus.on(topic, a, z)] + [z]
+        longest = max(later - at for at, later in zip(times, times[1:]))
+        return (WRONG, "a gap") if longest > GAPS[topic] else by_whom(bus.on(topic, a, z), topic)
+
+    def arrives(topic, says, tells):
+        """Each thing `topic` says for a second or more is what `world/state` tells a second after it began."""
+        told, held = bus.on(topic, a, z), []
+        for m in told:
+            what = says(m.body)
+            if not held or held[-1][0] != what:
+                held.append([what, m.at_us, m.at_us])
+            held[-1][2] = m.at_us
+        whole = [(what, since) for what, since, last in held if what is not None and last - since >= S]
+        if not whole:
+            return UNSEEN, "nothing told for a second"
+        for what, since in whole:
+            after = next((m for m in worlds if m.at_us >= since + S), None)
+            if after and tells(after.body) != what:
+                return WRONG, "not within a second"
+        return by_whom(worlds[-1:], "world/state") if worlds else (WRONG, "no world told")
+
+    ids = lambda said: tuple(sorted(str(face.get("id")) for face in (said or {}).get("faces") or []))
+    steps = [flows("mic1/audio"), flows("mic2/audio"), flows("camera/image")]
+    steps.append(arrives("humans/faces/tracked", ids, lambda w: ids((w.get("signals") or {}).get("faces"))))
+    laughs = bus.on("ears/classes", a, z, lambda b: ((b.get("scores") or {}).get("laughter") or 0) >= 0.9 and b.get("own_voice") == "clear")
+    missed = [m for m in laughs if not any((w.body.get("heard") or {}).get("laughed_ms_ago") is not None for w in worlds if m.at_us < w.at_us <= m.at_us + 3 * S // 2)]
+    steps.append((UNSEEN, "nobody laughed") if not laughs else (WRONG, "a laugh isn't told") if missed else by_whom(worlds[-1:], "world/state"))
+    steps.append(arrives("air/state", lambda b: b.get("co2_ppm"), lambda w: (w.get("air") or {}).get("co2_ppm")))
+    steps.append(arrives("body/posture", lambda b: b.get("stand"), lambda w: ((w.get("self") or {}).get("posture") or {}).get("stand")))
+    return steps
+
+
+def look_up(bus, case):
+    """Flow 14. `case`: one search that is over, by its receipt."""
+    m = case["done"]
+    lines = {line.body.get("line") for line in bus.of["hearing/line"]}
+    before = [d for d in bus.of["mind/decision"] if d.body.get("cause") == "line" and d.body.get("cause_id") in lines and d.at_us <= m.at_us]
+    steps = [by_whom(before[-1:], "mind/decision") if before else (UNSEEN, "for no line in here")]
+    steps.append(by_whom([m], "search/ask/done") if m.body.get("status") == "ok" else (WRONG, str(m.body.get("status"))))
+    said = [d for d in bus.of["mind/decision"] if before and d.body.get("id") == before[-1].body.get("id")]
+    ends = [end for d in said for i in (d.body.get("says") or [])[-1:] for end in bus.ends[i] if end.body.get("status") == "done" and end.at_us > m.at_us]
+    steps.append(by_whom(ends[-1:], "end speech") if ends else (WRONG, "nothing said after it"))
     return steps
 
 
@@ -610,7 +681,7 @@ def due(bus, case):
     return steps
 
 
-FOLLOW = {1: stops, 2: touched, 3: thinks, 4: call, 5: no_name, 6: tool, 7: work, 8: kept, 9: due, 11: taps, 12: in_the_way}
+FOLLOW = {1: stops, 2: touched, 3: thinks, 4: call, 5: no_name, 6: tool, 7: work, 8: kept, 9: due, 11: taps, 12: in_the_way, 13: senses, 14: look_up}
 
 
 def follow(flow, bus, case):
@@ -635,6 +706,11 @@ def recording(path):
         now = m.at_us if m.clock == check.SCENE_CLOCK else now
         if isinstance(m.payload, dict):
             told.append(Told(now if scene else m.at_us, m.topic, m.source, m.payload))
+    # Sound and pictures are never in it: only that each came, and when.
+    for line in () if scene else open(path, encoding="utf-8"):
+        header = json.loads(line).get("header") if '"payload_skipped"' in line else None
+        if header and header.get("topic") in GAPS:
+            told.append(Told(header.get("at_us") or 0, header["topic"], header.get("source"), {}))
     return Bus(told), [m for m in told if m.topic == "room/presence"][:1]
 
 
@@ -662,6 +738,12 @@ def scene_lines(path):
     return found
 
 
+def began(line):
+    """When a heard line began. A lamp's recording may stand on another clock than the lamp's own, which `start_us` is on."""
+    start, its = line.body.get("start_us"), ((line.body.get("sound") or {}).get("for_ms") or 0) * 1000
+    return start if start and 0 <= line.at_us - start < 60 * S else line.at_us - its - (S if its else 0)
+
+
 def cases_of(bus, lines, start_us, hands=None):
     """The cases of every flow in a recording. `hands`: when a hand really came into its way, in seconds from its start; an
     empty list is a room with nobody in it, and None isn't known. Without the scene, a call is one that was heard as a line and taken for the
@@ -671,7 +753,7 @@ def cases_of(bus, lines, start_us, hands=None):
     finals = [m for m in bus.of["hearing/line"] if m.body.get("final") and (m.body.get("words") or "").strip()]
     if lines is None:
         opened = {m.body.get("line") for m in bus.of["call/verdict"] if (m.body.get("called") or {}).get("why") == "name"}
-        said = [(m.body.get("start_us") or m.at_us, m.at_us, m.body["words"]) for m in finals if m.body.get("line") in opened]
+        said = [(began(m), m.at_us, m.body["words"]) for m in finals if m.body.get("line") in opened]
     else:
         said = [(start_us + int(at * S), start_us + int(at * S), words) for at, kind, words in lines if kind == "call"]
     # When a person really spoke, stopped it or put a hand on it: by the scene, else by what was heard.
@@ -708,6 +790,20 @@ def cases_of(bus, lines, start_us, hands=None):
         if m.body.get("name") == "head" and m.body.get("enabled") and contact not in contacts and free and m.at_us < bus.end_us - 5 * S:
             cases[2].append({"touch": m, "from": m.at_us, "id": f"touch at {(m.at_us - start_us) / S:.0f} s"})
         contacts.add(contact)
+    # Whole minutes only: what began or ended within one isn't judged by a part of it.
+    # And only one the world is told through: a scene may let hours pass at once.
+    at, minutes = None, []
+    for m in bus.of["world/state"]:
+        if at is None or m.at_us - last > 5 * S:
+            at = m.at_us
+        last = m.at_us
+        if last - at >= 60 * S:
+            minutes.append(at)
+            at = last
+    cases[13] += [{"from": at, "until": at + 60 * S, "id": f"minute {n}"} for n, at in enumerate(minutes, 1)]
+    for m in bus.of["search/ask/done"]:
+        if m.body.get("unit") in ("pai-mind.service", None):
+            cases[14].append({"done": m, "from": m.at_us, "id": f"look-up at {(m.at_us - start_us) / S:.0f} s"})
     works, going = {}, []
     for m in bus.of["tasks/progress"]:
         rows = m.body.get("tasks") or []
@@ -853,6 +949,10 @@ def main():
             kept = json.load(open(path, encoding="utf-8"))
             guessed = guessed or kept["guessed"]
             for flow, rows in kept["flows"].items():
+                # Kept by an older version with other steps, it would be read under the wrong names.
+                if rows and (kept.get("steps") or {}).get(flow) != [step for step, _ in FLOWS[int(flow)][1]]:
+                    print(f"{os.path.basename(path)}: flow {flow} was kept with other steps; follow its recording again")
+                    continue
                 results[int(flow)] += [({"id": name}, [tuple(step) for step in steps]) for name, steps in rows]
             continue
         if os.path.isdir(path) and os.path.exists(os.path.join(path, "cases.jsonl")):
@@ -869,7 +969,7 @@ def main():
             results[flow] += [(case, follow(flow, bus, case)) for case in cases]
     if args.save:
         with open(args.save, "w", encoding="utf-8") as out:
-            json.dump({"guessed": guessed, "flows": {flow: [(case["id"], steps) for case, steps in rows] for flow, rows in results.items()}}, out)
+            json.dump({"guessed": guessed, "steps": {flow: [step for step, _ in steps] for flow, (_, steps) in FLOWS.items()}, "flows": {flow: [(case["id"], steps) for case, steps in rows] for flow, rows in results.items()}}, out)
     if guessed:
         print("without the scene, a call that nobody heard isn't among these")
     for flow in ([args.flow] if args.flow else sorted(FLOWS)):
