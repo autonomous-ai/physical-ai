@@ -789,7 +789,17 @@ Which skill runs by itself, and when, is one question (contract 0.326), a short 
 
 Its asks and answers are in the day's record with the cause `skills`. In the journal: `pai-thought: ID: the skill NAME fits this moment`.
 
-Counted on Qwen, 26 Dec, on twenty moments written by somebody else, who kept the key until the answers were posted (four rounds, one moment left out, as nobody tells the lamp the room's warmth):
+The question shows six moments with what was right in each. Bench M2 (b) counted it against the one before, which had none, on 26 moments that tests-9674 wrote and its author hadn't seen, six times each on Qwen (26 Dec):
+
+| | before | now |
+|---|---:|---:|
+| none is right | 63 of 90 | 81 |
+| a skill is right | 40 of 66 | 48 |
+| … together, and answered within the 10 s | 103 of 156 | 125 |
+
+It thinks longer where two hints both fit: 10 of 162 answers took more than 10 s, before none. Such an answer is let go and never comes later (`STEP_WITHIN`); the question is asked again with the next change, about a minute on. What it still can't tell well is which of the body's hints comes first after a long sit.
+
+The one before was counted, 26 Dec, on twenty moments written by somebody else, who kept the key until the answers were posted (four rounds, one moment left out, as nobody tells the lamp the room's warmth):
 
 | | |
 |---|---:|
