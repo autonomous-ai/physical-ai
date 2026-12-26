@@ -5014,6 +5014,8 @@ fn the_view_has_what_was_said_for_the_programs_that_act_by_it() {
     let later = run.world.view(T0 + 4 * S, false).signals.unwrap();
     let name = later.name.unwrap();
     assert_eq!((name.sure_percent, name.rising), (90, false));
+    // The later report is of the same sound, 90 ms older.
+    assert_eq!((name.began_us, name.at_us), (T0 - 40 * MS, T0 + 90 * MS));
     assert!(!later.camera, "a yes runs out");
     assert_eq!(later.sits_since_us, None, "so does the body's word");
     assert!(later.body.is_none(), "so do a body's points");

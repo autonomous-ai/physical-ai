@@ -447,6 +447,32 @@ async fn a_name_heard_but_left_out_takes_no_other_word_with_it() {
     );
 }
 
+/// A name heard before the previous report waited on the bus belongs to that
+/// earlier sound. It must not call the lamp for the words that follow.
+#[tokio::test]
+async fn a_queued_name_does_not_open_the_next_line() {
+    let model = Scripted::new(vec![Turn::says(&["person"])]);
+    let mut lamp = Lamp::new("queued-name", Some(model));
+    lamp.room();
+    let mut names = lamp
+        .bus
+        .publisher_declared(
+            pai_msgs::NameHeard::TOPIC,
+            &pai_msgs::NameHeard::declaration(),
+            "name",
+        )
+        .unwrap();
+    names
+        .publish_json(
+            monotonic_us() - 1_000_000,
+            &json!({"score":1.0,"ago_ms":900}),
+        )
+        .unwrap();
+    lamp.says("l-1", "Can you pass me that?");
+    let verdict = lamp.settled("l-1").await;
+    assert!(!verdict.called.open, "{verdict:?}");
+}
+
 /// A sound near the name, not near enough to call, is told to the model with the line it opened, and
 /// with no other.
 #[tokio::test]
