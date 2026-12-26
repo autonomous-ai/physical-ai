@@ -75,6 +75,20 @@ tiêu của đầu được ghi khi mô-men đang bật đều được giữ tr
 
 [Xem thêm tài liệu thân đèn bằng tiếng Anh](../body.md).
 
+## Không bao giờ thả một cánh tay đang giơ
+
+Ngày 26/12/2026 lúc 09:35, khuỷu của đèn thử được yêu cầu quá cửa sổ của nó hai số đếm giữa một động tác nhanh. Lần chạy kết thúc và thả cả năm động cơ cùng lúc như V1: vai rơi từ 2696 xuống chỗ tựa 2057 và lật cả cánh tay ra sau (#12964). Nay với mọi `Stop`, khi cánh tay đang giơ:
+
+| Điều kết thúc lần chạy | Cánh tay | Thả |
+| --- | --- | --- |
+| Mọi thứ không phải khớp tay, dây còn trả lời | giữ mục tiêu cuối, rồi gập chậm ra trước (`leave_for`, hoặc `put_down` sau lần chạy) | khi đã gập |
+| Khuỷu tự buông (cờ), hoặc vẫn đẩy vào vật gì hai giây sau khi đèn ngồi xuống | thả khuỷu trong khi vai giữ; khi thấy khuỷu đã xuống, động cơ vai hạ tay | khi đã gập |
+| Vai tự buông | động cơ khuỷu đưa khuỷu xuống ngay, 50 số đếm mỗi bước (`drive_elbow_down`) | khi khuỷu đã xuống |
+| Dây im một giây, lần gập dừng, hoặc quá tải dưới tay người | chỉ thả khuỷu trước | bốn khớp kia chỉ khi thấy khuỷu đã xuống |
+| Không thấy khuỷu xuống trong ba giây, có thể vì tay người giữ | **động cơ nào còn giữ cánh tay thì giữ tiếp** (`kept_holding`), lần khởi động sau sẽ gập | không thả |
+
+Báo cáo giữ lý do đầu tiên. Khớp nào tự buông thì hỏi chính các khớp, không theo lý do đó: một khớp thứ hai có thể buông khi tay đang hạ hoặc khi dây im, có cờ hoặc chỉ mất lực vì sụt áp, và cách hạ được chọn lại. Khớp không đọc được không che các khớp khác. Mỗi lần chờ đều được báo cho systemd như một bước của lần chạy. Bị yêu cầu dừng trong lúc hạ tay, nó giữ nguyên chỗ. Mất điện vẫn thả cả năm: ở đây không giúp được. Đầy đủ: [body.md](../body.md), "A raised arm is never let go".
+
 ## Đèn nghe, nghĩ, nói theo `voice/state`
 
 Thân đèn lấy việc giọng nói đang làm (`resting`, `listening`, `thinking`, `speaking`) từ `voice/state`, như vòng sáng
