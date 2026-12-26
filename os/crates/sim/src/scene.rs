@@ -1220,6 +1220,10 @@ pub fn play_with(
         .or(events.last())
         .map_or(Duration::ZERO, |event| event.at);
     let mut person = Person::default();
+    // In the hosted recognition fixture use the product tracker, including
+    // its reuse of ids after brief gaps. The print alone distinguishes people.
+    let mut setup_ids =
+        std::env::var_os("SETUP_TEST_TRACKS").map(|_| pai_eyes::bus_out::Ids::default());
     let mut played = Played {
         length,
         ..Played::default()
@@ -1544,6 +1548,16 @@ pub fn play_with(
         }
         // The place is where the face is as this is said, a picture taken now, or as the body last read its joints.
         let age_ms = posed_ms.map_or(0, |at| wall_ms().saturating_sub(at));
+        if let Some(ids) = &mut setup_ids {
+            let boxes: Vec<_> = faces
+                .iter()
+                .map(|f| [f.xmin, f.ymin, f.xmax, f.ymax])
+                .collect();
+            for (face, number) in faces.iter_mut().zip(ids.of(&boxes, now_us)) {
+                face.id = format!("f{number}");
+                face.follows = ids.followed(number).map(|old| format!("f{old}"));
+            }
+        }
         let seen = FacesAged {
             faces: Faces { faces },
             age_ms: Some(u32::try_from(age_ms).unwrap_or(u32::MAX)),
