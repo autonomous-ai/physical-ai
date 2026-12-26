@@ -3078,6 +3078,46 @@ async fn a_number_measured_anew_never_asks_whether_a_skill_fits() {
     assert!(told.contains("Before your eyes it has been dark"), "{told}");
 }
 
+/// With nobody there each minute counts while its light burns, so that it can let it go out. Out by a
+/// skill, time alone asks nothing more, until somebody is there.
+#[tokio::test]
+async fn an_empty_room_is_asked_about_while_a_light_burns_in_it() {
+    let out = skill("light-out", "Nobody there for ten minutes.", &[], false);
+    let (model, mut stream) = Picks::stream(&[], &[out]);
+    let view = |at_s: u64, gone: bool, light: serde_json::Value| {
+        let desk = json!({"state": if gone { "away" } else { "at_desk" }, "since_us": 1});
+        let world = json!({"signals": {"desk": desk}, "people_in_view": u8::from(!gone),
+            "seen": {"face_ms_ago": (at_s - 1) * 1_000},
+            "air": {"feel": "fine", "since_us": 1},
+            "self": {"light": light}});
+        let now = pai_mind::now::Now::of(&world);
+        assert_eq!(now.unseen.is_some(), gone);
+        assert!(now.light.is_some());
+        let view = View {
+            now,
+            world,
+            ..awake()
+        };
+        (at_s * 1_000_000, view)
+    };
+    let burns = json!({"on": true, "colour": "warm", "level": 3, "whose": "mood", "drawn": true});
+    let let_out = json!({"on": true, "colour": "warm", "level": 1, "whose": "skill",
+        "skill": "light-out", "drawn": true});
+    let steps = [
+        (view(600, true, burns.clone()), 1),
+        (view(630, true, burns.clone()), 1),
+        (view(660, true, burns), 2),
+        (view(720, true, let_out.clone()), 3),
+        (view(780, true, let_out.clone()), 3),
+        (view(7_200, true, let_out.clone()), 3),
+        (view(7_260, false, let_out), 4),
+    ];
+    for (n, ((at_us, view), asks)) in steps.into_iter().enumerate() {
+        picked(&mut stream, at_us, &view, Fresh::default()).await;
+        assert_eq!(model.asked().len(), asks, "step {n}: {:?}", model.asked());
+    }
+}
+
 /// A skill may be for somebody who looks up from their work, or for music: whether their head is down
 /// and since when, how long music has played and that a part of it isn't well are told as
 /// `world/state` has them.

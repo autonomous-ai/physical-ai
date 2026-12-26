@@ -2243,9 +2243,14 @@ impl Stream {
     /// share alone moved in nearly every step, and each asked again (#12964 c8085397522). So is how they
     /// sit and for how long they were seen at work, measured anew with each look: which work it is
     /// counts. Dark or light before its eyes counts from the next whole minute on, since a film turns it
-    /// every few seconds.
+    /// every few seconds. With nobody there each minute counts while a light burns for nobody, and once
+    /// it is out time alone changes nothing.
     fn changed(&self, view: &View, now_us: u64) -> String {
-        let now_us = whole_minute(now_us);
+        let minute = whole_minute(now_us);
+        let burns = (view.now.light.as_ref())
+            .is_some_and(|light| light.light.on && light.whose != pai_msgs::LightOwner::Skill);
+        let nobody = view.now.unseen.is_some();
+        let now_us = if nobody && !burns { 0 } else { minute };
         let people = view.world["people"].as_array().into_iter().flatten();
         let people: Vec<_> = people
             .map(|one| (one["track"].as_str(), one["person"].as_str()))
@@ -2259,10 +2264,17 @@ impl Stream {
             }
             desk
         });
-        let eyes = view
-            .now
-            .eyes
-            .filter(|eyes| eyes.since_us.is_none_or(|at| at < now_us));
+        let eyes = view.now.eyes.map(|eyes| match eyes.since_us {
+            Some(at) if at >= minute => pai_msgs::SeenLight {
+                dark: !eyes.dark,
+                since_us: eyes.before_us,
+                before_us: None,
+            },
+            _ => pai_msgs::SeenLight {
+                before_us: None,
+                ..eyes
+            },
+        });
         let now = pai_mind::now::Now {
             desk,
             eyes,
@@ -2275,12 +2287,13 @@ impl Stream {
             ..view.now.clone()
         };
         format!(
-            "{people:?}\n{:?}\n{:?}\n{}{}{}",
+            "{people:?}\n{:?}\n{:?}\n{:?}\n{}{}{}",
+            nobody.then_some(now_us),
             view.due,
             view.asked,
             now.words(now_us),
             own_health(view),
-            self.under_way(view, now_us)
+            self.under_way(view, minute)
         )
     }
 
