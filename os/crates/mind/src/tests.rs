@@ -18239,6 +18239,26 @@ async fn a_yes_after_something_else_the_lamp_said_forgets_nothing() {
     }
 }
 
+fn ana_then_ben(hers: &str, theirs: &str) -> Line {
+    Line {
+        line: "l-3".into(),
+        earlier: vec![EarlierLine {
+            line: "l-2".into(),
+            words: hers.into(),
+            who: None,
+            face: Some("7".into()),
+            called: pai_msgs::Called {
+                open: true,
+                why: Some(pai_msgs::CalledWhy::Name),
+            },
+            start_us: clock::now_us(),
+            early: false,
+            voice: None,
+        }],
+        ..from("8", theirs)
+    }
+}
+
 /// With somebody else's line in the same answer only Ana's own yes counts, and it is hers whoever spoke last:
 /// "Yes, do it!" over her "Hm, wait a second." forgets nothing, whatever line the model says it is for
 /// (Reviewer 6 on #12992, 26 Dec).
@@ -18279,23 +18299,7 @@ async fn her_yes_is_hers_alone_with_anothers_line_beside_it() {
         ];
         let (mind, model, _, stage) = remembering(all.concat(), stage);
         hear(&mind, from("7", "Forget everything about me")).await;
-        let both = Line {
-            line: "l-3".into(),
-            earlier: vec![EarlierLine {
-                line: "l-2".into(),
-                words: hers.into(),
-                who: None,
-                face: Some("7".into()),
-                called: pai_msgs::Called {
-                    open: true,
-                    why: Some(pai_msgs::CalledWhy::Name),
-                },
-                start_us: clock::now_us(),
-                early: false,
-                voice: None,
-            }],
-            ..from("8", theirs)
-        };
+        let both = ana_then_ben(hers, theirs);
         hear(&mind, both).await;
         let asked = stage.asked();
         assert_eq!(!asked.is_empty(), gone, "{hers}: {asked:?}");
@@ -18878,6 +18882,40 @@ async fn removing_a_page_takes_the_owners_second_answer_for_that_page_only() {
             count,
             "{owner}, {yes}, {skill}, {left_out}"
         );
+    }
+}
+
+/// The task must carry the id checked with memory, even when somebody else spoke last.
+#[tokio::test]
+async fn removing_a_page_tells_tasks_whose_yes_it_was() {
+    for (ana, ben, judged, done) in [
+        ("Yes, please.", "What time is it?", "yes", true),
+        ("Wait a second.", "Yes, please.", "other", false),
+    ] {
+        let handed = Handed::answering(Ok(()));
+        let stage = Stage::default().answering(acts::CHECK_OWNER, Ok(json!({"owner":true})));
+        let mind = Mind::with_tasks(
+            Scripted::new(vec![
+                Turn::says(&[]).calling(tasks::REMOVE_SKILL, json!({"skill": "movie"})),
+                Turn::says(&["Delete movie for good? "]),
+                Turn::says(&["One moment."]),
+                Turn::says(&[judged]),
+                Turn::says(&["no"]),
+                Turn::says(&["Okay."]),
+            ]),
+            Arc::new(Remembers::default()),
+            Arc::new(Kept::default()),
+            Arc::new(stage),
+            handed.clone(),
+        );
+        hear(&mind, from("7", "Remove movie.")).await;
+        assert!(handed.asks().is_empty());
+        hear(&mind, ana_then_ben(ana, ben)).await;
+        let asks = handed.asks();
+        assert_eq!(asks.len(), usize::from(done));
+        if done {
+            assert_eq!(asks[0].1.person.as_deref(), Some(ANA));
+        }
     }
 }
 
