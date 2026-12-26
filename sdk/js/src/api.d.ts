@@ -1334,7 +1334,10 @@ export type StepKind = "call" | "reply" | "error" | "prompt";
 export type StoodUp = { sitting_s: number; side?: Side | null };
 
 /** "Stop", "wait" or "hold on" was heard in what the microphone hears (`stop/heard`, #828): by `pai-stop`, the stop model (`stop.onnx`) as its own sense (contract 0.50). */
-export type StopHeard = { score: number; ago_ms: number; word?: StopWord | null };
+export type StopHeard = { score: number; ago_ms: number; word?: StopWord | null; over?: StopOver };
+
+/** What a stop word was said over (`StopHeard::over`). */
+export type StopOver = { words: boolean; move: boolean };
 
 /** What a stop word asks: "stop" ends it, "wait" and "hold on" pause it. */
 export type StopWord = "stop" | "pause";

@@ -851,6 +851,10 @@ pub trait Senses: Send + Sync + 'static {
     fn care_said(&self) -> Option<(String, std::time::Instant)> {
         None
     }
+    /// Whether the internet can be reached (`robot/online`): none by default, and while nobody knows.
+    fn online(&self) -> Option<bool> {
+        None
+    }
     /// The country the lamp is in, where that is known, and the code of the language it speaks:
     /// which line with a place to turn is its own.
     fn place(&self) -> (Option<String>, String) {
