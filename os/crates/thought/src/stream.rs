@@ -1273,6 +1273,8 @@ pub struct Stream {
     last_seeing: Option<pai_msgs::MindNotice>,
     /// The newest step's awareness that said anything, and when that step began.
     last_aware: Option<pai_msgs::MindNotice>,
+    /// How the people in the last picture it was shown seemed to it: a step's `people` answer.
+    last_people: Option<pai_msgs::MindNotice>,
     /// The newest step that was told of words the record may not have.
     last_withheld: Option<pai_msgs::MindWithheld>,
     /// The feeling its steps name, and when the first of them began: told in every moment and said
@@ -1402,6 +1404,7 @@ impl Stream {
             last_whole_us: None,
             last_seeing: None,
             last_aware: None,
+            last_people: None,
             last_withheld: None,
             felt: None,
             attends: None,
@@ -1575,6 +1578,7 @@ impl Stream {
         // on #12745).
         self.last_seeing = None;
         self.last_aware = None;
+        self.last_people = None;
         // Nor does it go on saying what it named before (Reviewer 1).
         self.felt = None;
         // What it attended to was in the conversation that is gone.
@@ -1597,6 +1601,7 @@ impl Stream {
         crate::back::Noticed {
             aware: self.last_aware.clone(),
             saw: self.last_seeing.clone(),
+            people: self.last_people.clone(),
             withheld: self.last_withheld,
         }
     }
@@ -1698,6 +1703,8 @@ impl Stream {
     /// let go.
     pub fn eyes_closed(&mut self) -> Option<Out> {
         self.no_picture();
+        // Nor is it told any more how somebody looked: no newer picture will say that they went.
+        self.last_people = None;
         if !self.running.as_ref().is_some_and(|running| running.seeing) {
             return None;
         }
@@ -2748,6 +2755,13 @@ impl Stream {
                             {
                                 self.last_seeing = Some(notice(at_us, step.answers.seeing.trim()));
                             }
+                            // The newest picture decides, also when it says nothing of anybody: how
+                            // somebody looked goes with them.
+                            if let Some(at_us) = step.seen_at_us {
+                                let people = step.answers.people.trim();
+                                self.last_people =
+                                    (!people.is_empty()).then(|| notice(at_us, people));
+                            }
                             let aware = step.answers.awareness.trim();
                             if !aware.is_empty() {
                                 self.last_aware = Some(notice(step.at_us, aware));
@@ -3303,6 +3317,7 @@ pub fn picture(world: &Value) -> String {
         "focus",
         "touch",
         "air",
+        "air_unavailable",
         // A laugh in the room in the last minute (`heard{laughed_ms_ago}`, the Dec 22 build's
         // piece 16): the step it started is told `laughed`, the steps after it see it here.
         // With it, how long since anyone spoke (`spoke_ms_ago`, contract 0.90), and for
@@ -3323,6 +3338,7 @@ pub fn picture(world: &Value) -> String {
             picture.insert(field.to_owned(), value.clone());
         }
     }
+    pai_mind::now::air_for_model(&mut picture);
     // Where it is: the country of the time zone a person gave it, never the zone's name, which is one
     // town's for all that share its clock and was taken for the lamp's own (26 Dec).
     if let Some(country) = world["zone"].as_str().and_then(pai_local_time::country_of) {

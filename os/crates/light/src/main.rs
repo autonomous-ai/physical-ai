@@ -92,9 +92,17 @@ fn run(root: PathBuf, scene: Option<SceneClock>, draws: Option<u16>) -> std::io:
         let now_us = monotonic_us();
         let rest = asks.rest(now_us).min(calls.rest(now_us)).min(LOOK_AT_LEAST);
         let rest = u16::try_from(rest.as_micros().div_ceil(1_000)).unwrap_or(u16::MAX);
-        let [commands, asked, reached, stops, holds] = asks.sockets();
-        let mut sockets = [commands, asked, reached, stops, holds, calls.socket()]
-            .map(|socket| PollFd::new(socket, PollFlags::POLLIN));
+        let [commands, asked, reached, stops, holds, world] = asks.sockets();
+        let mut sockets = [
+            commands,
+            asked,
+            reached,
+            stops,
+            holds,
+            world,
+            calls.socket(),
+        ]
+        .map(|socket| PollFd::new(socket, PollFlags::POLLIN));
         let _ = poll(&mut sockets, PollTimeout::from(rest));
     }
     asks.stop(monotonic_us());

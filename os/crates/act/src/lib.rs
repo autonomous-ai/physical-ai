@@ -9,9 +9,9 @@
 //! - `light`: `light/request`.
 //! - `talk`: `mind/moment`'s `talk`: the talker words it.
 //! - `skill`: `skills/run`.
-//! - `call`: the speaker's volume by `volume/call` (the voice's), the light by `light/call`, a
-//!   timer or reminder by `schedule/call`, as `timer` is, any other by `actions/call`
-//!   ([`pai_msgs::Actor::of_ask`]); a setting that isn't the volume, its own program ([`settings`]).
+//! - `call`: the speaker's volume by `volume/call` (`pai-sound`'s), the light by `light/call`, a
+//!   timer or reminder by `schedule/call`, as `timer` is ([`pai_msgs::Actor::of_ask`]), and any
+//!   other is refused here, since nobody does it; a setting that isn't the volume, its own program ([`settings`]).
 //! - `note`: `memory/note`.
 //! - `task`: work under way stopped, or the person's computer signed in ([`tasks`]). Its start is
 //!   asked of `pai-tasks` itself.
@@ -71,8 +71,6 @@ pub const MIND_MOMENT_SERVICE: &str = "mind/moment";
 pub const MIND_MOMENT_TYPE: &str = "pai_msgs/MindMoment";
 pub const SKILLS_RUN_SERVICE: &str = "skills/run";
 pub const SKILLS_RUN_TYPE: &str = "pai_msgs/SkillsRun";
-pub const ACTIONS_CALL_SERVICE: &str = "actions/call";
-pub const ACTIONS_CALL_TYPE: &str = "pai_msgs/ActionsCall";
 pub const SCHEDULE_CALL_SERVICE: &str = "schedule/call";
 pub const SCHEDULE_CALL_TYPE: &str = "pai_msgs/ScheduleCall";
 /// `pai-light`'s private service: a light asked for by name (`docs/light.md`).
@@ -2360,7 +2358,6 @@ struct Parts {
     body: Sender<turns::Ask>,
     skills: Sender<turns::Ask>,
     mind: Sender<turns::Ask>,
-    actions: Sender<turns::Ask>,
     volume: Sender<turns::Ask>,
     schedule: Sender<turns::Ask>,
     light: Sender<turns::Ask>,
@@ -2378,7 +2375,6 @@ impl Parts {
             body: part("act-body"),
             skills: part("act-skills"),
             mind: part("act-mind"),
-            actions: part("act-actions"),
             volume: part("act-volume"),
             schedule: part("act-schedule"),
             light: part("act-light"),
@@ -2401,11 +2397,11 @@ impl Parts {
             turns::Ask::Call { name, args, .. } => {
                 let args = json!(args);
                 match pai_msgs::Actor::of_ask(name, &args) {
-                    _ if settings::is_asked_here(name, &args) => &self.settings,
                     pai_msgs::Actor::Voice => &self.volume,
                     pai_msgs::Actor::Light => &self.light,
                     pai_msgs::Actor::Schedule => &self.schedule,
-                    _ => &self.actions,
+                    // One of the lamp's other settings, or a name nobody has.
+                    _ => &self.settings,
                 }
             }
             turns::Ask::Note(_) => &self.memory,
@@ -2434,7 +2430,6 @@ fn part(name: &str, bus: Bus, answers: Sender<Answer>) -> Sender<turns::Ask> {
         let mut body = None::<Client>;
         let mut skills = None::<Client>;
         let mut mind = None::<Client>;
-        let mut actions = None::<Client>;
         let mut volume = None::<Client>;
         let mut schedule = None::<Client>;
         let mut light = None::<Client>;
@@ -2522,7 +2517,6 @@ fn part(name: &str, bus: Bus, answers: Sender<Answer>) -> Sender<turns::Ask> {
                 body: &mut body,
                 skills: &mut skills,
                 mind: &mut mind,
-                actions: &mut actions,
                 volume: &mut volume,
                 schedule: &mut schedule,
                 light: &mut light,
@@ -2554,7 +2548,6 @@ struct Clients<'a> {
     body: &'a mut Option<Client>,
     skills: &'a mut Option<Client>,
     mind: &'a mut Option<Client>,
-    actions: &'a mut Option<Client>,
     volume: &'a mut Option<Client>,
     schedule: &'a mut Option<Client>,
     light: &'a mut Option<Client>,
@@ -2569,6 +2562,14 @@ struct Clients<'a> {
 }
 
 type MakesClient = fn(&Bus) -> io::Result<Client>;
+
+/// The answer to a call whose name no part has: refused, in the words a person may be told.
+fn nobody_does_it() -> Replied {
+    Replied {
+        result: Some(json!({"error": "I can't do that."})),
+        ..Replied::refused("unknown_function")
+    }
+}
 
 /// What a part's reply says: taken, or refused with its short code. A
 /// failed call leaves the client in doubt: a new one next time.
@@ -2591,7 +2592,7 @@ fn taken(
             };
             Replied {
                 next: reply["next"].as_str().map(str::to_owned),
-                // `pai-actions` says why in words (`error`), which the asker
+                // A part may say why in words (`error`), which the asker
                 // words its answer from.
                 result: match reply.get_mut("result").map(Value::take) {
                     Some(result) if !result.is_null() => Some(result),
@@ -2857,7 +2858,7 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
                     }
                     (clients.schedule, schedule_client)
                 }
-                _ => (clients.actions, actions_client),
+                _ => return nobody_does_it(),
             };
             let reply =
                 held(slot, || client(bus)).and_then(|part| part.call(&id, &asked, ACT_WAIT));
@@ -2997,7 +2998,8 @@ fn lists_of(who: pai_msgs::Actor) -> &'static [&'static str] {
         Actor::Voice => &["voice", "speak", "sound"],
         Actor::Body => &["body"],
         Actor::Light => &["light"],
-        Actor::Actions => &["actions"],
+        // The settings, which are done here.
+        Actor::Actions => &["act"],
         Actor::Schedule => &["schedule"],
         Actor::Skills => &["skills"],
         Actor::Tasks => &["tasks"],
@@ -3041,7 +3043,7 @@ fn memory_client(bus: &Bus) -> io::Result<Client> {
     )
 }
 
-/// `volume/call` is private: on a lamp only the voice's answer is taken.
+/// `volume/call` is private: on a lamp only `pai-sound`'s answer (the old voice's where it still runs) is taken.
 fn volume_client(bus: &Bus) -> io::Result<Client> {
     use pai_ipc::volume_call::{SERVER, TYPE, VOLUME_CALL};
     pai_ipc::private_call::client(bus, VOLUME_CALL, TYPE, BUS_NAME, SERVER)
@@ -3071,18 +3073,6 @@ fn expression_client(bus: &Bus) -> io::Result<Client> {
 fn light_client(bus: &Bus) -> io::Result<Client> {
     const LIGHT: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-light.service", "pai")];
     pai_ipc::private_call::client(bus, LIGHT_CALL_SERVICE, LIGHT_CALL_TYPE, BUS_NAME, LIGHT)
-}
-
-/// `actions/call` is private: on a lamp only pai-actions' answer is taken.
-fn actions_client(bus: &Bus) -> io::Result<Client> {
-    const ACTIONS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-actions.service", "pai")];
-    pai_ipc::private_call::client(
-        bus,
-        ACTIONS_CALL_SERVICE,
-        ACTIONS_CALL_TYPE,
-        BUS_NAME,
-        ACTIONS,
-    )
 }
 
 /// `schedule/call` is private: on a lamp only pai-schedule's answer is taken.
@@ -3140,7 +3130,7 @@ fn private_room() -> bool {
     pai_env::var(PRIVATE_ROOM).as_deref() == Ok("on")
 }
 
-/// Who a reminder call is for, as `pai-actions` takes it (its `schedule::Caller`): a reminder is
+/// Who a reminder call is for, as `pai-schedule` takes it (its `tools::Caller`): a reminder is
 /// kept as the one's who asked for it, and in a private room every line still sees it.
 fn caller(by: &turns::AskedBy, private_room: bool) -> Value {
     json!({"asker": {"person": by.person, "owner": false}, "setter": by.person,
@@ -3244,7 +3234,7 @@ mod tests {
     };
 
     /// A part's answer comes back to the asker of `act/ask` as it came: taken with its note and its
-    /// result, or refused with its code, and `pai-actions`' own words.
+    /// result, or refused with its code, and the part's own words.
     #[test]
     fn a_parts_answer_is_the_askers() {
         let root = std::env::temp_dir().join(format!("act-answers-{}", std::process::id()));
@@ -5247,7 +5237,7 @@ mod tests {
     }
 
     /// A light a person asked for by name goes to `pai-light` on `light/call`, whole, and its answer
-    /// back to the asker. `pai-actions` is asked nothing of it.
+    /// back to the asker.
     #[test]
     fn a_light_by_name_is_asked_of_the_light() {
         let root = std::path::PathBuf::from(format!("/tmp/pact-lc-{}", std::process::id()));
@@ -5270,7 +5260,6 @@ mod tests {
             .unwrap()
         };
         let mut light = part(LIGHT_CALL_SERVICE, LIGHT_CALL_TYPE);
-        let mut actions = part(ACTIONS_CALL_SERVICE, ACTIONS_CALL_TYPE);
         let mut act = Act::open(&bus, Box::new(|_| {})).unwrap();
         let request: ActRequest = serde_json::from_value(json!({
             "id": "c-1", "at_us": 5, "cause": "l-1", "asked_by": "l-1", "from": "talk",
@@ -5327,16 +5316,18 @@ mod tests {
             .expect("the light is asked");
         assert_eq!(call.body["said_us"], 6);
         light.reply(call, Ok(json!({"ok": true}))).unwrap();
-        // A skill's, in a run a person asked for, is the skill's: a stop ends it.
+        // A skill's, in a run a person asked for, is the skill's: a stop ends it. One for while nobody is there
+        // says so to the light, which gives it back as somebody comes.
         let mut skills = ActRequest {
             id: "c-3".into(),
             at_us: 8,
             from: pai_msgs::ActFrom::Skill,
             ..written
         };
-        skills.action.args =
-            serde_json::from_value(json!({"to": "blue", "seconds": 60, "source": "skill:tea"}))
-                .unwrap();
+        skills.action.args = serde_json::from_value(json!({
+            "to": "off", "seconds": 60, "until_someone": true, "source": "skill:light-out",
+        }))
+        .unwrap();
         skills.check().unwrap();
         let taken = act.weigh(&skills, &gate, 9);
         act.taken(&skills, taken, 9);
@@ -5345,8 +5336,40 @@ mod tests {
             .unwrap()
             .expect("the light is asked");
         assert_eq!(call.body["said_us"], Value::Null);
+        assert_eq!(
+            call.body["args"],
+            json!({"to": "off", "seconds": 60, "until_someone": true})
+        );
         light.reply(call, Ok(json!({"ok": true}))).unwrap();
-        assert!(actions.recv(Duration::from_millis(50)).unwrap().is_none());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A name no part has is refused at once, with a code and words for a person: nobody is asked.
+    #[test]
+    fn a_name_nobody_has_is_refused() {
+        let root = std::path::PathBuf::from(format!("/tmp/pact-nb-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let (answers, said) = mpsc::channel();
+        Parts::new(&bus, &answers).send(turns::Ask::Call {
+            source: None,
+            id: "c-1".into(),
+            cause: None,
+            name: "light_show".into(),
+            args: serde_json::Map::new(),
+            caller: None,
+            by: Default::default(),
+            priority: Priority::Person,
+            said_us: None,
+        });
+        let answer = said.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert!(!answer.replied.accepted);
+        assert_eq!(answer.replied.why, "unknown_function");
+        assert_eq!(
+            answer.replied.result,
+            Some(json!({"error": "I can't do that."}))
+        );
         let _ = std::fs::remove_dir_all(&root);
     }
 

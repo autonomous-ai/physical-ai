@@ -4058,10 +4058,82 @@ async fn a_new_picture_comes_with_what_it_saw_before_and_is_never_nothing_new() 
         (saw.at_us, saw.what.as_str()),
         (4_000_000, "a man at the desk, typing")
     );
+    let people = noticed.people.expect("it said how they looked");
+    assert_eq!(
+        (people.at_us, people.what.as_str()),
+        (4_000_000, "one, the owner")
+    );
     assert!(noticed.aware.is_some());
     stream.afresh("opening".into());
     stream.forget_said();
     assert_eq!(stream.noticed(), crate::back::Noticed::default());
+}
+
+/// How somebody looked goes with them: the newest picture decides, also when the step says nothing of
+/// anybody. A step that was shown none changes nothing.
+#[tokio::test]
+async fn how_people_looked_goes_as_a_picture_shows_nobody() {
+    let empty = RECORD.replace("people: one, the owner\n", "people:\n");
+    let model = Scripted::new(vec![
+        Turn::says(&[RECORD]),
+        Turn::says(&[&empty]),
+        Turn::says(&[RECORD]),
+    ]);
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let settle = || tokio::time::sleep(Duration::from_millis(20));
+    let picture = |at_us: u64| Fresh {
+        frames: vec![Frame {
+            at_us,
+            jpeg: b"rose".to_vec(),
+            changed_pct: None,
+            large: None,
+        }],
+        ..Fresh::default()
+    };
+    let looked = |stream: &Stream| {
+        stream
+            .noticed()
+            .people
+            .map(|people| (people.at_us, people.what))
+    };
+    stream.poll(1_000_000, &awake(), picture(1_000_000));
+    settle().await;
+    stream.poll(4_000_000, &awake(), picture(4_000_000));
+    assert_eq!(looked(&stream), Some((1_000_000, "one, the owner".into())));
+    settle().await;
+    stream.poll(4_000_001, &awake(), Fresh::default());
+    assert_eq!(looked(&stream), None);
+    assert!(stream.noticed().saw.is_some());
+}
+
+/// Whoever shuts the camera isn't described to the next one who asks: how they looked goes with the
+/// pictures, and a step without one brings nothing back.
+#[tokio::test]
+async fn how_people_looked_goes_as_the_camera_is_shut() {
+    let model = Scripted::new((0..3).map(|_| Turn::says(&[RECORD])).collect());
+    let mut stream = Stream::new(model, "opening".into());
+    let settle = || tokio::time::sleep(Duration::from_millis(20));
+    let frame = Frame {
+        at_us: 1_000_000,
+        jpeg: b"rose".to_vec(),
+        changed_pct: None,
+        large: None,
+    };
+    let picture = Fresh {
+        frames: vec![frame],
+        ..Fresh::default()
+    };
+    stream.poll(1_000_000, &awake(), picture);
+    settle().await;
+    stream.poll(1_000_001, &awake(), Fresh::default());
+    assert!(stream.noticed().people.is_some());
+    stream.eyes_closed();
+    assert!(stream.noticed().people.is_none());
+    settle().await;
+    stream.poll(9_000_000, &awake(), heard("Hi, how are you two?"));
+    settle().await;
+    stream.poll(9_000_001, &awake(), Fresh::default());
+    assert!(stream.noticed().people.is_none());
 }
 
 /// A long quiet with someone there is told: a minute or more with no words heard or said.
@@ -4673,6 +4745,7 @@ fn the_examples_do_only_acts_there_are() {
             voice: None,
             voice_only: false,
             says: Vec::new(),
+            reflex: false,
         });
         let acts = pai_msgs::ActLibrary {
             acts: acts.collect(),
@@ -4714,6 +4787,7 @@ fn every_act_a_mind_is_taught_by_name_is_one_the_lamp_has() {
                 voice: None,
                 voice_only: false,
                 says: Vec::new(),
+                reflex: false,
             })
             .collect(),
     };
@@ -6292,4 +6366,29 @@ fn the_view_says_whether_somebody_is_turned_to_the_lamp() {
     };
     assert!(!faced(0) && faced(1));
     assert!(!crate::stream::view(Some(&json!({})), Some(true)).nobody_here);
+}
+
+#[test]
+fn air_in_the_picture_keeps_carbon_dioxide_and_base_readings_distinct() {
+    let world = json!({"air":{"feel":"stuffy", "co2_ppm":1350,
+                              "inside_warm_lamp_base_humidity_percent":28.0}});
+    let told: serde_json::Value = serde_json::from_str(&picture(&world)).unwrap();
+    assert_eq!(
+        told["air"],
+        json!({
+            "stuffiness_from_co2":"stuffy", "co2_ppm":1350,
+            "room_temperature":"unknown", "room_humidity":"unknown"
+        })
+    );
+    assert_eq!(
+        told["inside_warm_lamp_base"],
+        json!({"relative_humidity_percent":28.0,"heat_from_lamp":"raises_temperature_and_lowers_relative_humidity"})
+    );
+}
+
+#[test]
+fn air_unavailable_is_told_to_the_thinking() {
+    let world = json!({"air_unavailable":"sensor_not_fitted"});
+    let told: serde_json::Value = serde_json::from_str(&picture(&world)).unwrap();
+    assert_eq!(told["air_unavailable"], "sensor_not_fitted");
 }

@@ -1,10 +1,10 @@
 //! What a part of the lamp has to say by itself, set-up of a new Wi-Fi: a line as it is written, or a recording. It asks
 //! `pai-act`, the one door to the lamp's voice, which has `pai-speak` say it once its turn comes. Its start and
 //! its end come on `act/progress`, under the ask's own id.
-use pai_bus::{Bus, service::Client};
+use pai_bus::{Bus, Subscriber, service::Client};
 use pai_msgs::{
-    ActAskReply, ActFrom, ActProgress, ActRequest, ActStatus, ActionKind, AnswerEnd, Priority,
-    StepAction, TalkPiece, Went,
+    ActAskReply, ActFrom, ActNow, ActProgress, ActRequest, ActStatus, ActionKind, AnswerEnd,
+    Priority, StepAction, TalkPiece, Went,
 };
 use serde_json::json;
 use std::{
@@ -135,7 +135,7 @@ impl Line<'_> {
 fn back(bus: &Bus, asker: &str, of: &ActRequest) -> io::Result<Result<(), String>> {
     let source = of.source().unwrap_or_default();
     let args = Args::from([(ActRequest::SOURCE.to_owned(), json!(source))]);
-    let id = crate::actions_call::call_id(asker);
+    let id = crate::call_id::call_id(asker);
     let back = request(of.from, &id, (ActionKind::Withdraw, &of.id), args, None)?;
     asked_of_act(bus, asker, &back, ANSWERS_WITHIN)
 }
@@ -204,7 +204,7 @@ pub fn follow(
     until: Instant,
     look: impl FnMut(bool) -> Look,
 ) -> io::Result<Ended> {
-    let asked = line.asked(&crate::actions_call::call_id(asker))?;
+    let asked = line.asked(&crate::call_id::call_id(asker))?;
     said(bus, asker, &asked, until, look)
 }
 
@@ -217,7 +217,7 @@ pub fn ask_for_a_program(
     until: Instant,
     left: &dyn Fn() -> bool,
 ) -> io::Result<Ended> {
-    let id = crate::actions_call::call_id(asker);
+    let id = crate::call_id::call_id(asker);
     let args = whose(format!("program:{}", line.program), line.waits);
     let piece = Some(whole(&id, line.words));
     let says = (ActionKind::Talk, "say");
@@ -229,6 +229,34 @@ pub fn ask_for_a_program(
     })
 }
 
+/// The `pai-act` that was asked, by its own `act/now`: one that ends, or starts anew, no longer has the line. Where
+/// none says `act/now`, nothing is known.
+struct There {
+    now: Subscriber,
+    asked: Option<(String, Instant)>,
+}
+
+impl There {
+    fn on(bus: &Bus, asker: &str) -> io::Result<Self> {
+        let mut now = bus.subscribe_typed(ActNow::TOPIC, asker, ActNow::TYPE)?;
+        let kept = now.latest()?.filter(|kept| !kept.expired);
+        let asked = kept.map(|kept| (kept.header.boot, Instant::now()));
+        Ok(Self { now, asked })
+    }
+
+    fn is_gone(&mut self) -> io::Result<bool> {
+        while let Some(said) = self.now.recv(Duration::ZERO)? {
+            let (whose, at) =
+                (self.asked).get_or_insert_with(|| (said.header.boot.clone(), Instant::now()));
+            if *whose != said.header.boot {
+                return Ok(true);
+            }
+            *at = Instant::now();
+        }
+        Ok((self.asked.as_ref()).is_some_and(|(_, at)| at.elapsed() > ActNow::LASTS))
+    }
+}
+
 fn said(
     bus: &Bus,
     asker: &str,
@@ -238,6 +266,7 @@ fn said(
 ) -> io::Result<Ended> {
     // Read from before the ask: nothing of it can come unheard.
     let mut goes = crate::act_ends::subscribe(bus, asker)?;
+    let mut there = There::on(bus, asker)?;
     let id = request.id.as_str();
     let within = ANSWERS_WITHIN.min(until.saturating_duration_since(Instant::now()));
     if within.is_zero() {
@@ -260,6 +289,12 @@ fn said(
                 _ => Ended::of(begun, "dropped", end.why),
             });
         }
+        if there.is_gone()? {
+            return Err(io::Error::new(
+                io::ErrorKind::NotConnected,
+                "pai-act went away with the line",
+            ));
+        }
         match look(begun) {
             Look::Enough => return Ok(Ended::of(begun, Ended::NOT_YET, None)),
             Look::Back if !std::mem::replace(&mut taken_back, true) => {
@@ -277,7 +312,7 @@ fn said(
 
 /// [`ask`] by one that doesn't wait to hear how it goes: whether it is taken, or why not.
 pub fn leave(bus: &Bus, asker: &str, line: &Line) -> io::Result<Result<(), String>> {
-    let asked = line.asked(&crate::actions_call::call_id(asker))?;
+    let asked = line.asked(&crate::call_id::call_id(asker))?;
     asked_of_act(bus, asker, &asked, ANSWERS_WITHIN)
 }
 
@@ -458,6 +493,54 @@ mod tests {
             said.join().unwrap()
         });
         assert_eq!(begun.unwrap(), Ended::of(true, Ended::NOT_YET, None));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn who_waits_for_a_line_is_told_when_pai_act_goes_away_with_it() {
+        let root = std::path::PathBuf::from(format!("/tmp/spg-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let _asks = fake_act(&bus, "pai-bridge.service", |_| "held");
+        let line = ProgramsLine {
+            program: "x",
+            words: "Hi.",
+            waits: Duration::from_secs(9),
+        };
+        let until = Instant::now() + Duration::from_secs(60);
+        let act = || {
+            bus.publisher_declared(ActNow::TOPIC, &ActNow::declaration(), "act")
+                .unwrap()
+        };
+        let says = |act: &mut pai_bus::Publisher| {
+            let idle = json!({"head": {"waiting": []}, "voice": {"waiting": []}, "skills": {"waiting": []}});
+            act.publish_json(crate::monotonic_us(), &idle).unwrap();
+        };
+        // It starts anew, and then it only ends.
+        for anew in [true, false] {
+            let mut first = act();
+            says(&mut first);
+            let asked = Instant::now();
+            let waited = std::thread::scope(|scope| {
+                let waits =
+                    scope.spawn(|| ask_for_a_program(&bus, "bridge", &line, until, &|| false));
+                for _ in 0..4 {
+                    std::thread::sleep(ActNow::EVERY / 4);
+                    says(&mut first);
+                }
+                assert!(!waits.is_finished(), "it is there");
+                drop(first);
+                if anew {
+                    says(&mut act());
+                }
+                waits.join().unwrap()
+            });
+            assert_eq!(waited.unwrap_err().kind(), io::ErrorKind::NotConnected);
+            assert!(
+                asked.elapsed() < ActNow::EVERY + ActNow::LASTS * 2,
+                "{anew}"
+            );
+        }
         let _ = std::fs::remove_dir_all(root);
     }
 }

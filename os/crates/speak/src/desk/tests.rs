@@ -17,6 +17,7 @@ fn ask(id: &str) -> Ask {
         line: None,
         voice: None,
         gives_way: false,
+        speech: true,
     }
 }
 
@@ -371,6 +372,7 @@ fn verdict(line: &str, open: bool) -> CallVerdict {
         over: Vec::new(),
         stop_sound: false,
         ended_us: None,
+        name_confirmed: false,
         again: None,
     }
 }

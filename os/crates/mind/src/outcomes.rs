@@ -274,10 +274,6 @@ mod tests {
                 include_str!("../../../deploy/product/pai-body.service"),
             ),
             (
-                "pai-actions",
-                include_str!("../../../deploy/product/pai-actions.service"),
-            ),
-            (
                 "pai-schedule",
                 include_str!("../../../deploy/product/pai-schedule.service"),
             ),

@@ -4,7 +4,7 @@ use crate::{
     desk::{Ask, Desk, Outcome, Tell, of_a_talk},
     door::{self, Read},
     keep::Keep,
-    recording,
+    own_sound, recording,
     service::{Fault, Provider, Service, Setting},
     setting::with_nearer,
     voices::{Made, Making, News, runtime},
@@ -50,61 +50,100 @@ const REST: Duration = Duration::from_millis(100);
 
 /// What it reads.
 pub struct Doors {
-    pub goals: Server,
-    pub played: Subscriber,
-    pub stops: Subscriber,
-    pub hold: Subscriber,
-    pub senses: Subscriber,
-    pub mute: Subscriber,
-    pub turns: Subscriber,
-    pub verdicts: Subscriber,
-    pub decisions: Subscriber,
+    goals: Server,
+    played: Subscriber,
+    stops: Subscriber,
+    hold: Subscriber,
+    senses: Subscriber,
+    mute: Subscriber,
+    turns: Subscriber,
+    verdicts: Subscriber,
+    decisions: Subscriber,
 }
 
 impl Doors {
     /// Each from its writers alone, as the kernel names them.
     pub fn on(bus: &Bus) -> io::Result<Self> {
+        let goals = Server::bind_private(bus, SAY, TYPE, NAME, CALLERS)?;
+        Self::of(bus, goals, false)
+    }
+
+    /// The same topics for a test, whose own process writes them all. It binds `goals` itself.
+    #[doc(hidden)]
+    pub fn for_a_test(bus: &Bus, goals: Server) -> io::Result<Self> {
+        Self::of(bus, goals, true)
+    }
+
+    /// `anybody` may write them, or each its writers alone.
+    fn of(bus: &Bus, goals: Server, anybody: bool) -> io::Result<Self> {
         Ok(Self {
-            goals: Server::bind_private(bus, SAY, TYPE, NAME, CALLERS)?,
-            played: bus.subscribe_from(
+            goals,
+            played: from(
+                bus,
+                anybody,
                 SpeakerPlayed::TOPIC,
-                NAME,
                 SpeakerPlayed::TYPE,
                 SpeakerPlayed::WRITERS,
             )?,
-            stops: bus.subscribe_from(
+            stops: from(
+                bus,
+                anybody,
                 ActRequest::TOPIC,
-                NAME,
                 ActRequest::TYPE,
                 GateStop::WRITERS,
             )?,
-            hold: bus.subscribe_from(GateHold::TOPIC, NAME, GateHold::TYPE, GateStop::WRITERS)?,
-            senses: bus.subscribe_from(
+            hold: from(
+                bus,
+                anybody,
+                GateHold::TOPIC,
+                GateHold::TYPE,
+                GateStop::WRITERS,
+            )?,
+            senses: from(
+                bus,
+                anybody,
                 GateSenses::TOPIC,
-                NAME,
                 GateSenses::TYPE,
                 GateSenses::WRITERS,
             )?,
-            mute: bus.subscribe_from(
+            mute: from(
+                bus,
+                anybody,
                 VoiceMute::GATE_TOPIC,
-                NAME,
                 VoiceMute::TYPE,
                 VoiceMute::GATE_WRITERS,
             )?,
             turns: bus.subscribe_typed(HearingTurn::TOPIC, NAME, HearingTurn::TYPE)?,
-            verdicts: bus.subscribe_from(
+            verdicts: from(
+                bus,
+                anybody,
                 CallVerdict::TOPIC,
-                NAME,
                 CallVerdict::TYPE,
                 CallVerdict::WRITERS,
             )?,
-            decisions: bus.subscribe_from(
+            decisions: from(
+                bus,
+                anybody,
                 MindDecision::TOPIC,
-                NAME,
                 MindDecision::TYPE,
                 MindDecision::WRITERS,
             )?,
         })
+    }
+}
+
+/// `topic`, from its `writers` alone unless `anybody` may write it.
+fn from(
+    bus: &Bus,
+    anybody: bool,
+    topic: &str,
+    of: &str,
+    writers: &'static [Writer],
+) -> io::Result<Subscriber> {
+    if anybody {
+        bus.subscribe_typed(topic, NAME, of)
+    } else {
+        bus.subscribe_from(topic, NAME, of, writers)
     }
 }
 
@@ -441,6 +480,23 @@ impl Serve {
                                 continue;
                             };
                             self.read(&id, file)?;
+                            self.takes(id, goal, None, false);
+                        }
+                        Err(why) => self.says_no(goal, why)?,
+                    }
+                }
+                Ok(Read::Own(ask, sound)) => {
+                    let id = ask.id.clone();
+                    let taken = writes_down(&self.ends, &ask, goal.deadline);
+                    match taken.and_then(|()| self.desk.play(*ask)) {
+                        Ok(()) => {
+                            let Some(goal) = self.accepts(goal, &id) else {
+                                continue;
+                            };
+                            if let Some(talk) = self.desk.words(&id) {
+                                talk.sound(0, &own_sound::samples(sound));
+                                talk.sounded(0);
+                            }
                             self.takes(id, goal, None, false);
                         }
                         Err(why) => self.says_no(goal, why)?,

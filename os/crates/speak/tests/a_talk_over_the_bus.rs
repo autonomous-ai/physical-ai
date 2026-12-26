@@ -300,19 +300,9 @@ fn serve(root: &Path, services: Vec<String>) -> Serve {
         unit: Some("pai-act.service".to_owned()),
     };
     let allowed = [pai_bus::Writer::new("pai-act.service", "root")];
-    let typed = |topic, of| bus.subscribe_typed(topic, NAME, of).unwrap();
-    let doors = Doors {
-        goals: Server::bind_private_for_test(&bus, SAY, "pai_msgs/Say", NAME, &allowed, act)
-            .unwrap(),
-        played: typed(SpeakerPlayed::TOPIC, SpeakerPlayed::TYPE),
-        stops: typed(ActRequest::TOPIC, ActRequest::TYPE),
-        hold: typed(GateHold::TOPIC, GateHold::TYPE),
-        senses: typed(GateSenses::TOPIC, GateSenses::TYPE),
-        mute: typed(VoiceMute::GATE_TOPIC, VoiceMute::TYPE),
-        turns: typed(HearingTurn::TOPIC, HearingTurn::TYPE),
-        verdicts: typed(CallVerdict::TOPIC, CallVerdict::TYPE),
-        decisions: typed(MindDecision::TOPIC, MindDecision::TYPE),
-    };
+    let goals =
+        Server::bind_private_for_test(&bus, SAY, "pai_msgs/Say", NAME, &allowed, act).unwrap();
+    let doors = Doors::for_a_test(&bus, goals).unwrap();
     let of = |base_url: &String| Setting {
         provider: Provider::ElevenLabs,
         base_url: base_url.clone(),
@@ -443,6 +433,29 @@ fn a_talk_is_heard_and_ends_once() {
         from.len()
     );
     assert!(lamp.outcomes.recv(Duration::ZERO).unwrap().is_none());
+}
+
+/// "Hm?" is heard whole at once, beside no word, and is no speech: a hand that comes meanwhile would
+/// stop the lamp.
+#[test]
+fn a_sound_of_its_own_is_heard_and_is_no_speech() {
+    let mut lamp = Lamp::new();
+    let asked = Instant::now();
+    lamp.goal("c-1", json!({"sound": "hm", "expires_in_ms": 500}))
+        .unwrap();
+    lamp.soon(|heard| !heard.is_empty());
+    let after = asked.elapsed();
+    assert!(after < Duration::from_millis(150), "{after:?}");
+    let end = lamp.outcome();
+    assert_eq!(
+        (end.outcome, end.ask.as_str()),
+        (pai_msgs::Went::Did, "c-1")
+    );
+    while let Some(message) = lamp.states.recv(Duration::ZERO).unwrap() {
+        let state = message.parse::<VoiceState>().unwrap().state;
+        assert_eq!(state, Voice::Resting);
+    }
+    assert!(lamp.line().is_none());
 }
 
 /// A voice whose key is refused: the next one says it all, and the program tells which couldn't.

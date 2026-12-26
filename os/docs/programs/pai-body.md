@@ -81,7 +81,7 @@ To the hardware: the servos.
 - **On a lamp:** `os/deploy/product/pai-body.service`
 - **Tests:** beside the code and in `os/crates/body/tests`
 - **Run them,** from `os/`: `cargo test --locked -p pai-body`
-- **Scenes that check a topic it writes:** `act-dance-called`, `act-two-marks`, `living-heard`, `seam-looks-line`, `thought-finds-thing`, `thought-lets-go`, `thought-look-stays`, `thought-looks-alone`, `thought-tools`
+- **Scenes that check a topic it writes:** `act-dance-called`, `act-turns`, `act-two-marks`, `living-heard`, `seam-looks-line`, `thought-finds-thing`, `thought-lets-go`, `thought-look-stays`, `thought-looks-alone`, `thought-tools`
 
 <!-- /facts -->
 

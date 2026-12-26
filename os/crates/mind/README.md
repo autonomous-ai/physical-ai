@@ -74,7 +74,7 @@ At most two model rounds a line: one that may ask acts (at most four), one that 
 | `look` (a place of the one list's; the body's own whole-arm look there, one of `BodyMoveRequest::NAMED`). Any other move is an act of the library, by `act` | `act/ask`, `body` | `pai-act`, which asks `pai-body` | `body` · `move` · the move |
 | `run_skill` (a name; arguments numbers, yes or no and short names only) | `act/ask`, `skill` | `pai-act`, which asks `pai-skills` | `skills` · `run` · the skill |
 | `set_pose` (`normal`, `lower` or `sit`: the Pose skill's function and heights, held to `skills/pose/skill.toml` by a test; the gate holds it as a move) | `act/ask`, `skill`, `pose` with `args: {pose}` (contract 0.15) | `pai-act`, which asks `pai-skills` | `skills` · `run` · `pose` |
-| each of the lamp's own settings in `pai-actions`' catalog (its crate as a library: volume and light; one it doesn't offer now is refused by it). Only the lamp's own reach the model ("The twelve rules" below) | `act/ask`, `call`, its name and `args` | `pai-act`, which asks `pai-actions` | `actions` · its name · a single short value |
+| each of the lamp's own settings (each owner's catalog, its crate as a library: volume, light, timers; one it doesn't offer now is refused by it). Only the lamp's own reach the model ("The twelve rules" below) | `act/ask`, `call`, its name and `args` | `pai-act`, which asks `pai-actions` | `actions` · its name · a single short value |
 | `remember` (the person's words) | `memory/remember` | `pai-memory` | not listed: words, and memory is no actor |
 | `start_agent_task` (the work, in the person's words) | `act/ask`, a `task` with the work | `pai-act`, which asks `pai-tasks` | `tasks` · `run` · `accepted` or its code |
 
@@ -117,12 +117,12 @@ talk the mind round them:
   Every act in answer to a line is the person's, and no scope, `all` included, holds one (contract
   0.9, 0.10): a person's turn is never held in part. The body and the voice keep their own reflexes
   to a hand whatever the mind asks.
-- **Only the lamp's own settings** (R11, R12): of `pai-actions`' catalog, the model gets only the
-  volume, the light and the six timer and reminder functions. They go through `pai-actions`,
-  which keeps the night's limits. Anything else in `pai-actions`' catalog (a send, a forget, a
+- **Only the lamp's own settings** (R11, R12): the model gets only the
+  volume, the light and the six timer and reminder functions. They go through `pai-act` to
+  their owners; `pai-voice` keeps the night's limits. Anything else (a send, a forget, a
   rename, an install) is neither given nor asked: an act in a person's name waits for that
   person's own yes at its tool, and reaches the mind only by a change to `rules.rs`. A task for an
-  agent is the one such act the mind has, and not through `pai-actions`.
+  agent is the one such act the mind has, and it goes to `pai-tasks`.
 - **A task for an agent waits for its person's yes** (R12; [the mind's
   checklist](../../docs/brain-v3-mind-checklist.md), rows 33, 135 and 155): the one act in a
   person's name the mind has, checked in code in `src/tasks.rs` ("Long work" below).

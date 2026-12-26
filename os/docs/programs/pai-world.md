@@ -26,7 +26,8 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 
 | Topic | Kind | Written by |
 |---|---|---|
-| `act/progress` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-schedule`, `pai-skills`, `pai-sound`, `pai-speak`, `pai-tasks`, `pai-voice` |
+| `account/state` | – | `pai-cloud` |
+| `act/progress` | event | `pai-act`, `pai-body`, `pai-light`, `pai-schedule`, `pai-skills`, `pai-sound`, `pai-speak`, `pai-tasks`, `pai-voice` |
 | `act/turns` | event | `pai-act` |
 | `air/state` | – | `pai-air` |
 | `attention/focus` | kept | `pai-attention` |
@@ -59,7 +60,7 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 | `humans/familiar` | – | `pai-eyes` |
 | `humans/gestures` | – | `pai-eyes` |
 | `humans/posture` | – | `pai-seen` |
-| `light/command` | kept | `pai-actions`, `pai-light` |
+| `light/command` | kept | `pai-light` |
 | `light/drawn` | – | – |
 | `light/show` | kept | `pai-light` |
 | `light/state` | – | – |
@@ -98,7 +99,7 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 |---|---|---|
 | `world/doing` | kept | `pai-mind` |
 | `world/events` | event | `pai-setup`, `pai-thought`; not yet: `pai-skills` |
-| `world/state` | kept | `pai-act`, `pai-attention`, `pai-body`, `pai-expression`, `pai-eyes`, `pai-hear`, `pai-learn`, `pai-memory`, `pai-mind`, `pai-setup`, `pai-skills`, `pai-tasks`, `pai-thought` |
+| `world/state` | kept | `pai-act`, `pai-attention`, `pai-body`, `pai-expression`, `pai-eyes`, `pai-hear`, `pai-learn`, `pai-light`, `pai-memory`, `pai-mind`, `pai-setup`, `pai-skills`, `pai-tasks`, `pai-thought` |
 
 ## Its code and tests
 

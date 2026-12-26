@@ -112,7 +112,7 @@ pub(crate) async fn call(
         Ok(what) => what,
         Err(why) => return Ok(json!({"ok": false, "error": why})),
     };
-    let id = pai_ipc::actions_call::call_id(SOURCE);
+    let id = pai_ipc::call_id::call_id(SOURCE);
     if !shared.dancing.begin(&id) {
         return Ok(json!({"ok": true, "result": {"next": "I'm still dancing."}}));
     }

@@ -177,15 +177,23 @@ pub(crate) fn ask(bus: &Bus, voice: &mut Voice, ask: turns::Ask) -> Replied {
             id,
             cause,
             words,
+            own,
             made,
             priority,
         } => {
             let claim = claim_for(priority, pai_msgs::Claim::MOST_US);
-            let body = json!({
+            let expires_in_ms = pai_msgs::Claim::MOST_US / 1_000;
+            let body = match own {
+                Some(sound) => json!({
+                    "sound": sound, "act": true, "expires_in_ms": expires_in_ms,
+                    "cause": cause, "claim": claim,
+                }),
+                None => json!({
                 "skill": pai_msgs::ACT_SOUND_SKILL, "text": words, "exact": true, "act": true,
-                "made_only": made, "expires_in_ms": pai_msgs::Claim::MOST_US / 1_000,
+                "made_only": made, "expires_in_ms": expires_in_ms,
                 "cause": cause, "claim": claim,
-            });
+                }),
+            };
             match voice.goal(bus, &id, &body) {
                 Ok(Ok(goal)) => {
                     if voice.sounds_of != cause {

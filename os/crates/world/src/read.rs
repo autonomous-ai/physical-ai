@@ -7,14 +7,14 @@ use crate::contract::{
 };
 use pai_bus::{Message, Notice, Subscriber, monotonic_us};
 use pai_msgs::{
-    ActProgress, ActTurn, AirState, Bodies, BodyGesture, BodyMotors, BodyNow, CallVerdict,
-    ConsentState, ControlGesture, ControlsState, ExpressionState, EyesLight, Faces, FacesAged,
-    GateSenses, Hand, HeadPet, Health, HearingLine, HumanDoing, HumanDoingMore, HumanDoingNow,
-    HumanFamiliar, HumanGesture, HumanPosture, Light, LightShow, MemoryForgot, MemoryForgotOne,
-    MindState, NameHeard, RoomActivity, RoomPresence, SaidLine, ScheduleDue, ScheduleNext,
-    SetupMeeting, SetupZone, SoundClasses, SpeakerPlayed, StoodUp, StopHeard, SuddenSound,
-    TalkState, TaskSignIn, TaskStatus, TasksProgress, TouchEvent, TouchState, VoiceMute, VoiceNow,
-    VoicePlayout, VoiceState,
+    AccountState, ActProgress, ActTurn, AirState, Bodies, BodyGesture, BodyMotors, BodyNow,
+    CallVerdict, ConsentState, ControlGesture, ControlsState, ExpressionState, EyesLight, Faces,
+    FacesAged, GateSenses, Hand, HeadPet, Health, HearingLine, HumanDoing, HumanDoingMore,
+    HumanDoingNow, HumanFamiliar, HumanGesture, HumanPosture, Light, LightShow, MemoryForgot,
+    MemoryForgotOne, MindState, NameHeard, RoomActivity, RoomPresence, SaidLine, ScheduleDue,
+    ScheduleNext, SetupMeeting, SetupZone, SoundClasses, SpeakerPlayed, StoodUp, StopHeard,
+    SuddenSound, TalkState, TaskSignIn, TaskStatus, TasksProgress, TouchEvent, TouchState,
+    VoiceMute, VoiceNow, VoicePlayout, VoiceState,
 };
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -121,6 +121,8 @@ pub enum Input {
     Work,
     /// `tasks/sign_in`: how far signing a person's computer in has come.
     SignIn,
+    /// `account/state`: whether the lamp's own account is signed out.
+    Account,
     /// `consent/state`, from its one writer only: the seen-activity yes that
     /// [`Input::DoingNow`] is read under.
     Consent,
@@ -151,7 +153,7 @@ pub enum Input {
 }
 
 impl Input {
-    pub const ALL: [Input; 62] = [
+    pub const ALL: [Input; 63] = [
         Input::Faces,
         Input::Bodies,
         Input::Familiar,
@@ -203,6 +205,7 @@ impl Input {
         Input::Next,
         Input::Work,
         Input::SignIn,
+        Input::Account,
         Input::Consent,
         Input::Hand,
         Input::Motors,
@@ -273,6 +276,7 @@ impl Input {
             Input::Next => (ScheduleNext::TOPIC, ScheduleNext::TYPE),
             Input::Work => (TasksProgress::TOPIC, TasksProgress::TYPE),
             Input::SignIn => (TaskSignIn::TOPIC, TaskSignIn::TYPE),
+            Input::Account => (AccountState::TOPIC, AccountState::TYPE),
             Input::Consent => (ConsentState::TOPIC, ConsentState::TYPE),
             Input::Health => (Health::TOPIC, Health::TYPE),
             Input::Gesture => (BodyGesture::TOPIC, BodyGesture::TYPE),
@@ -478,6 +482,7 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
         Input::Pat => message.parse::<HeadPet>().map(|v| {
             if v.check().is_ok() {
                 world.signals.pat(&v, at);
+                world.patted(&v, at);
             }
         }),
         Input::OwnLight => message.parse::<Light>().map(|v| {
@@ -595,6 +600,9 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
                 world.sign_in(v);
             }
         }),
+        Input::Account => message
+            .parse::<AccountState>()
+            .map(|v| world.account(v, at)),
         Input::Next => message.parse::<ScheduleNext>().map(|v| {
             if v.check().is_ok() {
                 world.next(v, at);

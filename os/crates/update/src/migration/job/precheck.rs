@@ -737,6 +737,11 @@ mod tests {
                 "lamp-mood.service.d/exit-note.conf".into(),
                 fs::read("tests/fixtures/21233/exit-note.conf.fixture").unwrap(),
             ));
+            // And the actions part: each setting is its own program's.
+            all.push((
+                "lamp-actions.service.d/exit-note.conf".into(),
+                fs::read("tests/fixtures/21233/exit-note.conf.fixture").unwrap(),
+            ));
             all.push((
                 "lamp-skills-manage@.service.d/store.conf".into(),
                 fs::read("tests/fixtures/21233/store.conf.fixture").unwrap(),

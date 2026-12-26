@@ -141,9 +141,10 @@ pub fn ask_first(owner: Option<bool>) -> Value {
 }
 
 /// What goes besides when it is the one who set the lamp up.
-const OWNERS: &str = "the town they set, and what your agent and they worked on";
-const IF_OWNER: &str =
-    "if they set you up: the town they set, and what your agent and they worked on";
+const OWNERS: &str =
+    "the town they set, what your agent and they worked on, and the logs of your last days";
+const IF_OWNER: &str = "if they set you up: the town they set, what your agent and they worked on, and the \
+                        logs of your last days";
 
 /// What doesn't go.
 const STAYS: &str = "Their face and their name";

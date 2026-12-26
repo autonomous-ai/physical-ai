@@ -2,9 +2,10 @@
 use crate::desk::Ask;
 use pai_bus::action::Goal;
 use pai_msgs::{
-    ActFor, AnswerEnd, Claim, LineBy, LineSource, Priority, SaidLine, TalkPiece,
+    ActFor, AnswerEnd, Claim, LineBy, LineSource, OwnSound, Priority, SaidLine, TalkPiece,
     chosen_voice::fit_voice, is_id,
 };
+use serde::Deserialize;
 use serde_json::Value;
 use std::path::PathBuf;
 
@@ -15,6 +16,8 @@ pub enum Read {
     First(Box<Ask>, TalkPiece),
     /// A recording to be played.
     Play(Box<Ask>, PathBuf),
+    /// A sound of the lamp's own.
+    Own(Box<Ask>, OwnSound),
     /// More of a talk's.
     More(TalkPiece),
 }
@@ -71,10 +74,18 @@ pub fn named(goal: &Goal) -> Option<(String, Option<String>)> {
 fn of(body: &Value, unit: &str, call: &str, now_us: u64) -> Result<Read, &'static str> {
     let is_talk = body.get("talk").is_some_and(|talk| !talk.is_null());
     let file = text(body, "file").map(PathBuf::from);
-    if file.is_some() && (is_talk || body.get("text").is_some()) {
+    let sound = match body.get("sound") {
+        None => None,
+        Some(sound) => Some(OwnSound::deserialize(sound).map_err(|_| "no_such_sound")?),
+    };
+    if sound.is_some() && unit != ACT {
+        return Err("not_allowed");
+    }
+    let wordless = file.is_some() || sound.is_some();
+    if wordless && (is_talk || body.get("text").is_some()) || file.is_some() && sound.is_some() {
         return Err("not_a_line");
     }
-    let piece = if file.is_some() {
+    let piece = if wordless {
         None
     } else if is_talk {
         Some(serde_json::from_value::<TalkPiece>(body.clone()).map_err(|_| "invalid_piece")?)
@@ -130,11 +141,12 @@ fn of(body: &Value, unit: &str, call: &str, now_us: u64) -> Result<Read, &'stati
     if by_us <= now_us {
         return Err("expired");
     }
-    // An act's own sound: it begins at once or not at all.
-    let gives_way = body.get("act").and_then(Value::as_bool) == Some(true);
-    if gives_way && unit != ACT {
+    // An act's own sound, as the lamp's: it begins at once or not at all.
+    let of_an_act = body.get("act").and_then(Value::as_bool) == Some(true);
+    if of_an_act && unit != ACT {
         return Err("not_allowed");
     }
+    let gives_way = of_an_act || sound.is_some();
     // Nothing is made ahead here yet.
     if body.get("made_only").and_then(Value::as_bool) == Some(true) {
         return Err("not_made");
@@ -143,7 +155,7 @@ fn of(body: &Value, unit: &str, call: &str, now_us: u64) -> Result<Read, &'stati
         None => None,
         Some(name) => fit_voice(name).map_err(|_| "no_such_voice")?,
     };
-    if voice.is_some() && (is_talk || file.is_some()) {
+    if voice.is_some() && (is_talk || wordless) {
         return Err("no_such_voice");
     }
     let line = piece.as_ref().map(|piece| {
@@ -184,12 +196,14 @@ fn of(body: &Value, unit: &str, call: &str, now_us: u64) -> Result<Read, &'stati
         voice,
         line,
         gives_way,
+        speech: sound.is_none(),
     };
     let ask = Box::new(ask);
-    Ok(match (piece, file) {
-        (Some(piece), _) => Read::First(ask, piece),
-        (None, Some(file)) => Read::Play(ask, file),
-        (None, None) => return Err("not_a_line"),
+    Ok(match (piece, file, sound) {
+        (Some(piece), ..) => Read::First(ask, piece),
+        (None, Some(file), _) => Read::Play(ask, file),
+        (None, None, Some(sound)) => Read::Own(ask, sound),
+        (None, None, None) => return Err("not_a_line"),
     })
 }
 
@@ -260,6 +274,20 @@ mod tests {
         assert_eq!(file, PathBuf::from("/sounds/ring.wav"));
         let both =
             json!({"file": "/sounds/ring.wav", "text": "Hi.", "exact": true, "expires_in_ms": 9});
+        assert_eq!(first(&both, "pai-act.service"), Err("not_a_line"));
+    }
+
+    #[test]
+    fn a_sound_of_its_own_comes_from_an_act_alone_and_is_no_speech() {
+        let hm = json!({"sound": "hm", "expires_in_ms": 500});
+        let Ok(Read::Own(ask, OwnSound::Hm)) = of(&hm, "pai-act.service", "c-1", S) else {
+            panic!("not taken");
+        };
+        assert!(ask.gives_way && !ask.waits && !ask.speech && ask.line.is_none());
+        assert_eq!(first(&hm, "pai-mind.service"), Err("not_allowed"));
+        let other = json!({"sound": "moo", "expires_in_ms": 500});
+        assert_eq!(first(&other, "pai-act.service"), Err("no_such_sound"));
+        let both = json!({"sound": "hm", "text": "Hi.", "exact": true, "expires_in_ms": 500});
         assert_eq!(first(&both, "pai-act.service"), Err("not_a_line"));
     }
 

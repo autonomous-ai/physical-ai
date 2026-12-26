@@ -293,6 +293,8 @@ struct Client {
     advertised: BTreeSet<u32>,
     /// The channels it advertised, by its id: each a bus publisher.
     publishing: HashMap<u32, Publisher>,
+    /// Channels advertised on a gone name: what comes on one is dropped.
+    deaf: BTreeSet<u32>,
     /// Of them, those whose topic was no channel when advertised, or that
     /// declared their topic: the first message on one asks for the bus to
     /// be read at once ([`Shared::scan_soon`]), so every client is told of
@@ -315,6 +317,7 @@ impl Client {
             advertised: BTreeSet::new(),
             robot_names: false,
             publishing: HashMap::new(),
+            deaf: BTreeSet::new(),
             unlisted: BTreeSet::new(),
             calls: Arc::new(Semaphore::new(CALLS_AT_ONCE)),
             ring: None,
@@ -422,6 +425,7 @@ impl Client {
             Ok(ClientOp::Unadvertise(ids)) => {
                 for id in ids {
                     self.unlisted.remove(&id);
+                    self.deaf.remove(&id);
                     if let Some(publisher) = self.publishing.remove(&id) {
                         self.shared
                             .client_topics()
@@ -454,6 +458,19 @@ impl Client {
                 .await;
             return;
         };
+        if channel.source == Source::Bus {
+            let a_clients = self.shared.client_topics().is_a_clients(&channel.topic);
+            let why = crate::offered::why_not(&channel.topic, &channel.schema_name, a_clients);
+            if let Some(why) = why {
+                self.status(wire::ERROR, &why).await;
+                return;
+            }
+        }
+        if channel.source == Source::Gone {
+            let why = crate::offered::gone(&channel.topic);
+            self.status(wire::WARNING, &why).await;
+            return;
+        }
         let held = match channel.source {
             Source::Bus if channel.topic == pai_msgs::ImageRef::TOPIC => {
                 self.shared.feeds.image(self.shared.camera()).map(Some)
@@ -481,7 +498,7 @@ impl Client {
                 .mute(&self.shared.config.bus, self.shared.camera().gate)
                 .map(Some),
             Source::Room => self.shared.feeds.room(&self.shared.config.bus).map(Some),
-            Source::Made(_) | Source::AppLog => Ok(None),
+            Source::Made(_) | Source::AppLog | Source::Gone => Ok(None),
         };
         let feed = match held {
             Ok(feed) => feed,
@@ -538,6 +555,8 @@ impl Client {
     async fn advertise(&mut self, mut channel: ClientChannel) {
         // Normalize before visibility checks and client topic accounting.
         channel.topic = pai_bus::compat::native(&channel.topic).to_owned();
+        // An id taken again is the new channel's, whatever it was before.
+        self.deaf.remove(&channel.id);
         if channel.encoding != wire::JSON {
             let why = format!(
                 "channel {}: only json is taken, not {}",
@@ -551,7 +570,7 @@ impl Client {
             self.status(wire::ERROR, &why).await;
             return;
         }
-        if self.publishing.len() >= MOST_PUBLISHING {
+        if self.publishing.len() + self.deaf.len() >= MOST_PUBLISHING {
             let why = format!("{MOST_PUBLISHING} channels are advertised already, the most");
             self.status(wire::ERROR, &why).await;
             return;
@@ -597,6 +616,24 @@ impl Client {
                 "{} stays on the lamp: no client publishes on it",
                 channel.topic
             );
+            self.status(wire::ERROR, &why).await;
+            return;
+        }
+        let on_a_lamp = !pai_bus::sim_units::SIM_PATHS;
+        // Nothing on the lamp reads or says a gone name any more: whoever publishes on one is told.
+        // On a real lamp, where the lamp alone says its topics, what they send is let drop.
+        if crate::offered::GONE
+            .iter()
+            .any(|(gone, ..)| *gone == channel.topic)
+        {
+            let why = crate::offered::gone(&channel.topic);
+            self.status(wire::WARNING, &why).await;
+            if on_a_lamp {
+                self.deaf.insert(channel.id);
+                return;
+            }
+        }
+        if let Some(why) = crate::channels::the_lamps_alone(&channel.topic, on_a_lamp) {
             self.status(wire::ERROR, &why).await;
             return;
         }
@@ -709,6 +746,9 @@ impl Client {
 
     /// One message on a channel the client advertised, published on the bus.
     async fn publish(&mut self, channel: u32, payload: &[u8]) {
+        if self.deaf.contains(&channel) {
+            return;
+        }
         let fault = match self.publishing.get_mut(&channel) {
             None => Some(format!("channel {channel} was not advertised")),
             Some(publisher) => match serde_json::from_slice::<Value>(payload) {

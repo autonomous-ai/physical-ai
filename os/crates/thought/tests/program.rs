@@ -33,8 +33,9 @@ fn private(path: &Path, text: &str) {
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600)).unwrap();
 }
 
-/// The running program, ended if a test fails before it stops it.
-struct Running(Child);
+/// The running program, ended if a test fails before it stops it, and its journal, read as it is written:
+/// what nobody reads in time a program leaves out (`pai_ipc::log_relay`).
+struct Running(Child, Option<thread::JoinHandle<String>>);
 
 impl Drop for Running {
     fn drop(&mut self) {
@@ -44,12 +45,20 @@ impl Drop for Running {
 }
 
 impl Running {
+    fn new(mut program: Child) -> Self {
+        let mut stderr = program.stderr.take().unwrap();
+        let read = thread::spawn(move || {
+            let mut text = Vec::new();
+            let _ = stderr.read_to_end(&mut text);
+            String::from_utf8_lossy(&text).into_owned()
+        });
+        Self(program, Some(read))
+    }
+
+    /// All of its journal, once it is over.
     fn stderr(&mut self) -> String {
-        let mut text = String::new();
-        if let Some(mut stderr) = self.0.stderr.take() {
-            let _ = stderr.read_to_string(&mut text);
-        }
-        text
+        let read = self.1.take();
+        read.map_or_else(String::new, |read| read.join().unwrap())
     }
 }
 
@@ -165,7 +174,7 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
         .as_millis() as u64;
     let earlier = serde_json::json!({"at_ms": wall_ms - 60_000, "text": "He holds a cake."});
     private(&seen_file, &format!("{earlier}\n"));
-    let mut program = Running(
+    let mut program = Running::new(
         Command::new(env!("CARGO_BIN_EXE_pai-thought"))
             .env_clear()
             .arg("--bus-root")
@@ -561,7 +570,7 @@ fn nonstop_steps_back_to_back() {
             }
         })
     };
-    let mut program = Running(
+    let mut program = Running::new(
         Command::new(env!("CARGO_BIN_EXE_pai-thought"))
             .env_clear()
             .arg("--bus-root")
@@ -696,7 +705,7 @@ fn what_it_asks_to_know_is_told_to_a_later_step() {
             WorldState::SOURCE,
         )
         .unwrap();
-    let mut program = Running(
+    let mut program = Running::new(
         Command::new(env!("CARGO_BIN_EXE_pai-thought"))
             .env_clear()
             .arg("--bus-root")
@@ -800,7 +809,7 @@ fn a_skill_added_while_it_runs_reaches_the_opening() {
             }
         })
     };
-    let mut program = Running(
+    let mut program = Running::new(
         Command::new(env!("CARGO_BIN_EXE_pai-thought"))
             .env_clear()
             .arg("--bus-root")

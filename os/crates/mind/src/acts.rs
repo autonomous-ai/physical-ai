@@ -824,7 +824,7 @@ fn told_act(reply: Result<ActAskReply, String>) -> Value {
 }
 
 /// An ask's reply as the model is told it: taken, or a short code why not, and anything the
-/// actor said for the lamp to say (`pai-actions`' sentence).
+/// actor said for the lamp to say.
 fn told(reply: Result<Value, String>) -> Value {
     match reply {
         Ok(body) => {
@@ -1548,7 +1548,7 @@ pub const IN_THE_APP: &str = "nothing changed: only the person can do that, in t
 /// and reminders' (`pai-schedule`): a timer is a function of its own, never a skill (the main test
 /// lamp's A/B, 20 Dec).
 pub fn settings() -> Vec<Value> {
-    let light = pai_actions::catalog_file(&pai_light::jobs::catalog());
+    let light = pai_ipc::settled::catalog_file(&pai_light::jobs::catalog());
     let mut settings = vec![json!({
         "name": SET_SETTING,
         "description": pai_msgs::Setting::description(),

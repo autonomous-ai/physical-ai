@@ -300,6 +300,11 @@ fn a_light_for_a_while_is_answered_at_once_and_handed_on() {
         (lit.priority, lit.said_us),
         (Priority::Conversation, Some(7))
     );
+    assert!(!lit.until_someone);
+    let args = json!({"to": "off", "seconds": 10, "until_someone": true});
+    let answer = rig.call("ask-2", jobs::LIGHT, args);
+    rig.until(|_, _| answer.try_recv().ok());
+    assert!(rig.calls.for_a_while().unwrap().until_someone);
     assert_eq!(rig.calls.for_a_while(), None);
     assert!(rig.bus.latest(Light::TOPICS[0]).unwrap().is_none());
     assert!(rig.ends.recv(Duration::from_millis(50)).unwrap().is_none());

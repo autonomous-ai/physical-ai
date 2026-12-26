@@ -244,6 +244,7 @@ mod late {
             over: Vec::new(),
             stop_sound: false,
             ended_us: None,
+            name_confirmed: false,
             again: None,
         };
         verdicts.publish_json(1, &verdict("line-7", 2_000)).unwrap();

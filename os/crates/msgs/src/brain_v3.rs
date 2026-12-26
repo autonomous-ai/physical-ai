@@ -1322,6 +1322,10 @@ pub enum Finished {
 /// its settled verdict alone (contract 0.114).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct CallVerdict {
+    /// The judge confirmed the address in the words of this line (0.376).
+    /// A sound alone can give `why: name`, even on a settled verdict.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub name_confirmed: bool,
     /// The line's id, as `hearing/turn` carries it. Absent (empty) only with
     /// `kind` `stop` or `pause` (contract 0.56): the model can hear a stop
     /// before a line has begun. Kept a string, so a reader that keys on it
@@ -1397,6 +1401,14 @@ impl CallVerdict {
             return invalid("only a stop or a pause comes with no line".into());
         }
         self.called.check()?;
+        if self.name_confirmed
+            && !(self.settled
+                && self.called.open
+                && matches!(self.called.why, Some(CalledWhy::ForMe | CalledWhy::Name))
+                && !matches!(self.kind, Some(CallKind::Stop | CallKind::Pause)))
+        {
+            return invalid("only a settled spoken call can confirm a name".into());
+        }
         // A computer's turn has no sound to judge early: only its settled
         // verdict says it (contract 0.114).
         if self.called.why == Some(CalledWhy::Computer) && !self.settled {

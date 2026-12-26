@@ -10,7 +10,7 @@
 import { Service, Topic } from "./names.js";
 
 export const topics = Object.freeze({
-  /** Whether this lamp's login is no longer accepted (`signed_out`) and how long that has lasted (`for_s`), said by `pai-cloud` with `PAI_SERVICES=on` and read by the voice to remove the owner's kept vo… */
+  /** Whether this lamp's login is no longer accepted (`signed_out`) and how long that has lasted (`for_s`), said by `pai-cloud` with `PAI_SERVICES=on` and read by `pai-world`, which tells it as `self.si`… */
   account_state: new Topic("account/state"),
   /** `turn` (`given`, `waits` or `refused`), `behind` (the ask it waits behind), `why` (a short code, only when refused), and the part's own `next` and `result` as they came. */
   act_ask_reply: new Topic("act/ask/reply"),
@@ -180,7 +180,7 @@ export const topics = Object.freeze({
   humans_hands_wanted: new Topic("humans/hands/wanted"),
   /** How the person at the desk has sat over the current window (#6543): `window_s`, the time the window stands for, in every value said, at most 3600 (pai-seen's: the oldest kept sample's age plus 30 s… */
   humans_posture: new Topic("humans/posture"),
-  /** `Light::TOPICS` names the first two; `light/test` is the self-test's (`pai_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light (`pai_actions::light::DRAWN`). */
+  /** `Light::TOPICS` names the first two; `light/test` is the self-test's (`pai_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light. */
   light_command: new Topic("light/command"),
   /** What the ring shows now: its base setting (`light/state`) with what is drawn over it, a program's `pai.light()` included, which shows here only. */
   light_drawn: new Topic("light/drawn"),
@@ -198,7 +198,7 @@ export const topics = Object.freeze({
   light_show: new Topic("light/show"),
   /** The ring's base setting, the light as it was set (by voice, the app, `actions/call`); a program's `pai.light()` doesn't show here, only in `light/drawn`. */
   light_state: new Topic("light/state"),
-  /** `Light::TOPICS` names the first two; `light/test` is the self-test's (`pai_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light (`pai_actions::light::DRAWN`). */
+  /** `Light::TOPICS` names the first two; `light/test` is the self-test's (`pai_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light. */
   light_test: new Topic("light/test"),
   /** One bounded operational summary. */
   logs: new Topic("logs"),
@@ -401,6 +401,48 @@ export const topics = Object.freeze({
   get lamp_pause() { return this.robot_pause; },
   get lamp_selftest() { return this.robot_selftest; },
   get lamp_shutdown_request() { return this.robot_shutdown_request; },
+  /** No longer sent: add-ons do not run any more, and nothing replaces this. */
+  addon_ask: new Topic("addon/ask"),
+  /** No longer sent: add-ons do not run any more, and nothing replaces this. */
+  addon_decision: new Topic("addon/decision"),
+  /** No longer sent: add-ons do not run any more, and nothing replaces this. */
+  addon_proposal: new Topic("addon/proposal"),
+  /** No longer sent: nothing replaces it yet, since a program cannot write into the robot's memory. */
+  apps_remember: new Topic("apps/remember"),
+  /** No longer sent: it only answered apps/remember, which was always refused. */
+  apps_remembered: new Topic("apps/remembered"),
+  /** No longer sent: read talking_to in world/state (lamp, each_other or unknown) to know whom the last words were for. */
+  attention_addressed: new Topic("attention/addressed"),
+  /** No longer sent: read tasks/status, which holds the list of tasks and changes when one of them does. */
+  brain_events: new Topic("brain/events"),
+  /** No longer sent: read light/drawn for the light the ring is showing. */
+  expression_light: new Topic("expression/light"),
+  /** No longer sent: nothing replaces this receipt; world/state says in privacy whether the camera may see. */
+  eyes_camera_closed: new Topic("eyes/camera_closed"),
+  /** No longer sent: a program cannot set quiet hours on this robot, the owner sets them in the app. */
+  goals_set: new Topic("goals/set"),
+  /** No longer sent: read quiet_hours (true or false) in world/state; focus windows and the nudge limit are gone. */
+  goals_state: new Topic("goals/state"),
+  /** Stays on the robot: no program gets it. */
+  humans_seems: new Topic("humans/seems"),
+  /** No longer sent: a program cannot push the robot's mood any more. */
+  mood_nudge: new Topic("mood/nudge"),
+  /** The mood, made by the bridge for programs released before: familiarity is always unknown, and awake and attention are no longer in it. */
+  mood_state: new Topic("mood/state"),
+  /** No longer sent: read name/heard, which tells each hearing of the name with how sure it is. */
+  name_near: new Topic("name/near"),
+  /** No longer sent: read name/heard, which tells each hearing of the name with how sure it is. */
+  name_rising: new Topic("name/rising"),
+  /** No longer sent: no topic says whether the setup walk is under way. */
+  onboarding_pending: new Topic("onboarding/pending"),
+  /** No longer sent: nothing on the robot says it any more, and nothing replaces it. */
+  peek_monitor: new Topic("peek/monitor"),
+  /** No longer sent: read world/events and take the events of kind arrived. */
+  voice_arrival: new Topic("voice/arrival"),
+  /** No longer sent: nothing on the robot sends it, and nothing replaces it. */
+  voice_remarked: new Topic("voice/remarked"),
+  /** No longer sent: the voice's own counts are not told to programs. */
+  voice_turn_accounting: new Topic("voice/turn_accounting"),
 });
 
 export const services = Object.freeze({
