@@ -14,7 +14,7 @@ R = []; NAMES = os.environ.get("QS", "had,same,new").split(",")
 for i in range(int(os.environ.get("RUNS", "1"))):
     for kind, said, what, right in C:
         for name in NAMES:
-            t = time.time(); a, why = count.ask(os.environ["LAMP_SENSOR_RELAY_BASE"], os.environ["LAMP_SENSOR_RELAY_KEY"], {"model": "deepseek-flash", "stream": True, "thinking": {"type": "disabled"}, "temperature": 0, "messages": [{"role": "system", "content": QS[name]}, {"role": "user", "content": f'{"They heard" if name == "had" else "It said"}: "{said}"\nThe thought: "{what}"'}]})
+            t = time.time(); a, why = count.ask(os.environ["LAMP_SENSOR_RELAY_BASE"], os.environ["LAMP_SENSOR_RELAY_KEY"], {"model": "deepseek-flash", "stream": True, "thinking": {"type": "disabled"}, "temperature": float(os.environ.get("TEMP", "0.3")), "messages": [{"role": "system", "content": QS[name]}, {"role": "user", "content": f'{"They heard" if name == "had" else "It said"}: "{said}"\nThe thought: "{what}"'}]})
             w = a[0].strip().lower().strip(".!\"' ") if a else None; w = {"yes": "no", "no": "yes"}.get(w, w) if name == "new" else w
             R.append(dict(q=name, kind=kind, said=said, what=what, right=right, out=w, why=why, s=time.time() - t))
 json.dump(R, open(os.environ["OUT"], "w")); print("failed", [r["why"] for r in R if r["out"] is None], "seconds, middle", round(st.median(r["s"] for r in R), 2))
