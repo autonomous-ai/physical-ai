@@ -88,6 +88,7 @@ jobs:
           name: plays-${{ matrix.machine }}
           path: |
             /home/runner/.p/**/check.log
+            /home/runner/.p/**/chain.json
             /home/runner/.p/**/cases.json
             /home/runner/.p/**/made.scene
             /home/runner/.p/**/sim.log
@@ -120,4 +121,10 @@ jobs:
           sys.stdout.flush()
           subprocess.run([sys.executable, "-I", "os/tools/brain-v3-acceptance/count-plays.py", os.environ["RUNNER_TEMP"] + "/plays",
                           "--planned", str(int(plan["machines"]) * int(plan["plays_each"])), "--build", plan.get("build") or "?"] + row)
+          kept = [os.path.join(folder, name) for folder, _, names in os.walk(os.environ["RUNNER_TEMP"] + "/plays") for name in names if name == "chain.json"]
+          if kept:
+              print("\n```")
+              sys.stdout.flush()
+              subprocess.run([sys.executable, "-I", "os/tools/brain-v3-acceptance/chain.py"] + sorted(kept))
+              print("```")
           PY
