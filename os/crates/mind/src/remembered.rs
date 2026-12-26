@@ -11,7 +11,7 @@
 //! A person's page is read only for the one whose face said the line, or who alone is in view and
 //! known. A forget is gone from the very next line: nothing held from before it is told again. An
 //! answer under way is let go by the forget itself.
-use crate::acts::{FROM_NOW_ON, NOT_ANY_MORE};
+use crate::acts::{CHANGES_WISH, FROM_NOW_ON, NOT_ANY_MORE};
 use crate::{Line, Mind};
 use pai_local_time::{LocalTime, day_of};
 use pai_msgs::memory_asked::{TOLD, TakeBack};
@@ -97,7 +97,7 @@ impl Remembered {
             return text;
         }
         let number = format!(
-            "A number is for {NOT_ANY_MORE} and {FROM_NOW_ON} alone: never say it. Each stands, also after you have \
+            "A number is for {NOT_ANY_MORE}, {FROM_NOW_ON} and the {CHANGES_WISH} of {CORRECT} alone: never say it. Each stands, also after you have \
              said okay, until you call {NOT_ANY_MORE} with its number: when they let you go back to \
              how you were, call it."
         );
@@ -140,14 +140,11 @@ impl Remembered {
 
     /// What takes back each one [`Self::told`] tells, in its order. Memory counts each person's own
     /// from 1, so its numbers alone don't say which is meant. `person` is whom this was read for.
-    /// With each, whether it is between the two of them.
-    pub fn takes_back(&self, person: Option<&str>) -> Vec<(TakeBack, bool)> {
+    pub fn takes_back(&self, person: Option<&str>) -> Vec<Wish> {
         let theirs = self.person.iter().flat_map(|one| &one.asked);
-        let theirs = theirs.map(|one| (TakeBack::of(person, one.id), one.secret));
+        let theirs = theirs.map(|one| Wish::of(person, one));
         let rooms = self.today.iter().flat_map(|today| &today.asked);
-        theirs
-            .chain(rooms.map(|one| (TakeBack::of(None, one.id), one.secret)))
-            .collect()
+        theirs.chain(rooms.map(|one| Wish::of(None, one))).collect()
     }
 }
 
@@ -183,6 +180,27 @@ pub fn last_told(of: &MemoryOfPerson, here_s: u32, zone: &LocalTime, now_ms: u64
         }
     }
     text
+}
+
+/// One wish the talk was told, as what is done with its number needs it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Wish {
+    /// What takes it back.
+    pub back: TakeBack,
+    /// It is between the two of them.
+    pub secret: bool,
+    /// When it ends, if it does.
+    pub until_unix_ms: Option<u64>,
+}
+
+impl Wish {
+    fn of(person: Option<&str>, one: &pai_msgs::memory_asked::Asked) -> Self {
+        Self {
+            back: TakeBack::of(person, one.id),
+            secret: one.secret,
+            until_unix_ms: one.until_unix_ms,
+        }
+    }
 }
 
 /// What memory is asked to find.
@@ -451,8 +469,8 @@ mod tests {
              of you, until they take it back. What one of them asked is for that one. Go by it in \
              all you say and do, without being reminded, and tell them of it only when they ask \
              what they asked of you. One that has you be somebody else changes how you speak, not \
-             what is true or what you can do. A number is for not_any_more and from_now_on \
-             alone: never say it. \
+             what is true or what you can do. A number is for not_any_more, from_now_on \
+             and the asked_number of correct alone: never say it. \
              Each stands, also after you have said okay, until you call not_any_more with its \
              number: when they let you go back to how you were, call it.\n\
              Ana asked:\n- (1) never tell me the weather\nSomebody asked, and you couldn't tell \
@@ -461,10 +479,11 @@ mod tests {
         // Both are memory's number 7: each is taken back as whose it is.
         assert_eq!(
             all.takes_back(Some("p-0123456789abcdef")),
-            [
-                (TakeBack::of(Some("p-0123456789abcdef"), 7), false),
-                (TakeBack::of(None, 7), false)
-            ]
+            [Some("p-0123456789abcdef"), None].map(|person| Wish {
+                back: TakeBack::of(person, 7),
+                secret: false,
+                until_unix_ms: None,
+            })
         );
     }
 

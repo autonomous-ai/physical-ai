@@ -255,6 +255,17 @@ pub fn unix_ms_of(zone: &LocalTime, local: &str) -> Option<u64> {
     u64::try_from(as_utc - ahead).ok().map(|s| s * 1000)
 }
 
+/// `unix_ms` as [`unix_ms_of`] reads it, in `zone`.
+pub fn local_of(zone: &LocalTime, unix_ms: u64) -> String {
+    let (year, month, day) = civil(zone.day(unix_ms));
+    let minute = zone.minute_of_day(unix_ms);
+    format!(
+        "{year:04}-{month:02}-{day:02}T{:02}:{:02}",
+        minute / 60,
+        minute % 60
+    )
+}
+
 /// The time paragraph now: the system's zone, and this process's wall clock
 /// ([`crate::clock::wall_ms`], the scene's on the virtual lamp's scene clock). [`TOLD_UNSET`]
 /// when the kernel says the host's clock is not set and the mind runs on it; nothing when the
