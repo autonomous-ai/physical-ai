@@ -187,7 +187,7 @@ pub fn serve_harm(
         let Some(heard) = heard.filter(|heard| heard.harm) else {
             continue;
         };
-        let Some(line) = line_of_harm(heard) else {
+        let Some(line) = line_of_harm(crate::bus_door::as_seen(bus, heard)) else {
             continue;
         };
         answer_on(&runtime, Arc::clone(&mind), line);
@@ -285,7 +285,7 @@ pub(crate) fn take_notes(
 /// Whether `heard` was a sound with no words that ended an answer, as the voice says, and by
 /// `verdict` no stop or pause.
 fn cut_an_answer(heard: &HearingLine, verdict: &CallVerdict) -> bool {
-    heard.cut_answer && verdict.settled && !asks_for_quiet(verdict) && !verdict.unsure
+    heard.cut_answer && verdict.settled && !asks_for_quiet(verdict)
 }
 
 /// Whether the voice reads `heard` a second time before it is answered (the speech split): any line

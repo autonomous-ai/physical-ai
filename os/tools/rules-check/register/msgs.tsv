@@ -1,8 +1,12 @@
+msgs/agent_step.rs AGENT_STEP_MOST_AGENT_BYTES	plumbing	an agent's id is a UUID or Harness's cloud id: longer is no id, and is left out
+msgs/agent_step.rs AGENT_STEP_MOST_NAME_BYTES	plumbing	a tool's plain name: longer is more than a name, and is left out, never cut
 msgs/arbitration.rs Claim::SOURCE_MOST	plumbing	The longest name an asker may have in a claim: the check's own 64, now named so that pai-act checks a name the same way.
 msgs/arbitration.rs DrawnLight::LEAST_STEP_MS	plumbing	a drawn light's shortest step, as a drawn move's
 msgs/arbitration.rs DrawnLight::MOST_FRAMES	plumbing	the most frames that go in one message of the bus with all 32 pixels drawn
 msgs/arbitration.rs DrawnLight::MOST_MS	plumbing	as long as a claim may hold (Claim::MOST_US)
 msgs/arbitration.rs LightPattern::CIRCLE_DEFAULT_MS	signal	the pace of the point that says the lamp thinks, as the ring has always drawn it
+msgs/bodies.rs Body::SHOULDERS_APART	signal	moved from pai-eyes' bodies.rs, so that the eyes and the world have one bar for a sure body; measured on 2,086 recorded looks (#11135)
+msgs/bodies.rs Body::SHOULDER_SURE	signal	the same
 msgs/brain_act.rs ActAskReply::TURNS	plumbing	the contract's codes for what became of an ask
 msgs/brain_act.rs ActNow::EVERY	plumbing	how often the topic is said
 msgs/brain_act.rs ActNow::LASTS	plumbing	how long a message is good for once its writer is gone
@@ -31,6 +35,7 @@ msgs/brain_world.rs GateSenses::EVERY	plumbing	How often the gate's word is said
 msgs/changed.rs EVERY	plumbing	how often the topics here are said, beside on a change
 msgs/changed.rs MemoryPages::EVERY	plumbing	how often the topic is said
 msgs/changed.rs SkillsChanged::EVERY	plumbing	how often the topic is said
+msgs/eyes_light.rs EyesLight::LASTS	plumbing	the lifespan `eyes/light` has always been declared with, by name, so that the reader and the writer have one
 msgs/faced.rs FACED_BEFORE_US	plumbing	looks are 250 to 600 ms apart, so a short line still has one; moved from pai-world's view.rs
 msgs/faced.rs FACED_KEPT	plumbing	a bound on memory: the looks kept; moved from pai-world's view.rs
 msgs/head_settle.rs CAMERA_TURN	signal	how far a turn moves the camera's picture, as measured on four lamps; it was `pai-body`'s `PRODUCT_TURN`, and the eyes use it too
@@ -55,6 +60,7 @@ msgs/phrase.rs VoiceCare::EVERY	plumbing	how often the topic is said
 msgs/phrase.rs VoiceCare::GOOD_FOR	plumbing	how long a message is good for once its writer is gone
 msgs/phrase.rs VoiceNow::EVERY	plumbing	how often the topic is said
 msgs/phrase.rs VoiceNow::GOOD_FOR	plumbing	how old a kept message may be before its writer is taken as gone (contract 0.120): three of its own periods
+msgs/presence.rs RoomPresence::BODY_HOLDS_AT_MOST	plumbing	moved from pai-eyes' away.rs, for the world too: a coat on a chair is not someone all night
 msgs/schedule.rs ScheduleNext::EVERY	plumbing	how often the topic is said
 msgs/schedule.rs ScheduleNext::LASTS	plumbing	how long the topic's word is good for
 msgs/schedule.rs ScheduleNext::MOST	plumbing	a bound on the message, as every list of the view; `more` counts the rest

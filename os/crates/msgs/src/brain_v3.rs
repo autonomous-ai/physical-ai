@@ -332,6 +332,10 @@ pub struct BodyPosture {
     /// and moved isn't felt by the body as a hand, so it isn't said here.
     #[serde(default)]
     pub by_hand: bool,
+    /// It lies as it fell or was left, and waits for a hand to set it straight (`body/hand`'s `wanted`):
+    /// it neither stands nor moves until then. Its `stand` is `folded` meanwhile, its `share` 0.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub waits_for_hand: bool,
 }
 
 impl BodyPosture {
@@ -986,6 +990,30 @@ impl HearingLine {
         words.chars().any(char::is_alphanumeric).then_some(words)
     }
 
+    /// The line with who the eyes saw saying it and whether somebody was turned to the lamp, as `world`,
+    /// `world/state`'s JSON, has it: while it is open in `signals.line`, once it is over in `happened`
+    /// (contract 0.324). The hearing knows neither. What the line says of it itself stands.
+    #[must_use]
+    pub fn as_seen_in(mut self, world: &serde_json::Value) -> Self {
+        let its = |id: &serde_json::Value| id.as_str() == Some(self.line.as_str());
+        let entries = world["happened"]["entries"].as_array();
+        let over = (entries.into_iter().flatten().rev())
+            .find(|entry| its(&entry["ref"]) && entry["heard"].is_object())
+            .map(|entry| &entry["heard"]);
+        let open = Some(&world["signals"]["line"]).filter(|open| its(&open["line"]));
+        let Some(seen) = over.or(open) else {
+            return self;
+        };
+        let who = seen["who"]
+            .as_u64()
+            .and_then(|who| PersonSlot::try_from(who).ok());
+        if let (None, Some(face), Some(who)) = (&self.face, seen["face"].as_str(), who) {
+            (self.face, self.who) = (Some(face.to_owned()), Some(who));
+        }
+        self.faced |= self.r#final && seen["faced"] == true;
+        self
+    }
+
     /// The same once those are the words that count: once for each line, whether or not it was read
     /// a second time ([`ReadAgain`]).
     pub fn said_whole(&self) -> Option<&str> {
@@ -1148,13 +1176,6 @@ pub struct CallVerdict {
     /// What the line asked (contract 0.56): absent from a writer before it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<CallKind>,
-    /// With `kind` `pause` (contract 0.67): the stop model heard "stop" or
-    /// "wait" and couldn't say which. `pai-gate` holds the lamp's own moves
-    /// and words until the line is known for what it was: a stop, called, or
-    /// `settled`. A line that such a hearing opened has it on its first
-    /// verdict too.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub unsure: bool,
     /// What the line was, for good (contract 0.114): said once for every
     /// line, after `pai-mind` has read its words. One without it is an early
     /// sign from the sound.
@@ -1164,9 +1185,11 @@ pub struct CallVerdict {
     /// said, each at most once. Empty when it was still and silent.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub over: Vec<OverWhat>,
-    /// With `settled` (contract 0.122): `pai-stop` heard what may be a stop in
-    /// the line, or just before it began. A fact for the model that answers,
-    /// which judges by the words.
+    /// `pai-stop` heard what may be a stop in the line, or just before it
+    /// began (contract 0.122), and this verdict says what it was: `pai-gate`,
+    /// which holds its moves and words since, lets them go (contract 0.308).
+    /// One said while the model is asked about the line hasn't it. A fact for
+    /// the model that answers, too, which judges by the words.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub stop_sound: bool,
     /// With `settled`, or on a stop (contract 0.122): when the line ended, the
@@ -1196,15 +1219,6 @@ impl CallVerdict {
         self.settled.then_some(self.called.open || halts)
     }
 
-    /// Whether somebody in the room said it aloud to the lamp: not one typed, nor a computer's.
-    pub fn said_aloud_to_the_lamp(&self) -> bool {
-        let aloud = !matches!(
-            self.called.why,
-            Some(CalledWhy::Computer | CalledWhy::Typed)
-        );
-        aloud && self.to_the_lamp() == Some(true)
-    }
-
     /// Kept: the newest verdict stays, so a reader that is busy or starts
     /// late still finds the line's. One for each line, and none between.
     pub fn declaration() -> Declaration {
@@ -1223,10 +1237,10 @@ impl CallVerdict {
         if self.called.why == Some(CalledWhy::Computer) && !self.settled {
             return invalid("a computer's turn has a settled verdict alone".into());
         }
-        if self.settled && (self.line.is_empty() || self.unsure) {
-            return invalid("a settled verdict names its line, and is sure".into());
+        if self.settled && self.line.is_empty() {
+            return invalid("a settled verdict names its line".into());
         }
-        if !self.settled && (self.stop_sound || !self.over.is_empty()) {
+        if !self.settled && !self.over.is_empty() {
             return invalid("only a settled verdict says what the line was over".into());
         }
         if self.ended_us.is_some() && !self.settled && self.kind != Some(CallKind::Stop) {
@@ -1653,7 +1667,7 @@ pub enum MindCause {
 
 /// One act the mind asked for: the actor, the verb, and a closed setting:
 /// one short code, as every act's is. A tasks act (`prepare`, `run`,
-/// `stop`, `cancel`, `sign_in`) says `accepted` or its refusal's code, and never its target
+/// `stop`, `cancel`, `sign_in`, `make_skill`, `remove_skill`) says `accepted` or its refusal's code, and never its target
 /// (contract 0.6).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MindAct {
@@ -1665,7 +1679,15 @@ pub struct MindAct {
 
 impl MindAct {
     /// The verbs of a tasks act: a `cancel` is a plain no to an offer.
-    pub const TASK_VERBS: [&str; 5] = ["prepare", "run", "stop", "cancel", "sign_in"];
+    pub const TASK_VERBS: [&str; 7] = [
+        "prepare",
+        "run",
+        "stop",
+        "cancel",
+        "sign_in",
+        "make_skill",
+        "remove_skill",
+    ];
 
     pub fn check(&self) -> Result<(), Invalid> {
         check_name("verb", &self.verb)?;

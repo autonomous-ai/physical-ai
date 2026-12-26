@@ -127,7 +127,6 @@ pub mod memory_scope;
 pub mod messages;
 pub mod mic_holder;
 pub mod nightly;
-pub mod nightly_prompt;
 pub(crate) mod once;
 pub mod own_line;
 pub mod owner;

@@ -162,6 +162,7 @@ mod tests {
             since_us: 1,
             asked: None,
             by_hand: false,
+            waits_for_hand: false,
         }
     }
 

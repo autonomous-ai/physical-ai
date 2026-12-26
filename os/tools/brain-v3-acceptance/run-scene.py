@@ -161,6 +161,7 @@ SEAM_FOCUS_MIND = os.path.join(SCENE_FILES, "seam-need-focus.model.json")
 SEAM_SAME_THOUGHT = os.path.join(SCENE_FILES, "seam-same-ask.thought.json")
 SEAM_SAME_MIND = os.path.join(SCENE_FILES, "seam-same-ask.model.json")
 SEAM_FORGET_MIND = os.path.join(SCENE_FILES, "seam-forget.model.json")
+FORGET_ALL_MIND = os.path.join(SCENE_FILES, "forget-everything.model.json")
 HARM_MIND = os.path.join(SCENE_FILES, "words-of-harm.model.json")
 MEMORY_RIGHT_MIND = os.path.join(SCENE_FILES, "memory-put-right.model.json")
 ASKED_MIND = os.path.join(SCENE_FILES, "asked-from-then-on.model.json")
@@ -237,6 +238,9 @@ SCENES = {
     "seam-looks-line": dict(file="seam-looks-line.scene", at="10:00", speed=1,
                             run=LOOP + ("--thought-script", SEAM_LOOKS_THOUGHT)),
     "come-back": dict(file="come-back.scene", at="10:00", speed=1, owner="Ana", run=COME_BACK),
+    "thought-hello-waits": dict(file="thought-hello-waits.scene", at="10:00", speed=1,
+                                run=("--brain", "--mind-script", os.path.join(SCENE_FILES, "thought-hello-waits.model.json"),
+                                     "--thought-script", os.path.join(SCENE_FILES, "thought-hello-waits.thought.json"))),
     "mind-arrives": dict(file="mind-arrives.scene", at="10:00", speed=1,
                          run=("--brain", "--mind-script", MIND_ARRIVES, "--thought-script", MIND_ARRIVES_THOUGHT)),
     "mind-bang": dict(file="mind-bang.scene", at="10:00", speed=1,
@@ -305,6 +309,9 @@ SCENES = {
                           run=LOOP + ("--thought-script", SEAM_SAME_THOUGHT, "--mind-script", SEAM_SAME_MIND)),
     "seam-forget": dict(file="seam-forget.scene", at="10:00", speed=1, record=True,
                         run=LOOP + ("--mind-script", SEAM_FORGET_MIND, "--thought-script", SEAM_NOBODY_THOUGHT)),
+    # Everything about somebody it knows, forgotten once they said yes to its question (contract 0.297).
+    "forget-everything": dict(file="forget-everything.scene", at="10:00", speed=1, record=True,
+                              run=LOOP + ("--mind-script", FORGET_ALL_MIND, "--thought-script", SEAM_NOBODY_THOUGHT)),
     # What it remembers is recalled, put right by its number, and forgotten (contract 0.239).
     "memory-put-right": dict(file="memory-put-right.scene", at="10:00", speed=1, record=True,
                              run=LOOP + ("--mind-script", MEMORY_RIGHT_MIND, "--thought-script", THOUGHT_NOTE)),
@@ -338,6 +345,7 @@ SCENES = {
        for name in ("act-sounds", "act-sounds-talk", "act-sounds-stop")},
     "skill-dance": dict(file="skill-dance.scene", at="10:00", speed=1, beside=SKILL_DANCE_MOVES, run=SKILL_DANCE),
     "skill-dance-stop": dict(file="skill-dance-stop.scene", at="10:00", speed=1, beside=SKILL_DANCE_MOVES, run=SKILL_DANCE),
+    "skill-dance-mind-gone": dict(file="skill-dance-mind-gone.scene", at="10:00", speed=1, beside=SKILL_DANCE_MOVES, run=SKILL_DANCE),
     "skill-start": dict(file="skill-start.scene", at="10:00", speed=1, beside=SKILL_DANCE_MOVES, run=SKILL_START),
     "skill-start-stop": dict(file="skill-start-stop.scene", at="10:00", speed=1, beside=SKILL_DANCE_MOVES, run=SKILL_START),
     "skill-look": dict(file="skill-look.scene", at="10:00", speed=1, beside=SKILL_LOOK_MOVES, run=SKILL_LOOK),
@@ -410,7 +418,7 @@ SCENES = {
                                run=("--brain", "--thought-script", THOUGHT_TALK, "--mind-script", THOUGHT_REPLY_OVER)),
 }
 # The scenes of the stream: their checks read its scripted model's requests too.
-STREAM_SCENES = tuple(name for name in SCENES if name.startswith(("thought-", "first-", "seam-", "repeat-", "mind-", "come-", "made-forgets")) or name in ("made-returns", "asked-from-then-on"))
+STREAM_SCENES = tuple(name for name in SCENES if name.startswith(("thought-", "first-", "seam-", "repeat-", "mind-", "come-", "made-forgets")) or name in ("made-returns", "asked-from-then-on", "forget-everything"))
 # A Unix socket's name holds 103 bytes on a Mac, and the lamp adds up to 64 to the folder's: the reply socket of a
 # caller that cancels an action, `/bus/voice/say/cancel/reply/subs/rpc.PID.<16 hex>.sock`. Past that a part can't
 # ask, and may say little of it: `pai-thought` got no picture and said "0 given" (24 Dec).

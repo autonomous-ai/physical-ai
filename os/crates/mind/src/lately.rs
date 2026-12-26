@@ -48,14 +48,18 @@ impl Mind {
             private_room: self.senses.private_room(),
             now_us: crate::clock::now_us(),
         };
-        note(own, &told)
+        note_with(own, &told, Some(self))
     }
 }
 
 /// The list, oldest first. Empty when there is nothing in it.
 pub fn note(own: &[Own], told: &Told<'_>) -> String {
+    note_with(own, told, None)
+}
+
+fn note_with(own: &[Own], told: &Told<'_>, mind: Option<&Mind>) -> String {
     let lines = own.iter().map(|line| (line.ago, own_line(line, told)));
-    let mut all: Vec<(Duration, String)> = lines.chain(happened(own, told)).collect();
+    let mut all: Vec<(Duration, String)> = lines.chain(happened(own, told, mind)).collect();
     if all.is_empty() {
         return String::new();
     }
@@ -119,7 +123,7 @@ pub(crate) fn quoted(words: &str) -> String {
 
 /// What `world/state` has beside the mind's `own` lines, each with how long ago. What came at one
 /// moment is one entry: somebody came, and their face was known.
-fn happened(own: &[Own], told: &Told<'_>) -> Vec<(Duration, String)> {
+fn happened(own: &[Own], told: &Told<'_>, mind: Option<&Mind>) -> Vec<(Duration, String)> {
     let list = told.world.and_then(|world| world.get("happened"));
     let Some(list) = list.and_then(|list| WorldHappened::deserialize(list).ok()) else {
         return Vec::new();
@@ -129,7 +133,7 @@ fn happened(own: &[Own], told: &Told<'_>) -> Vec<(Duration, String)> {
         if entry.at_us <= told.forgot_us {
             continue;
         }
-        let Some(words) = in_words(entry, &list, own, told) else {
+        let Some(words) = in_words(entry, &list, own, told, mind) else {
             continue;
         };
         match all.last_mut() {
@@ -151,17 +155,30 @@ fn in_words(
     list: &WorldHappened,
     own: &[Own],
     told: &Told<'_>,
+    mind: Option<&Mind>,
 ) -> Option<String> {
     let id = entry.r#ref.as_deref();
     if let Some(line) = &entry.heard {
         let words = line.words.as_deref().filter(|_| !line.care)?;
         // A newer one the mind has itself is told as its own.
         let since = Duration::from_micros(told.now_us.saturating_sub(entry.at_us));
-        let has = |line: &Own| since < OWN_KEEPS && line.theirs && line.text.trim() == words.trim();
+        let called = called_by(entry, line, list);
+        let why = called.and_then(|call| call.why);
+        let confirmed = mind
+            .zip(id)
+            .is_some_and(|(mind, id)| mind.name_in(id, words, why));
+        let words = crate::call::addressed(words, confirmed);
+        // The mind may already have the verdict while the world's copy is still unjudged.
+        let has = |line: &Own| {
+            since < OWN_KEEPS
+                && line.theirs
+                && (id.is_some_and(|id| line.of.iter().any(|known| known == id))
+                    || line.text.trim() == words.trim())
+        };
         if id.is_some_and(|id| told.answering.contains(&id)) || own.iter().any(has) {
             return None;
         }
-        let to_it = said_to_it(entry, line, list);
+        let to_it = called.map(|call| call.open);
         let mut by = of_entry(entry, line.face.as_deref(), told.world);
         if since >= OWN_KEEPS {
             // The eyes begin their ids anew when they start again, so who said it then goes by name.
@@ -180,7 +197,7 @@ fn in_words(
             } else {
                 ""
             },
-            quoted(words)
+            quoted(&words)
         ));
     }
     if let Some(said) = &entry.said {
@@ -217,11 +234,15 @@ fn in_words(
 
 /// Whether `line` was said to the lamp, by the mind's last word on it, which may have come later as an
 /// entry of its own; none while nobody has said.
-fn said_to_it(entry: &Happened, line: &HappenedLine, list: &WorldHappened) -> Option<bool> {
+fn called_by(
+    entry: &Happened,
+    line: &HappenedLine,
+    list: &WorldHappened,
+) -> Option<pai_msgs::Called> {
     let later = (list.entries.iter().rev())
         .filter(|one| one.r#ref.is_some() && one.r#ref == entry.r#ref)
         .find_map(|one| one.judged);
-    later.or(line.called).map(|called| called.open)
+    later.or(line.called)
 }
 
 /// How long the mute was that ended with `entry`, when the list still has its beginning.
@@ -385,6 +406,7 @@ mod tests {
             heard(910, "l-1", "I feel awful", json!({"care": true})),
             heard(920, "l-2", "What time is it?", json!({})),
             heard(990, "l-3", "And now?", json!({})),
+            heard(991, "l-4", "Hey Lynn", json!({})),
             json!({"kind": "facing", "at_us": 995 * S, "ref": "a"}),
         ]);
         let own = [Own {
@@ -398,7 +420,15 @@ mod tests {
             misnamed: false,
             unheard: String::new(),
         }];
-        let told = told(&own, &world, &["l-3"], 50);
+        let corrected = Own {
+            text: "Hey Lamp".into(),
+            of: vec!["l-4".into()],
+            ..own[0].clone()
+        };
+        let text = told(&[own[0].clone(), corrected], &world, &["l-3"], 50);
+        assert!(!text.contains("Lynn"));
+        assert_eq!(text.matches("Hey Lamp").count(), 1);
+        let told = told(&own, &world, &["l-3", "l-4"], 50);
         assert_eq!(
             told,
             "\n\nWhat was said and what happened lately, oldest first (\"someone said\" is \
@@ -447,6 +477,31 @@ mod tests {
         );
         assert_eq!(words(&Sayer::default(), false), ["theirs, to the lamp"]);
         assert_eq!(words(&speaks, true).len(), 5);
+    }
+
+    #[test]
+    fn the_worlds_verdict_alone_does_not_identify_a_word() {
+        let world = world(&[
+            heard(900, "l-1", "Hey Lynn", json!({})),
+            json!({"kind": "judged", "at_us": 901 * S, "ref": "l-1", "judged": {"open": true, "why": "name"}}),
+            heard(
+                910,
+                "l-2",
+                "Hey Lynn, can you pass me that?",
+                json!({"called": {"open": false}}),
+            ),
+            heard(
+                920,
+                "l-3",
+                "Hey Helen",
+                json!({"called": {"open": true, "why": "name"}}),
+            ),
+        ]);
+        let text = told(&[], &world, &[], 0);
+        assert!(!text.contains("Hey Lamp"), "{text}");
+        assert_eq!(text.matches("Lynn").count(), 2, "{text}");
+        assert!(text.contains("not to you: \"Hey Lynn, can you pass me that?\""));
+        assert!(text.contains("Helen"));
     }
 
     #[test]

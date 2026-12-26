@@ -58,7 +58,7 @@ It plans the lamp's small body language, every 20 ms. It asks for head offsets o
 - **On a lamp:** `os/deploy/product/pai-expression.service`
 - **Tests:** beside the code and in `os/crates/expression/tests`
 - **Run them,** from `os/`: `cargo test --locked -p pai-expression`
-- **Scenes that check a topic it writes:** `act-nod-called`, `act-rank`, `act-turns`, `act-two-marks`, `answer-noise`, `first-joke`, `first-two-talking`, `idle-shift`, `living-heard`, `seam-answer-waits`, `seam-asked-stop`, `seam-looks-line`, `seam-record`, `seam-same-ask`, `seam-wish-left`, `thought-feeling-acts`, `thought-feelings`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-mood`, `thought-tools`, `thought-welcome`
+- **Scenes that check a topic it writes:** `act-nod-called`, `act-rank`, `act-turns`, `act-two-marks`, `answer-noise`, `first-joke`, `first-two-talking`, `idle-shift`, `living-heard`, `seam-answer-waits`, `seam-asked-stop`, `seam-looks-line`, `seam-record`, `seam-same-ask`, `seam-wish-left`, `thought-feeling-acts`, `thought-feelings`, `thought-hello-waits`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-mood`, `thought-tools`, `thought-welcome`
 
 ## Judgments in the register
 

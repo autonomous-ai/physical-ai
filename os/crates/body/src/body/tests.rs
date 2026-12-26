@@ -162,6 +162,13 @@ struct Lamp {
     lost_reads: Vec<(u8, u8)>,
     /// The first register of each sync read asked, in order.
     sync_reads: Vec<u8>,
+    /// Joints that give up by themselves, each at a time: flagged (0x20), or
+    /// as a dip of the voltage leaves them, their torque off and no flag.
+    gives_up: Vec<(Duration, usize, bool)>,
+    /// A shoulder or an elbow with its torque off sinks onto its rest at
+    /// 1,000 counts a second, as a raised one let go does, and a joint without
+    /// torque reads no load whatever `strains` says.
+    limp_falls: bool,
 }
 
 struct Clock {
@@ -263,6 +270,8 @@ fn folded(cancel_at: Duration) -> (Lamp, Clock) {
             limit_reads: Vec::new(),
             lost_reads: Vec::new(),
             sync_reads: Vec::new(),
+            gives_up: Vec::new(),
+            limp_falls: false,
         },
         Clock {
             time,
@@ -304,6 +313,15 @@ impl Lamp {
                 }
             }
         }
+        for &(at, index, flagged) in &self.gives_up {
+            if now >= at {
+                self.servos[index].torque = 0;
+                if flagged {
+                    self.servos[index].status = 0x20;
+                }
+            }
+        }
+        self.gives_up.retain(|(at, ..)| now < *at);
         for (at, index, to) in &self.heats {
             if now >= *at {
                 self.servos[*index].temperature = *to;
@@ -322,6 +340,9 @@ impl Lamp {
                         *strained == index && (*from..*until).contains(&now)
                     })
                     .map_or(before[index], |strain| strain.3);
+                if self.limp_falls && servo.torque != 1 {
+                    servo.load = 0;
+                }
             }
         }
         for (index, servo) in self.servos.iter_mut().enumerate() {
@@ -366,6 +387,11 @@ impl Lamp {
             {
                 let pushing = servo.torque == 1 && f32::from(servo.goal) > servo.position + 4.0;
                 servo.load = if pushing { load } else { 20 };
+                continue;
+            }
+            if self.limp_falls && servo.torque != 1 && (index == 1 || index == 2) {
+                let rest = [2_050.0, 2_047.0][index - 1];
+                servo.position -= (servo.position - rest).clamp(0.0, 1_000.0 * step);
                 continue;
             }
             if servo.torque != 1 || ((index == 1 || index == 2) && !self.arm_moves) {
@@ -730,6 +756,21 @@ fn script(time: &Rc<Cell<Duration>>) -> impl FnMut() -> Option<(Mood, u8)> + use
 fn let_go_of_the_whole_lamp(lamp: &Lamp) -> bool {
     let off: Vec<_> = (1..=5).map(|id| (id, 40, vec![0])).collect();
     lamp.registers.ends_with(&off) && lamp.servos.iter().all(|servo| servo.torque == 0)
+}
+
+/// Every time the shoulder's torque went off, the elbow was down already: let
+/// go with its elbow up, a raised arm goes over backward (26 Dec 2026, #12964).
+fn assert_the_elbow_came_down_first(lamp: &Lamp, folded: u16, what: &str) {
+    for ((id, address, data), at) in lamp.registers.iter().zip(&lamp.register_positions) {
+        if (*id, *address, data.as_slice()) == (2, 40, &[0]) {
+            assert!(
+                at[2] <= folded + ARM_LET_GO_NEAR,
+                "{what}: the shoulder was let go with the elbow at {}, itself at {}",
+                at[2],
+                at[1]
+            );
+        }
+    }
 }
 
 fn goal_of(write: &[(u8, u16)], joint: Joint) -> u16 {
@@ -12875,13 +12916,19 @@ fn a_folded_elbow_lifted_and_held_by_a_hand_goes_back_down_once_let_go() {
         "{end:?}"
     );
     // Without the option, as before: no stall rule, and the elbow's goal
-    // never leaves where it rested.
+    // never leaves where it rested, until the run has ended on the hand: then
+    // it is held where the hand has it, for as long as its elbow is waited for
+    // to come down (`arm_may_go`).
     let (report, seen, rest) = ran(None);
     assert_eq!(report.stalls, [0; 5], "{report:?}");
+    assert!(matches!(report.stop, Stop::Tracking { joint: 3, .. }));
+    let rests = |g: &Glimpse| (f32::from(g.arm_goals[1]) - rest).abs() <= 2.0;
+    let run = seen.iter().take_while(|g| rests(g)).count();
+    let waited = (LEAVE.as_millis() / TICK.as_millis()) as usize;
     assert!(
-        seen.iter()
-            .all(|g| (f32::from(g.arm_goals[1]) - rest).abs() <= 2.0),
-        "{report:?}"
+        seen.len() - run <= waited,
+        "{run} of {}: {report:?}",
+        seen.len()
     );
 }
 
@@ -13194,6 +13241,7 @@ fn let_go_standing(
     let (mut lamp, mut clock) = folded(secs(215.0));
     lamp.may_take_hold = true;
     lamp.arm_moves = true;
+    lamp.limp_falls = true;
     // Found standing.
     for (index, at) in [
         (YAW, 2_035.0),
@@ -13377,6 +13425,7 @@ fn a_strained_arm_during_a_hands_rest_lets_go_of_all_five_as_an_overload() {
     for joint in Joint::ALL {
         assert!(off.contains(&joint.id()), "{joint}: {off:?}");
     }
+    assert_the_elbow_came_down_first(&lamp, 2_069, "an overload");
     assert!(report.arm_peak_load[0] >= 700, "{report:?}");
 }
 
@@ -16592,12 +16641,14 @@ fn goals_to_after(lamp: &Lamp, id: u8, after: Duration) -> usize {
 /// protection, and a goal turns a servo that cut itself out back on. Stood
 /// up and asked to stop at 12 s, a joint raising 0x20 at 12.5 s is written
 /// no goal after that. The elbow, without which the arm cannot fold, lets
-/// go at once; the head's pitch is left as it is while the arm folds.
+/// go at once, and the rest once it is down; the head's pitch is left as it is
+/// while the arm folds.
 #[test]
 fn a_flag_while_a_standing_lamp_folds_writes_that_joint_nothing_more() {
     for (index, id) in [(2usize, 3u8), (PITCH, 5)] {
         let (mut lamp, mut clock) = folded(Duration::from_secs(12));
         lamp.arm_moves = true;
+        lamp.limp_falls = true;
         lamp.overload_clears = 1;
         let at = Duration::from_millis(12_500);
         lamp.event = Some((at, index, Event::Flag(0x20)));
@@ -16623,7 +16674,7 @@ fn a_flag_while_a_standing_lamp_folds_writes_that_joint_nothing_more() {
         if id == 5 {
             assert_folded_then_let_go(&lamp);
         } else {
-            assert!(lamp.servos[1].position > 2_100.0, "{report:?}");
+            assert_the_elbow_came_down_first(&lamp, 2_047, "a flagged elbow");
             assert!(let_go_of_the_whole_lamp(&lamp), "{:?}", lamp.registers);
         }
     }
@@ -31641,6 +31692,7 @@ fn a_kept_stop_holds_its_side_until_seen_past_the_arm_moves_or_its_time_is_out()
 }
 
 mod claims;
+mod let_go;
 
 /// Piece G (contract 0.57): a person's stop ends the gesture
 /// under way at once, eased out, whoever asked it, a person's own and the
@@ -32063,6 +32115,349 @@ fn a_hold_on_its_moves_pauses_what_plays_and_it_goes_on_after() {
                     .unwrap()
             };
             assert!(step(&steps) <= step(&free) + 2, "{by:?} {held:?}");
+        }
+    }
+}
+
+/// The last bound is on the sum, independent of a move's own reach. A
+/// cut is reported once until the goal comes back inside. A bad encoder
+/// count is still a fault, as it is for the head.
+#[test]
+fn the_combined_arm_goal_is_bounded_by_the_active_window() {
+    let (mut lamp, mut clock) = folded(Duration::from_secs(1));
+    let mut bus = Bus::new(&mut lamp, &mut clock, Some(lamp_4ace_standing()));
+    for (joint, window) in ARM.into_iter().zip(bus.arm_windows) {
+        let (low, high) = window;
+        for (wanted, edge) in [(low - 1, low), (high + 1, high)] {
+            assert_eq!(bus.bound_goal(joint, wanted, window), edge);
+            assert_eq!(bus.bound_goal(joint, edge, window), edge);
+            assert!(bus.cutting[joint.index()]);
+            assert_eq!(bus.bound_goal(joint, low + 1, window), low + 1);
+            assert!(!bus.cutting[joint.index()]);
+        }
+        assert_eq!(
+            bus.bound_goal(joint, ENCODER_MAX + 1, window),
+            ENCODER_MAX + 1
+        );
+    }
+}
+
+/// A drawn move runs on as it comes to rest after a stop or a pause. Ask
+/// exactly 50 counts from each edge while the gesture is still at full
+/// speed. The elbow's upper case uses the incident window 1628..=2999.
+#[test]
+fn a_stop_in_a_fast_drawn_move_keeps_the_arm_in_its_window() {
+    let ms = Duration::from_millis;
+    for pause in [false, true] {
+        // Stand and frame spacing put the last fast step at the stop point.
+        // On the way down the elbow folds with the shoulder to keep balance.
+        for (joint, pose, travel, step_ms) in [
+            (Joint::BasePitch, [2_300, 2_200], [378, 0], 344),
+            (Joint::BasePitch, [2_050, 2_048], [-378, -378], 322),
+            (Joint::ElbowPitch, [2_650, 2_579], [0, 378], 384),
+            (Joint::ElbowPitch, [2_050, 2_048], [0, -378], 322),
+        ] {
+            let i = ARM.iter().position(|arm| *arm == joint).unwrap();
+            let up = Standing::new(
+                [2_050, 2_048],
+                [1_900, 2_044, 2_015, pose[0], pose[1]],
+                100,
+                4,
+                60,
+                [950, 950],
+            )
+            .unwrap();
+            let (low, high) = arm_windows(Some(up))[i];
+            let edge = if travel[i] > 0 { high } else { low };
+            let far = [0, 0, 0, travel[0], travel[1]];
+            let clip = Box::leak(Box::new(Clip {
+                name: "drawn",
+                step_ms,
+                frames: Box::leak(Box::new([[0; 5], far, far, far, [0; 5]])),
+            }));
+            crate::moves::kept_for_test(clip);
+            let (mut lamp, mut clock) = folded(ms(25_000));
+            lamp.arm_moves = true;
+            lamp.overload_clears = 1;
+            for (servo, range) in lamp.servos.iter_mut().zip(PAI_75C9_RANGES) {
+                servo.range = range;
+            }
+            let limits = Limits {
+                arbitration: true,
+                own_ranges: true,
+                app_reach: true,
+                ..gesture_limits()
+            };
+            let time = clock.time.clone();
+            let (mut asked, mut told) = (false, false);
+            let stop = Cell::new(None);
+            let mut seen = Vec::new();
+            let mut fates = Vec::new();
+            let report = run_arbitrated(
+                &mut lamp,
+                &mut clock,
+                limits,
+                Some(HOME),
+                Some(up),
+                None,
+                || Some((Mood::Resting, 0)),
+                || {
+                    let now = time.get();
+                    let first = !asked && now >= ms(8_000);
+                    asked |= first;
+                    let stopped = !told && stop.get().is_some();
+                    told |= stopped;
+                    let holding = stop.get().is_some_and(|at| now < at + ms(3_000));
+                    (
+                        Asked {
+                            gesture: first.then_some(clip),
+                            held_still: if pause { holding } else { told },
+                            maybe_stop: pause && holding,
+                            stopped: (stopped && !pause).then_some(u64::MAX),
+                            just_stopped: !pause && holding,
+                            ..Asked::default()
+                        },
+                        Priority::Conversation,
+                    )
+                },
+                |g| {
+                    let goal = g.arm_goals[i];
+                    fates.extend(g.gesture_fates);
+                    seen.push((time.get(), goal, f32::from(goal) - g.arm_led[i]));
+                    if g.gesture.is_some() && stop.get().is_none() && goal.abs_diff(edge) <= 50 {
+                        stop.set(Some(time.get()));
+                    }
+                },
+            );
+            let at = stop.get().expect("the move reached the stop point");
+            let k = seen.iter().position(|s| s.0 == at).unwrap();
+            assert_eq!(seen[k].1.abs_diff(edge), 50);
+            assert_eq!((seen[k].2 - seen[k - 1].2).abs(), GESTURE_STEP[3 + i]);
+            assert_eq!(fates.contains(&("drawn", STOPPED)), !pause);
+            assert_eq!(report.stop, Stop::Cancelled, "{joint:?} toward {edge}");
+            let after = |delay| seen.iter().find(|s| s.0 >= at + ms(delay)).unwrap().1;
+            // Both stop and pause rest at the end of the move's reach. A stop
+            // goes home from there on release, with no wait at the window for
+            // an offset past it to come back. A pause resumes the clip.
+            let rest = pose[i].checked_add_signed(travel[i]).unwrap();
+            assert_eq!(after(1_000), rest);
+            assert_eq!(after(2_900), rest);
+            if !pause {
+                assert!(after(3_000).abs_diff(pose[i]) < rest.abs_diff(pose[i]));
+            }
+            // Look for the return itself, before any later idle motion.
+            assert!(
+                seen.iter()
+                    .any(|s| s.0 >= at + ms(3_000) && s.1.abs_diff(pose[i]) <= STOOD_JITTER),
+                "{joint:?} toward {edge}, pause {pause}: {:?}",
+                [4_000, 5_000, 6_000, 7_000, 8_000].map(after)
+            );
+            let goals = goals_of(&lamp, joint);
+            assert!(goals.iter().all(|goal| (low..=high).contains(goal)));
+            assert!(
+                goals
+                    .windows(2)
+                    .all(|pair| pair[0].abs_diff(pair[1]) <= ARM_GOAL_STEP)
+            );
+        }
+    }
+}
+
+/// A stop may leave a recording's checked path. At 7.98 s in music_hiphop
+/// the arm coasts past 22 mm in front, without exceeding the rear limit.
+#[test]
+fn a_stop_in_a_recording_keeps_the_same_balance_limit_on_every_side() {
+    let ms = Duration::from_millis;
+    let up = [1_772, 2_047, 2_044, 2_641, 2_579];
+    let mut moves = crate::moves::Sent::within(250);
+    let mut file: crate::moves::Move = serde_json::from_str(include_str!(
+        "../../../../acts/recordings/music_hiphop.json"
+    ))
+    .unwrap();
+    file.name = "balance-on-stop".into();
+    let clip = moves
+        .keep_positions(file, pai_msgs::DrawnPath::Straight, false)
+        .unwrap();
+    for stop in [None, Some(15_400), Some(19_960), Some(19_980), Some(20_000)] {
+        let (mut lamp, mut clock) = folded(ms(27_000));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        let limits = Limits {
+            arbitration: true,
+            energy: true,
+            ..Limits::folded_with(Tuning {
+                reach: [220, 80, 1, 250],
+                speed: 800,
+                servo_speed: 1_000,
+                servo_acceleration: 150,
+            })
+            .unwrap()
+        };
+        let (time, seen_at) = (clock.time.clone(), clock.time.clone());
+        let (mut asked, mut told) = (false, false);
+        let mut goals = Vec::new();
+        let mut fates = Vec::new();
+        let at = stop.map(ms);
+        let report = run_arbitrated(
+            &mut lamp,
+            &mut clock,
+            limits,
+            Some(HOME),
+            Some(Standing::new([2_050, 2_047], up, 100, 6, 60, [950, 950]).unwrap()),
+            None,
+            || Some((Mood::Speaking, 60)),
+            move || {
+                let now = time.get();
+                let first = !asked && now >= ms(12_000);
+                asked |= first;
+                let on = at.is_some_and(|at| now >= at);
+                let stopped = !told && on;
+                told |= stopped;
+                (
+                    Asked {
+                        energy: 3,
+                        gesture: first.then_some(clip),
+                        held_still: on,
+                        stopped: stopped.then_some(u64::MAX),
+                        just_stopped: at.is_some_and(|at| (at..at + ms(3_000)).contains(&now)),
+                        ..Asked::default()
+                    },
+                    Priority::Conversation,
+                )
+            },
+            |glimpse| {
+                fates.extend(glimpse.gesture_fates);
+                if seen_at.get() >= ms(12_000) {
+                    let [pitch, roll, yaw] = glimpse.goals;
+                    let [shoulder, elbow] = glimpse.arm_goals;
+                    let at = [yaw, shoulder, elbow, roll, pitch].map(f32::from);
+                    goals.push((seen_at.get(), cog::off_axis_mm(at), at));
+                }
+            },
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "stop at {stop:?}");
+        assert!(fates.contains(&(clip.name, "taken: it plays")), "{fates:?}");
+        assert_eq!(fates.contains(&(clip.name, STOPPED)), stop.is_some());
+        let peak = goals.iter().max_by(|a, b| a.1.total_cmp(&b.1)).unwrap();
+        assert!(peak.1 <= cog::CLIP_MM, "stop {stop:?}: {peak:?}");
+        // A cut must not save up motion and dump it into the first free step.
+        if let Some(at) = at {
+            assert!(report.tipping.cuts > 0);
+            for pair in goals.windows(2).filter(|p| p[0].0 >= at) {
+                for (joint, pace) in [(1, GESTURE_STEP[3]), (2, GESTURE_STEP[4])] {
+                    let step = (pair[1].2[joint] - pair[0].2[joint]).abs();
+                    assert!(step <= pace, "stop {at:?}: {pair:?}");
+                }
+            }
+        } else {
+            assert_eq!(report.tipping.cuts, 0);
+        }
+    }
+}
+
+/// Reviewer 6 on #12964. The same quick elbow move on the test lamp's
+/// stand went through without a stop, but three of seven stops near
+/// the top ended the run. A stop in full flight also repeated the last
+/// offset for one step before carrying on.
+#[test]
+fn a_quick_elbow_coasts_to_a_stop_without_hitching_or_leaving_its_reach() {
+    static QUICK: Clip = Clip {
+        name: "quick-elbow",
+        step_ms: 100,
+        frames: &[
+            [0, 0, 0, 0, 0],
+            [0, 0, 0, 0, 30],
+            [0, 0, 0, 0, 100],
+            [0, 0, 0, 0, 175],
+            [0, 0, 0, 0, 250],
+            [0, 0, 0, 0, 325],
+            [0, 0, 0, 0, 355],
+            [0, 0, 0, 0, 358],
+            [0, 0, 0, 0, 358],
+            [0, 0, 0, 0, 300],
+            [0, 0, 0, 0, 225],
+            [0, 0, 0, 0, 150],
+            [0, 0, 0, 0, 75],
+            [0, 0, 0, 0, 15],
+            [0, 0, 0, 0, 0],
+        ],
+    };
+    crate::moves::kept_for_test(&QUICK);
+    let ms = Duration::from_millis;
+    let up = [1_772, 2_047, 2_044, 2_641, 2_579];
+    for stop in [
+        None,
+        Some(12_300),
+        Some(12_350),
+        Some(12_400),
+        Some(12_450),
+        Some(12_500),
+        Some(12_550),
+        Some(12_600),
+    ] {
+        let (mut lamp, mut clock) = folded(ms(20_000));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        let limits = Limits {
+            arbitration: true,
+            ..gesture_limits()
+        };
+        let (time, seen_at) = (clock.time.clone(), clock.time.clone());
+        let (mut asked, mut told) = (false, false);
+        let mut goals = Vec::new();
+        let mut fates = Vec::new();
+        let at = stop.map(ms);
+        let report = run_arbitrated(
+            &mut lamp,
+            &mut clock,
+            limits,
+            Some(HOME),
+            Some(Standing::new([2_050, 2_047], up, 100, 6, 60, [950, 950]).unwrap()),
+            None,
+            || Some((Mood::Speaking, 60)),
+            move || {
+                let now = time.get();
+                let first = !asked && now >= ms(12_000);
+                asked |= first;
+                let on = at.is_some_and(|at| now >= at);
+                let stopped = !told && on;
+                told |= stopped;
+                (
+                    Asked {
+                        gesture: first.then_some(&QUICK),
+                        held_still: on,
+                        stopped: stopped.then_some(u64::MAX),
+                        just_stopped: at.is_some_and(|at| (at..at + ms(3_000)).contains(&now)),
+                        ..Asked::default()
+                    },
+                    Priority::Conversation,
+                )
+            },
+            |glimpse| {
+                fates.extend(glimpse.gesture_fates);
+                if seen_at.get() >= ms(12_000) {
+                    goals.push((seen_at.get(), glimpse.arm_goals[1]));
+                }
+            },
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "stop at {stop:?}");
+        assert_eq!(fates.contains(&(QUICK.name, STOPPED)), stop.is_some());
+        let peak = goals.iter().map(|s| s.1).max().unwrap();
+        assert!(
+            peak > up[4] && peak <= up[4] + GESTURE_REACH[4] as u16,
+            "{stop:?}: {peak}"
+        );
+        if stop == Some(12_400) {
+            // The lead eases off when the stop comes. Repeating the last
+            // pose then sent the elbow backward before it went on up.
+            let around: Vec<_> = goals
+                .iter()
+                .filter(|s| (ms(12_350)..ms(12_460)).contains(&s.0))
+                .collect();
+            assert!(
+                around.len() >= 3 && around.windows(2).all(|pair| pair[1].1 > pair[0].1),
+                "{around:?}"
+            );
         }
     }
 }
@@ -33081,7 +33476,8 @@ fn a_moves_pitch_past_the_servos_window_does_not_end_the_body() {
 
 /// V1's recordings are drawn over a standing lamp. Sitting low, seven of them would tip it and were
 /// refused whole (`laugh`, 25 Dec). Each plays now with as much of its arm as the lamp takes there
-/// and its head whole; standing, each is as it was recorded.
+/// and its head whole; standing, each is as it was recorded. So does one an act sends, which was still
+/// refused in 11 of 20 plays on a lamp (26 Dec).
 #[test]
 fn a_lamp_sitting_low_plays_every_recording_with_the_arm_it_has_room_for() {
     let ms = Duration::from_millis;
@@ -33123,11 +33519,25 @@ fn a_lamp_sitting_low_plays_every_recording_with_the_arm_it_has_room_for() {
         );
         (report.tipping.refused, fates, worst, nods, lowest)
     };
+    // The same frames as an act sends them, under a name that isn't the body's.
+    let sent = |clip: &'static Clip| -> &'static Clip {
+        let sent = Box::leak(Box::new(Clip {
+            name: Box::leak(format!("act-{}", clip.name).into_boxed_str()),
+            step_ms: clip.step_ms,
+            frames: Box::leak(clip.frames.to_vec().into_boxed_slice()),
+        }));
+        crate::moves::keep_for_test(sent, clips::Path::Straight);
+        sent
+    };
     std::thread::scope(|scope| {
         for chunk in crate::v1_moves::NAMES.chunks(7) {
             scope.spawn(move || {
-                for (name, _) in chunk {
-                    let clip = crate::v1_moves::played(name, None).unwrap();
+                let own = |name| crate::v1_moves::played(name, None).unwrap();
+                let clips = chunk
+                    .iter()
+                    .flat_map(|(name, _)| [own(name), sent(own(name))]);
+                for clip in clips {
+                    let name = clip.name;
                     let whole = play(clip, 1.0);
                     for share in [1.0f32, 0.6, 0.3, 0.15] {
                         let (refused, fates, worst, nods, lowest) = play(clip, share);

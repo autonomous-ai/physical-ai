@@ -848,6 +848,7 @@ fn the_bodys_hand_counts_only_fresh_and_from_the_body() {
     let said = |pushed| Hand {
         pushed,
         since_us: u64::from(pushed) * 5_000_000,
+        wanted: false,
     };
     body.publish_json(1, &said(true)).unwrap();
     let latest = bus.latest(Hand::TOPIC).unwrap();
@@ -897,6 +898,7 @@ mod body_hand {
                 pushed,
                 // Body's monotonic origin is independent of Controls'.
                 since_us: if pushed { 5_000_000 } else { 0 },
+                wanted: false,
             },
         )
         .unwrap();

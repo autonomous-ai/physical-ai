@@ -489,9 +489,20 @@ class NeverKept(unittest.TestCase):
             alone = "fn quiet() {}"
             _, report = self.run_on(root, alone)
             self.assertEqual({f["name"] for f in report["orphans"]}, {"name/heard", "name/near", "room/state"})
-            # A skill's own list of topics: pai-skills reads what it names.
+            # A manifest in the repository alone gives room/state no reader.
+            install = root / "crates/update/src/install.rs"
+            install.parent.mkdir(parents=True)
+            install.write_text('pub const PRODUCT_SKILLS: &[&str] = &[ /* "glance", */ ];')
             (above / "skills" / "glance").mkdir(parents=True)
             (above / "skills" / "glance" / "skill.toml").write_text('[permissions]\ntopics = ["room/state"]\n')
+            self.assertEqual(orphans.skill_reads(root), [])
+            install.write_text('pub const PRODUCT_SKILLS: &[&str] = &["glance",];')
+            manifest = above / "skills/glance/skill.toml"
+            text = '[permissions]\ntopics = ["room/state", "clock/local"]\n'
+            manifest.write_text("enabled = false\n" + text)
+            self.assertEqual(orphans.skill_reads(root), [])
+            manifest.write_text(text)
+            self.assertEqual([u.name for u in orphans.skill_reads(root)], ["room/state"])
             # A person's: a row excuses the orphan, and one no orphan needs fails the check.
             rows = root / "by-hand.tsv"
             rows.write_text("name/near\ta name nearly heard\n")

@@ -46,16 +46,20 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 | `ears/classes` | – | `pai-ears` |
 | `ears/sudden` | – | `pai-ears` |
 | `expression/state` | kept | `pai-expression` |
+| `eyes/light` | – | `pai-eyes` |
 | `gate/hold` | kept | `pai-gate` |
 | `gate/muted` | kept | `pai-gate` |
 | `gate/senses` | kept | `pai-gate` |
 | `hearing/line` | event | `pai-mind`, `pai-voice` |
 | `hearing/turn` | kept | `pai-voice` |
 | `humans/bodies/tracked` | – | `pai-eyes` |
+| `humans/doing` | – | `pai-seen` |
+| `humans/doing_more` | – | `pai-seen` |
 | `humans/doing_now` | – | `pai-eyes` |
 | `humans/faces/tracked` | – | `pai-eyes` |
 | `humans/familiar` | – | `pai-eyes` |
 | `humans/gestures` | – | `pai-eyes` |
+| `humans/posture` | – | `pai-seen` |
 | `light/command` | kept | `pai-actions`, `pai-light` |
 | `light/drawn` | – | – |
 | `light/show` | kept | `pai-light` |
@@ -99,7 +103,7 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 | `robot/outcome` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-skills`, `pai-thought` |
 | `world/doing` | kept | `pai-mind` |
 | `world/events` | event | `pai-setup`, `pai-thought`; not yet: `pai-skills` |
-| `world/state` | kept | `pai-act`, `pai-attention`, `pai-body`, `pai-control`, `pai-expression`, `pai-learn`, `pai-memory`, `pai-mind`, `pai-setup`, `pai-skills`, `pai-tasks`, `pai-thought` |
+| `world/state` | kept | `pai-act`, `pai-attention`, `pai-body`, `pai-control`, `pai-expression`, `pai-eyes`, `pai-learn`, `pai-memory`, `pai-mind`, `pai-setup`, `pai-skills`, `pai-tasks`, `pai-thought` |
 
 ## Its code and tests
 

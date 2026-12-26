@@ -819,7 +819,7 @@ impl Act {
             let over = ActRequest::work_over(task, now_us);
             self.end_work(&over, task, now_us);
         }
-        self.end_stopped_works(now_us);
+        self.end_stopped_works(self.stopped.clone(), now_us);
     }
 
     /// One call of `act/ask`: its request takes its turn as one on
@@ -939,6 +939,7 @@ impl Act {
     fn withdraw(&mut self, request: &ActRequest, now_us: u64) -> Result<bool, &'static str> {
         let id = request.action.what.as_str();
         let done = match request.task {
+            None if request.ends_its_line() => self.end_line(request, id, now_us),
             Some(task) if id == task.to_string() => Ok(self.end_work(request, task, now_us)),
             Some(task) if !self.turns.is_of(id, task) => Err("over"),
             _ => self.take_back(request, id, now_us),
@@ -976,6 +977,45 @@ impl Act {
             source: ActRequest::agents(task),
             of: None,
         });
+        waits
+    }
+
+    /// A computer is done with its own `line`: everything asked in it that is under way or waiting is
+    /// taken back, whoever asked it, and it gets no turn any more. Whether a part still has to
+    /// answer. A line somebody else said is `not_theirs`; of one not judged yet nothing is taken
+    /// back before its verdict.
+    fn end_line(
+        &mut self,
+        request: &ActRequest,
+        line: &str,
+        now_us: u64,
+    ) -> Result<bool, &'static str> {
+        if !self.turns.line_over(line, &request.id) {
+            return Err("not_theirs");
+        }
+        Ok(self.take_back_line(line, now_us))
+    }
+
+    /// What was asked in `line` is taken back, if a computer opened it and is done with it. Whether a
+    /// part still has to answer.
+    fn take_back_line(&mut self, line: &str, now_us: u64) -> bool {
+        let Some(ask) = self.turns.line_ends(line) else {
+            return false;
+        };
+        let marked = (self.phrases).let_go(|waits| turns::line_of(waits) == Some(line));
+        for waited in &marked {
+            self.tell(waited, "passed", Some("withdrawn"), now_us);
+        }
+        let mut waits = false;
+        for asked in self.turns.asked_in(line) {
+            let id = asked.id.clone();
+            let its_asker = ActRequest {
+                id: ask.clone(),
+                ..asked
+            };
+            waits |= self.take_back(&its_asker, &id, now_us) == Ok(true);
+        }
+        self.end_stopped_works(Some(line.to_owned()), now_us);
         waits
     }
 
@@ -1119,12 +1159,16 @@ impl Act {
                 priority,
             } => {
                 let mood = from == pai_msgs::ActFrom::Expression;
-                // What a stop or its asker takes back: the mood's own light has an end of its own.
-                if !mood {
+                // What a stop, its asker or its act's end takes back. The mood's own light has an end of
+                // its own; one of an act that a feeling makes ends with that act, as any act's.
+                if !mood || playing::is_of_an_act(&id) {
                     let asked = Lit {
                         ask: id.clone(),
                         from,
-                        source: source.clone(),
+                        source: match mood {
+                            true => Some(moods_source(cause.as_deref())),
+                            false => source.clone(),
+                        },
                         priority,
                         light: light.clone(),
                         asked_us: self.turns.asked_us(&id),
@@ -1394,6 +1438,11 @@ impl Act {
                 if let Some(ended_us) = verdict.ended_us {
                     self.turns.line_ended(&verdict.line, ended_us);
                 }
+                if verdict.settled {
+                    let by_a_computer = verdict.called.why == Some(pai_msgs::CalledWhy::Computer);
+                    self.turns.line_judged(&verdict.line, by_a_computer);
+                    self.take_back_line(&verdict.line, now_us);
+                }
                 self.lines.judged(verdict);
             }
         }
@@ -1568,16 +1617,16 @@ impl Act {
                 self.act_over(playing, Went::Cut, "stopped", by, now_us);
             }
         }
-        self.end_stopped_works(now_us);
+        self.end_stopped_works(self.stopped.clone(), now_us);
     }
 
-    /// The works a person's stop ended are ended in their agents too: refused act by act, an agent
-    /// went on for 8 to 13 s and told its work as done.
-    fn end_stopped_works(&mut self, now_us: u64) {
+    /// The works a person's stop ended, or the end of a computer's `line`, are ended in their agents
+    /// too: refused act by act, an agent went on for 8 to 13 s and told its work as done.
+    fn end_stopped_works(&mut self, line: Option<String>, now_us: u64) {
         for task in self.turns.stopped_works() {
             self.parts.send(turns::Ask::Task {
                 id: format!("stop-{task}-{now_us}"),
-                line: self.stopped.clone(),
+                line: line.clone(),
                 line_us: None,
                 work: String::new(),
                 on: None,
@@ -1848,14 +1897,19 @@ fn given() -> ActAskReply {
 /// tells no end of it ([`ActRequest::FEELING`]).
 fn of_the_mood(mut request: pai_msgs::LightRequest) -> pai_msgs::LightRequest {
     let cause = request.cause.take();
-    request.claim.source = match &cause {
-        Some(cause) => format!("expression-{cause}"),
-        None => "expression".to_owned(),
-    };
+    request.claim.source = moods_source(cause.as_deref());
     if cause.as_deref() == Some(ActRequest::FEELING) {
         request.id = None;
     }
     request
+}
+
+/// Whose the mood's light of `cause` is at the ring.
+fn moods_source(cause: Option<&str>) -> String {
+    cause.map_or_else(
+        || "expression".to_owned(),
+        |cause| format!("expression-{cause}"),
+    )
 }
 
 /// The developer kit's bridge as the kernel names it.
@@ -2873,6 +2927,77 @@ mod tests {
                 {"id": 7, "status": status, "line_us": now, "cause": "line-1"}]});
             out.publish_json(now, &said).unwrap();
         }
+    }
+
+    /// A computer ends its own line: what was asked in it goes, whoever asked it, and nothing asked
+    /// for it later gets a turn. What a person asked in theirs stays, and theirs isn't its to end.
+    #[test]
+    fn a_computer_ends_what_its_own_line_asked_and_nothing_else() {
+        let root = std::path::PathBuf::from(format!("/tmp/pact-line-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut act = Act::open(&bus, Box::new(|_| ())).unwrap();
+        let declared = pai_msgs::CallVerdict::declaration();
+        let mut verdicts =
+            (bus.publisher_declared(pai_msgs::CallVerdict::TOPIC, &declared, "mind")).unwrap();
+        let now = pai_ipc::monotonic_us();
+        let mut judged = |act: &mut Act, line: &str, why: &str| {
+            let said = json!({"line": line, "called": {"open": true, "why": why},
+                "waited_ms": 0, "at_us": now, "settled": true});
+            verdicts.publish_json(now, &said).unwrap();
+            act.read(now);
+        };
+        let asks = |act: &mut Act, id: &str, line: &str, from: &str| {
+            (act.senses_at, act.hold_at) = (Some((now, true)), Some((now, Vec::new())));
+            let blue: ActRequest = serde_json::from_value(json!({"id": id, "at_us": now,
+                "from": from, "asked_by": line, "action": {"kind": "light", "what": "blue"}}))
+            .unwrap();
+            let taken = act.weigh(&blue, &act.gate(now), now);
+            let why = match &taken {
+                turns::Taken::Passed(why) => *why,
+                _ => "goes",
+            };
+            act.taken(&blue, taken, now);
+            why
+        };
+        let ends = |act: &mut Act, id: &str, line: &str| {
+            let end: ActRequest = serde_json::from_value(json!({"id": id, "at_us": now,
+                "from": "computer", "asked_by": line, "action": {"kind": "withdraw",
+                    "what": line, "args": {"source": "control:c_1"}}}))
+            .unwrap();
+            end.check().unwrap();
+            act.withdraw(&end, now)
+        };
+        judged(&mut act, "theirs", "name");
+        assert_eq!(asks(&mut act, "a1", "theirs", "talk"), "goes");
+        assert_eq!(ends(&mut act, "w1", "theirs"), Err("not_theirs"));
+        assert_eq!(act.lit.len(), 1);
+        judged(&mut act, "its", "computer");
+        assert_eq!(asks(&mut act, "a2", "its", "talk"), "goes");
+        assert_eq!(act.lit[0].ask, "a2");
+        assert_eq!(ends(&mut act, "w2", "its"), Ok(false));
+        assert!(act.lit.is_empty(), "{:?}", act.lit);
+        assert_eq!(asks(&mut act, "a3", "its", "talk"), "withdrawn");
+        assert_eq!(asks(&mut act, "a4", "theirs", "talk"), "goes");
+        // Ended before it is judged: nothing ends until it is known whose it is. A computer's then does,
+        // with what was asked in it before; somebody's (words of harm are answered before any verdict)
+        // goes on.
+        let lit =
+            |act: &Act| -> Vec<String> { act.lit.iter().map(|one| one.ask.clone()).collect() };
+        assert_eq!(asks(&mut act, "a7", "next", "talk"), "goes");
+        assert_eq!(ends(&mut act, "w3", "next"), Ok(false));
+        assert_eq!(lit(&act), ["a7"]);
+        judged(&mut act, "next", "computer");
+        assert!(act.lit.is_empty(), "{:?}", act.lit);
+        assert_eq!(asks(&mut act, "a8", "somebodys", "talk"), "goes");
+        assert_eq!(ends(&mut act, "w4", "somebodys"), Ok(false));
+        assert_eq!(lit(&act), ["a8"]);
+        judged(&mut act, "somebodys", "name");
+        assert_eq!(lit(&act), ["a8"]);
+        assert_eq!(asks(&mut act, "a5", "next", "talk"), "withdrawn");
+        assert_eq!(asks(&mut act, "a6", "somebodys", "talk"), "goes");
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     /// Work that `pai-tasks` says is done ends here: what it lit goes back, and nothing more of it goes.

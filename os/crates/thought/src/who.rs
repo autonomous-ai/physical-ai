@@ -60,10 +60,7 @@ fn line(
     let Some(of) = of.filter(|_| alone) else {
         return text;
     };
-    // The page of the one it lives with is in the opening already.
-    if !of.owner && !of.about.trim().is_empty() {
-        text.push_str(&format!("\nWhat you know of them:\n{}", of.about.trim()));
-    }
+    // The legacy profile can mix speakers. The learned page arrives separately, by id.
     if let Some((now_ms, zone)) = clock {
         text.push_str(&last_told(of, one.here_s, zone, now_ms));
     }
@@ -126,10 +123,8 @@ mod tests {
             ]
         );
         let other = all(json!([person("f1", Some(ANA), 4, None)]), false).remove(0);
-        assert!(other.starts_with(
-            "In view (f1): Ana, somebody you know, for 4 s.\nWhat you \
-             know of them:\n- likes tea\n"
-        ));
+        assert!(other.starts_with("In view (f1): Ana, somebody you know, for 4 s.\nThe last"));
+        assert!(!other.contains("likes tea"));
     }
 
     #[test]

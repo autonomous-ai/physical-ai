@@ -881,7 +881,7 @@ impl Service {
             .filter(|(at, _)| Duration::from_micros(at_us.saturating_sub(*at)) <= WorldState::LASTS)
             .map(|(_, view)| view);
         let held = view.map(GateHeld::of).unwrap_or_default();
-        let someone = view.and_then(|view| view.here).map(|here| here.someone);
+        let presence = self.notice.presence(view);
         let said = view.map(crate::notice::Said::of);
         let mood = self.mood.as_ref().map(|(_, held)| held.mood());
         let felt = (mood.as_ref()).and_then(|mood| mood.felt_at(at_us).cloned());
@@ -975,7 +975,7 @@ impl Service {
                 at_us,
                 &self.clock,
                 said.as_ref(),
-                someone,
+                presence,
                 self.engine.faces_seen(),
                 self.engine.face_confidence(),
                 may,

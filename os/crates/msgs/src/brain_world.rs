@@ -399,8 +399,8 @@ pub struct WorldFocus {
     pub line: Option<String>,
 }
 
-/// Whether someone is at the lamp, as `room/presence` says it, held a minute
-/// past its nobody: out of the camera's view is not a leaving, and one stay
+/// Whether someone is at the lamp, seen (`room/presence`) or heard saying something to it, held a
+/// minute past the last sign: out of the camera's view is not a leaving, and one stay
 /// keeps its `since_us` through it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorldHere {
@@ -411,6 +411,20 @@ pub struct WorldHere {
     /// when that isn't known: nobody left since `pai-world` started, or the eyes had stopped looking.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub nobody_since_us: Option<u64>,
+    /// With someone here: when somebody last said something to the lamp whom the eyes didn't see
+    /// saying it, so that they may still be there beside whoever is in view. Absent when nobody did
+    /// since someone came.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub heard_us: Option<u64>,
+    /// With nobody in view: when the eyes last saw somebody. Absent while they see somebody. Told from
+    /// their first word of it on: a look away is told so too, and is no leaving.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unseen_since_us: Option<u64>,
+    /// With nobody in view and nobody heard who may still be there (`heard_us`): the last sign of
+    /// anybody, seen or heard. `someone` goes on for as long as a stay is held, so whoever has to know of
+    /// an empty desk goes by this.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_sign_us: Option<u64>,
 }
 
 /// Where the line a person is saying to the lamp is, as `hearing/turn` says
@@ -540,6 +554,23 @@ pub struct WorldSeen {
     /// tell which way they went (contract 0.115). Absent while one is in view.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub face_at: Option<WorldPlace>,
+    /// Whether what its eyes see is dark (contract 0.301). Absent while they don't look.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub light: Option<SeenLight>,
+}
+
+/// Whether what the eyes see is dark, by their own word (`eyes/light`'s `dark`), and since when, as
+/// far as they saw it turn. It is the picture that is dark, not always the room.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SeenLight {
+    pub dark: bool,
+    /// When it turned so. Absent when the eyes didn't see it turn: it was so when they began to
+    /// look, and nobody knows since when.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since_us: Option<u64>,
+    /// When it had turned the other way before that. Absent when they didn't see that one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before_us: Option<u64>,
 }
 
 impl WorldSeen {
@@ -972,6 +1003,18 @@ impl GateSenses {
             Some(why) => check_code("why", why),
             None if self.open => Ok(()),
             None => invalid("shut senses say why".into()),
+        }
+    }
+
+    /// The privacy slide, as `why` tells it: the slide's reason comes before a mute's, so a lamp shut by
+    /// a mute has its slide open. A lamp with no slide counts as open. Whether anything may be taken in is
+    /// `open`, not this.
+    pub fn slide(&self) -> crate::SlideState {
+        match self.why.as_deref() {
+            Some("slide") => crate::SlideState::Closed,
+            Some("muted" | "put_to_sleep") => crate::SlideState::Open,
+            _ if self.open => crate::SlideState::Open,
+            _ => crate::SlideState::Unknown,
         }
     }
 }

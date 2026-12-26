@@ -145,6 +145,11 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
 - `kind: withdraw` from an agent with its own work's number as `what` ends that work here: its move under
   way and its light end, what waits leaves its queue, and nothing asked for it later gets a turn. Any
   other `what` is an act of the same work.
+- `kind: withdraw` from a computer with the id of its own line as `what` and as `asked_by` ends that line here
+  ([0.335](contract/0.335.md)): the talk that answers it, its moves and its light end, whoever asked them, what waits leaves its
+  queue, its skills on the robot end, and nothing asked for it later gets a turn (`withdrawn`). `call/verdict` says whose line it
+  is: one that somebody else said is refused as `not_theirs`, and in one not judged yet nothing ends until its verdict says that it is the
+  computer's. It is no person's stop: nothing else on the robot ends, and nothing is held.
 - `drawn` is a move a skill drew, whole, from `skill` alone: `pai-act` passes it
   to `body/move` unread, and `what` only names it. Every move goes with when it
   was asked (`asked_at_us`), so none asked before a stop plays after it.
@@ -489,8 +494,8 @@ Only safety and privacy, never a pace:
   (`world/state`) hold the lamp's own speech.
 - A talk that answers a line waits for `pai-mind`'s verdict on that line,
   which comes just after the stream's step, and goes only if the line was for
-  the lamp. A pause `pai-mind` is still `unsure` of is no verdict: "Hey Lamp"
-  itself can sound like a stop, so the talk waits for the next one. With no
+  the lamp. A stop heard in the sound alone has no verdict yet: "Hey Lamp"
+  itself can sound like one, so the talk waits for the words'. With no
   verdict within 8 s it's passed over.
 - **Attention's turn to who called, or is heard, waits for a hold to lift** (`held`,
   `world_holds`). Who calls within the three seconds after a stop
@@ -511,7 +516,10 @@ them into the parts' names. That is translation, not meaning:
   with spaces or not ("look down"). `look` is `look_at_face`, a `glance` goes
   `look_left` then `look_right` at level 1, the small look, and `turn away` is `look_down`. `look` and
   `lean` go toward the person, so another aim after them ("look away", "lean
-  back") is passed over as `unknown_move`. The body's own curious moves (`peek`, `tilt`,
+  back") is passed over as `unknown_move`. The thinking asks this way only for the body's own words
+  (`BodyMoveRequest::is_own`): how the lamp stands and sits, and where it looks. Any other move it writes
+  is asked for as the `act` of that name in the library, and so is a move left from a talk nobody could
+  hear. The body's own curious moves (`peek`, `tilt`,
   `perk_up`, `bob`, #12592; since 24 Dec the models aren't told of `perk_up`,
   which the body mostly can't make from where it stands) go by their names the same way, and `args.level`
   from 1 to 5 goes with any move as `body/move`'s `level`. So does `shift`

@@ -105,9 +105,9 @@ use pai_eyes::known_now::{KnownNow, Of, Waiters};
 use pai_msgs::known::KnownAnswer;
 use pai_msgs::{
     Activity, BodyLimits, CallKind, EyesNear, Face, Faces, FacesAged, JointLimits, JointState,
-    MutedBy, NameHeard, OwnVoiceEvidence, RoomActivity, RoomPresence, SeenBy, SoundClasses,
-    SoundScores, SoundWindow, Speaking, SpeakingFrom, SpeakingState, Speech, StoodUp, StopHeard,
-    SuddenSound, VoiceMute,
+    MutedBy, NameHeard, OwnVoiceEvidence, RoomActivity, RoomPresence, SoundClasses, SoundScores,
+    SoundWindow, Speaking, SpeakingFrom, SpeakingState, Speech, StoodUp, StopHeard, SuddenSound,
+    VoiceMute,
 };
 use serde_json::{Value, json};
 use std::fs;
@@ -416,7 +416,8 @@ pub enum Act {
     /// The base's button pressed for a moment, which is a stop.
     Press,
     /// One of the lamp's programs killed and started again, as after a fault of its own.
-    Restart(String),
+    /// A program killed, and started again after so many seconds.
+    Restart(String, u8),
     /// A reminder due at that scene time, of that text.
     Remind(Duration, String),
     End,
@@ -554,10 +555,17 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("mute", "") => Act::Mute(true),
             ("unmute", "") => Act::Mute(false),
             ("press", "") => Act::Press,
-            ("restart", program) => match a_program(program) {
-                true => Act::Restart(program.to_owned()),
-                false => return Err(bad("restart takes one of the lamp's programs, as pai-mind")),
-            },
+            ("restart", rest) => {
+                let (program, gone) = rest.split_once(' ').unwrap_or((rest, "0"));
+                match gone.parse::<u8>() {
+                    Ok(gone) if a_program(program) => Act::Restart(program.to_owned(), gone),
+                    _ => {
+                        return Err(bad(
+                            "restart takes one of the lamp's programs, and the seconds it is gone, as pai-mind 5",
+                        ));
+                    }
+                }
+            }
             ("lamp", "stands") => Act::LampStands(true),
             ("lamp", "folds") => Act::LampStands(false),
             ("stand", "") => Act::Stand,
@@ -565,7 +573,7 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("end", "") => Act::End,
             _ => {
                 return Err(bad(
-                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, arrive left there, arrive right there, another arrives, another leaves, another new, blur, blur over, sit, say TEXT, stop sound, stop sound stop, stop sound pause, talk UNTIL, speak UNTIL TEXT, sound UNTIL, knock, camera open, camera shut, look away, look back, face new, known ID, known nobody, another known ID, another known nobody, pass UNTIL, stand, leave, lamp stands, lamp folds, slide open, slide closed, mute, unmute, press, restart PROGRAM, remind AT TEXT and end",
+                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, arrive left there, arrive right there, another arrives, another leaves, another new, blur, blur over, sit, say TEXT, stop sound, stop sound stop, stop sound pause, talk UNTIL, speak UNTIL TEXT, sound UNTIL, knock, camera open, camera shut, look away, look back, face new, known ID, known nobody, another known ID, another known nobody, pass UNTIL, stand, leave, lamp stands, lamp folds, slide open, slide closed, mute, unmute, press, restart PROGRAM, restart PROGRAM SECONDS, remind AT TEXT and end",
                 ));
             }
         };
@@ -588,7 +596,7 @@ fn a_program(word: &str) -> bool {
 }
 
 /// The file in the lamp's folder `dir` that has `program` killed and started again by the shell it
-/// runs under (`main.rs` `watched`), which takes the file away.
+/// runs under (`main.rs` `watched`), which takes the file away. In it: how many seconds it is gone.
 pub fn again_path(dir: &Path, program: &str) -> PathBuf {
     dir.join(format!("again-{program}"))
 }
@@ -1279,6 +1287,11 @@ pub fn play_with(
                             score: 0.95,
                             ago_ms: 0,
                             word: None,
+                            // A scene plays one to stop what the lamp is at.
+                            over: pai_msgs::StopOver {
+                                words: true,
+                                r#move: true,
+                            },
                         };
                         let mut heard = serde_json::to_value(heard)?;
                         // Which one, when the model can tell: `pai-mind` reads it beside the score.
@@ -1378,10 +1391,10 @@ pub fn play_with(
                 Act::Pass(until) => passes_until = Some(*until),
                 Act::Slide(slide) => clock.leave_slide(*slide)?,
                 Act::Press => clock.leave_press(Some(now_us))?,
-                Act::Restart(program) => {
+                Act::Restart(program, gone) => {
                     fs::write(
                         again_path(clock.path.parent().unwrap_or(Path::new(".")), program),
-                        "",
+                        gone.to_string(),
                     )?;
                 }
                 Act::Mute(on) => {
@@ -1584,8 +1597,7 @@ pub fn play_with(
             }
         }
         // Presence, once a second and at once when it changes, as `people.rs` says it.
-        let last = person.last_us.map(|at| (at, SeenBy::Face));
-        let presence = crate::people::presence_at(now_us, start_us, last);
+        let presence = crate::people::presence_at(now_us, start_us, person.last_us);
         if said.is_none_or(|(at, someone)| {
             someone != presence.someone
                 || now_us.saturating_sub(at) >= RoomPresence::EVERY.as_micros() as u64
@@ -1952,16 +1964,20 @@ mod tests {
             "restart bash",
             "restart pai-",
             "restart pai-../x",
+            "restart pai-mind soon",
             "press hard",
         ] {
             assert!(parse(&format!("0 {bad}\n1 end\n")).is_err(), "{bad}");
         }
         let dir = folder("again");
-        let events = parse("0 arrive\n1 restart pai-mind\n2 press\n3 end\n").unwrap();
+        let events =
+            parse("0 arrive\n1 restart pai-mind 5\n1 restart pai-gate\n2 press\n3 end\n").unwrap();
         let clock = Clock::create(&clock_path(&dir), 1_000_000, 1_766_000_000_000).unwrap();
         let bus = clock.bus(&dir.join("bus")).unwrap();
         play(&events, &clock, &bus, |_| true).unwrap();
-        assert!(again_path(&dir, "pai-mind").exists());
+        for (program, gone) in [("pai-mind", "5"), ("pai-gate", "0")] {
+            assert_eq!(fs::read_to_string(again_path(&dir, program)).unwrap(), gone);
+        }
         assert_eq!(clock.pressed_us(), Some(3_000_000));
         let _ = fs::remove_dir_all(&dir);
     }

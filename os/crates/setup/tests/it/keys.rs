@@ -374,8 +374,28 @@ fn only_lamp_clouds_processes_are_the_asker() {
     }
 }
 
-/// The unplug's turn-off (#5747): pai-skills' processes are the change
-/// helper's one other peer, by their cgroup only, never pai-cloud's as
+/// Everything about somebody forgotten (contract 0.297): the mind's processes are told by their cgroup
+/// only, and are none of the other askers.
+#[test]
+fn only_the_minds_processes_are_the_mind_asker() {
+    let own = "0::/pai.slice/pai-parts.slice/pai-mind.service\n";
+    assert!(keys::from_mind_asker(own));
+    assert!(!keys::from_asker(own) && !keys::from_turn_off_asker(own));
+    for cgroup in [
+        "0::/pai.slice/pai-parts.slice/pai-cloud.service\n",
+        "0::/pai.slice/pai-parts.slice/pai-mind.service2\n",
+        "0::/system.slice/pai-mind.service\n",
+        "0::/user.slice/user-1001.slice/user@1001.service/app.slice/pai-mind.service\n",
+        "",
+    ] {
+        assert!(!keys::from_mind_asker(cgroup), "{cgroup}");
+    }
+    const UNIT: &str = include_str!("../../../../deploy/product/pai-mind.service");
+    assert!(UNIT.lines().any(|line| line == "Slice=pai-parts.slice"));
+}
+
+/// The unplug's turn-off (#5747): pai-skills' processes are another peer
+/// of the change helper, by their cgroup only, never pai-cloud's as
 /// it nor it as pai-cloud.
 #[test]
 fn only_lamp_skills_processes_are_the_turn_off_asker() {

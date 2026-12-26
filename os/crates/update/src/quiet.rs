@@ -1,14 +1,19 @@
 //! Whether this is a moment to switch the voice: the rule every restart of
 //! the voice follows (docs/brain-build.md, "Restarting the voice"). Nobody
-//! has been heard and the lamp has said nothing for 45 seconds, and the
+//! has said anything to the lamp and it has said nothing for 45 seconds, and the
 //! voice says it is resting.
 //!
-//! It is judged from what the voice says on the bus: `hearing/line`,
-//! what somebody says, `voice/line`, what the lamp said, and
-//! `voice/state`, resting, listening, thinking or speaking, said when it
-//! changes and once a second. "Listening" is the voice hearing someone, so
-//! anything but resting is someone in a turn. A voice that says nothing on
+//! It is judged from what the voice says on the bus: `voice/line`, what
+//! the lamp said, and `voice/state`, resting, listening, thinking or
+//! speaking, said when it changes and once a second. Anything but resting is
+//! someone in a turn. A voice that says nothing on
 //! the bus cannot be judged quiet: what cannot be seen is not quiet.
+//!
+//! "Listening" is a line known to be for the lamp, and most are known only at
+//! their end. That somebody is in the middle of a line of a talk is on
+//! `world/state`. A `pai-world` that says nothing holds nothing up: the build
+//! that mends it has to come through. Who talks to somebody else, or a
+//! television, holds nothing up either.
 //!
 //! A muted voice says no state, so its mute is read too (`gate/muted`, said
 //! once a second, #3770): muted, asleep or not, is quiet at once, since its
@@ -22,7 +27,8 @@
 //! 3 s.
 //!
 //! Pure: it is told what was heard and when, and asked at a time.
-use pai_msgs::{HearingLine, SaidLine, Voice, VoiceMute};
+use pai_msgs::{SaidLine, TurnState, Voice, VoiceMute, WorldState};
+use serde::Deserialize;
 use std::time::Duration;
 
 /// How long nobody has been heard or answered before the voice is switched.
@@ -34,22 +40,51 @@ pub const BETWEEN_TURNS: Duration = Duration::from_secs(5);
 /// known any more.
 pub const STATE_LASTS: Duration = Duration::from_secs(3);
 
-/// Where words heard and said are told, and each one's type.
+/// Where it is told that somebody talks with the lamp, and each one's type.
 pub const SPEECH: [(&str, &str); 2] = [
-    (HearingLine::TOPIC, HearingLine::TYPE),
+    (WorldState::TOPIC, WorldState::TYPE),
     (SaidLine::TOPIC, SaidLine::TYPE),
 ];
 
-/// Whether a message of [`SPEECH`] has words: a line heard with none is a sound.
+/// What is read of `world/state`: whether a talk is open, and the line somebody is saying.
+#[derive(Deserialize)]
+struct Talk {
+    conversation_open: bool,
+    #[serde(default)]
+    signals: Option<Said>,
+}
+
+#[derive(Deserialize)]
+struct Said {
+    #[serde(default)]
+    turn: Option<Turn>,
+}
+
+#[derive(Deserialize)]
+struct Turn {
+    state: TurnState,
+}
+
+/// Whether a message of [`SPEECH`] says that somebody talks now: the lamp's own words, or a line of a
+/// talk with it that isn't over.
 pub fn is_speech(message: &pai_bus::Message) -> bool {
-    message.header.topic != HearingLine::TOPIC
-        || (message.parse::<HearingLine>()).is_ok_and(|line| line.said_aloud().is_some())
+    if message.header.topic != WorldState::TOPIC {
+        return true;
+    }
+    // The last word of a `pai-world` that stopped says nothing of now.
+    if message.expired {
+        return false;
+    }
+    message.parse::<Talk>().is_ok_and(|now| {
+        let turn = now.signals.and_then(|signals| signals.turn);
+        now.conversation_open && turn.is_some_and(|turn| turn.state != TurnState::Ended)
+    })
 }
 
 /// Something the voice said on the bus.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Heard {
-    /// Words heard (`hearing/line`) or said (`voice/line`).
+    /// Words said to the lamp (`world/state`) or by it (`voice/line`).
     Speech,
     /// Its state (`voice/state`).
     State(Voice),

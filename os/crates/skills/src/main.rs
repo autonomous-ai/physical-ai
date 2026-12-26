@@ -18,8 +18,8 @@ use pai_bus::{Bus, Declaration, Kind, Publisher, Subscriber};
 use pai_msgs::{
     ActFor, ActNow, ActionKind, Drawn, DrawnMove, DrawnPath, Hand, HearingLine, LampDid, Light,
     LightOutranked, LightReached, MessageOut, Pause, RequestedAudioContext,
-    RequestedAudioOperation, RobotOutcome, SkillEvent, SkillStage, Speech, Undone, Voice,
-    VoiceState, Went,
+    RequestedAudioOperation, RobotOutcome, RoomPresence, SeenBy, SkillEvent, SkillStage, Speech,
+    Undone, Voice, VoiceState, Went,
 };
 use pai_skills::glow::{Glow, Glows};
 use pai_skills::impulses::{RunCut, RunWent};
@@ -637,9 +637,7 @@ fn manage(command: &str, given: &[String]) -> ExitCode {
                 package::peer_asker()
             };
             let Some(asker) = asker else {
-                eprintln!(
-                    "pai-skills: asked: refused a peer that is not pai-cloud, the voice, pai-control or the developer kit"
-                );
+                eprintln!("pai-skills: asked: refused an unknown peer");
                 println!(
                     "{}",
                     serde_json::json!({ "refused": package::NOT_AN_ASKER })
@@ -1986,6 +1984,8 @@ fn serve(
                     .topics()
                     .into_iter()
                     .filter(|topic| topic != pai_skills::LOCAL_CLOCK_TOPIC)
+                    // Whether anybody is there the world tells ([`as_presence`]).
+                    .filter(|topic| topic != RoomPresence::TOPIC)
                     .collect();
                 // The one picture (`world/state`, Brain v3's "one picture, to
                 // every part"), read whatever the skills name: a resting
@@ -3445,6 +3445,35 @@ fn as_heard(line: &HearingLine, message: &pai_bus::Message) -> Option<pai_bus::M
     Some(message)
 }
 
+/// Whether anybody is there, out of a `world/state`, as a skill reads it on `room/presence`: seen or
+/// heard. The eyes' own word of that name is sight alone (contract 0.324), and somebody beside the lamp
+/// is there too. Nobody is there from their last sign on, though the world holds a stay a minute longer:
+/// a skill that watches an empty desk has to know who comes within that minute.
+fn as_presence(message: &pai_bus::Message) -> Option<pai_bus::Message> {
+    let world = message.parse::<pai_msgs::WorldView>().ok()?;
+    let here = world.here?;
+    let gone_us = (here.last_sign_us).or((!here.someone).then_some(here.since_us));
+    // With somebody else in view, that one is seen.
+    let by = match here.heard_us.is_some() && world.state.people_in_view == 0 {
+        true => SeenBy::Voice,
+        false => SeenBy::Face,
+    };
+    let presence = RoomPresence {
+        someone: gone_us.is_none(),
+        someone_now: None,
+        nobody_s: gone_us.map_or(0, |gone_us| {
+            let gone_s = message.header.at_us.saturating_sub(gone_us) / 1_000_000;
+            u32::try_from(gone_s).unwrap_or(u32::MAX)
+        }),
+        by: gone_us.is_none().then_some(by),
+    };
+    let mut message = message.clone();
+    message.header.topic = RoomPresence::TOPIC.to_owned();
+    message.header.type_name = Some(RoomPresence::TYPE.to_owned());
+    message.payload = serde_json::to_vec(&presence).ok()?;
+    Some(message)
+}
+
 /// Whether the finished line `id` is told to the skills for the first time. One read a second time is
 /// said again until the mind has it, and a skill that starts on its words starts once.
 fn first_told(id: &str) -> bool {
@@ -3463,9 +3492,25 @@ fn first_told(id: &str) -> bool {
     true
 }
 
+/// One message to the skills. The world's also tells whether anybody is there ([`as_presence`]).
+fn observe(
+    message: &pai_bus::Message,
+    engine: &mut Engine,
+    runs: &mut Runs,
+    out: &mut Publisher,
+    runner: &Runner,
+) {
+    observe_one(message, engine, runs, out, runner);
+    if message.header.topic == pai_msgs::WorldState::TOPIC
+        && let Some(presence) = as_presence(message)
+    {
+        observe_one(&presence, engine, runs, out, runner);
+    }
+}
+
 /// One message to the skills, and the runs it starts, or asks the Policy
 /// for.
-fn observe(
+fn observe_one(
     message: &pai_bus::Message,
     engine: &mut Engine,
     runs: &mut Runs,
@@ -3512,8 +3557,7 @@ fn observe(
     let world = pai_msgs::WorldView::for_skills(&message.header.topic, &message.payload);
     let faces = pai_msgs::Faces::for_skills(&message.header.topic, &world, allowed);
     let payload = pai_msgs::Mood::for_skills(&message.header.topic, &faces, allowed);
-    // `room/presence`'s gaps on the eyes' own clock (`header.at_us`), as
-    // pai-world measures them: a slow read here never ends a held someone.
+    // `room/presence`'s gaps on the clock of whoever says it (`header.at_us`): a slow read here never ends a held someone.
     let made = engine.observe_said(
         &message.header.topic,
         now_us,
@@ -5327,29 +5371,29 @@ fn peer_unit(stream: &UnixStream) -> (bool, Option<String>) {
     }
 }
 
-/// `brain/calls`' receipts of the brain's skill calls (#10724 step 4), or
+/// The agents' skill calls said as steps of their jobs (`agent/step`), or
 /// none when the topic can't be declared (the calls are served as ever).
-fn brain_calls(bus: &Bus) -> Option<pai_ipc::receipts::Receipts<pai_msgs::BrainCall>> {
-    let brain_calls = bus.publisher_declared(
-        pai_msgs::BrainCall::TOPIC,
-        &pai_msgs::BrainCall::declaration(),
+fn agent_steps(bus: &Bus) -> Option<pai_ipc::receipts::Receipts<pai_msgs::AgentStep>> {
+    let steps = bus.publisher_declared(
+        pai_msgs::AgentStep::TOPIC,
+        &pai_msgs::AgentStep::declaration(),
         "skills",
     );
-    brain_calls
+    steps
         .and_then(|publisher| {
-            pai_ipc::receipts::Receipts::start("brain-calls", publisher, |call| {
-                pai_msgs::BrainCall::check(call).is_ok()
+            pai_ipc::receipts::Receipts::start("agent-steps", publisher, |call| {
+                pai_msgs::AgentStep::check(call).is_ok()
             })
         })
-        .map_err(|error| eprintln!("pai-skills: brain call receipts off: {error}"))
+        .map_err(|error| eprintln!("pai-skills: the agents' skill calls aren't said: {error}"))
         .ok()
 }
 
-/// One brain's skill call, said on `brain/calls` when its connection
+/// One brain's skill call, said on `agent/step` when its connection
 /// ends: who called (by the unit [`peer_unit`] already read), how it went,
 /// the bytes, the time. Never the tool's name, its arguments or its result.
 struct CallReceipt<'a> {
-    receipts: &'a pai_ipc::receipts::Receipts<pai_msgs::BrainCall>,
+    receipts: &'a pai_ipc::receipts::Receipts<pai_msgs::AgentStep>,
     caller: &'static str,
     began: Instant,
     bytes_in: usize,
@@ -5359,13 +5403,13 @@ struct CallReceipt<'a> {
 
 impl<'a> CallReceipt<'a> {
     fn new(
-        receipts: &'a pai_ipc::receipts::Receipts<pai_msgs::BrainCall>,
+        receipts: &'a pai_ipc::receipts::Receipts<pai_msgs::AgentStep>,
         unit: Option<&str>,
         bytes_in: usize,
     ) -> Self {
         Self {
             receipts,
-            caller: pai_msgs::brain_caller(unit),
+            caller: pai_msgs::agent_of_unit(unit),
             began: Instant::now(),
             bytes_in,
             bytes_out: 0,
@@ -5383,9 +5427,11 @@ impl<'a> CallReceipt<'a> {
 
 impl Drop for CallReceipt<'_> {
     fn drop(&mut self) {
-        self.receipts.tell(pai_msgs::BrainCall {
-            kind: pai_msgs::BrainCallKind::SkillCall,
-            caller: self.caller.into(),
+        self.receipts.tell(pai_msgs::AgentStep {
+            what: pai_msgs::AgentStepKind::SkillCall,
+            engine: Some(self.caller.into()),
+            agent: None,
+            name: String::new(),
             outcome: self.outcome.into(),
             bytes_in: self.bytes_in as u64,
             bytes_out: self.bytes_out as u64,
@@ -5641,7 +5687,7 @@ fn listen(
     let socket = dir.join("call.sock");
     let _ = std::fs::remove_file(&socket);
     let listener = UnixListener::bind(&socket)?;
-    let receipts = brain_calls(&bus);
+    let receipts = agent_steps(&bus);
     std::thread::spawn(move || {
         for stream in listener.incoming().flatten() {
             // On the host's clock, as the socket timeouts to the other
@@ -5655,7 +5701,7 @@ fn listen(
                 let call: serde_json::Value = serde_json::from_str(&line).unwrap_or_default();
                 let (voice, unit) = peer_unit(&stream);
                 // A brain's call (another program's `call`) said on
-                // `brain/calls` once answered (#10724 step 4).
+                // `agent/step` once answered.
                 let mut receipt = (!voice && call["op"].as_str() == Some("call"))
                     .then_some(())
                     .and(receipts.as_ref())
@@ -9561,6 +9607,10 @@ fn moment_marked(mut ask: serde_json::Value, call: &Call, moment: bool) -> serde
 #[allow(dead_code)] // The library's own tests use the rest.
 #[path = "../tests/it/act_stand_in.rs"]
 mod act_stand_in;
+#[cfg(test)]
+#[allow(dead_code)] // The program's own tests use the rest.
+#[path = "../tests/it/the_world.rs"]
+mod the_world;
 
 #[cfg(test)]
 mod tests {
@@ -10506,6 +10556,105 @@ mod tests {
             (true, None),
             "asked by voice"
         );
+    }
+
+    /// Who was here tells somebody who was only heard as a voice, and never as one seen. Somebody whose
+    /// face is out of view, held by their body alone, was seen all the same.
+    #[test]
+    fn somebody_only_heard_was_here_too() {
+        const S: u64 = 1_000_000;
+        let dir = tempfile::tempdir_in("/tmp").unwrap();
+        let bus = Bus::new(dir.path().join("bus")).unwrap();
+        let world = the_world::TheWorld::on(&bus);
+        let mut told = (bus.subscribe(pai_msgs::WorldState::TOPIC, "test")).unwrap();
+        world.say(|_, _| ()).unwrap();
+        let any = receive(&mut told, Duration::from_secs(5)).unwrap();
+        // A world that doesn't say whether anybody is there tells nothing of it.
+        assert!(as_presence(&any).is_none());
+        for (heard, line) in [
+            (
+                true,
+                "someone was heard near the lamp, not seen, for 1 min, at ten",
+            ),
+            (false, "someone was at the lamp for 1 min, at ten"),
+        ] {
+            let mut visits = pai_skills::visits::Visits::default();
+            let mut here = |at_us: u64, someone: bool, since_us: u64| {
+                let mut message = any.clone();
+                message.header.at_us = at_us;
+                let mut view: serde_json::Value = any.parse().unwrap();
+                view["here"] = json!({"someone": someone, "since_us": since_us,
+                    "heard_us": (heard && someone).then_some(since_us)});
+                message.payload = serde_json::to_vec(&view).unwrap();
+                let said = as_presence(&message).unwrap();
+                assert_eq!(said.header.topic, "room/presence");
+                let said: RoomPresence = said.parse().unwrap();
+                visits.seen(said.someone, said.nobody_s, said.by, at_us);
+            };
+            (100..160).for_each(|s| here(s * S, true, 100 * S));
+            (160..200).for_each(|s| here(s * S, false, 160 * S));
+            let words = pai_skills::visits::Words::built_in();
+            let record = visits.told(200 * S, 3_600 * S, |_| "at ten".to_owned(), &words);
+            assert!(record.contains(line), "{record}");
+        }
+    }
+
+    /// Somebody asks for a watch and leaves, and a stranger comes 40 s later, by the real world: that is a
+    /// visit, though for the talk it is still the same stay.
+    #[test]
+    fn guard_mode_tells_of_who_comes_within_the_minute() {
+        const S: u64 = 1_000_000;
+        const GUARD: &str = "guard-mode";
+        let dir = tempfile::tempdir_in("/tmp").unwrap();
+        let bus = Bus::new(dir.path().join("bus")).unwrap();
+        let stand_in = the_world::TheWorld::on(&bus);
+        let mut told = (bus.subscribe(pai_msgs::WorldState::TOPIC, "test")).unwrap();
+        stand_in.say(|_, _| ()).unwrap();
+        let any = receive(&mut told, Duration::from_secs(5)).unwrap();
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../skills")
+            .join(GUARD);
+        let guard = pai_skills::load(&folder).unwrap();
+        let mut watches = Watches::hearing(true);
+        watches.replace(std::slice::from_ref(&guard));
+        let words =
+            json!({"text": "keep an eye on things while I'm out", "finished": true}).to_string();
+        watches.observe("voice/heard", words.as_bytes(), 1_000 * S, None);
+        let on = json!({"turn": "on"});
+        watches
+            .tool("keep_watch", &on, 1_001 * S, None, true)
+            .unwrap()
+            .unwrap();
+        watches.ring_said(GUARD, true, None, 1_001 * S);
+        let mut world = pai_world::World::new();
+        let (mut visits, mut one_stay) = (0, true);
+        for second in 1_001..1_100 {
+            // They leave at 1,010 s; somebody else is there from 1,050 s to 1,060 s.
+            let (someone, left) = match second {
+                ..1_010 | 1_050..1_060 => (true, 0),
+                1_010..1_050 => (false, second - 1_009),
+                _ => (false, second - 1_059),
+            };
+            let presence = RoomPresence {
+                someone,
+                someone_now: None,
+                nobody_s: u32::try_from(left).unwrap(),
+                by: someone.then_some(SeenBy::Face),
+            };
+            world.presence(&presence, second * S);
+            let view = world.view(second * S, false);
+            one_stay &= second >= 1_060 || view.here.unwrap().someone;
+            let mut message = any.clone();
+            message.header.at_us = second * S;
+            message.payload = serde_json::to_vec(&view).unwrap();
+            let said = as_presence(&message).unwrap();
+            let at_us = second * S;
+            let outs = watches.observe_said("room/presence", &said.payload, at_us, at_us, None);
+            visits += (outs.iter())
+                .filter(|(_, out)| matches!(out, Out::Text(_)))
+                .count();
+        }
+        assert_eq!((visits, one_stay), (1, true));
     }
 
     /// A line the better reader reads again is said as final two times and more, until the mind has it:

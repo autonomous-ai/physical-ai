@@ -6,10 +6,10 @@ mod repo_file;
 #[allow(dead_code)] // The library's own tests use the rest.
 mod act_stand_in;
 mod addon;
+mod agent_step;
 mod air_traces;
 mod app_package;
 mod asks;
-mod brain_calls;
 mod call_wait;
 mod choice_standin;
 mod daily_engine;
@@ -37,6 +37,7 @@ mod stands_in;
 mod store;
 mod stuffy_unknown;
 mod task_no_yes;
+mod the_world;
 mod tools_topic;
 mod welcome_stuck;
 

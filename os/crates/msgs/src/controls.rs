@@ -257,6 +257,12 @@ impl ControlsState {
     pub const TYPE: &str = "pai_msgs/ControlsState";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "controls/state";
+    /// Who runs `pai-controls`, as the kernel names it: its own service, and on a Reachy Mini, which
+    /// has no slide and no button, that robot's.
+    pub const WRITERS: &[pai_bus::Writer] = &[
+        pai_bus::Writer::new("pai-controls.service", "pai"),
+        pai_bus::Writer::new("pai-reachy-privacy.service", "pai"),
+    ];
 
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)

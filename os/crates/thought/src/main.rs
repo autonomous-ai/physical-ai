@@ -143,12 +143,8 @@ fn opening_with_day(bus: &Bus, opening: &str) -> (String, pai_thought::day::Day)
 /// Which day's parts the opening holds, in the journal: never their words.
 fn told_day(day: &pai_thought::day::Day) {
     eprintln!(
-        "pai-thought: the opening holds the person's page: {}; yesterday's page: {}",
-        if day.person.trim().is_empty() {
-            "no"
-        } else {
-            "yes"
-        },
+        "pai-thought: the day has routines: {}; yesterday's page: {}",
+        if day.routines.is_empty() { "no" } else { "yes" },
         day.yesterday.as_ref().map_or("no", |(day, _)| day.as_str()),
     );
 }
@@ -405,13 +401,21 @@ struct Told {
 /// called" says only that it heard no name and felt no touch, and is left out: the model, told it
 /// of a line it is itself to judge, would read a no that nobody has said. Whether someone was turned to the lamp as it was said is told
 /// in words of its own.
-fn line_told(message: &Message, now_us: u64) -> Option<Told> {
+fn line_told(message: &Message, world: Option<&Value>, now_us: u64) -> Option<Told> {
     let line: HearingLine = message.parse().ok()?;
     if line.check().is_err() || !line.r#final {
         return None;
     }
+    // The hearing can't know who said it: `pai-world` does.
+    let line = match world {
+        Some(world) => line.as_seen_in(world),
+        None => line,
+    };
     let mut told = message.json().ok()?;
     let fields = told.as_object_mut()?;
+    if let Some(who) = line.who {
+        fields.insert("who".to_owned(), who.into());
+    }
     // Its `face` is an id for programs, as the times are.
     for not_told in ["start_us", "end_us", "at_us", "final", "face"] {
         fields.remove(not_told);
@@ -660,7 +664,7 @@ fn run(args: Args) -> Result<(), String> {
     let mut day_told = first_day.told();
     // The routines on the person's page (the night's tidy's `## Routines`), so each moment can say
     // which is due now; they follow the page as memory gives it again.
-    let mut routines = pai_thought::day::routines(&first_day.person);
+    let mut routines = first_day.routines.clone();
     let mut asked = first_day.timed.clone();
     let mut skills_had = pai_thought::day::Follow::<(String, u64)>::new();
     type Skills = Result<Option<String>, String>;
@@ -684,6 +688,7 @@ fn run(args: Args) -> Result<(), String> {
     let mut pages_had = pai_thought::day::Follow::<pai_thought::day::PagesMark>::new();
     let mut told_now = pai_thought::day::Told::new(&first_day);
     let mut people = pai_thought::people::People::new(&bus, &asks);
+    let mut learned = pai_thought::people::Learned::new(&asks);
     type Asking = tokio::task::JoinHandle<pai_thought::day::Day>;
     let mut asking: Option<(pai_thought::day::PagesMark, Asking)> = None;
     // A forget in memory, of everything or of one thing (`memory/forgot`, `memory/forgot_one`, from
@@ -842,6 +847,10 @@ fn run(args: Args) -> Result<(), String> {
                         // Told below from `robot/outcome` itself, which says what and why.
                         continue;
                     }
+                    fresh.turned |= event.kind == WorldEventKind::Facing;
+                    if event.kind == WorldEventKind::Muted {
+                        fresh.is_over(event.at_us, "they muted you");
+                    }
                     if event.kind.is_of_a_line() {
                         fresh.once.push(event_told(&event));
                     }
@@ -858,14 +867,18 @@ fn run(args: Args) -> Result<(), String> {
             // A line heard is told in the next step and starts none itself (#12464
             // c7972389981). One said by someone turned to the lamp has its own event above,
             // said after the line, so the step it starts has the line.
+            let heard = take(&mut lines);
+            let world = (!heard.is_empty())
+                .then(|| fresh_latest(&asks, WorldState::TOPIC))
+                .flatten();
             for Told {
                 id,
                 told,
                 heard,
                 care,
-            } in take(&mut lines)
+            } in heard
                 .iter()
-                .filter_map(|line| line_told(line, now))
+                .filter_map(|line| line_told(line, world.as_ref(), now))
             {
                 if !first_told(&mut lines_known, &id) {
                     continue;
@@ -953,7 +966,7 @@ fn run(args: Args) -> Result<(), String> {
                     if queued.is_empty() {
                         break;
                     }
-                    for line in queued.iter().filter_map(|line| line_told(line, now)) {
+                    for line in queued.iter().filter_map(|line| line_told(line, None, now)) {
                         first_told(&mut lines_known, &line.id);
                     }
                 }
@@ -963,7 +976,7 @@ fn run(args: Args) -> Result<(), String> {
                 told_now = pai_thought::day::Told::new(&day);
                 pages_had = pai_thought::day::Follow::new();
                 day_told = day.told();
-                routines = pai_thought::day::routines(&day.person);
+                routines.clone_from(&day.routines);
                 asked.clone_from(&day.timed);
                 // An ask under way began before the forget: its answer is never used.
                 if let Some((_, old)) = asking.take() {
@@ -985,9 +998,10 @@ fn run(args: Args) -> Result<(), String> {
                 .as_ref()
                 .map(|pages| &pages.forgot)
                 .filter(|mark| seen.as_ref().is_some_and(|seen| seen.missed(mark)));
-            let memory_spoke = heard.is_some();
+            let memory_pages = heard.as_ref();
             if all_forgotten || one_forgotten || missed.is_some() {
                 people.forget();
+                learned.forget();
                 glimpses.forget();
                 describer.let_go();
                 moments.forget();
@@ -1021,6 +1035,7 @@ fn run(args: Args) -> Result<(), String> {
                     if day.answered {
                         pages_had.has(mark);
                         asked.clone_from(&day.timed);
+                        routines.clone_from(&day.routines);
                     }
                     // The first answer is said, pages or none, so a journal shows that memory
                     // answers once it has missed at the start (Pipeline, #12464).
@@ -1038,7 +1053,6 @@ fn run(args: Args) -> Result<(), String> {
                             told.as_deref(),
                         ));
                         day_told = told;
-                        routines = pai_thought::day::routines(&day.person);
                         eprintln!("pai-thought: the opening takes memory's newer pages");
                     }
                 }
@@ -1165,8 +1179,12 @@ fn run(args: Args) -> Result<(), String> {
                 }
             }
             let in_view = pai_thought::people::in_view(&view.world);
-            people.follow(&in_view, memory_spoke).await;
+            learned.follow(&view.world, memory_pages);
+            people.follow(&in_view, memory_pages.is_some()).await;
             view.who = pai_thought::who::told(&view.world, clock, |person| people.of(person));
+            if let Some(note) = learned.ready().await {
+                view.who.push(note.to_owned());
+            }
             let said = stream.poll(now, &view, fresh);
             macro_rules! say_back {
                 () => {
@@ -1267,6 +1285,17 @@ fn run(args: Args) -> Result<(), String> {
                             );
                         }
                         alive_us = Some(now);
+                    }
+                    Out::Say(act) => {
+                        if let Err(error) = act.check().map_err(|why| why.to_string()).and_then(|()| {
+                            acts.publish_json(now, &*act).map_err(|e| e.to_string())
+                        }) {
+                            eprintln!(
+                                "pai-thought: {} {} not sent: {error}",
+                                ActRequest::TOPIC,
+                                act.id
+                            );
+                        }
                     }
                     Out::Refused(id, why) => eprintln!("pai-thought: step {id}: refused: {why}"),
                     Out::Failed(id, why) => eprintln!("pai-thought: step {id}: failed: {why}"),

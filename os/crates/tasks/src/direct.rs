@@ -324,8 +324,8 @@ pub fn lamp_session(engine: EngineKind) -> Option<Box<dyn DirectSession>> {
                 cfg.token_path = path.into();
             }
             // The fence policy as it is, each answer said on
-            // `tasks/approvals` (#10724 step 5).
-            let policy = crate::brain_bus::said_policy(
+            // `agent/step`.
+            let policy = crate::agent_steps::said_policy(
                 engine,
                 pai_agent_gateway::openclaw::fence_policy(cfg.fence.clone()),
                 pai_agent_gateway::openclaw::Decision::AllowOnce,
@@ -349,7 +349,7 @@ pub fn lamp_session(engine: EngineKind) -> Option<Box<dyn DirectSession>> {
             if let Ok(path) = pai_env::var(DESK_HERMES_KEY) {
                 cfg.key_path = path.into();
             }
-            let policy = crate::brain_bus::said_policy(
+            let policy = crate::agent_steps::said_policy(
                 engine,
                 pai_agent_gateway::hermes::fence_policy(cfg.fence.clone()),
                 pai_agent_gateway::hermes::Decision::Once,
@@ -1123,7 +1123,7 @@ impl Direct {
                         let began = Instant::now();
                         let aborted = me.session().abort(&run);
                         let took = began.elapsed();
-                        crate::brain_bus::cut(me.engine, &agent, "switch", &aborted, took);
+                        crate::agent_steps::stopped(me.engine, &agent, "switch", &aborted, took);
                         if let Err(error) = aborted {
                             eprintln!(
                                 "tasks: direct: run {} not aborted at the agent switch: {error}",
@@ -1376,7 +1376,7 @@ impl Direct {
                 let began = Instant::now();
                 let aborted = session.abort(run);
                 let took = began.elapsed();
-                crate::brain_bus::cut(self.engine, agent, "stuck", &aborted, took);
+                crate::agent_steps::stopped(self.engine, agent, "stuck", &aborted, took);
                 if let Err(error) = aborted {
                     eprintln!("tasks: direct: stuck run {} not aborted: {error}", run.0);
                 }
@@ -1881,7 +1881,7 @@ impl Direct {
                     began.elapsed().as_millis(),
                     crate::one_session::nth(turns)
                 );
-                crate::brain_bus::turn(
+                crate::agent_steps::handed(
                     self.engine,
                     agent,
                     turn.kind,
@@ -2230,14 +2230,8 @@ impl Direct {
             }
             Err(error) => Some((End::Failed(error.to_string()), None)),
         };
-        // Its copy on the bus (`brain_bus`), told once the lock is let go: a
-        // queue tried, never waited on. Only an end its engine told is the
-        // brain's reply; an end the lamp makes itself (a cancel, an expiry,
-        // a switch) is not copied.
-        enum Told {
-            Reply(TurnKind, &'static str, usize, Duration, u32),
-            Run(TurnKind, Progress),
-        }
+        // Its step on the bus (`agent_steps`), told once the lock is let go. An end the lamp makes itself
+        // (a cancel, an expiry, a switch) is told as the stop it is.
         let mut told = None;
         if let Some(run) = inner.find_mut(agent) {
             let kind = run.kind;
@@ -2256,19 +2250,17 @@ impl Direct {
                         .sent_at
                         .and_then(|at| at.elapsed().ok())
                         .unwrap_or_default();
-                    let tools = run
-                        .progress
-                        .as_ref()
-                        .map_or(0, |progress| progress.tools_done);
-                    told = Some(Told::Reply(kind, outcome, bytes, took, tools));
+                    let engine = self.engine;
+                    told = Some(crate::agent_steps::ended(
+                        engine, agent, kind, outcome, bytes, took,
+                    ));
                     // A cancel's end stays the one told.
                     run.end.get_or_insert(end);
                 }
                 None => {
                     if let Some(progress) = progress {
-                        if crate::brain_bus::run_changed(run.progress.as_ref(), &progress) {
-                            told = Some(Told::Run(kind, progress.clone()));
-                        }
+                        let old = run.progress.as_ref();
+                        told = crate::agent_steps::went_on(self.engine, agent, old, &progress);
                         run.progress = Some(progress);
                     }
                 }
@@ -2276,14 +2268,8 @@ impl Direct {
         }
         drop(inner);
         self.changed.notify_all();
-        match told {
-            Some(Told::Reply(kind, outcome, bytes, took, tools)) => {
-                crate::brain_bus::reply(self.engine, agent, kind, outcome, bytes, took, tools)
-            }
-            Some(Told::Run(kind, progress)) => {
-                crate::brain_bus::run(self.engine, agent, kind, &progress)
-            }
-            None => {}
+        if let Some(step) = told {
+            crate::agent_steps::tell(step);
         }
     }
 
@@ -2474,11 +2460,11 @@ impl Direct {
     }
 
     /// `agent`'s `run` aborted on the session, the abort said on
-    /// `brain/cut` with `reason` once answered.
+    /// `agent/step` with `reason` once answered.
     fn cut(&self, agent: &str, run: &RunId, reason: &'static str) -> Result<(), Error> {
         let began = Instant::now();
         let aborted = self.session().abort(run);
-        crate::brain_bus::cut(self.engine, agent, reason, &aborted, began.elapsed());
+        crate::agent_steps::stopped(self.engine, agent, reason, &aborted, began.elapsed());
         aborted
     }
 
@@ -2494,7 +2480,7 @@ impl Direct {
         self.changed.notify_all();
         let began = Instant::now();
         let aborted = session.abort(run);
-        crate::brain_bus::cut(self.engine, agent, "stop", &aborted, began.elapsed());
+        crate::agent_steps::stopped(self.engine, agent, "stop", &aborted, began.elapsed());
         self.stop_answered(agent, !refused(&aborted));
         drop(session);
         self.changed.notify_all();

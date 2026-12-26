@@ -67,18 +67,14 @@ pre-release asset `lampos-rows-10725`, `offline/presence-sources.txt`
 the room sounds and `attention/addressed` one request at a time, so neither
 carries this.
 
-**Only a voice said to the lamp (`PAI_PRESENCE_VOICE=addressed`, part 2,
-the first builder's yes on 19 Oct).** By default every finished line on
-`voice/heard` is someone for 20 s, so in an office chatter near the lamp
-keeps the light on. With `PAI_PRESENCE_VOICE=addressed` in the eyes' unit,
-a voice counts only on a `voice/turn` the voice answered as said to the lamp
-(`answered`, #1155), at that verdict's time; a turn it held back as not said
-to it, and a line only heard, are nobody. `by` is still `voice`. The cost:
-the verdict comes after the voice has judged the line, about 1 to 3 s after
-the words end, so the light coming back on a voice alone, from out of view,
-is that much slower; a face brings it back at once, and "Hey Lamp" from a
-dark doorway is still answered. Off unless set: unset, it is `voice/heard`
-as before.
+**A voice is not on this topic since 26 Dec 2026 (contract 0.324).** The eyes
+say whom they see. Somebody who says something to the lamp from out of its
+picture is at the lamp too, and `pai-world` puts the two together in
+`world/state`'s `here` ([world.md](world.md)): a line said aloud to the lamp, as
+`call/verdict` settles it, by somebody the eyes didn't see saying it. Chatter
+near the lamp is nobody, as it was with `PAI_PRESENCE_VOICE=addressed`, which is
+gone. The eyes take `here` for one thing: the body of who was only heard is
+looked for. What this page tells of voices before that date is how it was.
 
 A face that counts (above) contributes even at a distance and without movement.
 
@@ -208,8 +204,7 @@ yet, so none acts sooner than before:
 | The reflex tutorial (`sdk/guide/tutorials/05-reflex.md`) | `someone`, `nobody_s` | Counts the room empty; a nod when someone comes after it | 20 s (`nobody_s`) | Unchanged: a 6 s turn away gets no nod |
 | focus-buddy (`sdk/examples/showcase/focus-buddy`) | `room/activity`; `someone` while that is quiet | A break after 2 min away; away after 2 min unseen | 120 s, its own | A pause counts up to 16.5 s sooner, well under its 2 min |
 
-The voice is no reader: its answered turns are evidence
-(`PAI_PRESENCE_VOICE=addressed`, above), and it reads `eyes/near` for
+The voice is no reader: it reads `eyes/near` for
 someone in front of the lamp. `room/activity` and `room/stood_up` are the
 eyes' own judge of the sitter (a near face followed by place, away 20 s
 after it is lost, [eyes.md](eyes.md)), not readers of this topic: they are
@@ -480,7 +475,7 @@ heard, so `someone` comes back and the skill's ask ends with it.
 
 1. `PAI_PRESENCE=on` in `pai-eyes`' unit, with `PAI_BUS=on` (the
    product's has the bus). **On in the product since 2 Nov** (the first
-   builder's yes on #4710), with `PAI_PRESENCE_VOICE=addressed`: a skill
+   builder's yes on #4710): a skill
    made on the lamp on `room/presence` ("when I come back to my desk") ran
    only with it (lamp-9adf, 18:21). Light out stays off until its own check.
 2. `PAI_LIGHT_REQUESTS=on` in the voice's unit (the
@@ -505,9 +500,11 @@ heard, so `someone` comes back and the skill's ask ends with it.
   counted only when sure or near, `a_face_counts_when_sure_or_near`), and
   `bus_out.rs`'s `room/presence` on a real bus from looks and
   `voice/heard` (a far unsure face no one, a sure or near one someone,
-  `only_a_sure_or_near_face_is_someone`); with `addressed`, a line heard and a turn held back nobody
-  and an answered turn someone by voice
-  (`with_addressed_only_an_answered_turn_is_someone`).
+  `only_a_sure_or_near_face_is_someone`), and who was only heard looked for and
+  not said as seen (`who_was_only_heard_is_looked_for_and_not_said_as_seen`).
+- `crates/world`: who says something to the lamp from out of sight is at the
+  lamp, by a voice and then a body; who was seen saying it is gone as they
+  leave (`view_tests.rs`).
 - `crates/voice`: the face fading into a light slowly, no frame falling by a
   tenth, a turn over it as quick as ever, the wake in about half a second
   (`ring_face.rs`); the ring giving the shown request's fade to the face,

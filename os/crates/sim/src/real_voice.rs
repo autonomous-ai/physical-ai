@@ -546,8 +546,8 @@ pub fn prepare(setup: &Setup, key: &Key) -> io::Result<Launch> {
 }
 
 /// The product unit's switches for what the lamp keeps (deploy/product/pai-voice.service: every `PAI_MEMORY_*` line,
-/// `PAI_SECOND_MEMORY_HITS`, `PAI_NIGHTLY_ANY_QUIET`, and the memory stack's (#9390) `PAI_DESK_OWNER_HOLD`, `PAI_LAMP_LINES_OWNER`,
-/// `PAI_NIGHTLY_RETRY_ONCE`, `PAI_REFUSED_KEEP_KEEPS_EXCHANGE` and
+/// `PAI_SECOND_MEMORY_HITS`, and the memory stack's (#9390) `PAI_DESK_OWNER_HOLD`, `PAI_LAMP_LINES_OWNER`,
+/// `PAI_REFUSED_KEEP_KEEPS_EXCHANGE` and
 /// `PAI_TOLD_DATES`, with `PAI_NEXT_WEEKDAY_NEXT_WEEK`), the same values, for a virtual lamp that runs the product's own pai-memory
 /// (the container: tools/virtual-lamp/entrypoint.sh). `PAI_MEMORY_SOCKET` is the one line that differs: where pai-memory's socket is here.
 /// A test below reads the unit and fails when one of these differs from it.
@@ -577,14 +577,11 @@ const MEMORY_SWITCHES: &[(&str, &str)] = &[
     ("PAI_MEMORY_PROFILE", "on"),
     ("PAI_MEMORY_NOTE_RICH", "on"),
     ("PAI_MEMORY_NIGHTLY", "on"),
-    ("PAI_MEMORY_NIGHTLY_PATTERNS", "on"),
-    ("PAI_MEMORY_NIGHTLY_FEELINGS", "on"),
     ("PAI_MEMORY_TIERS", "shadow"),
     ("PAI_MEMORY_SEMANTIC", "on"),
     ("PAI_MEMORY_WEEKLY_CHAPTERS", "on"),
     ("PAI_DESK_OWNER_HOLD", "on"),
     ("PAI_LAMP_LINES_OWNER", "on"),
-    ("PAI_NIGHTLY_RETRY_ONCE", "on"),
     ("PAI_REFUSED_KEEP_KEEPS_EXCHANGE", "on"),
     ("PAI_MEMORY_OBSERVE_FOLDS", "on"),
     ("PAI_MEMORY_DONE_YES_AGAIN", "on"),
@@ -593,8 +590,6 @@ const MEMORY_SWITCHES: &[(&str, &str)] = &[
     ("PAI_MEMORY_ROLE", "on"),
     ("PAI_MEMORY_HITS_TOLD", "on"),
     ("PAI_MEMORY_NOTE_NIGHTLY_SUMMARY", "on"),
-    ("PAI_MEMORY_NIGHTLY_SUMMARY", "on"),
-    ("PAI_NIGHTLY_ANY_QUIET", "on"),
     ("PAI_MEMORY_HITS_MEANING", "on"),
 ];
 
@@ -3729,11 +3724,9 @@ mod tests {
                         "PAI_SECOND_MEMORY_HITS",
                         "PAI_DESK_OWNER_HOLD",
                         "PAI_LAMP_LINES_OWNER",
-                        "PAI_NIGHTLY_RETRY_ONCE",
                         "PAI_REFUSED_KEEP_KEEPS_EXCHANGE",
                         "PAI_TOLD_DATES",
                         "PAI_NEXT_WEEKDAY_NEXT_WEEK",
-                        "PAI_NIGHTLY_ANY_QUIET",
                     ]
                     .contains(name)
             })

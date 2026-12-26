@@ -410,10 +410,6 @@ mod tests {
             switches(eyes).iter().any(|found| found == "PAI_PRESENCE"),
             "{eyes}"
         );
-        assert!(
-            eyes.lines()
-                .any(|line| line == "Environment=PAI_PRESENCE_VOICE=addressed")
-        );
         // On in the product (#8964): the eyes' faces, mesh and print on the
         // NPU, Light-ASD's encoders (#9157), the gaze model and the activity
         // read (#10529), the same value in pai-npu's unit, which loads only
@@ -435,13 +431,13 @@ mod tests {
             found.iter().any(|name| name == "PAI_SKILL_UPLOAD"),
             "{found:?}"
         );
-        // On in the product's voice: a skill made by the lamp's own model.
+        // The agent writes a skill. The voice has no writer of its own.
         let (_, voice) = crate::install::PRODUCT
             .iter()
             .find(|(name, _)| *name == "pai-voice.service")
             .unwrap();
         let voice = switches(voice);
-        assert!(voice.iter().any(|name| name == "PAI_MAKE_SKILL"));
+        assert!(!voice.iter().any(|name| name == "PAI_MAKE_SKILL"));
         // On in the product's voice: only faces at the desk are people at
         // the lamp (the a0ae name-forget report, 2 Nov).
         assert!(voice.iter().any(|name| name == "PAI_FACES_AT_DESK_ONLY"));

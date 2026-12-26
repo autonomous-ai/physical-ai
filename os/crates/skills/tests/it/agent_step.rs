@@ -1,5 +1,5 @@
-//! #10724 step 4: a brain's skill call (a peer that is not the voice) is
-//! said on `brain/calls` once answered: who called by its unit, how it
+//! An agent's skill call (a peer that is not the voice) is a step of its job,
+//! said on `agent/step` once answered: who called by its unit, how it
 //! went, the bytes and the time; never the tool's name, its arguments or
 //! its answer.
 use std::{
@@ -19,7 +19,7 @@ impl Drop for Running {
 }
 
 #[test]
-fn a_brains_skill_call_is_said_on_brain_calls_without_its_words() {
+fn an_agents_skill_call_is_a_step_without_its_words() {
     // Short: a socket's whole path has to fit in 103 bytes.
     let dir = tempfile::Builder::new()
         .prefix("bc")
@@ -42,9 +42,9 @@ fn a_brains_skill_call_is_said_on_brain_calls_without_its_words() {
     let bus = pai_bus::Bus::new(root.join("bus")).unwrap();
     let mut calls = bus
         .subscribe_typed(
-            pai_msgs::BrainCall::TOPIC,
+            pai_msgs::AgentStep::TOPIC,
             "check",
-            pai_msgs::BrainCall::TYPE,
+            pai_msgs::AgentStep::TYPE,
         )
         .unwrap();
     let tools = root.join("tools");
@@ -53,7 +53,7 @@ fn a_brains_skill_call_is_said_on_brain_calls_without_its_words() {
     command.env_remove("PAI_SKILLS_ANY_ASKER");
     command.args([
         "--boot-id".as_ref(),
-        "brain-calls-test".as_ref(),
+        "agent-step-test".as_ref(),
         "--dir".as_ref(),
         skills.as_os_str(),
         "--bus-root".as_ref(),
@@ -80,16 +80,16 @@ fn a_brains_skill_call_is_said_on_brain_calls_without_its_words() {
     let message = calls
         .recv(Duration::from_secs(5))
         .unwrap()
-        .expect("a receipt on brain/calls");
+        .expect("a step on agent/step");
     let text = String::from_utf8_lossy(&message.payload).into_owned();
     assert!(
         !text.contains("wave") && !text.contains("secret") && !text.contains("words"),
         "{text}"
     );
-    let call: pai_msgs::BrainCall = message.parse().unwrap();
-    assert_eq!(call.kind, pai_msgs::BrainCallKind::SkillCall);
+    let call: pai_msgs::AgentStep = message.parse().unwrap();
+    assert_eq!(call.what, pai_msgs::AgentStepKind::SkillCall);
     // Not a lamp unit's process: `other`.
-    assert_eq!(call.caller, "other");
+    assert_eq!(call.engine.as_deref(), Some("other"));
     assert_eq!(call.bytes_in, asked.len() as u64 + 1);
     assert_eq!(call.bytes_out, answer.trim_end().len() as u64);
     assert!(call.check().is_ok());

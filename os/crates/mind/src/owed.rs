@@ -242,6 +242,7 @@ fn work_item(work: &TaskWork, theirs: bool) -> Value {
         (_, Some(WaitsFor::Person)) => "waits for your answer",
         (WorkStatus::Failed, _) => "failed",
         (WorkStatus::Unsure, _) => crate::work::UNSURE,
+        (WorkStatus::Stopped, _) => crate::work::STOPPED,
         _ => "is done",
     };
     let words = |words: &Option<String>| words.clone().filter(|_| theirs);
@@ -2347,6 +2348,12 @@ mod tests {
             ..of(None)
         };
         assert_eq!(work_item(&unsure, false)["stands"], crate::work::UNSURE);
+        // On a computer it may stop only after they were answered: never told as done.
+        let stopped = TaskWork {
+            status: WorkStatus::Stopped,
+            ..of(None)
+        };
+        assert_eq!(work_item(&stopped, false)["stands"], crate::work::STOPPED);
     }
 
     /// A line that isn't for the lamp, or has no words, keeps it no longer than its verdict; and one

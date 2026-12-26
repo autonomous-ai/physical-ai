@@ -855,20 +855,13 @@ fn a_skill_reads_and_does_only_what_its_permissions_declare() {
             "\"voice/state\", \"tasks/engines\"]",
             "[permissions] topics: tasks/engines is never a skill's to read",
         ),
-        // A run's phases and its tools' names, which a skill's own do.task
-        // makes (#10724): the same.
+        // What an agent's job does, its tools' names among it, which a skill's
+        // own do.task makes: the same.
         (
             "welcome-back",
             "\"voice/state\"]",
-            "\"voice/state\", \"brain/run\"]",
-            "[permissions] topics: brain/run is never a skill's to read",
-        ),
-        // A receipt of a skill's own start or tool call: the same.
-        (
-            "welcome-back",
-            "\"voice/state\"]",
-            "\"voice/state\", \"brain/calls\"]",
-            "[permissions] topics: brain/calls is never a skill's to read",
+            "\"voice/state\", \"agent/step\"]",
+            "[permissions] topics: agent/step is never a skill's to read",
         ),
         // How the near face seems is read on the lamp for Mood and never
         // sent out (#1671): a skill can send what it reads.
@@ -1224,7 +1217,7 @@ fn in_format_2_look_is_presence_alone_and_camera_the_only_picture() {
     assert!(
         skill
             .permissions
-            .refuses_reading("brain/calls")
+            .refuses_reading("agent/step")
             .is_some_and(|why| why.contains("never a skill's"))
     );
     assert!(skill.permissions.said().contains("look"));
@@ -10985,9 +10978,7 @@ fn guard_mode_texts_a_visit_on_messages_out_and_ends_on_the_askers_face() {
     let act = ActStandIn::on(&bus);
     let mut texts = bus.subscribe(MessageOut::TOPIC, "phone").unwrap();
     let mut events = bus.subscribe(SkillEvent::TOPIC, "test").unwrap();
-    let mut presence = bus
-        .publisher_declared(RoomPresence::TOPIC, &RoomPresence::declaration(), "eyes")
-        .unwrap();
+    let mut presence = crate::the_world::TheWorld::on(&bus).sense(RoomPresence::TOPIC);
     let mut heard = bus
         .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
         .unwrap();
@@ -11035,7 +11026,10 @@ fn guard_mode_texts_a_visit_on_messages_out_and_ends_on_the_askers_face() {
     // said before that were refused as not asked out loud (#1569 row 60).
     let deadline = Instant::now() + Duration::from_secs(10);
     while !tools.join("call.sock").exists()
-        || bus.subscribers(RoomPresence::TOPIC).unwrap().is_empty()
+        || bus
+            .subscribers(pai_msgs::WorldState::TOPIC)
+            .unwrap()
+            .is_empty()
         || bus.subscribers(HearingLine::TOPIC).unwrap().is_empty()
     {
         assert!(Instant::now() < deadline, "guard mode was never loaded");
@@ -11052,7 +11046,7 @@ fn guard_mode_texts_a_visit_on_messages_out_and_ends_on_the_askers_face() {
         BufReader::new(&stream).read_line(&mut line).unwrap();
         serde_json::from_str::<serde_json::Value>(&line).unwrap()
     };
-    let say = |presence: &mut pai_bus::Publisher, someone: bool| {
+    let say = |presence: &mut crate::the_world::Sense, someone: bool| {
         presence
             .publish_json(
                 1,
@@ -11325,9 +11319,7 @@ fn guard_mode_counts_only_while_its_mark_shows_and_asks_for_it_again() {
     let _act = ActStandIn::on(&bus);
     let mut texts = bus.subscribe(MessageOut::TOPIC, "phone").unwrap();
     let mut events = bus.subscribe(SkillEvent::TOPIC, "test").unwrap();
-    let mut presence = bus
-        .publisher_declared(RoomPresence::TOPIC, &RoomPresence::declaration(), "eyes")
-        .unwrap();
+    let mut presence = crate::the_world::TheWorld::on(&bus).sense(RoomPresence::TOPIC);
     let mut heard = bus
         .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
         .unwrap();
@@ -11362,7 +11354,10 @@ fn guard_mode_counts_only_while_its_mark_shows_and_asks_for_it_again() {
     );
     let deadline = Instant::now() + Duration::from_secs(10);
     while !tools.join("call.sock").exists()
-        || bus.subscribers(RoomPresence::TOPIC).unwrap().is_empty()
+        || bus
+            .subscribers(pai_msgs::WorldState::TOPIC)
+            .unwrap()
+            .is_empty()
         || bus.subscribers(HearingLine::TOPIC).unwrap().is_empty()
     {
         assert!(Instant::now() < deadline, "guard mode was never loaded");
@@ -11379,7 +11374,7 @@ fn guard_mode_counts_only_while_its_mark_shows_and_asks_for_it_again() {
             }
         }
     };
-    let say = |presence: &mut pai_bus::Publisher, someone: bool| {
+    let say = |presence: &mut crate::the_world::Sense, someone: bool| {
         presence
             .publish_json(
                 1,
@@ -11394,7 +11389,7 @@ fn guard_mode_counts_only_while_its_mark_shows_and_asks_for_it_again() {
         clock.skip(Duration::ZERO);
     };
     // A visit: they leave, someone comes for two minutes and goes.
-    let visit = |presence: &mut pai_bus::Publisher| {
+    let visit = |presence: &mut crate::the_world::Sense| {
         say(presence, false);
         say(presence, true);
         clock.skip(Duration::from_secs(120));
@@ -11426,7 +11421,7 @@ fn guard_mode_counts_only_while_its_mark_shows_and_asks_for_it_again() {
     let source = mark.claim.source.clone();
     assert_eq!(source, "skill:guard-mode");
     // A visit while the ring goes on saying the mark shows.
-    let shown_visit = |presence: &mut pai_bus::Publisher,
+    let shown_visit = |presence: &mut crate::the_world::Sense,
                        reached: &mut pai_bus::Publisher,
                        events: &mut pai_bus::Subscriber| {
         say(presence, false);
@@ -11520,9 +11515,7 @@ fn guard_mode_pauses_under_the_persons_light_until_they_ask_again() {
     let _act = ActStandIn::on(&bus);
     let mut texts = bus.subscribe(MessageOut::TOPIC, "phone").unwrap();
     let mut events = bus.subscribe(SkillEvent::TOPIC, "test").unwrap();
-    let mut presence = bus
-        .publisher_declared(RoomPresence::TOPIC, &RoomPresence::declaration(), "eyes")
-        .unwrap();
+    let mut presence = crate::the_world::TheWorld::on(&bus).sense(RoomPresence::TOPIC);
     let mut heard = bus
         .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
         .unwrap();
@@ -11560,7 +11553,10 @@ fn guard_mode_pauses_under_the_persons_light_until_they_ask_again() {
     );
     let deadline = Instant::now() + Duration::from_secs(10);
     while !tools.join("call.sock").exists()
-        || bus.subscribers(RoomPresence::TOPIC).unwrap().is_empty()
+        || bus
+            .subscribers(pai_msgs::WorldState::TOPIC)
+            .unwrap()
+            .is_empty()
         || bus.subscribers(HearingLine::TOPIC).unwrap().is_empty()
     {
         assert!(Instant::now() < deadline, "guard mode was never loaded");
@@ -11577,7 +11573,7 @@ fn guard_mode_pauses_under_the_persons_light_until_they_ask_again() {
             }
         }
     };
-    let say = |presence: &mut pai_bus::Publisher, someone: bool| {
+    let say = |presence: &mut crate::the_world::Sense, someone: bool| {
         presence
             .publish_json(
                 1,
@@ -11592,7 +11588,7 @@ fn guard_mode_pauses_under_the_persons_light_until_they_ask_again() {
         clock.skip(Duration::ZERO);
     };
     // A visit: they leave, someone comes for two minutes and goes.
-    let visit = |presence: &mut pai_bus::Publisher| {
+    let visit = |presence: &mut crate::the_world::Sense| {
         say(presence, false);
         say(presence, true);
         clock.skip(Duration::from_secs(120));
@@ -11632,7 +11628,7 @@ fn guard_mode_pauses_under_the_persons_light_until_they_ask_again() {
         .unwrap();
     let source = mark.claim.source.clone();
     // A visit while the ring goes on saying the mark shows.
-    let shown_visit = |presence: &mut pai_bus::Publisher,
+    let shown_visit = |presence: &mut crate::the_world::Sense,
                        reached: &mut pai_bus::Publisher,
                        events: &mut pai_bus::Subscriber| {
         say(presence, false);
@@ -11756,9 +11752,7 @@ fn guard_mode_counts_nothing_once_the_ring_has_not_confirmed_its_mark_for_30_s()
     let _act = ActStandIn::on(&bus);
     let mut texts = bus.subscribe(MessageOut::TOPIC, "phone").unwrap();
     let mut events = bus.subscribe(SkillEvent::TOPIC, "test").unwrap();
-    let mut presence = bus
-        .publisher_declared(RoomPresence::TOPIC, &RoomPresence::declaration(), "eyes")
-        .unwrap();
+    let mut presence = crate::the_world::TheWorld::on(&bus).sense(RoomPresence::TOPIC);
     let mut heard = bus
         .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
         .unwrap();
@@ -11786,7 +11780,10 @@ fn guard_mode_counts_nothing_once_the_ring_has_not_confirmed_its_mark_for_30_s()
     );
     let deadline = Instant::now() + Duration::from_secs(10);
     while !tools.join("call.sock").exists()
-        || bus.subscribers(RoomPresence::TOPIC).unwrap().is_empty()
+        || bus
+            .subscribers(pai_msgs::WorldState::TOPIC)
+            .unwrap()
+            .is_empty()
         || bus.subscribers(HearingLine::TOPIC).unwrap().is_empty()
     {
         assert!(Instant::now() < deadline, "guard mode was never loaded");
@@ -11803,7 +11800,7 @@ fn guard_mode_counts_nothing_once_the_ring_has_not_confirmed_its_mark_for_30_s()
             }
         }
     };
-    let say = |presence: &mut pai_bus::Publisher, someone: bool| {
+    let say = |presence: &mut crate::the_world::Sense, someone: bool| {
         presence
             .publish_json(
                 1,

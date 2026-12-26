@@ -103,6 +103,19 @@ const CHANGED: &[(&str, &str, &str)] = &[
          # pai-eyes-camera-helper.service's root helper, asked after three failed opens, at most once a minute,\n\
          # on the bus's private call camera/reauthorize (#10152; its socket is gone).\n",
     ),
+    // Contract 0.324: the eyes say whom they see, and pai-world adds who was heard.
+    (
+        "product/pai-eyes.service",
+        "# Whether anyone is at the lamp, on room/presence (presence.md): a face seen, or a voice said to the\n\
+         # lamp (addressed, so chatter at the next desk never counts), within 20 s. Read by skills made on the\n\
+         # lamp (\"when I come back to my desk\"); Light out stays off until its own check (the first builder, 2 Nov).\n\
+         Environment=PAI_PRESENCE=on\n\
+         Environment=PAI_PRESENCE_VOICE=addressed\n",
+        "# Whether anyone is at the lamp, on room/presence (presence.md): a face seen within 20 s. pai-world adds\n\
+         # who said something to the lamp from out of its sight. Read by skills made on the lamp (\"when I come\n\
+         # back to my desk\"); Light out stays off until its own check (the first builder, 2 Nov).\n\
+         Environment=PAI_PRESENCE=on\n",
+    ),
     (
         "product/pai-eyes.service",
         " --camera-helper /run/pai-eyes-camera/camera.sock ",
@@ -418,9 +431,10 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // The five switches of the rules that joined and held a line are out
         // (contract 0.255), and the session person is the eyes' alone. So are the four
         // of who a line was said to: `pai-call` says that.
+        // The night is `pai-learn`'s (0.295): the five switches of the voice's are out.
         "product/pai-voice.service" => Some((
             "7cff9d8695d8a959c6e3a5b8a5c5f167e2d946f5297bc3db7f600040dd3c7e68",
-            "467a1236558c93b64a95d7df3a891b4bdfd38d1622f3c596c25d7e7056a8be74",
+            "438b51dd11f674b5522df99abbf7b4083021990b4a3f112b75f0bdb215299fc9",
         )),
         // #10529 group 7 (#11528) rewords the meaning-search comment: a fused
         // recall keeps fusion's order. #10152 then says its socket has the

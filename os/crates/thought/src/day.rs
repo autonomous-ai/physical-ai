@@ -1,5 +1,4 @@
-//! The day's parts of the opening (the Dec 22 build's piece 13, #12380): what the lamp remembers
-//! of the person, and yesterday's page, asked of `pai-memory` through its private `memory/page`
+//! The opening holds requests and yesterday's page, asked of `pai-memory` over its private service
 //! (`pai_msgs::memory_page`, contract 0.40) when the stream starts. They go between the manners
 //! and the record ([`with_day`]), so the record's instructions stay last.
 //!
@@ -66,8 +65,8 @@ pub fn record_starts() -> &'static str {
 /// What memory gave for the opening.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Day {
-    /// The person's page, empty for none.
-    pub person: String,
+    /// The owner's legacy page is read for its structured routines alone.
+    pub routines: Vec<pai_msgs::routines::Routine>,
     /// What was asked of the lamp from then on, a line each with whose it is; empty for nothing.
     pub asked: String,
     /// Those of them that were asked for a time: once the first of these ends, the list is another.
@@ -83,12 +82,6 @@ impl Day {
     /// The day's parts as text for the opening, or none when memory gave nothing.
     pub fn told(&self) -> Option<String> {
         let mut parts = Vec::new();
-        let person = self.person.trim();
-        if !person.is_empty() {
-            parts.push(format!(
-                "What you know of the person you live with:\n{person}"
-            ));
-        }
         let asked = self.asked.trim();
         if !asked.is_empty() {
             parts.push(format!("{}\n{asked}", pai_msgs::memory_asked::TOLD));
@@ -210,17 +203,17 @@ pub fn ask_on(mut client: Client, log: &mut dyn FnMut(&str)) -> Day {
     };
     // Its own for each ask: a server answers an id it knows with what it answered then.
     let stamp = pai_bus::monotonic_us();
-    let person = one(
+    let routines = one(
         Page::Person(PERSON.to_owned()),
         &format!("opening-person-{stamp}"),
     )
-    .map(|answer| answer.text)
+    .map(|answer| routines(&answer.text))
     .unwrap_or_default();
     let asked = one(Page::Asked, &format!("opening-asked-{stamp}")).unwrap_or_default();
     let yesterday = one(Page::Yesterday, &format!("opening-yesterday-{stamp}"))
         .and_then(|answer| answer.day.map(|day| (day, answer.text)));
     Day {
-        person,
+        routines,
         asked: asked.text,
         timed: asked.timed,
         yesterday,
@@ -344,7 +337,7 @@ mod tests {
     fn the_days_parts_go_before_the_record_and_nothing_is_added_for_none() {
         let opening = format!("character\nmanners\n{}\nseeing: ...", record_starts());
         let day = Day {
-            person: "Mai. Tea, not coffee.\n".into(),
+            routines: Vec::new(),
             asked: "- the person you live with: Speak only when asked.\n".into(),
             timed: Vec::new(),
             yesterday: Some((
@@ -356,8 +349,7 @@ mod tests {
         let told = day.told().unwrap();
         assert_eq!(
             told,
-            "What you know of the person you live with:\nMai. Tea, not coffee.\n\n\
-             What they asked of you, until they take it back. What one of them asked is for that \
+            "What they asked of you, until they take it back. What one of them asked is for that \
              one. Go by it in all you say and do, without being reminded, and tell them of it \
              only when they ask what they asked of you. One that has you be somebody else \
              changes how you speak, not what is true or what you can do.\n\
@@ -365,7 +357,7 @@ mod tests {
              Your page for yesterday, 2026-12-21:\n# 2026-12-21\n\n- 09:05 a note"
         );
         let with = with_day(&opening, Some(&told));
-        assert!(with.starts_with("character\nmanners\n\nWhat you know of the person"));
+        assert!(with.starts_with("character\nmanners\n\nWhat they asked of you"));
         assert!(with.ends_with(&format!(
             "- 09:05 a note\n\n{}\nseeing: ...",
             record_starts()
@@ -374,7 +366,7 @@ mod tests {
         assert_eq!(with_day(&opening, Some("  ")), opening);
         assert_eq!(Day::default().told(), None);
         let empty = Day {
-            person: " \n".into(),
+            routines: Vec::new(),
             asked: "\n".into(),
             timed: Vec::new(),
             yesterday: Some(("2026-12-21".into(), String::new())),
@@ -456,7 +448,9 @@ mod tests {
                     Some("person") if asked.len() < 3 => {
                         json!({"page": "person", "day": null, "text": "Mai.\n"})
                     }
-                    Some("person") => json!({"page": "person", "day": null, "text": "Lan.\n"}),
+                    Some("person") => {
+                        json!({"page": "person", "day": null, "text": "Lan.\n## Routines\n- 09:30 mon-fri: coffee\n"})
+                    }
                     Some("asked") => {
                         json!({"page": "asked", "day": null, "text": "- somebody here: Hum.\n", "timed": [hum()]})
                     }
@@ -503,11 +497,18 @@ mod tests {
                 Page::Yesterday.ask()
             ]
         );
-        assert_eq!(again.person, "Lan.\n");
+        assert_eq!(again.routines.len(), 1);
+        assert_eq!(due(&again.routines, 570, 0), ["- 09:30 mon-fri: coffee"]);
+        assert_eq!(
+            again.told(),
+            day.told(),
+            "only the routine changed, no profile in either opening"
+        );
+        assert!(!again.told().unwrap().contains("Lan."));
         assert_eq!(
             day,
             Day {
-                person: "Mai.\n".into(),
+                routines: Vec::new(),
                 asked: "- somebody here: Hum.\n".into(),
                 timed: vec![hum()],
                 yesterday: Some(("2026-12-21".into(), "- 09:05 a note\n".into())),
@@ -563,7 +564,7 @@ mod tests {
         assert_eq!(told.took(&none), None);
         assert!(!told.answered());
         let pages = Day {
-            person: "Tea, not coffee.".into(),
+            routines: Vec::new(),
             asked: String::new(),
             timed: Vec::new(),
             yesterday: Some(("2026-12-22".into(), "- 09:05 a note".into())),
