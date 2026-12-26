@@ -7898,6 +7898,92 @@ mod tests {
         );
     }
 
+    /// An hour-old task journal survives a service restart. A new direct
+    /// session has no copy of the running turn, and cannot send it twice.
+    #[test]
+    fn the_lamp_loses_a_live_direct_turn_on_restart_but_reports_it_once() {
+        use crate::direct;
+        use pai_agent_gateway::Engine as Gateway;
+        for (kind, gateway) in [
+            (EngineKind::Openclaw, Gateway::Openclaw),
+            (EngineKind::Hermes, Gateway::Hermes),
+            (EngineKind::Claude, Gateway::Claude),
+            (EngineKind::Codex, Gateway::Codex),
+        ] {
+            let (mut engine, id) = lamp_accepted(kind, 0);
+            let mut state = engine.state.clone();
+            let asked = state.tasks[0].asked.as_mut().unwrap();
+            asked.cause = Some("line-1".into());
+            asked.person = Some("p-24d4b96f58da6d4a".into());
+            engine.save(state).unwrap();
+            let memory = engine.persistence.clone();
+            let targets = engine.targets().clone();
+            drop(engine);
+            let hour = 3_600_000;
+            let mut engine = Engine::open(
+                memory.clone(),
+                targets.clone(),
+                STORE,
+                RESTART,
+                &clock(hour),
+            )
+            .unwrap();
+            engine.close_told(true);
+            let direct = std::sync::Arc::new(direct::Direct::new(
+                Box::new(direct::tests::Fake::of(gateway)),
+                std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true)),
+            ));
+            let machine = targets[crate::runtime::PAI_TARGET].machine_id.clone();
+            direct.set_lamp_machine(Box::new(move || Some(machine.clone())));
+            direct::set_test_lamp(Some(direct));
+            assert!(engine.begin_launch(&clock(hour)).unwrap().is_none());
+            for n in 0..=3 {
+                let now = hour + n * WATCH_LATER_MS;
+                assert!(engine.watch(&clock(now)).unwrap());
+                let job = engine.begin_observation(&clock(now)).unwrap().unwrap();
+                assert_eq!(job.task_id, id);
+                let reason =
+                    direct::lamp_observe(job.engine.argument(), &job.machine_id, &job.agent_id)
+                        .expect("a direct job")
+                        .expect_err("no such run in this session");
+                assert_eq!(reason, RUN_GONE);
+                engine
+                    .observation_failed(&job, &reason, &clock(now))
+                    .unwrap();
+                assert_eq!(
+                    engine.state.tasks[0].observations.len(),
+                    usize::from(n == 3)
+                );
+            }
+            let back = 9 * hour;
+            let work = engine
+                .progress(&clock(back), &BTreeSet::new(), None)
+                .tasks
+                .remove(0);
+            assert_eq!(work.status, WorkStatus::Failed);
+            let told = Request::WorkTold {
+                store_id: engine.store_id().into(),
+                id,
+                word: work.untold.unwrap(),
+            };
+            assert_eq!(
+                engine.handle(&told, &clock(back), true).unwrap()["told"],
+                true
+            );
+            drop(engine);
+            let engine = Engine::open(memory, targets, STORE, SESSION, &clock(back + 1)).unwrap();
+            assert!(
+                engine
+                    .progress(&clock(back + 1), &BTreeSet::new(), None)
+                    .tasks[0]
+                    .untold
+                    .is_none()
+            );
+            direct::set_test_lamp(None);
+            eprintln!("{kind:?} one failure at +6min, once on return");
+        }
+    }
+
     /// #6577: a task handed to the lamp's own `engine`, accepted at `at`.
     fn lamp_accepted(engine_kind: EngineKind, at: u64) -> (Engine<Memory>, u64) {
         lamp_launched(
