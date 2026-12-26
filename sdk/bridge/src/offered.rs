@@ -279,7 +279,7 @@ pub const NOT_OFFERED: [&str; 4] = [
 /// what to read instead. While the bus has none, the bridge lists it still, so that a program that
 /// asks for it goes on without it and is told in one sentence. sdk/reference/gen.py reads this list
 /// to keep the names in the libraries.
-pub const GONE: [(&str, &str, &str); 18] = [
+pub const GONE: [(&str, &str, &str); 22] = [
     (
         "addon/ask",
         "pai_msgs/AddonAsk",
@@ -356,9 +356,21 @@ pub const GONE: [(&str, &str, &str); 18] = [
         "nothing on the robot says it any more, and nothing replaces it",
     ),
     (
+        "privacy/observation",
+        "json",
+        "nothing on the robot says it, and world/state says in privacy whether the robot may see and hear",
+    ),
+    ("privacy/state", "json", "read privacy in world/state"),
+    ("privacy/switch", "json", "read privacy in world/state"),
+    (
         "voice/arrival",
         "pai_msgs/VoiceArrival",
         "read world/events and take the events of kind arrived",
+    ),
+    (
+        "voice/permission",
+        "json",
+        "nothing on the robot says it, and nothing replaces it",
     ),
     (
         "voice/remarked",
