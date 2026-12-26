@@ -4,9 +4,13 @@
 //! is one of them, and being oneself again takes it back.
 //!
 //! The list is a fact about the person, for the model to go by. No program reads a sense out of
-//! an entry, and nothing is kept back or made because of one.
+//! an entry, and nothing is kept back or made because of one. Only whose ears it is for is told
+//! apart, and that the talk says as it is kept (`secret`).
 //!
-//! - **Kept:** `memory/remember` `{op: "asked", at_unix_ms, text, person?, until_unix_ms?}` gives `{ok, id}`.
+//! - **Kept:** `memory/remember` `{op: "asked", at_unix_ms, text, person?, until_unix_ms?, secret?}` gives `{ok, id}`.
+//! - **Between the two of them:** with `secret` the words are told in that person's own talk and on
+//!   the owner's own lines alone. Wherever somebody else could be told them, the room's list among
+//!   those, stands only that somebody asked it to keep something to itself ([`Asked::for_others`]).
 //! - **For a time:** "for an hour" is kept with when it ends (`until_unix_ms`). Once the clock is past
 //!   it, it is no longer told to anybody: nothing ends as it passes, and nobody has to judge it.
 //! - **With nobody there** each of them holds, whoever asked it: the thinking has them all then
@@ -54,10 +58,18 @@ pub struct Asked {
     /// When it ends, where they said for how long.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub until_unix_ms: Option<u64>,
+    /// Whether it is about something of theirs that stays between the two of them: so is the one that
+    /// takes its place.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub secret: bool,
 }
 
 /// What stands in front of a kept one that ends, before the digits of its time.
 const UNTIL: &str = "[until ";
+/// What stands in front of a kept one that is between the lamp and whoever asked it.
+const BETWEEN_US: &str = "[between us] ";
+/// What others are told of such a one, in place of its words.
+pub const TO_ITSELF: &str = "Keep something they told you to yourself.";
 /// Where the marks end and the words begin, in front of words that begin with a bracket themselves:
 /// so none of them is read as a mark. A direction mark, which [`crate::memory_note::one_line`] takes
 /// out of every wish: so it is in none, whenever that was kept.
@@ -82,6 +94,8 @@ impl Asked {
         {
             (until_unix_ms, text) = (Some(until), words);
         }
+        let secret = text.strip_prefix(BETWEEN_US);
+        text = secret.unwrap_or(text);
         for mark in ["[quiet] ", "[quiet_mornings] "] {
             text = text.strip_prefix(mark).unwrap_or(text);
         }
@@ -95,7 +109,21 @@ impl Asked {
             id,
             text: text.strip_prefix(WORDS).unwrap_or(text).to_owned(),
             until_unix_ms,
+            secret: secret.is_some(),
         }
+    }
+
+    /// The same as somebody else may be told it: of one that is between the lamp and whoever asked it,
+    /// that there is one ([`TO_ITSELF`]).
+    pub fn for_others(id: u64, text: &str) -> Self {
+        let asked = Self::of_kept(id, text);
+        if asked.secret {
+            return Self {
+                text: TO_ITSELF.to_owned(),
+                ..asked
+            };
+        }
+        asked
     }
 }
 
@@ -110,6 +138,9 @@ pub struct Keep {
     pub person: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub until_unix_ms: Option<u64>,
+    /// Whether it is about something of theirs that is to stay between the two of them.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub secret: bool,
 }
 
 impl Keep {
@@ -128,7 +159,13 @@ impl Keep {
             text: line,
             person: person.map(str::to_owned),
             until_unix_ms: None,
+            secret: false,
         })
+    }
+
+    /// The same, told to nobody else.
+    pub fn secret(self, secret: bool) -> Self {
+        Self { secret, ..self }
     }
 
     /// The same, ending at `unix_ms`.
@@ -153,7 +190,8 @@ impl Keep {
         } else {
             String::new()
         };
-        format!("{}{words}{}", until.unwrap_or_default(), self.text)
+        let between = if self.secret { BETWEEN_US } else { "" };
+        format!("{}{between}{words}{}", until.unwrap_or_default(), self.text)
     }
 
     /// Its own sense: this op, a line as a note's is, and one of memory's ids or none.
@@ -329,6 +367,7 @@ mod tests {
                     id: 3,
                     text: told.into(),
                     until_unix_ms: None,
+                    secret: false,
                 }
             );
         }
@@ -347,5 +386,25 @@ mod tests {
             (theirs.text.as_str(), theirs.until_unix_ms),
             ("[until noon] Hum.", None)
         );
+    }
+
+    /// Between the two of them it is read back whole for whoever asked it, and for others only that
+    /// there is one, with its end. Any other is the same for both.
+    #[test]
+    fn what_is_between_them_is_told_to_nobody_else() {
+        for until in [None, Some(900)] {
+            for text in ["The party is a surprise.", "[between us] is a band."] {
+                let wish = Keep::of(None, 100, text).unwrap().until(until);
+                let open = wish.kept();
+                assert_eq!(Asked::for_others(4, &open), Asked::of_kept(4, &open));
+                let kept = wish.secret(true).kept();
+                let theirs = Asked::of_kept(4, &kept);
+                assert_eq!((theirs.text.as_str(), theirs.until_unix_ms), (text, until));
+                assert!(theirs.secret && !Asked::of_kept(4, &open).secret);
+                let others = Asked::for_others(4, &kept);
+                assert_eq!((others.id, others.until_unix_ms), (4, until));
+                assert_eq!(others.text, TO_ITSELF);
+            }
+        }
     }
 }

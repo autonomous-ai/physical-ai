@@ -2160,6 +2160,48 @@ fn one_who_stops_to_think_is_asked_about_until_they_go_on() {
     assert!(settled_of(&mut call, 107 * S).called.open);
 }
 
+/// They had finished, and a radio goes on in their line: at its next pause that holds, whichever way the same words are
+/// read, and isn't asked again. A new word is.
+#[test]
+fn that_they_have_finished_holds_until_a_new_word_is_read() {
+    let mut call = Call::new();
+    begun(&mut call, "l-1", 100 * S);
+    let known = |call: &mut Call, words: &str, until_us: u64| {
+        at_a_pause(call, "l-1", words, until_us);
+        let asked = call.pauses_to_ask();
+        assert_eq!((asked.len(), asked[0].until_us), (1, until_us));
+        asked[0].finished
+    };
+    let says = |call: &mut Call, until_us: u64, finished: Finished| {
+        let told = call.finished("l-1", until_us, QUIET, finished, until_us + S);
+        assert_eq!(told.unwrap().finished, finished);
+    };
+    let misread = "Hey, ma'am. What time is it?";
+    assert!(!known(&mut call, misread, 102 * S));
+    says(&mut call, 102 * S, Finished::No);
+    assert!(!call.pauses_to_ask()[0].finished);
+    assert!(!known(&mut call, misread, 104 * S), "it was no yes");
+    says(&mut call, 104 * S, Finished::Yes);
+    // The same sound, read better.
+    let better = "Hey Lamp, what time is it?";
+    let read = HearingLine {
+        r#final: false,
+        until_us: Some(104 * S),
+        again: Some(ReadAgain::Better),
+        ..final_line("l-1", better, 100 * S)
+    };
+    call.words(&read, 105 * S);
+    for (words, until_us) in [(misread, 106 * S), (better, 108 * S)] {
+        assert!(known(&mut call, words, until_us), "{words}");
+        says(&mut call, until_us, Finished::Yes);
+    }
+    assert!(!known(
+        &mut call,
+        "Hey Lamp, what time is it in Oslo?",
+        110 * S
+    ));
+}
+
 /// A radio goes on in their line. While nobody knows whose voice it is, nobody asks again; the voice
 /// says the same pause again once it knows that it isn't theirs, and then they are asked about.
 #[test]

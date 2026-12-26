@@ -357,7 +357,14 @@ pub fn now(
     if now_unix_ms < CLOCK_SET_UNIX_MS {
         return Ok(MemoryTold {
             person,
-            ..MemoryTold::default()
+            today: MemoryToday {
+                forgot: forgot.clone(),
+                ..MemoryToday::default()
+            },
+            week: MemoryWeek {
+                forgot,
+                ..MemoryWeek::default()
+            },
         });
     }
     Ok(MemoryTold {

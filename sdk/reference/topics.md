@@ -3127,7 +3127,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/VoiceNow` v1 · **Kind** latest · **Rate** at least every 1 s; each good for 3 s · **Seen** not seen on the lamp read
 
-Which line of a person's the voice is answering now: `answers`, the line's id on `hearing/line` (a note's, as `mind/hear` had it), or null, and `at_us`, when it was so. From when the line is settled as said to the lamp, before its answer is asked, until that answer is over or cut, or none comes. `owed` while the voice has none of it yet (contract 0.386). No words (brain-v3-contract.md, 0.120)
+Which line of a person's the voice is answering now: `answers`, the line's id on `hearing/line` (a note's, as `mind/hear` had it), or null, and `at_us`, when it was so. From when the line is settled as said to the lamp, before its answer is asked, until that answer is over or cut, or none comes. `owed` while the voice has none of it yet (contract 0.386). `silent` while it stands still as somebody speaks, and `heard`, how many of its characters were heard by then (contract 0.405). No words (brain-v3-contract.md, 0.120)
 
 - **Published by:** the voice: the id of the person's line it answers now, or none; no words (brain-v3-contract.md)
 - **Listened to by:** pai-act, pai-mind, pai-world
@@ -3139,6 +3139,8 @@ Fields of `VoiceNow` (`crates/msgs/src/phrase.rs`):
 | `answers` | string (may be absent) | — | The line, from when it is settled as said to the lamp, before its answer is asked, until that answer is over or cut, or none comes; none while the voice answers nobody. |
 | `at_us` | integer | µs | When it was so, on the host's monotonic clock. |
 | `owed` | boolean (may be absent) | — | The voice has none of that answer yet (contract 0.386): somebody waits for it, and whether it comes only the mind knows. |
+| `silent` | boolean (may be absent) | — | That answer stands still, as somebody speaks (contract 0.405). |
+| `heard` | integer (may be absent) | — | How many of its characters were heard until it stood still (contract 0.405). |
 
 Example values (made up from the type, not from a lamp):
 
@@ -3146,7 +3148,9 @@ Example values (made up from the type, not from a lamp):
 {
   "answers": "example",
   "at_us": 1,
-  "owed": true
+  "owed": true,
+  "silent": true,
+  "heard": 1
 }
 ```
 
@@ -4955,7 +4959,8 @@ Example values (made up from the type, not from a lamp):
     {
       "id": 1,
       "text": "example",
-      "until_unix_ms": 1
+      "until_unix_ms": 1,
+      "secret": true
     }
   ],
   "forgot": "example"
@@ -5821,7 +5826,7 @@ Fields of `TasksRequest` (`crates/msgs/src/tasks.rs`):
 | `at_us` | integer | µs | — |
 | `from` | string, see [`ActFrom`](#type-actfrom) | — | The mind that asks: `ActFrom::Talk` or `ActFrom::Thought`. |
 | `skill` | string (may be absent) | — | The skill to run. |
-| `on` | string (may be absent) | — | Where they said that work is to be done (`crate::GoesTo::place`); with none it goes where their work goes. |
+| `on` | string (may be absent) | — | Where they said that work is to be done (`crate::place_named`); with none it goes where their work goes. |
 | `words` | string | — | What it is for: the person's words, or the thinking's own. |
 | `cause` | string (may be absent) | — | The line a person asked for it in; none when the lamp starts it by itself. |
 | `line_us` | integer (may be absent) | µs | When that line ended, where the asker knows it. |
@@ -7014,7 +7019,8 @@ Example values (made up from the type, not from a lamp):
     "ended": "whole",
     "why": "example",
     "back_at": 1,
-    "withheld": "care"
+    "withheld": "care",
+    "own": "turn_lost"
   },
   "said_us": 1,
   "caller": {
@@ -8631,6 +8637,7 @@ One thing asked of the lamp, as it is on the list.
 | `id` | integer | — | Memory's own number for it, for `TakeBack`. |
 | `text` | string | — | — |
 | `until_unix_ms` | integer (may be absent) | ms since 1970 | When it ends, where they said for how long. |
+| `secret` | boolean (may be absent) | — | Whether it is about something of theirs that stays between the two of them: so is the one that takes its place. |
 
 <a id="type-askedstand"></a>
 
@@ -9609,6 +9616,7 @@ One piece of a talk, as the words are written: what a `voice/say` carries beside
 | `why` | string (may be absent) | — | Why it `failed`, when the voice can say something of it (`TalkPiece::USAGE_LIMIT`); absent for any other failure. |
 | `back_at` | integer (may be absent) | s since 1970 | When the model answers again, in seconds since 1970 UTC, if its service said. |
 | `withheld` | one of `care`, `forgot`, `sign_in` (may be absent) | — | Why no record may have the talk's words from here on (contract 0.235): the voice keeps them out of its memory and its summary. |
+| `own` | string, see [`OwnLine`](#type-ownline) (may be absent) | — | Which of the lamp's own fixed sentences the talk is, when no model wrote its words: with the first piece. |
 
 <a id="type-talkwait"></a>
 

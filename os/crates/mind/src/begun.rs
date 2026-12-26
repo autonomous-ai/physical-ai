@@ -7,6 +7,7 @@
 //! A yes to a room that has changed meanwhile drops it too, and the line is asked anew.
 
 use crate::acts::{self, SkillFunction};
+use crate::aloud::Stands;
 use crate::asked_first::{self, Asked, For, Judging};
 use crate::held::{self, Cut};
 use crate::model::{Ask, Piece};
@@ -63,8 +64,8 @@ pub(crate) struct First {
     pub forgot_us: u64,
     /// The kept things it tells, by memory's number.
     pub kept: Vec<(u64, String)>,
-    /// What takes back each wish it tells.
-    pub wishes: Vec<pai_msgs::memory_asked::TakeBack>,
+    /// What takes back each wish it tells, and whether that is between the two of them.
+    pub wishes: Vec<(pai_msgs::memory_asked::TakeBack, bool)>,
     /// What it tells that no record may have.
     pub unwritten: String,
     /// Which of the first reads gave nothing.
@@ -330,12 +331,17 @@ impl Mind {
 
     async fn begun(&self, line: Line) -> Begun {
         let (at, forgot_us) = (Instant::now(), self.senses.forgot_us());
-        let line = self.with_the_waiting(line).for_talk(self);
-        let read = self.read_for(&line).await;
+        // The answer before may stand still under these very words. Its end tells how much of it was heard, and comes
+        // only once they are known to be for the lamp.
+        let stands = self.stands(&line.line);
+        let line = (self.with_the_waiting(line, stands.as_ref())).for_talk(self);
+        let mut read = self.read_for(&line).await;
+        read.own
+            .extend(stands.as_ref().and_then(|stands| stands.said.clone()));
         let own = read.own.clone();
         let whose = whose(&line, read.world.as_ref());
         let room = Room::of(read.world.as_ref(), self.senses.set_now());
-        let left = self.look_at_left(&line, read.world.as_ref());
+        let left = self.look_at_left(&line, read.world.as_ref(), stands.as_ref());
         // Begun before anybody knows who says the answer: taken to be the mind's own to say.
         let care = self.care_for(&line);
         let first = self.first(&line, read, &left, &care);
@@ -424,7 +430,7 @@ impl Mind {
             }
             None => None,
         };
-        let Some(begun) = begun else {
+        let Some(mut begun) = begun else {
             let read = self.read_for(line).await;
             let left = self.take_left(line, read.world.as_ref(), answer);
             let care = self.care_for(line);
@@ -433,9 +439,15 @@ impl Mind {
         // Read again before what is left is taken: a forget read with them empties it.
         // The eyes may have known who it is only since: a pause can last.
         let answering = of(line);
-        let (own, world) = tokio::join!(self.last_lines(&answering), self.world());
+        let (mut own, world) = tokio::join!(self.last_lines(&answering), self.world());
         let left = self.take_left(line, world.as_ref(), answer);
         let care = self.care_for(line);
+        // How the answer before ended is compared by itself ([`Line::cut`]): what was heard of it is no news besides.
+        if let Some(cut) = &line.cut {
+            for lines in [&mut begun.own, &mut own] {
+                lines.retain(|one| !(one.lamps() && one.of.contains(&cut.line)));
+            }
+        }
         // Its words were heard once more since, and better.
         let as_heard_now = Line {
             words: line.words.clone(),
@@ -618,7 +630,7 @@ impl Mind {
         let act = act.filter(|cut| open.is_empty() && for_this(cut, line));
         let held = held.or(act);
         let which = self.asked_which(line);
-        let questions = self.open_questions(line);
+        let questions = self.open_questions(line, None);
         answer.was_asked = questions.first().cloned();
         // Words that may mean harm: what the lamp asked before them is over.
         if line.care
@@ -643,10 +655,12 @@ impl Mind {
         }
     }
 
-    /// The same, only looked at.
-    fn look_at_left(&self, line: &Line, world: Option<&Value>) -> Left {
+    /// The same, only looked at, as it would be with the answer before cut where it `stands`.
+    fn look_at_left(&self, line: &Line, world: Option<&Value>, stands: Option<&Stands>) -> Left {
         self.never_begun();
-        let cut = self.actors.cut(&self.spoken.recent());
+        let recent = self.spoken.recent();
+        let here = stands.and_then(|stands| stands.decision.clone());
+        let cut = (self.actors.cut(&recent)).or(here.filter(|here| recent.contains(here)));
         let judged = self.senses.judged();
         let speaks = held::Speaks::of(line, world);
         let open = (line.cut.as_ref())
@@ -665,7 +679,7 @@ impl Mind {
         let act = act.filter(|cut| open.is_empty() && for_this(cut, line));
         Left {
             which: self.asked_which(line),
-            questions: self.open_questions(line),
+            questions: self.open_questions(line, stands.and_then(|stands| stands.said.as_ref())),
             cut: cut.is_some(),
             held: held.or(act),
             answered: None,
@@ -686,19 +700,23 @@ impl Mind {
 
     /// What somebody was asked before `line` and hasn't answered, as [`Self::asked_which`]: the one it can
     /// answer first, which is the last of those that are theirs to answer. None of a question nobody heard
-    /// or that is over, and none to words that may mean harm, which wait for nothing.
-    fn open_questions(&self, line: &Line) -> Vec<Asked> {
+    /// or that is over, and none to words that may mean harm, which wait for nothing. `said`: what was heard of an
+    /// answer whose end the voice hasn't told yet.
+    fn open_questions(&self, line: &Line, said: Option<&Own>) -> Vec<Asked> {
         // Words that didn't come may be the answer: they can be said again.
         if line.is_note() || !line.worded() || line.care {
             return Vec::new();
         }
-        let (own, now_us) = (self.senses.own_lines(), clock::now_us());
+        let (mut own, now_us) = (self.senses.own_lines(), clock::now_us());
+        own.extend(said.cloned());
+        let unheard = line.cut.as_ref().filter(|cut| cut.unheard);
         let forgot_us = self.senses.forgot_us();
         let open = self.asked_first.lock().map(|open| open.clone());
         let mut open = open.unwrap_or_default();
         open.retain(|asked| {
             asked.at_us > forgot_us
                 && !self.held.nobody_heard(&asked.line)
+                && unheard.is_none_or(|cut| cut.line != asked.line)
                 && asked.stands(&own, now_us)
         });
         let world = self.senses.world();

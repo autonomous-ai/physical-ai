@@ -2683,6 +2683,7 @@ fn nothing_said(talk: &str) -> pai_msgs::TalkPiece {
         why: None,
         back_at: None,
         withheld: None,
+        own: None,
     }
 }
 

@@ -27,7 +27,7 @@ use std::sync::atomic::AtomicBool;
 const USAGE: &str = "usage: pai-mind --bus-root ABSOLUTE_DIR [--listen 127.0.0.1:PORT] [--second-config FILE [--key-file FILE]] [--models FILE] [--own-keys DIR] [--skills-dir ABSOLUTE_DIR] [--judge stream|talk] [--login-callers] [--clock-file FILE --boot-id ID]\n\
          pai-mind type '{\"text\":…}'   a line typed on the lamp itself, for the mind that runs\n\
   --models      the owner's door (/etc/pai/models): the stream's model, asked whom a line was said to\n\
-  --judge       whose model is asked whom a line was said to: the stream's (without this), or the talk's\n\
+  --judge       whose model is asked whom a line was said to, and after \"middle\" whether to wait on: the stream's (without this), or the talk's\n\
   --clock-file  with --boot-id: run on another clock, as the virtual lamp's scripted desk does\n\
                 (pai-sim scene-clock: DIR/scene-clock and pai-sim-scene): a file of MONOTONIC_US WALL_MS";
 

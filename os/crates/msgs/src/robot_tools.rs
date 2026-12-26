@@ -387,8 +387,7 @@ pub const ROBOT_TOOLS: [RobotTool; 21] = [
                 "task": {"type": "string", "description": "Longer work, when no skill is meant for it. It is offered to the person first."},
                 "words": {"type": "string", "description": "What they said, and what the work needs to know."},
                 "on": {"type": "string", "description": "Only when they said where this longer work is to be \
-                       done: \"robot\" for yourself, or a computer as your status names it (\"office\", \
-                       \"claude on computer 2\")."},
+                       done: \"robot\" for yourself, or a computer as your status names it."},
             });
             // A yes, and more about work under way, are a person's, in a line of theirs.
             if caller == ToolCaller::Talk {

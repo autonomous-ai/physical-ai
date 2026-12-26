@@ -419,9 +419,14 @@ struct Asked {
 /// The lines [`Held::answering`] keeps: the one answered now, and the few before it.
 const ASKED_KEPT: usize = 4;
 
+/// The lines answered from a picture that are kept: as many as `world/state` keeps of what was said.
+const PICTURED_KEPT: usize = 128;
+
 /// The last answer, and the last lines answered.
 #[derive(Default)]
 pub struct Held {
+    /// The lines whose answers took a picture, each with when it was said.
+    pictured: Mutex<VecDeque<(String, u64)>>,
     telling: Mutex<Option<Telling>>,
     /// What a "wait" cut before the last answer, or cut of that one, once a line came after it.
     paused: Mutex<Option<Paused>>,
@@ -636,8 +641,30 @@ impl Held {
         })
     }
 
+    /// The answer to `line`, said at `said_us`, has a picture before it.
+    pub fn took_a_picture(&self, line: &str, said_us: u64) {
+        if let Ok(mut pictured) = self.pictured.lock()
+            && !pictured.iter().any(|(had, _)| had == line)
+        {
+            if pictured.len() == PICTURED_KEPT {
+                pictured.pop_front();
+            }
+            pictured.push_back((line.to_owned(), said_us));
+        }
+    }
+
+    /// Whether words of the lamp's for one of the lines `of` were said from a picture.
+    pub fn from_a_picture(&self, of: &[String]) -> bool {
+        self.pictured
+            .lock()
+            .is_ok_and(|pictured| pictured.iter().any(|(line, _)| of.contains(line)))
+    }
+
     /// The lines asked from before a forget, at `forgot_us`, go.
     pub fn forget_asked(&self, forgot_us: u64) {
+        if let Ok(mut pictured) = self.pictured.lock() {
+            pictured.retain(|(_, said_us)| *said_us > forgot_us);
+        }
         if let Ok(mut asked) = self.asked.lock() {
             asked.retain(|asked| asked.at_us > forgot_us);
         }
@@ -838,16 +865,6 @@ you to go on, write [{}]: it begins again then. What they say now may be about s
         }
     }
 
-    /// What the model is asked when a sound cut the last answer and no words came of it: what was
-    /// heard, what was not, and the choice, which is the model's. The answer stays held after a
-    /// quiet, for the next such sound. None when that answer is not the one held. `sound`: what is
-    /// known of it ([`sound`]).
-    pub fn for_no_words(&self, cut: &CutHeard, sound: &str) -> Option<String> {
-        let telling = self.telling.lock().ok()?;
-        let told = telling.as_ref().filter(|told| told.line == cut.line)?;
-        Some(no_words(&told.words, cut.heard, sound))
-    }
-
     /// What the next line is told of the last answer, when it was cut: after a pause, that they
     /// asked for it; else what was heard of it and what was not, once the voice has told how much.
     /// None after a stop, said or by a press (`stopped_us`, the last one's time): they wanted no
@@ -997,13 +1014,31 @@ pub(crate) fn split(words: &str, heard: u32) -> (&str, &str) {
 /// A line of the lamp's as a model is told it: the words `heard`, and those it never got to say,
 /// `unheard`, none when it said them after all or nobody told how much was heard.
 pub fn you_said(heard: &str, unheard: &str, cut: bool) -> String {
+    you_said_from(false, heard, unheard, cut)
+}
+
+/// The same of an answer that took a picture first, where `pictured`.
+pub fn you_said_from(pictured: bool, heard: &str, unheard: &str, cut: bool) -> String {
+    let (you, it) = you(pictured);
     match (heard, unheard) {
-        _ if !cut => format!("you said: \"{heard}\""),
-        (_, "") => format!("you said: \"{heard}\" (cut short)"),
+        _ if !cut => format!("{you} said{it}: \"{heard}\""),
+        (_, "") => format!("{you} said{it}: \"{heard}\" (cut short)"),
         ("", _) => format!(
-            "you had just begun to say: \"{unheard}\" (cut short, and they heard almost none of it)"
+            "{you} had just begun to say{it}: \"{unheard}\" (cut short, and they heard almost none of it)"
         ),
-        _ => format!("you said: \"{heard}\" (cut short, and they did not hear: \"{unheard}\")"),
+        _ => {
+            format!("{you} said{it}: \"{heard}\" (cut short, and they did not hear: \"{unheard}\")")
+        }
+    }
+}
+
+/// What stands before and after "said" of the lamp's own words, with whether they came from a picture.
+/// Told alike either way, the talk copied its own earlier answers, "Let me look." and what it saw, and
+/// left out the look: 15 of 144 questions, six talks of 24, and none once told so (Bench M2 (b), 26 Dec).
+pub fn you(pictured: bool) -> (&'static str, &'static str) {
+    match pictured {
+        true => ("you took a picture, and", " from it"),
+        false => ("you", ""),
     }
 }
 
@@ -1127,19 +1162,6 @@ pub fn sound(line: Option<&HearingLine>, was: Option<&LineWas>) -> String {
     format!("Of that sound you know: {}. ", known.join("; "))
 }
 
-/// What stands in the person's place when no words came of the sound that cut the answer.
-fn no_words(words: &str, heard: u32, sound: &str) -> String {
-    let was = was(words, Some(heard));
-    format!(
-        "(Nobody's words: a sound came while you were speaking, and you stopped. No words could be made \
-out in it. It may be a person, whose words can be lost under yours; your own voice, which your \
-microphones hear too; or a noise. {sound}{was} What you say next is heard right after that. You can \
-leave it there, as when somebody wanted you to stop: write only [quiet]. You can ask in a few words \
-whether they said something. Or you can go on, with the words not heard yet and nothing before them. \
-Choose as a person would.)"
-    )
-}
-
 /// What stands in the person's place when they called the lamp (`why`) and no words came of it.
 pub fn called_no_words(why: Option<CalledWhy>, sound: &str) -> String {
     let how = match why {
@@ -1198,6 +1220,23 @@ mod tests {
             format!("you said: \"{story}\" (cut short)")
         );
         assert_eq!(you_said(story, "", false), format!("you said: \"{story}\""));
+        assert_eq!(
+            you_said_from(true, "Two mugs.", "", false),
+            "you took a picture, and said from it: \"Two mugs.\""
+        );
+    }
+
+    /// Which lines had a picture is kept through a talk of a hundred questions, and let go by a forget.
+    #[test]
+    fn the_lines_with_a_picture_are_kept_until_a_forget() {
+        let held = Held::default();
+        for at in 1..=(PICTURED_KEPT as u64 + 1) {
+            held.took_a_picture(&format!("l-{at}"), at);
+        }
+        let has = |line: &str| held.from_a_picture(&["d-1-s1".to_owned(), line.to_owned()]);
+        assert!(!has("l-1") && has("l-2") && has("l-100") && !has("l-900"));
+        held.forget_asked(100);
+        assert!(!has("l-100") && has("l-101"));
     }
 
     /// The lines still open, as the talk has them.

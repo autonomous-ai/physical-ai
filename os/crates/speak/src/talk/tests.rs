@@ -12,6 +12,7 @@ fn piece(n: u32, text: &str, ended: Option<AnswerEnd>) -> TalkPiece {
         why: None,
         back_at: None,
         withheld: None,
+        own: None,
     }
 }
 

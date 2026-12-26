@@ -68,6 +68,7 @@ fn whole(id: &str, words: &str) -> TalkPiece {
         why: None,
         back_at: None,
         withheld: None,
+        own: None,
     }
 }
 

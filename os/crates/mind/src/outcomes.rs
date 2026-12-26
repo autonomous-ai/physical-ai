@@ -42,6 +42,8 @@ struct Said {
     /// The asks whose work `pai-tasks` has, each with how it stands there and where it is done, as
     /// `tasks/progress` last had it.
     works: Vec<(String, Stands, Option<String>)>,
+    /// The publisher instance on the last report.
+    writer: Option<String>,
     /// When that `pai-tasks` began.
     since_us: Option<u64>,
 }
@@ -103,6 +105,10 @@ impl Kept {
 
     /// The work there is now, as `tasks/progress` says it.
     pub fn works(&self, works: TasksProgress) {
+        self.works_from(works, None);
+    }
+
+    pub(crate) fn works_from(&self, works: TasksProgress, writer: Option<String>) {
         if let Ok(mut said) = self.said.lock() {
             said.works = works
                 .tasks
@@ -113,6 +119,7 @@ impl Kept {
                 })
                 .collect();
             said.since_us = works.since_us;
+            said.writer = writer;
         }
         self.arrived.notify_all();
     }
@@ -156,6 +163,37 @@ impl Kept {
     pub fn has(&self, ask: &str) -> bool {
         let said = self.said.lock();
         said.is_ok_and(|said| said.works.iter().any(|(work, ..)| work == ask))
+    }
+
+    /// A failure can reach us before the report that owes it. Both
+    /// the first reply and a later look wait for that report while the
+    /// publisher that listed the job in the queue is still there.
+    pub(crate) fn reply_to(
+        &self,
+        ask: &str,
+        at_us: u64,
+        until: Instant,
+        bus: &Bus,
+    ) -> Option<Began> {
+        let reply = self.began(ask, at_us, until)?;
+        if !matches!(reply, Began::Never | Began::Not(_)) {
+            return Some(reply);
+        }
+        let (writer, why) = {
+            let said = self.said.lock().ok()?;
+            match said.works.iter().find(|(work, ..)| work == ask) {
+                Some((_, Stands::Waits, _)) => {}
+                Some(_) => return Some(Began::Never),
+                None => return Some(reply),
+            }
+            (said.writer.clone(), said.of(ask)?.why.clone())
+        };
+        // An unknown writer is no evidence that the old one went away.
+        let writers = bus.publishers(TasksProgress::TOPIC).ok()?;
+        if writers.iter().any(|one| writer.as_ref() == Some(&one.boot)) {
+            return None;
+        }
+        Some(Began::Not(why.unwrap_or_else(|| "refused".to_owned())))
     }
 
     fn wait_for<T>(&self, until: Instant, found: impl Fn(&Said) -> Option<T>) -> Option<T> {
@@ -225,14 +263,18 @@ pub fn read(bus: &Bus, kept: Arc<Kept>) -> io::Result<()> {
 /// As [`read`], the work there is (`tasks/progress`), from `pai-tasks` alone.
 pub fn read_works(bus: &Bus, kept: Arc<Kept>) -> io::Result<()> {
     let subscriber = subscribe_works(bus)?;
-    each(subscriber, "mind-works", move |works: TasksProgress| {
-        kept.works(works);
-    })
+    each(
+        subscriber,
+        "mind-works",
+        move |works: TasksProgress, boot| {
+            kept.works_from(works, Some(boot));
+        },
+    )
 }
 
 /// The reading thread, on a subscription already made (a test names its senders).
 pub fn keep_from(subscriber: pai_bus::Subscriber, kept: Arc<Kept>) -> io::Result<()> {
-    each(subscriber, "mind-outcomes", move |act: ActProgress| {
+    each(subscriber, "mind-outcomes", move |act: ActProgress, _| {
         if act.check().is_ok()
             && let Some(end) = act.end()
         {
@@ -245,7 +287,7 @@ pub fn keep_from(subscriber: pai_bus::Subscriber, kept: Arc<Kept>) -> io::Result
 fn each<T: serde::de::DeserializeOwned>(
     mut subscriber: pai_bus::Subscriber,
     name: &str,
-    take: impl Fn(T) + Send + 'static,
+    take: impl Fn(T, String) + Send + 'static,
 ) -> io::Result<()> {
     std::thread::Builder::new()
         .name(name.into())
@@ -254,7 +296,7 @@ fn each<T: serde::de::DeserializeOwned>(
                 match subscriber.recv(READ_EVERY) {
                     Ok(Some(message)) => {
                         if let Ok(said) = message.parse() {
-                            take(said);
+                            take(said, message.header.boot);
                         }
                     }
                     Ok(None) => {}
@@ -407,6 +449,42 @@ mod tests {
             took_ms: 900,
             undone: Vec::new(),
             heard: None,
+        }
+    }
+
+    /// The last progress report and the end of the run travel on different topics.
+    #[test]
+    fn a_task_waiting_its_turn_cannot_hide_the_end_of_its_ask() {
+        let progress = || {
+            serde_json::from_value(json!({"store_id": "a".repeat(32), "since_us": 1,
+                "tasks": [{"id": 7, "ask":"ask-7", "line_us":2, "status":"started",
+                    "waits_for":"turn", "on":"robot"}]}))
+            .unwrap()
+        };
+        for end_first in [false, true] {
+            for (went, why, expected) in [
+                (Went::Failed, Some("failed"), Began::Never),
+                (Went::Dropped, Some("off"), Began::Never),
+                (Went::Did, None, Began::Begun(Some("robot".into()))),
+                (Went::Cut, None, Began::Begun(Some("robot".into()))),
+            ] {
+                let kept = Kept::default();
+                let end = RobotOutcome {
+                    who: Actor::Tasks,
+                    what: "run".into(),
+                    ..outcome("ask-7", went, why)
+                };
+                if end_first {
+                    kept.keep(end);
+                    kept.works(progress());
+                } else {
+                    kept.works(progress());
+                    kept.keep(outcome("other", Went::Did, None));
+                    assert_eq!(kept.began("ask-7", 2, Instant::now()), None);
+                    kept.keep(end);
+                }
+                assert_eq!(kept.began("ask-7", 2, Instant::now()), Some(expected));
+            }
         }
     }
 

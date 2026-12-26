@@ -57,6 +57,7 @@ fn piece(talk: &str, n: u32, text: &str, ended: Option<AnswerEnd>) -> TalkPiece 
         why: None,
         back_at: None,
         withheld: None,
+        own: None,
     }
 }
 
@@ -692,7 +693,10 @@ fn an_answer_goes_on_once_the_words_beside_it_are_known_to_be_for_others() {
     let long = "One two three four five six seven eight nine ten.";
     let words = piece("t-a", 1, long, Some(AnswerEnd::Whole));
     let mut room = Room::new();
-    room.desk.ask(for_somebody("a"), words).unwrap();
+    // Long enough that some of it is still to be said at the end.
+    let long = "The first train leaves at seven, and the next one an hour later.";
+    let long = piece("t-a", 1, long, Some(AnswerEnd::Whole));
+    room.desk.ask(for_somebody("a"), long).unwrap();
     assert_eq!(room.steps(4), ["a: begun"]);
     room.desk.talks(of_line("l-2", TurnState::Speaking, None));
     room.steps(20);
@@ -713,7 +717,7 @@ fn an_answer_goes_on_once_the_words_beside_it_are_known_to_be_for_others() {
     let stopped = room.heard();
     room.steps(20);
     assert_eq!(room.heard(), stopped, "they speak to it");
-    assert_eq!(room.desk.sounds(), Some("a"), "it isn't over yet");
+    assert_eq!(room.desk.sounds(), Some("a"), "it isn't over");
     // The line is over, and was for the lamp after all.
     room.desk
         .talks(of_line("l-2", TurnState::Ended, Some(true)));
@@ -916,6 +920,37 @@ fn it_answers_a_line_from_when_that_is_known_to_be_for_it() {
     assert_eq!(room.desk.answers(), None);
     room.desk.judged(&verdict("l-2", false));
     assert_eq!(room.desk.answers(), None, "said to somebody else");
+}
+
+/// While somebody speaks the answer stands still, and where that is, is what its end tells once they are known to speak to
+/// the lamp (contract 0.405). Spoken to somebody else, it goes on, and stands nowhere.
+#[test]
+fn where_an_answer_stands_is_what_its_end_tells() {
+    for before in [0, 40] {
+        for for_it in [true, false] {
+            let mut room = Room::new();
+            let long = "One two three four five six seven eight nine ten.";
+            let whole = piece("t-a", 1, long, Some(AnswerEnd::Whole));
+            room.desk.ask(minds("a"), whole).unwrap();
+            room.steps(before);
+            assert_eq!(room.desk.silent(), None, "it sounds");
+            room.desk.talks(of_line("l-2", TurnState::Speaking, None));
+            room.steps(30);
+            let stands = room.desk.silent().expect("it stands still");
+            assert_eq!(stands.is_some_and(|heard| heard > 0), before > 0);
+            assert_eq!(room.desk.answers(), Some(("l-1", false)));
+            room.steps(30);
+            assert_eq!(room.desk.silent(), Some(stands));
+            room.desk
+                .talks(of_line("l-2", TurnState::Ended, Some(true)));
+            room.desk.judged(&verdict("l-2", for_it));
+            assert_eq!(room.desk.silent(), None);
+            let told = room.steps(4).to_vec();
+            let how = if before > 0 { "Cut" } else { "Dropped" };
+            let end = format!("a: {how} user_interrupted person {}", stands.unwrap_or(0));
+            assert_eq!(told.contains(&end), for_it, "{told:?}");
+        }
+    }
 }
 
 /// Each line is settled by itself. One said earlier but settled later isn't the one it owes an answer, whether the

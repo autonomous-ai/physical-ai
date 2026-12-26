@@ -35,10 +35,6 @@ pub const ARRIVED: Duration = Duration::from_secs(4);
 pub const TOLD: &str = "\n\nWhat is in front of you now you know only from see, which takes a picture at once: before that \
 you can't tell whether a thing is there.";
 
-/// What is so of `see` while they don't want to be watched, told beside that setting (contract 0.402).
-pub const UNWATCHED: &str = " While watching_desk is off you take no picture by yourself. When they ask \
-you something only a picture tells, their asking is the yes to one, and see takes it.";
-
 /// Why there is no picture.
 pub mod why {
     /// The slide is shut, or the lamp is muted.

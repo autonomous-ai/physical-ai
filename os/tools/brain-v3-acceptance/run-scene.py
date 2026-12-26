@@ -419,7 +419,9 @@ SCENES = {
                          run=LOOP + ("--thought-script", THOUGHT_NOTE), pages=True),
     # A skill that fits somebody who came back, picked by the stream; `--kit` for the skills.
     "thought-welcome": dict(file="thought-welcome.scene", at="10:00", speed=1,
-                            run=LOOP + ("--thought-script", THOUGHT_WELCOME)),
+                            run=LOOP + ("--thought-script", THOUGHT_WELCOME,
+                                        "--mind-script", os.path.join(SCENE_FILES, "thought-welcome.model.json"),
+                                        "--asked-script", os.path.join(SCENE_FILES, "thought-welcome.asked.json"))),
     # The first minute (the product owner's bar, 23 Dec), on the stream's virtual lamp.
     "first-arrival": dict(file="first-arrival.scene", at="10:00", speed=1, run=("--brain",)),
     "first-arrival-awake": dict(file="first-arrival-awake.scene", at="10:00", speed=1, run=("--brain",)),

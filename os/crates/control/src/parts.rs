@@ -983,6 +983,7 @@ impl Lamp {
                 why: None,
                 back_at: None,
                 withheld: None,
+                own: None,
             }),
         };
         let (from, kind) = (ActFrom::Computer, ActionKind::Talk);

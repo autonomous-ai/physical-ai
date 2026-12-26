@@ -140,12 +140,13 @@ impl Remembered {
 
     /// What takes back each one [`Self::told`] tells, in its order. Memory counts each person's own
     /// from 1, so its numbers alone don't say which is meant. `person` is whom this was read for.
-    pub fn takes_back(&self, person: Option<&str>) -> Vec<TakeBack> {
+    /// With each, whether it is between the two of them.
+    pub fn takes_back(&self, person: Option<&str>) -> Vec<(TakeBack, bool)> {
         let theirs = self.person.iter().flat_map(|one| &one.asked);
-        let theirs = theirs.map(|one| TakeBack::of(person, one.id));
+        let theirs = theirs.map(|one| (TakeBack::of(person, one.id), one.secret));
         let rooms = self.today.iter().flat_map(|today| &today.asked);
         theirs
-            .chain(rooms.map(|one| TakeBack::of(None, one.id)))
+            .chain(rooms.map(|one| (TakeBack::of(None, one.id), one.secret)))
             .collect()
     }
 }
@@ -343,6 +344,7 @@ mod tests {
             id: 7,
             text: text.into(),
             until_unix_ms: None,
+            secret: false,
         }]
     }
 
@@ -354,6 +356,7 @@ mod tests {
             id: 8,
             text: "say nothing until noon".into(),
             until_unix_ms: Some(500),
+            secret: false,
         });
         let all = Remembered {
             today: Some(MemoryToday {
@@ -459,8 +462,8 @@ mod tests {
         assert_eq!(
             all.takes_back(Some("p-0123456789abcdef")),
             [
-                TakeBack::of(Some("p-0123456789abcdef"), 7),
-                TakeBack::of(None, 7)
+                (TakeBack::of(Some("p-0123456789abcdef"), 7), false),
+                (TakeBack::of(None, 7), false)
             ]
         );
     }
