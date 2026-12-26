@@ -10,7 +10,9 @@
 //! It only says what the model answered. No answer is told as no answer, never as a yes or a no:
 //! what then happens to the line is the caller's.
 use crate::model::{Ask, Model, Piece, Taken};
-use pai_msgs::{CallKind, FACED_BEFORE_US, HearingLine, WorldEventKind, WorldView};
+use pai_msgs::{
+    CallKind, Called, CalledWhy, FACED_BEFORE_US, HearingLine, WorldEventKind, WorldView,
+};
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::fmt::Write as _;
@@ -68,6 +70,8 @@ pub enum Who {
 pub struct Before {
     /// The world's event number. A line's age changes between pause and final.
     pub event: u64,
+    /// A settled call on this heard line. Silence and a reply prove nothing by themselves.
+    pub called: Option<Called>,
     pub ago_s: u64,
     pub who: Who,
     pub words: String,
@@ -132,7 +136,7 @@ pub(crate) struct Room {
     turned: Option<Turned>,
     view: View,
     sounds: Sounds,
-    before: Vec<(u64, Who)>,
+    before: Vec<(u64, Who, Option<Called>)>,
     words: String,
     saying: Option<String>,
     noise: Option<u8>,
@@ -157,7 +161,7 @@ impl Room {
     pub(crate) fn still_applies(&self, now: &Self, same_source: bool) -> bool {
         let gone = self
             .before
-            .partition_point(|(event, _)| now.oldest.is_some_and(|oldest| *event < oldest));
+            .partition_point(|(event, _, _)| now.oldest.is_some_and(|oldest| *event < oldest));
         self.forgot_us == now.forgot_us
             && self.asked_with(&now.words)
             && self.noise == now.noise
@@ -184,13 +188,13 @@ impl Room {
         // the source itself changed, also check whether it switched
         // away from (or back to) the speaker of an expired line.
         if !same_source {
-            for (_, who) in &self.before[..gone] {
+            for (_, who, _) in &self.before[..gone] {
                 old.told(who);
                 new.told(who);
             }
         }
-        for ((event, who), (other, speaker)) in shared.iter().zip(&now.before) {
-            if event != other || old.told(who) != new.told(speaker) {
+        for ((event, who, then), (other, speaker, call)) in shared.iter().zip(&now.before) {
+            if event != other || then != call || old.told(who) != new.told(speaker) {
                 return false;
             }
         }
@@ -216,7 +220,7 @@ impl Heard {
             before: self
                 .before
                 .iter()
-                .map(|line| (line.event, line.who.clone()))
+                .map(|line| (line.event, line.who.clone(), line.called))
                 .collect(),
         }
     }
@@ -231,6 +235,11 @@ impl Heard {
             let list = world.happened.iter().flat_map(|list| &list.entries);
             list.filter(move |entry| entry.at_us <= over_us)
         };
+        // pai-world puts a settled verdict in the heard entry if it has
+        // not gone out yet. Otherwise it sends a later event for that line.
+        let judgments: HashMap<_, _> = entries()
+            .filter_map(|entry| Some((entry.r#ref.as_deref()?, entry.judged?)))
+            .collect();
         let before = entries().filter_map(|entry| {
             let (who, words) = match (&entry.heard, &entry.said) {
                 (Some(heard), _) if entry.r#ref.as_ref() != Some(&line.line) => {
@@ -244,8 +253,16 @@ impl Heard {
                 _ => return None,
             };
             let ago_s = (over_us - entry.at_us) / 1_000_000;
+            let called = entry.heard.as_ref().and_then(|heard| {
+                entry
+                    .r#ref
+                    .as_deref()
+                    .and_then(|id| judgments.get(id).copied())
+                    .or(heard.called)
+            });
             Some(Before {
                 event: entry.n,
+                called,
                 ago_s,
                 who,
                 words,
@@ -432,8 +449,26 @@ pub(crate) fn quoted(words: &str) -> String {
     format!("\"{}\"", words.replace('"', "'"))
 }
 
-/// What the model is told of the line and the room.
+/// Its own earlier judgment is not the same as hearing its name.
+fn prior_call(called: Called) -> &'static str {
+    match called.why {
+        Some(CalledWhy::Name) => " (You heard your name.)",
+        Some(CalledWhy::Touch) => " (Someone touched you.)",
+        Some(CalledWhy::ForMe) => " (You took this to be for you.)",
+        Some(CalledWhy::Computer) => " (A computer opened this turn.)",
+        Some(CalledWhy::Typed) => " (Someone typed this to you.)",
+        Some(CalledWhy::Window) => " (This followed your words.)",
+        None if !called.open => " (You left this alone.)",
+        None => "",
+    }
+}
+
+/// What the judge of whom a line was for is told of the room.
 pub fn told(heard: &Heard) -> String {
+    in_the_room(heard, true)
+}
+
+fn in_the_room(heard: &Heard, with_calls: bool) -> String {
     let mut voices = Voices::default();
     let mut text = match heard.view {
         View::Shut => "Your camera is shut, so you can't see who is here.\n".to_owned(),
@@ -455,7 +490,12 @@ pub fn told(heard: &Heard) -> String {
     for said in &before {
         let who = voices.told(&said.who);
         let words = quoted(&said.words);
-        let _ = writeln!(text, "- {} s ago, {who} said: {words}", said.ago_s);
+        let note = if with_calls {
+            said.called.map_or("", prior_call)
+        } else {
+            ""
+        };
+        let _ = writeln!(text, "- {} s ago, {who} said: {words}{note}", said.ago_s);
     }
     if before.is_empty() {
         text.push_str("- nothing\n");
@@ -517,7 +557,7 @@ pub fn told(heard: &Heard) -> String {
 /// now. A length alone moved its answer little, and told at the first ask it made whole sentences
 /// look cut (hear-m2, #12964, 25 Dec).
 pub fn told_at_a_pause(heard: &Heard, waited: &[Duration], quiet: Duration) -> String {
-    let mut text = told(heard);
+    let mut text = in_the_room(heard, false);
     if waited.is_empty() {
         return text;
     }
@@ -759,6 +799,7 @@ mod tests {
     fn before(ago_s: u64, who: Who, words: &str) -> Before {
         Before {
             event: 0,
+            called: None,
             ago_s,
             who,
             words: words.into(),
@@ -953,6 +994,57 @@ mod tests {
             "ymax": 0.6, "confidence": 0.9});
         serde_json::json!({"camera": true,
             "faces": {"at_us": 100 * S, "faces": vec![face; faces]}})
+    }
+
+    #[test]
+    fn earlier_calls_belong_to_their_lines_even_before_the_lamp_has_spoken() {
+        let mut entries = serde_json::json!([
+            {"kind":"heard","at_us":80*S,"ref":"l-1","heard":{"words":"Anna?","faced":false,
+                "sound":{"for_ms":930,"voice":71},"called":{"open":false}}},
+            {"kind":"heard","at_us":84*S,"ref":"l-2","heard":{"words":"Yes?","faced":false,
+                "sound":{"for_ms":700,"voice":42}}},
+            {"kind":"heard","at_us":87*S,"ref":"l-3","heard":{"words":"Hello.","faced":false}},
+            {"kind":"judged","at_us":88*S,"ref":"l-3","judged":{"open":true,"why":"for_me"}},
+            {"kind":"judged","at_us":89*S,"ref":"l-9","judged":{"open":false}},
+            {"kind":"judged","at_us":105*S,"ref":"l-2","judged":{"open":true,"why":"name"}}
+        ]);
+        let first = world(look(0), entries.clone());
+        let heard = Heard::of(&line(None), 102 * S, &first).unwrap();
+        let text = told(&heard);
+        assert!(text.contains("voice A said: \"Anna?\" (You left this alone.)"));
+        assert!(text.contains("voice B said: \"Yes?\"\n"));
+        assert!(text.contains("somebody said: \"Hello.\" (You took this to be for you.)"));
+        assert_eq!(text.matches("You left this alone.").count(), 1);
+        assert!(!text.contains("You heard your name."));
+        assert!(!told_at_a_pause(&heard, &[], Duration::ZERO).contains("You left this alone."));
+        // An earlier decision arrived between this pause and the final line.
+        entries[5]["at_us"] = (101 * S).into();
+        let last = world(look(0), entries);
+        let now = Heard::of(&line(None), 102 * S, &last).unwrap();
+        assert!(told(&now).contains("voice B said: \"Yes?\" (You heard your name.)"));
+        assert!(!heard.room(&first).still_applies(&now.room(&last), true));
+        assert_eq!(
+            told_at_a_pause(&heard, &[], Duration::ZERO),
+            told_at_a_pause(&now, &[], Duration::ZERO)
+        );
+    }
+
+    #[test]
+    fn an_answer_does_not_turn_a_guess_into_a_call() {
+        let room = world(
+            look(0),
+            serde_json::json!([
+                {"kind":"heard","at_us":80*S,"ref":"l-1","heard":{"words":"The window?","faced":false,
+                    "called":{"open":true,"why":"for_me"}}},
+                {"kind":"said","at_us":81*S,"ref":"l-1","said":{"text":"Which one?","by":"lamp","answers":"l-1"}},
+                {"kind":"heard","at_us":84*S,"ref":"l-2","heard":{"words":"That one.","faced":false}}
+            ]),
+        );
+        let heard = Heard::of(&line(None), 102 * S, &room).unwrap();
+        let text = told(&heard);
+        assert_eq!(text.matches("You took this to be for you.").count(), 1);
+        assert!(text.contains("you said: \"Which one?\"\n"));
+        assert!(!text.contains("left this alone") && !text.contains("heard your name"));
     }
 
     #[test]
