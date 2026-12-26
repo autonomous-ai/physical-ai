@@ -756,6 +756,24 @@ fn main() -> io::Result<()> {
     ] {
         told.follow(&bus, topic)?;
     }
+    // The microphone as `pai-hear` gets it, each block: when it was heard, how loud it is, and whether it is the lamp's own.
+    if let Ok(mut cleaned) = bus.subscribe("mic2/audio", "answers_aloud") {
+        let mut table = io::BufWriter::new(fs::File::create(dir.join("mic2.tsv"))?);
+        thread::spawn(move || {
+            loop {
+                if let Ok(Some(message)) = cleaned.recv(Duration::from_millis(100))
+                    && let Ok((header, bytes)) = pai_msgs::MicrophoneSound::split(&message.payload)
+                {
+                    let sound = samples(bytes);
+                    let power: f64 = sound.iter().map(|s| f64::from(*s).powi(2)).sum();
+                    let loud = (power / sound.len().max(1) as f64).sqrt();
+                    let (at_us, own) = (message.header.at_us, header.own);
+                    let _ = writeln!(table, "{at_us}\t{}\t{loud:.0}\t{own:?}", sound.len());
+                    let _ = table.flush();
+                }
+            }
+        });
+    }
     let sound_us = Arc::new(AtomicU64::new(0));
     let counted = sound_us.clone();
     let mut speaker = bus.subscribe(Audio::PLAY_TOPIC, "answers_aloud")?;
