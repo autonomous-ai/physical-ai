@@ -2674,6 +2674,71 @@ fn a_stop_told_at_a_pause_is_not_told_again_at_the_lines_end() {
     }
 }
 
+/// The stop has already been acted on. That does not settle whose line it was.
+/// Even a one-word misreading must go back to the judge with the new evidence.
+#[test]
+fn a_stop_at_a_pause_cannot_answer_for_another_speaker() {
+    use crate::for_me::Heard;
+    let world = serde_json::from_value(serde_json::json!({
+        "people_in_view": 0, "known_in_view": 0, "facing_lamp": 0, "someone_talking": false,
+        "talking_to": "unknown", "voices_recent": 0, "conversation_open": false,
+        "window_left_ms": 0, "tasks_running": 0, "privacy": "open", "muted": false,
+        "quiet_hours": false, "room": "quiet", "at_ms": 1, "seq": 1, "people": [],
+    }))
+    .unwrap();
+    let room = |line: &HearingLine, sounds, saying| {
+        let mut heard = Heard::of(line, 103 * S, &world).unwrap();
+        heard.sounds = sounds;
+        heard.saying = saying;
+        heard.room(&world)
+    };
+    for (kind, words) in [(CallKind::Stop, "So."), (CallKind::Pause, "How long?")] {
+        for change in ["same", "voice", "sure", "saying", "missing"] {
+            let mut call = over_its_words();
+            stop_heard(&mut call, None, 101 * S);
+            call.listened(102 * S);
+            at_a_pause(&mut call, "l-1", words, 102 * S);
+            assert_eq!(asked_at_pauses(&mut call, 102 * S), [(102 * S, true)]);
+            let mut end = final_line("l-1", words, 100 * S);
+            let then = room(&end, call.sounds("l-1"), None);
+            call.lines[0].pause.as_mut().unwrap().room = Some(then);
+            call.answered_at_a_pause("l-1", 102 * S, Answer::Asks(kind));
+            assert_eq!(
+                said(&mut call, 103 * S),
+                [("l-1".into(), false, Some(kind))]
+            );
+            if change == "voice" {
+                end.sound = Some(HeardSound {
+                    for_ms: 900,
+                    over_room_db: None,
+                    heard_by: None,
+                    early: false,
+                    voice: Some(61),
+                });
+            }
+            if change == "sure" {
+                end.person_sure = Some(90);
+            }
+            let saying = (change == "saying").then(|| "Once upon a time".to_owned());
+            call.words_in(&end, 104 * S, |sounds| {
+                (change != "missing").then(|| room(&end, sounds, saying))
+            });
+            if change == "same" {
+                assert_eq!(settled_of(&mut call, 104 * S).kind, Some(kind));
+                assert!(call.to_ask().is_empty());
+                continue;
+            }
+            let pending = call.take(104 * S);
+            assert!(pending.iter().all(|v| v.kind.is_none() && !v.settled));
+            assert!(!call.sounds("l-1").stop);
+            answer(&mut call, "l-1", Answer::ForTheLamp);
+            let last = settled_of(&mut call, 105 * S);
+            assert!(last.called.open && last.kind.is_none());
+            assert!(call.take(106 * S).is_empty());
+        }
+    }
+}
+
 /// Which words a pause can tell of: those heard before it was told, also one whose score came a moment after
 /// the last sound, and also where the line has paused again before the model answered. One heard since, or
 /// one the model wasn't told of, waits for the next.

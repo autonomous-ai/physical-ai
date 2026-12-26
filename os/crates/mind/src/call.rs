@@ -936,11 +936,16 @@ impl Call {
     /// the backup for what no model heard, and what tells "stop" from "stop,
     /// and what time is it".
     pub fn words(&mut self, heard: &HearingLine, now_us: u64) {
-        self.words_in(heard, now_us, || None);
+        self.words_in(heard, now_us, |_| None);
     }
 
     /// Only re-read the room if a verdict could carry over from the pause.
-    fn words_in(&mut self, heard: &HearingLine, now_us: u64, room: impl FnOnce() -> Option<Room>) {
+    fn words_in(
+        &mut self,
+        heard: &HearingLine,
+        now_us: u64,
+        room: impl FnOnce(Sounds) -> Option<Room>,
+    ) {
         if !heard.r#final {
             self.paused(heard);
             return;
@@ -965,6 +970,7 @@ impl Call {
             return;
         };
         let speaks = self.speaks();
+        let mut sounds = self.sounds(&heard.line);
         let line = &mut self.lines[index];
         if line.settled {
             return;
@@ -990,24 +996,25 @@ impl Call {
             return;
         };
         // Removing the pause also keeps an answer still in flight from settling
-        // the final line. A stop already told at the pause stands as before.
-        let told = |pause: &Pause| matches!(pause.to, ToWhom::Said(Answer::Asks(_)));
+        // the final line. A stop already acted on closed its own sound. Compare
+        // with that sound present, but never offer it as a new stop on a retry.
+        let told = pause
+            .as_ref()
+            .is_some_and(|pause| matches!(pause.to, ToWhom::Said(Answer::Asks(_))));
         line.pause = pause.filter(|pause| {
             let before = &pause.heard;
             if line.sound_open || !same_words(before.words.as_deref().unwrap_or_default(), words) {
                 return false;
             }
-            if told(pause) {
-                return true;
-            }
+            sounds.stop |= told;
             let voice = |line: &HearingLine| line.sound.and_then(|sound| sound.voice);
             let same_source = before.face == heard.face && voice(before) == voice(heard);
             match &pause.room {
-                Some(then) => room().is_some_and(|now| then.still_applies(&now, same_source)),
+                Some(then) => room(sounds).is_some_and(|now| then.still_applies(&now, same_source)),
                 None => same_source && before.person_sure == heard.person_sure,
             }
         });
-        let told_at_its_pause = line.pause.as_ref().is_some_and(told);
+        let told_at_its_pause = told && line.pause.is_some();
         if let Some(pause) = &mut line.pause {
             pause.heard = heard.clone();
             if let ToWhom::Said(answer) = pause.to {
@@ -1024,7 +1031,7 @@ impl Call {
             (Some(_), None)
                 if words.trim().is_empty()
                     || told_at_its_pause
-                    || !line.unsure && words.split_whitespace().nth(1).is_none() => {}
+                    || !told && !line.unsure && words.split_whitespace().nth(1).is_none() => {}
             // It asked more than the stop the model heard, or the model was wrong, or it was a stop
             // and its words are written wrong ("So."): asked about as any other line, and told what
             // its sound was like ([`Call::sounds`]).
