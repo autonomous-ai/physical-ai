@@ -298,6 +298,7 @@ fn an_ask_is_kept_as_asked_and_answered_with_what_came_of_it() {
         ("watching_desk", "off"),
         ("language", "es"),
         ("voice", "Brian"),
+        ("speech_speed", "slow"),
     ] {
         let ask = json!({"line": "l-1", "name": name, "value": value});
         let kept = json!({"value": value, "changed": true});

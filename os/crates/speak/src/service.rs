@@ -614,7 +614,6 @@ mod tests {
         }
     }
 
-    /// Each service is asked as the old voice asks it.
     #[test]
     fn the_next_line_uses_the_saved_pace_in_the_request_and_cache() {
         let dir = tempfile::tempdir().unwrap();
@@ -649,6 +648,7 @@ mod tests {
         }
     }
 
+    /// Each service is asked as the old voice asks it.
     #[test]
     fn each_service_is_asked_in_its_own_way() {
         let of = |provider, base_url: &str, model: &str| {

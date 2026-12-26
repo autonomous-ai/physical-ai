@@ -489,12 +489,11 @@ pub fn turn_skills(skills: &[(String, String)]) -> Option<Value> {
         function(
             TURN_SKILLS,
             &format!(
-                "Your skills, and whether each is on: what you do by yourself, such as reminding them to drink \
-                 water, telling them how to sit or stretch, saying hello or giving the morning's agenda. Asked to \
-                 stop one, or to do it again, turn it off or on here: \"Stop reminding me to drink water\" is this, \
-                 when they set no such reminder themselves. Saying okay without this changes nothing: you would do \
-                 it again the next time. Asked whether one is on, leave `to` out: then nothing changes, and you are \
-                 told. What each does:{each}"
+                "Turn one of the skills below on when asked to start doing it, off when asked to stop. \
+                 This includes keeping an eye on something, such as helping with posture by noticing \
+                 when they lean in. Use only what a listed skill can do and say exactly what it covers. \
+                 A promise alone changes nothing. For a status question leave `to` out. \
+                 A reminder they set themselves belongs to their reminders. What each does:{each}"
             ),
             json!({"type": "object", "properties": {
                 "skills": {"type": "array", "items": {"type": "string", "enum": names},
@@ -585,18 +584,17 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
         ),
         function(
             "remember",
-            "Keep something the person asked you to remember, in their words.",
+            "Keep a fact they ask you to remember, in their words. How they want you to address them belongs to from_now_on.",
             json!({"type": "object", "properties": {"text": {"type": "string"}},
                    "required": ["text"]}),
         ),
         function(
             FROM_NOW_ON,
-            "Keep what the person asks of you for good: who you are to be, how you are to speak or \
-             behave with them, or what you are to leave out. Playing along in one answer keeps \
-             nothing: without this you have forgotten it by the next. Not for this one answer, and \
-             not for something about them, which is remember. For a time is for good until then: \
-             asked to be quiet for an hour or until seven, saying nothing now is not enough, you \
-             would speak again at the next thing you notice. When it changes one they asked before, \
+            "Keep an instruction for future answers, including what to call them, even if they don't say \
+             'from now on'. A request to use a nickname is an instruction. Using it in this answer alone \
+             loses it. Also for how to behave, what to leave out or how long to be quiet. Ignore one-off requests here. \
+             Change a setting or a skill through its own function. \
+             When it changes one they asked before, \
              give that one's number: this takes its place, and without it the old one still holds. \
              Then tell them in a few words that you will, also when you \
              are to be quiet.",
