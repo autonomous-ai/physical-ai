@@ -209,7 +209,7 @@ async fn a_stop_written_as_another_word_is_asked_about_and_told_as_it_sounded() 
     voice.publish_json(monotonic_us(), &speaks).unwrap();
     // Read in this order: 100 ms is ten looks.
     tokio::time::sleep(Duration::from_millis(100)).await;
-    let heard = json!({"score": 0.96, "ago_ms": 0});
+    let heard = json!({"score": 0.96, "ago_ms": 0, "over": {"words": true}});
     stops.publish_json(monotonic_us(), &heard).unwrap();
     tokio::time::sleep(Duration::from_millis(100)).await;
     lamp.says("l-1", "So.");

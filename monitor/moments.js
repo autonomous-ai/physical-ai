@@ -275,7 +275,7 @@
       return { id, at, start, text: (l.line && l.line[1].words && l.line[1].words + (l.line[1].final === false ? " …" : "")) || (near && near.text) || null,   // " …": still being said (contract 0.158)
                called: !!(called && called.open), why: called ? called.why || null : null,
                kind: verdict ? verdict.kind || null : null, score: verdict && verdict.score != null ? verdict.score : null, waited: verdict ? verdict.waited_ms : null,
-               unsure: !!(verdict && verdict.unsure), unknown: verdict && !verdict.called ? verdict.untold || UNTOLD : null, by: l.listening ? { step: l.listening[1].step || null, for_me: l.listening[1].for_me } : null,
+               unknown: verdict && !verdict.called ? verdict.untold || UNTOLD : null, by: l.listening ? { step: l.listening[1].step || null, for_me: l.listening[1].for_me } : null,
                who: l.line ? l.line[1].who : null, model: l.model };
     }
 

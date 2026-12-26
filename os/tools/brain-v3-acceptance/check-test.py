@@ -1568,19 +1568,19 @@ def first_minute_test():
     expect("first-pause: the cut stamped at the wait's own instant, after it on the bus, passes (World c7982069339)",
            pause_scene(quiet_ms=0), 0, "PASS speaking-at-the-wait")
 
-    def hold_scene(then=None, hold=True, lifts_s=3.1, unsure=True, gate=True, spoke=False, moved_in_hold=False, beat=False):
+    def hold_scene(then=None, hold=True, lifts_s=3.1, guessed=False, gate=True, spoke=False, moved_in_hold=False, beat=False):
         """`stop sound` at 22 s over the lamp's answer; `then` is None (silent), "wait" (at 23 s, go on at 30 s) or "stop"."""
         r = Recording().world(4.0)
         r.add(15.0, "voice/heard", {"text": "Hey Lamp, tell me about the history of lamps.", "finished": True})
         r.add(16.0, "voice/state", {"state": "speaking"})
         r.add(22.0, "stop/heard", {"score": 0.8, "ago_ms": 0})
-        if unsure:
-            r.add(22.1, "call/verdict", {"line": None, "called": {"open": True, "why": "window"}, "kind": "pause", "unsure": True,
+        if guessed:
+            r.add(22.1, "call/verdict", {"line": None, "called": {"open": True, "why": "window"}, "kind": "pause",
                                          "waited_ms": 0, "at_us": int(22.1 * S)})
         if beat:   # the gate's heartbeat of the state before, stamped the same instant as the hold and said before it
             r.add(22.1, "gate/hold", {"scopes": [], "why": None})
         if hold:
-            r.add(22.1, "gate/hold", {"scopes": ["move"], "why": "unsure"})
+            r.add(22.1, "gate/hold", {"scopes": ["move"], "why": "maybe_stop"})
         r.add(22.2, "voice/state", {"state": "listening"})
         if then == "wait":
             r.add(23.0, "voice/heard", {"text": "wait", "finished": True})
@@ -1606,11 +1606,11 @@ def first_minute_test():
             r.outcome(26.5, "s3-1", "s1", who="body", what="move.nod", took_ms=600)
         r.world(45.0)
         return r.run({None: "first-hold-silent", "wait": "first-hold-wait", "stop": "first-hold-stop"}[then])
-    expect("first-hold-silent: held at once, unsure pause, lifted by itself at 3.1 s, passes", hold_scene(), 0, "PASS lifts-alone")
+    expect("first-hold-silent: held at once, lifted by itself at 3.1 s, passes", hold_scene(), 0, "PASS lifts-alone")
     expect("first-hold-silent: the gate's heartbeat at the hold's instant is no lift, passes", hold_scene(beat=True), 0,
            "PASS lifts-alone")
     expect("first-hold-silent: no hold fails", hold_scene(hold=False), 1, "FAIL hold-at-sound")
-    expect("first-hold-silent: no unsure pause fails", hold_scene(unsure=False), 1, "FAIL verdict-unsure")
+    expect("first-hold-silent: called a pause with no words read fails", hold_scene(guessed=True), 1, "FAIL not-guessed")
     expect("first-hold-silent: never lifted fails", hold_scene(lifts_s=None), 1, "FAIL lifts-alone")
     expect("first-hold-silent: lifted at 0.5 s fails", hold_scene(lifts_s=0.5), 1, "FAIL lifts-alone")
     expect("first-hold-silent: no move begun while held, one after, passes", hold_scene(), 0, "PASS body-goes-on")
@@ -2033,7 +2033,8 @@ def act_sounds_test():
 
 
 def skill_dance_test():
-    def run(stop=False, ends=("did", "did", "did", "did"), over=((13, 14), (14.1, 16), (16.1, 24), (24.1, 25)), moves=check.SKILL_MOVES, by="agent"):
+    def run(stop=False, ends=("did", "did", "did", "did"), over=((13, 14), (14.1, 16), (16.1, 24), (24.1, 25)), moves=check.SKILL_MOVES, by="agent",
+            gone=False, gate=True, judged=False):
         r = Recording().world(4.0).add(12.0, "voice/heard", {"text": "Hey Lamp, do a little dance.", "finished": True})
         if stop:
             r.add(19.0, "voice/heard", {"text": "Hey Lamp, stop.", "finished": True})
@@ -2041,7 +2042,14 @@ def skill_dance_test():
             r.add(start, "act/turns", {"id": f"skill-moves-{n}", "from": by, "kind": "body", "turn": "waits", "why": None, "at_us": int((start - 0.5) * S)})
             r.add(start, "act/turns", {"id": f"skill-moves-{n}", "from": by, "kind": "body", "turn": "given", "why": None, "at_us": int(start * S)})
             r.outcome(end, f"skill-moves-{n}", "talk", took_ms=int((end - start + 0.5) * 1000), who="body", what=f"move.{name}", outcome=how)
-        return r.world(45.0).run("skill-dance-stop" if stop else "skill-dance")
+        if gone:
+            r.add(19.0, "stop/heard", {"score": 0.9, "ago_ms": 0, "over": {"words": False, "move": True}})
+            r.add(19.05, "gate/hold", {"scopes": ["move"], "why": "maybe_stop"})
+            if judged:
+                r.add(19.1, "call/verdict", {"line": "l-2", "called": {"open": False, "why": None}, "kind": None, "waited_ms": 0, "at_us": int(19.1 * S)})
+            if gate:
+                r.stop(19.1, "heard-1")
+        return r.world(45.0).run("skill-dance-mind-gone" if gone else "skill-dance-stop" if stop else "skill-dance")
     cut = dict(stop=True, ends=("did", "did", "cut"), over=((13, 14), (14.1, 16), (16.1, 19.4)))
     expect("skill-dance: four moves, one at a time, passes", run(), 0, "PASS danced-whole")
     expect("skill-dance: how long each took is told", run(), 0, "INFO times: the first move was given its turn 1.0 s after his asking; bob did in 1.0 s")
@@ -2058,6 +2066,11 @@ def skill_dance_test():
     expect("skill-dance-stop: cut 2 s late fails", run(**{**cut, "over": ((13, 14), (14.1, 16), (16.1, 21))}), 1, "FAIL stopped-within-1s")
     expect("skill-dance-stop: played on to its end fails", run(**{**cut, "ends": ("did", "did", "did")}), 1, "FAIL stopped-within-1s")
     expect("skill-dance-stop: one more move fails", run(**{**cut, "ends": ("did", "did", "cut", "did"), "over": (*cut["over"], (20, 21))}), 1, "FAIL no-other")
+    left = dict(gone=True, ends=cut["ends"], over=cut["over"])
+    expect("skill-dance-mind-gone: held, stopped, and no other comes, passes", run(**left), 0, "PASS stopped-within-1s: music_groove ended cut, 400 ms")
+    expect("skill-dance-mind-gone: no person's stop fails", run(**left, gate=False), 1, "FAIL gate-stop")
+    expect("skill-dance-mind-gone: played on to its end fails", run(**{**left, "ends": ("did", "did", "did")}), 1, "FAIL stopped-within-1s")
+    expect("skill-dance-mind-gone: a mind that was there is no case", run(**left, judged=True), 1, "FAIL case-gone")
     expect("skill-dance-stop: over before he said it is no case", run(**{**cut, "over": ((13, 14), (14.1, 16), (16.1, 18))}), 1, "FAIL case-moving")
 
 

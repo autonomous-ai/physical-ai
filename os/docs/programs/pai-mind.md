@@ -13,8 +13,8 @@ The lamp's words, what it does because a person asked, and whether each line was
 **The judge.** One question for each line heard: was it for the lamp? The answer is `call/verdict`, and no other program judges it. Its journal lines begin `pai-call:`, the name it had as a program of its own, and it needs no model.
 
 - **Called or not, and why:** the name, a touch, the talk still open after the lamp spoke, or the stream saying the line was for it.
-- **What kind of line it is:** a stop, a pause, or something to answer. A stop heard in the sound comes first; the words come after. When the sound can't tell "stop" from "wait", it says `unsure` until the words do.
-- **Early, then settled.** A call or a stop is said at once, so others can act on it. Then each line gets one `settled` verdict after its words are read. The voice answers by that one.
+- **What kind of line it is:** a stop, a pause, or something to answer. The sound can't tell "stop" from "wait", so it says which by the words. Until then `pai-gate` holds the motors and the voice is quiet, by `pai-stop`'s own word.
+- **Early, then settled.** A call is said at once, so others can act on it. Then each line gets one `settled` verdict after its words are read. The voice answers by that one.
 - **The time the talk stays open** after a call and after the lamp's own words.
 
 ## What it never does

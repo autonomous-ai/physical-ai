@@ -7549,7 +7549,6 @@ fn judged_as(line: &str, kind: pai_msgs::CallKind) -> pai_msgs::CallVerdict {
         waited_ms: 200,
         at_us: 1,
         kind: Some(kind),
-        unsure: false,
         settled: false,
         over: Vec::new(),
         stop_sound: false,
@@ -7584,7 +7583,6 @@ fn a_pause_on_the_bus_reaches_the_mind() {
         waited_ms: 0,
         at_us: 1,
         kind: Some(pai_msgs::CallKind::Pause),
-        unsure: false,
         settled: false,
         over: Vec::new(),
         stop_sound: false,
@@ -10453,7 +10451,6 @@ fn stop_said(line: &str, ago_ms: u32) -> pai_msgs::CallVerdict {
 /// (Reviewer 1 on #12831).
 #[tokio::test]
 async fn a_stop_ends_an_answer_that_has_not_begun_or_is_between_two_parts() {
-    use pai_msgs::CallKind;
     let story: String = (1..=40)
         .map(|night| format!("On night {night} the lamp thought about the moon till dawn. "))
         .collect();
@@ -10479,13 +10476,6 @@ async fn a_stop_ends_an_answer_that_has_not_begun_or_is_between_two_parts() {
     assert_eq!(stage.said.lock().unwrap().len(), 1, "the remark alone");
     // The voice is told, or the lamp would think of the answer on.
     assert_eq!(told_nothing(&stage), ["h-1.2-3"]);
-    // A pause it isn't sure of may be "Hey Lamp" itself: it ends nothing.
-    let unsure = crate::held::Calls::default();
-    unsure.keep(&pai_msgs::CallVerdict {
-        unsure: true,
-        ..judged_as("h-1.2-5", CallKind::Pause)
-    });
-    assert_eq!(unsure.stopped_us(), 0);
     // Between two parts: the part the voice may still have is taken back, and no more is asked.
     let (mind, _, room, stage, _) = in_a_room(Room::default(), None, vec![Turn::says(&[&story])]);
     let stopping = async {
@@ -10498,6 +10488,54 @@ async fn a_stop_ends_an_answer_that_has_not_begun_or_is_between_two_parts() {
     tokio::join!(mind.hear_aloud(asked), stopping);
     assert_eq!(stage.said.lock().unwrap().len(), 1);
     assert_eq!(stage.unsaid.lock().unwrap().len(), 1);
+}
+
+/// What the judge says of a sound over the lamp's words that the stop model took for a stop, with
+/// no word in it, or one that couldn't be read: its line as `pai-hear` says it.
+fn a_sound_like_a_stop(words_unknown: bool) -> Vec<pai_msgs::CallVerdict> {
+    let now_us = crate::clock::now_us();
+    let (id, start_us) = ("h-1.2-5", now_us.saturating_sub(500_000));
+    let mut call = call::Call::new();
+    call.voice(pai_msgs::Voice::Speaking, now_us.saturating_sub(2_000_000));
+    call.turn(id, pai_msgs::TurnState::Speaking, start_us);
+    let over = pai_msgs::StopOver {
+        words: true,
+        r#move: false,
+    };
+    assert!(call.stop_heard(None, over, now_us.saturating_sub(300_000)));
+    let mut line = json!({"line": id, "final": true, "called": {"open": false, "why": null},
+        "who": null, "start_us": start_us, "opened": "person"});
+    if words_unknown {
+        line["words_unknown"] = json!(true);
+    }
+    call.words(&serde_json::from_value(line).unwrap(), now_us);
+    call.take(now_us)
+}
+
+/// A click over a story that is still being written is no stop: the story is said to its end. Where
+/// nobody could read the sound, what the stop model heard stands (Reviewer 4 on #12964, 26 Dec).
+#[tokio::test]
+async fn a_click_over_a_story_still_being_written_ends_nothing() {
+    let nights: Vec<String> = (1..=10)
+        .map(|night| format!("On night {night} the lamp thought about the moon till dawn. "))
+        .collect();
+    let written: Vec<&str> = nights.iter().map(String::as_str).collect();
+    for words_unknown in [false, true] {
+        let turn = Turn::says(&written).every(Duration::from_millis(100));
+        let (mind, _, room, stage, _) = in_a_room(Room::default(), Some(Went::Did), vec![turn]);
+        let sound = async {
+            while stage.said.lock().unwrap().is_empty() {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            for verdict in a_sound_like_a_stop(words_unknown) {
+                room.judged.keep(&verdict);
+            }
+        };
+        let asked = said_ago("h-1.2-3", "tell me a story", 3);
+        tokio::join!(mind.hear_aloud(asked), sound);
+        let said = stage.said.lock().unwrap()[0].1.clone();
+        assert_eq!(said == nights.concat(), !words_unknown, "{said}");
+    }
 }
 
 /// The lines the voice was told get no words.
