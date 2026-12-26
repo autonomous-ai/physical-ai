@@ -1,8 +1,8 @@
 # The Dec 22 design, piece 13: a note's whole path. Run it with `run-scene.py thought-note` (pai-sim run DIR --kit --full
 # --brain --thought-script thought-note.thought.json, with memory beside the lamp). Before the lamp starts, the run puts a
 # page for yesterday in memory's folder, so the stream's opening, asked of `memory/page` at its start, carries it. The
-# person's arrival is a change, so `pai-thought` steps at once; its record keeps two notes: one of the day, which lands on
-# today's page, and one `about them:`, which lands on the owner's page and not on today's.
+# person's arrival is a change, so `pai-thought` steps at once; the script asks for a day note and a retired `about them:` note.
+# Only the day note reaches thought/step and today's page. The personal note must reach no page.
 0:05 arrive
 0:08 sit
 0:30 end
