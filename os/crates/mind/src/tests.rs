@@ -6939,8 +6939,17 @@ async fn a_job_that_waits_to_be_told_holds_no_later_one_up() {
 
 #[tokio::test]
 async fn skip_reminder_reaches_schedule_once_without_a_cancel_or_a_new_set() {
-    let stage = Stage {settings: acts::settings(), ..Stage::default()}
-        .answering(ACT_CALL,Ok(json!({"ok":true,"result":{"id":7,"status":"committed","skipped":[{"from":"2026-12-28","through":"2026-12-28"}]}})));
+    let stage = Stage {
+        settings: acts::settings(),
+        ..Stage::default()
+    }
+    .answering(ACT_CALL,Ok(json!({"ok":true,"result":{
+        "id":7,"status":"committed",
+        "skipped":[{"from":"2026-12-28","through":"2026-12-28"}],
+        "last_silent_day":"Monday 2026-12-28",
+        "message":"The last day off for this reminder is Monday 2026-12-28. The series continues.",
+        "due_unix_ms":1798513200000_u64, "local":"2026-12-29T10:00:00+07:00[Asia/Ho_Chi_Minh]", "clock":"10:00"
+    }})));
     let args = json!({"text":"water","day":"today"});
     let (mind, model, _, stage) = acting(
         vec![
@@ -6950,6 +6959,13 @@ async fn skip_reminder_reaches_schedule_once_without_a_cancel_or_a_new_set() {
         stage,
     );
     let (decision, _) = hear(&mind, line("l-71", "No water reminders for today.")).await;
+    let answer = model.asked()[1].messages.last().unwrap()["content"].to_string();
+    assert!(
+        answer.contains("last_silent_day")
+            && answer.contains("The last day off for this reminder is Monday 2026-12-28.")
+            && !answer.contains("Name the last day"),
+        "{answer}"
+    );
     assert!(model.asked()[0].tools.iter().any(|t| t == "skip_reminder"));
     let asked = stage.asked();
     assert_eq!(asked.len(), 1);

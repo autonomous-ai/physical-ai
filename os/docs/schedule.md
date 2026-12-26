@@ -1103,6 +1103,16 @@ An optional `time` in `HH:MM` picks one occurrence that day. A range starts
 on `day` and includes the last day in `through`. “Back on Friday” therefore
 ends the break on Thursday. `this_week` runs from today through Sunday.
 
+When the lamp confirms a pause, it names the last day off. The tool gives
+`last_silent_day` as a weekday and local date from the break just saved.
+For “I'm back on Friday” that day is Thursday. For “through Friday” it is
+Friday. A pause can start after the next ring, so the next due time alone
+cannot answer this. Skipping one occurrence gives its date and time instead.
+
+Restoring a day brings back the series at its existing times. Days can be
+put back in any order, even across a restart. The original series keeps
+its id and the other skipped days stay quiet.
+
 The reply, `get` and the list show `skipped` while the series carries exceptions.
 Each entry has `from` and `through` as local dates and an optional `time`.
 For example, `[{"from":"2026-12-29","through":"2026-12-30"}]` means the
