@@ -51,6 +51,7 @@ SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", 
            "split-hey", "split-reply", "split-unnamed", "split-room", "split-long", "split-two", "split-stop",
            "split-conversation", "new-lamp", "new-lamp-restarted", "settings")
 SCENES += ("reminder-asked", "asked-while-writing")
+SCENES += ("made-asleep",)
 SCENES += ("act-sounds", "act-sounds-talk", "act-sounds-stop")
 SCENES += ("come-back", "made-returns")
 SCENES += ("memory-put-right", "words-of-harm", "forget-everything")
@@ -5306,6 +5307,41 @@ def scene_made_reminders(messages, report, args, requests):
 
 
 scene_made_timers_restarted = scene_made_timers
+
+
+def scene_made_asleep(messages, report, args, requests):
+    """What they set to sound at its time does so on a lamp they put to sleep, once, within ten seconds of it, and the senses stay shut meanwhile.
+    Under a mute or a closed slide it is silent, and told once they open it again (contract 0.367)."""
+    lines, nexts, may = lines_of_its_own(messages), on(messages, "schedule/next"), on(messages, "gate/may_say")
+    senses = on(messages, "gate/senses")
+    for case in the_cases(report, args):
+        wrong = []
+        kept = next(((m, item) for m in nexts for item in m.payload.get("items") or [] if item.get("text") == case["text"]), None)
+        if not kept:
+            one_case(report, case["case"], ["never set"], "")
+            continue
+        due_us = kept[0].at_us + (kept[1]["due_unix_ms"] - kept[1]["set_unix_ms"]) * 1000
+        shut = next((m for m in senses if m.at_us > kept[0].at_us and m.payload.get("open") is False), None)
+        opens = next((m for m in senses if shut and m.at_us > shut.at_us and m.payload.get("open")), None)
+        if not (shut and opens and shut.at_us < due_us < opens.at_us):
+            one_case(report, case["case"], ["it wasn't due while the lamp was shut, so nothing is shown"], "")
+            continue
+        told = [m for m in lines if case["told"].lower() in m.payload["text"].lower()]
+        meant = "set" if case["rings"] else "nothing"
+        said = {m.payload.get("may") for m in may if shut.at_us + 1_000_000 < m.at_us < opens.at_us}
+        if said != {meant}:
+            wrong.append(f"`gate/may_say` said {sorted(map(str, said))} while it was shut, not {meant}")
+        if len(told) != 1:
+            wrong.append(f"told {len(told)} time(s)")
+        since_us = due_us if case["rings"] else opens.at_us
+        late_us = told[0].at_us - since_us if told else 0
+        if told and case["rings"] and told[0].at_us > opens.at_us:
+            wrong.append("silent until it was woken")
+        elif told and late_us < -1_000_000:
+            wrong.append(f"told {-late_us / 1e6:.1f} s too early")
+        elif told and late_us > TIMER_TOLD_WITHIN_US:
+            wrong.append(f"told only {late_us / 1e6:.1f} s after")
+        one_case(report, case["case"], wrong, f"told {late_us / 1e6:.1f} s after " + ("its time, the senses shut" if case["rings"] else "they opened it"))
 
 
 def scene_made_mutes(messages, report, args, requests):

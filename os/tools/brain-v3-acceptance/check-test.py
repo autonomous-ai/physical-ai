@@ -3109,6 +3109,35 @@ def made_new_lamp_test():
     expect("made-new-lamp: a line never heard is bad", run(hear=False), 1, "CASE bad new-lamp: a line was never heard")
 
 
+def made_asleep_test():
+    def run(rings=True, told=(54.5,), may=None, shut=20.0, opens=84.0, keep=True):
+        r = Recording().world(4.0)
+        r.add(10.0, "gate/senses", {"open": True})
+        r.add(10.0, "gate/may_say", {"may": "all"})
+        if keep:
+            r.add(14.0, "schedule/next", {"items": [{"text": "eggs", "set_unix_ms": 1_000, "due_unix_ms": 41_000}]})
+        r.add(shut, "gate/senses", {"open": False, "why": "put_to_sleep" if rings else "slide"})
+        for at_s in (shut + 0.1, shut + 5, opens - 5):
+            r.add(at_s, "gate/may_say", {"may": may or ("set" if rings else "nothing")})
+        r.add(opens, "gate/senses", {"open": True})
+        r.add(opens, "gate/may_say", {"may": "all"})
+        for at_s in told:
+            r.add(at_s, "voice/line", {"text": "Your eggs timer is done.", "by": "lamp"})
+        case = {"case": "timer" if rings else "slide", "text": "eggs", "told": "Your eggs timer is done", "rings": rings}
+        r.files = {"cases.json": json.dumps({"cases": [case]})}
+        return r.world(100.0).run("made-asleep", "--cases", "{dir}/cases.json")
+    expect("made-asleep: rung at its time, asleep, passes", run(), 0, "CASE ok timer: told 0.5 s after its time, the senses shut")
+    expect("made-asleep: behind the slide, told once it is open, passes", run(rings=False, told=(86.0,)), 0, "CASE ok slide: told 2.0 s after they opened it")
+    expect("made-asleep: silent until it was woken is bad", run(told=(85.0,)), 1, "CASE bad timer: silent until it was woken")
+    expect("made-asleep: never told is bad", run(told=()), 1, "CASE bad timer: told 0 time(s)")
+    expect("made-asleep: told twice is bad", run(told=(54.5, 86.0)), 1, "CASE bad timer: told 2 time(s)")
+    expect("made-asleep: rung behind the slide is bad", run(rings=False), 1, "s too early")
+    expect("made-asleep: rung late is bad", run(told=(70.0,)), 1, "CASE bad timer: told only 16.0 s after")
+    expect("made-asleep: all may be said asleep is bad", run(may="all"), 1, "`gate/may_say` said ['all'] while it was shut, not set")
+    expect("made-asleep: never set is bad", run(keep=False), 1, "CASE bad timer: never set")
+    expect("made-asleep: due after it was woken shows nothing", run(opens=50.0), 1, "nothing is shown")
+
+
 def made_mutes_test():
     def run(shut=20.4, opens=26.4, slip=None, says=None, mutes=((20.0, 26.0),)):
         r = Recording().world(4.0)
@@ -4236,6 +4265,7 @@ def main():
     power_gone_test()
     made_timers_test()
     made_timers_steps_test()
+    made_asleep_test()
     made_mutes_test()
     restarts_test()
     made_reminders_test()
