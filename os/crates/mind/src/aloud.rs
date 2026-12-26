@@ -1371,10 +1371,13 @@ impl Mind {
         (line, until.unwrap_or_else(plain))
     }
 
-    /// Why nothing answers now: the internet can't be reached, or only what the lamp asks there.
+    /// Why nothing answers now: the internet can't be reached, the lamp's account is signed out
+    /// (`self.signed_out_since_us`, contract 0.343), or only what the lamp asks there.
     fn trouble_now(&self) -> &'static str {
+        let signed_out = |world: Value| world["self"]["signed_out_since_us"].is_u64();
         match self.senses.online() {
             Some(false) => trouble::OFFLINE,
+            _ if self.senses.world().is_some_and(signed_out) => trouble::SIGNED_OUT,
             _ => trouble::SLOW,
         }
     }
