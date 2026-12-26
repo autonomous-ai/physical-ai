@@ -70,7 +70,7 @@ A skill's trigger starts nothing by itself. The run is kept as an offer, and the
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `agent/step` | – | no program |
+| `agent/step` | – | `pai-control` |
 | `body/unplug_cancel` | – | `pai-body` |
 | `body/unplug_request` | – | `pai-body`, `pai-expression` |
 | `expression/rest_request` | – | `pai-expression` |

@@ -154,7 +154,6 @@ fn every_example_in_the_reference_is_the_lamps_own_type() {
     check::<pai_msgs::SkillsTurnRequest>(&mut failed, "topics.md skills/turn/request", r#"{"skills": ["example"], "to": "on"}"#);
     check::<pai_msgs::TaskEngines>(&mut failed, "topics.md tasks/engines", r#"{"default": "example", "engines": [{"engine": "example", "ready": true, "why": "not_ready", "since_unix_ms": 1}]}"#);
     check::<pai_msgs::TaskStatus>(&mut failed, "topics.md tasks/status", r#"{"store_id": "example", "run": 1, "tasks": [{"task": 1, "engine": "example", "state": "working", "working_s": 1, "last_active_unix_ms": 1, "read_unix_ms": 1, "changes": 1, "changed": true, "new_share": 0.5, "signs": ["tests_pass"], "signs_seen": ["tests_pass"]}], "unread": [1], "settled": [{"task": 1, "engine": "example", "state": "working", "settled": true, "at_unix_ms": 1}]}"#);
-    check::<pai_msgs::TaskStep>(&mut failed, "topics.md tasks/step", r#"{"task": 1, "engine": "example", "n": 1, "at_unix_ms": 1, "kind": "call", "tool": "example", "args": "example", "result": "example", "ok": true, "store_id": "example"}"#);
     check::<pai_msgs::WorldEvent>(&mut failed, "topics.md world/events", r#"{"kind": "arrived", "at_us": 1, "ref": "example", "since_us": 1}"#);
     check::<pai_msgs::WorldState>(&mut failed, "topics.md world/state", r#"{"people_in_view": 1, "known_in_view": 1, "facing_lamp": 1, "someone_talking": true, "talking_to": "lamp", "voices_recent": 1, "lamp_last_spoke_ms_ago": 1, "lamp_last_spoke_kind": "answer", "conversation_open": true, "window_left_ms": 1, "tasks_running": 1, "privacy": "open", "muted": true, "quiet_hours": true, "room": "unknown", "at_ms": 1, "seq": 1}"#);
     check::<pai_msgs::AccountState>(&mut failed, "topics.md account/state", r#"{"signed_out": true, "for_s": 1}"#);
@@ -179,7 +178,7 @@ fn every_example_in_the_reference_is_the_lamps_own_type() {
     check::<pai_msgs::ConsentState>(&mut failed, "topics.md consent/state", r#"{"face_expressions": {"allowed": true, "by": "app", "at_unix_s": 1765880000}, "room_sounds": {"allowed": false, "no": true, "by": "voice", "at_unix_s": 1765880000}, "seen_activity": {"allowed": true, "by": "default", "gone": true}}"#);
     check::<pai_msgs::GateAskStopReply>(&mut failed, "topics.md gate/ask_stop/reply", r#"{"said": true}"#);
     check::<pai_msgs::GateAskStopRequest>(&mut failed, "topics.md gate/ask_stop/request", r#"{"line": "example", "said_us": 1}"#);
-    check::<pai_msgs::GateHold>(&mut failed, "topics.md gate/hold", r#"{"scopes": ["example"], "why": "example", "word_us": 1}"#);
+    check::<pai_msgs::GateHold>(&mut failed, "topics.md gate/hold", r#"{"scopes": ["example"], "why": "example", "word_us": 1, "told_to_wait": {"line": "example", "since_us": 1}}"#);
     check::<pai_msgs::GateMuteReply>(&mut failed, "topics.md gate/mute/reply", r#"{"muted": true, "kept": true}"#);
     check::<pai_msgs::GateMuteRequest>(&mut failed, "topics.md gate/mute/request", r#"{"muted": true, "reason": "sleep", "muted_by": "sleep", "by": "button"}"#);
     check::<pai_msgs::VoiceMute>(&mut failed, "topics.md gate/muted", r#"{"muted": true, "reason": "sleep", "muted_by": "sleep", "control": true, "hears_name": true}"#);

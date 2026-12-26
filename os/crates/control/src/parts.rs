@@ -295,7 +295,7 @@ impl Lamp {
     }
 
     /// `agent.task` through pai-tasks' sockets in `dir`, and each task's
-    /// steps (`tasks/step`) and end (`tasks/status`) told as `task.progress`
+    /// steps (`agent/step`) and end (`tasks/status`) told as `task.progress`
     /// and `task.done` to the computer that started it, by a thread of its
     /// own for each of `subscribers`.
     pub fn telling_tasks(
