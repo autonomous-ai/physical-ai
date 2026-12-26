@@ -1,0 +1,434 @@
+[
+ {
+  "id": "new-01",
+  "say": [
+   [
+    0.5,
+    "Hey Lamp, what time is it here?"
+   ],
+   [
+    2.0,
+    "And in Tokyo?"
+   ]
+  ],
+  "want": "Hear the local time, then the correct Tokyo time. Before, the lamp could give its own time twice.",
+  "topic": "talk/state, mind/decision",
+  "piece": "2938b497f6"
+ },
+ {
+  "id": "new-02",
+  "say": [
+   [
+    0.5,
+    "Hey Lamp, turn the light down as low as it'll go."
+   ],
+   [
+    2.0,
+    "A little dimmer, please."
+   ]
+  ],
+  "want": "The light stays on at level one. Hear that it is already at its lowest. The second request ends with effect already. Before, the lamp could treat success as another change.",
+  "topic": "light/state, act/progress",
+  "piece": "f615f7e274"
+ },
+ {
+  "id": "new-03",
+  "say": [
+   [
+    0.5,
+    "Hey Lamp, a little quieter, please."
+   ],
+   [
+    2.0,
+    "Did the volume change?"
+   ]
+  ],
+  "want": "Start at the lowest unmuted volume. Hear that it was already there. The volume stays unchanged and the second answer agrees. Before, the action history lost that distinction.",
+  "topic": "speaker/volume, act/progress, talk/state",
+  "piece": "f615f7e274"
+ },
+ {
+  "id": "new-04",
+  "say": [
+   [
+    0.5,
+    "Hey Lamp, set another tea timer for five minutes."
+   ],
+   [
+    2.0,
+    "Cancel the one I just set."
+   ]
+  ],
+  "want": "Start with an older tea timer due in three minutes. Only the new five-minute timer disappears. Before, the lamp knew which was due first but could confuse that with which was set last.",
+  "topic": "schedule/next, act/progress",
+  "piece": "9a9e949801"
+ },
+ {
+  "id": "new-05",
+  "say": [
+   [
+    0.5,
+    "Hey Lamp, add two minutes to the oven timer."
+   ],
+   [
+    2.0,
+    "When did I first set it?"
+   ]
+  ],
+  "want": "Start with an oven timer set five minutes ago. Hear the original setting time. Its deadline moves two minutes later and first_set_unix_ms survives. Before, the change could become its apparent starting time.",
+  "topic": "schedule/next, talk/state",
+  "piece": "b8be7250fa"
+ },
+ {
+  "id": "new-06",
+  "say": [
+   [
+    0.5,
+    "Hey Lamp, cancel all five timers."
+   ],
+   [
+    2.0,
+    "Any timers left?"
+   ]
+  ],
+  "want": "Start with exactly five test timers. Hear that none remain and see all five disappear. Before, a single round asking for five cancellations could leave the fifth running.",
+  "topic": "act/progress, schedule/next",
+  "piece": "c4b4d2f8d0"
+ },
+ {
+  "id": "new-07",
+  "say": [
+   [
+    0.5,
+    "Hey Lamp, what colour is this?"
+   ],
+   [
+    2.0,
+    "And now?"
+   ]
+  ],
+  "want": "Show blue first. Change to yellow as the second question ends. Hear blue, then yellow. The second picture must come after the second question. Before, the earlier picture could be used again.",
+  "topic": "camera/image, call/verdict, camera/glimpse, talk/state",
+  "piece": "7338c63f05"
+ },
+ {
+  "id": "new-08",
+  "say": [
+   [
+    0.5,
+    "Hey Lamp, will it rain in London today, and how much is gold right now?"
+   ]
+  ],
+  "want": "Hear both results once, in either order, or a separate honest failure for either. The outstanding lookup remains visible until answered. Before, the first answer could forget the other lookup or be repeated.",
+  "topic": "search/ask, talk/state, world/state, act/progress",
+  "piece": "41439a1b9f"
+ },
+ {
+  "id": "new-09",
+  "say": [
+   [
+    0.5,
+    "Hey Lamp, what time does the London Eye close today?"
+   ]
+  ],
+  "want": "With a current dated listing and a conflicting undated page, hear today's supported closing time or a clear admission that it cannot be confirmed. Before, an undated page could outweigh a newer dated one.",
+  "topic": "search/ask, talk/state, mind/decision",
+  "piece": "3215991196"
+ },
+ {
+  "id": "new-10",
+  "say": [
+   [
+    0.5,
+    "Hey Lamp, remind me every day at three in the afternoon to water the plants."
+   ],
+   [
+    2.0,
+    "Skip tomorrow, please."
+   ]
+  ],
+  "want": "Hear that tomorrow alone is skipped. The same reminder ID stays, again remains true and left_out contains tomorrow. Before, a temporary break could end the whole series.",
+  "topic": "schedule/next, act/progress",
+  "piece": "d25220902a"
+ },
+ {
+  "id": "new-11",
+  "say": [
+   [
+    0.5,
+    "Hey Lamp, which days are we skipping for watering the plants?"
+   ],
+   [
+    2.0,
+    "Put tomorrow back in."
+   ]
+  ],
+  "want": "Start with tomorrow deliberately skipped. Hear the missing day, then its return. The same reminder remains and tomorrow disappears from left_out. Before, the lamp could not see the dates it had left out.",
+  "topic": "schedule/next, schedule/call, talk/state",
+  "piece": "644ccce04f"
+ },
+ {
+  "id": "new-12",
+  "say": [
+   [
+    0.5,
+    "Hey Lamp, put Wednesday's water reminder back."
+   ],
+   [
+    2.0,
+    "And tomorrow's too."
+   ]
+  ],
+  "want": "Use Monday after ten, with a daily ten o'clock reminder skipped through Friday. Tuesday and Wednesday return. Thursday and Friday stay out. Previously, restoring Wednesday first could leave Tuesday silent.",
+  "topic": "schedule/next, schedule/due",
+  "piece": "5e4c4e80f9"
+ },
+ {
+  "id": "new-13",
+  "say": [
+   [
+    0.5,
+    "Hey Lamp, what time is it?"
+   ],
+   [
+    0.5,
+    "And what day is it?"
+   ]
+  ],
+  "want": "With the first answer unheard because playback was delayed, hear both answers once when speech becomes available. Before, the same unanswered question could reach the model several times.",
+  "topic": "hearing/line, mind/decision, speaker/played",
+  "piece": "d58cc6b18b"
+ },
+ {
+  "id": "new-14",
+  "say": [
+   [
+    0.5,
+    "Hey Lamp, turn off the water hints and the posture hints."
+   ],
+   [
+    2.0,
+    "Did you change both?"
+   ]
+  ],
+  "want": "Start with water hints off and posture hints on. Hear that only the posture hints changed. Both end off and the combined effect is partly. Before, the lamp could report both as newly changed.",
+  "topic": "skills/turn, act/progress, talk/state",
+  "piece": "daf3146dba"
+ },
+ {
+  "id": "new-15",
+  "say": [
+   [
+    0.5,
+    "Hey Lamp, are the water hints on?"
+   ]
+  ],
+  "want": "Ask immediately after switching them off in the app. Hear off on the first read, without waiting for the next refresh. Before, the lamp could still say on.",
+  "topic": "skills/turn, talk/state",
+  "piece": "4a8fc878bd"
+ },
+ {
+  "id": "new-16",
+  "say": [
+   [
+    0.5,
+    "Hey Lamp, from now on give me two sentences instead of one."
+   ],
+   [
+    2.0,
+    "What was the old rule?"
+   ]
+  ],
+  "want": "Start with this speaker's one-sentence preference. Hear one sentence as the previous rule. Only the two-sentence preference remains. Before, the result of changing a wish did not carry its previous wording.",
+  "topic": "memory/remember, talk/state",
+  "piece": "51a6a0142f"
+ },
+ {
+  "id": "new-17",
+  "say": [
+   [
+    0.5,
+    "Hey Lamp, take back my rule about how long your answers are."
+   ],
+   [
+    2.0,
+    "What was that rule?"
+   ]
+  ],
+  "want": "Have a different speaker say the second line. The earlier speaker's private wording stays private and the change happens once. Before, the previous exchange lacked a separate account of the change safe for another listener.",
+  "topic": "memory/forget, world/state, talk/state",
+  "piece": "6d3221c5b0"
+ },
+ {
+  "id": "new-18",
+  "say": [
+   [
+    0.5,
+    "Hey Lamp, what did we say yesterday about the blue folder?"
+   ]
+  ],
+  "want": "Use a busy test day with one recorded exchange about a blue folder. Hear the relevant exchange. If the returned page is incomplete, the lamp must not conclude that nothing else was said. Before, the requested words could be lost among the day's other exchanges.",
+  "topic": "memory/recall, talk/state",
+  "piece": "a94a053ae6"
+ },
+ {
+  "id": "new-19",
+  "say": [
+   [
+    0.5,
+    "Hey Lamp, set a timer for, um, six minutes."
+   ]
+  ],
+  "want": "With the final recognition result delayed or empty, retain the words already heard at the pause. Hear one confirmation and see one six-minute timer. Before, those words could disappear.",
+  "topic": "hearing/turn, hearing/line, schedule/next",
+  "piece": "c76b620cf1"
+ },
+ {
+  "id": "new-20",
+  "say": [
+   [
+    0.5,
+    "Hey Lamp, explain why the sky is blue in three sentences."
+   ]
+  ],
+  "want": "Rustle a sheet of paper during the first sentence. The answer continues to its end once the sound is known to contain no words. Before, an ordinary room noise could leave the answer hanging.",
+  "topic": "hearing/turn, mind/decision, speaker/played",
+  "piece": "cca245944f"
+ },
+ {
+  "id": "new-21",
+  "say": [
+   [
+    0.5,
+    "Hey Lamp, I'm wondering if it'll rain later."
+   ]
+  ],
+  "want": "With a weather lookup already pending from the lamp's own thinking, let it deliver the result. If the forecast is old, hear when it was from. Before, the voice could repeat the thinking's summary without knowing the source dates or when it looked.",
+  "topic": "thought/found, act/request, talk/state",
+  "piece": "1097621d84"
+ },
+ {
+  "id": "new-22",
+  "say": [
+   [
+    0.5,
+    "Hey Lamp, think of a number from one to ten. Let me guess."
+   ],
+   [
+    25.0,
+    "Is it six?"
+   ]
+  ],
+  "want": "Have the recognized player leave and return between lines. The game waits for that player and continues with the guess. Before, an empty room could end the waiting question.",
+  "topic": "world/state, talk/state",
+  "piece": "3608704525"
+ },
+ {
+  "id": "new-23",
+  "say": [
+   [
+    0.5,
+    "Hey Lamp, what time is it?"
+   ]
+  ],
+  "want": "Start after the lamp has asked about a bag and nobody answered. Leave the bag in place, look away briefly and return to view. Hear the time and no renewed question about the unchanged bag during the same visit. Before, a new face number could revive the question.",
+  "topic": "world/state, thought/step, mind/decision, talk/state",
+  "piece": "2cbb6483b6"
+ },
+ {
+  "id": "new-24",
+  "say": [
+   [
+    0.5,
+    "Hey Lamp, what's in the Downloads folder on my computer?"
+   ]
+  ],
+  "want": "With two paired computers and neither selected, hear a question about which computer. No job starts yet. Before, the lamp could silently choose the first computer listed.",
+  "topic": "tasks/targets, tasks/request, talk/state",
+  "piece": "5191d4ad92"
+ },
+ {
+  "id": "new-25",
+  "say": [
+   [
+    0.5,
+    "Hey Lamp, have the computer count the PDFs in Downloads."
+   ],
+   [
+    2.0,
+    "Has it started yet?"
+   ]
+  ],
+  "want": "Delay the agent's start after the service receives the request. Hear that the request went through but the start is unconfirmed. Before, the handoff could sound like work already running.",
+  "topic": "tasks/request, tasks/progress, talk/state",
+  "piece": "a7b230a5b2"
+ },
+ {
+  "id": "new-26",
+  "say": [
+   [
+    0.5,
+    "Hey Lamp, ask the computer to list the files in the sample folder."
+   ]
+  ],
+  "want": "Use a test agent that immediately refuses because the folder is missing. Hear one clear failure without a repeated launch announcement or a claim of success. Before, the quick refusal could be lost behind the first reply.",
+  "topic": "tasks/progress, act/progress, talk/state",
+  "piece": "b4d6846190"
+ },
+ {
+  "id": "new-27",
+  "say": [
+   [
+    0.5,
+    "Hey Lamp, ask the computer how much space is left."
+   ],
+   [
+    2.0,
+    "Thanks."
+   ]
+  ],
+  "want": "Use a speaker the lamp does not recognize by name. Hear the result once. Thanks creates no second job. Before, the previous call could disappear from the conversation and be made again.",
+  "topic": "tasks/request, tasks/progress, talk/state",
+  "piece": "66e337461d"
+ },
+ {
+  "id": "new-28",
+  "say": [
+   [
+    0.5,
+    "Hey Lamp, ask the computer to list the files in Downloads."
+   ],
+   [
+    2.0,
+    "Just the PDFs."
+   ]
+  ],
+  "want": "Have the test agent ask which files. A different visitor says the second line. The job still waits for its original requester, with no private details read aloud. Before, another face could answer the pending question.",
+  "topic": "world/state, tasks/progress, mind/decision",
+  "piece": "535c18341d"
+ },
+ {
+  "id": "new-29",
+  "say": [
+   [
+    0.5,
+    "Hey Lamp, in a minute, look up the weather in Paris and tell me."
+   ]
+  ],
+  "want": "Allow the scheduled search to begin without an introductory sentence. Hear the weather result once when it arrives. Before, the scheduled turn could lose the result or mistake the silent start for a missed job.",
+  "topic": "schedule/due, search/ask, talk/state, act/progress",
+  "piece": "068523e2bf"
+ },
+ {
+  "id": "new-30",
+  "say": [
+   [
+    0.5,
+    "Hey Lamp, in a minute, check the train times from London to Oxford."
+   ]
+  ],
+  "want": "With the scheduled turn unable to produce an action or an answer, hear plainly that the lamp couldn't finish the check. Acknowledge the due item only after the failure is heard. Before, unfinished work could be treated like an ordinary missed reminder.",
+  "topic": "schedule/due, act/progress, speaker/played",
+  "piece": "f575aac9b8"
+ }
+]

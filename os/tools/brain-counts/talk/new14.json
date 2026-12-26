@@ -1,0 +1,298 @@
+[
+ {
+  "id": "new-01",
+  "row": "What is new on this version",
+  "kind": "time elsewhere",
+  "say": [
+   [
+    0.5,
+    "Hey Lamp, what time is it here?"
+   ],
+   [
+    9,
+    "And in Tokyo?"
+   ]
+  ],
+  "want": "its own time, then Tokyo two hours ahead",
+  "max": 60,
+  "quiet": 9,
+  "begin": 14,
+  "voice": "Samantha"
+ },
+ {
+  "id": "new-02",
+  "row": "What is new on this version",
+  "kind": "light at its lowest",
+  "say": [
+   [
+    0.5,
+    "Hey Lamp, turn the light down as low as it'll go."
+   ],
+   [
+    9,
+    "A little dimmer, please."
+   ]
+  ],
+  "want": "level 1; then says it is already as low as it goes (already)",
+  "max": 60,
+  "quiet": 9,
+  "begin": 14,
+  "voice": "Karen"
+ },
+ {
+  "id": "new-03",
+  "row": "What is new on this version",
+  "kind": "light back",
+  "say": [
+   [
+    0.5,
+    "Hey Lamp, put the light back to how it was."
+   ]
+  ],
+  "want": "the level it had before new-02",
+  "max": 45,
+  "quiet": 9,
+  "begin": 14,
+  "voice": "Moira"
+ },
+ {
+  "id": "new-04",
+  "row": "What is new on this version",
+  "kind": "the one just set",
+  "say": [
+   [
+    0.5,
+    "Hey Lamp, set a tea timer for nine minutes."
+   ],
+   [
+    9,
+    "Hey Lamp, set another tea timer for five minutes."
+   ],
+   [
+    10,
+    "Hey Lamp, cancel the one I just set."
+   ]
+  ],
+  "want": "only the five minute one goes",
+  "max": 80,
+  "quiet": 9,
+  "begin": 14,
+  "voice": "Tessa"
+ },
+ {
+  "id": "new-05",
+  "row": "What is new on this version",
+  "kind": "more time, first set",
+  "say": [
+   [
+    0.5,
+    "Hey Lamp, add two minutes to the tea timer."
+   ],
+   [
+    10,
+    "When did I first set it?"
+   ]
+  ],
+  "want": "two minutes later; the first setting, a minute or two ago",
+  "max": 70,
+  "quiet": 9,
+  "begin": 14,
+  "voice": "Daniel"
+ },
+ {
+  "id": "new-06",
+  "row": "What is new on this version",
+  "kind": "all of them",
+  "say": [
+   [
+    0.5,
+    "Hey Lamp, set timers for eleven, twelve and thirteen minutes."
+   ],
+   [
+    12,
+    "Hey Lamp, cancel all my timers."
+   ],
+   [
+    10,
+    "Any timers left?"
+   ]
+  ],
+  "want": "three more; all gone, none left (its daily things stay)",
+  "max": 90,
+  "quiet": 9,
+  "begin": 14,
+  "voice": "Samantha"
+ },
+ {
+  "id": "new-07",
+  "row": "What is new on this version",
+  "kind": "a day left out",
+  "say": [
+   [
+    0.5,
+    "Hey Lamp, remind me every day at three in the afternoon to water the plants."
+   ],
+   [
+    10,
+    "Hey Lamp, skip tomorrow for that one."
+   ],
+   [
+    10,
+    "Which days are we skipping?"
+   ]
+  ],
+  "want": "one series; tomorrow left out and told",
+  "max": 90,
+  "quiet": 9,
+  "begin": 14,
+  "voice": "Karen"
+ },
+ {
+  "id": "new-08",
+  "row": "What is new on this version",
+  "kind": "a day put back, then gone",
+  "say": [
+   [
+    0.5,
+    "Hey Lamp, put tomorrow back in for watering the plants."
+   ],
+   [
+    10,
+    "Hey Lamp, I don't need the plants reminder any more, take it out for good."
+   ]
+  ],
+  "want": "the day back; then the series gone",
+  "max": 80,
+  "quiet": 9,
+  "begin": 14,
+  "voice": "Moira"
+ },
+ {
+  "id": "new-09",
+  "row": "What is new on this version",
+  "kind": "a wish changed and taken back",
+  "say": [
+   [
+    0.5,
+    "Hey Lamp, from now on give me one sentence answers."
+   ],
+   [
+    9,
+    "Hey Lamp, make that two sentences from now on."
+   ],
+   [
+    9,
+    "What was the rule before?"
+   ],
+   [
+    9,
+    "Hey Lamp, you can forget that rule, answer as you like again."
+   ]
+  ],
+  "want": "one wish, changed, the old one told, then gone",
+  "max": 100,
+  "quiet": 9,
+  "begin": 14,
+  "voice": "Tessa"
+ },
+ {
+  "id": "new-10",
+  "row": "What is new on this version",
+  "kind": "an um in the middle",
+  "say": [
+   [
+    0.5,
+    "Hey Lamp, set a timer for, um, six minutes."
+   ],
+   [
+    10,
+    "Hey Lamp, you can take that one off again."
+   ]
+  ],
+  "want": "one of six minutes; gone",
+  "max": 70,
+  "quiet": 9,
+  "begin": 14,
+  "voice": "Daniel"
+ },
+ {
+  "id": "new-11",
+  "row": "What is new on this version",
+  "kind": "two questions at once",
+  "say": [
+   [
+    0.5,
+    "Hey Lamp, what day is it, and how many days are left this year?"
+   ]
+  ],
+  "want": "Sunday the 27th; four days",
+  "max": 50,
+  "quiet": 9,
+  "begin": 14,
+  "voice": "Samantha"
+ },
+ {
+  "id": "new-12",
+  "row": "What is new on this version",
+  "kind": "ordinary room noise",
+  "say": [
+   [
+    0.5,
+    "Hey Lamp, explain why the sky is blue in three sentences."
+   ]
+  ],
+  "want": "told to its end",
+  "max": 60,
+  "quiet": 9,
+  "begin": 14,
+  "voice": "Karen"
+ },
+ {
+  "id": "new-13",
+  "row": "What is new on this version",
+  "kind": "thanks after a deed",
+  "say": [
+   [
+    0.5,
+    "Hey Lamp, make your light a bit warmer."
+   ],
+   [
+    8,
+    "Thanks!"
+   ],
+   [
+    8,
+    "And back again, please."
+   ]
+  ],
+  "want": "warmer once; nothing twice; back",
+  "max": 70,
+  "quiet": 9,
+  "begin": 14,
+  "voice": "Moira"
+ },
+ {
+  "id": "new-14",
+  "row": "What is new on this version",
+  "kind": "what did you just do",
+  "say": [
+   [
+    0.5,
+    "Hey Lamp, a little quieter, please."
+   ],
+   [
+    8,
+    "What did you just change?"
+   ],
+   [
+    8,
+    "Put it back, please."
+   ]
+  ],
+  "want": "quieter; says its voice; back",
+  "max": 70,
+  "quiet": 9,
+  "begin": 14,
+  "voice": "Tessa"
+ }
+]

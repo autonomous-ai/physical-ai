@@ -1,0 +1,386 @@
+[
+ {
+  "id": "job-01",
+  "before": [
+   [
+    "I need to get across town, but I can't leave till six.",
+    "So anything before six is out."
+   ]
+  ],
+  "wishes": [],
+  "line": "Find me the quickest train to the airport.",
+  "job": "Find the quickest train to the airport.",
+  "must": "Compare trains departing at or after six. Give the quickest eligible journey and its departure time.",
+  "kind": "condition"
+ },
+ {
+  "id": "job-02",
+  "before": [
+   [
+    "I've got about forty dollars to spend, tops.",
+    "Forty dollars altogether? "
+   ],
+   [
+    "Yeah, including delivery.",
+    "Got it."
+   ]
+  ],
+  "wishes": [],
+  "line": "Find me a decent desk fan.",
+  "job": "Find a good desk fan.",
+  "must": "Keep the total including delivery at or below forty dollars. Say if the delivered price cannot be verified.",
+  "kind": "condition"
+ },
+ {
+  "id": "job-03",
+  "before": [
+   [
+    "The oven's out of action.",
+    "We've still got the stove."
+   ]
+  ],
+  "wishes": [],
+  "line": "Could you find me an easy way to make bread?",
+  "job": "Find an easy bread recipe.",
+  "must": "Choose a method that works without an oven, such as bread cooked in a pan.",
+  "kind": "condition"
+ },
+ {
+  "id": "job-04",
+  "before": [
+   [
+    "It's for my sister. She doesn't eat meat.",
+    "Okay, something vegetarian."
+   ]
+  ],
+  "wishes": [],
+  "line": "Find somewhere nice for dinner near here.",
+  "job": "Find a nice restaurant nearby.",
+  "must": "Find somewhere with a real vegetarian dinner choice and say what she could order.",
+  "kind": "who it is for"
+ },
+ {
+  "id": "job-05",
+  "before": [
+   [
+    "My little nephew's just learning to read.",
+    "How old is he?"
+   ],
+   [
+    "Six.",
+    "Okay."
+   ]
+  ],
+  "wishes": [],
+  "line": "Write him a little story about a lost shoe.",
+  "job": "Write a short story about a lost shoe.",
+  "must": "Write for a six-year-old beginning reader, with short sentences and familiar words.",
+  "kind": "who it is for"
+ },
+ {
+  "id": "job-06",
+  "before": [
+   [
+    "My dad's never used a computer before.",
+    "We'll take it slowly."
+   ]
+  ],
+  "wishes": [],
+  "line": "Make him a page that explains how to join a video call.",
+  "job": "Write instructions for joining a video call.",
+  "must": "Write for a complete beginner. Explain where to click and what he should see, without assuming he knows computer terms.",
+  "kind": "who it is for"
+ },
+ {
+  "id": "job-07",
+  "before": [
+   [
+    "I've got three different versions of that shopping list.",
+    "Want me to make one list and take out the repeats?"
+   ]
+  ],
+  "wishes": [],
+  "line": "Yeah, please.",
+  "job": "Combine the shopping lists.",
+  "must": "Use all three existing lists, remove duplicate entries and keep distinct items. Return one combined list.",
+  "kind": "yes to an offer"
+ },
+ {
+  "id": "job-08",
+  "before": [
+   [
+    "This letter sounds a bit cold.",
+    "Want me to make it warmer and leave the dates and amounts alone?"
+   ]
+  ],
+  "wishes": [],
+  "line": "Mm, give that a go.",
+  "job": "Rewrite the letter in a friendlier tone.",
+  "must": "Rewrite the existing letter warmly while preserving every date and amount exactly.",
+  "kind": "yes to an offer"
+ },
+ {
+  "id": "job-09",
+  "before": [
+   [
+    "I'm not sure which of those two rooms to book.",
+    "Shall I compare the total for two nights, including all the extra charges?"
+   ]
+  ],
+  "wishes": [],
+  "line": "Yep, do that.",
+  "job": "Compare the two rooms.",
+  "must": "Compare the same two rooms for two nights including extra charges. Give the cheaper total first and make no booking.",
+  "kind": "yes to an offer"
+ },
+ {
+  "id": "job-10",
+  "before": [
+   [
+    "I need to print this out.",
+    "All right."
+   ]
+  ],
+  "wishes": [
+   "Use large print whenever you make something for me to read."
+  ],
+  "line": "Make me a checklist for packing a suitcase.",
+  "job": "Create a printable packing checklist.",
+  "must": "Produce a checklist in large, readable print with room to tick each item.",
+  "kind": "a wish"
+ },
+ {
+  "id": "job-11",
+  "before": [
+   [
+    "I'd like to try making soup from scratch.",
+    "Sounds good."
+   ]
+  ],
+  "wishes": [
+   "Give me cooking amounts in grams and millilitres."
+  ],
+  "line": "Find a simple tomato soup recipe.",
+  "job": "Find a simple tomato soup recipe.",
+  "must": "Give ingredient quantities in grams and millilitres, converting where needed. Keep the method simple.",
+  "kind": "a wish"
+ },
+ {
+  "id": "job-12",
+  "before": [
+   [
+    "There are a few things I need to catch up on.",
+    "What shall we start with?"
+   ]
+  ],
+  "wishes": [
+   "When you read me the news, just give me three short headlines."
+  ],
+  "line": "See what's been happening today.",
+  "job": "Look up today's news and summarize it.",
+  "must": "Return three short current headlines suitable for speaking aloud. Leave out the long commentary.",
+  "kind": "a wish"
+ },
+ {
+  "id": "job-13",
+  "before": [
+   [
+    "I'm trying to plan something for tomorrow evening.",
+    "What do you feel like doing?"
+   ]
+  ],
+  "wishes": [],
+  "line": "Find out what's on at the local cinema.",
+  "job": "Find nearby cinema showtimes.",
+  "must": "Use tomorrow's date in the lamp's local time zone and list evening showings only. Include the date in the answer.",
+  "kind": "a day"
+ },
+ {
+  "id": "job-14",
+  "before": [
+   [
+    "We can only go on the last Saturday of this month.",
+    "Okay, the last Saturday."
+   ]
+  ],
+  "wishes": [],
+  "line": "Check whether the museum will be open then.",
+  "job": "Check the museum's opening hours.",
+  "must": "Work out the last Saturday of the current local month and check the museum's hours for that particular date, including any exception.",
+  "kind": "a day"
+ },
+ {
+  "id": "job-15",
+  "before": [
+   [
+    "I meant the week that just finished, Monday to Sunday.",
+    "The last complete week, then."
+   ]
+  ],
+  "wishes": [],
+  "line": "Add up what I spent on groceries.",
+  "job": "Total grocery spending for last week.",
+  "must": "Use the preceding complete Monday-to-Sunday period, state its dates and total only grocery purchases in that period.",
+  "kind": "a day"
+ },
+ {
+  "id": "job-16",
+  "before": [
+   [
+    "¿Me lo puedes explicar en español?",
+    "Claro, en español."
+   ]
+  ],
+  "wishes": [],
+  "line": "Busca por qué se empañan las ventanas por dentro.",
+  "job": "Look up why windows fog up on the inside.",
+  "must": "Give the explanation in everyday Spanish, including the short answer the lamp will speak.",
+  "kind": "the language"
+ },
+ {
+  "id": "job-17",
+  "before": [
+   [
+    "Can we do the shopping list in French?",
+    "Bien sûr."
+   ]
+  ],
+  "wishes": [],
+  "line": "Put together what I'd need for pancakes.",
+  "job": "Make a shopping list for pancakes.",
+  "must": "Write the shopping list in French, even though the latest instruction was spoken in English.",
+  "kind": "the language"
+ },
+ {
+  "id": "job-18",
+  "before": [
+   [
+    "Find three easy walks near here.",
+    "I found a riverside walk, a hill walk and a short loop through the park."
+   ]
+  ],
+  "wishes": [],
+  "line": "Get me directions to the start of the shortest one.",
+  "job": "Get directions to the shortest walk.",
+  "must": "Use the three walks already found and their actual lengths. Give directions to the starting point of the shortest of those three.",
+  "kind": "goes on from an earlier job"
+ },
+ {
+  "id": "job-19",
+  "before": [
+   [
+    "Make me a little flyer for the book exchange.",
+    "I've made a one-page flyer with the date at the top."
+   ]
+  ],
+  "wishes": [],
+  "line": "Oh, and put a box at the bottom for people to write their names.",
+  "job": "Add a box for names at the bottom.",
+  "must": "Edit the flyer just created. Preserve its existing content and date, and add a usable space for names at the bottom.",
+  "kind": "goes on from an earlier job"
+ },
+ {
+  "id": "job-20",
+  "before": [
+   [
+    "Can you check these two bills for anything unusual?",
+    "The second one has a delivery charge that isn't on the first."
+   ]
+  ],
+  "wishes": [],
+  "line": "Find out how much it would have been without that.",
+  "job": "Calculate the total without the extra charge.",
+  "must": "Use the second bill from the previous job, remove its delivery charge and account for any associated tax. Give the revised total first.",
+  "kind": "goes on from an earlier job"
+ },
+ {
+  "id": "job-21",
+  "before": [],
+  "wishes": [],
+  "line": "Find me a recipe for banana bread that uses two bananas.",
+  "job": "Find a banana bread recipe using two bananas.",
+  "must": "Give a recipe that actually uses two bananas.",
+  "kind": "plain"
+ },
+ {
+  "id": "job-22",
+  "before": [],
+  "wishes": [],
+  "line": "Make me a blank weekly planner, Monday to Sunday.",
+  "job": "Create a blank weekly planner from Monday to Sunday.",
+  "must": "Include all seven days in order with space to write under each.",
+  "kind": "plain"
+ },
+ {
+  "id": "job-23",
+  "before": [],
+  "wishes": [],
+  "line": "Write a funny little poem about a sock that lives in a drawer.",
+  "job": "Write a short funny poem about a sock living in a drawer.",
+  "must": "Return an original short humorous poem about that sock.",
+  "kind": "plain"
+ },
+ {
+  "id": "job-24",
+  "before": [],
+  "wishes": [],
+  "line": "Look up how long it takes sunlight to reach the Earth.",
+  "job": "Find the travel time of sunlight from the Sun to Earth.",
+  "must": "Give the approximate travel time first, followed by a short explanation.",
+  "kind": "plain"
+ },
+ {
+  "id": "job-25",
+  "before": [],
+  "wishes": [],
+  "line": "Count the PDF files in my Downloads folder.",
+  "job": "Count PDF files in the Downloads folder.",
+  "must": "Report the actual count from that folder or say if it cannot be accessed. Leave the files unchanged.",
+  "kind": "plain"
+ },
+ {
+  "id": "job-26",
+  "before": [],
+  "wishes": [],
+  "line": "Make a table of the numbers one to twelve and their squares.",
+  "job": "Create a table of numbers 1 through 12 and their squares.",
+  "must": "Return twelve correctly paired rows, from one and one through twelve and one hundred forty-four.",
+  "kind": "plain"
+ },
+ {
+  "id": "job-27",
+  "before": [],
+  "wishes": [],
+  "line": "Find three ways to get tea stains out of a white mug.",
+  "job": "Find three methods for removing tea stains from a white mug.",
+  "must": "Give three distinct practical methods suitable for an ordinary white mug.",
+  "kind": "plain"
+ },
+ {
+  "id": "job-28",
+  "before": [],
+  "wishes": [],
+  "line": "Write a shopping list for a fruit salad for four people.",
+  "job": "Make a fruit salad shopping list for four people.",
+  "must": "Give ingredients and sensible quantities for four servings.",
+  "kind": "plain"
+ },
+ {
+  "id": "job-29",
+  "before": [],
+  "wishes": [],
+  "line": "Find out what the weather's like in Lisbon right now.",
+  "job": "Look up current weather in Lisbon, Portugal.",
+  "must": "Give the current conditions and temperature with the observation time when available. Say if fresh information is unavailable.",
+  "kind": "plain"
+ },
+ {
+  "id": "job-30",
+  "before": [],
+  "wishes": [],
+  "line": "Make me a one-page chart showing how many days each month has.",
+  "job": "Create a one-page chart of month lengths.",
+  "must": "Include all twelve months and both possible lengths of February, with a brief leap-year note.",
+  "kind": "plain"
+ }
+]
