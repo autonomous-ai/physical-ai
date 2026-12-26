@@ -1987,7 +1987,7 @@ publishes, every 250 ms:
 | Not quiet hours: the owner's from the app (off by default), or the skill's `[quiet]`; an unknown local time counts as quiet while either is set | `pai_local_time::quiet_hours` | "quiet hours" |
 | One face in view, at most (`faces_at_most = 1`) | `humans/faces/tracked`, fresh within 3 s | "not alone" |
 | That face is the owner's known face | The eyes' answer to `{"known":true}` on the bus's `eyes/who` (pai-skills' own bus root, #10152; fresh within 2 s), its name the owner's, case aside | "not the owner" / "the owner not in view" |
-| No voice heard in the last minute | Each line with words on `hearing/line`, marked as it comes by a thread of `pai-skills`' own (the topic is an event: the bus keeps no latest of it, so before this fix the row never held a read back; lamp-9adf, 5 Nov) | "a voice heard" |
+| No voice heard in the last minute | `world/state`'s `heard.spoke_ms_ago`; a line being said now, or one nobody could make out, is a voice too. With none known, how long `pai-world` has been watching. No fresh `world/state` is a voice heard just now | "a voice heard" |
 
 In the private room (`PAI_PRIVATE_ROOM=on`, set in the product's
 `pai-skills.service` and read as the voice reads it,

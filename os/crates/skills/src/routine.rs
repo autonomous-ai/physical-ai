@@ -9,7 +9,7 @@ use pai_bus::{Bus, Publisher};
 use pai_local_time::LocalTime;
 use pai_msgs::{
     ClockStamp, ExpressionRestOp as Op, ExpressionRestPhase as Phase,
-    ExpressionRestRequest as Request, ExpressionRestState as Receipt, ExpressionState, Faces,
+    ExpressionRestRequest as Request, ExpressionRestState as Receipt, ExpressionState,
     MicrophonePrivacy, Voice, VoiceMute, VoiceState,
 };
 use serde::Deserialize;
@@ -319,9 +319,9 @@ struct Stirred {
     quiet_since_us: Option<u64>,
 }
 
-/// What `humans/faces/tracked` says of the desk now, read as bedtime's
-/// `present = false` trigger reads it: a valid list, empty, still within its
-/// lifespan. Missing, malformed or stale faces are not an empty desk.
+/// What the eyes' newest look says of the desk now, by the world (`signals.faces`), read as bedtime's
+/// `present = false` trigger reads it: empty, still within its
+/// lifespan. None, or a stale one, is not an empty desk.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Desk {
     Empty,
@@ -610,21 +610,18 @@ impl Manager {
             .map(|state| state.state);
         let desk = self
             .bus
-            .latest(Faces::TOPIC)
+            .latest(pai_msgs::WorldState::TOPIC)
             .ok()
             .flatten()
-            .filter(|message| {
-                let lifespan_us = message
-                    .header
-                    .expires_ms
-                    .unwrap_or(crate::FACE_LIFESPAN_MS)
-                    .saturating_mul(1_000);
-                message.header.at_us <= now && now - message.header.at_us < lifespan_us
+            .filter(|message| !message.expired)
+            .and_then(|message| message.parse::<pai_msgs::WorldView>().ok())
+            .and_then(|world| world.signals?.faces)
+            .filter(|look| {
+                let lifespan_us = crate::FACE_LIFESPAN_MS.saturating_mul(1_000);
+                look.at_us <= now && now - look.at_us < lifespan_us
             })
-            .and_then(|message| message.parse::<Faces>().ok())
-            .filter(|faces| faces.check().is_ok())
-            .map_or(Desk::Unknown, |faces| {
-                if faces.faces.is_empty() {
+            .map_or(Desk::Unknown, |look| {
+                if look.it.faces.faces.is_empty() {
                     Desk::Empty
                 } else {
                     Desk::Face
@@ -2692,9 +2689,10 @@ mod tests {
     }
 
     fn eyes(f: &Fixture) -> Publisher {
+        let world = pai_msgs::WorldState::declaration();
         f.manager
             .bus
-            .publisher_declared(Faces::TOPIC, &Faces::declaration(), "eyes")
+            .publisher_declared(pai_msgs::WorldState::TOPIC, &world, "world")
             .unwrap()
     }
 
@@ -2706,7 +2704,14 @@ mod tests {
         } else {
             serde_json::json!({ "faces": [] })
         };
-        eyes.publish_json(f.now, &faces).unwrap();
+        let mut faces = faces;
+        faces["at_us"] = f.now.into();
+        let view = serde_json::json!({"people_in_view": 0, "known_in_view": 0, "facing_lamp": 0,
+            "someone_talking": false, "talking_to": "unknown", "voices_recent": 0,
+            "conversation_open": false, "window_left_ms": 0, "tasks_running": 0, "privacy": "open",
+            "muted": false, "quiet_hours": false, "room": "unknown", "at_ms": 1, "seq": 1,
+            "signals": {"faces": faces}});
+        eyes.publish_json(f.now, &view).unwrap();
     }
 
     /// Bedtime's rest, admitted, then ended by Expression while the voice

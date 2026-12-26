@@ -59,6 +59,7 @@ pub mod product_env;
 pub mod relay_share;
 pub mod remind;
 pub mod requested_audio;
+pub mod room;
 pub mod routine;
 pub mod service_read;
 pub mod service_write;

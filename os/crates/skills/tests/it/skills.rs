@@ -3,6 +3,7 @@
 //! actions part's sockets stood in for.
 use crate::act_stand_in::ActStandIn;
 use crate::choice_standin;
+use crate::the_world::{Sense, TheWorld};
 use pai_bus::Bus;
 use pai_msgs::{
     ActAskReply, Faces, Hand, HearingLine, Light, LightPattern, LightRequest, PatternKind,
@@ -2032,7 +2033,11 @@ fn the_program_timed(
         clock.skip(RELOAD);
     }
     let deadline = Instant::now() + Duration::from_secs(10);
-    while bus.subscribers(Faces::TOPIC).unwrap().is_empty() {
+    while bus
+        .subscribers(pai_msgs::WorldState::TOPIC)
+        .unwrap()
+        .is_empty()
+    {
         assert!(Instant::now() < deadline, "the skill was never loaded");
         std::thread::sleep(Duration::from_millis(50));
     }
@@ -2041,9 +2046,8 @@ fn the_program_timed(
         .unwrap()
         .publish_json(1, &Light::new(true, "blue", level).unwrap())
         .unwrap();
-    let mut eyes = bus
-        .publisher_declared(Faces::TOPIC, &Faces::declaration(), "eyes")
-        .unwrap();
+    let world = TheWorld::on(&bus);
+    let mut eyes = world.sense(Faces::TOPIC);
     for _ in 0..faces {
         eyes.publish_json(
             1,
@@ -2405,7 +2409,7 @@ fn the_program_does_nothing_without_the_choice() {
 /// Everything the tests' own skills read and use, for the tests of other
 /// things than permissions: a skill without `[permissions]` may do nothing.
 const GRANTED: &str = "\n[permissions]\n\
-                       topics = [\"air/indoor\", \"memory/rules\", \"air/state\", \"humans/faces/tracked\", \"schedule/due\", \
+                       topics = [\"desk/indoor\", \"memory/rules\", \"air/state\", \"humans/faces/tracked\", \"schedule/due\", \
                        \"tasks/status\", \"voice/heard\", \"voice/state\"]\n\
                        speak = true\nlight = true\nbody = true\nlook = true\n";
 
@@ -5539,14 +5543,16 @@ fn the_program_dances_again_on_dance_again_but_not_on_a_noise() {
     );
     let deadline = Instant::now() + Duration::from_secs(30);
     while !tools.join("tools.json").exists()
-        || bus.subscribers(HearingLine::TOPIC).unwrap().is_empty()
+        || bus
+            .subscribers(pai_msgs::WorldState::TOPIC)
+            .unwrap()
+            .is_empty()
     {
         assert!(Instant::now() < deadline, "not loaded");
         std::thread::sleep(Duration::from_millis(50));
     }
-    let mut heard = bus
-        .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
-        .unwrap();
+    let world = TheWorld::on(&bus);
+    let mut heard = world.sense(HearingLine::TOPIC);
     let mut lines = 0;
     let mut hear = |text: &str, finished: bool| {
         lines += 1;
@@ -6211,7 +6217,7 @@ fn a_reload_ends_a_held_run_whose_skill_or_trigger_is_gone() {
     let elsewhere = skill_with(
         &dir.path().join("elsewhere"),
         "stuffy",
-        &STUFFY.replace("air/state", "air/indoor"),
+        &STUFFY.replace("air/state", "desk/indoor"),
     );
     let no_end = skill_with(
         &dir.path().join("no-end"),
@@ -7073,9 +7079,8 @@ struct ToolProgram {
     /// `act/ask` is served while this is held.
     _acts: Arc<()>,
     voice: pai_bus::Publisher,
-    /// The voice's `hearing/line` publisher: one voice boot until
-    /// [`ToolProgram::restart_voice`].
-    heard: std::sync::Mutex<Option<pai_bus::Publisher>>,
+    /// What is heard in the room, into the world.
+    heard: std::sync::Mutex<Option<Sense>>,
     _running: Running,
     /// The body on `body/gaze_command`, as pai-body is with a measured `--gaze`; `None` for a body
     /// whose gaze is not measured (#5766's P2).
@@ -7098,16 +7103,20 @@ impl ToolProgram {
         let mut heard = self.heard.lock().unwrap();
         heard
             .get_or_insert_with(|| {
-                // Looks for new subscribers at every line: a publisher looks
-                // at most every 200 ms, so words said within that of a
-                // search's or a show's own subscriber would be lost to it.
-                Bus::new(self._dir.path().join("bus"))
-                    .unwrap()
-                    .rescan_every(Duration::ZERO)
-                    .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
-                    .unwrap()
+                let bus = Bus::new(self._dir.path().join("bus")).unwrap();
+                TheWorld::on(&bus).sense(HearingLine::TOPIC)
             })
             .publish_json(1, &heard_line(text, begun))
+            .unwrap();
+    }
+
+    /// A hand pushes the body, or lets go of it.
+    fn pushed(&self, pushed: bool) {
+        Bus::new(self._dir.path().join("bus"))
+            .unwrap()
+            .publisher_declared(Hand::TOPIC, &Hand::declaration(), "body")
+            .unwrap()
+            .publish_json(1, &serde_json::json!({"pushed": pushed, "since_us": 1}))
             .unwrap();
     }
 
@@ -7315,11 +7324,6 @@ impl ToolProgram {
             _running: running,
             _gaze: gaze,
         }
-    }
-
-    /// The voice starts again: its next line is another boot's.
-    fn restart_voice(&self) {
-        self.heard.lock().unwrap().take();
     }
 
     /// The model's call of `name` with `args`, as the voice makes it.
@@ -7597,13 +7601,16 @@ body = { look_at = "face" }
     let program = ToolProgram::with("face-me", face_me, &[]);
     let bus = Bus::new(program._dir.path().join("bus")).unwrap();
     let deadline = Instant::now() + Duration::from_secs(10);
-    while bus.subscribers(Faces::TOPIC).unwrap().is_empty() {
+    while bus
+        .subscribers(pai_msgs::WorldState::TOPIC)
+        .unwrap()
+        .is_empty()
+    {
         assert!(Instant::now() < deadline, "the skill was never loaded");
         std::thread::sleep(Duration::from_millis(50));
     }
-    let mut eyes = bus
-        .publisher_declared(Faces::TOPIC, &Faces::declaration(), "eyes")
-        .unwrap();
+    let world = TheWorld::on(&bus);
+    let mut eyes = world.sense(Faces::TOPIC);
     let mut health = bus
         .publisher_declared(
             pai_msgs::Health::TOPIC,
@@ -7849,10 +7856,10 @@ for = "2s"
 "#;
 
 /// #1679: a light show plays its frames in turn, each its while, and gives
-/// the light back after; someone speaking (words heard, #5744) stops it
+/// the light back after; a hand on the body stops it
 /// within a fifth of a second, and the light is given back then.
 #[test]
-fn a_light_show_plays_its_frames_in_turn_and_stops_when_someone_speaks() {
+fn a_light_show_plays_its_frames_in_turn_and_stops_at_a_hand_on_the_body() {
     let show = r#"
 tool = "light_show"
 [[do]]
@@ -7861,7 +7868,7 @@ say = "Say the show is starting."
 after = "say"
 show = "short"
 "#;
-    let mut program = ToolProgram::with("show", show, &[("short", SHORT_SHOW)]);
+    let program = ToolProgram::with("show", show, &[("short", SHORT_SHOW)]);
     assert_eq!(program.call("light_show", "{}")["ok"], true);
     // No voice state said: the steps after the line go on at once.
     assert_eq!(program.colours(1), ["purple"]);
@@ -7872,15 +7879,11 @@ show = "short"
     program.clock.skip(Duration::from_millis(2_100));
     // Given back as it was: blue.
     assert_eq!(program.colours(1), ["back"]);
-    // Again, and someone speaks during its first frame: the next frame is
+    // Again, and a hand pushes it during its first frame: the next frame is
     // never shown, and the light is given back at once.
     assert_eq!(program.call("light_show", "{}")["ok"], true);
     assert_eq!(program.colours(1), ["purple"]);
-    program
-        .voice
-        .publish_json(1, &VoiceState::of(pai_msgs::Voice::Listening))
-        .unwrap();
-    program.heard("wait");
+    program.pushed(true);
     program.clock.skip(Duration::from_millis(400));
     // Within a fifth of a second of the program's clock, well before the
     // frame's two seconds end: a look at the frame's end alone is too late.
@@ -7929,50 +7932,21 @@ show = "short"
     (after, done)
 }
 
-/// #5744, Fifth's row-5744e S2 on lamp-52e6: request 24, a line of room
-/// sound with 0 words, set the voice listening, and the show stopped in its
-/// third frame. The voice listening alone no longer stops a show: it plays
-/// all its frames and says so.
+/// Nothing said over a show stops it by itself: not a line of room sound with no words (#5744,
+/// lamp-52e6), nor words. Whether they were a stop is `pai-gate`'s to say.
 #[test]
-fn a_line_with_no_words_does_not_stop_a_light_show() {
-    let (after, done) = show_over_a_line("", 24);
-    // Nothing given back in the frame the line came in.
-    assert_eq!(after, Vec::<String>::new(), "{}", done.why);
-    assert!(
-        done.why.contains("show short: 3 frames shown"),
-        "{}",
-        done.why
-    );
-    assert!(!done.why.contains("stopped"), "{}", done.why);
-}
-
-/// Words of a later turn than the one that asked still stop a show in the
-/// frame they come in, and the light is given back then.
-#[test]
-fn a_later_turns_words_stop_a_light_show() {
-    let (after, done) = show_over_a_line("stop", 24);
-    assert_eq!(after, ["back"], "{}", done.why);
-    assert!(
-        done.why
-            .contains("show short: stopped in frame 1 of 3, someone spoke to the lamp"),
-        "{}",
-        done.why
-    );
-}
-
-/// Thirteen's HOLD on #7061: on Live the last pieces of the line that
-/// asked for the show can come after the call. Words of the asking turn do
-/// not stop it, as they do not end a search: the program reads what was
-/// heard before a show's call too, so the asking turn is known.
-#[test]
-fn the_asking_turns_late_words_do_not_stop_a_light_show() {
-    let (after, done) = show_over_a_line("light show please", 23);
-    assert_eq!(after, Vec::<String>::new(), "{}", done.why);
-    assert!(
-        done.why.contains("show short: 3 frames shown"),
-        "{}",
-        done.why
-    );
+fn what_is_said_over_a_light_show_does_not_stop_it() {
+    for words in ["", "that looks nice"] {
+        let (after, done) = show_over_a_line(words, 24);
+        // Nothing given back in the frame the line came in.
+        assert_eq!(after, Vec::<String>::new(), "{}", done.why);
+        assert!(
+            done.why.contains("show short: 3 frames shown"),
+            "{}",
+            done.why
+        );
+        assert!(!done.why.contains("stopped"), "{}", done.why);
+    }
 }
 
 /// A show after the model's line (#5745).
@@ -8557,7 +8531,7 @@ fn a_search_told_found_keeps_its_pose_and_takes_no_look() {
 }
 
 /// The reviewer-lead on #2262 (P2): `found` with no look held is refused,
-/// before the search's first look and after someone speaking ended it, so
+/// before the search's first look and after a hand on the body ended it, so
 /// the lamp never says it is looking at a thing it is not.
 #[test]
 fn a_found_with_no_look_held_is_refused() {
@@ -8568,7 +8542,7 @@ fn a_found_with_no_look_held_is_refused() {
     assert!(program.poses(Duration::from_secs(1)).is_empty());
     assert_eq!(program.call("look_for", "{}")["ok"], true);
     assert_eq!(program.colours(1), ["white"]);
-    program.heard("stop");
+    program.pushed(true);
     program.clock.skip(Duration::from_millis(300));
     assert_eq!(
         program.colours_within(1, Duration::from_millis(600)),
@@ -8745,24 +8719,19 @@ fn picture_waits_for_the_yes(toml: &str) {
     assert_eq!(again["result"]["look"], true, "{again}");
 }
 
-/// #1685: someone speaking ends a search within a fifth of a second: its
+/// #1685: a hand on the body ends a search within a fifth of a second: its
 /// pose let go, so the head comes back up, and the light given back. The
-/// next ask is a new search, its first look where it is asked: "try the
-/// left" mid-search looks to the left, not at the desk again (the peer
-/// read on #1766).
+/// next ask is a new search, its first look where it is asked: to the left,
+/// not at the desk again (the peer read on #1766).
 #[test]
-fn someone_speaking_ends_a_search_its_pose_and_its_light() {
-    let mut program = ToolProgram::with("look", SEARCH, &[]);
+fn a_hand_on_the_body_ends_a_search_its_pose_and_its_light() {
+    let program = ToolProgram::with("look", SEARCH, &[]);
     assert_eq!(program.call("look_for", "{}")["ok"], true);
     assert_eq!(program.colours(1), ["white"]);
     assert_eq!(program.call("look_for", r#"{"place":"right"}"#)["ok"], true);
     let held = program.poses(Duration::from_secs(1));
     assert!(!held.is_empty(), "{held:?}");
-    program
-        .voice
-        .publish_json(1, &VoiceState::of(pai_msgs::Voice::Listening))
-        .unwrap();
-    program.heard("try the left");
+    program.pushed(true);
     program.clock.skip(Duration::from_millis(300));
     // Given back well before the search's ten seconds.
     assert_eq!(
@@ -8771,11 +8740,8 @@ fn someone_speaking_ends_a_search_its_pose_and_its_light() {
     );
     let _before = program.said();
     assert_eq!(program.poses(Duration::from_secs(3)), Vec::<String>::new());
-    // The voice resting again, "try the left": a new search, on the left.
-    program
-        .voice
-        .publish_json(1, &VoiceState::of(pai_msgs::Voice::Resting))
-        .unwrap();
+    // Let go of, and asked again: a new search, on the left.
+    program.pushed(false);
     // The ended run said done to the program's loop meanwhile.
     std::thread::sleep(Duration::from_millis(300));
     assert_eq!(program.call("look_for", r#"{"place":"left"}"#)["ok"], true);
@@ -8790,12 +8756,11 @@ fn someone_speaking_ends_a_search_its_pose_and_its_light() {
     );
 }
 
-/// #1871 (Fifth's row 3 on lamp-52e6): a line of office noise, the voice
-/// listening and 0 words heard, ended a search after its first look. Now
-/// only words end it: the voice listening to a line with none goes on, the
-/// pose held and the light kept; words then end it as before.
+/// What is said in the room ends no search by itself: not office noise with no words (#1871, Fifth's
+/// row 3 on lamp-52e6), nor words, which may be the rest of the asking line. The pose is held and the
+/// light kept.
 #[test]
-fn a_line_with_no_words_does_not_end_a_search() {
+fn what_is_said_does_not_end_a_search() {
     let mut program = ToolProgram::with("look", SEARCH, &[]);
     assert_eq!(program.call("look_for", "{}")["ok"], true);
     assert_eq!(program.colours(1), ["white"]);
@@ -8808,6 +8773,7 @@ fn a_line_with_no_words_does_not_end_a_search() {
         .unwrap();
     program.heard("");
     program.heard(" ... ");
+    program.heard("the blue ones, I mean");
     program.clock.skip(Duration::from_millis(300));
     // Still looking: no light given back, and the pose still said.
     assert_eq!(
@@ -8815,58 +8781,6 @@ fn a_line_with_no_words_does_not_end_a_search() {
         Vec::<String>::new()
     );
     assert!(!program.poses(Duration::from_secs(1)).is_empty());
-    // Words end it.
-    program.heard("stop");
-    program.clock.skip(Duration::from_millis(300));
-    assert_eq!(
-        program.colours_within(1, Duration::from_millis(600)),
-        ["back"]
-    );
-}
-
-/// lamp-c0a4 (#1871, 21 Oct): the voice started again during a search's
-/// life while pai-skills ran on. A person's words of that new boot end the search.
-#[test]
-fn words_after_the_voice_starts_again_end_a_search() {
-    let program = ToolProgram::with("look", SEARCH, &[]);
-    program.heard_in("lamp, can you look for my keys", Some(7));
-    assert_eq!(program.call("look_for", "{}")["ok"], true);
-    assert_eq!(program.colours(1), ["white"]);
-    assert!(!program.poses(Duration::from_secs(1)).is_empty());
-    program.restart_voice();
-    program.heard("never mind");
-    program.clock.skip(Duration::from_millis(300));
-    assert_eq!(
-        program.colours_within(1, Duration::from_millis(600)),
-        ["back"]
-    );
-}
-
-/// The reviewer on #2179: on Live the last pieces of the line that asked
-/// for the search can be published after the call. Words of the asking turn
-/// do not end the search; words of a later turn do.
-#[test]
-fn the_asking_lines_late_words_do_not_end_its_search() {
-    let program = ToolProgram::with("look", SEARCH, &[]);
-    program.heard_in("lamp, can you look", Some(4));
-    assert_eq!(program.call("look_for", "{}")["ok"], true);
-    assert_eq!(program.colours(1), ["white"]);
-    assert_eq!(program.call("look_for", r#"{"place":"right"}"#)["ok"], true);
-    let held = program.poses(Duration::from_secs(1));
-    assert!(!held.is_empty(), "{held:?}");
-    program.heard_in("lamp, can you look for my keys?", Some(4));
-    program.clock.skip(Duration::from_millis(300));
-    assert_eq!(
-        program.colours_within(1, Duration::from_millis(600)),
-        Vec::<String>::new()
-    );
-    assert!(!program.poses(Duration::from_secs(1)).is_empty());
-    program.heard_in("found them", Some(5));
-    program.clock.skip(Duration::from_millis(300));
-    assert_eq!(
-        program.colours_within(1, Duration::from_millis(600)),
-        ["back"]
-    );
 }
 
 /// #1685: the lamp paused ends a search as someone speaking does: its pose
@@ -9035,7 +8949,7 @@ fn a_searchs_note_and_walk_are_its_files_and_go_in_the_tools_file() {
 /// end; someone speaking then still lets it go within a fifth of a second,
 /// by the pose's own look at the voice.
 #[test]
-fn a_searchs_pose_held_past_its_run_still_ends_when_someone_speaks() {
+fn a_searchs_pose_held_past_its_run_still_ends_at_a_hand_on_the_body() {
     a_searchs_pose_held_past_its_run_ends(false);
 }
 
@@ -9055,7 +8969,7 @@ fn a_searchs_pose_held_past_its_run_ends(paused: bool) {
         program.clock.skip(window);
         program.said()
     };
-    let mut program = ToolProgram::with("look", SEARCH, &[]);
+    let program = ToolProgram::with("look", SEARCH, &[]);
     let right = "reading toward 0.5";
     assert_eq!(program.call("look_for", "{}")["ok"], true);
     assert_eq!(program.colours(1), ["white"]);
@@ -9079,11 +8993,7 @@ fn a_searchs_pose_held_past_its_run_ends(paused: bool) {
         .publish_json(1, &pai_msgs::Pause { paused: true })
         .unwrap();
     } else {
-        program
-            .voice
-            .publish_json(1, &VoiceState::of(pai_msgs::Voice::Listening))
-            .unwrap();
-        program.heard("found them");
+        program.pushed(true);
     }
     program.clock.skip(Duration::from_millis(300));
     let _before = program.said();
@@ -9588,7 +9498,7 @@ fn nudge_skill(dir: &Path, name: &str, top: &str, trigger: &str) -> pai_skills::
         dir,
         name,
         &format!(
-            "{top}\n[trigger]\ntopic = \"air/indoor\"\nfield = \"co2\"\nabove = 1000\n{trigger}\n[ask]\npolicy = \"nudge\"\n[[do]]\nlight = {{ colour = \"warm\", for = \"5s\" }}\n"
+            "{top}\n[trigger]\ntopic = \"desk/indoor\"\nfield = \"co2\"\nabove = 1000\n{trigger}\n[ask]\npolicy = \"nudge\"\n[[do]]\nlight = {{ colour = \"warm\", for = \"5s\" }}\n"
         ),
     ))
     .unwrap()
@@ -9601,7 +9511,7 @@ const ONCE: &str = "rearm = { below = 1000, for = \"10m\" }";
 /// The skills a stuffy-room reading at `at_ms` starts.
 fn stuffy(engine: &mut Engine, at_ms: u64) -> Vec<String> {
     let ran: Vec<String> = engine
-        .observe("air/indoor", at_ms * 1_000, br#"{"co2":1200}"#, None)
+        .observe("desk/indoor", at_ms * 1_000, br#"{"co2":1200}"#, None)
         .into_iter()
         .filter(|run| !run.calls.is_empty())
         .map(|run| run.skill)
@@ -9878,14 +9788,14 @@ fn with_the_policy_asked_only_a_run_made_can_be_ignored() {
     let dir = tempfile::tempdir().unwrap();
     let mut engine = Engine::new(vec![resting_skill(dir.path(), 1)]);
     faces(&mut engine, 0, &seated(false));
-    let asked = engine.observe("air/indoor", 0, br#"{"co2":1200}"#, None);
+    let asked = engine.observe("desk/indoor", 0, br#"{"co2":1200}"#, None);
     assert!(asked.iter().all(|run| run.ask.is_some()), "{asked:?}");
     engine.tick(11_000_000);
     assert_eq!(engine.resting_until("sip", 11_000_000), None, "said no");
     faces(&mut engine, 21_000, &seated(false));
     assert_eq!(
         engine
-            .observe("air/indoor", 21_000_000, br#"{"co2":1200}"#, None)
+            .observe("desk/indoor", 21_000_000, br#"{"co2":1200}"#, None)
             .len(),
         1
     );
@@ -9897,13 +9807,13 @@ fn with_the_policy_asked_only_a_run_made_can_be_ignored() {
     let mut engine = Engine::new(vec![nudge_skill(dir.path(), "once", "most_a_day = 1", "")]);
     assert_eq!(
         engine
-            .observe("air/indoor", 0, br#"{"co2":1200}"#, None)
+            .observe("desk/indoor", 0, br#"{"co2":1200}"#, None)
             .len(),
         1
     );
     assert!(
         engine
-            .observe("air/indoor", 1_000_000, br#"{"co2":1200}"#, None)
+            .observe("desk/indoor", 1_000_000, br#"{"co2":1200}"#, None)
             .is_empty()
     );
 }
@@ -9968,7 +9878,7 @@ fn a_run_noticed_by_a_look_a_move_a_word_or_leaving_is_not_ignored() {
 #[test]
 fn the_nudge_limits_are_held_to_their_rules() {
     let dir = tempfile::tempdir().unwrap();
-    let trigger = "[trigger]\ntopic = \"air/indoor\"\nfield = \"co2\"\nabove = 1000\n[ask]\npolicy = \"nudge\"\n";
+    let trigger = "[trigger]\ntopic = \"desk/indoor\"\nfield = \"co2\"\nabove = 1000\n[ask]\npolicy = \"nudge\"\n";
     let each = "[trigger]\ntopic = \"tasks/status\"\neach = \"settled\"\nkey = \"task\"\nfield = \"state\"\nequals = \"idle\"\nwhen = \"appears\"\n[ask]\npolicy = \"nudge\"\n";
     let step = "[[do]]\nlight = { colour = \"warm\", for = \"5s\" }\n";
     for (number, (limit, head, why)) in [
@@ -10081,7 +9991,7 @@ fn stoppable(dir: &Path) -> PathBuf {
     skill_with(
         dir,
         "sip",
-        "[trigger]\ntopic = \"air/indoor\"\nfield = \"co2\"\nabove = 1000\n[ask]\npolicy = \"nudge\"\n\
+        "[trigger]\ntopic = \"desk/indoor\"\nfield = \"co2\"\nabove = 1000\n[ask]\npolicy = \"nudge\"\n\
          [stop]\ntool = \"stuffy_nudges\"\nabout = \"When someone asks you to stop the stuffy-room nudges, for today or for good, or to have them again.\"\n\
          [[do]]\nlight = { colour = \"warm\", for = \"5s\" }\n",
     )
@@ -10090,7 +10000,7 @@ fn stoppable(dir: &Path) -> PathBuf {
 /// Whether a stuffy-room reading at `at_s` starts the nudge.
 fn nudges(engine: &mut Engine, at_s: u64) -> bool {
     engine
-        .observe("air/indoor", at_s * 1_000_000, br#"{"co2":1200}"#, None)
+        .observe("desk/indoor", at_s * 1_000_000, br#"{"co2":1200}"#, None)
         .iter()
         .any(|run| !run.calls.is_empty())
 }
@@ -10217,7 +10127,7 @@ fn a_skills_stop_is_one_function_held_to_its_rules() {
     skill_with(
         dir.path(),
         "zz-other",
-        "[trigger]\ntopic = \"air/indoor\"\nfield = \"co2\"\nabove = 1000\n[ask]\npolicy = \"nudge\"\n\
+        "[trigger]\ntopic = \"desk/indoor\"\nfield = \"co2\"\nabove = 1000\n[ask]\npolicy = \"nudge\"\n\
          [stop]\ntool = \"stuffy_nudges\"\nabout = \"Another.\"\n[[do]]\nlight = { colour = \"warm\" }\n",
     );
     let (loaded, errors) = load_all(dir.path());
@@ -10247,7 +10157,7 @@ fn a_skills_stop_is_one_function_held_to_its_rules() {
         listed.contains("The skills here give the model 1 function (stuffy_nudges)."),
         "{listed}"
     );
-    let trigger = "[trigger]\ntopic = \"air/indoor\"\nfield = \"co2\"\nabove = 1000\n[ask]\npolicy = \"nudge\"\n";
+    let trigger = "[trigger]\ntopic = \"desk/indoor\"\nfield = \"co2\"\nabove = 1000\n[ask]\npolicy = \"nudge\"\n";
     let each = "[trigger]\ntopic = \"tasks/status\"\neach = \"settled\"\nkey = \"task\"\nfield = \"state\"\nequals = \"idle\"\nwhen = \"appears\"\n[ask]\npolicy = \"nudge\"\n";
     let step = "[[do]]\nlight = { colour = \"warm\" }\n";
     let stop =
@@ -10263,7 +10173,7 @@ fn a_skills_stop_is_one_function_held_to_its_rules() {
         (trigger, stop("Stuffy", "When."), "a lowercase letter"),
         (trigger, stop("9_lives", "When."), "a lowercase letter"),
         (
-            "tool = \"stuffy\"\n[trigger]\ntopic = \"air/indoor\"\nfield = \"co2\"\nabove = 1000\n[ask]\npolicy = \"nudge\"\n",
+            "tool = \"stuffy\"\n[trigger]\ntopic = \"desk/indoor\"\nfield = \"co2\"\nabove = 1000\n[ask]\npolicy = \"nudge\"\n",
             stop("stuffy", "When."),
             "not the skill's tool",
         ),
@@ -10464,7 +10374,7 @@ fn stop_program(root: &Path, start: u32) -> ((Running, choice_standin::Choice), 
             .unwrap(),
     );
     let deadline = Instant::now() + Duration::from_secs(10);
-    while !tools.join("tools.json").exists() || bus.subscribers("air/indoor").unwrap().is_empty() {
+    while !tools.join("tools.json").exists() || bus.subscribers("desk/indoor").unwrap().is_empty() {
         assert!(Instant::now() < deadline, "the skill was never loaded");
         std::thread::sleep(Duration::from_millis(50));
     }
@@ -10497,7 +10407,7 @@ impl Air {
     fn on(bus: &Bus) -> Self {
         let air = pai_bus::Declaration::new("test/Air", 1, pai_bus::Kind::Latest);
         Self {
-            indoor: bus.publisher_declared("air/indoor", &air, "air").unwrap(),
+            indoor: bus.publisher_declared("desk/indoor", &air, "air").unwrap(),
             events: bus.subscribe(SkillEvent::TOPIC, "test").unwrap(),
         }
     }
@@ -10514,7 +10424,7 @@ impl Air {
                 let event: SkillEvent = message.parse().unwrap();
                 if event.skill == "sip"
                     && event.stage == SkillStage::Triggered
-                    && event.why.contains("air/indoor")
+                    && event.why.contains("desk/indoor")
                 {
                     return true;
                 }
@@ -10985,12 +10895,9 @@ fn guard_mode_texts_a_visit_on_messages_out_and_ends_on_the_askers_face() {
     let act = ActStandIn::on(&bus);
     let mut texts = bus.subscribe(MessageOut::TOPIC, "phone").unwrap();
     let mut events = bus.subscribe(SkillEvent::TOPIC, "test").unwrap();
-    let mut presence = bus
-        .publisher_declared(RoomPresence::TOPIC, &RoomPresence::declaration(), "eyes")
-        .unwrap();
-    let mut heard = bus
-        .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
-        .unwrap();
+    let world = TheWorld::on(&bus);
+    let mut presence = world.sense(RoomPresence::TOPIC);
+    let mut heard = world.sense(HearingLine::TOPIC);
     let mut reached = bus
         .publisher_declared(LightReached::TOPIC, &LightReached::declaration(), "ring")
         .unwrap();
@@ -11035,8 +10942,10 @@ fn guard_mode_texts_a_visit_on_messages_out_and_ends_on_the_askers_face() {
     // said before that were refused as not asked out loud (#1569 row 60).
     let deadline = Instant::now() + Duration::from_secs(10);
     while !tools.join("call.sock").exists()
-        || bus.subscribers(RoomPresence::TOPIC).unwrap().is_empty()
-        || bus.subscribers(HearingLine::TOPIC).unwrap().is_empty()
+        || bus
+            .subscribers(pai_msgs::WorldState::TOPIC)
+            .unwrap()
+            .is_empty()
     {
         assert!(Instant::now() < deadline, "guard mode was never loaded");
         std::thread::sleep(Duration::from_millis(50));
@@ -11052,7 +10961,7 @@ fn guard_mode_texts_a_visit_on_messages_out_and_ends_on_the_askers_face() {
         BufReader::new(&stream).read_line(&mut line).unwrap();
         serde_json::from_str::<serde_json::Value>(&line).unwrap()
     };
-    let say = |presence: &mut pai_bus::Publisher, someone: bool| {
+    let say = |presence: &mut Sense, someone: bool| {
         presence
             .publish_json(
                 1,
@@ -11325,12 +11234,9 @@ fn guard_mode_counts_only_while_its_mark_shows_and_asks_for_it_again() {
     let _act = ActStandIn::on(&bus);
     let mut texts = bus.subscribe(MessageOut::TOPIC, "phone").unwrap();
     let mut events = bus.subscribe(SkillEvent::TOPIC, "test").unwrap();
-    let mut presence = bus
-        .publisher_declared(RoomPresence::TOPIC, &RoomPresence::declaration(), "eyes")
-        .unwrap();
-    let mut heard = bus
-        .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
-        .unwrap();
+    let world = TheWorld::on(&bus);
+    let mut presence = world.sense(RoomPresence::TOPIC);
+    let mut heard = world.sense(HearingLine::TOPIC);
     let mut outranked = bus
         .publisher_declared(
             LightOutranked::TOPIC,
@@ -11362,8 +11268,10 @@ fn guard_mode_counts_only_while_its_mark_shows_and_asks_for_it_again() {
     );
     let deadline = Instant::now() + Duration::from_secs(10);
     while !tools.join("call.sock").exists()
-        || bus.subscribers(RoomPresence::TOPIC).unwrap().is_empty()
-        || bus.subscribers(HearingLine::TOPIC).unwrap().is_empty()
+        || bus
+            .subscribers(pai_msgs::WorldState::TOPIC)
+            .unwrap()
+            .is_empty()
     {
         assert!(Instant::now() < deadline, "guard mode was never loaded");
         std::thread::sleep(Duration::from_millis(50));
@@ -11379,7 +11287,7 @@ fn guard_mode_counts_only_while_its_mark_shows_and_asks_for_it_again() {
             }
         }
     };
-    let say = |presence: &mut pai_bus::Publisher, someone: bool| {
+    let say = |presence: &mut Sense, someone: bool| {
         presence
             .publish_json(
                 1,
@@ -11394,7 +11302,7 @@ fn guard_mode_counts_only_while_its_mark_shows_and_asks_for_it_again() {
         clock.skip(Duration::ZERO);
     };
     // A visit: they leave, someone comes for two minutes and goes.
-    let visit = |presence: &mut pai_bus::Publisher| {
+    let visit = |presence: &mut Sense| {
         say(presence, false);
         say(presence, true);
         clock.skip(Duration::from_secs(120));
@@ -11426,7 +11334,7 @@ fn guard_mode_counts_only_while_its_mark_shows_and_asks_for_it_again() {
     let source = mark.claim.source.clone();
     assert_eq!(source, "skill:guard-mode");
     // A visit while the ring goes on saying the mark shows.
-    let shown_visit = |presence: &mut pai_bus::Publisher,
+    let shown_visit = |presence: &mut Sense,
                        reached: &mut pai_bus::Publisher,
                        events: &mut pai_bus::Subscriber| {
         say(presence, false);
@@ -11520,12 +11428,9 @@ fn guard_mode_pauses_under_the_persons_light_until_they_ask_again() {
     let _act = ActStandIn::on(&bus);
     let mut texts = bus.subscribe(MessageOut::TOPIC, "phone").unwrap();
     let mut events = bus.subscribe(SkillEvent::TOPIC, "test").unwrap();
-    let mut presence = bus
-        .publisher_declared(RoomPresence::TOPIC, &RoomPresence::declaration(), "eyes")
-        .unwrap();
-    let mut heard = bus
-        .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
-        .unwrap();
+    let world = TheWorld::on(&bus);
+    let mut presence = world.sense(RoomPresence::TOPIC);
+    let mut heard = world.sense(HearingLine::TOPIC);
     let mut outranked = bus
         .publisher_declared(
             LightOutranked::TOPIC,
@@ -11560,8 +11465,10 @@ fn guard_mode_pauses_under_the_persons_light_until_they_ask_again() {
     );
     let deadline = Instant::now() + Duration::from_secs(10);
     while !tools.join("call.sock").exists()
-        || bus.subscribers(RoomPresence::TOPIC).unwrap().is_empty()
-        || bus.subscribers(HearingLine::TOPIC).unwrap().is_empty()
+        || bus
+            .subscribers(pai_msgs::WorldState::TOPIC)
+            .unwrap()
+            .is_empty()
     {
         assert!(Instant::now() < deadline, "guard mode was never loaded");
         std::thread::sleep(Duration::from_millis(50));
@@ -11577,7 +11484,7 @@ fn guard_mode_pauses_under_the_persons_light_until_they_ask_again() {
             }
         }
     };
-    let say = |presence: &mut pai_bus::Publisher, someone: bool| {
+    let say = |presence: &mut Sense, someone: bool| {
         presence
             .publish_json(
                 1,
@@ -11592,7 +11499,7 @@ fn guard_mode_pauses_under_the_persons_light_until_they_ask_again() {
         clock.skip(Duration::ZERO);
     };
     // A visit: they leave, someone comes for two minutes and goes.
-    let visit = |presence: &mut pai_bus::Publisher| {
+    let visit = |presence: &mut Sense| {
         say(presence, false);
         say(presence, true);
         clock.skip(Duration::from_secs(120));
@@ -11601,7 +11508,7 @@ fn guard_mode_pauses_under_the_persons_light_until_they_ask_again() {
     };
     // Each time a line of its own.
     let begun = std::cell::Cell::new(0);
-    let speak = |heard: &mut pai_bus::Publisher| {
+    let speak = |heard: &mut Sense| {
         begun.set(begun.get() + 1);
         let asked = heard
             .publish_json(
@@ -11632,7 +11539,7 @@ fn guard_mode_pauses_under_the_persons_light_until_they_ask_again() {
         .unwrap();
     let source = mark.claim.source.clone();
     // A visit while the ring goes on saying the mark shows.
-    let shown_visit = |presence: &mut pai_bus::Publisher,
+    let shown_visit = |presence: &mut Sense,
                        reached: &mut pai_bus::Publisher,
                        events: &mut pai_bus::Subscriber| {
         say(presence, false);
@@ -11756,12 +11663,9 @@ fn guard_mode_counts_nothing_once_the_ring_has_not_confirmed_its_mark_for_30_s()
     let _act = ActStandIn::on(&bus);
     let mut texts = bus.subscribe(MessageOut::TOPIC, "phone").unwrap();
     let mut events = bus.subscribe(SkillEvent::TOPIC, "test").unwrap();
-    let mut presence = bus
-        .publisher_declared(RoomPresence::TOPIC, &RoomPresence::declaration(), "eyes")
-        .unwrap();
-    let mut heard = bus
-        .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
-        .unwrap();
+    let world = TheWorld::on(&bus);
+    let mut presence = world.sense(RoomPresence::TOPIC);
+    let mut heard = world.sense(HearingLine::TOPIC);
     let mut reached = bus
         .publisher_declared(LightReached::TOPIC, &LightReached::declaration(), "ring")
         .unwrap();
@@ -11786,8 +11690,10 @@ fn guard_mode_counts_nothing_once_the_ring_has_not_confirmed_its_mark_for_30_s()
     );
     let deadline = Instant::now() + Duration::from_secs(10);
     while !tools.join("call.sock").exists()
-        || bus.subscribers(RoomPresence::TOPIC).unwrap().is_empty()
-        || bus.subscribers(HearingLine::TOPIC).unwrap().is_empty()
+        || bus
+            .subscribers(pai_msgs::WorldState::TOPIC)
+            .unwrap()
+            .is_empty()
     {
         assert!(Instant::now() < deadline, "guard mode was never loaded");
         std::thread::sleep(Duration::from_millis(50));
@@ -11803,7 +11709,7 @@ fn guard_mode_counts_nothing_once_the_ring_has_not_confirmed_its_mark_for_30_s()
             }
         }
     };
-    let say = |presence: &mut pai_bus::Publisher, someone: bool| {
+    let say = |presence: &mut Sense, someone: bool| {
         presence
             .publish_json(
                 1,
@@ -12440,9 +12346,9 @@ fn apart_is_refused_beside_a_budget_a_stop_apart_or_out_of_range() {
         fs::write(
             folder.join("skill.toml"),
             format!(
-                "[trigger]\ntopic = \"air/indoor\"\nfield = \"co2\"\nabove = 1000\n\
+                "[trigger]\ntopic = \"desk/indoor\"\nfield = \"co2\"\nabove = 1000\n\
                  [ask]\npolicy = \"nudge\"\n[[do]]\nlight = {{ colour = \"warm\", for = \"5s\" }}\n\
-                 [permissions]\ntopics = [\"air/indoor\"]\nlight = true\n{more}"
+                 [permissions]\ntopics = [\"desk/indoor\"]\nlight = true\n{more}"
             ),
         )
         .unwrap();
@@ -13226,7 +13132,7 @@ fn wellbeing_nudges_takes_just_drank_for_the_water_nudge_alone() {
             dir.path(),
             "sip",
             &format!(
-                "[trigger]\ntopic = \"air/indoor\"\nfield = \"co2\"\nabove = 1000\n[ask]\npolicy = \"nudge\"\n\
+                "[trigger]\ntopic = \"desk/indoor\"\nfield = \"co2\"\nabove = 1000\n[ask]\npolicy = \"nudge\"\n\
                  [stop]\ntool = \"stuffy_nudges\"\nabout = \"When asked.\"\n[stop.done]\n{done}\n\
                  [[do]]\nlight = {{ colour = \"warm\", for = \"5s\" }}\n"
             ),
@@ -13352,7 +13258,7 @@ fn a_shared_stop_is_one_groups_only() {
             dir.path(),
             name,
             &format!(
-                "[budget]\ngroup = \"{group}\"\nper_hour = 1\n[trigger]\ntopic = \"air/indoor\"\nfield = \"co2\"\nabove = 1000\n[ask]\npolicy = \"nudge\"\n[stop]\ntool = \"nudges\"\nabout = \"When.\"\n[[do]]\nlight = {{ colour = \"warm\" }}\n"
+                "[budget]\ngroup = \"{group}\"\nper_hour = 1\n[trigger]\ntopic = \"desk/indoor\"\nfield = \"co2\"\nabove = 1000\n[ask]\npolicy = \"nudge\"\n[stop]\ntool = \"nudges\"\nabout = \"When.\"\n[[do]]\nlight = {{ colour = \"warm\" }}\n"
             ),
         );
     };
@@ -13395,7 +13301,7 @@ fn kinded_stops(dir: &Path) -> Vec<pai_skills::Skill> {
             dir,
             name,
             &format!(
-                "[budget]\ngroup = \"g\"\nper_hour = 1\n[trigger]\ntopic = \"air/indoor\"\nfield = \"co2\"\nabove = 1000\n[ask]\npolicy = \"nudge\"\n[stop]\ntool = \"nudges\"\nabout = \"When.\"\n{kind}[[do]]\nlight = {{ colour = \"warm\" }}\n"
+                "[budget]\ngroup = \"g\"\nper_hour = 1\n[trigger]\ntopic = \"desk/indoor\"\nfield = \"co2\"\nabove = 1000\n[ask]\npolicy = \"nudge\"\n[stop]\ntool = \"nudges\"\nabout = \"When.\"\n{kind}[[do]]\nlight = {{ colour = \"warm\" }}\n"
             ),
         );
     }
@@ -13411,7 +13317,7 @@ fn kinded_stops(dir: &Path) -> Vec<pai_skills::Skill> {
 #[test]
 fn a_stop_group_shares_a_budget_groups_function_from_a_skill_in_no_budget() {
     let dir = tempfile::tempdir().unwrap();
-    let trigger = "[trigger]\ntopic = \"air/indoor\"\nfield = \"co2\"\nabove = 1000\n[ask]\npolicy = \"nudge\"\n";
+    let trigger = "[trigger]\ntopic = \"desk/indoor\"\nfield = \"co2\"\nabove = 1000\n[ask]\npolicy = \"nudge\"\n";
     skill_with(
         dir.path(),
         "water",
@@ -13474,7 +13380,7 @@ fn a_stop_groups_kind_stops_only_that_kind() {
             dir.path(),
             name,
             &format!(
-                "[trigger]\ntopic = \"air/indoor\"\nfield = \"co2\"\nabove = 1000\n[ask]\npolicy = \"nudge\"\n[stop]\ntool = \"remarks\"\nabout = \"When.\"\ngroup = \"r\"\nkind = \"{kind}\"\n[[do]]\nlight = {{ colour = \"warm\" }}\n"
+                "[trigger]\ntopic = \"desk/indoor\"\nfield = \"co2\"\nabove = 1000\n[ask]\npolicy = \"nudge\"\n[stop]\ntool = \"remarks\"\nabout = \"When.\"\ngroup = \"r\"\nkind = \"{kind}\"\n[[do]]\nlight = {{ colour = \"warm\" }}\n"
             ),
         );
     }
@@ -13674,7 +13580,7 @@ fn a_shared_stop_named_with_a_kind_stops_only_that_kind() {
         skill_with(
             other.path(),
             name,
-            "[budget]\ngroup = \"g\"\nper_hour = 1\n[trigger]\ntopic = \"air/indoor\"\nfield = \"co2\"\nabove = 1000\n[ask]\npolicy = \"nudge\"\n[stop]\ntool = \"nudges\"\nabout = \"When.\"\n[[do]]\nlight = { colour = \"warm\" }\n",
+            "[budget]\ngroup = \"g\"\nper_hour = 1\n[trigger]\ntopic = \"desk/indoor\"\nfield = \"co2\"\nabove = 1000\n[ask]\npolicy = \"nudge\"\n[stop]\ntool = \"nudges\"\nabout = \"When.\"\n[[do]]\nlight = { colour = \"warm\" }\n",
         );
     }
     let (plain, _) = load_all(other.path());
@@ -13692,7 +13598,7 @@ fn a_shared_stop_named_with_a_kind_stops_only_that_kind() {
     let skill = skill_with(
         bad.path(),
         "bad",
-        "[trigger]\ntopic = \"air/indoor\"\nfield = \"co2\"\nabove = 1000\n[ask]\npolicy = \"nudge\"\n[stop]\ntool = \"nudges\"\nabout = \"When.\"\nkind = \"Drinks!\"\n[[do]]\nlight = { colour = \"warm\" }\n",
+        "[trigger]\ntopic = \"desk/indoor\"\nfield = \"co2\"\nabove = 1000\n[ask]\npolicy = \"nudge\"\n[stop]\ntool = \"nudges\"\nabout = \"When.\"\nkind = \"Drinks!\"\n[[do]]\nlight = { colour = \"warm\" }\n",
     );
     assert!(load(&skill).unwrap_err().contains("[stop] kind"));
     for kind in ["a--b", "drinks-", "-drinks"] {
@@ -13700,7 +13606,7 @@ fn a_shared_stop_named_with_a_kind_stops_only_that_kind() {
             bad.path(),
             "bad",
             &format!(
-                "[trigger]\ntopic = \"air/indoor\"\nfield = \"co2\"\nabove = 1000\n[ask]\npolicy = \"nudge\"\n[stop]\ntool = \"nudges\"\nabout = \"When.\"\nkind = \"{kind}\"\n[[do]]\nlight = {{ colour = \"warm\" }}\n"
+                "[trigger]\ntopic = \"desk/indoor\"\nfield = \"co2\"\nabove = 1000\n[ask]\npolicy = \"nudge\"\n[stop]\ntool = \"nudges\"\nabout = \"When.\"\nkind = \"{kind}\"\n[[do]]\nlight = {{ colour = \"warm\" }}\n"
             ),
         );
         assert!(load(&skill).unwrap_err().contains("[stop] kind"), "{kind}");
@@ -13717,7 +13623,7 @@ fn a_shared_stop_with_no_kind_declared_refuses_a_kind() {
         skill_with(
             dir.path(),
             name,
-            "[budget]\ngroup = \"g\"\nper_hour = 1\n[trigger]\ntopic = \"air/indoor\"\nfield = \"co2\"\nabove = 1000\n[ask]\npolicy = \"nudge\"\n[stop]\ntool = \"nudges\"\nabout = \"When.\"\n[[do]]\nlight = { colour = \"warm\" }\n",
+            "[budget]\ngroup = \"g\"\nper_hour = 1\n[trigger]\ntopic = \"desk/indoor\"\nfield = \"co2\"\nabove = 1000\n[ask]\npolicy = \"nudge\"\n[stop]\ntool = \"nudges\"\nabout = \"When.\"\n[[do]]\nlight = { colour = \"warm\" }\n",
         );
     }
     let (loaded, errors) = load_all(dir.path());
@@ -13741,7 +13647,7 @@ fn a_kind_matches_declared_kinds_before_names() {
             dir.path(),
             name,
             &format!(
-                "[budget]\ngroup = \"g\"\nper_hour = 1\n[trigger]\ntopic = \"air/indoor\"\nfield = \"co2\"\nabove = 1000\n[ask]\npolicy = \"nudge\"\n[stop]\ntool = \"nudges\"\nabout = \"When.\"\n{kind}[[do]]\nlight = {{ colour = \"warm\" }}\n"
+                "[budget]\ngroup = \"g\"\nper_hour = 1\n[trigger]\ntopic = \"desk/indoor\"\nfield = \"co2\"\nabove = 1000\n[ask]\npolicy = \"nudge\"\n[stop]\ntool = \"nudges\"\nabout = \"When.\"\n{kind}[[do]]\nlight = {{ colour = \"warm\" }}\n"
             ),
         );
     }
@@ -14154,11 +14060,11 @@ fn daily_held_dim_keeps_clock_reload_and_restart_fences() {
         "daily-dim",
         r#"
 [permissions]
-topics = ["air/indoor", "clock/local"]
+topics = ["desk/indoor", "clock/local"]
 light = true
 [trigger]
 name = "morning"
-topic = "air/indoor"
+topic = "desk/indoor"
 field = "co2"
 above = 1000
 rearm = "ends"
@@ -14177,13 +14083,13 @@ light = { dim = 1, until = "ends" }
     engine.clock_in_with_trust(&local, 0, MORNING, false);
     assert!(
         engine
-            .observe("air/indoor", 0, br#"{"co2":1200}"#, None)
+            .observe("desk/indoor", 0, br#"{"co2":1200}"#, None)
             .is_empty(),
         "an untrusted clock cannot consume or start the daily chance"
     );
     engine.clock_in_with_trust(&local, 1, MORNING, true);
     let run = engine
-        .observe("air/indoor", 1, br#"{"co2":1200}"#, None)
+        .observe("desk/indoor", 1, br#"{"co2":1200}"#, None)
         .pop()
         .expect("clock refusal must not consume the daily claim");
     assert_eq!(run.skill, "daily-dim");
@@ -14212,7 +14118,7 @@ light = { dim = 1, until = "ends" }
     assert!(engine.still(&run, 3).is_none());
     assert!(
         engine
-            .observe("air/indoor", 3, br#"{"co2":1200}"#, None)
+            .observe("desk/indoor", 3, br#"{"co2":1200}"#, None)
             .is_empty()
     );
     drop(engine);
@@ -14221,22 +14127,22 @@ light = { dim = 1, until = "ends" }
     restarted.clock(0, 0, MORNING);
     assert!(
         restarted
-            .observe("air/indoor", 0, br#"{"co2":1200}"#, None)
+            .observe("desk/indoor", 0, br#"{"co2":1200}"#, None)
             .is_empty(),
         "the claim survives restart"
     );
     restarted.clock(0, 1_000, MORNING + 86_400_000);
     // Only the journal's line: the watch held at 0 stopped holding.
-    let said = restarted.observe("air/indoor", 1_000, br#"{"co2":800}"#, None);
+    let said = restarted.observe("desk/indoor", 1_000, br#"{"co2":800}"#, None);
     assert!(said.iter().all(|run| run.calls.is_empty()));
     assert_eq!(
         said.iter()
             .flat_map(|run| &run.events)
             .map(|event| event.why.as_str())
             .collect::<Vec<_>>(),
-        ["morning watch reset after 0 s: stopped holding: air/indoor co2 no longer above 1000"]
+        ["morning watch reset after 0 s: stopped holding: desk/indoor co2 no longer above 1000"]
     );
-    let runs = restarted.observe("air/indoor", 2_000, br#"{"co2":1200}"#, None);
+    let runs = restarted.observe("desk/indoor", 2_000, br#"{"co2":1200}"#, None);
     assert_eq!(runs.len(), 1);
     assert_eq!(runs[0].skill, "daily-dim");
     assert!(runs[0].calls.iter().any(Call::held_until_ends));
@@ -15205,7 +15111,7 @@ fn a_dropped_chance_says_its_gate_once() {
     // Back over the line too soon: not rearmed.
     let mut engine = Engine::new(vec![nudge_skill(dir.path(), "air", "", ONCE)]);
     assert_eq!(stuffy(&mut engine, 0), ["air"]);
-    engine.observe("air/indoor", 1_000_000, br#"{"co2":900}"#, None);
+    engine.observe("desk/indoor", 1_000_000, br#"{"co2":900}"#, None);
     assert!(stuffy(&mut engine, 2_000).is_empty());
     assert!(stuffy(&mut engine, 3_000).is_empty());
     assert_eq!(
@@ -15734,7 +15640,7 @@ say = "Something is waiting."
             "changing-choice",
             r#"
 [trigger]
-topic = "air/indoor"
+topic = "desk/indoor"
 field = "reading"
 above = 0.5
 when = "changes"
@@ -15752,7 +15658,7 @@ light = { colour = "warm" }
         );
         let observe = |engine: &mut Engine, at_us: u64, value: &serde_json::Value| {
             engine.observe(
-                "air/indoor",
+                "desk/indoor",
                 at_us,
                 &serde_json::to_vec(value).unwrap(),
                 Some(3_000),
@@ -15813,7 +15719,7 @@ light = { colour = "warm" }
             &format!(
                 r#"
 [trigger]
-topic = "air/indoor"
+topic = "desk/indoor"
 field = "reading"
 above = 0.5
 when = "{mode}"
@@ -15842,7 +15748,7 @@ light = {{ colour = "warm" }}
             ("counts.pending", "counts"),
         ] {
             let result =
-                changes_with_while_path(dir.path(), selected, "air/indoor", condition, "changes");
+                changes_with_while_path(dir.path(), selected, "desk/indoor", condition, "changes");
             let error = result.expect_err("a selected/while path overlap must not load");
             assert!(error.contains("overlaps a while field"), "{error}");
         }
@@ -15853,15 +15759,15 @@ light = {{ colour = "warm" }}
         let dir = tempfile::tempdir().unwrap();
         for (selected, topic, condition) in [
             ("count", "air/state", "count"),
-            ("counts.pending", "air/indoor", "counts.ready"),
-            ("count", "air/indoor", "counter"),
-            ("counter", "air/indoor", "count"),
+            ("counts.pending", "desk/indoor", "counts.ready"),
+            ("count", "desk/indoor", "counter"),
+            ("counter", "desk/indoor", "count"),
         ] {
             changes_with_while_path(dir.path(), selected, topic, condition, "changes").unwrap();
         }
         // This restriction belongs only to the new Changes mode.
         for mode in ["present", "appears"] {
-            changes_with_while_path(dir.path(), "count", "air/indoor", "count", mode).unwrap();
+            changes_with_while_path(dir.path(), "count", "desk/indoor", "count", mode).unwrap();
         }
         // The queue's ready/enabled guards share its trigger topic but
         // are independent of the selected pending/identity fields.
@@ -15955,7 +15861,7 @@ light = { colour = "warm" }
             "changing",
             r#"
 [trigger]
-topic = "air/indoor"
+topic = "desk/indoor"
 field = "reading"
 above = 0.5
 when = "changes"
@@ -15978,7 +15884,7 @@ light = { colour = "warm" }
         );
         let observed = |engine: &mut Engine, at_us: u64, reading: u64, source: &str| {
             engine.observe(
-                "air/indoor",
+                "desk/indoor",
                 at_us,
                 &serde_json::to_vec(&serde_json::json!({"reading":reading,"source":source}))
                     .unwrap(),
