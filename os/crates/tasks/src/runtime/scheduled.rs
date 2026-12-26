@@ -1,6 +1,6 @@
 //! A time set by a person is enough to start their skill. The heartbeat
 //! names the delivery. Its words and the original line come only from the
-//! schedule owner, and it retains the delivery until our store has the page
+//! schedule owner, and it retains the delivery until the agent takes the page
 //! or the action owner takes the local skill.
 use super::*;
 use pai_msgs::{ActAskReply, ActFrom, ActRequest, ActTurn, ScheduleDue};
@@ -8,7 +8,12 @@ use pai_schedule::client::SERVICE;
 use pai_schedule::{client, runtime::CLIENT_DEADLINE};
 use sha2::{Digest, Sha256};
 
-pub(super) type Acceptance = SyncSender<Result<(), String>>;
+pub(super) type Acceptance = SyncSender<Result<Handoff, String>>;
+
+pub(super) enum Handoff {
+    Starting,
+    Settled,
+}
 type Start = (TasksRequest, Acceptance);
 
 pub(super) struct Starts {
@@ -144,24 +149,25 @@ fn offer(
     };
     request.check().ok()?;
     let result = if reply["work"]["at_its_time"] == true {
-        run(&request)
+        run(&request).map(|()| Handoff::Settled)
     } else {
         let (accepted, result) = mpsc::sync_channel(1);
         send.send((request, accepted)).ok()?;
         result.recv().ok()?
     };
     match result {
-        Ok(()) => {
+        Ok(Handoff::Starting) => serde_json::from_value(reply["next"].clone()).ok(),
+        Ok(Handoff::Settled) => {
             call(json!({"op":"ack_skill", "id":id, "delivery":delivery,
                 "guard":{"store_id":due.store_id, "revision":revision, "request_id":request_id}}));
             None
         }
         Err(why) => {
-            if reply["blocked"].as_str() != Some(why.as_str()) {
-                call(
-                    json!({"op":"skill_blocked","store_id":due.store_id,"id":id,"delivery":delivery,"why":why}),
-                );
-            }
+            // Even an unchanged refusal ends the offer. The schedule
+            // owner keeps the original news and receipt for that reason.
+            call(
+                json!({"op":"skill_blocked","store_id":due.store_id,"id":id,"delivery":delivery,"why":why}),
+            );
             serde_json::from_value(reply["next"].clone()).ok()
         }
     }

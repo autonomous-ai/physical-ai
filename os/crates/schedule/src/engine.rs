@@ -234,6 +234,9 @@ impl Content {
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 struct Missed {
+    /// Absent when the lamp was off at the appointed time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    blocked: Option<String>,
     delivery: u64,
     unix_ms: i64,
 }
@@ -577,6 +580,9 @@ impl State {
                 || !item.text.valid()
                 || item.missed.as_ref().is_some_and(|m| {
                     !item.text.installed()
+                        || m.blocked
+                            .as_deref()
+                            .is_some_and(|why| !pai_msgs::is_code(why))
                         || m.delivery == 0
                         || m.delivery >= item.delivery
                         || !(time::MIN_UNIX_MS..=time::MAX_UNIX_MS).contains(&m.unix_ms)
@@ -1050,14 +1056,25 @@ impl<P: Persistence> Engine<P> {
         let mut next = self.state.clone();
         let mut changed = false;
         for item in &mut next.items {
-            if item.pending.is_some() {
+            // A blocked start still belongs to its original day. Never
+            // treat yesterday's delivery as today's newly due occurrence.
+            let expired = item.text.installed()
+                && item.pending.as_ref().is_some_and(|p| p.blocked.is_some())
+                && now.wall_trusted
+                && !self.in_flight(item, now)
+                && self.past_reminder(
+                    item.deadline.unix_ms,
+                    now,
+                    now.unix_ms.saturating_sub(item.deadline.unix_ms).max(0) as u64,
+                );
+            if item.pending.is_some() && !expired {
                 continue;
             }
             if let Some(mut remaining) =
                 time::remaining_ms(item.effective(), now).map_err(bad_time)?
             {
                 let recovered = self.recovered.remove(&item.id);
-                if recovered && remaining < 0 && item.text.installed() {
+                if expired || (recovered && remaining < 0 && item.text.installed()) {
                     // A restart is not a new request to run a missed page.
                     // Move the repeat on now so nobody has to hear the news
                     // before tomorrow's work can start.
@@ -1066,6 +1083,7 @@ impl<P: Persistence> Engine<P> {
                     before.unix_ms -= 1;
                     let missed = time::newest_due(&item.deadline, &before).map_err(bad_time)?;
                     item.missed = Some(Missed {
+                        blocked: item.pending.take().and_then(|p| p.blocked),
                         delivery: item.delivery,
                         unix_ms: missed.unix_ms,
                     });
@@ -1207,13 +1225,17 @@ impl<P: Persistence> Engine<P> {
         let too_late = if item.short_timer() {
             late_by_ms > TIMER_TOO_LATE_MS
         } else {
-            late_by_ms > REMINDER_TOO_LATE_MS
-                || time::earlier_day(Self::shown(item, now).unix_ms, now, &self.zone)
-                    .ok()
-                    .flatten()
-                    .unwrap_or(false)
+            self.past_reminder(Self::shown(item, now).unix_ms, now, late_by_ms)
         };
         too_late.then_some(late_by_ms)
+    }
+
+    fn past_reminder(&self, due_ms: i64, now: &ClockSample, late_by_ms: u64) -> bool {
+        late_by_ms > REMINDER_TOO_LATE_MS
+            || time::earlier_day(due_ms, now, &self.zone)
+                .ok()
+                .flatten()
+                .unwrap_or(false)
     }
 
     /// Read for an offer, before it was too late, within the last
@@ -1582,6 +1604,12 @@ impl<P: Persistence> Engine<P> {
                     .min_by_key(|i| key(i))
                     .map(|i| (i.id, i.delivery));
                 let blocked = item.pending.as_ref().and_then(|p| p.blocked.as_deref());
+                // A retry offered in time may finish across the cutoff.
+                // While the same dispatch is pending its reads keep this
+                // offer alive. A refusal releases it, even the same reason.
+                if blocked.is_some() && item.text.installed() {
+                    self.offered.insert(*id, (*delivery, now.boot_ms));
+                }
                 let mut work = item.work();
                 if item.text.installed() && self.code_skills.contains(item.text.label()) {
                     work["at_its_time"] = json!(true);
@@ -1603,7 +1631,7 @@ impl<P: Persistence> Engine<P> {
                             .map(|(when, _)| when);
                         return Some(json!({
                             "id":item.id, "delivery":missed.delivery, "skill":item.text.label(),
-                            "person":null, "missed":true, "local":local,
+                            "person":null, "missed":true, "local":local, "why":missed.blocked,
                             "late_by_ms":now.unix_ms.saturating_sub(missed.unix_ms).max(0)
                         }));
                     }
@@ -1892,6 +1920,9 @@ impl<P: Persistence> Engine<P> {
             let index = find_pending(&self.state, id, delivery)?;
             if next.items[index].text.spoken() {
                 return Err(err("not_found", "No such scheduled skill."));
+            }
+            if why.is_some() {
+                self.offered.remove(&id);
             }
             let p = next.items[index].pending.as_mut().expect("checked pending");
             match why {

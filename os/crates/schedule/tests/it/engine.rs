@@ -3089,6 +3089,119 @@ fn installed_page_retimed_or_removed_withdraws_the_old_start() {
 }
 
 #[test]
+fn installed_page_handoff_across_cutoff_waits_for_its_receipt_or_refusal() {
+    for accepted in [true, false] {
+        let pages = std::collections::BTreeMap::from([(
+            "agenda".to_owned(),
+            pai_msgs::SkillTime::Daily {
+                time: "08:30".into(),
+            },
+        )]);
+        let mut e = open(Disk::default(), &now(0));
+        e.installed(Some(&pages), &now(0)).unwrap();
+        let at = now(1_800_000);
+        e.tick(&at).unwrap();
+        let id = due(&e, &at).skill.unwrap().id;
+        let store_id = e.store_id().to_owned();
+        let refusal = Request::SkillBlocked {
+            store_id: store_id.clone(),
+            id,
+            delivery: 1,
+            why: "agent_not_signed_in".into(),
+        };
+        e.answer(refusal.clone(), &at).unwrap();
+        let edge = now(1_800_000 + REMINDER_TOO_LATE_MS);
+        e.answer(
+            Request::GetSkill {
+                store_id,
+                id,
+                delivery: 1,
+            },
+            &edge,
+        )
+        .unwrap();
+        let after = now(edge.boot_ms + 1);
+        e.tick(&after).unwrap();
+        assert!(!due(&e, &after).missed_skill);
+        let reply = if accepted {
+            Request::AckSkill {
+                guard: guard(&e),
+                id,
+                delivery: 1,
+            }
+        } else {
+            refusal
+        };
+        e.answer(reply, &after).unwrap();
+        e.tick(&after).unwrap();
+        assert_eq!(due(&e, &after).missed_skill, !accepted);
+        assert!(due(&e, &after).skill.is_none());
+    }
+}
+
+#[test]
+fn installed_page_blocked_until_too_late_is_missed_once_and_tomorrow_is_fresh() {
+    use std::collections::BTreeMap;
+    for (time, offset, limit) in [
+        ("08:30", 30 * 60_000, REMINDER_TOO_LATE_MS),
+        ("23:30", (15 * 60 + 30) * 60_000, 30 * 60_000 - 1),
+    ] {
+        let pages = BTreeMap::from([(
+            "agenda".to_owned(),
+            pai_msgs::SkillTime::Daily { time: time.into() },
+        )]);
+        let disk = Disk::default();
+        let mut e = open(disk.clone(), &now(0));
+        e.installed(Some(&pages), &now(0)).unwrap();
+        let store_id = e.store_id().to_owned();
+        let at = now(offset);
+        e.tick(&at).unwrap();
+        let id = due(&e, &at).skill.unwrap().id;
+        let told = Request::SkillTold {
+            store_id: store_id.clone(),
+            id,
+            delivery: 1,
+        };
+        e.answer(
+            Request::SkillBlocked {
+                store_id: store_id.clone(),
+                id,
+                delivery: 1,
+                why: "agent_not_signed_in".into(),
+            },
+            &at,
+        )
+        .unwrap();
+        e.answer(told.clone(), &at).unwrap();
+        let edge = now(offset + limit);
+        e.tick(&edge).unwrap();
+        assert_eq!(due(&e, &edge).skill.unwrap().delivery, 1);
+        let late = now(offset + limit + 1);
+        let read = Request::SkillNews {
+            store_id: store_id.clone(),
+            after_id: 0,
+        };
+        for _ in 0..2 {
+            e = open(disk.clone(), &late);
+            e.installed(Some(&pages), &late).unwrap();
+            e.tick(&late).unwrap();
+            let notice = due(&e, &late);
+            assert!(notice.skill.is_none() && notice.missed_skill);
+            let news = e.answer(read.clone(), &late).unwrap();
+            assert_eq!(news["news"]["skill"], "agenda");
+            assert_eq!(news["news"]["missed"], true);
+            assert_eq!(news["news"]["why"], "agent_not_signed_in");
+        }
+        let tomorrow = now(offset + 86_400_000);
+        e.tick(&tomorrow).unwrap();
+        assert_eq!(due(&e, &tomorrow).skill.unwrap().delivery, 2);
+        e.answer(told, &tomorrow).unwrap();
+        assert!(e.answer(read, &tomorrow).unwrap()["news"].is_null());
+        assert_eq!(due(&e, &tomorrow).skill.unwrap().delivery, 2);
+    }
+}
+
+#[test]
 fn installed_page_missed_while_off_is_owed_by_name_and_tomorrow_can_still_run() {
     use std::collections::BTreeMap;
     let disk = Disk::default();

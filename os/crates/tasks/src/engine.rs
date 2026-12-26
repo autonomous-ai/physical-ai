@@ -1128,6 +1128,18 @@ fn expired(task: &Task, now: &Clock) -> bool {
         _ => false,
     }
 }
+/// Only outcomes which prove nothing left the queue for this delivery.
+/// A stop, an ambiguous timeout or a permanent refusal is never tried again.
+fn unsent_start(task: &Task) -> Option<&'static str> {
+    match (task.dispatch.state, task.dispatch.code.as_deref()) {
+        (DispatchState::NotSent, Some(crate::gateway::NOT_READY)) => {
+            Some(crate::gateway::NOT_READY)
+        }
+        (DispatchState::Invalidated, Some("restart" | "expired")) => Some("not_sent"),
+        _ => None,
+    }
+}
+
 /// Whether a read of `job` that failed with `failure` found its run gone:
 /// Harness has no such agent ([`HARNESS_GONE`]), or, on the lamp's direct
 /// path, its run is not there ([`RUN_GONE`]). A computer's agent read
@@ -1693,6 +1705,9 @@ pub struct ObservationJob {
 }
 
 pub struct Engine<P: Persistence> {
+    // Private schedule submissions whose handoff the bus still has to report.
+    // The durable dispatch, not this set, decides whether work can be retried.
+    handing_over: BTreeSet<u64>,
     writing: Option<crate::skill_make::pages::Ticket>,
     persistence: P,
     /// The name a newer build's store was set aside under as this opened.
@@ -2113,6 +2128,7 @@ impl<P: Persistence> Engine<P> {
             last_clock: now.clone(),
             failed: false,
             last_handover: None,
+            handing_over: BTreeSet::new(),
             writing: None,
             close_told: false,
             keep_untold: false,
@@ -2284,6 +2300,7 @@ impl<P: Persistence> Engine<P> {
             self.failed = true;
             return Err(storage());
         }
+        self.handing_over.retain(|id| find(&next, *id).is_ok());
         self.state = next;
         Ok(())
     }
@@ -2387,10 +2404,42 @@ impl<P: Persistence> Engine<P> {
             && task.person == *person
             && task.asked.as_ref().is_some_and(|a| a.cause == *cause)
         {
-            return self.reply(json!({"id":task.id, "already_started":true}));
+            let id = task.id;
+            if matches!(
+                task.dispatch.state,
+                DispatchState::Queued | DispatchState::Attempting
+            ) {
+                return self.reply(json!({"id":id, "starting":true, "already_started":true}));
+            }
+            if let Some(why) = unsent_start(task) {
+                // The gateway took nothing. Release this preparation and its
+                // receipt together. Only a fresh offer from Schedule can try
+                // again, so a cancellation or a disabled page stays stopped.
+                self.clock(now)?;
+                let mut next = self.state.clone();
+                next_audit(&mut next, now)?;
+                next.tasks.retain(|t| t.id != id);
+                if next
+                    .last_receipt
+                    .as_ref()
+                    .is_some_and(|r| r.response["id"] == id)
+                {
+                    next.last_receipt = None;
+                }
+                self.save(next)?;
+                return Err(err(why, "The scheduled handoff did not start."));
+            }
+            // Accepted, uncertain, stopped, or a final failure. A lost
+            // acknowledgement never grants permission for another launch.
+            let already = !self.handing_over.remove(&id);
+            return self.reply(json!({"id":id, "already_started":already}));
         }
 
-        self.handle(request, now, matches!(request, Request::Skill { .. }))
+        let mut queued = self.handle(request, now, matches!(request, Request::Skill { .. }))?;
+        let id = queued["id"].as_u64().ok_or_else(storage)?;
+        self.handing_over.insert(id);
+        queued["starting"] = true.into();
+        Ok(queued)
     }
 
     pub fn handle(
@@ -4094,6 +4143,9 @@ impl<P: Persistence> Engine<P> {
         forgotten: Option<&crate::works::Forgotten>,
     ) -> TasksProgress {
         let tasks = self.state.tasks.iter().filter_map(|task| {
+            if self.handing_over.contains(&task.id) && unsent_start(task).is_some() {
+                return None;
+            }
             let started = task.dispatch.confirmed.as_ref()?;
             let asked = task.asked.as_ref()?;
             let before = started.boot_id != now.boot_id;
@@ -4259,6 +4311,7 @@ impl<P: Persistence> Engine<P> {
             .tasks
             .iter()
             .filter(|task| !self.forgotten(forgotten, task))
+            .filter(|task| !self.handing_over.contains(&task.id) || unsent_start(task).is_none())
             .filter_map(|task| {
                 let newest = task.observations.last();
                 let settled_seen = newest.filter(|seen| settled(&seen.data));
@@ -5717,6 +5770,137 @@ mod tests {
             *words = "Something else".into();
         }
         assert!(engine.scheduled(&ask, &clock(6)).is_err());
+    }
+
+    #[test]
+    fn scheduled_skill_retries_only_when_the_gateway_took_nothing() {
+        let mut engine = lamp_engine_rig(vec![EngineKind::Hermes], None);
+        let ask = Request::Skill {
+            guard: guard(&engine, "due-page"),
+            skill: "agenda".into(),
+            words: "Read the morning calendar".into(),
+            cause: Some("line-1".into()),
+            claim: None,
+            line_us: None,
+            person: None,
+        };
+        let queued = engine.scheduled(&ask, &clock(0)).unwrap();
+        let first = engine.begin_launch(&clock(1)).unwrap().unwrap();
+        assert_eq!(queued["id"], first.task_id);
+        let sending = engine.scheduled(&ask, &clock(2)).unwrap();
+        engine
+            .finish_launch(
+                first.task_id,
+                LaunchOutcome::NotSent {
+                    code: crate::gateway::NOT_READY.into(),
+                },
+                &clock(60_001),
+            )
+            .unwrap();
+
+        assert_eq!(
+            engine.scheduled(&ask, &clock(60_002)).unwrap_err().code,
+            crate::gateway::NOT_READY
+        );
+        let retry = engine.scheduled(&ask, &clock(60_003)).unwrap();
+        let next = engine
+            .begin_launch(&clock(60_003))
+            .unwrap()
+            .expect("still due");
+        assert_eq!(retry["id"], next.task_id);
+        assert_eq!(next.launch.prompt, first.launch.prompt);
+        assert_eq!(queued["starting"], true);
+        assert_eq!(sending["starting"], true);
+        assert_eq!(retry["starting"], true);
+        engine
+            .finish_launch(
+                next.task_id,
+                LaunchOutcome::Uncertain {
+                    code: "timeout".into(),
+                },
+                &clock(60_004),
+            )
+            .unwrap();
+        let receipt = engine.scheduled(&ask, &clock(60_005)).unwrap();
+        assert_eq!(receipt["already_started"], false);
+        assert_ne!(receipt["starting"], true);
+        let replay = engine.scheduled(&ask, &clock(60_006)).unwrap();
+        assert_eq!(replay["already_started"], true);
+        assert!(engine.begin_launch(&clock(60_006)).unwrap().is_none());
+    }
+
+    #[test]
+    fn scheduled_skill_recovery_distinguishes_queued_from_an_attempt_or_a_stop() {
+        for phase in [
+            DispatchState::Queued,
+            DispatchState::Attempting,
+            DispatchState::Cancelled,
+            DispatchState::NotSent,
+            DispatchState::Accepted,
+        ] {
+            let mut engine = lamp_engine_rig(vec![EngineKind::Hermes], None);
+            let ask = Request::Skill {
+                guard: guard(&engine, "due"),
+                skill: "agenda".into(),
+                words: "Calendar".into(),
+                cause: Some("line-1".into()),
+                claim: None,
+                line_us: None,
+                person: None,
+            };
+            let id = engine.scheduled(&ask, &clock(0)).unwrap()["id"]
+                .as_u64()
+                .unwrap();
+            match phase {
+                DispatchState::Queued => (),
+                DispatchState::Cancelled => {
+                    let stop = Request::Stop {
+                        id,
+                        guard: guard(&engine, "stop"),
+                        wait_ms: None,
+                    };
+                    engine.handle(&stop, &clock(1), true).unwrap();
+                }
+                _ => {
+                    engine.begin_launch(&clock(1)).unwrap().unwrap();
+                    let outcome = match phase {
+                        DispatchState::NotSent => Some(LaunchOutcome::NotSent {
+                            code: crate::gateway::NOT_READY.into(),
+                        }),
+                        DispatchState::Accepted => Some(LaunchOutcome::Created {
+                            agent_id: AGENT.into(),
+                        }),
+                        _ => None,
+                    };
+                    if let Some(outcome) = outcome {
+                        engine.finish_launch(id, outcome, &clock(2)).unwrap();
+                    }
+                }
+            }
+            let mut recovered = Engine::open(
+                engine.persistence.clone(),
+                engine.targets().clone(),
+                STORE,
+                RESTART,
+                &clock(3),
+            )
+            .unwrap();
+            let result = recovered.scheduled(&ask, &clock(4));
+            if matches!(phase, DispatchState::Queued | DispatchState::NotSent) {
+                assert!(result.is_err());
+                assert_eq!(
+                    recovered.scheduled(&ask, &clock(5)).unwrap()["starting"],
+                    true
+                );
+                recovered
+                    .begin_launch(&clock(6))
+                    .unwrap()
+                    .expect("tried again");
+            } else {
+                assert_eq!(result.unwrap()["already_started"], true);
+            }
+            assert!(recovered.begin_launch(&clock(7)).unwrap().is_none());
+        }
     }
 
     /// A skill begins at once, whatever the store's revision was when it was
