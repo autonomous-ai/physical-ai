@@ -263,7 +263,9 @@ pub fn model(
         script,
         SocketAddr::from(([127, 0, 0, 1], 0)),
         std::fs::read_to_string(folder.join(ScriptedFiles::MIND.token))?,
-        Some(record),
+        std::env::var_os("PAI_SIM_COUNTERS_ONLY")
+            .is_none()
+            .then_some(record),
     )?;
     if let Some(clock) = clock {
         standin.follow_clock(clock.to_owned())?;
@@ -346,7 +348,9 @@ fn scripted(
         script,
         SocketAddr::from(([127, 0, 0, 1], 0)),
         token,
-        Some(record.clone()),
+        std::env::var_os("PAI_SIM_COUNTERS_ONLY")
+            .is_none()
+            .then_some(record.clone()),
     )?;
     // On a scene's clock, the script's waits are the scene's time, as the rig's recording stamps it.
     if let Some(clock) = clock {
