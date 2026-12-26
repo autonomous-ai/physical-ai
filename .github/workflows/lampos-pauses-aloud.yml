@@ -55,23 +55,25 @@ jobs:
           mkdir -p crates/sim/examples
           cp ../../tool/os/crates/sim/examples/pauses_aloud.rs crates/sim/examples/
           cp ../../tool/os/crates/sim/src/listen.rs crates/sim/src/
+          [ -f crates/voice/pai-voice.service ] || cp deploy/product/pai-voice.service crates/voice/
           # The parts' table knows every new program but this one.
           python3 - <<'EOF'
-          import re
+          import pathlib, re
           at = "crates/sim/src/units.rs"
           said = open(at).read()
-          if '"pai-same-voice"' not in said:
+          if '"pai-same-voice"' not in said and pathlib.Path("crates/same-voice/pai-same-voice.service").exists():
               part = '    ("pai-same-voice", include_str!("../../same-voice/pai-same-voice.service")),\n'
               said, found = re.subn(r'(?m)^    \(\s*"pai-hear",', lambda hear: part + hear.group(0), said, count=1)
               assert found
               open(at, "w").write(said)
           EOF
-          grep -n '"pai-same-voice"' crates/sim/src/units.rs
           F=pai-bus/sim-paths,pai-sim/sim-paths
           cargo build --release --features $F -p pai-voice -p pai-mind -p pai-act -p pai-gate -p pai-controls -p pai-bus -p pai-turn-end -p pai-same-voice -p pai-sound -p pai-hear -p pai-speak -p pai-sim --bins
           cargo build --release --features $F -p pai-voice -p pai-mind -p pai-act -p pai-gate -p pai-controls -p pai-bus -p pai-sim --example pauses_aloud
           mkdir ../../bin
           cp target/release/pai-{voice,mind,act,gate,controls,bus,turn-end,same-voice,sound,hear,speak} target/release/examples/pauses_aloud ../../bin/
+          # Before 26 Dec, 11:19 it didn't tell whose voice a line is.
+          [ -f crates/same-voice/pai-same-voice.service ] || touch ../../bin/no-same-voice
           cd ../../bin && sha256sum pai-* pauses_aloud
           # The models the lamp's voice has beside it, by the tree's own list.
           python3 - ../tree/os/deploy/product/models.json <<'EOF'

@@ -569,10 +569,15 @@ fn main() -> io::Result<()> {
         let record = Some(dir.join(format!("{name}.asked.jsonl")));
         Standin::start_at(script, here, token.clone(), record)
     };
+    // At a pause a build of 26 Dec, 17:01 leaves out the mark speech to text wrote there.
+    let unmarked = |words: String| {
+        let bare = words.trim_end_matches(['.', '?', '!']).to_owned();
+        [words, bare]
+    };
     let answers = |words: Vec<String>, yes: &str, no: &str| {
         // What a radio said just before the name may come with it, as the name's beginning isn't known to the word.
         let said = |words: String| json!({"ends": format!("{words}\""), "again": true, "first_ms": 300, "say": yes});
-        let mut turns: Vec<Value> = words.into_iter().map(said).collect();
+        let mut turns: Vec<Value> = words.into_iter().flat_map(unmarked).map(said).collect();
         turns.push(json!({"again": true, "first_ms": 300, "say": no}));
         turns
     };
@@ -606,6 +611,7 @@ fn main() -> io::Result<()> {
         .collect();
     let at_a_pause = done
         .into_iter()
+        .flat_map(unmarked)
         .map(|words| json!({"holds": [format!("{words}\"\nThen silence")], "again": true, "first_ms": 300, "say": "answer"}))
         .chain([json!({"again": true, "first_ms": 300, "say": "wait"})])
         .collect();
@@ -753,6 +759,8 @@ fn main() -> io::Result<()> {
         "call/verdict",
         "robot/outcome",
         "voice/now",
+        "gate/hold",
+        "act/now",
     ] {
         told.follow(&bus, topic)?;
     }
@@ -847,7 +855,9 @@ fn main() -> io::Result<()> {
                 ]),
             ),
         ];
-        for (name, args) in parts {
+        let none = bin.join("no-same-voice").exists();
+        let parts = parts.into_iter();
+        for (name, args) in parts.filter(|(name, _)| !none || *name != "pai-same-voice") {
             let log = dir.join(format!("{name}.log"));
             let child = start(&bin.join(name), &args, &log, &mut |command| {
                 command.env("PAI_BUS_ROOT", &bus_root);
@@ -974,13 +984,9 @@ fn main() -> io::Result<()> {
                     if rising {
                         hearing = now_us;
                     }
-                    let heard = NameHeard {
-                        hearing,
-                        score: if rising { 0.7 } else { 0.97 },
-                        // Dated 0.45 s into "Hey Lamp", as on the test lamp (hear-m2, 24 Dec).
-                        ago_ms: if rising { 150 } else { 350 },
-                        rising,
-                    };
+                    // Dated 0.45 s into "Hey Lamp", as on the test lamp (hear-m2, 24 Dec).
+                    let (score, ago_ms) = if rising { (0.7, 150) } else { (0.97, 350) };
+                    let heard = json!({"hearing": hearing, "score": score, "ago_ms": ago_ms, "rising": rising});
                     let _ = names.lock().unwrap().publish_json(now_us, &heard);
                 }
                 feed.give(
@@ -1032,13 +1038,8 @@ fn main() -> io::Result<()> {
                 && stopped.is_none()
                 && began.is_some_and(|began| ended.elapsed().as_secs_f64() > began + 1.0)
             {
-                let heard = StopHeard {
-                    score: 0.95,
-                    ago_ms: 0,
-                    word: None,
-                    over: pai_msgs::StopOver::default(),
-                    word_us: pai_ipc::monotonic_us(),
-                };
+                let over = pai_msgs::StopOver::default();
+                let heard = json!({"score": 0.95, "ago_ms": 0, "over": over, "word_us": pai_ipc::monotonic_us()});
                 stop.publish_json(pai_ipc::monotonic_us(), &heard)
                     .map_err(io::Error::other)?;
                 stopped = Some((Instant::now(), sound));
