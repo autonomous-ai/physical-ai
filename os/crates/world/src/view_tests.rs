@@ -3768,12 +3768,6 @@ fn music_that_goes_on_shows_in_the_picture_while_it_plays() {
     // At the bar is no music, and a ringtone is over too soon to be told.
     music(&mut run, T0, T0 + 20 * S, 0.6, Clear);
     assert_eq!(playing(&mut run, T0 + 20 * S), None);
-    let began = |run: &Replay| -> Vec<_> {
-        (run.world.grown.events.iter())
-            .filter(|event| event.kind == WorldEventKind::MusicBegan)
-            .map(|event| (event.at_us, event.since_us))
-            .collect()
-    };
     let ring = T0 + 21 * S;
     music(&mut run, ring, ring + 9 * S, 0.9, Clear);
     assert_eq!(playing(&mut run, ring + 9 * S), None);
@@ -3782,12 +3776,9 @@ fn music_that_goes_on_shows_in_the_picture_while_it_plays() {
     let song = ring + 20 * S;
     music(&mut run, song, song + 9 * S + 500 * MS, 0.9, Clear);
     assert_eq!(playing(&mut run, song + 9 * S + 500 * MS), None);
-    assert_eq!(began(&run), []);
     let before = run.world.view(song + 9 * S + 500 * MS, false);
     music(&mut run, song + 10 * S, song + 10 * S, 0.9, Clear);
     assert_eq!(playing(&mut run, song + 10 * S), Some(10));
-    // And it is news then, with its beginning (contract 0.397).
-    assert_eq!(began(&run), [(song + 10 * S, Some(song))]);
     // Its start is a new moment, said at once. Its age alone isn't.
     let told = run.world.view(song + 10 * S, false);
     assert!(!same_view(&before, &told));

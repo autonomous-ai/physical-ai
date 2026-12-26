@@ -892,7 +892,7 @@ def skills(draw):
 # What happens at the desk, the words that make it in the scene, the fact as `pai-thought` tells it, and what the script answers it with. Each had a
 # skill with a trigger of its own once; now the thinking answers them (`check.py`'s MOMENTS has where each is told on the bus).
 MOMENTS = {"pat": ("pat", 3.0, '"patted":true', "act: happy_wiggle"), "laugh": ("laugh", 2.0, ": laughed", "act: lean"),
-           "music": ("music", 20.0, ": music_began", "act: sway"), "drink": ("does drink", None, "drink ", "act: nod"),
+           "music": ("music", 20.0, '"music_playing_s":', "act: sway"), "drink": ("does drink", None, "drink ", "act: nod"),
            "eat": ("does eat", None, "eat ", "act: acknowledge"), "yawn": ("does yawn", None, "yawn ", "act: yawn"),
            "stretch": ("does stretch", None, "stretch ", "act: stretching"), "celebrate": ("does celebrate", None, "celebrate ", "act: delight")}
 
