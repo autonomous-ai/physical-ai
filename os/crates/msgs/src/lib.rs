@@ -277,8 +277,8 @@ mod speaker_check;
 mod tasks;
 pub use speaker_check::*;
 pub use tasks::*;
-mod brain_mirror;
-pub use brain_mirror::*;
+mod agent_step;
+pub use agent_step::*;
 mod exchange;
 pub use exchange::*;
 mod selftest;
@@ -3804,7 +3804,7 @@ pub fn declaration_of(topic: &str) -> Option<Declaration> {
         .chain(speaker_audio_topics())
         .chain(mute_topics())
         .chain(tasks_topics())
-        .chain(brain_mirror_topics())
+        .chain([(AgentStep::TOPIC, AgentStep::declaration())])
         .chain(logging_topics())
         .chain(action_done_topics())
         .chain(memory_topics())

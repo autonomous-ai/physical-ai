@@ -68,9 +68,9 @@ A skill's trigger starts nothing by itself. The run is kept as an offer, and the
 
 | Topic | Kind | Read by |
 |---|---|---|
+| `agent/step` | – | no program |
 | `body/unplug_cancel` | – | `pai-body` |
 | `body/unplug_request` | – | `pai-body`, `pai-expression` |
-| `brain/calls` | – | no program |
 | `expression/rest_request` | – | `pai-expression` |
 | `messages/out` | – | `pai-cloud` |
 | `mind/moment` (the design's; not seen in the code) | – | `pai-mind`; by the design, not seen in the code: `pai-world` |

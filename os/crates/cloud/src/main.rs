@@ -196,7 +196,7 @@ fn main() -> ExitCode {
         None => pai_bus::Bus::from_environment().ok(),
     };
     // Each model call and search through the forwarder said on
-    // `cloud/model_calls` (#10724 step 5), off the request's path.
+    // `agent/step`, off the request's path.
     if let Some(bus) = &bus
         && let Err(error) = pai_cloud::hermes_llm::receipts_on(bus)
     {

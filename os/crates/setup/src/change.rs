@@ -1855,7 +1855,7 @@ pub fn wait_for_rest(ears: &mut impl Ears, long: Duration, most: Duration) -> Re
 /// (`[a-z][a-z0-9_]{0,31}`), and refused, quiet can never be judged.
 pub const SUBSCRIBER: &str = "setup_change";
 
-/// The real bus: `voice/state`, `hearing/line` and `voice/line`.
+/// The real bus: `voice/state`, and where it is told that somebody talks ([`pai_update::quiet::SPEECH`]).
 pub struct BusEars {
     state: Option<pai_bus::Subscriber>,
     speech: Vec<pai_bus::Subscriber>,
