@@ -27,7 +27,7 @@ async def shrink(robot, size=1.0, speed=1.0):
         light=[
             (0, glow(ice, 1), 0.1), (0.5, glow(ice, 0.22), 0.6),
             (3.6, glow(ice, 0.55), 0.5), (4.8, glow(ice, 0.2), 0.6),
-            (7, glow("warm", 0.35), 2.4),
+            (7, glow(ice, 0.35), 2.4),  # the cold stays: a scared light follows
         ],
         beat=random.uniform(0.49, 0.5) / speed, size=size, follow=0.4,
     ).play(robot, "cyan")

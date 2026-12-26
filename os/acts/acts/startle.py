@@ -27,7 +27,7 @@ async def startle(robot, size=1.0, speed=1.0):
             (0, glow("warm", 0.4)),
             (0.12, burst("white", 1.3, low=0.75, start=16), 0.16),
             (0.95, glow((0.8, 0.92, 1), 0.7), 0.5),
-            (2.7, glow("warm", 0.4), 2.6),
+            (2.7, glow("white", 0.4), 2.6),  # a surprised light follows, which is white
         ],
         beat=random.uniform(0.80, 0.84) / speed,
         size=size * random.uniform(0.94, 1.0),
