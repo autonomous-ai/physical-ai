@@ -95,7 +95,8 @@ Khi họ muốn đèn nói tiếp, mô hình viết `[go_on]`, một dấu chỉ
 viết, cùng các động tác của nó, từ cụm từ bị cắt, và bỏ những gì mô hình viết sau dấu ấy. Trước lúc đó, câu nào cũng được
 cho biết, kể cả sau một câu hỏi xen vào. Nó được bỏ đi khi phần còn lại đã nói xong, khi có một "dừng" sau đó (nói hoặc
 nhấn), khi quên, khi một câu trả lời mới hơn bị một câu "chờ" cắt, hoặc sau 10 phút. Câu trả lời bị cắt khi còn đang viết chỉ
-có phần đã viết: ghi chú chỉ được đưa một lần, và mô hình nói tiếp bằng lời của nó.
+có phần đã viết: ghi chú chỉ được đưa một lần, và mô hình nói tiếp bằng lời của nó. Một điệu nhảy bị câu "chờ" dừng lại
+cũng đi tiếp bằng dấu ấy, từ đầu: đó là động tác mà kết thúc của nó ghi tên lời yêu cầu của `pai-gate` (`by_ask`).
 
 Một câu được xác định là gọi đèn, bằng tên hoặc bằng cách chạm, mà không có lời nào đến được (0.198), cũng
 được trả lời. Mô hình được bảo rằng có người đã gọi, rằng không lời nào của họ đến được, và những gì biết về

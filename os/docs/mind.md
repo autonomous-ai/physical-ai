@@ -113,6 +113,8 @@ no stop: the person may want the rest.
   after it (said or pressed), a forget, a newer answer cut by a "wait", or after 10 minutes. An answer cut while still being
   written has only what was written: the note, given once, says there was more to say, and the model goes on in its own words. A
   program's note (a timer that rings) isn't told of it. A `mind/moment`'s words are not held yet.
+- **A dance goes on by the same mark.** With no words cut, the next lines are told of the act the "wait" ended: the one whose end
+  names the gate's ask in `by_ask` (`happened` in `world/state`). `[go_on]` asks that act again, from its start.
 - A line settled as called by the lamp's name or a touch, with no words come of it (0.198), is answered too. The model is told that somebody
   called, that none of it came as words, and what is known of the sound; it asks for it again, or stays quiet and the lamp only looks. It gets
   no functions, as nothing readable was asked, unless an older line that waits had words. One only the stream took as the lamp's is answered by nobody.
