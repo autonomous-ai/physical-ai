@@ -1759,7 +1759,7 @@ impl Act {
                     self.turns.stop_work_of(&playing.request.id);
                 }
                 // As the parts say it of a move a stop cut.
-                let by = Some(("person".to_owned(), None));
+                let by = Some(("person".to_owned(), Some(stop.id.clone())));
                 self.act_over(playing, Went::Cut, "stopped", by, now_us);
             }
         }
