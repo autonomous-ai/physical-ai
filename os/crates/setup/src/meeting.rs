@@ -291,6 +291,7 @@ mod tests {
             at_us,
             r#ref: None,
             since_us: None,
+            sounded_like: Vec::new(),
         }
     }
 

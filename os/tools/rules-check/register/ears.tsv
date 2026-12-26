@@ -1,4 +1,6 @@
+ears/classes.rs EMBEDDED	plumbing	the width of the model's own inner layer, as its graph has it
 ears/classes.rs VOICES	signal	which of the model's 521 names are somebody speaking; the surest of them is told, and nothing is compared with it
+ears/named.rs TOLD_BY_THEMSELVES	plumbing	the three taught kinds that have a score of their own in the same message, so they are not said twice
 ears/own_sound.rs STRETCH_US	plumbing	the topic's own STRETCH, in microseconds
 ears/privacy_runtime.rs AFTER_A_FAULT	plumbing	the pause after a call that could not be received, so that a broken socket never keeps the thread spinning
 ears/privacy_runtime.rs STOP_SEEN	plumbing	how long a wait for a call lasts before the stop is looked at again

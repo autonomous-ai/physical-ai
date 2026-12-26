@@ -107,15 +107,20 @@ needs its readers (`pai-world`, `pai-skills`) from the same build. The
 only publisher is Ears behind its switch, below.
 
 `kinds` was added to version 1 the same way (contract 0.251): the likeliest
-kinds of sound in the window of all 521 the model knows, by AudioSet's own
-names, at most five, surest first, each `{"name": "Dog", "score": 0.93}`. No
-bar is put on them, so a quiet room has some too, all with scores near 0; the
-reader weighs the score. A cough, a sneeze and laughter are among them while the
-lamp is being built (the PM, 25 Dec 2026, #12964); whether a customer's lamp may
-tell them is the product owner's to settle before any customer has this. Left
-out, whatever it scores: what the model says of the place and not of a sound
-(Silence, Inside, Outside, Echo; `named.rs`). The names are `named_kinds.txt`,
-the order of YAMNet's class map.
+everyday kinds of sound in the window, at most five, surest first, each
+`{"name": "a dog barking", "score": 0.93}`. There are eleven: an alarm or a
+ringing phone, clapping, coughing, cups or dishes, a dog barking, a door,
+breaking glass, jingling keys, knocking, footsteps and typing. They come from a
+small layer of our own over what the model hears inside (`named.rs`,
+`everyday.txt`: one row of 1,024 weights to a kind). The scores share one whole
+with talk, music and laughter, which have scores of their own above, and with
+"some other sound" and "the room alone", which are never told: so a sound that
+is none of the eleven leaves all of them unsure. No bar is put on them; the
+reader weighs the score. The model's own 521 names aren't told: in the rumble of
+the microphone in the base a knock was "Wood block" and an alarm "Frog". A cough
+is among the kinds while the lamp is being built (the PM, 25 Dec 2026, #12964);
+whether a customer's lamp may tell it is the product owner's to settle before
+any customer has this.
 
 There is no `safe_to_act` field. Consumer gates also require fresh voice state,
 no active conversation/input, no hand/pause fence, and the relevant skill's

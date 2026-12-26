@@ -8,7 +8,8 @@
 //! MODEL is the pinned `yamnet.onnx` with `yamnet.data` beside it
 //! (`classes.rs`; neither is in the repository). Each FILE is 16 kHz mono
 //! 16-bit. It prints each 500 ms window's speech, music, laughter, door (the
-//! door group's highest, a knock among them) and footsteps, then,
+//! door group's highest, a knock among them) and footsteps, its likeliest
+//! everyday kinds, then,
 //! per file, how many windows clear the skills' provisional bars and the
 //! longest stretch music holds (Music sway asks for 20 s, with 5 s gaps),
 //! and the last order of styles told.
@@ -35,7 +36,7 @@ fn main() -> Result<(), String> {
     }
     let model = Model::load(Path::new(model))?;
     let frontend = Frontend::new();
-    println!("file\tend_s\tspeech\tmusic\tlaughter\tdoor\tfootsteps");
+    println!("file\tend_s\tspeech\tmusic\tlaughter\tdoor\tfootsteps\tkinds");
     for file in files {
         let pcm = read(file)?;
         let mut windows = Vec::new();
@@ -60,9 +61,18 @@ fn main() -> Result<(), String> {
                 order = told;
             }
             let end_s = window.end_sample as f32 / RATE as f32;
+            let kinds = heard.kinds.iter();
+            let kinds: Vec<String> = kinds
+                .map(|kind| format!("{} {:.2}", kind.name, kind.score))
+                .collect();
             println!(
-                "{file}\t{end_s:.1}\t{:.2}\t{:.2}\t{:.2}\t{:.3}\t{:.3}",
-                scores.speech, scores.music, scores.laughter, scores.door, scores.footsteps
+                "{file}\t{end_s:.1}\t{:.2}\t{:.2}\t{:.2}\t{:.3}\t{:.3}\t{}",
+                scores.speech,
+                scores.music,
+                scores.laughter,
+                scores.door,
+                scores.footsteps,
+                kinds.join(", ")
             );
             windows.push((end_s, scores));
             first_frame += PATCH_HOP;

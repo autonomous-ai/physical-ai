@@ -7,9 +7,9 @@ It hears the room, not the words. It owns microphone 1, in the base, and says:
 - **how loud the room is** (`ears/level`), beside the room's own quiet, which it
   measures over the last 30 s;
 - **a sudden sound** (`ears/sudden`), short and far above that quiet;
-- **what kind of sound it is** (`ears/classes`): the likeliest five of the 521
-  kinds a small model on the lamp knows, by name ("Dog", "Alarm clock"), each
-  with how sure it is. It puts no bar on them: who reads them decides. Beside
+- **what kind of sound it is** (`ears/classes`): the likeliest five of
+  eleven everyday kinds, by name ("a dog barking", "knocking"), each with how
+  sure it is. It puts no bar on them: who reads them decides. Beside
   them the scores of speech, music, laughter, a door and footsteps, always.
 
 Asked with a sound attached (`ears/somebody`, from `pai-hear` alone), it answers

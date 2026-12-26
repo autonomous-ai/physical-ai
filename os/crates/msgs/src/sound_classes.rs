@@ -61,7 +61,7 @@ pub enum MusicStyle {
 /// The most kinds told for one window: a bound on the message's size.
 pub const SOUND_KINDS_MOST: usize = 5;
 
-/// A kind of sound the model hears, by AudioSet's own name ("Dog", "Alarm clock").
+/// A kind of sound the model hears, by an everyday name ("a dog barking", "knocking").
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SoundKind {
@@ -95,8 +95,8 @@ pub enum SoundClasses {
         /// music were heard, and for a window with none.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         styles: Vec<MusicStyle>,
-        /// The likeliest kinds of sound in the window of all the model
-        /// knows, surest first, each with its score: no bar was put on them,
+        /// The likeliest everyday kinds of sound in the window, but for talk,
+        /// music and laughter, surest first, each with its score: no bar was put on them,
         /// so a quiet room has some too, all unsure. Empty from an
         /// older pai-ears.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]

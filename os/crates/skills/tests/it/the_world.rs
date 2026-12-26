@@ -115,6 +115,8 @@ impl Sense {
                         judged: None,
                         said: None,
                         went: None,
+                        sounded_like: Vec::new(),
+                        goes_on: false,
                     });
                 }
                 RoomPresence::TOPIC => {

@@ -56,6 +56,8 @@ fn world(lines: u64) -> serde_json::Value {
         judged: None,
         said: None,
         went: None,
+        sounded_like: Vec::new(),
+        goes_on: false,
     });
     let happened = WorldHappened {
         picture: None,

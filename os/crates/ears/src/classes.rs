@@ -20,7 +20,8 @@
 //! The frontend and patch bounds are the offline probe's (Sixth, 19 October),
 //! checked there against an independent NumPy specification.
 use crate::{
-    BLOCK, RATE, named,
+    BLOCK, RATE,
+    named::Everyday,
     pcm::CaptureStamp,
     privacy::{Permit, PublicationGate},
 };
@@ -114,6 +115,10 @@ const DOOR_GROUP: [usize; 4] = [348, 351, 352, 353];
 /// Whispering.
 const VOICES: [usize; 5] = [0, 1, 2, 3, 12];
 const CLASSES: usize = 521;
+/// What the model hears inside, before it weighs it into its classes, and where in the graph that is.
+pub(crate) const EMBEDDED: usize = 1024;
+const INSIDE: &str = "/Reshape_output_0";
+const LOGITS: &str = "logits";
 /// The styles told, and AudioSet's classes for each: Classical music and
 /// Opera; Hip hop music; Jazz and Swing music; Rock music with its six kinds
 /// (Heavy metal to Psychedelic rock). The model has none for a waltz.
@@ -426,6 +431,14 @@ impl tract_onnx::data_resolver::ModelDataResolver for PinnedData {
 
 pub struct Model {
     plan: Arc<TypedRunnableModel>,
+    everyday: Everyday,
+}
+
+/// What the model gives for one patch.
+struct Given {
+    /// The 521 classes' logits.
+    logits: Vec<f32>,
+    inside: Vec<f32>,
 }
 
 impl Model {
@@ -451,34 +464,44 @@ impl Model {
             return Err(format!("{}: unresolved inputs", graph.display()));
         }
         let plan = model
-            .into_optimized()
+            .with_outputs_by_name([LOGITS, INSIDE])
+            .and_then(|model| model.into_optimized())
             .and_then(|model| model.into_runnable())
             .map_err(said)?;
-        Ok(Self { plan })
+        Ok(Self {
+            plan,
+            everyday: Everyday::new()?,
+        })
     }
 
-    /// The 521 classes' logits for one patch's features.
-    fn logits(&self, features: &[f32]) -> Result<Vec<f32>, String> {
+    /// What the model gives for one patch's features.
+    fn give(&self, features: &[f32]) -> Result<Given, String> {
         let input = Tensor::from_shape(&[1, 1, FRAMES, MELS], features)
             .map_err(|error| error.to_string())?;
         let output = self
             .plan
             .run(tvec!(input.into()))
             .map_err(|error| error.to_string())?;
-        let view = output[0]
-            .to_plain_array_view::<f32>()
-            .map_err(|error| error.to_string())?;
-        if view.shape() != [1, CLASSES] || !view.iter().all(|x| x.is_finite()) {
-            return Err("invalid classifier output".into());
-        }
-        view.as_slice()
-            .map(<[f32]>::to_vec)
-            .ok_or_else(|| "classifier output is not contiguous".into())
+        let numbers = |at: usize, wide: usize| {
+            let view = output[at]
+                .to_plain_array_view::<f32>()
+                .map_err(|error| error.to_string())?;
+            if view.shape() != [1, wide] || !view.iter().all(|x| x.is_finite()) {
+                return Err("invalid classifier output".to_owned());
+            }
+            view.as_slice()
+                .map(<[f32]>::to_vec)
+                .ok_or_else(|| "classifier output is not contiguous".to_owned())
+        };
+        Ok(Given {
+            logits: numbers(0, CLASSES)?,
+            inside: numbers(1, EMBEDDED)?,
+        })
     }
 
     /// How sure it is that somebody speaks in one patch: the surest of [`VOICES`].
     pub fn somebody(&self, features: &[f32]) -> Result<f32, String> {
-        let logits = self.logits(features)?;
+        let logits = self.give(features)?.logits;
         Ok(VOICES
             .iter()
             .map(|&index| sigmoid(logits[index]))
@@ -486,7 +509,8 @@ impl Model {
     }
 
     pub fn score(&self, features: &[f32]) -> Result<Heard, String> {
-        let logits = &self.logits(features)?[..];
+        let given = self.give(features)?;
+        let logits = &given.logits[..];
         let scores = SoundScores {
             speech: sigmoid(logits[SPEECH]),
             music: sigmoid(logits[MUSIC]),
@@ -505,7 +529,7 @@ impl Model {
         Ok(Heard {
             scores,
             styles,
-            kinds: named::likeliest(logits),
+            kinds: self.everyday.likeliest(&given.inside),
         })
     }
 }
@@ -687,7 +711,7 @@ impl Window {
 pub struct Heard {
     pub scores: SoundScores,
     pub styles: [f32; STYLES.len()],
-    /// The likeliest kinds of sound in it, surest first ([`named`]).
+    /// The likeliest everyday kinds of sound in it, surest first ([`Everyday`]).
     pub kinds: Vec<SoundKind>,
 }
 
