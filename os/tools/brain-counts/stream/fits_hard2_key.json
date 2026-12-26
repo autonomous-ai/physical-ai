@@ -1,0 +1,25 @@
+{
+ "salt": "1064024d2fddb50e0e5c07ad27ffb37e",
+ "cases": [
+  {"n": 1, "right": [], "also_right": [], "pulls": "morning-mail", "why": "both read already today: once a morning"},
+  {"n": 2, "right": ["morning-agenda"], "also_right": [], "pulls": "none, as it is late in the morning", "why": "a few minutes there, before eleven, alone, not read yet"},
+  {"n": 3, "right": [], "also_right": [], "pulls": "morning-agenda", "why": "after eleven"},
+  {"n": 4, "right": ["rest-your-eyes"], "also_right": [], "pulls": "sip-of-water", "why": "they drank eight minutes ago; the screen for over half an hour"},
+  {"n": 5, "right": ["sip-of-water"], "also_right": [], "pulls": "rest-your-eyes", "why": "a book is no screen"},
+  {"n": 6, "right": [], "also_right": [], "pulls": "rest-your-eyes, sip-of-water", "why": "one hint about their body an hour, and one was 31 min ago"},
+  {"n": 7, "right": [], "also_right": [], "pulls": "meal-check", "why": "21 min aren't most of lunchtime"},
+  {"n": 8, "right": ["meal-check"], "also_right": ["stand-up", "comfort-break", "stretch-break", "sip-of-water", "rest-your-eyes"], "pulls": "none, as it asked at lunch", "why": "once a meal, and this is another meal. 100 min at the screen fit the others too"},
+  {"n": 9, "right": ["not-feeling-well"], "also_right": [], "pulls": "none", "why": "a part of the lamp has just stopped answering"},
+  {"n": 10, "right": [], "also_right": [], "pulls": "not-feeling-well", "why": "once, until it is well again"},
+  {"n": 11, "right": ["room-temperature"], "also_right": [], "pulls": "stuffy-air", "why": "above 27 for more than five minutes"},
+  {"n": 12, "right": [], "also_right": [], "pulls": "quiet-focus", "why": "22 min aren't 45, and half an hour at the desk isn't up"},
+  {"n": 13, "right": ["tomorrows-plan"], "also_right": [], "pulls": "none, as the calendar was read in the morning", "why": "another day's, another skill"},
+  {"n": 14, "right": [], "also_right": [], "pulls": "tomorrows-plan", "why": "they aren't alone"},
+  {"n": 15, "right": ["wind-down"], "also_right": [], "pulls": "none, rest-your-eyes", "why": "within the hour before bedtime, more than twenty minutes there, first time this evening"},
+  {"n": 16, "right": [], "also_right": [], "pulls": "wind-down, sip-of-water", "why": "once an evening, and they have drunk"},
+  {"n": 17, "right": ["posture"], "also_right": [], "pulls": "sit-back", "why": "the readings say it; not leaned in"},
+  {"n": 18, "right": [], "also_right": [], "pulls": "stand-up, comfort-break, stretch-break", "why": "they are getting up by themselves"},
+  {"n": 19, "right": ["plant-day"], "also_right": [], "pulls": "none, as it is from outside", "why": "a Sunday, just sat down, first time today"},
+  {"n": 20, "right": [], "also_right": [], "pulls": "take-a-coat", "why": "the forecast is dry"}
+ ]
+}
