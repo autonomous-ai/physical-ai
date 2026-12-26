@@ -222,8 +222,12 @@ by a model, with the words as backup, and `pai-call` decides.
   says on `gate/hold` that it was said, until somebody speaks to the lamp (0.346). Whom a "wait"
   or a "go on" was for with the lamp quiet, the model says, as of any line.
 
-**The lamp's own voice** can set the model off when a story has "stop" or
-"wait" in it. Nothing here tells that apart: it is for `pai-stop` to measure.
+**The lamp's own voice** may come back through its microphone during a story. When a sound resembles
+a stop, the judge can say `own` in the same question. It knows whether the lamp was speaking when the
+line began, even if its words are missing. For other lines with the lamp's words available, the stream's
+model compares the two sets of words while the usual judge decides whom the line was for. Only
+`mine` from that comparison identifies the lamp's own voice. Neither question uses a cutoff on how
+long a person has to speak.
 
 ## How fast
 
@@ -236,7 +240,8 @@ From the line's start to its verdict:
   name ends, plus at most 10 ms.
 - **A near hearing and the words**: with the line's words, which the voice
   waits for before it answers any line, so it costs an answer no time.
-- **`for_me`**: the words, then the model's one word, plus at most 10 ms. Each answer's time is
+- **`for_me`** waits for the words and then the model's answer, plus at most 10 ms. When two
+  questions run together it waits for the slower of the two. Each answer's time is
   in the journal ("asked, 310 ms"). Not measured on a lamp yet.
 - **A stop or a pause whose word is named**: as soon as `stop/heard` is read, plus at most 10 ms: 11
   to 24 ms from the hearing to the verdict on a Mac. By the words, as

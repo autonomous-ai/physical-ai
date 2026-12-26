@@ -385,7 +385,7 @@ impl Asking {
                     let to = if by_sound {
                         for_me::To::Lamp
                     } else {
-                        for_me::ask_in(question, &*judge, &heard).await?
+                        for_me::ask_beside(question, &*judge, &*model, &heard).await?
                     };
                     let named = for_talk && to.for_lamp() && for_me::confirm_name(&*model, &heard).await;
                     Ok::<_, for_me::NoAnswer>((to, named))
@@ -459,9 +459,10 @@ impl Asking {
             ..heard
         };
         let (model, line, told) = (Arc::clone(&mind.model), line.line.clone(), told.clone());
+        let voice = Arc::clone(&self.model);
         self.runtime.spawn(async move {
             let began = Instant::now();
-            let to = for_me::ask(&*model, &heard).await;
+            let to = for_me::ask_beside(for_me::QUESTION, &*model, &*voice, &heard).await;
             let for_it = to.as_ref().is_ok_and(|to| to.for_lamp());
             // How many words, never which.
             eprintln!(

@@ -7,6 +7,9 @@
 //! have finished (`at_a_pause.md`): two short questions at once. In one, each answer was worse
 //! (hear-m2, #12964, 25 Dec).
 //!
+//! While the lamp speaks, a separate question compares its words with what came back
+//! through the microphone. A suspected stop has that question in it already.
+//!
 //! It only says what the model answered. No answer is told as no answer, never as a yes or a no:
 //! what then happens to the line is the caller's.
 use crate::model::{Ask, Model, Piece, Taken};
@@ -222,6 +225,14 @@ impl Heard {
         })
     }
 
+    /// The stop question already covers this. Otherwise the two speakers
+    /// can be compared when we have the lamp's words from the same moment.
+    fn compare_with(&self) -> Option<&str> {
+        self.saying
+            .as_deref()
+            .filter(|words| !self.sounds.stop && !words.trim().is_empty())
+    }
+
     pub(crate) fn room(&self, world: &WorldView) -> Room {
         let list = world.happened.as_ref();
         Room {
@@ -232,7 +243,10 @@ impl Heard {
             who: self.who.clone(),
             words: self.words.clone(),
             saying: self.saying.clone(),
-            overlap: self.overlap(),
+            overlap: self.overlap().or_else(|| {
+                self.compare_with()?;
+                self.speech_ms.map(crate::held::speech_duration)
+            }),
             noise: noise_likelier(self.person_sure),
             turned: self.turned,
             view: self.view,
@@ -616,6 +630,46 @@ pub async fn ask_in(question: &str, model: &dyn Model, heard: &Heard) -> Result<
             to => heard.sounds.stop || to.asks().is_none(),
         })
         .ok_or_else(|| NoAnswer(NoAnswer::ANOTHER_WORD.into()))
+}
+
+/// Ask about the sound beside the ordinary question. The latter keeps
+/// its words and its model. Only a positive identification of the lamp's
+/// own voice replaces that answer. No answer to this extra question
+/// leaves a person's interruption in the same hands as before.
+pub(crate) async fn ask_beside(
+    question: &str,
+    judge: &dyn Model,
+    voice: &dyn Model,
+    heard: &Heard,
+) -> Result<To, NoAnswer> {
+    let to = ask_in(question, judge, heard);
+    let Some(own) = heard.compare_with() else {
+        return to.await;
+    };
+    let ask = whose_voice(own, heard);
+    let (to, source) = tokio::join!(to, one_word(voice, ask));
+    if source.is_ok_and(|word| word.eq_ignore_ascii_case("mine")) {
+        Ok(To::Own)
+    } else {
+        to
+    }
+}
+
+fn whose_voice(own: &str, heard: &Heard) -> Ask {
+    let system = "Whose voice was that? Answer with one word, mine or theirs.";
+    let mut words = format!(
+        "You were saying {}\nYour microphone heard {}",
+        quoted(own),
+        quoted(&heard.words)
+    );
+    if let Some(ms) = heard.speech_ms {
+        let _ = write!(
+            words,
+            "\nIn the sound, {}.",
+            crate::held::speech_duration(ms)
+        );
+    }
+    Ask::line(system, &words, Vec::new())
 }
 
 /// Only after the call is known to be for the lamp. Asking about spelling
@@ -1403,6 +1457,97 @@ mod tests {
                 assert_eq!(ask_in(question, &*model, &heard).await, Ok(expected));
             }
         }
+    }
+
+    #[tokio::test]
+    async fn only_a_positive_match_changes_the_answer_during_speech() {
+        let mut heard = Heard {
+            saying: Some("It was three in the morning.".into()),
+            speech_ms: Some(80),
+            ..logo()
+        };
+        for (words, source, answer) in [
+            ("Three in the morning.", "mine", To::Own),
+            ("No.", "theirs", To::Lamp),
+            ("Wait.", "unknown", To::Lamp),
+            ("Yes please.", "", To::Lamp),
+            ("Three in the morning?", "theirs", To::Lamp),
+            ("How long does the dough have to rest?", "theirs", To::Lamp),
+            (
+                "Actually, tell me about trains instead.",
+                "theirs",
+                To::Lamp,
+            ),
+            ("No, the one with the seven dwarfs.", "theirs", To::Lamp),
+        ] {
+            heard.words = words.into();
+            let judge = Scripted::new(vec![Turn::says(&["lamp"])]);
+            let voice = Scripted::new(vec![Turn::says(&[source])]);
+            let got = ask_beside(YOURS_FIRST, &*judge, &*voice, &heard).await;
+            assert_eq!(got, Ok(answer), "{words}");
+            assert_eq!(
+                judge.asked()[0].messages,
+                asked_in(YOURS_FIRST, &heard).messages
+            );
+            let compared = voice.asked();
+            assert_eq!(compared.len(), 1);
+            assert!(compared[0].words.contains("three in the morning"));
+            assert!(compared[0].words.contains(words));
+            assert!(compared[0].words.contains("0.1 s"));
+        }
+        let world = world(look(0), serde_json::json!([]));
+        let room = heard.room(&world);
+        heard.speech_ms = Some(100);
+        assert!(room.still_applies(&heard.room(&world), true));
+        heard.speech_ms = Some(500);
+        assert!(!room.still_applies(&heard.room(&world), true));
+
+        let failed = Scripted::new(vec![Turn::says(&[]).ending(End::Failed)]);
+        let judge = Scripted::new(vec![Turn::says(&["lamp"]); 3]);
+        assert_eq!(
+            ask_beside(QUESTION, &*judge, &*failed, &heard).await,
+            Ok(To::Lamp)
+        );
+        heard.sounds.stop = true;
+        assert_eq!(
+            ask_beside(QUESTION, &*judge, &*failed, &heard).await,
+            Ok(To::Lamp)
+        );
+        assert_eq!(
+            ask_beside(QUESTION, &*judge, &*failed, &logo()).await,
+            Ok(To::Lamp)
+        );
+        assert_eq!(failed.asked().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn neither_question_waits_for_the_other_to_be_answered() {
+        struct Waiting(mpsc::UnboundedSender<mpsc::Sender<Piece>>);
+        impl Model for Waiting {
+            fn ask(&self, _ask: Ask) -> mpsc::Receiver<Piece> {
+                let (send, receive) = mpsc::channel(1);
+                self.0.send(send).unwrap();
+                receive
+            }
+        }
+        let (a, mut first) = mpsc::unbounded_channel();
+        let (b, mut second) = mpsc::unbounded_channel();
+        let (judge, voice) = (Waiting(a), Waiting(b));
+        let heard = Heard {
+            saying: Some("Once upon a time.".into()),
+            ..logo()
+        };
+        let reply = async {
+            let to = first.recv().await.unwrap();
+            let whose = second.recv().await.unwrap();
+            whose.send(Piece::Text("theirs.".into())).await.unwrap();
+            to.send(Piece::Text("person.".into())).await.unwrap();
+        };
+        let both = async { tokio::join!(ask_beside(QUESTION, &judge, &voice, &heard), reply) };
+        let (to, ()) = tokio::time::timeout(Duration::from_secs(2), both)
+            .await
+            .unwrap();
+        assert_eq!(to, Ok(To::Person));
     }
 
     /// Its own voice comes back by its microphone: "that was me" is an answer where it was speaking, and only there.

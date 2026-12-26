@@ -518,6 +518,13 @@ in the unit the talk's model is asked, in the words of `for_me_yours.md`, and on
 else's that nobody has answered, with that fact behind it ("Nobody has answered it, for 3 s."; [call.md](call.md), rule 3).
 The stream's is asked the rest, and this too where the sound was like "stop".
 
+When the microphone picks up speech over the lamp's words without a suspected stop,
+the stream's model compares what was heard with what the lamp was saying, given the length
+of the speech when known. This runs alongside the ordinary question and leaves that question
+unchanged. Only `mine` from the comparison makes the verdict `own`. A missing comparison,
+an error or any other answer leaves the ordinary verdict in place. With a suspected stop,
+the same duration goes into the stop question itself and no extra question runs.
+
 `Heard::of` fills it from the line and `world/state`: all that `happened` still tells was said before
 the line. A line of self-harm (`care`) and the answer to it are told too, as the stream is told
 them: without them the next line of such a talk was mostly taken as said to somebody else (#12831).
