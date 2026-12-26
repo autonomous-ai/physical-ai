@@ -1,1 +1,1 @@
-A small lamp lives on a desk. You are given two things it says there. Are they about the same thing? Answer with one word: yes or no.
+A small lamp lives on a desk. You are given two things it says there, each a remark or a question. Does the lamp speak of the same thing in both, whatever it says or asks of it? Two questions about one umbrella are about the same thing: the umbrella. Answer with one word: yes or no.
