@@ -83,73 +83,51 @@ fn folder() -> Folder {
     Folder(Bus::new(format!("/tmp/somebody-{}-{n}", std::process::id())).unwrap())
 }
 
-/// One call through the bus, as `pai-hear`'s unit makes it, or as `unit`'s.
-fn asked(
-    unit: &str,
-    lent: &Lent,
-    open: bool,
-    sound: Option<&[u8]>,
-) -> io::Result<Result<f32, String>> {
+/// The answer to one call through the bus, as `pai-hear`'s unit makes it.
+fn asked(model: Option<&Model>, open: bool, sound: Option<&[u8]>) -> Option<f32> {
     let folder = folder();
+    let unit = Somebody::CALLERS[0].unit;
     let caller = Caller {
         uid: 0,
         pid: 1,
         unit: Some(unit.into()),
     };
-    let allowed = [Writer::new(EarsSomebody::CALLERS[0].unit, "root")];
-    let (name, stem) = (EarsSomebody::NAME, EarsSomebody::STEM);
+    let allowed = [Writer::new(unit, "root")];
+    let (name, stem) = (Somebody::SERVICE, Somebody::TYPE);
     let mut server =
         Server::bind_private_for_test(&folder.0, name, stem, "ears", &allowed, caller).unwrap();
     let mut client = Client::new_private(&folder.0, name, stem, "hear").unwrap();
-    let lent = lent.clone();
-    let serving = thread::spawn(move || {
-        let wait = Duration::from_secs(5);
-        serve_one(&mut server, &Frontend::new(), &lent, || open, wait)
+    let wait = Duration::from_secs(5);
+    let answer = thread::scope(|threads| {
+        threads.spawn(|| {
+            serve_one(&mut server, &Frontend::new(), model, || open, wait).unwrap();
+        });
+        client.call_attached("1", &serde_json::json!({}), sound, 0, wait)
     });
-    let limit = Duration::from_secs(5);
-    let answer = client.call_attached("1", &serde_json::json!({}), sound, 0, limit);
-    serving.join().unwrap()?;
-    Ok(match answer {
-        Ok((body, _)) => {
-            let told: Somebody = serde_json::from_value(body).unwrap();
-            told.check().unwrap();
-            Ok(told.sure)
-        }
-        Err(error) => Err(error.to_string()),
-    })
-}
-
-fn refused(lent: &Lent, open: bool, sound: Option<&[u8]>) -> String {
-    let answer = asked("pai-hear.service", lent, open, sound).unwrap();
-    answer.unwrap_err()
+    let told: Somebody = serde_json::from_value(answer.unwrap().0).unwrap();
+    told.check().unwrap();
+    told.sure
 }
 
 #[test]
-fn it_answers_nothing_while_muted_without_the_yes_or_without_a_model() {
-    let lent = Lent::default();
-    let sound = [0; 64];
-    assert!(refused(&lent, true, Some(&sound)).contains(EarsSomebody::NOT_NOW));
-    lent.lend(None);
-    assert!(refused(&lent, true, Some(&sound)).contains(EarsSomebody::NO_MODEL));
-    assert!(refused(&lent, false, Some(&sound)).contains(EarsSomebody::NOT_NOW));
-    lent.take_back();
-    assert!(refused(&lent, true, Some(&sound)).contains(EarsSomebody::NOT_NOW));
+fn a_lamp_without_the_model_cannot_say() {
+    assert_eq!(asked(None, true, Some(&[0; 64])), None);
 }
 
 /// Runs only with the pinned files present, as `classes`' own:
 /// `PAI_EARS_CLASSES_TEST_MODEL=/abs/yamnet.onnx cargo test -p pai-ears`.
 #[test]
-fn the_pinned_model_answers_a_call_and_no_one_elses() {
+fn the_pinned_model_answers_while_the_microphones_are_open() {
     let Some(path) = std::env::var_os("PAI_EARS_CLASSES_TEST_MODEL") else {
         eprintln!("skipped: PAI_EARS_CLASSES_TEST_MODEL is unset");
         return;
     };
-    let lent = Lent::default();
-    lent.lend(Some(&Arc::new(Model::load(Path::new(&path)).unwrap())));
+    let model = Model::load(Path::new(&path)).unwrap();
     let quiet = vec![0; 32_000];
-    let sure = asked("pai-hear.service", &lent, true, Some(&quiet));
-    assert!(sure.unwrap().unwrap() < 0.1);
+    let sure = asked(Some(&model), true, Some(&quiet));
+    assert!(sure.is_some_and(|sure| sure < 0.1), "{sure:?}");
+    assert_eq!(asked(Some(&model), false, Some(&quiet)), None, "muted");
     for bad in [None, Some(&quiet[..0]), Some(&quiet[..31_999])] {
-        assert!(refused(&lent, true, bad).contains(EarsSomebody::NO_SOUND));
+        assert_eq!(asked(Some(&model), true, bad), None);
     }
 }

@@ -14,7 +14,8 @@ It hears the room, not the words. It owns microphone 1, in the base, and says:
 
 Asked with a sound attached (`ears/somebody`, from `pai-hear` alone), it answers
 how sure the same model is that somebody speaks in it, in the second where it is
-surest. It puts no bar on that either, and the sound is gone with the answer.
+surest. It puts no bar on that either, the sound is gone with the answer, and it
+needs no yes to room sounds: it is given a line, never the room.
 
 It listens only while the voice's lease on `voice/privacy` says yes. It names
 sounds only with a person's yes to room sounds. It keeps no sound.

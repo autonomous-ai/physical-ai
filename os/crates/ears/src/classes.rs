@@ -14,7 +14,7 @@
 //! while the person's yes to room sounds holds on `consent/state`
 //! (`pai_msgs::ConsentState`, from the voice's service alone; [`Start::OnYes`]):
 //! with none, capture's blocks are refused before anything is copied
-//! ([`Intake::admit`]) and no model is loaded; a no drops the window within
+//! ([`Intake::admit`]); a no drops the window within
 //! [`YES_EVERY_US`] and says `privacy`, and a later yes starts it again.
 //!
 //! The frontend and patch bounds are the offline probe's (Sixth, 19 October),
@@ -51,7 +51,7 @@ pub enum Start {
     NotOnThisRoute,
     /// On a lamp with no slide it runs only while the person's yes to room
     /// sounds holds on `consent/state` (the lead's decision, First on #1722
-    /// at 07:33): without one it loads no model and holds no sound, and a
+    /// at 07:33): without one it holds no sound, and a
     /// yes given later starts it with no restart.
     OnYes,
     /// It starts.

@@ -296,8 +296,6 @@ mod attachments;
 pub use attachments::*;
 mod npu_calls;
 pub use npu_calls::*;
-mod ears_somebody;
-pub use ears_somebody::*;
 // The eyes' camera helper's call (#2892, #10152): `camera/reauthorize`.
 mod camera_calls;
 pub use camera_calls::*;
