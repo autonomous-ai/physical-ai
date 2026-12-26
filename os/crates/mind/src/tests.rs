@@ -6089,6 +6089,106 @@ fn schedule_has(text: &str) -> Value {
         "item": {"id": 4, "delivery": 1, "kind": "reminder", "text": text, "you_do_it": true}})
 }
 
+/// Extract just the first request, as built by the talk from a due job.
+/// Run alone (the clock belongs to the process). No model service or action.
+#[tokio::test]
+#[ignore = "bench input only, uses the scene clock"]
+async fn scheduled_job_inputs() {
+    struct Capture(std::sync::Mutex<Option<Ask>>);
+    impl Model for Capture {
+        fn ask(&self, ask: Ask) -> mpsc::Receiver<Piece> {
+            self.0.lock().unwrap().get_or_insert(ask);
+            let (out, rx) = mpsc::channel(1);
+            out.try_send(Piece::Done).unwrap();
+            rx
+        }
+    }
+    let file = tempfile::NamedTempFile::new().unwrap();
+    let zone = pai_local_time::LocalTime::zone("system").unwrap();
+    let base = 1_798_354_800_000u64;
+    let day = base - u64::from(zone.minute_of_day(base)) * 60_000;
+    let now = day + 23 * 3_600_000;
+    std::fs::write(file.path(), format!("10000000000 {now}")).unwrap();
+    clock::run_on(
+        clock::Reading::attach(file.path()).unwrap(),
+        "pai-sim-scene",
+    )
+    .unwrap();
+    let bed = "at eleven, if I'm still at the desk, tell me to go to bed";
+    for (name, text, person, late) in [
+        ("bed-away", bed, false, false),
+        ("bed-here", bed, true, false),
+        ("light", "dim your light", true, false),
+        ("lamp-late", "dim your light", true, true),
+        (
+            "lookup",
+            "check the last train from Leeds to York before I leave",
+            true,
+            false,
+        ),
+        (
+            "lookup-late",
+            "check the last train from Leeds to York before I leave",
+            true,
+            true,
+        ),
+    ] {
+        let mut has = schedule_has(text);
+        has["asked_ago_ms"] = json!(3_600_000);
+        has["due_ago_ms"] = json!(if late { 240_000 } else { 0 });
+        has["missed"] = json!(late);
+        let mut world = standing();
+        world["conversation_open"] = json!(false);
+        let ana = has["person"].clone();
+        world["at_ms"] = json!(10_000_000);
+        world["here"] = json!({"someone":person, "since_us":6_400_000_000u64});
+        world["people_in_view"] = json!(u8::from(person));
+        world["people"] = if person {
+            json!([{"person":ana,"track":"f1","ids":["f1"],"face":{"n":1,"ids":["f1"]}}])
+        } else {
+            json!([])
+        };
+        world["signals"] = json!({"desk": if person {
+            json!({"state":"at_desk","since_us":6_400_000_000u64,"sitting_since_us":6_400_000_000u64})
+        } else {json!({"state":"away","since_us":6_400_000_000u64})}});
+        let senses = Arc::new(Given {
+            world: Some(world),
+            recalled: Vec::new(),
+            recall_wait: Duration::ZERO,
+        });
+        let stage = Stage {
+            settings: acts::settings(),
+            says_end: Some(Went::Did),
+            ..Stage::default()
+        };
+        let model = Arc::new(Capture(Mutex::new(None)));
+        let mind = Mind::new(
+            model.clone(),
+            senses,
+            Arc::new(Kept::default()),
+            Arc::new(stage.answering(acts::SCHEDULE_CALL, Ok(has))),
+        );
+        mind.due_yours(&yours_due(1), &tokio::runtime::Handle::current());
+        let request = tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                if let Some(ask) = model.0.lock().unwrap().take() {
+                    break ask;
+                }
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .unwrap();
+        let line = request.messages.last().unwrap().to_string();
+        assert!(line.contains(text) && line.contains("23:00"), "{line}");
+        assert_eq!(line.contains("original purpose"), late);
+        println!(
+            "SCHEDULED {}",
+            json!({"case":name,"messages":request.messages,"tools":request.tools})
+        );
+    }
+}
+
 /// Whose job it is then goes with the call: the lamp's own is kept by `pai-schedule` as that, with who
 /// asked; one to be reminded of goes the way it went, with nothing of this in it, also when the model
 /// says in so many words that it isn't the lamp's (the functions refuse what they don't know). Refused, the model is told why, and nothing of it
