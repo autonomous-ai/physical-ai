@@ -1,0 +1,22 @@
+[
+  {"kind": "whole", "words": "Hey Lamp. What's seven times eight?", "noise": "a door closes", "after": 1.2},
+  {"kind": "whole", "words": "Hey Lamp. What's the weather tomorrow? Yeah.", "noise": "a cough, read as a word", "after": 0.9},
+  {"kind": "whole", "words": "Hey Lamp. Set a timer for ten minutes. Mm.", "noise": "a chair on the floor", "after": 1.6},
+  {"kind": "whole", "words": "How do I get red wine out of a shirt? The.", "noise": "a plate put down", "after": 1.1},
+  {"kind": "whole", "words": "Hey Lamp. Tell me a story. Tell me a story. Hm.", "noise": "a bus outside", "after": 3.8},
+  {"kind": "whole", "words": "Hey Lamp. Is it going to rain?", "noise": "keys on the table, twice", "after": 4.4},
+  {"kind": "whole", "words": "I think I'm going to bed now. So.", "noise": "a blanket", "after": 2.1},
+  {"kind": "whole", "words": "Hey Lamp. Turn it down a bit. Oh.", "noise": "a glass falls over", "after": 0.7},
+  {"kind": "whole", "words": "Hey Lamp. Who wrote The Trial? Huh.", "noise": "somebody sneezes", "after": 1.4},
+  {"kind": "whole", "words": "Hey Lamp. Remind me to call my mother at six. And.", "noise": "a drawer", "after": 2.6},
+  {"kind": "open", "words": "Hey Lamp. Set a timer for. Yeah.", "noise": "a cough, read as a word", "after": 0.8},
+  {"kind": "open", "words": "Hey Lamp. Remind me to", "noise": "a door closes", "after": 1.3},
+  {"kind": "open", "words": "What was the name of the, the. Hm.", "noise": "a chair", "after": 1.0},
+  {"kind": "open", "words": "Hey Lamp. My number is zero one seven two. Mm.", "noise": "a pen on the desk", "after": 0.9},
+  {"kind": "open", "words": "Hey Lamp. Write down eggs, flour, and. The.", "noise": "the fridge door", "after": 1.7},
+  {"kind": "open", "words": "I'd like a train on Friday from. Oh.", "noise": "something falls", "after": 1.1},
+  {"kind": "open", "words": "Hey Lamp. If I leave at six and", "noise": "a car outside", "after": 1.5},
+  {"kind": "open", "words": "Hey Lamp. Can you tell me whether the. So.", "noise": "paper", "after": 0.6},
+  {"kind": "open", "words": "Hey Lamp. Play that song that goes. Huh.", "noise": "a tap is turned on", "after": 2.0},
+  {"kind": "open", "words": "Hey Lamp. What I wanted to ask you was. And.", "noise": "footsteps", "after": 1.2}
+]
