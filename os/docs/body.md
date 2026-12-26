@@ -3748,12 +3748,20 @@ agrees with V1's `cog_offset_mm` to 0.03 mm). The limits are also V1's:
 | V1 | Limit | What the body does |
 | --- | --- | --- |
 | `check_stable`, `SAFETY.md` `motion.max_cog_offset_mm` | 22 mm off the axis, in any direction | A gesture, built in, from `--moves` or a skill's move, is checked frame by frame on the pose the lamp is in when it would begin (the idle shift too). If any frame goes past 22 mm, the whole gesture is refused and nothing moves. One that comes within 85% of 22 mm plays, and a line says so. |
-| `limit_lean_back` in `/servo/move` and `nudge` | 22 mm behind the axis | Every step while a gesture plays, and while the lamp rises, folds or is folded. |
+| `/servo/move` and `nudge`, with the recording’s check on stops too | 22 mm from the axis in any direction | Every step while a gesture plays or stops, and while the lamp rises, folds or is folded. |
 | `limit_lean_back` in `distribute_pitch`, `MAX_LEAN_BACK_MM` | 16 mm behind the axis | Every step of a lamp standing still at its full height: the mood's pose, the eyes, Expression, and anything else laid on the pose. |
+
+A stop can carry the arm beyond the path checked at the beginning. In the
+simulated test lamp, stopping `music_hiphop` about eight seconds in took
+the centre of gravity to 27.24 mm from the axis. The recording alone
+reached 21.84 mm. The body checks the combined step after the joint
+windows, easing and reach map. When a cut lets go, the arm and pitch
+resume from the last written goals at the move's pace, as after a hold
+by the reach map.
 
 V1 also cut a step short the same way. Halving ten times, it found the
 largest share of the step from the last goals that stays inside the limit,
-and wrote that. A pose already past the limit may only come forward. "Behind"
+and wrote that. A pose already past the limit may only come back toward it. "Behind"
 means along the arm's own heading, with base yaw left out. While a step is
 held short, what follows the mood is held there with it, and a rise or fold
 is taken back to where the arm stopped (the lamp then counts as not yet
