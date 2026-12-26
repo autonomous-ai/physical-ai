@@ -449,7 +449,7 @@ fn what_the_talk_waits_for_is_told_for_as_long_as_it_says_so() {
 fn what_the_talk_looks_up_is_told_until_it_says_that_it_is_over() {
     let mut run = Replay::new();
     let s = 1_000 * MS;
-    let looks = json!([{"line": "l-1", "since_us": T0}]);
+    let looks = json!([{"line": "l-1", "since_us": T0, "what": ["gold price"]}]);
     let says = |run: &mut Replay, at: u64, looking: &Value| {
         let talk =
             json!({"at_us": at, "answers": "l-1", "said": "Let me look.", "looking": looking});
@@ -466,7 +466,9 @@ fn what_the_talk_looks_up_is_told_until_it_says_that_it_is_over() {
     assert_eq!(told(&mut run, T0), looks);
     run.feed(Input::Forgot, "memory", T0 + s, json!({}));
     says(&mut run, T0 + 2 * s, &looks);
-    assert_eq!(told(&mut run, T0 + 5 * s), looks);
+    // What it is for are words from before the forget; that something is looked up is none.
+    let bare = json!([{"line": "l-1", "since_us": T0}]);
+    assert_eq!(told(&mut run, T0 + 5 * s), bare);
     assert_eq!(told(&mut run, T0 + 5 * s + MS), json!([]));
     says(&mut run, T0 + 6 * s, &looks);
     says(&mut run, T0 + 7 * s, &json!([]));

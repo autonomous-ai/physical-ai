@@ -599,6 +599,12 @@ impl Signals {
         now.talk = self.talk_at(now_us);
         if holds(self.talk_at, us(TalkState::LASTS)) {
             now.looking.clone_from(&self.talk.looking);
+            // Words from before a forget go at once, not only as the talk lets go of the look.
+            for look in &mut now.looking {
+                if look.since_us <= self.forgot_us {
+                    look.what.clear();
+                }
+            }
             now.waits_for.clone_from(&self.talk.waits_for);
             now.rang = self.talk.rang;
         }

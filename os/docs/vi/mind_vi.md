@@ -455,7 +455,9 @@ không có gì về: tra quá lâu, đang có quá nhiều lượt tra, hoặc v
   thì kể cho người đang có mặt.
 - **Có người nói trong lúc đó:** câu ấy được trả lời trước, và được cho biết lamp đang tra gì. Lời của câu
   hỏi chỉ dành cho người đã hỏi, trừ khi là phòng riêng.
-- **Thế giới được cho biết** (0.315): `looking` của `talk/state` có câu đó và từ khi nào, từ lúc gọi cho đến khi điều tìm được đã được
+- **Hai câu hỏi trong một câu nói là hai lượt tra,** mỗi lượt được kể trong một lượt nói riêng. Lượt đang kể biết còn tra gì khác
+  cho câu đó (`Looked::ask`).
+- **Thế giới được cho biết** (0.315): `looking` của `talk/state` có câu đó, từ khi nào và tra gì (0.417), từ lúc gọi cho đến khi điều tìm được đã được
   kể hoặc đã bỏ. "Để mình xem" là một câu trả lời đã xong, nên nếu không có điều này, dòng suy nghĩ tưởng câu hỏi là việc của nó.
 - **Mind khởi động lại giữa chừng** (`Mind::take_up`): lượt tra mất theo mind đã bắt đầu nó, còn "để mình xem" vẫn là một lời
   hứa. Vì vậy mind mới đọc `talk/state` cuối cùng để biết đang tra cho câu nào, và người đã hỏi nghe
