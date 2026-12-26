@@ -233,7 +233,9 @@ the light answers first (`crates/expression/src/notice.rs`).
   takes each event once, starting after the first fresh picture. Recognition
   of that face later does not lift the light twice. If `away_s` says the
   lamp last saw a reader during this stay, looking up from the page is
-  still a look. For a stranger there is no absence to compare, so a new
+  still a look. The lamp cannot tell that apart from a familiar person
+  leaving and coming back while someone else stays. Neither gets a new
+  arrival lift. For a stranger there is no absence to compare, so a new
   track after a long gap can still be a new arrival. The thought stream gets
   the event and each person's time here and decides whether to speak.
 - **A look:** a person turning back to the lamp. A face that looks at it for
