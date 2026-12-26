@@ -429,6 +429,10 @@ export const topics = Object.freeze({
   mood_nudge: new Topic("mood/nudge"),
   /** The mood, made by the bridge for programs released before: familiarity is always unknown, and awake and attention are no longer in it. */
   mood_state: new Topic("mood/state"),
+  /** No longer sent: read name/heard, which tells each hearing of the name with how sure it is. */
+  name_near: new Topic("name/near"),
+  /** No longer sent: read name/heard, which tells each hearing of the name with how sure it is. */
+  name_rising: new Topic("name/rising"),
   /** No longer sent: no topic says whether the setup walk is under way. */
   onboarding_pending: new Topic("onboarding/pending"),
   /** No longer sent: read world/events and take the events of kind arrived. */

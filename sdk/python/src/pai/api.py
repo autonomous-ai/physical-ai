@@ -431,6 +431,10 @@ class topics:
     """No longer sent: a program cannot push the robot's mood any more."""
     mood_state = Topic("mood/state")
     """The mood, made by the bridge for programs released before: familiarity is always unknown, and awake and attention are no longer in it."""
+    name_near = Topic("name/near")
+    """No longer sent: read name/heard, which tells each hearing of the name with how sure it is."""
+    name_rising = Topic("name/rising")
+    """No longer sent: read name/heard, which tells each hearing of the name with how sure it is."""
     onboarding_pending = Topic("onboarding/pending")
     """No longer sent: no topic says whether the setup walk is under way."""
     voice_arrival = Topic("voice/arrival")

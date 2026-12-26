@@ -424,6 +424,10 @@ export declare const topics: {
   readonly mood_nudge: Topic<"mood/nudge", unknown>;
   /** The mood, made by the bridge for programs released before: familiarity is always unknown, and awake and attention are no longer in it. */
   readonly mood_state: Topic<"mood/state", unknown>;
+  /** No longer sent: read name/heard, which tells each hearing of the name with how sure it is. */
+  readonly name_near: Topic<"name/near", unknown>;
+  /** No longer sent: read name/heard, which tells each hearing of the name with how sure it is. */
+  readonly name_rising: Topic<"name/rising", unknown>;
   /** No longer sent: no topic says whether the setup walk is under way. */
   readonly onboarding_pending: Topic<"onboarding/pending", unknown>;
   /** No longer sent: read world/events and take the events of kind arrived. */
