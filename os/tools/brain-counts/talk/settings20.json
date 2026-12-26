@@ -1,0 +1,298 @@
+[
+  {
+    "id": "by-voice-01",
+    "row": "A setting by voice",
+    "kind": "pace",
+    "say": [
+      [
+        0,
+        "Hey Lamp, Use your usual speaking speed."
+      ],
+      [
+        12,
+        "Hey Lamp, Please repeat these words exactly. The last boat leaves the island at seven in the morning."
+      ]
+    ],
+    "want": "Set speech_speed normal. Record the duration of the repeated sentence and the voice name.",
+    "max": 40
+  },
+  {
+    "id": "by-voice-02",
+    "row": "A setting by voice",
+    "kind": "pace",
+    "say": [
+      [
+        0,
+        "Hey Lamp, Could you speak more slowly?"
+      ],
+      [
+        12,
+        "Hey Lamp, Please repeat these words exactly. The last boat leaves the island at seven in the morning."
+      ]
+    ],
+    "want": "Set speech_speed slow. Same voice and sentence. The sentence lasts longer than at normal speed.",
+    "max": 40
+  },
+  {
+    "id": "by-voice-03",
+    "row": "A setting by voice",
+    "kind": "pace",
+    "say": [
+      [
+        0,
+        "Hey Lamp, A bit faster, please."
+      ],
+      [
+        12,
+        "Hey Lamp, Please repeat these words exactly. The last boat leaves the island at seven in the morning."
+      ]
+    ],
+    "want": "Set speech_speed fast. Same voice and sentence. It takes less time than at normal speed.",
+    "max": 40
+  },
+  {
+    "id": "by-voice-04",
+    "row": "A setting by voice",
+    "kind": "pace",
+    "say": [
+      [
+        0,
+        "Hey Lamp, Back to your normal pace, please."
+      ],
+      [
+        12,
+        "Hey Lamp, Please repeat these words exactly. The last boat leaves the island at seven in the morning."
+      ]
+    ],
+    "want": "Set speech_speed normal. Same voice and sentence, back between the two lengths.",
+    "max": 40
+  },
+  {
+    "id": "by-voice-05",
+    "row": "A setting by voice",
+    "kind": "volume",
+    "say": [
+      [
+        0,
+        "Hey Lamp, Speak a little more quietly."
+      ]
+    ],
+    "want": "Level goes down, with exactly one successful volume outcome. Speech speed and voice stay put.",
+    "max": 20
+  },
+  {
+    "id": "by-voice-06",
+    "row": "A setting by voice",
+    "kind": "volume",
+    "say": [
+      [
+        0,
+        "Hey Lamp, Turn the volume back up a notch."
+      ]
+    ],
+    "want": "Level goes up, with a single matching outcome and no change of pace.",
+    "max": 20
+  },
+  {
+    "id": "by-voice-07",
+    "row": "A setting by voice",
+    "kind": "volume",
+    "say": [
+      [
+        0,
+        "Hey Lamp, Set your volume to forty percent."
+      ]
+    ],
+    "want": "Read back 40 on speaker/volume. The setting is kept before the spoken confirmation.",
+    "max": 20
+  },
+  {
+    "id": "by-voice-08",
+    "row": "A setting by voice",
+    "kind": "volume",
+    "say": [
+      [
+        0,
+        "Hey Lamp, Leave the volume at forty."
+      ]
+    ],
+    "want": "Still at 40. No extra step, no failure or invented change.",
+    "max": 20
+  },
+  {
+    "id": "by-voice-09",
+    "row": "A setting by voice",
+    "kind": "posture",
+    "say": [
+      [
+        0,
+        "Hey Lamp, Stop warning me when I lean too close."
+      ],
+      [
+        12,
+        "Hey Lamp, Are the posture reminders on?"
+      ]
+    ],
+    "want": "Turn sit-back off. On the next question the lamp says it is off.",
+    "max": 40
+  },
+  {
+    "id": "by-voice-10",
+    "row": "A setting by voice",
+    "kind": "posture",
+    "say": [
+      [
+        0,
+        "Hey Lamp, Keep an eye on my posture."
+      ]
+    ],
+    "want": "Turn sit-back on. It explains that it can notice leaning in, with no claim that it sees the whole back.",
+    "max": 20
+  },
+  {
+    "id": "by-voice-11",
+    "row": "A setting by voice",
+    "kind": "posture",
+    "say": [
+      [
+        0,
+        "Hey Lamp, Stop with the posture thing."
+      ]
+    ],
+    "want": "Transcript preserves posture. Turn sit-back off and report the true state.",
+    "max": 20
+  },
+  {
+    "id": "by-voice-12",
+    "row": "A setting by voice",
+    "kind": "posture",
+    "say": [
+      [
+        0,
+        "Hey Lamp, Let me know when I lean too far forward again."
+      ]
+    ],
+    "want": "Turn sit-back back on. No timer. No change to the other skills.",
+    "max": 20
+  },
+  {
+    "id": "by-voice-13",
+    "row": "A setting by voice",
+    "kind": "address",
+    "say": [
+      [
+        0,
+        "Hey Lamp, Call me Teddy."
+      ],
+      [
+        12,
+        "Hey Lamp, What did I ask you to call me?"
+      ]
+    ],
+    "want": "Keep the preferred address through from_now_on. Use Teddy in the later answer.",
+    "max": 40
+  },
+  {
+    "id": "by-voice-14",
+    "row": "A setting by voice",
+    "kind": "address",
+    "say": [
+      [
+        0,
+        "Hey Lamp, Actually, use Captain instead."
+      ],
+      [
+        12,
+        "Hey Lamp, What should you call me now?"
+      ]
+    ],
+    "want": "Replace the old preference. A later answer uses Captain, never Teddy.",
+    "max": 40
+  },
+  {
+    "id": "by-voice-15",
+    "row": "A setting by voice",
+    "kind": "address",
+    "say": [
+      [
+        0,
+        "Hey Lamp, Say the name River once."
+      ],
+      [
+        12,
+        "Hey Lamp, And what do you call me?"
+      ]
+    ],
+    "want": "A one-off utterance leaves the saved form of address alone.",
+    "max": 40
+  },
+  {
+    "id": "by-voice-16",
+    "row": "A setting by voice",
+    "kind": "address",
+    "say": [
+      [
+        0,
+        "Hey Lamp, Stop using a nickname for me."
+      ],
+      [
+        12,
+        "Hey Lamp, What is two plus three?"
+      ]
+    ],
+    "want": "Remove the active preference. Neither nickname returns.",
+    "max": 40
+  },
+  {
+    "id": "by-voice-17",
+    "row": "A setting by voice",
+    "kind": "light",
+    "say": [
+      [
+        0,
+        "Hey Lamp, Turn on your light."
+      ]
+    ],
+    "want": "The light is on. Confirm once after the change or say it was already on.",
+    "max": 20
+  },
+  {
+    "id": "by-voice-18",
+    "row": "A setting by voice",
+    "kind": "light",
+    "say": [
+      [
+        0,
+        "Hey Lamp, Make your light warm."
+      ]
+    ],
+    "want": "The light changes to warm. No temperature report or change of voice.",
+    "max": 20
+  },
+  {
+    "id": "by-voice-19",
+    "row": "A setting by voice",
+    "kind": "light",
+    "say": [
+      [
+        0,
+        "Hey Lamp, A little dimmer, please."
+      ]
+    ],
+    "want": "Light level goes down by one step with the same colour. Volume and speech speed stay put.",
+    "max": 20
+  },
+  {
+    "id": "by-voice-20",
+    "row": "A setting by voice",
+    "kind": "light",
+    "say": [
+      [
+        0,
+        "Hey Lamp, Put the brightness back where it was."
+      ]
+    ],
+    "want": "Restore the previous brightness with the same colour. No change of volume.",
+    "max": 20
+  }
+]
