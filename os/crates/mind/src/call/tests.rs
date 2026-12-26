@@ -1939,6 +1939,52 @@ fn that_a_pause_is_being_asked_about_is_said_again_until_there_is_an_answer() {
     assert!(call.being_asked(next + 9 * every).is_empty());
 }
 
+/// Whether they have finished matters only of a line that may be for the lamp. One that is nobody's is held open by no
+/// "no", whichever of the two answers comes first, and nobody is asked about it again.
+#[test]
+fn a_line_for_nobody_is_not_held_open() {
+    let at = 102 * S;
+    let paused = || {
+        let mut call = Call::new();
+        begun(&mut call, "l-1", 100 * S);
+        at_a_pause(&mut call, "l-1", "And then she told me", at);
+        assert_eq!(asked_at_pauses(&mut call, at), [(at, true)]);
+        call
+    };
+    let no = |call: &mut Call| {
+        let said = call.finished("l-1", at, QUIET, Finished::No, at + 2);
+        said.unwrap().finished
+    };
+    // Said to nobody first, then that they haven't finished.
+    let mut call = paused();
+    assert!(call.answered_at_a_pause("l-1", at, Answer::NotForIt));
+    assert_eq!(call.is_nobodys("l-1", at, at + 1), None, "nothing held it");
+    assert_eq!(no(&mut call), Finished::NotKnown);
+    assert!(call.pauses_to_ask().is_empty());
+    // The other way round it is let go as that is known, also while it is being asked again.
+    for asked_again in [false, true] {
+        let mut call = paused();
+        assert_eq!(no(&mut call), Finished::No);
+        if asked_again {
+            assert_eq!(call.pauses_to_ask().len(), 1);
+        }
+        assert!(call.answered_at_a_pause("l-1", at, Answer::NotForIt));
+        let said = call.is_nobodys("l-1", at, at + 3).unwrap();
+        assert_eq!((said.finished, said.check()), (Finished::NotKnown, Ok(())));
+        assert!(call.pauses_to_ask().is_empty(), "nobody is asked again");
+        assert_eq!(no(&mut call), Finished::NotKnown);
+        assert!(call.pauses_to_ask().is_empty());
+    }
+    // One for the lamp waits for whoever thinks, and so does one of which nobody knows.
+    for answer in [Answer::ForTheLamp, Answer::NobodyKnows] {
+        let mut call = paused();
+        call.answered_at_a_pause("l-1", at, answer);
+        assert_eq!(no(&mut call), Finished::No);
+        assert_eq!(call.is_nobodys("l-1", at, at + 3), None);
+        assert_eq!(call.pauses_to_ask().len(), 1);
+    }
+}
+
 /// More was said after the pause: the answer for its words is not the line's.
 #[test]
 fn a_line_with_more_words_than_at_its_pause_is_asked_about_anew() {

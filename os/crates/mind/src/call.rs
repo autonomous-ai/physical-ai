@@ -468,7 +468,8 @@ impl Call {
 
     /// What the model said at `now_us` of the pause at `until_us` in `line`: whether they had
     /// finished, when they had been quiet for `quiet`. Gives what to tell the voice, if the line is
-    /// still open. Not finished and all quiet since, it is asked again, and told that it waited.
+    /// still open. Not finished and all quiet since, it is asked again, and told that it waited. Of words that were said
+    /// to nobody here it doesn't matter whether they have finished: how it sounded decides ([`Call::is_nobodys`]).
     pub fn finished(
         &mut self,
         line: &str,
@@ -483,6 +484,11 @@ impl Call {
             return None;
         }
         pause.asked = false;
+        let nobodys = pause.to == ToWhom::Said(Answer::NotForIt);
+        let finished = match finished {
+            Finished::No if nobodys => Finished::NotKnown,
+            said => said,
+        };
         if finished == Finished::No {
             pause.waited.push(quiet);
             if !pause.over {
@@ -493,6 +499,24 @@ impl Call {
             line: line.id.clone(),
             until_us,
             finished,
+            at_us: now_us,
+        })
+    }
+
+    /// The words at that pause were said to nobody here, and the line was held open as they hadn't finished: it is held no
+    /// longer, and nobody is asked again. A sound that was taken for words held one for 45 s, and a call fell into it.
+    pub fn is_nobodys(&mut self, line: &str, until_us: u64, now_us: u64) -> Option<CallPause> {
+        let line = self.lines.iter_mut().find(|known| known.id == line)?;
+        let pause = (line.pause.as_mut()).filter(|pause| pause.until_us == until_us)?;
+        let held = !pause.waited.is_empty() && !line.heard && line.ended_us.is_none();
+        if !held || pause.to != ToWhom::Said(Answer::NotForIt) {
+            return None;
+        }
+        self.pauses.retain(|asked| *asked != line.id);
+        Some(CallPause {
+            line: line.id.clone(),
+            until_us,
+            finished: Finished::NotKnown,
             at_us: now_us,
         })
     }

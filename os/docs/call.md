@@ -259,7 +259,7 @@ The voice says the words so far of a line still open when whoever began it pause
 `until_us`). The judge then asks two short questions at once: have they finished (`at_a_pause.md`),
 and whom did they say it to (`for_me.md`; not of a line its name or a hand has called). The first
 answer goes to the voice on `call/pause`: the line ends there, or stays open. Until it is there, `call/pause` says
-`asked`, at once and each half second, and the line waits for it. After a "no" it is asked
+`asked`, at once and each half second, and the line waits for it. Of words said to nobody here "no" isn't said: how it sounded decides. After a "no" it is asked
 again while they stay quiet, and told how often it has waited and how long that has been. From then on it has a third
 answer beside "done" and "go on waiting" (`at_a_longer_pause.md`): it is time to say something. That ends the line as
 "done" does, and the talk answers the words there are ("Who wrote what?"), so nobody who trails off, or whose last word
