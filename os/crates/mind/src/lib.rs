@@ -2439,7 +2439,7 @@ impl Mind {
             let looks = calls.is_empty() && written.is_empty() && looks_back(line, &ask, answer);
             if looks {
                 self.whole_so_far(answer, told).await;
-                calls = self.left_undone(turn, ask.clone(), told, answer).await;
+                calls = (self.left_undone(turn, line, ask.clone(), told, answer)).await;
                 // A skill's own function by its name there, "run_skill".
                 calls.retain(|call| undone::lasts(&acts::as_run(call.clone(), &skills).name));
             }
@@ -2487,10 +2487,12 @@ impl Mind {
                 let ask = answer.ask_id(at);
                 answer.telling.result(&ask, &call.name, result);
             }
-            // As the model asked them: so they go along with this exchange at the next line.
-            let lasting = (calls.iter().zip(asked.iter().zip(&results)))
-                .filter(|(call, _)| undone::lasts(&call.name))
-                .map(|(_, (asked, result))| (asked.clone(), result.clone()));
+            // As the model asked them: so the next lines are told of them ([`Mind::deeds`]).
+            let lasting = (calls.iter().zip(asked.iter().zip(&results)).enumerate())
+                .filter(|(_, (call, _))| undone::lasts(&call.name))
+                .map(|(at, (_, (asked, result)))| {
+                    (answer.ask_id(at), asked.clone(), result.clone())
+                });
             (self.held).did(&line.line, line.said_us(), lasting.collect());
             answer.called += calls.len();
             // Stopped once its words were heard: the acts they promised are asked, and nothing
@@ -2689,10 +2691,17 @@ impl Mind {
     async fn left_undone(
         &self,
         turn: u64,
+        line: &Line,
         mut ask: Ask,
         told: usize,
         answer: &mut Answer,
     ) -> Vec<Call> {
+        // What it did for the lines before may have ended since it was asked.
+        let world = self.world().await;
+        let now = Sayer::seen(line.face.as_deref(), world.as_ref());
+        if let Some(system) = ask.messages.first_mut() {
+            lately::renew(system, &self.deeds(&now, world.as_ref()));
+        }
         ask.messages.extend(undone::shown(&answer.text[told..]));
         let pieces = self.model.ask(ask.clone());
         let mut pieces = answer.telling.asked(self.model.as_ref(), &ask, pieces);

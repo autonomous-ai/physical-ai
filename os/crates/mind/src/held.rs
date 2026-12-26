@@ -20,6 +20,7 @@
 //! A stop after the pause lets it go, and so does [`KEPT_FOR`]. The words stay in this process: on
 //! no topic, and in no log.
 use crate::marks::{Bit, Marked};
+use crate::model::Call;
 use crate::{CutHeard, Line, LineWas, Sayer};
 use pai_msgs::{
     CallKind, CallVerdict, CalledWhy, GateMaySay, GateStop, HearingLine, OverWhat, StopBy,
@@ -420,16 +421,33 @@ const ASKED_KEPT: usize = 4;
 /// The lines answered from a picture that are kept: as many as `world/state` keeps of what was said.
 const PICTURED_KEPT: usize = 128;
 
-/// The calls of one answer, each with what came of it.
-pub(crate) type Did = Vec<(crate::model::Call, Value)>;
+/// The deeds that are kept: "the one before that" is said of the last few, and no more than that is told.
+const DEEDS_KEPT: usize = 12;
+
+/// One thing an answer set, changed or ended.
+#[derive(Clone, Debug)]
+pub(crate) struct Deed {
+    /// The line it was done for, and when that was said.
+    pub line: String,
+    pub said_us: u64,
+    pub at_us: u64,
+    /// The id its actor was asked under.
+    pub ask: String,
+    /// Who said that line, and their words.
+    pub by: Sayer,
+    pub words: String,
+    /// As the model asked it, and what came of it.
+    pub call: Call,
+    pub result: Value,
+}
 
 /// The last answer, and the last lines answered.
 #[derive(Default)]
 pub struct Held {
     /// The lines whose answers took a picture, each with when it was said.
     pictured: Mutex<VecDeque<(String, u64)>>,
-    /// What the answers to the last lines set, changed or ended, each with when its line was said.
-    did: Mutex<VecDeque<(String, u64, Did)>>,
+    /// What the last answers set, changed or ended, the newest last.
+    did: Mutex<VecDeque<Deed>>,
     telling: Mutex<Option<Telling>>,
     /// What a "wait" cut before the last answer, or cut of that one, once a line came after it.
     paused: Mutex<Option<Paused>>,
@@ -663,36 +681,41 @@ impl Held {
             .is_ok_and(|pictured| pictured.iter().any(|(line, _)| of.contains(line)))
     }
 
-    /// The answer to `line`, said at `said_us`, called these too, and that came of them.
-    pub(crate) fn did(&self, line: &str, said_us: u64, calls: Did) {
-        if calls.is_empty() {
-            return;
-        }
+    /// The answer to `line`, said at `said_us`, asked these too, each under its ask's id, and that came of them.
+    pub(crate) fn did(&self, line: &str, said_us: u64, calls: Vec<(String, Call, Value)>) {
+        let asked = self.asked.lock().ok().and_then(|asked| {
+            let of = asked.iter().rfind(|asked| asked.line == line)?;
+            Some((of.whose.by.clone(), of.words.clone()))
+        });
+        let (by, words) = asked.unwrap_or_default();
+        let at_us = crate::clock::now_us();
         if let Ok(mut did) = self.did.lock() {
-            if let Some((.., before)) = did.iter_mut().find(|(had, ..)| had == line) {
-                before.extend(calls);
-                return;
-            }
-            if did.len() == ASKED_KEPT {
-                did.pop_front();
-            }
-            did.push_back((line.to_owned(), said_us, calls));
+            did.extend(calls.into_iter().map(|(ask, call, result)| Deed {
+                line: line.to_owned(),
+                said_us,
+                at_us,
+                ask,
+                by: by.clone(),
+                words: words.clone(),
+                call,
+                result,
+            }));
+            let over = did.len().saturating_sub(DEEDS_KEPT);
+            did.drain(..over);
         }
     }
 
-    /// What the answer to one of the lines `of` did.
-    pub(crate) fn did_for(&self, of: &[String]) -> Did {
+    /// What the last answers set, changed or ended, the newest last.
+    pub(crate) fn deeds(&self) -> Vec<Deed> {
         let did = self.did.lock();
-        did.ok()
-            .and_then(|did| did.iter().find(|(line, ..)| of.contains(line)).cloned())
-            .map(|(.., calls)| calls)
+        did.map(|did| did.iter().cloned().collect())
             .unwrap_or_default()
     }
 
     /// The lines asked from before a forget, at `forgot_us`, go.
     pub fn forget_asked(&self, forgot_us: u64) {
         if let Ok(mut did) = self.did.lock() {
-            did.retain(|(_, said_us, _)| *said_us > forgot_us);
+            did.retain(|deed| deed.said_us > forgot_us);
         }
         if let Ok(mut pictured) = self.pictured.lock() {
             pictured.retain(|(_, said_us)| *said_us > forgot_us);

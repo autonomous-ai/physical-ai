@@ -901,7 +901,8 @@ impl Mind {
         };
         // What their words may be to a question that something waits for is told below.
         let spoke = !line.is_note() && !line.care && hard.is_empty() && left.questions.is_empty();
-        system.push_str(&self.lately(&own, &now, world, &answering, spoke));
+        let (lately, deeds) = self.lately_and_deeds(&own, &now, world, &answering, spoke);
+        system.push_str(&lately);
         let as_talk = match spoke {
             true => self.as_talk(&own, &now, world),
             false => Vec::new(),
@@ -1018,6 +1019,8 @@ impl Mind {
         };
         let moved_for = |line: &str| self.held.moved_for(line);
         let words = all_said(line, &left.open, words, world, clock::now_us(), moved_for);
+        // The last of it, next to the line itself, and read anew before a look back ([`crate::lately::renew`]).
+        system.push_str(&deeds);
         let mut ask = Ask::line(&system, &words, tools);
         // Between the system message and the line itself.
         ask.messages.splice(1..1, as_talk);
