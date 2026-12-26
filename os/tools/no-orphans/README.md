@@ -75,6 +75,22 @@ until the mind has replaced the voice's own deciding code. A row follows the
 same rules as the SDK's: one that excuses no orphan fails the check, and the
 list read is the scanned tree's own.
 
+## Checking the seven topics during the voice change
+
+A service can have two processes. A reader can also be a skill, an SDK
+client or a local test. Check those paths before removing a publisher.
+The following paths are relative to the repository root.
+
+| Topic | Where the data goes | What to check when retiring `pai-voice` |
+| --- | --- | --- |
+| `setup/place` | `pai-setup` keeps the place. In `os/crates/mind/src/bus_door.rs`, `BusSenses::area` uses `self.kept::<SetupPlace>(…)` to read it for a local search. | Keep both ends. Run `the_set_area_is_read_from_the_bus_until_it_is_cleared` in `pai-mind` to check setting and clearing. |
+| `memory/rules` | `skills/light-out/skill.toml` reads `keep_light_on`. A missing rule lets the light go out. | Before removing the voice's writer, preserve the room's preference through a replacement writer or migrate the skill. Check `stays-on-when-asked-to-keep-the-light-on` as well as the normal timeout. |
+| `thought/step` | A private diagnostic trace. The live check and the virtual scenes in `os/tools/brain-v3-acceptance` use it. The mind gets the state it needs from `mind/state`. | Keep the trace local. A skill's list of topics it must never read is no evidence of a subscription. |
+| `apps/said` | The voice coordinator tells its other process when an app's exact line played to the end. See `played` and `start_said` in `os/crates/voice/src/app_context.rs`. The SDK also exposes the event. | Retire both internal ends together. Check the completed-line semantics before moving clients to `voice/said`. |
+| `room/state` | The voice uses its own kept room reading to decide what can be spoken around other people. See `os/crates/voice/src/said_scope.rs`. | Preserve that privacy check while this path runs. The SDK bridge owns compatibility with the old name from `world/state`. |
+| `voice/camera_permit` | The old voice emits a legacy grant. The eyes use the gate's `gate/senses` directly. | Retire the old grant with the old writer. Keep the gate's sender and freshness checks. |
+| `voice/stt` | The legacy split scenes in `os/tools/brain-v3-acceptance/check.py` check which speech recognizer opened. | Retire this diagnostic with the old voice. The legacy split tests depend on that same writer. |
+
 CI (`.github/workflows/lampos-no-orphans.yml`) runs on every pull request
 into `first/brain-v3`. It reads the base and the change, and it fails when
 the change has an orphan that neither the base nor `awaited.tsv` has, when

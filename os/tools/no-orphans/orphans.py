@@ -403,7 +403,10 @@ class Unresolved:
     blind: bool = False
 
 
-CALLED = re.compile(r"(?<![\w])(\.|\b)([a-z_][a-z0-9_]*)\s*(?:::<[^>]*>)?\s*\(")
+# Match the dot even when it immediately follows a receiver. Otherwise
+# `self.kept::<T>(topic)` looks like a free function and its sole argument
+# is mistaken for the receiver.
+CALLED = re.compile(r"(\.|\b)([a-z_][a-z0-9_]*)\s*(?:::<[^>]*>)?\s*\(")
 FN = re.compile(r"\bfn\s+([a-z_][a-z0-9_]*)\s*(?:<[^>{]*>)?\s*\(")
 
 

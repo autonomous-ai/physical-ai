@@ -14,6 +14,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import orphans  # noqa: E402
 
 MSGS = """
+pub struct SetupPlace;
+impl SetupPlace {
+    pub const TOPIC: &str = "setup/place";
+}
 pub struct Mood;
 impl Mood {
     pub const TYPE: &str = "pai_msgs/Mood";
@@ -61,6 +65,14 @@ use pai_msgs::Mood;
 pub const NEVER_READ: [&str; 1] = ["voice/said"];
 fn on(bus: &Bus, topic: &str) {
     bus.subscribe_typed(topic, "body", "t");
+}
+impl Senses {
+    fn kept<T: Deserialize>(&self, topic: &str) {
+        self.bus.latest(topic);
+    }
+    fn area(&self) {
+        self.kept::<pai_msgs::SetupPlace>(pai_msgs::SetupPlace::TOPIC);
+    }
 }
 fn start(bus: &Bus) {
     on(bus, Mood::TOPIC);
@@ -133,6 +145,9 @@ class Check(unittest.TestCase):
     def test_a_helper_parameter_and_a_closure_read(self):
         self.assertEqual(self.uses("mood/state", "read"), {"pai-body"})
         self.assertEqual(self.uses("voice/heard", "read"), {"pai-body"})
+
+    def test_a_typed_method_call_supplies_the_topic_after_self(self):
+        self.assertEqual(self.uses("setup/place", "read"), {"pai-body"})
 
     def test_a_format_gap_matches_its_name(self):
         self.assertIn("line/*", self.report["names"])
