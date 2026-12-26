@@ -4697,6 +4697,7 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         which: None,
         to_forget: None,
         may_forget: None,
+        for_another: false,
         person: None,
         face_n: None,
         kept: Vec::new(),
@@ -15582,7 +15583,8 @@ impl Senses for Remembers {
             return Some(world);
         }
         world["people"] =
-            json!([{"track": "7", "person": ANA, "face": {"n": 1, "ids": ["7"]}}, {"track": "8"}]);
+            json!([{"track": "7", "person": ANA, "face": {"n": 1, "ids": ["7"]}},
+                {"track": "8", "face": {"n": 2, "ids": ["8"]}}]);
         if let Some(works) = &*self.works.lock().unwrap() {
             world["self"]["tasks"] = json!(works.tasks);
         }
@@ -15737,6 +15739,57 @@ async fn who_said_it_stays_who_said_it_when_they_leave_during_the_answer() {
         }
         let kept = stage.journalled.lock().unwrap()[0].clone();
         assert_eq!(kept["speaker"].as_str(), then);
+    }
+}
+
+/// Somebody else asked for something to be kept, and Ana speaks before the answer was heard, or before one was begun. It
+/// is kept, and not as Ana's. Hers is.
+#[tokio::test]
+async fn what_another_asked_to_be_kept_is_not_whoever_speaks_next() {
+    for (first, whose) in [("8", None), ("7", Some(ANA))] {
+        for unheard in [true, false] {
+            let nuts = json!({"text": "Is allergic to nuts."});
+            let mut turns = vec![
+                Turn::says(&[]).calling("remember", nuts),
+                Turn::says(&["I'll remember."]),
+            ];
+            if unheard {
+                turns.insert(0, Turn::says(&["Okay."]));
+            }
+            let kept = Ok(json!({"ok": true, "id": 9}));
+            let stage = Stage::default().answering(acts::MEMORY_REMEMBER, kept);
+            let (mind, _, _, stage) = remembering(turns, stage);
+            let words = "Remember that I'm allergic to nuts.";
+            let mut next = Line {
+                line: "l-2".into(),
+                ..from("7", "Eight.")
+            };
+            if unheard {
+                hear(&mind, from(first, words)).await;
+                next.cut = Some(CutHeard {
+                    line: "l-1".into(),
+                    heard: 0,
+                    unheard: true,
+                });
+            } else {
+                next.earlier = vec![EarlierLine {
+                    line: "l-1".into(),
+                    words: words.into(),
+                    who: None,
+                    face: Some(first.into()),
+                    called: pai_msgs::Called {
+                        open: true,
+                        why: Some(pai_msgs::CalledWhy::Name),
+                    },
+                    start_us: 1,
+                    early: false,
+                }];
+            }
+            hear(&mind, next).await;
+            let asked = stage.asked();
+            assert_eq!(asked.len(), 1, "{first} {unheard}");
+            assert_eq!(asked[0].2["speaker"].as_str(), whose, "{first} {unheard}");
+        }
     }
 }
 
