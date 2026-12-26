@@ -16,6 +16,8 @@ use std::time::Duration;
 
 /// Starts a running program by one of its own phrases.
 pub const START_APP: &str = "start_app";
+/// Why nothing is handed over in a care turn: words of harm are answered by the lamp itself.
+pub const ANSWER_THEM: &str = "answer_them_yourself";
 /// Reads what an installed program says about itself.
 pub const APP_HELP: &str = "app_help";
 /// How long a program has to take a start: pai-control lets go of it then too.

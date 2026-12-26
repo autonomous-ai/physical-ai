@@ -2498,6 +2498,9 @@ impl Mind {
                         || apps.iter().any(|app| app.function == call.name))
             {
                 Some(tasks::ASK_FIRST)
+            } else if line.care && call.name == app_phrases::START_APP {
+                // The program would speak in the lamp's place, and the answer would end there.
+                Some(app_phrases::ANSWER_THEM)
             } else if rules::is_held(&call.name, &rules::hold(self.world().await.as_ref())) {
                 Some(rules::why::HELD)
             } else {
