@@ -282,6 +282,8 @@ struct Stage {
     outcomes: Arc<outcomes::Kept>,
     /// Each line journalled in memory, as its body.
     journalled: Mutex<Vec<Value>>,
+    /// The old monitor kept something, and whether it can be removed.
+    monitored: Option<bool>,
     /// How each say ends on `robot/outcome`, as soon as it is taken: never by default.
     says_end: Option<Went>,
     /// How much of a talk was heard, as its end tells it.
@@ -373,6 +375,12 @@ impl acts::Actors for Stage {
             .get(service.name)
             .cloned()
             .unwrap_or_else(|| Err("not_there".into()))
+    }
+    fn forget_monitored(&self) -> std::io::Result<bool> {
+        match self.monitored {
+            Some(false) => Err(std::io::ErrorKind::PermissionDenied.into()),
+            there => Ok(there.is_some()),
+        }
     }
     fn set_up(&self, change: &Value) -> Result<(), String> {
         let service = acts::Service {
@@ -14821,6 +14829,39 @@ async fn what_could_not_be_forgotten_is_said() {
         assert!(said[4].contains(not_gone), "{}", said[4]);
         assert_eq!(stage.asked().len(), asked, "{:?}", stage.asked());
     }
+}
+
+/// What the old monitor kept goes with anybody's, and is told of only on a lamp that has any.
+#[test]
+fn what_the_old_monitor_kept_goes_too() {
+    for (monitored, told) in [
+        (None, None),
+        (Some(true), Some("gone")),
+        (Some(false), Some("not_gone")),
+    ] {
+        let stage = Stage {
+            monitored,
+            ..Stage::default()
+        };
+        let stage = stage
+            .answering(acts::MEMORY_FORGET, Ok(json!({"ok": true})))
+            .answering(acts::SCHEDULE_CALL, Ok(json!({"ok": true})));
+        let said = forget_me::forget(&stage, ANA, "a-1");
+        let named = |list: &str| said[list].to_string().contains("your old monitor kept");
+        assert_eq!(
+            ["gone", "not_gone"].into_iter().find(|list| named(list)),
+            told,
+            "{said}"
+        );
+        assert_eq!(said["ok"], monitored != Some(false));
+    }
+    // Memory first: while that hasn't let go, nothing else does.
+    let stage = Stage {
+        monitored: Some(true),
+        ..Stage::default()
+    };
+    let said = forget_me::forget(&stage, ANA, "a-1").to_string();
+    assert!(!said.contains("your old monitor kept"), "{said}");
 }
 
 const IT_WAS_ASKED: &str = "you asked whether to forget everything about them";

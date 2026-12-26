@@ -30,6 +30,8 @@ mind/model.rs THERE_AFTER	plumbing	when HTTP/2 asks whether the connection is st
 mind/model.rs THERE_WITHIN	plumbing	how long the ping's answer may take before the connection is opened anew; it says nothing about the model or the person
 mind/moment.rs ASK_MS	plumbing	the private ask's timeout, 3 s as before; it had no name
 mind/now.rs What you don't know yet and would love to:	signal	what a new lamp has not met yet, told as its own wish (0.212); it forbids nothing and gives no order or step, and the model picks (counted 25 Dec: the name asked in 20 of 20 first talks, as bare facts in 6 of 15)
+mind/old_monitor.rs KEPT_MS	plumbing	seven days, what the retired pai-peek promised for each turn it kept (#9211; the PM on #12964, 26 Dec): how long a file is kept, nothing the lamp does or says
+mind/old_monitor.rs LOOKS	plumbing	how often that file is looked at, hourly as pai-peek did
 mind/owed.rs Words that tell only of another one, however like it, don't tell this one.	plumbing	what the question "have they had it?" asks; the model answers it, and a no tells it once more (near-alike ones taken for told: 43 of 85 without it and what else was due, 0 with both)
 mind/owed.rs serve::READ_EVERY	plumbing	the reader thread's longest wait for one message
 mind/owed.rs serve_work::READ_EVERY	plumbing	the reader thread's longest wait for one message

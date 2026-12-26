@@ -1796,14 +1796,13 @@ pub fn serve(
             }
         };
         // Each answered or failed turn's exchange with the model
-        // (`voice/exchange`, #9211): on the bus with no words; its words, an
-        // answered turn's only, to pai-peek's words socket while it is in monitor mode.
+        // (`voice/exchange`, #9211): on the bus with no words.
         match crate::bus_out::ExchangeOut::on(root) {
             Ok(out) => {
                 let out = Mutex::new(out);
-                engine = engine.telling_exchanges(Arc::new(move |exchange, answered| {
+                engine = engine.telling_exchanges(Arc::new(move |exchange| {
                     if let Ok(mut out) = out.lock() {
-                        out.tell(exchange, answered, pai_ipc::monotonic_us());
+                        out.tell(exchange, pai_ipc::monotonic_us());
                     }
                 }));
             }

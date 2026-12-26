@@ -61,6 +61,9 @@ macro_rules! embedded {
 /// `pai-expression`'s. It kept nothing on disk.
 /// `pai-call`, the judge of whether a line was for the lamp, runs inside
 /// `pai-mind` (24 Dec 2026); it kept nothing on disk either.
+/// `pai-peek`, the page of what was heard and said, is gone (the PM, 26 Dec 2026, #12964): only a
+/// developer opened it. The turns it kept, with their words, stay for the seven days it promised:
+/// `pai-mind` drops each at that age, and all of them with a "forget everything".
 pub const RETIRED: &[(&str, &[&str])] = &[
     ("pai-addons.service", &["/opt/pai/addons"]),
     (
@@ -70,6 +73,7 @@ pub const RETIRED: &[(&str, &[&str])] = &[
     ("pai-choice.service", &["/opt/pai/choice"]),
     ("pai-mood.service", &["/opt/pai/mood"]),
     ("pai-call.service", &["/opt/pai/call"]),
+    ("pai-peek.service", &["/opt/pai/peek"]),
 ];
 
 /// Every unit of the product, by name, as `deploy/product/` has it at the
@@ -138,9 +142,6 @@ pub const PRODUCT: &[(&str, &str)] = &[
     embedded!("pai-npu.service"),
     // Control's network listener follows the shared SDK choice after setup.
     embedded!("pai-control.service"),
-    // The owner's dev monitor (#5883, docs/peek.md): outside the target,
-    // off unless the owner's switch writes LAMP_PEEK=monitor.
-    embedded!("pai-peek.service"),
     // Retain the inert service for compatibility with installed units.
     embedded!("pai-play.service"),
     embedded!("pai-skills.service"),
@@ -253,7 +254,6 @@ pub const EXIT_NOTE_UNITS: &[&str] = &[
     "pai-mind.service",
     "pai-name.service",
     "pai-npu.service",
-    "pai-peek.service",
     "pai-phonon.service",
     "pai-play.service",
     "pai-posture.service",

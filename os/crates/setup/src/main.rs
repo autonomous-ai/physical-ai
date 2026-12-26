@@ -854,8 +854,7 @@ fn change(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std::erro
     // answer_holding serializes Local Agent enablement and any account
     // creation with migration, releasing the lock before Control restarts.
     // Developer access changes select kit/legacy behavior under the updater
-    // lock and finish service operations before replying. The dev monitor
-    // turned off also closes before its reply. Every other change is answered first, and a new
+    // lock and finish service operations before replying. Every other change is answered first, and a new
     // language, voice or character waits for lamp-update's lock (at most
     // 8 s) and holds it through the voice's restart.
     let (reply, done, _lock) = match change::close_before_answer(
@@ -917,15 +916,6 @@ fn change(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std::erro
     // restart makes no sound.
     if done.as_ref().is_some_and(|done| done.restart_control) {
         let said = change::restart_control_when_unlocked(
-            &mut change::Clock::default(),
-            &records,
-            &mut change::Systemctl,
-        );
-        eprintln!("pai-setup: change: {said}");
-    }
-    // The dev monitor turned on (#5883): as pai-control, no quiet.
-    if done.as_ref().is_some_and(|done| done.restart_peek) {
-        let said = change::restart_peek_when_unlocked(
             &mut change::Clock::default(),
             &records,
             &mut change::Systemctl,

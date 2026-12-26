@@ -152,6 +152,9 @@ const STAYS: &str = "Their face and their name";
 const EVERYBODYS: &str = "every day you wrote down, every picture you kept and what you learned of the home, \
                           for everybody who lives here";
 
+/// What the lamp's old monitor kept, of everybody's talks ([`crate::old_monitor`]).
+const MONITORED: &str = "the last days' talks with everybody, which your old monitor kept";
+
 /// Nobody can tell who asks.
 pub fn nobody() -> Value {
     json!({"ok": false, "why": "cant_tell_who_asked",
@@ -179,6 +182,17 @@ pub fn forget(actors: &dyn Actors, person: &str, ask: &str) -> Value {
         "their reminders and timers",
         reminders.is_ok_and(|answer| answer["ok"] == true),
     );
+    // Nobody wrote down whose those are. Said only where there were any.
+    let monitored = actors.forget_monitored();
+    if let Err(why) = &monitored {
+        eprintln!(
+            "pai-mind: what the old monitor kept isn't gone: {}",
+            why.kind()
+        );
+    }
+    if !matches!(monitored, Ok(false)) {
+        part(MONITORED, monitored.is_ok());
+    }
     if kept["owner"] == true {
         let sessions = actors.ask(FORGET_SESSIONS, &format!("{ask}-s"), &json!({}));
         part(

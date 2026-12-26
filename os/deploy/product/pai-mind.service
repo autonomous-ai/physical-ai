@@ -83,7 +83,9 @@ StandardError=journal
 SyslogIdentifier=pai-mind
 NoNewPrivileges=yes
 ProtectSystem=strict
-ReadWritePaths=/run/pai-bus
+# What the retired pai-peek kept for whoever set the lamp up: the mind drops each turn at the seven days it promised, and
+# all with a "forget everything" (crates/mind/src/old_monitor.rs). "-": most lamps have none.
+ReadWritePaths=/run/pai-bus -/var/lib/pai-peek
 # /run/pai-mind, for typed.sock: a line typed on the lamp itself (docs/call.md). It carries a person's words, so
 # the folder is the mind's alone, and root's, who types.
 RuntimeDirectory=pai-mind

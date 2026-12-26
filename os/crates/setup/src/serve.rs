@@ -82,12 +82,6 @@ fn default_speaker_boost_dropin() -> PathBuf {
 fn default_quiet_hours() -> PathBuf {
     pai_local_time::QUIET_HOURS_FILE.into()
 }
-fn default_monitor_dropin() -> PathBuf {
-    crate::change::MONITOR_DROPIN.into()
-}
-fn default_monitor_kept() -> PathBuf {
-    crate::change::MONITOR_KEPT.into()
-}
 fn default_consent() -> PathBuf {
     pai_msgs::consent::FOLDER.into()
 }
@@ -184,17 +178,6 @@ pub struct Config {
     pub agent_group_file: PathBuf,
     #[serde(default = "default_agent_folder")]
     pub agent_folder: PathBuf,
-    /// pai-peek's drop-in, the owner's dev monitor from the app
-    /// (`monitor.set`, `crate::change`, #5883): `PAI_PEEK=monitor` while it
-    /// is there, root's, 0644. The reset's plan removes it.
-    #[serde(default = "default_monitor_dropin")]
-    pub monitor_dropin: PathBuf,
-    /// pai-peek's kept turns, monitor mode's words (`crate::change`,
-    /// #9211): removed at the owner's Off once pai-peek stopped, with the
-    /// `.new` beside it. pai-peek's, 0600 in its 0700 state folder. The
-    /// reset's plan wipes the folder.
-    #[serde(default = "default_monitor_kept")]
-    pub monitor_kept: PathBuf,
     /// The owner's Auto update turned off (`update.auto`, #8769,
     /// `pai_msgs::AUTO_UPDATE_OFF`): there while off, root's, 0644, which
     /// lamp-update reads each round. The reset's plan removes it.
@@ -243,7 +226,7 @@ pub struct Config {
 }
 
 /// The configuration's fields, as [`read`] knows them.
-pub const FIELDS: [&str; 33] = [
+pub const FIELDS: [&str; 31] = [
     "listen",
     "marker",
     "credential",
@@ -266,8 +249,6 @@ pub const FIELDS: [&str; 33] = [
     "agent_dropin",
     "agent_group_file",
     "agent_folder",
-    "monitor_dropin",
-    "monitor_kept",
     "auto_update_off",
     "speaker_boost_dropin",
     "quiet_hours",
@@ -313,8 +294,6 @@ impl Config {
             &self.agent_dropin,
             &self.agent_group_file,
             &self.agent_folder,
-            &self.monitor_dropin,
-            &self.monitor_kept,
             &self.auto_update_off,
             &self.speaker_boost_dropin,
             &self.quiet_hours,
@@ -1064,12 +1043,6 @@ impl Files<'_> {
     pub fn agent_dropin(&mut self, bytes: &[u8]) -> io::Result<()> {
         let temporary = stage(&self.0.agent_dropin, bytes, 0o644)?;
         put_in_place(&temporary, &self.0.agent_dropin)
-    }
-
-    /// pai-peek's drop-in (`monitor.set`, #5883), as pai-control's.
-    pub fn monitor_dropin(&mut self, bytes: &[u8]) -> io::Result<()> {
-        let temporary = stage(&self.0.monitor_dropin, bytes, 0o644)?;
-        put_in_place(&temporary, &self.0.monitor_dropin)
     }
 
     /// The Loudness boost's drop-in, `bytes` exactly, 644 root, its folder

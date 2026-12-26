@@ -3588,7 +3588,7 @@ hours`, `Room::waits`), để câu bị giữ trong giờ yên lặng vẫn đ�
 một dòng (#7180), và câu trả lời cho chủ bị giữ ghi `private`, `paused`
 hoặc `another read under way` một lần mỗi dòng; cả hai đều lên `skills/tasks`
 là `held` kèm cùng lý do, rồi `told` hoặc `dropped` khi kết thúc
-(`service_read::held_news`, `answer_news`; #7873, cho pai-peek); mỗi lần lý do đó đổi trong lúc chờ, nhật ký ghi thêm một
+(`service_read::held_news`, `answer_news`; #7873); mỗi lần lý do đó đổi trong lúc chờ, nhật ký ghi thêm một
 lần, tối đa một dòng mỗi giây (`service_read::SAY_WHY_EVERY`), không bao giờ
 ghi ở mỗi lần nhìn, để một lần chờ kéo dài cho thấy điều kiện nào đang giữ
 (lamp-9adf, 17 Nov). Kết thúc vẫn được ghi như trước (`told N`, hoặc
@@ -8442,9 +8442,7 @@ sẽ bị chính lượt chạy của mình kích) nằm trong `NEVER_READ`
 này trong `[permissions] topics` đều bị từ chối lúc nạp
 (`[permissions] topics: <topic> is never a skill's to read`). Với `world/state`,
 kỹ năng không bao giờ nhận `signals`, `happened` hay `memory` (`WorldView::for_skills`, contract 0.149). Từ #9211 không
-chủ đề nào trong số đó mang lời trên bus: lời của một bước và của một trao
-đổi chỉ đi tới socket riêng của pai-peek ở chế độ monitor
-([peek.md](../peek.md)).
+chủ đề nào trong số đó mang lời trên bus.
 `humans/doing_more` (mệt, việc ở bàn theo loại thô
 và ăn mừng, `pai-seen` chỉ phát khi `PAI_SEEN_MORE_DOINGS=on`, tắt trong
 sản phẩm từ 30/11: chủ đèn và sếp thấy các phản ứng làm đèn nói nhiều) là một chủ

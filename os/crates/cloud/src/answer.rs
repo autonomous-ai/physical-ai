@@ -399,13 +399,6 @@ pub trait Lamp {
         None
     }
 
-    /// The owner's dev monitor (#5883,
-    /// `crate::monitor`): there only with `PAI_CLOUD=on` and
-    /// `PAI_SETTINGS_CHANGE=on`.
-    fn monitor(&self) -> Option<crate::monitor::Place> {
-        None
-    }
-
     /// The owner's installed apps (`PAI_STORE_APPS=on`, #7415 piece 4,
     /// `crate::apps`): there only with the switch.
     fn apps(&self) -> Option<std::sync::Arc<crate::apps::Apps>> {
@@ -421,7 +414,7 @@ const ALWAYS: Switch = |_| true;
 
 /// Every kind the app may ask that this lamp can answer, with its switch,
 /// in the order `system.info`'s `can` lists them (#2864).
-pub const KINDS: [(&str, Switch); 97] = [
+pub const KINDS: [(&str, Switch); 94] = [
     ("system.info", ALWAYS),
     ("system.version", ALWAYS),
     ("system.network", ALWAYS),
@@ -540,11 +533,6 @@ pub const KINDS: [(&str, Switch); 97] = [
     (crate::control::KINDS[3], CONTROL),
     (crate::control::KINDS[4], CONTROL),
     (crate::control::KINDS[5], CONTROL),
-    // The owner's dev monitor (#5883): its switch, and root's helper that
-    // `monitor.set` goes to.
-    (crate::monitor::KINDS[0], MONITOR),
-    (crate::monitor::KINDS[1], MONITOR),
-    (crate::monitor::KINDS[2], MONITOR),
     // The apps from the Store (#7415 piece 4): the word `apps`, then each
     // kind, with the switch.
     (crate::apps::CAN, APPS),
@@ -575,8 +563,6 @@ const VOICE: Switch = |lamp| lamp.changes().is_some_and(|c| c.voice_on());
 const SERVICES: Switch = |lamp| lamp.services().is_some_and(|s| s.here());
 /// The switch (`PAI_STORE_APPS=on`).
 const APPS: Switch = |lamp| lamp.apps().is_some();
-/// The switch, and root's change helper for `monitor.set`.
-const MONITOR: Switch = |lamp| lamp.monitor().is_some() && lamp.changes().is_some();
 /// The switch, the skills page, and pai-services there to ask.
 const SKILL_SECRETS: Switch =
     |lamp| lamp.skills().is_some() && lamp.skill_secrets().is_some_and(|socket| socket.exists());
@@ -1146,25 +1132,6 @@ pub fn answer(lamp: &mut impl Lamp, kind: &str, data: &Value) -> Result<Option<V
         kind if crate::control::KINDS.contains(&kind) && lamp.control().is_some() => {
             let door = lamp.control().ok_or_else(|| not_here(kind))?;
             crate::control::answer(&door, kind, data)
-        }
-        // The owner's dev monitor (#5883): on and off through root's
-        // helper, answered `starting` and then its result, as `control.set`;
-        // read where the helper writes it; and a one-time link sealed to the
-        // app's own key.
-        crate::monitor::SET_KIND if on(lamp, kind) => {
-            let changes = lamp.changes().ok_or_else(|| not_here(kind))?;
-            let (line, request_id) = crate::monitor::line(data)?;
-            changes.start(kind, line, request_id);
-            Ok(None)
-        }
-        kind if crate::monitor::KINDS.contains(&kind) && on(lamp, kind) => {
-            let place = lamp.monitor().ok_or_else(|| not_here(kind))?;
-            if kind == crate::monitor::LINK_KIND {
-                let host = lamp.host()["hostname"].as_str().unwrap_or("").to_owned();
-                crate::monitor::link(&place, &host, data).map(Some)
-            } else {
-                some(crate::monitor::get(&place))
-            }
         }
         // An app installed from the Store (#7415 piece 4): its page's kinds,
         // answered from root's helper and pai-control, never carried out here.
