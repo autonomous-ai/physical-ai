@@ -678,11 +678,19 @@ fn until_of(args: &Value) -> Result<Option<u64>, &'static str> {
 }
 
 /// Whether a call is harmless when it is asked twice, unlike a timer or a note: a move, a height,
-/// a stop, a sleep or a look at what is there.
+/// a stop, a sleep, a look at what is there or a read of what is known.
 pub fn is_harmless_twice(name: &str) -> bool {
     matches!(
         name,
-        ACT | LOOK | SET_POSE | STOP | GO_TO_SLEEP | crate::see::NAME | crate::remembered::RECALL
+        ACT | LOOK
+            | SET_POSE
+            | STOP
+            | GO_TO_SLEEP
+            | crate::see::NAME
+            | crate::remembered::RECALL
+            | crate::time::THERE
+            | crate::status::NAME
+            | pai_msgs::timer_tool::LIST
     )
 }
 

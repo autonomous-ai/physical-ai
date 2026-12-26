@@ -141,6 +141,11 @@ impl Called {
     fn name(&self) -> &str {
         self.act.split(' ').next().unwrap_or_default()
     }
+
+    /// Whether it does something that would be done twice if it were asked again.
+    fn is_a_deed(&self) -> bool {
+        !crate::acts::is_harmless_twice(self.name())
+    }
 }
 
 /// A line answered, and what was asked for it.
@@ -264,12 +269,14 @@ impl Held {
         .collect()
     }
 
-    /// Whether an act was asked for `line`: asked again, it would be done twice.
+    /// Whether something was asked for `line` that would be done twice if it were asked again. Not a
+    /// move or a read: a question it had only looked something up for was let go as done, and never
+    /// answered (the main test lamp, 26 Dec 14:31).
     pub fn has_acted(&self, line: &str) -> bool {
         let asked = self.asked.lock();
         asked.is_ok_and(|asked| {
             let mut asked = asked.iter();
-            asked.any(|asked| asked.line == line && !asked.acts.is_empty())
+            asked.any(|asked| asked.line == line && asked.acts.iter().any(Called::is_a_deed))
         })
     }
 
@@ -546,12 +553,11 @@ What they say now may be about it, ask for the rest, or be about something new.)
 /// What the model is told of `asked`, a line whose answer the voice played nothing of: the acts
 /// asked for it, and its words, if any were written.
 fn unheard(asked: &Asked, worded: Option<&str>) -> String {
-    let (not_done, done): (Vec<_>, Vec<_>) = asked
-        .acts
-        .iter()
-        .partition(|called| called.not_done.is_some());
+    // What it only looked up or moved for it, it may ask again: the answer to that is gone.
+    let deeds = asked.acts.iter().filter(|called| called.is_a_deed());
+    let (not_done, done): (Vec<_>, Vec<_>) = deeds.partition(|called| called.not_done.is_some());
     let mut told = format!("- \"{}\"", asked.words);
-    if asked.acts.is_empty() {
+    if not_done.is_empty() && done.is_empty() {
         told.push_str(" You have asked for nothing to be done for it.");
     }
     if !done.is_empty() {
@@ -682,6 +688,32 @@ mod tests {
             format!("you said: \"{story}\" (cut short)")
         );
         assert_eq!(you_said(story, "", false), format!("you said: \"{story}\""));
+    }
+
+    /// Only what would be done twice is told as asked for already, and lets the line go.
+    #[test]
+    fn a_line_it_only_looked_something_up_for_still_wants_its_answer() {
+        let held = Held::default();
+        let cut = CutHeard {
+            line: "l-1".into(),
+            heard: 0,
+            unheard: true,
+        };
+        held.answering("l-1", "What do I have to do today?", 10);
+        held.acted("l-1", "c-1", "list_reminders {}".to_owned());
+        held.acted("l-1", "c-2", "set_pose {\"pose\":\"curious\"}".to_owned());
+        assert!(!held.has_acted("l-1"));
+        let note = held.unheard(&cut, None).expect("told");
+        assert!(note.contains("What do I have to do today?"), "{note}");
+        assert!(note.contains("asked for nothing"), "{note}");
+        assert!(!note.contains("done twice"), "{note}");
+        held.acted("l-1", "c-3", "set_timer {\"minutes\":10}".to_owned());
+        assert!(held.has_acted("l-1"));
+        let note = held.unheard(&cut, None).expect("told");
+        assert!(
+            note.contains("asked for: set_timer {\"minutes\":10}. Asked again"),
+            "{note}"
+        );
     }
 
     /// A call its actor answered in words is among the last lines until the same function is called

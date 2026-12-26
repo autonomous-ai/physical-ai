@@ -838,7 +838,11 @@ impl Mind {
                 // What it was waiting for is over: not only at the next look for it.
                 self.find_soon();
                 self.let_go_of_the_waiting().await;
-                self.keep_cut(&answers, said);
+                // Over before its first word, with something done for it: the line waits no more, and
+                // only this tells the newer one of it.
+                let lost =
+                    said == Said::Nothing && !newest() && !ended() && self.held.has_acted(&answers);
+                self.keep_cut(&answers, if lost { Said::Unheard } else { said });
                 self.keep_said(&answers, said_us, said);
                 let _ = heard_tx.send(matches!(said, Said::Whole | Said::Cut(_)));
                 let whole = matches!(said, Said::Whole | Said::Nothing);

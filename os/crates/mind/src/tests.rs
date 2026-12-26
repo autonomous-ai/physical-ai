@@ -10513,6 +10513,51 @@ async fn two_lines_taken_together_get_one_answer_to_both() {
     }
 }
 
+/// A question whose answer had no word yet as a short sound came for a line: 5.4 s in the making, in its
+/// third round with the model (the main test lamp, 26 Dec 14:31). Looked something up for it or done it,
+/// the next answer knows of it.
+#[tokio::test]
+async fn a_question_whose_answer_had_not_begun_is_told_with_the_next_line() {
+    let timer = json!({"label": "tea", "seconds": 60});
+    for (name, args, done) in [
+        ("list_reminders", json!({}), false),
+        ("set_timer", timer, true),
+    ] {
+        let stage = Stage {
+            settings: vec![json!({"name": name})],
+            says_end: Some(Went::Did),
+            ..Stage::default()
+        }
+        .answering(acts::SCHEDULE_CALL, Ok(json!({"ok": true, "result": {}})))
+        .answering(ACTIONS_CALL, Ok(json!({"ok": true, "result": {}})));
+        let (stage, room) = (Arc::new(stage), Arc::new(Room::default()));
+        let model = Scripted::new(vec![
+            Turn::says(&[]).calling(name, args),
+            Turn::says(&["At nine."]).every(Duration::from_millis(900)),
+            Turn::says(&["The dentist, at nine."]),
+        ]);
+        let mind = Mind::new(
+            model.clone(),
+            room,
+            Arc::new(Kept::default()),
+            stage.clone(),
+        );
+        let asked = said_ago("h-1.2-3", "what's up for me today?", 4);
+        let short = async {
+            while model.asked().len() < 2 {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            mind.hear_aloud(said_ago("h-1.2-4", "Of course.", 0)).await
+        };
+        tokio::join!(mind.hear_aloud(asked), short);
+        let last = model.asked().pop().unwrap();
+        assert!(last.words.contains("Of course."), "{name}: {}", last.words);
+        let told = format!("{}{}", last.system, last.words);
+        assert!(told.contains("what's up for me today?"), "{name}: {told}");
+        assert_eq!(told.contains("done twice"), done, "{name}: {told}");
+    }
+}
+
 /// The verdict of a "stop" that began to be said `ago_ms` before it came.
 fn stop_said(line: &str, ago_ms: u32) -> pai_msgs::CallVerdict {
     pai_msgs::CallVerdict {
