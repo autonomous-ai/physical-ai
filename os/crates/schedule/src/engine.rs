@@ -690,6 +690,8 @@ pub struct Engine<P: Persistence> {
     persistence: P,
     /// The saved deadlines are inert until this boot has the enabled list.
     pages_live: bool,
+    /// Missing from the store for lack of room, in the enabled list's name order.
+    unplaced: Vec<String>,
     set_aside: Option<String>,
     state: State,
     /// The zone a new reminder is set in, by name: `--zone`'s, or with
@@ -948,6 +950,7 @@ impl<P: Persistence> Engine<P> {
         Ok(Self {
             persistence,
             pages_live: false,
+            unplaced: Vec::new(),
             set_aside: set_aside.map(|(_, name)| name),
             state,
             zone: zone.into(),
@@ -1437,11 +1440,27 @@ impl<P: Persistence> Engine<P> {
         match &request {
             Request::Status {} => {
                 let (items, pending, waiting) = self.counts(now);
-                return Ok(self.reply(json!({"items":items,"pending":pending,"waiting_for_clock":waiting,
+                let mut status = json!({"items":items,"pending":pending,"waiting_for_clock":waiting,
                     "wall_trusted":now.wall_trusted,"zone":self.zone,"max_items":MAX_ITEMS,
                     "last_receipt":self.state.last_receipt.as_ref().map(|r| json!({
                         "request_id":r.request.guard().expect("validated mutation receipt").request_id,
-                        "op":r.request.name(),"response":r.response}))})));
+                        "op":r.request.name(),"response":r.response}))});
+                if !self.unplaced.is_empty() {
+                    status["unscheduled_skills"] = json!(self.unplaced.len());
+                }
+                return Ok(self.reply(status));
+            }
+            Request::UnscheduledSkills { after } => {
+                let start = self
+                    .unplaced
+                    .partition_point(|name| after.as_ref().is_some_and(|a| name <= a));
+                let end = (start + usize::from(MAX_PAGE_SIZE)).min(self.unplaced.len());
+                let names = &self.unplaced[start..end];
+                let mut page = json!({"skills": names, "confirmed": self.pages_live});
+                if end < self.unplaced.len() {
+                    page["next_after"] = json!(names.last());
+                }
+                return Ok(self.reply(page));
             }
             Request::List {
                 after_id,

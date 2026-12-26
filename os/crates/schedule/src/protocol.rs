@@ -26,6 +26,11 @@ pub struct Guard {
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Request {
     Status {},
+    /// Page times that did not fit. Names stay on the private read path.
+    UnscheduledSkills {
+        #[serde(default)]
+        after: Option<String>,
+    },
     List {
         #[serde(default)]
         after_id: u64,
@@ -168,13 +173,20 @@ impl Request {
     pub fn reads(&self) -> bool {
         matches!(
             self.name(),
-            "status" | "list" | "list_set" | "get" | "get_skill" | "skill_news"
+            "status"
+                | "unscheduled_skills"
+                | "list"
+                | "list_set"
+                | "get"
+                | "get_skill"
+                | "skill_news"
         )
     }
 
     pub fn name(&self) -> &'static str {
         match self {
             Self::Status {} => "status",
+            Self::UnscheduledSkills { .. } => "unscheduled_skills",
             Self::List { .. } => "list",
             Self::ListSet { .. } => "list_set",
             Self::Get { .. } => "get",

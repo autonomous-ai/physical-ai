@@ -166,6 +166,7 @@ struct Report {
     items: usize,
     /// Stored reminders this build can't read, kept and not sounded (#1680).
     unread: usize,
+    unplaced: usize,
     /// The zone asked for and the one used, when this build doesn't know
     /// the one asked for (#1680).
     zone_fallback: Option<(String, String)>,
@@ -326,6 +327,7 @@ fn report<P: crate::engine::Persistence>(
         next: engine.next(),
         items: engine.counts(&sample).0,
         unread: engine.unread(),
+        unplaced: engine.unplaced_count(),
         zone_fallback: engine
             .zone_fallback()
             .map(|(asked, zone)| (asked.to_owned(), zone.to_owned())),
@@ -902,6 +904,11 @@ fn serve_bound<C: Clock>(
                         Level::Warn,
                         "Schedule kept stored reminders from a newer build that this build can't read; they will not sound",
                     )
+                } else if report.unplaced > 0 {
+                    (
+                        Level::Warn,
+                        "Schedule is full. Read unscheduled_skills for the pages without a time",
+                    )
                 } else if report.zone_fallback.is_some() {
                     (
                         Level::Warn,
@@ -930,6 +937,9 @@ fn serve_bound<C: Clock>(
                 };
                 if report.unread > 0 {
                     report_out = report_out.with("unread", report.unread);
+                }
+                if report.unplaced > 0 {
+                    report_out = report_out.with("unscheduled_skills", report.unplaced);
                 }
                 if let Some((asked, zone)) = &report.zone_fallback {
                     report_out = report_out.with("zone_asked", asked).with("zone", zone);

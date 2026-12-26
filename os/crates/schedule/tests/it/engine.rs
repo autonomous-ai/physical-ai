@@ -3185,3 +3185,67 @@ fn installed_page_restarting_exactly_on_the_next_run_misses_only_yesterday() {
     assert_eq!(news["news"]["delivery"], 1);
     assert_eq!(news["news"]["late_by_ms"], 86_400_000);
 }
+
+#[test]
+fn full_store_names_every_unscheduled_page_and_fills_a_freed_place() {
+    let at = now(0);
+    let mut e = open(Disk::default(), &at);
+    for _ in 0..MAX_ITEMS {
+        set(&mut e, &at, 1);
+    }
+    let pages = (0..10)
+        .map(|n| {
+            (
+                format!("page-{n}"),
+                pai_msgs::SkillTime::Daily {
+                    time: "08:30".into(),
+                },
+            )
+        })
+        .collect();
+    let list = Request::parse(br#"{"op":"unscheduled_skills"}"#).unwrap();
+    assert!(list.reads());
+    e.installed(Some(&pages), &at).unwrap();
+    let status = e.answer(Request::Status {}, &at).unwrap();
+    assert_eq!(status["unscheduled_skills"], 10);
+    assert!(!status.to_string().contains("page-"));
+    let first = e.answer(list.clone(), &at).unwrap();
+    assert_eq!(first["confirmed"], true);
+    assert_eq!(first["skills"].as_array().unwrap().len(), 8);
+    assert_eq!(first["next_after"], "page-7");
+    let second = e
+        .answer(
+            Request::UnscheduledSkills {
+                after: Some("page-7".into()),
+            },
+            &at,
+        )
+        .unwrap();
+    assert_eq!(second["skills"], json!(["page-8", "page-9"]));
+    assert!(second.get("next_after").is_none());
+    e.installed(None, &at).unwrap();
+    let unknown = e.answer(list.clone(), &at).unwrap();
+    assert_eq!(unknown["confirmed"], false);
+    assert_eq!(unknown["skills"], json!([]));
+    let at = now(1000);
+    e.tick(&at).unwrap();
+    assert_eq!(e.counts(&at).1, MAX_ITEMS);
+    ack(&mut e, &at, 1, 1);
+    e.installed(Some(&pages), &at).unwrap();
+    assert_eq!(e.counts(&at).0, MAX_ITEMS);
+    let left = e.answer(list.clone(), &at).unwrap();
+    assert_eq!(left["skills"][0], "page-1");
+    assert_eq!(
+        e.answer(Request::Status {}, &at).unwrap()["unscheduled_skills"],
+        9
+    );
+    e.installed(Some(&std::collections::BTreeMap::new()), &at)
+        .unwrap();
+    assert!(
+        e.answer(Request::Status {}, &at)
+            .unwrap()
+            .get("unscheduled_skills")
+            .is_none()
+    );
+    assert_eq!(e.answer(list, &at).unwrap()["skills"], json!([]));
+}

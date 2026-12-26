@@ -22,6 +22,10 @@ impl Item {
 }
 
 impl<P: Persistence> Engine<P> {
+    pub(crate) fn unplaced_count(&self) -> usize {
+        self.unplaced.len()
+    }
+
     pub(super) fn active(&self, item: &Item) -> bool {
         self.pages_live || !item.text.installed()
     }
@@ -34,6 +38,7 @@ impl<P: Persistence> Engine<P> {
         now: &ClockSample,
     ) -> Result<(), Error> {
         self.pages_live = false;
+        self.unplaced.clear();
         let Some(pages) = pages else { return Ok(()) };
         self.follow_zone();
         if self.no_wall_clock || !now.wall_trusted {
@@ -55,7 +60,8 @@ impl<P: Persistence> Engine<P> {
         let mut changed = next.items.len() != self.state.items.len();
         for (skill, schedule) in remaining {
             if next.items.len() + next.unread.len() >= MAX_ITEMS {
-                break;
+                self.unplaced.push(skill);
+                continue;
             }
             let when = time::skill_when(&schedule).map_err(bad_time)?;
             let deadline = time::resolve(&when, now, &self.zone).map_err(bad_time)?;

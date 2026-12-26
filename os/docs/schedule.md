@@ -47,6 +47,13 @@ The [page’s own time](skill-format.md#a-pages-own-time) comes from the enabled
 `pai-schedule` listens to `skills/changed` and reads `skills/brief` on a separate thread.
 Only a complete answer can remove a time. A saved page waits for confirmation on restart.
 A reload that keeps the same name and time keeps the same occurrence and delivery id.
+If the store fills up, existing reminders keep their places. Health warns, and both the diagnostic and
+`status` give the number of enabled page times that did not fit in `unscheduled_skills`.
+Read `{"op":"unscheduled_skills"}` with `schedule/call` or its local socket for the names. The bridge routes it like `list_set`.
+The reply lists up to eight names in `skills`. If it has a `next_after`, send that value as `after` to get the next page.
+When `confirmed` is false, the current list or clock is unavailable. An empty reply then tells you nothing about capacity.
+When space opens up, the scheduler reads the enabled times again and sets the next future run for each page that now fits.
+
 A different time replaces the old one. Disabling or removing the skill withdraws its own time.
 A time the person set separately stays theirs to cancel. The task owner opens the page at launch,
 so the skill owner still checks whether the skill is on and permitted.
@@ -85,7 +92,7 @@ Until 25 December 2026 `pai-actions` did.
 - **`schedule_change`** is for such programs alone: `pai-act` takes it from `pai-bridge` and nobody else, it is
   never a model's, and it comes without a `caller`
   beside it, as the line inside says whose it is. It takes up to 8192 bytes, as a line here does. A read inside it
-  (`status`, `list`, `list_set`, `get`, `list_reminders`) is refused with `bad_request`.
+  (`status`, `list`, `list_set`, `get`, `unscheduled_skills`, `list_reminders`) is refused with `bad_request`.
 - **`caller`** (`pai_msgs::ScheduleCaller`, `{"asker":{"person","owner"},"setter","everyone"}`) is whose
   reminders the line hears and changes, and who one it sets is kept as. Without one it is the room's.
   The app, and the voice in the private room, say `everyone`.
