@@ -513,7 +513,7 @@ export type Actor = "voice" | "body" | "light" | "actions" | "skills" | "tasks" 
 export type AgentState = "working" | "idle" | "needs_input" | "starting" | "installing" | "stopped" | "offline" | "failed" | "unknown" | "missing";
 
 /** One step of an agent's job (`agent/step`). */
-export type AgentStep = { what: AgentStepKind; engine?: string | null; agent?: string | null; name?: string; outcome: string; bytes_in: number; bytes_out: number; ms: number; at_unix_ms: number };
+export type AgentStep = { what: AgentStepKind; engine?: string | null; agent?: string | null; task?: number | null; store_id?: string | null; name?: string; outcome: string; bytes_in: number; bytes_out: number; ms: number; at_unix_ms: number };
 
 /** What was done. */
 export type AgentStepKind = "handed" | "doing" | "asked_leave" | "skill_start" | "skill_call" | "model_call" | "stopped" | "ended";

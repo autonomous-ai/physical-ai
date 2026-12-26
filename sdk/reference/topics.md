@@ -7068,9 +7068,9 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/AgentStep` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
-One step of an agent's job, said once done by whoever did it (contract 0.340): `what` (`handed`, `doing`, `asked_leave`, `skill_start`, `skill_call`, `model_call`, `stopped`, `ended`), `engine` (`openclaw`, `hermes`, `codex`, `claude`, `harness` for an agent on a computer, or by the caller's unit `tasks`, `other`; absent where it can't be told, as at a model's call), `agent` (the job's id at its agent, absent likewise), `name` (by `what`: what the job is for, the tool, why it was stopped, the way to the model; at most 40 bytes of `A-Za-z0-9_.:-`, left out when anything else), `outcome` (a code), `bytes_in`, `bytes_out`, `ms` (an end's: since the hand-over), `at_unix_ms`. Never a word handed over or answered, a tool's arguments or result, or the command that asked for leave. Said by `pai-tasks serve`, `pai-skills` and `pai-cloud`, read by Robot Monitor. No skill may read it (`pai-skills` `NEVER_READ`)
+One step of an agent's job, said once done by whoever did it (contract 0.340): `what` (`handed`, `doing`, `asked_leave`, `skill_start`, `skill_call`, `model_call`, `stopped`, `ended`), `engine` (`openclaw`, `hermes`, `codex`, `claude`, `harness` for an agent on a computer, or by the caller's unit `tasks`, `other`; absent where it can't be told, as at a model's call), `agent` (the job's id at its agent, absent likewise), `task` and `store_id` (the work it belongs to, as `tasks/status` names it: both or neither; absent for a job that is no task), `name` (by `what`: what the job is for, the tool, why it was stopped, the way to the model; at most 40 bytes of `A-Za-z0-9_.:-`, left out when anything else), `outcome` (a code), `bytes_in`, `bytes_out`, `ms` (an end's: since the hand-over), `at_unix_ms`. Never a word handed over or answered, a tool's arguments or result, or the command that asked for leave. Said by `pai-tasks serve`, `pai-skills` and `pai-cloud`, read by Robot Monitor. No skill may read it (`pai-skills` `NEVER_READ`)
 
-- **Published by:** `pai-tasks serve`, `pai-skills` and `pai-cloud`, always (contract 0.340): one step of an agent's job, said once it is done by whoever did it: the words handed over, a tool or a phase it went on to, a question for leave, a skill started or called, a model asked, a stop, its end. Which job, a name, how it went, milliseconds and bytes; never a word, a tool's arguments or its result (tasks.md). Off the job's path: a step tries a 64-step queue (`pai_ipc::receipts`), and a full queue or a slow bus drops the step, never the job. No skill may read it (`pai-skills` `NEVER_READ`)
+- **Published by:** `pai-tasks serve`, `pai-skills` and `pai-cloud`, always (contract 0.340): one step of an agent's job, said once it is done by whoever did it: the words handed over, a tool or a phase it went on to, a question for leave, a skill started or called, a model asked, a stop, its end. Which job and which task, a name, how it went, milliseconds and bytes; never a word, a tool's arguments or its result (tasks.md). Off the job's path: a step tries a 64-step queue (`pai_ipc::receipts`), and a full queue or a slow bus drops the step, never the job. No skill may read it (`pai-skills` `NEVER_READ`)
 - **Listened to by:** Robot Monitor: "What its agents did, and where the seconds went"
 
 Fields of `AgentStep` (`crates/msgs/src/agent_step.rs`):
@@ -7080,6 +7080,8 @@ Fields of `AgentStep` (`crates/msgs/src/agent_step.rs`):
 | `what` | one of `handed`, `doing`, `asked_leave`, `skill_start`, `skill_call`, `model_call`, `stopped`, `ended` | — | — |
 | `engine` | string (may be absent) | — | Which agent, as `tasks/status` names it (`openclaw`, `hermes`, `codex`, `claude`), `harness` for one on a computer. |
 | `agent` | string (may be absent) | — | The job's id at its agent. |
+| `task` | integer (may be absent) | — | The work it belongs to, by its number and its store as `tasks/status` names them: both or neither. |
+| `store_id` | string (may be absent) | — | — |
 | `name` | string (may be absent) | — | The step's name, by its `what`. |
 | `outcome` | string | — | How it went, a code. |
 | `bytes_in` | integer | — | Bytes handed over. |
@@ -7094,6 +7096,8 @@ Example values (made up from the type, not from a lamp):
   "what": "handed",
   "engine": "example",
   "agent": "example",
+  "task": 1,
+  "store_id": "example",
   "name": "example",
   "outcome": "example",
   "bytes_in": 1,
