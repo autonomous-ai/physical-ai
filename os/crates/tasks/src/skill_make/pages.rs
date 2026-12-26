@@ -110,6 +110,25 @@ impl MakeHandOvers {
     }
 }
 
+/// Stop and the installer each need the same one-use permission. Once a
+/// stop takes it, even an agent returning later cannot reach the helper.
+#[derive(Clone, Debug)]
+pub(crate) struct Ticket {
+    pub id: u64,
+    open: Arc<AtomicBool>,
+}
+impl Ticket {
+    pub fn new(id: u64) -> Self {
+        Self {
+            id,
+            open: Arc::new(AtomicBool::new(true)),
+        }
+    }
+    pub fn take(&self) -> bool {
+        self.open.swap(false, Ordering::AcqRel)
+    }
+}
+
 /// Hand the work to the store owner before acknowledging it. The worker
 /// uses the returned work number even if the person has spoken again.
 pub(crate) enum Update {
@@ -117,7 +136,7 @@ pub(crate) enum Update {
         cause: String,
         person: Option<String>,
         line_us: u64,
-        saved: std::sync::mpsc::Sender<u64>,
+        saved: std::sync::mpsc::Sender<Ticket>,
     },
     Finished {
         id: u64,
@@ -227,6 +246,9 @@ impl Book {
             .write_page(words)
             .map_err(|_| "The agent couldn't write the skill.".to_owned())
             .and_then(|(page, author)| {
+                if work.as_ref().is_some_and(|(_, ticket)| !ticket.take()) {
+                    return Err("Skill creation stopped.".into());
+                }
                 let mut kept = manage(&self.helper, json!({"keep_page":page}))?;
                 kept["made_with"] = json!(author);
                 if let Some(skill) = kept["name"].as_str()
@@ -249,7 +271,8 @@ impl Book {
         {
             *entry = answer.clone();
         }
-        if let Some((tx, id)) = work {
+        if let Some((tx, ticket)) = work {
+            let id = ticket.id;
             let result = match (answer["state"].as_str(), answer["name"].as_str()) {
                 (Some("on"), Some(name)) => Ok(name.to_owned()),
                 _ => Err(answer["why"]
@@ -351,7 +374,7 @@ mod tests {
             let Update::Begin { saved, .. } = rx.recv().unwrap() else {
                 panic!()
             };
-            saved.send(73).unwrap();
+            saved.send(Ticket::new(73)).unwrap();
             writing
                 .recv_timeout(std::time::Duration::from_secs(5))
                 .unwrap();
@@ -373,5 +396,21 @@ mod tests {
         assert_eq!(call(From::App, &make)["making"], true);
         assert_eq!(call(From::App, &made)["state"], "not_kept");
         receipt.join().unwrap();
+        let late = json!({"make":{"request_id":"stopped","words":"Make a movie skill."}});
+        std::thread::scope(|scope| {
+            let writing = scope.spawn(|| call(From::Talk, &late));
+            let Update::Begin { saved, .. } = rx.recv().unwrap() else {
+                panic!()
+            };
+            let ticket = Ticket::new(74);
+            assert!(ticket.take());
+            saved.send(ticket).unwrap();
+            assert_eq!(writing.join().unwrap()["making"], true);
+        });
+        let Update::Finished { id, result } = rx.recv().unwrap() else {
+            panic!()
+        };
+        assert_eq!(id, 74);
+        assert_eq!(result.unwrap_err(), "Skill creation stopped.");
     }
 }

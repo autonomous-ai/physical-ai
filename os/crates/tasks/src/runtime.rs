@@ -3366,7 +3366,7 @@ fn owner<C: Clock>(
                 } else if let (Request::TasksNow {}, Some(tracker), Some(record)) =
                     (&work.request, tracker.as_ref(), tasks_now.as_mut())
                 {
-                    record.refresh(&engine.recent(&clock.sample()?), tracker, unix_ms());
+                    record.refresh(&engine.for_stop(&clock.sample()?), tracker, unix_ms());
                     let answer = engine.identified(record.body(unix_ms()));
                     requests = requests.saturating_add(1);
                     let _ = work.response.try_send(answer);
@@ -3606,7 +3606,7 @@ fn owner<C: Clock>(
         // "Tasks now" takes each task's line before the watch can let the
         // task go, below.
         if let (Some(record), Some(tracker)) = (tasks_now.as_mut(), tracker.as_ref()) {
-            record.refresh(&engine.recent(&clock.sample()?), tracker, unix_ms());
+            record.refresh(&engine.for_stop(&clock.sample()?), tracker, unix_ms());
         }
         // The work records too, before the watch lets a task's line go.
         if works_due <= Instant::now() {
