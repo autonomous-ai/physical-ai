@@ -315,7 +315,16 @@ impl Desk {
     /// Whom the words of a line still being said are for, where the mind can say it by then.
     pub fn so_far(&mut self, said: &CallPause) {
         match said.to_others {
-            Some(true) => self.to_others = Some(said.line.clone()),
+            // Not of one that called the lamp since: an answer about its words before that comes late.
+            Some(true)
+                if self
+                    .owed
+                    .as_ref()
+                    .is_none_or(|(line, _)| *line != said.line) =>
+            {
+                self.to_others = Some(said.line.clone());
+            }
+            Some(true) => {}
             Some(false) => {
                 self.to_others.take_if(|line| *line == said.line);
             }
@@ -325,6 +334,9 @@ impl Desk {
 
     /// Whom the line was for, as the mind says.
     pub fn judged(&mut self, verdict: &CallVerdict) {
+        if verdict.called.open {
+            self.to_others.take_if(|line| *line == verdict.line);
+        }
         // One said again for the line's second reading may come after its answer.
         if verdict.again.is_none() {
             let quiet = matches!(verdict.kind, Some(CallKind::Stop | CallKind::Pause));

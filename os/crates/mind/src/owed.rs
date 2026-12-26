@@ -2260,22 +2260,20 @@ mod tests {
     /// People talk to each other, or a television goes on: what is owed waits only until that is known of their words.
     #[tokio::test]
     async fn words_that_are_for_others_do_not_keep_it() {
-        use crate::for_me::To;
-        for (to, asked) in [
-            (To::Lamp, 0),
-            (To::Nobody, 0),
-            (To::Person, 1),
-            (To::Radio, 1),
-        ] {
-            let (room, mind, _) = lamp(Vec::new());
-            *room.line.lock().unwrap() = Some(turn("l-1", "speaking"));
-            mind.was_said_to("l-0", To::Radio);
+        let (room, mind, _) = lamp(Vec::new());
+        *room.line.lock().unwrap() = Some(turn("l-1", "speaking"));
+        let asked = || {
             mind.due(&one(1));
-            assert!(room.asked.lock().unwrap().is_empty(), "nobody knows yet");
-            mind.was_said_to("l-1", to);
-            mind.due(&one(1));
-            assert_eq!(room.asked.lock().unwrap().len(), asked, "{to:?}");
-        }
+            room.asked.lock().unwrap().len()
+        };
+        mind.words_are_for_others("l-0", true);
+        assert_eq!(asked(), 0, "nobody knows of these yet");
+        // They call the lamp after all.
+        mind.words_are_for_others("l-1", true);
+        mind.words_are_for_others("l-1", false);
+        assert_eq!(asked(), 0);
+        mind.words_are_for_others("l-1", true);
+        assert_eq!(asked(), 1);
     }
 
     /// In a room whose sound never ends it is told all the same.

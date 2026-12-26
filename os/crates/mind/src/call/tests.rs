@@ -2130,6 +2130,28 @@ fn that_the_words_so_far_are_for_others_is_told_while_they_are_still_being_said(
     assert_eq!(call.to_others("l-1", later, true, later + S), None);
 }
 
+/// On the phone, they turn to the lamp in the middle of the line and call it: its words are for the lamp from then on, and
+/// what the model says late of those before changes nothing (Rooms A on #12992, 26 Dec).
+#[test]
+fn words_for_others_are_the_lamps_once_it_is_called_among_them() {
+    let (at, later) = (102 * S, 106 * S);
+    let mut call = Call::new();
+    begun(&mut call, "l-1", 100 * S);
+    at_a_pause(&mut call, "l-1", "And then she told me", at);
+    assert_eq!(asked_at_pauses(&mut call, at), [(at, true)]);
+    call.answered_at_a_pause("l-1", at, Answer::NotForIt);
+    let said = call.to_others("l-1", at, true, at + 1);
+    assert_eq!(said.unwrap().to_others, Some(true));
+    assert_eq!(call.called_after_all("l-1", at + 1), None);
+    so_far(&mut call, "l-1", "Hey Lamp, what time is it?", later);
+    let verdicts = take(&mut call, later);
+    assert!(verdicts.iter().any(|verdict| verdict.called.open));
+    let said = call.called_after_all("l-1", later).unwrap();
+    assert_eq!((said.to_others, said.check()), (Some(false), Ok(())));
+    assert_eq!(call.called_after_all("l-1", later), None);
+    assert_eq!(call.to_others("l-1", at, true, later), None, "late");
+}
+
 /// More was said after the pause: the answer for its words is not the line's.
 #[test]
 fn a_line_with_more_words_than_at_its_pause_is_asked_about_anew() {

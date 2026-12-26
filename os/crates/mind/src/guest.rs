@@ -84,15 +84,22 @@ impl Mind {
         }
     }
 
-    /// Whom `line` was said to, as far as that is known: its settled verdict, or else that its words so far are for others
-    /// (contract 0.389).
+    /// The words of `line` so far are for others, or are no longer: as `call/pause` tells it (contract 0.389).
+    pub(crate) fn words_are_for_others(&self, line: &str, others: bool) {
+        if let Ok(mut now) = self.for_others.lock() {
+            if others {
+                *now = Some(line.to_owned());
+            } else {
+                now.take_if(|of| of == line);
+            }
+        }
+    }
+
+    /// Whom `line` was said to, as far as that is known: its settled verdict, or else that its words so far are for others.
     pub(crate) fn said_to_by_now(&self, line: &str) -> Option<crate::held::SaidTo> {
         let others = || {
-            let said = self.said_to.lock().ok()?;
-            let mut of_it = said.iter().filter(|(id, _)| id == line);
-            of_it
-                .any(|(_, to)| to.for_others())
-                .then_some(crate::held::SaidTo::Others)
+            let now = self.for_others.lock().ok()?;
+            (now.as_deref() == Some(line)).then_some(crate::held::SaidTo::Others)
         };
         self.senses.said_to(line).or_else(others)
     }

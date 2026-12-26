@@ -11,7 +11,7 @@ use crate::clock::now_us as clock_now;
 use crate::for_me::{self, Heard, NoAnswer, Sounds};
 use crate::model::Model;
 use crate::{Line, Mind, aloud};
-use pai_bus::{Bus, Message, Subscriber};
+use pai_bus::{Bus, Message, Publisher, Subscriber};
 use pai_msgs::{
     ActNow, ActProgress, ActSort, ActStatus, Acting, AgainHad, BodyLease, BodyNow, BodyPosture,
     CallKind, CallPause, CallVerdict, Called, Diagnostic, Finished, GateHold, HearingHeard,
@@ -533,6 +533,15 @@ impl Asking {
     }
 }
 
+/// Says `said` on `call/pause`. Whom the words are for, the talk goes by as well.
+fn tell_pause(pauses: &mut Publisher, asking: Option<&Asking>, said: &CallPause, now_us: u64) {
+    let talk = asking.and_then(|asking| asking.talk.as_ref());
+    if let Some((others, mind)) = said.to_others.zip(talk) {
+        mind.words_are_for_others(&said.line, others);
+    }
+    let _ = pauses.publish_json(now_us, said);
+}
+
 /// What the voice is told of a line with others in it.
 fn whose(
     line: String,
@@ -827,7 +836,7 @@ pub fn serve(
                     let held = call.is_nobodys(&line, until_us, now_us);
                     let news = call.to_others(&line, until_us, others, now_us);
                     if let Some(said) = news.or(held) {
-                        let _ = pauses.publish_json(now_us, &said);
+                        tell_pause(&mut pauses, asking, &said, now_us);
                     }
                     if newest
                         && answer == Answer::NotForIt
@@ -1030,6 +1039,12 @@ pub fn serve(
         for verdict in verdicts {
             if verdict.check().is_err() {
                 continue;
+            }
+            // Before the verdict itself, so whoever speaks beside the line is silent as it hears of the call.
+            if verdict.called.open
+                && let Some(said) = call.called_after_all(&verdict.line, now_us)
+            {
+                tell_pause(&mut pauses, asking, &said, now_us);
             }
             if verdict.settled {
                 settled.verdicts.retain(|(of, _)| call.knows(&of.line));

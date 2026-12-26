@@ -547,6 +547,38 @@ fn an_answer_goes_on_once_the_words_beside_it_are_known_to_be_for_others() {
     assert_eq!(room.steps(4).len(), 1);
 }
 
+/// On the phone, they turn to the lamp in the middle of the same line and call it: it is silent at once, and what is said late
+/// of the words before that changes nothing (Rooms A on #12992, 26 Dec).
+#[test]
+fn a_call_in_words_that_were_for_others_silences_it() {
+    let others = CallPause {
+        line: "l-2".into(),
+        until_us: S,
+        finished: Finished::NotKnown,
+        theirs: None,
+        to_others: Some(true),
+        at_us: S,
+    };
+    let mut room = Room::new();
+    room.desk.ask(for_somebody("a"), line("t-a")).unwrap();
+    room.steps(4);
+    room.desk.talks(of_line("l-2", TurnState::Speaking, None));
+    room.desk.so_far(&others);
+    let before = room.heard();
+    room.steps(10);
+    assert!(room.heard() > before, "it goes on");
+    room.desk.judged(&early("l-2"));
+    for late in [None, Some(&others)] {
+        if let Some(said) = late {
+            room.desk.so_far(said);
+        }
+        room.steps(10);
+        let heard = room.heard();
+        room.steps(20);
+        assert_eq!(room.heard(), heard);
+    }
+}
+
 /// Somebody who speaks up beside the radio is waited for as ever: by a line of their own, or because the line that went
 /// on is said to be theirs now.
 #[test]

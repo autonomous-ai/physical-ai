@@ -561,8 +561,10 @@ impl Call {
     ) -> Option<CallPause> {
         let line = self.lines.iter_mut().find(|known| known.id == line)?;
         let pause = (line.pause.as_ref()).filter(|pause| pause.until_us == until_us)?;
-        let known = matches!(pause.to, ToWhom::Said(_)) && !line.heard && line.ended_us.is_none();
-        if !known || line.to_others == others {
+        // One that called the lamp is for the lamp, whatever was asked of its words before that.
+        let others = others && !line.calls();
+        let known = line.calls() || matches!(pause.to, ToWhom::Said(_));
+        if !known || line.heard || line.ended_us.is_some() || line.to_others == others {
             return None;
         }
         line.to_others = others;
@@ -584,6 +586,14 @@ impl Call {
             to_others: Some(others),
             at_us: now_us,
         })
+    }
+
+    /// The lamp was called in `line` just now, whose words before that were said to others: they aren't any more
+    /// ([`Self::to_others`]). Whoever called is answered, and nothing goes on over them (Rooms A on #12992, 26 Dec).
+    pub fn called_after_all(&mut self, line: &str, now_us: u64) -> Option<CallPause> {
+        let open = self.lines.iter().find(|known| known.id == line)?;
+        let until_us = open.pause.as_ref().filter(|_| open.calls())?.until_us;
+        self.to_others(line, until_us, false, now_us)
     }
 
     /// The model's service has the question about that pause: from now on an answer is being written.
@@ -1531,6 +1541,11 @@ impl Line {
             to_ask.push(self.id.clone());
         }
         self.waits = true;
+    }
+
+    /// It called the lamp, as was said of it.
+    fn calls(&self) -> bool {
+        self.called.is_some_and(|(called, _)| called.open)
     }
 
     /// It asked for a stop or a pause, and that was said.
