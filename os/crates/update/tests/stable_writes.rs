@@ -1320,6 +1320,16 @@ const EDITED: &[(&str, &str, &str)] = &[
         "#  Both words are taken only from pai-voice.service, as the kernel names each message's sender.\n",
         "#  Both words are taken only from pai-gate.service, as the kernel names each message's sender.\n",
     ),
+    // #12992 (26 Dec): a kept connection to the relay is as fast after a quiet as before it.
+    (
+        "pai.conf",
+        "d /run/pai-apps 0755 pai pai -\n",
+        "d /run/pai-apps 0755 pai pai -\n\
+         # A kept connection stays as fast after a quiet as it was before it. Linux begins slowly again on one that was idle\n\
+         # (net.ipv4.tcp_slow_start_after_idle), so each question to the model, about 95 KB once somebody has spoken, took several\n\
+         # round trips to the relay before the model had all of it (#12992, 26 Dec). \"-\": where the kernel won't have it, nothing is lost.\n\
+         w- /proc/sys/net/ipv4/tcp_slow_start_after_idle - - - - 0\n",
+    ),
 ];
 
 // `text` with each `(old, new)` made, each `old` found exactly once.
