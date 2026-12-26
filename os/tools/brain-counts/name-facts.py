@@ -49,7 +49,7 @@ def main():
             prompt = system
             if variant == "both":
                 prompt = prompt.replace("Answer with one word:", NOTE + " Answer with one word:")
-            for i, (s, w, at) in enumerate(zip(base["SCORES"], lines, args.offsets, strict=True), 1):
+            for i, (s, w, at) in enumerate(zip(base["SCORES"], lines, args.offsets), 1):
                 for score in (s, None):
                     if score is None and w is None:
                         continue
