@@ -386,9 +386,6 @@ mod tests {
         assert_eq!(air.check(), Ok(()));
     }
 
-    /// lamp-4ace on 17 Oct at 18:3x, just after a start (the first
-    /// builder, #705 18:32): CO2 `0x7FFF` while it warms up is no value,
-    /// not 32,767 ppm and Stuffy; the rest is read.
     #[test]
     fn air_dust_is_independent_of_stuffiness_and_unknown_until_measured() {
         use pai_msgs::AirDust;
@@ -404,6 +401,9 @@ mod tests {
         }
     }
 
+    /// lamp-4ace on 17 Oct at 18:3x, just after a start (the first
+    /// builder, #705 18:32): CO2 `0x7FFF` while it warms up is no value,
+    /// not 32,767 ppm and Stuffy; the rest is read.
     #[test]
     fn co2_warming_up_is_not_known_not_stuffy() {
         let warming = [409, 481, 526, 549, 5_550, 7_100, 0x7FFF];

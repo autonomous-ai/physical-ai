@@ -148,6 +148,11 @@ talk and the thinking. Temperature and relative humidity come from inside
 the warm base. The temperature there can be higher than in the room, so
 neither reading gives the room's conditions.
 
+Without a current reading, only an up-to-date `robot/health` report from
+the air part that says “not fitted” at level `ok` tells the models that
+there is no air sensor. Otherwise they know only that they cannot tell
+how the air is right now.
+
 ## On the lamp
 
     pai-air --bus-number 0 --bus-root /run/pai-bus

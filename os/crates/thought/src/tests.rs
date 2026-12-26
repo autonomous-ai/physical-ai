@@ -6187,3 +6187,10 @@ fn air_in_the_picture_separates_dust_from_stuffiness() {
         })
     );
 }
+
+#[test]
+fn air_unavailable_is_told_to_the_thinking() {
+    let world = json!({"air_unavailable":"sensor_not_fitted"});
+    let told: serde_json::Value = serde_json::from_str(&picture(&world)).unwrap();
+    assert_eq!(told["air_unavailable"], "sensor_not_fitted");
+}

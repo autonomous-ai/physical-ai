@@ -5978,3 +5978,66 @@ fn air_passes_on_the_sensors_dust_and_the_bases_own_readings() {
     );
     assert!(run.world.view(T0 + 21 * S, false).air.is_none());
 }
+
+#[test]
+fn air_absence_needs_a_current_positive_report_even_when_another_part_is_worse() {
+    use pai_msgs::AirUnavailable::{NoReadingNow, SensorNotFitted};
+    let mut run = Replay::new();
+    let report = |level: &str, message: &str, age: u64| {
+        json!({
+            "level":"warn", "message":"body: yaw is hot", "missing":[],
+            "items":[{"name":"body","level":"warn","message":"yaw is hot","age_ms":10},
+                     {"name":"air","level":level,"message":message,"age_ms":age}]
+        })
+    };
+    let absent = "not fitted: no air sensor has answered since start";
+    assert_eq!(
+        run.world.view(T0, false).air_unavailable,
+        Some(NoReadingNow)
+    );
+    run.feed(Input::Health, "health", T0, report("ok", absent, 100));
+    let view = run.world.view(T0 + S, false);
+    assert_eq!(view.air_unavailable, Some(SensorNotFitted));
+    assert!(view.air.is_none());
+    assert_eq!(
+        run.world.view(T0 + HEALTH_US, false).air_unavailable,
+        Some(NoReadingNow)
+    );
+
+    run.feed(
+        Input::Health,
+        "health",
+        T0 + 16 * S,
+        report("stale", absent, 80),
+    );
+    assert_eq!(
+        run.world.view(T0 + 17 * S, false).air_unavailable,
+        Some(NoReadingNow)
+    );
+    run.feed(
+        Input::Health,
+        "health",
+        T0 + 18 * S,
+        report("ok", absent, 100),
+    );
+    run.feed(
+        Input::Air,
+        "air",
+        T0 + 19 * S,
+        json!({"pm2_5":88.0, "dust":"a_bit_dusty", "feel":"unknown"}),
+    );
+    let recovered = run.world.view(T0 + 20 * S, false);
+    assert_eq!(recovered.air.unwrap().pm2_5_ug_m3, Some(88.0));
+    assert_eq!(recovered.air_unavailable, None);
+
+    run.feed(
+        Input::Health,
+        "health",
+        T0 + 21 * S,
+        report("warn", "the sensor does not answer", 50),
+    );
+    run.feed(Input::Air, "air", T0 + 22 * S, json!({"feel":"unknown"}));
+    let empty = run.world.view(T0 + 23 * S, false);
+    assert!(empty.air.is_none());
+    assert_eq!(empty.air_unavailable, Some(NoReadingNow));
+}

@@ -359,6 +359,14 @@ pub struct WorldTouch {
     pub ms_ago: u64,
 }
 
+/// Why the world has no current air reading. Silence alone says nothing about the hardware.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AirUnavailable {
+    SensorNotFitted,
+    NoReadingNow,
+}
+
 /// The air, as `air/state` last said it.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WorldAir {
@@ -463,6 +471,9 @@ pub struct WorldView {
     pub touch: Option<WorldTouch>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub air: Option<WorldAir>,
+    /// Absent whenever there is a reading, and on older publishers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub air_unavailable: Option<AirUnavailable>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub hold: Vec<WorldHold>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -642,6 +653,7 @@ impl WorldView {
             lamp: None,
             touch: None,
             air: None,
+            air_unavailable: None,
             hold: Vec::new(),
             focus: None,
             heard: None,

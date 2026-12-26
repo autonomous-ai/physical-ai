@@ -179,6 +179,8 @@ pub(crate) struct Grown {
     hand: Option<(u64, bool, u64)>,
     touch: Option<(u64, pai_msgs::TouchGesture)>,
     air: Option<(u64, AirState)>,
+    /// Only an explicit report from the air sensor can say it is absent.
+    air_not_fitted_at: Option<u64>,
     /// The newest turn, and when it was said.
     turn: Option<(u64, WorldTurn)>,
     /// Whether someone was at the lamp, by the newest presence, and since
@@ -1029,6 +1031,18 @@ impl World {
             _ => level.into(),
         };
         self.grown.health = Some((at_us, code));
+        // The same health marker as the app and skills. The worst part may be another one.
+        self.grown.air_not_fitted_at = health
+            .items
+            .iter()
+            .find(|item| {
+                item.name == "air"
+                    && item.level == Level::Ok
+                    && item
+                        .message
+                        .starts_with(pai_msgs::Verdict::NotFitted.words())
+            })
+            .and_then(|item| at_us.checked_sub(item.age_ms.saturating_mul(1_000)));
     }
 
     /// `skills/impulses`: what the lamp holds to start.
@@ -1531,7 +1545,13 @@ impl World {
         });
         let air = grown
             .air
-            .filter(|(at, _)| fresh(*at, AIR_US))
+            .filter(|(at, air)| {
+                fresh(*at, AIR_US)
+                    && (air.pm2_5.is_some()
+                        || air.co2_ppm.is_some()
+                        || air.temperature.is_some()
+                        || air.humidity.is_some())
+            })
             .map(|(_, air)| WorldAir {
                 feel: air.feel,
                 co2_ppm: air.co2_ppm,
@@ -1662,6 +1682,16 @@ impl World {
             }),
             touch,
             air,
+            air_unavailable: if air.is_some() {
+                None
+            } else if grown
+                .air_not_fitted_at
+                .is_some_and(|at| fresh(at, HEALTH_US))
+            {
+                Some(pai_msgs::AirUnavailable::SensorNotFitted)
+            } else {
+                Some(pai_msgs::AirUnavailable::NoReadingNow)
+            },
             hold,
             focus,
             heard,
@@ -1804,6 +1834,7 @@ pub fn same_view(a: &WorldView, b: &WorldView) -> bool {
         && a.hold == b.hold
         && people_same(&a.people, &b.people)
         && a.air == b.air
+        && a.air_unavailable == b.air_unavailable
         && a.focus == b.focus
         && a.touch.map(|touch| touch.kind) == b.touch.map(|touch| touch.kind)
         && heard_same(a.heard.as_ref(), b.heard.as_ref())

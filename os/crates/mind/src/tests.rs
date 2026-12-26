@@ -15771,3 +15771,9 @@ fn air_in_the_talk_separates_dust_from_stuffiness() {
     );
     assert_eq!(world["air"]["feel"], "fresh");
 }
+
+#[test]
+fn air_unavailable_is_told_to_the_talk() {
+    let world = json!({"air_unavailable":"no_reading_now"});
+    assert_eq!(told_world(&world)["air_unavailable"], "no_reading_now");
+}
