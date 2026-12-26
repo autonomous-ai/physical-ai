@@ -9092,6 +9092,39 @@ fn the_set_area_is_read_from_the_bus_until_it_is_cleared() {
     }
 }
 
+/// How a person wrote that they would like the lamp to be, until they clear it: told right after who it
+/// is, before all that moves from line to line.
+#[test]
+fn the_wished_character_is_read_from_the_bus_and_told_after_the_persona() {
+    use pai_msgs::SetupCharacter;
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let senses = bus_door::BusSenses::new(bus.clone());
+    assert_eq!(senses.character(), None);
+    let mut setup = bus
+        .publisher_declared(
+            SetupCharacter::TOPIC,
+            &SetupCharacter::declaration(),
+            "setup",
+        )
+        .unwrap();
+    let asked = |character: Option<&str>| {
+        let remembered = remembered::Remembered::default();
+        let acts = pai_msgs::ActLibrary::default();
+        prompt_remembering(&acts, character, &remembered, None, None, &[])
+    };
+    for words in [Some("calm, a bit cheeky".to_owned()), None] {
+        let set = SetupCharacter { words };
+        setup.publish_json(pai_bus::monotonic_us(), &set).unwrap();
+        let told = senses.character();
+        assert_eq!(told, set.told());
+        let rest = told
+            .as_deref()
+            .map_or(String::new(), |told| format!("\n\n{told}"));
+        assert!(asked(told.as_deref()).starts_with(&format!("{PERSONA}{rest}\n\n")));
+    }
+}
+
 /// The settings and the reports as their programs keep them on the bus; the computer is away with
 /// no `pai-tasks` there.
 #[test]
