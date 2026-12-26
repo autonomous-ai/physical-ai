@@ -618,11 +618,13 @@ impl Mind {
         // Taken with it.
         let cut_off = self.held.decision();
         let cut_told = (self.held).for_the_next(judged.as_ref(), stopped_us, &speaks);
-        let last = [cut_off, self.held.paused()];
+        let last: Vec<String> = (cut_off.into_iter())
+            .chain(self.held.rests().into_iter().map(|rest| rest.decision))
+            .collect();
         let (held, open) = either(cut_told.filter(|cut| for_this(cut, line)), open);
         // Told of the words a person cut, to go on with them.
         if (held.is_some() || !open.is_empty())
-            && let Some(secret) = self.untold(last.iter().flatten())
+            && let Some(secret) = self.untold(last.iter())
         {
             self.may_say_a_sign_in(secret, answer);
         }

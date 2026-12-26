@@ -15,7 +15,7 @@ use std::sync::Arc;
 pub const LIGHTS: &[&str] = &["warm", "dim", "lift", "settle"];
 /// The lamp's own line, thought better of: it says nothing.
 pub const QUIET: &str = "quiet";
-/// What it was cut in the middle of goes on: taught only beside the line that may ask for it ([`crate::held`]).
+/// An act that a "wait" ended begins again: taught only beside the line that may ask for it ([`crate::held`]).
 pub const GO_ON: &str = "go_on";
 /// How a model's own thoughts begin when they come as text, and how they end.
 const THINK: [(&str, &str); 2] = [("think", "</think>"), ("thinking", "</thinking>")];
@@ -48,7 +48,7 @@ pub enum Marked {
     /// A name from the same vocabulary as the thinking, never an act inferred from its words.
     Feel(String),
     Quiet,
-    /// The rest of the words a "wait" cut is said here, as it was written.
+    /// The act a "wait" ended begins again here.
     GoOn,
 }
 

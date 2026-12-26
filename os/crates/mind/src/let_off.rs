@@ -44,7 +44,7 @@ pub(crate) struct Open {
 /// Which of the wishes a line was told with it lets the lamp off, as places in their list.
 pub(crate) type Asking = JoinHandle<Vec<usize>>;
 
-fn quoted(words: &str) -> String {
+pub(crate) fn quoted(words: &str) -> String {
     let words = words.trim().replace('"', "'").replace(['\n', '\r'], " ");
     format!("\"{words}\"")
 }
@@ -64,24 +64,24 @@ fn ask(wishes: &[Wish], words: &str) -> Ask {
     }
 }
 
-/// The places the answer calls over: "1 stands", "2 over", a line each. Its number and the first word say it; a
-/// reason may stand behind them. Any other line says nothing.
-fn over(answer: &str, wishes: usize) -> Vec<usize> {
+/// The places of `most` that the answer calls `what`: "1 stands", "2 over", a line each. Its number and the first word
+/// say it; a reason may stand behind them. Any other line says nothing.
+pub(crate) fn called(answer: &str, most: usize, what: &str) -> Vec<usize> {
     let one = |line: &str| {
         let mut words = line
             .split(|c: char| !c.is_ascii_alphanumeric())
             .filter(|word| !word.is_empty());
         let number: usize = words.next()?.parse().ok()?;
-        let over = words.next()?.eq_ignore_ascii_case("over");
-        (over && (1..=wishes).contains(&number)).then(|| number - 1)
+        let is_it = words.next()?.eq_ignore_ascii_case(what);
+        (is_it && (1..=most).contains(&number)).then(|| number - 1)
     };
-    let mut over: Vec<usize> = answer.lines().filter_map(one).collect();
-    over.sort_unstable();
-    over.dedup();
-    over
+    let mut places: Vec<usize> = answer.lines().filter_map(one).collect();
+    places.sort_unstable();
+    places.dedup();
+    places
 }
 
-async fn answered(model: &dyn Model, ask: Ask) -> Option<String> {
+pub(crate) async fn answered(model: &dyn Model, ask: Ask) -> Option<String> {
     let (mut pieces, mut text) = (model.ask(ask), String::new());
     loop {
         match pieces.recv().await? {
@@ -132,7 +132,7 @@ impl Mind {
         Some(tokio::spawn(async move {
             let answer = tokio::time::timeout(WITHIN, answered(model.as_ref(), ask));
             let answer = answer.await.ok().flatten().unwrap_or_default();
-            over(&answer, most)
+            called(&answer, most, "over")
         }))
     }
 
@@ -222,7 +222,7 @@ mod tests {
             ("over", vec![]),
             ("", vec![]),
         ] {
-            assert_eq!(over(answer, 2), ends, "{answer}");
+            assert_eq!(called(answer, 2, "over"), ends, "{answer}");
         }
     }
 }

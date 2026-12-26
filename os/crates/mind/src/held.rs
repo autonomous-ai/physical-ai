@@ -6,11 +6,11 @@
 //!   tells how much was heard with the next line it hands over ([`crate::Line::cut`]).
 //! - The "wait" itself never comes here, nor does a "stop": the voice hands over only a line
 //!   `pai-call` settled as called (contract 0.114).
-//! - The next line is given what was heard and what was not ([`Held::for_the_next`]), and the
-//!   model decides: go on with it, or turn to the new thing. No word list decides that here.
-//! - An answer that was written to its end is kept past that line, whatever was said meanwhile, and the
-//!   model asks for its rest by a mark ([`crate::marks::GO_ON`]). The mind says it as it was written
-//!   ([`Held::go_on`]), so it is known when it has been said, and it is let go by that. Told the rest once,
+//! - The next line is given what was heard and what was not ([`Held::for_the_next`]), and the model answers what
+//!   is said now. No word list decides anything here.
+//! - An answer that was written to its end is kept past that line, whatever was said meanwhile, and beside each line
+//!   it is asked whether they want its rest now ([`crate::rest`]). The mind says it as it was written
+//!   ([`Held::rest`]), so it is known when it has been said, and it is let go by that. Told the rest once,
 //!   and a question in between, "go on" went on from elsewhere 29 times of 54; told it always, the model
 //!   told the same rest twice, 10 of 16 (Builder 4's count on #12964, 26 Dec).
 //! - Words that are no "wait" cut an answer too ("Fine.", "go on", a question). Their line is given
@@ -20,6 +20,7 @@
 //! A stop after the pause lets it go, and so does [`KEPT_FOR`]. The words stay in this process: on
 //! no topic, and in no log.
 use crate::marks::{Bit, Marked};
+use crate::rest::Rest;
 use crate::{CutHeard, EarlierLine, Line, LineWas, Sayer};
 use pai_msgs::{
     CallKind, CallVerdict, CalledWhy, GateMaySay, GateStop, HearingLine, OverWhat, StopBy,
@@ -209,6 +210,8 @@ impl<'a> Speaks<'a> {
 #[derive(Clone)]
 pub struct Telling {
     line: String,
+    /// What was said to it; of one that went on with another, what that one was said to.
+    about: String,
     whose: Whose,
     decision: String,
     words: String,
@@ -228,8 +231,6 @@ pub struct Telling {
 /// An answer cut in the middle, until its rest was heard.
 struct Paused {
     told: Telling,
-    /// They said "wait"; else it was cut by anything else said or heard over it.
-    waited: bool,
     /// Where its rest begins, in bytes: with the phrase it was cut in, as a person takes it up again.
     from: usize,
     /// When they said "wait", or the line after the cut came.
@@ -266,7 +267,6 @@ impl Paused {
         let at_us = crate::clock::now_us();
         Some(Self {
             told,
-            waited,
             from,
             at,
             at_us,
@@ -315,22 +315,13 @@ impl Paused {
         bits
     }
 
-    /// What the model is told of it.
+    /// What the line right after a "wait" is told of it.
     fn note(&self) -> String {
         let was = was(&self.told.words, self.told.heard);
-        if !self.waited {
-            return format!(
-                "(For you to know: an answer of yours was cut off before they had heard all of it. {was}{} What \
-they say now may be about something else, and then answer that.)",
-                goes_on()
-            );
-        }
         format!(
-            "(For you to know: somebody told you to wait in the middle of what you were saying, so you stopped. {was} You \
-still have that rest, just as you had it. When they want you to go on, write [{}] and nothing after it: it says that rest \
-for you, all of it as it was, from the word where you stopped. A shorter or another telling of it is yours to say, \
-without the mark. What they say now may be about something else, and then answer that.)",
-            crate::marks::GO_ON
+            "(For you to know: somebody told you to wait in the middle of what you were saying, so you stopped. {was}{} \
+What they say now may be about something else, and then answer that.)",
+            is_kept()
         )
     }
 }
@@ -343,15 +334,6 @@ struct Ended {
     wait: String,
     /// It was gone on with.
     again: bool,
-}
-
-/// What `[go_on]` stands for.
-#[derive(Debug, PartialEq, Eq)]
-pub enum GoOn {
-    /// The rest of the words, their marks among them.
-    Words(Vec<Bit>),
-    /// The act, begun again.
-    Act(Marked),
 }
 
 /// The act that the "wait" `last` ended, by its end in `world/state`'s `happened`, which names the ask that ended it.
@@ -450,8 +432,8 @@ pub struct Held {
     /// What the answers to the last lines set, changed or ended, each with when its line was said.
     did: Mutex<VecDeque<(String, u64, Did)>>,
     telling: Mutex<Option<Telling>>,
-    /// What a "wait" cut before the last answer, or cut of that one, once a line came after it.
-    paused: Mutex<Option<Paused>>,
+    /// What was cut before the last answer, or cut of that one, once a line came after it. The oldest first.
+    paused: Mutex<Vec<Paused>>,
     /// The act the last "wait" ended.
     ended: Mutex<Option<Ended>>,
     asked: Mutex<VecDeque<Asked>>,
@@ -800,7 +782,7 @@ impl Held {
 
     /// `text` of the answer to `line` goes out now.
     pub fn telling(&self, line: &str, decision: &str, text: &str) {
-        let whose = self.whose(line);
+        let (whose, about) = self.whose(line);
         let Ok(mut telling) = self.telling.lock() else {
             return;
         };
@@ -809,6 +791,7 @@ impl Held {
             _ => {
                 *telling = Some(Telling {
                     line: line.to_owned(),
+                    about,
                     whose,
                     decision: decision.to_owned(),
                     words: text.to_owned(),
@@ -823,13 +806,14 @@ impl Held {
         }
     }
 
-    /// Whose line `line` was; nobody's that was seen where no person said it.
-    fn whose(&self, line: &str) -> Whose {
+    /// Whose line `line` was, and its words; nobody's that was seen where no person said it.
+    fn whose(&self, line: &str) -> (Whose, String) {
         let asked = self.asked.lock().ok();
         let of = asked
             .as_ref()
             .and_then(|asked| asked.iter().rfind(|asked| asked.line == line));
-        of.map(|asked| asked.whose.clone()).unwrap_or_default()
+        of.map(|asked| (asked.whose.clone(), asked.words.clone()))
+            .unwrap_or_default()
     }
 
     /// `mark` stands after the first `at` characters of what `decision` says for `line`.
@@ -851,20 +835,38 @@ impl Held {
         }
     }
 
-    /// What was cut, to go on now, if the line answered now was told of it. It stays until it was heard: refused, or
-    /// gone before a word of it, it is offered again. An act that went with the words goes on with them.
-    pub fn go_on(&self) -> Option<GoOn> {
-        let paused = self.paused.lock().ok()?;
-        let paused = paused.as_ref().filter(|paused| paused.offered);
+    /// The act a "wait" ended, to begin again now, if the line answered now was told of it.
+    pub fn go_on(&self) -> Option<Marked> {
         let mut ended = self.ended.lock().ok()?;
-        let act = ended.as_mut().filter(|ended| !ended.again).map(|ended| {
-            ended.again = true;
-            Marked::Act(ended.act.clone())
-        });
-        match paused {
-            Some(paused) => Some(GoOn::Words(paused.rest())),
-            None => act.map(GoOn::Act),
-        }
+        let ended = ended.as_mut().filter(|ended| !ended.again)?;
+        ended.again = true;
+        Some(Marked::Act(ended.act.clone()))
+    }
+
+    /// What was cut and is kept for whoever said the line answered now, the oldest first.
+    pub fn rests(&self) -> Vec<Rest> {
+        let Ok(paused) = self.paused.lock() else {
+            return Vec::new();
+        };
+        let offered = paused.iter().filter(|paused| paused.offered);
+        let of = |paused: &Paused| {
+            let (heard, unheard) = split(&paused.told.words, paused.told.heard?);
+            Some(Rest {
+                decision: paused.told.decision.clone(),
+                about: paused.told.about.clone(),
+                heard: heard.to_owned(),
+                unheard: unheard.to_owned(),
+            })
+        };
+        offered.filter_map(of).collect()
+    }
+
+    /// The rest of `decision`'s words, to say now. It stays until it was heard: refused, or gone before a word of it,
+    /// it is kept still. None once a stop came.
+    pub fn rest(&self, decision: &str, last: Option<&Judged>, stopped_us: u64) -> Option<Vec<Bit>> {
+        let paused = self.paused.lock().ok()?;
+        let paused = paused.iter().find(|one| one.told.decision == decision)?;
+        stays(paused, last, stopped_us).then(|| paused.rest())
     }
 
     /// The act the "wait" `last` ended, until it was gone on with; `act`, as [`act_ended`] finds it now.
@@ -901,21 +903,10 @@ you to go on, write [{}]: it begins again then. What they say now may be about s
         told
     }
 
-    /// Whether the rest of what was cut has been heard by now: `last`, the last answer, said it, by the mark or in
-    /// the same words of its own, and nobody cut it. Cut, it has a rest of its own.
+    /// Whether the rest of what was cut has been heard by now: `last`, the last answer, said it, and nobody cut it.
+    /// Cut, it has a rest of its own.
     fn was_heard(&self, paused: &Paused, last: Option<&Telling>, cut: bool) -> bool {
-        last.is_some_and(|last| {
-            let rest = &paused.told.words[paused.from..];
-            let says = squeezed(&last.words).contains(&squeezed(rest));
-            !cut && says && !self.nobody_heard(&last.line)
-        })
-    }
-
-    /// The decision whose rest a cut left unsaid, if the line answered now was told of it.
-    pub fn paused(&self) -> Option<String> {
-        let paused = self.paused.lock().ok()?;
-        let paused = paused.as_ref().filter(|paused| paused.offered)?;
-        Some(paused.told.decision.clone())
+        last.is_some_and(|last| !cut && last.says(paused) && !self.nobody_heard(&last.line))
     }
 
     /// The decision whose words it keeps.
@@ -937,7 +928,7 @@ you to go on, write [{}]: it begins again then. What they say now may be about s
             telling.take_if(|told| told.began_us <= forgot_us);
         }
         if let Ok(mut paused) = self.paused.lock() {
-            paused.take_if(|paused| paused.told.began_us <= forgot_us);
+            paused.retain(|paused| paused.told.began_us > forgot_us);
         }
     }
 
@@ -971,26 +962,33 @@ you to go on, write [{}]: it begins again then. What they say now may be about s
     ) -> Option<Cut> {
         let told = self.to_tell_next(None, None, last, stopped_us, speaks);
         let telling = self.telling.lock().ok()?.take();
-        let mut paused = self.paused.lock().ok()?;
-        let cut = telling.as_ref().is_some_and(|telling| telling.cut);
-        paused.take_if(|paused| {
-            !stays(paused, last, stopped_us) || self.was_heard(paused, telling.as_ref(), cut)
-        });
-        if let Some(paused) = paused.as_mut() {
-            paused.offered = paused.is_for(speaks);
-        }
-        if let Some(telling) = telling.filter(|telling| telling.cut) {
-            let waited = last.filter(|_| waits(&telling, last));
-            if waited.is_none() && ended_by_stop(&telling, last, stopped_us) {
-                return told;
+        let last_one = telling.as_ref();
+        let cut = last_one.filter(|telling| telling.cut);
+        let mut newer = cut.and_then(|telling| {
+            let waited = last.filter(|_| waits(telling, last));
+            if waited.is_none() && ended_by_stop(telling, last, stopped_us) {
+                return None;
             }
             let at = waited.map_or_else(Instant::now, |last| last.at);
-            let theirs = speaks.is(&telling.whose) != Some(false);
-            if let Some(mut newer) = Paused::of(telling, at, waited.is_some()) {
-                newer.offered = theirs;
-                *paused = Some(newer);
+            let mut newer = Paused::of(telling.clone(), at, waited.is_some())?;
+            newer.offered = speaks.is(&telling.whose) != Some(false);
+            Some(newer)
+        });
+        let Ok(mut paused) = self.paused.lock() else {
+            return told;
+        };
+        paused.retain(|paused| {
+            // Cut in the middle of what an answer before had left, it has the rest of that.
+            if let Some(newer) = newer.as_mut().filter(|newer| newer.told.says(paused)) {
+                newer.told.about.clone_from(&paused.told.about);
+                return false;
             }
+            stays(paused, last, stopped_us) && !self.was_heard(paused, last_one, cut.is_some())
+        });
+        for paused in paused.iter_mut() {
+            paused.offered = paused.is_for(speaks);
         }
+        paused.extend(newer);
         told
     }
 
@@ -1007,10 +1005,16 @@ you to go on, write [{}]: it begins again then. What they say now may be about s
         // Asked where the last answer wasn't cut.
         let before = || {
             let paused = self.paused.lock().ok()?;
-            let paused = (paused.as_ref())
+            let kept = (paused.iter())
                 .filter(|paused| stays(paused, last, stopped_us) && paused.is_for(speaks))
-                .filter(|paused| !self.was_heard(paused, telling.as_ref(), false))?;
-            Some(Cut::Paused(paused.note()))
+                .filter(|paused| !self.was_heard(paused, telling.as_ref(), false));
+            // A program's note was said to nobody's words.
+            let about = kept.map(|paused| match paused.told.about.as_str() {
+                "" => "an answer of yours".to_owned(),
+                about => format!("your answer to \"{about}\""),
+            });
+            let about: Vec<String> = about.collect();
+            (!about.is_empty()).then(|| Cut::Paused(still_kept(&about.join(", and of "))))
         };
         let Some(told) = telling.as_ref() else {
             return before();
@@ -1046,6 +1050,13 @@ you to go on, write [{}]: it begins again then. What they say now may be about s
             began: told.began,
             goes_on: theirs && Paused::of(whole, told.began, false).is_some(),
         })
+    }
+}
+
+impl Telling {
+    /// Whether the rest of `paused` is among its words.
+    fn says(&self, paused: &Paused) -> bool {
+        squeezed(&self.words).contains(&squeezed(&paused.told.words[paused.from..]))
     }
 }
 
@@ -1195,20 +1206,29 @@ fn cut_off(was: &str, ago: Duration, by_stop: bool, rest: bool) -> String {
     } else {
         "as you were speaking"
     };
-    let rest = if rest { goes_on() } else { String::new() };
+    let rest = if rest { is_kept() } else { String::new() };
     format!(
         "(For you to know: your last answer, begun {ago}, was cut off {by}. {was}{rest} \
 What they say now may be about it, ask for the rest, or be about something new.)"
     )
 }
 
-/// What the model is told of the rest of an answer that anything but a "wait" cut.
-fn goes_on() -> String {
+/// What the line right after a cut is told of the rest ([`crate::rest`]).
+fn is_kept() -> String {
     format!(
-        " You still have that rest, just as you had it. When they would still want to hear it, first do or answer \
-what they say now, then write [{}] and nothing after it: it says that rest for you, all of it as it was, from where \
-you stopped. A shorter or another telling of it is yours to say, without the mark.",
-        crate::marks::GO_ON
+        " That rest is kept. If they still want it, it is said right after your answer, just as you had it, and you do \
+nothing for that: answer only what they say now, and tell nothing of the rest yourself. If they want nothing but the \
+rest, write only [{}]. If they want it told in another way, do that yourself.",
+        crate::marks::QUIET
+    )
+}
+
+/// What each line after that one is told, of the answers `about` names.
+fn still_kept(about: &str) -> String {
+    format!(
+        "(For you to know: the rest of {about}, which was cut off, is still kept, and is said right after \
+this answer if they want it now: tell nothing of it yourself, and if they want nothing else, write only [{}].)",
+        crate::marks::QUIET
     )
 }
 
@@ -1771,6 +1791,12 @@ moving too, which makes a sound of its own. "
     }
 
     /// An answer written to its end, cut by a "wait" once `heard` of its characters were heard, and the line after it.
+    /// What of it would be said now: the newest rest that is offered.
+    fn kept(held: &Held) -> Option<Vec<Bit>> {
+        let newest = held.rests().pop()?;
+        held.rest(&newest.decision, None, 0)
+    }
+
     fn waited(words: &str, heard: u32) -> Held {
         let held = Held::default();
         held.telling("l-1", "d-1", words);
@@ -1840,18 +1866,18 @@ moving too, which makes a sound of its own. "
                 let looked = held.to_tell_next(None, None, Some(&pause), 0, &speaks);
                 assert_eq!(looked, held.for_the_next(Some(&pause), 0, &speaks));
                 let offered =
-                    matches!(&looked, Some(Cut::Paused(note)) if note.contains("Three four."));
+                    matches!(&looked, Some(Cut::Paused(note)) if note.contains("said right after"));
                 assert_eq!(offered, *told, "{care} {n} {who:?}: {looked:?}");
-                assert_eq!(held.paused().is_some(), *told, "{care} {n} {who:?}");
+                assert_eq!(!held.rests().is_empty(), *told, "{care} {n} {who:?}");
                 if !told {
-                    assert_eq!(held.go_on(), None, "{care} {n} {who:?}");
+                    assert_eq!(kept(&held), None, "{care} {n} {who:?}");
                 }
                 let line = format!("l-{}", n + 2);
                 held.telling(&line, &line, "It's ten.");
                 held.whole(&line);
             }
             let rest = vec![Bit::Text("Three four.".into())];
-            assert_eq!(held.go_on(), Some(GoOn::Words(rest)));
+            assert_eq!(kept(&held), Some(rest));
         }
     }
 
@@ -1927,12 +1953,12 @@ moving too, which makes a sound of its own. "
             let Some(Cut::Paused(note)) = looked else {
                 panic!("offered to {line}")
             };
-            assert!(note.contains("not yet hear: \"Three four.\""), "{note}");
-            assert!(note.contains("write [go_on]"), "{note}");
+            assert!(note.contains("is still kept"), "{note}");
+            assert!(!note.contains("Three four."), "its words once: {note}");
         }
-        assert_eq!(held.paused().as_deref(), Some("d-1"));
+        assert_eq!(held.rests()[0].decision, "d-1");
         let rest = vec![Bit::Text("Three four.".into())];
-        assert_eq!(held.go_on(), Some(GoOn::Words(rest)));
+        assert_eq!(kept(&held), Some(rest));
         held.telling("l-4", "d-9", "Three four.");
         assert!(held.for_the_next(Some(&pause), 0, &somebody()).is_none());
     }
@@ -1966,11 +1992,8 @@ moving too, which makes a sound of its own. "
             cut_at(&held, "l-1", heard);
             held
         };
-        let goes_on = |held: &Held| match held.go_on() {
-            Some(GoOn::Words(rest)) => match rest.as_slice() {
-                [Bit::Text(rest)] => rest.clone(),
-                rest => panic!("{rest:?}"),
-            },
+        let goes_on = |held: &Held| match kept(held).as_deref() {
+            Some([Bit::Text(rest)]) => rest.clone(),
             other => panic!("{other:?}"),
         };
         let held = told(7);
@@ -1979,19 +2002,18 @@ moving too, which makes a sound of its own. "
             first.contains("was cut off as you were speaking"),
             "{first}"
         );
-        assert!(first.contains("write [go_on]"), "{first}");
+        assert!(first.contains("That rest is kept."), "{first}");
         // A question in between doesn't take it away.
         held.telling("l-2", "d-2", "It's ten.");
         held.whole("d-2");
         let later = next(&held);
-        assert!(later.contains("an answer of yours was cut off"), "{later}");
         assert!(
-            later.contains("write [go_on]") && !later.contains("wait"),
+            later.contains("is still kept") && !later.contains("Five"),
             "{later}"
         );
         assert_eq!(goes_on(&held), "Three four. Five six.");
         // Refused before its first word, it is offered again.
-        assert!(next(&held).contains("write [go_on]"));
+        assert!(next(&held).contains("is still kept"));
         // Cut in the middle, it goes on from there.
         assert_eq!(goes_on(&held), "Three four. Five six.");
         held.telling("l-4", "d-4", "Three four. Five six.");
@@ -2002,7 +2024,21 @@ moving too, which makes a sound of its own. "
         held.telling("l-5", "d-5", "Five six.");
         held.whole("d-5");
         assert_eq!(next(&held), "", "heard");
-        assert_eq!(held.go_on(), None);
+        assert_eq!(kept(&held), None);
+        // Another answer that is cut stands beside it, and each is told by what it was said to.
+        let held = told(7);
+        next(&held);
+        held.answering("l-2", Whose::default(), "a bit louder", &[], 1);
+        held.telling("l-2", "d-2", "Okay. Louder now.");
+        held.whole("d-2");
+        cut_at(&held, "l-2", 5);
+        next(&held);
+        let about: Vec<_> = held.rests().into_iter().map(|rest| rest.about).collect();
+        assert_eq!(about, ["", "a bit louder"]);
+        assert_eq!(goes_on(&held), "Louder now.");
+        let first = held.rest("d-1", None, 0);
+        assert_eq!(first, Some(vec![Bit::Text("Three four. Five six.".into())]));
+        assert_eq!(held.rest("d-1", None, u64::MAX), None, "a stop came");
         // Said again by the model itself, it was heard as well.
         let held = told(7);
         next(&held);
@@ -2010,21 +2046,21 @@ moving too, which makes a sound of its own. "
         assert_eq!(next(&held), "");
         // One nobody heard any of is answered anew, and one still being written has no rest to say.
         let held = told(0);
-        assert!(!next(&held).contains("[go_on]"));
-        assert_eq!(held.go_on(), None);
+        assert!(!next(&held).contains("rest is kept"));
+        assert_eq!(kept(&held), None);
         let held = Held::default();
         held.telling("l-1", "d-1", "One two. Three four.");
         cut_at(&held, "l-1", 7);
-        assert!(!next(&held).contains("[go_on]"));
-        assert_eq!(held.go_on(), None);
+        assert!(!next(&held).contains("rest is kept"));
+        assert_eq!(kept(&held), None);
         // A stop, said or pressed, wants no more of it.
         let held = told(7);
         assert!(held.for_the_next(None, u64::MAX, &somebody()).is_none());
-        assert_eq!(held.go_on(), None);
+        assert_eq!(kept(&held), None);
         let held = told(7);
         let stop = judged(CallKind::Stop);
         assert!(held.for_the_next(Some(&stop), 0, &somebody()).is_none());
-        assert_eq!(held.go_on(), None);
+        assert_eq!(kept(&held), None);
     }
 
     #[test]
@@ -2033,18 +2069,18 @@ moving too, which makes a sound of its own. "
         std::thread::sleep(Duration::from_millis(2));
         let stop = judged(CallKind::Stop);
         assert!(held.for_the_next(Some(&stop), 0, &somebody()).is_none());
-        assert_eq!(held.go_on(), None);
+        assert_eq!(kept(&held), None);
 
         let held = waited("One two. Three four.", 7);
         assert!(
             held.for_the_next(None, u64::MAX, &somebody()).is_none(),
             "pressed"
         );
-        assert_eq!(held.go_on(), None);
+        assert_eq!(kept(&held), None);
 
         let held = waited("One two. Three four.", 7);
         held.forget(crate::clock::now_us());
-        assert_eq!(held.go_on(), None);
+        assert_eq!(kept(&held), None);
 
         let held = waited("One two. Three four.", 7);
         held.telling("l-2", "d-2", "Five. Six.");
@@ -2057,10 +2093,7 @@ moving too, which makes a sound of its own. "
         };
         held.cut(None, Some(&cut));
         held.for_the_next(Some(&judged(CallKind::Pause)), 0, &somebody());
-        assert_eq!(
-            held.go_on(),
-            Some(GoOn::Words(vec![Bit::Text("Six.".into())]))
-        );
+        assert_eq!(kept(&held), Some(vec![Bit::Text("Six.".into())]));
     }
 
     /// "Wait" said once more, over nothing or over an answer that was still being written, lets go of nothing.
@@ -2080,10 +2113,7 @@ moving too, which makes a sound of its own. "
             held.for_the_next(Some(&again), u64::MAX, &somebody())
                 .is_some()
         );
-        assert_eq!(
-            held.go_on(),
-            Some(GoOn::Words(vec![Bit::Text("Three four.".into())]))
-        );
+        assert_eq!(kept(&held), Some(vec![Bit::Text("Three four.".into())]));
     }
 
     /// The dance a "wait" ended, and not the nod another ask took the place of, is offered until it was begun again;
@@ -2118,7 +2148,7 @@ moving too, which makes a sound of its own. "
             assert_eq!(held.act_for_the_next(Some(&wait), found(&wait)), looked);
         }
         let dance = Marked::Act("music_hype".into());
-        assert_eq!(held.go_on(), Some(GoOn::Act(dance)));
+        assert_eq!(held.go_on(), Some(dance));
         assert_eq!(held.go_on(), None);
         assert_eq!(held.act_for_the_next(Some(&wait), found(&wait)), None);
 
@@ -2168,13 +2198,9 @@ moving too, which makes a sound of its own. "
             ("Dầu… rồi đất sét, rồi kính.", 8, "rồi đất sét, rồi kính."),
         ] {
             let held = waited(words, heard);
-            assert_eq!(
-                held.go_on(),
-                Some(GoOn::Words(vec![text(rest)])),
-                "{words:?} {heard}"
-            );
+            assert_eq!(kept(&held), Some(vec![text(rest)]), "{words:?} {heard}");
         }
-        assert_eq!(waited("One two.", 7).go_on(), None);
+        assert_eq!(kept(&waited("One two.", 7)), None);
 
         let held = Held::default();
         let act = |name: &str| Marked::Act(name.into());
@@ -2200,7 +2226,7 @@ moving too, which makes a sound of its own. "
             Bit::Mark(act("shy")),
             text("Quiet."),
         ];
-        assert_eq!(held.go_on(), Some(GoOn::Words(rest.to_vec())));
+        assert_eq!(kept(&held), Some(rest.to_vec()));
     }
 
     /// A sad answer that a "wait" cut goes on sadly: the feeling that held where it was cut stands before the rest. One
@@ -2231,7 +2257,7 @@ moving too, which makes a sound of its own. "
             held.whole("d-1");
             held.cut(None, Some(&cut));
             held.for_the_next(Some(&judged(CallKind::Pause)), 0, &somebody());
-            assert_eq!(held.go_on(), Some(GoOn::Words(rest)), "{then:?}");
+            assert_eq!(kept(&held), Some(rest), "{then:?}");
         }
     }
 }
