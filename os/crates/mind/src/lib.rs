@@ -2096,8 +2096,8 @@ impl Mind {
                 .zip(results.iter().cloned())
                 .filter(|(call, _)| call.name != app_phrases::START_APP)
                 .unzip();
-            untold =
-                (untold && !worded) || !(others.is_empty() || acts::said_already(&others, &came));
+            let told_now = others.is_empty() || (worded && acts::said_already(&others, &came));
+            untold = (untold && !worded) || !told_now;
             // The program that took the line speaks for itself. What else the line asked, in this
             // round or one before, is told here.
             if std::mem::take(&mut answer.handed_on) && !untold {

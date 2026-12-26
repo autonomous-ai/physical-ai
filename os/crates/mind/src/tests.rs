@@ -10434,19 +10434,27 @@ async fn what_was_asked_beside_a_program_is_still_told() {
         Turn::says(&[nine]),
     ];
     let told = vec![paris(Turn::says(&[])), start(Turn::says(&[nine]))];
-    for turns in [beside, before, told] {
+    // An act done without a word is told too: nobody heard yet that it was.
+    let timer = |turn: Turn| turn.calling("set_timer", json!({"seconds": 600}));
+    let acted = vec![timer(start(Turn::says(&[]))), Turn::says(&[nine])];
+    for (n, turns) in [beside, before, told, acted].into_iter().enumerate() {
         let rounds = turns.len();
         let mut apps = app_tools::tests::played(Ok(json!({})));
         (apps.phrases, apps.takes) = (vec![lessons()], true);
         let stage = Stage {
             apps: Some(apps),
+            settings: acts::settings(),
             ..Stage::default()
-        };
+        }
+        .answering(ACTIONS_CALL, Ok(json!({"ok": true})))
+        .ending(ACTIONS_CALL, Duration::from_millis(5), Went::Did, None);
         let (mind, model, _, stage) = acting(turns, stage);
         let words = "Start my English lesson, and what time is it in Paris?";
         let (_, out) = hear(&mind, line("l-1", words)).await;
         assert_eq!(out.concat().trim(), nine);
         assert_eq!(model.asked().len(), rounds);
+        let done = |told: &Value| told["state"] == "done";
+        assert_eq!(told_of_acts(&model).iter().any(done), n == 3);
         let started = &stage.apps.as_ref().unwrap().started;
         assert_eq!(started.lock().unwrap().len(), 1);
     }
