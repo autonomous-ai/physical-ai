@@ -14,18 +14,10 @@ jobs:
       fail-fast: false
       matrix:
         scenes:
-          - seam-answer-waits seam-asked-stop seam-asks-end seam-stop-waits
-          - seam-same-ask seam-one-giver seam-nobody-told seam-wish-left
-          - act-turns act-rank act-dance act-dance-stop
-          - act-sounds act-sounds-talk act-sounds-stop act-dance-wait
-          - act-asks-doing act-added act-two-marks act-nod-called
-          - task task-two task-stop task-fails
-          - skill-dance skill-dance-stop skill-look skill-dance-mind-gone
-          - made-stops made-settings reminder
-          - made-wishes made-touches made-gate
-          - photo-cut photo-question cut-by-sound cut-then-go-on
-          - split-stop split-two split-long go-on-after-wait
-          - model-gone reminder-stalled sleeps-and-rings made-timers-restarted
+          - reminder reminder reminder
+          - seam-stop-waits seam-stop-waits seam-stop-waits
+          - reminder seam-stop-waits reminder 
+          - seam-stop-waits reminder seam-stop-waits 
     env:
       GH_TOKEN: ${{ github.token }}
       SCENES: ${{ matrix.scenes }}
@@ -42,9 +34,37 @@ jobs:
           sudo timeout -k 10 180 apt-get update >/dev/null && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libasound2t64 >/dev/null
       - name: play
         run: |
+          cat > "$RUNNER_TEMP/rows.py" <<'P'
+          import sys,json,base64
+          sys.path.insert(0,'os/tools')
+          import ends_of_a_night as e
+          n=e.Night(); rows=list(e.lines(sys.argv[1]))
+          for r in rows: n.take(r)
+          bad=[o for o in n.asks.values() if n.judge(o)[0]=='wrong']
+          for o in bad:
+              ids={o.id}
+              allr=[]
+              for l in open(sys.argv[1]):
+                  try: r=json.loads(l)
+                  except ValueError: break
+                  h=r.get('header')
+                  if not h or 'payload_b64' not in r: continue
+                  if h['topic'] in('act/library','world/state','mind/state','body/joint_states'): continue
+                  try: b=base64.b64decode(r['payload_b64']).decode()
+                  except Exception: continue
+                  allr.append((h,b))
+              for h,b in allr:
+                  if h['topic']=='mind/decision' and o.id in b: ids|=set(json.loads(b).get('says') or [])
+              last=None
+              for h,b in allr:
+                  if any(i in b for i in ids):
+                      k=(h['topic'],b[:300])
+                      if k==last: continue
+                      last=k; print('ROW',h['at_us']//1000,h['topic'],b[:420])
+          P
           for s in $SCENES; do
             had=$(ls "$HOME/.p"); python3 -B -I os/tools/brain-v3-acceptance/run-scene.py $s --root "$HOME/.p" --no-build >/dev/null 2>&1 || true
             for d in $(ls "$HOME/.p"); do case " $(echo $had) " in *" $d "*) ;; *)
               rec=$(ls "$HOME/.p/$d"/rec*.jsonl 2>/dev/null | head -1); [ -n "$rec" ] || continue
-              echo "ENDS $s $(grep -c '^FAIL' "$HOME/.p/$d/check.log") red"; python3 -B -I os/tools/ends_of_a_night.py "$rec" | sed 's/^/ENDS   /' || true ;; esac; done
+              echo "ENDS $s $(grep -c '^FAIL' "$HOME/.p/$d/check.log") red"; python3 -B -I os/tools/ends_of_a_night.py "$rec" | sed 's/^/ENDS   /' || true; python3 -B "$RUNNER_TEMP/rows.py" "$rec" ;; esac; done
           done
