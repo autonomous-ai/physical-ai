@@ -10,12 +10,17 @@ if "--each" in args: i = args.index("--each"); each = int(args[i + 1]); del args
 topics = "--topics" in args; args = [a for a in args if a != "--topics"]
 got = collections.defaultdict(list)
 for folder in args:
-    told = []
+    rows = []
     for line in open(os.path.join(folder, "bus.jsonl"), encoding="utf-8"):
         try: x = json.loads(line)
         except ValueError: continue
-        if isinstance(x.get("b"), dict) and x.get("at"): told.append(chain.Told(x["at"] * 1000, x["t"], x.get("by") or x.get("source"), x["b"]))
-    if not told: continue
+        if isinstance(x.get("b"), dict) and x.get("at"): rows.append(x)
+    # `at` is the recorder's clock, the times inside a message are the lamp's own. Everything goes onto the lamp's: else a
+    # call that begins at its line's `start_us` takes in everything said before it.
+    apart = sorted(x["at"] * 1000 - x["b"]["at_us"] for x in rows if x["t"] in ("act/request", "act/turns", "act/progress", "call/verdict") and x["b"].get("at_us"))
+    if not apart: print(folder, "has no message with the lamp's own clock: left out"); continue
+    apart = apart[len(apart) // 20]
+    told = [chain.Told(x["at"] * 1000 - apart, x["t"], x.get("by") or x.get("source"), x["b"]) for x in rows]
     bus = chain.Bus(told)
     for flow, cases in chain.cases_of(bus, None, bus.told[0].at_us).items():
         got[flow] += [(dict(case, id=f"{os.path.basename(folder)} {case['id']}"), chain.follow(flow, bus, case)) for case in cases]
