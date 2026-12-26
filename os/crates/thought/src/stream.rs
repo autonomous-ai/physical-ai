@@ -3078,11 +3078,10 @@ pub fn picture(world: &Value) -> String {
         let told = told.into_iter().filter(|(_, value)| !value.is_null());
         picture.insert("mood".to_owned(), Value::Object(told.collect()));
     }
-    // What the lamp is doing, the line someone is saying (`turn`), the time of `here` and whether it
+    // What the lamp is doing, the line someone is saying (`turn`), the times of `here` and whether it
     // is dark before its eyes are told in words ([`Now`]): a monotonic time means nothing to the model.
     if let Some(Value::Object(here)) = picture.get_mut("here") {
-        here.remove("since_us");
-        here.remove("nobody_since_us");
+        here.retain(|field, _| field == "someone");
     }
     if let Some(Value::Object(seen)) = picture.get_mut("seen") {
         seen.remove("light");
