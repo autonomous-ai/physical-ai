@@ -821,18 +821,27 @@ impl Mind {
     /// gate is asked only now: a mute ends every answer begun before it ([`Self::ended_since`]), and
     /// what a person asked for that waits for the voice, a timer that is due, so that is told first. A
     /// stop meanwhile ends that one, and the lamp sleeps: they had heard its good night. With a newer
-    /// line, no longer `newest`, they talk with it again. The next line is told why it stayed awake.
+    /// line, no longer `newest`, they talk with it again, and it stays awake. That line is told so, as
+    /// is the next one of an answer that was cut or a gate that refused.
     async fn sleep_after(&self, line: &str, whole: bool, newest: impl Fn() -> bool) {
         let Some(sleep) = (self.to_sleep.lock().ok())
             .and_then(|mut asked| asked.take_if(|asked| asked.line == line))
         else {
             return;
         };
-        while whole && newest() && self.asked_beside(line).await {
-            tokio::time::sleep(LOOK_EVERY).await;
+        if whole && self.asked_beside(line).await {
+            const WAITS: &str = "you have said good night, and sleep once something they asked for before has been \
+                 told. If they speak to you before that, as now, you are still awake and stay so.";
+            self.held.not_done(line, &sleep.call, "waits", Some(WAITS));
+            while newest() && self.asked_beside(line).await {
+                tokio::time::sleep(LOOK_EVERY).await;
+            }
+            if !newest() {
+                eprintln!("pai-mind: line {line}: asked to sleep, and a newer line came first");
+                return;
+            }
         }
-        let over = whole && newest();
-        let slept = if over {
+        let slept = if whole {
             let (actors, ask) = (self.actors.clone(), sleep.ask);
             tokio::task::spawn_blocking(move || crate::acts::sleep(actors.as_ref(), &ask))
                 .await
@@ -842,14 +851,14 @@ impl Mind {
         };
         if let Err(why) = slept {
             eprintln!("pai-mind: line {line}: asked to sleep, and still awake: {why}");
-            let awake = if over {
+            let awake = if whole {
                 "you said you would sleep and did not: you are still awake, and hear and see as before."
-            } else if whole {
-                "they spoke to you again before you slept, so you are still awake."
             } else {
                 "your answer was cut before its end, so you are still awake."
             };
             self.held.not_done(line, &sleep.call, &why, Some(awake));
+        } else {
+            self.held.done(line, &sleep.call);
         }
     }
 

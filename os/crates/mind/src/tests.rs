@@ -10575,7 +10575,7 @@ async fn a_lamp_told_to_sleep_says_good_night_first() {
 }
 
 /// A timer that is due as the good night ends is told before the lamp sleeps: a mute ends what waits
-/// for the voice, and it would be told only once somebody wakes it. A person's next line keeps it awake.
+/// for the voice, and it would be told only once somebody wakes it. A person's next line keeps it awake, and is told so.
 #[tokio::test]
 async fn a_lamp_told_to_sleep_tells_what_waits_for_the_voice_first() {
     for told in [true, false] {
@@ -10586,8 +10586,9 @@ async fn a_lamp_told_to_sleep_tells_what_waits_for_the_voice_first() {
         let turns = vec![
             Turn::says(&[]).calling(acts::GO_TO_SLEEP, json!({})),
             Turn::says(&["Good night. Tap my head to wake me."]),
+            Turn::says(&["All right."]),
         ];
-        let (mind, _, room, stage, _) = in_a_room(room, Some(Went::Did), turns);
+        let (mind, model, room, stage, _) = in_a_room(room, Some(Went::Did), turns);
         (stage.replies.lock().unwrap()).insert(acts::GATE_MUTE.name, Ok(json!({})));
         let mutes = || {
             let asked = stage.asked();
@@ -10603,13 +10604,21 @@ async fn a_lamp_told_to_sleep_tells_what_waits_for_the_voice_first() {
             if told {
                 room.beside.store(false, Ordering::SeqCst);
             } else {
-                mind.newest.fetch_add(1, Ordering::SeqCst);
-                mind.turned.notify_waiters();
+                mind.hear_aloud(said_ago("h-1.2-4", "no, stay awake", 0))
+                    .await;
             }
         };
         let good_night = mind.hear_aloud(said_ago("h-1.2-3", "go to sleep", 1));
         tokio::join!(good_night, tea);
         assert_eq!(mutes(), usize::from(told));
+        if told {
+            mind.hear_aloud(said_ago("h-1.2-4", "good morning", 0))
+                .await;
+        }
+        let asked = model.asked();
+        let last = asked.last().unwrap();
+        let heard = format!("{} {}", last.system, last.words);
+        assert_eq!(heard.contains("still awake"), !told, "{heard}");
     }
 }
 
