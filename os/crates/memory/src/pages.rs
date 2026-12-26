@@ -51,6 +51,8 @@ pub const LEARNED_FILE: &str = "learned.md";
 pub const LEARNED_DIR: &str = "learned";
 /// Holds the newest forget's mark ([`Pages::forgot`]), and nothing of what went.
 const FORGOT_FILE: &str = "forgot";
+/// Holds what people said of who set the lamp up ([`SetUp`]).
+const SET_UP_FILE: &str = "set_up.json";
 /// The most entries the `learned` page keeps, as `pai-learn`'s engine gives at most.
 pub const MOST_LEARNED_ENTRIES: usize = 40;
 /// The most characters of one entry of the `learned` page.
@@ -98,6 +100,25 @@ pub struct Pages {
     counts: std::sync::Mutex<PageCounts>,
     /// Wakes [`tell`] when one moved.
     counted: std::sync::Condvar,
+}
+
+/// What people said of who set the lamp up, by memory's ids alone (contract 0.366). It is kept in the pages'
+/// folder, so all that empties that takes it too.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct SetUp {
+    /// Who said that it was them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<String>,
+    /// Who said that it wasn't.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub not_by: Vec<String>,
+}
+
+impl SetUp {
+    fn let_go(&mut self, gone: impl Fn(&str) -> bool) {
+        self.by.take_if(|id| gone(id));
+        self.not_by.retain(|id| !gone(id));
+    }
 }
 
 impl Pages {
@@ -231,6 +252,54 @@ impl Pages {
     pub fn owner_file(mut self, file: Option<PathBuf>) -> Self {
         self.owner_file = file;
         self
+    }
+
+    /// What people said of who set the lamp up; nothing when it can't be read.
+    pub fn set_up(&self) -> SetUp {
+        let kept = fs::read(self.root.join(SET_UP_FILE)).ok();
+        kept.and_then(|kept| serde_json::from_slice(&kept).ok())
+            .unwrap_or_default()
+    }
+
+    /// Keeps that `who` said it was them who set the lamp up, or that it wasn't.
+    pub fn said_of_set_up(&self, who: &str, yes: bool) -> io::Result<()> {
+        self.set_up_now(|kept| {
+            kept.let_go(|id| id == who);
+            match yes {
+                true => kept.by = Some(who.to_owned()),
+                false => kept.not_by.push(who.to_owned()),
+            }
+        })
+    }
+
+    /// Lets go what was said of it by anybody the eyes don't know any more, now that they have said whom
+    /// they do: a face forgotten and given again under the same name has the same id, and may be somebody
+    /// else's.
+    pub fn set_up_among(&self, known: impl Fn(&str) -> bool) -> io::Result<()> {
+        self.set_up_now(|kept| kept.let_go(|id| !known(id)))
+    }
+
+    fn set_up_now(&self, change: impl FnOnce(&mut SetUp)) -> io::Result<()> {
+        // As a person's page: what a forget took is never written back.
+        let _people = self
+            .people
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        self.change_set_up(change)
+    }
+
+    fn change_set_up(&self, change: impl FnOnce(&mut SetUp)) -> io::Result<()> {
+        let before = self.set_up();
+        let mut kept = before.clone();
+        change(&mut kept);
+        let file = self.root.join(SET_UP_FILE);
+        if kept == before {
+            Ok(())
+        } else if kept == SetUp::default() {
+            remove_if_there(&file)
+        } else {
+            replace(&file, &serde_json::to_vec(&kept)?)
+        }
     }
 
     /// The owner's name now, as `memory/person` takes it; none without one.
@@ -674,6 +743,7 @@ impl Pages {
                 Err(error) => return Err(error),
             }
         }
+        self.change_set_up(|kept| kept.let_go(|id| id == who))?;
         remove_files(&self.root.join(MOMENTS))?;
         self.lists_moved();
         remove_if_there(&self.learned_file(None)?)?;
@@ -1005,7 +1075,7 @@ impl Pages {
         remove_files(&self.root.join("days"))?;
         remove_files(&self.root.join("people"))?;
         remove_files(&self.root.join(MOMENTS))?;
-        for file in ["place.md", "self.md"] {
+        for file in ["place.md", "self.md", SET_UP_FILE] {
             match fs::remove_file(self.root.join(file)) {
                 Ok(()) => {}
                 Err(error) if error.kind() == io::ErrorKind::NotFound => {}

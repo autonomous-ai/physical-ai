@@ -47,6 +47,7 @@ pub mod route;
 pub mod rules;
 pub mod search;
 pub mod see;
+pub mod set_up;
 pub mod sign_in;
 pub mod sounding;
 pub mod status;
@@ -2835,6 +2836,12 @@ impl Mind {
             if call.name == acts::FORGET_ME {
                 let ask = answer.ask_id(at);
                 let result = self.forget_them(call, ask, turn, answer).await;
+                results.push(result);
+                continue;
+            }
+            if call.name == set_up::NAME {
+                let ask = answer.ask_id(at);
+                let result = self.who_set_up(call, ask, turn, answer).await;
                 results.push(result);
                 continue;
             }

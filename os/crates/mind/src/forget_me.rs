@@ -7,7 +7,7 @@
 //! - **Each part that keeps something is asked for itself** and answers, so the lamp says what is gone
 //!   and what isn't. Memory is first: while it hasn't let go, nothing else does.
 //! - **The town set in the app, and the agents' conversations,** are the one's who set the lamp up,
-//!   whom memory knows by the name they typed.
+//!   whom memory knows by the name they typed, or by their own word ([`crate::set_up`]).
 //! - **Their face and their name stay** (the PM, #12964): the face is `forget_face`'s, for whoever
 //!   wants it gone too.
 use crate::acts::{Actors, MEMORY_FORGET, SCHEDULE_CALL, Service};

@@ -15211,6 +15211,8 @@ struct Remembers {
     forgets: bool,
     /// The lamp's own last lines.
     own: Mutex<Vec<Own>>,
+    /// Nobody is known to have set the lamp up.
+    nobodys: std::sync::atomic::AtomicBool,
 }
 
 impl Senses for Remembers {
@@ -15258,6 +15260,7 @@ impl Senses for Remembers {
         crate::remembered::Remembered {
             person: person.map(|_| pai_msgs::memory_told::MemoryOfPerson {
                 name: Some("Ana".into()),
+                may_have_set_up: self.nobodys.load(Ordering::SeqCst),
                 asked: asked("Speak only when asked."),
                 ..Default::default()
             }),
@@ -16308,6 +16311,98 @@ async fn everything(
         .iter()
         .map(|ask| format!("{} {}", ask.system, json!(ask.messages)).replace("\\\"", "\""));
     (stage, given.collect())
+}
+
+/// Who set the lamp up (contract 0.366): while nobody knows, the talk is told so and may ask whoever it
+/// knows. Their own yes is kept under memory's id of them, and so is their no; a yes nobody asked for,
+/// somebody else's, or one to something else keeps nothing. Once it is known there is nothing to ask.
+#[tokio::test]
+async fn who_set_it_up_is_kept_once_they_said_so_themselves() {
+    let call = || Turn::says(&[]).calling(crate::set_up::NAME, json!({}));
+    let question = || Turn::says(&["Was it you who set me up? "]);
+    let says = |words: &'static str| Turn::says(&[words]);
+    let their =
+        |word: &'static str| vec![call(), question(), says("Oh!"), says(word), says("I see.")];
+    let cases = [
+        ("their yes", true, ["7", "7"], their("yes"), Some(true)),
+        ("their no", true, ["7", "7"], their("no"), Some(false)),
+        (
+            "something else",
+            true,
+            ["7", "7"],
+            [call(), question(), says("Ten."), says("other")].into(),
+            None,
+        ),
+        (
+            "somebody else's yes",
+            true,
+            ["7", "8"],
+            vec![call(), question(), says("Who is it?")],
+            None,
+        ),
+        (
+            "somebody nobody knows",
+            true,
+            ["8", "8"],
+            vec![says("Hi."), says("Hi.")],
+            None,
+        ),
+        (
+            "it is known",
+            false,
+            ["7", "7"],
+            vec![says("Hi."), says("Hi.")],
+            None,
+        ),
+    ];
+    for (what, nobodys, faces, turns, kept) in cases {
+        let stage = Stage::default().answering(acts::MEMORY_REMEMBER, Ok(json!({"ok": true})));
+        let all = turns.len();
+        let (mind, model, senses, stage) = remembering(turns, stage);
+        senses.nobodys.store(nobodys, Ordering::SeqCst);
+        for (n, face) in faces.into_iter().enumerate() {
+            let line = format!("l-{n}");
+            hear(
+                &mind,
+                Line {
+                    line,
+                    ..from(face, "Yes, that's right.")
+                },
+            )
+            .await;
+        }
+        let asked: Vec<_> = stage
+            .asked()
+            .into_iter()
+            .map(|(of, _, body)| (of, body))
+            .collect();
+        let want = kept.map(|yes| {
+            (
+                "memory/remember",
+                json!({"op": "set_up", "person": ANA, "yes": yes}),
+            )
+        });
+        assert_eq!(asked, Vec::from_iter(want), "{what}");
+        let asks = model.asked();
+        assert_eq!(asks.len(), all, "{what}");
+        let offered = nobodys && faces[0] == "7";
+        assert_eq!(
+            asks[0].tools.contains(&crate::set_up::NAME.to_owned()),
+            offered,
+            "{what}"
+        );
+        let told = json!(asks[0].messages).to_string();
+        assert_eq!(
+            told.contains("who set you up when you were new"),
+            offered,
+            "{what}"
+        );
+        if let Some(yes) = kept {
+            let last = json!(asks[4].messages).to_string();
+            assert_eq!(last.contains("it was them who set you up."), yes, "{last}");
+            assert_eq!(last.contains("that it wasn't them"), !yes, "{last}");
+        }
+    }
 }
 
 /// "I'm unplugging you" (contract 0.320): a skill that asks them once it began begins at once, and what
