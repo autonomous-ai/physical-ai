@@ -102,9 +102,9 @@ use pai_eyes::known_now::{KnownNow, Of, Waiters};
 use pai_msgs::known::KnownAnswer;
 use pai_msgs::{
     Activity, BodyLimits, CallKind, EyesNear, Face, Faces, FacesAged, GateMuteBy, GateMuteRequest,
-    JointLimits, JointState, MutedBy, NameHeard, OwnVoiceEvidence, RoomActivity, RoomPresence,
-    SeenBy, SoundClasses, SoundScores, SoundWindow, Speaking, SpeakingFrom, SpeakingState, Speech,
-    StoodUp, StopHeard, SuddenSound,
+    JointLimits, JointState, LipsRead, MutedBy, NameHeard, OwnVoiceEvidence, RoomActivity,
+    RoomPresence, SoundClasses, SoundScores, SoundWindow, Speaking, SpeakingFrom, SpeakingState,
+    Speech, StoodUp, StopHeard, SuddenSound,
 };
 use serde_json::{Value, json};
 use std::fs;
@@ -601,6 +601,48 @@ pub(crate) fn calls_the_lamp(text: &str) -> bool {
         || matches!(words.as_slice(), [first, second, ..] if first == "hey" && second == "lamp")
 }
 
+/// The lips of somebody in view against the sound, as the eyes read them: once a second, over that second.
+#[derive(Clone, Debug, Default)]
+struct Lips {
+    /// When the second being read began, how much of it they have talked, and the last look in it.
+    began_us: u64,
+    talked_us: u64,
+    looked_us: u64,
+    read: Option<LipsRead>,
+}
+
+impl Lips {
+    /// What a second scores in which they talk all through, and one in which they are still.
+    const TALKS: f32 = 1.5;
+    const STILL: f32 = -2.5;
+
+    /// A look at `now_us`, since the last of which they have been talking or not: the newest second read.
+    fn look(&mut self, talking: bool, now_us: u64) -> Option<LipsRead> {
+        const SECOND_US: u64 = 1_000_000;
+        if now_us.saturating_sub(self.looked_us) >= SECOND_US {
+            // Out of view until now.
+            *self = Self {
+                began_us: now_us,
+                looked_us: now_us,
+                ..Self::default()
+            };
+        }
+        let end_us = self.began_us + SECOND_US;
+        if talking {
+            self.talked_us += now_us.min(end_us) - self.looked_us;
+        }
+        self.looked_us = now_us;
+        if now_us >= end_us {
+            let share = self.talked_us as f32 / SECOND_US as f32;
+            let fit = Self::STILL + (Self::TALKS - Self::STILL) * share;
+            self.read = Some(LipsRead { fit, end_us });
+            self.began_us = end_us;
+            self.talked_us = if talking { now_us - end_us } else { 0 };
+        }
+        self.read
+    }
+}
+
 /// The person as the detectors see them now.
 #[derive(Clone, Debug, Default)]
 struct Person {
@@ -614,6 +656,8 @@ struct Person {
     last_us: Option<u64>,
     /// Talking until then, by the scene's monotonic clock (us).
     talking_until_us: Option<u64>,
+    /// How their lips fit the sound, a second at a time.
+    lips: Lips,
     /// Laughing until then, by the scene's monotonic clock (us).
     laughing_until_us: Option<u64>,
     /// Turned away from the lamp (`look away`), until `look back`.
@@ -628,6 +672,8 @@ struct Person {
     face: u32,
     /// A second face is in the picture too (`another arrives`).
     another: bool,
+    /// The second one's lips: they never talk.
+    another_lips: Lips,
     /// Which id the eyes have for the second face: one more at each `another new`.
     another_face: u32,
     /// Something that is no face is in the picture (`blur`), and how many there have been.
@@ -1430,6 +1476,7 @@ pub fn play_with(
         // hardly find one more than half outside.
         let middle = 0.5 + side;
         let half = tall * pai_msgs::FACE_WIDE_BY_TALL / 2.0;
+        let talking = person.talking_until_us.is_some_and(|until| now_us < until);
         let mut faces = if person.in_view && (0.0..=1.0).contains(&middle) {
             vec![Face {
                 pitch: None,
@@ -1445,21 +1492,16 @@ pub fn play_with(
                 facing: Some(!person.looking_away),
                 // As the eyes say a face they judged by its lips (Face Mesh's
                 // inner lips: `yes` from 0.015).
-                speaking: Some(
-                    if person.talking_until_us.is_some_and(|until| now_us < until) {
-                        Speaking {
-                            state: SpeakingState::Yes,
-                            score: 0.03,
-                            from: Some(SpeakingFrom::Mesh),
-                        }
+                speaking: Some(Speaking {
+                    state: if talking {
+                        SpeakingState::Yes
                     } else {
-                        Speaking {
-                            state: SpeakingState::No,
-                            score: 0.0,
-                            from: Some(SpeakingFrom::Mesh),
-                        }
+                        SpeakingState::No
                     },
-                ),
+                    score: if talking { 0.03 } else { 0.0 },
+                    from: Some(SpeakingFrom::Mesh),
+                    lips: person.lips.look(talking, now_us),
+                }),
                 follows: None,
             }]
         } else {
@@ -1493,6 +1535,7 @@ pub fn play_with(
                     state: SpeakingState::No,
                     score: 0.0,
                     from: Some(SpeakingFrom::Mesh),
+                    lips: person.another_lips.look(false, now_us),
                 }),
                 follows: None,
             });
@@ -1526,7 +1569,6 @@ pub fn play_with(
         played.looks += 1;
         // While they talk, the ears hear speech in the window just ended; while
         // they laugh, laughter.
-        let talking = person.talking_until_us.is_some_and(|until| now_us < until);
         let laughing = person.laughing_until_us.is_some_and(|until| now_us < until);
         if talking || laughing {
             let window = SoundWindow {
@@ -1569,8 +1611,7 @@ pub fn play_with(
             }
         }
         // Presence, once a second and at once when it changes, as `people.rs` says it.
-        let last = person.last_us.map(|at| (at, SeenBy::Face));
-        let presence = crate::people::presence_at(now_us, start_us, last);
+        let presence = crate::people::presence_at(now_us, start_us, person.last_us);
         if said.is_none_or(|(at, someone)| {
             someone != presence.someone
                 || now_us.saturating_sub(at) >= RoomPresence::EVERY.as_micros() as u64

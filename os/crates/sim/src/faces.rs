@@ -138,7 +138,7 @@ impl Worker {
     /// A turn with no new picture: the requests are answered, and a remembering waits for the next one or ends.
     fn idle(&mut self, camera_open: bool) {
         if let Some((_, recognition)) = self.who.as_mut() {
-            recognition.turn(None, camera_open);
+            recognition.turn(&mut self.ids, None, camera_open);
         }
     }
 
@@ -161,6 +161,15 @@ impl Worker {
                 opens[index] = mesh::mouth_open(&landmarks);
             }
         }
+        let faces = bus_out::message(&found, &opens, picture.filled, &mut self.ids, now_us);
+        // These eyes have no ears: a mouth that moves stands for a voice.
+        let talks = faces.faces.iter().any(|face| {
+            (face.speaking.as_ref())
+                .is_some_and(|mouth| mouth.state == pai_msgs::SpeakingState::Yes)
+        });
+        if let Some(mouths) = self.ids.mouths.as_mut() {
+            mouths.set_span(talks.then(|| mouths.voice_began().unwrap_or(now_us)));
+        }
         if let Some((recogniser, recognition)) = self.who.as_mut() {
             let heights: Vec<f32> = found
                 .iter()
@@ -171,14 +180,15 @@ impl Worker {
                 recogniser.print(&align(&picture, &face.marks)?).ok()
             };
             recognition.turn(
+                &mut self.ids,
                 Some(Seen {
                     heights: &heights,
+                    nearest: largest,
                     print: &mut print,
                 }),
                 true,
             );
         }
-        let faces = bus_out::message(&found, &opens, picture.filled, &mut self.ids, now_us);
         let near = largest.map_or(0.0, |index| near_share(&found[index], picture.filled.1));
         Ok(Looked {
             faces,

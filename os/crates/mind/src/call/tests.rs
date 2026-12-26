@@ -954,11 +954,11 @@ fn a_stop_heard_in_a_sound_with_no_words_was_none() {
         call.words(&line, 102 * S);
         settled_of(&mut call, 102 * S).kind
     };
-    let pause = Some(CallKind::Pause);
+    let (pause, stop) = (Some(CallKind::Pause), Some(CallKind::Stop));
     for line_first in [true, false] {
         for cut_answer in [true, false] {
             assert_eq!(kind(line_first, None, cut_answer, false), None);
-            assert_eq!(kind(line_first, None, cut_answer, true), pause);
+            assert_eq!(kind(line_first, None, cut_answer, true), stop);
             assert_eq!(kind(line_first, pause, cut_answer, false), pause);
         }
     }
@@ -980,8 +980,8 @@ fn a_call_by_the_name_alone_taken_for_a_stop_is_no_stop() {
     stop_heard(&mut call, None, 101 * S);
     take(&mut call, 101 * S);
     words(&mut call, "l-1", "", 102 * S);
-    let paused = [("l-1".into(), false, Some(CallKind::Pause))];
-    assert_eq!(said(&mut call, 102 * S), paused);
+    let stopped = [("l-1".into(), false, Some(CallKind::Stop))];
+    assert_eq!(said(&mut call, 102 * S), stopped);
 }
 
 /// "Stop!" over a light show, heard at 0.96 and written "So.", and the show went on (the test lamp,
@@ -1000,7 +1000,7 @@ fn a_stop_written_as_another_word_is_what_the_model_says_it_was() {
             (Answer::ForTheLamp, vec![None], (None, true)),
             (Answer::NotForIt, vec![None], (None, false)),
             // Nobody could say: what was heard stands, as where no word came.
-            (Answer::NobodyKnows, vec![pause], (pause, false)),
+            (Answer::NobodyKnows, vec![stop], (stop, false)),
         ] {
             let mut call = over();
             assert!(!call.sounds("l-1").stop);
@@ -1021,6 +1021,27 @@ fn a_stop_written_as_another_word_is_what_the_model_says_it_was() {
                 "{lamp}, {said_of_it:?}: once"
             );
         }
+    }
+}
+
+/// The lamp is told that somebody said "wait" (contract 0.346), so that is only ever said of one that was: over its words
+/// or a move, a sound nobody could read is a stop (Reviewer 1 on #12964, 26 Dec).
+#[test]
+fn a_sound_nobody_could_read_is_never_told_as_a_wait() {
+    for over in [over_its_words as fn() -> Call, over_a_move] {
+        let mut call = over();
+        stop_heard(&mut call, None, 101 * S);
+        assert_eq!(said(&mut call, 101 * S), []);
+        let line = HearingLine {
+            words_unknown: true,
+            ..no_words("l-1", 100 * S)
+        };
+        call.words(&line, 102 * S);
+        let verdicts = call.take(102 * S);
+        let kinds: Vec<_> = verdicts.iter().map(|verdict| verdict.kind).collect();
+        assert_eq!(kinds, [Some(CallKind::Stop); 2], "said, and settled");
+        assert_eq!(call.settled_us(), 101 * S);
+        assert!(call.take(103 * S).is_empty());
     }
 }
 
@@ -2157,11 +2178,11 @@ fn a_stop_word_is_judged_by_the_sound_it_was_heard_in_and_waits_for_no_line() {
                 is,
                 "{answer:?} {line:?}"
             );
-            if line.is_empty() && kind == Some(CallKind::Stop) {
+            if line.is_empty() && kind.is_some() {
                 assert_eq!(
                     told[0].ended_us,
                     Some(heard_us),
-                    "nothing asked since is stopped"
+                    "nothing asked since is ended"
                 );
             }
             assert_eq!(call.settled_us(), heard_us, "{answer:?} {line:?}");

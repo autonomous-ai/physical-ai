@@ -733,7 +733,6 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
             && line.text.trim().is_empty()
             && let Some(turn) = begun.take()
         {
-            let for_ms = now_us.saturating_sub(turn.since_us) / 1_000;
             let seen = faced.during(turn.since_us, now_us);
             let nobody = Called {
                 open: false,
@@ -741,13 +740,7 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
             };
             let sound = HearingLine {
                 words: None,
-                sound: Some(HeardSound {
-                    for_ms: u32::try_from(for_ms).unwrap_or(u32::MAX),
-                    over_room_db: None,
-                    heard_by: None,
-                    early: false,
-                    voice: None,
-                }),
+                sound: Some(sounded(turn.since_us, now_us)),
                 cut_answer: cut_an_answer,
                 ..heard_line(turn.line.clone(), "", nobody, seen, turn.since_us)
             };
@@ -784,6 +777,7 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
         let line = HearingLine {
             who,
             face,
+            sound: Some(sounded(start_us, now_us)),
             ..heard_line(id, &line.text, unjudged, faced, start_us)
         };
         if let Err(why) = line.check() {
@@ -804,6 +798,18 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
         unjudged_lines.extend(request.map(|request| (line.line.clone(), request)));
         open_turn = Some((turn, Instant::now()));
         hearing.publish_json(now_us, &line)?;
+    }
+}
+
+/// The sound of a line begun at `start_us` and over at `end_us`: how long it was, which is all of it a scene has.
+fn sounded(start_us: u64, end_us: u64) -> HeardSound {
+    let for_ms = end_us.saturating_sub(start_us) / 1_000;
+    HeardSound {
+        for_ms: u32::try_from(for_ms).unwrap_or(u32::MAX),
+        over_room_db: None,
+        heard_by: None,
+        early: false,
+        voice: None,
     }
 }
 
@@ -1673,6 +1679,11 @@ mod tests {
         assert_eq!(told.start_us, scene_us, "the scene's time, which stands");
         assert_eq!(told.words.as_deref(), Some("Hey Lamp, are you standing?"));
         assert!(told.r#final && told.check().is_ok());
+        assert_eq!(
+            told.sound.map(|sound| sound.for_ms),
+            Some(0),
+            "no longer than its words"
+        );
         assert!(!told.called.open, "nobody has judged it yet");
         assert_eq!(told.opened, Some(OpenedBy::Person));
         // A line longer than `hearing/line` takes is passed over, and the next one is heard as ever.

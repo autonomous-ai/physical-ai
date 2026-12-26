@@ -33,6 +33,7 @@ mod clock;
 pub mod day_record;
 pub mod eyes_who;
 pub mod log_relay;
+pub mod near;
 pub mod private_call;
 pub mod private_store;
 pub mod receipts;

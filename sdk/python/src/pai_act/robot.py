@@ -65,7 +65,8 @@ class Robot:
         return self._next([self._drawn([counts(pose) for pose in poses], step_ms)])
 
     def gesture(self, name: str, **args: Any) -> asyncio.Task[None]:
-        """One of the body's own moves, by its name."""
+        """One of the body's own moves by its name: how it stands and sits, and where it looks. Any other
+        is a recording to ``play`` or a move to ``draw``."""
         return self._next([{"action": {"kind": "body", "what": name, "args": args}}])
 
     async def begins(self, move: asyncio.Task[None]) -> float | None:

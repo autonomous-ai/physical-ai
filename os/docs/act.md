@@ -309,6 +309,9 @@ before that.
   10 s. A skill's may say `owed: true`: the sign that the lamp keeps watch, a
   warning's light, or that of news a person waits for (`pai_msgs::ActFor::Owed`).
   No hold and no stop puts it out, and its asker takes it back.
+- **While somebody is in need** (`signals.in_need_us`, contract 0.339) nothing goes that nobody asked for (`turns::unasked`): a remark,
+  a greeting, a skill's words or light, the words and moves of a computer's program. It is refused `held`, and why stays on the lamp. Answers, what a
+  person asked for or set for a time, the light that is owed, a program's light and warnings go on.
 - **While a paired computer holds the head** (`body/lease` says `held`, or
   `suspended` while someone talks to the lamp: the computer ranks above
   speaking), every
@@ -517,19 +520,15 @@ Only safety and privacy, never a pace:
 The stream writes the parts' words in its own vocabulary, and `pai-act` turns
 them into the parts' names. That is translation, not meaning:
 
-- **body:** one of `nod`, `glance`, `lean`, `look`, `turn away` at the head of
-  `what` ("glance at the door" is `glance`), or one of the body's own names,
-  with spaces or not ("look down"). `look` is `look_at_face`, a `glance` goes
-  `look_left` then `look_right` at level 1, the small look, and `turn away` is `look_down`. `look` and
-  `lean` go toward the person, so another aim after them ("look away", "lean
-  back") is passed over as `unknown_move`. The thinking asks this way only for the body's own words
-  (`BodyMoveRequest::is_own`): how the lamp stands and sits, and where it looks. Any other move it writes
-  is asked for as the `act` of that name in the library, and so is a move left from a talk nobody could
-  hear. The body's own curious moves (`peek`, `tilt`,
-  `perk_up`, `bob`, #12592; since 24 Dec the models aren't told of `perk_up`,
-  which the body mostly can't make from where it stands) go by their names the same way, and `args.level`
-  from 1 to 5 goes with any move as `body/move`'s `level`. So does `shift`
-  (contract 0.148): another way of sitting at rest, the body's choice.
+- **body:** the body's own words and no other (`BodyMoveRequest::is_own`): `glance`, `look` or `turn away` at
+  the head of `what` ("glance at the door" is `glance`), or one of the body's own names, with spaces or not
+  ("look down"): how the lamp stands and sits, and where it looks. `look` is `look_at_face`, a `glance` goes
+  `look_left` then `look_right` at level 1, the small look, and `turn away` is `look_down`. `look` goes toward
+  the person, so another aim after it ("look away") is passed over as `unknown_move`, and so is every name
+  that isn't the body's ([0.357](contract/0.357.md)). Any other move is asked for as the `act` of its name in
+  the library: by the thinking, whichever kind it wrote, and for a move left from a talk nobody could hear.
+  `args.level` from 1 to 5 goes with a look as `body/move`'s `level`. `shift`
+  (contract 0.148) is another way of sitting at rest, the body's choice.
   A `stand` may say how high, `args.share`, 1 to 100 percent of the lamp's own height (contract 0.213):
   it is kept on `body/stand_asked`, and the `stand` is `did` once the lamp is there, up or down. One the body
   refuses leaves the height as it was. The height a person asked for is theirs until they ask for

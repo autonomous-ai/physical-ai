@@ -46,8 +46,16 @@ impl SinceName {
                 self.live = Some(live);
                 continue;
             };
-            let Some(Said::Heard(heard)) = live.said().await else {
-                return None;
+            let heard = match live.said().await {
+                Some(Said::Heard(heard)) => heard,
+                gone => {
+                    let why = match gone {
+                        Some(Said::Gone(why)) => why,
+                        _ => "speech to text is gone".into(),
+                    };
+                    live.failed(&why);
+                    return None;
+                }
             };
             self.words.add(heard);
             if !self.words.each().is_empty() {

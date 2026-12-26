@@ -564,6 +564,7 @@ async fn a_stop_word_is_settled_once_the_ears_say_nobody_spoke() {
         scopes: vec!["move".into(), "speak".into()],
         why: Some(GateHold::MAYBE_STOP.into()),
         word_us: Some(9_000),
+        told_to_wait: None,
     };
     gate.publish_json(monotonic_us(), &held).unwrap();
     until(&mut known, 9_000).await;

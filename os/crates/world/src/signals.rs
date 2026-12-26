@@ -2,11 +2,11 @@
 //! its writer would no longer say is left out, by the time the writer itself gives it.
 use pai_msgs::{
     Activity, AtDesk, Bodies, BodyNow, CallKind, CallVerdict, ControlGesture, ControlIntent,
-    ControlsState, DeskWork, FacesAged, GateSenses, HandHeld, HeadFelt, HeadPet, HearingLine,
-    HearingTurn, HumanDoing, HumanDoingMore, HumanPosture, LastSeen, Light, MindState, NameHeard,
-    NameSaid, PatNow, RoomActivity, SaidAt, ScheduleDue, SeenAtWork, SeenMore, SlideSaid, StoodUp,
-    StopAsked, StopBy, StopHeard, SuddenSound, TalkState, TouchEvent, TouchSource, TouchState,
-    TurnState, VoiceMute, VoiceNow, WorldSignals, WorldTalk,
+    ControlsState, DeskWork, FacesAged, GateHold, GateSenses, HandHeld, HeadFelt, HeadPet,
+    HearingLine, HearingTurn, HumanDoing, HumanDoingMore, HumanPosture, LastSeen, Light, MindState,
+    NameHeard, NameSaid, PatNow, RoomActivity, SaidAt, ScheduleDue, SeenAtWork, SeenMore,
+    SlideSaid, StoodUp, StopAsked, StopBy, StopHeard, SuddenSound, TalkState, TouchEvent,
+    TouchSource, TouchState, TurnState, VoiceMute, VoiceNow, WorldSignals, WorldTalk,
 };
 
 /// The newest of each, and when those that run out were said.
@@ -19,6 +19,7 @@ pub struct Signals {
     slide_at: u64,
     held_at: u64,
     camera_at: u64,
+    hold_at: u64,
     mind_at: u64,
     /// The talk's newest word, when it came, and since when it is about that line.
     talk: TalkState,
@@ -105,6 +106,17 @@ impl Signals {
         {
             self.now.line = None;
         }
+    }
+
+    /// The line somebody is saying now, since when, and when they paused, if they do: none once its turn
+    /// has ended.
+    pub fn being_said(&self) -> Option<(String, u64, Option<u64>)> {
+        let line = self.now.line.as_ref()?;
+        let turn = self.now.turn.as_ref().filter(|turn| turn.line == line.line);
+        let state = turn.map(|turn| turn.state);
+        let paused_us = turn.map(|turn| turn.since_us);
+        let paused_us = paused_us.filter(|_| state == Some(TurnState::Pausing));
+        (state != Some(TurnState::Ended)).then(|| (line.line.clone(), line.start_us, paused_us))
     }
 
     /// Memory forgot at `at_us`, or the voice was gone or begun again then: the line begun before
@@ -253,6 +265,12 @@ impl Signals {
     pub fn mute(&mut self, mute: &VoiceMute, at_us: u64) {
         self.mute_at = at_us;
         self.now.mute = Some(*mute);
+    }
+
+    /// The gate's word of a "wait" said to the lamp.
+    pub fn hold(&mut self, hold: &GateHold, at_us: u64) {
+        self.hold_at = at_us;
+        self.now.told_to_wait.clone_from(&hold.told_to_wait);
     }
 
     /// The gate's word: whether the lamp's senses, so its camera too, may be open.
@@ -484,6 +502,8 @@ impl Signals {
         }
         let mute = holds(self.mute_at, lasts(&VoiceMute::declaration()));
         now.mute = now.mute.filter(|_| mute);
+        now.told_to_wait
+            .take_if(|_| !holds(self.hold_at, us(GateHold::LASTS)));
         now.camera &= holds(self.camera_at, us(GateSenses::LASTS));
         let body = holds(self.body_at, us(BodyNow::LASTS));
         now.sits_since_us = now.sits_since_us.filter(|_| body);
@@ -537,6 +557,7 @@ impl Signals {
         now.talk = self.talk_at(now_us);
         if holds(self.talk_at, us(TalkState::LASTS)) {
             now.looking.clone_from(&self.talk.looking);
+            now.in_need_us = self.talk.in_need_us;
         }
         now
     }
