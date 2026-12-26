@@ -66,27 +66,22 @@ jobs:
             sudo timeout -k 10 180 apt-get update && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libasound2t64
           fi
           ! ldd os/target/release/pai-* 2>/dev/null | grep "not found"
-      - name: play
+      - name: play the independent setup cases, one lamp at a time
         env:
           MACHINE: ${{ matrix.machine }}
+          PHONE_ROOT: /home/runner/.p
         run: |
-          python3 -I - <<'PY'
-          import json, os, subprocess, sys
-          plan = json.load(open("os/tools/brain-v3-acceptance/plays.json"))
-          each = int(plan["plays_each"])
-          first = int(plan["first_seed"]) + int(os.environ["MACHINE"]) * each
-          for seed in range(first, first + each):
-              print(f"::group::{plan['scene']}, number {seed}", flush=True)
-              subprocess.run([sys.executable, "-B", "-I", "os/tools/brain-v3-acceptance/run-scene.py", plan["scene"], "--seed", str(seed),
-                              "--root", os.path.expanduser("~/.p"), "--no-build"])
-              print("::endgroup::", flush=True)
-          PY
+          python3 -B -I os/tools/setup-plays/hard-faces.py $(seq "$((MACHINE+1))" 4 44)
       - name: keep the logs and the recordings
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: plays-${{ matrix.machine }}
           path: |
+            /home/runner/.p/*.result.json
+            /home/runner/.p/**/run.log
+            /home/runner/.p/**/summary.json
+            /home/runner/.p/**/eyes.log
             /home/runner/.p/**/check.log
             /home/runner/.p/**/cases.json
             /home/runner/.p/**/made.scene
@@ -113,11 +108,9 @@ jobs:
           path: ${{ runner.temp }}/plays
       - name: the count
         run: |
-          python3 -I - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
-          import json, os, subprocess, sys
-          plan = json.load(open("os/tools/brain-v3-acceptance/plays.json"))
-          row = ["--row", plan["row"]] if plan.get("row") else []
-          sys.stdout.flush()
-          subprocess.run([sys.executable, "-I", "os/tools/brain-v3-acceptance/count-plays.py", os.environ["RUNNER_TEMP"] + "/plays",
-                          "--planned", str(int(plan["machines"]) * int(plan["plays_each"])), "--build", plan.get("build") or "?"] + row)
-          PY
+          python3 -I os/tools/setup-plays/count-hard.py "$RUNNER_TEMP/plays" "$RUNNER_TEMP/evidence" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: independent-faces
+          path: ${{ runner.temp }}/evidence
+          retention-days: 7
