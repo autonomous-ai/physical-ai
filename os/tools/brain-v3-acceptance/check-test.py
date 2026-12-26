@@ -1801,6 +1801,27 @@ def first_minute_test():
     expect("slide-waits: a reminder told twice fails", slide_waits(plants=2), 1, "FAIL due-told-once")
     expect("slide-waits: a reminder told behind it fails", slide_waits(early=True), 1, "FAIL due-told-once")
     expect("slide-waits: a line lost as it opens fails", slide_waits(hears=False), 1, "FAIL hears-as-it-opens")
+    def slide_job(told=1, early=False, answers=False, ends=35.0):
+        r = Recording().world(4.0).add(5.0, "gate/muted", {"muted": False})
+        line = lambda at, text: r.add(at, "voice/line", {"by": "lamp", "text": text})
+        r.add(22.0, "gate/muted", {"muted": True, "reason": "sleep"})
+        for at in (ends, 36.0) if early else (ends,):
+            if at == ends:
+                r.outcome(at, "d1-a1", "l1", who="tasks", what="run.x")
+            else:
+                line(at, "Your notes are tidy.")
+        r.add(45.0, "gate/muted", {"muted": False})
+        for i in range(told):
+            line(48.0 + i, "Your notes are tidy.")
+        r.add(66.0, "gate/muted", {"muted": True, "reason": "sleep"}).add(80.0, "gate/muted", {"muted": False})
+        if answers:
+            line(82.0, "Just after ten.")
+        return r.run("slide-job")
+    expect("slide-job: passes", slide_job(), 0, "PASS told-once")
+    expect("slide-job: news never told fails", slide_job(told=0), 1, "FAIL told-once")
+    expect("slide-job: news told twice fails", slide_job(told=2), 1, "FAIL told-once")
+    expect("slide-job: news told behind the slide fails", slide_job(told=0, early=True), 1, "FAIL says-nothing-closed")
+    expect("slide-job: an answer to the question it cut fails", slide_job(answers=True), 1, "FAIL cut-stays-cut")
     expect("slide-sleeps: a sense open meanwhile fails", slide_sleeps(leaks=True), 1, "FAIL senses-shut")
 
     r = Recording().world(4.0)

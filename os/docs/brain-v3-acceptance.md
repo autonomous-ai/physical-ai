@@ -150,7 +150,9 @@ On the first run (Brain Mind, Mac 2, debug builds with `sim-paths`, `first/brain
 
 A question answered, then the slide closed. `gate/muted` is muted for sleep (`asleep`), the senses stay shut all the while (`senses-shut`) `expression/state` is asleep (`settles`) and the body folds (`lies-down`). Opened again, it is awake before the next line (`awake-again`), stands (`gets-up`) and answers it (`answers-again`). Nobody touches it or tells it to wake.
 
-**What waits behind it: `slide-waits`.** The slide closes three times (`three-times`), and nothing is said behind it (`says-nothing-closed`). A question it cut is never answered (`cut-stays-cut`). Two reminders that fall due meanwhile are told once each after it opens (`due-told-once`), the older one first (`in-order`). A line said 0.4 s after it opens is answered (`hears-as-it-opens`).
+**What waits behind it: `slide-waits`.** The slide closes three times (`closed-and-opened`), and nothing is said behind it (`says-nothing-closed`). A question it cut is never answered (`cut-stays-cut`). Two reminders that fall due meanwhile are told once each after it opens (`due-told-once`), the older one first (`in-order`). A line said 0.4 s after it opens is answered (`hears-as-it-opens`).
+
+**A job that ends behind it: `slide-job`.** Their agent finishes while the slide is closed (`ends-behind-it`): told once, after it opens (`told-once`). Then the slide closes between "Hey Lamp" and the end of the question, which is never answered (`cut-stays-cut`).
 
 ## What the scenes need
 
