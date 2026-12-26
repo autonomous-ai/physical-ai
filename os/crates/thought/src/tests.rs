@@ -5037,12 +5037,19 @@ async fn the_moment_says_what_its_voice_looks_up_and_what_it_says_at_its_time() 
     let due = json!({"due": {"id": 1, "delivery": 1, "due_unix_ms": 60_000, "late": false}});
     let (due, _) = told(world(due, false), true).await;
     assert!(
-        due.contains("due now. Your voice tells them by itself, as soon as it can.\n"),
+        due.contains("due now. Your voice tells them by itself, as soon as it can. If they are back, it says hello with it.\n"),
         "{due}"
     );
     assert!(!words.contains("due now"), "{words}");
     // Whose reminder it is isn't told where not everybody may hear it.
     assert!(!words.contains("stretch"), "{words}");
+    // One that is due, and that nobody has heard.
+    let due = json!({"due": {"id": 1, "delivery": 1, "kind": "reminder"}});
+    let (words, _) = told(world(due, false), true).await;
+    assert!(
+        words.contains("A timer or a reminder is due now. Your voice tells"),
+        "{words}"
+    );
     // The agent works on it for them, and then has something: the same is told, until they had it.
     let work = |more: serde_json::Value| {
         let mut one = json!({"id": 1, "status": "started", "line_us": 6 * S, "cause": "l-1"});
@@ -5094,7 +5101,9 @@ async fn the_moment_says_what_its_voice_looks_up_and_what_it_says_at_its_time() 
         ),
     ] {
         let words = work(stands).await;
-        let told = format!("{asked} {told} itself as soon as they are there.\n");
+        let told = format!(
+            "{asked} {told} itself as soon as they are there, and says hello to them with it.\n"
+        );
         assert!(words.contains(&told), "{told} {words}");
     }
     // It waits for them, not they for it.

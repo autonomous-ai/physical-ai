@@ -136,7 +136,7 @@ fn is_now(who: &Sayer, told: &Told<'_>) -> Option<bool> {
     who.is(told.now?, told.world)
 }
 
-fn quoted(words: &str) -> String {
+pub(crate) fn quoted(words: &str) -> String {
     let words: String = words.trim().chars().take(OWN_CHARS).collect();
     words.replace('"', "'").replace(['\n', '\r'], " ")
 }

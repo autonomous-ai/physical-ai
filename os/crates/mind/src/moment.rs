@@ -733,8 +733,16 @@ impl Mind {
             Some((found, care, again)) => (Some(found), care, again),
             None => (None, false, None),
         };
-        self.owed_as_it_is(&talk.id).await;
-        let owed = self.owed_wording(&talk.id).or(found);
+        // The reminder and the general history must agree about the
+        // last words they heard. Read those lines just once.
+        let (owed, recent) = if self.tells_owed(&talk.id) {
+            self.owed_as_it_is().await;
+            let recent = self.last_lines(&[]).await;
+            let owed = self.owed_wording(&talk.id, &recent).await;
+            (Some(owed.unwrap_or(Owed::Absent)), Some(recent))
+        } else {
+            (found, None)
+        };
         let due = owed.is_some();
         // What a person asked to be told is as true after somebody's next line: only the lamp's own
         // words are for the moment they were written in.
@@ -778,9 +786,14 @@ impl Mind {
         if gone && ahead {
             return decide(false, Some(quiet::UNSAID));
         }
-        if gone {
+        if gone || matches!(owed, Some(Owed::Absent)) {
+            let why = if gone {
+                quiet::UNSAID
+            } else {
+                quiet::SUPERSEDED
+            };
             return self
-                .quiet(&mut reply, nothing, decide(false, Some(quiet::UNSAID)))
+                .quiet(&mut reply, nothing, decide(false, Some(why)))
                 .await;
         }
         // Said once by its id, and a line the talker heard as it was settled was answered there: the
@@ -846,7 +859,10 @@ impl Mind {
         let until = by.checked_sub(TO_WORD_IT).unwrap_or(by);
         let known = own_words && !talk.asks_sign_in();
         let own = async {
-            let own = self.last_lines(&answering).await;
+            let own = match recent {
+                Some(lines) => lines,
+                None => self.last_lines(&answering).await,
+            };
             let since = said_since(&own, talk.chosen_us);
             let did = known && self.did_it(&talk, &since, until).await;
             (own, since, did)

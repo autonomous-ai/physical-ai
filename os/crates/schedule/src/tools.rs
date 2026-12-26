@@ -358,7 +358,14 @@ impl<'a> Tools<'a> {
             })?;
             // How many the room's line left out as someone's own.
             let hidden = reply["hidden"].as_u64().filter(|_| asker.is_some());
-            let mut listed = page(&reply, after_id, pending_only, hidden.is_some(), self.work)?;
+            let mut listed = page(
+                &reply,
+                after_id,
+                pending_only,
+                hidden.is_some(),
+                self.work,
+                caller.and_then(|c| c.asker.person.as_deref()),
+            )?;
             if let Some(hidden) = hidden.filter(|hidden| *hidden > 0) {
                 listed["hidden"] = json!(hidden);
                 listed["hidden_note"] = json!(HIDDEN);
@@ -1768,6 +1775,7 @@ fn page(
     pending_only: bool,
     hidden: bool,
     work: Option<&str>,
+    asking: Option<&str>,
 ) -> Result<Value, Failure> {
     let values = reply["items"]
         .as_array()
@@ -1790,6 +1798,15 @@ fn page(
         let (set_day, set_clock) = set_at(&i);
         one["set_day"] = json!(set_day);
         one["set_clock"] = json!(set_clock);
+        // The caller can learn the relation, never a memory id. "yours"
+        // below belongs to a computer's job, not to the person asking.
+        if let Some(setter) = value["person"].as_str() {
+            one["set_by"] = json!(match asking {
+                Some(id) if id == setter => "the person asking",
+                Some(_) => "someone else",
+                None => "a known person",
+            });
+        }
         // Set by no one: a move keeps it the room's (#8840).
         if i.set_by_room == Some(true) {
             one["set_by_room"] = json!(true);
