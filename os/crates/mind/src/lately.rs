@@ -4,7 +4,7 @@
 //! was forgotten. Asked "did anybody come by while I was away?", the talk had only the last four
 //! changes, each for 30 s, and its last acts with neither a time nor who had asked (26 Dec).
 use crate::now::for_how_long;
-use crate::{MISNAMED, Mind, OWN_CHARS, OWN_KEEPS, Own, Sayer, ago, person_with};
+use crate::{Mind, OWN_CHARS, OWN_KEEPS, Own, Sayer, ago, person_with};
 use pai_msgs::{Actor, Happened, HappenedAct, HappenedLine, Went, WorldEventKind, WorldHappened};
 use serde::Deserialize;
 use serde_json::Value;
@@ -128,11 +128,7 @@ fn own_line(line: &Own, told: &Told<'_>) -> String {
     if !line.theirs {
         return crate::held::you_said(&words, &quoted(&line.unheard), line.cut);
     }
-    format!(
-        "{}: \"{words}\"{}",
-        they_said(&line.by, told),
-        if line.misnamed { MISNAMED } else { "" }
-    )
+    format!("{}: \"{words}\"", they_said(&line.by, told))
 }
 
 /// Another's words than the one's speaking now only when their faces or names say so
@@ -469,7 +465,6 @@ mod tests {
             cut: false,
             as_is: false,
             of: Vec::new(),
-            misnamed: false,
             unheard: String::new(),
         }];
         let corrected = Own {
