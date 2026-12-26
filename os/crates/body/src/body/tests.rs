@@ -80,6 +80,16 @@ struct Lamp {
     costs: Option<(usize, f32, f32)>,
     /// How fast it turns, as the motor's own mass evens it out over a step.
     turning: f32,
+    /// With `costs`: load for each count a second it gains in a second, the most the motor may read, and by how much
+    /// its readings go up and down.
+    starting: f32,
+    /// How fast it turned when last asked, and what it gained a second since the time before: over a step of the body, as a
+    /// motor's reading evens it out, not over the wire's own few microseconds.
+    gained: (Duration, f32, f32),
+    load_cap: Option<f32>,
+    /// What the head's motor reads as it goes down onto a hand (`against`); `None`, its rest, as without one.
+    held_below: Option<f32>,
+    uneven: f32,
     /// A hand against that servo's motion: from, until, the load it adds, and the share of its speed it leaves.
     against: Option<(Duration, Duration, f32, f32)>,
     /// One servo lifts (toward fewer counts) no faster than this many
@@ -232,6 +242,11 @@ fn folded(cancel_at: Duration) -> (Lamp, Clock) {
             heavy: None,
             costs: None,
             turning: 0.0,
+            starting: 0.0,
+            gained: (Duration::ZERO, 0.0, 0.0),
+            load_cap: None,
+            held_below: None,
+            uneven: 0.0,
             against: None,
             climb: None,
             creep: None,
@@ -438,10 +453,30 @@ impl Lamp {
                     let share = (step / TICK.as_secs_f32()).min(1.0);
                     self.turning += (moved.abs() / step - self.turning) * share;
                 }
-                load += turning * self.turning;
-                // On its way down the head's weight does the motor's work. A hand is felt either way.
+                let (at, was, _) = self.gained;
+                if now >= at + TICK {
+                    let gained = (self.turning - was) / (now - at).as_secs_f32();
+                    self.gained = (now, self.turning, gained.max(0.0));
+                }
+                load += turning * self.turning + self.starting * self.gained.2;
+                if self.uneven > 0.0 {
+                    let wave = (now.as_secs_f32() * 71.0).sin() + (now.as_secs_f32() * 173.0).sin();
+                    load += self.uneven * wave / 2.0;
+                }
+                load += pressed;
+                let load = self.load_cap.map_or(load, |cap| load.min(cap)).max(0.0);
+                // On its way down the head's weight does the motor's work.
                 let lowered = index == PITCH && wanted > servo.position;
-                servo.load = (pressed + if lowered { rest } else { load }) as u16;
+                // Held from below it, the motor pushes against the hand, not the weight.
+                let held = self.held_below.filter(|_| {
+                    self.against
+                        .is_some_and(|(from, until, ..)| (from..until).contains(&now))
+                });
+                servo.load = match (lowered, held) {
+                    (true, Some(pushes)) => pushes,
+                    (true, None) => pressed + rest,
+                    (false, _) => load,
+                } as u16;
             }
             servo.position += moved;
             for &(walled, at) in self.wall.iter().chain(&self.walls) {
@@ -31875,6 +31910,7 @@ fn a_kept_stop_holds_its_side_until_seen_past_the_arm_moves_or_its_time_is_out()
 }
 
 mod claims;
+mod hard_hands;
 
 /// Piece G (contract 0.57): a person's stop ends the gesture
 /// under way at once, eased out, whoever asked it, a person's own and the
