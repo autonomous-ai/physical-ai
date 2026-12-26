@@ -276,7 +276,7 @@ mod tests {
     }
 
     #[test]
-    fn each_computer_is_told_and_never_by_its_name_or_what_is_made_of_it() {
+    fn each_computer_is_told_by_the_name_its_owner_gave_it() {
         let told = computer(&json!({"signed_in": "yes", "targets": [
             {"alias": "lamp", "engine": "hermes"},
             {"alias": "macbook-air", "engine": "claude", "name": "MacBook Air",
@@ -291,16 +291,12 @@ mod tests {
         assert_eq!(
             told,
             json!({"ok": true, "signed_in": "yes", "computers": [
-                {"computer": "office", "agents": ["codex"]},
-                {"computer": "computer 2", "agents": ["claude"], "online": false},
-                {"computer": "computer 3", "agents": ["claude", "opencode"], "online": true},
-                {"computer": "computer 4", "agents": ["claude"]},
+                {"computer": "Studio", "agents": ["codex"]},
+                {"computer": "MacBook Air", "agents": ["claude"], "online": false},
+                {"computer": "MacBook Air 2", "agents": ["claude", "opencode"], "online": true},
+                {"computer": "Sam's MacBook", "agents": ["claude"]},
             ], "work_goes_to": "robot"})
         );
-        let told = told.to_string().to_lowercase();
-        for name in ["sam", "macbook", "studio"] {
-            assert!(!told.contains(name), "{name}");
-        }
     }
 
     #[test]

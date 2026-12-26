@@ -1779,8 +1779,7 @@ pub(crate) mod tests {
                 {"alias": "office", "engine": "codex", "name": "Sam's Mac"}]}))],
         );
         let told = status("computer");
-        assert_eq!(told["result"]["computers"][0]["computer"], "office");
-        assert!(!told.to_string().contains("Sam"));
+        assert_eq!(told["result"]["computers"][0]["computer"], "Sam's Mac");
         computers.join().unwrap();
         assert!(act.asked().is_empty(), "a read takes no turn");
     }

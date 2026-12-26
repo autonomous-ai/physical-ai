@@ -517,7 +517,7 @@ pub struct TasksRequest {
     /// The skill to run. With none it is other work, for a person's line alone, from the talk.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub skill: Option<String>,
-    /// Where they said that work is to be done ([`crate::GoesTo::place`]); with none it goes where their
+    /// Where they said that work is to be done ([`crate::place_named`]); with none it goes where their
     /// work goes. A skill is done on the robot.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub on: Option<String>,
@@ -564,9 +564,10 @@ impl TasksRequest {
             Some(skill) => crate::is_skill(skill),
             None => self.from == ActFrom::Talk && self.cause.is_some(),
         };
-        let place = self.on.as_deref().is_none_or(|on| {
-            self.skill.is_none() && crate::GoesTo::place(on).as_deref() == Some(on)
-        });
+        let place = self
+            .on
+            .as_deref()
+            .is_none_or(|on| self.skill.is_none() && crate::place_named(on).as_deref() == Some(on));
         if !ids.into_iter().flatten().all(|id| crate::is_id(id))
             || !matches!(self.from, ActFrom::Talk | ActFrom::Thought)
             || !whose

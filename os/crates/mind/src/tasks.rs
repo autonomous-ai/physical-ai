@@ -165,11 +165,14 @@ fn beside() -> Value {
 fn on(places: &[String]) -> Value {
     if places.is_empty() {
         return json!({"type": "string", "description": "Only when they said where this work is to be \
-            done: \"robot\" for yourself, or a computer as your status names it \
-            (\"office\", \"claude on computer 2\"). Leave it out otherwise."});
+            done: \"robot\" for yourself, or a computer as your status names it. Leave it out otherwise."});
     }
     let computers: Vec<String> = (places.iter())
-        .filter(|place| !place.contains(" on "))
+        .filter(|place| {
+            !places
+                .iter()
+                .any(|on| place.ends_with(&format!(" on {on}")))
+        })
         .map(|place| format!("\"{place}\""))
         .collect();
     let (whose, there) = match computers.len() {
@@ -238,7 +241,7 @@ fn the_computers_there_are_are_the_places_work_can_go_to() {
         );
         // Each is taken as it stands.
         for place in places {
-            assert_eq!(pai_msgs::GoesTo::place(place).as_deref(), Some(*place));
+            assert_eq!(pai_msgs::place_named(place).as_deref(), Some(*place));
         }
     }
 }
@@ -515,7 +518,7 @@ pub struct TaskAsk {
     pub line_us: Option<u64>,
     /// Memory's id of who asks ([`crate::person_of`]).
     pub person: Option<String>,
-    /// Where they said this work goes ([`pai_msgs::GoesTo::place`]); None when they named no place.
+    /// Where they said this work goes ([`pai_msgs::place_named`]); None when they named no place.
     pub on: Option<String>,
     /// They asked to be told as it ends.
     pub tell: bool,
