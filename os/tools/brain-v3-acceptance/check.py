@@ -5619,9 +5619,10 @@ def scene_made_slide(messages, report, args, requests):
             wrong.append("it talked on")
         elif any(m.payload.get("state") == "speaking" for m in states if shut.at_us + STOP_WITHIN_US < m.at_us < opened.at_us):
             wrong.append("it spoke while closed")
-        answers = [m for m in own if opened.at_us < m.at_us < later + (5_000_000 if how == "asked as it opens" else 0)]
+        answers = [m for m in own if opened.at_us < m.at_us < later]
         if how == "asked as it opens":
-            if not answers:
+            # A long answer's line is told as it ends: it is there once the lamp begins to speak.
+            if not answers and not any(m.payload.get("state") == "speaking" for m in states if opened.at_us < m.at_us < later):
                 wrong.append("the line said as it opened got no answer")
         elif answers:
             wrong.append(f"{len(answers)} line(s) of its own as it opened, asked for before")
