@@ -89,15 +89,25 @@ def dark(frame):
     return most(frame) == 0
 
 
+def faint(frame):
+    """The waking face: warm, faint, brightest below. At one step of light only its red, or red and green, are left."""
+    r, g, b = colour(frame)
+    return most(frame) <= 24 and r >= g >= b and r > b and sum(frame[16]) >= sum(frame[0])
+
+
 def opening(film, theirs):
-    """The frames before the first of `theirs`, and whether they are the waking face alone: warm, faint, brightest below."""
+    """The frames between the program that ends, which may still show `theirs` as the film begins, and the first of
+    `theirs` again, and whether they are the waking face alone."""
+    told = [frame for _, frame in film]
+    while told and theirs(told[0]):
+        told.pop(0)
     before = []
-    for _, frame in film:
+    for frame in told:
         if theirs(frame):
             break
         before.append(frame)
     eye = [frame for frame in before if not dark(frame)]
-    return eye, bool(eye) and all(most(f) <= 24 and warm(f) and sum(f[16]) >= sum(f[0]) for f in eye)
+    return eye, bool(eye) and all(faint(frame) for frame in eye)
 
 
 rows = []
