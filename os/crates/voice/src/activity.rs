@@ -36,7 +36,7 @@ pub const MAX_CALL_WAIT_BLOCKS: u16 = 300;
 /// Quiet at least this long before speech, while a call waits, makes that
 /// speech the rest of what was said, which ends as any other utterance
 /// does. Shorter quiet is a gap between the call's own words: its first
-/// sign (`name/rising`) comes while the name is still being said, and the
+/// sign (`name/heard`) comes while the name is still being said, and the
 /// call goes on for a moment after it (#891).
 pub const CALL_PAUSE_BLOCKS: u16 = 20;
 

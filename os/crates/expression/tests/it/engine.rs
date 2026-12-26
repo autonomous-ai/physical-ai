@@ -136,8 +136,10 @@ fn a_name_and_legacy_state_cannot_establish_timing_or_readiness() {
         Input::Name {
             stamp: stamp(0, 1),
             value: NameHeard {
+                hearing: 0,
                 score: 0.99,
                 ago_ms: 0,
+                rising: false,
             },
         },
         joints(0, 1),
