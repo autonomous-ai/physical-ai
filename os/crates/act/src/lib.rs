@@ -1508,12 +1508,17 @@ impl Act {
                 self.stop(&stop, now_us);
             }
         }
-        if let Some(voice) = newest::<pai_msgs::VoiceNow>(&mut self.voice, &*self.note)
-            && voice.check().is_ok()
-        {
-            self.voice_at = now_us;
-            let line = voice.answers.as_deref();
-            self.turns.answering(line.map(|line| (line, voice.at_us)));
+        while let Ok(Some(message)) = self.voice.recv(Duration::ZERO) {
+            match message.parse::<pai_msgs::VoiceNow>() {
+                Ok(voice) if voice.check().is_ok() => {
+                    self.talks.voice(&message.header.boot, now_us);
+                    self.voice_at = now_us;
+                    let line = voice.answers.as_deref();
+                    self.turns.answering(line.map(|line| (line, voice.at_us)));
+                }
+                Ok(_) => {}
+                Err(error) => (self.note)(format!("voice/now not read: {error}")),
+            }
         }
         while let Ok(Some(message)) = self.spoken.recv(Duration::ZERO) {
             match message.parse::<Value>() {
@@ -1568,7 +1573,7 @@ impl Act {
                 for line in decision.also.iter().chain([&decision.cause_id]) {
                     self.alone.over(line);
                 }
-                self.talks.decided(decision);
+                self.talks.decided(&message.header.boot, decision, now_us);
             }
         }
         while let Ok(Some(message)) = self.lines_said.recv(Duration::ZERO) {
@@ -1606,7 +1611,7 @@ impl Act {
                     }
                     None => None,
                 };
-                self.talks.answered(talk, say);
+                self.talks.answered(talk, say, now_us);
             }
             if let Some(say) = say.filter(|_| !replied.accepted) {
                 self.pieces.over(&id);
@@ -4899,6 +4904,32 @@ mod tests {
         assert_eq!((end.took_ms, end.at_us), (2_400, 5), "the say's own end");
         act.read(8);
         assert_eq!(next(), None, "ended once");
+        // One the voice never ended: not while that voice is there, at once when another one is.
+        let speaks = || {
+            (bus.publisher_declared(
+                pai_msgs::VoiceNow::TOPIC,
+                &pai_msgs::VoiceNow::declaration(),
+                "voice",
+            ))
+            .unwrap()
+        };
+        let there = json!({"answers": null, "at_us": 9});
+        let mut old = speaks();
+        old.publish_json(9, &there).unwrap();
+        act.talks.asked();
+        (act.talks).answered(talk("10-0"), Some("d-5-s1".to_owned()), 9);
+        let decided = json!({"id": "d-5", "cause": "moment", "cause_id": "10-0", "said": true,
+            "says": ["d-5-s1"]});
+        mind.publish_json(9, &decided).unwrap();
+        act.read(10);
+        old.publish_json(11, &there).unwrap();
+        act.read(11);
+        assert_eq!(next(), None, "it is being said");
+        speaks().publish_json(12, &there).unwrap();
+        act.read(12);
+        let end = next().expect("the talk ends");
+        assert_eq!((end.ask.as_str(), &end.outcome), ("10-0", &Went::Failed));
+        assert_eq!(end.why.as_deref(), Some("not_known"));
         let _ = std::fs::remove_dir_all(&root);
     }
 
