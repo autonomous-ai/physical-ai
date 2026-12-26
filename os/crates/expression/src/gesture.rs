@@ -89,7 +89,7 @@ const AT_MEDIUM: [(Move, [f32; 3]); 12] = [
     (Move::new("delight", 0.5, 0.8), [0.9, 1.0, 1.0]),
     (Move::whole("peek"), [0.75, 1.0, 1.0]),
     (Move::whole("lean"), [0.5, 1.0, 1.0]),
-    (Move::whole("playful"), [0.7, 1.0, 0.4]),
+    (Move::whole("playful"), [0.8, 1.0, 0.4]),
     (Move::whole("bob"), [0.7, 1.0, 0.0]),
     (Move::whole("confused"), [0.5, 0.0, 0.0]),
     (Move::new("droop", 0.5, 1.0), [0.15, -1.0, 0.0]),
@@ -126,11 +126,7 @@ fn all() -> &'static [(&'static str, Dials)] {
         let placed = by_speed.iter().enumerate();
         placed
             .map(|(place, (_, (name, read, warmth, direction)))| {
-                let dials = Dials {
-                    energy: read.unwrap_or(place as f32 / last),
-                    warmth: *warmth,
-                    direction: *direction,
-                };
+                let dials = Dials::new(read.unwrap_or(place as f32 / last), *warmth, *direction);
                 (*name, dials)
             })
             .collect()
@@ -145,11 +141,7 @@ pub fn prepare() {
 /// Every gesture and where it sits: ours, then v1's.
 fn placed() -> impl Iterator<Item = (&'static str, Dials)> {
     let ours = OURS.iter().map(|(name, [energy, warmth, direction])| {
-        let dials = Dials {
-            energy: *energy,
-            warmth: *warmth,
-            direction: *direction,
-        };
+        let dials = Dials::new(*energy, *warmth, *direction);
         (*name, dials)
     });
     ours.chain(all().iter().copied())
@@ -164,11 +156,7 @@ pub fn nearest(felt: Dials) -> Vec<&'static str> {
 /// near. There are few, so the next nearest is another feeling's: a droop after a laugh.
 pub fn nearest_at_medium(felt: Dials) -> Vec<Move> {
     let moves = AT_MEDIUM.map(|(made, [energy, warmth, direction])| {
-        let dials = Dials {
-            energy,
-            warmth,
-            direction,
-        };
+        let dials = Dials::new(energy, warmth, direction);
         (made, dials)
     });
     let least = moves.iter().map(|(_, dials)| apart(&felt, dials));
@@ -239,11 +227,7 @@ mod tests {
     use super::*;
 
     fn dials(energy: f32, warmth: f32, direction: f32) -> Dials {
-        Dials {
-            energy,
-            warmth,
-            direction,
-        }
+        Dials::new(energy, warmth, direction)
     }
 
     #[test]
