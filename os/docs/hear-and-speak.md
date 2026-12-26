@@ -55,7 +55,7 @@ them or let them run out.
 **Talking over it** is speech that isn't the lamp's own. What the canceller leaves of the lamp's voice looks like a
 person to a speech detector ([echo-evidence.md](echo-evidence.md)), so without that fact the lamp would cut itself off.
 `pai-sound` alone sees both sides. It says it with the sound, and `hearing/turn` carries it. Where it can't tell, it
-says "not known", and that ends the lamp's words, as today; the count with nobody in the room shows how often.
+says "not known", and that begins no line: nobody has been heard for sure.
 Whether a person's words were meant for the lamp nobody knows yet: they end its words as today, and the brain decides
 what comes now.
 
