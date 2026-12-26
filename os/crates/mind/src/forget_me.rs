@@ -4,8 +4,8 @@
 //!
 //! - **The question** is open until the next line said to the lamp, as "which work?" is
 //!   ([`crate::tasks::AskedWhich`]): that line is the yes, or nothing is forgotten. It is theirs alone,
-//!   and stands only once it was said and any of it was
-//!   heard.
+//!   and stands only once it was said and any of it was heard, and while it is the last thing the
+//!   lamp said: after "Shall I dim the light?" a yes is to that.
 //! - **Whether it was a yes** the model is asked once more by itself, with nothing else to do ([`YES`]):
 //!   with an answer to give and a function to choose besides, it took "Will you still know my name?"
 //!   for one.
@@ -47,8 +47,24 @@ pub struct Asked {
 
 /// Whether they said yes, as the model is asked it. Beside its answer and its choice of a function it
 /// took a question or a doubt for a yes 5 times of 20, and by itself 0 of 60, with every one of 30
-/// yeses seen (core-loop-m2 on #12964, 26 Dec).
-const YES: &str = "You are given your question and what they said next. Did they say yes to it? Answer with one word: yes or no. If they ask something back, doubt it, want something changed first or speak of something else, it isn't a yes, even when it begins with one.";
+/// yeses seen. "Yes, but what happens to my timers?" passed until the last words stood here: then 0 of
+/// 130, and 60 of 60 yeses (core-loop-m2 on #12964, 26 Dec).
+const YES: &str = "You are given your question and what they said next. Did they say yes to it? Answer with one word: yes or no. If \
+they ask something back, doubt it, want something changed first or speak of something else, it isn't a \
+yes, even when it begins with one.";
+
+impl Asked {
+    /// Whether the lamp said something else since, by `own`, its last lines: a yes may be to that.
+    pub fn spoken_past(&self, own: &[crate::Own], now_us: u64) -> bool {
+        let since = Duration::from_micros(now_us.saturating_sub(self.at_us));
+        own.iter().any(|line| {
+            line.lamps()
+                && line.ago < since
+                && !line.text.trim().is_empty()
+                && !line.of.contains(&self.line)
+        })
+    }
+}
 
 /// Whether `words` are a yes to what they were `asked`. With no clear yes it is none.
 pub async fn is_yes(model: &dyn Model, asked: &Asked, words: &str) -> bool {

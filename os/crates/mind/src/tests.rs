@@ -13627,9 +13627,14 @@ struct Remembers {
     left: Arc<std::sync::atomic::AtomicBool>,
     /// Something is forgotten once the model has been asked.
     forgets: bool,
+    /// The lamp's own last lines.
+    own: Mutex<Vec<Own>>,
 }
 
 impl Senses for Remembers {
+    fn own_lines(&self) -> Vec<Own> {
+        self.own.lock().unwrap().clone()
+    }
     fn forgot_us(&self) -> u64 {
         u64::from(self.forgets && self.left.load(Ordering::SeqCst))
     }
@@ -14310,6 +14315,53 @@ async fn nothing_is_forgotten_without_their_own_yes_to_the_question() {
     }
 }
 
+/// "Shall I dim the light?" "Yes": once the lamp said something else after its question, a yes isn't
+/// taken as one to that.
+#[tokio::test]
+async fn a_yes_after_something_else_the_lamp_said_forgets_nothing() {
+    for (of, words, gone) in [
+        ("l-0", "Everything, for good?", true),
+        ("t-9", "Shall I dim the light?", false),
+        // Not a word of it was heard.
+        ("t-9", "", true),
+    ] {
+        let stage = Stage::default()
+            .answering(acts::MEMORY_FORGET, Ok(json!({"ok": true})))
+            .answering(acts::SCHEDULE_CALL, Ok(json!({"ok": true})));
+        let mut turns = yes_to_it().1;
+        if !gone {
+            // Whether it was a yes isn't even asked.
+            turns.remove(3);
+        }
+        let (mind, model, senses, stage) = remembering(turns, stage);
+        let line = |n: &str, words: &str| Line {
+            line: n.into(),
+            ..from("7", words)
+        };
+        hear(&mind, line("l-0", "Forget everything about me")).await;
+        senses.own.lock().unwrap().push(Own {
+            ago: Duration::ZERO,
+            theirs: false,
+            by: Sayer::default(),
+            text: words.into(),
+            cut: words.is_empty(),
+            as_is: false,
+            of: vec![of.into()],
+            misnamed: false,
+            unheard: String::new(),
+        });
+        hear(&mind, line("l-1", "Yes.")).await;
+        assert_eq!(
+            !stage.asked().is_empty(),
+            gone,
+            "{words}: {:?}",
+            stage.asked()
+        );
+        let told = json!(model.asked()[2].messages).to_string();
+        assert_eq!(told.contains(IT_WAS_ASKED), gone, "{words}: {told}");
+    }
+}
+
 /// The talk's own `yes` isn't enough: what they said is asked about by itself, and a question, or no
 /// answer to that, forgets nothing. The lamp asks again, and a yes to that is one.
 #[tokio::test]
@@ -14498,11 +14550,12 @@ async fn a_yes_to_a_question_nobody_heard_forgets_nothing() {
 
 #[tokio::test]
 async fn removing_a_page_takes_the_owners_second_answer_for_that_page_only() {
-    for (owner, yes, skill, count) in [
-        (true, "yes", "movie", 1),
-        (true, "no", "movie", 0),
-        (true, "yes", "another", 0),
-        (false, "yes", "movie", 0),
+    for (owner, yes, skill, interrupted, count) in [
+        (true, "yes", "movie", false, 1),
+        (true, "yes", "movie", true, 0),
+        (true, "no", "movie", false, 0),
+        (true, "yes", "another", false, 0),
+        (false, "yes", "movie", false, 0),
     ] {
         let calls = |name: &str, yes: bool| {
             Turn::says(&[]).calling(tasks::REMOVE_SKILL, json!({"skill":name,"yes":yes}))
@@ -14512,21 +14565,35 @@ async fn removing_a_page_takes_the_owners_second_answer_for_that_page_only() {
             Turn::says(&["Delete movie for good? "]),
             calls(skill, true),
         ];
-        if owner && skill == "movie" {
+        if owner && skill == "movie" && !interrupted {
             turns.push(Turn::says(&[yes]));
         }
         turns.push(Turn::says(&["Okay."]));
         let handed = Handed::answering(Ok(()));
         let stage = Stage::default().answering(acts::CHECK_OWNER, Ok(json!({"owner":owner})));
+        let senses = Arc::new(Remembers::default());
         let mind = Mind::with_tasks(
             Scripted::new(turns),
-            Arc::new(Remembers::default()),
+            senses.clone(),
             Arc::new(Kept::default()),
             Arc::new(stage),
             handed.clone(),
         );
         hear(&mind, from("7", "Remove movie.")).await;
         assert!(handed.asks().is_empty());
+        if interrupted {
+            senses.own.lock().unwrap().push(Own {
+                ago: Duration::ZERO,
+                theirs: false,
+                by: Sayer::default(),
+                text: "Shall I dim the light?".into(),
+                cut: false,
+                as_is: false,
+                of: vec!["t-9".into()],
+                misnamed: false,
+                unheard: String::new(),
+            });
+        }
         hear(
             &mind,
             Line {
