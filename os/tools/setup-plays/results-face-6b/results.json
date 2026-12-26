@@ -1,0 +1,4722 @@
+[
+  {
+    "n": 301,
+    "engine": "webkit",
+    "profile": "iPhone 13",
+    "kind": "plain",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"ava\"},\"state\":\"done\"}']",
+      "Replies: ['I can hear you. May I remember your face?', 'I remember you Ava.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1'] face_ms: True",
+      "CASE ok plain | Ava: asked by name and matched again after leaving"
+    ],
+    "person": "Ava",
+    "identity": {
+      "called": true,
+      "greeted": true,
+      "matched": true,
+      "absent": true,
+      "returned": true,
+      "world_person": true,
+      "same_id_new_track": true,
+      "stable": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": true
+    },
+    "failures": [],
+    "beside": [],
+    "pictures": [],
+    "join_ms": 5219,
+    "wait": 3000,
+    "talk_prompt": true,
+    "face_guide": false,
+    "error": null
+  },
+  {
+    "n": 302,
+    "engine": "chromium",
+    "profile": "Pixel 5",
+    "kind": "plain",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"blake\"},\"state\":\"done\"}']",
+      "Replies: ['I can hear you. May I remember your face?', 'I remember you Blake.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1'] face_ms: True",
+      "CASE ok plain | Blake: asked by name and matched again after leaving"
+    ],
+    "person": "Blake",
+    "identity": {
+      "called": true,
+      "greeted": true,
+      "matched": true,
+      "absent": true,
+      "returned": true,
+      "world_person": true,
+      "same_id_new_track": true,
+      "stable": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": true
+    },
+    "failures": [],
+    "beside": [],
+    "pictures": [],
+    "join_ms": 5231,
+    "wait": 3000,
+    "talk_prompt": true,
+    "face_guide": false,
+    "error": null
+  },
+  {
+    "n": 303,
+    "engine": "webkit",
+    "profile": "iPhone 13 Mini",
+    "kind": "plain",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"cora\"},\"state\":\"done\"}']",
+      "Replies: ['I can hear you. May I remember your face?', 'I remember you Cora.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1'] face_ms: True",
+      "CASE ok plain | Cora: asked by name and matched again after leaving"
+    ],
+    "person": "Cora",
+    "identity": {
+      "called": true,
+      "greeted": true,
+      "matched": true,
+      "absent": true,
+      "returned": true,
+      "world_person": true,
+      "same_id_new_track": true,
+      "stable": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": true
+    },
+    "failures": [],
+    "beside": [],
+    "pictures": [],
+    "join_ms": 5220,
+    "wait": 3000,
+    "talk_prompt": true,
+    "face_guide": false,
+    "error": null
+  },
+  {
+    "n": 304,
+    "engine": "chromium",
+    "profile": "Pixel 7",
+    "kind": "plain",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"devon\"},\"state\":\"done\"}']",
+      "Replies: ['I can hear you. May I remember your face?', 'I remember you Devon.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1'] face_ms: True",
+      "CASE ok plain | Devon: asked by name and matched again after leaving"
+    ],
+    "person": "Devon",
+    "identity": {
+      "called": true,
+      "greeted": true,
+      "matched": true,
+      "absent": true,
+      "returned": true,
+      "world_person": true,
+      "same_id_new_track": true,
+      "stable": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": true
+    },
+    "failures": [],
+    "beside": [],
+    "pictures": [],
+    "join_ms": 5229,
+    "wait": 3000,
+    "talk_prompt": true,
+    "face_guide": false,
+    "error": null
+  },
+  {
+    "n": 305,
+    "engine": "webkit",
+    "profile": "iPhone SE",
+    "kind": "plain",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"emma\"},\"state\":\"done\"}']",
+      "Replies: ['I can hear you. May I remember your face?', 'I remember you Emma.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1'] face_ms: True",
+      "CASE ok plain | Emma: asked by name and matched again after leaving"
+    ],
+    "person": "Emma",
+    "identity": {
+      "called": true,
+      "greeted": true,
+      "matched": true,
+      "absent": true,
+      "returned": true,
+      "world_person": true,
+      "same_id_new_track": true,
+      "stable": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": true
+    },
+    "failures": [],
+    "beside": [],
+    "pictures": [],
+    "join_ms": 5218,
+    "wait": 3000,
+    "talk_prompt": true,
+    "face_guide": false,
+    "error": null
+  },
+  {
+    "n": 306,
+    "engine": "chromium",
+    "profile": "Galaxy S9+",
+    "kind": "plain",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"finn\"},\"state\":\"done\"}']",
+      "Replies: ['I can hear you. May I remember your face?', 'I remember you Finn.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1'] face_ms: True",
+      "CASE ok plain | Finn: asked by name and matched again after leaving"
+    ],
+    "person": "Finn",
+    "identity": {
+      "called": true,
+      "greeted": true,
+      "matched": true,
+      "absent": true,
+      "returned": true,
+      "world_person": true,
+      "same_id_new_track": true,
+      "stable": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": true
+    },
+    "failures": [],
+    "beside": [],
+    "pictures": [],
+    "join_ms": 5211,
+    "wait": 3000,
+    "talk_prompt": true,
+    "face_guide": false,
+    "error": null
+  },
+  {
+    "n": 307,
+    "engine": "webkit",
+    "profile": "iPhone 14 Pro Max",
+    "kind": "plain",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"grace\"},\"state\":\"done\"}']",
+      "Replies: ['I can hear you. May I remember your face?', 'I remember you Grace.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1'] face_ms: True",
+      "CASE ok plain | Grace: asked by name and matched again after leaving"
+    ],
+    "person": "Grace",
+    "identity": {
+      "called": true,
+      "greeted": true,
+      "matched": true,
+      "absent": true,
+      "returned": true,
+      "world_person": true,
+      "same_id_new_track": true,
+      "stable": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": true
+    },
+    "failures": [],
+    "beside": [],
+    "pictures": [],
+    "join_ms": 5225,
+    "wait": 3000,
+    "talk_prompt": true,
+    "face_guide": false,
+    "error": null
+  },
+  {
+    "n": 308,
+    "engine": "chromium",
+    "profile": "Galaxy S8",
+    "kind": "plain",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"hana\"},\"state\":\"done\"}']",
+      "Replies: ['I can hear you. May I remember your face?', 'I remember you Hana.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1'] face_ms: True",
+      "CASE ok plain | Hana: asked by name and matched again after leaving"
+    ],
+    "person": "Hana",
+    "identity": {
+      "called": true,
+      "greeted": true,
+      "matched": true,
+      "absent": true,
+      "returned": true,
+      "world_person": true,
+      "same_id_new_track": true,
+      "stable": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": true
+    },
+    "failures": [],
+    "beside": [],
+    "pictures": [],
+    "join_ms": 5221,
+    "wait": 3000,
+    "talk_prompt": true,
+    "face_guide": false,
+    "error": null
+  },
+  {
+    "n": 309,
+    "engine": "webkit",
+    "profile": "iPhone 13",
+    "kind": "plain",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"irene\"},\"state\":\"done\"}']",
+      "Replies: ['I can hear you. May I remember your face?', 'I remember you Irene.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1'] face_ms: True",
+      "CASE ok plain | Irene: asked by name and matched again after leaving"
+    ],
+    "person": "Irene",
+    "identity": {
+      "called": true,
+      "greeted": true,
+      "matched": true,
+      "absent": true,
+      "returned": true,
+      "world_person": true,
+      "same_id_new_track": true,
+      "stable": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": true
+    },
+    "failures": [],
+    "beside": [],
+    "pictures": [],
+    "join_ms": 5211,
+    "wait": 3000,
+    "talk_prompt": true,
+    "face_guide": false,
+    "error": null
+  },
+  {
+    "n": 310,
+    "engine": "chromium",
+    "profile": "Pixel 5",
+    "kind": "plain",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"jade\"},\"state\":\"done\"}']",
+      "Replies: ['I can hear you. May I remember your face?', 'I remember you Jade.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1'] face_ms: True",
+      "CASE ok plain | Jade: asked by name and matched again after leaving"
+    ],
+    "person": "Jade",
+    "identity": {
+      "called": true,
+      "greeted": true,
+      "matched": true,
+      "absent": true,
+      "returned": true,
+      "world_person": true,
+      "same_id_new_track": true,
+      "stable": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": true
+    },
+    "failures": [],
+    "beside": [],
+    "pictures": [],
+    "join_ms": 5221,
+    "wait": 3000,
+    "talk_prompt": true,
+    "face_guide": false,
+    "error": null
+  },
+  {
+    "n": 311,
+    "engine": "webkit",
+    "profile": "iPhone 13 Mini",
+    "kind": "wrong",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "rejected",
+        "The lamp could not join",
+        "failed",
+        1,
+        false
+      ],
+      [
+        "retry",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        1,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        2,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        2,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"kira\"},\"state\":\"done\"}']",
+      "Replies: ['I can hear you. May I remember your face?', 'I remember you Kira.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1'] face_ms: True",
+      "CASE ok wrong | Kira: asked by name and matched again after leaving"
+    ],
+    "person": "Kira",
+    "identity": {
+      "called": true,
+      "greeted": true,
+      "matched": true,
+      "absent": true,
+      "returned": true,
+      "world_person": true,
+      "same_id_new_track": true,
+      "stable": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": true
+    },
+    "failures": [],
+    "beside": [],
+    "pictures": [],
+    "join_ms": 5218,
+    "wait": 3000,
+    "talk_prompt": true,
+    "face_guide": false,
+    "error": "wrong WiFi password: the router rejected the key"
+  },
+  {
+    "n": 312,
+    "engine": "chromium",
+    "profile": "Pixel 7",
+    "kind": "wrong",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "rejected",
+        "The lamp could not join",
+        "failed",
+        1,
+        false
+      ],
+      [
+        "retry",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        1,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        2,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        2,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"liam\"},\"state\":\"done\"}']",
+      "Replies: ['I can hear you. May I remember your face?', 'I remember you Liam.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1'] face_ms: True",
+      "CASE ok wrong | Liam: asked by name and matched again after leaving"
+    ],
+    "person": "Liam",
+    "identity": {
+      "called": true,
+      "greeted": true,
+      "matched": true,
+      "absent": true,
+      "returned": true,
+      "world_person": true,
+      "same_id_new_track": true,
+      "stable": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": true
+    },
+    "failures": [],
+    "beside": [],
+    "pictures": [],
+    "join_ms": 5225,
+    "wait": 3000,
+    "talk_prompt": true,
+    "face_guide": false,
+    "error": "wrong WiFi password: the router rejected the key"
+  },
+  {
+    "n": 313,
+    "engine": "webkit",
+    "profile": "iPhone SE",
+    "kind": "wrong",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "rejected",
+        "The lamp could not join",
+        "failed",
+        1,
+        false
+      ],
+      [
+        "retry",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        1,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        2,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        2,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"mae\"},\"state\":\"done\"}']",
+      "Replies: ['I can hear you. May I remember your face?', 'I remember you Mae.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1'] face_ms: True",
+      "CASE ok wrong | Mae: asked by name and matched again after leaving"
+    ],
+    "person": "Mae",
+    "identity": {
+      "called": true,
+      "greeted": true,
+      "matched": true,
+      "absent": true,
+      "returned": true,
+      "world_person": true,
+      "same_id_new_track": true,
+      "stable": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": true
+    },
+    "failures": [],
+    "beside": [],
+    "pictures": [],
+    "join_ms": 5219,
+    "wait": 3000,
+    "talk_prompt": true,
+    "face_guide": false,
+    "error": "wrong WiFi password: the router rejected the key"
+  },
+  {
+    "n": 314,
+    "engine": "chromium",
+    "profile": "Galaxy S9+",
+    "kind": "wrong",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "rejected",
+        "The lamp could not join",
+        "failed",
+        1,
+        false
+      ],
+      [
+        "retry",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        1,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        2,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        2,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"noah\"},\"state\":\"done\"}']",
+      "Replies: ['I can hear you. May I remember your face?', 'I remember you Noah.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1'] face_ms: True",
+      "CASE ok wrong | Noah: asked by name and matched again after leaving"
+    ],
+    "person": "Noah",
+    "identity": {
+      "called": true,
+      "greeted": true,
+      "matched": true,
+      "absent": true,
+      "returned": true,
+      "world_person": true,
+      "same_id_new_track": true,
+      "stable": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": true
+    },
+    "failures": [],
+    "beside": [],
+    "pictures": [],
+    "join_ms": 5207,
+    "wait": 3000,
+    "talk_prompt": true,
+    "face_guide": false,
+    "error": "wrong WiFi password: the router rejected the key"
+  },
+  {
+    "n": 315,
+    "engine": "webkit",
+    "profile": "iPhone 14 Pro Max",
+    "kind": "wrong",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "rejected",
+        "The lamp could not join",
+        "failed",
+        1,
+        false
+      ],
+      [
+        "retry",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        1,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        2,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        2,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"owen\"},\"state\":\"done\"}']",
+      "Replies: ['I can hear you. May I remember your face?', 'I remember you Owen.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1'] face_ms: True",
+      "CASE ok wrong | Owen: asked by name and matched again after leaving"
+    ],
+    "person": "Owen",
+    "identity": {
+      "called": true,
+      "greeted": true,
+      "matched": true,
+      "absent": true,
+      "returned": true,
+      "world_person": true,
+      "same_id_new_track": true,
+      "stable": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": true
+    },
+    "failures": [],
+    "beside": [],
+    "pictures": [],
+    "join_ms": 5217,
+    "wait": 3000,
+    "talk_prompt": true,
+    "face_guide": false,
+    "error": "wrong WiFi password: the router rejected the key"
+  },
+  {
+    "n": 316,
+    "engine": "chromium",
+    "profile": "Galaxy S8",
+    "kind": "wrong",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "rejected",
+        "The lamp could not join",
+        "failed",
+        1,
+        false
+      ],
+      [
+        "retry",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        1,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        2,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        2,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"pia\"},\"state\":\"done\"}']",
+      "Replies: ['I can hear you. May I remember your face?', 'I remember you Pia.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1'] face_ms: True",
+      "CASE ok wrong | Pia: asked by name and matched again after leaving"
+    ],
+    "person": "Pia",
+    "identity": {
+      "called": true,
+      "greeted": true,
+      "matched": true,
+      "absent": true,
+      "returned": true,
+      "world_person": true,
+      "same_id_new_track": true,
+      "stable": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": true
+    },
+    "failures": [],
+    "beside": [],
+    "pictures": [],
+    "join_ms": 5217,
+    "wait": 3000,
+    "talk_prompt": true,
+    "face_guide": false,
+    "error": "wrong WiFi password: the router rejected the key"
+  },
+  {
+    "n": 317,
+    "engine": "webkit",
+    "profile": "iPhone 13",
+    "kind": "wrong",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "rejected",
+        "The lamp could not join",
+        "failed",
+        1,
+        false
+      ],
+      [
+        "retry",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        1,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        2,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        2,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"quinn\"},\"state\":\"done\"}']",
+      "Replies: ['I can hear you. May I remember your face?', 'I remember you Quinn.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1'] face_ms: True",
+      "CASE ok wrong | Quinn: asked by name and matched again after leaving"
+    ],
+    "person": "Quinn",
+    "identity": {
+      "called": true,
+      "greeted": true,
+      "matched": true,
+      "absent": true,
+      "returned": true,
+      "world_person": true,
+      "same_id_new_track": true,
+      "stable": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": true
+    },
+    "failures": [],
+    "beside": [],
+    "pictures": [],
+    "join_ms": 5210,
+    "wait": 3000,
+    "talk_prompt": true,
+    "face_guide": false,
+    "error": "wrong WiFi password: the router rejected the key"
+  },
+  {
+    "n": 318,
+    "engine": "chromium",
+    "profile": "Pixel 5",
+    "kind": "wrong",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "rejected",
+        "The lamp could not join",
+        "failed",
+        1,
+        false
+      ],
+      [
+        "retry",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        1,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        2,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        2,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"rosa\"},\"state\":\"done\"}']",
+      "Replies: ['I can hear you. May I remember your face?', 'I remember you Rosa.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1'] face_ms: True",
+      "CASE ok wrong | Rosa: asked by name and matched again after leaving"
+    ],
+    "person": "Rosa",
+    "identity": {
+      "called": true,
+      "greeted": true,
+      "matched": true,
+      "absent": true,
+      "returned": true,
+      "world_person": true,
+      "same_id_new_track": true,
+      "stable": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": true
+    },
+    "failures": [],
+    "beside": [],
+    "pictures": [],
+    "join_ms": 5229,
+    "wait": 3000,
+    "talk_prompt": true,
+    "face_guide": false,
+    "error": "wrong WiFi password: the router rejected the key"
+  },
+  {
+    "n": 319,
+    "engine": "webkit",
+    "profile": "iPhone 13 Mini",
+    "kind": "wrong",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "rejected",
+        "The lamp could not join",
+        "failed",
+        1,
+        false
+      ],
+      [
+        "retry",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        1,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        2,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        2,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"sam\"},\"state\":\"done\"}']",
+      "Replies: ['I can hear you. May I remember your face?', 'I remember you Sam.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1'] face_ms: True",
+      "CASE ok wrong | Sam: asked by name and matched again after leaving"
+    ],
+    "person": "Sam",
+    "identity": {
+      "called": true,
+      "greeted": true,
+      "matched": true,
+      "absent": true,
+      "returned": true,
+      "world_person": true,
+      "same_id_new_track": true,
+      "stable": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": true
+    },
+    "failures": [],
+    "beside": [],
+    "pictures": [],
+    "join_ms": 5215,
+    "wait": 3000,
+    "talk_prompt": true,
+    "face_guide": false,
+    "error": "wrong WiFi password: the router rejected the key"
+  },
+  {
+    "n": 320,
+    "engine": "chromium",
+    "profile": "Pixel 7",
+    "kind": "wrong",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "rejected",
+        "The lamp could not join",
+        "failed",
+        1,
+        false
+      ],
+      [
+        "retry",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        1,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        2,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        2,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"theo\"},\"state\":\"done\"}']",
+      "Replies: ['I can hear you. May I remember your face?', 'I remember you Theo.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1'] face_ms: True",
+      "CASE ok wrong | Theo: asked by name and matched again after leaving"
+    ],
+    "person": "Theo",
+    "identity": {
+      "called": true,
+      "greeted": true,
+      "matched": true,
+      "absent": true,
+      "returned": true,
+      "world_person": true,
+      "same_id_new_track": true,
+      "stable": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": true
+    },
+    "failures": [],
+    "beside": [],
+    "pictures": [],
+    "join_ms": 5221,
+    "wait": 3000,
+    "talk_prompt": true,
+    "face_guide": false,
+    "error": "wrong WiFi password: the router rejected the key"
+  },
+  {
+    "n": 321,
+    "engine": "webkit",
+    "profile": "iPhone SE",
+    "kind": "slow",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "waiting",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        1,
+        false
+      ],
+      [
+        "still-waiting",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        1,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"uma\"},\"state\":\"done\"}']",
+      "Replies: ['I can hear you. May I remember your face?', 'I remember you Uma.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1'] face_ms: True",
+      "CASE ok slow | Uma: asked by name and matched again after leaving"
+    ],
+    "person": "Uma",
+    "identity": {
+      "called": true,
+      "greeted": true,
+      "matched": true,
+      "absent": true,
+      "returned": true,
+      "world_person": true,
+      "same_id_new_track": true,
+      "stable": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": true
+    },
+    "failures": [],
+    "beside": [],
+    "pictures": [],
+    "join_ms": 28979,
+    "wait": 27000,
+    "talk_prompt": true,
+    "face_guide": false,
+    "error": null
+  },
+  {
+    "n": 322,
+    "engine": "chromium",
+    "profile": "Galaxy S9+",
+    "kind": "slow",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "waiting",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        1,
+        false
+      ],
+      [
+        "still-waiting",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        1,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"vera\"},\"state\":\"done\"}']",
+      "Replies: ['I can hear you. May I remember your face?', 'I remember you Vera.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1'] face_ms: True",
+      "CASE ok slow | Vera: asked by name and matched again after leaving"
+    ],
+    "person": "Vera",
+    "identity": {
+      "called": true,
+      "greeted": true,
+      "matched": true,
+      "absent": true,
+      "returned": true,
+      "world_person": true,
+      "same_id_new_track": true,
+      "stable": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": true
+    },
+    "failures": [],
+    "beside": [],
+    "pictures": [],
+    "join_ms": 31359,
+    "wait": 29000,
+    "talk_prompt": true,
+    "face_guide": false,
+    "error": null
+  },
+  {
+    "n": 323,
+    "engine": "webkit",
+    "profile": "iPhone 14 Pro Max",
+    "kind": "slow",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "waiting",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        1,
+        false
+      ],
+      [
+        "still-waiting",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        1,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"will\"},\"state\":\"done\"}']",
+      "Replies: ['I can hear you. May I remember your face?', 'I remember you Will.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1'] face_ms: True",
+      "CASE ok slow | Will: asked by name and matched again after leaving"
+    ],
+    "person": "Will",
+    "identity": {
+      "called": true,
+      "greeted": true,
+      "matched": true,
+      "absent": true,
+      "returned": true,
+      "world_person": true,
+      "same_id_new_track": true,
+      "stable": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": true
+    },
+    "failures": [],
+    "beside": [],
+    "pictures": [],
+    "join_ms": 33001,
+    "wait": 31000,
+    "talk_prompt": true,
+    "face_guide": false,
+    "error": null
+  },
+  {
+    "n": 324,
+    "engine": "chromium",
+    "profile": "Galaxy S8",
+    "kind": "slow",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "waiting",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        1,
+        false
+      ],
+      [
+        "still-waiting",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        1,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"yara\"},\"state\":\"done\"}']",
+      "Replies: ['I can hear you. May I remember your face?', 'I remember you Yara.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1'] face_ms: True",
+      "CASE ok slow | Yara: asked by name and matched again after leaving"
+    ],
+    "person": "Yara",
+    "identity": {
+      "called": true,
+      "greeted": true,
+      "matched": true,
+      "absent": true,
+      "returned": true,
+      "world_person": true,
+      "same_id_new_track": true,
+      "stable": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": true
+    },
+    "failures": [],
+    "beside": [],
+    "pictures": [],
+    "join_ms": 35389,
+    "wait": 33000,
+    "talk_prompt": true,
+    "face_guide": false,
+    "error": null
+  },
+  {
+    "n": 325,
+    "engine": "webkit",
+    "profile": "iPhone 13",
+    "kind": "slow",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "waiting",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        1,
+        false
+      ],
+      [
+        "still-waiting",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        1,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"zane\"},\"state\":\"done\"}']",
+      "Replies: ['I can hear you. May I remember your face?', 'I remember you Zane.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1'] face_ms: True",
+      "CASE ok slow | Zane: asked by name and matched again after leaving"
+    ],
+    "person": "Zane",
+    "identity": {
+      "called": true,
+      "greeted": true,
+      "matched": true,
+      "absent": true,
+      "returned": true,
+      "world_person": true,
+      "same_id_new_track": true,
+      "stable": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": true
+    },
+    "failures": [],
+    "beside": [],
+    "pictures": [],
+    "join_ms": 37367,
+    "wait": 35000,
+    "talk_prompt": true,
+    "face_guide": false,
+    "error": null
+  },
+  {
+    "n": 326,
+    "engine": "chromium",
+    "profile": "Pixel 5",
+    "kind": "slow",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "waiting",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        1,
+        false
+      ],
+      [
+        "still-waiting",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        1,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"alice\"},\"state\":\"done\"}']",
+      "Replies: ['I can hear you. May I remember your face?', 'I remember you Alice.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1'] face_ms: True",
+      "CASE ok slow | Alice: asked by name and matched again after leaving"
+    ],
+    "person": "Alice",
+    "identity": {
+      "called": true,
+      "greeted": true,
+      "matched": true,
+      "absent": true,
+      "returned": true,
+      "world_person": true,
+      "same_id_new_track": true,
+      "stable": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": true
+    },
+    "failures": [],
+    "beside": [],
+    "pictures": [],
+    "join_ms": 39035,
+    "wait": 37000,
+    "talk_prompt": true,
+    "face_guide": false,
+    "error": null
+  },
+  {
+    "n": 327,
+    "engine": "webkit",
+    "profile": "iPhone 13 Mini",
+    "kind": "slow",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "waiting",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        1,
+        false
+      ],
+      [
+        "still-waiting",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        1,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"bruno\"},\"state\":\"done\"}']",
+      "Replies: ['I can hear you. May I remember your face?', 'I remember you Bruno.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1'] face_ms: True",
+      "CASE ok slow | Bruno: asked by name and matched again after leaving"
+    ],
+    "person": "Bruno",
+    "identity": {
+      "called": true,
+      "greeted": true,
+      "matched": true,
+      "absent": true,
+      "returned": true,
+      "world_person": true,
+      "same_id_new_track": true,
+      "stable": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": true
+    },
+    "failures": [],
+    "beside": [],
+    "pictures": [],
+    "join_ms": 40992,
+    "wait": 39000,
+    "talk_prompt": true,
+    "face_guide": false,
+    "error": null
+  },
+  {
+    "n": 328,
+    "engine": "chromium",
+    "profile": "Pixel 7",
+    "kind": "slow",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "waiting",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        1,
+        false
+      ],
+      [
+        "still-waiting",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        1,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"celia\"},\"state\":\"done\"}']",
+      "Replies: ['I can hear you. May I remember your face?', 'I remember you Celia.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1'] face_ms: True",
+      "CASE ok slow | Celia: asked by name and matched again after leaving"
+    ],
+    "person": "Celia",
+    "identity": {
+      "called": true,
+      "greeted": true,
+      "matched": true,
+      "absent": true,
+      "returned": true,
+      "world_person": true,
+      "same_id_new_track": true,
+      "stable": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": true
+    },
+    "failures": [],
+    "beside": [],
+    "pictures": [],
+    "join_ms": 43062,
+    "wait": 41000,
+    "talk_prompt": true,
+    "face_guide": false,
+    "error": null
+  },
+  {
+    "n": 329,
+    "engine": "webkit",
+    "profile": "iPhone SE",
+    "kind": "slow",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "waiting",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        1,
+        false
+      ],
+      [
+        "still-waiting",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        1,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"dalia\"},\"state\":\"done\"}']",
+      "Replies: ['I can hear you. May I remember your face?', 'I remember you Dalia.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1'] face_ms: True",
+      "CASE ok slow | Dalia: asked by name and matched again after leaving"
+    ],
+    "person": "Dalia",
+    "identity": {
+      "called": true,
+      "greeted": true,
+      "matched": true,
+      "absent": true,
+      "returned": true,
+      "world_person": true,
+      "same_id_new_track": true,
+      "stable": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": true
+    },
+    "failures": [],
+    "beside": [],
+    "pictures": [],
+    "join_ms": 45027,
+    "wait": 43000,
+    "talk_prompt": true,
+    "face_guide": false,
+    "error": null
+  },
+  {
+    "n": 330,
+    "engine": "chromium",
+    "profile": "Galaxy S9+",
+    "kind": "slow",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "waiting",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        1,
+        false
+      ],
+      [
+        "still-waiting",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        1,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"eli\"},\"state\":\"done\"}']",
+      "Replies: ['I can hear you. May I remember your face?', 'I remember you Eli.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1'] face_ms: True",
+      "CASE ok slow | Eli: asked by name and matched again after leaving"
+    ],
+    "person": "Eli",
+    "identity": {
+      "called": true,
+      "greeted": true,
+      "matched": true,
+      "absent": true,
+      "returned": true,
+      "world_person": true,
+      "same_id_new_track": true,
+      "stable": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": true
+    },
+    "failures": [],
+    "beside": [],
+    "pictures": [],
+    "join_ms": 27355,
+    "wait": 25000,
+    "talk_prompt": true,
+    "face_guide": false,
+    "error": null
+  },
+  {
+    "n": 331,
+    "engine": "webkit",
+    "profile": "iPhone 14 Pro Max",
+    "kind": "close-joining",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "reopened",
+        "Set up your lamp",
+        "connecting",
+        1,
+        false
+      ],
+      [
+        "end",
+        "Set up your lamp",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Set up your lamp",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"freya\"},\"state\":\"done\"}']",
+      "Replies: ['I can hear you. May I remember your face?', 'I remember you Freya.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1'] face_ms: True",
+      "CASE ok close-joining | Freya: asked by name and matched again after leaving"
+    ],
+    "person": "Freya",
+    "identity": {
+      "called": true,
+      "greeted": true,
+      "matched": true,
+      "absent": true,
+      "returned": true,
+      "world_person": true,
+      "same_id_new_track": true,
+      "stable": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": true
+    },
+    "failures": [
+      "reopened mismatch",
+      "end mismatch",
+      "no first talk prompt",
+      "return mismatch"
+    ],
+    "beside": [],
+    "pictures": [
+      "331-reopened.png",
+      "331-end.png",
+      "331-return.png"
+    ],
+    "join_ms": 12049,
+    "wait": 10000,
+    "talk_prompt": false,
+    "face_guide": false,
+    "error": null
+  },
+  {
+    "n": 332,
+    "engine": "chromium",
+    "profile": "Galaxy S8",
+    "kind": "close-joining",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "reopened",
+        "Set up your lamp",
+        "connecting",
+        1,
+        false
+      ],
+      [
+        "end",
+        "Set up your lamp",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Set up your lamp",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"greta\"},\"state\":\"done\"}']",
+      "Replies: ['I can hear you. May I remember your face?', 'I remember you Greta.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1'] face_ms: True",
+      "CASE ok close-joining | Greta: asked by name and matched again after leaving"
+    ],
+    "person": "Greta",
+    "identity": {
+      "called": true,
+      "greeted": true,
+      "matched": true,
+      "absent": true,
+      "returned": true,
+      "world_person": true,
+      "same_id_new_track": true,
+      "stable": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": true
+    },
+    "failures": [
+      "reopened mismatch",
+      "end mismatch",
+      "no first talk prompt",
+      "return mismatch"
+    ],
+    "beside": [],
+    "pictures": [
+      "332-reopened.png",
+      "332-end.png",
+      "332-return.png"
+    ],
+    "join_ms": 12330,
+    "wait": 10000,
+    "talk_prompt": false,
+    "face_guide": false,
+    "error": null
+  },
+  {
+    "n": 333,
+    "engine": "webkit",
+    "profile": "iPhone 13",
+    "kind": "close-joining",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "reopened",
+        "Set up your lamp",
+        "connecting",
+        1,
+        false
+      ],
+      [
+        "end",
+        "Set up your lamp",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Set up your lamp",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"hugo\"},\"state\":\"done\"}']",
+      "Replies: ['I can hear you. May I remember your face?', 'I remember you Hugo.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1'] face_ms: True",
+      "CASE ok close-joining | Hugo: asked by name and matched again after leaving"
+    ],
+    "person": "Hugo",
+    "identity": {
+      "called": true,
+      "greeted": true,
+      "matched": true,
+      "absent": true,
+      "returned": true,
+      "world_person": true,
+      "same_id_new_track": true,
+      "stable": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": true
+    },
+    "failures": [
+      "reopened mismatch",
+      "end mismatch",
+      "no first talk prompt",
+      "return mismatch"
+    ],
+    "beside": [],
+    "pictures": [
+      "333-reopened.png",
+      "333-end.png",
+      "333-return.png"
+    ],
+    "join_ms": 12354,
+    "wait": 10000,
+    "talk_prompt": false,
+    "face_guide": false,
+    "error": null
+  },
+  {
+    "n": 334,
+    "engine": "chromium",
+    "profile": "Pixel 5",
+    "kind": "close-joining",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "reopened",
+        "Set up your lamp",
+        "connecting",
+        1,
+        false
+      ],
+      [
+        "end",
+        "Set up your lamp",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Set up your lamp",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"iris\"},\"state\":\"done\"}']",
+      "Replies: ['I can hear you. May I remember your face?', 'I remember you Iris.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1'] face_ms: True",
+      "CASE ok close-joining | Iris: asked by name and matched again after leaving"
+    ],
+    "person": "Iris",
+    "identity": {
+      "called": true,
+      "greeted": true,
+      "matched": true,
+      "absent": true,
+      "returned": true,
+      "world_person": true,
+      "same_id_new_track": true,
+      "stable": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": true
+    },
+    "failures": [
+      "reopened mismatch",
+      "end mismatch",
+      "no first talk prompt",
+      "return mismatch"
+    ],
+    "beside": [],
+    "pictures": [
+      "334-reopened.png",
+      "334-end.png",
+      "334-return.png"
+    ],
+    "join_ms": 12356,
+    "wait": 10000,
+    "talk_prompt": false,
+    "face_guide": false,
+    "error": null
+  },
+  {
+    "n": 335,
+    "engine": "webkit",
+    "profile": "iPhone 13 Mini",
+    "kind": "close-joining",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "reopened",
+        "Set up your lamp",
+        "connecting",
+        1,
+        false
+      ],
+      [
+        "end",
+        "Set up your lamp",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Set up your lamp",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"jane\"},\"state\":\"done\"}']",
+      "Replies: ['I can hear you. May I remember your face?', 'I remember you Jane.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1'] face_ms: True",
+      "CASE ok close-joining | Jane: asked by name and matched again after leaving"
+    ],
+    "person": "Jane",
+    "identity": {
+      "called": true,
+      "greeted": true,
+      "matched": true,
+      "absent": true,
+      "returned": true,
+      "world_person": true,
+      "same_id_new_track": true,
+      "stable": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": true
+    },
+    "failures": [
+      "reopened mismatch",
+      "end mismatch",
+      "no first talk prompt",
+      "return mismatch"
+    ],
+    "beside": [],
+    "pictures": [
+      "335-reopened.png",
+      "335-end.png",
+      "335-return.png"
+    ],
+    "join_ms": 11990,
+    "wait": 10000,
+    "talk_prompt": false,
+    "face_guide": false,
+    "error": null
+  },
+  {
+    "n": 336,
+    "engine": "chromium",
+    "profile": "Pixel 7",
+    "kind": "close-joining",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "reopened",
+        "Set up your lamp",
+        "connecting",
+        1,
+        false
+      ],
+      [
+        "end",
+        "Set up your lamp",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Set up your lamp",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"ken\"},\"state\":\"done\"}']",
+      "Replies: ['I can hear you. May I remember your face?', 'I remember you Ken.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1'] face_ms: True",
+      "CASE ok close-joining | Ken: asked by name and matched again after leaving"
+    ],
+    "person": "Ken",
+    "identity": {
+      "called": true,
+      "greeted": true,
+      "matched": true,
+      "absent": true,
+      "returned": true,
+      "world_person": true,
+      "same_id_new_track": true,
+      "stable": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": true
+    },
+    "failures": [
+      "reopened mismatch",
+      "end mismatch",
+      "no first talk prompt",
+      "return mismatch"
+    ],
+    "beside": [],
+    "pictures": [
+      "336-reopened.png",
+      "336-end.png",
+      "336-return.png"
+    ],
+    "join_ms": 12346,
+    "wait": 10000,
+    "talk_prompt": false,
+    "face_guide": false,
+    "error": null
+  },
+  {
+    "n": 337,
+    "engine": "webkit",
+    "profile": "iPhone SE",
+    "kind": "close-joining",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "reopened",
+        "Set up your lamp",
+        "connecting",
+        1,
+        false
+      ],
+      [
+        "end",
+        "Set up your lamp",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Set up your lamp",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"luca\"},\"state\":\"done\"}']",
+      "Replies: ['I can hear you. May I remember your face?', 'I remember you Luca.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1'] face_ms: True",
+      "CASE ok close-joining | Luca: asked by name and matched again after leaving"
+    ],
+    "person": "Luca",
+    "identity": {
+      "called": true,
+      "greeted": true,
+      "matched": true,
+      "absent": true,
+      "returned": true,
+      "world_person": true,
+      "same_id_new_track": true,
+      "stable": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": true
+    },
+    "failures": [
+      "reopened mismatch",
+      "end mismatch",
+      "no first talk prompt",
+      "return mismatch"
+    ],
+    "beside": [],
+    "pictures": [
+      "337-reopened.png",
+      "337-end.png",
+      "337-return.png"
+    ],
+    "join_ms": 12032,
+    "wait": 10000,
+    "talk_prompt": false,
+    "face_guide": false,
+    "error": null
+  },
+  {
+    "n": 338,
+    "engine": "chromium",
+    "profile": "Galaxy S9+",
+    "kind": "close-joining",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "reopened",
+        "Set up your lamp",
+        "connecting",
+        1,
+        false
+      ],
+      [
+        "end",
+        "Set up your lamp",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Set up your lamp",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"milo\"},\"state\":\"done\"}']",
+      "Replies: ['I can hear you. May I remember your face?', 'I remember you Milo.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1'] face_ms: True",
+      "CASE ok close-joining | Milo: asked by name and matched again after leaving"
+    ],
+    "person": "Milo",
+    "identity": {
+      "called": true,
+      "greeted": true,
+      "matched": true,
+      "absent": true,
+      "returned": true,
+      "world_person": true,
+      "same_id_new_track": true,
+      "stable": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": true
+    },
+    "failures": [
+      "reopened mismatch",
+      "end mismatch",
+      "no first talk prompt",
+      "return mismatch"
+    ],
+    "beside": [],
+    "pictures": [
+      "338-reopened.png",
+      "338-end.png",
+      "338-return.png"
+    ],
+    "join_ms": 12302,
+    "wait": 10000,
+    "talk_prompt": false,
+    "face_guide": false,
+    "error": null
+  },
+  {
+    "n": 339,
+    "engine": "webkit",
+    "profile": "iPhone 14 Pro Max",
+    "kind": "close-joining",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "reopened",
+        "Set up your lamp",
+        "connecting",
+        1,
+        false
+      ],
+      [
+        "end",
+        "Set up your lamp",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Set up your lamp",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"nora\"},\"state\":\"done\"}']",
+      "Replies: ['I can hear you. May I remember your face?', 'I remember you Nora.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1'] face_ms: True",
+      "CASE ok close-joining | Nora: asked by name and matched again after leaving"
+    ],
+    "person": "Nora",
+    "identity": {
+      "called": true,
+      "greeted": true,
+      "matched": true,
+      "absent": true,
+      "returned": true,
+      "world_person": true,
+      "same_id_new_track": true,
+      "stable": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": true
+    },
+    "failures": [
+      "reopened mismatch",
+      "end mismatch",
+      "no first talk prompt",
+      "return mismatch"
+    ],
+    "beside": [],
+    "pictures": [
+      "339-reopened.png",
+      "339-end.png",
+      "339-return.png"
+    ],
+    "join_ms": 12042,
+    "wait": 10000,
+    "talk_prompt": false,
+    "face_guide": false,
+    "error": null
+  },
+  {
+    "n": 340,
+    "engine": "chromium",
+    "profile": "Galaxy S8",
+    "kind": "close-joining",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "reopened",
+        "Set up your lamp",
+        "connecting",
+        1,
+        false
+      ],
+      [
+        "end",
+        "Set up your lamp",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Set up your lamp",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"olive\"},\"state\":\"done\"}']",
+      "Replies: ['I can hear you. May I remember your face?', 'I remember you Olive.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1'] face_ms: True",
+      "CASE ok close-joining | Olive: asked by name and matched again after leaving"
+    ],
+    "person": "Olive",
+    "identity": {
+      "called": true,
+      "greeted": true,
+      "matched": true,
+      "absent": true,
+      "returned": true,
+      "world_person": true,
+      "same_id_new_track": true,
+      "stable": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": true
+    },
+    "failures": [
+      "reopened mismatch",
+      "end mismatch",
+      "no first talk prompt",
+      "return mismatch"
+    ],
+    "beside": [],
+    "pictures": [
+      "340-reopened.png",
+      "340-end.png",
+      "340-return.png"
+    ],
+    "join_ms": 12335,
+    "wait": 10000,
+    "talk_prompt": false,
+    "face_guide": false,
+    "error": null
+  },
+  {
+    "n": 341,
+    "engine": "webkit",
+    "profile": "iPhone 13",
+    "kind": "close-connected",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "reopened",
+        "Set up your lamp",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "end",
+        "Set up your lamp",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Set up your lamp",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"ravi\"},\"state\":\"done\"}']",
+      "Replies: ['I can hear you. May I remember your face?', 'I remember you Ravi.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1'] face_ms: True",
+      "CASE ok close-connected | Ravi: asked by name and matched again after leaving"
+    ],
+    "person": "Ravi",
+    "identity": {
+      "called": true,
+      "greeted": true,
+      "matched": true,
+      "absent": true,
+      "returned": true,
+      "world_person": true,
+      "same_id_new_track": true,
+      "stable": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": true
+    },
+    "failures": [
+      "reopened mismatch",
+      "end mismatch",
+      "no first talk prompt",
+      "return mismatch"
+    ],
+    "beside": [],
+    "pictures": [
+      "341-reopened.png",
+      "341-end.png",
+      "341-return.png"
+    ],
+    "join_ms": 7941,
+    "wait": 3000,
+    "talk_prompt": false,
+    "face_guide": false,
+    "error": null
+  },
+  {
+    "n": 342,
+    "engine": "chromium",
+    "profile": "Pixel 5",
+    "kind": "close-connected",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "reopened",
+        "Set up your lamp",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "end",
+        "Set up your lamp",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Set up your lamp",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"sol\"},\"state\":\"done\"}']",
+      "Replies: ['I can hear you. May I remember your face?', 'I remember you Sol.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1'] face_ms: True",
+      "CASE ok close-connected | Sol: asked by name and matched again after leaving"
+    ],
+    "person": "Sol",
+    "identity": {
+      "called": true,
+      "greeted": true,
+      "matched": true,
+      "absent": true,
+      "returned": true,
+      "world_person": true,
+      "same_id_new_track": true,
+      "stable": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": true
+    },
+    "failures": [
+      "reopened mismatch",
+      "end mismatch",
+      "no first talk prompt",
+      "return mismatch"
+    ],
+    "beside": [],
+    "pictures": [
+      "342-reopened.png",
+      "342-end.png",
+      "342-return.png"
+    ],
+    "join_ms": 7922,
+    "wait": 3000,
+    "talk_prompt": false,
+    "face_guide": false,
+    "error": null
+  },
+  {
+    "n": 343,
+    "engine": "webkit",
+    "profile": "iPhone 13 Mini",
+    "kind": "close-connected",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "reopened",
+        "Set up your lamp",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "end",
+        "Set up your lamp",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Set up your lamp",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"tara\"},\"state\":\"done\"}']",
+      "Replies: ['I can hear you. May I remember your face?', 'I remember you Tara.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1'] face_ms: True",
+      "CASE ok close-connected | Tara: asked by name and matched again after leaving"
+    ],
+    "person": "Tara",
+    "identity": {
+      "called": true,
+      "greeted": true,
+      "matched": true,
+      "absent": true,
+      "returned": true,
+      "world_person": true,
+      "same_id_new_track": true,
+      "stable": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": true
+    },
+    "failures": [
+      "reopened mismatch",
+      "end mismatch",
+      "no first talk prompt",
+      "return mismatch"
+    ],
+    "beside": [],
+    "pictures": [
+      "343-reopened.png",
+      "343-end.png",
+      "343-return.png"
+    ],
+    "join_ms": 7950,
+    "wait": 3000,
+    "talk_prompt": false,
+    "face_guide": false,
+    "error": null
+  },
+  {
+    "n": 344,
+    "engine": "chromium",
+    "profile": "Pixel 7",
+    "kind": "close-connected",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "reopened",
+        "Set up your lamp",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "end",
+        "Set up your lamp",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Set up your lamp",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"vincent\"},\"state\":\"done\"}']",
+      "Replies: ['I can hear you. May I remember your face?', 'I remember you Vincent.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1'] face_ms: True",
+      "CASE ok close-connected | Vincent: asked by name and matched again after leaving"
+    ],
+    "person": "Vincent",
+    "identity": {
+      "called": true,
+      "greeted": true,
+      "matched": true,
+      "absent": true,
+      "returned": true,
+      "world_person": true,
+      "same_id_new_track": true,
+      "stable": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": true
+    },
+    "failures": [
+      "reopened mismatch",
+      "end mismatch",
+      "no first talk prompt",
+      "return mismatch"
+    ],
+    "beside": [],
+    "pictures": [
+      "344-reopened.png",
+      "344-end.png",
+      "344-return.png"
+    ],
+    "join_ms": 7906,
+    "wait": 3000,
+    "talk_prompt": false,
+    "face_guide": false,
+    "error": null
+  },
+  {
+    "n": 345,
+    "engine": "webkit",
+    "profile": "iPhone SE",
+    "kind": "close-connected",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "reopened",
+        "Set up your lamp",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "end",
+        "Set up your lamp",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Set up your lamp",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"wendy\"},\"state\":\"done\"}']",
+      "Replies: ['I can hear you. May I remember your face?', 'I remember you Wendy.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1'] face_ms: True",
+      "CASE ok close-connected | Wendy: asked by name and matched again after leaving"
+    ],
+    "person": "Wendy",
+    "identity": {
+      "called": true,
+      "greeted": true,
+      "matched": true,
+      "absent": true,
+      "returned": true,
+      "world_person": true,
+      "same_id_new_track": true,
+      "stable": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": true
+    },
+    "failures": [
+      "reopened mismatch",
+      "end mismatch",
+      "no first talk prompt",
+      "return mismatch"
+    ],
+    "beside": [],
+    "pictures": [
+      "345-reopened.png",
+      "345-end.png",
+      "345-return.png"
+    ],
+    "join_ms": 8000,
+    "wait": 3000,
+    "talk_prompt": false,
+    "face_guide": false,
+    "error": null
+  },
+  {
+    "n": 346,
+    "engine": "chromium",
+    "profile": "Galaxy S9+",
+    "kind": "close-connected",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "reopened",
+        "Set up your lamp",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "end",
+        "Set up your lamp",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Set up your lamp",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"zoe\"},\"state\":\"done\"}']",
+      "Replies: ['I can hear you. May I remember your face?', 'I remember you Zoe.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1'] face_ms: True",
+      "CASE ok close-connected | Zoe: asked by name and matched again after leaving"
+    ],
+    "person": "Zoe",
+    "identity": {
+      "called": true,
+      "greeted": true,
+      "matched": true,
+      "absent": true,
+      "returned": true,
+      "world_person": true,
+      "same_id_new_track": true,
+      "stable": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": true
+    },
+    "failures": [
+      "reopened mismatch",
+      "end mismatch",
+      "no first talk prompt",
+      "return mismatch"
+    ],
+    "beside": [],
+    "pictures": [
+      "346-reopened.png",
+      "346-end.png",
+      "346-return.png"
+    ],
+    "join_ms": 7888,
+    "wait": 3000,
+    "talk_prompt": false,
+    "face_guide": false,
+    "error": null
+  },
+  {
+    "n": 347,
+    "engine": "webkit",
+    "profile": "iPhone 14 Pro Max",
+    "kind": "close-connected",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "reopened",
+        "Set up your lamp",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "end",
+        "Set up your lamp",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Set up your lamp",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"arlo\"},\"state\":\"done\"}']",
+      "Replies: ['I can hear you. May I remember your face?', 'I remember you Arlo.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1'] face_ms: True",
+      "CASE ok close-connected | Arlo: asked by name and matched again after leaving"
+    ],
+    "person": "Arlo",
+    "identity": {
+      "called": true,
+      "greeted": true,
+      "matched": true,
+      "absent": true,
+      "returned": true,
+      "world_person": true,
+      "same_id_new_track": true,
+      "stable": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": true
+    },
+    "failures": [
+      "reopened mismatch",
+      "end mismatch",
+      "no first talk prompt",
+      "return mismatch"
+    ],
+    "beside": [],
+    "pictures": [
+      "347-reopened.png",
+      "347-end.png",
+      "347-return.png"
+    ],
+    "join_ms": 8021,
+    "wait": 3000,
+    "talk_prompt": false,
+    "face_guide": false,
+    "error": null
+  },
+  {
+    "n": 348,
+    "engine": "chromium",
+    "profile": "Galaxy S8",
+    "kind": "close-connected",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "reopened",
+        "Set up your lamp",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "end",
+        "Set up your lamp",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Set up your lamp",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"bea\"},\"state\":\"done\"}']",
+      "Replies: ['I can hear you. May I remember your face?', 'I remember you Bea.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1'] face_ms: True",
+      "CASE ok close-connected | Bea: asked by name and matched again after leaving"
+    ],
+    "person": "Bea",
+    "identity": {
+      "called": true,
+      "greeted": true,
+      "matched": true,
+      "absent": true,
+      "returned": true,
+      "world_person": true,
+      "same_id_new_track": true,
+      "stable": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": true
+    },
+    "failures": [
+      "reopened mismatch",
+      "end mismatch",
+      "no first talk prompt",
+      "return mismatch"
+    ],
+    "beside": [],
+    "pictures": [
+      "348-reopened.png",
+      "348-end.png",
+      "348-return.png"
+    ],
+    "join_ms": 7917,
+    "wait": 3000,
+    "talk_prompt": false,
+    "face_guide": false,
+    "error": null
+  },
+  {
+    "n": 349,
+    "engine": "webkit",
+    "profile": "iPhone 13",
+    "kind": "close-connected",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "reopened",
+        "Set up your lamp",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "end",
+        "Set up your lamp",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Set up your lamp",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"cory\"},\"state\":\"done\"}']",
+      "Replies: ['I can hear you. May I remember your face?', 'I remember you Cory.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1'] face_ms: True",
+      "CASE ok close-connected | Cory: asked by name and matched again after leaving"
+    ],
+    "person": "Cory",
+    "identity": {
+      "called": true,
+      "greeted": true,
+      "matched": true,
+      "absent": true,
+      "returned": true,
+      "world_person": true,
+      "same_id_new_track": true,
+      "stable": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": true
+    },
+    "failures": [
+      "reopened mismatch",
+      "end mismatch",
+      "no first talk prompt",
+      "return mismatch"
+    ],
+    "beside": [],
+    "pictures": [
+      "349-reopened.png",
+      "349-end.png",
+      "349-return.png"
+    ],
+    "join_ms": 7941,
+    "wait": 3000,
+    "talk_prompt": false,
+    "face_guide": false,
+    "error": null
+  },
+  {
+    "n": 350,
+    "engine": "chromium",
+    "profile": "Pixel 5",
+    "kind": "close-connected",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "reopened",
+        "Set up your lamp",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "end",
+        "Set up your lamp",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Set up your lamp",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"dana\"},\"state\":\"done\"}']",
+      "Replies: ['I can hear you. May I remember your face?', 'I remember you Dana.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1'] face_ms: True",
+      "CASE ok close-connected | Dana: asked by name and matched again after leaving"
+    ],
+    "person": "Dana",
+    "identity": {
+      "called": true,
+      "greeted": true,
+      "matched": true,
+      "absent": true,
+      "returned": true,
+      "world_person": true,
+      "same_id_new_track": true,
+      "stable": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": true
+    },
+    "failures": [
+      "reopened mismatch",
+      "end mismatch",
+      "no first talk prompt",
+      "return mismatch"
+    ],
+    "beside": [],
+    "pictures": [
+      "350-reopened.png",
+      "350-end.png",
+      "350-return.png"
+    ],
+    "join_ms": 7923,
+    "wait": 3000,
+    "talk_prompt": false,
+    "face_guide": false,
+    "error": null
+  },
+  {
+    "n": 351,
+    "engine": "webkit",
+    "profile": "iPhone 13 Mini",
+    "kind": "wrong-slow",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "rejected",
+        "The lamp could not join",
+        "failed",
+        1,
+        false
+      ],
+      [
+        "retry",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        1,
+        false
+      ],
+      [
+        "waiting",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        2,
+        false
+      ],
+      [
+        "still-waiting",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        2,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        2,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        2,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"evan\"},\"state\":\"done\"}']",
+      "Replies: ['I can hear you. May I remember your face?', 'I remember you Evan.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1'] face_ms: True",
+      "CASE ok wrong-slow | Evan: asked by name and matched again after leaving"
+    ],
+    "person": "Evan",
+    "identity": {
+      "called": true,
+      "greeted": true,
+      "matched": true,
+      "absent": true,
+      "returned": true,
+      "world_person": true,
+      "same_id_new_track": true,
+      "stable": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": true
+    },
+    "failures": [],
+    "beside": [],
+    "pictures": [],
+    "join_ms": 29360,
+    "wait": 27000,
+    "talk_prompt": true,
+    "face_guide": false,
+    "error": "wrong WiFi password: the router rejected the key"
+  },
+  {
+    "n": 352,
+    "engine": "chromium",
+    "profile": "Pixel 7",
+    "kind": "wrong-slow",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "rejected",
+        "The lamp could not join",
+        "failed",
+        1,
+        false
+      ],
+      [
+        "retry",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        1,
+        false
+      ],
+      [
+        "waiting",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        2,
+        false
+      ],
+      [
+        "still-waiting",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        2,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        2,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        2,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"fran\"},\"state\":\"done\"}']",
+      "Replies: ['I can hear you. May I remember your face?', 'I remember you Fran.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1'] face_ms: True",
+      "CASE ok wrong-slow | Fran: asked by name and matched again after leaving"
+    ],
+    "person": "Fran",
+    "identity": {
+      "called": true,
+      "greeted": true,
+      "matched": true,
+      "absent": true,
+      "returned": true,
+      "world_person": true,
+      "same_id_new_track": true,
+      "stable": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": true
+    },
+    "failures": [],
+    "beside": [],
+    "pictures": [],
+    "join_ms": 30991,
+    "wait": 29000,
+    "talk_prompt": true,
+    "face_guide": false,
+    "error": "wrong WiFi password: the router rejected the key"
+  },
+  {
+    "n": 353,
+    "engine": "webkit",
+    "profile": "iPhone SE",
+    "kind": "wrong-slow",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "rejected",
+        "The lamp could not join",
+        "failed",
+        1,
+        false
+      ],
+      [
+        "retry",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        1,
+        false
+      ],
+      [
+        "waiting",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        2,
+        false
+      ],
+      [
+        "still-waiting",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        2,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        2,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        2,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"gus\"},\"state\":\"done\"}']",
+      "Replies: ['I can hear you. May I remember your face?', 'I remember you Gus.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1'] face_ms: True",
+      "CASE ok wrong-slow | Gus: asked by name and matched again after leaving"
+    ],
+    "person": "Gus",
+    "identity": {
+      "called": true,
+      "greeted": true,
+      "matched": true,
+      "absent": true,
+      "returned": true,
+      "world_person": true,
+      "same_id_new_track": true,
+      "stable": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": true
+    },
+    "failures": [],
+    "beside": [],
+    "pictures": [],
+    "join_ms": 32991,
+    "wait": 31000,
+    "talk_prompt": true,
+    "face_guide": false,
+    "error": "wrong WiFi password: the router rejected the key"
+  },
+  {
+    "n": 354,
+    "engine": "chromium",
+    "profile": "Galaxy S9+",
+    "kind": "wrong-slow",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "rejected",
+        "The lamp could not join",
+        "failed",
+        1,
+        false
+      ],
+      [
+        "retry",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        1,
+        false
+      ],
+      [
+        "waiting",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        2,
+        false
+      ],
+      [
+        "still-waiting",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        2,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        2,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        2,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"hope\"},\"state\":\"done\"}']",
+      "Replies: ['I can hear you. May I remember your face?', 'I remember you Hope.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1'] face_ms: True",
+      "CASE ok wrong-slow | Hope: asked by name and matched again after leaving"
+    ],
+    "person": "Hope",
+    "identity": {
+      "called": true,
+      "greeted": true,
+      "matched": true,
+      "absent": true,
+      "returned": true,
+      "world_person": true,
+      "same_id_new_track": true,
+      "stable": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": true
+    },
+    "failures": [],
+    "beside": [],
+    "pictures": [],
+    "join_ms": 35362,
+    "wait": 33000,
+    "talk_prompt": true,
+    "face_guide": false,
+    "error": "wrong WiFi password: the router rejected the key"
+  },
+  {
+    "n": 355,
+    "engine": "webkit",
+    "profile": "iPhone 14 Pro Max",
+    "kind": "wrong-slow",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "rejected",
+        "The lamp could not join",
+        "failed",
+        1,
+        false
+      ],
+      [
+        "retry",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        1,
+        false
+      ],
+      [
+        "waiting",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        2,
+        false
+      ],
+      [
+        "still-waiting",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        2,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        2,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        2,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"isla\"},\"state\":\"done\"}']",
+      "Replies: ['I can hear you. May I remember your face?', 'I remember you Isla.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1'] face_ms: True",
+      "CASE ok wrong-slow | Isla: asked by name and matched again after leaving"
+    ],
+    "person": "Isla",
+    "identity": {
+      "called": true,
+      "greeted": true,
+      "matched": true,
+      "absent": true,
+      "returned": true,
+      "world_person": true,
+      "same_id_new_track": true,
+      "stable": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": true
+    },
+    "failures": [],
+    "beside": [],
+    "pictures": [],
+    "join_ms": 37013,
+    "wait": 35000,
+    "talk_prompt": true,
+    "face_guide": false,
+    "error": "wrong WiFi password: the router rejected the key"
+  },
+  {
+    "n": 356,
+    "engine": "chromium",
+    "profile": "Galaxy S8",
+    "kind": "wrong-slow",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "rejected",
+        "The lamp could not join",
+        "failed",
+        1,
+        false
+      ],
+      [
+        "retry",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        1,
+        false
+      ],
+      [
+        "waiting",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        2,
+        false
+      ],
+      [
+        "still-waiting",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        2,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        2,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        2,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"jack\"},\"state\":\"done\"}']",
+      "Replies: ['I can hear you. May I remember your face?', 'I remember you Jack.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1'] face_ms: True",
+      "CASE ok wrong-slow | Jack: asked by name and matched again after leaving"
+    ],
+    "person": "Jack",
+    "identity": {
+      "called": true,
+      "greeted": true,
+      "matched": true,
+      "absent": true,
+      "returned": true,
+      "world_person": true,
+      "same_id_new_track": true,
+      "stable": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": true
+    },
+    "failures": [],
+    "beside": [],
+    "pictures": [],
+    "join_ms": 39011,
+    "wait": 37000,
+    "talk_prompt": true,
+    "face_guide": false,
+    "error": "wrong WiFi password: the router rejected the key"
+  },
+  {
+    "n": 357,
+    "engine": "webkit",
+    "profile": "iPhone 13",
+    "kind": "wrong-slow",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "rejected",
+        "The lamp could not join",
+        "failed",
+        1,
+        false
+      ],
+      [
+        "retry",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        1,
+        false
+      ],
+      [
+        "waiting",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        2,
+        false
+      ],
+      [
+        "still-waiting",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        2,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        2,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        2,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"leo\"},\"state\":\"done\"}']",
+      "Replies: ['I can hear you. May I remember your face?', 'I remember you Leo.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1'] face_ms: True",
+      "CASE ok wrong-slow | Leo: asked by name and matched again after leaving"
+    ],
+    "person": "Leo",
+    "identity": {
+      "called": true,
+      "greeted": true,
+      "matched": true,
+      "absent": true,
+      "returned": true,
+      "world_person": true,
+      "same_id_new_track": true,
+      "stable": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": true
+    },
+    "failures": [],
+    "beside": [],
+    "pictures": [],
+    "join_ms": 41365,
+    "wait": 39000,
+    "talk_prompt": true,
+    "face_guide": false,
+    "error": "wrong WiFi password: the router rejected the key"
+  },
+  {
+    "n": 358,
+    "engine": "chromium",
+    "profile": "Pixel 5",
+    "kind": "wrong-slow",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "rejected",
+        "The lamp could not join",
+        "failed",
+        1,
+        false
+      ],
+      [
+        "retry",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        1,
+        false
+      ],
+      [
+        "waiting",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        2,
+        false
+      ],
+      [
+        "still-waiting",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        2,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        2,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        2,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"max\"},\"state\":\"done\"}']",
+      "Replies: ['I can hear you. May I remember your face?', 'I remember you Max.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1'] face_ms: True",
+      "CASE ok wrong-slow | Max: asked by name and matched again after leaving"
+    ],
+    "person": "Max",
+    "identity": {
+      "called": true,
+      "greeted": true,
+      "matched": true,
+      "absent": true,
+      "returned": true,
+      "world_person": true,
+      "same_id_new_track": true,
+      "stable": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": true
+    },
+    "failures": [],
+    "beside": [],
+    "pictures": [],
+    "join_ms": 43037,
+    "wait": 41000,
+    "talk_prompt": true,
+    "face_guide": false,
+    "error": "wrong WiFi password: the router rejected the key"
+  },
+  {
+    "n": 359,
+    "engine": "webkit",
+    "profile": "iPhone 13 Mini",
+    "kind": "wrong-slow",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "rejected",
+        "The lamp could not join",
+        "failed",
+        1,
+        false
+      ],
+      [
+        "retry",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        1,
+        false
+      ],
+      [
+        "waiting",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        2,
+        false
+      ],
+      [
+        "still-waiting",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        2,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        2,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        2,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"nina\"},\"state\":\"done\"}']",
+      "Replies: ['I can hear you. May I remember your face?', 'I remember you Nina.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1'] face_ms: True",
+      "CASE ok wrong-slow | Nina: asked by name and matched again after leaving"
+    ],
+    "person": "Nina",
+    "identity": {
+      "called": true,
+      "greeted": true,
+      "matched": true,
+      "absent": true,
+      "returned": true,
+      "world_person": true,
+      "same_id_new_track": true,
+      "stable": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": true
+    },
+    "failures": [],
+    "beside": [],
+    "pictures": [],
+    "join_ms": 45006,
+    "wait": 43000,
+    "talk_prompt": true,
+    "face_guide": false,
+    "error": "wrong WiFi password: the router rejected the key"
+  },
+  {
+    "n": 360,
+    "engine": "chromium",
+    "profile": "Pixel 7",
+    "kind": "wrong-slow",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "rejected",
+        "The lamp could not join",
+        "failed",
+        1,
+        false
+      ],
+      [
+        "retry",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        1,
+        false
+      ],
+      [
+        "waiting",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        2,
+        false
+      ],
+      [
+        "still-waiting",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        2,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        2,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        2,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"opal\"},\"state\":\"done\"}']",
+      "Replies: ['I can hear you. May I remember your face?', 'I remember you Opal.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1'] face_ms: True",
+      "CASE ok wrong-slow | Opal: asked by name and matched again after leaving"
+    ],
+    "person": "Opal",
+    "identity": {
+      "called": true,
+      "greeted": true,
+      "matched": true,
+      "absent": true,
+      "returned": true,
+      "world_person": true,
+      "same_id_new_track": true,
+      "stable": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": true
+    },
+    "failures": [],
+    "beside": [],
+    "pictures": [],
+    "join_ms": 26996,
+    "wait": 25000,
+    "talk_prompt": true,
+    "face_guide": false,
+    "error": "wrong WiFi password: the router rejected the key"
+  }
+]
