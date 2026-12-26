@@ -6699,6 +6699,49 @@ fn how_far_a_sign_in_is_stands_in_the_view_and_no_skill_is_given_it() {
     assert_eq!(held(&mut run, T0 + 61 * S), None);
 }
 
+/// `self.signed_out_since_us` (contract 0.343): one time through a spell, gone when somebody signs in
+/// again or nobody says it any more, and given to no skill.
+#[test]
+fn that_its_account_is_signed_out_is_told_with_since_when() {
+    let mut run = Replay::new();
+    let since = |run: &mut Replay, at: u64| {
+        let view = run.world.view(at, false);
+        view.check().unwrap();
+        view.lamp.unwrap().signed_out_since_us
+    };
+    let said = |run: &mut Replay, at: u64, state: Value| {
+        run.feed(Input::Account, "cloud", at, state);
+        assert_eq!(run.counts.unreadable, 0);
+    };
+    assert_eq!(since(&mut run, T0), None);
+    said(&mut run, T0, json!({"signed_out": false}));
+    assert_eq!(since(&mut run, T0), None);
+    said(
+        &mut run,
+        T0 + 5 * S,
+        json!({"signed_out": true, "for_s": 3}),
+    );
+    said(
+        &mut run,
+        T0 + 10 * S,
+        json!({"signed_out": true, "for_s": 7}),
+    );
+    assert_eq!(since(&mut run, T0 + 10 * S), Some(T0 + 2 * S));
+    let whole = serde_json::to_vec(&run.world.view(T0 + 10 * S, false)).unwrap();
+    let left = pai_msgs::WorldView::for_skills("world/state", &whole);
+    assert!(!String::from_utf8_lossy(&left).contains("signed_out"));
+    // pai-cloud stopped, and then a new sign-in.
+    assert_eq!(since(&mut run, T0 + 26 * S), None);
+    said(
+        &mut run,
+        T0 + 30 * S,
+        json!({"signed_out": true, "for_s": 28}),
+    );
+    assert!(since(&mut run, T0 + 30 * S).is_some());
+    said(&mut run, T0 + 31 * S, json!({"signed_out": false}));
+    assert_eq!(since(&mut run, T0 + 31 * S), None);
+}
+
 /// `self.tasks` (contract 0.184): each piece of work with how it stands and who asked, as `pai-tasks`
 /// said it last, and none of it for a skill.
 #[test]
