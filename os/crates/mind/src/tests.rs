@@ -2219,7 +2219,10 @@ fn bus_root() -> tempfile::TempDir {
 fn the_next_mind_reads_what_the_last_one_still_looked_up() {
     let root = bus_root();
     let bus = pai_bus::Bus::new(root.path()).unwrap();
-    assert!(bus_door::talk_before(&bus).is_none(), "the lamp just started");
+    assert!(
+        bus_door::talk_before(&bus).is_none(),
+        "the lamp just started"
+    );
     let looking = json!([{"line": "l-1", "since_us": 5}]);
     let long_ago = crate::clock::now_us() - 60_000_000;
     let said = json!({"at_us": long_ago, "at_it": false, "looking": looking});

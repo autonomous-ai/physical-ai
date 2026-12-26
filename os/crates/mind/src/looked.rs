@@ -251,11 +251,18 @@ impl Mind {
         drop(looked);
     }
 
-    /// Takes up what the mind before this one still looked up as it ended (`before`, its last
-    /// `talk/state`). Whoever asked was told that the lamp looks, and nobody does any more: they hear that
+    /// Takes up what the mind before this one left as it ended (`before`, its last `talk/state`): that
+    /// somebody is in need, for as long as from then on, as nobody says when it began; and what it still
+    /// looked up. Whoever asked was told that the lamp looks, and nobody does any more: they hear that
     /// there is no answer, under the same rules as what is found. The question isn't known here. A line
     /// whose answer that mind was still at is `pai-act`'s, which answers with no mind there.
     pub fn take_up(&self, before: &pai_msgs::TalkState) {
+        let ago = Duration::from_micros(clock::now_us().saturating_sub(before.at_us));
+        if before.in_need
+            && let Some(at) = Instant::now().checked_sub(ago)
+        {
+            self.place.goes_on(at);
+        }
         if before.looking.is_empty() {
             return;
         }
@@ -937,6 +944,28 @@ mod tests {
             mind.tell_found();
             assert!(room.asked.lock().unwrap().is_empty(), "{end}");
             assert!(mind.looked.lock().unwrap().is_empty(), "{end}");
+        }
+    }
+
+    /// Somebody in need stays so when the mind starts again, by what it last said, for as long as the hold
+    /// is; the line with a place to turn is not owed anew by it.
+    #[tokio::test]
+    async fn somebody_in_need_stays_so_when_it_starts_again() {
+        // The clock of a test may be younger than the hold.
+        for (in_need, ago_s) in [(true, 1), (false, 1)] {
+            let (_room, _web, mind, _) = lamp(vec![]);
+            let at_us = clock::now_us() - ago_s * 1_000_000;
+            let before = json!({"at_us": at_us, "at_it": false, "in_need": in_need});
+            mind.take_up(&serde_json::from_value(before).unwrap());
+            mind.talk_again();
+            assert_eq!(mind.talk.lock().unwrap().in_need, in_need);
+            assert!(!mind.place.owes(Instant::now()));
+        }
+        let (_room, _web, mind, _) = lamp(vec![]);
+        if let Some(long_ago) = Instant::now().checked_sub(pai_care::HOLD) {
+            mind.place.goes_on(long_ago);
+            mind.talk_again();
+            assert!(!mind.talk.lock().unwrap().in_need, "the hold is over");
         }
     }
 

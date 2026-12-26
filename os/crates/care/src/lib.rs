@@ -169,6 +169,13 @@ impl Care {
         }
     }
 
+    /// A program that starts again goes on with the hold it had at `at`: no line is owed by that.
+    pub fn goes_on(&self, at: std::time::Instant) {
+        if let Ok(mut last) = self.last.lock() {
+            *last = Some(at);
+        }
+    }
+
     /// Whether a line is owed at `now` and due ([`Said::is_due`]): the
     /// next answer's end says it.
     pub fn owes(&self, now: std::time::Instant) -> bool {
