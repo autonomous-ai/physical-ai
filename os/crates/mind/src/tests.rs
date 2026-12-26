@@ -8452,6 +8452,9 @@ fn a_newer_line_is_one_still_open_or_just_ended_after_this_one() {
     assert!(!newer_line_pending(Some(&open), held, "l", heard, now));
     let lapsed = (at("n", TurnState::Speaking, 11_000_000), true);
     assert!(!newer_line_pending(Some(&lapsed), None, "l", heard, now));
+    // A radio that was on before they asked says nothing that is waited for.
+    let goes_on = (at("n", TurnState::GoesOn, 11_000_000), false);
+    assert!(!newer_line_pending(Some(&goes_on), None, "l", heard, now));
     // Ended after this line was heard, and less than `within` ago.
     let just = (at("n", TurnState::Ended, 11_000_000), true);
     let soon = 11_000_000 + within - 1;

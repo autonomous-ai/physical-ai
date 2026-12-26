@@ -25,6 +25,8 @@ use tokio_tungstenite::tungstenite::{
     handshake::server::{Request, Response},
 };
 
+mod called_beside;
+
 /// Smart Turn isn't there: 600 ms of quiet end a line.
 struct NoJudge;
 
@@ -44,6 +46,45 @@ impl Classifier for NoJudge {
 /// The byte a loud block of the plain microphone is made of; the other's is 1.
 const FROM_MIC1: u8 = 2;
 
+/// The word a loud block of this byte is part of, for voices that are told apart by their words: one each half second.
+fn word_of(byte: u8) -> Option<&'static str> {
+    match byte {
+        called_beside::RADIO => Some("news"),
+        called_beside::CALLER => Some("call"),
+        called_beside::HURT => Some("suicide"),
+        _ => None,
+    }
+}
+
+/// Everything heard so far, while it may still change: with the time of each word, as Nova says it, or without, as Parakeet.
+fn so_far(speech: &[u8], timed: bool) -> Option<String> {
+    const WORD: usize = 16_000;
+    let words = speech
+        .chunks_exact(WORD)
+        .enumerate()
+        .filter_map(|(n, sound)| {
+            let (from, to) = (n as f64 / 2.0, (n + 1) as f64 / 2.0);
+            let word = word_of(sound[WORD / 2])?;
+            Some(if timed {
+                serde_json::json!({"word": word, "start": from + 0.05, "end": to - 0.05})
+            } else {
+                serde_json::json!({"word": word, "punctuated_word": word})
+            })
+        });
+    let words: Vec<_> = words.collect();
+    let said: Vec<&str> = words
+        .iter()
+        .filter_map(|word| word["word"].as_str())
+        .collect();
+    (!words.is_empty()).then(|| {
+        serde_json::json!({
+            "type": "Results", "is_final": false, "start": 0.0, "duration": speech.len() as f64 / 32_000.0,
+            "channel": {"alternatives": [{"transcript": said.join(" "), "words": words}]},
+        })
+        .to_string()
+    })
+}
+
 /// The language a request asks for.
 fn language_of(asked: &str) -> String {
     let language = asked.split("language=").nth(1).unwrap_or_default();
@@ -58,25 +99,36 @@ async fn hearing(listener: TcpListener, opened: mpsc::UnboundedSender<String>) {
     while let Ok((socket, _)) = listener.accept().await {
         let opened = opened.clone();
         tokio::spawn(async move {
-            let mut language = String::new();
+            let (mut language, mut timed) = (String::new(), false);
             // The refusal it never gives is the library's own type.
             #[allow(clippy::result_large_err)]
             let asked = |request: &Request, answer: Response| {
                 language = language_of(&request.uri().to_string());
+                timed = request.uri().path() == "/called";
                 Ok(answer)
             };
             let Ok(mut socket) = tokio_tungstenite::accept_hdr_async(socket, asked).await else {
                 return;
             };
-            let _ = opened.send(language);
+            if !timed {
+                let _ = opened.send(language);
+            }
             let (mut samples, mut from) = (0_u32, 0.0);
             let mut speech = Vec::new();
+            let mut all = Vec::new();
             while let Some(Ok(frame)) = socket.next().await {
                 match frame {
                     Frame::Binary(sound) => {
                         // As Parakeet does: 0.12 s of each message, and the rest is dropped.
                         let kept = &sound[..sound.len().min(3_840)];
                         samples += kept.len() as u32 / 2;
+                        let words = all.len() / 16_000;
+                        all.extend_from_slice(kept);
+                        if all.len() / 16_000 > words
+                            && let Some(said) = so_far(&all, timed)
+                        {
+                            let _ = socket.send(Frame::text(said)).await;
+                        }
                         speech.extend(kept.iter().copied().filter(|byte| *byte != 0));
                     }
                     Frame::Text(text) if text.contains("Finalize") => {
@@ -147,6 +199,8 @@ struct Room {
     sound: Publisher,
     /// The plain microphone, while it is there, and its count.
     plain: Option<(Publisher, u64)>,
+    /// Who speaks: what a loud block is made of.
+    voice: u8,
     /// They speak so softly that the plain microphone has nothing of it.
     softly: bool,
     /// When the next sound is heard, for a test that goes by it: sent faster than it is said, it would all be now.
@@ -213,7 +267,7 @@ impl Room {
             door: Door::new(door.unwrap()),
             live: service(format!("ws://{at}/listen")),
             by: HeardBy::Parakeet,
-            talk: Some(service(format!("ws://{at}/listen"))),
+            talk: Some(service(format!("ws://{at}/called"))),
             whole: service(format!("http://{read_at}/listen")),
         };
         let stop = Arc::new(AtomicBool::new(false));
@@ -248,6 +302,7 @@ impl Room {
             senses,
             sound: says(SOUND, Audio::declaration()),
             plain: None,
+            voice: 1,
             softly: false,
             clock: None,
             verdicts: says(CallVerdict::TOPIC, CallVerdict::declaration()),
@@ -296,7 +351,7 @@ impl Room {
             };
             let header = MicrophoneSound { audio, own };
             self.sequence += 1;
-            let sound = [u8::from(loud); 640];
+            let sound = [u8::from(loud) * self.voice; 640];
             let block = header.block(&sound).unwrap();
             let heard_us = self.clock.as_mut().map(|clock| {
                 *clock += 20_000;
@@ -451,6 +506,7 @@ fn a_pause_is_judged_by_who_reads_the_words() {
     };
     let says = |room: &mut Room, line: &HearingLine, finished| {
         let answer = CallPause {
+            theirs: None,
             line: line.line.clone(),
             until_us: line.until_us.unwrap(),
             finished,

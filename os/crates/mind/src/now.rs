@@ -216,6 +216,9 @@ impl Now {
                 pai_msgs::TurnState::Speaking => Some("is speaking"),
                 pai_msgs::TurnState::Pausing => Some("has paused in the middle of speaking"),
                 pai_msgs::TurnState::Resumed => Some("is speaking again after a pause"),
+                pai_msgs::TurnState::GoesOn => {
+                    Some("else, who was talking before, goes on talking")
+                }
                 pai_msgs::TurnState::Ended => None,
             };
             if let Some(what) = what {

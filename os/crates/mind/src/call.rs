@@ -61,7 +61,7 @@ pub const PUBLISHERS: [&str; 1] = [PUBLISHER];
 pub const SUBSCRIBERS: [&str; 1] = [SUBSCRIBER];
 
 /// The least a hearing scores to call the lamp: the voice's bar.
-pub const LEAST_SCORE: f32 = pai_msgs::NameHeard::ITS_NAME;
+pub const LEAST_SCORE: f32 = NameHeard::ITS_NAME;
 /// A hearing under the bar, but this high, calls a line whose words are a
 /// greeting alone, or a greeting and a word begun as the name is ("Hey,
 /// Lap"): the sound and the words each nearly have the call. On lamp-dbda on
@@ -76,7 +76,7 @@ pub const NEAR_SCORE: f32 = 0.8;
 /// 0.2 to 0.3 s into those lines, and the name's start told as 0.4 to 0.5 s
 /// into them. After the name's start it is a stop: in a quick "Hey Lamp,
 /// stop" by a computer's voice it was heard 0.04 to 0.23 s after it.
-const BEFORE_THE_NAME_US: u64 = 500_000;
+const BEFORE_THE_NAME_US: u64 = NameHeard::SAID_BEFORE_US;
 /// [`NameHeard::BEFORE_US`]: `pai-act` goes by the same, while no mind is there.
 pub const NAME_BEFORE_US: u64 = NameHeard::BEFORE_US;
 /// [`NameHeard::AT_THE_START_US`].
@@ -280,6 +280,8 @@ pub struct Call {
     to_ask: Vec<String>,
     /// Lines whose pause to ask it about.
     pauses: Vec<String>,
+    /// Lines in which the lamp was called while somebody else spoke on, not yet asked about.
+    beside: Vec<HearingLine>,
     /// Those read better since they were asked about.
     better: Vec<String>,
 }
@@ -354,6 +356,12 @@ impl Call {
         std::mem::take(&mut self.to_ask)
     }
 
+    /// The open lines in which the lamp was called while somebody else spoke on, as they came, to ask the model whose words
+    /// are whose. Drained.
+    pub fn whose_words_to_ask(&mut self) -> Vec<HearingLine> {
+        std::mem::take(&mut self.beside)
+    }
+
     /// The pauses to ask the model about, drained: ask after each [`Call::take`].
     pub fn pauses_to_ask(&mut self) -> Vec<AtAPause> {
         let mut ask = Vec::new();
@@ -401,6 +409,12 @@ impl Call {
     /// The one told last is the line's newest, though it be an earlier moment: beside a radio, what the
     /// asker said is told alone once their voice is gone, which can be before the line's last quiet.
     fn paused(&mut self, heard: &HearingLine) {
+        // They open with the name, but the line is whoever's was speaking before it.
+        if heard.since_name {
+            self.turn(&heard.line, TurnState::Speaking, heard.start_us);
+            self.beside.push(heard.clone());
+            return;
+        }
         self.opens_so_far(heard);
         let Some(until_us) = heard.until_us else {
             return;
@@ -487,6 +501,7 @@ impl Call {
             }
         }
         Some(CallPause {
+            theirs: None,
             line: line.id.clone(),
             until_us,
             finished,
@@ -500,6 +515,7 @@ impl Call {
         let line = self.lines.iter().find(|known| known.id == line)?;
         let paused = (line.pause.as_ref()).is_some_and(|pause| pause.until_us == until_us);
         (paused && !line.heard && line.ended_us.is_none()).then(|| CallPause {
+            theirs: None,
             line: line.id.clone(),
             until_us,
             finished: Finished::NotKnown,

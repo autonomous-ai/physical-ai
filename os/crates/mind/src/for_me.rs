@@ -11,6 +11,7 @@
 //! what then happens to the line is the caller's.
 use crate::model::{Ask, Model, Piece};
 use pai_msgs::{CallKind, FACED_BEFORE_US, HearingLine, WorldEventKind, WorldView};
+use serde::Deserialize;
 use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::time::Duration;
@@ -31,6 +32,8 @@ const OR_NOBODY: [(&str, &str); 2] = [
     ),
 ];
 
+/// The question while somebody else speaks on beside whoever called the lamp: which words are the caller's.
+pub const WHOSE_WORDS: &str = include_str!("whose_words.md");
 /// The question at a pause.
 pub const AT_A_PAUSE: &str = include_str!("at_a_pause.md");
 /// Asked instead once the model has said that they hadn't finished and it stayed silent: whether to go on waiting, or to
@@ -458,6 +461,69 @@ pub async fn finished(
     }
 }
 
+/// Which of `words`, all that was heard since the lamp's name was said while somebody else spoke on, are the caller's: from
+/// the first up to, not with, the second number. None while no others' follow, or they haven't finished.
+pub async fn whose_words(
+    model: &dyn Model,
+    words: &[&str],
+) -> Result<Option<(u16, u16)>, NoAnswer> {
+    #[derive(Deserialize)]
+    struct Answer {
+        theirs: String,
+        finished: bool,
+    }
+    let heard = format!(
+        "By the sound, another voice goes on after theirs.\nHeard: \"{}\"",
+        words.join(" ")
+    );
+    let ask = Ask::line(WHOSE_WORDS.trim_end(), &heard, Vec::new());
+    let mut pieces = model.ask(ask);
+    let mut text = String::new();
+    loop {
+        match pieces.recv().await {
+            Some(Piece::Text(more)) => text.push_str(&more),
+            Some(Piece::Done) => break,
+            Some(Piece::Calls(_)) => return Err(NoAnswer("a call".into())),
+            Some(Piece::Failed(why)) => return Err(NoAnswer(why)),
+            Some(Piece::UsageLimit(_)) => {
+                return Err(NoAnswer(crate::model::USAGE_LIMIT_WHY.into()));
+            }
+            None => return Err(NoAnswer("cut".into())),
+        }
+    }
+    let answer = text.find('{').zip(text.rfind('}'));
+    let answer = answer.and_then(|(from, to)| text.get(from..=to));
+    let answer: Answer = (answer.and_then(|answer| serde_json::from_str(answer).ok()))
+        .ok_or_else(|| NoAnswer("no answer it can read".into()))?;
+    let (from, to) = where_they_stand(&answer.theirs, words)?;
+    if to == words.len() || !answer.finished {
+        return Ok(None);
+    }
+    Ok(u16::try_from(from).ok().zip(u16::try_from(to).ok()))
+}
+
+/// Where the `copied` words stand in `words`, by their letters and figures alone.
+fn where_they_stand(copied: &str, words: &[&str]) -> Result<(usize, usize), NoAnswer> {
+    let bare = |word: &str| -> String {
+        let kept = word.chars().filter(|c| c.is_alphanumeric());
+        kept.flat_map(char::to_lowercase).collect()
+    };
+    let copied: Vec<String> = copied.split_whitespace().map(bare).collect();
+    let copied: Vec<&String> = copied.iter().filter(|word| !word.is_empty()).collect();
+    // A mark that stands alone among them is nobody's word.
+    let all = words.iter().map(|word| bare(word)).enumerate();
+    let all: Vec<(usize, String)> = all.filter(|(_, word)| !word.is_empty()).collect();
+    let at = (all.windows(copied.len().max(1))).position(|these| {
+        these
+            .iter()
+            .map(|(_, word)| word)
+            .eq(copied.iter().copied())
+    });
+    let at = at.ok_or_else(|| NoAnswer("other words".into()))?;
+    let next = all.get(at + copied.len());
+    Ok((all[at].0, next.map_or(words.len(), |(next, _)| *next)))
+}
+
 /// The first whole word of the model's answer; what it may write after it isn't waited for.
 pub(crate) async fn one_word(model: &dyn Model, ask: Ask) -> Result<String, NoAnswer> {
     let mut pieces = model.ask(ask);
@@ -515,6 +581,53 @@ mod tests {
             person_sure: None,
             saying: None,
         }
+    }
+
+    /// The caller's words are found by their letters, wherever they begin. Words that weren't heard, or none, are no answer.
+    #[tokio::test]
+    async fn the_copied_words_are_found_where_they_stand() {
+        let heard = "line. Hey Lamp, who wrote Hamlet? - For a third day in a row.";
+        let words: Vec<&str> = heard.split_whitespace().collect();
+        let said = |theirs: &str, finished: bool| {
+            serde_json::json!({"theirs": theirs, "finished": finished}).to_string()
+        };
+        for (copied, theirs) in [
+            ("Hey Lamp, who wrote Hamlet?", Ok(Some((1, 7)))),
+            ("hey lamp who wrote hamlet", Ok(Some((1, 7)))),
+            ("line. Hey Lamp, who wrote Hamlet?", Ok(Some((0, 7)))),
+            (heard, Ok(None)),
+            (
+                "Hey Lamp, who wrote Hamlet? For a third day in a row.",
+                Ok(None),
+            ),
+            ("Hey Lamp, who wrote Macbeth?", Err("other words")),
+            ("", Err("other words")),
+        ] {
+            let model = Scripted::new(vec![Turn::says(&[&said(copied, true)])]);
+            let answer = whose_words(&*model, &words).await;
+            let theirs = theirs.map_err(|why: &str| NoAnswer(why.into()));
+            assert_eq!(answer, theirs, "{copied}");
+            let asked = model.asked();
+            assert_eq!(asked[0].messages[0]["content"], WHOSE_WORDS.trim_end());
+        }
+        // They stopped in the middle of it, while others talk; or it isn't the answer that was asked for.
+        let midway = said("Hey Lamp, who wrote Hamlet?", false);
+        let fenced = format!(
+            "```json\n{}\n```",
+            said("Hey Lamp, who wrote Hamlet?", true)
+        );
+        for (text, theirs) in [
+            (midway.as_str(), Ok(None)),
+            (&fenced, Ok(Some((1, 7)))),
+            ("Hey Lamp, who wrote Hamlet?", Err("no answer it can read")),
+            ("}{", Err("no answer it can read")),
+        ] {
+            let model = Scripted::new(vec![Turn::says(&[text])]);
+            let theirs = theirs.map_err(|why: &str| NoAnswer(why.into()));
+            assert_eq!(whose_words(&*model, &words).await, theirs, "{text}");
+        }
+        let cut = Scripted::new(vec![Turn::says(&["Hey Lamp,"]).ending(End::Failed)]);
+        assert!(whose_words(&*cut, &words).await.is_err());
     }
 
     const S: u64 = 1_000_000;

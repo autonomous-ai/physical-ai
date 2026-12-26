@@ -163,7 +163,7 @@ class topics:
     hearing_heard = Topic("hearing/heard")
     """Up to which moment `pai-hear` has decided about what it hears (0.338): `until_us`, on `mic2/audio`'s clock, and `line` (`id`, `start_us`), the open one, if one is."""
     hearing_turn = Topic("hearing/turn")
-    """Where a person's line is: `line`, `state` (`speaking`, `pausing`, `ended`, `resumed`), `since_us`, and `request`, the voice's own number for the line, when known."""
+    """Where a person's line is: `line`, `state` (`speaking`, `pausing`, `ended`, `resumed`, and `goes_on`: a voice that was speaking before somebody asked and speaks on, a radio say), `since_us`, and `re`…"""
     humans_bodies_tracked = Topic("humans/bodies/tracked")
     """The body in view (`crates/msgs/src/bodies.rs`): `stamp`, the frame's capture time as its `camera/image` says it (wall-clock seconds), so a reader pairs a body with that frame; `bodies`, none or one…"""
     humans_doing = Topic("humans/doing")

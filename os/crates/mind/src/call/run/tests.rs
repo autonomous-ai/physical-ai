@@ -944,6 +944,63 @@ async fn one_who_stays_silent_in_the_middle_is_answered_at_last() {
     assert_eq!(finished.asked().len(), 3);
 }
 
+/// Somebody calls the lamp beside a radio, and nobody pauses. The voice is told which of the line's words are theirs once others
+/// follow, by their place in the line; that they may still be speaking; or that nobody knows. It is no pause, so nothing else
+/// is asked and no talk begins.
+#[tokio::test]
+async fn beside_a_radio_the_voice_is_told_which_words_are_the_callers() {
+    let words = "line. Hey Lamp, who wrote Hamlet? for a third day";
+    let copies = [
+        "Hey Lamp, who wrote Hamlet?",
+        "line. Hey Lamp, who wrote Hamlet? for a third day",
+        "Macbeth",
+    ];
+    let model = Scripted::new(
+        copies
+            .map(|theirs| {
+                let answer = json!({"theirs": theirs, "finished": true});
+                Turn::says(&[&answer.to_string()])
+            })
+            .to_vec(),
+    );
+    let mut lamp = Lamp::new("beside-radio", Some(model.clone()));
+    let mut pauses = lamp.bus.subscribe(CallPause::TOPIC, "test").unwrap();
+    let mut said = Vec::new();
+    for _ in copies {
+        lamp.room();
+        let until_us = monotonic_us();
+        let line = json!({"line": "l-1", "final": false, "called": {"open": false}, "start_us": until_us - 9_000_000,
+            "words": words, "until_us": until_us, "since_name": true});
+        lamp.lines.publish_json(monotonic_us(), &line).unwrap();
+        let by = Instant::now() + Duration::from_secs(10);
+        let answer: CallPause = loop {
+            assert!(Instant::now() < by, "never answered");
+            if let Some(message) = pauses.recv(Duration::from_millis(1)).unwrap() {
+                break message.parse().unwrap();
+            }
+            tokio::time::sleep(Duration::from_millis(2)).await;
+        };
+        answer.check().unwrap();
+        assert_eq!((answer.line.as_str(), answer.until_us), ("l-1", until_us));
+        said.push((answer.finished, answer.theirs));
+    }
+    assert_eq!(
+        said,
+        [
+            (Finished::Yes, Some((1, 6))),
+            (Finished::No, None),
+            (Finished::NotKnown, None)
+        ]
+    );
+    let asked = model.asked();
+    assert_eq!(asked.len(), 3, "nothing but whose words they are");
+    assert_eq!(
+        asked[0].messages[1]["content"],
+        "By the sound, another voice goes on after theirs.\n\
+         Heard: \"line. Hey Lamp, who wrote Hamlet? for a third day\""
+    );
+}
+
 /// With no model to ask, the voice is told at once that nobody knows.
 #[tokio::test]
 async fn at_a_pause_with_no_model_the_voice_is_told_that_nobody_knows() {

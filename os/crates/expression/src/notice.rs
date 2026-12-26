@@ -141,7 +141,7 @@ impl Said {
 /// is open and the last line judged wasn't for somebody else.
 pub fn call(view: &WorldView) -> Option<&str> {
     let signals = view.signals.as_ref()?;
-    let turn = (signals.turn.as_ref()).filter(|turn| turn.state != TurnState::Ended)?;
+    let turn = (signals.turn.as_ref()).filter(|turn| turn.may_ask())?;
     let called = signals.verdict.as_ref().is_some_and(|verdict| {
         // One that only came in the window after its words was called by nothing.
         let by_itself = verdict.called.why != Some(CalledWhy::Window);

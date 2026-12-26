@@ -40,6 +40,7 @@ struct Told {
 impl Told {
     fn line(&self) -> HearingLine {
         HearingLine {
+            since_name: false,
             line: self.line.clone(),
             r#final: false,
             called: Called {
@@ -174,6 +175,38 @@ impl Lines {
         self.open.as_ref().map(|told| told.line.as_str())
     }
 
+    /// When the open line began.
+    pub fn start_us(&self) -> Option<u64> {
+        self.open.as_ref().map(|told| told.start_us)
+    }
+
+    /// Whether the open line is said by a voice that was there already as somebody asked.
+    pub fn is_beside(&self) -> bool {
+        (self.open.as_ref()).is_some_and(|told| told.state == TurnState::GoesOn)
+    }
+
+    /// The open line is said by such a voice since `since_us`, or it is somebody's who may ask.
+    pub fn beside(&mut self, beside: bool, since_us: u64) -> Option<HearingTurn> {
+        let told = self.open.as_mut()?;
+        (told.state, told.since_us) = if beside {
+            (TurnState::GoesOn, since_us)
+        } else {
+            (TurnState::Speaking, since_us)
+        };
+        Some(told.turn(None))
+    }
+
+    /// What was heard in the open line from the lamp's name on until `until_us`, whoever said it.
+    pub fn since_name(&self, until_us: u64, words: &str) -> Option<HearingLine> {
+        let told = self.open.as_ref()?;
+        Some(HearingLine {
+            words: Some(kept(words)?),
+            until_us: Some(until_us),
+            since_name: true,
+            ..told.line()
+        })
+    }
+
     /// The lines whose last message is still to come, the oldest first: those over, and the open one.
     pub fn untold(&self) -> impl Iterator<Item = OpenLine> {
         self.ended.iter().chain(&self.open).map(|told| OpenLine {
@@ -239,6 +272,10 @@ impl Lines {
     /// They pause since `since_us`, or went on at it.
     pub fn pauses(&mut self, pauses: bool, since_us: u64) -> Option<HearingTurn> {
         let told = self.open.as_mut()?;
+        // A radio's pauses are nobody's.
+        if told.state == TurnState::GoesOn {
+            return None;
+        }
         told.state = if pauses {
             TurnState::Pausing
         } else {

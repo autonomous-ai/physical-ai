@@ -7,7 +7,7 @@
 //! those, and still hears a stop.
 use super::{Answer, AtAPause, Call, PUBLISHER, SUBSCRIBER, opens_with, saying::Saying};
 use crate::clock::now_us as clock_now;
-use crate::for_me::{self, Heard, Sounds};
+use crate::for_me::{self, Heard, NoAnswer, Sounds};
 use crate::model::Model;
 use crate::{Line, Mind, aloud};
 use pai_bus::{Bus, Message, Subscriber};
@@ -228,6 +228,12 @@ enum Told {
         until_us: Option<u64>,
         answer: Answer,
     },
+    /// Which words of a line are the caller's, or that they may still be speaking.
+    Theirs {
+        line: String,
+        until_us: u64,
+        said: Result<Option<(u16, u16)>, NoAnswer>,
+    },
     /// What a stop word was.
     Word { word_us: u64, answer: Answer },
     /// Whether they had finished at a pause.
@@ -266,6 +272,7 @@ fn as_said(word: &HearingWord) -> HearingLine {
         start_us: word.from_us,
         words: word.words.clone(),
         until_us: None,
+        since_name: false,
         person_sure: None,
         sound: None,
         opened: None,
@@ -382,6 +389,36 @@ impl Asking {
         true
     }
 
+    /// Asks which words of `line` whoever called the lamp in it said, as others speak on beside them.
+    fn ask_whose_words(&self, line: &HearingLine, told: &mpsc::Sender<Told>) -> bool {
+        let (Some(until_us), Some(words)) = (line.until_us, line.words.clone()) else {
+            return false;
+        };
+        let (model, line, told) = (Arc::clone(&self.model), line.line.clone(), told.clone());
+        self.runtime.spawn(async move {
+            let began = Instant::now();
+            let words: Vec<&str> = words.split_whitespace().collect();
+            let said = for_me::whose_words(&*model, &words).await;
+            // How many words, never which.
+            eprintln!(
+                "pai-call: line {line}, {} words since the name beside others: {} (asked, {} ms)",
+                words.len(),
+                match &said {
+                    Ok(Some((from, to))) => format!("{} are theirs", to - from),
+                    Ok(None) => "they may go on".to_owned(),
+                    Err(why) => format!("no answer ({})", why.0),
+                },
+                began.elapsed().as_millis()
+            );
+            let _ = told.send(Told::Theirs {
+                line,
+                until_us,
+                said,
+            });
+        });
+        true
+    }
+
     /// Asks what a stop word was, by the words in the sound it was heard in, with what the lamp was `saying` in it: the same
     /// question as of a line whose sound was like "stop" (hear-m2's count on #12964, 26 Dec). Only whether it asks to stop or
     /// to wait counts. False when there is nothing to ask with.
@@ -464,6 +501,26 @@ impl Asking {
             });
         });
         true
+    }
+}
+
+/// What the voice is told of a line with others in it.
+fn whose(
+    line: String,
+    until_us: u64,
+    said: Result<Option<(u16, u16)>, NoAnswer>,
+    now_us: u64,
+) -> CallPause {
+    CallPause {
+        line,
+        until_us,
+        finished: match said {
+            Ok(Some(_)) => Finished::Yes,
+            Ok(None) => Finished::No,
+            Err(_) => Finished::NotKnown,
+        },
+        theirs: said.unwrap_or_default(),
+        at_us: now_us,
     }
 }
 
@@ -741,6 +798,16 @@ pub fn serve(
                     }
                 }
                 Told::ToWhom { line, answer, .. } => call.answered(&line, answer),
+                Told::Theirs {
+                    line,
+                    until_us,
+                    said,
+                } => {
+                    in_reach = said.is_ok();
+                    let now_us = clock_now();
+                    let said = whose(line, until_us, said, now_us);
+                    let _ = pauses.publish_json(now_us, &said);
+                }
                 Told::Word { word_us, answer } => call.word_judged(word_us, answer, clock_now()),
                 Told::Finished {
                     line,
@@ -820,6 +887,13 @@ pub fn serve(
                         && line.words.as_deref().and_then(super::address).is_some()
                 })
         });
+        for line in call.whose_words_to_ask() {
+            if !asking.is_some_and(|asking| asking.ask_whose_words(&line, &told)) {
+                let nobody = Err(NoAnswer("nobody to ask".into()));
+                let until_us = line.until_us.unwrap_or(now_us);
+                let _ = pauses.publish_json(now_us, &whose(line.line, until_us, nobody, now_us));
+            }
+        }
         for pause in call.pauses_to_ask() {
             let (line, until_us) = (&pause.line, pause.until_us);
             let sounds = call.sounds(&line.line);

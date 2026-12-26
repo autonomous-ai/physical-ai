@@ -70,7 +70,8 @@ pub struct Services {
     /// Live, by the reader the room's lines go to.
     pub live: Service,
     pub by: HeardBy,
-    /// Live, by the better one, for the lines of a talk; none when the room's are heard by it too.
+    /// Live, by the better one, for the lines of a talk and for what follows the lamp's name while somebody else talks; none
+    /// when the room's are heard by it too.
     pub talk: Option<Service>,
     pub whole: Service,
 }
@@ -147,6 +148,9 @@ struct Ear {
     /// Who asks whose voice it is, and of which line that has been asked.
     whose: Asker,
     whose_asked: bool,
+    /// The lamp was called in the open line while somebody else spoke, and whose words the mind is asked about.
+    called: bool,
+    asked_whose: Option<called_beside::Asked>,
     bus: Bus,
     topics: Topics,
     tells: mpsc::UnboundedSender<(String, Heard)>,
@@ -183,6 +187,11 @@ async fn open(service: Service) -> Option<Stream> {
 }
 
 impl Ear {
+    /// No line is open any more.
+    fn over(&mut self) {
+        (self.sound, self.called, self.asked_whose) = (None, false, None);
+    }
+
     fn say_turn(&mut self, turn: &HearingTurn) {
         self.turn_said = Instant::now();
         if let Err(error) = self.turns.publish_json(monotonic_us(), turn) {
@@ -285,7 +294,11 @@ impl Ear {
     }
 
     fn hears(&mut self, at_us: u64, block: &[i16; BLOCK], own: Option<bool>) {
-        let step = self.turn.hear(at_us, block, own);
+        let step = if own == Some(true) && self.lines.is_beside() {
+            self.turn.covered(block)
+        } else {
+            self.turn.hear(at_us, block, own)
+        };
         if self.sound.is_some() && step != Step::Resumed {
             let sound = self.plain.other(at_us + BLOCK_US, block);
             self.give_heard(sound);
@@ -308,18 +321,7 @@ impl Ear {
                 (self.began_us, self.whose_asked) = (at_us, false);
                 self.began(spoke_us, plain.unwrap_or(sound));
             }
-            Step::Pauses { since_us } => {
-                let missing = self.plain.spoke(since_us);
-                self.give_heard(missing);
-                self.pauses(true, since_us);
-                self.asks_the_ears(since_us);
-                self.asks_whose(WhoseVoice::LEAST_SAMPLES);
-                if !self.judges().is_empty() {
-                    self.turn.ask(since_us);
-                }
-                let spoke = self.turn.spoke();
-                self.give(Sound::Pause { since_us, spoke });
-            }
+            Step::Pauses { since_us } => self.paused(since_us),
             Step::Resumed => {
                 self.asked = None;
                 self.give(Sound::Speaks);
@@ -333,12 +335,26 @@ impl Ear {
                 self.plain.over();
                 let spoke = self.turn.spoke();
                 self.give(Sound::Over { spoke });
-                self.sound = None;
+                self.over();
                 if let Some(turn) = self.lines.ended(spoke_us, monotonic_us()) {
                     self.say_turn(&turn);
                 }
             }
         }
+    }
+
+    /// They pause since `since_us`.
+    fn paused(&mut self, since_us: u64) {
+        let missing = self.plain.spoke(since_us);
+        self.give_heard(missing);
+        self.pauses(true, since_us);
+        self.asks_the_ears(since_us);
+        self.asks_whose(WhoseVoice::LEAST_SAMPLES);
+        if !self.judges().is_empty() {
+            self.turn.ask(since_us);
+        }
+        let spoke = self.turn.spoke();
+        self.give(Sound::Pause { since_us, spoke });
     }
 
     /// "Stop" or "wait" was heard at `word_us`, over something of the lamp's. The sound it was heard in is read for that word
@@ -442,6 +458,7 @@ impl Ear {
         } else {
             OpenedBy::Person
         };
+        (self.called, self.asked_whose) = (false, None);
         let (by, service) = self.reader();
         let (line, turn) = self.lines.began(spoke_us, by, opened);
         self.say_turn(&turn);
@@ -486,6 +503,11 @@ impl Ear {
                         && let Some(line) = self.lines.grew(&words)
                     {
                         self.say_line(&line);
+                    }
+                }
+                Heard::First(Told::SinceName(words)) => {
+                    if self.lines.open() == Some(line.as_str()) {
+                        self.since_name(words);
                     }
                 }
                 Heard::First(Told::Paused(until_us, words)) => {
@@ -649,7 +671,7 @@ impl Ear {
 
     /// The senses shut: no sound is kept, and none goes out any more.
     fn shut(&mut self) {
-        self.sound = None;
+        self.over();
         self.somebody.forget();
         self.whose.forget();
         if let Some(next) = self.next.take() {
@@ -683,7 +705,7 @@ impl Ear {
             self.plain.over();
             let spoke = self.turn.spoke();
             self.give(Sound::Over { spoke });
-            self.sound = None;
+            self.over();
             if let Some(turn) = self.lines.ended(spoke_us, monotonic_us()) {
                 self.say_turn(&turn);
             }
@@ -721,13 +743,13 @@ pub fn serve(
     let writers = CallVerdict::WRITERS;
     let mut verdicts = from(bus, CallVerdict::TOPIC, CallVerdict::TYPE, writers)?;
     let mut pauses = from(bus, CallPause::TOPIC, CallPause::TYPE, CallPause::WRITERS)?;
+    let mut names = bus.subscribe_typed(NameHeard::TOPIC, NAME, NameHeard::TYPE)?;
     let mut sound = bus.subscribe_typed(topics.microphone, NAME, Audio::TYPE)?;
     let mut plain = bus.subscribe_typed(PLAIN, NAME, Audio::TYPE)?;
     let mut over_voice = bus.subscribe_typed(Audio::OVER_VOICE_TOPIC, NAME, Audio::TYPE)?;
     let mut words = from(bus, StopHeard::TOPIC, StopHeard::TYPE, StopHeard::WRITERS)?;
     let writers = SpeakerPlayed::WRITERS;
     let mut played = from(bus, SpeakerPlayed::TOPIC, SpeakerPlayed::TYPE, writers)?;
-    let mut names = bus.subscribe_typed(NameHeard::TOPIC, NAME, NameHeard::TYPE)?;
     let mut world = bus.subscribe_typed(WorldState::TOPIC, NAME, WorldState::TYPE)?;
     let mut talk_until: Option<Instant> = None;
     // Kept, and said by programs that end once they have: nobody there to check.
@@ -778,6 +800,8 @@ pub fn serve(
         somebody,
         whose,
         whose_asked: false,
+        called: false,
+        asked_whose: None,
         bus: bus.clone(),
         topics,
         tells,
@@ -820,11 +844,6 @@ pub fn serve(
             if let Ok(state) = message.parse::<WorldState>() {
                 let until = Instant::now() + WorldState::LASTS;
                 talk_until = (state.conversation_open && !message.expired).then_some(until);
-            }
-        }
-        while let Some(message) = names.recv(Duration::ZERO)? {
-            if message.parse::<NameHeard>().is_ok() {
-                ear.begins_better();
             }
         }
         let now = Instant::now();
@@ -932,6 +951,17 @@ pub fn serve(
             }
         }
         ear.tells();
+        while let Some(message) = names.recv(Duration::ZERO)? {
+            if let Ok(heard) = message.parse::<NameHeard>()
+                && heard.check().is_ok()
+            {
+                ear.begins_better();
+                if heard.score >= NameHeard::ITS_NAME {
+                    let ago_us = u64::from(heard.ago_ms) * 1_000;
+                    ear.named(message.header.at_us.saturating_sub(ago_us));
+                }
+            }
+        }
         while let Some(message) = verdicts.recv(Duration::ZERO)? {
             if let Ok(verdict) = message.parse::<CallVerdict>()
                 && verdict.check().is_ok()
@@ -951,6 +981,7 @@ pub fn serve(
             if let Ok(answer) = message.parse::<CallPause>()
                 && answer.check().is_ok()
                 && ear.lines.open() == Some(answer.line.as_str())
+                && !ear.whose_words(&answer)
             {
                 ear.turn.judged(answer.until_us, answer.finished);
             }
@@ -985,5 +1016,6 @@ pub fn serve(
     Ok(())
 }
 
+mod called_beside;
 #[cfg(test)]
 mod tests;

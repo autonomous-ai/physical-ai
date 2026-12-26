@@ -606,6 +606,7 @@ impl Hearing {
         self.finals
             .push((waiting.request, Some(waiting.line.clone())));
         self.push(HearingLine {
+            since_name: false,
             line: waiting.line,
             r#final: true,
             called,
@@ -665,6 +666,7 @@ impl Hearing {
     ) {
         let (who, face) = apart(who);
         self.push(HearingLine {
+            since_name: false,
             line: line.to_owned(),
             r#final: false,
             called,

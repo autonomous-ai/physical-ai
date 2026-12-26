@@ -998,6 +998,7 @@ fn a_line_opening_is_recalled_ahead_and_the_mind_takes_it() {
             .publish_json(
                 pai_ipc::monotonic_us(),
                 &HearingLine {
+                    since_name: false,
                     line: id.into(),
                     r#final: false,
                     called: Called {

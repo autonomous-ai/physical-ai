@@ -673,6 +673,10 @@ pub enum TurnState {
     Pausing,
     Ended,
     Resumed,
+    /// Somebody speaks who did so already before the line that was just cut out of the same sound: a radio, or people in
+    /// a talk of their own (contract 0.331). Said until that line ends, in its pauses too. Whoever asked the lamp has
+    /// finished, and nobody who asks waits for this voice.
+    GoesOn,
 }
 
 /// The turn (`hearing/turn`): where the line a person is saying is, so the
@@ -709,6 +713,12 @@ impl HearingTurn {
 
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest).lasting(Self::LASTS)
+    }
+
+    /// Whether somebody is in the middle of a line that may be for the lamp: not one that is over, nor a voice that only
+    /// goes on beside whoever asked.
+    pub fn may_ask(&self) -> bool {
+        !matches!(self.state, TurnState::Ended | TurnState::GoesOn)
     }
 
     pub fn check(&self) -> Result<(), Invalid> {
@@ -1015,6 +1025,10 @@ pub struct HearingLine {
     /// another voice has spoken in the line since. [`CallPause`] answers it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub until_us: Option<u64>,
+    /// With `until_us`, but at no pause (contract 0.331): somebody was speaking already as the lamp's name was said, and
+    /// `words` are what was heard from the name on until that moment, whoever said it. [`CallPause::theirs`] answers it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub since_name: bool,
     /// How it sounded: with the final line, and at a pause (`until_us`), so far (contract 0.332).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sound: Option<HeardSound>,
@@ -1149,6 +1163,9 @@ impl HearingLine {
         {
             return invalid("until_us is a moment, of an open line's words".into());
         }
+        if self.since_name && self.until_us.is_none() {
+            return invalid("since_name is of the words until until_us".into());
+        }
         if (self.person_sure)
             .is_some_and(|sure| sure > 100 || !(self.r#final || self.until_us.is_some()))
         {
@@ -1239,6 +1256,10 @@ pub struct CallPause {
     /// The pause it is of, as it came. It says nothing of a later one.
     pub until_us: u64,
     pub finished: Finished,
+    /// Of a line told with [`HearingLine::since_name`]: which of its `words` whoever called the lamp said, from the first of
+    /// them up to, not with, the second number. Only with a `yes`: they have finished, and others' words follow.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub theirs: Option<(u16, u16)>,
     pub at_us: u64,
 }
 
@@ -1257,6 +1278,9 @@ impl CallPause {
         check_id("line", &self.line)?;
         if self.until_us == 0 || self.at_us < self.until_us {
             return invalid("a pause is answered after it began".into());
+        }
+        if (self.theirs).is_some_and(|(from, to)| from >= to || self.finished != Finished::Yes) {
+            return invalid("theirs are some words, of somebody who has finished".into());
         }
         Ok(())
     }

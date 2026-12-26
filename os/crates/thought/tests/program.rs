@@ -197,6 +197,7 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
         .publish_json(
             now,
             &HearingLine {
+                since_name: false,
                 line: "line-7".into(),
                 r#final: true,
                 called: Called {
@@ -392,6 +393,7 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
     let mut say = |line: &str| {
         let now = monotonic_us();
         let said = HearingLine {
+            since_name: false,
             line: line.into(),
             r#final: true,
             called: Called {

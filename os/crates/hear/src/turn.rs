@@ -127,6 +127,19 @@ pub enum Step {
     Ended { spoke_us: u64 },
 }
 
+/// A line that began in the middle of another, and where that one ended.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Another {
+    /// The last speech of the line before ended here, and so many seconds into its sound.
+    pub spoke_us: u64,
+    pub spoke: f64,
+    /// The new line begins here, with this sound so far.
+    pub at_us: u64,
+    pub sound: Vec<i16>,
+    /// They pause since, long enough for it to be a pause.
+    pub pauses_since_us: Option<u64>,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Judged {
     /// Not asked in this pause.
@@ -149,7 +162,11 @@ enum Asked {
 }
 
 struct Open {
+    /// When its sound begins.
+    from_us: u64,
     sound: Vec<i16>,
+    /// Which of its blocks are speech.
+    speaks: Vec<bool>,
     speech: u16,
     quiet: u16,
     spoke_us: u64,
@@ -223,6 +240,18 @@ impl Turn {
         self.scored(at_us, block, score)
     }
 
+    /// The next block of a line that somebody says beside the lamp's own words (`TurnState::GoesOn`), and it is the lamp's
+    /// own sound. Whether they go on can't be heard in it: it is neither speech nor quiet. What is heard between the lamp's
+    /// words says it.
+    pub fn covered(&mut self, block: &[i16; BLOCK]) -> Step {
+        score(&mut self.vad, block);
+        if let Some(open) = self.open.as_mut() {
+            open.sound.extend_from_slice(block);
+            open.speaks.push(false);
+        }
+        Step::Goes
+    }
+
     /// Whether they have finished is asked of the mind, for the pause after `until_us`. Until it says
     /// something, the line stays open for as long as it does at most by its sound.
     pub fn ask(&mut self, until_us: u64) {
@@ -247,6 +276,38 @@ impl Turn {
     /// The open line, if nobody has spoken in it since `until_us`.
     fn in_pause(&mut self, until_us: u64) -> Option<&mut Open> {
         (self.open.as_mut()).filter(|open| open.quiet > 0 && open.spoke_us == until_us)
+    }
+
+    /// Somebody else began to speak at `at_us`, in the middle of the open line: it was over there, and the rest is the open
+    /// line now. None if nobody has spoken since, or nobody had before.
+    pub fn another(&mut self, at_us: u64) -> Option<Another> {
+        let open = self.open.as_mut()?;
+        let first = (at_us.checked_sub(open.from_us)? / BLOCK_US) as usize;
+        let (before, since) = open.speaks.split_at_checked(first)?;
+        let spoke = 1 + before.iter().rposition(|speaks| *speaks)?;
+        let speech = since.iter().filter(|speaks| **speaks).count();
+        if speech == 0 {
+            return None;
+        }
+        let over = Another {
+            spoke_us: open.from_us + spoke as u64 * BLOCK_US,
+            spoke: (spoke as u64 * BLOCK_US) as f64 / 1e6,
+            at_us: open.from_us + first as u64 * BLOCK_US,
+            pauses_since_us: (open.quiet >= ASKED_AT).then_some(open.spoke_us),
+            sound: open.sound.split_off(first * BLOCK),
+        };
+        open.speaks.drain(..first);
+        open.sound.clone_from(&over.sound);
+        open.from_us = over.at_us;
+        open.speech = u16::try_from(speech).unwrap_or(u16::MAX);
+        open.asked = Asked::Nobody;
+        // What was asked of the pause was of both.
+        open.judged = Judged::Not;
+        self.judge.cancel();
+        self.utterance += 1;
+        let spoke = open.speaks.iter().rposition(|speaks| *speaks);
+        self.spoke = spoke.map_or(0, |last| (last + 1) * BLOCK);
+        Some(over)
     }
 
     /// The senses shut, or sound was lost: nothing heard before counts any more. When the open line's last speech
@@ -275,7 +336,8 @@ impl Turn {
         if !speaks(scores.clone()) {
             return Step::Quiet;
         }
-        let speech = scores.filter(|score| *score >= SPEECH).count();
+        let speaks: Vec<bool> = scores.map(|score| score >= SPEECH).collect();
+        let speech = speaks.iter().filter(|speaks| **speaks).count();
         self.utterance += 1;
         let began_us = self.before.front().map_or(at_us, |(at_us, ..)| *at_us);
         let first = self.before.iter().find(|(_, _, score)| *score >= SPEECH);
@@ -285,7 +347,9 @@ impl Turn {
             .collect();
         self.spoke = sound.len();
         self.open = Some(Open {
+            from_us: began_us,
             sound: sound.clone(),
+            speaks,
             speech: speech as u16,
             quiet: 0,
             spoke_us: at_us + BLOCK_US,
@@ -304,6 +368,7 @@ impl Turn {
             return Step::Quiet;
         };
         open.sound.extend_from_slice(block);
+        open.speaks.push(score >= SPEECH);
         while let Some(outcome) = self.judge.poll() {
             if open.judged == Judged::Asked(outcome.token) {
                 open.judged = (outcome.result)
@@ -488,6 +553,51 @@ mod tests {
         assert_eq!(heard.turn.sound().len(), 30 * BLOCK);
     }
 
+    /// A radio talks, and somebody speaks into it: theirs is a line of its own, which ends as any other.
+    #[test]
+    fn one_who_speaks_into_an_open_line_begins_another() {
+        let mut heard = Heard::new(None);
+        heard.hears(400, 0.9);
+        heard.hears(10, 0.0);
+        heard.hears(100, 0.9);
+        let another = heard.turn.another(410 * BLOCK_US).unwrap();
+        assert_eq!(
+            (another.spoke_us, another.at_us, another.pauses_since_us),
+            (400 * BLOCK_US, 410 * BLOCK_US, None)
+        );
+        assert!((another.spoke - 4.0).abs() < 1e-9, "{}", another.spoke);
+        assert_eq!(another.sound.len(), 100 * BLOCK);
+        assert_eq!(heard.turn.sound(), another.sound);
+        assert_eq!(heard.turn.spoken().len(), 100 * BLOCK);
+        let steps = heard.hears(60, 0.0);
+        let since_us = 510 * BLOCK_US;
+        assert_eq!(
+            steps,
+            [
+                (20, Step::Pauses { since_us }),
+                (60, Step::Ended { spoke_us: since_us })
+            ]
+        );
+        assert_eq!(heard.turn.another(500 * BLOCK_US), None, "no line is open");
+    }
+
+    /// Heard late, in the pause after it. With nobody before it or after it, there are no two lines.
+    #[test]
+    fn another_line_may_pause_already_and_needs_speech_on_both_sides() {
+        let mut heard = Heard::new(Some(0.2));
+        heard.hears(200, 0.9);
+        let asks = heard.judge.0.lock().unwrap().asks;
+        heard.hears(30, 0.0);
+        assert_eq!(heard.turn.another(0), None);
+        assert_eq!(heard.turn.another(210 * BLOCK_US), None);
+        assert_eq!(heard.judge.0.lock().unwrap().asks, asks + 1);
+        let another = heard.turn.another(100 * BLOCK_US).unwrap();
+        assert_eq!(another.pauses_since_us, Some(200 * BLOCK_US));
+        heard.hears(1, 0.0);
+        let asked = heard.judge.0.lock().unwrap().asks;
+        assert_eq!(asked, asks + 2, "of its own sound alone");
+    }
+
     #[test]
     fn the_plain_microphone_is_heard_by_the_same_measure_and_only_while_it_is_there() {
         let mut beside = Beside::default();
@@ -505,6 +615,26 @@ mod tests {
 
     /// The lamp's first words, before anybody can tell them from a person's, begin no line. A line that a person began
     /// goes on through such sound, and only the lamp's own ends it.
+    #[test]
+    fn under_the_lamps_own_words_nobody_can_hear_that_a_voice_beside_them_paused() {
+        let mut heard = Heard::new(None);
+        assert!(matches!(
+            heard.hears(30, 0.9)[..],
+            [(6, Step::Began { .. })]
+        ));
+        for _ in 0..500 {
+            assert_eq!(heard.turn.covered(&[1; BLOCK]), Step::Goes);
+        }
+        assert!(heard.turn.open());
+        // Not heard between the lamp's words either, the voice has stopped: what quiet there is adds up.
+        assert_eq!(heard.hears(19, 0.0), []);
+        heard.turn.covered(&[1; BLOCK]);
+        assert!(matches!(
+            heard.hears(41, 0.0)[..],
+            [(1, Step::Pauses { .. }), (41, Step::Ended { .. })]
+        ));
+    }
+
     #[test]
     fn sound_that_may_be_anybodys_begins_no_line_and_keeps_one_open() {
         let mut heard = Heard::new(None);

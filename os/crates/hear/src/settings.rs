@@ -26,7 +26,8 @@ pub struct Settings {
     /// Live, by the model the room's lines go to.
     pub live: Service,
     pub by: HeardBy,
-    /// Live, by the better one, for a talk's lines: where the room's go to another (the product owner's split).
+    /// Live, by the better one, for a talk's lines and for what follows the lamp's name while somebody else talks: where the
+    /// room's go to another (the product owner's split).
     pub talk: Option<Service>,
     /// For a whole line.
     pub whole: Service,
@@ -202,7 +203,8 @@ mod tests {
             (LIVE, HeardBy::Nova)
         );
         assert_eq!(theirs.whole.address, WHOLE);
-        for service in [theirs.live, theirs.whole] {
+        assert_eq!(theirs.called.address, LIVE);
+        for service in [theirs.live, theirs.called, theirs.whole] {
             assert_eq!(
                 (service.key.as_str(), service.signs),
                 ("their-key", "Token")

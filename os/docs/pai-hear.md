@@ -20,9 +20,9 @@ lamp's voice, and has no switch. A line with no words is said as one with no wor
 | `speaker/played` | `pai-sound` | until when the lamp itself sounded |
 | `gate/senses` | `pai-gate` | shut, or not said for 1.5 s: it takes nothing in, ends its open line without words, and forgets the sound it holds |
 | `call/verdict` | `pai-mind` | a line called, or a talk going on: which speech to text hears it (below); and that it has a second reading's words |
-| `call/pause` | `pai-mind` | whether the person has finished (contract 0.249) |
+| `call/pause` | `pai-mind` | whether the person has finished (contract 0.249), and which words are theirs where others talk on (contract 0.331) |
 | `world/state` | `pai-world` | whether a talk with the lamp is open: who hears the next line |
-| `name/heard` | `pai-name` | something like the lamp's name in the open line: it is read again from its pause on, or at once if it pauses |
+| `name/heard` | `pai-name` | something like the lamp's name in the open line: it is read again from its pause on, or at once if it pauses. In a line that was open already, somebody calls beside a voice that goes on (below) |
 | `stop/heard` | `pai-stop` | a "stop" or "wait" over something of the lamp's: its sound is read by itself ([contract 0.356](contract/0.356.md)) |
 | `mic2/over_voice` | `pai-sound` | the sound such a word was heard in, and for nothing else |
 | `setup/language` | `pai-setup` | the language the owner chose: every line from the next on is heard in it, with no new start. None chosen, or English: what the settings file names (`stt_language`), or English |
@@ -75,6 +75,20 @@ acts on those; only the comparison reads them.
 6. **The live reading failed:** the line's own sound, which `pai-hear` still has, is read whole in one request.
    If that fails too, it is told with the words that were there before it broke off, marked `sound.early`, and with
    `words_unknown` if there were none. The next line opens a new connection.
+
+## Called beside a radio, or while others talk
+
+Then the line is open since before the call and grows quiet for nobody, so no pause ends what the caller says (contract
+[0.331](contract/0.331.md)).
+
+1. **`name/heard` in an open line, too late to be its opening:** somebody was speaking already. From the name on Nova hears
+   along on a connection of its own ([since_name.rs](../crates/hear/src/since_name.rs)) and says when each word was spoken.
+2. **The mind is asked whose words they are** (`hearing/line` with `since_name`), one question at a time, with more words each time.
+3. **Once it says where the caller's words end** (`call/pause` with `theirs`), the line is cut there
+   ([called_beside.rs](../crates/hear/src/ear/called_beside.rs)): what came before, the caller's, and what goes on beside them.
+4. **What goes on** is told as `goes_on` until it ends. An answer doesn't wait for it.
+
+A voice that begins only after the name is not in this yet.
 
 ## The lamp's own voice
 

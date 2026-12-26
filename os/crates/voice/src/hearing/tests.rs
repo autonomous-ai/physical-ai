@@ -1663,6 +1663,7 @@ fn the_rest_ends_as_something_comes() {
 #[test]
 fn when_a_line_began_is_known_by_its_id() {
     let line = |line: &str, start_us: u64| HearingLine {
+        since_name: false,
         line: line.to_owned(),
         r#final: true,
         called: not_called(),
