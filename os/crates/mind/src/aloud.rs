@@ -319,13 +319,18 @@ pub(crate) struct Readings {
 /// `line` with the words its second reading brought. With none brought it keeps its first ones, but
 /// for a line only the stream took as for the lamp, by its words, when that reading found that there
 /// were none in its sound: it is no line, as by a first reading ([`line_of`]); one of a care turn is
-/// answered all the same. The same words in
+/// answered all the same. Its better words are judged as the first ones were ([`Mind::care_of`]), so
+/// the lamp's own line heard back is nobody's call for help. The same words in
 /// another spelling change nothing, so the talk begun for the line is its answer still.
-pub(crate) fn read_better(mut line: Line, read: MindHearRequest) -> Option<Line> {
+pub(crate) fn read_better(mind: &Mind, mut line: Line, read: MindHearRequest) -> Option<Line> {
     if read.none_heard && line.why == Some(CalledWhy::ForMe) && !line.care {
         return None;
     }
-    line.care |= read.care || pai_care::said_harm(&read.words);
+    let marked = pai_care::Heard {
+        harm: false,
+        turn: read.care,
+    };
+    line.care |= mind.care_of(&read.words, marked).turn;
     if !read.words.trim().is_empty() && !same_words(&line.words, &read.words) {
         line.words = read.words;
     }
@@ -563,7 +568,7 @@ impl Mind {
         if let Some(read) = early.and_then(|at| readings.early.remove(at)) {
             drop(readings);
             let id = line.line.clone();
-            let better = read_better(line, read);
+            let better = read_better(self, line, read);
             if better.is_none() {
                 self.had_no_words(&id);
             }
@@ -603,7 +608,7 @@ impl Mind {
         Some(match one.at_us > self.senses.forgot_us() {
             true => {
                 let id = read.line.clone();
-                read_better(one.line, read).map_or(Reread::NoLine(id), Reread::Answered)
+                read_better(self, one.line, read).map_or(Reread::NoLine(id), Reread::Answered)
             }
             false => Reread::Forgotten(one.line),
         })
