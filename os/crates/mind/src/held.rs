@@ -306,6 +306,8 @@ pub struct StillOpen {
     pub at_us: u64,
     /// What was asked for it already ([`asked_for`]).
     pub asked_for: String,
+    /// It was said in need: its answer is a care turn, whichever line it is given with.
+    pub care: bool,
 }
 
 /// What the model answers: a line's own `words`, after those that wait for their answer still, a line each and
@@ -589,6 +591,7 @@ impl Held {
                 theirs,
                 at_us: asked.at_us,
                 asked_for: asked_for(asked),
+                care: asked.whose.care,
             })
         });
         open.collect()

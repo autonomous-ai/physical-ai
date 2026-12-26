@@ -15747,6 +15747,32 @@ async fn who_said_it_stays_who_said_it_when_they_leave_during_the_answer() {
     }
 }
 
+/// Words in need, and nobody heard any of the answer: they are answered with the next line, and that is a care turn
+/// too. Not when somebody known to be another says it: they are told nothing of it.
+#[tokio::test]
+async fn what_waits_in_need_makes_the_next_answer_a_care_turn() {
+    let ben = "p-fedcba9876543210";
+    for (first, care, then) in [(ANA, true, true), (ANA, false, false), (ben, true, false)] {
+        let (mind, _, _, _) = remembering(Vec::new(), Stage::default());
+        let by = Sayer {
+            person: Some(first.to_owned()),
+            ..Sayer::default()
+        };
+        let whose = held::Whose { by, care };
+        mind.held.answering("l-0", whose, "I can't go on.", 1);
+        let next = |unheard: bool| Line {
+            cut: Some(CutHeard {
+                line: "l-0".into(),
+                heard: 0,
+                unheard,
+            }),
+            ..from("7", "Hello?")
+        };
+        assert_eq!(mind.open_in_care(&next(true)), then, "{first} {care}");
+        assert!(!mind.open_in_care(&next(false)), "they heard its answer");
+    }
+}
+
 /// Asked for what it wasn't told, it thinks back by its own words and the days, of whoever asked,
 /// and words what came.
 #[tokio::test]

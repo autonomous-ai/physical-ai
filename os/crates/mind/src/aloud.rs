@@ -593,7 +593,20 @@ impl Mind {
             line.cut = Some(cut.clone());
         }
         self.held.told_unheard(line.cut.as_ref());
+        line.care |= self.open_in_care(&line);
         line
+    }
+
+    /// Whether `line` is answered together with words in need whose answer nobody heard: a care turn then, as with
+    /// those that wait beside it ([`together`]).
+    pub(crate) fn open_in_care(&self, line: &Line) -> bool {
+        let Some(cut) = line.cut.as_ref().filter(|_| !line.is_note()) else {
+            return false;
+        };
+        let (world, judged) = (self.senses.world(), self.senses.judged());
+        let speaks = crate::held::Speaks::of(line, world.as_ref());
+        let open = self.held.unheard(cut, judged.as_ref(), &speaks);
+        open.iter().any(|open| open.care)
     }
 
     /// `sound`, begun at `start_us` and with no words, cut the last answer: the model says what is
@@ -840,6 +853,7 @@ impl Mind {
         // What became of the answer before it: heard in part, or not at all.
         line.cut = self.last_cut.lock().ok().and_then(|mut cut| cut.take());
         self.held.told_unheard(line.cut.as_ref());
+        line.care |= self.open_in_care(&line);
         let ids: Vec<String> = lines.iter().map(|one| one.line.clone()).collect();
         Some(self.answer_as(line, &ids, lines.first()?).await)
     }
