@@ -88,8 +88,8 @@ impl WithRadio {
         let words = asked.words.as_deref().unwrap();
         let theirs = |word: &&str| *word == "call";
         let words: Vec<&str> = words.split(' ').collect();
-        let from = words.iter().position(|word| theirs(&word)).unwrap();
-        let to = 1 + words.iter().rposition(|word| theirs(&word)).unwrap();
+        let from = words.iter().position(theirs).unwrap();
+        let to = 1 + words.iter().rposition(theirs).unwrap();
         let theirs = (to < words.len()).then_some((from as u16, to as u16));
         let finished = theirs.map_or(Finished::No, |_| Finished::Yes);
         self.says(asked, finished, theirs);

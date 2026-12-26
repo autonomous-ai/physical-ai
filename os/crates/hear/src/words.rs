@@ -66,18 +66,25 @@ pub fn heard(message: &str) -> Option<Heard> {
         return None;
     }
     let best = results.channel?.alternatives.into_iter().next()?;
-    // Parakeet says no time with them.
-    let each = best.words.into_iter().map(|said| {
-        Some(Word {
-            word: said.punctuated_word.unwrap_or(said.word),
-            from: said.start?,
-            to: said.end?,
-        })
-    });
-    let each: Option<Vec<Word>> = each.collect();
+    let mut each = Vec::new();
+    for said in best.words {
+        // Parakeet says no time with them.
+        let (Some(from), Some(to)) = (said.start, said.end) else {
+            each.clear();
+            break;
+        };
+        // Nova may write one with a space in it ("10 AM"): whoever counts the words of a line counts two.
+        let written = said.punctuated_word.unwrap_or(said.word);
+        let words = written.split_whitespace().map(|word| Word {
+            word: word.to_owned(),
+            from,
+            to,
+        });
+        each.extend(words);
+    }
     Some(Heard {
         words: best.transcript.trim().to_owned(),
-        each: each.unwrap_or_default(),
+        each,
         r#final: results.is_final,
         asked_for: results.from_finalize,
         from: results.start,
@@ -238,6 +245,9 @@ mod tests {
         words.add(result(true, &[("What", 0.9), ("time?", 1.2)]));
         assert_eq!(each(&words).len(), 4);
         assert_eq!(words.settled(), Some("Hey Lamp, What time?"));
+        // One word of Nova's may be two of a line's.
+        let at_ten = result(true, &[("At", 2.0), ("10 AM.", 2.3)]);
+        assert_eq!(at_ten.each.len(), at_ten.words.split_whitespace().count());
     }
 
     #[test]
