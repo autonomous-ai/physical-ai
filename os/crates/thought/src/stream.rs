@@ -1544,6 +1544,8 @@ pub struct Stream {
     spoke_us: Option<u64>,
     /// When a line with words was last heard, so the stream knows whether it spoke last.
     heard_us: Option<u64>,
+    /// Last words addressed to the lamp, by the line's time even when the verdict came later.
+    addressed_us: Option<u64>,
     /// The world's events said while not awake, with when: the newest [`WAKE_KEEPS`] of them
     /// are told at the wake. A fresh conversation keeps them.
     before_waking: Vec<(u64, String)>,
@@ -1685,6 +1687,7 @@ impl Stream {
             words_us: None,
             spoke_us: None,
             heard_us: None,
+            addressed_us: None,
             once: Vec::new(),
             asked: std::collections::VecDeque::new(),
             starting: Vec::new(),
@@ -1991,6 +1994,7 @@ impl Stream {
         // What people said most of all, its acts, what the world said, and what people did after.
         self.past.clear();
         self.spoke_us = None;
+        self.addressed_us = None;
         self.asked.clear();
         self.saying.clear();
         // Its own notes may hold what was forgotten too.
@@ -2567,16 +2571,36 @@ impl Stream {
                 for_how_long(now_us.saturating_sub(words))
             ));
         }
-        // Its own words were the last said: a fact, so it can leave the others their turn. Told it,
-        // the stream spoke again within 10 s of its answer in none of 120 talks, not 19, and asked
-        // the same thing twice in none, not 12 (core-loop-m2 on #12464, 24 Dec).
+        // A reply is a line to the lamp. A radio in the room does not answer it. Name the
+        // words only while still kept, and only after the step which tells them as news.
         if let Some(said) = self.spoke_us
-            && self.heard_us.is_none_or(|heard| heard < said)
+            && self.addressed_us.is_none_or(|reply| reply < said)
         {
-            text.push_str(&format!(
-                "You spoke last, {}, and nobody has answered yet.\n",
-                ago(now_us.saturating_sub(said))
-            ));
+            let last = self.past.iter().rev().find_map(|past| match &past.what {
+                What::Said(line)
+                    if line.at_us == said
+                        && line.own
+                        && !line.cut
+                        && self
+                            .conversation
+                            .until_us()
+                            .is_some_and(|end| past.came_us <= end) =>
+                {
+                    Some(&line.text)
+                }
+                _ => None,
+            });
+            let when = ago(now_us.saturating_sub(said));
+            if let Some(words) = last {
+                text.push_str(&format!(
+                    "You said {when}: \"{}\" — nobody has answered you yet.\n",
+                    quoted(words)
+                ));
+            } else if self.heard_us.is_none_or(|heard| heard < said) {
+                text.push_str(&format!(
+                    "You spoke last, {when}, and nobody has answered yet.\n"
+                ));
+            }
         }
         if !self.notes.is_empty() {
             text.push_str("Notes you wrote in the last 10 minutes:\n");
@@ -3140,7 +3164,10 @@ impl Stream {
             // One that never began, or began and ended between two looks.
             self.starting.retain(|start| start.ask != did.ask);
             self.saying.retain(|say| say.ask != did.ask);
-            self.keep_act(now_us, did);
+            // A wish to repeat an unanswered question is over. Only the actual line remains.
+            if did.went != pai_mind::moment::quiet::ASKED_BEFORE {
+                self.keep_act(now_us, did);
+            }
         }
         for found in std::mem::take(&mut fresh.found) {
             self.happens(now_us, found.at_us, What::Found(found));
@@ -3231,6 +3258,12 @@ impl Stream {
                 let named =
                     self.named.contains(&heard.line) && !self.reworded.contains(&heard.line);
                 heard.text = pai_mind::call::addressed(&heard.text, named).into_owned();
+            }
+            if let What::Heard(heard) = &past.what
+                && heard.to_lamp == Some(true)
+                && !heard.text.trim().is_empty()
+            {
+                self.addressed_us = self.addressed_us.max(Some(heard.at_us));
             }
         }
         // The newest few wait for the next moment, whichever of them it shows.

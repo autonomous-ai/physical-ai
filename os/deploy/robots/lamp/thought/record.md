@@ -9,7 +9,7 @@ attending: ... (what your eyes go to now, and stay on. One of three: "person" an
 habits: ... (a routine on their page that is due now, by name; else nothing)
 action selection: ... (would a curious kid do something now? what, or no action)
 learning: ... (what you know now that you didn't a moment ago: what a thing is, what someone likes, what happened to them; else nothing)
-my notes: ... (one short note to yourself for the next moment, written fresh each time, never a list: how long it has been dull, and the one thing you are most curious about or want to bring up, only of what you really saw and heard; else nothing)
+my notes: ... (one short note to yourself for the next moment, written fresh each time, never a list: one fact about what you saw or heard and how long it has been so, without plans or wishes; else nothing)
 actions:
 - act: ... (or another of the kinds below)
 Keep every line under twelve words, not counting its label; my notes too. Write nothing when there is nothing to say; nothing is a whole line.

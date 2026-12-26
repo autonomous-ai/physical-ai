@@ -4955,8 +4955,8 @@ async fn a_long_quiet_with_someone_there_is_told() {
 }
 
 /// While the lamp's own words are the last said, the moment says so and for how long: told it, the
-/// stream lets the others have their turn (core-loop-m2, #12464, 24 Dec). A line heard ends it; a
-/// sound with no words doesn't.
+/// stream lets the others have their turn (core-loop-m2, #12464, 24 Dec). Only words to the lamp
+/// answer it, even if the verdict comes later.
 #[tokio::test]
 async fn the_lamp_is_told_it_spoke_last() {
     use crate::stream::Said;
@@ -4978,7 +4978,7 @@ async fn the_lamp_is_told_it_spoke_last() {
         stream.poll(now_us, &awake(), fresh);
         tokio::time::sleep(Duration::from_millis(20)).await;
         let words = model.asked().last().unwrap().words.clone();
-        let line = words.lines().find(|line| line.contains("spoke last"));
+        let line = words.lines().find(|line| line.contains("has answered"));
         line.map(str::to_owned)
     };
     assert_eq!(told(1_000_000, heard("a long day")).await, None);
@@ -4990,7 +4990,7 @@ async fn the_lamp_is_told_it_spoke_last() {
     let last = told(24_000_000, Fresh::default()).await;
     assert_eq!(
         last.as_deref(),
-        Some("You spoke last, 20 s ago, and nobody has answered yet.")
+        Some(r#"You said 20 s ago: "Is it nearly done?" — nobody has answered you yet."#)
     );
     // A sound with no words is nobody's answer, though it comes as a line.
     let sound = Fresh {
@@ -5000,10 +5000,17 @@ async fn the_lamp_is_told_it_spoke_last() {
     let last = told(27_000_000, sound).await;
     assert_eq!(
         last.as_deref(),
-        Some("You spoke last, 23 s ago, and nobody has answered yet.")
+        Some(r#"You said 23 s ago: "Is it nearly done?" — nobody has answered you yet."#)
     );
-    assert_eq!(told(30_000_000, heard("nearly")).await, None);
-    assert_eq!(told(40_000_000, Fresh::default()).await, None);
+    let mut radio = worded(30_000_000, "Here is the news");
+    radio.heard[0].to_lamp = Some(false);
+    assert!(told(30_000_000, radio).await.is_some());
+    let later = told(304_000_000, Fresh::default()).await.unwrap();
+    assert!(later.contains("Is it nearly done?"), "{later}");
+    let mut reply = worded(305_000_000, "nearly");
+    reply.heard[0].to_lamp = Some(true);
+    assert_eq!(told(305_000_000, reply).await, None);
+    assert_eq!(told(309_000_000, Fresh::default()).await, None);
 }
 
 /// A forget drops what the stream said it saw: the first picture after it comes with no "What
@@ -6662,7 +6669,12 @@ async fn what_it_asked_its_voice_to_say_is_told_until_it_is_said() {
         went: "dropped, expired, your ask".into(),
     };
     // Said: `pai-act` has had it and names it no more. Or let go, and told with why.
-    for did in [vec![], vec![expired]] {
+    let repeated = crate::stream::Did {
+        what: "talk".into(),
+        went: pai_mind::moment::quiet::ASKED_BEFORE.into(),
+        ..expired.clone()
+    };
+    for did in [vec![], vec![expired], vec![repeated]] {
         let turns = [own, RECORD, RECORD, RECORD].map(|said| Turn::says(&[said]));
         let model = Scripted::new(turns.to_vec());
         let mut stream = Stream::new(model.clone(), "opening".into());
@@ -6692,7 +6704,12 @@ async fn what_it_asked_its_voice_to_say_is_told_until_it_is_said() {
         assert!(told[1].contains(&told_as("3 s ago")), "{}", told[1]);
         assert!(!told[2].contains("not said yet"), "{}", told[2]);
         let why = "talk ask what the 'thud' was (dropped, expired, your ask)";
-        assert_eq!(told[2].contains(why), !did.is_empty(), "{}", told[2]);
+        if did.first().is_some_and(|end| end.what == "talk") {
+            assert!(!told[2].contains("thud"), "{}", told[2]);
+            assert!(!told[2].contains("asked_before"), "{}", told[2]);
+        } else {
+            assert_eq!(told[2].contains(why), !did.is_empty(), "{}", told[2]);
+        }
     }
 }
 

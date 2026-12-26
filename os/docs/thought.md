@@ -291,8 +291,9 @@ new.` (the PM's 21:18 on #12464, item 1: "it doesn't start anything"; pictures h
 camera went unremarked). **A long quiet with someone there** is told too: `Nothing has been said
 for 12 min.`, once no words have been heard or said for `QUIET_TOLD_AFTER` = 10 s and someone is
 in view. **Having spoken last** is told too: `You spoke last, 6 s ago, and nobody has answered yet.`,
-while the lamp's own words are the last said, so it can leave the others their turn. A line with no
-words in it is no answer. **A picture alone is no news to the history:** it makes no entry of
+On later steps it names the actual line while it is kept and whole. A line to the lamp ends
+the reminder. Voices elsewhere in the room leave the question open. A wish refused because it
+repeats an unanswered question ends silently. **A picture alone is no news to the history:** it makes no entry of
 its own and never stops a moment saying "Nothing new". A picture is never journaled or printed
 (`Frame`'s and the picture's `Debug` give its size or place alone). **Where the pictures come
 from:** `camera/glimpse`, a private call `pai-eyes` answers and `pai-thought.service` alone may
@@ -531,8 +532,8 @@ answer that names none leaves it. The talker is told it (`You feel happy, since 
 isn't: told its own word it names it again, and a small sadness over a hard report held for all 200 s of
 quiet in 4 of 15 talks, against 0 of 15 (24 Dec, off the lamp).
 
-**`my notes` are the stream's own running notes** (`StepAnswers::notes`, contract 0.91): what it is
-curious about, how the person seems, something to bring up. They come back once, at the next step,
+**`my notes` are the stream's own running notes** (`StepAnswers::notes`, contract 0.91): a fact from the
+moment and how long it has held, without a wish to say something. They come back once, at the next step,
 after the newest entry of the history; a forget drops them. They are not `note` actions, which
 `pai-memory` keeps.
 
