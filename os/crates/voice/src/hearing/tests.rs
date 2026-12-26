@@ -697,6 +697,7 @@ fn a_line_not_for_the_lamp_is_one_line_with_its_words_and_sound() {
     assert_eq!(
         last.sound,
         Some(HeardSound {
+            person_pending: false,
             for_ms: 3_000,
             over_room_db: Some(25),
             heard_by: None,

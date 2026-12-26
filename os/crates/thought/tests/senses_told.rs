@@ -683,9 +683,9 @@ fn senses(at_us: u64, second: u64) -> Vec<Sense> {
         ], checked!(HearingTurn)),
         // Heard whole.
         sense(Input::HearingLine, [
-            HearingLine { face: Some("7".into()), faced: true, opened: Some(OpenedBy::Person), sound: Some(HeardSound { for_ms: 900, over_room_db: Some(12), heard_by: Some(HeardBy::Nova), early: true, voice: Some(1) }),
+            HearingLine { face: Some("7".into()), faced: true, opened: Some(OpenedBy::Person), sound: Some(HeardSound { person_pending: false, for_ms: 900, over_room_db: Some(12), heard_by: Some(HeardBy::Nova), early: true, voice: Some(1) }),
                 person_sure: Some(90), who: Some(0), ..line(at_us, "l-1", Some("is my tea ready")) },
-            HearingLine { face: Some("8".into()), faced: false, opened: Some(OpenedBy::Touch), sound: Some(HeardSound { for_ms: 2_900, over_room_db: Some(3), heard_by: Some(HeardBy::Parakeet), early: false, voice: Some(2) }),
+            HearingLine { face: Some("8".into()), faced: false, opened: Some(OpenedBy::Touch), sound: Some(HeardSound { person_pending: false, for_ms: 2_900, over_room_db: Some(3), heard_by: Some(HeardBy::Parakeet), early: false, voice: Some(2) }),
                 person_sure: Some(20), who: Some(1), start_us: ago(5_000), called: Called { open: false, why: None }, ..line(at_us, "l-2", Some("what a day")) },
         ], checked!(HearingLine)).together(&["called"]).once(),
         // Words of need, and a second reading.

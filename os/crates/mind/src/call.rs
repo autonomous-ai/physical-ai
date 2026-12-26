@@ -49,7 +49,7 @@ pub use asked::{addressed, opens_with};
 
 use crate::{
     aloud::same_words,
-    for_me::{Room, Sounds, noise_likelier},
+    for_me::{Room, Sounds},
 };
 use pai_msgs::{
     CallKind, CallPause, CallVerdict, Called, CalledWhy, Finished, HearingLine, HearingWord,
@@ -214,6 +214,8 @@ pub struct AtAPause {
     pub waited: Vec<Duration>,
     /// Ask too whom it was said to: nothing else calls it, and that wasn't asked yet.
     pub to_whom: bool,
+    /// The sound estimate caught up with the words. Nothing else is asked again.
+    pub whom_only: bool,
     /// They had finished with these very words at a pause before: that isn't asked again.
     pub finished: bool,
 }
@@ -371,6 +373,8 @@ pub struct Call {
     to_ask: Vec<String>,
     /// Lines whose pause to ask it about.
     pauses: Vec<String>,
+    /// The sound service has finished with a pause already told.
+    estimates: Vec<(String, u64)>,
     /// Lines in which the lamp was called while somebody else spoke on, not yet asked about.
     beside: Vec<HearingLine>,
     /// Those read better since they were asked about.
@@ -491,7 +495,13 @@ impl Call {
     /// The pauses to ask the model about, drained: ask after each [`Call::take`].
     pub fn pauses_to_ask(&mut self) -> Vec<AtAPause> {
         let mut ask = Vec::new();
-        for id in std::mem::take(&mut self.pauses) {
+        let pauses = std::mem::take(&mut self.pauses)
+            .into_iter()
+            .map(|id| (id, None));
+        let estimates = std::mem::take(&mut self.estimates)
+            .into_iter()
+            .map(|(id, at)| (id, Some(at)));
+        for (id, estimate) in pauses.chain(estimates) {
             let Some(line) = self
                 .lines
                 .iter_mut()
@@ -502,15 +512,23 @@ impl Call {
             let Some(pause) = &mut line.pause else {
                 continue;
             };
-            let to_whom = (!line.judged || line.unsure) && pause.to == ToWhom::NotKnown;
+            let to_whom = (!line.judged || line.unsure)
+                && pause.to == ToWhom::NotKnown
+                && !pause.heard.sound.is_some_and(|sound| sound.person_pending);
+            if estimate.is_some_and(|at| at != pause.until_us || pause.over || !to_whom) {
+                continue;
+            }
             if to_whom {
                 pause.to = ToWhom::Asked;
                 if line.unsure {
                     line.word_asks.push((pause.until_us, pause.listened_us));
                 }
             }
-            pause.asked = true;
+            if estimate.is_none() {
+                pause.asked = true;
+            }
             ask.push(AtAPause {
+                whom_only: estimate.is_some(),
                 line: pause.heard.clone(),
                 until_us: pause.until_us,
                 waited: pause.waited.clone(),
@@ -557,6 +575,20 @@ impl Call {
             return;
         };
         if let Some(pause) = (line.pause.as_mut()).filter(|pause| pause.until_us == until_us) {
+            // A result or failure for this very pause. Keep any better words and
+            // never ask whether they finished again for a change in the sound.
+            if pause.heard.sound.is_some_and(|s| s.person_pending)
+                && !heard.sound.is_some_and(|s| s.person_pending)
+            {
+                if let Some(sound) = &mut pause.heard.sound {
+                    sound.person_pending = false;
+                }
+                pause.heard.person_sure = heard.person_sure;
+                self.estimates.push((heard.line.clone(), until_us));
+                if heard.again != Some(ReadAgain::Better) {
+                    return;
+                }
+            }
             if heard.again == Some(ReadAgain::Better) {
                 let words = |line: &HearingLine| line.words.clone().unwrap_or_default();
                 let voice = |line: &HearingLine| line.sound.as_ref().and_then(|sound| sound.voice);
@@ -1325,10 +1357,7 @@ impl Call {
             let same_source = before.face == heard.face && voice(before) == voice(heard);
             let same = match &pause.room {
                 Some(then) => room(sounds).is_some_and(|now| then.still_applies(&now, same_source)),
-                None => {
-                    same_source
-                        && noise_likelier(before.person_sure) == noise_likelier(heard.person_sure)
-                }
+                None => same_source && before.person_sure == heard.person_sure,
             };
             if told && !same {
                 line.reconsider = line.asked;

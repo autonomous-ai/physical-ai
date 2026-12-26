@@ -23,19 +23,6 @@ pub const QUESTION: &str = include_str!("for_me.md");
 /// ([`super::call::run::Asking::talks`]). In the words above it let go of lines right after the lamp's own, 16 of 24;
 /// in these of none (Quiet 2's words, Bench M2 (b)'s count, #12992, 26 Dec).
 pub const YOURS_FIRST: &str = include_str!("for_me_yours.md");
-/// What it says instead when a noise is likelier than speech. Asked who somebody spoke to, the
-/// model named one for 20 of 20 noises of the lamp's motors, whatever it was told of the sound; asked so, for 4
-/// (core-loop-m2's words and count on #12964, 26 Dec). With nothing from the ears it is asked as ever.
-const OR_NOBODY: [(&str, &str); 2] = [
-    (
-        "Somebody in the room just said something. Decide who it was said to.",
-        "You just heard something in the room, written down as words. Decide who it was said to, or whether anybody said it at all.",
-    ),
-    (
-        "Answer with one word: lamp, person, phone, self, pet or radio.",
-        "Answer with one word: lamp, person, phone, self, pet, radio, or nobody when no person said it.",
-    ),
-];
 
 /// A timed reading from the start of the line, with speech on either side of the name.
 pub const CALLER_WORDS: &str = include_str!("caller_words.md");
@@ -140,7 +127,7 @@ pub(crate) struct Room {
     words: String,
     saying: Option<String>,
     overlap: Option<String>,
-    noise: Option<u8>,
+    person_sure: Option<u8>,
     oldest: Option<u64>,
     forgot_us: Option<u64>,
 }
@@ -165,8 +152,8 @@ impl Room {
             .partition_point(|(event, _)| now.oldest.is_some_and(|oldest| *event < oldest));
         self.forgot_us == now.forgot_us
             && self.asked_with(&now.words)
-            && self.noise == now.noise
             && self.overlap == now.overlap
+            && self.person_sure == now.person_sure
             && self.saying == now.saying
             && self.turned == now.turned
             && self.view == now.view
@@ -233,7 +220,7 @@ impl Heard {
             words: self.words.clone(),
             saying: self.saying.clone(),
             overlap: self.overlap(),
-            noise: noise_likelier(self.person_sure),
+            person_sure: self.person_sure,
             turned: self.turned,
             view: self.view,
             sounds: self.sounds,
@@ -363,7 +350,7 @@ pub enum To {
     Themselves,
     Pet,
     Radio,
-    /// No person said it. This one only of a line the ears said something of.
+    /// No person said it.
     Nobody,
     /// To the lamp, and it tells it to stop. This one and the next only of a line that sounded so.
     Stop,
@@ -564,14 +551,6 @@ pub fn told_at_a_pause(heard: &Heard, waited: &[Duration], quiet: Duration) -> S
     text
 }
 
-/// Only evidence for a noise changes the ordinary question about speech.
-/// Compare the same evidence when the final line follows a pause.
-pub(crate) fn noise_likelier(person_sure: Option<u8>) -> Option<u8> {
-    let person = person_sure?;
-    let noise = 100_u8.saturating_sub(person);
-    (noise > person).then_some(noise)
-}
-
 /// The whole ask.
 pub fn ask_of(heard: &Heard) -> Ask {
     asked_in(QUESTION, heard)
@@ -579,19 +558,15 @@ pub fn ask_of(heard: &Heard) -> Ask {
 
 /// The same, with the question in the words of `question`.
 fn asked_in(question: &str, heard: &Heard) -> Ask {
-    let (question, text) = (question.trim_end(), told(heard));
-    let Some(nobody) = noise_likelier(heard.person_sure) else {
-        return Ask::line(question, &text, Vec::new());
-    };
-    let question = OR_NOBODY
-        .iter()
-        .fold(question.to_owned(), |question, (as_ever, now)| {
-            question.replace(as_ever, now)
-        });
-    let sound = format!(
-        "By the sound alone you are {nobody} of 100 sure that nobody spoke just now, and that it was a noise, as your own motors make."
-    );
-    Ask::line(&question, &format!("{text}\n{sound}"), Vec::new())
+    let mut text = told(heard);
+    if let Some(person) = heard.person_sure {
+        let noise = 100_u8.saturating_sub(person);
+        let _ = write!(
+            text,
+            "\nBy sound alone, the ears put the chance that a person spoke at {person} in 100 and the chance that nobody spoke (a noise such as your own motors) at {noise} in 100."
+        );
+    }
+    Ask::line(question.trim_end(), &text, Vec::new())
 }
 
 /// The first word of `text`, once it is whole: something follows it, or the answer is `over`.
@@ -837,16 +812,6 @@ mod tests {
         }
     }
 
-    /// Both wordings have the sentences that change once the ears have said how sure they are.
-    #[test]
-    fn either_question_can_say_that_nobody_spoke() {
-        for question in [QUESTION, YOURS_FIRST] {
-            for (as_ever, _) in OR_NOBODY {
-                assert_eq!(question.matches(as_ever).count(), 1, "{as_ever}");
-            }
-        }
-    }
-
     /// Asked once more, it is told what is new, behind the line and before what the ears say of it.
     #[test]
     fn that_nobody_has_answered_is_told_behind_the_line() {
@@ -860,7 +825,7 @@ mod tests {
             .unwrap()
             .to_owned();
         assert!(
-            asked.contains("said: \"The one on the box.\"\nNobody has answered it, for 3 s.\nBy the sound alone you are 97 of 100 sure that nobody spoke"),
+            asked.contains("said: \"The one on the box.\"\nNobody has answered it, for 3 s.\nBy sound alone, the ears put the chance that a person spoke at 3 in 100"),
             "{asked}"
         );
     }
@@ -1312,40 +1277,30 @@ mod tests {
         assert_eq!(with.replace(&format!("{added}\n"), ""), without);
     }
 
-    /// "Yeah." written of the lamp's own motors (26 Dec). The judge can still say nobody.
+    /// "Okay" might be a person or the sound of the lamp turning. The question stays the same.
     #[test]
-    fn only_evidence_for_noise_changes_the_question() {
-        let line = |person_sure| Heard {
-            person_sure,
-            ..logo()
-        };
-        let asked = |sure| {
-            let ask = ask_of(&line(sure));
-            let text = |n: usize| ask.messages[n]["content"].as_str().unwrap().to_owned();
-            (text(0), text(1))
-        };
-        let (question, without) = asked(None);
-        assert_eq!(question, QUESTION.trim_end());
-        for sure in 0..=100 {
-            let (question, with) = asked(Some(sure));
-            let noise = 100 - sure;
-            if noise <= sure {
-                assert_eq!(question, QUESTION.trim_end());
-                assert_eq!(with, without);
-                continue;
-            }
-            assert_eq!(
-                with,
-                format!(
-                    "{without}\nBy the sound alone you are {noise} of 100 sure that nobody spoke just now, and that it was a noise, as your own motors make."
-                )
-            );
-            for (as_ever, now) in OR_NOBODY {
-                assert!(
-                    QUESTION.contains(as_ever) && question.contains(now),
-                    "{now}"
+    fn the_ears_give_their_estimate_without_choosing_the_answers() {
+        for question in [QUESTION, YOURS_FIRST] {
+            let ask = |person_sure| {
+                let line = Heard {
+                    person_sure,
+                    ..logo()
+                };
+                let ask = asked_in(question, &line);
+                assert_eq!(ask.messages[0]["content"], question.trim_end());
+                ask.messages[1]["content"].as_str().unwrap().to_owned()
+            };
+            assert!(question.contains("nobody when no person said it"));
+            let without = ask(None);
+            assert_eq!(without, told(&logo()));
+            for person in 0..=100 {
+                let noise = 100 - person;
+                assert_eq!(
+                    ask(Some(person)),
+                    format!(
+                        "{without}\nBy sound alone, the ears put the chance that a person spoke at {person} in 100 and the chance that nobody spoke (a noise such as your own motors) at {noise} in 100."
+                    )
                 );
-                assert!(!question.contains(as_ever), "{as_ever}");
             }
         }
         assert_eq!(To::of("Nobody"), Some(To::Nobody));

@@ -389,11 +389,12 @@ thế nào, những gì đã nói trước đó, cả lời của chính đèn, 
 Khi trong tiếng của câu có âm giống "stop" hoặc "wait" (`stop/heard`) mà lời không nói rõ, nó được trả lời thêm `stop` hoặc `wait`,
 và được cho biết hai từ ấy nghĩa là gì: người ta chỉ muốn đèn dừng, hoặc chỉ muốn đèn chờ. Câu nào muốn nhiều hơn
 ("Wait, what did she say?") là `lamp`. Nếu lúc ấy đèn đang nói, nó còn được trả lời `own`: đó là giọng của chính đèn vọng lại qua micro.
-Khi tai nhận thấy âm thanh có khả năng là tiếng động hơn là tiếng người nói
-(`person_sure`, [hợp đồng 0.306](../contract/0.306.md)), mô hình được biết khả năng đó và có thể trả lời `nobody`.
-Chẳng hạn, đèn từng nghe tiếng động cơ của mình thành lời. Khi tai nghiêng về tiếng người, hai khả năng ngang nhau
-hoặc chưa có kết quả, câu hỏi thông thường vẫn giữ nguyên. Kết quả đến muộn chỉ làm thay đổi câu hỏi nếu nó
-bổ sung, loại bỏ hoặc thay đổi mức độ tin rằng âm thanh là tiếng động.
+Mô hình luôn có thể trả lời `nobody` nếu tiếng động bị chép thành lời. Khi tai ước tính khả năng có người nói
+(`person_sure`, [hợp đồng 0.306](../contract/0.306.md)), mô hình nhận được cả con số ấy lẫn khả năng không ai nói.
+Nếu chưa có số liệu, câu hỏi vẫn giữ nguyên và không kèm con số nào. Khi tai còn đang kiểm tra
+(`sound.person_pending`), câu hỏi người nói đang nói với ai sẽ chờ đến khi có kết quả, có lỗi hoặc câu nói
+kết thúc, tùy việc nào xảy ra trước. Đèn vẫn hỏi ngay xem người nói đã nói xong chưa và bắt đầu chuẩn bị
+câu trả lời. Nếu dữ kiện đã dùng để phán đoán thay đổi ở cuối câu, mô hình được hỏi lại.
 
 Khi trả lời một câu được coi là nói với đèn mà trong lời không có tên đèn, đèn cũng được cho biết điều đó (`name_note`): nếu
 cả câu chỉ là một cái tên hoặc một từ ngắn thì rất có thể người ta đã nói "Lamp" và bị ghi sai; họ không hề nói từ đã ghi. Câu nào nói nhiều hơn thì

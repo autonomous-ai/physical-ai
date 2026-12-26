@@ -1139,10 +1139,14 @@ pub fn serve(
                 });
             if !asked_whom {
                 call.answered_at_a_pause(&line.line, until_us, Answer::NobodyKnows);
-            } else if let Some((asking, talk)) = asking.zip(talk)
+            } else if !pause.whom_only
+                && let Some((asking, talk)) = asking.zip(talk)
                 && let Some(mind) = &asking.talk
             {
                 mind.begin(talk, &asking.runtime);
+            }
+            if pause.whom_only {
+                continue;
             }
             if pause.finished {
                 let quiet = Duration::from_micros(now_us.saturating_sub(until_us));

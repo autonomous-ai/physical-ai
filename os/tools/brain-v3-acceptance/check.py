@@ -347,7 +347,8 @@ def asked(path):
 
 
 # How `pai_mind::for_me`'s question ends, one word asked for beside the stream's steps.
-SAID_TO_ME = "answer with one word: lamp, person, phone, self, pet or radio."
+# Both the older and the current judge include these choices.
+SAID_TO_ME = "answer with one word: lamp, person, phone, self, pet"
 
 
 def without_said_to_me(requests):

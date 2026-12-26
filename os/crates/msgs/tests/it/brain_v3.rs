@@ -783,6 +783,21 @@ fn a_pause_is_asked_on_the_open_line_and_answered_on_a_topic_of_its_own() {
     let mut short = line.clone();
     short["until_us"] = json!(4);
     assert_eq!(open(short).check(), Ok(()));
+    let mut waiting = line.clone();
+    waiting["sound"] = json!({"for_ms": 300, "person_pending": true});
+    assert_eq!(open(waiting.clone()).check(), Ok(()));
+    for field in ["person_sure", "since_name"] {
+        let mut bad = waiting.clone();
+        bad[field] = if field == "since_name" {
+            json!(true)
+        } else {
+            json!(99)
+        };
+        assert!(open(bad).check().is_err());
+    }
+    waiting["until_us"] = Value::Null;
+    waiting["final"] = json!(true);
+    assert!(open(waiting).check().is_err());
     let mut sure = line.clone();
     sure["person_sure"] = json!(4);
     assert_eq!(open(sure).check(), Ok(()));

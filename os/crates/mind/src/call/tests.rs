@@ -2052,6 +2052,7 @@ fn speaker_evidence_is_part_of_a_pause_verdict() {
     let plain = final_line("l-1", "Ten past eight, I think.", 100 * S);
     let with = |voice, sure, face: Option<&str>| HearingLine {
         sound: Some(pai_msgs::HeardSound {
+            person_pending: false,
             for_ms: 900,
             over_room_db: None,
             heard_by: None,
@@ -2074,12 +2075,12 @@ fn speaker_evidence_is_part_of_a_pause_verdict() {
         }
         try_pause(&voice, &with(Some(2), None, None), true, open);
         try_pause(&noise, &with(None, Some(6), None), true, open);
-        for sure in [50, 91, 99, 100] {
-            let speech = with(None, Some(sure), None);
-            try_pause(&plain, &speech, false, open);
-            try_pause(&speech, &plain, false, open);
-            try_pause(&speech, &noise, true, open);
-            try_pause(&noise, &speech, true, open);
+        for sure in [0, 49, 50, 51, 82, 99, 100] {
+            let scored = with(None, Some(sure), None);
+            try_pause(&plain, &scored, true, open);
+            try_pause(&scored, &plain, true, open);
+            try_pause(&scored, &scored, false, open);
+            try_pause(&scored, &with(None, Some(83), None), true, open);
         }
         try_pause(&face, &with(None, None, Some("f2")), true, open);
         // An empty sound report, duration and loudness say nothing about who spoke.
@@ -2174,6 +2175,7 @@ fn one_who_stops_to_think_is_asked_about_until_they_go_on() {
 fn that_they_have_finished_holds_for_the_words_it_was_said_of() {
     let paused = |words: &str, until_us: u64, voice: Option<u64>, again: Option<ReadAgain>| {
         let sound = voice.map(|voice| HeardSound {
+            person_pending: false,
             for_ms: 1_000,
             over_room_db: None,
             heard_by: Some(HeardBy::Nova),
@@ -2729,6 +2731,7 @@ fn better_words_at_a_pause_are_begun_on_once() {
         person_sure: None,
         again: Some(ReadAgain::Better),
         sound: Some(HeardSound {
+            person_pending: false,
             for_ms: 1_000,
             over_room_db: None,
             heard_by: Some(HeardBy::Nova),
@@ -3191,6 +3194,7 @@ fn a_stop_at_a_pause_cannot_answer_for_another_speaker() {
             );
             if matches!(change, "voice" | "both" | "person") {
                 end.sound = Some(HeardSound {
+                    person_pending: false,
                     for_ms: 900,
                     over_room_db: None,
                     heard_by: None,
@@ -3213,7 +3217,7 @@ fn a_stop_at_a_pause_cannot_answer_for_another_speaker() {
                 }
                 (change != "missing").then(|| room(&end, sounds, saying))
             });
-            if matches!(change, "same" | "speech") {
+            if change == "same" {
                 assert_eq!(settled_of(&mut call, 104 * S).kind, Some(kind));
                 assert!(call.to_ask().is_empty());
                 continue;
@@ -3550,6 +3554,7 @@ fn a_name_after_the_last_sound_waits_for_the_callers_line() {
         assert_eq!(why(&mut call, 110 * S), Some(CalledWhy::Name));
         let mut radio = final_line("radio", "The news.", 100 * S);
         radio.sound = Some(HeardSound {
+            person_pending: false,
             for_ms: 8_000,
             over_room_db: None,
             heard_by: Some(HeardBy::Nova),
@@ -3572,4 +3577,46 @@ fn a_name_after_the_last_sound_waits_for_the_callers_line() {
             Some(CalledWhy::Name)
         );
     }
+}
+
+#[test]
+fn only_the_open_pause_gets_the_ears_answer() {
+    let mut pending = HearingLine {
+        r#final: false,
+        until_us: Some(102 * S),
+        sound: Some(HeardSound {
+            for_ms: 2_000,
+            person_pending: true,
+            over_room_db: None,
+            heard_by: Some(HeardBy::Nova),
+            early: false,
+            voice: None,
+        }),
+        ..final_line("l-1", "What time is it?", 100 * S)
+    };
+    let mut result = pending.clone();
+    result.sound.as_mut().unwrap().person_pending = false;
+    result.person_sure = Some(99);
+    // If both arrive in one look the two questions go out together.
+    let mut call = Call::new();
+    call.words(&pending, 102 * S);
+    call.words(&result, 102 * S);
+    let asks = call.pauses_to_ask();
+    assert_eq!(asks.len(), 1);
+    assert!(asks[0].to_whom && !asks[0].whom_only);
+    assert_eq!(asks[0].line.person_sure, Some(99));
+    call.words(&result, 102 * S);
+    assert!(call.pauses_to_ask().is_empty());
+
+    // A result already read but not yet sent to the judge belongs to the old pause.
+    let mut call = Call::new();
+    call.words(&pending, 102 * S);
+    assert!(!call.pauses_to_ask()[0].to_whom);
+    call.words(&result, 102 * S);
+    pending.until_us = Some(104 * S);
+    call.words(&pending, 104 * S);
+    let asks = call.pauses_to_ask();
+    assert_eq!(asks.len(), 1);
+    assert!(!asks[0].to_whom && !asks[0].whom_only);
+    assert_eq!(asks[0].until_us, 104 * S);
 }

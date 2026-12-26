@@ -492,10 +492,16 @@ fn a_pause_is_judged_by_who_reads_the_words() {
         assert!(line.is_none(), "{:?}", line.unwrap().parse::<HearingLine>());
     };
     let paused = |room: &mut Room| loop {
-        let line = room.line().expect("the words at the pause");
+        let mut line = room.line().expect("the words at the pause");
         assert!(!line.r#final, "nobody has said that it is over");
         if line.until_us.is_some() {
             assert!(line.words.is_some());
+            // No estimate service here. If the words arrived first, its
+            // absence completes this same pause before the judge replies.
+            if line.sound.is_some_and(|sound| sound.person_pending) {
+                line.sound.as_mut().unwrap().person_pending = false;
+                assert_eq!(room.line().expect("the estimate ended"), line);
+            }
             return line;
         }
     };
@@ -991,6 +997,48 @@ fn what_is_said_over_the_lamps_voice_is_read_where_the_person_is_kept() {
     room.hears(1_000, true);
     room.hears(700, false);
     assert_eq!(room.over().words.as_deref(), Some("words over its voice"));
+}
+
+#[test]
+fn only_the_latest_words_of_the_same_pause_are_repeated_when_the_ears_finish() {
+    let fresh = || {
+        Some(Estimate {
+            line: "l-1".into(),
+            since_us: 900_001,
+            sent: None,
+        })
+    };
+    let first: HearingLine = serde_json::from_value(serde_json::json!({
+        "line":"l-1", "final":false, "called":{"open":false},
+        "start_us":1, "until_us":900_001, "words":"What time?",
+        "sound":{"for_ms":900}
+    }))
+    .unwrap();
+    let mut early = fresh();
+    assert!(Estimate::finish(&mut early, "l-1", 900_001, Some(99)).is_none());
+    assert!(early.is_none());
+    for sure in [Some(99), None] {
+        let mut pending = fresh();
+        let estimate = pending.as_mut().unwrap();
+        let mut part = first.clone();
+        estimate.mark(&mut part);
+        assert!(part.sound.unwrap().person_pending);
+        let mut better = first.clone();
+        better.words = Some("What time is it?".into());
+        better.again = Some(ReadAgain::Better);
+        estimate.mark(&mut better);
+        let mut other = first.clone();
+        other.since_name = true;
+        estimate.mark(&mut other);
+        assert!(!other.sound.unwrap().person_pending);
+        assert!(Estimate::finish(&mut pending, "l-2", 900_001, sure).is_none());
+        assert!(Estimate::finish(&mut pending, "l-1", 800_001, sure).is_none());
+        let sent = Estimate::finish(&mut pending, "l-1", 900_001, sure).unwrap();
+        better.sound.as_mut().unwrap().person_pending = false;
+        better.person_sure = sure;
+        assert_eq!(sent, better);
+        assert!(pending.is_none());
+    }
 }
 
 /// The ears are asked of each line's sound. What they say goes with its words, at the pause and at its end; without

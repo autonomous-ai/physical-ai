@@ -1843,11 +1843,21 @@ async fn better_at_pause(name: &str, first: &str, better: &str, coming: bool, ju
 /// whole line.
 #[tokio::test]
 async fn the_talk_is_begun_at_the_pause_the_line_ends_at() {
-    for (name, whole, sure, judgments, asks) in [
-        ("pause-talk", "What time is it?", None, 1, 1),
-        ("pause-sure", "What time is it?", Some(99), 1, 1),
-        ("pause-noise", "What time is it?", Some(5), 2, 1),
-        ("pause-more", "What time is it in London?", None, 2, 2),
+    for (name, whole, sure, pending, judgments, asks) in [
+        ("pause-talk", "What time is it?", None, false, 1, 1),
+        ("pause-old", "What time is it?", Some(99), false, 2, 1),
+        ("pause-sure", "What time is it?", Some(99), true, 1, 1),
+        ("pause-noise", "What time is it?", Some(5), true, 1, 1),
+        ("pause-failed", "What time is it?", None, true, 1, 1),
+        ("pause-lost", "What time is it?", Some(100), true, 1, 1),
+        (
+            "pause-more",
+            "What time is it in London?",
+            None,
+            false,
+            2,
+            2,
+        ),
     ] {
         let model = Arc::new(AtAPause {
             to_whom: Scripted::new(vec![Turn::says(&["lamp"]), Turn::says(&["lamp"])]),
@@ -1859,8 +1869,32 @@ async fn the_talk_is_begun_at_the_pause_the_line_ends_at() {
         let mut pauses = lamp.bus.subscribe(CallPause::TOPIC, "test").unwrap();
         let mut decisions = lamp.bus.subscribe(crate::DECISION_TOPIC, "test").unwrap();
         let answering = lamp.answering();
-        let (until_us, _) = paused(&mut lamp, &mut pauses).await;
-        talk_begun(&talker).await;
+        let until_us = if pending {
+            lamp.room();
+            let at = monotonic_us();
+            let mut part = json!({"line":"l-1","final":false,"called":{"open":false},
+                "who":null,"start_us":at-900_000,"words":"what time is it?","until_us":at,
+                "sound":{"for_ms":900,"person_pending":true}});
+            lamp.lines.publish_json(monotonic_us(), &part).unwrap();
+            wait_for_pause(&mut pauses, at).await;
+            talk_begun(&talker).await;
+            assert!(model.to_whom.asked().is_empty());
+            if name != "pause-lost" {
+                part["sound"]["person_pending"] = json!(false);
+                part["person_sure"] = json!(sure);
+                lamp.lines.publish_json(monotonic_us(), &part).unwrap();
+                let by = Instant::now() + Duration::from_secs(10);
+                while model.to_whom.asked().is_empty() {
+                    assert!(Instant::now() < by, "the result never reached the judge");
+                    tokio::time::sleep(Duration::from_millis(2)).await;
+                }
+            }
+            at
+        } else {
+            let (at, _) = paused(&mut lamp, &mut pauses).await;
+            talk_begun(&talker).await;
+            at
+        };
         let over = json!({"line": "l-1", "final": true, "called": {"open": false, "why": null},
             "who": null, "start_us": until_us - 900_000, "words": whole, "person_sure": sure});
         lamp.lines.publish_json(monotonic_us(), &over).unwrap();
@@ -1874,6 +1908,18 @@ async fn the_talk_is_begun_at_the_pause_the_line_ends_at() {
         };
         assert_eq!(decision.cause_id, "l-1");
         assert_eq!(model.to_whom.asked().len(), judgments, "{name}");
+        assert_eq!(model.finished.asked().len(), 1, "{name}");
+        if pending {
+            let judged = &model.to_whom.asked()[0].words;
+            if let Some(score) = sure {
+                assert!(
+                    judged.contains(&format!("person spoke at {score} in 100")),
+                    "{judged}"
+                );
+            } else {
+                assert!(!judged.contains("By sound alone"));
+            }
+        }
         let asked = talker.asked();
         assert_eq!(asked.len(), asks, "{whole}");
         assert!(crate::aloud::same_words(&asked[asks - 1].words, whole));
