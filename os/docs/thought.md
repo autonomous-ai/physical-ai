@@ -552,7 +552,7 @@ words (`record::MOVES`: stand, fold, shift, glance, look, turn away), in any cas
 taken as `turn away`. What follows the move goes in `args.at` ("glance at the door" gives
 `what: glance`, `at: "at the door"`), unless the model gave its own `at`. `look` turns the head to the
 face in view, so it takes no aim but "at …": "look away" would turn it the opposite way. Anything else
-is the act of that name, and the stream judges no name of either kind (contract 0.353): "shrug" ends as
+is the act of that name, and the stream judges no name of either kind (contract 0.357): "shrug" ends as
 `unknown_act`, and the rest of the record stands.
 
 Which line a `talk` would answer, to know whether it is the talker's (above); no action goes out with

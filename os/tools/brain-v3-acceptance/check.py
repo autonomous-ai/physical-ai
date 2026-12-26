@@ -1795,7 +1795,7 @@ def scene_thought_knock(messages, report, args, requests):
         report.check(bool(say), "stream-told-knock", f"{len(say)} of the stream's {len(after)} requests after the knock tell it" if say
                      else f"none of the stream's {len(after)} requests after the knock says `sudden_sound`")
     asks = {m.payload.get("id") for m in on(messages, "act/request") if m.at_us >= told[0].at_us
-            and m.payload.get("from") == "thought" and act_kind(m) == "body"}
+            and m.payload.get("from") == "thought" and asks_move(m)}
     did = [m for m in on(messages, "robot/outcome") if m.payload.get("ask") in asks and m.payload.get("outcome") == "did"]
     report.check(bool(did), "moved-on-knock", f"the step's move {did[0].payload.get('what')} did, "
                  f"{(did[0].at_us - told[0].at_us) / 1000:.0f} ms after the knock" if did
@@ -2452,7 +2452,7 @@ def scene_first_two_talking(messages, report, args, requests):
     report.check(not decided, "not-answered", "no decision on their lines" if not decided else f"decided at {ns(decided)}")
     said = [m for m in on(messages, "voice/state") if m.payload.get("state") == "speaking" and first <= m.at_us < call]
     report.check(not said, "no-butting-in", "nothing spoken while they talked" if not said else f"speaking at {ns(said)}")
-    moves = [m for m in on(messages, "act/request") if m.payload.get("from") == "thought" and act_kind(m) == "body" and first <= m.at_us < call]
+    moves = [m for m in on(messages, "act/request") if m.payload.get("from") == "thought" and asks_move(m) and first <= m.at_us < call]
     did = {m.payload.get("ask") for m in on(messages, "robot/outcome") if m.payload.get("who") == "body" and m.payload.get("outcome") == "did"}
     played = [m for m in moves if m.payload.get("id") in did]
     report.check(len(moves) == 1 and len(played) == 1, "one-glance", f"{len(moves)} move(s) asked while they talked, {len(played)} played")
@@ -2707,6 +2707,11 @@ def act_kind(request):
     return (p.get("action") or {}).get("kind") or p.get("kind")
 
 
+def asks_move(request):
+    """It asks for a move: one of the body's own, or an act of the library (contract 0.357)."""
+    return act_kind(request) in ("body", "act")
+
+
 def rank_of(request):
     p = request.payload
     if act_kind(request) == "stop" or p.get("from") == "stop":
@@ -2731,7 +2736,7 @@ def scene_act_rank(messages, report, args, requests):
         return
     t0 = came[0].at_us
     asks = [m for m in on(messages, "act/request") if t0 - 1_000_000 <= m.at_us <= t0 + COLLIDE_US
-            and (act_kind(m) == "body" or m.payload.get("from") == "attention")]
+            and (asks_move(m) or m.payload.get("from") == "attention")]
     froms = {m.payload.get("from") for m in asks}
     if not report.check({"attention", "thought"} <= froms, "collide",
                         f"`act/request` for the head from {sorted(f for f in froms if f)} within 3 s of the arrival "
@@ -2773,7 +2778,7 @@ def scene_act_turns(messages, report, args, requests):
     each move passed over says so on `act/turns`. (1) The stream's glance inside the turn to an arrival waits it out, then goes.
     (2) A call half a second into the stream's lean cuts it, and the turn to him (`attention-…`) gets its outcome. (3) A stop
     cuts the move under way, and what follows it in the same step is passed `before_ended`. Then the counts by rank."""
-    asks = [m for m in on(messages, "act/request") if m.payload.get("from") == "thought" and act_kind(m) == "body"]
+    asks = [m for m in on(messages, "act/request") if m.payload.get("from") == "thought" and asks_move(m)]
     turns = {}
     for m in on(messages, "act/turns"):
         turns.setdefault(m.payload.get("id"), []).append(m)
@@ -3279,9 +3284,10 @@ def scene_thought_said(messages, report, args, requests):
     report.check(bool(ago) or not told, "said-when", "with when it was" if ago else "without when it was")
 
 
-CURIOUS_MOVES = ("peek", "tilt", "perk_up", "bob")   # #12592's `body/move` names
+CURIOUS_MOVES = ("peek", "tilt", "bob")   # #12592's, acts of the library
 LIMIT_SLACK = 8   # counts past `body/limits` a servo may settle by, about 0.7°
 GESTURE_REACH = 220   # counts either side of the middle a playing move may reach (`pai-body`; `body/limits` is a look's, Mood c7989773614)
+ROLL_AND_YAW_REACH = 470   # and the roll as far as the base's turn leaves it (`pai-body`'s `roll_over_base`)
 OWN_YAW_REACH = 480   # and the base in the body's own moves (`pai-body`'s `YAW_WITHOUT_MAP`; the PM on #12464)
 
 
@@ -3290,6 +3296,11 @@ def move_spans(messages):
     (`recv_us`): on the virtual lamp an outcome is stamped on the scene's clock and `body/joint_states` on the host's."""
     return [(m.recv_us - int(m.payload.get("took_ms") or 0) * 1000, m.recv_us) for m in on(messages, "robot/outcome")
             if m.payload.get("who") == "body" and str(m.payload.get("what", "")).startswith("move.")]
+
+
+def turned(state):
+    """Where the base is, in counts."""
+    return round(dict(zip(state.payload["name"], state.payload["position"]))["base_yaw"] * 4096 / (2 * math.pi) + 2048)
 
 
 def within_limits(messages, report, since_us=0):
@@ -3302,9 +3313,11 @@ def within_limits(messages, report, since_us=0):
         return
     bounds = {j["name"]: (j["min"], j["max"]) for j in limits[-1].payload.get("joints", [])}
     spans = move_spans(messages)
-    widest, out = {}, []
+    widest, out, found = {}, [], {}
     for m in states:
-        playing = any(a - ROUNDING_US <= m.recv_us <= b + ROUNDING_US for a, b in spans)
+        playing = max((span for span in spans if span[0] - ROUNDING_US <= m.recv_us <= span[1] + ROUNDING_US), default=None)
+        if playing and "base_yaw" in bounds:
+            found.setdefault(playing, turned(m))   # where that move found the base
         for name, rad in zip(m.payload.get("name", []), m.payload.get("position", [])):
             if name not in bounds:
                 continue
@@ -3315,6 +3328,8 @@ def within_limits(messages, report, since_us=0):
             if playing:
                 middle = (low + high) / 2
                 reach = OWN_YAW_REACH if name == "base_yaw" else GESTURE_REACH
+                if name == "head_roll" and "base_yaw" in bounds:
+                    reach = max(reach, ROLL_AND_YAW_REACH - abs(turned(m) - found[playing]))
                 low, high = min(low, middle - reach), max(high, middle + reach)
             if not low - LIMIT_SLACK <= count <= high + LIMIT_SLACK:
                 out.append(f"{name} {count} at n={m.n} (limits {bounds[name][0]}–{bounds[name][1]})")
@@ -3350,13 +3365,13 @@ def moves_played(messages, report, names, limits=True):
 
 
 def scene_thought_curious(messages, report, args, requests):
-    """The curious moves reach the body (piece Q, #12592): a step asks peek, tilt, perk up and bob, and each plays as a
+    """The curious moves reach the body (piece Q, #12592): a step asks peek, tilt and bob, and each plays as a
     `robot/outcome` `did` for the stream's step, the head running one at a time, inside its limits."""
     moves_played(messages, report, CURIOUS_MOVES)
 
 
 V1_MOVES = ("acknowledge", "confused", "curious", "excited", "fear", "greeting", "happy_wiggle", "laugh", "listening", "sad",
-            "scanning", "shock", "shy", "sleepy", "stretching")   # #12606's v1 names on `body/move`
+            "scanning", "shock", "shy", "sleepy", "stretching")   # #12606's v1 names, acts of the library
 
 
 def scene_thought_v1_moves(messages, report, args, requests):
@@ -4342,7 +4357,7 @@ def scene_thought_looks_alone(messages, report, args, requests):
 def scene_thought_learned(messages, report, args, requests):
     """What he does after the lamp's moves reaches the stream with how each ended: the lean his call cuts, and then his call;
     and the nod he stays after."""
-    asks = [m for m in on(messages, "act/request") if m.payload.get("from") == "thought" and act_kind(m) == "body"]
+    asks = [m for m in on(messages, "act/request") if m.payload.get("from") == "thought" and asks_move(m)]
     for word, after, went, then in (("lean", "laughed", "cut", "what's that"), ("nod", "facing_away", "did", None)):
         began = events(messages, after)
         if not need(report, began, f"{word}-case", f"`world/events` {after}"):
@@ -4369,7 +4384,7 @@ def scene_thought_learned(messages, report, args, requests):
 
 
 # The ways the lamp comes to act that `seam-one-giver` takes, as (who did it, how its `what` begins).
-GIVER_WAYS = (("the stream's nod", "body", "move.nod"), ("the talker's words", "voice", ("say", "reply")), ("the dance", "body", "act.music_"))
+GIVER_WAYS = (("the stream's nod", "body", "act.nod"), ("the talker's words", "voice", ("say", "reply")), ("the dance", "body", "act.music_"))
 
 
 def scene_seam_one_giver(messages, report, args, requests):
@@ -4433,16 +4448,11 @@ def scene_seam_asks_end(messages, report, args, requests):
                          f"`robot/outcome` says {p.get('why')}, `act/turns` {turn.payload.get('why')}")
 
     ended("waited", "body", "glance", "did")
-    # A move the lamp doesn't have reaches no part: the stream ends the ask itself, in its model's next moment.
-    told = [t for r in args.thought_requests or [] for t in texts(r, newest=True) if "somersault (dropped, unknown move" in t]
-    if told:
-        report.check(True, "ends-no-such-move", "the stream's model is told `body somersault (dropped, unknown move)`")
-    else:
-        ended("no-such-move", "body", "somersault", "dropped", "why")
+    ended("no-such-move", "act", "somersault", "dropped", "why")
     ended("unsaid", "talk", "say something funny", "dropped", "why")
     ended("cut", "act", "music_groove", "cut", "by")
     ended("said", "talk", "ask what that knock", "did")
-    ended("done", "body", "nod", "did")
+    ended("done", "act", "nod", "did")
     timers = [a for a in mine if act_kind(a[0]) == "timer"]
     if report.check(len(timers) >= 2, "asked-timer-twice", f"the stream asked {len(timers)} timer(s); the scene asks one twice"):
         silent = [m.payload.get("id") for m, ends, _ in timers if not ends]
@@ -4521,7 +4531,7 @@ def scene_seam_asked_stop(messages, report, args, requests):
     went = {}
     for m in on(messages, "robot/outcome"):
         went.setdefault(m.payload.get("ask"), m)
-    asks = [m for m in on(messages, "act/request") if m.payload.get("from") == "thought" and act_kind(m) == "body"]
+    asks = [m for m in on(messages, "act/request") if m.payload.get("from") == "thought" and asks_move(m)]
     for name, words in ASKED_STOPS:
         line = next((m for m in heard_lines(messages) if words in m.payload["text"].lower()), None)
         if not need(report, [line] if line else [], f"{name}-line", f"the line `{words}`"):
@@ -4750,7 +4760,7 @@ def moves_asked(messages):
     """Each move asked of the body, by whom, and what became of it: for a check that finds none done."""
     told = []
     for m, ends, turn in asks_ended(messages):
-        if act_kind(m) == "body":
+        if asks_move(m):
             end = ends[0].payload if ends else {"outcome": "never ended"}
             turn = turn.payload if turn else {"turn": "none"}
             how = lambda p, part: " ".join(filter(None, (p.get(part), p.get("why"))))

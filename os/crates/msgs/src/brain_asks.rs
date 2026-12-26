@@ -632,7 +632,7 @@ impl BodyMoveRequest {
     /// file can hold.
     ///
     /// Every other move is an act of the library (`act/library`), asked for by its name there and
-    /// sent here drawn: the library is the only list of moves (contract 0.353).
+    /// sent here drawn: the library is the only list of moves (contract 0.357).
     pub const NAMED: [&str; 15] = [
         Self::STAND,
         Self::FOLD,

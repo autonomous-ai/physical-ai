@@ -1988,7 +1988,7 @@ fn a_move_may_be_sent_whole() {
         };
         assert!(ask.check().is_err(), "level {level}");
     }
-    // The body's own by name; every other move is an act of the library's, and comes drawn (0.353).
+    // The body's own by name; every other move is an act of the library's, and comes drawn (0.357).
     for name in ["nod", "peek", "lean", "delight", "music_jazz", "idle"] {
         assert!(!BodyMoveRequest::is_own(name), "{name}");
     }

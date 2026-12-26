@@ -5325,7 +5325,7 @@ alongside the existing socket. The [contract](brain-v3-contract.md) defines the 
 An ask from `pai-act` says who asked it (`from`, contract 0.194), which counts as the sender does on the
 mood socket and `body/request` (`claims::asker`): a computer's or an agent's move plays on while the lamp
 only thinks it heard a stop, and the height waits for a computer's to end.
-**By name it plays only its own fifteen** (`BodyMoveRequest::NAMED`, [0.353](contract/0.353.md)): `stand`, `fold`,
+**By name it plays only its own fifteen** (`BodyMoveRequest::NAMED`, [0.357](contract/0.357.md)): `stand`, `fold`,
 `shift`, `look_left`, `look_right`, `look_up`, `look_down`, `look_at_face` and the seven `aim_…`. Every other move is
 an act of the library, in `os/acts/acts`, and comes drawn from `pai-act`; its name is `refused` here. So the body has no
 `lean`, no curious moves and no feeling's own moves any more: their files have. A drawn move that says where its way
@@ -5335,7 +5335,7 @@ and a call ends it rather than pausing it. Tests: `every_named_move_plays_and_re
 `a_move_of_the_librarys_is_refused_by_its_name`.
 
 **The body's own cuts of v1's recordings** (`crate::v1_moves`, contracts 0.65, 0.69, 0.86 and 0.107) aren't asked for on
-`body/move` since 0.353. What still uses them: the mood socket's gestures, until the old voice is gone; the body itself,
+`body/move` since 0.357. What still uses them: the mood socket's gestures, until the old voice is gone; the body itself,
 at rest; `pai-expression`, which reads how fast each recording goes; and `pai-skills`, for which act plays a gesture of a
 skill's file. `classical`, `hiphop`, `rock`, `goodbye` and `playful` are kept out of `clips::ALL` (`clips::V1_ONLY`), so the
 names an app's own move may not take stay rc12's. The library's acts of the same names play files of their own, made by

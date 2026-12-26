@@ -520,7 +520,7 @@ them into the parts' names. That is translation, not meaning:
   ("look down"): how the lamp stands and sits, and where it looks. `look` is `look_at_face`, a `glance` goes
   `look_left` then `look_right` at level 1, the small look, and `turn away` is `look_down`. `look` goes toward
   the person, so another aim after it ("look away") is passed over as `unknown_move`, and so is every name
-  that isn't the body's ([0.353](contract/0.353.md)). Any other move is asked for as the `act` of its name in
+  that isn't the body's ([0.357](contract/0.357.md)). Any other move is asked for as the `act` of its name in
   the library: by the thinking, whichever kind it wrote, and for a move left from a talk nobody could hear.
   `args.level` from 1 to 5 goes with a look as `body/move`'s `level`. `shift`
   (contract 0.148) is another way of sitting at rest, the body's choice.

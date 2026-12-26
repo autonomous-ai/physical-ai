@@ -598,7 +598,7 @@ fn two_looks_in_a_row_each_come_to_where_they_look() {
     }
 }
 
-/// The library is the only list of moves (contract 0.353): its names, those of the body's own cuts and
+/// The library is the only list of moves (contract 0.357): its names, those of the body's own cuts and
 /// of its files among them, are no asks here. Drawn, the same move is taken.
 #[test]
 fn a_move_of_the_librarys_is_refused_by_its_name() {
