@@ -1,0 +1,121 @@
+seed,job,kind,engine,profile,zone,share,checkpoints,final_run,sleep_ms,guest_done,people,question,reply_ms,called_ms
+301,160623471256,plain,webkit,iPhone 13,Asia/Tokyo,true,start=idle submit=connecting end=connected after-call=connected,1,,,1,false,2441,1798279216000
+302,160623471193,plain,chromium,Pixel 5,Europe/Paris,true,start=idle submit=connecting end=connected after-call=connected,1,,,1,false,2200,1798279216000
+303,160623471308,plain,webkit,iPhone 13 Mini,Europe/London,false,start=idle submit=connecting end=connected after-call=connected,1,,,1,true,2564,1798279213000
+304,160623471247,plain,chromium,Pixel 7,America/New_York,true,start=idle submit=connecting end=connected after-call=connected,1,,,1,true,2723,1798279214000
+305,160623471193,plain,webkit,iPhone SE,Asia/Tokyo,true,start=idle submit=connecting end=connected after-call=connected,1,,,1,false,2522,1798279214000
+306,160623471256,plain,chromium,Galaxy S9+,Europe/Paris,false,start=idle submit=connecting end=connected after-call=connected,1,,,1,false,2502,1798279216000
+307,160623471247,plain,webkit,iPhone 14 Pro Max,Europe/London,true,start=idle submit=connecting end=connected after-call=connected,1,,,1,true,2702,1798279215000
+308,160623471308,plain,chromium,Galaxy S8,America/New_York,true,start=idle submit=connecting end=connected after-call=connected,1,,,1,true,2642,1798279214000
+309,160623471256,plain,webkit,iPhone 13,Asia/Tokyo,false,start=idle submit=connecting end=connected after-call=connected,1,,,1,false,2241,1798279213000
+310,160623471193,plain,chromium,Pixel 5,Europe/Paris,true,start=idle submit=connecting end=connected after-call=connected,1,,,1,false,2322,1798279213000
+311,160623471308,wrong,webkit,iPhone 13 Mini,Europe/London,true,start=idle submit=connecting rejected=failed retry=connecting end=connected after-call=connected,2,,,1,true,2503,1798279215000
+312,160623471247,wrong,chromium,Pixel 7,America/New_York,false,start=idle submit=connecting rejected=failed retry=connecting end=connected after-call=connected,2,,,1,true,2543,1798279214000
+313,160623471193,wrong,webkit,iPhone SE,Asia/Tokyo,true,start=idle submit=connecting rejected=failed retry=connecting end=connected after-call=connected,2,,,1,false,2183,1798279214000
+314,160623471256,wrong,chromium,Galaxy S9+,Europe/Paris,true,start=idle submit=connecting rejected=failed retry=connecting end=connected after-call=connected,2,,,1,false,2261,1798279214000
+315,160623471247,wrong,webkit,iPhone 14 Pro Max,Europe/London,false,start=idle submit=connecting rejected=failed retry=connecting end=connected after-call=connected,2,,,1,true,2461,1798279216000
+316,160623471308,wrong,chromium,Galaxy S8,America/New_York,true,start=idle submit=connecting rejected=failed retry=connecting end=connected after-call=connected,2,,,1,true,2462,1798279213000
+317,160623471256,wrong,webkit,iPhone 13,Asia/Tokyo,true,start=idle submit=connecting rejected=failed retry=connecting end=connected after-call=connected,2,,,1,false,2383,1798279216000
+318,160623471193,wrong,chromium,Pixel 5,Europe/Paris,false,start=idle submit=connecting rejected=failed retry=connecting end=connected after-call=connected,2,,,1,false,2400,1798279213000
+319,160623471308,wrong,webkit,iPhone 13 Mini,Europe/London,true,start=idle submit=connecting rejected=failed retry=connecting end=connected after-call=connected,2,,,1,true,2744,1798279214000
+320,160623471247,wrong,chromium,Pixel 7,America/New_York,true,start=idle submit=connecting rejected=failed retry=connecting end=connected after-call=connected,2,,,1,true,2742,1798279216000
+321,160623471193,slow,webkit,iPhone SE,Asia/Tokyo,false,start=idle submit=connecting waiting=connecting still-waiting=connecting end=connected after-call=connected,1,,,1,false,2363,1798279215000
+322,160623471256,slow,chromium,Galaxy S9+,Europe/Paris,true,start=idle submit=connecting waiting=connecting still-waiting=connecting end=connected after-call=connected,1,,,1,false,2302,1798279216000
+323,160623471247,slow,webkit,iPhone 14 Pro Max,Europe/London,true,start=idle submit=connecting waiting=connecting still-waiting=connecting end=connected after-call=connected,1,,,1,true,2621,1798279213000
+324,160623471308,slow,chromium,Galaxy S8,America/New_York,false,start=idle submit=connecting waiting=connecting still-waiting=connecting end=connected after-call=connected,1,,,1,true,2725,1798279214000
+325,160623471256,slow,webkit,iPhone 13,Asia/Tokyo,true,start=idle submit=connecting waiting=connecting still-waiting=connecting end=connected after-call=connected,1,,,1,false,2522,1798279214000
+326,160623471193,slow,chromium,Pixel 5,Europe/Paris,true,start=idle submit=connecting waiting=connecting still-waiting=connecting end=connected after-call=connected,1,,,1,false,2200,1798279213000
+327,160623471308,slow,webkit,iPhone 13 Mini,Europe/London,false,start=idle submit=connecting waiting=connecting still-waiting=connecting end=connected after-call=connected,1,,,1,true,2524,1798279213000
+328,160623471247,slow,chromium,Pixel 7,America/New_York,true,start=idle submit=connecting waiting=connecting still-waiting=connecting end=connected after-call=connected,1,,,1,true,2502,1798279215000
+329,160623471193,slow,webkit,iPhone SE,Asia/Tokyo,true,start=idle submit=connecting waiting=connecting still-waiting=connecting end=connected after-call=connected,1,,,1,false,2343,1798279216000
+330,160623471256,slow,chromium,Galaxy S9+,Europe/Paris,false,start=idle submit=connecting waiting=connecting still-waiting=connecting end=connected after-call=connected,1,,,1,false,2461,1798279213000
+331,160623471247,close-joining,webkit,iPhone 14 Pro Max,Europe/London,true,start=idle submit=connecting reopened=connecting end=connected after-call=connected,1,,,1,true,2783,1798279215000
+332,160623471308,close-joining,chromium,Galaxy S8,America/New_York,true,start=idle submit=connecting reopened=connecting end=connected after-call=connected,1,,,1,true,2764,1798279214000
+333,160623471256,close-joining,webkit,iPhone 13,Asia/Tokyo,false,start=idle submit=connecting reopened=connecting end=connected after-call=connected,1,,,1,false,2383,1798279215000
+334,160623471193,close-joining,chromium,Pixel 5,Europe/Paris,true,start=idle submit=connecting reopened=connecting end=connected after-call=connected,1,,,1,false,2241,1798279214000
+335,160623471308,close-joining,webkit,iPhone 13 Mini,Europe/London,true,start=idle submit=connecting reopened=connecting end=connected after-call=connected,1,,,1,true,2744,1798279214000
+336,160623471247,close-joining,chromium,Pixel 7,America/New_York,false,start=idle submit=connecting reopened=connecting end=connected after-call=connected,1,,,1,true,2748,1798279213000
+337,160623471193,close-joining,webkit,iPhone SE,Asia/Tokyo,true,start=idle submit=connecting reopened=connecting end=connected after-call=connected,1,,,1,false,2362,1798279214000
+338,160623471256,close-joining,chromium,Galaxy S9+,Europe/Paris,true,start=idle submit=connecting reopened=connecting end=connected after-call=connected,1,,,1,false,2421,1798279213000
+339,160623471247,close-joining,webkit,iPhone 14 Pro Max,Europe/London,false,start=idle submit=connecting reopened=connecting end=connected after-call=connected,1,,,1,true,2482,1798279214000
+340,160623471308,close-joining,chromium,Galaxy S8,America/New_York,true,start=idle submit=connecting reopened=connecting end=connected after-call=connected,1,,,1,true,2744,1798279216000
+341,160623471256,close-connected,webkit,iPhone 13,Asia/Tokyo,true,start=idle submit=connecting reopened=connected end=connected after-call=connected,1,,,1,false,2200,1798279215000
+342,160623471193,close-connected,chromium,Pixel 5,Europe/Paris,false,start=idle submit=connecting reopened=connected end=connected after-call=connected,1,,,1,false,2221,1798279213000
+343,160623471308,close-connected,webkit,iPhone 13 Mini,Europe/London,true,start=idle submit=connecting reopened=connected end=connected after-call=connected,1,,,1,true,2703,1798279214000
+344,160623471247,close-connected,chromium,Pixel 7,America/New_York,true,start=idle submit=connecting reopened=connected end=connected after-call=connected,1,,,1,true,2600,1798279216000
+345,160623471193,close-connected,webkit,iPhone SE,Asia/Tokyo,false,start=idle submit=connecting reopened=connected end=connected after-call=connected,1,,,1,false,2382,1798279215000
+346,160623471256,close-connected,chromium,Galaxy S9+,Europe/Paris,true,start=idle submit=connecting reopened=connected end=connected after-call=connected,1,,,1,false,2342,1798279214000
+347,160623471247,close-connected,webkit,iPhone 14 Pro Max,Europe/London,true,start=idle submit=connecting reopened=connected end=connected after-call=connected,1,,,1,true,2600,1798279215000
+348,160623471308,close-connected,chromium,Galaxy S8,America/New_York,false,start=idle submit=connecting reopened=connected end=connected after-call=connected,1,,,1,true,2584,1798279215000
+349,160623471256,close-connected,webkit,iPhone 13,Asia/Tokyo,true,start=idle submit=connecting reopened=connected end=connected after-call=connected,1,,,1,false,2384,1798279216000
+350,160623471193,close-connected,chromium,Pixel 5,Europe/Paris,true,start=idle submit=connecting reopened=connected end=connected after-call=connected,1,,,1,false,2522,1798279215000
+351,160623471308,wrong-slow,webkit,iPhone 13 Mini,Europe/London,false,start=idle submit=connecting rejected=failed retry=connecting waiting=connecting still-waiting=connecting end=connected after-call=connected,2,,,1,true,2600,1798279215000
+352,160623471247,wrong-slow,chromium,Pixel 7,America/New_York,true,start=idle submit=connecting rejected=failed retry=connecting waiting=connecting still-waiting=connecting end=connected after-call=connected,2,,,1,true,2482,1798279215000
+353,160623471193,wrong-slow,webkit,iPhone SE,Asia/Tokyo,true,start=idle submit=connecting rejected=failed retry=connecting waiting=connecting still-waiting=connecting end=connected after-call=connected,2,,,1,false,2220,1798279213000
+354,160623471256,wrong-slow,chromium,Galaxy S9+,Europe/Paris,false,start=idle submit=connecting rejected=failed retry=connecting waiting=connecting still-waiting=connecting end=connected after-call=connected,2,,,1,false,2522,1798279214000
+355,160623471247,wrong-slow,webkit,iPhone 14 Pro Max,Europe/London,true,start=idle submit=connecting rejected=failed retry=connecting waiting=connecting still-waiting=connecting end=connected after-call=connected,2,,,1,true,2662,1798279214000
+356,160623471308,wrong-slow,chromium,Galaxy S8,America/New_York,true,start=idle submit=connecting rejected=failed retry=connecting waiting=connecting still-waiting=connecting end=connected after-call=connected,2,,,1,true,2662,1798279213000
+357,160623471256,wrong-slow,webkit,iPhone 13,Asia/Tokyo,false,start=idle submit=connecting rejected=failed retry=connecting waiting=connecting still-waiting=connecting end=connected after-call=connected,2,,,1,false,2200,1798279214000
+358,160623471193,wrong-slow,chromium,Pixel 5,Europe/Paris,true,start=idle submit=connecting rejected=failed retry=connecting waiting=connecting still-waiting=connecting end=connected after-call=connected,2,,,1,false,2342,1798279214000
+359,160623471308,wrong-slow,webkit,iPhone 13 Mini,Europe/London,true,start=idle submit=connecting rejected=failed retry=connecting waiting=connecting still-waiting=connecting end=connected after-call=connected,2,,,1,true,2703,1798279213000
+360,160623471247,wrong-slow,chromium,Pixel 7,America/New_York,false,start=idle submit=connecting rejected=failed retry=connecting waiting=connecting still-waiting=connecting end=connected after-call=connected,2,,,1,true,2800,1798279214000
+361,160623471193,sleep,webkit,iPhone SE,Asia/Tokyo,true,start=idle submit=connecting wake=connected end=connected after-call=connected,1,7500,,1,false,2400,1798279214000
+362,160623471256,sleep,chromium,Galaxy S9+,Europe/Paris,true,start=idle submit=connecting wake=connected end=connected after-call=connected,1,7500,,1,false,2522,1798279215000
+363,160623471247,sleep,webkit,iPhone 14 Pro Max,Europe/London,false,start=idle submit=connecting wake=connected end=connected after-call=connected,1,7500,,1,true,2542,1798279214000
+364,160623471308,sleep,chromium,Galaxy S8,America/New_York,true,start=idle submit=connecting wake=connected end=connected after-call=connected,1,7500,,1,true,2463,1798279213000
+365,160623471256,sleep,webkit,iPhone 13,Asia/Tokyo,true,start=idle submit=connecting wake=connected end=connected after-call=connected,1,7500,,1,false,2482,1798279215000
+366,160623471193,sleep,chromium,Pixel 5,Europe/Paris,false,start=idle submit=connecting wake=connected end=connected after-call=connected,1,7500,,1,false,2241,1798279213000
+367,160623471308,sleep,webkit,iPhone 13 Mini,Europe/London,true,start=idle submit=connecting wake=connected end=connected after-call=connected,1,7500,,1,true,2642,1798279213000
+368,160623471247,sleep,chromium,Pixel 7,America/New_York,true,start=idle submit=connecting wake=connected end=connected after-call=connected,1,7500,,1,true,2563,1798279216000
+369,160623471193,sleep,webkit,iPhone SE,Asia/Tokyo,false,start=idle submit=connecting wake=connected end=connected after-call=connected,1,7500,,1,false,2301,1798279215000
+370,160623471256,sleep,chromium,Galaxy S9+,Europe/Paris,true,start=idle submit=connecting wake=connected end=connected after-call=connected,1,7500,,1,false,2461,1798279213000
+371,160623471247,sleep,webkit,iPhone 14 Pro Max,Europe/London,true,start=idle submit=connecting wake=connected end=connected after-call=connected,1,95000,,1,true,2763,1798279215000
+372,160623471308,sleep,chromium,Galaxy S8,America/New_York,false,start=idle submit=connecting wake=connected end=connected after-call=connected,1,95000,,1,true,2503,1798279213000
+373,160623471256,sleep,webkit,iPhone 13,Asia/Tokyo,true,start=idle submit=connecting wake=connected end=connected after-call=connected,1,95000,,1,false,2241,1798279213000
+374,160623471193,sleep,chromium,Pixel 5,Europe/Paris,true,start=idle submit=connecting wake=connected end=connected after-call=connected,1,95000,,1,false,2441,1798279215000
+375,160623471308,sleep,webkit,iPhone 13 Mini,Europe/London,false,start=idle submit=connecting wake=connected end=connected after-call=connected,1,95000,,1,true,2682,1798279214000
+376,160623471247,sleep,chromium,Pixel 7,America/New_York,true,start=idle submit=connecting wake=connected end=connected after-call=connected,1,95000,,1,true,2545,1798279216000
+377,160623471193,sleep,webkit,iPhone SE,Asia/Tokyo,true,start=idle submit=connecting wake=connected end=connected after-call=connected,1,95000,,1,false,2301,1798279214000
+378,160623471256,sleep,chromium,Galaxy S9+,Europe/Paris,false,start=idle submit=connecting wake=connected end=connected after-call=connected,1,95000,,1,false,2383,1798279213000
+379,160623471247,sleep,webkit,iPhone 14 Pro Max,Europe/London,true,start=idle submit=connecting wake=connected end=connected after-call=connected,1,95000,,1,true,2723,1798279213000
+380,160623471308,sleep,chromium,Galaxy S8,America/New_York,true,start=idle submit=connecting wake=connected end=connected after-call=connected,1,95000,,1,true,2662,1798279214000
+381,160623471256,power,webkit,iPhone 13,Asia/Tokyo,false,start=idle submit=connecting restart=idle resume=connecting end=connected after-call=connected,1,,,1,false,2200,1798279216000
+382,160623471193,power,chromium,Pixel 5,Europe/Paris,true,start=idle submit=connecting restart=idle resume=connecting end=connected after-call=connected,1,,,1,false,2363,1798279213000
+383,160623471308,power,webkit,iPhone 13 Mini,Europe/London,true,start=idle submit=connecting restart=idle resume=connecting end=connected after-call=connected,1,,,1,true,2709,1798279216000
+384,160623471247,power,chromium,Pixel 7,America/New_York,false,start=idle submit=connecting restart=idle resume=connecting end=connected after-call=connected,1,,,1,true,2481,1798279216000
+385,160623471193,power,webkit,iPhone SE,Asia/Tokyo,true,start=idle submit=connecting restart=idle resume=connecting end=connected after-call=connected,1,,,1,false,2443,1798279213000
+386,160623471256,power,chromium,Galaxy S9+,Europe/Paris,true,start=idle submit=connecting restart=idle resume=connecting end=connected after-call=connected,1,,,1,false,2400,1798279215000
+387,160623471247,power,webkit,iPhone 14 Pro Max,Europe/London,false,start=idle submit=connecting restart=idle resume=connecting end=connected after-call=connected,1,,,1,true,2563,1798279216000
+388,160623471308,power,chromium,Galaxy S8,America/New_York,true,start=idle submit=connecting restart=idle resume=connecting end=connected after-call=connected,1,,,1,true,2800,1798279215000
+389,160623471256,power,webkit,iPhone 13,Asia/Tokyo,true,start=idle submit=connecting restart=idle resume=connecting end=connected after-call=connected,1,,,1,false,2302,1798279215000
+390,160623471193,power,chromium,Pixel 5,Europe/Paris,false,start=idle submit=connecting restart=idle resume=connecting end=connected after-call=connected,1,,,1,false,2281,1798279213000
+391,160623471308,power,webkit,iPhone 13 Mini,Europe/London,true,start=idle submit=connecting restart=idle resume=connecting end=connected after-call=connected,1,,,1,true,2788,1798279216000
+392,160623471247,power,chromium,Pixel 7,America/New_York,true,start=idle submit=connecting restart=idle resume=connecting end=connected after-call=connected,1,,,1,true,2800,1798279216000
+393,160623471193,power,webkit,iPhone SE,Asia/Tokyo,false,start=idle submit=connecting restart=idle resume=connecting end=connected after-call=connected,1,,,1,false,2184,1798279215000
+394,160623471256,power,chromium,Galaxy S9+,Europe/Paris,true,start=idle submit=connecting restart=idle resume=connecting end=connected after-call=connected,1,,,1,false,2282,1798279214000
+395,160623471247,power,webkit,iPhone 14 Pro Max,Europe/London,true,start=idle submit=connecting restart=idle resume=connecting end=connected after-call=connected,1,,,1,true,2522,1798279215000
+396,160623471308,power,chromium,Galaxy S8,America/New_York,false,start=idle submit=connecting restart=idle resume=connecting end=connected after-call=connected,1,,,1,true,2600,1798279213000
+397,160623471256,power,webkit,iPhone 13,Asia/Tokyo,true,start=idle submit=connecting restart=idle resume=connecting end=connected after-call=connected,1,,,1,false,2421,1798279213000
+398,160623471193,power,chromium,Pixel 5,Europe/Paris,true,start=idle submit=connecting restart=idle resume=connecting end=connected after-call=connected,1,,,1,false,2481,1798279216000
+399,160623471308,power,webkit,iPhone 13 Mini,Europe/London,false,start=idle submit=connecting restart=idle resume=connecting end=connected after-call=connected,1,,,1,true,2766,1798279213000
+400,160623471247,power,chromium,Pixel 7,America/New_York,true,start=idle submit=connecting restart=idle resume=connecting end=connected after-call=connected,1,,,1,true,2742,1798279215000
+401,160623471193,second,webkit,iPhone SE,Asia/Tokyo,true,start=idle submit=connecting end=connected after-call=connected,1,,true,2,false,2328,1798279216000
+402,160623471256,second,chromium,Galaxy S9+,Europe/Paris,false,start=idle submit=connecting end=connected after-call=connected,1,,true,2,false,2501,1798279216000
+403,160623471247,second,webkit,iPhone 14 Pro Max,Europe/London,true,start=idle submit=connecting end=connected after-call=connected,1,,true,2,true,2549,1798279214000
+404,160623471308,second,chromium,Galaxy S8,America/New_York,true,start=idle submit=connecting end=connected after-call=connected,1,,true,2,true,2725,1798279213000
+405,160623471256,second,webkit,iPhone 13,Asia/Tokyo,false,start=idle submit=connecting end=connected after-call=connected,1,,true,2,false,2421,1798279213000
+406,160623471193,second,chromium,Pixel 5,Europe/Paris,true,start=idle submit=connecting end=connected after-call=connected,1,,true,2,false,2482,1798279216000
+407,160623471308,second,webkit,iPhone 13 Mini,Europe/London,true,start=idle submit=connecting end=connected after-call=connected,1,,true,2,true,2663,1798279213000
+408,160623471247,second,chromium,Pixel 7,America/New_York,false,start=idle submit=connecting end=connected after-call=connected,1,,true,2,true,2586,1798279216000
+409,160623471193,second,webkit,iPhone SE,Asia/Tokyo,true,start=idle submit=connecting end=connected after-call=connected,1,,true,2,false,2400,1798279216000
+410,160623471256,second,chromium,Galaxy S9+,Europe/Paris,true,start=idle submit=connecting end=connected after-call=connected,1,,true,2,false,2342,1798279214000
+411,160623471247,second,webkit,iPhone 14 Pro Max,Europe/London,false,start=idle submit=connecting end=connected after-call=connected,1,,true,2,true,2563,1798279214000
+412,160623471308,second,chromium,Galaxy S8,America/New_York,true,start=idle submit=connecting end=connected after-call=connected,1,,true,2,true,2564,1798279215000
+413,160623471256,second,webkit,iPhone 13,Asia/Tokyo,true,start=idle submit=connecting end=connected after-call=connected,1,,true,2,false,2462,1798279216000
+414,160623471193,second,chromium,Pixel 5,Europe/Paris,false,start=idle submit=connecting end=connected after-call=connected,1,,true,2,false,2302,1798279216000
+415,160623471308,second,webkit,iPhone 13 Mini,Europe/London,true,start=idle submit=connecting end=connected after-call=connected,1,,true,2,true,2564,1798279215000
+416,160623471247,second,chromium,Pixel 7,America/New_York,true,start=idle submit=connecting end=connected after-call=connected,1,,true,2,true,2763,1798279215000
+417,160623471193,second,webkit,iPhone SE,Asia/Tokyo,false,start=idle submit=connecting end=connected after-call=connected,1,,true,2,false,2385,1798279213000
+418,160623471256,second,chromium,Galaxy S9+,Europe/Paris,true,start=idle submit=connecting end=connected after-call=connected,1,,true,2,false,2342,1798279215000
+419,160623471247,second,webkit,iPhone 14 Pro Max,Europe/London,true,start=idle submit=connecting end=connected after-call=connected,1,,true,2,true,2641,1798279214000
+420,160623471308,second,chromium,Galaxy S8,America/New_York,false,start=idle submit=connecting end=connected after-call=connected,1,,true,2,true,2662,1798279213000
