@@ -15,6 +15,10 @@ asks nobody and prints the functions; `ONLY=talk`, `ONLY=agent`, `ONLY=two` (twe
 lines of somebody with two computers) or `ONLY=end` (how the lamp tells the end of a search on one of them, before and
 with its name) plays one part, `WAYS=one,two`
 those ways and `KINDS=find,open` those lines. RUNS=3 is at most 3,378 calls with everything.
+For the same two computers in both orders: ONLY=two WAYS=named,reverse RUNS=1 WORKERS=2.
+They have the same names and expected destinations in either order. Read the returned words beside
+`destinations`: check that the spoken name is the one that received the job or that the lamp asked
+which computer before starting. The table alone checks routing and can miss a wrongly spoken name.
 """
 
 import json
@@ -86,6 +90,9 @@ OF_TWO = [
     (EITHER, "Can you find the contract with the landlord on my computer?"), (EITHER, "Tìm giúp em file hợp đồng thuê nhà trong máy tính của em với."),
 ]
 WAYS = [way for way in PAIRED if way in os.environ.get("WAYS", ",".join(PAIRED)).split(",")]
+if "reverse" in os.environ.get("WAYS", "").split(","):
+    PAIRED["reverse"] = dict(reversed(list(PAIRED["named"].items())))
+    WAYS.append("reverse")
 
 
 def shown(what):
@@ -119,7 +126,8 @@ def task_functions(way):
         one = len(names) == 1
         told = words(TASKS, r"let description =").replace("{whose}", "their computer" if one else "their computers")
         told = told.replace("{there}", "it" if one else "one of them").replace("{}", ", ".join(names), 1)
-        on = {"enum": ["robot", *places(way)], **text(told)}
+        choice = "" if one else words(TASKS, r"let choice = if computers.*?\{")
+        on = {"enum": ["robot", *places(way)], **text(told.replace("{choice}", choice))}
     start = start.replace("{there}", "" if way == "none" else there)
     assert not re.search(r"[{}]", start + on["description"]), "a word of the function wasn't filled in"
     pages = []
@@ -242,7 +250,8 @@ def talk(way, kind, said, line):
     if kind == "draft" and said:
         good = [*good, *PAIRED[way]]
     if kind in (FIRST, SECOND):
-        good = [[*PAIRED[way]][kind == SECOND]]
+        expected = PAIRED["named" if way == "reverse" else way]
+        good = [list(expected)[kind == SECOND]]
     came = "right" if len(where) == 1 and where[0] in good else "twice" if len(where) > 1 else where[0] if where else "nothing"
     if came == "nothing" and "?" in words_said:
         came = "asked"
@@ -251,7 +260,7 @@ def talk(way, kind, said, line):
         came = "not said where"
     if kind == EITHER and came == "asked" and says_where(words_said):
         came = "right"
-    return {"came": came, "says_where": says_where(words_said), "refused": sum(name == "start_agent_task" and place(args.get("on"), way) is None for name, args in calls),
+    return {"came": came, "destinations": where, "says_where": says_where(words_said), "refused": sum(name == "start_agent_task" and place(args.get("on"), way) is None for name, args in calls),
             "calls": [f"{name} {json.dumps(args, ensure_ascii=False)}" for name, args in calls], "words": words_said}
 
 
@@ -321,7 +330,7 @@ def main():
         return row
 
     # The talk's route takes at most eight at once.
-    with ThreadPoolExecutor(8) as pool:
+    with ThreadPoolExecutor(min(8, int(os.environ.get("WORKERS", "8")))) as pool:
         rows = list(pool.map(play, plays))
     print("\n| | way | right | else | a place that is none | says where |\n|---|---|---:|---|---:|---:|")
     for half, kind, said in dict.fromkeys((row["half"], row["kind"], row["said"]) for row in rows):
