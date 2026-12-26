@@ -27,7 +27,8 @@
 //!   was written before that, or before memory forgot something, is written anew.
 //! - When the model had no words for it, or kept quiet, the next ask is said in plain ones, made from the person's.
 //!   So it is while the internet is away (`robot/online`), in the lamp's language: the sound of how they begin is
-//!   kept. Heard to there and no further, it is told again when the internet is back, knowing what they heard.
+//!   kept. Heard to there and no further, they aren't begun again: the model's words tell the rest, when the
+//!   internet is back, knowing what they heard.
 use crate::acts::{SCHEDULE_CALL, WORK_TOLD};
 use crate::held::{SaidTo, split};
 use crate::model::Ask;
@@ -97,8 +98,11 @@ pub(crate) struct Owed {
     plain: bool,
     /// How often it was begun and cut.
     cut: u32,
-    /// The voice couldn't make the rest of it the last time, after its beginning was heard.
-    halfway: bool,
+    /// The words given to the voice last are the plain ones.
+    sent_plain: bool,
+    /// How the plain ones begin was heard, and the voice couldn't make the rest: they aren't begun again, and the
+    /// model's tell the rest.
+    plain_begun: bool,
     /// What was heard of it each time, where the voice told.
     heard: Vec<HeardOf>,
     /// How many of those the model has judged not to have told it.
@@ -319,7 +323,8 @@ impl Owed {
             also_at: None,
             plain: false,
             cut: 0,
-            halfway: false,
+            sent_plain: false,
+            plain_begun: false,
             heard: Vec::new(),
             judged: 0,
             had: false,
@@ -373,8 +378,11 @@ impl Owed {
             || self.had
             || (self.cut > 0 && self.heard.is_empty() && [ALREADY_SAID, UNSAID].contains(&why));
         let unheard = end.outcome == Went::Dropped || end.heard == Some(0);
-        self.halfway = end.outcome == Went::Failed && end.heard.is_some_and(|heard| heard > 0);
-        let cut = end.outcome == Went::Cut && !unheard || self.halfway;
+        let halfway = end.outcome == Went::Failed && end.heard.is_some_and(|heard| heard > 0);
+        // A model that answered with nothing to say was reached: the plain ones can be said whole again.
+        let reached = [UNSAID, NO_WORDS].contains(&why);
+        self.plain_begun = !reached && (self.plain_begun || halfway && self.sent_plain);
+        let cut = end.outcome == Went::Cut && !unheard || halfway;
         if cut {
             self.cut += 1;
         }
@@ -612,7 +620,8 @@ impl Mind {
             });
         }
         // The model's words need the voice's service; how the plain ones begin is kept as sound.
-        if owed.plain || away {
+        owed.sent_plain = (owed.plain || away) && !owed.plain_begun;
+        if owed.sent_plain {
             owed.sent_with = vec![owed.item.clone()];
             let words = plain(&owed.item);
             let theirs = in_language(&words, &self.senses.place().1).into_owned();
@@ -1011,7 +1020,7 @@ impl Mind {
         if one.said {
             return Some(one.request.id.clone());
         }
-        if one.halfway && self.senses.voice_away() {
+        if one.plain_begun && self.senses.voice_away() {
             return None;
         }
         if self.senses.open() {
@@ -2354,6 +2363,45 @@ mod tests {
         );
         let said = room.said.lock().unwrap().last().unwrap().clone();
         assert_eq!(said, "The reminder was to call Ana.");
+    }
+
+    /// It takes a while until the lamp knows that the internet is gone. Meanwhile the model's words fail too, and the
+    /// plain ones they have heard the beginning of aren't begun again.
+    #[tokio::test]
+    async fn before_the_lamp_knows_that_the_internet_is_gone_it_begins_once() {
+        let failed = || Turn::says(&[]).ending(End::Failed);
+        let mut turns = vec![failed(), failed(), failed(), failed()];
+        turns.push(Turn::says(&["[quiet]"]));
+        let (room, mind, _) = lamp(turns);
+        mind.due(&one(1));
+        for _ in 0..4 {
+            let next = room.asked.lock().unwrap().last().unwrap().clone();
+            let told = worded(&mind, &next).await;
+            *room.heard.lock().unwrap() = told.said.then_some(17);
+            *room.end.lock().unwrap() = Some(if told.said {
+                (Went::Failed, Some("unavailable"))
+            } else {
+                (Went::Dropped, Some(crate::moment::quiet::MODEL))
+            });
+            mind.due(&one(1));
+        }
+        assert_eq!(
+            room.said.lock().unwrap()[..],
+            ["You have a reminder. call Ana"]
+        );
+        assert_eq!(acks(&room), 0, "and it is still owed");
+        // The model is there again, and has nothing to say: the plain ones tell it, whole.
+        for why in [Some(crate::moment::quiet::UNSAID), None] {
+            let next = room.asked.lock().unwrap().last().unwrap().clone();
+            let told = worded(&mind, &next).await;
+            assert_eq!(told.quiet.as_deref(), why, "{told:?}");
+            *room.heard.lock().unwrap() = None;
+            let went = if told.said { Went::Did } else { Went::Dropped };
+            *room.end.lock().unwrap() = Some((went, why));
+            mind.due(&one(1));
+        }
+        assert_eq!(room.said.lock().unwrap().len(), 2);
+        assert_eq!(acks(&room), 1);
     }
 
     /// Only the quiet it was asked for says that they have had it: a nod with no words doesn't, and
