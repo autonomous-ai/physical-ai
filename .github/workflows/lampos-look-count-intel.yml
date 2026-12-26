@@ -4,7 +4,7 @@ name: lampOS look-up count, programs for an Intel Mac
 # compiled on the Mac that has the relay's key. It holds no key and asks nothing of the relay.
 on:
   push:
-    branches: [look-up/count-intel-10]
+    branches: [look-up/count-intel-11]
 
 permissions:
   contents: read
