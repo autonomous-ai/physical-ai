@@ -4437,6 +4437,45 @@ def happened_test():
     expect("happened: a number that goes back fails", run([line, nod, said], [nod]), 1, "FAIL happened-numbers")
 
 
+def happened_put_right_test():
+    # What the world puts right in its place after it was told (`docs/world.md`): a talk cut later, and a second reading.
+    line = {"n": 11, "kind": "heard", "at_us": 1, "ref": "l1", "heard": {"words": "I need to focus", "faced": True}}
+    tale = {"n": 12, "kind": "said", "at_us": 2, "ref": "a1", "said": {"text": "Once upon a time.", "by": "lamp", "answers": "l1"}}
+    def run(*lists, cut=None, again=None):
+        r = Recording().world(4.0).add(5.0, "world/happened", {"n": 10, "entries": []}, source="lamp_world")
+        r.add(22.0, "hearing/line", {"line": "l1", "final": True, "words": "I need to focus"}, source="voice")
+        r.add(23.0, "voice/line", {"ask": "a1", "text": "Once upon a time.", "by": "lamp", "source": "reply", "answers": "l1"}, source="voice")
+        # Between the first list and the second.
+        if again:
+            r.add(27.0, "hearing/line", {"line": "l1", "final": True, **again}, source="voice")
+        r.outcome(23.5 if cut is None else 27.0, "a1", "mind", who="voice", what="say", outcome="did" if cut is None else "cut", heard=cut)
+        for k, entries in enumerate(lists):
+            r.add(25.0 + 5 * k, "world/happened", {"n": 20, "entries": entries}, source="lamp_world")
+        _, printed = r.world(60.0).run("thought-step")   # any scene: this check runs in all of them
+        return int("FAIL happened-" in printed), printed
+    def cut_at(text, played):
+        return {**tale, "at_us": 4, "said": {**tale["said"], "text": text, "cut": True, "ended": {"by": "person", "heard": played}}}
+    def end(played):
+        return {"n": 14, "kind": "outcome", "at_us": 4, "ref": "a1", "went": {"who": "voice", "what": "say", "outcome": "cut", "heard": played}}
+    for name, then, wrong in (("keeps the words that were played", cut_at("Once upon", 8), None),
+                              ("with more words than were played fails", cut_at("Once upon a", 8), "FAIL happened-numbers"),
+                              ("with other words fails", cut_at("Once more", 8), "FAIL happened-numbers")):
+        expect(f"happened: a talk cut after it was told {name}", run([line, tale], [line, then, end(8)], cut=8), int(bool(wrong)), wrong or "PASS happened-numbers")
+    expect("happened: words told as cut with nobody cutting them fail", run([line, tale], [line, cut_at("Once upon", 8)]), 1, "FAIL happened-numbers")
+    expect("happened: words first told with their cut, and the end beside them, fail", run([line], [line, cut_at("Once upon", 8), end(8)], cut=8), 1,
+           "FAIL happened-once: voice say cut is there 2")
+    expect("happened: with no word played the end alone passes", run([line], [line, end(0)], cut=0), 0, "PASS happened-once")
+    reread = {**line, "heard": {**line["heard"], "words": "I need to go"}}
+    better = {"words": "I need to go", "again": "better"}
+    expect("happened: a second reading puts the words right, passes", run([line, tale], [reread, tale], again=better), 0, "PASS happened-numbers")
+    expect("happened: one that found no words clears them, passes",
+           run([line, tale], [{**line, "heard": {"words": "", "faced": True}}, tale], again={"words": "", "again": "none"}), 0, "PASS happened-numbers")
+    expect("happened: other words than were read again fail", run([line, tale], [{**line, "heard": {**line["heard"], "words": "I need"}}, tale], again=better), 1,
+           "FAIL happened-numbers")
+    expect("happened: a reading that failed changes no words", run([line, tale], [reread, tale], again={**better, "again": "not_read"}), 1,
+           "FAIL happened-numbers")
+
+
 def looks_line_test():
     def run(begins, asks=10, look_s=1.6, yaw=lambda s: 380, ids=30):
         r = Recording().world(4.0)
@@ -4969,6 +5008,7 @@ def main():
     need_focus_test()
     repeat_test()
     happened_test()
+    happened_put_right_test()
     looks_line_test()
     signals_test()
     talks_test()

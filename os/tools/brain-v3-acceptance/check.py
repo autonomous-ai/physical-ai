@@ -568,16 +568,27 @@ def still_says(was, now):
     return was == now and (had == has or had["face"] is None and had["number"] is None)
 
 
-def tells_its_end(was, now):
+def upto(text, played):
+    """`text` up to its first `played` characters, as the voice counts them (`heard`): the spaces are left out."""
+    for at, one in enumerate(text):
+        if not one.isspace():
+            if not played:
+                return text[:at].rstrip()
+            played -= 1
+    return text
+
+
+def tells_its_end(was, now, cuts):
     """Whether `now` is `was` with the end of the lamp's words put to it, once (`said.ended`): when they were cut, by whom, and of an announcement, told whole
-    as it began, no more words than were heard (`os/docs/world.md`)."""
+    as it began, no more words than were heard (`os/docs/world.md`). `cuts`: the cuts that have come, by ask."""
     before, after = was.get("said") or {}, now.get("said") or {}
-    if before.get("ended") or not after.get("ended") or not after.get("cut"):
+    if before.get("ended") or not after.get("ended") or not after.get("cut") or now.get("ref") not in cuts:
         return False
     rest = lambda entry: ({k: v for k, v in entry.items() if k not in ("said", "at_us", "since_us")},
                           {k: v for k, v in entry["said"].items() if k not in ("text", "cut", "ended")})
     whole, left = before.get("text") or "", after.get("text") or ""
-    return rest(was) == rest(now) and (whole == left if before.get("cut") else whole.startswith(left))
+    played = cuts[now["ref"]].get("heard")
+    return rest(was) == rest(now) and (whole == left if before.get("cut") else whole.startswith(left) if played is None else left == upto(whole, played))
 
 
 def happened_once(messages, report):
@@ -593,11 +604,12 @@ def happened_once(messages, report):
         return
     told, changed, unordered, ended_later = {}, set(), [], set()
     # A line read once more, whole: its words are put right under the same number (`os/docs/world.md`).
-    read_again = {m.payload.get("line") for m in on(messages, "hearing/line") if m.payload.get("again") in ("better", "none")}
+    read_again = {m.payload.get("line"): m.payload.get("words") or "" for m in on(messages, "hearing/line") if m.payload.get("again") in ("better", "none")}
+    cuts = {m.payload.get("ask"): m.payload for m in on(messages, "robot/outcome") if m.payload.get("outcome") == "cut"}
     def reads_better(was, now):
         words = ("words", "words_unknown", "sound", "care")
         same = lambda entry: {**entry, "heard": {k: v for k, v in (entry.get("heard") or {}).items() if k not in words}}
-        return now.get("ref") in read_again and still_says(same(was), same(now))
+        return read_again.get(now.get("ref")) == ((now.get("heard") or {}).get("words") or "") and still_says(same(was), same(now))
     for m, listed in lists:
         entries = listed.get("entries") or []
         numbers = [e.get("n", 0) for e in entries]
@@ -605,7 +617,7 @@ def happened_once(messages, report):
             unordered.append(m)
         for e in entries:
             before = told.get(e.get("n"), e)
-            if tells_its_end(before, e):
+            if tells_its_end(before, e, cuts):
                 ended_later.add(e.get("ref"))
             elif not still_says(before, e) and not reads_better(before, e):
                 changed.add(e.get("n"))
