@@ -117,12 +117,13 @@ def noise(seconds, level, seed=7):
 
 
 def barks(seconds):
-    """Two short bursts a second, a rough tone that falls, as loud as a voice."""
-    out = []
+    """Two short bursts a second, a rough tone that falls, as loud as a voice. No two are the same samples: a piece of the
+    sound is found again by them."""
+    out, rough = [], noise(seconds, 0.01)
     for n in range(int(seconds * RATE)):
         at = n % (RATE // 2) / RATE
         tone = (n * (700 - 1500 * at) / RATE) % 1 * 2 - 1 if at < 0.18 else 0
-        out.append(int(tone * 9000 * (1 - at / 0.18)) if at < 0.18 else 0)
+        out.append(int(tone * 9000 * (1 - at / 0.18)) + rough[n] if at < 0.18 else 0)
     return out
 
 
@@ -140,51 +141,68 @@ def filtered(samples, *effects):
 
 
 def sound_of(folder, parts):
-    """The samples of `parts`, and where the last word in them ends."""
-    out, last = [], 0
+    """The samples of `parts`, where the last word in them ends, and as long as they are the voice alone, loud and dry:
+    where its words are."""
+    out, last, dry = [], 0, []
     for part in parts:
         if isinstance(part, float):
             out += [0] * int(part * RATE)
+            dry += [0] * (len(out) - len(dry))
             continue
         if part[0] == "+":
             both = [sound_of(folder, of if isinstance(of[0], (tuple, float)) else (of,)) for of in part[1:]]
-            last = len(out) + max(end for _, end in both)
+            last = len(out) + max(end for _, end, _ in both)
             out += together(both[0][0], both[1][0])
+            # Whose words they are speaks first.
+            dry += both[0][2]
+            dry += [0] * (len(out) - len(dry))
             continue
         if part[0] == "bark":
             out += barks(part[1])
+            dry += [0] * (len(out) - len(dry))
             continue
         if part[0] == "*":
             out += noise(part[1], part[2])
+            dry += [0] * (len(out) - len(dry))
             continue
         if part[0] == "~":
-            out += filtered(spoken(folder, part[1], part[2]), "sinc", "300-3400", "gain", "-12")
+            samples = spoken(folder, part[1], part[2])
+            out += filtered(samples, "sinc", "300-3400", "gain", "-12")
+            dry += samples
         elif part[0] == "w":
             file = os.path.join(folder, "part.wav")
             whole = subprocess.run(["espeak-ng", "-v", "en-us+whisper", "-s", "150", "--stdout", part[1]], check=True, stdout=subprocess.PIPE).stdout
             subprocess.run(["sox", "-", "-r", str(RATE), "-c", "1", "-b", "16", "-e", "signed-integer", file, "gain", "-n", "-20"], input=whole, check=True)
             with wave.open(file) as one:
-                out += list(memoryview(one.readframes(one.getnframes())).cast("h"))
+                samples = list(memoryview(one.readframes(one.getnframes())).cast("h"))
             os.remove(file)
+            out += samples
+            dry += [max(-32768, min(32767, sample * 8)) for sample in samples]
         elif part[0] == ">":
             samples = spoken(folder, part[1], part[2])
             half = len(samples) // 2
             out += samples[:half] + [int(s * 10 ** (-24 * n / half / 20)) for n, s in enumerate(samples[half:])]
+            dry += samples
         else:
-            out += spoken(folder, *part)
+            samples = spoken(folder, *part)
+            out += samples
+            dry += samples
         last = len(out)
-    return out, last
+        dry = dry[:last] + [0] * (last - len(dry))
+    return out, last, dry
 
 
 def turn(folder, number, parts):
     import array
-    samples, last = sound_of(folder, parts)
-    with wave.open(os.path.join(folder, f"turn-{number}.wav"), "wb") as out:
-        out.setparams((1, 2, RATE, 0, "NONE", ""))
-        # A lead, and whole blocks of 20 ms.
-        samples = [0] * (RATE // 10) + samples
-        samples += [0] * (-len(samples) % 320)
-        out.writeframes(array.array("h", samples).tobytes())
+    whole, last, dry = sound_of(folder, parts)
+    assert len(whole) == len(dry), (number, len(whole), len(dry))
+    for name, samples in ((f"turn-{number}.wav", whole), (f"turn-{number}.voice.wav", dry)):
+        with wave.open(os.path.join(folder, name), "wb") as out:
+            out.setparams((1, 2, RATE, 0, "NONE", ""))
+            # A lead, and whole blocks of 20 ms.
+            samples = [0] * (RATE // 10) + samples
+            samples += [0] * (-len(samples) % 320)
+            out.writeframes(array.array("h", samples).tobytes())
     return (last + RATE // 10) * 1000 // RATE
 
 

@@ -58,15 +58,45 @@ struct Clip {
     kind: String,
     words: String,
     sound: Vec<u8>,
+    /// As long as its sound, the voice alone, loud and dry: where in it the words are said. `FILE.voice.wav`, and the sound
+    /// itself without one.
+    voice: Vec<u8>,
     /// Its parts after each of which somebody would think that they are done (`|` in the words).
     done: Vec<String>,
     /// Its fourth column.
     note: String,
 }
 
-/// The clip playing, its words and its sound: whoever sends a piece of it gets the words said in that piece, as from a
-/// real service, whether it asks once or at each pause.
-struct Words(Arc<Mutex<(String, Vec<i16>)>>, bool, usize);
+/// The clip that plays.
+#[derive(Default)]
+struct Playing {
+    words: String,
+    sound: Vec<i16>,
+    voice: Vec<i16>,
+    /// When its last word was first written: what ends later than this and not than the word itself waited for this
+    /// stand-in.
+    all_written: Option<Instant>,
+}
+
+impl Playing {
+    fn of(clip: &Clip) -> Self {
+        let samples = |bytes: &[u8]| {
+            let two = bytes.chunks_exact(2);
+            two.map(|two| i16::from_le_bytes([two[0], two[1]]))
+                .collect()
+        };
+        Self {
+            words: clip.words.clone(),
+            sound: samples(&clip.sound),
+            voice: samples(&clip.voice),
+            all_written: None,
+        }
+    }
+}
+
+/// Whoever sends a piece of the clip that plays gets the words said in that piece, as from a real service, whether it
+/// asks once or at each pause.
+struct Words(Arc<Mutex<Playing>>, bool, usize);
 
 /// Samples of speech, not of the quiet around it.
 fn loud(sample: i16) -> bool {
@@ -115,7 +145,13 @@ fn place_by_loudness(piece: &[i16], clip: &[i16], least: usize) -> Option<(usize
 
 impl listen::Recognizer for Words {
     fn words(&self, samples: &[i16]) -> io::Result<String> {
-        let (words, clip) = &*self.0.lock().unwrap();
+        let mut playing = self.0.lock().unwrap();
+        let Playing {
+            words,
+            sound: clip,
+            voice,
+            all_written,
+        } = &mut *playing;
         // A sound with no words in it.
         if words.is_empty() {
             return Ok(String::new());
@@ -134,20 +170,32 @@ impl listen::Recognizer for Words {
             };
             let heard = count(samples);
             let most = heard > 0 && heard * 2 >= count(clip);
-            return Ok(if most { words.clone() } else { String::new() });
+            if !most {
+                return Ok(String::new());
+            }
+            all_written.get_or_insert_with(Instant::now);
+            return Ok(words.clone());
         };
-        // Each letter takes as long as the next, and a pause takes none.
-        let spoken = |to: usize| clip[..to].iter().filter(|sample| loud(**sample)).count();
-        let ends = ends.min(clip.len());
-        let (all, begins, ends) = (spoken(clip.len()), spoken(begins), spoken(ends));
+        // Each letter takes as long as the next, and a pause or a noise takes none.
+        let spoken = |to: usize| {
+            let voice = &voice[..to.min(voice.len())];
+            voice.iter().filter(|sample| loud(**sample)).count()
+        };
+        let (all, begins, ends) = (spoken(voice.len()), spoken(begins), spoken(ends));
         let letters = words.len();
         let mut at = 0;
+        let mut last = false;
         let said = words.split(' ').filter(|word| {
             let middle = (at + word.len() / 2) * all / letters;
             at += word.len() + 1;
-            (begins..ends).contains(&middle)
+            last = (begins..ends).contains(&middle);
+            last
         });
-        Ok(said.collect::<Vec<_>>().join(" "))
+        let said = said.collect::<Vec<_>>().join(" ");
+        if last {
+            all_written.get_or_insert_with(Instant::now);
+        }
+        Ok(said)
     }
 }
 
@@ -240,10 +288,18 @@ fn clips(folder: &Path) -> io::Result<Vec<Clip>> {
             else {
                 return Err(io::Error::other(format!("clips.tsv: {line}")));
             };
+            let sound = sound_of(&folder.join(&file))?;
+            let voice = folder.join(file.replace(".wav", ".voice.wav"));
+            let voice = if voice.exists() {
+                sound_of(&voice)?
+            } else {
+                sound.clone()
+            };
             Ok(Clip {
                 kind,
                 words: words.replace('|', " "),
-                sound: sound_of(&folder.join(file))?,
+                sound,
+                voice,
                 done: words.split('|').map(str::to_owned).collect(),
                 note: parts.next().unwrap_or_default(),
             })
@@ -468,7 +524,7 @@ fn main() -> io::Result<()> {
     )?;
 
     // Speech to text and text to speech.
-    let words = Arc::new(Mutex::new((String::new(), Vec::new())));
+    let words = Arc::new(Mutex::new(Playing::default()));
     let spoken = Arc::new(Mutex::new(Vec::new()));
     let hears = listen::bind(here)?;
     let speaks = speech::bind(here)?;
@@ -815,11 +871,7 @@ fn main() -> io::Result<()> {
         let from = Instant::now();
         let (written_before, sound_before) =
             (asked_so_far(&mind), sound_us.load(Ordering::Relaxed));
-        let samples = clip
-            .sound
-            .chunks_exact(2)
-            .map(|two| i16::from_le_bytes([two[0], two[1]]));
-        *words.lock().unwrap() = (clip.words.clone(), samples.collect());
+        *words.lock().unwrap() = Playing::of(clip);
         for (at, block) in clip.sound.chunks_exact(mic_feed::BLOCK_BYTES).enumerate() {
             // "Hey Lamp" is over about 0.7 s in.
             if at == 40 && clip.kind != "unnamed" {

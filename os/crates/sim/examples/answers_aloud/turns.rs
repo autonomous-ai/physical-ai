@@ -14,6 +14,8 @@ const OVER: Duration = Duration::from_secs(3);
 const MOST: Duration = Duration::from_secs(30);
 /// After the last word: a line that ends later has kept them waiting.
 const IN_TIME: Duration = Duration::from_millis(2_500);
+/// The stand-in that writes the words has its last one by then after it was said; else the clip counts for nothing.
+const WRITTEN: Duration = Duration::from_millis(1_000);
 /// The most changes shown of one clip.
 const SHOWN: usize = 24;
 
@@ -95,15 +97,22 @@ pub fn play(lamp: &mut Lamp, clips: &[Clip], part: (usize, usize)) -> io::Result
         let first_after = ends.iter().find(|one| one.at >= end);
         let late = first_after.map(|one| one.at - end);
         let all = heard.join(" ") == clip.words;
+        let written = lamp.words.lock().unwrap().all_written;
+        let written = written.map(|at| at - from);
+        let counts = written.is_some_and(|at| at <= end + WRITTEN);
         let right = heard.len() as u64 == lines
             && all
             && !open(&turns)
             && late.is_some_and(|late| late <= IN_TIME);
         count += 1;
-        wrong += usize::from(!right);
+        wrong += usize::from(!right || !counts);
         println!(
-            "{} {name}: {} lines with words of {lines}, {}, its last word at {:.1} s and the end after it {}{}",
-            if right { "ok   " } else { "WRONG" },
+            "{} {name}: {} lines with words of {lines}, {}, its last word at {:.1} s, written {}, and the end after it {}{}",
+            match (counts, right) {
+                (false, _) => "NOTHING",
+                (true, true) => "ok   ",
+                (true, false) => "WRONG",
+            },
             heard.len(),
             if all {
                 "every word"
@@ -111,6 +120,10 @@ pub fn play(lamp: &mut Lamp, clips: &[Clip], part: (usize, usize)) -> io::Result
                 "words lost or twice"
             },
             end.as_secs_f32(),
+            written.map_or("never".to_owned(), |at| format!(
+                "at {:.1} s",
+                at.as_secs_f32()
+            )),
             late.map_or("never".to_owned(), |late| format!(
                 "{:.2} s later",
                 late.as_secs_f32()

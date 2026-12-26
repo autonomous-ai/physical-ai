@@ -1,6 +1,6 @@
 //! `--over-a-story`: the lamp tells a story, and four seconds in somebody says "stop", asks it something, hums without
 //! words, speaks to somebody else, or taps its head. What came of the story and of what was said over it.
-use super::{Clip, TONE, Told, asked_so_far};
+use super::{Clip, Playing, TONE, Told, asked_so_far};
 use pai_model_standin::Standin;
 use pai_sim::mic_feed;
 use serde_json::{Value, json};
@@ -64,7 +64,7 @@ pub struct Lamp<'a> {
     pub told: &'a Told,
     pub mind: &'a Standin,
     /// The words and the sound of the clip that plays.
-    pub words: &'a Mutex<(String, Vec<i16>)>,
+    pub words: &'a Mutex<Playing>,
     pub room: &'a Mutex<VecDeque<Vec<u8>>>,
     /// What the speaker played, when it was read and how long it is in microseconds.
     pub sound: Arc<Mutex<Vec<(Instant, u64)>>>,
@@ -79,9 +79,7 @@ pub struct Lamp<'a> {
 
 impl Lamp<'_> {
     pub fn say(&mut self, clip: &Clip) -> io::Result<()> {
-        let samples = clip.sound.chunks_exact(2);
-        let samples = samples.map(|two| i16::from_le_bytes([two[0], two[1]]));
-        *self.words.lock().unwrap() = (clip.words.clone(), samples.collect());
+        *self.words.lock().unwrap() = Playing::of(clip);
         let from = Instant::now();
         for (at, block) in clip.sound.chunks_exact(mic_feed::BLOCK_BYTES).enumerate() {
             if at == 40 && clip.words.starts_with("Hey Lamp") {
