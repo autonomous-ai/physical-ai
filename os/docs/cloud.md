@@ -2442,6 +2442,27 @@ words or files, nor a made skill's SHA-256.
   while the counts are there. A pushed skill lives in the developer
   folder, which the report never reads; its runs count by source alone.
 
+### Timing a spoken answer locally (#12992)
+
+Run `pai-cloud answer-times --bus-root /absolute/path/to/bus` before speaking.
+It prints one integer per answer on standard output. Stop it with Ctrl-C.
+The command opens no broker connection and adds nothing to health reports.
+It keeps only recent ids and times in memory. It skips the words on the bus.
+
+- A nonnegative number is the wait in whole milliseconds. It runs from the
+  person's last speech (`hearing/line`, final `start_us + sound.for_ms × 1000`)
+  to the first block of the answer at the speaker (`speaker/played.start_us`).
+- `-1` counts one loss. The answer never sounded or evidence for its first
+  sound was missing. A first sample dated before the end of speech also
+  counts as lost. Keep losses separate when computing typical waits.
+- A deliberate silence, a typed line or the lamp's own remark has no wait.
+
+The reader follows the line through `mind/decision.cause_id`, the decision
+through `act/progress.cause` and the speech request through `speaker/played.of`.
+A second reading of the same line or a second part of the answer adds no
+count. An answer cut after it began keeps its first sound. The mind's end
+of the answer closes a missing measurement, even if no sound was reported.
+
 ### Report counters (#6256 F8)
 
 Vietnamese: [vi/report-counters_vi.md](vi/report-counters_vi.md).

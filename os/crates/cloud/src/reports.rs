@@ -30,6 +30,7 @@ use std::process::Command;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+pub mod answer_times;
 pub mod counters;
 mod query;
 pub mod skills;
