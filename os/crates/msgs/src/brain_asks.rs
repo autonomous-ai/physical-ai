@@ -55,13 +55,13 @@ fn service_declaration(type_name: &str) -> Declaration {
 }
 
 /// A note the lamp or one of its programs wrote for the talker to word (`mind/hear`, asked by
-/// `pai-voice`, served by `pai-mind`): an app's `voice/say` to be worded, a task's news, a write
+/// `pai-voice` and `pai-cloud`, served by `pai-mind`): an app's `voice/say` to be worded, a task's news, a write
 /// read back for a yes. Nobody said it, so it is on no `hearing/line`; a person's line never comes
 /// here (contract 0.153). Private, as it carries words. Its answer is a talk whose `answers_line`
 /// is `line`. The one thing said here of a person's line is its second reading (`again`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MindHearRequest {
-    /// The note's id, the voice's own; with `again`, the heard line's.
+    /// The note's id, its asker's own; with `again`, the heard line's.
     pub line: String,
     /// Empty only with `again`.
     pub words: String,

@@ -213,7 +213,7 @@ Taken: level and onset now; a classifier only when a behaviour needs one.
 `PAI_BUS_AUDIO=on` in Ears explicitly opts into raw room audio export. It is
 otherwise off. This requires `PAI_PRIVACY_CONTROLS=on` or `no-slide`; requesting audio without
 that boundary fails before the compatibility capture path can open the device.
-No product unit or default is changed by this code. Voice's same variable still
+The product unit has it on for `pai-hear` ([pai-hear.md](pai-hear.md)). Voice's same variable still
 controls its own microphone independently.
 
 Ears remains the only room-microphone reader. It publishes `mic1/audio` as the

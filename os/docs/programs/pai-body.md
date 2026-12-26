@@ -74,7 +74,8 @@ To the hardware: the servos.
 
 | It asks | Answered by |
 |---|---|
-| `voice/say` | `pai-voice` |
+| `speak/say` | – |
+| `voice/say` (the design's; not seen in the code) | `pai-voice` |
 
 ## Its code and tests
 

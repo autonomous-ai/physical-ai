@@ -559,6 +559,7 @@ fn a_turn_can_ask_how_the_message_ends() {
     let last = |text: &str| Last {
         role: "user".to_owned(),
         text: text.to_owned(),
+        first: String::new(),
     };
     assert!(turn.fits(&last("Voice A said: \"And Tomorrow?\"\n")));
     assert!(!turn.fits(&last(

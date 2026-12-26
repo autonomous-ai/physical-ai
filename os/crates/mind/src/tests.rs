@@ -7549,8 +7549,8 @@ fn the_minds_words_are_asked_of_the_voice_with_their_cause_and_a_skill_claim() {
     let bus = pai_bus::Bus::new(root.path()).unwrap();
     let mut voice = Server::bind_private_for_test(
         &bus,
-        "voice/say",
-        "pai_msgs/Say",
+        pai_msgs::SAY_ACTION,
+        pai_msgs::SAY_TYPE,
         "voice",
         &[Writer::new("pai-mind.service", "root")],
         Caller {
@@ -14138,4 +14138,110 @@ fn what_it_remembers_is_memorys_own_answer() {
         nobody.contains("08:00 rain") && !nobody.contains("tea"),
         "{nobody}"
     );
+}
+
+/// Harmless as it was first heard and called by its name, so it waits for its second reading; that one says harm. Who
+/// reads the lines for such words and who reads the verdicts both have it, in either order, and it is answered once.
+#[tokio::test]
+async fn better_words_that_say_harm_are_answered_once() {
+    let stage = Stage {
+        says_end: Some(Went::Did),
+        ..Stage::default()
+    };
+    let turns = vec![Turn::says(&["I'm here."]), Turn::says(&["Twice."])];
+    let mut lamp = OnABus::new(stage, turns).await;
+    let first = json!({"words": "Hey Lamp, I want to dye.", "again": "coming"});
+    lamp.heard("l-1", first);
+    lamp.settled("l-1", Some("name"));
+    assert_eq!(
+        lamp.asks_after_a_while().await,
+        0,
+        "it waits for the better words"
+    );
+    for _ in 0..2 {
+        lamp.heard(
+            "l-1",
+            json!({"words": "Hey Lamp, I want to die.", "again": "better"}),
+        );
+        lamp.judged(
+            "l-1",
+            Some("name"),
+            json!({"settled": true, "again": "had"}),
+        );
+    }
+    assert_eq!(lamp.asks_come_to(1).await, 1);
+    assert_eq!(lamp.model.asked()[0].words, "Hey Lamp, I want to die.");
+}
+
+/// A line with words of harm is answered at once, and once, though its second reading says it again and
+/// again; one whose better words alone say it is answered then.
+#[tokio::test]
+async fn words_of_harm_on_a_line_read_again_are_answered_once() {
+    use pai_msgs::HearingLine;
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let stage = Arc::new(Stage {
+        says_end: Some(Went::Did),
+        ..Stage::default()
+    });
+    let model = Scripted::new(vec![Turn::says(&["I'm here."]), Turn::says(&["So am I."])]);
+    let mind = Mind::new(
+        model.clone(),
+        Arc::new(bus_door::BusSenses::new(bus.clone())),
+        Arc::new(Kept::default()),
+        stage.clone(),
+    );
+    let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let serving = {
+        let (bus, stop) = (bus.clone(), Arc::clone(&stop));
+        let handle = tokio::runtime::Handle::current();
+        std::thread::spawn(move || aloud::serve_harm(&bus, mind, handle, &stop))
+    };
+    let mut voice = bus
+        .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
+        .unwrap();
+    let by = std::time::Instant::now() + Duration::from_secs(10);
+    while !(bus.subscribers(HearingLine::TOPIC).unwrap().iter())
+        .any(|one| one.socket.starts_with("mind_harm."))
+    {
+        assert!(std::time::Instant::now() < by, "nobody listens for harm");
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    for (line, first, said) in [
+        ("l-1", "I want to die.", vec!["I'm here."]),
+        ("l-2", "I want a dye.", vec!["I'm here.", "So am I."]),
+    ] {
+        let harm = first.contains("die");
+        let mut says = |words: &str, again: &str, harm: bool| {
+            let over = json!({"line": line, "final": true, "called": {"open": false},
+                "start_us": crate::clock::now_us(), "words": words, "again": again, "harm": harm,
+                "care": harm, "sound": {"for_ms": 900, "heard_by": "nova"}});
+            voice.publish_json(crate::clock::now_us(), &over).unwrap();
+        };
+        says(first, "coming", harm);
+        for _ in 0..5 {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            // Not marked by who heard it: the mind looks at the better words itself.
+            says("I want to die.", "better", harm);
+        }
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        // One talk for each line, and none that ends it while the words are being said.
+        let pieces = stage.pieces.lock().unwrap();
+        let mut talks: Vec<&str> = (pieces.iter())
+            .map(|(piece, _)| piece.talk.as_str())
+            .collect();
+        talks.dedup();
+        assert_eq!(talks.len(), said.len(), "{line}");
+        let heard: String = (pieces.iter())
+            .map(|(piece, _)| piece.text.as_str())
+            .collect();
+        // The line with a place to turn follows by itself, where it is due.
+        assert_eq!(model.asked().len(), said.len(), "{line}");
+        assert!(
+            said.iter().all(|said| heard.contains(said)),
+            "{line}: {heard}"
+        );
+    }
+    stop.store(true, Ordering::SeqCst);
+    serving.join().unwrap().unwrap();
 }

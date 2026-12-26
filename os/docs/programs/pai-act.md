@@ -34,13 +34,13 @@ Turns. The lamp's own minds say what they want done; `pai-act` gives each device
 | `light/state` | – | – |
 | `mind/decision` | event | `pai-mind` |
 | `reports/state` | – | `pai-cloud` |
-| `robot/outcome` | event | `pai-actions`, `pai-body`, `pai-light`, `pai-schedule`, `pai-skills`, `pai-tasks`, `pai-voice`, `pai-world` |
+| `robot/outcome` | event | `pai-actions`, `pai-body`, `pai-light`, `pai-schedule`, `pai-skills`, `pai-speak`, `pai-tasks`, `pai-voice`, `pai-world` |
 | `room/presence` | – | `pai-eyes` |
 | `setup/language` | – | `pai-setup` |
 | `setup/voice` | – | `pai-setup` |
 | `tasks/progress` | kept | `pai-tasks` |
 | `voice/line` | – | `pai-voice` |
-| `voice/now` | – | `pai-voice` |
+| `voice/now` | – | `pai-speak`, `pai-voice` |
 | `voice/phrase` | event | `pai-voice` |
 | `world/state` | kept | `pai-world` |
 

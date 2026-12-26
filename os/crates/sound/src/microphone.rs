@@ -8,7 +8,6 @@ use pai_audio::{
     CAPTURE_RATE, CAPTURE_SAMPLES, CaptureBlock, EchoProcessor, Result,
     capture::CaptureConfig,
     device::{CaptureDevice, ConfigureError, DeviceState},
-    duplex::own,
 };
 use pai_bus::monotonic_us;
 use std::{
@@ -52,7 +51,7 @@ pub struct Block {
     pub sound: CaptureBlock,
     /// The same, with a person who talks over the lamp kept in it.
     pub over_voice: CaptureBlock,
-    /// Whether what is left in it is the lamp's own sound; none: not known.
+    /// Whether what is left in it is the lamp's own sound. None: not known, so nobody can say that a person spoke.
     pub own: Option<bool>,
     /// The sound before it is not the block before it: the microphone was closed, or lost some.
     pub begins: bool,
@@ -214,7 +213,7 @@ pub fn run<D: CaptureDevice>(
                     at_us,
                     sound,
                     over_voice: echo.over_voice().copied().unwrap_or(sound),
-                    own: echo.evidence().as_ref().and_then(own),
+                    own: echo.whose(),
                     begins: false,
                 }
             }
@@ -224,7 +223,7 @@ pub fn run<D: CaptureDevice>(
                     at_us,
                     sound: raw,
                     over_voice: raw,
-                    own: None,
+                    own: reference.silent(at_us).then_some(false),
                     begins: false,
                 }
             }
