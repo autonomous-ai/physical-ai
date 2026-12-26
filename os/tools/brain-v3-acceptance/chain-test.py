@@ -763,6 +763,10 @@ class Chain(unittest.TestCase):
                     "its mood answers through the shared action, within a second")
         self.breaks(2, follow(rows[:-1]), "one end for every ask")
         self.assertEqual(len(chain.cases_of(bus(rows + [world(30)]), None, 0)[2]), 1)
+        # A second pat right after the one that stopped it: it keeps still, as it was told to. Held for less, it still answers.
+        held = lambda *scopes: follow([(9.4, "gate/hold", "gate", {"scopes": list(scopes), "why": "stop"})] + rows[:2])
+        self.assertEqual({how for how, _ in held("all")[2:]}, {chain.NOTHING})
+        self.assertEqual({how for how, _ in held()[2:]}, {chain.WRONG})
 
     def test_work_for_the_agent(self):
         def told(at, status, **more):

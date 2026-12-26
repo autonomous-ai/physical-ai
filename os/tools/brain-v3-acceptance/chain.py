@@ -863,6 +863,9 @@ def touched(bus, case):
     ids = [a.body["id"] for a in asks]
     given = [i for i in ids if any(t.body.get("turn") == "given" for t in bus.turns[i])]
     steps = [by_whom([m], "controls/touch"), by_whom(tells[:1], "world/state") if tells else (WRONG, "not told")]
+    hold = bus.on("gate/hold", at - 2 * S, at - 1)[-1:]
+    if not asks and hold and hold[0].body.get("why") == "stop" and "all" in (hold[0].body.get("scopes") or []):
+        return steps + [(NOTHING, "a stop holds it still")] * 4
     steps.append(by_whom(asks[:1], "act/request light") if asks else (WRONG, "nothing asked for"))
     steps.append(by_whom([t for i in given for t in bus.turns[i]][:1], "act/turns") if given else (WRONG, "none given"))
     does = [m for i in given for m in bus.starts[i] + bus.ends[i] if m.body.get("status") in ("started", "done")]
