@@ -60,6 +60,7 @@ pub mod timers;
 pub mod typed;
 mod whose;
 pub mod work;
+pub mod yours;
 
 use acts::Actors;
 use asked_first::{Asked, For, Reply, Whose};
@@ -1247,6 +1248,10 @@ pub struct Mind {
     owed: std::sync::Mutex<Vec<owed::Owed>>,
     /// The work there is, as `tasks/progress` said it last ([`work`]).
     works: std::sync::Mutex<Option<pai_msgs::TasksProgress>>,
+    /// When this mind began, on its own wall clock.
+    began_ms: Option<u64>,
+    /// What is due and the lamp does itself ([`yours`]).
+    doing: std::sync::Mutex<Vec<yours::Doing>>,
     /// What is looked up on the web and not told yet ([`looked`]).
     looked: looked::LookedUp,
     /// The newest line `pai-schedule` knows was said to the lamp ([`owed`]).
@@ -1785,6 +1790,8 @@ impl Mind {
             owed: std::sync::Mutex::default(),
             works: std::sync::Mutex::default(),
             owed_line_us: AtomicU64::new(0),
+            began_ms: clock::wall_ms(),
+            doing: std::sync::Mutex::default(),
             looked: looked::LookedUp::default(),
             person_line_us: AtomicU64::new(0),
         })
@@ -3125,8 +3132,20 @@ impl Mind {
                 // Said only where there is one: told so every time, it could promise an alarm nobody set.
                 let world = self.world().await;
                 let ahead = world.as_ref().and_then(timers::of);
-                if ahead.is_some_and(|ahead| !ahead.items.is_empty() || ahead.more > 0) {
+                let any = |yours: bool| {
+                    ahead.as_ref().is_some_and(|ahead| {
+                        ahead.items.iter().any(|item| item.yours == yours)
+                            || !yours && ahead.more > 0
+                    })
+                };
+                if any(false) {
                     sleeps["what_they_set"] = "still rings at its time".into();
+                }
+                // For that it needs its senses, and asleep it has none.
+                if any(true) {
+                    sleeps["what_you_do_yourself_then"] =
+                        "isn't done while you sleep: you tell them once you are awake that you missed it"
+                            .into();
                 }
                 results.push(sleeps);
                 continue;
@@ -3248,12 +3267,25 @@ impl Mind {
                 results.push(result);
                 continue;
             }
+            if yours::is(call) {
+                let (actors, ask, call) = (self.actors.clone(), answer.ask_id(at), call.clone());
+                let person = person_of(line, self.world().await.as_ref());
+                let set = move || yours::set(actors.as_ref(), &ask, &call, person.as_deref());
+                let set = tokio::task::spawn_blocking(set).await;
+                let (act, result) = set.map_or_else(
+                    |_| (None, serde_json::json!({"ok": false, "error": "failed"})),
+                    |(act, result)| (Some(act), result),
+                );
+                answer.acts.extend(act);
+                results.push(result);
+                continue;
+            }
             let actors = self.actors.clone();
             let (ask, cause, settings, call) = (
                 answer.ask_id(at),
                 cause.to_owned(),
                 settings.to_vec(),
-                call.clone(),
+                yours::without(call.clone()),
             );
             let call = self.kept_for(call, answer).await;
             let done = tokio::task::spawn_blocking(move || {

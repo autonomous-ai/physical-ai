@@ -86,6 +86,15 @@ pub enum Request {
         when: When,
         person: Option<String>,
     },
+    /// What the talk is to do itself at a time, as a person asked it to. Only the talker can set it: from
+    /// anybody else these words would pass for a person's.
+    SetYours {
+        guard: Guard,
+        text: String,
+        when: When,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        person: Option<String>,
+    },
     /// Only pai-tasks can collect or acknowledge a due skill.
     GetSkill {
         store_id: String,
@@ -160,6 +169,7 @@ impl Request {
         match self {
             Self::Set { guard, .. }
             | Self::SetSkill { guard, .. }
+            | Self::SetYours { guard, .. }
             | Self::AckSkill { guard, .. }
             | Self::Cancel { guard, .. }
             | Self::Snooze { guard, .. }
@@ -192,6 +202,7 @@ impl Request {
             Self::Get { .. } => "get",
             Self::Set { .. } => "set",
             Self::SetSkill { .. } => "set_skill",
+            Self::SetYours { .. } => "set_yours",
             Self::GetSkill { .. } => "get_skill",
             Self::SkillBlocked { .. } => "skill_blocked",
             Self::SkillNews { .. } => "skill_news",

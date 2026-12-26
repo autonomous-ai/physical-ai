@@ -6031,6 +6031,408 @@ async fn a_line_with_no_words_is_a_quiet_whole_answer_on_the_chat_door() {
     );
 }
 
+/// `schedule/due` with one thing the lamp does itself, and nothing to be said.
+fn yours_due(delivery: u64) -> pai_msgs::ScheduleDue {
+    let due: pai_msgs::ScheduleDue = serde_json::from_value(json!({
+        "stamp": {"sequence": 1, "at_us": 5, "clock_id": "boot-1"}, "store_id": "0a1b2c3d".repeat(4),
+        "revision": 7, "enabled": true, "ready": true, "pending": 0, "waiting_for_clock": 0,
+        "yours": [{"id": 4, "delivery": delivery, "due_unix_ms": 1_000, "late": false}]}))
+    .unwrap();
+    due.check().unwrap();
+    due
+}
+
+/// `pai-schedule`'s answer to whatever is asked of it: it has one thing the lamp does itself.
+fn schedule_has(text: &str) -> Value {
+    json!({"ok": true, "store_id": "0a1b2c3d".repeat(4), "revision": 7, "id": 4,
+        "local": "2026-12-28T19:00", "person": "p-00000000000000aa", "asked_ago_ms": 60_000, "due_ago_ms": 0,
+        "item": {"id": 4, "delivery": 1, "kind": "reminder", "text": text, "you_do_it": true}})
+}
+
+/// Whose job it is then goes with the call: the lamp's own is kept by `pai-schedule` as that, with who
+/// asked; one to be reminded of goes the way it went, with nothing of this in it, also when the model
+/// says in so many words that it isn't the lamp's (the functions refuse what they don't know). Refused, the model is told why, and nothing of it
+/// is done at once.
+#[tokio::test]
+async fn whose_job_it_is_then_is_kept_with_it() {
+    let at = json!({"text": "look up what's on at eight", "time": "19:00"});
+    let after = json!({"text": "look up what's on at eight", "seconds": 60});
+    let mut daily = at.clone();
+    daily["every"] = json!("daily");
+    for (function, args, yours, refused) in [
+        ("set_reminder", &at, Some(true), false),
+        ("set_reminder", &at, Some(true), true),
+        ("set_reminder", &at, None, false),
+        ("set_reminder", &at, Some(false), false),
+        ("set_timer", &after, Some(false), false),
+        ("repeat_reminder", &daily, Some(false), false),
+    ] {
+        let mut args = args.clone();
+        if let Some(yours) = yours {
+            args["yours"] = json!(yours);
+        }
+        let yours = yours == Some(true);
+        let model = Scripted::new(vec![
+            Turn::says(&[]).calling(function, args),
+            Turn::says(&["At seven, then."]),
+        ]);
+        let reply = match refused {
+            true => json!({"ok": false, "error": "full", "message": "There are already 128."}),
+            false => schedule_has("look up what's on at eight"),
+        };
+        let stage = Stage {
+            settings: (pai_schedule::tools::catalog()
+                .iter()
+                .map(|tool| json!(tool)))
+            .collect(),
+            ..Stage::default()
+        };
+        let stage = Arc::new(stage.answering(acts::SCHEDULE_CALL, Ok(reply)));
+        let senses = Given {
+            world: Some(standing()),
+            recalled: vec![],
+            recall_wait: Duration::ZERO,
+        };
+        let kept = Arc::new(Kept::default());
+        let mind = Mind::new(model.clone(), Arc::new(senses), kept.clone(), stage.clone());
+        hear(
+            &mind,
+            said_by("l-7", "At seven, look up what's on at eight", Some(1)),
+        )
+        .await;
+        let sets: Vec<Value> = (stage.asked().into_iter())
+            .filter(|(service, _, body)| {
+                *service == acts::SCHEDULE_CALL.name && body["op"] == "set_yours"
+            })
+            .map(|(_, _, body)| body)
+            .collect();
+        assert_eq!(sets.len(), usize::from(yours && !refused));
+        let went: Vec<Value> = (stage.asked().into_iter())
+            .filter(|(service, ..)| *service == ACT_CALL.name)
+            .map(|(_, _, body)| body["action"].clone())
+            .collect();
+        assert_eq!(
+            went.len(),
+            usize::from(!yours),
+            "a reminder of theirs goes as it did"
+        );
+        for action in went {
+            assert_eq!(action["what"], function);
+            assert!(action["args"].get("yours").is_none(), "{action}");
+            assert!(pai_schedule::tools::asked(function, &action["args"]).is_ok());
+        }
+        if let [set] = sets.as_slice() {
+            assert_eq!(set["text"], "look up what's on at eight");
+            assert_eq!(
+                (&set["when"]["kind"], &set["when"]["time"]),
+                (&json!("at"), &json!("19:00"))
+            );
+        }
+        if yours {
+            let told = &told_of_acts(&model)[0];
+            assert_eq!(told["ok"], !refused);
+            assert_eq!(told["error"] == "full", refused);
+            let acts = kept.all().pop().unwrap().acts;
+            let setting = if refused { "full" } else { "accepted" };
+            assert_eq!(
+                acts,
+                [Act::new("schedule", "set_reminder", Some(setting.into()))]
+            );
+        }
+    }
+}
+
+/// Come due, the lamp does it as the line of theirs it is, with all its functions, and once. It waits
+/// while something is being said, and `pai-schedule` lets it go when the answer is over. A model that
+/// fails did nothing of it: then it is told as a reminder is.
+#[tokio::test]
+async fn come_due_the_lamp_does_it_and_tells_what_came_of_it() {
+    for fails in [false, true] {
+        let text = "at ten, dim your light";
+        let answer = match fails {
+            true => Turn::says(&[]).ending(End::Failed),
+            false => Turn::says(&["It's dimmed now."]),
+        };
+        let model = Scripted::new(vec![answer]);
+        let stage = Stage {
+            says_end: Some(Went::Did),
+            ..Stage::default()
+        };
+        let stage = Arc::new(stage.answering(acts::SCHEDULE_CALL, Ok(schedule_has(text))));
+        let mind = Mind::new(
+            model.clone(),
+            Arc::new(Aware(None)),
+            Arc::new(Kept::default()),
+            stage.clone(),
+        );
+        let on = tokio::runtime::Handle::current();
+        let due = yours_due(1);
+        let told = |op: &str| {
+            let asked = stage.asked();
+            asked.iter().filter(|(_, _, body)| body["op"] == op).count()
+        };
+        mind.aloud.store(1, Ordering::SeqCst);
+        mind.due_yours(&due, &on);
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert!(model.asked().is_empty(), "something is being said");
+        mind.aloud.store(0, Ordering::SeqCst);
+        let mut instead = false;
+        for _ in 0..200 {
+            mind.due_yours(&due, &on);
+            instead = mind.said_instead(due.clone()).oldest.is_some();
+            if told("ack") > 0 || instead {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert_eq!((told("ack") > 0, instead), (!fails, fails));
+        assert_eq!((model.asked().len(), told("get")), (1, 1), "once");
+        let asked = &model.asked()[0];
+        assert!(
+            asked.words.contains(&format!("{:?}", text)),
+            "{}",
+            asked.words
+        );
+        assert!(asked.words.contains("they asked you to do this at"));
+        assert!(asked.tools.iter().any(|tool| tool == search::NAME));
+        assert!(
+            asked.tools.iter().any(|tool| tool == see::NAME),
+            "as a line of theirs"
+        );
+        if !fails {
+            assert_eq!(stage.said.lock().unwrap()[0].1, "It's dimmed now.");
+            // The next occurrence of a repeated one is done anew.
+            mind.due_yours(&yours_due(2), &on);
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            assert_eq!(model.asked().len(), 2);
+        }
+    }
+}
+
+/// The line it is done by says what is so: when they asked and for when, the time now, and whether whoever
+/// asked is there. The lamp was shut or off at that time, as `pai-schedule` says, it saw itself, or it
+/// can't know, having begun only since: then it is told to do nothing of it, to say so, and to ask. Being
+/// told is all that is left of it, so it waits until who asked is there.
+#[tokio::test]
+async fn the_lamps_own_job_is_told_when_it_was_for_and_who_is_there() {
+    let (ana, ben) = ("p-00000000000000aa", "p-00000000000000bb");
+    let world = |person: Option<&str>| {
+        let people = person.map(|person| {
+            json!({"track": "f1", "ids": ["f1"], "person": person,
+                "face": {"n": 1, "ids": ["f1"]}})
+        });
+        Some(json!({"people": people.into_iter().collect::<Vec<_>>()}))
+    };
+    // (who is there first; off, shut, or begun since; missed)
+    for (first, off, shut, since, missed) in [
+        (Some(ana), false, false, false, false),
+        (Some(ben), false, false, false, false),
+        (None, false, false, false, false),
+        (Some(ben), true, false, false, true),
+        (None, true, false, false, true),
+        (Some(ana), false, true, false, true),
+        (None, false, false, true, true),
+    ] {
+        let model = Scripted::new(vec![Turn::says(&["[quiet]"])]);
+        let mut has = schedule_has("dim your light");
+        has["missed"] = json!(off);
+        if since {
+            has["due_ago_ms"] = json!(60_000);
+        }
+        let stage = Arc::new(Stage::default().answering(acts::SCHEDULE_CALL, Ok(has)));
+        let room = Arc::new(Room {
+            world: Mutex::new(world(first)),
+            ..Room::default()
+        });
+        room.shut.store(shut, Ordering::SeqCst);
+        let mind = Mind::new(
+            model.clone(),
+            room.clone(),
+            Arc::new(Kept::default()),
+            stage.clone(),
+        );
+        let on = tokio::runtime::Handle::current();
+        mind.due_yours(&yours_due(1), &on);
+        room.shut.store(false, Ordering::SeqCst);
+        if missed && first != Some(ana) {
+            for _ in 0..5 {
+                mind.due_yours(&yours_due(1), &on);
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            assert!(model.asked().is_empty(), "nobody to tell it to");
+            let acked = stage.asked().iter().any(|(_, _, body)| body["op"] == "ack");
+            assert!(!acked, "and it isn't let go");
+            *room.world.lock().unwrap() = world(Some(ana));
+        }
+        for _ in 0..200 {
+            mind.due_yours(&yours_due(1), &on);
+            if !model.asked().is_empty() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        let zone = pai_local_time::LocalTime::zone("system").unwrap();
+        let ago = |ms: u64| time::at(&zone, crate::clock::wall_ms().unwrap() - ms);
+        let words = model.asked()[0].words.clone();
+        // Told a moment ago: the minute may have turned since.
+        let asked =
+            [60_000, 62_000].map(|ms| format!("At {} they asked you to do this at ", ago(ms)));
+        assert!(asked.iter().any(|asked| words.contains(asked)), "{words}");
+        assert!(words.contains(": \"dim your light\"."), "{words}");
+        let there = missed || first == Some(ana);
+        assert_eq!(words.contains("isn't in view"), !there, "{words}");
+        assert_eq!(words.contains("Do nothing of it now"), missed, "{words}");
+        assert_eq!(words.contains("Do it now as they asked it"), !missed);
+        // What it looks up for them waits for them, though this line may have no face of theirs.
+        let line = mind.doing.lock().unwrap()[0].line().to_owned();
+        assert_eq!(mind.asked_before(&line).as_deref(), Some(ana));
+        assert!(mind.asked_before("l-1").is_none());
+    }
+}
+
+/// Muted before a word of it came, it is put off, and the model is asked again once the lamp is open:
+/// under a line of its own, since one that a mute ended counts as answered. Only then is it let go.
+#[tokio::test]
+async fn muted_as_it_begins_the_lamps_own_job_is_done_once_it_is_open() {
+    let slow = Turn::says(&["Eight o'clock: ", "a film."]).every(Duration::from_millis(400));
+    let model = Scripted::new(vec![slow, Turn::says(&["A film is on."])]);
+    let stage = Stage {
+        says_end: Some(Went::Did),
+        ..Stage::default()
+    };
+    let has = schedule_has("look up what's on at eight");
+    let stage = Arc::new(stage.answering(acts::SCHEDULE_CALL, Ok(has)));
+    let room = Arc::new(Room::default());
+    let mind = Mind::new(
+        model.clone(),
+        room.clone(),
+        Arc::new(Kept::default()),
+        stage.clone(),
+    );
+    let on = tokio::runtime::Handle::current();
+    let acks = || {
+        let asked = stage.asked();
+        asked
+            .iter()
+            .filter(|(_, _, body)| body["op"] == "ack")
+            .count()
+    };
+    let line = || mind.doing.lock().unwrap()[0].line().to_owned();
+    mind.due_yours(&yours_due(1), &on);
+    let first = line();
+    while model.asked().is_empty() {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    // Muted, and open again.
+    for open in [true, false, true] {
+        room.judged.keep_senses(&senses(open));
+    }
+    for _ in 0..300 {
+        mind.due_yours(&yours_due(1), &on);
+        if acks() > 0 {
+            break;
+        }
+        assert!(model.asked().len() < 3);
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert_eq!((model.asked().len(), acks()), (2, 1));
+    assert_ne!(line(), first);
+    let said = stage.said.lock().unwrap().clone();
+    assert_eq!(said.last().unwrap().1, "A film is on.");
+}
+
+/// One that was missed waits for Ana, who is away. Ben's, due since, is done at its time all the same, and
+/// Ana's is told once she is there.
+#[tokio::test]
+async fn a_job_that_waits_to_be_told_holds_no_later_one_up() {
+    /// `pai-schedule` with Ana's, missed, and Ben's.
+    struct Two(Stage);
+    impl acts::Actors for Two {
+        fn ask(&self, service: acts::Service, id: &str, body: &Value) -> Result<Value, String> {
+            let reply = self.0.ask(service, id, body)?;
+            let (text, person, missed) = match body["id"].as_u64() {
+                Some(4) => ("dim your light", "p-00000000000000aa", true),
+                _ => ("look up the news", "p-00000000000000bb", false),
+            };
+            let mut reply = reply;
+            (reply["person"], reply["missed"]) = (json!(person), json!(missed));
+            reply["item"]["text"] = json!(text);
+            Ok(reply)
+        }
+        fn act(&self, request: &pai_msgs::ActRequest) -> Result<pai_msgs::ActAskReply, String> {
+            self.0.act(request)
+        }
+        fn settings(&self) -> Vec<Value> {
+            self.0.settings()
+        }
+        fn say_piece(
+            &self,
+            id: &str,
+            cause: &str,
+            piece: &pai_msgs::TalkPiece,
+            answers: &str,
+        ) -> Result<(), String> {
+            self.0.say_piece(id, cause, piece, answers)
+        }
+        fn outcome(&self, ask: &str, by: std::time::Instant) -> Option<RobotOutcome> {
+            self.0.outcome(ask, by)
+        }
+    }
+    let world = |person: &str| {
+        Some(
+            json!({"people": [{"track": "f1", "ids": ["f1"], "person": person,
+            "face": {"n": 1, "ids": ["f1"]}}]}),
+        )
+    };
+    let model = Scripted::new(vec![Turn::says(&["Done."]), Turn::says(&["I missed it."])]);
+    let stage = Stage {
+        says_end: Some(Went::Did),
+        ..Stage::default()
+    };
+    let two = Arc::new(Two(
+        stage.answering(acts::SCHEDULE_CALL, Ok(schedule_has("")))
+    ));
+    let room = Arc::new(Room {
+        world: Mutex::new(world("p-00000000000000bb")),
+        ..Room::default()
+    });
+    let kept = Arc::new(Kept::default());
+    let mind = Mind::new(model.clone(), room.clone(), kept, two.clone());
+    let on = tokio::runtime::Handle::current();
+    let mut due = yours_due(1);
+    let mut bens = due.yours[0].clone();
+    bens.id = 5;
+    due.yours.push(bens);
+    let acked = |id: u64| {
+        let asked = two.0.asked();
+        let mut asked = asked.iter();
+        asked.any(|(_, _, body)| body["op"] == "ack" && body["id"] == id)
+    };
+    for (id, text) in [(5, "look up the news"), (4, "dim your light")] {
+        for _ in 0..200 {
+            mind.due_yours(&due, &on);
+            if acked(id) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert!(acked(id), "{text}");
+        assert!(model.asked().last().unwrap().words.contains(text));
+        if id == 5 {
+            assert!(!acked(4), "nobody is there to be told that");
+            assert!(
+                model.asked()[0]
+                    .words
+                    .contains("Do it now as they asked it")
+            );
+            due.yours.retain(|notice| notice.id == 4);
+            *room.world.lock().unwrap() = world("p-00000000000000aa");
+        }
+    }
+    assert_eq!(model.asked().len(), 2);
+    assert!(model.asked()[1].words.contains("Do nothing of it now"));
+}
+
 /// Timers and reminders go to Schedule: the model is given `set_timer` and `set_reminder` from its catalog, and
 /// a "remind me in one minute" never goes to `skills/run` (the main test lamp's A/B, 20 Dec:
 /// `skill:remind ... not_runnable`).
@@ -12151,6 +12553,8 @@ struct Room {
     looks: AtomicU64,
     /// `pai-voice` runs, and says the line with a place to turn itself.
     old_voice: bool,
+    /// Muted, or its slide is closed.
+    shut: std::sync::atomic::AtomicBool,
     /// `robot/online`.
     online: Arc<Mutex<Option<bool>>>,
     /// The time and the day, by a clock that is set.
@@ -12158,6 +12562,9 @@ struct Room {
 }
 
 impl Senses for Room {
+    fn open(&self) -> bool {
+        !self.shut.load(Ordering::SeqCst)
+    }
     fn care(&self) -> Option<pai_msgs::VoiceCare> {
         self.old_voice.then(|| pai_msgs::VoiceCare {
             line: PLACE.into(),
@@ -12882,13 +13289,14 @@ async fn a_lamp_told_to_sleep_says_good_night_first() {
 }
 
 /// That what they set still rings is told with the good night only where something is set (contract 0.367): told so
-/// every time, the lamp could promise an alarm that isn't there.
+/// every time, the lamp could promise an alarm that isn't there. What it was to do itself then isn't done while it
+/// sleeps (contract 0.382), and that is told too.
 #[tokio::test]
 async fn the_good_night_is_told_of_an_alarm_only_where_one_is_set() {
-    for set in [false, true] {
+    for (set, yours) in [(false, false), (true, false), (true, true)] {
         let mut world = standing();
         let alarm = json!({"id": 7, "kind": "reminder", "text": "wake me", "set_unix_ms": 0,
-            "due_unix_ms": 28_800_000, "due_local": "2026-12-27T07:00"});
+            "due_unix_ms": 28_800_000, "due_local": "2026-12-27T07:00", "yours": yours});
         let items = if set { vec![alarm] } else { Vec::new() };
         world["self"]["timers"] = json!({"items": items, "more": 0});
         let room = Room {
@@ -12903,7 +13311,9 @@ async fn the_good_night_is_told_of_an_alarm_only_where_one_is_set() {
         mind.hear_aloud(said_ago("h-1.2-3", "good night", 1)).await;
         let told = format!("{:?}", model.asked()[1]);
         assert!(told.contains("a tap on your head"));
-        assert_eq!(told.contains("still rings at its time"), set, "{told}");
+        let rings = told.contains("still rings at its time");
+        assert_eq!(rings, set && !yours, "{told}");
+        assert_eq!(told.contains("isn't done while you sleep"), yours, "{told}");
     }
 }
 

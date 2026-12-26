@@ -887,6 +887,7 @@ impl Mind {
         }
         // A program's note has no question that eyes could answer: the thinking saw for itself.
         if !line.is_note() {
+            crate::yours::offer(&mut tools);
             tools.push(crate::forget_me::tool());
             if (read.remembered.person.as_ref()).is_some_and(|person| person.may_have_set_up) {
                 tools.push(crate::set_up::tool());

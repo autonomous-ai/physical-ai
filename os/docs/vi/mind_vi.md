@@ -256,6 +256,14 @@ Mỗi câu của họ được mô hình xét riêng (`they_said.md`): đồng �
 agent, sau lời đồng ý còn một câu hỏi riêng nữa (`heard_all.md`): trong việc sắp làm (`Asked::will`) có điều gì họ chưa được cho biết kể từ lần hỏi đầu tiên
 không? Nếu có thì không làm gì, và họ được hỏi lại kèm phần còn thiếu.
 
+**Việc chính đèn làm vào một giờ hẹn** (`yours.rs`; hợp đồng [0.382](../contract/0.382.md)): "bảy giờ thì tra xem tám giờ có gì".
+Các hàm đặt hẹn giờ hay lời nhắc có `yours`, dùng khi chính đèn là người làm việc đó. Lời gọi ấy do chính bộ óc gửi tới
+`schedule/call` (`set_yours`). Đến giờ (`yours` trên `schedule/due`), lời ấy được trả lời như chính câu nói của họ, với mọi
+hàm mà một câu nói có. Nó chỉ bắt đầu khi không ai đang nói và đèn không đang nói gì, nhường cho câu mới hơn, và kết quả
+được kể như mọi câu trả lời. Câu ấy có lúc họ nhờ, giờ đã hẹn, giờ hiện tại, và người nhờ có ở đó không. Nếu lúc ấy đèn đang đóng
+hay tắt, nó không làm việc đó nữa, mà khi người nhờ có mặt thì nói là đã lỡ, rồi hỏi: đèn mờ lúc mười giờ đêm không phải là điều mong muốn cho sáng hôm sau. `pai-schedule` chỉ được báo khi câu trả lời đã xong và điều tra được đã kể, nên nếu khởi động
+lại giữa chừng thì không mất gì: nó được kể là đã lỡ. Nếu mô hình lỗi, nó được nói như một lời nhắc.
+
 ## Luật của nó
 
 Kiểm tra trong mã, trước mọi yêu cầu, không bao giờ để cho prompt
