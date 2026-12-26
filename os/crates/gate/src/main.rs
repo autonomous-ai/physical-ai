@@ -10,7 +10,7 @@ use pai_bus::{Bus, Message, Subscriber, Writer, monotonic_us, service};
 use pai_gate::Gate;
 use pai_msgs::{
     ActRequest, CallVerdict, ControlsState, Diagnostic, GateAskStopReply, GateAskStopRequest,
-    GateHold, GateMuteReply, GateMuteRequest, GateSenses, GateStop, Level, TouchEvent, VoiceMute,
+    GateHold, GateMuteReply, GateMuteRequest, GateSenses, GateStop, Level, VoiceMute,
 };
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -163,8 +163,6 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
         CallVerdict::TYPE,
         CallVerdict::WRITERS,
     )?;
-    // A hand on the lamp ends the quiet after a stop.
-    let mut touches = bus.subscribe_typed(TouchEvent::TOPIC, NAME, TouchEvent::TYPE)?;
     let mut senses_out =
         bus.publisher_declared(GateSenses::TOPIC, &GateSenses::declaration(), NAME)?;
     let mut hold_out = bus.publisher_declared(GateHold::TOPIC, &GateHold::declaration(), NAME)?;
@@ -292,15 +290,6 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
                 eprintln!("pai-gate: an ask to stop not answered: {error}");
             }
         }
-        any |= take(&mut touches, &mut counts, |message| {
-            match message.parse::<TouchEvent>() {
-                Ok(touch) => {
-                    gate.touched(&touch, clock_now());
-                    true
-                }
-                _ => false,
-            }
-        });
         if let Some(voice) = following.as_mut() {
             any |= take(voice, &mut counts, |message| {
                 match message.parse::<VoiceMute>() {

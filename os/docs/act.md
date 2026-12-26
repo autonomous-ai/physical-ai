@@ -488,12 +488,8 @@ Only safety and privacy, never a pace:
   itself can sound like a stop, so the talk waits for the next one. With no
   verdict within 8 s it's passed over.
 - **Attention's turn to who called, or is heard, waits for a hold to lift** (`held`,
-  `world_holds`). After a stop the call itself ends the quiet, but attention reads
-  its verdict as soon as the gate does and asks some milliseconds before the lift is
-  said, by the gate and then by the world. Of one who had called before the stop too
-  it asks as their new line begins (`heard`), before any verdict. So it's told
-  `waits`, and goes as the hold lifts: at once, or 3 s after a stop that came just
-  before (`GateStop::HOLDS`). The body keeps still by the same `gate/hold`. A newer
+  `world_holds`). Who calls within the three seconds after a stop
+  (`GateStop::HOLDS`) is told `waits`, and is turned to as the hold lifts. The body keeps still by the same `gate/hold`. A newer
   one takes the older one's place, a stop ends it, and with no lift within 8 s it's
   passed over. A turn to someone who came, or newly speaks, doesn't wait.
 - A person's own app (`from: app`) and a paired computer (`from: computer`) are
