@@ -5316,13 +5316,21 @@ def scene_made_company(messages, report, args, requests):
     spoken = [m for m in on(messages, "voice/line") if m.payload.get("text")]
     if [m.payload["text"] for m in spoken] != ([answer] if answer else []):
         wrong.append(f"unexpected speech or cut line at {ns(spoken)}")
+    # Exact lines from a thought don't stream on voice/said. Both kinds of
+    # speech have voice/state, a voice/line and a matching completed action.
+    speaking = [m for m in voice_says(messages) if m.payload.get("state") == "speaking"]
+    done = [m for m in on(messages, "robot/outcome") if m.payload.get("who") == "voice"
+            and m.payload.get("what") == "say" and m.payload.get("outcome") == "did"]
+    if [m.payload.get("ask") for m in done] != [m.payload.get("ask") for m in spoken]:
+        wrong.append("speech did not finish once per line")
     if kind == "story":
-        beginnings = [m for m in on(messages, "voice/said") if m.payload.get("text")]
-        if not beginnings or not spoken or not beginnings[0].recv_us < start < spoken[0].recv_us:
+        if not speaking or not done or not speaking[0].recv_us < start < done[0].recv_us:
             wrong.append("arrival did not fall within the story")
-    elif [m.payload["text"] for m in on(messages, "voice/said") if m.payload.get("text") and m.recv_us >= start] != (
-            [answer] if answer else []):
-        wrong.append("unexpected words when the visitor joined")
+    elif answer:
+        if not speaking or speaking[0].recv_us < start:
+            wrong.append("no greeting starting after the arrival")
+    elif speaking:
+        wrong.append("lamp spoke during a quiet response")
     report.say("INFO", "company", f"arrival {ns(came)}, lift {ns(lifts)}, shown {ns(shown)}, "
                f"light delay {delay} us, thought delay {request_us(moments[0]) - start if moments else None} us")
     one_case(report, label, wrong, "one lift, both people in the thought and no interruption")
