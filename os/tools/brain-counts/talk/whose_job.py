@@ -3,12 +3,16 @@ SET    now: the functions as they are.   yours: `yours` on the timer and both re
        lamp: ten the lamp has to do later   them: ten they are to be reminded of   at_once: six asked for now, with a time inside
 DUE    the lamp's own ten, come due: their words are given to the talk with all its functions (DUE below). Right is that it does it, by the function named.
 WHAT (set,due), RUNS (1), AT_ONCE (1), OUT. Read by eye. Invented lines."""
-import concurrent.futures as cf, copy, json, os, sys
+import concurrent.futures as cf, copy, json, os, re, sys
 here = os.path.dirname(os.path.abspath(__file__)) + "/account-count-45274091ae"; sys.path.insert(0, here); import count
 b = json.loads(open(here + "/asks.jsonl").readline())["body"]; SYS = b["messages"][0]["content"]
 SETS = ("set_timer", "set_reminder", "repeat_reminder")
+# With SRC (mind/src/yours.rs of the head counted) both texts are that program's own.
+SRC = open(os.environ["SRC"]).read() if os.environ.get("SRC") else None; of = lambda name, start: re.sub(r"\\\n\s*", "", re.search(start + r'"((?:[^"\\]|\\.|\\\n)*)"', SRC, re.S).group(1))
 YOURS = "True when it is you who does it then, not they: look something up, check on something, find something out for them, change something of yours. `text` is then what you do, whole, in their words, and you do it at that time and tell them what came of it. Leave it out when they are only to be reminded."
 DUE = "It is {at} now. At 15:10 they asked you to do this at this time: \"{text}\" Do it now, and tell them what came of it. They have said nothing just now."
+if SRC:
+    YOURS = of("YOURS_IS", r"const YOURS_IS: &str = "); DUE = "It is {at} on Saturday. " + of("words", r"    format!\(\s*(?=\"\{now\}\{then\})").replace("{now}{then}", "At 15:10 on Saturday").replace("{text}", '"{text}"'); assert "{text}" in DUE and "whole, in their words" in YOURS
 LAMP = [("At seven, look up what's on TV at eight and tell me.", "19:00", "web_search"), ("Check tomorrow's weather at nine tonight and tell me.", "21:00", "web_search"), ("In an hour, see if the pharmacy on Hai Ba Trung is still open and let me know.", "16:10", "web_search"), ("At six, find out whether the 18:40 train to Hue is on time.", "18:00", "web_search"), ("Every weekday at half past seven, tell me if it's going to rain.", "07:30", "web_search"),
         ("In ten minutes, tell me the score of the Vietnam game.", "15:20", "web_search"), ("Tomorrow morning at eight, tell me how Tokyo's stock market closed.", "08:00", "web_search"), ("On Friday at noon, look up who won the election in Norway.", "12:00", "web_search"), ("At ten tonight, dim your light to a third.", "22:00", "light"), ("At three, have a look whether my cup is still on the desk.", "15:00", "see")]
 THEM = ["Remind me at seven to look up the train to Hue.", "At nine tonight, remind me to check the weather.", "Wake me at six.", "In ten minutes, remind me to call Mai.", "Every day at eight, remind me to take my pills.", "Remind me on Friday at noon to look who won the election.", "Set a timer for ten minutes for the pasta.", "At three, tell me to turn off the kettle.", "Remind me in an hour to dim the light.", "At six, remind me that my train goes at 18:40."]
