@@ -113,7 +113,10 @@ fn permits(bus: &Bus, longest_us: &AtomicU64) -> io::Result<()> {
             physical_muted: None,
             no_slide: true,
         };
-        lease.publish_json(at_us, &said)?;
+        // As with no old voice: the gate alone says that the microphones may be open.
+        if std::env::var_os("NO_VOICE").is_none() {
+            lease.publish_json(at_us, &said)?;
+        }
         if sequence % 50 == 1 {
             let doing = Voice::Resting;
             state.publish_json(at_us, &VoiceState { state: doing })?;
