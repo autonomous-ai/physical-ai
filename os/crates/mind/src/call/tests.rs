@@ -1770,7 +1770,7 @@ fn a_line_with_the_name_is_asked_only_whether_it_is_finished() {
     assert_eq!(asked_at_pauses(&mut call, 102 * S), [(102 * S, false)]);
 }
 
-/// What a stop word was is known when it is known, by no clock (contract 0.340): once its line's words
+/// What a stop word was is known when it is known, by no clock (contract 0.338): once its line's words
 /// are in, or once `pai-hear` has decided that nobody spoke there.
 #[test]
 fn a_stop_word_is_known_by_its_lines_words_or_by_nobody_having_spoken() {

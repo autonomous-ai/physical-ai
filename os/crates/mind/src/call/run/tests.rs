@@ -268,7 +268,7 @@ async fn a_stop_written_as_another_word_is_asked_about_and_told_as_it_sounded() 
     assert_eq!(told, [true, false]);
 }
 
-/// `stop/settled` says up to which word it is known what each was (contract 0.340): not of one the ears
+/// `stop/settled` says up to which word it is known what each was (contract 0.338): not of one the ears
 /// aren't past yet, and of it once they are and nobody spoke. One the gate holds for and nobody read is
 /// a stop, said before it is known.
 #[tokio::test]

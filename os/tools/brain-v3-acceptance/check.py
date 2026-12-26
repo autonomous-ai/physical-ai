@@ -6292,7 +6292,7 @@ def lifted_after(messages, held, after_us):
 def scene_first_hold_silent(messages, report, args, requests):
     """The hold, alone (PM 13:16): a stop or wait heard with no word over the lamp's words holds the body at once, nothing is
     judged of it before its words are read (contract 0.308), and it lifts as soon as the ears say that nobody spoke
-    (contract 0.340)."""
+    (contract 0.338)."""
     found = unnamed_hearing(messages, report)
     if not found:
         return
@@ -6311,7 +6311,7 @@ def scene_first_hold_silent(messages, report, args, requests):
 
 
 def held_until(messages, report, held, words):
-    """However long the words take, the hold lasts until they are in (contract 0.340)."""
+    """However long the words take, the hold lasts until they are in (contract 0.338)."""
     early = lifted_after(messages, held, held.at_us)
     kept = early is None or early.at_us >= words.at_us
     report.check(kept, "held-until-known", f"held for the {(words.at_us - held.at_us) / 1e6:.1f} s until its words were in" if kept

@@ -27,7 +27,7 @@
 //!   contract 0.308) may be a "wait", or neither: `gate/hold` holds `move` and
 //!   `speak` (why `maybe_stop`) at once, until `pai-mind` says what it was, by
 //!   the line's words or by the model that is asked about them, however long
-//!   that takes (`stop/settled`, contract 0.340). So the lamp is still already
+//!   that takes (`stop/settled`, contract 0.338). So the lamp is still already
 //!   if it was one, and doesn't begin a remark of its own over it. With no mind
 //!   there to say it, it was a stop: the first second of a stop waits for no
 //!   judgment.

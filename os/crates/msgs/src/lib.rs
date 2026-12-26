@@ -2351,7 +2351,7 @@ pub struct StopHeard {
     /// stop. With neither they are words of a talk, and `pai-gate` holds nothing.
     #[serde(default, skip_serializing_if = "StopOver::is_nothing")]
     pub over: StopOver,
-    /// Which word it is (contract 0.340): when it had been heard, on the clock of the sound it was heard
+    /// Which word it is (contract 0.338): when it had been heard, on the clock of the sound it was heard
     /// in, as `hearing/heard` counts too. Whoever holds the lamp for it, or says what it was, names it so.
     pub word_us: u64,
 }

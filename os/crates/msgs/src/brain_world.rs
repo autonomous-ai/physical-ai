@@ -1324,7 +1324,7 @@ pub struct GateHold {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why: Option<String>,
     /// With [`GateHold::MAYBE_STOP`], the newest word it holds for ([`crate::StopHeard::word_us`],
-    /// contract 0.340), until `stop/settled` has reached it. `pai-mind` finds here a word it never read.
+    /// contract 0.338), until `stop/settled` has reached it. `pai-mind` finds here a word it never read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub word_us: Option<u64>,
 }
