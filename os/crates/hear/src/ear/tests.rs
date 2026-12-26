@@ -150,6 +150,7 @@ impl Room {
         let service = |address: String| Service {
             address,
             key: "the-key".into(),
+            signs: "Bearer",
             language: "en".into(),
             terms: Vec::new(),
         };

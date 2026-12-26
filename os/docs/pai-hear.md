@@ -130,6 +130,9 @@ Today the voice brings the better words on `mind/hear`, with `again` or `none_he
 beside them it wrote "Hey Lamp" right in 1 of 11 calls as a lamp heard them, without them in 7, and the acts' own words
 came out nearly as well (the PM's count, 26 Dec).
 
+**A person's own key for Deepgram** ([own-keys.md](own-keys.md)): all their speech goes to Deepgram with it, the room's
+lines too, and none to the relay. Deepgram has no Parakeet, so its Nova hears the room as well.
+
 **The sound after a mute.** The live connection is cut, and what still waited to go out is thrown away, in the program and
 in the system's own buffer. A line that was over before the mute and is being read whole at that moment is given up too, but
 what the system had already taken of that one request may still go out.
