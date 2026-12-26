@@ -9036,6 +9036,85 @@ async fn the_handoff_says_what_the_first_report_already_knows() {
 }
 
 #[tokio::test]
+async fn handover_includes_only_the_same_speakers_offer_and_selected_public_wishes() {
+    struct Offered;
+    impl Senses for Offered {
+        fn world(&self) -> Option<Value> {
+            Some(standing())
+        }
+        fn recall(&self, _: &str, _: &str) -> Vec<String> {
+            Vec::new()
+        }
+        fn own_lines(&self) -> Vec<Own> {
+            let line = |theirs, text: &str| Own {
+                ago: Duration::from_secs(if theirs { 4 } else { 2 }),
+                theirs,
+                by: Sayer {
+                    face: theirs.then(|| "f2".into()),
+                    ..Default::default()
+                },
+                text: text.into(),
+                of: vec!["l-18".into()],
+                cut: false,
+                as_is: false,
+                unheard: String::new(),
+            };
+            vec![
+                line(true, "Something on bees."),
+                line(false, "Shall I find the shortest?"),
+            ]
+        }
+        fn remembered(&self, _: Option<&str>) -> crate::remembered::Remembered {
+            let wish = |id, text: &str, secret| pai_msgs::memory_asked::Asked {
+                id,
+                text: text.into(),
+                secret,
+                until_unix_ms: None,
+            };
+            crate::remembered::Remembered {
+                today: Some(pai_msgs::memory_told::MemoryToday {
+                    asked: vec![
+                        wish(7, "Large print only.", false),
+                        wish(8, "A private wish.", true),
+                    ],
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }
+        }
+    }
+    for (who, continues, wish) in [(1, true, 1), (2, true, 1), (1, false, 1), (1, true, 2)] {
+        let handed = Handed::answering(Ok(()));
+        let ask = Turn::says(&[]).calling(
+            START_TASK,
+            json!({
+                "task":"Compare the books", "continues":continues, "wishes":[wish]
+            }),
+        );
+        let mind = Mind::with_tasks(
+            Scripted::new(vec![ask, Turn::says(&["Okay."])]),
+            Arc::new(Offered),
+            Arc::new(Kept::default()),
+            Stage::none(),
+            handed.clone(),
+        );
+        hear(&mind, said_by("l-20", "Yes, please.", Some(who))).await;
+        let asks = handed.asks();
+        if wish == 2 {
+            assert!(asks.is_empty());
+            continue;
+        }
+        let facts = &asks[0].1.handover;
+        assert_eq!(facts.wishes, ["Large print only."]);
+        assert_eq!(facts.before.is_some(), who == 1 && continues);
+        if let Some(before) = &facts.before {
+            assert_eq!(before.they, "Something on bees.");
+            assert_eq!(before.you, "Shall I find the shortest?");
+        }
+    }
+}
+
+#[tokio::test]
 async fn handover_keeps_the_actual_request_and_refuses_private_work() {
     for private in [false, true] {
         let handed = Handed::answering(Ok(()));
