@@ -12073,13 +12073,13 @@ async fn a_care_turn_offers_only_its_own_mail_to_run_as_a_skill() {
     }
 }
 
-/// Every tool a care turn may still reach is [acts::kept_in_care]'s own word (the lead's table, 26
-/// Dec); everything else an ordinary turn offers is shut there too: called anyway, nothing is done
-/// and the model is told so ([acts::not_taken], `not_done`), so that the lamp can't say it did it.
-/// The same call in the next, plain line is offered again. A tool neither list knows yet turns this
-/// test red until somebody decides it.
+/// Every tool a care turn may still reach is [acts::kept_in_care]'s own word (the table of a care
+/// turn, 26 Dec); everything else an ordinary turn offers is shut there too: called anyway, nothing
+/// is done and the model is told so ([acts::not_taken], `not_done`), so that the lamp can't say it
+/// did it. The same call in the next, plain line of the same answer is done. A tool neither list
+/// knows yet turns this test red until somebody decides it.
 #[tokio::test]
-async fn a_care_turn_keeps_only_the_leads_table_and_tells_the_model_of_the_rest() {
+async fn a_care_turn_keeps_its_table_and_tells_the_model_of_the_rest() {
     use crate::app_phrases::{self, APP_HELP, START_APP};
     use crate::forget_me::FORGET_ME;
     use crate::sign_in::SIGN_IN;
@@ -12171,25 +12171,19 @@ async fn a_care_turn_keeps_only_the_leads_table_and_tells_the_model_of_the_rest(
         )
         .await;
         let offered = model.asked()[0].tools.clone();
+        let mut got: Vec<&str> = offered.iter().map(String::as_str).collect();
+        got.sort_unstable();
+        let mut want: Vec<&str> = if care {
+            STAYS.to_vec()
+        } else {
+            STAYS.iter().copied().chain(shut.iter().copied()).collect()
+        };
+        want.sort_unstable();
+        assert_eq!(got, want, "care: {care}");
         if !care {
-            let mut got: Vec<&str> = offered.iter().map(String::as_str).collect();
-            got.sort_unstable();
-            let mut want: Vec<&str> = STAYS.iter().copied().chain(shut.iter().copied()).collect();
-            want.sort_unstable();
-            assert_eq!(got, want, "an ordinary turn's own list");
             continue;
         }
-        for name in &offered {
-            assert!(
-                STAYS.contains(&name.as_str()),
-                "offered in care, not on the lead's table: {name}"
-            );
-        }
         for name in shut {
-            assert!(
-                !offered.contains(&(*name).to_owned()),
-                "still offered in care: {name}"
-            );
             let handed = Handed::answering(Ok(()));
             let model = Scripted::new(vec![
                 Turn::says(&[]).calling(name, json!({})),
@@ -12214,6 +12208,47 @@ async fn a_care_turn_keeps_only_the_leads_table_and_tells_the_model_of_the_rest(
             assert!(told.contains("not_done"), "{name}: {told}");
             assert!(told.contains("answer_them_yourself"), "{name}: {told}");
             assert!(handed.asks().is_empty(), "{name}: {:?}", handed.asks());
+        }
+    }
+    // The very same answer's door, not a fresh one: shut on the care line, open again on the plain
+    // line right after it, for a couple of the shut ones ("remember" and `start_agent_task`).
+    for (name, args) in [
+        ("remember", json!({"text": "They like their tea strong."})),
+        (START_TASK, json!({"task": "Look into my order."})),
+    ] {
+        let handed = Handed::answering(Ok(()));
+        let model = Scripted::new(vec![
+            Turn::says(&[]).calling(name, args.clone()),
+            Turn::says(&["I'm here with you."]),
+            Turn::says(&[]).calling(name, args.clone()),
+            Turn::says(&["On it."]),
+        ]);
+        let mind = Mind::with_tasks(
+            model.clone(),
+            Arc::new(World),
+            Arc::new(Kept::default()),
+            Arc::new(stage()),
+            handed.clone(),
+        );
+        hear(
+            &mind,
+            Line {
+                care: true,
+                ..line("l-1", words)
+            },
+        )
+        .await;
+        let shut_told = model.asked()[1].messages.last().unwrap()["content"].to_string();
+        assert!(shut_told.contains("not_done"), "{name}: {shut_told}");
+        assert!(handed.asks().is_empty(), "{name}: {:?}", handed.asks());
+        hear(&mind, line("l-2", "Thanks.")).await;
+        let done_told = model.asked()[3].messages.last().unwrap()["content"].to_string();
+        assert!(
+            !done_told.contains("answer_them_yourself"),
+            "{name}: {done_told}"
+        );
+        if name == START_TASK {
+            assert!(!handed.asks().is_empty(), "{name}: {:?}", handed.asks());
         }
     }
 }

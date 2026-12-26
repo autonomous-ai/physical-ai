@@ -506,7 +506,7 @@ pub fn turn_skills(skills: &[(String, String)]) -> Option<Value> {
 
 /// In a care turn the model is offered, and may reach, only these: a look, see, what it
 /// remembers, the time, its status, a setting (timers and reminders are settings too), its own
-/// stand, sleep, stop, and stopping the agent's own work (the lead's table, 26 Dec). Everything
+/// stand, sleep, stop, and stopping the agent's own work (the table of a care turn, 26 Dec). Everything
 /// else goes through this one place, at the offer and at the door alike, so a function added
 /// later is shut by itself until someone lets it in here; start_skill's one exception for the
 /// lamp's own mail is its own check, beside this one.
