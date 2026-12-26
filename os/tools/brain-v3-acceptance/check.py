@@ -6384,7 +6384,11 @@ def scene_made_skills(messages, report, args, requests):
         wrong += [] if not worded or any(why in t for r in worded for t in texts(r, newest=True)) else ["the talk was never told why it was picked"]
         last = next(texts(asks[-1]), "") if asks else ""
         told = next((line for line in last.split("\n") if line.startswith(f"- {skill}:")), None)
-        if told is None or "you last did it" not in told:
+        # Older recordings have a whole-run receipt. With parts, a finished
+        # gesture or a light alone doesn't tell the next pick that we spoke.
+        ran = told and ("speech completed" in told.split("last run ", 1)[1]
+                        if "last run " in told else "you last did it" in told)
+        if not ran:
             wrong.append("the last question doesn't tell that it was done" if told else "the question doesn't offer it")
         one_case(report, skill, wrong, f"{case['with']}: said once, {took or 0:.1f} s after his words, and the question tells it was done")
     more = [m for m in said if id(m) not in own]
