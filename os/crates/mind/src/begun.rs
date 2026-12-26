@@ -445,6 +445,7 @@ impl Mind {
             Some("a_forget")
         } else if crate::call::opening(&begun.line.words).names
             != crate::call::opening(&line.words).names
+            || begun.line.call_within() != line.call_within()
         {
             // The request may be the same, but an answer begun for another addressee can greet them by the wrong name.
             Some("called_otherwise")
@@ -864,6 +865,13 @@ impl Mind {
         let told = (left.held.as_ref()).is_some_and(|cut| cut.tells_the_sound(line.was.as_ref()));
         system.push_str(&over_note(line, told));
         system.push_str(early_note(line));
+        if let Some(call) = line.call_within() {
+            system.push_str(&format!(
+                "\n\nIn the last line your name at “{call}” came after other words. \
+                 Those words may be the request itself or may have been for someone else. \
+                 Use the whole line to tell what they are asking you."
+            ));
+        }
         system.push_str(care);
         // The person cut in on the last words: this line is answered knowing it, once. Paused by
         // a "wait", it is told what they heard and what they did not.

@@ -119,6 +119,18 @@ pub fn opening(text: &str) -> Opening {
     }
 }
 
+/// Where a call heard in the sound stands among the words. Use the same address
+/// as the opening check. A mention alone locates nothing, nor do two possible calls.
+/// Only the greeting and name can go in the system note, never the surrounding speech.
+pub(crate) fn within(text: &str) -> Option<String> {
+    let words = plain(text);
+    let mut calls = words
+        .windows(2)
+        .filter(|pair| GREETINGS.contains(&pair[0].as_str()) && NAMES.contains(&pair[1].as_str()));
+    let pair = calls.next()?;
+    (calls.next().is_none() && !opening(text).names).then(|| pair.join(" "))
+}
+
 /// Only a word explicitly identified by the judge stands for the name.
 /// Keep the greeting, marks and the rest of the line verbatim.
 pub fn addressed(text: &str, confirmed: bool) -> Cow<'_, str> {
