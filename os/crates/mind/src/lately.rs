@@ -109,6 +109,26 @@ impl Mind {
         talk
     }
 
+    /// What the lamp asked the one who speaks now, and what came of each ([`asked_lately`]). `words`: what they say now.
+    /// Nothing with anybody's hard words among them: then it may have to ask.
+    pub(crate) fn what_it_asked(
+        &self,
+        own: &[Own],
+        now: &Sayer,
+        world: Option<&Value>,
+        words: &str,
+    ) -> String {
+        if (own.iter()).any(|line| self.said_in_need(&line.of).is_some()) {
+            return String::new();
+        }
+        let told = Told {
+            now: Some(now),
+            world,
+            ..Told::default()
+        };
+        asked_lately(own, &told, words)
+    }
+
     /// The same, of what came less than `since` ago.
     pub(crate) fn lately_since(
         &self,
@@ -205,6 +225,63 @@ fn just_said<'a>(
     let words = before.filter(|line| !line.as_is && is_now(&line.by, told) == Some(true));
     let whole = last.lamps() && !last.cut && !last.as_is && !last.text.trim().is_empty();
     (whole && !anothers).then_some((words, last))
+}
+
+/// Its own side of the talk, as the last thing it is told: what it asked them, what they said to each, and how many of its last
+/// answers ended so. All of it stands in the list too, a line here and a line there, and the model doesn't see it: in whole
+/// talks 221 of 280 answers ended with a question, up to seven in a row, and with every word about asking taken out of what it
+/// is told still 49 of 56. With this 179, and it asked in all 20 places where it has to (27 Dec, #12992).
+fn asked_lately(own: &[Own], told: &Told<'_>, words: &str) -> String {
+    let mut lines: Vec<&Own> = own.iter().filter(|line| !line.as_is).collect();
+    lines.sort_by_key(|line| std::cmp::Reverse(line.ago));
+    let another = |line: &Own| line.theirs && is_now(&line.by, told) == Some(false);
+    let (mut asked, mut in_a_row, mut with_another) = (Vec::new(), 0, false);
+    for (at, line) in lines.iter().enumerate() {
+        if line.theirs {
+            with_another = another(line);
+            continue;
+        }
+        if with_another {
+            continue;
+        }
+        if !is_question(line) {
+            in_a_row = 0;
+            continue;
+        }
+        in_a_row += 1;
+        let came = match lines.get(at + 1) {
+            None => words,
+            Some(next) if next.theirs && !another(next) => next.text.as_str(),
+            Some(_) => "",
+        };
+        let question = quoted(last_sentence(&line.text));
+        asked.push(match quoted(came) {
+            came if came.is_empty() => format!("\"{question}\""),
+            came => format!("\"{question}\" and they said \"{came}\""),
+        });
+    }
+    if asked.is_empty() {
+        return String::new();
+    }
+    let since = match in_a_row {
+        0 => "Since then you asked nothing.".to_owned(),
+        1 => "Your last answer ended with a question.".to_owned(),
+        some => format!("Your last {some} answers each ended with a question."),
+    };
+    format!(
+        "\n\nWhat you asked them lately, and what came: {}. {since}",
+        asked.join("; ")
+    )
+}
+
+/// The last sentence of `text`, which may be all of it.
+fn last_sentence(text: &str) -> &str {
+    let text = text.trim();
+    let ends = text.match_indices(' ').filter(|(at, _)| {
+        let before = &text[..*at];
+        before.ends_with(['.', '!', '?', '…'])
+    });
+    ends.last().map_or(text, |(at, _)| text[at..].trim_start())
 }
 
 /// Whether `line` is the lamp's, heard to its end, and ends by asking something.
@@ -626,6 +703,64 @@ mod tests {
         );
         assert_eq!(words(&Sayer::default(), false), ["theirs, to the lamp"]);
         assert_eq!(words(&speaks, true).len(), 5);
+    }
+
+    #[test]
+    fn it_is_told_what_it_asked_them_and_how_often_in_a_row() {
+        let world = world(&[]);
+        let line = |ago: u64, face: Option<&str>, text: &str| Own {
+            ago: Duration::from_secs(ago),
+            theirs: face.is_some(),
+            by: Sayer::seen(face, face.map(|_| &world)),
+            text: text.to_owned(),
+            cut: false,
+            as_is: false,
+            of: Vec::new(),
+            unheard: String::new(),
+        };
+        let now = Sayer::seen(Some("a"), Some(&world));
+        let told = |own: &[Own], words: &str| {
+            let told = Told {
+                now: Some(&now),
+                world: Some(&world),
+                ..Told::default()
+            };
+            asked_lately(own, &told, words)
+        };
+        let first = [
+            line(60, Some("a"), "I bought a plant."),
+            line(55, None, "Ooh! What kind?"),
+        ];
+        assert_eq!(
+            told(&first, "A fern."),
+            "\n\nWhat you asked them lately, and what came: \"What kind?\" and they said \"A fern.\". \
+             Your last answer ended with a question."
+        );
+        let mut talk = first.to_vec();
+        talk.extend([
+            line(40, Some("a"), "A fern."),
+            line(35, None, "A fern! Is it big?"),
+        ]);
+        assert_eq!(
+            told(&talk, "Not yet."),
+            "\n\nWhat you asked them lately, and what came: \"What kind?\" and they said \"A fern.\"; \
+             \"Is it big?\" and they said \"Not yet.\". Your last 2 answers each ended with a question."
+        );
+        talk.extend([
+            line(20, Some("a"), "Not yet."),
+            line(15, None, "Small ones are the best."),
+        ]);
+        let text = told(&talk, "I think so too.");
+        assert!(text.ends_with("Since then you asked nothing."), "{text}");
+        // Its words went on by themselves: nothing came of the question.
+        let alone = [first[1].clone(), line(30, None, "I like ferns.")];
+        let text = told(&alone, "Me too.");
+        assert!(text.contains("came: \"What kind?\". Since"), "{text}");
+        // Another's question isn't theirs, and with none there is nothing to tell.
+        let anothers = [line(60, Some("b"), "I bought a plant."), first[1].clone()];
+        assert_eq!(told(&anothers, "Hello."), "");
+        assert_eq!(told(&[line(9, None, "I like ferns.")], "Me too."), "");
+        assert_eq!(told(&[], "Hello."), "");
     }
 
     #[test]

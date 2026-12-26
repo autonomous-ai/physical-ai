@@ -983,6 +983,9 @@ impl Mind {
         if !line.care && !line.is_note() && self.theirs_to_tell(&own, &now, world) {
             system.push_str(care::ASK_THEM);
         }
+        if spoke {
+            system.push_str(&self.what_it_asked(&own, &now, world, &line.all_words()));
+        }
         let words = if line.worded() {
             line.words.clone()
         } else {
