@@ -313,7 +313,8 @@ pub fn tools(places: &[String]) -> Vec<Value> {
          it before. If you aren't sure what they want, ask first. Never do the work yourself."
             ),
             json!({"type": "object", "properties": {
-                "task": {"type": "string", "description": "The work, as the person asked for it."},
+                "task": job_words(),
+                "then": delivery(),
                 "on": on(places),
                 "tell": {"type": "boolean", "description": "They hear of the result either \
                     way. True when they said they want to (\"let me know when it's done\"). Leave \
@@ -393,6 +394,16 @@ pub(crate) fn offer_skills(tools: &mut Vec<Value>, pages: &[Paged]) {
     tools.push(start);
 }
 
+/// The worker sees this job on its own. The previous exchange can be
+/// attached separately, but earlier conditions have to be in the job.
+fn job_words() -> serde_json::Value {
+    json!({"type":"string","description":"The complete job in their words, including every relevant condition they gave earlier, even several exchanges back."})
+}
+
+fn delivery() -> serde_json::Value {
+    json!({"type":"string","enum":["summary","verbatim"],"description":"Choose verbatim when the result itself is what they want to hear word for word. Otherwise summary."})
+}
+
 /// [`START_SKILL`], over the skills there are; none with none.
 pub fn skill_tool(pages: &[Paged]) -> Option<Value> {
     let names: Vec<&str> = pages.iter().map(|page| page.skill.as_str()).collect();
@@ -428,8 +439,8 @@ pub fn skill_tool(pages: &[Paged]) -> Option<Value> {
                         "day":{"type":"string","description":"For at only, today, tomorrow or YYYY-MM-DD."},
                         "weekday":{"type":"string","description":"For weekly only, lowercase, such as monday."}
                     }, "required":["kind"], "additionalProperties":false},
-                "task": {"type": "string",
-                    "description": "What they asked for, whole, in their words."},
+                "task": job_words(),
+                "then": delivery(),
                 "continues": {"type":"boolean","description":"This request answers or continues the previous exchange."},
                 "wishes": {"type":"array","items":{"type":"integer"},"description":"Numbers of standing wishes that apply to this work."},
                 "between_us": {"type":"boolean","description":"True for work that would share something they asked to keep between you."},
@@ -705,7 +716,11 @@ impl crate::Mind {
             before,
             wishes,
             speaks: (!language.is_empty()).then_some(language),
-            then: Some(pai_msgs::TaskAnswer::Summary),
+            then: Some(if call.args["then"] == "verbatim" {
+                pai_msgs::TaskAnswer::Verbatim
+            } else {
+                pai_msgs::TaskAnswer::Summary
+            }),
             ..Default::default()
         })
     }

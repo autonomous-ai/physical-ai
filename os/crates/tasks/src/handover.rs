@@ -102,10 +102,12 @@ impl Occasion {
             }
             None => "",
         });
-        let _ = write!(
-            text,
-            "\n\n{words}\n\nAnswer the request in your first sentence, then give the details."
-        );
+        let _ = write!(text, "\n\n{words}\n\n");
+        text.push_str(if facts.then == Some(TaskAnswer::Verbatim) {
+            "Give the requested words alone, ready to read aloud."
+        } else {
+            "Answer the request in your first sentence, then give the details."
+        });
         text
     }
 }
@@ -145,6 +147,18 @@ mod tests {
         assert!(
             text.ends_with("Answer the request in your first sentence, then give the details.")
         );
+    }
+
+    #[test]
+    fn a_reading_is_the_work_itself() {
+        let request: TasksRequest = serde_json::from_value(json!({
+            "id":"ask-1","at_us":1,"from":"talk","cause":"l-1",
+            "words":"Write a short poem about a sock.","then":"verbatim"
+        }))
+        .unwrap();
+        let text = Occasion::new(&request, false).at(&request.words, &[], None, 0);
+        assert!(text.contains("word for word") && text.contains("ready to read aloud"));
+        assert!(!text.contains("summarize") && !text.contains("first sentence"));
     }
 
     #[test]

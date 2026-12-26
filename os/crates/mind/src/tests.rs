@@ -9314,6 +9314,93 @@ async fn handover_after_a_forget_sends_the_new_job_without_the_forgotten_words()
 }
 
 #[tokio::test]
+async fn handover_the_talk_sees_both_conditions_and_can_give_the_complete_job() {
+    struct Budget;
+    impl Senses for Budget {
+        fn world(&self) -> Option<Value> {
+            Some(standing())
+        }
+        fn recall(&self, _: &str, _: &str) -> Vec<String> {
+            Vec::new()
+        }
+        fn own_lines(&self) -> Vec<Own> {
+            let line = |id: &str, ago, theirs: bool, text: &str| Own {
+                ago: Duration::from_secs(ago),
+                theirs,
+                by: Sayer {
+                    face: theirs.then(|| "f2".into()),
+                    ..Default::default()
+                },
+                text: text.into(),
+                of: vec![id.to_owned()],
+                cut: false,
+                as_is: false,
+                unheard: String::new(),
+            };
+            vec![
+                line(
+                    "l-18",
+                    8,
+                    true,
+                    "I've got about forty dollars to spend, tops.",
+                ),
+                line("l-18", 6, false, "Forty dollars altogether?"),
+                line("l-19", 4, true, "Yeah, including delivery."),
+                line("l-19", 2, false, "Got it."),
+            ]
+        }
+    }
+    let job = "Find a desk fan for at most forty dollars including delivery.";
+    let ask = Turn::says(&[]).calling(START_TASK, json!({"task":job,"continues":true}));
+    let model = Scripted::new(vec![ask, Turn::says(&["Okay."])]);
+    let handed = Handed::answering(Ok(()));
+    let mind = Mind::with_tasks(
+        model.clone(),
+        Arc::new(Budget),
+        Arc::new(Kept::default()),
+        Stage::none(),
+        handed.clone(),
+    );
+    hear(
+        &mind,
+        said_by("l-20", "Find me a decent desk fan.", Some(1)),
+    )
+    .await;
+    let shown = json!(model.asked()[0].messages).to_string();
+    assert!(shown.contains("forty dollars") && shown.contains("including delivery"));
+    let asks = handed.asks();
+    assert_eq!(asks.len(), 1);
+    assert_eq!(asks[0].2, job);
+    assert_eq!(
+        asks[0].1.handover.before.as_ref().unwrap().they,
+        "Yeah, including delivery."
+    );
+}
+
+#[tokio::test]
+async fn handover_can_ask_for_the_words_themselves() {
+    let handed = Handed::answering(Ok(()));
+    let words = "Write a funny little poem about a sock that lives in a drawer.";
+    let ask = Turn::says(&[]).calling(START_TASK, json!({"task":words, "then":"verbatim"}));
+    let (mind, model, _) = tasked(vec![ask, Turn::says(&["Okay."])], &handed);
+    hear(&mind, said_by("l-20", words, Some(1))).await;
+    let asks = handed.asks();
+    assert_eq!(asks.len(), 1);
+    assert_eq!(
+        asks[0].1.handover.then,
+        Some(pai_msgs::TaskAnswer::Verbatim)
+    );
+    assert!(model.asked()[0].tools.iter().any(|name| name == START_TASK));
+    let tools = crate::tasks::tools(&[]);
+    let task = tools
+        .iter()
+        .find(|t| t["function"]["name"] == START_TASK)
+        .unwrap();
+    let choices = &task["function"]["parameters"]["properties"]["then"]["enum"];
+    assert_eq!(choices, &json!(["summary", "verbatim"]));
+}
+
+#[tokio::test]
 async fn handover_keeps_the_actual_request_and_refuses_private_work() {
     for private in [false, true] {
         let handed = Handed::answering(Ok(()));
