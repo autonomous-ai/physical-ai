@@ -1194,6 +1194,13 @@ impl Subscriber {
         // A file that cannot be read is no reason to fail a wait: `latest`
         // says what is wrong with it when asked.
         match wire::kept(&self.latest, &self.topic) {
+            #[cfg(feature = "sim-paths")]
+            Ok(Some((header, _)))
+                if self.clocks.wall_ms().saturating_sub(header.at_unix_ms)
+                    < crate::sim_order::on_the_way_ms() =>
+            {
+                None
+            }
             Ok(kept) => kept.filter(|(header, _)| self.kept_is_news(header)),
             Err(error) => {
                 if self.history.is_some() && error.kind() != io::ErrorKind::NotFound {
