@@ -96,6 +96,7 @@ fn of(body: &Value, unit: &str, call: &str, now_us: u64) -> Result<Read, &'stati
             .filter(|words| exact && !words.trim().is_empty())
             .ok_or("not_a_line")?;
         Some(TalkPiece {
+            unbroken: false,
             talk: call.to_owned(),
             n: 1,
             text: words,
@@ -204,6 +205,8 @@ fn of(body: &Value, unit: &str, call: &str, now_us: u64) -> Result<Read, &'stati
         line,
         gives_way,
         rings,
+        between: (unit == ACT && body.get("between").and_then(Value::as_bool) == Some(true))
+            || (answers_nobody && whose == ActFor::Person),
         speech: sound.is_none(),
     };
     let ask = Box::new(ask);

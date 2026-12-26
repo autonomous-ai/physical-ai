@@ -221,6 +221,7 @@ pub enum Ask {
         id: String,
         cause: Option<String>,
         answers: Option<String>,
+        between: bool,
         piece: Box<pai_msgs::TalkPiece>,
         begins_by_us: Option<u64>,
         priority: Priority,
@@ -438,6 +439,7 @@ pub enum Withdrawn {
 struct Turn {
     /// The act that holds it, as `act/now` says it.
     act: ActHeld,
+    unbroken: bool,
     /// Whose it is, when it isn't the lamp's own ([`ActRequest::source`]).
     source: Option<String>,
     /// The speech it is marked in ([`speech_of`]).
@@ -1117,6 +1119,9 @@ impl Turns {
             return self.wait_or_pass(request);
         }
         if let Some(turn) = self.held.get(&device) {
+            if device == Device::BetweenSentences {
+                return self.wait_or_pass(request);
+            }
             // A move marked in the lamp's words waits out the one marked before it, while they are
             // still being said ([`Self::next_mark`]).
             let same_plan = device == Device::Head
@@ -1178,6 +1183,7 @@ impl Turns {
                 source: request.source().map(str::to_owned),
                 speech: speech_of(request).map(str::to_owned),
                 act: act_of(request, now_us),
+                unbroken: request.piece.as_ref().is_some_and(|p| p.unbroken),
                 rank: rank_of(request),
                 asked: by_a_person(request) || reflex(request),
                 until_us: now_us.saturating_add(turn_us(request)),
@@ -1283,6 +1289,7 @@ impl Turns {
                 source: act.source().map(str::to_owned),
                 speech: speech_of(act).map(str::to_owned),
                 act: act_of(act, now_us),
+                unbroken: false,
                 rank: rank_of(act),
                 asked: by_a_person(act),
                 until_us: now_us.saturating_add(MOVE_HOLDS_US),
@@ -1382,23 +1389,29 @@ impl Turns {
     }
 
     /// More words came of the talk `id`, whose turn it is: it holds the voice on.
-    pub fn talks_on(&mut self, id: &str, now_us: u64) {
-        if let Some(turn) = self.held.get_mut(&Device::Voice)
-            && turn.act.id == id
-        {
-            turn.until_us = now_us.saturating_add(holds_us(ActionKind::Talk));
+    pub fn talks_on(&mut self, id: &str, now_us: u64, unbroken: bool) {
+        for device in [Device::Voice, Device::BetweenSentences] {
+            if let Some(turn) = self.held.get_mut(&device)
+                && turn.act.id == id
+            {
+                turn.unbroken |= unbroken;
+                turn.until_us = now_us.saturating_add(holds_us(ActionKind::Talk));
+                break;
+            }
         }
     }
 
-    /// An answer spoken in pieces has both a grant and a line on voice/now.
-    /// Keep that grant while the scheduled call is made, even as the next
-    /// piece is written. A second call waits behind the first.
+    /// Keep the answer's grant while a part or a line somebody asked for is prepared.
+    /// Only the speaker knows which sentence can finish before it sounds.
     fn turn_for(&self, request: &ActRequest) -> Option<Device> {
-        if !self.answer_owed
-            && request.from == ActFrom::Talk
-            && request.rings()
+        if request.action.kind == ActionKind::Talk
+            && request.action.answers.is_none()
+            && !self.answer_owed
             && let Some(answer) = &self.answer
+            && (request.from == ActFrom::Part
+                || request.asked_by.as_ref().is_some_and(|by| *by != answer.id))
             && let Some(turn) = self.held.get(&Device::Voice)
+            && !turn.unbroken
             && turn.act.from == ActFrom::Talk
             && turn.act.asked_by.as_ref() == Some(&answer.id)
         {
@@ -1415,7 +1428,10 @@ impl Turns {
         if self.held.contains_key(&Device::BetweenSentences) {
             return true;
         }
-        if request.from == ActFrom::Talk && request.rings() {
+        if request.from == ActFrom::Talk
+            && request.rings()
+            && !self.held.contains_key(&Device::Voice)
+        {
             return self.answer_owed;
         }
         self.answer
@@ -1485,9 +1501,17 @@ impl Turns {
         self.lines = kept.into();
         let over = over.into_iter();
         let mut done: Vec<_> = (over.map(|line| (Some(line), Taken::Passed("late")))).collect();
-        if self.voice_is_free()
-            && let Some(line) = self.lines.pop_front()
-        {
+        let next = if self.voice_is_free() {
+            self.lines.pop_front()
+        } else if !self.held.contains_key(&Device::BetweenSentences) {
+            self.lines
+                .iter()
+                .position(|line| self.turn_for(line) == Some(Device::BetweenSentences))
+                .and_then(|i| self.lines.remove(i))
+        } else {
+            None
+        };
+        if let Some(line) = next {
             let taken = match held(&line, gate) {
                 Some(why) => Taken::Passed(why),
                 None => self.give(&line, gate, now_us),
@@ -2135,6 +2159,7 @@ impl Turns {
                         source: request.source().map(str::to_owned),
                         speech: speech_of(&request).map(str::to_owned),
                         act: act_of(&request, now_us),
+                        unbroken: false,
                         rank: rank_of(&request),
                         asked: by_a_person(&request),
                         until_us: now_us.saturating_add(MOVE_HOLDS_US),
@@ -2244,6 +2269,7 @@ impl Turns {
                     // A person's line is a cause, as the voice's outcome names one.
                     cause: cause.or_else(|| action.answers.clone()),
                     answers: action.answers.clone(),
+                    between: self.turn_for(request) == Some(Device::BetweenSentences),
                     piece: Box::new(
                         request
                             .piece
@@ -2648,6 +2674,7 @@ impl Whose {
 /// The words of a talk that has none: it plays a recording.
 fn nothing_said(talk: &str) -> pai_msgs::TalkPiece {
     pai_msgs::TalkPiece {
+        unbroken: false,
         talk: talk.to_owned(),
         n: 1,
         text: String::new(),
@@ -6023,7 +6050,7 @@ mod tests {
     }
 
     #[test]
-    fn only_a_scheduled_call_can_take_a_story_break() {
+    fn a_story_break_is_for_a_part_or_what_somebody_asked_for() {
         let mut turns = Turns::new();
         let mut long = req("story", "story", "talk", "talk", "answer");
         long.action.answers = Some("answer".into());
@@ -6036,8 +6063,7 @@ mod tests {
             Taken::Given(Ask::Say { .. })
         ));
         turns.answering(Some(("answer", 1)));
-        let mut ordinary = req("later", "later", "talk", "talk", "news");
-        ordinary.asked_by = Some(ordinary.id.clone());
+        let ordinary = req("later", "later", "thought", "talk", "news");
         assert!(matches!(
             turns.request(&ordinary, &open(), &unjudged, 2),
             Taken::Waits
@@ -6047,6 +6073,11 @@ mod tests {
         due.action
             .args
             .insert(ActRequest::RINGS.to_owned(), json!(true));
+        let mut protected = Turns::new();
+        long.piece.as_mut().unwrap().unbroken = true;
+        protected.request(&long, &open(), &unjudged, 1);
+        protected.answering(Some(("answer", 1)));
+        assert_eq!(protected.request(&due, &open(), &unjudged, 2), Taken::Waits);
         let mut pending = Turns::new();
         pending.answering(Some(("answer", 1)));
         pending.answer_owed = true;
@@ -6074,6 +6105,31 @@ mod tests {
         turns.outcome("timer", &Went::Did, &open(), 5);
         assert!(turns.poll(&open(), &unjudged, 6).is_empty());
         assert!(turns.has("story") && !turns.has("timer"));
+        let mut part = req("update", "update", "part", "talk", "say");
+        part.action
+            .args
+            .insert(ActRequest::SOURCE.into(), json!("part:update"));
+        part.piece = serde_json::from_value(
+            json!({"talk":"update","n":1,"text":"Updating now.","ended":"whole"}),
+        )
+        .unwrap();
+        assert!(matches!(
+            turns.request(&part, &open(), &unjudged, 6),
+            Taken::Given(Ask::Say { between: true, .. })
+        ));
+        turns.talks_on("update", 100, false);
+        assert!(
+            turns.held[&Device::BetweenSentences].until_us > turns.held[&Device::Voice].until_us
+        );
+        let mut job = req("job", "job", "talk", "talk", "news");
+        job.asked_by = Some("job".into());
+        assert_eq!(turns.request(&job, &open(), &unjudged, 6), Taken::Waits);
+        turns.outcome("update", &Went::Did, &open(), 6);
+        assert!(matches!(
+            turns.poll(&open(), &unjudged, 6).as_slice(),
+            [(_, Taken::Given(Ask::Talk { .. }))]
+        ));
+        turns.outcome("job", &Went::Did, &open(), 6);
         turns.outcome("story", &Went::Did, &open(), 6);
         turns.answering(None);
         assert_eq!(turns.poll(&open(), &unjudged, 7).len(), 1);

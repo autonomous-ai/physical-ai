@@ -140,6 +140,7 @@ pub fn line(
         return Some(Ok(act(ActionKind::Talk, id, run, note, args, at_us)));
     }
     let piece = TalkPiece {
+        unbroken: false,
         talk: id.clone(),
         n: 1,
         text: said.to_owned(),

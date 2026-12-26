@@ -53,7 +53,6 @@ pub mod see;
 pub mod set_up;
 pub mod sign_in;
 mod skill_yes;
-pub mod sounding;
 pub mod status;
 pub mod tasks;
 pub mod time;
@@ -1072,11 +1071,6 @@ pub trait Senses: Send + Sync + 'static {
     /// never by default, or once it is gone.
     fn asked_beside(&self, _line: &str) -> bool {
         false
-    }
-    /// The sentence of the lamp's that sounds now: how many characters of its answer's words there
-    /// are up to its end, and how long until then ([`sounding::Sounding::ends`]). None by default.
-    fn sentence_ends(&self) -> Option<(u32, std::time::Duration)> {
-        None
     }
     /// The last pause or stop `pai-call` judged (`call/verdict`): none by default.
     fn judged(&self) -> Option<held::Judged> {

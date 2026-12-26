@@ -37,6 +37,8 @@ pub struct Ask {
     pub gives_way: bool,
     /// Heard on a sleeping lamp too: what a person set to sound at its time, or a warning.
     pub rings: bool,
+    /// Granted a turn between sentences by the actor or owed to somebody by the mind.
+    pub between: bool,
     /// Not for a sound of the lamp's own with no words: a hand that comes while it sounds stops nothing.
     pub speech: bool,
 }
@@ -479,14 +481,13 @@ impl Desk {
             || story.ended_by.is_some()
             || !story.ask.answers()
             || story.ask.answers_nobody
+            || story.words.unbroken
             || story.words.way.ended().is_some()
         {
             return;
         }
         let Some(at) = rest.iter().position(|call| {
-            call.ask.rings
-                && call.ask.answers_nobody
-                && call.ask.whose == ActFor::Person
+            call.ask.between
                 && call.ended_by.is_none()
                 && call.words.way.due().is_some_and(|b| !b.header.drop)
         }) else {

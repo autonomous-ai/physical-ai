@@ -6999,6 +6999,7 @@ Example values (made up from the type, not from a lamp):
     ]
   },
   "piece": {
+    "unbroken": true,
     "talk": "example",
     "n": 1,
     "text": "example",
@@ -9597,6 +9598,7 @@ One piece of a talk, as the words are written: what a `voice/say` carries beside
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
+| `unbroken` | boolean (may be absent) | — | Keep this answer together, even when another line is ready between sentences. |
 | `talk` | string | — | The talk's id, the same on each of its pieces. |
 | `n` | integer | — | 1 for the first, then one more for each. |
 | `text` | string (may be absent) | — | The words written since the piece before, spaces and all: seldom a whole sentence, and none at all in a piece that only ends the talk. |

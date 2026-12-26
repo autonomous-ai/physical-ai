@@ -13,6 +13,7 @@ fn ask(id: &str) -> Ask {
         whose: ActFor::Own,
         asked_us: S,
         rings: false,
+        between: false,
         by_us: 5 * S,
         waits: false,
         own: false,
@@ -47,6 +48,7 @@ fn line(talk: &str) -> TalkPiece {
 
 fn piece(talk: &str, n: u32, text: &str, ended: Option<AnswerEnd>) -> TalkPiece {
     TalkPiece {
+        unbroken: false,
         talk: talk.to_owned(),
         n,
         text: text.to_owned(),
@@ -64,12 +66,13 @@ fn piece(talk: &str, n: u32, text: &str, ended: Option<AnswerEnd>) -> TalkPiece 
 #[test]
 fn a_story_break_is_between_sentences_and_loses_no_samples() {
     for due in [8, 23, 55, 76, 94, 117, 149, 171, 207, 247] {
-        play_story(due, false);
+        play_story(due, false, false);
     }
-    play_story(23, true);
+    play_story(23, true, false);
+    play_story(23, false, true);
 }
 
-fn play_story(due: u64, stop: bool) {
+fn play_story(due: u64, stop: bool, unbroken: bool) {
     use pai_msgs::SpeakerPlay;
     use pai_sound::player::Player;
     let mut desk = Desk::default();
@@ -77,8 +80,9 @@ fn play_story(due: u64, stop: bool) {
     let text = "Once upon a winter morning the owl woke. It snowed. Then it rained. Then came spring. The end.";
     let mut story = answer("story");
     story.line.as_mut().unwrap().answers = Some("l-1".into());
-    desk.ask(story, piece("story", 1, text, Some(AnswerEnd::Whole)))
-        .unwrap();
+    let mut words = piece("story", 1, text, Some(AnswerEnd::Whole));
+    words.unbroken = unbroken;
+    desk.ask(story, words).unwrap();
     let mut expected = Vec::new();
     let mut breaks = Vec::new();
     let words = desk.words("story").unwrap();
@@ -103,6 +107,7 @@ fn play_story(due: u64, stop: bool) {
             timer.by_us = now + 8 * S;
             timer.answers_nobody = true;
             timer.rings = true;
+            timer.between = true;
             timer.whose = ActFor::Person;
             desk.ask(timer, line("timer")).unwrap();
             let call = desk.words("timer").unwrap();
@@ -159,6 +164,15 @@ fn play_story(due: u64, stop: bool) {
         }
     }
     assert_eq!(order, ["story", "timer"]);
+    if unbroken {
+        assert_eq!(ends, ["story", "timer"]);
+        expected.extend([99; 2401]);
+        assert!(
+            heard == expected,
+            "the timer split an answer that must stay whole"
+        );
+        return;
+    }
     assert_eq!(ends, ["timer", "story"]);
     let at = heard.iter().position(|v| *v == 99).unwrap();
     assert!(

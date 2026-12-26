@@ -182,7 +182,7 @@ skills/push_kept: folder sha256
 skills/run/reply: accepted why
 skills/run/request: id cause claim renews skill impulse args said_us
 skills/tools: file
-speaker/play: of from last drop
+speaker/play: of from before last drop
 speaker1/play: sample_rate channels sample_format sequence
 stop/heard: score ago_ms word_us word over
 tasks/engines: default engines

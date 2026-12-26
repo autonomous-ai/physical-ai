@@ -132,7 +132,6 @@ pub struct BusSenses {
     judged: Arc<crate::held::Calls>,
     said: Arc<Mutex<SaidLately>>,
     care: Arc<Mutex<Care>>,
-    sounds: Arc<Mutex<crate::sounding::Sounding>>,
 }
 
 /// `call/verdict`, from its one writer (this program's judge, `crate::call`), checked by the kernel on a lamp.
@@ -591,44 +590,6 @@ impl Reads for Care {
     }
 }
 
-/// Where the sentence that sounds now ends, by `speaker/played` and `voice/saying`. Each is taken as
-/// it comes: a piece of sound is told as it plays and is good for a fifth of a second.
-fn keep_sounding(bus: &Bus) -> Arc<Mutex<crate::sounding::Sounding>> {
-    use pai_msgs::{SpeakerPlayed, VoiceSaying};
-    let sounds: Arc<Mutex<crate::sounding::Sounding>> = Arc::default();
-    let on = |topic: &str, kind: &str| {
-        let read = bus.subscribe_typed(topic, "mind", kind);
-        read.map_err(|error| eprintln!("pai-mind: {topic}: a talk makes no room: {error}"))
-            .ok()
-    };
-    if let Some(plays) = on(SpeakerPlayed::TOPIC, SpeakerPlayed::TYPE) {
-        keep(plays, "mind-played", Arc::clone(&sounds), |sounds, told| {
-            let piece = told.parse::<SpeakerPlayed>().ok();
-            if let Some(piece) = piece.filter(|piece| piece.check().is_ok())
-                && let Ok(mut sounds) = sounds.lock()
-            {
-                sounds.plays(piece);
-            }
-        });
-    }
-    if let Some(sentences) = on(VoiceSaying::TOPIC, VoiceSaying::TYPE) {
-        keep(
-            sentences,
-            "mind-saying",
-            Arc::clone(&sounds),
-            |sounds, told| {
-                let one = told.parse::<VoiceSaying>().ok();
-                if let Some(one) = one.filter(|one| one.check().is_ok())
-                    && let Ok(mut sounds) = sounds.lock()
-                {
-                    sounds.sentence(one);
-                }
-            },
-        );
-    }
-    sounds
-}
-
 /// `voice/care`, from its one writer, checked by the kernel on a lamp.
 #[cfg(all(target_os = "linux", not(test)))]
 fn subscribe_care(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
@@ -721,7 +682,6 @@ impl BusSenses {
         }
         let said = Arc::new(Mutex::new(SaidLately::new(&bus)));
         keep_reading(&said, "mind-said");
-        let sounds = keep_sounding(&bus);
         let pages = Arc::new(Mutex::new(crate::pages::Pages::new(&bus)));
         crate::pages::keep(&pages);
         let told = subscribe_care(&bus);
@@ -734,7 +694,6 @@ impl BusSenses {
         Self {
             said,
             care,
-            sounds,
             bus,
             recall: Mutex::new(None),
             page: Mutex::new(None),
@@ -1216,10 +1175,6 @@ impl Senses for BusSenses {
         asks.any(|ask| {
             ask.from == pai_msgs::ActFrom::Part || ask.asked_by.is_some_and(|by| !mine(&by))
         })
-    }
-    fn sentence_ends(&self) -> Option<(u32, Duration)> {
-        let sounds = self.sounds.lock().ok()?;
-        sounds.ends(self.bus.now().monotonic_us)
     }
     fn judged(&self) -> Option<crate::held::Judged> {
         self.judged.last()
