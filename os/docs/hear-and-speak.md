@@ -29,7 +29,7 @@ It says what it is given, at once, stops when told, and tells what was heard.
 |---|---|
 | `speak/say` (it serves it; `pai-act`, `pai-mind`, `pai-body`, `pai-cloud`, `pai-seen` and `pai-skills` ask) | The words: a line, or a talk in pieces as they are written, with marks |
 | `gate/hold`, scope `speak` or `all` | The gate says no: it ends its words and takes none |
-| `gate/senses` | The slide is shut or a person muted the lamp: it ends what it says, whoever's words they are, and begins nothing (`shut`) |
+| `gate/senses` | The senses are shut: it begins nothing (`shut`). When a person shut them, by the slide, a mute or "go to sleep", it also ends what it says, whoever's words they are, and stays silent until a gate says otherwise. Shut by a fault (`controls_gone`, `unknown`), what sounds goes to its end |
 | `act/request`, a stop, from `pai-gate` | Somebody said or pressed stop, or laid a hand on its head while it speaks: it ends its words |
 | `hearing/turn` | Somebody begins a line: the connection to its voice is opened, and from then on it is silent, until it is known what the line was. A line without words was nothing, and it goes on |
 | `call/verdict`, settled | Whom that line was for. For the lamp: its words are over, and the mind answers. For somebody else: it goes on where it stopped |

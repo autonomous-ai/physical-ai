@@ -454,10 +454,10 @@ fn the_connection_is_open_before_there_are_words() {
     assert!(asked.recv_timeout(within).unwrap().starts_with("POST "));
 }
 
-/// Muted before a line is heard, it stays silent; muted while one sounds, it ends there. Its asker is told why. The gate
-/// that only begins anew ends nothing.
+/// Muted before a line is heard, it stays silent; muted while one sounds, it ends there, and its asker is told why. A
+/// gate that stops has lifted no mute, and has muted nobody. Shut by a fault, the senses let what sounds go on.
 #[test]
-fn a_mute_ends_what_the_lamp_says_and_lets_nothing_begin() {
+fn a_mute_ends_what_the_lamp_says_and_stands_until_a_gate_lifts_it() {
     let mut lamp = Lamp::new();
     let declared = GateSenses::declaration();
     let mut gate = (lamp
@@ -473,22 +473,39 @@ fn a_mute_ends_what_the_lamp_says_and_lets_nothing_begin() {
     };
     let line =
         |text: &str| json!({"skill": "app", "text": text, "exact": true, "expires_in_ms": 9_000});
+    let long = "One two three. Four five six.";
+    let sounds = |lamp: &mut Lamp, id: &str| {
+        let before = lamp.heard.lock().unwrap().len();
+        lamp.goal(id, line(long)).unwrap();
+        lamp.soon(|heard| heard.len() > before);
+    };
+    let shut = |end: &RobotOutcome| (end.outcome, end.why.clone());
+    let (dropped, cut) = (
+        (pai_msgs::Went::Dropped, Some("shut".to_owned())),
+        (pai_msgs::Went::Cut, Some("shut".to_owned())),
+    );
     says(Some("muted"));
     lamp.goal("c-1", line("Hello.")).unwrap();
-    let end = lamp.outcome();
-    let shut = |end: &RobotOutcome| (end.outcome, end.why.clone());
-    let why = Some("shut".to_owned());
-    assert_eq!(shut(&end), (pai_msgs::Went::Dropped, why.clone()));
+    assert_eq!(shut(&lamp.outcome()), dropped);
     assert!(lamp.heard.lock().unwrap().is_empty());
     says(None);
-    lamp.goal("c-2", line("One two three. Four five six."))
-        .unwrap();
-    lamp.soon(|heard| !heard.is_empty());
+    sounds(&mut lamp, "c-2");
     says(Some("muted"));
-    assert_eq!(shut(&lamp.outcome()), (pai_msgs::Went::Cut, why));
+    assert_eq!(shut(&lamp.outcome()), cut);
+    // The gate begins anew, and until it says otherwise the mute stands, however long that takes.
     says(Some(GateSenses::STOPPING));
+    thread::sleep(GateSenses::LASTS + Duration::from_millis(200));
     lamp.goal("c-3", line("Hello.")).unwrap();
-    assert_eq!(lamp.outcome().outcome, pai_msgs::Went::Did);
+    assert_eq!(shut(&lamp.outcome()), dropped);
+    says(None);
+    for (id, why) in [("c-4", GateSenses::STOPPING), ("c-5", "controls_gone")] {
+        sounds(&mut lamp, id);
+        says(Some(why));
+        assert_eq!(lamp.outcome().outcome, pai_msgs::Went::Did, "{why}");
+    }
+    says(Some("controls_gone"));
+    lamp.goal("c-6", line("Hello.")).unwrap();
+    assert_eq!(shut(&lamp.outcome()), dropped);
 }
 
 /// A recording sounds as it is in its file; one that isn't there fails.
