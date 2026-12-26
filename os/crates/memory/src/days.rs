@@ -489,6 +489,11 @@ impl Days {
                 ))?;
             }
         }
+        // What the voice before Brain v3 copied of somebody's mail and calendar, and whom they wrote to:
+        // nothing writes or reads it any more.
+        db.execute_batch(
+            "DROP TABLE IF EXISTS service_records; DROP TABLE IF EXISTS service_contacts;",
+        )?;
         let set_aside = kept_aside(&options.dir)?;
         let mut this = Self {
             db,
@@ -5548,32 +5553,12 @@ fn empty(
         "DELETE FROM roles WHERE ?1 IS NULL OR person=?1",
         [person.map(Person::as_str)],
     )?;
-    let count = count + empty_copies(tx, person)?;
     tx.execute(
         "UPDATE people SET skipped=0 WHERE ?1 IS NULL OR person=?1",
         [person.map(Person::as_str)],
     )?;
     Ok(count)
 }
-
-/// What the voice before Brain v3 copied of somebody's mail and calendar, and whom they wrote to: only on a
-/// lamp it ran on. Nothing writes or reads it any more, and it goes with a forget of everything, as before.
-fn empty_copies(tx: &Transaction<'_>, person: Option<&Person>) -> Result<u64> {
-    let mut count = 0;
-    for table in ["service_records", "service_contacts"] {
-        if tx
-            .prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?1")?
-            .exists([table])?
-        {
-            count += tx.execute(
-                &format!("DELETE FROM {table} WHERE ?1 IS NULL OR person=?1"),
-                [person.map(Person::as_str)],
-            )? as u64;
-        }
-    }
-    Ok(count)
-}
-
 /// With [`empty`]'s forget everything of `person`, after the room's lines
 /// citing their kept things are doomed (Thirteen's P2 on #5291): what was
 /// made from those lines, reached parent to child through `sources` (a
@@ -7756,48 +7741,48 @@ mod tests {
         }
     }
 
-    /// What an older lamp copied of somebody's mail stays as the store opens, and goes with a forget of
-    /// everything of theirs, nobody else's with it.
+    /// What an older lamp copied of somebody's mail is gone as the store opens, and nothing else is.
     #[test]
-    fn a_forget_of_everything_takes_the_copies_of_their_mail() {
-        const ANA: &str = "p-0123456789abcdef";
-        const BEN: &str = "p-fedcba9876543210";
+    fn the_copies_of_mail_go_as_the_store_opens() {
         let dir = std::env::temp_dir().join(format!("lamp-days-mail-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         let open = || {
+            let (keep_days, local) = (30, LocalTime::Offset(0));
+            let dir = dir.clone();
             let options = Options {
-                dir: dir.clone(),
-                keep_days: 30,
-                local: LocalTime::Offset(0),
+                dir,
+                keep_days,
+                local,
             };
             Days::open(options, 1_791_892_800_000).unwrap()
         };
-        let store = open();
+        let mut store = open();
+        let room = Person::everyone();
+        store
+            .remember(&room, 1_791_892_800_000, "The bins go out on Monday.")
+            .unwrap();
         store
             .db
-            .execute_batch(&format!(
+            .execute_batch(
                 "CREATE TABLE service_records(person TEXT, detail TEXT);
-                 INSERT INTO service_records VALUES('{ANA}', 'a letter'),('{BEN}', 'a letter');
+                 INSERT INTO service_records VALUES('p-1', 'a letter to Bram');
                  CREATE TABLE service_contacts(person TEXT, address TEXT);
-                 INSERT INTO service_contacts VALUES('{ANA}', 'ana@example.com'),('{BEN}', 'ben@example.com');"
-            ))
+                 INSERT INTO service_contacts VALUES('p-1', 'bram@example.com');",
+            )
             .unwrap();
         drop(store);
-        let mut store = open();
-        let left = |store: &Days| -> Vec<String> {
-            let mut of = store
-                .db
-                .prepare("SELECT person FROM service_records UNION ALL SELECT person FROM service_contacts")
-                .unwrap();
-            let rows = of.query_map([], |r| r.get(0)).unwrap();
-            rows.collect::<rusqlite::Result<_>>().unwrap()
-        };
-        assert_eq!(left(&store).len(), 4);
-        let (removed, _) = store.forget_person(&Person::new(ANA).unwrap()).unwrap();
-        assert_eq!((removed, left(&store)), (2, vec![BEN.to_owned(); 2]));
-        assert_eq!(store.forget_all(None).unwrap(), 2);
-        assert!(left(&store).is_empty());
+        let store = open();
+        let count = |sql: &str| store.db.query_row(sql, [], |r| r.get::<_, u64>(0)).unwrap();
+        let gone = "SELECT count(*) FROM sqlite_master WHERE name IN ('service_records','service_contacts')";
+        assert_eq!(count(gone), 0);
+        assert_eq!(count("SELECT count(*) FROM entries"), 1);
         drop(store);
+        let bytes = fs::read(dir.join(DATABASE)).unwrap();
+        assert!(
+            !bytes
+                .windows(4)
+                .any(|four| four == b"Bram" || four == b"bram")
+        );
         fs::remove_dir_all(dir).unwrap();
     }
 
