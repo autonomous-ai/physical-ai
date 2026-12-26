@@ -214,6 +214,118 @@ async fn a_nearer_server_that_fails_costs_one_ask_and_no_answer() {
     assert_eq!(near_came.load(Ordering::SeqCst), 1);
 }
 
+/// How a nearer server fails that takes the connection.
+#[derive(Clone, Copy, Debug)]
+enum Fault {
+    Status(u16),
+    NoHead,
+    BreaksOff,
+    Cut,
+    StandsStill,
+}
+
+/// A door whose every answer fails so.
+async fn faulty(fault: Fault) -> u16 {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        while let Ok((stream, _)) = listener.accept().await {
+            tokio::spawn(async move {
+                let mut asks = h2::server::handshake(stream).await.unwrap();
+                // Kept: one let go is reset.
+                let mut held = Vec::new();
+                while let Some(Ok((_, mut answer))) = asks.accept().await {
+                    let status = match fault {
+                        Fault::Status(status) => status,
+                        Fault::NoHead => {
+                            held.push((Some(answer), None));
+                            continue;
+                        }
+                        _ => 200,
+                    };
+                    let head = http::Response::builder().status(status).body(()).unwrap();
+                    let over = matches!(fault, Fault::Status(_));
+                    let mut out = answer.send_response(head, over).unwrap();
+                    if over {
+                        continue;
+                    }
+                    let half = "data: {\"choices\":[{\"delta\":{\"content\":\"Ye\"}}]}\n\n";
+                    out.send_data(half.into(), matches!(fault, Fault::Cut))
+                        .unwrap();
+                    match fault {
+                        // Once its first words are out: a reset takes back what still waits.
+                        Fault::BreaksOff => drop(tokio::spawn(async move {
+                            tokio::time::sleep(Duration::from_millis(100)).await;
+                            out.send_reset(h2::Reason::INTERNAL_ERROR);
+                        })),
+                        Fault::StandsStill => held.push((None, Some(out))),
+                        _ => {}
+                    }
+                }
+            });
+        }
+    });
+    port
+}
+
+/// One that fails before it answers costs nothing but time: the same ask is answered at the model's
+/// own address. What the relay itself says of an ask, as a limit, it would say there too.
+#[tokio::test]
+async fn a_nearer_server_that_refuses_or_says_nothing_gives_way_at_once() {
+    use Fault::{NoHead, Status};
+    let (own, _) = door().await;
+    let away = [500, 502, 503, 401, 403, 404].map(Status);
+    for fault in away.into_iter().chain([NoHead]) {
+        let model = over_http2(own);
+        model.is_near(Some(&base(faulty(fault).await)), 1);
+        let within = Duration::from_millis(300);
+        model
+            .near
+            .lock()
+            .unwrap()
+            .chat
+            .as_mut()
+            .unwrap()
+            .head_within = within;
+        assert_eq!(all(ask(&model, WORDS)).await, whole(), "{fault:?}");
+        assert!(model.nearer().is_none(), "{fault:?}");
+    }
+    for status in [400, 429] {
+        let model = over_http2(own);
+        model.is_near(Some(&base(faulty(Status(status)).await)), 1);
+        let said = vec![Piece::Failed(format!("status {status}"))];
+        assert_eq!(all(ask(&model, WORDS)).await, said);
+        assert!(model.nearer().is_some(), "{status}");
+    }
+}
+
+/// One that begins an answer and doesn't end it loses that answer, and no other.
+#[tokio::test]
+async fn a_nearer_server_that_breaks_off_loses_one_answer() {
+    let (own, _) = door().await;
+    for (fault, why) in [(Fault::BreaksOff, "stream"), (Fault::Cut, "cut")] {
+        let model = over_http2(own);
+        model.is_near(Some(&base(faulty(fault).await)), 1);
+        let said = vec![Piece::Text("Ye".into()), Piece::Failed(why.into())];
+        assert_eq!(all(ask(&model, WORDS)).await, said, "{fault:?}");
+        assert!(model.nearer().is_none(), "{fault:?}");
+        assert_eq!(all(ask(&model, WORDS)).await, whole(), "{fault:?}");
+    }
+}
+
+/// The same for one that stands still with the answer begun: `NEXT_WITHIN`, in real time.
+#[tokio::test]
+async fn a_nearer_server_that_stands_still_loses_one_answer() {
+    let (own, _) = door().await;
+    let model = over_http2(own);
+    model.is_near(Some(&base(faulty(Fault::StandsStill).await)), 1);
+    let mut said = ask(&model, WORDS);
+    assert_eq!(said.recv().await, Some(Piece::Text("Ye".into())));
+    assert!(matches!(said.recv().await, Some(Piece::Failed(_))));
+    assert!(model.nearer().is_none());
+    assert_eq!(all(ask(&model, WORDS)).await, whole());
+}
+
 /// `pai-cloud` is gone: what it last said lapses.
 #[tokio::test]
 async fn a_nearer_server_nobody_names_any_more_lapses() {

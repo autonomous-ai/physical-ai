@@ -508,15 +508,43 @@ impl ChatModel {
         (good && !near.held).then(|| near.chat.clone()).flatten()
     }
 
-    /// `chat`, the nearer one, gave no answer: this one is asked until the relay says anew.
+    /// `chat` gave no answer, or not a whole one: if it is the nearer one, this one is asked until the
+    /// relay says anew.
     fn hold(&self, chat: &Self, why: &str) {
         let mut near = self.near.lock().unwrap_or_else(|held| held.into_inner());
         if near.chat.as_ref().is_some_and(|now| now.same(chat)) && !near.held {
             near.held = true;
             eprintln!(
-                "pai-mind: its model's nearer server gave no answer ({why}): asked at its own address"
+                "pai-mind: its model's nearer server failed ({why}): asked at its own address"
             );
         }
+    }
+
+    /// Which of the two answers, the nearer one or this, with its head: none when nobody waits for it
+    /// any more.
+    async fn answers(&self, body: &str, gone: impl Fn() -> bool) -> Option<(Self, Head, u64)> {
+        if let Some(nearer) = self.nearer() {
+            let (head, nth) = nearer.head(body, &gone).await;
+            let why = match &head {
+                // Down, without the model's path, or shut to this lamp. A 400 or a 429 is the
+                // relay's own word on the ask, at either address.
+                Ok(answer) => match answer.status().as_u16() {
+                    500.. => Some("its error"),
+                    401 | 403 | 404 => Some("it refused"),
+                    _ => None,
+                },
+                Err(why) => Some(*why),
+            };
+            match why {
+                Some(why) => self.hold(&nearer, why),
+                None => return Some((nearer, head, nth)),
+            }
+            if gone() {
+                return None;
+            }
+        }
+        let (head, nth) = self.head(body, gone).await;
+        Some((self.clone(), head, nth))
     }
 
     /// One ask sent, and the answer's head waited for; and the connection it was asked on. `gone`:
@@ -854,33 +882,11 @@ impl Model for ChatModel {
 
     fn ask(&self, ask: Ask) -> mpsc::Receiver<Piece> {
         let (tx, rx) = mpsc::channel(64);
-        let model = self.clone();
+        let own = self.clone();
         tokio::spawn(async move {
-            let body = model.body(&ask).to_string();
-            let mut model = model;
-            let mut near = None;
-            if let Some(nearer) = model.nearer() {
-                let (head, nth) = nearer.head(&body, || tx.is_closed()).await;
-                // Down, or it doesn't know the lamp: any other refusal is the relay's own.
-                let why = match &head {
-                    Ok(answer) if answer.status().is_server_error() => Some("its error"),
-                    Ok(answer) if answer.status().as_u16() == 401 => Some("the key refused"),
-                    Ok(_) => None,
-                    Err(why) => Some(*why),
-                };
-                if let Some(why) = why {
-                    model.hold(&nearer, why);
-                    if tx.is_closed() {
-                        return;
-                    }
-                } else {
-                    near = Some((head, nth));
-                    model = nearer;
-                }
-            }
-            let (head, nth) = match near {
-                Some(near) => near,
-                None => model.head(&body, || tx.is_closed()).await,
+            let body = own.body(&ask).to_string();
+            let Some((model, head, nth)) = own.answers(&body, || tx.is_closed()).await else {
+                return;
             };
             let response = match head {
                 Ok(response) if response.status().is_success() => {
@@ -933,11 +939,13 @@ impl Model for ChatModel {
                     Ok(Ok(None)) => break,
                     Ok(Err(_)) => {
                         model.leave(nth);
+                        own.hold(&model, "its answer broke off");
                         let _ = tx.send(Piece::Failed("stream".into())).await;
                         return;
                     }
                     Err(_) => {
                         model.leave(nth);
+                        own.hold(&model, "its answer stood still");
                         let _ = tx.send(Piece::Failed("stalled".into())).await;
                         return;
                     }
@@ -1001,6 +1009,7 @@ impl Model for ChatModel {
                 }
                 Piece::Done
             } else {
+                own.hold(&model, "its answer was cut");
                 Piece::Failed("cut".into())
             };
             let _ = tx.send(end).await;

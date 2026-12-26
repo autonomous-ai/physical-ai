@@ -355,8 +355,8 @@ small); a file that doesn't parse is named by line and column, never with its co
 **The relay's nearer server** (`relay/near`, contract [0.309](contract/0.309.md), `near.rs`): while
 `pai-cloud` says that the relay has one for the talk's model, the lamp's own model is asked there, on a
 connection of its own, which the warming opens too. When it gives no answer's head in 4 s, no
-connection, a 5xx or a 401, the same ask goes to the relay's own address, and the nearer one is left
-alone until the relay has been asked again. Only the relay's own address gives way: never the person's
+connection, a 5xx, or a 401, 403 or 404, the same ask goes to the relay's own address. One that breaks
+off an answer it began loses that one. Either way it is left alone until the relay has been asked again. Only the relay's own address gives way: never the person's
 model, nor an address the settings pin elsewhere.
 
 **The person's own model first** (`--own-keys`, the unit gives its credentials, copied

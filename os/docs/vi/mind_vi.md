@@ -287,8 +287,8 @@ chỉ đến địa chỉ loopback, cho mô hình theo kịch bản.
 **Máy chủ gần hơn của relay** (`relay/near`, hợp đồng [0.309](../contract/0.309.md), `near.rs`): khi
 `pai-cloud` báo relay có một máy chủ gần hơn cho mô hình trò chuyện, mô hình của đèn được hỏi ở đó, trên
 một kết nối riêng, cũng được mở sẵn trước câu nói. Khi ở đó không bắt đầu trả lời trong 4 s, không kết nối
-được, hoặc trả về 5xx hay 401, chính lần hỏi ấy được gửi đến địa chỉ của relay, và máy chủ gần được để yên
-cho đến khi relay được hỏi lại. Chỉ địa chỉ của chính relay được thay: không bao giờ là mô hình của người
+được, hoặc trả về 5xx hay 401, 403, 404, chính lần hỏi ấy được gửi đến địa chỉ của relay. Nếu nó bỏ dở một câu
+trả lời đã bắt đầu thì mất câu đó. Cả hai trường hợp, nó được để yên cho đến khi relay được hỏi lại. Chỉ địa chỉ của chính relay được thay: không bao giờ là mô hình của người
 dùng, hay một địa chỉ khác mà cài đặt đã ghim.
 
 **Mô hình riêng của người dùng trước** (`--own-keys`, unit đưa các credential của nó, chép từ
