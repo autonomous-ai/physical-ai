@@ -1184,7 +1184,7 @@ export type ServiceResult = 0 | 1 | 2 | 3;
 /** The answer: every one, each service once. */
 export type ServicesLinkedReply = { linked: Array<LinkedAccount> };
 
-/** Asked for a person's line, by the mind alone. */
+/** Asked for a person's line, or for a skill's moment. */
 export type ServicesLinkedRequest = { line: string };
 
 /** The owner's language as setup keeps it. */
