@@ -1997,7 +1997,7 @@ SERVICES = {
             ("skill", "string", "Who asks: `bridge` unless given."),
             ("cue", "string", "In place of words: `hum`, the lamp's short hum. Through `pai-act` it is refused, with why."),
         ],
-        "response": "The voice's outcome: `{\"outcome\":\"spoken\"}` once played whole; `dropped` (with `why`) when begun and not finished; `expired`; `refused` (with `why`) when it cannot be said now (paused, muted); `unsaid` (with `why`).",
+        "response": "The voice's outcome: `{\"outcome\":\"spoken\"}` once played whole; `dropped` (with `why`) when begun and not finished; `expired`; `refused` (with `why`) when it cannot be said now (paused, muted, or held while the lamp says nothing by itself, as while it sleeps); `unsaid` (with `why`).",
         "example": ({"text": "Hello"}, {"outcome": "spoken"}),
         "also": ({"text": "Hello", "priority": 9}, {"outcome": "refused", "why": "the lamp is muted"}),
     },

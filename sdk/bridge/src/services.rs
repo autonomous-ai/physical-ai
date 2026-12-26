@@ -509,6 +509,10 @@ impl Drop for Left {
     }
 }
 
+/// Why a program's line isn't said while the lamp holds what nobody asked for, as while it sleeps: in the voice's own
+/// words (`pai_voice::say::CARE_HELD`), which say nothing of what holds it.
+const SAY_HELD: &str = "held: the lamp is not taking lines nobody asked for just now";
+
 /// `voice/say` through `pai-act`, the one door to the lamp's voice: the words as they are written, whatever `exact`
 /// says, and by when they begin. When it is the line's turn is the lamp's to say, so `priority` and `quiet` change
 /// nothing. What isn't words is refused, with why. A program that leaves has its line taken back.
@@ -568,6 +572,9 @@ async fn say_by_act(root: &Path, request: Map<String, Value>) -> Result<Value, S
         "expired" => json!({"outcome": "expired"}),
         Ended::NOT_YET => return Err(format!("no outcome within {} s", within.as_secs())),
         _ if why == Some("shut") => json!({"outcome": "refused", "why": "the lamp is muted"}),
+        _ if !ended.begun && matches!(why, Some("held" | "world_holds")) => {
+            json!({"outcome": "refused", "why": SAY_HELD})
+        }
         // The speech wasn't made: `pai.say` tries again on these words.
         _ if !ended.begun && why == Some("unavailable") => {
             json!({"outcome": "refused", "why": "not rendered: unavailable"})
