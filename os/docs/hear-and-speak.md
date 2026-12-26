@@ -264,13 +264,13 @@ the first build that has it, asked of git: 7 is `first/build-7-m`, which isn't o
 | What other programs have it say: setup, a computer, a skill | `mirror/one-door-6` `1d92c8a3f7` | 7 | Mirror PM |
 | The same for the camera's promise, the app's page and its trial of a voice; the body asks for no line | `hearing-dec-22/their-lines-through-act` | 7 | Hearing, Bus |
 | "Speak Spanish", "use another voice": hearing in that language | `90d900d20e` | 7 | Radio |
-| "Hm?" to a tap, the sounds of falling asleep and waking | `touch/sound-acts-7` `4f45ed78c8` | no | Touch; as acts, a new head comes |
+| "Hm?" to a tap, the sounds of falling asleep and waking | `touch/sound-acts-7-h` `d0875e6e6e` | no | Touch |
 | "Shall I remember you?" | `welcome/joined-7` `4ef2eab0b3` | no | Welcome |
 | "I'm updating" | `tests-9674/updates-by-act-6k` `1cec7addd0` | no | tests-9674 |
 | An update waits for the end of a talk | `world/update-waits-for-the-talk` `3984ec33a4` | 7 | World, and Hearing in the swap |
 | A paired computer's turn (`turn.start`) | `mirror/turn-on-build-7` `cb738be3dc` | 7 | Hear 2, Mirror PM |
 | A person's own key for speech to text | `hear-2/own-key-over-6` `408401f7ae` | 7 | Hear 2 |
-| The nearest server, in all three programs | `bench-m2/near-with-own-key` `ec38eb5b6e`, joined as `ef46be02d7` | no | Bench M2 |
+| The nearest server, in all three programs | `bench-m2/near-with-own-key` `ec38eb5b6e`, joined as `ef46be02d7` | 7 | Bench M2 |
 | The self-test of the loudspeaker (`pai-selftest` → `pai-sound`) | `echo/speaker-check-in-sound` `d03ff5da1c` | 7 | Echo |
 | The end-of-turn model's own place; the three programs and `pai-stop` in the product; the move from the old system | `hearing-dec-22/three-in-the-product` | 7 | Hearing |
 | A `pai-speak` that dies in mid-sentence | `hearing-dec-22/speak-starts` `525b5125bc` | 7 | Hearing |
@@ -295,7 +295,7 @@ the first build that has it, asked of git: 7 is `first/build-7-m`, which isn't o
 | An answer doesn't wait 4 s for a line that was judged long ago: `pai-mind` looks for that verdict on `voice/turn`, which only the old voice says (`bus_door.rs`, `newer_line_pending`) | `brain-loop/knows-its-own-verdict` `d279a53310` | no | Brain Loop |
 | Sixteen released names that only the old voice said (`voice/decision`, `exchange`, `turn`, `turn_record`, `turn_time`, `timing`, `sound`, `progress`, `activity`, `playout`, `privacy` and five more): each tells a program that nobody says it any more | with the deletion, not before | no | the laptop team |
 | The code itself: `pai-skills` built on 106 places of `os/crates/voice` | `customize/skills-no-voice` | no | Customize |
-| The code itself: `pai-speak` and `pai-sound` compared themselves with it | `hearing-dec-22/without-the-old-voice` `3c6d605c37` | no | Hearing |
+| The code itself: `pai-speak` and `pai-sound` compared themselves with it | `hearing-dec-22/without-the-old-voice` `9a60637ac4` | no | Hearing |
 | The code itself: the tests of `pai-memory`, `pai-control`, `pai-cloud`, `pai-update`, `pai-sim`, and `pai-voice-eval` | being written | no | Builder #2, voice-removals-b |
 | How a feeling sounds, in its sentence | `699c196a6f`, over 7-h | no | Mood 2, Hearing |
 | Its account was signed out (`account/state`): a fact of the world, and one more reason in "never silent" | `world/signed-out-7` `d79f1e3c59` (0.343) | 7 | World, Brain Loop |
