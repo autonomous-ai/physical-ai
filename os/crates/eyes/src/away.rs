@@ -179,6 +179,15 @@ impl Away {
         }
     }
 
+    /// A body run said at `at_us`, for the place alone: `found` if it found a body, sure or not. One it
+    /// isn't sure of holds nobody and is no empty place: of recorded looks at somebody with no face in
+    /// view only 36 of 64 were sure, and whoever sleeps over the desk stays as they lie (Reviewer 1).
+    pub fn place_run(&mut self, at_us: u64, found: bool) {
+        if self.looking.is_some_and(|(since, _)| at_us >= since) && !self.dark {
+            self.place.run(at_us, found);
+        }
+    }
+
     /// A body run said at `at_us` on `humans/bodies/tracked` (when it was
     /// said, never later than now), `sure` if it found a sure body
     /// (`bodies::sure`). A sure body holds someone a face showed
@@ -192,9 +201,6 @@ impl Away {
         let Some((since, _)) = self.looking else {
             return;
         };
-        if at_us >= since && !self.dark {
-            self.place.run(at_us, sure);
-        }
         if self
             .said
             .is_some_and(|(someone, _, said_us)| !someone && said_us >= at_us)
@@ -725,6 +731,7 @@ mod tests {
         let mut at = from * S;
         while at < to * S {
             away.looked(at, None);
+            away.place_run(at, sure(at));
             away.body_run(at, sure(at));
             at += S / 2;
         }
@@ -873,12 +880,23 @@ mod tests {
     /// someone is there and while the place asks. Told: how many runs that took, and whether the place was
     /// last said to be seen empty.
     fn lives(away: &mut Away, (from, to): (u64, u64), face: bool, body: bool) -> (u32, bool) {
+        lives_as(away, (from, to), face, (body, body))
+    }
+
+    /// The same with a body found that is sure or not.
+    fn lives_as(
+        away: &mut Away,
+        (from, to): (u64, u64),
+        face: bool,
+        (found, sure): (bool, bool),
+    ) -> (u32, bool) {
         let (mut runs, mut empty) = (0, false);
         for half in from * 2..to * 2 {
             let at = half * S / 2;
             away.looked(at, face.then_some(0.25));
             if away.now(at).unwrap().someone || away.asks(at) {
-                away.body_run(at, body);
+                away.place_run(at, found);
+                away.body_run(at, sure);
                 runs += 1;
             }
             if let Some(now) = away.say(at) {
@@ -901,6 +919,13 @@ mod tests {
         let (runs, empty) = lives(&mut away, (700, 1_300), false, true);
         assert!(!empty);
         assert!((590..=600).contains(&runs), "once a second: {runs}");
+        // Slumped further, one shoulder in view: found, and never sure.
+        let mut slumped = Away::default();
+        lives(&mut slumped, (0, 60), true, true);
+        lives(&mut slumped, (60, 660), false, true);
+        assert!(!lives_as(&mut slumped, (660, 1_300), false, (true, false)).1);
+        assert!(!slumped.now(1_300 * S).unwrap().someone);
+        assert!(lives(&mut slumped, (1_300, 1_325), false, false).1);
         assert!(!lives(&mut away, (1_300, 1_320), false, false).1);
         assert!(lives(&mut away, (1_320, 1_325), false, false).1);
         // Known, it isn't looked for any more, until a face is seen.

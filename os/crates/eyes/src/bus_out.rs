@@ -1218,7 +1218,9 @@ impl BusOut {
             while let Ok(Some(line)) = presence.bodies.recv(Duration::ZERO) {
                 if let Ok(said) = line.parse::<Bodies>() {
                     let sure = said.bodies.iter().any(crate::bodies::sure);
-                    presence.away.body_run(line.header.at_us.min(now_us), sure);
+                    let at_us = line.header.at_us.min(now_us);
+                    presence.away.place_run(at_us, !said.bodies.is_empty());
+                    presence.away.body_run(at_us, sure);
                 }
             }
             let before = presence.said_someone;
