@@ -4206,7 +4206,7 @@ Deciding, remembering and working: the policy, the world, tasks, skills, apps, t
 | [`skills/run/request`](#topic-skills-run-request) | `pai_msgs/SkillsRunRequest` | event | as it happens | not seen on the lamp read | The ask `skills/run` (stem `pai_msgs/SkillsRun`), from `pai-choice` and `pai-mind`: `id`, `cause`, `claim` (today's `Claim`), `renews` (the ask a renewal extends, contract 0.5: a fresh id, no outco… |
 | [`skills/tasks`](#topic-skills-tasks) | `pai_msgs/SkillTask` | event | as it happens | none in 4 s | A skill's `do.task` run and its answer at its gate (#7873): the skill's name and a `SkillTaskStage`. |
 | [`skills/tools`](#topic-skills-tools) | `pai_msgs/SkillTools` | latest | as it happens | not seen on the lamp read | Where `pai-skills` keeps the skills' tool catalog (#10709): `file`, the absolute path of its `tools.json`, never the file. |
-| [`skills/turn/reply`](#topic-skills-turn-reply) | `pai_msgs/SkillsTurnReply` | event | as it happens | not seen on the lamp read | `skills`: each one named and how it stands now; `until_restart` when that could not be kept on the disk. |
+| [`skills/turn/reply`](#topic-skills-turn-reply) | `pai_msgs/SkillsTurnReply` | event | as it happens | not seen on the lamp read | `skills` gives each switch’s current state. |
 | [`skills/turn/request`](#topic-skills-turn-request) | `pai_msgs/SkillsTurnRequest` | event | as it happens | not seen on the lamp read | The private ask `skills/turn` (stem `pai_msgs/SkillsTurn`, contract 0.296), from `pai-act` alone to `pai-skills`, for what a person said: `skills`, 1 to 64 names, and `to` (`on`, `off`, `off_until_`… |
 | [`tasks/engines`](#topic-tasks-engines) | `pai_msgs/TaskEngines` | latest | as it happens | not seen on the lamp read | The lamp's own engines' health and readiness and the engine choice (#10724 step 1, tasks.md): `default`, the lamp's default agent as last read (absent until one is read), and for each engine with a… |
 | [`tasks/progress`](#topic-tasks-progress) | `pai_msgs/TasksProgress` | latest | as it happens | not seen on the lamp read | The work started since the lamp's start, open or ended (contract 0.184): the store, `since_us` (when this `pai-tasks` began, 0.217), and for each its number (`id`), `status` (`started`, `done`, `fa`… |
@@ -5692,23 +5692,33 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/SkillsTurnReply` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
-`skills`: each one named and how it stands now; `until_restart` when that could not be kept on the disk. Refused `no_skill` or `part_of_the_robot`, and then none is turned
+`skills` gives each switch’s current state. A write also reports the previous state of each named switch and whether it was saved. `until_restart` means saving failed and a reload may undo the change. Refused `no_skill` or `part_of_the_robot`, and then none is turned
 
 Fields of `SkillsTurnReply` (`crates/msgs/src/skills_turn.rs`):
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
 | `skills` | object of one of `on`, `off`, `off_until_tomorrow` | — | — |
-| `until_restart` | boolean (may be absent) | — | It couldn't be written down: it holds until the robot starts again. |
+| `effect` | one of `changed`, `already`, `partly`, `nothing` (may be absent) | — | The switch request's outcome. |
+| `changes` | list of object, see [`SkillSwitch`](#type-skillswitch) (may be absent) | — | One entry per switch asked for, including any already in that state. |
+| `until_restart` | boolean (may be absent) | — | Saving failed. |
 
 Example values (made up from the type, not from a lamp):
 
 ```json
 {
   "skills": {
-    "example": "on"
+    "sip-of-water": "off"
   },
-  "until_restart": true
+  "effect": "changed",
+  "changes": [
+    {
+      "thing": "sip-of-water skill",
+      "was": "on",
+      "now": "off",
+      "kept": true
+    }
+  ]
 }
 ```
 
@@ -9500,6 +9510,19 @@ One skill in the stream's list: its name, what it does, the steps a `skills/run`
 | `turned` | one of `on`, `off`, `off_until_tomorrow` (may be absent) | — | How it stands (contract 0.296). |
 | `on` | list of string (may be absent) | — | — |
 | `takes` | list of object, see [`SkillTakes`](#type-skilltakes) (may be absent) | — | What `skills/run` takes in `args` for it, checked there as listed here; none for a skill that takes nothing. |
+
+<a id="type-skillswitch"></a>
+
+### `SkillSwitch`
+
+A single skill's switch at the time of a person's request.
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `thing` | string | — | — |
+| `was` | one of `on`, `off`, `off_until_tomorrow` | — | — |
+| `now` | one of `on`, `off`, `off_until_tomorrow` | — | — |
+| `kept` | boolean (may be absent) | — | Whether this state was saved or verified. |
 
 <a id="type-skillwaits"></a>
 
