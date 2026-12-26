@@ -723,7 +723,10 @@ impl Mind {
             .chain([line.line.as_str()])
             .collect();
         let now = crate::Sayer::seen(line.face.as_deref(), world);
-        system.push_str(&self.lately(&read.own, &now, world, &answering));
+        let lately = self.lately(&read.own, &now, world, &answering);
+        // Somebody in need asks for themselves, and a program's note asks nothing.
+        let theirs_to_tell = lately.contains(care::THEIRS_TO_TELL) && !line.care && !line.is_note();
+        system.push_str(&lately);
         system.push_str(&aware_note(read.aware.as_deref().unwrap_or(SEES_NOTHING)));
         system.push_str(who_note(&line.line, line.face.as_deref(), line.why, world));
         // Such words themselves come with how to answer them.
@@ -817,6 +820,9 @@ impl Mind {
                 tools.push(sign_in::tool());
                 tasks::offer_skills(&mut tools, &read.paged);
             }
+        }
+        if theirs_to_tell {
+            system.push_str(care::NOT_ALL_WELL);
         }
         let words = if line.worded() {
             line.words.clone()

@@ -11256,6 +11256,7 @@ async fn an_answer_just_given_goes_with_the_other_last_lines() {
     for (whole, minutes, told) in [(true, 9, 1), (true, 11, 0), (false, 11, 0)] {
         let over_us = crate::clock::now_us();
         *mind.just_said.lock().unwrap() = Some(crate::JustSaid {
+            line: "h-1.2-3".to_owned(),
             said_us: over_us.saturating_sub(4_000_000).max(1),
             began_us: over_us.saturating_sub(2_000_000).max(1),
             over_us,
@@ -13049,6 +13050,10 @@ async fn later_lines_of_whoever_said_such_words_are_told_when() {
         }
         let stands = second.matches(crate::care::THEIRS_TO_TELL).count();
         assert_eq!(stands, usize::from(another), "{first:?} {then:?}");
+        // The last thing told before their line, and nothing of it to somebody in need themselves.
+        let last = |at: usize| asked[at].system.ends_with(crate::care::NOT_ALL_WELL);
+        assert_eq!(last(1), another, "{first:?} {then:?}");
+        assert!(!last(2), "{first:?} {then:?}");
         let beside = second.contains(crate::care::IF_ANOTHER);
         assert_eq!(beside, then.is_none(), "{first:?} {then:?}");
     }
@@ -15474,6 +15479,7 @@ async fn a_begun_talk_stays_when_only_the_oldest_line_fell_out() {
                 words: "in the kitchen".to_owned(),
                 by: Sayer::default(),
                 misnamed: false,
+                care: false,
                 at_us: crate::clock::now_us(),
             });
         }
