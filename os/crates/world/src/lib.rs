@@ -333,6 +333,11 @@ impl World {
         };
         self.pending.remove(line);
         self.verdict = Some((at_us, to_it));
+        // Its own line's no ends a call: the first words can have its name and the whole ones another's,
+        // and people say it to each other too. Any other line's no says nothing of it.
+        if !to_it && self.called_line.as_ref() == Some(&verdict.line) {
+            self.called_at = None;
+        }
         if to_it {
             self.talk.for_the_lamp(at_us);
         } else {
