@@ -102,6 +102,9 @@ pub enum Request {
         id: u64,
         prepared_digest: String,
         session_id: String,
+        /// The ask this starts the work for: the `tasks/run` goal's own call id, never read from a body.
+        #[serde(skip)]
+        ask: Option<String>,
         /// The line whose yes this is: a `tasks/run` goal's `robot/outcome` carries it.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         cause: Option<String>,

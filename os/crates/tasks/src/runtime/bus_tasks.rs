@@ -406,6 +406,28 @@ impl Bridge {
         })
     }
 
+    /// The asks `open` as the tasks part starts: each ends here as its work does, as if it had begun now.
+    /// Whoever held the goal lost it with the last run, so no goal is told, as of a skill's.
+    pub(super) fn take_up(&mut self, open: Vec<crate::engine::OpenAsk>) {
+        for one in open {
+            let key = format!("{}/{}", TasksRequest::TOPIC, one.ask);
+            let task = Active::Task {
+                id: one.task,
+                begun: 0,
+                last: Value::Null,
+                stop: None,
+            };
+            self.active.insert(key.clone(), task);
+            let ask = RunAsk {
+                id: one.ask,
+                cause: one.cause,
+                began_us: one.line_us,
+                task: Some(one.task),
+            };
+            self.asks.insert(key, ask);
+        }
+    }
+
     fn services(&mut self, owner: &SyncSender<Work>) {
         for i in (0..self.calls.len()).rev() {
             if let Some(result) = self.calls[i].2.take() {
@@ -526,10 +548,14 @@ impl Bridge {
             if !self.watch {
                 return Err("watch_disabled");
             }
-            let request = parse("confirm", &goal.body)?;
+            let mut request = parse("confirm", &goal.body)?;
             let route = route(&request, goal.caller.unit.as_deref())?;
-            let (id, cause) = match &request {
-                Request::Confirm { id, cause, .. } => (*id, cause.clone()),
+            let (id, cause) = match &mut request {
+                Request::Confirm { id, cause, ask, .. } => {
+                    // As on its outcome: a call id the contract takes as no ask's isn't told.
+                    *ask = Some(goal.call_id.clone()).filter(|id| pai_msgs::is_id(id));
+                    (*id, cause.clone())
+                }
                 _ => return Err("bad_request"),
             };
             // The action layer's confirm starts work only for a person's line, named here.

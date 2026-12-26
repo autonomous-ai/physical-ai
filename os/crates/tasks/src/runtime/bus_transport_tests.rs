@@ -306,7 +306,10 @@ fn each_run_ask_ends_with_one_outcome() {
         while !client.is_finished() {
             bridge.tick(&owner, &current);
             if let Ok(work) = rx.try_recv() {
-                assert!(matches!(work.request, Request::Confirm { .. }));
+                // The work is told by the ask that started it.
+                assert!(
+                    matches!(&work.request, Request::Confirm { ask: Some(ask), .. } if ask == "mind-1-d-1-t0")
+                );
                 let answer = match refused {
                     Some(code) => Err(EngineError {
                         code,
@@ -333,6 +336,38 @@ fn each_run_ask_ends_with_one_outcome() {
         // The confirm's cause, carried to its outcome.
         assert_eq!((told.cause.as_deref(), told.by), (Some("l-7"), None));
     }
+}
+
+/// Work begun before the tasks part began again ends its ask as it ends, once, under the ask's own id.
+#[test]
+fn work_from_before_a_restart_ends_its_ask() {
+    let dir = tempfile::tempdir_in("/tmp").unwrap();
+    let bus = Bus::new(dir.path()).unwrap();
+    let mut acts = pai_ipc::act_ends::subscribe(&bus, "test").unwrap();
+    let (mut bridge, current) = fixture(&bus);
+    let (owner, _asked) = mpsc::sync_channel(1);
+    bridge.take_up(vec![crate::engine::OpenAsk {
+        ask: "d-1".into(),
+        cause: Some("l-7".into()),
+        task: 7,
+        line_us: 5,
+    }]);
+    let is = |state| {
+        let mut report = current.lock().unwrap();
+        report.actions.insert(7, (state, None));
+    };
+    is("working");
+    bridge.tick(&owner, &current);
+    assert!(acts.recv(Duration::from_millis(20)).unwrap().is_none());
+    is("answered");
+    bridge.tick(&owner, &current);
+    bridge.tick(&owner, &current);
+    let end: pai_msgs::ActProgress = acts.recv(WAIT).unwrap().unwrap().parse().unwrap();
+    assert_eq!(
+        (end.id.as_str(), end.cause.as_deref(), end.task, end.status),
+        ("d-1", Some("l-7"), Some(7), pai_msgs::ActStatus::Done)
+    );
+    assert!(acts.recv(Duration::from_millis(20)).unwrap().is_none());
 }
 
 /// The action layer's confirm starts work only for a person's line: naming none, the goal is refused
