@@ -280,7 +280,7 @@ impl Recognition {
                 Ok(forgot) if forgot.forgot => {
                     self.here = None;
                     self.known.keep(None, None, None);
-                    serde_json::json!({"forgot": name})
+                    serde_json::json!({"forgot": true})
                 }
                 Ok(_) => serde_json::json!({"error": "not_known"}),
                 Err(error) => serde_json::json!({"error": error.to_string()}),
@@ -426,6 +426,21 @@ mod tests {
             )
         });
         turned(recognition, seed, client)
+    }
+
+    /// As `pai-act` asks, for the face that said the line and for memory's id of who did.
+    #[test]
+    fn a_face_is_kept_and_forgotten_for_whoever_said_the_line() {
+        let (dir, root) = (lamp("whose"), bus_root());
+        let mut recognition = Recognition::open(&dir, &root).unwrap();
+        // The one in view is `f1`.
+        let remember = r#"{"remember":"Ada","one_face":true,"of":"f1"}"#;
+        let said = ask(&mut recognition, &root, remember, 0.37);
+        assert!(said.contains(r#""remembered":"Ada""#), "{said}");
+        let theirs = pai_msgs::known::person_id("Ada");
+        let forget = format!(r#"{{"theirs":"{theirs}","do":"forget"}}"#);
+        let said = ask(&mut recognition, &root, &forget, 0.37);
+        assert!(said.contains(r#""forgot":true"#), "{said}");
     }
 
     /// On every computer the simulator runs on, a Mac too (where the bus takes the developer's own process by its reply socket,
