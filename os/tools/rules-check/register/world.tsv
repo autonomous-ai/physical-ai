@@ -1,4 +1,5 @@
 world/happened.rs LINES_KEPT	plumbing	a bound on memory: the lines known by id, with no words
+world/here.rs HELD_US	plumbing	`RoomPresence::SOMEONE_WITHIN_S` in microseconds: a voice holds somebody as long as a face does, as it did in pai-eyes
 world/lib.rs PENDING_MOST	plumbing	a bound on memory: lines whose verdict hasn't come
 world/talk.rs BUSY_RUN	signal	moved from pai-voice's room_told.rs with its value, measured there: how many lines not for the lamp make a room busy
 world/talk.rs MINUTE_US	signal	moved from pai-voice's room_told.rs with its value, measured there: how close together those are, and how long busy outlasts them
