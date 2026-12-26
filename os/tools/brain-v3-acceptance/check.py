@@ -646,6 +646,7 @@ def happened_once(messages, report):
 SIGNALS = {"turn": "hearing/turn", "verdict": "call/verdict", "mute": "voice/mute", "touch": "controls/touch", "press": "controls/gesture",
            "mind": "mind/state", "stop_heard": "stop/heard", "sudden": "ears/sudden", "faces": "humans/faces/tracked"}
 SAID_AT = ("stop_heard", "sudden", "faces")   # has no time of its own, so `pai-world` puts one beside it (`SaidAt`)
+CLOCK_JUMPS_US = 600_000_000   # no recording is silent for ten minutes, so there a scene let the hours pass (`pass`)
 SAID_AGAIN_US = 250_000   # one more of its kind this soon: the newer one stands for both
 
 
@@ -684,7 +685,10 @@ def signals_as_said(messages, report, speed=1):
     if not views:
         return
     until = views[-1].at_us - within_us
-    lost, took, soon = [], [], 0
+    # A scene may let hours pass at once: where the whole recording's clock jumps, what was said just before it has no time left to come in.
+    times = sorted({m.at_us for m in messages})
+    jumps = [at for at, then in zip(times, times[1:]) if then - at > CLOCK_JUMPS_US]
+    lost, took, soon, jumped = [], [], 0, 0
     for name, topic in SIGNALS.items():
         timed = name in SAID_AT
         what = lambda p: in_32_bits({k: v for k, v in p.items() if v is not None and not (timed and k == "at_us")})
@@ -705,10 +709,13 @@ def signals_as_said(messages, report, speed=1):
                 took.append((told.at_us - m.at_us) / 1e3)
             elif i + 1 < len(said) and said[i + 1].at_us - m.at_us <= again_us:
                 soon += 1
+            elif any(m.at_us <= at < m.at_us + within_us for at in jumps):
+                jumped += 1
             else:
                 lost.append(topic)
     report.check(not lost, "signals-as-said", f"{len(took)} message(s) of the senses are in the world as they were said"
-                 + (f"; {soon} had a newer one of their kind at once" if soon else "") if not lost
+                 + (f"; {soon} had a newer one of their kind at once" if soon else "")
+                 + (f"; {jumped} said just before the clock jumped on" if jumped else "") if not lost
                  else "; ".join(f"{lost.count(t)} of `{t}` never came into the world as said" for t in sorted(set(lost))))
     if took:
         took.sort()
