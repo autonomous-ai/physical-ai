@@ -46,6 +46,13 @@ This page says what is on `first/brain-v3`. Drafts that change it are named wher
 | How each act went (its end on `act/progress`) | `pai-body`, `pai-schedule`, `pai-skills`, `pai-tasks`; and the end of the mind's own words: `pai-voice` (a say) and `pai-world` (a reply the voice said for a line) | after a round's acts, kept by ask (the newest 64) | yes: each act's `state` in the result the model is told; and, on the line after a cut-in, a note that the person cut in |
 | What a person is doing (`world/doing`) | `pai-world` (#11858) | not read yet. Contract 0.5: on the lamp only, to hold or let be, **never in a prompt** until the product owner rules | never |
 
+The earlier days from `memory/week` are partial notes. The talk sees identical notes
+from one day together with every writing time, in order of first mention. Repeated
+notes can describe one event. The stored pages stay unchanged. A dated `recall`
+can also find conversations and things kept that day, including an introduction
+or request missing from those notes. A name mentioned in conversation alone
+does not establish that someone visited.
+
 ## What it asks
 
 | Ask | Of | For | Carries |

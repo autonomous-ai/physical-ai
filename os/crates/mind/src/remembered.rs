@@ -31,6 +31,46 @@ pub struct Remembered {
     pub today: Option<MemoryToday>,
 }
 
+/// On a shared day page a time dates the note. It needn't be the
+/// time of the event. Show matching text once with all the writing
+/// times, including two in the same minute. Never combine days.
+fn day_notes(page: &str) -> String {
+    let mut seen = std::collections::BTreeMap::new();
+    let mut lines: Vec<(Vec<&str>, &str)> = Vec::new();
+    for line in page.trim().lines() {
+        let timed = line.strip_prefix("- ").and_then(|s| s.split_once(' '));
+        if let Some((at, note)) = timed
+            && let [b'0'..=b'9', b'0'..=b'9', b':', b'0'..=b'9', b'0'..=b'9'] = at.as_bytes()
+            && !note.is_empty()
+        {
+            let row = *seen.entry(note).or_insert_with(|| {
+                lines.push((Vec::new(), note));
+                lines.len() - 1
+            });
+            lines[row].0.push(at);
+        } else {
+            lines.push((Vec::new(), line));
+        }
+    }
+    lines
+        .into_iter()
+        .map(|(times, note)| {
+            if times.is_empty() {
+                note.to_owned()
+            } else {
+                format!("- {} {note}", times.join(", "))
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// A page is a selection of events. The day's exchanges are kept separately.
+const LAST_DAYS: &str = "The last days, as you wrote them down. These are partial notes. \
+    Times mark when you wrote, so several notes can be about one event. A name in a story \
+    is no evidence of a visit. People can come by, ask you to remember something or leave \
+    with a promise from you without a note here:";
+
 impl Remembered {
     /// As the model is told it; empty for a lamp that remembers nothing yet.
     pub fn told(&self) -> String {
@@ -38,10 +78,12 @@ impl Remembered {
         let days = self.week.iter().flat_map(|week| &week.days);
         let days: Vec<String> = days
             .filter(|day| !day.text.trim().is_empty())
-            .map(|day| format!("{}:\n{}", day.day, day.text.trim()))
+            .map(|day| format!("{}:\n{}", day.day, day_notes(&day.text)))
             .collect();
         if !days.is_empty() {
-            text.push_str("\n\nThe last days, as you wrote them down:\n");
+            text.push_str("\n\n");
+            text.push_str(LAST_DAYS);
+            text.push('\n');
             text.push_str(&days.join("\n"));
         }
         if let Some(person) = self.person.as_ref().filter(|one| !one.nothing_known()) {
@@ -221,7 +263,9 @@ pub fn tool() -> Value {
         "name": RECALL,
         "description": "Think back, when what someone asks about isn't in what you were told here: \
             what they said, what you answered, what you did together, how a day was. Give the words \
-            it would have been said in, the days, or both.",
+            it would have been said in, the days, or both. A date alone brings back conversations \
+            and what was kept that day, including things missing from your notes. Someone \
+            introducing themselves is evidence they were there.",
         "parameters": {"type": "object", "properties": {
             "words": {"type": "string"},
             "from": {"type": "string", "description": "the first day, YYYY-MM-DD"},
@@ -338,6 +382,58 @@ mod tests {
     use pai_msgs::memory_asked::Asked as OnTheList;
     use pai_msgs::memory_told::{Chapter, WeekDay};
 
+    #[test]
+    fn one_note_at_four_times_is_not_four_visits() {
+        let page = |day: &str, text: &str| WeekDay {
+            day: day.into(),
+            text: text.into(),
+        };
+        let week = MemoryWeek {
+            days: vec![
+                page("2026-12-24", "- 09:01 The gate opened."),
+                page(
+                    "2026-12-25",
+                    "# 2026-12-25\n\n- 09:01 The gate opened.\n- 10:00 Dora arrived.\n- 10:01 The gate opened.\n- 10:01 The gate opened.\n- 11:03 Sami arrived.\n- 12:00 The gate opened.\n- 12:10 The gate closed.",
+                ),
+            ],
+            ..MemoryWeek::default()
+        };
+        let pages = Remembered {
+            week: Some(week.clone()),
+            ..Remembered::default()
+        };
+        let shown = pages.told();
+        assert_eq!(shown.matches("The gate opened.").count(), 2, "{shown}");
+        assert!(shown.contains("- 09:01, 10:01, 10:01, 12:00 The gate opened."));
+        assert!(shown.contains("- 10:00 Dora arrived."));
+        assert!(shown.contains("- 11:03 Sami arrived."));
+        assert!(shown.contains("- 12:10 The gate closed."));
+        assert_eq!(pages.week.as_ref(), Some(&week));
+    }
+
+    #[test]
+    fn pages_are_partial_and_a_mention_does_not_establish_a_visit() {
+        let pages = Remembered {
+            week: Some(MemoryWeek {
+                days: vec![WeekDay {
+                    day: "2026-12-25".into(),
+                    text: "- 08:00 Jo called.\nJo called.\n- someday Jo called.".into(),
+                }],
+                ..MemoryWeek::default()
+            }),
+            ..Remembered::default()
+        };
+        let shown = pages.told();
+        assert!(shown.contains("Jo called.\nJo called.\n- someday Jo called."));
+        assert!(shown.contains("A name in a story"));
+        assert!(
+            tool()["function"]["description"]
+                .as_str()
+                .unwrap()
+                .contains("date alone")
+        );
+    }
+
     fn list(text: &str) -> Vec<OnTheList> {
         vec![OnTheList {
             id: 7,
@@ -442,7 +538,8 @@ mod tests {
         };
         assert_eq!(
             all.told(),
-            "\n\nThe last days, as you wrote them down:\n2026-12-23:\n- 09:00 rain\n2026-12-24:\n\
+            format!(
+                "\n\n{LAST_DAYS}\n2026-12-23:\n- 09:00 rain\n2026-12-24:\n\
              - 10:00 a cake\n\nWho is with you now, from before: Ana.\nTheir week from \
              2026-12-14 to 2026-12-20: She painted.\n\nYour notes for 2026-12-25 so far:\n- 08:00 good morning\n\nWhat they asked \
              of you, until they take it back. What one of them asked is for that one. Go by it in \
@@ -454,6 +551,7 @@ mod tests {
              number: when they let you go back to how you were, call it.\n\
              Ana asked:\n- (1) never tell me the weather\nSomebody asked, and you couldn't tell \
              who:\n- (2) speak softly"
+            )
         );
         // Both are memory's number 7: each is taken back as whose it is.
         assert_eq!(
