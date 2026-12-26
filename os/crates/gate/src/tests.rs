@@ -824,6 +824,34 @@ fn a_stop_a_model_finds_in_the_words_is_said_once_at_the_lines_time() {
     assert!(gate.ask_stop(&asked("line-3", 22 * S), 23 * S).is_some());
 }
 
+/// "Stop", something new asked for, and "stop" again, all within the three seconds after the first: the
+/// second is a word nobody knows yet, and is said as one. So is a "wait" said there.
+#[test]
+fn what_is_said_right_after_a_stop_is_not_hidden_by_it() {
+    let mut gate = read_unmuted();
+    let stop = judged("line-1", Some(CallKind::Stop), 10 * S);
+    assert!(gate.verdict(&stop, 10 * S).is_some());
+    gate.heard(&word(12 * S, true, false));
+    let hold = gate.hold(12 * S);
+    assert_eq!(hold.check(), Ok(()));
+    assert_eq!(hold.scopes, ["all"]);
+    assert_eq!(hold.why.as_deref(), Some(GateHold::MAYBE_STOP));
+    assert_eq!(hold.word_us, Some(12 * S));
+    // It was none: what is left is the first one's.
+    gate.settled(&known(12 * S));
+    let all = (vec!["all".to_owned()], Some("stop".to_owned()));
+    assert_eq!(held(&gate, 12 * S), all);
+    // The first one's three seconds are over, and the word isn't known yet.
+    gate.heard(&word(12 * S + 1, true, false));
+    assert_eq!(held(&gate, 10 * S + HOLDS_US).0, ["move", "speak"]);
+    gate.settled(&known(13 * S));
+
+    let wait = judged("line-2", Some(CallKind::Pause), 12 * S);
+    assert!(gate.verdict(&wait, 12 * S).is_some());
+    let told = gate.hold(12 * S).told_to_wait.unwrap();
+    assert_eq!((told.line.as_str(), told.since_us), ("line-2", 12 * S));
+}
+
 /// A stop heard in a line still open is as old as its verdict, not as the line's start: a line open for
 /// two seconds as a story began still ends that story, and the quiet after it counts from then.
 #[test]

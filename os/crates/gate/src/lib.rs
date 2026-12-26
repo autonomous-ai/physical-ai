@@ -332,22 +332,31 @@ impl Gate {
     }
 
     /// `gate/hold` at `now_us`: `all` for [`GateStop::HOLDS`] after a stop, and
-    /// `move` and `speak` while a word heard may be one.
+    /// `move` and `speak` while a word heard may be one. Neither hides the other: a second "stop"
+    /// right after a first is still a word nobody knows yet, and what a person asked for between the
+    /// two stands still for it.
     pub fn hold(&self, now_us: u64) -> GateHold {
-        if let Some(stop) = &self.stop
-            && now_us.saturating_sub(stop.said()) < GateStop::HOLDS.as_micros() as u64
-        {
-            return GateHold {
-                scopes: vec![GateScope::All.as_str().to_owned()],
-                why: Some(GateStop::WHY.to_owned()),
-                word_us: None,
-                told_to_wait: None,
-            };
-        }
-        let held = [GateScope::Move, GateScope::Speak].map(|scope| scope.as_str().to_owned());
+        let stopped = self.stop.as_ref().is_some_and(|stop| {
+            now_us.saturating_sub(stop.said()) < GateStop::HOLDS.as_micros() as u64
+        });
+        let scopes: &[GateScope] = if stopped {
+            &[GateScope::All]
+        } else if self.word_us.is_some() {
+            &[GateScope::Move, GateScope::Speak]
+        } else {
+            &[]
+        };
+        let why = if self.word_us.is_some() {
+            Some(GateHold::MAYBE_STOP)
+        } else {
+            stopped.then_some(GateStop::WHY)
+        };
         GateHold {
-            scopes: self.word_us.map(|_| held.to_vec()).unwrap_or_default(),
-            why: self.word_us.map(|_| GateHold::MAYBE_STOP.to_owned()),
+            scopes: scopes
+                .iter()
+                .map(|scope| scope.as_str().to_owned())
+                .collect(),
+            why: why.map(str::to_owned),
             word_us: self.word_us,
             told_to_wait: self.told_to_wait.clone(),
         }

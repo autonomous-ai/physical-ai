@@ -6,7 +6,7 @@ The hard stops: what the lamp must not do now, whatever any model wants. It can 
 
 - **`gate/senses`:** may the lamp listen and look? Shut until the controls say the privacy slide is open, or that this lamp has none. Shut while the slide is closed or can't be read, and while a person has muted the lamp. Said twice a second, good for 1.5 s; a gate that is stopped says shut first.
 - **A person's stop,** asked once on `act/request`, from a line `pai-mind` judged a stop or from a press. Also from a stop heard in the sound while `pai-mind` is away, since nobody can then say that it was none. A "wait" is asked there too: it ends the same things.
-- **`gate/hold`:** what the others must hold back. Everything for three seconds after a stop. Its moves and its own words, from the moment `pai-stop` hears what may be a stop until `pai-mind` knows what that very word was (`stop/settled`), however long it takes. After a "wait" it holds nothing, but says that the lamp was told to wait, until somebody speaks to it or touches it.
+- **`gate/hold`:** what the others must hold back. Everything for three seconds after a stop. Its moves and its own words, from the moment `pai-stop` hears what may be a stop until `pai-mind` knows what that very word was (`stop/settled`), however long it takes, also within those three seconds. After a "wait" it holds nothing, but says that the lamp was told to wait, until somebody speaks to it or touches it.
 - **The record of a person's mute,** on disk, so it is still there after a restart. Today it follows `voice/mute`.
 
 The design also gives it `gate/mute` to answer and `voice/say` to ask; neither is in the code yet.
