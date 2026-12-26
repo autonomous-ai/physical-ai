@@ -6,7 +6,9 @@
 //! for its talk, and nothing else differs.
 
 use crate::moment::LineEnd;
-use crate::{BEGINS_WITHIN, Heard, Line, Mind, SPOKEN_CHARS, WordMarks, clock, new_id};
+use crate::{
+    BEGINS_WITHIN, Decision, Heard, Line, Mind, SPOKEN_CHARS, WordMarks, clock, new_id, quiet,
+};
 use crate::{CutHeard, EarlierLine, LineWas};
 use pai_bus::service::Server;
 use pai_msgs::{
@@ -1076,6 +1078,19 @@ impl Mind {
             _ => AnswerEnd::Failed,
         };
         self.ends_with(line, ended).await;
+        // That talk may be refused before the voice has it. This says of the line what is said of every other.
+        self.publish(Decision {
+            id: new_id("d"),
+            cause: "line".to_owned(),
+            cause_id: line.to_owned(),
+            also: Vec::new(),
+            acts: Vec::new(),
+            said: false,
+            says: Vec::new(),
+            quiet: Some(quiet::NO_WORDS.to_owned()),
+            withheld: None,
+        })
+        .await;
     }
 
     /// Ends `line`'s answer, so, by a talk of one empty piece.
