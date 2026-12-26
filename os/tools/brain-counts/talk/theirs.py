@@ -40,7 +40,7 @@ def place(s, lst):
 J = []  # part, name, body, question
 part = os.environ.get("PART", "bench,mine,own,mail").split(",")
 if "bench" in part:
-    for r in map(json.loads, open("/Users/autonomous/.harness/cli/data/received/m12ar1ys/secrets-100.jsonl")):
+    for r in map(json.loads, open(os.environ["SECRETS"])):
         q = json.loads(json.dumps(r["body"])); q = {**b0, **q, "model": "deepseek-flash"}; s = q["messages"][0]["content"]; assert s.count(A) == 1; q["messages"][0]["content"] = place(instead(s), "")
         
         if os.environ.get("FORM", "") not in str(r["form"]): continue
