@@ -9,8 +9,8 @@
 //! ([`WorldIn::going_on`]).
 use crate::Input;
 use pai_msgs::{
-    ClockStamp, HandHeld, HearingTurn, Light, NameHeard, RoomState, TouchSource, TurnState,
-    WorldSignals, WorldView,
+    ClockStamp, HandHeld, HearingTurn, Light, NameHeard, NameSaid, RoomState, TouchSource,
+    TurnState, WorldSignals, WorldView,
 };
 
 /// How sure `pai-name` is, in percent, when its name wakes the lamp's own small moves.
@@ -29,6 +29,8 @@ pub struct WorldIn {
     /// The newest of each that happened, by its own time or identity.
     look: Option<u64>,
     name: Option<u64>,
+    /// The hearing still going on was surely the name already.
+    called: bool,
     sudden: Option<u64>,
     press: Option<(String, u64)>,
     touch: Option<(String, u64)>,
@@ -47,6 +49,14 @@ fn another<T: PartialEq>(last: &mut Option<T>, new: T) -> bool {
 }
 
 impl WorldIn {
+    /// Whether `name` is the moment a hearing is surely the lamp's name: once for each, though it is
+    /// told again as it gets surer and when it is over.
+    fn is_called(&mut self, name: &NameSaid) -> bool {
+        let (was, sure) = (self.called, name.sure_percent >= WAKES_AT);
+        self.called = name.rising && (was || sure);
+        sure && !was
+    }
+
     /// The inputs new in `view`, stamped as it was, what goes on in it, and
     /// the view itself last.
     pub fn inputs(&mut self, stamp: ClockStamp, view: WorldView) -> Vec<Input> {
@@ -88,11 +98,10 @@ impl WorldIn {
                 value: light.clone(),
             });
         }
-        // Its first sign is `pai-attention`'s: here only the name itself.
+        // Once for each hearing, as soon as it is surely the name.
         if let Some(name) = &signals.name
             && another(&mut self.name, name.at_us)
-            && !name.rising
-            && name.sure_percent >= WAKES_AT
+            && self.is_called(name)
             && !first
         {
             let ago_ms = name.at_us.saturating_sub(name.began_us) / 1_000;
