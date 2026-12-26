@@ -128,6 +128,19 @@ fn a_say_ends_as_the_real_voice_tells_it() {
 
 /// The stand-in voice's door on a scratch bus, and a client of it as the mind's.
 fn door(name: &str) -> (std::path::PathBuf, Bus, pai_bus::action::Client) {
+    let (dir, bus, client, _) = door_and_voice(name);
+    (dir, bus, client)
+}
+
+/// [`door`], and the voice behind it, which a stop reaches.
+fn door_and_voice(
+    name: &str,
+) -> (
+    std::path::PathBuf,
+    Bus,
+    pai_bus::action::Client,
+    Arc<Mutex<State>>,
+) {
     let dir = crate::test_root().join(format!("lsa-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let bus = Bus::new(dir.join("b")).unwrap();
@@ -137,7 +150,7 @@ fn door(name: &str) -> (std::path::PathBuf, Bus, pai_bus::action::Client) {
     ));
     let state = super::super::standing(&bus, false, None).unwrap();
     {
-        let bus = bus.clone();
+        let (bus, state) = (bus.clone(), Arc::clone(&state));
         thread::spawn(move || {
             // Named, as on a virtual lamp the parts' table names it: who asked may cancel.
             let unit = "pai-mind.service";
@@ -162,7 +175,7 @@ fn door(name: &str) -> (std::path::PathBuf, Bus, pai_bus::action::Client) {
                 })
         })
         .unwrap();
-    (dir, bus, client)
+    (dir, bus, client, state)
 }
 
 /// The mind's words at a moment are said, told on `voice/line` under their ask, and ended with one
@@ -655,6 +668,44 @@ fn what_is_due_never_goes_before_an_answer() {
     mind.goal("ans", &answer, wait).unwrap().unwrap();
     let line: SaidLine = lines.recv(wait).unwrap().unwrap().parse().unwrap();
     assert_eq!(line.text, "Yes, it is.");
+    let _ = std::fs::remove_dir_all(root);
+}
+
+/// A stop ends a talk whose words are still being written, though nothing sounds: `pai-speak`'s `Desk::stop`. What is asked
+/// after it is said. Beginning to speak is no stop.
+#[test]
+fn a_stop_ends_what_was_asked_before_it_and_had_not_begun() {
+    let (root, bus, mut mind, voice) = door_and_voice("stopped");
+    let wait = Duration::from_secs(10);
+    let mut acts = bus
+        .subscribe_typed(ActProgress::TOPIC, "test", ActProgress::TYPE)
+        .unwrap();
+    let mut lines = bus
+        .subscribe_typed(SaidLine::TOPIC, "test", SaidLine::TYPE)
+        .unwrap();
+    let first = json!({"talk": "t-1", "n": 1, "text": "Just a look.", "answers_line": "h-1", "cause": "d-1",
+        "claim": minds_claim("skill", 20_000_000)});
+    first_goal(&mut mind, "say-1", &first).unwrap();
+    assert!(!locked(&voice).stop(true));
+    let more = json!({"talk": "t-1", "n": 2, "text": " It is"});
+    mind.goal("say-1b", &more, wait).unwrap().unwrap();
+    assert!(!locked(&voice).stop(false));
+    let end = loop {
+        let told = acts.recv(wait).unwrap().expect("its end is told");
+        if let Some(end) = told.parse::<ActProgress>().unwrap().end() {
+            break end;
+        }
+    };
+    assert_eq!((end.ask.as_str(), end.outcome), ("say-1", Went::Dropped));
+    assert_eq!(
+        (end.why.as_deref(), end.by.as_deref()),
+        (Some(INTERRUPTED), Some("person"))
+    );
+    let next = json!({"talk": "t-2", "n": 1, "text": "Hello.", "ended": "whole", "answers_line": "h-2", "cause": "d-2",
+        "claim": minds_claim("skill", 20_000_000)});
+    mind.goal("say-2", &next, wait).unwrap().unwrap();
+    let line: SaidLine = lines.recv(wait).unwrap().unwrap().parse().unwrap();
+    assert_eq!(line.text, "Hello.");
     let _ = std::fs::remove_dir_all(root);
 }
 
