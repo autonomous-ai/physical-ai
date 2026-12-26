@@ -1,7 +1,7 @@
 # Seam 3 of the product owner's order of work (24 Dec, #12464), Brain Loop's contract lines: every ask on `act/request` ends
 # with exactly one `robot/outcome` under its own id, and one not done says why. The stream asks one of each: a glance
-# inside the turn to who came in (it waits that turn out); a talk its talker leaves unsaid and a move the lamp doesn't have; a
-# talk that is said; a nod by itself (beside a talk it goes inside it); a timer, then the same one again while it runs
+# inside the turn to who came in (it waits that turn out); a talk its talker leaves unsaid; a talk that is said;
+# a nod and a move the lamp doesn't have, by themselves (beside a talk they go inside it); a timer, then the same one again while it runs
 # (Reviewer 4's find: the second ended with nothing); and last a dance that "stop" cuts, as after a stop the gate holds every
 # move and word until someone speaks to the lamp or touches it. From then on the stream isn't told that it still dances.
 # Until the seam holds it fails and lists the asks nobody ended.
