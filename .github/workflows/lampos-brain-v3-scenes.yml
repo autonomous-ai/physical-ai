@@ -6,37 +6,48 @@ permissions:
   contents: read
   actions: read
 jobs:
-  look:
-    name: a look into kept plays
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+  play:
+    name: power-gone, three times (${{ matrix.part }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6]
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
-      - name: the play
-        run: gh run download 51952528243 -R "$GITHUB_REPOSITORY" -n brain-v3-scenes-1 -D j1
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: daaa113dfd681339f30037e54f1eae44f4ec1710
+      - name: the virtual lamp
+        run: |
+          gh run download 51963593754 -R "$GITHUB_REPOSITORY" -n brain-v3-virtual-lamp -D "$RUNNER_TEMP"
+          mkdir -p os/target/release && tar -xzf "$RUNNER_TEMP/virtual-lamp.tgz" -C os/target/release
+          mkdir -m 700 -p "$HOME/.p"
+          sudo timeout -k 10 180 apt-get update >/dev/null && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libasound2t64 >/dev/null
+      - name: play
+        run: |
+          for i in 1 2 3; do python3 -B -I os/tools/brain-v3-acceptance/run-scene.py power-gone --root "$HOME/.p" --no-build || true; done
       - name: what it says
         run: |
-          cat > look.py <<'P'
-          import glob,os,json,base64
-          for c in glob.glob('j1/**/check.log',recursive=True):
-              if 'power-gone' not in open(c).read() and 'aims-the-focus: 1 ' not in open(c).read(): continue
-              d=os.path.dirname(c)
-              print('SAY',d,[(n,os.path.getsize(os.path.join(d,n))) for n in os.listdir(d) if os.path.isfile(os.path.join(d,n))])
-              for l in open(c):
+          cat > "$RUNNER_TEMP/look.py" <<'P'
+          import glob,os,json,base64,re
+          for c in sorted(glob.glob(os.path.expanduser('~/.p/rs-*/check.log'))):
+              text=open(c).read(); d=os.path.dirname(c)
+              print('SAY',os.path.basename(d),text.count('PASS'),'pass')
+              for l in text.splitlines():
                   if l.startswith(('FAIL','WARN')): print('CK',l[:400])
-              for f in glob.glob(d+'/rec*.jsonl*'):
-                  import gzip
-                  rows=[]
-                  for n,l in enumerate(gzip.open(f,'rt') if f.endswith('.gz') else open(f),1):
-                      try: r=json.loads(l)
-                      except Exception: continue
-                      h=r.get('header') or {}; t=h.get('topic') or ''
-                      if t not in('humans/faces/tracked','body/gaze_command','attention/focus','world/state','humans/bodies/tracked','eyes/near'): continue
-                      body=r.get('body') or (json.loads(base64.b64decode(r['payload_b64'])) if r.get('payload_b64') else {})
-                      if t=='world/state': body={'people':[{k:p.get(k) for k in('track','ids','near')} for p in body.get('people') or []],'faces':(body.get('signals') or {}).get('faces')}
-                      rows.append((n,h.get('at_us'),h.get('at_mono_us'),r.get('recv_us') or r.get('at_us'),h.get('seq'),t,json.dumps(body)[:420]))
-                  for row in rows:
-                      if 1380<=row[0]<=1560: print('ROW',*row)
+              bad=re.search(r'FAIL aims-the-focus.*?n=(\d+)',text)
+              if not bad: continue
+              at=int(bad.group(1))
+              for n,l in enumerate(open(d+'/rec.jsonl'),1):
+                  if not at-160<=n<=at+100: continue
+                  r=json.loads(l); h=r.get('header') or {}; t=h.get('topic') or r.get('topic') or ''
+                  if t not in('humans/faces/tracked','body/gaze_command','attention/focus','world/state','humans/bodies/tracked','eyes/near'): continue
+                  body=r.get('body') or r.get('payload') or (json.loads(base64.b64decode(r['payload_b64'])) if r.get('payload_b64') else {})
+                  if t=='world/state': body={'people':[{k:p.get(k) for k in('track','ids','near')} for p in body.get('people') or []],'faces':(body.get('signals') or {}).get('faces')}
+                  print('ROW',n,{k:v for k,v in {**h,**r}.items() if k in('at_us','recv_us','seq','n')},t,json.dumps(body)[:380])
           P
-          python3 -B look.py
+          python3 -B "$RUNNER_TEMP/look.py"
