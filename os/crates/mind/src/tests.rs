@@ -12319,6 +12319,40 @@ async fn a_feeling_that_goes_on_is_heard_and_makes_no_second_move() {
     }
 }
 
+/// "[feel sad] Oh. [droop] That stings." of a feeling that has just drooped: once. A mark of another act
+/// goes, and so does the same one a second time (core-loop-m2's round of the forty, 26 Dec).
+#[tokio::test]
+async fn the_move_of_a_feeling_named_again_in_its_reply_is_made_once() {
+    for (says, moves) in [
+        ("[feel sad] Oh. [droop] That stings a bit.", vec!["droop"]),
+        ("[feel sad] Oh. [nod] I'm here.", vec!["droop", "nod"]),
+        (
+            "[feel sad] Oh. [droop] No. [nod] So. [droop] Well.",
+            vec!["droop", "nod", "droop"],
+        ),
+    ] {
+        let stage = Arc::new(Stage {
+            says_end: Some(Went::Did),
+            ..Stage::default()
+        });
+        let mind = bare(&Scripted::new(vec![Turn::says(&[says])]), &stage);
+        mind.hear_aloud(line("l-1", "You're useless"))
+            .await
+            .unwrap();
+        let own = Arc::new(Stage::default());
+        let mind = bare(&Scripted::new(vec![Turn::says(&[says])]), &own);
+        let asked =
+            serde_json::from_value(json!({"id": "s-7-1", "what": "say how it feels"})).unwrap();
+        let by = std::time::Instant::now() + Duration::from_secs(3);
+        mind.talk_by(mind.talk_of(&asked), by, |_| {}).await;
+        for stage in [&stage, &own] {
+            let asked = asked_of_act(stage).into_iter().map(|(what, _)| what);
+            let asked: Vec<_> = asked.filter(|what| what != "sad").collect();
+            assert_eq!(asked, moves, "{says}");
+        }
+    }
+}
+
 /// The lamp's own line said in two asks: the voice begins anew at the second, so it is told the
 /// feeling again.
 #[tokio::test]
