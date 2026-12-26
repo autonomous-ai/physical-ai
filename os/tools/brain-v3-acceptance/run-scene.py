@@ -461,6 +461,11 @@ def free_ports(count, host="127.0.0.1"):
 def run_command(scene, folder, kit_port, listen_port):
     """`pai-sim run`'s arguments for this scene, on the ports found."""
     args = ["run", folder]
+    if scene == "made-new-lamp" and os.environ.get("SETUP_TALK_MEMORY") == "yes":
+        # The same local memory service as the other memory scenes.
+        args.extend([f"--kit={kit_port}", "--full"])
+    if os.environ.get("SETUP_TEST_BIN") and scene == "made-new-lamp":
+        args += ["--bin-dir", os.environ["SETUP_TEST_BIN"]]
     for part in SCENES[scene]["run"]:
         args.append(f"--kit={kit_port}" if part == "--kit" else part)
     return args + ["--listen", f"127.0.0.1:{listen_port}"]
@@ -626,7 +631,15 @@ def run(arguments):
         scene_file = os.path.join(WAITING, spec["file"])
     if not os.path.isfile(scene_file) and not spec.get("made"):
         raise Failed(f"{scene_file} is missing")
-    folder = make_folder(os.path.abspath(os.path.expanduser(arguments.root)), scene)
+    integrated = scene == "made-new-lamp" and 301 <= int(arguments.seed) <= 360
+    if integrated:
+        folder = os.environ["PHONE_FOLDER"]
+        if not os.path.isfile(os.path.join(folder, "etc", "setup-done")):
+            raise Failed("the phone never completed setup")
+        with open(os.path.join(folder, "scene"), "w") as file:
+            file.write(scene + "\n")
+    else:
+        folder = make_folder(os.path.abspath(os.path.expanduser(arguments.root)), scene)
     script = []
     if spec.get("made"):
         made = subprocess.run([sys.executable, "-B", "-I", MADE, spec["made"], arguments.seed, folder], capture_output=True, text=True)
@@ -634,6 +647,12 @@ def run(arguments):
             raise Failed("the scene was not made: " + made.stderr.strip())
         scene_file = os.path.join(folder, "made.scene")
         script = ["--mind-script", os.path.join(folder, "made.model.json")]
+        if integrated:
+            script += ["--met", os.path.join(folder, "etc", "meeting.json")]
+        if integrated and int(arguments.seed) > 320:
+            # A literal "Yes." answers the lamp. The default addressee
+            # stand-in says "person" for this line, before consent can run.
+            script += ["--asked-script", os.path.join(os.path.dirname(MADE), "..", "setup-plays", "yes.asked.json")]
         if os.path.isfile(os.path.join(folder, "made.thought.json")):
             script += ["--thought-script", os.path.join(folder, "made.thought.json")]
         say(f"{scene}: number {arguments.seed}")
@@ -675,6 +694,11 @@ def run(arguments):
         if SIM_PATHS_LINE not in read(folder, "sim.log") + read(folder, "rec.log"):
             raise Failed("these programs are not a sim-paths build (pai-bus says nothing of it): "
                          f"build with --features {FEATURES}, as this script does without --no-build")
+        # --full already owns eyes/who. Case 13 only asks to remember words.
+        if integrated and os.environ.get("SETUP_TALK_MEMORY") != "yes":
+            eyes = start(pids, "eyes", [os.path.join(release_dir, "setup-test-eyes"), folder, arguments.seed],
+                         "eyes.log", environment, folder)
+            wait_alive(eyes, 0.5, "the synthetic camera", folder, "eyes.log")
         if spec.get("beside"):
             script, *its = spec["beside"]
             beside = start(pids, "beside", [sys.executable, "-I", os.path.join(os.path.dirname(os.path.abspath(__file__)), script), folder,
@@ -688,7 +712,18 @@ def run(arguments):
         with open(os.path.join(folder, "scene.log"), "w") as scene_log:
             played = subprocess.run([sim, "scene", scene_file, folder, "--speed", f"{speed:g}"], env=environment,
                                     stdout=scene_log, stderr=subprocess.STDOUT, timeout=arguments.timeout)
+        if integrated and os.environ.get("SETUP_INTERRUPT_AT_END") == "yes":
+            pids.cut("lamp")
+            pids.cut("eyes")
         time.sleep(arguments.settle_after)
+        if integrated:
+            pids.stop("eyes")
+            with open(os.path.join(folder, "cases.json")) as handle:
+                evidence = json.load(handle)
+            evidence["cases"][0]["meeting"] = json.loads(read(folder, "setup/meeting.json"))
+            evidence["cases"][0]["probes"] = read(folder, "eyes.log").splitlines()
+            with open(os.path.join(folder, "cases.json"), "w") as handle:
+                json.dump(evidence, handle, indent=1)
         pids.stop("beside")
         pids.stop("recorder")
         pids.stop("lamp")
