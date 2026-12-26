@@ -269,15 +269,20 @@ impl Now {
         }
         if let Some(shut) = self.eyes_shut {
             use pai_msgs::EyesShutBy;
+            let duration = long(shut.since_us);
             let why = match shut.why {
-                EyesShutBy::Desk => "They asked you not to watch their desk.",
-                EyesShutBy::Slide => "The privacy slide is closed.",
-                EyesShutBy::Mute => "You are muted.",
+                EyesShutBy::Desk => {
+                    format!("You stopped watching their desk {duration} ago at their request.")
+                }
+                EyesShutBy::Slide => {
+                    format!("Your eyes have been shut for {duration}. The privacy slide is closed.")
+                }
+                EyesShutBy::Mute => {
+                    format!("Your eyes have been shut for {duration}. You are muted.")
+                }
             };
-            text.push_str(&format!(
-                "Your eyes have been shut for {}. {why} What you remember seeing before is not a view of the room now.\n",
-                long(shut.since_us)
-            ));
+            text.push_str(&why);
+            text.push_str(" What you remember seeing before is not a view of the room now.\n");
         } else if let Some(light) = &self.eyes {
             text.push_str(&before_its_eyes(light, now_us));
         }

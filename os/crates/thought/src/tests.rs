@@ -7464,10 +7464,7 @@ async fn eyes_shut_replaces_an_old_focus_and_even_a_recent_picture() {
     assert!(stream.eyes(2_000_000).unwrap().contains("the mug"));
     let asks = model.asked();
     let last = &asks.last().unwrap();
-    assert!(
-        last.words
-            .contains("They asked you not to watch their desk.")
-    );
+    assert!(last.words.contains("You stopped watching their desk"));
     assert!(!last.words.contains("Your eyes: on"));
     assert!(last.messages.last().unwrap()["content"].is_string());
 }

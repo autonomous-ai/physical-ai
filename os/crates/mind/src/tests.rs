@@ -20686,9 +20686,15 @@ async fn a_wish_is_taken_while_an_answer_waits_for_its_moment() {
 #[test]
 fn eyes_shut_is_told_once_in_words_instead_of_an_old_light_reading() {
     for (why, cause) in [
-        ("desk", "They asked you not to watch their desk."),
-        ("slide", "The privacy slide is closed."),
-        ("mute", "You are muted."),
+        (
+            "desk",
+            "You stopped watching their desk 2 min ago at their request.",
+        ),
+        (
+            "slide",
+            "Your eyes have been shut for 2 min. The privacy slide is closed.",
+        ),
+        ("mute", "Your eyes have been shut for 2 min. You are muted."),
     ] {
         let world = json!({
             "at_ms": 121_000,
@@ -20696,8 +20702,7 @@ fn eyes_shut_is_told_once_in_words_instead_of_an_old_light_reading() {
             "seen":{"light":{"dark":true}}
         });
         let text = prompt(&library::todays(), Some(&world), None, &[]);
-        let expected = format!("Your eyes have been shut for 2 min. {cause}");
-        assert_eq!(text.matches(&expected).count(), 1);
+        assert_eq!(text.matches(cause).count(), 1);
         assert!(!text.contains("Before your eyes"));
         assert!(!text.contains("eyes_shut"));
     }
