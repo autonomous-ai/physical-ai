@@ -437,7 +437,7 @@ impl Around {
 
     fn ask(&mut self, id: &str, from: &str, cause: Option<&str>) {
         let ask = json!({"id": id, "at_us": 9, "from": from, "skill": "look-for-things",
-            "words": "Where are my keys?", "cause": cause});
+            "words": "Where are my keys?", "cause": cause, "because":"After lunch"});
         let sent = self.asks.publish_json(pai_bus::monotonic_us(), &ask);
         assert_eq!(sent.unwrap().delivered, 1);
     }
@@ -460,6 +460,7 @@ fn a_skill_asked_for_is_a_persons_or_the_lamps_own_by_the_verdict_on_its_line() 
         while let Ok(work) = rx.try_recv() {
             let Request::Start {
                 guard,
+                occasion,
                 skill,
                 cause,
                 line_us,
@@ -473,6 +474,9 @@ fn a_skill_asked_for_is_a_persons_or_the_lamps_own_by_the_verdict_on_its_line() 
                 (guard.store_id.as_str(), skill.as_deref()),
                 ("store", Some("look-for-things"))
             );
+            let prompt = occasion.unwrap().prompt("Find the keys", &[]);
+            assert_eq!(prompt.contains("A person at the lamp"), cause.is_some());
+            assert_eq!(prompt.contains("After lunch"), guard.request_id != "s-3");
             all.push((guard.request_id, cause, line_us));
         }
         all

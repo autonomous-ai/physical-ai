@@ -1,6 +1,6 @@
 //! The occasion of a task is private to the handover (contract 0.424).
 use pai_local_time::LocalTime;
-use pai_msgs::{ActFrom, TaskAnswer, TaskHandover, TasksRequest};
+use pai_msgs::{TaskAnswer, TaskHandover, TasksRequest};
 use serde::{Deserialize, Serialize};
 use std::fmt::Write;
 
@@ -21,7 +21,9 @@ impl Occasion {
     pub(crate) fn new(request: &TasksRequest, scheduled: bool) -> Self {
         let origin = if scheduled {
             Origin::Schedule
-        } else if request.from == ActFrom::Thought {
+        } else if request.cause.is_none() {
+            // Starts::weigh has settled whether the person called the lamp.
+            // Either mind can start a skill in answer to a person.
             Origin::Lamp
         } else {
             Origin::Person
@@ -147,7 +149,11 @@ mod tests {
 
     #[test]
     fn the_lamp_and_schedule_do_not_invent_a_caller() {
-        let request:TasksRequest=serde_json::from_value(json!({"id":"ask-1","at_us":1,"from":"thought","skill":"break","words":"Stretch","because":"Call ended","then":"silent"})).unwrap();
+        let request: TasksRequest = serde_json::from_value(json!({
+            "id":"ask-1","at_us":1,"from":"thought","skill":"break",
+            "words":"Stretch","because":"Call ended","then":"silent"
+        }))
+        .unwrap();
         for (scheduled, who) in [(false, "lamp chose"), (true, "due on a schedule")] {
             let text = Occasion::new(&request, scheduled).at(&request.words, &[], None, 0);
             assert!(

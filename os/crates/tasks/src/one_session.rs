@@ -536,7 +536,7 @@ pub fn header(id: &str) -> String {
 /// The line after every hand-over's header (#8030): a long kept session
 /// otherwise drifts into an earlier task's language. Followed silently:
 /// said plainly, every answer opened by naming its language (#8034's c0a4
-/// run). Also in [`OPEN_PROMPT`].
+/// run). Said only at the handover, never in [`OPEN_PROMPT`].
 pub const REPLY_LANGUAGE: &str = "Use the answer language specified for this task. Otherwise match the request, independent of earlier tasks. Never mention this rule or which language you reply in, unless the task itself asks about language or a translation.";
 
 /// The text one task's turn types into the pane: [`header`] alone on its
