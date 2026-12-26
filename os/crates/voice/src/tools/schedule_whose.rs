@@ -34,21 +34,24 @@ use serde_json::{Value, json};
 use std::{path::Path, time::Duration};
 
 /// Tools that set a reminder or timer, whose caller names its setter.
-/// `move_reminder` sets the moved one again, as its mover's (#8840).
-const SETS: [&str; 4] = [
+/// `move_reminder` sets the moved one again, as its mover's (#8840), and
+/// `change_timer` the changed one.
+const SETS: [&str; 5] = [
     "set_timer",
     "set_reminder",
     "repeat_reminder",
     pai_schedule::tools::MOVE,
+    pai_schedule::tools::CHANGE_TIMER,
 ];
 
 /// The reminder calls that read who set each item (the Schedule's
 /// `Asker::may_see`).
-const READS: [&str; 4] = [
+const READS: [&str; 5] = [
     "list_reminders",
     "cancel_reminder",
     "snooze_reminder",
     pai_schedule::tools::MOVE,
+    pai_schedule::tools::CHANGE_TIMER,
 ];
 
 /// `on` exactly; off unless set. The second route's worker reads it.
@@ -393,7 +396,7 @@ mod tests {
         for name in READS {
             let told = caller_among(Some(&one_face.lease()), name, &owners, true);
             // A move sets the one moved again, as its mover's (#8840).
-            let setter = (name == pai_schedule::tools::MOVE).then(|| id("Ann"));
+            let setter = SETS.contains(&name).then(|| id("Ann"));
             assert_eq!(
                 told,
                 json!({"asker":{"person":id("Ann"),"owner":false},"setter":setter}),

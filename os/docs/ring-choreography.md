@@ -291,7 +291,7 @@ and nobody else's light is changed.
 The breath begins where the plain one is and moves on at the pace, so a
 change of pace never makes it jump. With no fresh `world/state` the ring goes back to the
 plain breath. Tests: `held.rs` in `pai-expression`, `ring_mood.rs`,
-`alive_engine.rs` and `one_breath.rs` in `pai-voice-eval`.
+`alive_engine.rs` in `pai-expression` and `one_breath.rs` in `pai-light`.
 
 Which way the ring counts was measured on lamp-4ace on 2026-10-14 at 19:54:
 with the voice stopped, `crates/ring/examples/pixel_map.rs` lit pixel 0 red,

@@ -17,9 +17,7 @@ pub const MAX_UNIX_MS: i64 = 253_402_207_200_999;
 const MAX_ID_BYTES: usize = 128;
 const MAX_ZONE_BYTES: usize = 128;
 const MAX_LOCAL_BYTES: usize = 192;
-/// The shortest and longest `every` (first builder, 2 Nov 17:4x on #4710: a
-/// lamp reminding someone every few minutes is a nag, not a companion).
-pub const MIN_EVERY_MINUTES: u32 = 15;
+/// The longest `every`, a day: longer ones are daily or weekly. The shortest is the minute it is counted in.
 pub const MAX_EVERY_MINUTES: u32 = 1440;
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -77,11 +75,12 @@ pub enum When {
         #[serde(default)]
         zone: Option<String>,
     },
-    /// Every so many minutes or hours, never both, 15 minutes to 24 hours
+    /// Every so many minutes or hours, never both, a minute to 24 hours
     /// in all. With a window, `from` to `to` (local
     /// `HH:MM`, either order: one across midnight is fine, and equal ones are
     /// the whole day), the occurrences are the window's start and every step
-    /// after it inside it; the first after it closes is its next start.
+    /// after it up to its end, that one too: "from eight to six" is also at
+    /// six. The first after it closes is its next start.
     /// Without one, the first is a step from now, to the whole minute.
     Every {
         #[serde(default)]
@@ -234,7 +233,7 @@ impl Deadline {
                 minutes, from, to, ..
             } = repeat
             {
-                if !(MIN_EVERY_MINUTES..=MAX_EVERY_MINUTES).contains(minutes) {
+                if !(1..=MAX_EVERY_MINUTES).contains(minutes) {
                     return Err(TimeError::InvalidDeadline);
                 }
                 if let Some(window) = window(from.as_deref(), to.as_deref())
@@ -286,10 +285,10 @@ struct Window {
 }
 
 impl Window {
-    /// How far `time` is into the window, if it is in it.
+    /// How far `time` is into the window, if it is in it: its end is.
     fn offset(self, time: Time) -> Option<i32> {
         let offset = (minute_of_day(time) - self.from).rem_euclid(1440);
-        (offset < self.length).then_some(offset)
+        (offset <= self.length).then_some(offset)
     }
 
     fn holds(self, time: Time) -> bool {
@@ -329,7 +328,7 @@ fn every_step(at: DateTime, minutes: u32, window: Option<Window>) -> Result<Date
         return Ok(on);
     };
     let offset = window.offset(at.time()).ok_or(TimeError::InvalidDeadline)?;
-    if offset + i32::try_from(minutes).map_err(|_| TimeError::OutOfRange)? < window.length {
+    if offset + i32::try_from(minutes).map_err(|_| TimeError::OutOfRange)? <= window.length {
         return Ok(on);
     }
     // The window began `offset` minutes before `at`: its next start is a day on.
@@ -370,7 +369,7 @@ fn every_minutes(minutes: Option<u32>, hours: Option<u32>) -> Result<u32, TimeEr
         (None, Some(hours)) => hours.checked_mul(60).ok_or(TimeError::InvalidInterval)?,
         _ => return Err(TimeError::InvalidInterval),
     };
-    if !(MIN_EVERY_MINUTES..=MAX_EVERY_MINUTES).contains(&total) {
+    if !(1..=MAX_EVERY_MINUTES).contains(&total) {
         return Err(TimeError::InvalidInterval);
     }
     Ok(total)
@@ -479,7 +478,7 @@ impl fmt::Display for TimeError {
             Self::OutOfRange => "time is outside the supported range",
             Self::NonIncreasing => "calendar occurrence resolves to an earlier instant",
             Self::InvalidInterval => {
-                "repeat every 15 minutes to 24 hours, in minutes or in hours, not both"
+                "repeat every minute to 24 hours, in minutes or in hours, not both"
             }
             Self::InvalidWindow => "a window needs both from and to, each HH:MM",
         })
@@ -533,7 +532,8 @@ pub fn validate_zone(zone: &str) -> Result<(), TimeError> {
 /// establish a persisted fallback for a later boot.
 pub fn resolve(when: &When, now: &ClockSample, default_zone: &str) -> Result<Deadline, TimeError> {
     now.check()?;
-    if !now.wall_trusted {
+    // So many seconds from now need no time of day: they are counted.
+    if !now.wall_trusted && !matches!(when, When::After { .. }) {
         return Err(TimeError::UntrustedClock);
     }
     match when {
@@ -715,13 +715,26 @@ pub fn remaining_ms(deadline: &Deadline, now: &ClockSample) -> Result<Option<i64
         .ok_or(TimeError::OutOfRange)
 }
 
+/// `deadline`, counted on this boot, with the wall-clock time that is.
+pub fn by_the_clock(
+    deadline: &Deadline,
+    now: &ClockSample,
+    zone: &str,
+) -> Result<Deadline, TimeError> {
+    let left = remaining_ms(deadline, now)?.ok_or(TimeError::UntrustedClock)?;
+    let unix_ms = (now.unix_ms.checked_add(left)).ok_or(TimeError::OutOfRange)?;
+    Ok(Deadline {
+        unix_ms,
+        local: timestamp(unix_ms)?.to_zoned(named_zone(zone)?).to_string(),
+        ..deadline.clone()
+    })
+}
+
 /// When an item was set, from its stored `created_unix_ms`, said in the
 /// lamp's zone `zone` as it is now: its RFC 9557 local time, and its day
 /// against `now`'s: `today`, `yesterday`, or its own `YYYY-MM-DD` (also
 /// when `now`'s wall clock is untrusted, so no day is told as today on a
-/// guess). Every Set needs a trusted wall clock ([`resolve`]), so each
-/// stored item's set time is one; a zone this build can't name is an
-/// error, told as unknown.
+/// guess). A zone this build can't name is an error, told as unknown.
 pub fn set_at(unix_ms: i64, now: &ClockSample, zone: &str) -> Result<(String, String), TimeError> {
     let zone = named_zone(zone)?;
     let set = timestamp(unix_ms)?.to_zoned(zone.clone());
@@ -737,20 +750,6 @@ pub fn set_at(unix_ms: i64, now: &ClockSample, zone: &str) -> Result<(String, St
         _ => date.to_string(),
     };
     Ok((set.to_string(), day))
-}
-
-/// Whether `unix_ms` falls on a day before `now`'s in the lamp's zone
-/// `zone` (#5258, #5219: a reminder due before midnight is not said after
-/// it). None while `now`'s wall clock is not trusted: no day is told on a
-/// guess.
-pub fn earlier_day(unix_ms: i64, now: &ClockSample, zone: &str) -> Result<Option<bool>, TimeError> {
-    if !now.wall_trusted {
-        return Ok(None);
-    }
-    let zone = named_zone(zone)?;
-    let then = timestamp(unix_ms)?.to_zoned(zone.clone()).date();
-    let today = timestamp(now.unix_ms)?.to_zoned(zone).date();
-    Ok(Some(then < today))
 }
 
 pub(crate) fn valid_days(days: &[Weekday]) -> bool {

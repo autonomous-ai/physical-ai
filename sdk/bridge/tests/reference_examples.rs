@@ -80,7 +80,7 @@ fn every_example_in_the_reference_is_the_lamps_own_type() {
     check::<pai_msgs::SaidLine>(&mut failed, "topics.md voice/line", r#"{"text": "example", "by": "lamp", "source": "reply", "app": "example", "request": 1, "cut": true, "scope": "owner", "ask": "example", "own": "turn_lost", "answers": "example"}"#);
     check::<pai_msgs::VoiceLink>(&mut failed, "topics.md voice/link", r#"{"state": "ready", "reason": "timeout"}"#);
     check::<pai_msgs::VoiceMute>(&mut failed, "topics.md voice/mute", r#"{"muted": true, "reason": "sleep", "muted_by": "sleep", "control": true, "hears_name": true}"#);
-    check::<pai_msgs::VoiceNow>(&mut failed, "topics.md voice/now", r#"{"answers": "example", "at_us": 1}"#);
+    check::<pai_msgs::VoiceNow>(&mut failed, "topics.md voice/now", r#"{"answers": "example", "at_us": 1, "owed": true}"#);
     check::<pai_msgs::VoicePhrase>(&mut failed, "topics.md voice/phrase", r#"{"of": "example", "mark": "example", "at_us": 1, "ended": "done"}"#);
     check::<pai_msgs::VoicePlayout>(&mut failed, "topics.md voice/playout", r#"{"stamp": {"clock_id": "example", "at_us": 1, "sequence": 1}, "session_id": "example", "turn": 1, "request": 1, "start_us": 1, "end_us": 1, "level": 0.5}"#);
     check::<pai_msgs::MicrophonePrivacy>(&mut failed, "topics.md voice/privacy", r#"{"stamp": {"clock_id": "example", "at_us": 1, "sequence": 1}, "session_id": "example", "controller_boot": "example", "microphone_generation": 1, "observed_us": 1, "expires_at_us": 1, "permitted": true, "physical_muted": true, "no_slide": true}"#);

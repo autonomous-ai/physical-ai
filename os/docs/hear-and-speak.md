@@ -104,7 +104,9 @@ language), said once, as an answer to the line:
 **`pai-speak` keeps the sound of these lines** (`keep.rs`, `--kept DIR`), of the line with a place to turn, and of what set-up says
 with no Wi-Fi or as the lamp goes off (`pai_msgs::setup_lines`). It makes them itself, in the lamp's voice and language, while nothing is said: as it starts, and whenever a voice has just said
 something whole, if one is missing. An ask that comes ends the making. A part whose sound is kept in the voice that
-speaks now sounds at once, with nobody asked. One kept in an older voice is used only when no voice can make it. A lamp
+speaks now sounds at once, with nobody asked. One kept in an older voice is used only when no voice can make it. An answer that
+says it is words (JSON or text) is no sound, whatever its status and whichever the service: it is never heard or kept, and the next
+voice speaks. A lamp
 that has never reached its voice's service has none of them, and stays silent. A factory reset removes
 them, as the voice may be a person's own.
 
@@ -223,7 +225,7 @@ programs' pages; each reader's code is read before its topic goes.
 | `apps/context`, `apps/said`: a program's live line, what it said aloud | `pai-mind`, beside the programs' tools it has already |
 | `speaker/audio`: a paired computer's sound | `pai-speak`, with its ask on the socket |
 | `selftest/speaker/request`, `selftest/speaker` | `pai-speak` |
-| `voice/now` | `pai-speak`, as the old voice did: which line of a person's is answered, until that answer is over. `pai-mind` takes an answer for lost when nobody says so. By another `boot` on it `pai-act` knows that the voice began again |
+| `voice/now` | `pai-speak`, as the old voice did: which line of a person's is answered or owed an answer, from when it is settled that it was said to the lamp until that answer is over. `pai-mind` takes an answer for lost when nobody says so. By another `boot` on it `pai-act` knows that the voice began again |
 | `voice/progress`, `voice/timing`, `voice/activity`, `voice/sound`, `voice/level`, `light/reached` | `pai-light` and `pai-expression`, from `hearing/turn`, `voice/state` and `speaker/played` |
 | `voice/said`, `voice/sentence`, `voice/playout` | `voice/saying` and `speaker/played`: what is said, where, and how much of it was heard |
 | `voice/heard` | Its readers read `hearing/line` (contract 0.290), and `pai-skills` tells it to the skills. For released programs `pai-bridge` makes the old message from it (the laptop team) |

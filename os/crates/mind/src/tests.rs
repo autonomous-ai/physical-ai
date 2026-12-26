@@ -5819,6 +5819,7 @@ async fn a_timer_is_the_schedules_act_never_a_skill() {
         "snooze_reminder",
         "repeat_reminder",
         "move_reminder",
+        "change_timer",
         "set_setting",
         "light",
     ] {
@@ -10851,7 +10852,12 @@ fn what_waits_for_the_voice_beside_an_answer_is_read_off_the_bus() {
     let mut beside = |answers: &str, now: &ActHeld, waiting: &[&ActHeld]| {
         let at_us = bus.now().monotonic_us;
         let answers = Some(answers.to_owned());
-        (voice.publish_json(at_us, &VoiceNow { answers, at_us })).unwrap();
+        let said = VoiceNow {
+            answers,
+            at_us,
+            owed: false,
+        };
+        voice.publish_json(at_us, &said).unwrap();
         let voice = ActQueue {
             now: Some(now.clone()),
             waiting: waiting.iter().map(|&held| held.clone()).collect(),
@@ -10869,6 +10875,33 @@ fn what_waits_for_the_voice_beside_an_answer_is_read_off_the_bus() {
     assert!(beside("h-1.2-3", &tea, &[]), "it is being told");
     let owed = held("h-1.2-9", Some("h-1.2-9"));
     assert!(!beside("h-1.2-9", &owed, &[]));
+}
+
+/// A line that is only owed an answer isn't one the voice has: the voice lets go of it by the mind's word,
+/// so the mind, whose words were lost on their way, may not wait for the voice's (Reviewer 5 on #12992).
+#[test]
+fn an_answer_that_is_owed_isnt_with_the_voice() {
+    use pai_msgs::VoiceNow;
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let senses = bus_door::BusSenses::new(bus.clone());
+    assert!(!senses.voice_has("h-1.2-3"));
+    let mut voice = bus
+        .publisher_declared(VoiceNow::TOPIC, &VoiceNow::declaration(), "voice")
+        .unwrap();
+    for owed in [true, false] {
+        let at_us = bus.now().monotonic_us;
+        let answers = Some("h-1.2-3".to_owned());
+        let now = VoiceNow {
+            answers,
+            at_us,
+            owed,
+        };
+        voice.publish_json(at_us, &now).unwrap();
+        assert_eq!(senses.answering_now().as_deref(), Some("h-1.2-3"));
+        assert_eq!(senses.voice_has("h-1.2-3"), !owed);
+        assert!(!senses.voice_has("h-1.2-4"));
+    }
 }
 
 /// The voice tells each piece of its sound as it plays, good for a fifth of a second, and nobody asks
@@ -11193,6 +11226,8 @@ struct Room {
     world: Mutex<Option<Value>>,
     /// The line the voice answers now.
     answering: Mutex<Option<String>>,
+    /// The voice has none of the answer to that line: it only owes it.
+    owed: std::sync::atomic::AtomicBool,
     /// Something a person asked for has the voice's turn, or waits for it.
     beside: std::sync::atomic::AtomicBool,
     /// The sentence that sounds: the characters up to its end, and how long until then.
@@ -11244,6 +11279,9 @@ impl Senses for Room {
     }
     fn answering_now(&self) -> Option<String> {
         self.answering.lock().unwrap().clone()
+    }
+    fn voice_has(&self, line: &str) -> bool {
+        !self.owed.load(Ordering::SeqCst) && self.answering_now().as_deref() == Some(line)
     }
     fn asked_beside(&self, _line: &str) -> bool {
         self.beside.load(Ordering::SeqCst)
@@ -11451,6 +11489,7 @@ async fn a_question_whose_answer_had_not_begun_is_told_with_the_next_line() {
             ..Stage::default()
         }
         .answering(acts::SCHEDULE_CALL, Ok(json!({"ok": true, "result": {}})))
+        .answering(ACT_CALL, Ok(json!({"ok": true, "result": {}})))
         .answering(BODY_MOVE, Ok(json!({"accepted": true})))
         .ending(BODY_MOVE, outcomes::MOTION_WAIT * 2, went, None);
         let (stage, room) = (Arc::new(stage), Arc::new(Room::default()));
@@ -12266,6 +12305,23 @@ async fn an_answer_that_waits_behind_a_long_remark_is_not_taken_back() {
     let (heard, early) = tokio::join!(answered, waiting);
     assert!(early.is_empty(), "taken back while it waited: {early:?}");
     assert!(heard.expect("answered").decision.said);
+}
+
+/// An answer taken and then lost on its way to the voice, with no end told: the voice names the line for as long as
+/// it is owed, until the mind says that the answer is over. So the mind says it (Reviewer 5 on #12992).
+#[tokio::test]
+async fn an_answer_lost_on_its_way_is_over_though_the_voice_still_owes_it() {
+    let line = "h-1.2-3";
+    let turns = vec![Turn::says(&["It's three."])];
+    let (mind, _, room, _, _) = in_a_room(Room::default(), None, turns);
+    *room.answering.lock().unwrap() = Some(line.to_owned());
+    room.owed.store(true, Ordering::SeqCst);
+    let most = Duration::from_micros(acts::ANSWER_START_WITHIN_US) + acts::ASK_LIMIT * 8;
+    let heard = tokio::time::timeout(most, mind.hear_aloud(said_ago(line, "What time is it?", 1)));
+    assert!(
+        heard.await.is_ok(),
+        "it waits for a voice that waits for it"
+    );
 }
 
 /// An answer to a line without the lamp's name waits out what the lamp is saying of its own, and

@@ -195,8 +195,8 @@ pub struct Serve {
     ends: ActEnds,
     lines: Publisher,
     now: Publisher,
-    /// The line it answered as `voice/now` was last said, and when that was.
-    answered: Option<(Option<String>, u64)>,
+    /// `voice/now` as it was last said.
+    answered: Option<VoiceNow>,
     state: Publisher,
     /// The state told last, and when.
     told: Option<(VoiceState, u64)>,
@@ -782,18 +782,20 @@ impl Serve {
     /// knows that its answer is on its way, however long that takes, and takes nothing back.
     fn says_now(&mut self) -> io::Result<()> {
         let now_us = monotonic_us();
-        let answers = self.desk.answers();
+        let (answers, owed) = self.desk.answers().unzip();
+        let owed = owed.unwrap_or(false);
         let every = VoiceNow::EVERY.as_micros() as u64;
-        let said = (self.answered.as_ref())
-            .is_some_and(|(line, at)| line.as_deref() == answers && now_us < at + every);
+        let said = (self.answered.as_ref()).is_some_and(|now| {
+            now.answers.as_deref() == answers && now.owed == owed && now_us < now.at_us + every
+        });
         if !said {
-            let answers = answers.map(str::to_owned);
-            self.answered = Some((answers.clone(), now_us));
             let now = VoiceNow {
-                answers,
+                answers: answers.map(str::to_owned),
                 at_us: now_us,
+                owed,
             };
             self.now.publish_json(now_us, &now)?;
+            self.answered = Some(now);
         }
         Ok(())
     }

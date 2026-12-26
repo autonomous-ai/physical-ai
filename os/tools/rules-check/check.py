@@ -23,7 +23,7 @@ file goes into register/prompts.tsv. The kinds are design-rules.md's section 2:
 
 A reviewer reads the new rows: calling a judgment "plumbing" is there to be seen in the diff. A rule that moved (the
 same name and value gone from another place in the same change) isn't new. A changed value is printed and doesn't fail.
-Left out: a message type's VERSION, and the crates that never run on a robot (sim, voice-eval).
+Left out: a message type's VERSION, and the crate that never runs on a robot (sim).
 Not found: a bare number in a comparison (`if n > 3`), and a rule written as plain code. Those stay the reviewer's.
 
 Exit 0 when it passes, 1 when it doesn't, 2 on an error.
@@ -35,7 +35,7 @@ import sys
 from collections import Counter
 
 REGISTER = "os/tools/rules-check/register"
-OFF_THE_ROBOT = {"sim", "voice-eval"}
+OFF_THE_ROBOT = {"sim"}
 STAY = ("safety", "signal", "reflex", "plumbing")
 KINDS = STAY + ("judgment",)
 RULED = re.compile(r"\bruled c[0-9]{6,}\b")

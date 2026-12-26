@@ -377,19 +377,6 @@ pub struct Days {
     /// `PAI_MEMORY_ABOUT_ME_THREADS`: `about_me` also answers the person's
     /// fact and thread lines. Off unless [`Self::enable_about_me_threads`].
     pub(crate) about_me_threads: bool,
-    /// Each forget about a thing of a person's service records
-    /// ([`crate::service_records`]): whose, its subjects and when, so a
-    /// record asked before it that matches it is refused. Never on disk,
-    /// since it names what was forgotten; the voice drops its waiting
-    /// changes before it sends the forget, so only one already in flight
-    /// can come after it. The oldest goes past
-    /// [`crate::service_records::FORGOT_ABOUT_HELD`].
-    pub(crate) records_forgot_about: std::collections::VecDeque<(String, Vec<Vec<String>>, u64)>,
-    /// Each forget about a mail contact
-    /// ([`crate::service_contacts`]): whose, the addresses it removed and
-    /// when, so a record asked before it that was sent to one of them is
-    /// refused. Never on disk, held as [`Self::records_forgot_about`] is.
-    pub(crate) records_forgot_addresses: std::collections::VecDeque<(String, Vec<String>, u64)>,
     /// The exchanges the last forget removed, each by its scope, id and
     /// turn id on the account (#7771): the voice asks the account's history
     /// to delete the same turns. Never on disk; taken by the request's
@@ -481,7 +468,7 @@ impl Days {
             private_file(&path)?;
         }
         // SQLite inherits the database's private mode for its rollback journal.
-        let mut db = Connection::open(&path)?;
+        let db = Connection::open(&path)?;
         db.busy_timeout(std::time::Duration::from_millis(50))?;
         // EXTRA also syncs the rollback-journal unlink's directory entry;
         // FULL alone can lose the most recent commit on power failure here.
@@ -502,7 +489,6 @@ impl Days {
                 ))?;
             }
         }
-        crate::service_records::migrate(&mut db)?;
         let set_aside = kept_aside(&options.dir)?;
         let mut this = Self {
             db,
@@ -512,8 +498,6 @@ impl Days {
             now,
             set_aside,
             said_pending: std::collections::VecDeque::new(),
-            records_forgot_about: std::collections::VecDeque::new(),
-            records_forgot_addresses: std::collections::VecDeque::new(),
             forgot: Vec::new(),
             forgot_rests: std::collections::VecDeque::new(),
             forgot_rest_base: None,
@@ -2578,7 +2562,7 @@ impl Days {
 
     /// A known person's own exchanges (what they said and the lamp said,
     /// never kept) with every key word of any of `about` (a forget about a
-    /// thing's subjects, as `service_records_forget` matches them: lower
+    /// thing's subjects, by their words: lower
     /// case, without accents, a plural its singular), each forgotten as
     /// `forget {id}` of an exchange forgets it: what derives from it goes
     /// too (its talk notes), never a kept thing (#3113). A forget about a
@@ -2589,8 +2573,8 @@ impl Days {
     /// for the night first, found or not ([`Self::forget_mark`]). How many
     /// exchanges went.
     pub fn exchanges_forget(&mut self, person: &Person, about: &[Vec<String>]) -> Result<u64> {
-        crate::service_records::owner_only(person)?;
-        let subjects = crate::service_records::subjects_of(about);
+        crate::subjects::known_only(person)?;
+        let subjects = crate::subjects::subjects_of(about);
         if subjects.is_empty() {
             return Ok(0);
         }
@@ -2620,7 +2604,7 @@ impl Days {
         about: &[Vec<String>],
         asker: Option<&Person>,
     ) -> Result<u64> {
-        let subjects = crate::service_records::subjects_of(about);
+        let subjects = crate::subjects::subjects_of(about);
         if subjects.is_empty() {
             return Err(bad("a forget about a thing names its key words"));
         }
@@ -2644,7 +2628,7 @@ impl Days {
             let all = rows.len();
             let matching: Vec<u64> = rows
                 .into_iter()
-                .filter(|(_, text)| crate::service_records::about_any(&subjects, text))
+                .filter(|(_, text)| crate::subjects::about_any(&subjects, text))
                 .map(|(id, _)| id)
                 .collect();
             (matching, all)
@@ -2675,7 +2659,7 @@ impl Days {
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?
             .into_iter()
-            .filter(|(_, text)| crate::service_records::about_any(subjects, text))
+            .filter(|(_, text)| crate::subjects::about_any(subjects, text))
             .map(|(rid, _)| rid)
             .collect();
         if matching.is_empty() {
@@ -2741,7 +2725,7 @@ impl Days {
             .collect::<rusqlite::Result<Vec<_>>>()?
             .into_iter()
             .filter(|(_, heard, said)| {
-                crate::service_records::about_any(subjects, &format!("{heard} {said}"))
+                crate::subjects::about_any(subjects, &format!("{heard} {said}"))
             })
             .map(|(id, _, _)| id)
             .collect())
@@ -2862,7 +2846,7 @@ impl Days {
         if let Some(person) = person {
             crate::nightly::mark_said(&tx, person, self.now)?;
         }
-        crate::service_records::mark_forgot(&tx, person, self.now)?;
+        crate::app_facts::mark_forgot(&tx, person, self.now)?;
         // Everyone's forget everything reaches nothing on the account: none
         // kept for it. A known person's is kept as their whole history.
         let unsent = match person {
@@ -2982,7 +2966,7 @@ impl Days {
         let removed = empty(&tx, Some(person), &mut Vec::new())?;
         let ruled = empty(&tx, Some(&rules), &mut Vec::new())?;
         tx.execute("DELETE FROM speakers WHERE speaker=?1", [person.as_str()])?;
-        crate::service_records::mark_forgot(&tx, Some(person), self.now)?;
+        crate::app_facts::mark_forgot(&tx, Some(person), self.now)?;
         tx.commit()?;
         self.forget_set_aside()?;
         Ok((removed, ruled))
@@ -5564,18 +5548,32 @@ fn empty(
         "DELETE FROM roles WHERE ?1 IS NULL OR person=?1",
         [person.map(Person::as_str)],
     )?;
-    // Their service records too (the voice's `PAI_SERVICE_RECORDS`),
-    // counted, so a forget of someone who kept only records still says it
-    // removed something.
-    let count = count + crate::service_records::empty(tx, person)?;
-    // And their mail contacts (the voice's `PAI_SERVICE_CONTACTS`).
-    let count = count + crate::service_contacts::empty(tx, person)?;
+    let count = count + empty_copies(tx, person)?;
     tx.execute(
         "UPDATE people SET skipped=0 WHERE ?1 IS NULL OR person=?1",
         [person.map(Person::as_str)],
     )?;
     Ok(count)
 }
+
+/// What the voice before Brain v3 copied of somebody's mail and calendar, and whom they wrote to: only on a
+/// lamp it ran on. Nothing writes or reads it any more, and it goes with a forget of everything, as before.
+fn empty_copies(tx: &Transaction<'_>, person: Option<&Person>) -> Result<u64> {
+    let mut count = 0;
+    for table in ["service_records", "service_contacts"] {
+        if tx
+            .prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?1")?
+            .exists([table])?
+        {
+            count += tx.execute(
+                &format!("DELETE FROM {table} WHERE ?1 IS NULL OR person=?1"),
+                [person.map(Person::as_str)],
+            )? as u64;
+        }
+    }
+    Ok(count)
+}
+
 /// With [`empty`]'s forget everything of `person`, after the room's lines
 /// citing their kept things are doomed (Thirteen's P2 on #5291): what was
 /// made from those lines, reached parent to child through `sources` (a
@@ -7758,6 +7756,51 @@ mod tests {
         }
     }
 
+    /// What an older lamp copied of somebody's mail stays as the store opens, and goes with a forget of
+    /// everything of theirs, nobody else's with it.
+    #[test]
+    fn a_forget_of_everything_takes_the_copies_of_their_mail() {
+        const ANA: &str = "p-0123456789abcdef";
+        const BEN: &str = "p-fedcba9876543210";
+        let dir = std::env::temp_dir().join(format!("lamp-days-mail-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let open = || {
+            let options = Options {
+                dir: dir.clone(),
+                keep_days: 30,
+                local: LocalTime::Offset(0),
+            };
+            Days::open(options, 1_791_892_800_000).unwrap()
+        };
+        let store = open();
+        store
+            .db
+            .execute_batch(&format!(
+                "CREATE TABLE service_records(person TEXT, detail TEXT);
+                 INSERT INTO service_records VALUES('{ANA}', 'a letter'),('{BEN}', 'a letter');
+                 CREATE TABLE service_contacts(person TEXT, address TEXT);
+                 INSERT INTO service_contacts VALUES('{ANA}', 'ana@example.com'),('{BEN}', 'ben@example.com');"
+            ))
+            .unwrap();
+        drop(store);
+        let mut store = open();
+        let left = |store: &Days| -> Vec<String> {
+            let mut of = store
+                .db
+                .prepare("SELECT person FROM service_records UNION ALL SELECT person FROM service_contacts")
+                .unwrap();
+            let rows = of.query_map([], |r| r.get(0)).unwrap();
+            rows.collect::<rusqlite::Result<_>>().unwrap()
+        };
+        assert_eq!(left(&store).len(), 4);
+        let (removed, _) = store.forget_person(&Person::new(ANA).unwrap()).unwrap();
+        assert_eq!((removed, left(&store)), (2, vec![BEN.to_owned(); 2]));
+        assert_eq!(store.forget_all(None).unwrap(), 2);
+        assert!(left(&store).is_empty());
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
     #[test]
     fn the_live_connection_requests_durable_commits_and_private_deletion() {
         let dir = std::env::temp_dir().join(format!("lamp-days-pragmas-{}", std::process::id()));
@@ -8676,7 +8719,7 @@ mod origin_walk {
     /// [`Days::exchanges_forget`] as it was before (a8ae82eece): a turn at
     /// a time by [`forget_turn_before`], `origins` kept each turn.
     fn per_turn(store: &mut Days, person: &Person, about: &[Vec<String>]) -> Result<u64> {
-        let subjects = crate::service_records::subjects_of(about);
+        let subjects = crate::subjects::subjects_of(about);
         store.forget_mark(person)?;
         let matching = store.exchanges_about(person, &subjects)?;
         let tx = store.db.transaction()?;
