@@ -918,7 +918,8 @@ impl Call {
             return;
         }
         let kind = match line.answer {
-            Some(Answer::Asks(kind)) => kind,
+            // Of a sound already known it is no new stop: that one was told.
+            Some(Answer::Asks(kind)) if line.sound_open => kind,
             Some(Answer::NobodyKnows) if line.sound_open => CallKind::Pause,
             _ => return,
         };

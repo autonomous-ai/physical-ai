@@ -353,7 +353,7 @@ trả lời "không". Nhật ký ghi câu trả lời bằng một mã, kèm mã
 Địa chỉ và mô hình là dòng của chính dòng suy nghĩ trong cửa của robot (`--models`, `/etc/pai/models`), còn khóa là của
 bộ óc (`--key-file`). `pai-mind` chạy bằng người dùng `pai`, nên tệp `/etc/pai/models` của chủ đèn phải cho người dùng đó đọc (mode 0644): nếu chỉ root đọc được
 thì không có ai để hỏi, và `pai-mind` ghi điều đó vào nhật ký lúc khởi động. Trong khi hỏi, câu trả lời đã được bắt đầu
-song song (`mind/src/begun.rs`): chưa nói, chưa làm, chưa giữ gì cho đến khi có câu trả lời là có; nếu không thì bỏ đi. Nhật ký ghi lý do mỗi lần bỏ: `not_called`, `ended`, `answered`, `no_words`, `said_on` (bắt đầu ở một chỗ ngừng, rồi người ấy nói tiếp: một câu trả lời mới được bắt đầu với đủ lời), `asked_again` (lúc ngừng không ai nói được câu ấy có dành cho đèn không, nên hỏi lại với đúng các lời ấy), `a_forget`, `another_line`, `who_said_it`, `something_said` hoặc `the_care_line`. Thiếu một trong hai thì câu hỏi không có câu trả lời, và chỉ tên đèn hoặc một cái chạm mới gọi được đèn.
+song song (`mind/src/begun.rs`): chưa nói, chưa làm, chưa giữ gì cho đến khi có câu trả lời là có; nếu không thì bỏ đi. Nhật ký ghi lý do mỗi lần bỏ: `not_called`, `ended`, `answered`, `no_words`, `said_on` (bắt đầu ở một chỗ ngừng, rồi người ấy nói tiếp: một câu trả lời mới được bắt đầu với đủ lời), `asked_again` (lúc ngừng không ai nói được câu ấy có dành cho đèn không, nên hỏi lại với đúng các lời ấy), `a_forget`, `who_said_it`, `something_said`, `the_care_line`, điều về căn phòng đã kể cho mô hình mà nay không còn đúng (`the_light`, `a_timer`, `the_work`, `a_sign_in`, `a_setting`, `who_is_in_view`, `how_it_stands` (đứng hay gập), `what_was_asked_of_it` (điệu múa có người nhờ đã xong), `a_hand`, `its_privacy`: so theo cách thế giới giữ nó, nên riêng thời gian trôi, các cử động nhỏ của chính đèn hay hướng nhìn của họ không làm nó đổi), hoặc điều của chính câu ấy mà mô hình sẽ được kể khác đi: `other_words`, `called_otherwise` (nghe được tên đèn mà tên không có trong lời; nếu mô hình được kể y như cũ thì câu trả lời đã bắt đầu vẫn dùng), `an_older_line`, `the_last_answer`, `said_over`, `a_face`, `words_as_first_heard`, `care`, `another_line`. Khi chỉ riêng lời khác đi (lần nghe kỹ hơn viết khác, thường là tên đèn bị nghe nhầm), câu ấy được hỏi lại ngay, và song song mô hình được hỏi một câu nhỏ: hai lời có cùng một yêu cầu không (`SAME_ASK`). Một tiếng có rõ ràng thì câu trả lời đã bắt đầu được dùng; mọi trường hợp khác, kể cả tiếng có đến sau những lời đầu của câu trả lời mới, thì câu trả lời mới được nói. Thiếu một trong hai thì câu hỏi không có câu trả lời, và chỉ tên đèn hoặc một cái chạm mới gọi được đèn.
 Câu nói về tự làm hại mình cũng được hỏi như mọi câu khác: dòng suy nghĩ đã nghe nó từ cùng mô hình đó rồi, và không gì của nó được giữ lại.
 
 ## Chưa có
@@ -374,9 +374,9 @@ relay, gọi DeepSeek, giới hạn tần suất và xử lý phương án dự 
 câu hỏi hay kết quả vào nhật ký.
 
 **Cuộc trò chuyện nói rằng nó đang tra, và kể điều tìm được khi đã có** (0.240, `looked.rs`). Lời gọi chỉ
-bắt đầu việc tra và được trả lời ngay; mô hình nói rằng nó đang tra, trừ khi vừa nói rồi. Khi tra xong,
-`pai-mind` xin `pai-act` một lượt nói, như với lời nhắc đến giờ (`asked_by`, id `found-…`), và lúc đó mới
-đặt lời, theo căn phòng khi ấy. Không tìm thấy gì cũng được nói ra, và cả lý do khi
+bắt đầu việc tra, và mang theo câu người đó nghe trong lúc chờ (`say`): chỉ hỏi mô hình một lần, và không có
+"để mình xem" nào mà không tra. Câu ấy không được nói khi mô hình đã tự viết lời bên cạnh lời gọi. Khi tra xong,
+`pai-mind` xin `pai-act` một lượt nói, như với lời nhắc đến giờ (`asked_by`, id `found-…`). Không tìm thấy gì cũng được nói ra, và cả lý do khi
 không có gì về: tra quá lâu, đang có quá nhiều lượt tra, hoặc việc tra bị lỗi.
 
 - **Tra lại** (0.250): lượt kể kết quả cũng có `web_search`, và không có hàm nào khác. Khi các trang không có
@@ -401,7 +401,10 @@ không có gì về: tra quá lâu, đang có quá nhiều lượt tra, hoặc v
 - **Thế giới được cho biết** (0.315): `looking` của `talk/state` có câu đó và từ khi nào, từ lúc gọi cho đến khi điều tìm được đã được
   kể hoặc đã bỏ. "Để mình xem" là một câu trả lời đã xong, nên nếu không có điều này, dòng suy nghĩ tưởng câu hỏi là việc của nó.
 - **Sau những câu trả lời đi trước nó:** câu "để mình xem", và mọi câu trả lời đã biết về lượt tra, phải nói
-  xong rồi mới kể kết quả, kể cả khi web nhanh hơn.
+  xong rồi mới kể kết quả, kể cả khi web nhanh hơn. **Lời kể được viết trong lúc đó:** mô hình được hỏi ngay khi
+  có kết quả, với đúng những gì nó sẽ được biết ở lượt của mình; lời ấy chờ câu "để mình xem" nói xong rồi được nói
+  ngay sau đó (`word_ahead`). Nếu trước đó đèn nói thêm điều khác thì viết lại, và không viết trước khi giọng nói
+  còn đang giữ lời khác của đèn.
 - **Bỏ:** khi có người bảo dừng, tắt tiếng hoặc bảo quên kể từ câu đó, hoặc khi không còn ai ở đó.
   Sau ba việc đầu cũng không có lượt tra nào khác được gửi đi, kể cả khi mô hình còn đang viết.
 - **Nói một lần:** dòng suy nghĩ có thể tự biết câu trả lời và nói ra trong lúc đang tra web. Điều tìm được chờ đến khi giọng nói đã nói xong câu đó, hoặc đã bỏ nó. Lượt kể điều tìm được được cho biết đèn đã nói gì từ lúc có câu hỏi, đúng phần họ đã nghe được, và có thể thôi không nói nữa (`[quiet]`). Nếu bị ngắt trước khi tới câu trả lời thì vẫn kể. Phần họ chưa nghe không được ghi ở đó: khi đọc thấy nó bên cạnh câu nói, mô hình tưởng là đã nói rồi. Câu bị ngắt mà không ai cho biết họ đã nghe được bao nhiêu thì không được liệt kê (`pai-voice` chỉ cho biết điều đó với một lượt trò chuyện, `pai-speak` với mọi câu): khi đó vẫn kể điều tìm được.
