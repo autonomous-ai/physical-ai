@@ -9023,6 +9023,79 @@ fn on_the_lite_a_line_with_no_answer_from_speech_to_text_is_admitted_whole() {
     );
 }
 
+/// #12837's runs of two lines after the question, as on lamp-9e5f on 26
+/// December: the room's of 1 s, then 1.5 s of quiet, then a person's of
+/// 1 s; with `veto`, the Lite's.
+fn two_lines_after_a_question_12837(veto: Option<crate::coordinator::lite_veto::LiteVeto>) -> Run {
+    crate::coordinator::lite_veto::TEST_VETO.with(|kept| *kept.borrow_mut() = veto);
+    let run = run(Script {
+        second: false,
+        only: true,
+        second_holds: true,
+        speak_again: Some(When::Ended(1)),
+        speak_again_bursts: Some((100, 250, 350)),
+        mute_at_frame: Some(900),
+        ..Script::question(Live::Answer(12))
+    });
+    crate::coordinator::lite_veto::TEST_VETO.with(|kept| kept.borrow_mut().take());
+    run
+}
+
+/// A veto whose stream hears a word in the question's line at once, none
+/// in the room's line after it, answered only once the person's has begun,
+/// and `then` in the person's.
+fn carried_12837(
+    then: crate::coordinator::lite_veto::Heard,
+) -> (
+    crate::coordinator::lite_veto::LiteVeto,
+    Arc<std::sync::atomic::AtomicUsize>,
+) {
+    use crate::coordinator::lite_veto::{Heard, LiteVeto, Scripted};
+    let ears = Scripted::hearing([Heard::WordAfter(1), Heard::Slow(""), then]);
+    let begun = ears.begun.clone();
+    (LiteVeto::new(Box::new(ears)), begun)
+}
+
+/// #12837 on the Lite, lamp-9e5f on 26 December: a person's line begun
+/// while a wordless line of the room's is held for its words is carried in
+/// it, on its stream: one request, with the sound of both lines, admitted
+/// at the person's first word. The held line was admitted in its place,
+/// with none of the person's sound, and its request heard no words.
+#[test]
+fn on_the_lite_a_line_begun_while_a_wordless_one_is_held_is_carried_in_it() {
+    let _one = super::pilot_faults::one_session();
+    let before = two_lines_after_a_question_12837(None);
+    assert_eq!(started_12837(&before), [1, 2, 3], "{}", before.summary());
+    let (veto, begun) = carried_12837(crate::coordinator::lite_veto::Heard::WordAfter(80));
+    let run = two_lines_after_a_question_12837(Some(veto));
+    run.assert_clean();
+    // The question's line, and the held one with the person's in it: no
+    // stream let go between them.
+    assert_eq!(begun.load(Ordering::SeqCst), 2, "{}", run.summary());
+    assert_eq!(started_12837(&run), [1, 2], "{}", run.summary());
+    assert!(interrupted_12837(&run), "{}", run.summary());
+    assert_eq!(
+        whole_line(&run.seen.second, 2),
+        whole_line(&before.seen.second, 2) + whole_line(&before.seen.second, 3),
+        "{}",
+        run.summary()
+    );
+}
+
+/// #12837 on the Lite: the room's line held, and another line carried in
+/// it, neither with a word: the room's, once both are answered with none,
+/// the first's after the second began. No Start, nothing cancelled.
+#[test]
+fn on_the_lite_two_wordless_lines_carried_as_one_are_the_rooms() {
+    let _one = super::pilot_faults::one_session();
+    let (veto, begun) = carried_12837(crate::coordinator::lite_veto::Heard::Said(""));
+    let run = two_lines_after_a_question_12837(Some(veto));
+    run.assert_clean();
+    assert_eq!(begun.load(Ordering::SeqCst), 2, "{}", run.summary());
+    assert_eq!(started_12837(&run), [1], "{}", run.summary());
+    assert!(!interrupted_12837(&run), "{}", run.summary());
+}
+
 /// #12837's runs over the lamp's voice, as lamp-9e5f's: the duplex policy,
 /// the second route's answer of `packets` pieces, and a line of 2 s begun
 /// eight pieces into it, every block of it over the lamp, the render

@@ -2032,7 +2032,11 @@ async fn serve<C, F>(
     let mut waiting: VecDeque<(u64, u64, Vec<i16>)> = VecDeque::new();
     let mut finalize_waiting: Option<u64> = None;
     let mut connecting: Option<tokio::task::JoinHandle<Result<SttStream, String>>> = None;
-    let mut finishing: Option<(u64, tokio::task::JoinHandle<Result<String, String>>)> = None;
+    // Each stream asked to finish, oldest first, with its yield: a Lite
+    // line carried in one asked to finish is asked again under the same
+    // number (#12837), and each ask is answered, in turn.
+    let mut finishing: VecDeque<(u64, tokio::task::JoinHandle<Result<String, String>>)> =
+        VecDeque::new();
     let mut retry_at: Option<tokio::time::Instant> = None;
     let mut told_failure = false;
     // When the connection in hand was asked for, for the journal.
@@ -2068,11 +2072,12 @@ async fn serve<C, F>(
         }
         waiting.retain(|(of, _, _)| *of == number);
         finalize_waiting = finalize_waiting.filter(|of| *of == number);
-        if finishing.as_ref().is_some_and(|(of, _)| *of != number)
-            && let Some((_, task)) = finishing.take()
-        {
-            task.abort();
-        }
+        finishing.retain(|(of, task)| {
+            if *of != number {
+                task.abort();
+            }
+            *of == number
+        });
         drop_closed(name, &mut ready, &mut retry_at);
         if wanted
             && ready.len() < most_ready
@@ -2108,6 +2113,14 @@ async fn serve<C, F>(
                                 (of, stream)
                             });
                             base = total;
+                            // A Lite line carried in one asked to finish
+                            // (#12837) goes on, its number the same, on a
+                            // stream of its own: the results of the one
+                            // finishing, and its end, are not this one's.
+                            if answers.is_some() && current.is_some() {
+                                listening = None;
+                                finals = None;
+                            }
                         }
                         match &current {
                             Some((_, stream)) => {
@@ -2144,7 +2157,7 @@ async fn serve<C, F>(
                         }
                         match current.take() {
                             Some((of, stream)) => {
-                                finishing = Some((of, tokio::spawn(async move {
+                                finishing.push_back((of, tokio::spawn(async move {
                                     stream.finished().await.map_err(|error| error.to_string())
                                 })));
                             }
@@ -2221,7 +2234,7 @@ async fn serve<C, F>(
                         if let Some(task) = connecting.take() {
                             task.abort();
                         }
-                        if let Some((_, task)) = finishing.take() {
+                        for (_, task) in finishing.drain(..) {
                             task.abort();
                         }
                     }
@@ -2251,13 +2264,18 @@ async fn serve<C, F>(
                             }
                             match finalize_waiting.take() {
                                 Some(of) => {
-                                    finishing = Some((of, tokio::spawn(async move {
+                                    finishing.push_back((of, tokio::spawn(async move {
                                         stream.finished().await.map_err(|error| error.to_string())
                                     })));
                                 }
                                 None => {
                                     current_connected = tokio::time::Instant::now();
                                     current = Some((number, stream));
+                                    // As where a ready one is taken.
+                                    if answers.is_some() {
+                                        listening = None;
+                                        finals = None;
+                                    }
                                 }
                             }
                         } else {
@@ -2315,8 +2333,8 @@ async fn serve<C, F>(
                     }
                 }
             },
-            finished = async { (&mut finishing.as_mut().expect("guarded").1).await }, if finishing.is_some() => {
-                let Some((of, _)) = finishing.take() else {
+            finished = async { (&mut finishing.front_mut().expect("guarded").1).await }, if !finishing.is_empty() => {
+                let Some((of, _)) = finishing.pop_front() else {
                     continue;
                 };
                 if let Some(answers) = &answers {
@@ -4178,6 +4196,48 @@ mod tests {
                 ("Okay, wait.".to_owned(), true),
             ]
         );
+    }
+
+    /// The ReSpeaker Lite's ears (#12837), through the real thread: a line
+    /// carried in one asked to finish, under the same number, goes to a
+    /// stream of its own. The end of the one finishing loses none of it,
+    /// its results are its own, and each finalize is answered in turn.
+    #[test]
+    fn a_lite_line_carried_in_one_asked_to_finish_is_heard_and_answered_in_turn() {
+        let service = Service::interim(&["", "what time is it"]);
+        let mut ears =
+            RelayEars::named("Lite lines", true, 1, None, true, service.connect()).unwrap();
+        let live = Arc::clone(&ears.live);
+        ears.ready();
+        until("a stream is asked for", || service.connections() == 1);
+        ears.hear(pai_ipc::monotonic_us(), &[1; 160]);
+        until("the next stream is asked for", || {
+            service.connections() == 2
+        });
+        std::thread::sleep(Duration::from_millis(50));
+        // Both at once, the carried line's first block taking the ready
+        // stream before the first stream's end is read.
+        let paused = live.pause.lock().unwrap();
+        ears.finalize();
+        ears.hear(pai_ipc::monotonic_us(), &[1; 160]);
+        drop(paused);
+        let (mut answers, mut words) = (Vec::new(), None);
+        until("the first answer and the carried line's word", || {
+            answers.extend(ears.answer());
+            words = words
+                .take()
+                .or_else(|| ears.result().map(|said| said.words));
+            !answers.is_empty() && words.is_some()
+        });
+        assert_eq!(answers, [Answer::Words(String::new())]);
+        assert_eq!(words.as_deref(), Some("what time is it"));
+        ears.finalize();
+        let mut answer = None;
+        until("the carried line's answer", || {
+            answer = answer.take().or_else(|| ears.answer());
+            answer.is_some()
+        });
+        assert_eq!(answer, Some(Answer::Words("what time is it".to_owned())));
     }
 
     /// The ReSpeaker Lite's ears (#12837), through the real thread: a
