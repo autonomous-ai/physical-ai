@@ -314,6 +314,11 @@ If it is already in what you are saying, or is better left unsaid now, write onl
     text
 }
 
+/// What is so for the lamp's own words beside somebody in need (contract 0.339). Not told it, the wording put a
+/// comfort beside the warning, and the warning was kept back with it: 2 of 28 (Bench M2 (b) on #12992, 26 Dec).
+const ONLY_A_WARNING: &str = "\nOnly a warning of a danger in the room is said aloud just now, and only by itself: \
+a word about anybody beside it, also a kind one, and none of it is heard.";
+
 /// [`Since`] `chosen_us`, of the lines said lately, `own`: all of them, in the order they were said.
 fn said_since(own: &[crate::Own], chosen_us: Option<u64>) -> Since {
     let chosen = crate::clock::now_us().saturating_sub(chosen_us?);
@@ -952,7 +957,13 @@ impl Mind {
             system,
             ask: match &owed {
                 Some(Owed::Ask(ask)) => ask.clone(),
-                _ => talk_ask(&talk, can, !saying.is_empty(), &since),
+                _ => {
+                    let mut ask = talk_ask(&talk, can, !saying.is_empty(), &since);
+                    if own_words && self.somebody_in_need() {
+                        ask.push_str(ONLY_A_WARNING);
+                    }
+                    ask
+                }
             },
             plain: match owed {
                 Some(Owed::Plain(words) | Owed::Again(words)) => Some(words),

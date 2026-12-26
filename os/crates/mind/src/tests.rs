@@ -14653,6 +14653,8 @@ async fn beside_somebody_in_need_a_danger_is_said_and_no_secret() {
         assert_eq!(moves, usize::from(!in_need), "{what}");
         let asks = model.asked();
         assert_eq!(asks.len(), if in_need { 3 } else { 1 }, "{what}");
+        let warned = asks[0].words.contains("Only a warning of a danger");
+        assert_eq!(warned, in_need, "{what}");
         for ask in &asks[1..] {
             let words = says.concat().replace("[nod] ", "");
             let means = format!("The lamp means to say: \"{words}\"");
