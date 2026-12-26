@@ -23,7 +23,7 @@
 //!
 //! A marked line looks like one with no words on every other topic too: what the
 //! lamp does because of it, by the ids that grow from the line's, is not told,
-//! and no message says of any line whether it had words ([`SAYS_WORDS`]).
+//! and no message says of any line whether it had words ([`NOT_TOLD`]).
 //! `voice/state` still says that the lamp speaks, as it does for its own notes: a
 //! program must not talk over it. It never says why.
 //!
@@ -33,8 +33,8 @@ use crate::feeds::GateFrom;
 use pai_bus::{Bus, Kind, Message, Subscriber};
 use pai_msgs::{
     ActNow, ActRequest, ActTurn, HearingLine, HearingTurn, LineBy, LineSource, MindCause,
-    MindDecision, MindTurn, OwnLine, ReadAgain, SaidLine, Speech, VoiceNow, WorldEvent,
-    memory_record::Withheld,
+    MindDecision, MindTurn, OwnLine, ReadAgain, SaidLine, Speech, SpokeKind, VoiceNow, VoiceState,
+    WorldEvent, WorldState, memory_record::Withheld,
 };
 use serde_json::{Map, Value, json};
 use std::{
@@ -64,13 +64,18 @@ const SAID_BY: &[pai_bus::Writer] = &[
     pai_bus::Writer::new("pai-speak.service", "pai"),
     pai_bus::Writer::new("pai-voice.service", "root"),
 ];
-/// The fields that say of a line whether it had words, on no released topic. `hear2/turn` is the
-/// hearing part's while it runs beside the old voice.
-const SAYS_WORDS: [(&str, &str); 3] = [
+/// The fields that say of a line whether it had words, or of what the lamp says whether it answers
+/// one: no program is told them. `hear2/turn` is the hearing part's while it runs beside the old voice.
+/// An object left with nothing in it goes too: that it is there would say the same.
+const NOT_TOLD: [(&str, &str); 5] = [
     (HearingTurn::TOPIC, "words"),
     ("hear2/turn", "words"),
     ("voice/stt", "used"),
+    (VoiceState::TOPIC, "remark"),
+    (WorldState::TOPIC, "heard.spoke_ms_ago"),
 ];
+/// `world/state`'s field for what the lamp's last words were, told as any other words.
+const SPOKE_KIND: &str = "lamp_last_spoke_kind";
 /// The topics said again and again, and at once on a change, with their beat.
 const BEATS: [(&str, Duration); 2] = [
     (VoiceNow::TOPIC, VoiceNow::EVERY),
@@ -210,10 +215,25 @@ fn part(
     }
 }
 
+/// Takes the field at the dotted `path` out of `body`, and each object that is left empty by it.
+fn remove(body: &mut Map<String, Value>, path: &str) -> bool {
+    let Some((head, rest)) = path.split_once('.') else {
+        return body.remove(path).is_some();
+    };
+    let Some(Value::Object(inner)) = body.get_mut(head) else {
+        return false;
+    };
+    let took = remove(inner, rest);
+    if took && inner.is_empty() {
+        body.remove(head);
+    }
+    took
+}
+
 /// Whether messages of `topic` may tell of a line: the lamp's own do, a program's own never. Asked
 /// once for a feed, as it starts.
 pub fn is_judged(topic: &str) -> bool {
-    pai_msgs::declaration_of(topic).is_some() || SAYS_WORDS.iter().any(|(says, _)| *says == topic)
+    pai_msgs::declaration_of(topic).is_some() || NOT_TOLD.iter().any(|(says, _)| *says == topic)
 }
 
 /// All that is there, after waiting up to `wait` for the first.
@@ -407,8 +427,14 @@ impl Marks {
         };
         let topic = message.header.topic.as_str();
         let mut took = false;
-        for (_, field) in SAYS_WORDS.iter().filter(|(of, _)| *of == topic) {
-            took |= (body.as_object_mut()).is_some_and(|body| body.remove(*field).is_some());
+        for (_, field) in NOT_TOLD.iter().filter(|(of, _)| *of == topic) {
+            took |= (body.as_object_mut()).is_some_and(|body| remove(body, field));
+        }
+        if topic == WorldState::TOPIC
+            && let Some(kind) = body.get_mut(SPOKE_KIND)
+        {
+            *kind = json!(SpokeKind::Other);
+            took = true;
         }
         if body
             .as_object()

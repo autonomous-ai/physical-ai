@@ -660,7 +660,7 @@ async fn all_a_program_gets(line: Value, answers: bool) -> Vec<(String, Value)> 
     use pai_msgs::{
         ActNow, ActProgress, ActRequest, ActTurn, HearingLine, HearingTurn, MindDecision, MindTurn,
         RobotOutcome, SaidLine, SpeakerPlay, SpeakerPlayed, Speech, VoiceNow, VoicePhrase,
-        VoiceState, WorldEvent,
+        VoiceState, WorldEvent, WorldState,
     };
     let lamp = Lamp::start(|_, _| {}).await;
     let mut parts = std::collections::BTreeMap::new();
@@ -670,6 +670,7 @@ async fn all_a_program_gets(line: Value, answers: bool) -> Vec<(String, Value)> 
         ("hear2/turn", HearingTurn::declaration(), "hear"),
         (SpeakerPlay::TOPIC, SpeakerPlay::declaration(), "speak"),
         (WorldEvent::TOPIC, WorldEvent::declaration(), "world"),
+        (WorldState::TOPIC, WorldState::declaration(), "world"),
         (VoiceNow::TOPIC, VoiceNow::declaration(), "speak"),
         (VoicePhrase::TOPIC, VoicePhrase::declaration(), "speak"),
         (VoiceState::TOPIC, VoiceState::declaration(), "speak"),
@@ -696,6 +697,18 @@ async fn all_a_program_gets(line: Value, answers: bool) -> Vec<(String, Value)> 
     tokio::time::sleep(Duration::from_millis(300)).await;
     let mut says: Vec<(&str, Value)> = Vec::new();
     let mut say = |topic: &'static str, message: Value| says.push((topic, message));
+    // A picture has when words were last heard once there were some, alone or beside a call.
+    let has_words = line.get("words").is_some();
+    let picture = |at_ms: u64, called: bool| {
+        let mut picture = json!({"at_ms": at_ms, "room": "quiet"});
+        if has_words {
+            picture["heard"]["spoke_ms_ago"] = 5.into();
+        }
+        if called {
+            picture["heard"]["called_ms_ago"] = 5.into();
+        }
+        picture
+    };
     let mut heard = json!({"line": "l1", "final": true, "called": {"open": true, "why": "name"},
         "start_us": 1, "faced": true});
     for (field, value) in line.as_object().unwrap() {
@@ -715,6 +728,8 @@ async fn all_a_program_gets(line: Value, answers: bool) -> Vec<(String, Value)> 
     say(HearingLine::TOPIC, heard);
     let faced = json!({"kind": "faced_line", "at_us": 3, "ref": "l1"});
     say(WorldEvent::TOPIC, faced);
+    say(WorldState::TOPIC, picture(3, false));
+    say(WorldState::TOPIC, picture(4, true));
     if answers {
         let turn = json!({"id": "t1", "at_us": 4, "began_us": 4, "lines": [{"line": "l1"}]});
         say(MindTurn::TOPIC, turn);
@@ -730,6 +745,10 @@ async fn all_a_program_gets(line: Value, answers: bool) -> Vec<(String, Value)> 
         queues["voice"]["now"] = held;
         say(ActNow::TOPIC, queues);
         say(VoiceState::TOPIC, json!({"state": "speaking"}));
+        let mut speaks = picture(6, false);
+        speaks["lamp_last_spoke_ms_ago"] = 0.into();
+        speaks["lamp_last_spoke_kind"] = "answer".into();
+        say(WorldState::TOPIC, speaks);
         for (topic, message) in [
             (VoiceNow::TOPIC, json!({"answers": "l1", "at_us": 6})),
             (
@@ -806,7 +825,7 @@ async fn all_a_program_gets(line: Value, answers: bool) -> Vec<(String, Value)> 
 
 /// A line of care and one with no words in it look the same to a program, on every topic, whatever
 /// the lamp says and does because of either: the same messages with the same fields, none more and
-/// none missing. Only `voice/state` tells that the lamp speaks, as for a note of its own.
+/// none missing. Only `voice/state` and `world/state` tell that the lamp speaks, as for a note of its own.
 #[tokio::test]
 async fn a_line_of_care_is_told_as_one_with_no_words_on_every_topic() {
     let silent = all_a_program_gets(json!({}), false).await;
@@ -820,9 +839,26 @@ async fn a_line_of_care_is_told_as_one_with_no_words_on_every_topic() {
     }
     let mut answered = all_a_program_gets(json!({}), true).await;
     assert_eq!(cared, answered);
+    let speaks = json!({"at_ms": 6, "room": "quiet", "lamp_last_spoke_ms_ago": 0,
+        "lamp_last_spoke_kind": "other"});
     for all in [&mut cared, &mut answered] {
-        all.retain(|(topic, _)| topic != pai_msgs::VoiceState::TOPIC);
+        assert!(all.contains(&("world/state".to_owned(), speaks.clone())));
+        all.retain(|(topic, what)| topic != pai_msgs::VoiceState::TOPIC && *what != speaks);
         assert_eq!(*all, silent);
+    }
+    // An answer and a remark of the lamp's own read alike.
+    let lamp = Lamp::start(|_, _| {}).await;
+    let declared = pai_msgs::VoiceState::declaration();
+    let mut speaks = (lamp.bus)
+        .publisher_declared(pai_msgs::VoiceState::TOPIC, &declared, "speak")
+        .unwrap();
+    let mut client = Client::connect(&lamp).await;
+    client.subscribe(1, pai_msgs::VoiceState::TOPIC).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let answer = json!({"state": "speaking"});
+    for said in [&answer, &json!({"state": "speaking", "remark": true})] {
+        speaks.publish_json(pai_bus::monotonic_us(), said).unwrap();
+        assert_eq!(client.data(1).await, answer);
     }
     // An ordinary line's are all told.
     let told = all_a_program_gets(json!({"words": "what is the time"}), true).await;
@@ -1849,6 +1885,70 @@ fn camera_frame(width: u32, height: u32) -> Vec<u8> {
         )
         .unwrap();
     out
+}
+
+/// `camera/image` stands behind the gate as the pictures do: nothing of it while the gate was never
+/// heard, says shut or has gone silent, not the newest one kept either; all of it while it is open.
+#[tokio::test]
+async fn camera_image_is_told_only_while_the_gate_is_open() {
+    let lamp = Lamp::start(|_, _| {}).await;
+    let mut eyes = image_publisher(&lamp.bus, "eyes");
+    let file = lamp.run.join("camera.jpg");
+    let mut client = Client::connect(&lamp).await;
+    client.subscribe(1, "camera/image").await;
+    let mut say = || say_image(&mut eyes, &file, (64, 48));
+    // Whether anything comes on a subscription within the time an open gate needs.
+    async fn silent(client: &mut Client) -> bool {
+        let until = Instant::now() + Duration::from_millis(700);
+        while let Some(left) = until.checked_duration_since(Instant::now()) {
+            if let Ok(Event::Data { .. }) = tokio::time::timeout(left, client.next()).await {
+                return false;
+            }
+        }
+        true
+    }
+    say();
+    assert!(silent(&mut client).await, "the gate was never heard");
+    // Open: the one said before comes, then the next.
+    let gate = Says::open(&lamp.bus);
+    client.data(1).await;
+    let stamp = say();
+    assert_eq!(client.data(1).await["stamp"], stamp);
+    // Silent: its last word grows old, and with it what was kept.
+    drop(gate);
+    tokio::time::sleep(Duration::from_millis(3_500)).await;
+    say();
+    let mut late = Client::connect(&lamp).await;
+    late.subscribe(1, "camera/image").await;
+    assert!(
+        silent(&mut client).await && silent(&mut late).await,
+        "the gate is silent"
+    );
+    // Shut: at once.
+    let gate = Says::open(&lamp.bus);
+    client.data(1).await;
+    drop(gate);
+    let senses = pai_msgs::GateSenses::declaration();
+    let mut shuts = (lamp.bus)
+        .publisher_declared(pai_msgs::GateSenses::TOPIC, &senses, "gate")
+        .unwrap();
+    shuts
+        .publish_json(
+            pai_bus::monotonic_us(),
+            &json!({"open": false, "why": "slide"}),
+        )
+        .unwrap();
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    while let Ok(Event::Data { .. }) =
+        tokio::time::timeout(Duration::from_millis(50), client.next()).await
+    {}
+    say();
+    let mut late = Client::connect(&lamp).await;
+    late.subscribe(1, "camera/image").await;
+    assert!(
+        silent(&mut client).await && silent(&mut late).await,
+        "the gate is shut"
+    );
 }
 
 /// A `camera/jpeg` message's JPEG.
