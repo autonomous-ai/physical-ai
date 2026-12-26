@@ -2494,8 +2494,13 @@ impl Whose {
         let (skill, by) = match request.from {
             ActFrom::Skill => (source.strip_prefix("skill:")?, None),
             ActFrom::Part => (source.strip_prefix("part:")?, None),
-            // The name the voice has always had for them.
-            ActFrom::Program => ("bridge", None),
+            // Its own name, as a program's line always had; one that gives none is the bridge's, and
+            // so is one with the name of a computer's lines, which would be told as a computer's.
+            ActFrom::Program => {
+                let name = source.strip_prefix("program:");
+                let own = name.filter(|name| *name != "control");
+                (own.unwrap_or("bridge"), None)
+            }
             ActFrom::Computer => (
                 "control",
                 Some(source.strip_prefix("control:").unwrap_or(source)),
@@ -4459,6 +4464,24 @@ mod tests {
             turns.withdraw("c", ActFrom::Skill),
             Withdrawn::Waited(_)
         ));
+    }
+
+    /// A program's line is told by the program's own name, and never as a paired computer's.
+    #[test]
+    fn a_programs_line_has_its_own_name() {
+        let named = |source: &str| {
+            let mut line = req("k1", "k1", "program", "talk", "say");
+            let source = (ActRequest::SOURCE.to_owned(), json!(source));
+            line.action.args.extend([source]);
+            Whose::of(&line).map(|whose| (whose.skill, whose.by))
+        };
+        for (source, skill) in [
+            ("program:sitting-nudge", "sitting-nudge"),
+            ("program:bridge", "bridge"),
+            ("program:control", "bridge"),
+        ] {
+            assert_eq!(named(source), Some((skill.to_owned(), None)), "{source}");
+        }
     }
 
     /// The answer to a called line waits out the lamp's own remark, where it was refused and the
