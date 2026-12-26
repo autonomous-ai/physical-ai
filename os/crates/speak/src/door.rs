@@ -186,8 +186,8 @@ fn of(body: &Value, unit: &str, call: &str, now_us: u64) -> Result<Read, &'stati
         }
     });
     // The mind says which of its lines answer nobody; one a person asked to be told of is at their rank.
-    let own =
-        body.get("answers").and_then(Value::as_bool) == Some(false) && whose != ActFor::Person;
+    let answers_nobody = body.get("answers").and_then(Value::as_bool) == Some(false);
+    let own = answers_nobody && whose != ActFor::Person;
     let ask = Ask {
         id: call.to_owned(),
         cause,
@@ -197,6 +197,7 @@ fn of(body: &Value, unit: &str, call: &str, now_us: u64) -> Result<Read, &'stati
         by_us,
         waits: waits && !gives_way,
         own,
+        answers_nobody,
         voice,
         line,
         gives_way,

@@ -1230,6 +1230,8 @@ impl Mind {
             }
             Ok(_) => (None, false),
             Err(why) if why == "no_answer" => (Some(quiet::LATE), true),
+            // Its words are good for the next ask.
+            Err(why) if why == pai_msgs::VoiceNow::ANSWER_FIRST => (Some(quiet::SUPERSEDED), false),
             Err(_) => (Some(quiet::VOICE), false),
         };
         if let Some(why) = why {
