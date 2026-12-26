@@ -2,6 +2,7 @@
 //! configuration, the lamp's language, the voice the owner chose, and a voice of the person's own at a
 //! service they have a key for.
 use crate::service::{Provider, Setting};
+use pai_ipc::near::{Near, on_the_relay};
 use pai_msgs::{
     chosen_voice::{ELEVENLABS_VOICES, fit_voice, of_language},
     own_voice::{
@@ -67,6 +68,24 @@ const OWN: [(Provider, &str, &str, &str); 4] = [
     // In the lamp's own model.
     (Provider::ElevenLabs, "elevenlabs", ELEVENLABS_API, ""),
 ];
+
+/// `voices` with the relay's nearer server among them, and who named it: the lamp's own voice, the
+/// last, is asked there first, and at the relay's own address as it can't begin there. A voice of the
+/// person's own never goes there, and a lamp whose voice isn't at the relay has no nearer server.
+pub fn with_nearer(voices: Vec<Setting>, near: &Near) -> Vec<(Setting, Option<Near>)> {
+    let mut all: Vec<_> = voices.into_iter().map(|one| (one, None)).collect();
+    if let Some((lamps, _)) = all.last()
+        && on_the_relay(&lamps.base_url)
+        && let Some(base_url) = near.now()
+    {
+        let there = Setting {
+            base_url,
+            ..lamps.clone()
+        };
+        all.insert(all.len() - 1, (there, Some(near.clone())));
+    }
+    all
+}
 
 /// What a file has in one line; nothing where there is none.
 fn line(path: &PathBuf) -> Option<String> {
@@ -335,5 +354,44 @@ mod tests {
         assert_eq!(setting.base_url, "https://a.example");
         assert_eq!(setting.voice, "nova");
         assert!(of("en", "", r#""tts_provider":"other""#).is_err());
+    }
+
+    #[test]
+    fn only_the_lamps_own_voice_at_the_relay_is_asked_at_the_nearer_server() {
+        let voice = |provider, base_url: &str| Setting {
+            provider,
+            base_url: base_url.to_owned(),
+            key: "k".to_owned(),
+            voice: "v".to_owned(),
+            model: "m".to_owned(),
+            speed: 1.0,
+        };
+        let theirs = voice(Provider::Gradium, GRADIUM_API);
+        let relays = voice(
+            Provider::ElevenLabs,
+            "https://campaign-api.autonomous.ai/api/v1/ai",
+        );
+        let there = "https://near.example.invalid/api/v1/ai/v1";
+        let near = Near::default();
+        let asked = |voices: &[&Setting]| -> Vec<(String, bool)> {
+            let voices = voices.iter().map(|&voice| voice.clone()).collect();
+            let all = with_nearer(voices, &near).into_iter();
+            all.map(|(voice, near)| (voice.base_url, near.is_some()))
+                .collect()
+        };
+        let own = (relays.base_url.clone(), false);
+        assert_eq!(asked(&[&relays]), std::slice::from_ref(&own));
+        let now = pai_msgs::RelayNear {
+            read_us: 1,
+            speech: Some(there.to_owned()),
+            ..Default::default()
+        };
+        near.told(pai_ipc::near::Service::Speech, &now);
+        let nearer = (there.to_owned(), true);
+        assert_eq!(asked(&[&relays]), [nearer.clone(), own.clone()]);
+        let gradium = (GRADIUM_API.to_owned(), false);
+        assert_eq!(asked(&[&theirs, &relays]), [gradium.clone(), nearer, own]);
+        assert_eq!(asked(&[&theirs]), [gradium]);
+        assert!(asked(&[]).is_empty());
     }
 }

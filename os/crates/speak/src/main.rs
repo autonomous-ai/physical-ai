@@ -1,6 +1,7 @@
 //! `pai-speak`: words into sound. See `docs/hear-and-speak.md`. It runs until SIGTERM or SIGINT, and
 //! then says that it stops on purpose.
 use pai_bus::{Bus, monotonic_us};
+use pai_ipc::near::{Near, Service};
 use pai_msgs::Diagnostic;
 use pai_speak::{
     keep::Keep,
@@ -50,7 +51,9 @@ fn run(
             Vec::new()
         }
     };
-    let mut serve = Serve::on(&bus, Doors::on(&bus)?, voices)?.playing(recordings);
+    let mut serve = Serve::on(&bus, Doors::on(&bus)?, voices)?
+        .playing(recordings)
+        .nearer(Near::follow(&bus, NAME, Service::Speech));
     if let Some(folder) = kept {
         serve = serve.keeping(Keep::at(folder), move || of_language.kept_lines());
     }

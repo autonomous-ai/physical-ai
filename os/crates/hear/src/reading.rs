@@ -165,8 +165,7 @@ pub async fn read(
                     }
                 };
                 if !taken {
-                    live = None;
-                    told(Told::Broke("speech to text takes no more sound".into()));
+                    told(broke(&mut live, "speech to text takes no more sound".into()));
                 }
             }
             said = next(&mut live) => match said {
@@ -179,10 +178,7 @@ pub async fn read(
                         rest.heard(live, &words, to, asked_for);
                     }
                 }
-                Err(why) => {
-                    live = None;
-                    told(Told::Broke(why));
-                }
+                Err(why) => told(broke(&mut live, why)),
             }
         }
     };
@@ -219,7 +215,7 @@ pub async fn read(
                 told(Told::Read(words.map_or(Read::Nothing, Read::Words)));
                 return Some((sound, ahead));
             }
-            Some(why) => told(Told::Broke(why)),
+            Some(why) => told(broke(&mut Some(stream), why)),
         }
     }
     let (read, why) = whole_read(whole, &sound).await;
@@ -228,6 +224,14 @@ pub async fn read(
     }
     told(Told::Whole(read));
     Some((sound, ahead))
+}
+
+/// The live reading is over before its line is, and `why`: a nearer server isn't asked for the next one.
+fn broke(live: &mut Option<Stream>, why: String) -> Told {
+    if let Some(stream) = live.take() {
+        stream.failed(&why);
+    }
+    Told::Broke(why)
 }
 
 /// Reads a whole line in one request, and says why when it couldn't.
@@ -269,6 +273,8 @@ mod tests {
             signs: "Bearer",
             language: "en".into(),
             terms: Vec::new(),
+            path: "listen",
+            near: Default::default(),
         }
     }
 
@@ -285,8 +291,13 @@ mod tests {
     const KEEPS: usize = 1_920;
 
     async fn live(answers: &'static [&'static str], then: Then) -> Stream {
+        let address = live_at(answers, then).await;
+        Stream::open(&service(address)).await.unwrap()
+    }
+
+    async fn live_at(answers: &'static [&'static str], then: Then) -> String {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let address = format!("ws://{}/live", listener.local_addr().unwrap());
+        let address = format!("ws://{}/listen", listener.local_addr().unwrap());
         tokio::spawn(async move {
             let (socket, _) = listener.accept().await.unwrap();
             let mut socket = tokio_tungstenite::accept_async(socket).await.unwrap();
@@ -318,7 +329,7 @@ mod tests {
                 }
             }
         });
-        Stream::open(&service(address)).await.unwrap()
+        address
     }
 
     /// The service for whole lines: it answers each request with `status` and `words`.
@@ -501,5 +512,31 @@ mod tests {
         drop(says);
         let live = live(&["My secret"], Then::Stays).await;
         read(Some(live), &whole, sounds, |told| panic!("{told:?}")).await;
+    }
+
+    /// A nearer server that breaks off, or never tells a line's last words, isn't given the next line.
+    #[tokio::test]
+    async fn a_nearer_server_that_breaks_in_a_line_is_left() {
+        let whole = whole("200 OK", "Hey Lamp.").await;
+        for (then, answers, left) in [
+            (Then::Closes, &["Hey Lamp,"][..], true),
+            (Then::Hangs, &["Hey Lamp,"], true),
+            (Then::Stays, &["Hey Lamp,", "hello."], false),
+        ] {
+            let there = live_at(answers, then).await;
+            let service = service("ws://127.0.0.1:1/listen".into());
+            let base = there.strip_suffix("/listen").unwrap();
+            let now = pai_msgs::RelayNear {
+                read_us: 1,
+                listening: Some(base.replacen("ws", "http", 1)),
+                ..Default::default()
+            };
+            let listening = pai_ipc::near::Service::Listening;
+            service.near.told(listening, &now);
+            let live = Stream::open(&service).await.unwrap();
+            let told = line(Some(live), &whole).await;
+            assert!(matches!(told.last(), Some(Told::Read(_) | Told::Whole(_))));
+            assert_eq!(service.nearer().is_none(), left);
+        }
     }
 }

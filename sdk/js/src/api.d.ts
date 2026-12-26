@@ -239,6 +239,8 @@ export declare const topics: {
   readonly privacy_state: Topic<"privacy/state", unknown>;
   /** privacy/switch */
   readonly privacy_switch: Topic<"privacy/switch", unknown>;
+  /** Which of the relay's services have a nearer address now (contract 0.309): `read_us` (when the relay said so), and `chat`, `speech`, `listening`, each an `https` address, left out at the relay's own. */
+  readonly relay_near: Topic<"relay/near", RelayNear>;
   /** A part asks for health and crash reports to stop: `share`, and `held` (left out when false) when the line's answer was held. */
   readonly reports_request: Topic<"reports/request", ReportsRequest>;
   /** Whether reports are being sent (`share`: the switch on and the person's choice, on unless they kept a no), how many wait (`queued`), and how the newest choice was made: `by` (`voice`, `app`, `setup`… */
@@ -1093,6 +1095,9 @@ export type Priority = "idle" | "skill" | "conversation" | "safety" | "person";
 
 /** An electrical observation, never microphone permission or software mute. */
 export type PrivacySwitch = { stamp: ClockStamp; reader_session_id: string; muted?: boolean | null; fault?: ControlFault | null };
+
+/** The near addresses: none is the relay's own. */
+export type RelayNear = { read_us: number; chat?: string | null; speech?: string | null; listening?: string | null };
 
 /** Who made the person's newest choice about reports, as `pai-cloud` keeps it: the voice (only ever a stop), the app (`reports.set`), or the answer at setup. */
 export type ReportsBy = "voice" | "app" | "setup";

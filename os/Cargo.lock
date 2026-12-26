@@ -3314,6 +3314,7 @@ dependencies = [
  "pai-bus",
  "pai-care",
  "pai-env",
+ "pai-ipc",
  "pai-msgs",
  "pai-turn-end-wire",
  "reqwest",

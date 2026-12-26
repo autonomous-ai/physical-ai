@@ -919,6 +919,7 @@ From lamp-dbda on the feed build 22656 (`b4d2d6b3b4`) on 20 Dec 2026 at 11:03 GM
 | `output/caps` | actions | — | kept value |
 | `peek/monitor` | — | — | kept value |
 | `policy/decisions` | policy | skills | events |
+| `relay/near` | cloud | hear, mind, speak | kept value |
 | `reports/request` | — | cloud_reports | — |
 | `reports/state` | cloud | — | kept value |
 | `robot/did` | — | — | events |

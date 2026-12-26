@@ -63,6 +63,8 @@ msgs/phrase.rs VoiceCare::EVERY	plumbing	how often the topic is said
 msgs/phrase.rs VoiceCare::GOOD_FOR	plumbing	how long a message is good for once its writer is gone
 msgs/phrase.rs VoiceNow::EVERY	plumbing	how often the topic is said
 msgs/phrase.rs VoiceNow::GOOD_FOR	plumbing	how old a kept message may be before its writer is taken as gone (contract 0.120): three of its own periods
+msgs/relay_near.rs RelayNear::EVERY	plumbing	how often the kept word is said again, for a reader that starts later
+msgs/relay_near.rs RelayNear::GOOD_FOR	plumbing	how long it is good for: with pai-cloud gone each service is at the relay's own address again
 msgs/schedule.rs ScheduleNext::EVERY	plumbing	how often the topic is said
 msgs/schedule.rs ScheduleNext::LASTS	plumbing	how long the topic's word is good for
 msgs/schedule.rs ScheduleNext::MOST	plumbing	a bound on the message, as every list of the view; `more` counts the rest

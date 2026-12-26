@@ -15,6 +15,7 @@ path = "src/main.rs"
 pai-bus = { path = "../bus" }
 pai-care = { path = "../care" }
 pai-env = { path = "../pai-env" }
+pai-ipc = { path = "../ipc" }
 pai-msgs = { path = "../msgs" }
 pai-turn-end-wire = { path = "../turn-end-wire" }
 # Whether someone speaks: the voice's own detector, as pai-voice pins it.

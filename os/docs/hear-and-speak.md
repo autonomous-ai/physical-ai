@@ -35,6 +35,7 @@ It says what it is given, at once, stops when told, and tells what was heard.
 | `call/verdict` | Whom that line was for. For the lamp: its words are over, and the mind answers; until that is heard it thinks. For somebody else: it goes on where it stopped |
 | `mind/decision` | A line that gets no words: it thinks no longer |
 | `speaker/played` | How much was really heard, and when, and how loud the next moments are (0.291) |
+| `relay/near`, from `pai-cloud` alone | Where the relay has a nearer server for the voice (contract 0.309, below) |
 | The kept voice and language (setup) | Whose voice it is. A change is taken at the next talk |
 
 | It says | What |
@@ -69,6 +70,13 @@ or that its own time ran out.
 
 **A piece that comes late** leaves a pause, as the sentence before it has ended. If the talk's writer is gone, its end
 is told as failed.
+
+**The relay's nearer server:** while `pai-cloud` names one, the lamp's own voice is asked there, in the same voice and
+model. When a sentence can't begin there, the same voice makes it at the relay's own address, and nobody is told that
+a voice was given up. One that breaks off loses that sentence, as at any address, and the rest of the answer is made
+at the relay's own. A server that failed is left alone until the relay has been asked again; a refusal of the ask
+itself, such as a 429, is no failure of the server. A voice of the person's own never goes there
+(`setting::with_nearer`).
 
 ### When there is no answer
 
