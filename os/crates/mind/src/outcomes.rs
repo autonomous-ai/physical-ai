@@ -16,7 +16,8 @@
 //!   line is told of ([`Kept::cut_of`], `crate::repair`).
 use pai_bus::Bus;
 use pai_msgs::{
-    ActProgress, ActSort, ActStatus, RobotOutcome, TaskWork, TasksProgress, WaitsFor, Went, WorkStatus,
+    ActProgress, ActSort, ActStatus, RobotOutcome, TaskWork, TasksProgress, WaitsFor, Went,
+    WorkStatus,
 };
 use serde_json::Value;
 use std::collections::VecDeque;
