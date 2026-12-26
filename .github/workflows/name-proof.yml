@@ -22,6 +22,10 @@ jobs:
       - run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq libasound2-dev libclang-dev
+      - name: Supply the base join's missing Line field in both test trees (8095953090)
+        run: |
+          sed -i '/^    fn line_of(/,/^    }/s/^            who: None,$/            who: None,\n            voice: None,/' crates/mind/src/yours.rs
+          git diff -- crates/mind/src/yours.rs
       - name: Hearing and model prompt tests
         run: cargo test --locked -p pai-hear -p pai-mind --no-fail-fast -- --test-threads=3
       - name: Compare a timed read and an untimed one
@@ -62,6 +66,10 @@ jobs:
       - run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq libasound2-dev libclang-dev
+      - name: Supply the base join's missing Line field in both test trees (8095953090)
+        run: |
+          sed -i '/^    fn line_of(/,/^    }/s/^            who: None,$/            who: None,\n            voice: None,/' crates/mind/src/yours.rs
+          git diff -- crates/mind/src/yours.rs
       - name: Compare with unchanged build 7-t
         run: |
           cargo test --locked -p pai-hear -p pai-mind --lib --no-fail-fast -- --test-threads=3 who_called_the_lamp_has_finished a_line_whose_writer_is_gone what_they_heard_of_it_goes a_tap_calls_once_the_voice words_that_are_for_others_do_not_keep_it what_a_line_is_told_otherwise
