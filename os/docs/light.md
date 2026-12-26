@@ -50,6 +50,15 @@ What it draws (`crates/light/src/ring.rs`):
 - **It has a thread of its own,** so that a slow write to the ring never holds
   up an ask.
 - **It keeps the person's light** in `/var/lib/pai/light`, where the voice did.
+- **What it can open.** It runs as `pai`, with one right more
+  (`CAP_DAC_OVERRIDE`), as the ring's device, that folder and the waking
+  face's socket are root's. Of `/etc`, `/run` and `/var/lib` it sees only what
+  it uses, and of the devices only the ring's.
+- **A press on the button** (`controls/touch_state`) is felt as a hand on the
+  head is: the ring warms and brightens at once and fades again, however short
+  the press. The two brightest lights have no room for more, so for either
+  touch they turn amber or white for that moment, whichever is farther from
+  their own colour.
 - **Not there yet:** the offline breath and the listening face on a tap's
   "hm?", which nobody says on the bus without the old voice.
 
