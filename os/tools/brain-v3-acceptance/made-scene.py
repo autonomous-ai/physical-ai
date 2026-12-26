@@ -676,7 +676,7 @@ def attention(seed):
             events = [(t, f"arrive {side} there"), (t + .6, "known " + ANA), (back, "look away")]
         else:
             case["side"] = "right"
-            events = [(3, "arrive")]
+            events = [(3, "arrive left there" if case["away"] else "arrive")]
             if case["away"]:
                 events.append((t - 1, "look away"))
             events += [(t, "another arrives"), (t + .6, "another known " + ANA), (back, "another leaves")]
