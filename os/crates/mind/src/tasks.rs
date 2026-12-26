@@ -26,11 +26,13 @@ pub const WORK_BEGUN: &str = "Your agent is doing it now. You are told when it i
 pub const WORK_ASKED: &str = "Your agent has been asked, and hasn't said yet that it began. Once it \
                               has, it is among the work you are told of; if it can't, you are told \
                               that too.";
+/// Nothing new was started while an earlier request is unconfirmed.
+pub const UNCONFIRMED: &str = "start_unconfirmed";
 /// Why nothing was started: such work is going already. The model is given it.
 pub const UNDER_WAY: &str = "already_under_way";
 /// What the talk is told then. Whether they want it a second time, or mean other work, is the
 /// model's to say, and it says it by asking again ([`BESIDE`]).
-pub const WORK_UNDER_WAY: &str = "Nothing new was started: this is going already. If it is what they \
+pub const WORK_UNDER_WAY: &str = "Nothing new was started. Here is the earlier request. If it is what they \
                                   mean, tell them how it stands. If they want it once more, or this \
                                   is other work, call again with `beside` true.";
 /// The argument by which work is started beside what is going.
@@ -556,6 +558,11 @@ pub trait Tasks: Send + Sync + 'static {
     /// The work, in the person's words (private: only on the ask), started under the ask's id: a
     /// `skill`, or with none any other.
     fn start(&self, ask: &TaskAsk, skill: Option<&str>, task: &str) -> Result<Start, String>;
+    /// The last report from the reader that answers starts.
+    fn progress(&self) -> Option<Arc<pai_msgs::TasksProgress>> {
+        None
+    }
+
     /// The asks that came to [`Start::Asked`] and of which `pai-tasks` has said nothing yet.
     fn unanswered(&self) -> Vec<TasksRequest> {
         Vec::new()
@@ -699,6 +706,10 @@ fn by(ask: &TaskAsk) -> Value {
 }
 
 impl Tasks for ActTasks {
+    fn progress(&self) -> Option<Arc<pai_msgs::TasksProgress>> {
+        self.outcomes.progress()
+    }
+
     fn change_skill(&self, ask: &TaskAsk, what: &str, work: &str) -> Result<Value, String> {
         use std::io::{BufRead, BufReader, Read, Write};
         use std::os::unix::net::UnixStream;

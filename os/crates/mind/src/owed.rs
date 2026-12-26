@@ -3651,6 +3651,12 @@ mod tests {
         let note = "x".repeat(900);
         *room.whole.lock().unwrap() = Some(json!({"id": 12, "note": note, "cut": true}));
         mind.work(&now);
+        let offered = mind.report_for(&now.tasks).unwrap();
+        // Another report can arrive between offering the tool and the model's call.
+        let mut later = now.clone();
+        later.tasks.clear();
+        mind.work(&later);
+        assert!(mind.report_for(&now.tasks).is_none());
         for (person, number, ok) in [
             (Some(ANA), 12, true),
             (Some(ANA), 13, false),
@@ -3663,7 +3669,7 @@ mod tests {
                 args: json!({"number": number}),
             };
             let told = mind
-                .read_work("l-1", &call, person.map(str::to_owned))
+                .read_work("l-1", &call, person.map(str::to_owned), Some(&offered))
                 .await;
             assert_eq!(told["ok"], ok, "{told}");
             assert_eq!(told["text"] == json!(note), ok);
