@@ -1366,7 +1366,7 @@ mod tests {
                 &logo(),
                 waited,
                 ms(1_100),
-                Arc::new(|| {}),
+                Arc::new(|_: &str| {}),
             )
             .await;
             let answer = answer.map_err(|why: &str| NoAnswer(why.into()));
@@ -1392,7 +1392,7 @@ mod tests {
             &logo(),
             &[],
             Duration::ZERO,
-            Arc::new(|| {}),
+            Arc::new(|_: &str| {}),
         )
         .await;
         assert!(!why.unwrap_err().in_reach());

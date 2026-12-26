@@ -648,6 +648,7 @@ impl Mind {
             cause_id: cause_id.clone(),
             also: Vec::new(),
             acts: Vec::new(),
+            models: Vec::new(),
             said,
             says: Vec::new(),
             quiet: quiet.map(str::to_owned),
@@ -865,6 +866,7 @@ impl Mind {
             cause_id: cause_id.clone(),
             also: Vec::new(),
             acts: offered.get().cloned().into_iter().collect(),
+            models: Vec::new(),
             said,
             says: Vec::new(),
             quiet: quiet.map(str::to_owned),
@@ -1226,6 +1228,11 @@ impl Mind {
             mut held,
             wake_us,
         } = wording;
+        let models = telling.by().clone();
+        let decide = move |said: bool, quiet: Option<&str>| Decision {
+            models: models.models(),
+            ..decide(said, quiet)
+        };
         let deadline = by.checked_sub(MARGIN).unwrap_or(by);
         let nothing = Taken {
             taken: Vec::new(),

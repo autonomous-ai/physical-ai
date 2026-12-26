@@ -352,3 +352,97 @@ fn only_the_relays_own_address_gives_way() {
         "https://{RELAY_HOST}.example.com/v1/chat/completions"
     )));
 }
+
+/// A model called `name` at `port`.
+fn named(name: &str, port: u16) -> ChatModel {
+    let mut model = over_http2(port);
+    model.route = Arc::new(Route {
+        model: name.into(),
+        ..Route::clone(&model.route)
+    });
+    model
+}
+
+/// What `model` answers, and who took the question.
+async fn answered_by(model: &ChatModel) -> (Vec<Piece>, Vec<String>) {
+    let by = By::default();
+    let pieces = model.ask_telling(Ask::line("s", WORDS, Vec::new()), by.taken());
+    (all(pieces).await, by.models())
+}
+
+/// Whatever the first refuses, or says nothing to, the next one is asked the same, and the next question goes to the
+/// first again.
+#[tokio::test]
+async fn a_model_that_gives_no_answer_gives_way_to_the_next_for_one_question() {
+    use Fault::{NoHead, Status};
+    let (port, came) = door().await;
+    let refused = [400, 401, 402, 403, 404, 429, 500, 503].map(Status);
+    for (n, fault) in refused.into_iter().chain([NoHead]).enumerate() {
+        let first = named("first", faulty(fault).await).then(named("next", port));
+        let first = first.head_within(Duration::from_millis(300));
+        for _ in 0..2 {
+            let took = vec!["next".to_owned()];
+            assert_eq!(answered_by(&first).await, (whole(), took), "{fault:?}");
+        }
+        assert_eq!(
+            came.load(Ordering::SeqCst),
+            n + 1,
+            "{fault:?}: one connection"
+        );
+    }
+    let (well, _) = door().await;
+    let first = named("first", well).then(named("next", port));
+    let took = vec!["first".to_owned()];
+    assert_eq!(answered_by(&first).await, (whole(), took));
+}
+
+/// A word of the answer is out: another's beside it would be a second answer.
+#[tokio::test]
+async fn an_answer_begun_is_not_asked_of_the_next() {
+    let (port, came) = door().await;
+    for (fault, why) in [(Fault::BreaksOff, "stream"), (Fault::Cut, "cut")] {
+        let first = named("first", faulty(fault).await).then(named("next", port));
+        let said = vec![Piece::Text("Ye".into()), Piece::Failed(why.into())];
+        let took = vec!["first".to_owned()];
+        assert_eq!(answered_by(&first).await, (said, took), "{fault:?}");
+    }
+    assert_eq!(came.load(Ordering::SeqCst), 0);
+}
+
+/// With both out the reason told is the last one's. The same model at the same address isn't asked twice.
+#[tokio::test]
+async fn with_nobody_left_to_ask_the_question_fails() {
+    let (first, next) = (
+        faulty(Fault::Status(403)).await,
+        faulty(Fault::Status(503)).await,
+    );
+    let both = named("first", first).then(named("next", next));
+    let failed = |why: &str| (vec![Piece::Failed(why.into())], Vec::new());
+    assert_eq!(answered_by(&both).await, failed("status 503"));
+    let alone = named("first", first).then(named("first", first));
+    assert!(alone.next.is_none());
+    assert_eq!(answered_by(&alone).await, failed("status 403"));
+}
+
+/// The one behind is asked as warmly as the first, and with its own fields.
+#[test]
+fn the_next_is_asked_at_the_same_temperature_and_in_its_own_way() {
+    let mut next = named("next", 1);
+    let mut route = Route::clone(&next.route);
+    (route.extra).insert("reasoning_effort".into(), json!("none"));
+    next.route = Arc::new(route);
+    let first = named("first", 2).then(next).at_temperature(0.0);
+    let body = |model: &ChatModel| model.body(&Ask::line("s", WORDS, Vec::new()));
+    let (first, next) = (body(&first), body(first.next.as_ref().unwrap()));
+    assert_eq!(
+        (&first["temperature"], &next["temperature"]),
+        (&json!(0.0), &json!(0.0))
+    );
+    assert_eq!(
+        (&first["model"], &next["model"]),
+        (&json!("first"), &json!("next"))
+    );
+    assert_eq!(first.get("reasoning_effort"), None);
+    assert_eq!(next["reasoning_effort"], "none");
+    assert_eq!(first["messages"], next["messages"]);
+}

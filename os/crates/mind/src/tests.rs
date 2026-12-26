@@ -1531,6 +1531,7 @@ async fn a_line_is_answered_as_the_model_writes_from_the_moment_and_memory() {
             cause_id: "l-1".into(),
             also: vec![],
             acts: vec![],
+            models: vec![],
             said: true,
             says: vec![],
             quiet: None,
@@ -4801,6 +4802,7 @@ fn the_decision_is_the_contracts_and_passes_its_checks() {
             "set_setting",
             Some("volume.quieter".into()),
         )],
+        models: vec!["deepseek-flash".into(), "qwen/qwen4-35b-a3b".into()],
         said: true,
         says: vec![],
         quiet: None,
@@ -4835,6 +4837,14 @@ fn the_decision_is_the_contracts_and_passes_its_checks() {
             "{name}"
         );
     }
+    // So is a model's name the contract has no letters for.
+    let odd = Decision {
+        models: vec!["my own model".into(), "deepseek-flash".into()],
+        ..decision.clone()
+    };
+    let said = bus_door::contract(&odd).unwrap();
+    said.check().unwrap();
+    assert_eq!(said.models, ["deepseek-flash"]);
     let unknown = Decision {
         acts: vec![Act::new("memory", "remember", None)],
         ..decision
@@ -5597,6 +5607,7 @@ async fn a_moment_says_the_hello_through_the_voice_and_takes_it_at_its_first_wor
             cause_id: "welcome-1".into(),
             also: vec![],
             acts: vec![],
+            models: vec![],
             said: true,
             says: vec![format!("{}-s1", decision.id)],
             quiet: None,

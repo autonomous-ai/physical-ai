@@ -61,8 +61,43 @@ impl Ask {
     }
 }
 
-/// What is called when a service has taken a question ([`Model::ask_telling`]).
-pub type Taken = Arc<dyn Fn() + Send + Sync>;
+/// What is called when a service has taken a question ([`Model::ask_telling`]), with its model's name.
+pub type Taken = Arc<dyn Fn(&str) + Send + Sync>;
+
+/// Which models answered, by the names they took the questions of one answer under ([`Taken`]).
+#[derive(Clone, Default)]
+pub struct By(Arc<Mutex<Vec<String>>>);
+
+impl By {
+    /// To be called as a model takes one of the answer's questions.
+    pub fn taken(&self) -> Taken {
+        let by = self.clone();
+        Arc::new(move |model: &str| by.held().push(model.to_owned()))
+    }
+
+    /// Each once, in the order they first took one: more than one when one behind another had to.
+    pub fn models(&self) -> Vec<String> {
+        let mut models: Vec<String> = Vec::new();
+        for model in self.held().iter().filter(|model| !model.is_empty()) {
+            if !models.contains(model) {
+                models.push(model.clone());
+            }
+        }
+        models
+    }
+
+    /// The one that took the last question.
+    pub fn last(&self) -> Option<String> {
+        self.held()
+            .last()
+            .filter(|model| !model.is_empty())
+            .cloned()
+    }
+
+    fn held(&self) -> MutexGuard<'_, Vec<String>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
 
 /// The model: asked once a round, the answer's text and calls out as they are written.
 pub trait Model: Send + Sync + 'static {
@@ -72,7 +107,7 @@ pub trait Model: Send + Sync + 'static {
     /// The same, and `taken` is called as the service says that it has the question, before a word of its answer: what
     /// tells a slow model from one that isn't there. One that can't say so has it as it is asked.
     fn ask_telling(&self, ask: Ask, taken: Taken) -> mpsc::Receiver<Piece> {
-        taken();
+        taken(&self.name());
         self.ask(ask)
     }
 
@@ -351,6 +386,8 @@ pub struct ChatModel {
     /// The most the answer's head is waited for.
     head_within: Duration,
     nearer: Arc<Mutex<Nearer>>,
+    /// Another model behind this one ([`Self::then`]).
+    next: Option<Arc<ChatModel>>,
 }
 
 fn tls() -> io::Result<rustls::ClientConfig> {
@@ -424,7 +461,41 @@ impl ChatModel {
             refusals: false,
             head_within: FIRST_WITHIN,
             nearer: Arc::default(),
+            next: None,
         })
+    }
+
+    /// `next` stands behind this one: a question this one gives no answer to is asked of it, at once and as it is
+    /// ([`Self::gives_way`]). Not the same model at the same address, which has nothing else to say.
+    pub fn then(mut self, next: Self) -> Self {
+        let same = next.route.url == self.route.url && next.route.model == self.route.model;
+        self.next = (!same).then(|| Arc::new(next));
+        self
+    }
+
+    /// This one gave no answer, for `why`, and nothing of one was handed on: the one behind it answers by `tx` in its
+    /// place. With none there, `why` is told. Nothing is kept of it: the next question is asked of this one first.
+    async fn gives_way(&self, ask: Ask, why: String, taken: Taken, tx: mpsc::Sender<Piece>) {
+        let Some(next) = &self.next else {
+            let _ = tx.send(Piece::Failed(why)).await;
+            return;
+        };
+        eprintln!(
+            "pai-mind: {} gave no answer ({why}): {} is asked the same",
+            self.told(),
+            next.told()
+        );
+        let mut answer = next.ask_telling(ask, taken);
+        loop {
+            let piece = tokio::select! {
+                piece = answer.recv() => piece,
+                () = tx.closed() => return,
+            };
+            let Some(piece) = piece else { return };
+            if tx.send(piece).await.is_err() {
+                return;
+            }
+        }
     }
 
     /// A refusal's reason is the status and the service's reason ([`refusal`]), for a program
@@ -440,8 +511,10 @@ impl ChatModel {
         Arc::ptr_eq(&self.route, &other.route)
     }
 
-    /// The same model on the same connections, asked at `temperature`.
+    /// The same model on the same connections, asked at `temperature`, and so the one behind it.
     pub fn at_temperature(mut self, temperature: f64) -> Self {
+        let next = self.next.take();
+        self.next = next.map(|next| Arc::new(ChatModel::clone(&next).at_temperature(temperature)));
         let mut route = Route::clone(&self.route);
         route.extra.insert("temperature".into(), json!(temperature));
         self.route = Arc::new(route);
@@ -910,7 +983,7 @@ impl Model for ChatModel {
     }
 
     fn ask(&self, ask: Ask) -> mpsc::Receiver<Piece> {
-        self.ask_telling(ask, Arc::new(|| {}))
+        self.ask_telling(ask, Arc::new(|_: &str| {}))
     }
 
     fn ask_telling(&self, ask: Ask, taken: Taken) -> mpsc::Receiver<Piece> {
@@ -926,7 +999,7 @@ impl Model for ChatModel {
             let response = match head {
                 Ok(response) if response.status().is_success() => {
                     model.used();
-                    taken();
+                    taken(&model.route.model);
                     response
                 }
                 Ok(response) => {
@@ -955,13 +1028,9 @@ impl Model for ChatModel {
                             why.push_str(&told);
                         }
                     }
-                    let _ = tx.send(Piece::Failed(why)).await;
-                    return;
+                    return own.gives_way(ask, why, taken, tx).await;
                 }
-                Err(why) => {
-                    let _ = tx.send(Piece::Failed(why.into())).await;
-                    return;
-                }
+                Err(why) => return own.gives_way(ask, why.into(), taken, tx).await,
             };
             let mut response = response;
             let heads_ms = asked_at.elapsed().as_millis();
@@ -976,6 +1045,8 @@ impl Model for ChatModel {
             let mut partial: Vec<u8> = Vec::new();
             let mut within = FIRST_WITHIN;
             let mut finished = false;
+            // A word of it was handed on: nobody else is asked the same any more.
+            let mut handed_on = false;
             let mut calls = Calls::default();
             let mut words = Words::default();
             loop {
@@ -985,12 +1056,18 @@ impl Model for ChatModel {
                     Ok(Err(_)) => {
                         model.leave(nth);
                         own.hold(&model, "its answer broke off");
+                        if !handed_on {
+                            return own.gives_way(ask, "stream".into(), taken, tx).await;
+                        }
                         let _ = tx.send(Piece::Failed("stream".into())).await;
                         return;
                     }
                     Err(_) => {
                         model.leave(nth);
                         own.hold(&model, "its answer stood still");
+                        if !handed_on {
+                            return own.gives_way(ask, "stalled".into(), taken, tx).await;
+                        }
                         let _ = tx.send(Piece::Failed("stalled".into())).await;
                         return;
                     }
@@ -1035,6 +1112,7 @@ impl Model for ChatModel {
                         Some(Piece::Done) => finished = true,
                         Some(Piece::Text(text)) => {
                             let (text, call) = words.push(&text);
+                            handed_on |= !text.is_empty();
                             if !text.is_empty() && tx.send(Piece::Text(text)).await.is_err() {
                                 return;
                             }
@@ -1064,6 +1142,9 @@ impl Model for ChatModel {
                 Piece::Done
             } else {
                 own.hold(&model, "its answer was cut");
+                if !handed_on {
+                    return own.gives_way(ask, "cut".into(), taken, tx).await;
+                }
                 Piece::Failed("cut".into())
             };
             let _ = tx.send(end).await;

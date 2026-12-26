@@ -1878,6 +1878,11 @@ pub fn contract(decision: &Decision) -> Result<pai_msgs::MindDecision, String> {
         cause_id: decision.cause_id.clone(),
         also: decision.also.clone(),
         acts,
+        // A name the contract has no letters for is left out, and the decision isn't lost with it.
+        models: (decision.models.iter())
+            .filter(|model| pai_msgs::own_model::fits_model(model))
+            .cloned()
+            .collect(),
         said: decision.said,
         says: decision.says.clone(),
         quiet: decision.quiet.clone(),

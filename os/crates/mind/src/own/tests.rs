@@ -275,7 +275,12 @@ async fn a_usage_limit_is_told_on_only_when_it_is_the_lamps_own() {
         extra: Map::new(),
         deepseek: false,
     };
-    let model = OwnFirst::new(None, ChatModel::new(limited, "k").unwrap());
-    let limit = Piece::UsageLimit(Some(1_794_873_600));
-    assert_eq!(said(&model).await, (String::new(), limit));
+    // A model behind it changes nothing of that: the person is told when it answers again.
+    let limited = ChatModel::new(limited, "k").unwrap();
+    for limited in [limited.clone(), limited.then(lamps(&ours))] {
+        let model = OwnFirst::new(None, limited);
+        let limit = Piece::UsageLimit(Some(1_794_873_600));
+        assert_eq!(said(&model).await, (String::new(), limit));
+    }
+    assert_eq!(ours.asked().len(), 1);
 }

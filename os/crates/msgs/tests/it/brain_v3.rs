@@ -1129,6 +1129,10 @@ fn a_mind_decision_names_acts_and_never_words() {
             ..read.clone()
         },
         MindDecision {
+            models: vec!["a model".into()],
+            ..read.clone()
+        },
+        MindDecision {
             over: Some(pai_msgs::AnswerOver::Whole),
             said: false,
             ..read.clone()

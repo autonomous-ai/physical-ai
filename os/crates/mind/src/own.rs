@@ -283,7 +283,7 @@ impl Model for OwnFirst {
     }
 
     fn ask(&self, ask: Ask) -> mpsc::Receiver<Piece> {
-        self.ask_telling(ask, Arc::new(|| {}))
+        self.ask_telling(ask, Arc::new(|_: &str| {}))
     }
 
     fn ask_telling(&self, ask: Ask, taken: Taken) -> mpsc::Receiver<Piece> {

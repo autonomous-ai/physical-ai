@@ -10,7 +10,7 @@ use crate::acts::{self, SkillFunction};
 use crate::aloud::Stands;
 use crate::asked_first::{Asked, For, Judging};
 use crate::held::{self, Cut};
-use crate::model::{Ask, Piece};
+use crate::model::{Ask, By, Piece};
 use crate::remembered::{Found, Remembered};
 use crate::whose::Several;
 use crate::{
@@ -106,6 +106,8 @@ pub(crate) struct Asking {
     care: String,
     /// Its pieces, when it was begun beside the question.
     pub pieces: Option<mpsc::Receiver<Piece>>,
+    /// Which model took it, then.
+    pub by: By,
     /// What the line is to the question that waits, when that was asked beside it.
     pub judging: Option<Judging>,
 }
@@ -267,6 +269,7 @@ struct Begun {
     room: Room,
     first: First,
     pieces: mpsc::Receiver<Piece>,
+    by: By,
     /// What the line is to the question that waits for an answer, asked beside it.
     judging: Option<Judging>,
 }
@@ -345,7 +348,8 @@ impl Mind {
         // Begun before anybody knows who says the answer: taken to be the mind's own to say.
         let care = self.care_for(&line);
         let first = self.first(&line, read, &left, &care);
-        let pieces = self.model.ask(first.ask.clone());
+        let by = By::default();
+        let pieces = (self.model).ask_telling(first.ask.clone(), by.taken());
         let judging = match left.questions.first() {
             Some(asked) => {
                 let person = first.person.as_deref();
@@ -367,6 +371,7 @@ impl Mind {
             room,
             first,
             pieces,
+            by,
             judging,
         }
     }
@@ -421,6 +426,7 @@ impl Mind {
             left,
             care,
             pieces: None,
+            by: By::default(),
             judging: None,
         };
         let begun = match self.take_begun(&line.line) {
@@ -484,9 +490,10 @@ impl Mind {
             let anew = async {
                 let read = self.read_for(line).await;
                 let first = self.first(line, read, &left, &care);
-                let mut pieces = self.model.ask(first.ask.clone());
+                let by = By::default();
+                let mut pieces = (self.model).ask_telling(first.ask.clone(), by.taken());
                 let came = pieces.recv().await;
-                (first, came, pieces)
+                (first, came, pieces, by)
             };
             tokio::pin!(same, anew);
             let (same, anew_came) = tokio::select! {
@@ -499,17 +506,18 @@ impl Mind {
                 },
             };
             if !same {
-                let (first, came, rest) = match anew_came {
+                let (first, came, rest, by) = match anew_came {
                     Some(came) => came,
                     None => anew.await,
                 };
                 thrown_away(&line.line, "other_words");
-                anew_now = Some((first, after(came, rest)));
+                anew_now = Some((first, after(came, rest), by));
             }
         }
-        if let Some((first, pieces)) = anew_now {
+        if let Some((first, pieces, by)) = anew_now {
             return Asking {
                 pieces: Some(pieces),
+                by,
                 ..anew(first, left, care)
             };
         }
@@ -523,6 +531,7 @@ impl Mind {
             left,
             care,
             pieces: Some(begun.pieces),
+            by: begun.by,
             judging: begun.judging,
         }
     }
