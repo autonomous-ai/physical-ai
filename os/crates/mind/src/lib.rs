@@ -1158,10 +1158,15 @@ pub struct Mind {
     /// When the newest line with words was said to the lamp by somebody ([`Self::person_said`]); 0
     /// for none.
     person_line_us: AtomicU64,
-    /// The id of the line whose care turn is the one [`pai_msgs::TalkState::in_need_us`] now holds
-    /// (set with it, in [`care::Mind::care_turn`]): work asked for in that very line is since the
-    /// need began too, whatever `line_us` a clock in between gives it ([`care::Mind::since_need`]).
+    /// The id of the line that BEGAN the need still open now, and when (its own `line_us`): set
+    /// only as a new need starts, left alone by every care turn after it, so work asked for in that
+    /// first line, or any later one while the need stays open, is since it began
+    /// ([`care::Mind::since_need`], 26 Dec). [`pai_msgs::TalkState::in_need_us`] keeps moving with
+    /// each care turn instead, for the half hour's own count ([`pai_care::Place::holds`]); a
+    /// restart only gets that one back ([`looked::Mind::take_up`]), so right after one, before a
+    /// fresh care turn, nothing here is known and `since_need` says no to all of it.
     in_need_line: std::sync::Mutex<Option<String>>,
+    in_need_since_us: AtomicU64,
     /// How each of those lines came out ([`moment::LineEnd`]), and told of on each change.
     line_ends: std::sync::Mutex<std::collections::VecDeque<(String, moment::LineEnd)>>,
     /// Whom the lines nothing called were said to, by the judge, newest last ([`guest`]).
@@ -1717,6 +1722,7 @@ impl Mind {
             looked: looked::LookedUp::default(),
             person_line_us: AtomicU64::new(0),
             in_need_line: std::sync::Mutex::default(),
+            in_need_since_us: AtomicU64::new(0),
         })
     }
 

@@ -2139,6 +2139,54 @@ mod tests {
         );
     }
 
+    /// A later line of the very same, still-open need leaves where it began alone: work asked for
+    /// in the first of them is since it just as much as work asked for in the one just said (26
+    /// Dec).
+    #[tokio::test]
+    async fn work_asked_in_an_earlier_line_of_the_same_open_need_is_since_it_too() {
+        let (room, mind, _) = lamp(Vec::new());
+        ana_there(&room);
+        mind.care_turn(&crate::tests::line(
+            "l-1",
+            "I can't go on, write to my sister.",
+        ));
+        mind.care_turn(&crate::tests::line("l-2", "Nobody helps me."));
+        mind.work(&work_asked(TaskWork::BEFORE_THIS_START, "l-1", Some(3)));
+        assert_eq!(
+            room.asked.lock().unwrap().len(),
+            1,
+            "l-1's news is since the need l-2 carries on"
+        );
+    }
+
+    /// Once a need has ended for good (past [`pai_care::HOLD`] with no line of it since) and a new,
+    /// different one begins, the first's own lines are old again: their work waits as any other
+    /// news from before this one does.
+    #[tokio::test]
+    async fn once_a_need_has_ended_an_earlier_lines_news_is_old_again() {
+        let (room, mind, _) = lamp(Vec::new());
+        ana_there(&room);
+        mind.care_turn(&crate::tests::line(
+            "l-1",
+            "I can't go on, write to my sister.",
+        ));
+        let Some(long_ago) = Instant::now().checked_sub(pai_care::HOLD + Duration::from_secs(1))
+        else {
+            return;
+        };
+        // l-1's need is over now: long enough ago that it no longer holds.
+        mind.place.goes_on(long_ago);
+        mind.care_turn(&crate::tests::line(
+            "l-2",
+            "A different thing is wrong now.",
+        ));
+        mind.work(&work_asked(TaskWork::BEFORE_THIS_START, "l-1", Some(3)));
+        assert!(
+            room.asked.lock().unwrap().is_empty(),
+            "l-1's news is from before the need l-2 began, l-1's own need having ended"
+        );
+    }
+
     /// Even news that is since the need began never talks over anybody: it waits for the end of a
     /// line under way, exactly as any other owed telling does ([`Mind::line_under_way`]).
     #[tokio::test]
