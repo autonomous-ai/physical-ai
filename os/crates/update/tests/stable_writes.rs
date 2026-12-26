@@ -825,6 +825,20 @@ const EDITED: &[(&str, &str, &str)] = &[
         " --body-socket /run/pai-body/gaze.sock",
         "",
     ),
+    // Who is speaking is read from the eyes' own ears alone: `voice/activity`
+    // was the old voice's, and went with it (#12964).
+    (
+        "product/pai-eyes.service",
+        "# Attention (#9157's switch-on): who is speaking, read from the eyes' own speech detector on mic2/audio\n\
+         # joined with the voice's speech marks (SPEECH_OWN, HEARD_ACTIVITY), the one near face speaking while that line is\n",
+        "# Attention (#9157's switch-on): who is speaking, read from the eyes' own speech detector on mic2/audio\n\
+         # (SPEECH_OWN) and no other program's word, the one near face speaking while that line is\n",
+    ),
+    (
+        "product/pai-eyes.service",
+        "Environment=PAI_EYES_HEARD_ACTIVITY=on\n",
+        "",
+    ),
     // The eyes do not read how a face seems (#12464, the PM's ruling of 24
     // Dec 2026): their line names no Blendshape V2 model, and neither unit
     // asks for the expression model. pai-eyes takes an old line's

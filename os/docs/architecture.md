@@ -945,7 +945,7 @@ From lamp-dbda on the feed build 22656 (`b4d2d6b3b4`) on 20 Dec 2026 at 11:03 GM
 | `update/check` | — | update | — |
 | `update/engine_install` | — | update | — |
 | `update/status` | — | — | kept value |
-| `voice/activity` | voice | expression, eyes_speech_activity | kept value |
+| `voice/activity` | voice | expression | kept value |
 | `voice/arrival` | — | policy, world | — |
 | `voice/camera_permit` | voice | eyes_permit | kept value |
 | `voice/decision` | — | — | events |

@@ -28,7 +28,7 @@
 //! picture to pai-npu's `faces` on the bus's private call `npu/look` for
 //! YuNet on the NPU, kept by neither side past the ask (#8964, #10152). With `PAI_EYES_SPEECH_OWN=on`,
 //! [`own_speech`] hears for itself, from `mic2/audio`, whether someone is
-//! talking, for the speaking read's line in place of `voice/heard` (#9157).
+//! talking, for the speaking read's line (#9157).
 //! With the NPU's mesh on and `,gaze`, [`gaze`] reads whether the largest
 //! face looks at the lamp, from the mesh's points on the frame's own crop and
 //! the gaze model's patch, on [`gaze_worker`]'s thread after each look, and
