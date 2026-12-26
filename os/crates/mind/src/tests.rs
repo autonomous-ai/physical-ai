@@ -8903,6 +8903,9 @@ async fn what_is_set_up_is_read_and_worded_in_the_same_answer() {
             self.1.lock().unwrap().push(of.to_owned());
             json!({"ok": true, "volume": 40})
         }
+        fn agent(&self) -> Option<String> {
+            Some("hermes".to_owned())
+        }
         fn accounts(&self, line: &str) -> Value {
             self.1.lock().unwrap().push(format!("accounts in {line}"));
             json!({"ok": true, "linked": ["Gmail"]})
@@ -8935,7 +8938,9 @@ async fn what_is_set_up_is_read_and_worded_in_the_same_answer() {
     assert_eq!(
         told_of_acts(&model),
         [
-            json!({"ok": true, "volume": 40}),
+            // The scripted model has no name.
+            json!({"ok": true, "volume": 40, "agent_on_you": "hermes",
+                "not_known_just_now": ["language_model"]}),
             json!({"ok": true, "linked": ["Gmail"]}),
             json!({"ok": false, "why": status::why::UNKNOWN})
         ]
@@ -8997,6 +9002,27 @@ fn the_set_area_is_read_from_the_bus_until_it_is_cleared() {
         let set = SetupPlace { name: name.clone() };
         setup.publish_json(pai_bus::monotonic_us(), &set).unwrap();
         assert_eq!(senses.area(), name);
+    }
+}
+
+/// The agent on the robot, as `pai-tasks` says it, and again once another is chosen in the app.
+#[test]
+fn the_agent_it_runs_on_is_read_from_the_bus() {
+    use pai_msgs::TaskEngines;
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let senses = bus_door::BusSenses::new(bus.clone());
+    assert_eq!(senses.agent(), None);
+    let mut tasks = bus
+        .publisher_declared(TaskEngines::TOPIC, &TaskEngines::declaration(), "tasks")
+        .unwrap();
+    for name in [None, Some("hermes"), Some("openclaw")] {
+        let said = TaskEngines {
+            default: name.map(str::to_owned),
+            engines: Vec::new(),
+        };
+        tasks.publish_json(pai_bus::monotonic_us(), &said).unwrap();
+        assert_eq!(senses.agent().as_deref(), name);
     }
 }
 

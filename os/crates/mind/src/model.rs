@@ -65,9 +65,15 @@ pub trait Model: Send + Sync + 'static {
     /// Starts the ask on the current runtime and gives its pieces.
     fn ask(&self, ask: Ask) -> mpsc::Receiver<Piece>;
 
-    /// The model that would answer now, by its name, for the record of what was asked.
+    /// The model that would answer now, by its name, for the record of what was asked and for who asks
+    /// which it is ([`crate::status::runs_on`]). Empty when there is none to name.
     fn name(&self) -> String {
         String::new()
+    }
+
+    /// Whether that one is a person's own, by the key they gave.
+    fn by_their_key(&self) -> bool {
+        false
     }
 }
 
