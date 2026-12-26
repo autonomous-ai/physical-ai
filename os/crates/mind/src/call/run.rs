@@ -236,6 +236,8 @@ enum Told {
         until_us: u64,
         quiet: Duration,
         finished: Finished,
+        /// Whether the model answered at all.
+        in_reach: bool,
     },
 }
 
@@ -444,6 +446,7 @@ impl Asking {
             let began = Instant::now();
             let said = for_me::finished(&*model, &heard, &waited, quiet).await;
             let took = began.elapsed().as_millis();
+            let in_reach = said.as_ref().err().is_none_or(for_me::NoAnswer::in_reach);
             let finished = match said {
                 Ok(true) => Finished::Yes,
                 Ok(false) => Finished::No,
@@ -461,6 +464,7 @@ impl Asking {
                 until_us,
                 quiet,
                 finished,
+                in_reach,
             });
         });
         true
@@ -516,8 +520,8 @@ pub fn serve(
         diagnostics.stamp_monotonic_clock();
     }
     let mut call = Call::new();
-    // The model answered the last time it was asked about a pause.
-    let mut in_reach = true;
+    // The newest pause the model was asked about, and whether it answered.
+    let mut reach = (0, true);
     let mut counts = Counts::default();
     let mut said_at: Option<u64> = None;
     let mut voice_seq = 0;
@@ -752,8 +756,12 @@ pub fn serve(
                     until_us,
                     quiet,
                     finished,
+                    in_reach,
                 } => {
-                    in_reach = finished != Finished::NotKnown;
+                    // What a later pause has shown isn't undone by an earlier one's.
+                    if until_us >= reach.0 {
+                        reach = (until_us, in_reach);
+                    }
                     let now_us = clock_now();
                     let said = call.finished(&line, until_us, quiet, finished, now_us);
                     if let Some(said) = said {
@@ -859,7 +867,7 @@ pub fn serve(
             let said = if !asked {
                 let (quiet, nobody) = (Duration::ZERO, Finished::NotKnown);
                 call.finished(&line.line, until_us, quiet, nobody, now_us)
-            } else if !in_reach {
+            } else if !reach.1 {
                 call.no_answer_yet(&line.line, until_us, now_us)
             } else {
                 None

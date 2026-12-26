@@ -1072,6 +1072,25 @@ async fn a_pause_never_waits_for_a_model_that_failed_the_last_time() {
     assert_eq!((late.until_us, late.finished), (until_us, Finished::Yes));
 }
 
+/// It answered the last time, with a word nobody can use (Reviewer 6 on #12992, 26 Dec): it is in reach, and the next
+/// pause is waited for.
+#[tokio::test]
+async fn a_word_it_cannot_use_is_no_model_out_of_reach() {
+    let model = Arc::new(AtAPause {
+        to_whom: Scripted::new(vec![Turn::says(&["lamp"]), Turn::says(&["lamp"])]),
+        finished: Scripted::new(vec![
+            Turn::says(&["perhaps"]),
+            Turn::says(&["mid", "dle"]).every(Duration::from_millis(300)),
+        ]),
+    });
+    let mut lamp = Lamp::new("pause-other-word", Some(model));
+    let mut pauses = lamp.bus.subscribe(CallPause::TOPIC, "test").unwrap();
+    let (_, other) = paused(&mut lamp, &mut pauses).await;
+    assert_eq!(other.finished, Finished::NotKnown);
+    let (_, next) = paused_in(&mut lamp, &mut pauses, "l-2").await;
+    assert_eq!((next.line.as_str(), next.finished), ("l-2", Finished::No));
+}
+
 /// The line was over with the same words before the model failed on them: it is asked once more, with
 /// the line's own words.
 #[tokio::test]
