@@ -213,8 +213,8 @@ Which actors take the mind today is on #11876: `pai-body` and `pai-voice` do;
 4. Its text goes out as it comes. A function call written as text (`<｜DSML｜…`) is no word of it and is never said: the
    answer has failed there (`model::Words`). Before the first words, the decision is published (`said: true`),
    because pai-world gives a reply to the decision said before it began.
-5. The acts it asked (at most 4) are asked of their actors, one by one, each checked against the
-   rules first.
+5. The acts it asked (at most 4 a round) are asked of their actors, one by one, each checked against the
+   rules first. The model is told of any more that they weren't done (`too_many_at_once`), and may ask them again.
 6. If it acted, the model is asked again, told what the acts came to and with its functions still there: it words
    that, or takes the next step ("cancel the timer" reads the timers, then cancels one). The round that calls nothing is
    the last; one that never stops is ended after 8 (`MOST_ROUNDS`). An answer to a person that called nothing at all is

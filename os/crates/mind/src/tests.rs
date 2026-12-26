@@ -4630,6 +4630,32 @@ async fn what_a_later_round_did_is_told_though_words_went_before() {
     assert_eq!(model.asked().len(), 3);
 }
 
+/// A round takes four acts. Of a fifth the model is told that it wasn't done, though its words went
+/// before ("cancel all of them", with five timers): it asks again, and says no more than is so.
+#[tokio::test]
+async fn an_act_past_what_a_round_takes_is_told_as_not_done() {
+    let mut all = Turn::says(&["Quieter."]);
+    for n in 0..acts::MOST_ACTS + 1 {
+        all = all.calling(
+            "set_setting",
+            if n % 2 == 0 {
+                quieter_asked()
+            } else {
+                louder_asked()
+            },
+        );
+    }
+    let last = Turn::says(&[]).calling("set_setting", quieter_asked());
+    let (mind, model, _, stage) = stepping(vec![all, last, Turn::says(&["Now it is."])]);
+    let (_, out) = hear(&mind, line("l-33", "quieter, louder, and quieter again")).await;
+    assert_eq!(out, ["Quieter.", " ", "Now it is."]);
+    let told = told_of(&model);
+    assert_eq!(told.len(), acts::MOST_ACTS + 1);
+    assert_eq!(told[acts::MOST_ACTS], acts::not_taken(acts::TOO_MANY));
+    assert_eq!(told[0]["ok"], true);
+    assert_eq!(stage.asked().len(), acts::MOST_ACTS + 1);
+}
+
 /// One that never stops calling is ended, and whoever asked is told that there is no answer.
 #[tokio::test]
 async fn a_model_that_never_stops_calling_is_ended() {

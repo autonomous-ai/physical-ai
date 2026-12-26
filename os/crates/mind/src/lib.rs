@@ -2460,7 +2460,10 @@ impl Mind {
                 continue;
             }
             // As the model asked them, which it is told them back as, and as the acts they are.
-            let asked: Vec<Call> = calls.into_iter().take(acts::MOST_ACTS).collect();
+            let mut asked = calls;
+            // Those past what one round takes, told back as not done: "cancel all of them" with five
+            // timers left one running, and said they were gone.
+            let left = asked.split_off(asked.len().min(acts::MOST_ACTS));
             let calls: Vec<Call> = asked
                 .iter()
                 .map(|call| acts::as_run(call.clone(), &skills))
@@ -2503,7 +2506,8 @@ impl Mind {
                 .zip(results.iter().cloned())
                 .filter(|(call, _)| call.name != app_phrases::START_APP)
                 .unzip();
-            let told_now = others.is_empty() || (worded && acts::said_already(&others, &came));
+            let told_now = left.is_empty()
+                && (others.is_empty() || (worded && acts::said_already(&others, &came)));
             untold = (untold && !worded) || !told_now;
             // The program that took the line speaks for itself. What else the line asked, in this
             // round or one before, is told here.
@@ -2522,11 +2526,15 @@ impl Mind {
             // goes. Words of a round before were of what it did then ("Let me see").
             let said = answer.text[told..].trim().to_owned();
             let worded = !said.is_empty();
-            if worded && written.is_empty() && acts::said_already(&calls, &results) {
+            if worded
+                && written.is_empty()
+                && left.is_empty()
+                && acts::said_already(&calls, &results)
+            {
                 return ended::WHOLE;
             }
             // So had it said what it does only now. What failed, or is to be asked first, it still tells.
-            if looks && results.iter().all(undone::is_done) {
+            if looks && left.is_empty() && results.iter().all(undone::is_done) {
                 return ended::WHOLE;
             }
             // With what it said as it called: told only the calls, it said "Let me look" again beside
@@ -2534,7 +2542,7 @@ impl Mind {
             ask.messages.push(serde_json::json!({
                 "role": "assistant",
                 "content": worded.then_some(said),
-                "tool_calls": asked.iter().map(|call| serde_json::json!({
+                "tool_calls": asked.iter().chain(&left).map(|call| serde_json::json!({
                     "id": call.id, "type": "function",
                     "function": {"name": call.name, "arguments": call.args.to_string()},
                 })).collect::<Vec<_>>(),
@@ -2554,6 +2562,12 @@ impl Mind {
                 };
                 ask.messages.push(serde_json::json!({
                     "role": "tool", "tool_call_id": call.id, "content": content,
+                }));
+            }
+            for call in &left {
+                ask.messages.push(serde_json::json!({
+                    "role": "tool", "tool_call_id": call.id,
+                    "content": acts::not_taken(acts::TOO_MANY).to_string(),
                 }));
             }
             // What an app says is data: from its answer on, nothing is called ([`app_tools`]).

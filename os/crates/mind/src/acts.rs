@@ -132,8 +132,10 @@ pub const NOTHING_FOUND: &str = "nothing_found";
 pub const CLOSEST: &str = "closest";
 /// The most words that name what to forget.
 pub const MOST_FORGET_WORDS: usize = 6;
-/// The most acts one line may ask.
+/// The most acts one round of an answer may ask.
 pub const MOST_ACTS: usize = 4;
+/// Why an act past [`MOST_ACTS`] wasn't done, as the model is told it: asked again, it is.
+pub const TOO_MANY: &str = "too_many_at_once";
 /// The most bytes of a setting the decision names.
 const MOST_SETTING: usize = 32;
 
