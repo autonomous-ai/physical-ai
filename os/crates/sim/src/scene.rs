@@ -2391,8 +2391,8 @@ mod tests {
             };
             for ask in taken(&mut act, wait) {
                 let of = (ask.id.as_str(), None);
-                let who = pai_msgs::Actor::Voice;
-                let started = ActProgress::started(of, who, "say".into(), 1, 0).unwrap();
+                let kind = pai_msgs::ActSort::Speech;
+                let started = ActProgress::started(of, kind, "say".into(), 1, 0);
                 goes.publish_json(1, &started).unwrap();
                 asked.push(ask);
             }
