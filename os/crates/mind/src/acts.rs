@@ -139,14 +139,20 @@ const MOST_SETTING: usize = 32;
 
 /// Whether every act of a round did what was asked, so nothing in their results is left to word
 /// (the Dec 22 build, piece 14): each was taken (`ok`), its outcome says it did (`state: done`,
-/// [`crate::outcomes::told`]), and it changed something (not `already`). A read (a list, a
+/// [`crate::outcomes::told`]), and it changed something ([`changed_nothing`]). A read (a list, a
 /// search) or a task's prepare has no outcome, so it is never done here, and is worded; so is an
 /// act refused, failed, cut, dropped, still under way, or one that found it already so.
 pub fn all_did(results: &[Value]) -> bool {
     !results.is_empty()
         && results.iter().all(|result| {
-            result["ok"] == true && result["state"] == "done" && result["result"]["already"] != true
+            result["ok"] == true && result["state"] == "done" && !changed_nothing(result)
         })
+}
+
+/// Whether an act was done and all is as it was: "There, a bit dimmer." is then untrue, whichever came first, the
+/// words or the act.
+pub fn changed_nothing(result: &Value) -> bool {
+    result["why"] == pai_msgs::RobotOutcome::ALREADY
 }
 
 /// Whether a function's act is the body's own motion, a skill's run or a look on the web, which goes

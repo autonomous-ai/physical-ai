@@ -3179,8 +3179,12 @@ async fn words_before_an_act_that_did_not_do_it_are_followed_by_a_second_call() 
     let already =
         || json!({"ok": true, "result": {"result": "It is already quiet.", "already": true}});
     for (reply, went, name) in [
-        (quieter(), Some(Went::Failed), "failed"),
-        (already(), Some(Went::Did), "already so"),
+        (quieter(), Some((Went::Failed, None)), "failed"),
+        (
+            already(),
+            Some((Went::Did, Some(RobotOutcome::ALREADY))),
+            "already so",
+        ),
         (quieter(), None, "no outcome yet"),
     ] {
         let mut stage = Stage {
@@ -3188,8 +3192,8 @@ async fn words_before_an_act_that_did_not_do_it_are_followed_by_a_second_call() 
             ..Stage::default()
         }
         .answering(ACT_CALL, Ok(reply));
-        if let Some(went) = went {
-            stage = stage.ending(ACT_CALL, Duration::from_millis(5), went, None);
+        if let Some((went, why)) = went {
+            stage = stage.ending(ACT_CALL, Duration::from_millis(5), went, why);
         }
         let (mind, model, _, _) = acting(
             vec![
@@ -3539,7 +3543,7 @@ fn only_acts_that_all_did_and_changed_something_leave_nothing_to_word() {
     for not_done in [
         json!({"ok": false, "state": "failed", "why": "failed"}),
         json!({"ok": true, "state": "started"}),
-        json!({"ok": true, "state": "done", "result": {"already": true}}),
+        json!({"ok": true, "state": "done", "why": "already"}),
         // A read or a search: taken, with a result to word, and no outcome.
         json!({"ok": true, "result": {"reminders": []}}),
         json!({"ok": false, "state": "not_done", "why": "held"}),
@@ -9286,7 +9290,7 @@ fn the_light_is_told_in_words_with_whose_it_is_and_since_when() {
     ] {
         assert_eq!(
             told(lit(whose)),
-            format!("\nYour light now: warm at level 3, {words}, since 40 s ago.")
+            format!("\nYour light now: warm at level 3 of 5, {words}, since 40 s ago.")
         );
     }
     let mut dance = lit("skill");
@@ -9294,7 +9298,7 @@ fn the_light_is_told_in_words_with_whose_it_is_and_since_when() {
     dance["pattern"] = json!("breathe");
     assert_eq!(
         told(dance),
-        "\nYour light now: warm at level 3, breathe, the light of the skill dance, since 40 s ago."
+        "\nYour light now: warm at level 3 of 5, breathe, the light of the skill dance, since 40 s ago."
     );
     // The person's own, off since before the lamp started.
     assert_eq!(
@@ -9354,7 +9358,7 @@ fn the_talker_is_told_what_is_so_now_once_and_in_the_thinkings_words() {
         words,
         "Someone has been here with you for 1 min.\nSomeone is speaking, for 2 s.\n\
          Your body: folded, 0% up, for 30 s.\nA hand is pushing your body, for 4 s.\n\
-         Your light now: warm at level 3, the light you asked for, since 40 s ago.\n\
+         Your light now: warm at level 3 of 5, the light you asked for, since 40 s ago.\n\
          What you are doing now: move.nod (body, for 1 s); dance_529 (body, for 2 s, a person asked for it).\n"
     );
     let told = prompt(&library::todays(), Some(&world), None, &[]);
@@ -16164,6 +16168,39 @@ async fn what_its_words_left_undone_is_done_behind_them() {
     }
 }
 
+/// "There, a bit dimmer.", and the light stood at its lowest (the test lamp, 27 Dec): what its words left undone and
+/// the act then finds so already is told, as it is with the act asked beside the words. One that changed it is not.
+#[tokio::test]
+async fn what_its_words_said_and_the_act_found_so_already_is_told() {
+    for (why, said) in [
+        (None, "There, a bit quieter."),
+        (
+            Some(RobotOutcome::ALREADY),
+            "There, a bit quieter. Ah, that is as quiet as I go.",
+        ),
+    ] {
+        let stage = Stage {
+            settings: vec![volume_down()],
+            ..Stage::default()
+        }
+        .answering(ACT_CALL, Ok(json!({"ok": true, "result": {"volume": 10}})))
+        .ending(ACT_CALL, Duration::from_millis(5), Went::Did, why);
+        let mut turns = vec![
+            Turn::says(&["There, a bit quieter."]),
+            (Turn::says(&["nothing"]).undone()).calling("set_setting", quieter_asked()),
+        ];
+        if why.is_some() {
+            turns.push(Turn::says(&["Ah, that is as quiet as I go."]));
+        }
+        let asks = turns.len();
+        let (mind, model, _, _) = acting(turns, stage);
+        let (_, out) = hear(&mind, line("l-1", "a bit quieter")).await;
+        let words = out.concat();
+        assert_eq!(words.split_whitespace().collect::<Vec<_>>().join(" "), said);
+        assert_eq!(model.asked().len(), asks, "{why:?}");
+    }
+}
+
 /// A newer line, or the voice letting the answer go as at a stop or a mute, ends that look at once: nothing of it is
 /// done, and nobody waits its 3 s out (the PM's reader, 27 Dec).
 #[tokio::test]
@@ -18596,7 +18633,7 @@ async fn a_talk_begun_at_a_pause_is_not_the_answer_once_what_it_was_told_is_no_l
         // Told of all that changes here: else nothing about it could go wrong.
         let told = model.asked()[0].system.clone();
         for fact in [
-            "warm at level 3",
+            "warm at level 3 of 5",
             "\"tea\"",
             "(number 41)",
             "dance (pai-act",

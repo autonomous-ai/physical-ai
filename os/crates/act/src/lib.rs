@@ -154,6 +154,17 @@ struct Replied {
 }
 
 impl Replied {
+    /// Its end's `why`: what its part answered was so already says that.
+    fn why_it_ended(&self) -> &str {
+        let already = self.ends == Some(Went::Did)
+            && (self.result.as_ref()).is_some_and(|result| result["already"] == true);
+        if already {
+            pai_msgs::RobotOutcome::ALREADY
+        } else {
+            &self.why
+        }
+    }
+
     fn taken() -> Self {
         Self {
             accepted: true,
@@ -322,7 +333,7 @@ impl Ended {
             who: self.who,
             what: self.what,
             outcome: went,
-            // What was done has no reason to give.
+            // What was done has no reason to give, unless it changed nothing.
             why: (!why.is_empty()).then(|| why.to_owned()),
             by: None,
             by_ask: None,
@@ -1838,7 +1849,7 @@ impl Act {
                 }
             }
             if let (Some(work), Some(went), false) = (work, replied.ends, told) {
-                self.end(work, went, &replied.why, now_us);
+                self.end(work, went, replied.why_it_ended(), now_us);
             }
             if let Some(at) = self.asking.iter().position(|(asked, _)| *asked == id) {
                 let (_, call) = self.asking.swap_remove(at);

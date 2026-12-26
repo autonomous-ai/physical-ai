@@ -153,6 +153,7 @@ fn done_is_answered_once_the_ring_shows_it_and_the_loop_never_waits() {
             Went::Did
         )
     );
+    assert_eq!(end.why, None);
 }
 
 /// The ring's word is enough by itself. The bus stores a value a moment after it
@@ -249,7 +250,7 @@ fn what_changes_nothing_is_answered_at_once_and_another_name_is_dropped() {
     let answer = rig.ask("ask-1", "on");
     let told = rig.until(|_, _| answer.try_recv().ok());
     assert_eq!(told["result"]["say"], "It already is.");
-    assert_eq!(rig.end().outcome, Went::Did);
+    assert!(rig.end().changed_nothing());
     let answer = rig.call("ask-2", "volume_up", json!({}));
     let told = rig.until(|_, _| answer.try_recv().ok());
     assert_eq!(told["ok"], false);

@@ -383,7 +383,12 @@ pub fn told(
         }
     }
     match outcome {
-        Some(outcome) if outcome.outcome == Went::Did => taken["state"] = "done".into(),
+        Some(outcome) if outcome.outcome == Went::Did => {
+            taken["state"] = "done".into();
+            if outcome.changed_nothing() {
+                taken["why"] = RobotOutcome::ALREADY.into();
+            }
+        }
         Some(outcome) => {
             let went = match outcome.outcome {
                 Went::Did => "did",

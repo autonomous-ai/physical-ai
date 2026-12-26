@@ -776,7 +776,8 @@ pub fn light_of(world: &Value) -> Option<pai_msgs::WorldLight> {
 pub fn light_now(light: &pai_msgs::WorldLight, now_us: u64) -> String {
     use pai_msgs::LightOwner;
     let mut shows = if light.light.on {
-        format!("{} at level {}", light.light.colour, light.light.level)
+        let (light, most) = (&light.light, pai_msgs::Light::BRIGHTEST);
+        format!("{} at level {} of {most}", light.colour, light.level)
     } else {
         "off".to_owned()
     };
