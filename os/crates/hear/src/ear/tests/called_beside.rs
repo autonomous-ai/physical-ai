@@ -247,7 +247,8 @@ fn another_voice_after_the_callers_is_told_once_it_is_heard() {
 #[test]
 fn while_they_speak_on_the_mind_is_asked_again_with_more_words() {
     let mut with = WithRadio::new("beside-again");
-    with.speaks(RADIO, 4_000);
+    // The radio has words already, even within the old opening window.
+    with.speaks(RADIO, 1_500);
     with.calls(CALLER, 2_000);
     let mut words = 0;
     for finished in [Finished::No, Finished::NotKnown, Finished::No] {

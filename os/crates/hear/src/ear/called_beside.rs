@@ -55,21 +55,26 @@ impl Ear {
     pub(super) fn named(&mut self, began_us: u64) {
         // Said twice, it is the same call: what is theirs began with the first. One said before this line began called in the
         // line before it: a hearing is told again as it is over (contract 0.342), and theirs may be cut out by then.
-        let line_us = self
-            .lines
-            .start_us()
-            .filter(|&line_us| !self.called && began_us > line_us);
-        let Some(line_us) = line_us else {
+        if self.called || self.lines.start_us().is_none_or(|start| began_us <= start) {
             return;
-        };
+        }
         let beside = self.lines.is_beside();
         if beside && let Some(turn) = self.lines.beside(false, monotonic_us()) {
             self.say_turn(&turn);
         }
-        if beside || !NameHeard::opens(began_us, line_us) {
-            self.hears_since(began_us.saturating_sub(NameHeard::SAID_BEFORE_US));
-        } else if let Some((id, address)) = self.addresses.last()
-            && self.lines.open() == Some(id.as_str())
+        // The ordinary reader may already have heard other words, even
+        // before its first settled transcript. Give the judge the part from
+        // the name on. Never correct the opening of that earlier speech.
+        let from_us = began_us.saturating_sub(NameHeard::SAID_BEFORE_US);
+        let address = self
+            .addresses
+            .last()
+            .filter(|(id, _)| self.lines.open() == Some(id.as_str()))
+            .map(|(_, address)| address);
+        if beside || address.is_some_and(|a| a.words_before(from_us.saturating_sub(self.began_us)))
+        {
+            self.hears_since(from_us);
+        } else if let Some(address) = address
             && address.heard(began_us.saturating_sub(self.began_us))
             && self.lines.open_by() == Some(pai_msgs::HeardBy::Parakeet)
             && let Some(service) = self.services.talk.clone()

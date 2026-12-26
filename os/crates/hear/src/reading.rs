@@ -250,6 +250,7 @@ pub async fn read(
             }
             said = next(&mut live) => match said {
                 Ok(heard) => {
+                    whole.address.words(&heard);
                     let (to, asked_for) = (heard.to, heard.asked_for);
                     if words.add(heard) && let Some(text) = words.settled() {
                         told(Told::Grew(write(text,&words,&after)));

@@ -90,7 +90,9 @@ reads `relay/near` and leaves a server that failed is one piece for all three th
 Then the line is open since before the call and grows quiet for nobody, so no pause ends what the caller says (contract
 [0.331](contract/0.331.md)).
 
-1. **`name/heard` in an open line, too late to be its opening:** somebody was speaking already. From the name on Nova hears
+1. **`name/heard` while somebody is already speaking.** The room reader had words before the call,
+   even if still tentative, or the voice beside a previous caller is still going. The age of the line
+   says nothing about who called. From the name on Nova hears
    along on a connection of its own ([since_name.rs](../crates/hear/src/since_name.rs)) and says when each word was spoken.
 2. **The mind is asked whose words they are** (`hearing/line` with `since_name`), one question at a time, with more words each time.
    With them goes whether another voice speaks by now than the one that called (`another_voice`), once `pai-same-voice` could tell.

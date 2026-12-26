@@ -5,12 +5,36 @@ use pai_msgs::address::{GREETINGS, address};
 use std::sync::{Arc, OnceLock};
 
 #[derive(Default, Clone)]
-pub(crate) struct Address(Arc<OnceLock<f64>>);
+pub(crate) struct Address(Arc<Position>);
+
+#[derive(Default)]
+struct Position {
+    name: OnceLock<f64>,
+    first_words: OnceLock<f64>,
+}
 
 impl Address {
+    /// Even an interim reading can place speech before the call. For an
+    /// untimed reader the end of that result is an upper bound.
+    pub fn words(&self, heard: &crate::words::Heard) {
+        if !heard.words.is_empty() {
+            let to = heard.each.first().map_or(heard.to, |word| word.to);
+            if to > 0.0 {
+                let _ = self.0.first_words.set(to);
+            }
+        }
+    }
+
+    pub fn words_before(&self, offset_us: u64) -> bool {
+        self.0
+            .first_words
+            .get()
+            .is_some_and(|&to| to <= offset_us as f64 / 1_000_000.0)
+    }
+
     /// Only the first call opens the line. Rising and final reports name the same sound.
     pub fn heard(&self, offset_us: u64) -> bool {
-        self.0.set(offset_us as f64 / 1_000_000.0).is_ok()
+        self.0.name.set(offset_us as f64 / 1_000_000.0).is_ok()
     }
 
     pub fn write(&self, text: &str, each: &[Word]) -> String {
@@ -18,7 +42,7 @@ impl Address {
     }
 
     pub fn live(&self, text: &str, each: &[Word], after: &[Word]) -> String {
-        let Some(&at) = self.0.get() else {
+        let Some(&at) = self.0.name.get() else {
             return text.to_owned();
         };
         // The detector dates the sound, not a word boundary. Never use its time or a word
