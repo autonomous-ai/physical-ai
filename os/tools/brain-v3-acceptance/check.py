@@ -52,7 +52,7 @@ SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", 
            "split-conversation", "new-lamp", "new-lamp-restarted", "settings")
 SCENES += ("reminder-asked", "asked-while-writing")
 SCENES += ("act-sounds", "act-sounds-talk", "act-sounds-stop")
-SCENES += ("come-back", "made-returns")
+SCENES += ("come-back", "made-returns", "made-turns")
 SCENES += ("memory-put-right", "words-of-harm", "forget-everything")
 SCENES += ("asked-from-then-on",)
 SCENES += ("thought-hello-waits",)
@@ -5533,6 +5533,50 @@ def scene_made_returns(messages, report, args, requests):
                 wrong.append(f"{len(lines)} line(s) said, not one hello")
         one_case(report, name, wrong, "she is told as nobody it knows, and nothing of Ana's" if what == "stranger" else
                  f"by name, away {away[1]} {away[2]}" + (", and nothing she said" if what == "two" else ", with what she said, and one hello") if not wrong else "")
+
+
+# A hello is worded once they have turned, and its first sound is some hundreds of ms after that.
+TURN_SAID_US, TURN_EARLY_US = 4_000_000, 200_000
+
+
+def scene_made_turns(messages, report, args, requests):
+    """A hello the thinking keeps is said once, as they turn to the lamp, whenever that is, and at once to whoever comes in turned to it. Whoever
+    goes without turning gets none, and nor does whoever has spoken with it before they turn: they get their answer."""
+    first = {}
+    for look in on(messages, "humans/faces/tracked"):
+        for face in look.payload.get("faces") or []:
+            if str(face.get("id")).startswith("scene"):
+                first.setdefault(face["id"], look.at_us)
+    came = sorted(first.values())
+    faced = events(messages, "facing")
+    for number, case in enumerate(the_cases(report, args), 1):
+        what, wrong = case["what"], []
+        name = f"{number}-{what}"
+        if len(came) < case["arrival"]:
+            one_case(report, name, ["they never came into view: not played"], "")
+            continue
+        at = came[case["arrival"] - 1]
+        end = at + (case["stays_s"] + 8) * 1_000_000
+        said = [m for m in lines_of_its_own(messages) if at <= m.at_us < end]
+        hellos = [m for m in said if "hello" in m.payload["text"].lower()]
+        turned = [m for m in faced if at <= m.at_us < end]
+        after = None
+        if what in ("soon", "late", "facing"):
+            if not turned:
+                wrong.append("that they turned was never told")
+            if len(hellos) != 1:
+                wrong.append(f"{len(hellos)} hello(s)")
+            if turned and hellos:
+                after = (hellos[0].at_us - turned[0].at_us) / 1e6
+                if not -TURN_EARLY_US <= hellos[0].at_us - turned[0].at_us <= TURN_SAID_US:
+                    wrong.append(f"its hello {after:.1f} s after they turned")
+        else:
+            if hellos:
+                wrong.append(f"{len(hellos)} hello(s), " + ("and they never turned" if what == "never" else "after they had spoken with each other"))
+            if what == "speaks" and len(said) - len(hellos) != 1:
+                wrong.append(f"{len(said) - len(hellos)} answer(s) to what they asked")
+        one_case(report, name, wrong, {"never": "no hello", "speaks": "its answer, and no hello after it"}.get(what) or
+                 (f"one hello, {after:.1f} s after they turned" if after is not None else ""))
 
 
 def result_value(result):

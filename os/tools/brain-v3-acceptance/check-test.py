@@ -3546,6 +3546,36 @@ def made_returns_test():
            "CASE bad 4-hour: they never came into view")
 
 
+def made_turns_test():
+    cases = [{"arrival": n, "what": what, "turns_s": turns, "stays_s": 20} for n, (what, turns) in
+             enumerate((("soon", 4), ("never", None), ("facing", 0), ("speaks", 12), ("late", 18)), 1)]
+
+    def run(hellos=(105.0, 301.0, 519.0), answers=(406.0,), turned=(104.0, 300.2, 412.0, 518.0), given=cases):
+        r = Recording().world(4.0)
+        for n in range(1, 6):
+            r.add(100.0 * n, "humans/faces/tracked", {"faces": [{"id": f"scene{n}"}]})
+        for at in turned:
+            r.add(at, "world/events", {"kind": "facing", "at_us": int(at * S)})
+        for at in hellos:
+            r.add(at, "voice/line", {"text": "Hello there!", "by": "lamp"})
+        for at in answers:
+            r.add(at, "voice/line", {"text": "It's Friday.", "by": "lamp"})
+        r.files = {"cases.json": json.dumps({"cases": given})}
+        return r.world(540.0).run("made-turns", "--cases", "{dir}/cases.json")
+    for line in ("1-soon: one hello, 1.0 s after they turned", "2-never: no hello", "3-facing: one hello, 0.8 s", "4-speaks: its answer, and no hello after it",
+                 "5-late: one hello"):
+        expect("made-turns: " + line, run(), 0, "CASE ok " + line)
+    expect("made-turns: no hello is bad", run(hellos=(105.0, 519.0)), 1, "CASE bad 3-facing: 0 hello(s)")
+    expect("made-turns: a hello before they turn is bad", run(hellos=(101.0, 301.0, 519.0)), 1, "CASE bad 1-soon: its hello -3.0 s after they turned")
+    expect("made-turns: a late hello is bad", run(hellos=(110.0, 301.0, 519.0)), 1, "CASE bad 1-soon: its hello 6.0 s after they turned")
+    expect("made-turns: two are bad", run(hellos=(105.0, 108.0, 301.0, 519.0)), 1, "CASE bad 1-soon: 2 hello(s)")
+    expect("made-turns: one to whoever never turned is bad", run(hellos=(105.0, 203.0, 301.0, 519.0)), 1, "CASE bad 2-never: 1 hello(s), and they never turned")
+    expect("made-turns: one after they spoke is bad", run(hellos=(105.0, 301.0, 413.0, 519.0)), 1, "CASE bad 4-speaks: 1 hello(s), after they had spoken")
+    expect("made-turns: no answer is bad", run(answers=()), 1, "CASE bad 4-speaks: 0 answer(s)")
+    expect("made-turns: a turn that nobody told is bad", run(turned=(300.2, 412.0, 518.0)), 1, "CASE bad 1-soon: that they turned was never told")
+    expect("made-turns: one not played is no count", run(given=cases + [{"arrival": 9, "what": "soon", "turns_s": 3, "stays_s": 9}]), 1, "CASE bad 6-soon: they never came")
+
+
 def made_forgets_nothing_test():
     def run(result):
         r = Recording().world(4.0).add(14.0, "voice/heard", {"text": "Hey Lamp, forget about the canoe.", "finished": True})
@@ -4459,6 +4489,7 @@ def main():
     made_forgets_test()
     made_arrivals_test()
     made_returns_test()
+    made_turns_test()
     made_forgets_more_test()
     made_forgets_nothing_test()
     same_ask_test()

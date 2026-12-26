@@ -321,6 +321,38 @@ def returns(draw):
     return events, turns, cases, None, thoughts
 
 
+def turns(draw):
+    """Somebody comes in, and the thinking has a hello for them when they turn to the lamp (contract 0.288). They turn soon, or only after a
+    good while; they go without turning; they come in turned to it already; or they speak to it first and turn then. In any order, each in
+    an empty room."""
+    rounds = ["soon", "late", "never", "facing", "speaks"]
+    draw.shuffle(rounds)
+    keeps = "\n".join(("seeing: somebody", "listening: nothing", "the people: somebody", "the mood: calm", "awareness: somebody came in",
+                       "thought: nothing", "habits: nothing", "action selection: nothing", "learning: nothing", "actions:", "- when they turn to me: say hello"))
+    quiet = keeps.replace("somebody came in", "the desk").replace("\n- when they turn to me: say hello", " nothing")
+    events, cases, now = [(2, "look away")], [], 4.0
+    for arrival, what in enumerate(rounds, 1):
+        way = draw.choice(("arrive", "arrive left there", "arrive right there"))
+        turns_s = {"soon": draw.choice((3, 4, 6)), "late": draw.choice((18, 26, 34)), "facing": 0, "speaks": 12}.get(what)
+        events += [(now - 1, "look back" if what == "facing" else "look away"), (now, "face new"), (now, way)]
+        if what == "speaks":
+            events.append((now + 3, f"speak {at(now + 5)} Hey Lamp, what day is it?"))
+        if turns_s:
+            events.append((now + turns_s, "look back"))
+        stays = (turns_s or 0) + draw.choice((9, 11, 13))
+        cases.append({"arrival": arrival, "what": what, "turns_s": turns_s, "stays_s": stays})
+        # Gone, and the room empty for long enough that the next one is a stay of their own.
+        gone = now + stays
+        events.append((gone, "leave"))
+        if arrival < len(rounds):
+            events.append((gone + 4, f"pass {gone + 97:.1f}"))
+        now = gone + 100
+    events.append((gone + 9, "end"))
+    script = [{"when": ": arrived", "first_ms": 300, "every_ms": 5, "say": keeps}] * len(rounds) + [{"again": True, "first_ms": 800, "every_ms": 5, "say": quiet}]
+    return events, [{"when": "what day is it", "first_ms": 400, "every_ms": 20, "say": "It's Friday."},
+                    {"again": True, "first_ms": 400, "every_ms": 20, "say": "Hello there!"}], cases, None, script
+
+
 # Names that nothing else in the lamp's words has, and things of two words that share one.
 NAMES = ("Ottilie", "Bertrand", "Leopold", "Winifred", "Rosalind", "Cornelius")
 PARTIES = ("harvest", "rooftop", "costume", "birthday", "farewell", "midsummer")
@@ -759,7 +791,7 @@ def arrivals(draw):
 
 
 KINDS = {"timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
-         "forgets-more": forgets_more, "company": company, "stops": stops, "touches": touches, "slides": slides, "returns": returns}
+         "forgets-more": forgets_more, "company": company, "turns": turns, "stops": stops, "touches": touches, "slides": slides, "returns": returns}
 
 
 def make(kind, seed, folder):
