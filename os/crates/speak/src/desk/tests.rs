@@ -817,6 +817,21 @@ fn an_answer_goes_on_once_the_sound_beside_it_is_known_to_have_no_word() {
         "{told:?}"
     );
 
+    // Called by a name that nobody has read yet, it is silent at once.
+    let mut room = Room::new();
+    room.desk.ask(for_somebody("a"), line("t-a")).unwrap();
+    room.steps(4);
+    room.desk
+        .talks(of_line("l-2", TurnState::Pausing, Some(false)));
+    let before = room.heard();
+    room.steps(3);
+    assert!(room.heard() > before, "it goes on");
+    room.desk.judged(&early("l-2"));
+    room.steps(3);
+    let heard = room.heard();
+    room.steps(20);
+    assert_eq!(room.heard(), heard, "they call it");
+
     let mut room = Room::new();
     room.desk
         .talks(of_line("l-2", TurnState::Pausing, Some(false)));
