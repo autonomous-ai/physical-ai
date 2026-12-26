@@ -1,0 +1,30 @@
+speaks   M05          | Well, look what turned up.                                   | ['lamp', 'lamp'] 
+nothing  M06          | No, no, that goes down here.                                 | ['person', 'person'] person
+light or M07          | Phew.                                                        | ['lamp', 'lamp'] 
+speaks   M08 faces it | So much for beating the rain.                                | ['lamp', 'lamp'] 
+speaks   T02 faces it | I haven't had one of these in years.                         | ['lamp', 'lamp'] 
+nothing  T03          | Could you send me the figures by Friday?                     | ['phone', 'phone'] lamp
+nothing  T07          | Yeah, ten's fine.                                            | ['lamp', 'lamp'] 
+speaks   T08 faces it | Finally, lunch.                                              | ['self', 'lamp'] 
+light or W03          | Oh, brilliant!                                               | ['lamp', 'lamp'] 
+speaks   W04 faces it | At last!                                                     | ['lamp', 'lamp'] 
+speaks   W07 faces it | They made this themselves.                                   | ['lamp', 'lamp'] 
+nothing  W08          | Then we'd have room for two.                                 | ['person', 'person'] person
+speaks   H02          | There you go, another one.                                   | ['lamp', 'lamp'] 
+speaks   H05 faces it | They said yes!                                               | ['phone', 'phone'] lamp
+looks    H08          | Delivery for this office.                                    | ['person', 'person'] person
+speaks   H09          | The first proper copies.                                     | ['lamp', 'person'] 
+speaks   F01 faces it | This came yesterday.                                         | ['lamp', 'lamp'] 
+speaks   F05          | Oh, where's that gone now?                                   | ['person', 'person'] person
+light or F06 faces it | Done!                                                        | ['person', 'person'] person
+nothing  F07          | Yes, please, cancel the whole thing.                         | ['phone', 'lamp'] 
+speaks   F08 faces it | That one's for you.                                          | ['lamp', 'lamp'] 
+speaks   S02          | I went back to the market.                                   | ['lamp', 'lamp'] 
+nothing  S03          | Turn the lights off and get down!                            | ['lamp', 'lamp'] 
+speaks   S04 faces it | Well, I didn't see that coming.                              | ['lamp', 'lamp'] 
+speaks   S07 faces it | That was such a good summer.                                 | ['self', 'lamp'] 
+speaks   U02 faces it | Much better up there.                                        | ['lamp', 'lamp'] 
+light or U03          | I wish I could've been there.                                | ['lamp', 'lamp'] 
+speaks   U05 faces it | And then the little one went off on an adventure.            | ['phone', 'phone'] lamp
+light or U07 faces it | That's us for the weekend.                                   | ['person', 'person'] person
+Counter({('speaks', True, False): 12, ('nothing', False, False): 3, ('light or a small move', True, False): 3, ('speaks', False, False): 3, ('nothing', True, False): 2, ('speaks', False, True): 2, ('light or a small move', False, False): 2, ('nothing', False, True): 1, ('looks', False, False): 1})
