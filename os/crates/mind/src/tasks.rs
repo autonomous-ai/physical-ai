@@ -273,8 +273,9 @@ pub fn tools(places: &[String]) -> Vec<Value> {
             json!({"type": "object", "properties": {
                 "task": {"type": "string", "description": "The work, as the person asked for it."},
                 "on": on(places),
-                "tell": {"type": "boolean", "description": "True only when they asked to be told as \
-                    it ends (\"let me know when it's done\"). Leave it out otherwise."},
+                "tell": {"type": "boolean", "description": "They hear of the result either \
+                    way. True when they said they want to (\"let me know when it's done\"). Leave \
+                    it out otherwise."},
                 BESIDE: beside()},
                 "required": ["task"]}),
         ),
