@@ -564,8 +564,6 @@ impl Server {
             }
             return !read;
         }
-        // A recall asked `ahead`: what was kept for the line, never the store,
-        // on the watcher's own clock (`crate::ahead::watch`).
         // The talker gets one bit, never the setup name (0.298).
         if op == Operation::Recall
             && let Some(id) = request.body.get("is_owner")
@@ -583,6 +581,8 @@ impl Server {
             }
             return false;
         }
+        // A recall asked `ahead`: what was kept for the line, never the store,
+        // on the watcher's own clock (`crate::ahead::watch`).
         if op == Operation::Recall
             && let Some(ahead) = request.body.get("ahead").cloned()
         {

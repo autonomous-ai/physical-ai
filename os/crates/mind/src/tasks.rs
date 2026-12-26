@@ -92,7 +92,7 @@ pub fn tools() -> Vec<Value> {
     vec![
         function(
             MAKE_SKILL,
-            "When they request a reusable skill or agree to your offer to make one, give your agent the full wish in their words, including what to do and when. Never pass just a yes. For one-off work, timers and reminders use their own tools. When making, tell them the agent is writing it. The result comes separately.",
+            "When they request a reusable skill or agree to your offer to make one, give your agent the full wish in their words, including what to do and when. For one-off work, timers and reminders use their own tools. When making, tell them the agent is writing it. The result comes separately.",
             json!({"type":"object","properties":{"wish":{"type":"string","description":"The whole request including the original words before any confirmation."}},"required":["wish"],"additionalProperties":false}),
         ),
         function(

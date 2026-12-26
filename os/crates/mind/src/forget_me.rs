@@ -48,9 +48,7 @@ pub struct Asked {
 /// Whether they said yes, as the model is asked it. Beside its answer and its choice of a function it
 /// took a question or a doubt for a yes 5 times of 20, and by itself 0 of 60, with every one of 30
 /// yeses seen (core-loop-m2 on #12964, 26 Dec).
-const YES: &str = "You asked somebody whether to forget everything you know about them, for good. You are \
-given your question and what they said next. Did they say yes to it? Answer with one word: yes or no. A \
-question about it, a doubt or another subject isn't a yes.";
+const YES: &str = "You are given your question and what they said next. Did they say yes to it? Answer with one word: yes or no. A question about it, a doubt or another subject isn't a yes.";
 
 /// Whether `words` are a yes to what they were `asked`. With no clear yes it is none.
 pub async fn is_yes(model: &dyn Model, asked: &Asked, words: &str) -> bool {
@@ -60,20 +58,18 @@ pub async fn is_yes(model: &dyn Model, asked: &Asked, words: &str) -> bool {
         quoted(&asked.question),
         quoted(words)
     );
-    let question = if let Some(name) = &asked.page {
-        format!(
-            "Did you ask them to permanently remove the skill {name}, and did they clearly agree to that? A question, a wish to turn it off, a different subject or doubt is not consent. Answer with one word: yes or no."
-        )
-    } else {
-        YES.to_owned()
+    let question = match &asked.page {
+        Some(name) => format!(
+            "Verify that the question was to permanently delete the skill {name} and that they agreed to delete it. Turning it off is different. {YES}"
+        ),
+        None => format!(
+            "You asked somebody whether to forget everything you know about them, for good. {YES}"
+        ),
     };
     match crate::for_me::one_word(model, Ask::line(&question, &told, Vec::new())).await {
         Ok(word) => word.eq_ignore_ascii_case("yes"),
         Err(why) => {
-            eprintln!(
-                "pai-mind: whether they said yes to being forgotten isn't known: {}",
-                why.0
-            );
+            eprintln!("pai-mind: their confirmation isn't known: {}", why.0);
             false
         }
     }
