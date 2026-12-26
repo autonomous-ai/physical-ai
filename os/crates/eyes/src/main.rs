@@ -2412,9 +2412,19 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                             taking.one_face = Some(replace);
                             taking.apart = apart;
                             taking.known_only = known_only;
-                            taking.of = of;
-                            who.taking = Some((taking, to));
-                            continue;
+                            // Whoever said it, by a print from before that. With none, nobody can
+                            // tell that a face is theirs, and none is kept.
+                            let print = (of.as_ref()).map(|said| bus_out.as_ref()?.print_of(said));
+                            match print {
+                                Some(None) => {
+                                    serde_json::json!({"error": NotTaken::NotThem.code()})
+                                }
+                                print => {
+                                    taking.of = print.flatten();
+                                    who.taking = Some((taking, to));
+                                    continue;
+                                }
+                            }
                         }
                         None => serde_json::json!({"error": "not_a_name"}),
                     },
@@ -3655,12 +3665,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                             }
                             if let Some((taking, _)) = who.taking.as_mut() {
                                 pai_eyes::record::took(&mut look_record, "taking");
-                                taking.look(
-                                    &heights,
-                                    near_id.as_deref(),
-                                    followed.as_deref(),
-                                    print,
-                                );
+                                taking.look(&heights, print);
                             } else {
                                 // Who is held after this check: one library
                                 // function a replay runs too (`identity::check`);
