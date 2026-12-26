@@ -603,9 +603,7 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
              are to be quiet.",
             json!({"type": "object", "properties": {
                 "text": {"type": "string",
-                    "description": "one short sentence to yourself, with every condition they gave. \
-                                    You read it beside others too: of what stays between the two of \
-                                    you it says only when they told you and from whom to keep it"},
+                    "description": "one short sentence to yourself, with every condition they gave"},
                 UNTIL: {"type": "string",
                     "description": "only when they said for how long: the day and time it ends, by \
                                     your clock, as YYYY-MM-DDTHH:MM"},
