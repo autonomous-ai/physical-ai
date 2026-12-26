@@ -963,8 +963,9 @@ impl Call {
             return;
         }
         let kind = match line.answer {
-            // Of a sound already known it is no new stop: that one was told.
-            Some(Answer::Asks(kind)) if line.sound_open => kind,
+            // Of a sound already known it is no new stop: that one was told. A line in which none was
+            // heard has its words alone.
+            Some(Answer::Asks(kind)) if line.sound_open || line.words_known_us == 0 => kind,
             Some(Answer::NobodyKnows) if line.sound_open => CallKind::Pause,
             _ => return,
         };
