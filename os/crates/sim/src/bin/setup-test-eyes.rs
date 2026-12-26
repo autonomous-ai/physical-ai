@@ -81,6 +81,12 @@ fn main() {
         eyes.turn(
             faces.as_ref().map(|_| Seen {
                 heights: &heights,
+                face: faces.as_ref().and_then(|look| {
+                    look.faces
+                        .iter()
+                        .max_by(|a, b| (a.ymax - a.ymin).total_cmp(&(b.ymax - b.ymin)))
+                        .map(|face| face.id.as_str())
+                }),
                 print: &mut sample,
             }),
             true,

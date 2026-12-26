@@ -153,6 +153,10 @@ jobs:
           include-hidden-files: true
           retention-days: 7
 
+      - name: setup meeting regression tests
+        working-directory: os
+        run: cargo test --locked -p pai-setup --lib meeting::tests
+
   scenes:
     name: brain v3 — the stream's flows on the virtual lamp (${{ matrix.part }} of 3)
     needs: build
