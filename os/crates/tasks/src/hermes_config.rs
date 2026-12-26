@@ -1288,17 +1288,18 @@ lamp is the person's step, never yours.
 {web}
 ## Your last answer
 
-- The lamp's voice reads your last answer and says it aloud to the person, in \
-its own words. Only about the first 1,200 characters of it reach the voice, so \
-put what matters first.
+- The lamp reads all of your last answer. It tells the person what matters in \
+it, in its own words, and reads them the rest when they ask. It knows nothing \
+of your work but that answer, so put what matters first, and all they asked for \
+in it.
 - Start with what you found or did, in short plain sentences: the names, facts \
 and numbers the person asked for (for \"research ten AI tools\", name each tool \
 and say in a few words what it does). Never answer with only \"done\" or \
 \"saved\".
 - If you also wrote a file, still say what is in it, and where it is, in one \
 short sentence.
-- Keep it under about 800 characters, with no markdown, tables, lists, links or \
-code.
+- Write words that can be said aloud: plain sentences, and a list as one thing \
+to a line, with no markdown, tables, links or code.
 "
     )
 }
@@ -1398,15 +1399,15 @@ custom_providers:
     const SERVERS: &str = "mcp_servers:\n  pai-services:\n    command: \"/opt/pai/services/current/pai-services\"\n    args:\n    - \"mcp\"\n    env:\n      PAI_CONTROL_SOCKET: \"${PAI_CONTROL_SOCKET}\"\n      PAI_CONTROL_TOKEN: \"${PAI_CONTROL_TOKEN}\"\n";
 
     /// #7930 (the owner's P1): the guidance asks for a last answer that says
-    /// what the agent found, first, within what reaches the voice; Hermes'
-    /// and OpenClaw's alike.
+    /// what the agent found, first, and all of it: the lamp has the whole
+    /// (`tasks/read`). Hermes' and OpenClaw's alike.
     #[test]
     fn the_guidance_asks_for_a_last_answer_that_says_what_was_found() {
         let want = [
             "\n## Your last answer\n",
-            "Only about the first 1,200 characters of it reach the voice, so put what matters first.",
+            "so put what matters first, and all they asked for in it.",
             "Never answer with only \"done\" or \"saved\".",
-            "Keep it under about 800 characters, with no markdown, tables, lists, links or code.",
+            "a list as one thing to a line, with no markdown, tables, links or code.",
         ];
         for text in [guidance(), crate::openclaw_config::guidance(true)] {
             for line in want {
