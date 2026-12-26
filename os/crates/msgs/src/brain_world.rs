@@ -967,6 +967,15 @@ impl GateSenses {
             .lasting(Self::LASTS)
     }
 
+    /// Whether somebody shut them: the slide, a mute, or a lamp put to sleep. Any other reason is a fault, or a gate that
+    /// doesn't know yet, and nobody asked for silence.
+    pub fn shut_by_a_person(&self) -> bool {
+        matches!(
+            self.why.as_deref(),
+            Some("slide" | "muted" | "put_to_sleep")
+        )
+    }
+
     pub fn check(&self) -> Result<(), Invalid> {
         match &self.why {
             Some(why) => check_code("why", why),
