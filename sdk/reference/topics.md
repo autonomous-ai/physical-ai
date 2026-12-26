@@ -7019,7 +7019,8 @@ Example values (made up from the type, not from a lamp):
     "ended": "whole",
     "why": "example",
     "back_at": 1,
-    "withheld": "care"
+    "withheld": "care",
+    "own": "turn_lost"
   },
   "said_us": 1,
   "caller": {
@@ -9615,6 +9616,7 @@ One piece of a talk, as the words are written: what a `voice/say` carries beside
 | `why` | string (may be absent) | — | Why it `failed`, when the voice can say something of it (`TalkPiece::USAGE_LIMIT`); absent for any other failure. |
 | `back_at` | integer (may be absent) | s since 1970 | When the model answers again, in seconds since 1970 UTC, if its service said. |
 | `withheld` | one of `care`, `forgot`, `sign_in` (may be absent) | — | Why no record may have the talk's words from here on (contract 0.235): the voice keeps them out of its memory and its summary. |
+| `own` | string, see [`OwnLine`](#type-ownline) (may be absent) | — | Which of the lamp's own fixed sentences the talk is, when no model wrote its words: with the first piece. |
 
 <a id="type-talkwait"></a>
 

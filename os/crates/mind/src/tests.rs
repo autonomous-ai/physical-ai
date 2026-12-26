@@ -12551,7 +12551,10 @@ async fn an_answer_that_could_not_be_said_is_told() {
         let mut talks: Vec<&str> = ids.collect();
         talks.dedup();
         assert_eq!(talks.len(), 2, "{online:?}");
-        assert_eq!(pieces.last().unwrap().0.text, told, "{online:?}");
+        let last = &pieces.last().unwrap().0;
+        assert_eq!(last.text, told, "{online:?}");
+        // The voice says which of the lamp's own sentences it is.
+        assert!(last.own.is_some(), "{online:?}");
     }
 }
 

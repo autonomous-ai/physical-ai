@@ -149,6 +149,7 @@ pub fn line(
         why: None,
         back_at: None,
         withheld: None,
+        own: None,
     };
     let ask = act(ActionKind::Talk, id, run, "say", args, at_us);
     Some(Ok(ActRequest {

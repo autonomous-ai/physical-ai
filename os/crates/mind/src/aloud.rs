@@ -13,7 +13,7 @@ use crate::{CutHeard, EarlierLine, LineWas};
 use pai_bus::service::Server;
 use pai_msgs::{
     AnswerEnd, AnswerOver, CallKind, CallVerdict, Called, CalledWhy, HeardBy, HearingLine,
-    MindHearRequest, ReadAgain, TalkPiece, Went, trouble,
+    MindHearRequest, OwnLine, ReadAgain, TalkPiece, Went, trouble,
 };
 use serde::Deserialize;
 use serde_json::Value;
@@ -516,6 +516,17 @@ enum Trouble {
     Line(&'static str),
     /// The line with a place to turn.
     Said,
+}
+
+/// Which of the lamp's own sentences `line` is, one of [`trouble`]'s by its English words.
+fn own_line(line: &str) -> OwnLine {
+    match line {
+        trouble::OFFLINE => OwnLine::Offline,
+        trouble::BACK_ONLINE => OwnLine::BackOnline,
+        trouble::SLOW => OwnLine::ServiceDown,
+        pai_msgs::TURN_LOST => OwnLine::TurnLost,
+        _ => OwnLine::Other,
+    }
 }
 
 /// How a talk went.
@@ -1224,6 +1235,8 @@ impl Mind {
         let mut begins_by = Instant::now();
         // What the voice was given of it.
         let (mut given, mut marks) = (String::new(), Vec::new());
+        // The lamp's own sentence that is all there is of it.
+        let mut instead = None;
         let went = loop {
             while let Ok(more) = left.words.try_recv() {
                 left.text.push_str(&more);
@@ -1264,6 +1277,8 @@ impl Mind {
                     let (line, words) = self.trouble_of_the_model(begun, limit);
                     if begun {
                         left.text.push_str("... ");
+                    } else {
+                        instead = Some(line);
                     }
                     left.text.push_str(&words);
                     left.trouble = Some(Trouble::Line(line));
@@ -1307,6 +1322,8 @@ impl Mind {
                 // Known before any of those words are written ([`Self::may_say_a_sign_in`]).
                 withheld: (self.untold([&talk.answers.to_owned()]))
                     .map(|_| pai_msgs::memory_record::Withheld::SignIn),
+                // Said in place of an answer that never began.
+                own: instead.map(own_line),
             };
             marks.extend(new);
             match self.say_piece(talk, piece).await {
@@ -1492,16 +1509,22 @@ impl Mind {
             "pai-mind: {}: it couldn't be said: a line that is kept is",
             talk.id
         );
-        let said = self.say_line(talk.answers, talk.lines, words).await;
+        let own = place.is_none().then(|| own_line(line));
+        let said = (self.say_line(talk.answers, talk.lines, (own, words))).await;
         if said && place.is_none() && line == trouble::OFFLINE {
             self.say_when_online_again();
         }
         said
     }
 
-    /// Says `words`, all there is of a talk of its own that answers `line`, and tells whether they were
-    /// heard whole.
-    async fn say_line(&self, line: &str, lines: &[String], words: String) -> bool {
+    /// Says `words`, the sentence of the lamp's own that `own` names, as all there is of a talk that answers
+    /// `line`, and tells whether they were heard whole.
+    async fn say_line(
+        &self,
+        line: &str,
+        lines: &[String],
+        (own, words): (Option<OwnLine>, String),
+    ) -> bool {
         let id = new_id("d");
         let talk = Talk {
             id: &id,
@@ -1523,6 +1546,7 @@ impl Mind {
             why: None,
             back_at: None,
             withheld: None,
+            own,
         };
         if self.say_piece(&talk, piece).await.is_err() {
             return false;
@@ -1553,7 +1577,8 @@ impl Mind {
             let there = mind.world().await;
             if there.is_some_and(|world| world["people_in_view"].as_u64().unwrap_or(0) > 0) {
                 let words = trouble::in_language(trouble::BACK_ONLINE, &mind.senses.place().1);
-                mind.say_line("", &[], words.to_owned()).await;
+                mind.say_line("", &[], (Some(OwnLine::BackOnline), words.to_owned()))
+                    .await;
             }
         });
     }
@@ -1576,7 +1601,11 @@ impl Mind {
         } else {
             let words = trouble::in_language(pai_msgs::TURN_LOST, &self.senses.place().1);
             said = self
-                .say_line(line, &[line.to_owned()], words.to_owned())
+                .say_line(
+                    line,
+                    &[line.to_owned()],
+                    (Some(OwnLine::TurnLost), words.to_owned()),
+                )
                 .await;
         }
         // That talk may be refused before the voice has it. This says of the line what is said of every other.
@@ -1618,6 +1647,7 @@ impl Mind {
             why: None,
             back_at: None,
             withheld: None,
+            own: None,
         };
         let _ = self.say_piece(&talk, piece).await;
     }

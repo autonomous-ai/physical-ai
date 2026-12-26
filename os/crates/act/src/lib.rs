@@ -2082,6 +2082,7 @@ fn alone_request(line: &str, words: String, now_us: u64) -> ActRequest {
             why: None,
             back_at: None,
             withheld: None,
+            own: None,
         }),
         said_us: None,
         caller: None,

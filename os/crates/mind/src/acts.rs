@@ -1545,6 +1545,7 @@ impl Actors for BusActors {
                 why: None,
                 back_at: None,
                 withheld: None,
+                own: None,
             };
             asked = json!(piece);
             // The voice lets an answer go first by this (Arena on #12992: left out, it didn't).

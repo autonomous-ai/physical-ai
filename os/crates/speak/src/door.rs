@@ -106,6 +106,7 @@ fn of(body: &Value, unit: &str, call: &str, now_us: u64) -> Result<Read, &'stati
             why: None,
             back_at: None,
             withheld: None,
+            own: None,
         })
     };
     if let Some(piece) = piece.as_ref().filter(|_| is_talk) {
@@ -185,7 +186,10 @@ fn of(body: &Value, unit: &str, call: &str, now_us: u64) -> Result<Read, &'stati
             scope: None,
             ask: Some(call.to_owned()),
             // The mind rings for a scheduled call. A part may ring for a warning too.
-            own: (unit == "pai-mind.service" && rings).then_some(pai_msgs::OwnLine::Reminder),
+            own: match unit == "pai-mind.service" && rings {
+                true => Some(pai_msgs::OwnLine::Reminder),
+                false => piece.own,
+            },
             answers: text(body, "answers_line").filter(|line| is_id(line)),
         }
     });
@@ -307,6 +311,17 @@ mod tests {
             );
             assert_eq!(own(&goal, ACT), None);
         }
+    }
+
+    /// A sentence no model wrote says which it is; an answer doesn't.
+    #[test]
+    fn the_lamps_own_sentence_keeps_its_name() {
+        let mut goal = json!({"talk": "d-1", "n": 1, "text": "I'm back online.", "ended": "whole",
+            "start_before_us": 9 * S, "claim": claim("skill")});
+        let own = |body: &Value| first(body, "pai-act.service").unwrap().line.unwrap().own;
+        assert_eq!(own(&goal), None);
+        goal["own"] = json!("back_online");
+        assert_eq!(own(&goal), Some(pai_msgs::OwnLine::BackOnline));
     }
 
     #[test]

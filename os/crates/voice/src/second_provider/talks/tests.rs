@@ -13,6 +13,7 @@ fn piece(n: u32, text: &str) -> TalkPiece {
         why: None,
         back_at: None,
         withheld: None,
+        own: None,
     }
 }
 
