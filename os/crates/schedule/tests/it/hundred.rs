@@ -347,6 +347,83 @@ fn skip_after_the_last_reminder_in_a_day_or_week_reports_the_next_without_a_writ
 }
 
 #[test]
+fn a_return_day_is_outside_the_break_even_across_new_year_and_a_clock_change() {
+    for (now, back, last, next) in [
+        (
+            "2026-12-28T08:00:00",
+            "friday",
+            "Thursday 2026-12-31",
+            "2027-01-01T10:00:00",
+        ),
+        (
+            "2026-12-28T08:00:00",
+            "wednesday",
+            "Tuesday 2026-12-29",
+            "2026-12-30T10:00:00",
+        ),
+        (
+            "2026-03-28T08:00:00",
+            "2026-03-30",
+            "Sunday 2026-03-29",
+            "2026-03-30T10:00:00",
+        ),
+    ] {
+        let lamp = Lamp::new(ms(now), true);
+        let call = |name: &str, args: Value| {
+            lamp.call(&Call {
+                name: name.into(),
+                args,
+            })
+            .unwrap()
+        };
+        call(
+            "repeat_reminder",
+            json!({"text":"water","time":"10:00","every":"daily"}),
+        );
+        let answer = call(
+            "skip_reminder",
+            json!({"id":1,"day":"today","back_on":back}),
+        );
+        assert_eq!(answer["last_silent_day"], last);
+        assert_eq!(answer["due_unix_ms"], ms(next));
+        lamp.starts(ms(now));
+        assert_eq!(
+            lamp.runs(ms(next), None),
+            [(next.to_owned(), "water".to_owned())]
+        );
+    }
+}
+
+#[test]
+fn a_return_day_cannot_also_be_an_inclusive_end_a_time_or_a_restore() {
+    let lamp = Lamp::new(ms("2026-12-28T08:00:00"), true);
+    let call = |name: &str, args: Value| {
+        lamp.call(&Call {
+            name: name.into(),
+            args,
+        })
+    };
+    call(
+        "repeat_reminder",
+        json!({"text":"water","time":"10:00","every":"daily"}),
+    )
+    .unwrap();
+    let revision = lamp.engine.borrow().revision();
+    for args in [
+        json!({"id":1,"day":"today","back_on":"friday","through":"friday"}),
+        json!({"id":1,"day":"today","back_on":"today"}),
+        json!({"id":1,"day":"today","back_on":"friday","restore":true}),
+        json!({"id":1,"day":"today","back_on":"friday","time":"10:00"}),
+        json!({"id":1,"day":"next","back_on":"friday"}),
+        json!({"id":1,"day":"this_week","back_on":"friday"}),
+    ] {
+        assert!(call("skip_reminder", args.clone()).is_err(), "{args}");
+        assert_eq!(lamp.engine.borrow().revision(), revision);
+    }
+    assert_eq!(lamp.runs(ms("2026-12-28T10:00:00"), None).len(), 1);
+}
+
+#[test]
 fn the_answer_names_the_end_of_this_pause_even_with_other_dates_left_out() {
     for (last, named, next) in [
         ("thursday", "Thursday 2026-12-31", "2027-01-01T10:00:00"),

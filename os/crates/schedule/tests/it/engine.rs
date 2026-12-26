@@ -321,6 +321,7 @@ fn skip(e: &Engine<Disk>, day: &str, through: Option<&str>, time: Option<&str>) 
         guard: guard(e),
         id: 1,
         day: day.into(),
+        back_on: None,
         through: through.map(str::to_owned),
         time: time.map(str::to_owned),
         asker: None,

@@ -57,7 +57,7 @@ pub fn with_move(mut catalog: Vec<Function>) -> Vec<Function> {
     });
     catalog.push(Function {
         name: SKIP,
-        description: "Leave out part of a repeating reminder only when asked. Keep the series. To put a day back ('I can make it after all, remind me then too'), give the existing series id, that day and restore=true. Its usual times are already set. Use this for a temporary stop, including 'no water reminders today', 'skip tomorrow' or 'not this week'. Choose by id from the list or by text. A day without a time skips every occurrence that day. Give through for a range, including the last day. If they are back on Friday, Thursday is the last day off. Name the last day off when confirming a pause.",
+        description: "For a temporary stop on a repeating reminder ('no water reminders today', 'skip tomorrow', 'not this week'). Keep the series. For a permanent stop use cancel_reminder. For a break, give one end: 'until Friday, I am back then' uses back_on=friday. 'Through Friday' uses through=friday. Name the last day off from the result. To put a day back ('I can make it after all, remind me then too'), give the existing series id, that day and restore=true. Its usual times are already set.",
         parameters: Some(json!({
           "type": "object",
           "properties": {
@@ -76,11 +76,15 @@ pub fn with_move(mut catalog: Vec<Function>) -> Vec<Function> {
             },
             "restore": {
               "type":"boolean",
-              "description":"True brings back the usual reminders on one skipped day, as in 'do remind me today after all'. Omit time and through. False leaves that day out."
+              "description":"True brings back the usual reminders on one skipped day, as in 'do remind me today after all'. Omit time, through and back_on. False leaves that day out."
+            },
+            "back_on": {
+              "type": "string",
+              "description": "First day back, with reminders as usual. For 'away until Wednesday' use day=today, back_on=wednesday. Omit through."
             },
             "through": {
               "type": "string",
-              "description": "Last day to skip, inclusive. For a pause through Saturday use day=today, through=saturday. To resume on Saturday use through=friday."
+              "description": "Last day off, including that day. For 'through Saturday' use day=today, through=saturday. Omit back_on."
             },
             "time": {
               "type": "string",
@@ -555,6 +559,7 @@ impl<'a> Tools<'a> {
                     id,
                     restore: skip.restore,
                     day: skip.day,
+                    back_on: skip.back_on,
                     through: skip.through,
                     time: skip.time,
                     asker,
@@ -1364,6 +1369,7 @@ struct Skip {
     id: Option<u64>,
     text: Option<String>,
     day: String,
+    back_on: Option<String>,
     through: Option<String>,
     time: Option<String>,
 }

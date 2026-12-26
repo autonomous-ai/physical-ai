@@ -140,6 +140,8 @@ pub enum Request {
         id: u64,
         day: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        back_on: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         through: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         time: Option<String>,

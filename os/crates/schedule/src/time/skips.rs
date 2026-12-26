@@ -64,6 +64,7 @@ impl Omission {
         snooze: Option<&Deadline>,
         now: &ClockSample,
         day: &str,
+        back_on: Option<&str>,
         through: Option<&str>,
         time: Option<&str>,
     ) -> Result<Option<(Self, bool)>, TimeError> {
@@ -79,7 +80,8 @@ impl Omission {
         } else {
             (date.to_owned(), clock.to_owned())
         };
-        if day == "next" && time.is_none() && through.is_none() {
+        let range = through.is_some() || back_on.is_some();
+        if day == "next" && !range && time.is_none() {
             return Ok(Some((
                 Self {
                     from: date.clone(),
@@ -94,19 +96,23 @@ impl Omission {
         }
         let today = timestamp(now.unix_ms)?.to_zoned(named_zone(zone)?).date();
         let (start, last) = match day {
-            "this_week" if through.is_none() && time.is_none() => {
+            "this_week" if !range && time.is_none() => {
                 (today, day_on_or_after("sunday", today, today)?)
             }
             _ => {
                 let start = day_on_or_after(day, today, today)?;
-                let last = through
-                    .map(|d| day_on_or_after(d, today, start))
-                    .transpose()?
-                    .unwrap_or(start);
+                // A return day is outside the pause. Subtract a calendar
+                // day in the series' zone, even across a clock change.
+                let last = match (through, back_on) {
+                    (Some(d), None) => day_on_or_after(d, today, start)?,
+                    (None, Some(d)) => add_days(day_on_or_after(d, today, start)?, -1)?,
+                    (None, None) => start,
+                    _ => return Err(TimeError::InvalidDay),
+                };
                 (start, last)
             }
         };
-        if start < today || last < start || (time.is_some() && through.is_some()) {
+        if start < today || last < start || (time.is_some() && range) {
             return Err(TimeError::InvalidDay);
         }
         let skip = Self {

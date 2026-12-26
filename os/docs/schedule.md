@@ -1095,9 +1095,18 @@ owner, time zone, clock and repeat. Only a permanent cancellation ends it.
 
 Use `day: "next"` for one occurrence. Use `today`, `tomorrow`, a lowercase
 weekday or a date in `YYYY-MM-DD` for a whole day in the reminder's zone.
-An optional `time` in `HH:MM` picks one occurrence that day. A range starts
-on `day` and includes the last day in `through`. “Back on Friday” therefore
-ends the break on Thursday. `this_week` runs from today through Sunday.
+An optional `time` in `HH:MM` picks one occurrence that day. `this_week`
+runs from today through Sunday.
+
+A break starts on `day`. Give one end, using the day the person named.
+
+- “I'm back on Friday” uses `back_on: "friday"`. Thursday is the last day off.
+- “Skip through Friday” uses `through: "friday"`. Friday is the last day off.
+
+Schedule counts back one calendar day from `back_on` in the reminder's
+time zone. The return day must follow the start. The usual repeat pattern
+and any separate exceptions still apply. A break cannot also specify a
+single time or restore a day.
 
 When the lamp confirms a pause, it names the last day off. The tool gives
 `last_silent_day` as a weekday and local date from the break just saved.
@@ -1133,7 +1142,7 @@ any valid period with no remaining occurrence.
 “Do remind me today after all” calls `skip_reminder` with the series id
 or its unique text, `day: "today"` and `restore: true`. This puts back the
 remaining times on that day and keeps the days on either side quiet.
-Omit `time` and `through` when restoring a day. If nothing remains to put
+Omit `time`, `through` and `back_on` when restoring a day. If nothing remains to put
 back, the tool reports `unchanged`.
 
 A caller needs the same access as for a cancellation. A timer, a one-time
@@ -1156,7 +1165,7 @@ build that saves the store drops the skips.
 | `set_reminder` | `text` | `time`, as they said it (without it nothing is set and the code is `no_time`, as with a timer's length), `day`, `zone`, `fold` | `Set` with `At` |
 | `repeat_reminder` | `text`, `time`, `every` | `weekday` (required for weekly), `zone` | `Set` with `Daily` or `Weekly` |
 | `list_reminders` | none (empty object allowed) | `pending_only` (default false), `after_id` (default 0) | `ListSet` with the line's `asker`, at most eight source items per page, only the line's own, and the room's (set by no one) |
-| `skip_reminder` | `day` and either `id` or `text` | `through`, `time` or `restore` | Skip part of one repeating reminder. If several reminders match, ask which one. |
+| `skip_reminder` | `day` and either `id` or `text` | `through`, `back_on`, `time` or `restore` | Skip part of one repeating reminder. If several reminders match, ask which one. |
 | `cancel_reminder` | `id`, or `text` | none | `Cancel` of the selected whole item/series, only the line's own or the room's; by `text`, the one item whose text holds the words (case and edge spaces aside), resolved from the line's own list, else the matches named and nothing cancelled |
 | `snooze_reminder` | `id`, `seconds` | none | `Get` then `Snooze` of the exact pending delivery, or of a one-time one said within two minutes (its said delivery, from `ListSet`'s `said`), only the line's own or the room's |
 | `move_reminder` (#8840) | `time`, `day`, and `id` or `text` | | The one reminder named, resolved from the line's own list as a cancel by `text` is: `Set` again with its words at `time`, keeping how it repeats (daily stays `Daily`, weekly keeps its weekday, once stays `At`), its zone, and for a one-time one the `day` said, or its own date where a caller leaves the day out; a repeating one takes no day; as the mover's, or as the room's when the old one was the room's (`list_set`'s `set_by_room`); then `Cancel` of the old one. Never neither: a failed `Set` changes nothing. A failed `Cancel` leaves both, told as not moved with `old_kept`, `old_id` and the new `id`. A `Set` whose reply is lost (`uncertain`) is told as uncertain with no `old_id`, so both may then be set, as when pai-schedule stops between the two. Several or none matching: named, nothing moves. A timer, or an `every` series, is not moved by clock: told so, nothing changes. A new id, not the old one: there is no edit op in pai-schedule, so a store an older build reads is the same |

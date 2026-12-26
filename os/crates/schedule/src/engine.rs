@@ -1817,6 +1817,7 @@ impl<P: Persistence> Engine<P> {
                 id,
                 restore,
                 day,
+                back_on,
                 through,
                 time,
                 asker,
@@ -1834,7 +1835,7 @@ impl<P: Persistence> Engine<P> {
                 };
                 let before = item.effective().clone();
                 if *restore {
-                    if through.is_some() || time.is_some() {
+                    if through.is_some() || back_on.is_some() || time.is_some() {
                         return Err(bad_time("one day"));
                     }
                     let Some((remaining, ordinary)) =
@@ -1860,6 +1861,7 @@ impl<P: Persistence> Engine<P> {
                         item.snooze.as_ref(),
                         now,
                         day,
+                        back_on.as_deref(),
                         through.as_deref(),
                         time.as_deref(),
                     )
