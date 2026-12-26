@@ -61,7 +61,7 @@ pub struct WorldSignals {
     pub due: Option<ScheduleNotice>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mute: Option<VoiceMute>,
-    /// The camera may be open now: only while the voice says so.
+    /// The camera may be open now: only while the gate says so (`gate/senses`).
     #[serde(default)]
     pub camera: bool,
     /// The light a person set (`light/command`), also while a feeling or a skill has the ring.

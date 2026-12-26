@@ -1782,9 +1782,8 @@ pai-voice's unit (`/pai.slice/pai-voice.slice/pai-voice.service`,
   (`watch::NOT_THE_VOICE`: "only the voice may authorize or finish requested
   audio").
 - A `call` is served only on a fresh privacy reading that permits capture
-  (`routine::private_for_others`): the newest `voice/privacy` lease valid,
-  on this boot's clock and not past its life, permitting with the switch
-  read open (or a lamp with no slide), and the voice neither muted for
+  (`routine::private_for_others`): the newest `gate/senses` open and
+  not past its life, and the lamp neither muted for
   privacy nor asleep. Otherwise it is refused with why
   (`watch::PRIVATE_FOR_OTHERS`: "the lamp's skills are not called for
   another program while the lamp is private: ..."), and a reading that is
@@ -2071,13 +2070,13 @@ mark = { colour = "blue", level = 1 }   # a faint light while on: level 1 or 2, 
   the thread waits again. A watch says only
   known or not; the name stays in the program, to tell the person who
   asked, whose face back after they left ends the watch, from anyone else.
-- **The privacy switch**, `voice/privacy`'s `physical_muted`, is looked at
+- **The privacy switch**, the slide on `gate/senses`, is looked at
   with the eyes' last answer on each pass of the program's loop while a
   watch is on: closed, one line each closing, none within a minute of the
   last; and while it is closed the watch takes nothing about the desk.
 - **Its permissions:** `light` (the mark), `messages` (the text) and
   `known_faces`, and `room/presence`, `humans/faces/tracked`, `voice/heard`
-  and `voice/privacy` in `topics`; without any of them it is not loaded.
+  and `voice/privacy` (the skill format's word for the switch) in `topics`; without any of them it is not loaded.
   Each text and the mark are checked again as they leave the program.
 - **Its cases** are replayed through the watch: the mark is `light`, the
   mark given back `ends`, a text `text`. Who the eyes know is not on the
