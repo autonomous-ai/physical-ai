@@ -259,11 +259,12 @@ class Chain(unittest.TestCase):
 
     def test_what_it_senses_breaks_where_it_breaks(self):
         face = lambda *ids: {"faces": [{"id": i} for i in ids]}
+        AIR = {"pm2_5_ug_m3": 28.2, "inside_warm_lamp_base_humidity_percent": 28, "inside_warm_lamp_base_celsius": 37.6}
         def told(at, faces=("f1",), stand="standing", co2=640, **more):
-            return at, "world/state", "lamp_world", {"signals": {"faces": face(*faces)}, "self": {"posture": {"stand": stand}}, "air": {"co2_ppm": co2, "dust": {"pm2_5": 98}, "inside": [28, 37.6]}, **more}
+            return at, "world/state", "lamp_world", {"signals": {"faces": face(*faces)}, "self": {"posture": {"stand": stand}}, "air": {"co2_ppm": co2, **AIR}, **more}
         rows = [(n * .1, "camera/image", "eyes", {}) for n in range(620)]
         rows += [(n * .2, "humans/faces/tracked", "eyes", face("f1") if n < 150 else face()) for n in range(310)]
-        rows += [(n, "body/posture", "posture", {"stand": "standing"}) for n in range(62)] + [(n * 5, "air/state", "air", {"co2_ppm": 640, "pm2_5": 98.2, "humidity": 28.01, "temperature": 37.585}) for n in range(13)]
+        rows += [(n, "body/posture", "posture", {"stand": "standing"}) for n in range(62)] + [(n * 5, "air/state", "air", {"co2_ppm": 640, "pm2_5": 28.2, "humidity": 28.01, "temperature": 37.585}) for n in range(13)]
         rows += [(n, "ears/classes", "ears", {"scores": {"laughter": 0.95 if n == 40 else 0.0}, "own_voice": "clear"}) for n in range(62)]
         heard = lambda n: {"heard": {"laughed_ms_ago": (n - 40) * 1000}} if n >= 40 else {}
         rows += [told(n + .5, ("f1",) if n < 30 else (), **heard(n)) for n in range(62)]
@@ -282,6 +283,10 @@ class Chain(unittest.TestCase):
         whole = "all of the air a person could ask for: dust, damp, warmth"
         self.breaks(13, follow(world(lambda m: put(m, air={}))), "the air is in the world", whole)
         self.breaks(13, follow(world(lambda m: put(m, air={"co2_ppm": 640, "feel": "fresh"}))), whole)
+        # The dust is as high as the damp: one of the two lost, or the two taken for each other, is lost all the same.
+        for gone in AIR:
+            self.breaks(13, follow(world(lambda m: put(m, air={"co2_ppm": 640, **{k: v for k, v in AIR.items() if k != gone}}))), whole)
+        self.breaks(13, follow(world(lambda m: put(m, air={"co2_ppm": 640, **AIR, "inside_warm_lamp_base_celsius": 28}))), whole)
         self.breaks(13, follow(world(lambda m: put(m, self={"posture": {"stand": "folded"}}))), "how it stands is in the world")
         # The air is told every 5 s, and each reading may be another one.
         turns = lambda n: 640 + int(n // 5)

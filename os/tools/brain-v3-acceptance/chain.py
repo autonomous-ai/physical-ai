@@ -927,6 +927,10 @@ def kept(bus, case):
 GAPS = {"mic1/audio": S // 10, "mic2/audio": S // 10, "camera/image": S}
 
 
+# What `air/state` measures beside the CO2, and what `world/state`'s `air` calls it (contract 0.362).
+IN_THE_WORLD = {"pm2_5": "pm2_5_ug_m3", "humidity": "inside_warm_lamp_base_humidity_percent", "temperature": "inside_warm_lamp_base_celsius"}
+
+
 def senses(bus, case):
     """Flow 13. `case`: a whole minute of the recording."""
     a, z = case["from"], case["until"]
@@ -966,23 +970,15 @@ def senses(bus, case):
     missed = [m for m in laughs if not any((w.body.get("heard") or {}).get("laughed_ms_ago") is not None for w in worlds if m.at_us < w.at_us <= m.at_us + 2 * S)]
     steps.append((UNSEEN, "nobody laughed") if not laughs else (WRONG, "a laugh isn't told") if missed else by_whom(worlds[-1:], "world/state"))
     steps.append(arrives("air/state", lambda b: b.get("co2_ppm"), lambda w: (w.get("air") or {}).get("co2_ppm")))
-    # Told under whatever name, and rounded: the world has its number, or a person who asks can't be answered.
+    # Each by its own name, and rounded: dust at 28 says nothing of a damp of 28.
     airs = [m for m in bus.on("air/state", a, z) if any(m.at_us + S < w.at_us for w in worlds)]
-    has = lambda m, value: any(abs(number - value) <= 0.5 for w in worlds if m.at_us <= w.at_us <= m.at_us + 6 * S for number in numbers(w.body.get("air")))
-    lost = [name for name in ("pm2_5", "humidity", "temperature") if any(m.body.get(name) is not None and not has(m, m.body[name]) for m in airs)]
-    known = any(m.body.get(name) is not None for m in airs for name in ("pm2_5", "humidity", "temperature"))
+    has = lambda m, name: any(abs(number - m.body[name]) <= 0.5 for w in worlds if m.at_us <= w.at_us <= m.at_us + 6 * S
+                              for number in [(w.body.get("air") or {}).get(IN_THE_WORLD[name])] if isinstance(number, (int, float)))
+    lost = [name for name in IN_THE_WORLD if any(m.body.get(name) is not None and not has(m, name) for m in airs)]
+    known = any(m.body.get(name) is not None for m in airs for name in IN_THE_WORLD)
     steps.append((UNSEEN, "none of it measured") if not known else (WRONG, "not told: " + ", ".join(lost)) if lost else by_whom(worlds[-1:], "world/state"))
     steps.append(arrives("body/posture", lambda b: b.get("stand"), lambda w: ((w.get("self") or {}).get("posture") or {}).get("stand")))
     return steps
-
-
-def numbers(said):
-    """Every number in it, however deep."""
-    if isinstance(said, dict):
-        said = list(said.values())
-    if isinstance(said, list):
-        return [number for part in said for number in numbers(part)]
-    return [said] if isinstance(said, (int, float)) and not isinstance(said, bool) else []
 
 
 def sounds(bus, case):
