@@ -2720,7 +2720,7 @@ fn a_line(request: &ActRequest) -> bool {
     has_its_words(request.from) && request.action.kind == ActionKind::Talk && !by_a_person(request)
 }
 
-/// A skill's line that nobody asked for goes through the question the lamp's own remarks do (contract 0.391): two people
+/// A skill's line that nobody asked for goes through the question the lamp's own remarks do (contract 0.394): two people
 /// who talk with each other aren't broken into for what can wait. Not one that goes first, for safety.
 fn weighed_first(request: &ActRequest) -> bool {
     request.from == ActFrom::Skill && a_line(request) && !request.goes_first()
@@ -5999,7 +5999,11 @@ mod tests {
             let line = line(from, source);
             let asked = |gate| Turns::new().request(&line, gate, &judged, 0);
             assert_eq!(asked(&shut), Taken::Passed("shut"), "{from}");
-            assert!(matches!(asked(&held), Taken::Given(_)), "{from}");
+            match from {
+                // It is asked first whether it fits.
+                "skill" => assert_eq!(asked(&held), Taken::Waits),
+                _ => assert!(matches!(asked(&held), Taken::Given(_)), "{from}"),
+            }
         }
         let mut nod = req("m1", "m1", "computer", "body", "look_up");
         nod.action.args = [("source".to_owned(), json!("control:c_1"))].into();

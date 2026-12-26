@@ -227,7 +227,7 @@ pub struct MindMomentRequest {
     pub talk: Option<MindTalk>,
 }
 
-/// Whether a line that nobody asked for fits the moment (`mind/moment`, `{"fits": {id, words}}`, contract 0.391): a
+/// Whether a line that nobody asked for fits the moment (`mind/moment`, `{"fits": {id, words}}`, contract 0.394): a
 /// skill's, whose words are its own. The mind words nothing: its reply takes the line's id, or says why it is left unsaid.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

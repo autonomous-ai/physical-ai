@@ -17902,7 +17902,7 @@ fn air_unavailable_is_told_to_the_talk() {
     assert_eq!(told_world(&world)["air_unavailable"], "no_reading_now");
 }
 
-/// A skill's line that nobody asked for (contract 0.391): two people talk with each other, and it can wait or not; and with
+/// A skill's line that nobody asked for (contract 0.394): two people talk with each other, and it can wait or not; and with
 /// nobody talking nobody is asked. The mind says none of it and does nothing.
 #[tokio::test]
 async fn a_skills_line_is_weighed_as_the_lamps_own_remark_is() {
