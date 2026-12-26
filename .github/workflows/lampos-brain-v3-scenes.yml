@@ -14,10 +14,10 @@ jobs:
       fail-fast: false
       matrix:
         build:
-          - {name: mended, run: 51990373930, ref: f52e8d83eafd65f4a5dc06c70c15181ccf5b42a1}
+          - {name: t3, run: 51982235209, ref: 7d27dcac59dfe19901525b8548bfa8900912c667}
+          - {name: t4, run: 51986029015, ref: 1be387bccaa64096360a929d22166486e4137363}
         scenes:
           - asked-while-writing
-          - answer-noise
     env:
       GH_TOKEN: ${{ github.token }}
       SCENES: ${{ matrix.scenes }}
@@ -56,5 +56,10 @@ jobs:
           P
           for s in $SCENES; do
             python3 -B -I os/tools/brain-v3-acceptance/run-scene.py $s --root "$HOME/.p" --no-build 2>&1 | grep -E "^(FAIL|PASS|SHOW)" | cut -c1-250 | sed 's/^/LOOK /' || true
+            for f in $(find "$HOME"/.p/rs-* -name model.asked.jsonl); do python3 -c "
+          import sys,json
+          for l in open(sys.argv[1]):
+              m=(lambda r:r.get('body',r))(json.loads(l))['messages']; print('LOOK ASK',m[0]['role'],str(m[0]['content'])[:60].replace(chr(10),' '),'|',str(m[-1]['content'])[-300:].replace(chr(10),' / '))
+          " $f; done
             for d in $(ls -d "$HOME"/.p/rs-*); do python3 -B "$RUNNER_TEMP/look.py" $(ls $d/rec*.jsonl | head -1) $s; ls -R $d | head -60; for f in $(find $d -name "*request*" | head -4); do echo "LOOK FILE $s $f"; head -c 60000 $f | cut -c1-6000 | sed 's/^/LOOK /'; done; for f in $(find $d -name "*mind*log" -o -name "*speak*log" -o -name "pai-act*log" | head -5); do echo "LOOK FILE $f"; tail -60 $f | cut -c1-260 | sed 's/^/LOOK /'; done; done
           done
