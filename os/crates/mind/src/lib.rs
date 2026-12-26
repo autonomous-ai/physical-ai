@@ -983,6 +983,19 @@ pub trait Senses: Send + Sync + 'static {
     fn heard_sound(&self, _line: &str) -> Option<pai_msgs::HearingLine> {
         None
     }
+    /// The settled `verdict` came and its line's words aren't here. True when they are still on the way, as the two come
+    /// on two topics and nobody promises which is first: `then` is run once they are here, or once a newer word on
+    /// theirs shows that they were lost. False, and `then` is let go, when they were here and forgotten, or said before
+    /// it listened.
+    fn when_heard(
+        &self,
+        _verdict: &pai_msgs::CallVerdict,
+        _then: Box<dyn FnOnce() + Send>,
+    ) -> bool {
+        false
+    }
+    /// Takes in what waits on the topics it keeps, as a line has just come on one of them.
+    fn take_in(&self) {}
     /// When memory last forgot, one thing or everything, on [`clock::now_us`]'s clock: what was said
     /// to the lamp before it is let go too. Read after [`Senses::own_lines`], which takes the
     /// forgets in.

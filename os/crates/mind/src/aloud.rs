@@ -144,48 +144,69 @@ pub fn serve(
                 );
             }
         }
-        let mind = Arc::clone(&mind);
-        // Kept as it was heard, before anyone had judged it. None after a restart, or a forget.
-        let sound = mind.senses.heard_sound(&verdict.line);
-        let heard = sound.or_else(|| mind.senses.heard_line(&verdict.line));
-        // Answered already, at once ([`serve_harm`]); or now, if that reader never had it.
-        let heard = heard.map(|heard| cared(&mind, heard));
-        if let Some(harm) = heard.as_ref().filter(|heard| heard.harm) {
-            let id = &harm.line;
-            if !mind.has_begun(id)
-                && !mind.waits(id)
-                && let Some(line) = line_of_harm(harm.clone())
-            {
-                answer_on(&runtime, mind, line);
-            } else {
-                mind.drop_begun(id, "answered");
-            }
-            continue;
-        }
-        let Some(id) = ours(&verdict) else { continue };
-        let read_again = heard.as_ref().is_some_and(is_read_again);
-        let Some(line) = heard.and_then(|heard| line_of(heard, &verdict)) else {
-            eprintln!("pai-mind: line {id}: said to the lamp, and its words aren't here");
-            mind.drop_begun(id, "no_words");
-            // One judged before this mind began is `pai-act`'s: it told them while no mind was there, or
-            // `pai-voice` did.
-            let why = match verdict.at_us < began_us {
-                true => Some(CalledWhy::ForMe),
-                false => verdict.called.why,
-            };
-            let id = id.to_owned();
-            runtime.spawn(async move { mind.has_no_answer(&id, why).await });
-            continue;
-        };
-        let line = match read_again {
-            true => mind.unless_its_reading_is_to_come(line),
-            false => Some(line),
-        };
-        if let Some(line) = line {
-            answer_on(&runtime, mind, line);
-        }
+        take(Arc::clone(&mind), &runtime, &verdict, began_us, false);
     }
     Ok(())
+}
+
+/// Has `mind` answer the line `verdict` is of, with the words that were heard of it. Where the verdict came first it
+/// waits for them ([`crate::Senses::when_heard`]), and is taken here once more with `words_came`.
+fn take(
+    mind: Arc<Mind>,
+    runtime: &tokio::runtime::Handle,
+    verdict: &CallVerdict,
+    began_us: u64,
+    words_came: bool,
+) {
+    // Kept as it was heard, before anyone had judged it. None after a restart, or a forget.
+    let sound = mind.senses.heard_sound(&verdict.line);
+    let heard = sound.or_else(|| mind.senses.heard_line(&verdict.line));
+    if heard.is_none() && verdict.settled && !words_came {
+        let (waiting, handle, of) = (Arc::clone(&mind), runtime.clone(), verdict.clone());
+        let then = move || {
+            let runtime = handle.clone();
+            handle.spawn_blocking(move || take(waiting, &runtime, &of, began_us, true));
+        };
+        if mind.senses.when_heard(verdict, Box::new(then)) {
+            return;
+        }
+    }
+    // Answered already, at once ([`serve_harm`]); or now, if that reader never had it.
+    let heard = heard.map(|heard| cared(&mind, heard));
+    if let Some(harm) = heard.as_ref().filter(|heard| heard.harm) {
+        let id = &harm.line;
+        if !mind.has_begun(id)
+            && !mind.waits(id)
+            && let Some(line) = line_of_harm(harm.clone())
+        {
+            answer_on(runtime, mind, line);
+        } else {
+            mind.drop_begun(id, "answered");
+        }
+        return;
+    }
+    let Some(id) = ours(verdict) else { return };
+    let read_again = heard.as_ref().is_some_and(is_read_again);
+    let Some(line) = heard.and_then(|heard| line_of(heard, verdict)) else {
+        eprintln!("pai-mind: line {id}: said to the lamp, and its words aren't here");
+        mind.drop_begun(id, "no_words");
+        // One judged before this mind began is `pai-act`'s: it told them while no mind was there, or
+        // `pai-voice` did.
+        let why = match verdict.at_us < began_us {
+            true => Some(CalledWhy::ForMe),
+            false => verdict.called.why,
+        };
+        let id = id.to_owned();
+        runtime.spawn(async move { mind.has_no_answer(&id, why).await });
+        return;
+    };
+    let line = match read_again {
+        true => mind.unless_its_reading_is_to_come(line),
+        false => Some(line),
+    };
+    if let Some(line) = line {
+        answer_on(runtime, mind, line);
+    }
 }
 
 /// Reads `hearing/line` until `stop`, and has `mind` answer at once each line whose words say a
@@ -211,6 +232,10 @@ pub fn serve_harm(
             }
         };
         let heard = heard.filter(|heard| heard.r#final && heard.check().is_ok());
+        if heard.is_some() {
+            // A verdict may wait for it.
+            mind.senses.take_in();
+        }
         let heard = heard.map(|heard| cared(&mind, heard));
         let Some(heard) = heard.filter(|heard| heard.harm) else {
             continue;
