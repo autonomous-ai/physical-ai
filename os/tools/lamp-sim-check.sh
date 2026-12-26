@@ -18,7 +18,8 @@ PORT=${PAI_SIM_CHECK_PORT:-${LAMP_SIM_CHECK_PORT:-$(python3 -c 'import socket; s
 # folder outside any world-writable one).
 DIR=$HOME/.lampsim-check-$$
 HOMEDIR=$DIR/home
-fail() { echo "lamp-sim-check: FAIL: $*" >&2; kill_lamp; exit 1; }
+# What the lamp itself said goes with it: a part that is away says why only there.
+fail() { echo "lamp-sim-check: FAIL: $*" >&2; tail -n 60 "$DIR/run.log" >&2; kill_lamp; exit 1; }
 kill_lamp() { [ -n "${SIM:-}" ] && kill "$SIM" 2>/dev/null; sleep 2; }
 mkdir -p "$HOMEDIR" && chmod 700 "$DIR" || exit 2
 trap 'kill_lamp; rm -rf "$DIR"' EXIT

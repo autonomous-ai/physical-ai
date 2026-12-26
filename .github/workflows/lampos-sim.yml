@@ -209,9 +209,10 @@ jobs:
       - name: clippy for lamp-bridge under macOS's cfg
         working-directory: os
         run: cargo clippy --locked -p lamp-bridge --all-targets -- -D warnings
+      # A socket's path holds 103 bytes on macOS, and the runner's own temporary folder takes half of them.
       - name: lamp-bridge's tests
         working-directory: os
-        run: cargo test --locked -p lamp-bridge
+        run: mkdir -p -m 700 /tmp/t && TMPDIR=/tmp/t cargo test --locked -p lamp-bridge
       # lamp-audio under macOS's cfg (step 3, C1: the speaker's playback trait, its errors and the soft queue build
       # off Linux): clippy, and its lib tests, which include the soft queue's and the speaker's portable ones. The
       # ALSA null-device tests are cfg(linux); the debug timing test in its `it` target is left to the Linux runs.
@@ -227,7 +228,7 @@ jobs:
         run: cargo clippy --locked -p pai-sound -p pai-hear -p pai-speak --all-targets -- -D warnings
       - name: the tests of pai-sound, pai-hear and pai-speak
         working-directory: os
-        run: cargo test --locked -p pai-sound -p pai-hear -p pai-speak
+        run: mkdir -p -m 700 /tmp/t && TMPDIR=/tmp/t cargo test --locked -p pai-sound -p pai-hear -p pai-speak
       - name: lamp-sim's tests
         working-directory: os
         run: |
