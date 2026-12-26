@@ -138,7 +138,7 @@ fn unix_ms(at_us: u64) -> u64 {
 
 /// What the talk and the thinking read at the end of it when the senses `speak` at `moment`, with the
 /// field `swapped` of one of them as at the other moment.
-fn told(moment: usize, speak: &[usize], swapped: Option<(usize, usize)>) -> [String; 2] {
+fn told(moment: usize, speak: &[usize], swapped: Option<(usize, &str)>) -> [String; 2] {
     let mut world = World::new();
     let mut counts = Counts::default();
     let place = |input| Input::ALL.iter().position(|one| *one == input);
@@ -173,10 +173,16 @@ fn told(moment: usize, speak: &[usize], swapped: Option<(usize, usize)>) -> [Str
             if sense.once && second + 1 < SECONDS {
                 continue;
             }
-            let body = match swapped {
-                Some((which, field)) if which == n => sense.swapped(moment).swap_remove(field).1,
-                _ => sense.said[moment].clone(),
+            let swapped = match swapped {
+                Some((which, field)) if which == n => {
+                    let mut swapped = sense.swapped(moment).into_iter();
+                    swapped
+                        .find(|(name, _)| name == field)
+                        .map(|(_, body)| body)
+                }
+                _ => None,
             };
+            let body = swapped.unwrap_or_else(|| sense.said[moment].clone());
             feed(
                 &mut world,
                 sense.input,
@@ -342,10 +348,10 @@ fn fields() -> BTreeMap<String, Option<bool>> {
             }
             for speak in [&beside[..], &[n]] {
                 let as_it_was = told(moment, speak, None);
-                for (at, (field, swapped)) in sense.swapped(moment).into_iter().enumerate() {
+                for (field, swapped) in sense.swapped(moment) {
                     let seen = all.entry(format!("{topic} {field}")).or_insert(None);
                     if *seen != Some(true) && (sense.fits)(&swapped).is_ok() {
-                        *seen = Some(as_it_was != told(moment, speak, Some((n, at))));
+                        *seen = Some(as_it_was != told(moment, speak, Some((n, &field))));
                     }
                 }
             }
@@ -494,9 +500,14 @@ fn senses(at_us: u64, second: u64) -> Vec<Sense> {
             StopHeard { score: 0.7, ago_ms: 400, word_us: ago(400), word: Some(StopWord::Pause), over: StopOver { words: false, r#move: true } },
         ], checked!(StopHeard)).once(),
         sense(Input::Desk, [
-            RoomActivity { state: Activity::LeaningIn, for_s: 600, sitting_s: 1_200, baseline: true, yawns: 1 },
-            RoomActivity { state: Activity::AtDesk, for_s: 60, sitting_s: 3_000, baseline: false, yawns: 2 },
+            RoomActivity { state: Activity::LeaningIn, for_s: 600, sitting_s: 1_200, baseline: true, yawns: 1, left_by: None },
+            RoomActivity { state: Activity::AtDesk, for_s: 60, sitting_s: 3_000, baseline: false, yawns: 2, left_by: None },
         ], checked!(RoomActivity)),
+        // They sat there, and in the last seconds nobody does.
+        sense(Input::Desk, [(60, Side::Left), (900, Side::Right)].map(|(for_s, side)| match u64::from(second) + 3 < SECONDS {
+            true => RoomActivity { state: Activity::AtDesk, for_s: 900, sitting_s: 900, baseline: true, yawns: 0, left_by: None },
+            false => RoomActivity { state: Activity::Away, for_s, sitting_s: 0, baseline: false, yawns: 0, left_by: Some(side) },
+        }), checked!(RoomActivity)),
         sense(Input::StoodUp, [
             StoodUp { sitting_s: 4_000, side: Some(Side::Left) },
             StoodUp { sitting_s: 900, side: Some(Side::Right) },
@@ -546,12 +557,17 @@ fn senses(at_us: u64, second: u64) -> Vec<Sense> {
                 ..touched(at_us, 2, TouchSource::Head, TouchGesture::Stroke, TouchIntent::Stroke) },
         ], checked!(TouchEvent)).together(&["gesture", "when_speaking", "when_quiet", "when_asleep", "released_us", "began_us", "observed_us", "active_mask", "active_names"]).once(),
         sense(Input::Air, [
-            AirState { pm1_0: Some(1.0), pm2_5: Some(2.0), pm4_0: Some(3.0), pm10: Some(4.0), humidity: Some(40.0), temperature: Some(21.0), co2_ppm: Some(500), feel: AirFeel::Fresh },
-            AirState { pm1_0: Some(30.0), pm2_5: Some(60.0), pm4_0: Some(80.0), pm10: Some(90.0), humidity: Some(70.0), temperature: Some(29.0), co2_ppm: Some(2_600), feel: AirFeel::VeryStuffy },
-        ], checked!(AirState)).together(&["co2_ppm", "feel"]),
+            AirState { pm1_0: Some(1.0), pm2_5: Some(2.0), pm4_0: Some(3.0), pm10: Some(4.0), humidity: Some(40.0), temperature: Some(21.0), co2_ppm: Some(500), feel: AirFeel::Fresh, dust: Some(AirDust::NotElevated) },
+            AirState { pm1_0: Some(30.0), pm2_5: Some(60.0), pm4_0: Some(80.0), pm10: Some(90.0), humidity: Some(70.0), temperature: Some(29.0), co2_ppm: Some(2_600), feel: AirFeel::VeryStuffy, dust: Some(AirDust::Dusty) },
+        ], checked!(AirState)).together(&["co2_ppm", "feel", "pm2_5", "dust"]),
+        // Within one band.
         sense(Input::Air, [
-            AirState { pm1_0: None, pm2_5: None, pm4_0: None, pm10: None, humidity: None, temperature: None, co2_ppm: Some(500), feel: AirFeel::Fresh },
-            AirState { pm1_0: None, pm2_5: None, pm4_0: None, pm10: None, humidity: None, temperature: None, co2_ppm: Some(700), feel: AirFeel::Fresh },
+            AirState { pm1_0: None, pm2_5: Some(2.0), pm4_0: None, pm10: None, humidity: None, temperature: None, co2_ppm: Some(500), feel: AirFeel::Fresh, dust: Some(AirDust::NotElevated) },
+            AirState { pm1_0: None, pm2_5: Some(9.0), pm4_0: None, pm10: None, humidity: None, temperature: None, co2_ppm: Some(500), feel: AirFeel::Fresh, dust: Some(AirDust::NotElevated) },
+        ], checked!(AirState)),
+        sense(Input::Air, [
+            AirState { pm1_0: None, pm2_5: None, pm4_0: None, pm10: None, humidity: None, temperature: None, co2_ppm: Some(500), feel: AirFeel::Fresh, dust: None },
+            AirState { pm1_0: None, pm2_5: None, pm4_0: None, pm10: None, humidity: None, temperature: None, co2_ppm: Some(700), feel: AirFeel::Fresh, dust: None },
         ], checked!(AirState)),
         sense(Input::DoingNow, [
             HumanDoingNow { doing: DoingNow::Working, confidence: 0.9 },
@@ -622,8 +638,8 @@ const UNTOLD: &[(&str, &[&str])] = &[
     ("whose message it is and when it was made: its readers match and order by it", &[
         "body/gesture source", "body/posture at_us", "controls/pet contact_id", "controls/pet observed_us",
         "controls/pet reader_session_id", "controls/pet session_id", "controls/pet stamp.at_us",
-        "controls/pet stamp.clock_id", "controls/pet stamp.sequence", "controls/touch contact_id",
-        "controls/touch observed_us", "controls/touch reader_session_id", "controls/touch session_id",
+        "controls/pet stamp.clock_id", "controls/pet stamp.sequence", 
+        "controls/touch observed_us", "controls/touch reader_session_id", 
         "controls/touch stamp.at_us", "controls/touch stamp.clock_id", "controls/touch stamp.sequence",
         "ears/classes model_id", "ears/classes window.capture_epoch", "ears/classes window.completed_us",
         "ears/classes window.end_us", "ears/classes window.start_us", "humans/bodies/tracked model",
@@ -655,9 +671,23 @@ const UNTOLD: &[(&str, &[&str])] = &[
         "body/motors folds_at_c", "body/motors motors[].load", "body/motors motors[].name",
         "body/motors motors[].temperature_c",
     ]),
-    ("told already in other words: the hand from when it came, a stop by its act's end, the health part by part", &[
-        "body/hand since_us", "robot/health message", "stop/heard over.move", "stop/heard over.words",
+    ("told already in other words: the hand from when it came, and that one is wanted by body/posture, a stop by its act's end, the health part by part", &[
+        "body/hand since_us", "body/hand wanted", "robot/health message", "stop/heard over.move", "stop/heard over.words",
         "stop/heard word",
+    ]),
+    ("of the air, one word for the dust and the numbers for the rest are told: the other sizes of dust say no more", &[
+        "air/state pm10", "air/state pm1_0", "air/state pm4_0",
+    ]),
+    ("how a hand goes on: where it is, and that it pats, is told", &[
+        "controls/pet petted_us", "controls/pet swaps", "controls/pet swaps_per_second", "controls/touch active_mask",
+        "controls/touch began_us", "controls/touch distance", "controls/touch name", "controls/touch position",
+        "controls/touch speed", "controls/touch toward_pad",
+    ]),
+    ("a yawn and a stretch are told apart, and this is the two together", &[
+        "humans/doing_more tired_s_ago", "humans/doing_more tired_seen",
+    ]),
+    ("that they left, when and by which side is told from room/activity, and how long they sat while they do", &[
+        "room/stood_up side", "room/stood_up sitting_s",
     ]),
     ("the vision owner's rule on #10529: what somebody does now holds the lamp's own words, and is told to nobody", &[
         "humans/doing_now doing",
@@ -668,24 +698,9 @@ const UNTOLD: &[(&str, &[&str])] = &[
 /// What a model should be told and isn't yet, with who tells it and in which contract.
 #[rustfmt::skip]
 const NOT_YET: &[(&str, &[&str])] = &[
-    ("World, 0.355: it lies as it was left and waits for a hand", &["body/hand wanted", "body/posture waits_for_hand"]),
-    ("Results, 0.362: the air, dust and all", &[
-        "air/state humidity", "air/state pm10", "air/state pm1_0", "air/state pm2_5", "air/state pm4_0",
-        "air/state temperature",
-    ]),
     ("Sounds, 0.370: what was heard, by name", &[
         "ears/classes kinds[].name", "ears/classes kinds[].score", "ears/classes scores.door",
         "ears/classes scores.footsteps",
     ]),
-    ("Touch, 0.371: where it was touched, and how a hand goes on", &[
-        "controls/pet petted_us", "controls/pet resting", "controls/pet swaps", "controls/pet swaps_per_second", "controls/touch active_mask",
-        "controls/touch began_us", "controls/touch distance", "controls/touch name", "controls/touch position",
-        "controls/touch source+active_names+position+toward_pad+distance+speed", "controls/touch speed",
-        "controls/touch toward_pad",
-    ]),
     ("Builder 3, 0.379: a head down on the desk", &["room/activity for_s", "room/activity state"]),
-    ("World, 0.372: who stood up, by which side; tired, and how often they drank or ate", &[
-        "humans/doing_more ate_seen", "humans/doing_more drank_seen", "humans/doing_more tired_s_ago",
-        "humans/doing_more tired_seen", "room/stood_up side", "room/stood_up sitting_s",
-    ]),
 ];
