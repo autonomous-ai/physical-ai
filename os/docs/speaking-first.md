@@ -877,10 +877,10 @@ shutdown is said from the cache even with no network then. The cache is
 made once per process and shared: the coordinator reads the sleep line
 from it once per conversation (`TtsCache::kept`), a file read only, never
 a render. With an owner's language other than English (#4473 (c),
-second-voice.md, "The fixed lines"), its thirty-four fixed lines in that language
+second-voice.md, "The fixed lines"), its thirty-two fixed lines in that language
 are warmed first, then these two, and a cached `text` that is one of them
 is played in the owner's words when kept, its English otherwise; a plain
-`text` that is one of them (the first stand's) is told to the model in the
+`text` that is one of them is told to the model in the
 owner's words. Every
 warmed line is tried each round, so one that can't be kept holds back no
 other.
@@ -1039,8 +1039,8 @@ to a person's line goes by the chat door and the turn, never by this door,
 and no hold reaches it. The socket (`say.sock`) is left as it is: its callers
 can't be told apart by unit (`pai-skills` and the add-ons share a user). The
 lamp's own lines on it come from `pai-skills` and the add-ons it runs, which
-it weighs first; the rest are a person's or owed (setup's, the app's, a moved
-lamp's first stand, the opt-in said back).
+it weighs first; the rest are a person's or owed (setup's, the app's,
+the opt-in said back).
 The voice's own lines are a person's or owed (a language chosen in the app, a
 made skill's line, a run's name), except the body's plea for a hand, said
 once as the body lets go. It is said as today until the PM rules whether it

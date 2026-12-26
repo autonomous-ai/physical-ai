@@ -10,10 +10,10 @@ use pai_bus::{
     service::{self, Writer},
 };
 use pai_msgs::memory_moment::Moment;
+use pai_msgs::memory_told::SaidOfSetUp;
 use serde_json::Value;
 use std::{io, path::Path, time::Duration};
 
-const VOICE: Writer = Writer::new("pai-voice.service", "root");
 const CLOUD: Writer = Writer::new("pai-cloud.service", "pai");
 const CONTROL: Writer = Writer::new("pai-control.service", "pai");
 /// Brain v3's mind (`pai-mind`, run as `pai`): it recalls, takes
@@ -72,18 +72,10 @@ impl Operation {
             Self::Remember => (
                 "memory/remember",
                 "pai_msgs/Remember",
-                &[VOICE, MIND, LEARN, THOUGHT],
+                &[MIND, LEARN, THOUGHT],
             ),
-            Self::Recall => (
-                "memory/recall",
-                "pai_msgs/Recall",
-                &[VOICE, MIND, THOUGHT, LEARN],
-            ),
-            Self::Forget => (
-                "memory/forget",
-                "pai_msgs/Forget",
-                &[VOICE, CLOUD, CONTROL, MIND],
-            ),
+            Self::Recall => ("memory/recall", "pai_msgs/Recall", &[MIND, THOUGHT, LEARN]),
+            Self::Forget => ("memory/forget", "pai_msgs/Forget", &[CLOUD, CONTROL, MIND]),
             Self::Person => (
                 pai_msgs::memory_person::SERVICE,
                 pai_msgs::memory_person::TYPE,
@@ -139,20 +131,11 @@ impl Operation {
         let object = body.as_object_mut().ok_or_else(denied)?;
         let op = object.get("op").and_then(Value::as_str);
         match self {
-            Self::Remember | Self::Recall
-                if unit == Some(VOICE.unit)
-                    || (self == Self::Recall
-                        && (unit == Some(MIND.unit) || unit == Some(THOUGHT.unit))) =>
-            {
-                let expected = if self == Self::Remember {
-                    "remember"
-                } else {
-                    "recall"
-                };
-                if object.contains_key("op") && op != Some(expected) {
+            Self::Recall if unit == Some(MIND.unit) || unit == Some(THOUGHT.unit) => {
+                if object.contains_key("op") && op != Some("recall") {
                     return Err(denied());
                 }
-                object.insert("op".into(), expected.into());
+                object.insert("op".into(), "recall".into());
             }
             // The mind's two writes, on the one write service: a thing kept
             // (`remember`, the default) or a line it answered (`append`),
@@ -179,14 +162,6 @@ impl Operation {
             // other forget.
             Self::Forget if unit == Some(MIND.unit) => {
                 if forgets_them(object).is_none() && forgotten_subjects(object).is_none() {
-                    return Err(denied());
-                }
-            }
-            Self::Forget if unit == Some(VOICE.unit) => {
-                if !matches!(
-                    op,
-                    Some("forget" | "forget_last" | "forget_all" | "forget_person" | "forget_said")
-                ) {
                     return Err(denied());
                 }
             }
@@ -510,10 +485,20 @@ impl Server {
                         Ok(reply)
                     })
                     .map_err(|_| "failed".to_owned()),
+                (true, Some(Page::AskedByAll), Some(_)) if unit != Some(THOUGHT.unit) => {
+                    Err("not allowed".to_owned())
+                }
                 (true, Some(page), Some(pages)) => match page {
                     Page::Asked => {
                         let owner = pages.owner_name();
                         crate::asked::page(store, owner.as_deref(), clock())
+                            .ok_or_else(|| "failed".to_owned())
+                    }
+                    Page::AskedByAll => {
+                        let empty = crate::told::Names::new();
+                        let names = self.told.as_ref().map_or(&empty, |told| told.names());
+                        let owner = crate::told::owner_of(pages, names);
+                        crate::asked::page_of_all(store, owner.as_ref(), names, clock())
                             .ok_or_else(|| "failed".to_owned())
                     }
                     page => pages
@@ -656,6 +641,19 @@ impl Server {
             }
             return false;
         }
+        // Whether somebody is the one who set the lamp up, in their own words (contract 0.366). It goes to
+        // the pages, never to the store, and no yes takes the place of an owner who is known.
+        if op == Operation::Remember && request.body["op"] == SaidOfSetUp::OP {
+            let result = match request.caller.unit.as_deref() == Some(MIND.unit) {
+                true => self.said_of_set_up(request.body.take()),
+                false => Err("not allowed".to_owned()),
+            };
+            let changes = result.is_ok();
+            if self.services[index].1.reply(request, result).is_err() {
+                log("memory service reply failed");
+            }
+            return changes;
+        }
         // A recall asked `ahead`: what was kept for the line, never the store,
         // on the watcher's own clock (`crate::ahead::watch`).
         if op == Operation::Recall
@@ -664,10 +662,7 @@ impl Server {
             // The person whose turn it is: what was kept goes only to them.
             let person = request.body["person"].as_str().map(str::to_owned);
             let unit = request.caller.unit.as_deref();
-            let result = if unit == Some(VOICE.unit)
-                || unit == Some(MIND.unit)
-                || unit == Some(THOUGHT.unit)
-            {
+            let result = if unit == Some(MIND.unit) || unit == Some(THOUGHT.unit) {
                 self.ahead
                     .as_ref()
                     .ok_or_else(|| "none".to_owned())
@@ -794,8 +789,24 @@ impl Server {
         named(reply, |id| crate::told::who_is(id, owner.as_ref(), names).0);
     }
 
+    fn said_of_set_up(&mut self, said: Value) -> Result<Value, String> {
+        let said: SaidOfSetUp = serde_json::from_value(said).map_err(|_| "bad request")?;
+        said.check().map_err(|_| "bad request")?;
+        let (Some(told), Some(pages)) = (self.told.as_mut(), self.pages.as_ref()) else {
+            return Err("none".to_owned());
+        };
+        let names = told.names_with(&said.person);
+        if !crate::told::may_have_set_up(&said.person, pages, names) {
+            return Err("known_already".to_owned());
+        }
+        pages
+            .said_of_set_up(&said.person, said.yes)
+            .map_err(|_| "failed".to_owned())?;
+        Ok(serde_json::json!({"ok": true}))
+    }
+
     /// The id and name of the one who set the lamp up: also of one the eyes have under a new name.
-    fn who_set_up(&self) -> Option<(String, String)> {
+    fn who_set_up(&self) -> Option<crate::told::Owner> {
         let nobody = crate::told::Names::new();
         let names = self.told.as_ref().map_or(&nobody, |told| told.names());
         (self.pages.as_ref()).and_then(|pages| crate::told::owner_of(pages, names))

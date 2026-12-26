@@ -877,6 +877,11 @@ fn robot_entry() -> Vec<String> {
             "    PYTHONPATH: {}",
             quoted(crate::skill_task::SDK_PYTHONPATH)
         ),
+        // A question to the person waits for them, as long as the run itself may.
+        format!(
+            "  timeout: {}",
+            crate::direct::STUCK_AFTER.as_secs() * u64::from(crate::direct::TOOL_QUIET_TIMES)
+        ),
     ]
 }
 

@@ -92,6 +92,8 @@
 //!    when not read since the last run), else on the words handed over and
 //!    read. A gateway down is reconnected to for ever;
 //!    a queued turn waits [`QUEUED_MOST`] of it, then ends not ready.
+//!    An agent with no room for another run ([`Error::Full`]) is neither down
+//!    nor failing: the turn keeps its place and goes once a run ends.
 //!    A gateway drop under a run ends it, and every turn queued behind it,
 //!    with the shared [`pai_agent_gateway::DROPPED`] words; nothing is
 //!    run again.
@@ -777,6 +779,9 @@ struct Inner {
     forget_due: bool,
     /// No turn is handed over before this ([`BUSY_RETRY`]).
     retry_at: Option<Instant>,
+    /// With this many of these turns under way the agent had no room for another
+    /// ([`Error::Full`]): none is handed over until fewer are.
+    full_at: Option<usize>,
     /// The gateway refused an idle rotation's reset (not busy, not timed
     /// out): no idle look tries it again until a reset answers; the
     /// turn-start check still rotates or sends as it is.
@@ -800,6 +805,10 @@ struct Inner {
 }
 
 impl Inner {
+    /// How many of these turns the agent has under way.
+    fn going(&self) -> usize {
+        self.runs.iter().filter(|run| run.in_flight()).count()
+    }
     /// A turn whose stop is unresolved and not yet expired: its run may be
     /// going in the kept conversation, untracked.
     fn unresolved(&self) -> bool {
@@ -1323,11 +1332,13 @@ impl Direct {
             }
             let next = {
                 let inner = self.lock();
+                let full = (inner.full_at).is_some_and(|full| full > 0 && inner.going() >= full);
                 // Spoken tasks go ahead of skill runs and makes, as in the
                 // one session's queue; else the oldest first.
                 // One task's turns go in the order they were asked.
                 let mut next = inner.runs.iter().filter(|run| {
                     run.queued()
+                        && (!full || run.stop_asked)
                         && !inner
                             .runs
                             .iter()
@@ -1762,6 +1773,7 @@ impl Direct {
             self.hand_over_stopped(agent, &turn);
             return;
         }
+        let going = self.lock().going();
         let mut session = self.session();
         // The skill-start fence's allow-list, read over the session before
         // each skill run (a restarted gateway may have lost it, #7280) and
@@ -1850,6 +1862,7 @@ impl Direct {
                 inner.idle_rotated = false;
                 inner.turns += 1;
                 inner.failed_sends = 0;
+                inner.full_at = None;
                 let turns = inner.turns;
                 // Cancelled while it was being handed over: aborted at once;
                 // stopped by the person meanwhile: aborted for their stop.
@@ -1893,9 +1906,31 @@ impl Direct {
                     began.elapsed(),
                 );
             }
+            Err(Error::Full(why)) => self.no_room(agent, &turn.task_id, going, &why),
             Err(error) => self.send_failed(agent, &turn.task_id, error),
         }
         self.changed.notify_all();
+    }
+
+    /// The agent had no room for `agent`'s turn, with `going` of these under way. Its places are what
+    /// is missing, not the agent and nothing about the turn: it keeps its place here, no try is
+    /// counted, and it goes once one of those ends. With none of them under way it is somebody else's
+    /// runs that fill it, whose end nobody tells: asked again after a pause.
+    fn no_room(&self, agent: &str, task: &str, going: usize, why: &str) {
+        let mut inner = self.lock();
+        inner.full_at = Some(going);
+        if going == 0 {
+            inner.retry_at = Some(Instant::now() + BUSY_RETRY);
+        }
+        let Some(run) = inner.find_mut(agent) else {
+            return;
+        };
+        run.sending = false;
+        // Stopped by the person meanwhile, and nothing has it: it is over.
+        if run.stop_asked && !run.maybe_taken {
+            run.end.get_or_insert(End::Stopped);
+        }
+        eprintln!("tasks: direct: {task}: waits for a place, {going} under way: {why}");
     }
 
     /// A send of `agent`'s turn failed with `error`. The gateway not ready:
@@ -2689,6 +2724,12 @@ impl Direct {
         self.lock().find(agent).map(observation_of_run)
     }
 
+    /// Whether `agent`'s turn is here and hasn't begun: another is before it, or the agent has no room.
+    /// One whose hand-over may have reached the agent isn't: nobody can say that it didn't begin.
+    pub fn waits(&self, agent: &str) -> bool {
+        self.lock().find(agent).is_some_and(Run::safely_queued)
+    }
+
     /// Every turn here as `harness ps` rows.
     pub fn listed(&self) -> Vec<Listed> {
         self.lock().runs.iter().map(listed_of_run).collect()
@@ -3235,7 +3276,7 @@ fn not_ready_code(error: &Error) -> pai_msgs::EngineNotReady {
         Error::Refused(_) => Why::Refused,
         Error::Lost(_) => Why::Lost,
         Error::TimedOut => Why::TimedOut,
-        Error::Busy(_) => Why::Busy,
+        Error::Busy(_) | Error::Full(_) => Why::Busy,
         Error::UnknownRun(_) | Error::Unsupported(_) => Why::Other,
     }
 }
@@ -3423,6 +3464,11 @@ pub fn harness_watched(watched: &[Watched]) -> Vec<Watched> {
 /// The lamp's direct session whose turn `agent` is.
 pub fn lamp_owns(agent: &str) -> Option<Arc<Direct>> {
     lamps().into_iter().find(|direct| direct.owns(agent))
+}
+
+/// Whether the lamp's own agent has yet to begin with `agent`'s turn ([`Direct::waits`]).
+pub fn lamp_waits(agent: &str) -> bool {
+    lamp_owns(agent).is_some_and(|direct| direct.waits(agent))
 }
 
 fn tokens_in(text: &str) -> u64 {

@@ -520,10 +520,6 @@ fn folder_ok(skill: &str, folder: &Path, skills: &Path) -> Result<(), &'static s
 
 /// The most bytes of a fixed write's content, as JSON.
 pub const MOST_WRITE_BYTES: usize = 8 * 1024;
-/// The services with two codes, the second named as the first in a run's
-/// grant (`pai_control::protocol::SERVICE_CODES_FOLDED`).
-const FOLDED: [(&str, &str); 2] = [("gmail-app", "gmail"), ("figma-api", "figma")];
-
 /// One made skill's fixed write handed over by pai-skills
 /// (`pai_skills::service_write::WriteStep::hand_line`): `{"op":
 /// "skill_write", "skill", "folder", "grants": ["<code>-write"], "write"}`,
@@ -568,16 +564,13 @@ impl WriteHandOver {
         }
         folder_ok(&self.skill, &self.folder, skills)?;
         let text = |key: &str| self.write.get(key).and_then(Value::as_str);
-        let (Some(service), Some(_)) = (text("service"), text("action")) else {
+        if text("service").is_none() || text("action").is_none() {
             return Err("the write names no service or action");
-        };
-        let code = FOLDED
-            .iter()
-            .find_map(|(other, own)| (*other == service).then_some(*own))
-            .unwrap_or(service);
-        let grant = format!("{code}-write");
-        if self.grants != [grant.as_str()] || !grant_known(&grant) {
-            return Err("a write's run holds one grant, its service's -write");
+        }
+        // Which service the one grant has to be for, `pai-control` knows from the skill's own file.
+        if !matches!(self.grants.as_slice(), [grant] if grant.ends_with("-write") && grant_known(grant))
+        {
+            return Err("a write's run holds one grant, a service's -write");
         }
         if Value::Object(self.write.clone()).to_string().len() > MOST_WRITE_BYTES {
             return Err("the write is too long");
@@ -6111,10 +6104,19 @@ mod tests {
         let refused = answer_with(&write_line(|_| {}), true, skills(), &other, &idle);
         assert_eq!(refused["error"], "no_token");
         assert!(idle.seen.borrow().is_empty());
+        // Asking for another service than the yes is to: nothing runs.
+        let theirs = FakeTokens {
+            yes: Some(vec!["gmail-write".into()]),
+            ..FakeTokens::default()
+        };
+        let idle = super::tests::runner(&theirs, Ok(1));
+        let github = write_line(|v| v["grants"] = json!(["github-write"]));
+        let refused = answer_with(&github, true, skills(), &theirs, &idle);
+        assert_eq!(refused["error"], "no_token");
+        assert!(idle.seen.borrow().is_empty());
         // Out of its bounds: refused before any token.
         let edits: Vec<Edit> = vec![
             Box::new(|v| v["grants"] = json!(["gmail-write", "camera"])),
-            Box::new(|v| v["grants"] = json!(["github-write"])),
             Box::new(|v| v["grants"] = json!(["gmail-read"])),
             Box::new(|v| v["folder"] = json!("/tmp/arrive-mail")),
             Box::new(|v| v["skill"] = json!("../x")),

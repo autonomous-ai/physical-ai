@@ -20,6 +20,11 @@ use std::{
 #[derive(Clone, Debug)]
 pub struct Keep(PathBuf);
 
+/// The words' own name, whatever stood around them: before more words a part ends with a space, alone it doesn't.
+fn of_words(words: &str) -> String {
+    short(words.trim())
+}
+
 fn short(of: &str) -> String {
     let digest = Sha256::digest(of.as_bytes());
     digest[..8]
@@ -36,7 +41,7 @@ impl Keep {
     fn file(&self, words: &str, voice: &Service) -> PathBuf {
         self.0.join(format!(
             "{}-{}.s16",
-            short(words),
+            of_words(words),
             short(&voice.sounds_as())
         ))
     }
@@ -54,7 +59,7 @@ impl Keep {
     }
 
     fn made(&self, words: &str) -> Vec<PathBuf> {
-        let name = format!("{}-", short(words));
+        let name = format!("{}-", of_words(words));
         let files = fs::read_dir(&self.0).into_iter().flatten().flatten();
         files
             .filter(|file| {
@@ -129,4 +134,27 @@ fn samples(bytes: &[u8]) -> Option<Vec<i16>> {
         two.map(|two| i16::from_le_bytes([two[0], two[1]]))
             .collect()
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{of_words, parts};
+    use pai_msgs::{RING_REMINDER_DUE, RING_TIMER_DONE, word_for_word};
+
+    /// A timer that ends with no internet is told by its beginning, which is kept: it is a part of its own, whatever
+    /// the person called the timer.
+    #[test]
+    fn what_a_timer_and_a_reminder_begin_with_is_a_kept_part_in_every_language() {
+        for language in ["en", "vi", "ja", "zh", "ko", "fr", "da", "es"] {
+            let kept = word_for_word::all(language).flat_map(parts);
+            let kept: Vec<String> = kept.map(|part| of_words(&part)).collect();
+            for begins in [RING_TIMER_DONE, RING_REMINDER_DUE] {
+                for theirs in ["", " pasta", " call Ana about the big table"] {
+                    let line = format!("{begins}{theirs}");
+                    let said = parts(&word_for_word::in_language(&line, language));
+                    assert!(kept.contains(&of_words(&said[0])), "{language}: {said:?}");
+                }
+            }
+        }
+    }
 }

@@ -28,6 +28,7 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 |---|---|---|
 | `account/state` | – | `pai-cloud` |
 | `act/progress` | event | `pai-act`, `pai-body`, `pai-light`, `pai-schedule`, `pai-skills`, `pai-sound`, `pai-speak`, `pai-tasks`, `pai-voice` |
+| `act/request` | event | `pai-attention`, `pai-expression`, `pai-gate`, `pai-mind`, `pai-thought` |
 | `act/turns` | event | `pai-act` |
 | `air/state` | – | `pai-air` |
 | `attention/focus` | kept | `pai-attention` |

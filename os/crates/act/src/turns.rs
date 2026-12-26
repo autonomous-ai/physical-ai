@@ -293,8 +293,8 @@ pub enum Ask {
     Note(Note),
     /// What the lamp feels (`expression/feel`).
     Feel { id: String, feel: pai_msgs::FeelAsk },
-    /// Work for the lamp's agent (`pai-tasks`) stopped, or a `sign_in`. `line` is the person's line
-    /// that asked.
+    /// Work for the lamp's agent (`pai-tasks`) stopped, a `sign_in`, or an `answer` to its question. `line`
+    /// is the person's line that asked.
     Task {
         id: String,
         line: Option<String>,
@@ -302,6 +302,10 @@ pub enum Ask {
         stop: Option<Which>,
         /// Signing the person's computer in: what is asked of it.
         sign_in: Option<SignIn>,
+        /// What the person said to a question of its agent's.
+        answer: Option<AnswerTo>,
+        /// When that line ended, on the bus's clock.
+        line_us: Option<u64>,
         /// Memory's id of who asks, when the talk knows them.
         person: Option<String>,
     },
@@ -345,6 +349,16 @@ impl SignIn {
             _ => None,
         }
     }
+}
+
+/// The question a person's words answer ([`ActRequest::ANSWER`]), and whether those were a yes.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct AnswerTo {
+    pub task: u64,
+    pub word: u64,
+    pub yes: bool,
+    /// What they said, in their words.
+    pub words: String,
 }
 
 /// The work a stop is for.
@@ -2182,7 +2196,13 @@ impl Turns {
                 id,
                 cause,
                 skill: what.to_owned(),
-                args: Value::Object(action.args.clone().into_iter().collect()),
+                // A yes or a no is a person's, and the talk alone hears it (contract 0.320).
+                args: (action.args.clone().into_iter())
+                    .filter(|(name, _)| {
+                        name != pai_msgs::SkillsRunRequest::SAID_YES
+                            || request.from == ActFrom::Talk && by_a_person(request)
+                    })
+                    .collect(),
                 priority,
                 said_us: line_us,
             }),
@@ -2252,11 +2272,23 @@ impl Turns {
                     Some(asked) if request.from == ActFrom::Talk => Some(SignIn::of(asked)?),
                     Some(_) => return None,
                 };
-                (stop.is_some() || sign_in.is_some()).then(|| Ask::Task {
+                // Only the talk hears what a person says to a question.
+                let answer = match action.args.get(ActRequest::ANSWER) {
+                    None => None,
+                    Some(said) if request.from == ActFrom::Talk => {
+                        let said = AnswerTo::deserialize(said).ok()?;
+                        Some(said).filter(|said| !said.words.trim().is_empty())
+                    }
+                    Some(_) => return None,
+                };
+                let asks = stop.is_some() || sign_in.is_some() || answer.is_some();
+                asks.then(|| Ask::Task {
                     id,
                     line: heard_line(request).or(cause),
                     stop,
                     sign_in,
+                    answer,
+                    line_us: self.line_us(request),
                     person: action
                         .args
                         .get(ActRequest::PERSON)
@@ -3227,6 +3259,30 @@ mod tests {
     /// Signing a computer in is the talk's alone to ask, and only as one of the three things asked of
     /// it: anything else is taken as no act, never as work to start.
     #[test]
+    fn an_agents_question_is_answered_by_the_talk_alone() {
+        let asked = |from: &str, said: Value| {
+            let mut ask = req("d0-a1", "line-1", from, "task", "answer");
+            ask.asked_by = Some("line-1".into());
+            ask.action.args.insert(ActRequest::ANSWER.into(), said);
+            match Turns::new().request(&ask, &open(), &judged, 60) {
+                Taken::Given(Ask::Task { answer, .. }) => answer,
+                _ => None,
+            }
+        };
+        let said = |words: &str| json!({"task": 7, "word": 5, "yes": true, "words": words});
+        let answer = AnswerTo {
+            task: 7,
+            word: 5,
+            yes: true,
+            words: "Yes, send it.".into(),
+        };
+        assert_eq!(asked("talk", said("Yes, send it.")), Some(answer));
+        assert_eq!(asked("talk", said(" ")), None);
+        assert_eq!(asked("talk", json!({"task": 7, "words": "Yes."})), None);
+        assert_eq!(asked("thought", said("Yes.")), None);
+    }
+
+    #[test]
     fn a_sign_in_is_asked_by_the_talk_alone() {
         let asked = |from: &str, sign_in: Value| {
             let mut ask = req("d0-a1", "line-1", from, "task", "sign_in");
@@ -3586,6 +3642,35 @@ mod tests {
         );
         assert!(turns.stop(200, 1_200).is_empty());
         assert_eq!(turns.now(), ActNow::default());
+    }
+
+    /// A person's yes to what a skill asks (contract 0.320) goes on from the talk, for a line of
+    /// theirs, and from nobody else.
+    #[test]
+    fn a_yes_goes_on_to_a_skill_from_the_talk_alone() {
+        for (from, line, passes) in [
+            ("talk", Some("line-1"), true),
+            ("talk", None, false),
+            ("thought", None, false),
+            ("app", Some("line-1"), false),
+            ("computer", Some("line-1"), false),
+            ("skill", Some("line-1"), false),
+        ] {
+            let mut act = req("a1", "line-1", from, "skill", "prepare-unplug");
+            act.asked_by = line.map(str::to_owned);
+            for name in [pai_msgs::SkillsRunRequest::SAID_YES, "on"] {
+                act.action.args.insert(name.into(), json!(true));
+            }
+            let taken = Turns::new().request(&act, &open(), &judged, 10);
+            let Ask::Skill { args, .. } = given(&taken) else {
+                panic!("{from}: {taken:?}");
+            };
+            let sent = match passes {
+                true => json!({"said_yes": true, "on": true}),
+                false => json!({"on": true}),
+            };
+            assert_eq!(*args, sent, "{from} {line:?}");
+        }
     }
 
     /// "Stand up tall" while a dance someone asked for still runs: `pai-skills` runs both, so the

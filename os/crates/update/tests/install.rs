@@ -2372,7 +2372,7 @@ fn the_product_has_one_skill_writer_and_the_app_can_upload_a_page() {
 #[test]
 fn the_product_turns_the_skill_flows_switch_on_where_it_is_read() {
     let switches: [(&str, &[&str]); 1] = [(
-        pai_voice::made_skill::ASKS_ENVIRONMENT,
+        "PAI_MADE_SKILL_ASKS",
         &[
             "pai-skills.service",
             "pai-skills-manage@.service",
@@ -2382,7 +2382,6 @@ fn the_product_turns_the_skill_flows_switch_on_where_it_is_read() {
             "pai-tasks.service",
         ],
     )];
-    assert_eq!(switches.map(|(name, _)| name), ["PAI_MADE_SKILL_ASKS"]);
     for (name, owners) in switches {
         let line = format!("Environment={name}=on");
         for (unit, text) in install::PRODUCT {
@@ -2478,9 +2477,9 @@ fn share_packs_skills_with_pai_skills_own_switches() {
         pai_skills::task::AGENT_SERVICES_ENVIRONMENT,
         pai_skills::task::MADE_ENVIRONMENT,
         pai_skills::service_write::ENVIRONMENT,
-        pai_voice::made_skill::LOOSE_ENVIRONMENT,
-        pai_voice::upload_agent::ENVIRONMENT,
-        pai_voice::made_skill::ASKS_ENVIRONMENT,
+        "PAI_MADE_SKILL_LOOSE",
+        "PAI_UPLOAD_TO_AGENT",
+        "PAI_MADE_SKILL_ASKS",
     ];
     assert_eq!(
         loading,
@@ -2741,9 +2740,8 @@ fn the_product_runs_bedtime_and_morning_with_its_night_caps() {
 
 /// A face from the app's photo is on in the product (#5750): pai-cloud
 /// sends the app's photo to the eyes in parts on the bus's eyes/photo
-/// (#10152), the eyes take its face, and the voice asks its person once at
-/// the lamp. Each needs
-/// the others, so all three are pinned together; the eyes' speaker id
+/// (#10152), the eyes take its face, and `pai-mind` asks its person once at
+/// the lamp (contract 0.300), with no switch of its own. The eyes' speaker id
 /// (`PAI_PHOTO_SPEAKER`) stays off until the voice's yes carries one.
 #[test]
 fn the_product_takes_a_face_from_the_apps_photo_in_all_three_parts() {
@@ -3770,7 +3768,7 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
         .iter()
         .map(|name| pai_skills::load(&root.join(name)).unwrap())
         .collect();
-    assert_eq!(installed.len(), 18);
+    assert_eq!(installed.len(), 20);
     assert!(
         installed
             .iter()
@@ -3796,7 +3794,7 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
     );
     assert!(root.join("bedtime-morning/SKILL.md").is_file());
     let inventory = pai_skills::load_each(&root);
-    assert_eq!(inventory.len(), 18);
+    assert_eq!(inventory.len(), 20);
     assert!(inventory.iter().all(|(_, skill)| skill.is_ok()));
     let listed = pai_skills::package::list(&root).unwrap();
     let row = listed
@@ -3820,7 +3818,7 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
     );
     let (live, errors) = pai_skills::load_all(&root);
     assert!(errors.is_empty(), "{errors:?}");
-    assert_eq!(live.len(), 18);
+    assert_eq!(live.len(), 20);
     assert!(live.iter().any(|skill| skill.name == bedtime.name));
     assert!(installed.iter().all(|skill| skill.enabled));
     assert_eq!(
@@ -8171,11 +8169,6 @@ const RESOLVCONF_V2_IMAGE: &str = include_str!("fixtures/resolvconf-v2-image.con
 
 /// The region file pai-cloud keeps, which `lamp-update region` reads.
 const REGION: &str = install::REGION_FILE;
-
-#[test]
-fn the_region_file_is_the_one_the_voice_reads() {
-    assert_eq!(REGION, pai_voice::second_provider::REGION_FILE);
-}
 
 fn asked(lamp: &Lamp, argv: &str) -> usize {
     let call = format!("refresh {argv}");
