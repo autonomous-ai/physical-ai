@@ -59,7 +59,7 @@ pub fn none(why: &str) -> Value {
     json!({"ok": false, "why": why})
 }
 
-/// The linked accounts by name, and which have to be linked again.
+/// The linked accounts by name, which have to be linked again, and where nothing can be read or written.
 pub fn accounts(answer: Value) -> Value {
     let Ok(answer) = serde_json::from_value::<ServicesLinkedReply>(answer) else {
         return none(why::FAILED);
@@ -68,7 +68,16 @@ pub fn accounts(answer: Value) -> Value {
     let names = |of: Vec<crate::LinkedAccount>| -> Vec<String> {
         of.into_iter().map(|one| one.name).collect()
     };
+    let which = |cant: fn(&crate::LinkedAccount) -> bool| {
+        names(linked.iter().filter(|one| cant(one)).cloned().collect())
+    };
+    let (no_read, no_write) = (which(|one| one.cant_read), which(|one| one.cant_write));
     let mut told = json!({"ok": true, "linked": names(linked)});
+    for (of, cant) in [("you_cant_read", no_read), ("you_cant_write", no_write)] {
+        if !cant.is_empty() {
+            told[of] = json!(cant);
+        }
+    }
     if !ended.is_empty() {
         told["have_to_be_linked_again"] = json!(names(ended));
     }
@@ -178,6 +187,10 @@ mod tests {
         assert_eq!(
             accounts(answer),
             json!({"ok": true, "linked": ["Gmail"], "have_to_be_linked_again": ["Notion"]})
+        );
+        assert_eq!(
+            accounts(json!({"linked": [{"name": "Gmail", "cant_read": true}]})),
+            json!({"ok": true, "linked": ["Gmail"], "you_cant_read": ["Gmail"]})
         );
         assert_eq!(
             accounts(json!({"linked": []})),
