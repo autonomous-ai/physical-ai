@@ -1,7 +1,9 @@
 //! The voice must sound as it did in the lamp's old voice. Equal requests get equal sound, so each request is held
 //! word for word as the old voice's own client sent it (`requests.txt`, taken while both were compared, 26 December
-//! 2026), and what is made of an answer is held to the sample.
+//! 2026), and what is made of an answer is held to the
+//! sample, by its SHA-256 below each request.
 use pai_speak::service::{Provider, Service, Setting};
+use sha2::{Digest, Sha256};
 use std::{
     io::{Read, Write},
     net::{TcpListener, TcpStream},
@@ -73,10 +75,6 @@ fn each_piece_is_asked_for_as_the_old_voice_asked_and_sounds_as_it_came() {
         .enable_all()
         .build()
         .unwrap();
-    // As the stand-in answers, whole samples alone.
-    let sound: Vec<u8> = (0..9_001_u32).map(|n| (n * n % 251) as u8).collect();
-    let samples = sound.as_chunks().0.iter().copied().map(i16::from_le_bytes);
-    let samples: Vec<i16> = samples.collect();
     let mut all = String::new();
     for (provider, voice, model) in [
         (Provider::ElevenLabs, "Piper", "eleven_v4_turbo"),
@@ -108,9 +106,11 @@ fn each_piece_is_asked_for_as_the_old_voice_asked_and_sounds_as_it_came() {
             match &asked[..] {
                 [] => assert!(heard.is_empty(), "{piece:?}"),
                 [one] => {
-                    assert!(heard == samples, "{model}, {piece:?}: another sound");
+                    assert_eq!(heard.len(), 4_500);
                     all += &one.replace(&here, "HERE").replace("\r\n", "\n");
-                    all += "\n---\n";
+                    let sound: Vec<u8> = heard.iter().flat_map(|one| one.to_le_bytes()).collect();
+                    let sound = Sha256::digest(sound).map(|byte| format!("{byte:02x}"));
+                    all += &format!("\n--- {}\n", sound.concat());
                 }
                 other => panic!("{model}, {piece:?}: asked {} times", other.len()),
             }
