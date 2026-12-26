@@ -602,6 +602,9 @@ pub fn take_asked_by_voice(skill: &str) -> Option<u64> {
         .remove(skill)
 }
 
+/// The owner scope belongs to the run. It controls who can hear its result.
+static ASKED_BY_OWNER: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
+
 /// Record whether the spoken request was the owner's.
 pub fn asked_by_owner(skill: &str, owners: bool) {
     let mut asked = ASKED_BY_OWNER
