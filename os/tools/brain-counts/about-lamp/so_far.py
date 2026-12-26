@@ -1,10 +1,11 @@
 """The judge asked while they still speak: how soon does it know whom a line is for, and how often is it right by then?
 
-    python3 so_far.py --url https://…/chat/completions --key-file FILE [--model NAME] [--at-once 2] [--lag 0.3] [--lines MODULE]
+    python3 so_far.py --url https://…/chat/completions --key-file FILE [--model NAME] [--at-once 2] [--lag 0.5 1.0] [--lines MODULE]
 
-Each line of `said.py` is asked about after each of its words: 28 for somebody else (about a lamp, the hard ones, the lamp having joined in) and 40 for this lamp without its
-name. Two ways: `as is`, the question as today, and `goes on`, which tells that they are still speaking. Then each line is played through: a word is there `--lag` seconds after
-it was said (speech to text; to be measured, 0.3 is a guess), the next question goes out as soon as the last answer is back, with the words there are by then, if there are new ones, and
+Each line of `said.py` is asked about after each of its words: 28 for somebody else (about a lamp, the hard ones, the lamp having joined in), 40 for this lamp without its
+name, six that turn from one to the other in the middle (judged by their end), and ten scraps that nobody said. While they speak the lamp knows less than at the pause (Quiet 2, #12992): not whether
+a person spoke, so the question is the old one without "nobody", and whose voice it is only after 1.8 s of it. Two ways: `as is`, the question as today, and `goes on`, which tells that they are still speaking. Then each line is played through: a word is there `--lag` seconds after
+it was said (speech to text; 0.5 for our own reader, up to 1.0 for Nova: Hearing, #12992), the next question goes out as soon as the last answer is back, with the words there are by then, if there are new ones, and
 each answer takes as long as it really took. The light is on from a yes to the next no. `at the end` is today: one question, `--pause` seconds after the last word.
 
 No line's words are printed but with --each. With --dry it prints two asks and asks nobody."""
@@ -13,11 +14,22 @@ import argparse, concurrent.futures, importlib, json, os, re, statistics, sys, t
 HERE = os.path.dirname(os.path.abspath(__file__))
 WAYS = ("as is", "goes on")
 SOON = 0.5
+# How much of a voice there has to be before it has a number: while they speak, and at a pause (`pai-hear`, `asks_whose`).
+VOICE_S, VOICE_AT_A_PAUSE_S = 1.8, 1.5
+BEFORE = (("A", "What time is it?"), ("you", "It's ten past four."))
+# Its end says whom each is for.
+TURNS = (("others", "Can you turn that down, no, the oven I mean, it's burning."), ("others", "How warm is it, Ben, did you open the window?"),
+         ("others", "Tell me a story, says Mia every night, and then she sleeps."), ("lamp", "Yes, I'll be there at six, and can you turn that down?"),
+         ("lamp", "Ben, wait a moment. What's the weather tomorrow?"), ("lamp", "I'm so tired today, tell me something nice."))
+# What speech to text makes of a cup, a chair or the lamp's own motors.
+SCRAPS = ("You", "Mm.", "Thank you.", "Okay.", "Oh", "Bye.", "Yeah, yeah.", "So", "Turn it.", "I'm going to go ahead and")
 
 
-def question():
-    """The product's own, with what for_me.rs (`OR_NOBODY`) says in it once the ears are sure of a person."""
+def question(early):
+    """The product's own, with what for_me.rs (`OR_NOBODY`) says in it once the ears have said how sure they are of a person: at the pause."""
     text = open(os.path.join(HERE, "../../../crates/mind/src/for_me.md")).read().rstrip()
+    if early:
+        return text
     for as_ever, now in (("Somebody in the room just said something. Decide who it was said to.",
                           "You just heard something in the room, written down as words. Decide who it was said to, or whether anybody said it at all."),
                          ("Answer with one word: lamp, person, phone, self, pet or radio.",
@@ -50,23 +62,29 @@ def meant(before, gap):
     return rows, (rows[-1][2] + gap if rows else 0.0)
 
 
-def told(way, rows, began, voice, words, view, over):
+def told(way, rows, began, voice, words, view, over, sure=97):
     """As for_me.rs tells it, `words` of the line said by now."""
+    voiced = took(words) >= (VOICE_AT_A_PAUSE_S if over else VOICE_S)
     now, quoted = began + took(words), words.replace('"', "'")
     who = lambda one: "you" if one == "you" else f"voice {one}"
     before = "".join(f'- {round(now - ended)} s ago, {who(one)} said: "{said}"\n' for one, said, ended in rows if ended <= now) or "- nothing\n"
     said = "said so far, still speaking" if way == "goes on" and not over else "said"
-    return f'In view: {view}.\nSaid before, oldest first:\n{before}Just now, {who(voice)} {said}: "{quoted}"\nBy the sound alone you are 97 of 100 sure that a person spoke just now.'
+    ears = f"\nBy the sound alone you are {sure} of 100 sure that a person spoke just now." if over else ""
+    return f'In view: {view}.\nSaid before, oldest first:\n{before}Just now, {who(voice) if voiced else "somebody"} {said}: "{quoted}"{ears}'
 
 
 def cases(said):
-    """(for the lamp?, its name, what was before, when it began, the voice, its words, who is in view)"""
+    """(whose it is, its name, what was before, when it began, the voice, its words, who is in view, how sure the ears are)"""
     for name, lines in said.TALKS.items():
         for n, (voice, words, _) in enumerate(lines):
-            yield (False, f"{name} {n + 1}", *talk(lines, n), voice, words, "two people")
+            yield ("others", f"{name} {n + 1}", *talk(lines, n), voice, words, "two people", 97)
     for n, (before, _, voice, words, gap) in enumerate(said.MEANT):
         two = any(one == "B" for one in [voice, *(who for who, _ in before)])
-        yield (True, f"meant {n + 1}", *meant(before, gap), voice, words, "two people" if two else "one person")
+        yield ("lamp", f"meant {n + 1}", *meant(before, gap), voice, words, "two people" if two else "one person", 97)
+    for n, (whose, words) in enumerate(TURNS):
+        yield (f"turns, {whose}", f"turns {n + 1}", *meant(BEFORE, 4.0), "A", words, "two people", 97)
+    for n, words in enumerate(SCRAPS):
+        yield ("nobody", f"scrap {n + 1}", *meant(BEFORE, 4.0), "A", words, "one person", 8)
 
 
 def played(answers, count, lag, pause):
@@ -111,59 +129,57 @@ def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--url"); p.add_argument("--key-file"); p.add_argument("--model", default="qwen/qwen4-35b-a3b")
     p.add_argument("--at-once", type=int, default=2); p.add_argument("--lines", default="said"); p.add_argument("--dry", action="store_true")
-    p.add_argument("--lag", type=float, default=0.3); p.add_argument("--pause", type=float, default=0.5); p.add_argument("--each", action="store_true")
+    p.add_argument("--lag", type=float, nargs="+", default=[0.5, 1.0]); p.add_argument("--pause", type=float, default=0.5); p.add_argument("--each", action="store_true")
     given = p.parse_args()
     sys.path.insert(0, HERE)
     every, jobs = list(cases(importlib.import_module(given.lines))), {}
-    for which, (_, _, rows, began, voice, words, view) in enumerate(every):
-        count = len(words.split())
+    for which, (_, _, rows, began, voice, words, view, sure) in enumerate(every):
         for way in WAYS:
-            for n in range(1, count + 1):
-                jobs[which, way, n] = told(way, rows, began, voice, " ".join(words.split()[:n]), view, False)
-        jobs[which, "as is", "whole"] = told("as is", rows, began, voice, words, view, True)
+            for n in range(1, len(words.split()) + 1):
+                jobs[which, way, n] = (True, told(way, rows, began, voice, " ".join(words.split()[:n]), view, False))
+        jobs[which, "whole"] = (False, told("as is", rows, began, voice, words, view, True, sure))
     if given.dry:
-        for way in WAYS:
-            print(f"## {way}\n{jobs[3, way, 3]}\n")
+        for what in ((3, "as is", 3), (3, "goes on", 3), (3, "whole")):
+            print(f"## {what}\n{jobs[what][1]}\n")
         return print(len(set(jobs.values())), "asks")
     if not (given.url and given.key_file):
         p.error("--url and --key-file")
-    key, asks, texts = open(given.key_file).read().strip(), question(), sorted(set(jobs.values()))
+    key, asks, texts = open(given.key_file).read().strip(), {early: question(early) for early in (True, False)}, sorted(set(jobs.values()))
     with concurrent.futures.ThreadPoolExecutor(given.at_once) as pool:
-        said = dict(zip(texts, pool.map(lambda text: ask(given, key, asks, text), texts)))
+        said = dict(zip(texts, pool.map(lambda one: ask(given, key, asks[one[0]], one[1]), texts)))
     none = sum(word is None for word, _ in said.values())
     print(f"{len(texts)} asks, {none} with no answer, the middle one {statistics.median(s for _, s in said.values()):.2f} s\n")
-    print("| way | for the lamp: light on | of those, after the first word | went off and on again | not for it: light on | and still on after the whole line |")
-    print("|---|---:|---:|---:|---:|---:|")
-    sooner = {}
-    for way in ("at the end", *WAYS):
-        on, first, again, wrong, stays = 0, [], 0, 0, 0
-        for which, (ours, name, *_, words, _) in enumerate(every):
-            count = len(words.split())
-            answers = {n: said[jobs[which, way, n]] for n in range(1, count + 1)} if way != "at the end" else {}
-            answers["whole"] = said[jobs[which, "as is", "whole"]]
-            answers = {n: (word == "lamp", seconds) for n, (word, seconds) in answers.items()}
-            if way == "at the end":
-                over = (count - 1) / 2.6 + given.pause + answers["whole"][1]
-                changes = [(over, True)] if answers["whole"][0] else []
-            else:
-                changes, over = played(answers, count, given.lag, given.pause)
-            sooner[way, which] = changes[0][0] if changes else None
-            if ours and changes:
-                on, again = on + 1, again + (len(changes) > 1)
-                first.append(changes[0][0])
-            elif changes:
-                wrong, stays = wrong + 1, stays + answers["whole"][0]
-            if given.each:
-                print(f"{way}: {name}, {words!r}: {[(round(when, 1), 'on' if yes else 'off') for when, yes in changes]}", file=sys.stderr)
-        lamps = sum(ours for ours, *_ in every)
-        print(f"| {way} | {on} of {lamps} | {statistics.median(first) if first else 0:.1f} s | {again} | {wrong} of {len(every) - lamps} | {stays} |")
-    print("\n| words said | as is: right for the lamp | not for it | goes on: right for the lamp | not for it |\n|---|---:|---:|---:|---:|")
+    print("Its light, for each kind of line: on at any time / the middle one's seconds after the first word / on and off more than once / on after the whole line\n")
+    kinds = list(dict.fromkeys(one[0] for one in every))
+    print("| way |", " | ".join(kinds), "|\n|---|" + "---:|" * len(kinds))
+    yes = lambda one: (said[one][0] == "lamp", said[one][1])
+    for way, lag in [("at the end", None), *((way, lag) for way in WAYS for lag in given.lag)]:
+        cells = []
+        for kind in kinds:
+            on, again, stays, its = [], 0, 0, [which for which, one in enumerate(every) if one[0] == kind]
+            for which in its:
+                words = every[which][5].split()
+                answers = {"whole": yes(jobs[which, "whole"])}
+                if lag is None:
+                    changes = [((len(words) - 1) / 2.6 + given.pause + answers["whole"][1], True)] if answers["whole"][0] else []
+                else:
+                    answers |= {n: yes(jobs[which, way, n]) for n in range(1, len(words) + 1)}
+                    changes, _ = played(answers, len(words), lag, given.pause)
+                if changes:
+                    on.append(changes[0][0])
+                again += len(changes) > 2
+                stays += answers["whole"][0]
+                if given.each:
+                    print(f"{way}, {lag}: {every[which][1]}, {every[which][5]!r}: {[(round(when, 1), 'on' if lit else 'off') for when, lit in changes]}", file=sys.stderr)
+            cells.append(f"{len(on)} of {len(its)} / {statistics.median(on) if on else 0:.1f} s / {again} / {stays}")
+        print(f"| {way}{'' if lag is None else f', words after {lag} s'} |", " | ".join(cells), "|")
+    print("\nRight by the words said so far\n\n| words | " + " | ".join(f"{way}: {kind}" for way in WAYS for kind in ("lamp", "others")) + " |\n|---|" + "---:|" * 4)
     for n in range(1, 9):
         cells = []
         for way in WAYS:
-            for ours in (True, False):
-                its = [said[jobs[which, way, n]][0] for which, one in enumerate(every) if one[0] == ours and (which, way, n) in jobs]
-                cells.append(f"{sum((word == 'lamp') == ours for word in its if word)} of {sum(word is not None for word in its)}")
+            for kind in ("lamp", "others"):
+                its = [said[jobs[which, way, n]][0] for which, one in enumerate(every) if one[0] == kind and (which, way, n) in jobs]
+                cells.append(f"{sum((word == 'lamp') == (kind == 'lamp') for word in its if word)} of {sum(word is not None for word in its)}")
         print(f"| {n} |", " | ".join(cells), "|")
 
 
