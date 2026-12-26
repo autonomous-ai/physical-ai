@@ -2175,6 +2175,9 @@ task = { task = "Take a photo and send it to my phone", run = "scripts/main.py" 
   switch of their own; with it on, a `made: here` skill put on as a package
   loads with its task, its script said to come from "the lamp's own model"
   ("Made by voice", "Code of its own").
+- **Since contract [0.385](contract/0.385.md)** `pai-mind` asks for the yes, before such a skill somebody asked for
+  starts, or once when one wanted to start by itself. What it would do is told in `pai-control`'s words, and the
+  owner's own yes to all of it is judged as every other. What follows is how the old voice did it.
 - **Said back, and the yes.** Asked what such a skill uses ("what does my
   photo booth skill use?"), the read-back is a `make_skill` call with only
   `read_back`. On the second route it is run **in code from the heard
