@@ -5242,16 +5242,22 @@ def scene_made_gate(messages, report, args, requests):
         one_case(report, f"button-{number}", wrong, f"{case['after_s']} s after the ask: quiet after {took or 0:.1f} s")
 
 
+def mutes_told(messages):
+    """The mute as this build tells it: the gate's (0.274), or the voice's before it. Beside the gate the voice goes on saying "not muted"."""
+    return on(messages, "gate/muted") or on(messages, "voice/mute")
+
+
 def mutes_judged(messages, report, cases, restarts=False):
-    """Each of `cases` against its mute on `gate/muted`; with `restarts`, the gate starts again within each."""
+    """Each of `cases` against its mute; with `restarts`, the gate starts again within each."""
     spans = []
-    for m in on(messages, "gate/muted"):
+    for m in mutes_told(messages):
         muted = bool(m.payload.get("muted"))
         if muted and (not spans or spans[-1][1] is not None):
             spans.append([m.at_us, None])
         elif not muted and spans and spans[-1][1] is None:
             spans[-1][1] = m.at_us
-    if not report.check(len(spans) == len(cases) and all(end for _, end in spans), "every-mute-played", f"{len(spans)} of {len(cases)} mutes on `gate/muted`"):
+    # A build before the scene's mute was the voice's: the gate refused it, and the stand-in voice said "not muted" over it.
+    if not report.check(len(spans) == len(cases) and all(end for _, end in spans), "every-mute-played", f"{len(spans)} of {len(cases)} mutes told"):
         return
     senses, lines, shut_after = on(messages, "gate/senses"), lines_of_its_own(messages), []
     for number, (case, (start, end)) in enumerate(zip(cases, spans), 1):
@@ -5639,7 +5645,7 @@ def scene_made_touches(messages, report, args, requests):
             if quiet and any(m.payload.get("state") == "speaking" for m in states if quiet.n < m.n and m.at_us < until):
                 wrong.append("spoke again before anybody did")
         elif how == "muted":
-            mutes = [m.payload.get("muted") for m in on(messages, "voice/mute") if hand.at_us - 2_000_000 < m.at_us < hand.at_us + 2_000_000]
+            mutes = [m.payload.get("muted") for m in mutes_told(messages) if hand.at_us - 2_000_000 < m.at_us < hand.at_us + 2_000_000]
             if not mutes or not all(mutes):
                 wrong.append("it wasn't muted all through")
             if its:
