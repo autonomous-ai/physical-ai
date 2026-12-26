@@ -1379,7 +1379,7 @@ There is no timer, cap or word list here: a result, the line's end and the strea
 **A line begun while one is held.** Until this change, a line that began while a held line still waited for its words admitted the held line in its place. On lamp-9e5f that was often a wordless room line, opened 1.2 to 1.9 s before a person's "Hey Lamp, …". Its request carried the room's sound and none of the ask's, speech to text heard no words, and the ask went unanswered. The new line was never held or judged: the coordinator took the release in its place and skipped `decide_prospective_input` and `LiteVeto::hold` for it. On Jerry's e2e200 of 26 December (the voice at 76ba24606d), 26 lines were admitted that way, and 19 of the 22 requests that heard 0 words came right after one. Now the person's line is carried in the held one and admitted at its first word.
 
 On the stream's thread (`stop_words::serve`), with Lite answers only:
-- Each `Finalize` is answered in turn, and a later one no longer replaces an earlier one still finishing.
+- Each `Finalize` is answered in turn, and a later one no longer replaces an earlier one still finishing. Asks made while the stream is still connecting are all answered by its words, which cover the audio of each. An ask with no audio since the last, with a stream ready, is answered by that stream. An ask that does not fit in the thread's queue is answered `Lost`. So every ask ends in words or `Lost`, and a held line never waits for good (RL's P2 on #12979).
 - A part carried onto a new stream reads that stream's results, not the finishing one's. The finishing stream's end no longer takes the new stream for one that ended, which would have told the line `Lost`.
 
 The journal says `pai-voice: Lite line {held}: line {new} began before speech to text answered: carried in it, on its stream (#12837)`, and gives the verdict once, as below.
@@ -1387,7 +1387,7 @@ The journal says `pai-voice: Lite line {held}: line {new} began before speech to
 Tests:
 - `lite_veto::tests::a_line_begun_while_another_waits_for_its_words_is_carried_in_it` and `a_line_and_the_one_carried_in_it_both_wordless_are_the_rooms`;
 - `second_route::on_the_lite_a_line_begun_while_a_wordless_one_is_held_is_carried_in_it` and `on_the_lite_two_wordless_lines_carried_as_one_are_the_rooms`, through the coordinator. Without the carry, the person's line became no request: the one request carried only the room line's 219 blocks, against 463;
-- `stop_words::tests::a_lite_line_carried_in_one_asked_to_finish_is_heard_and_answered_in_turn`, through the real thread.
+- `stop_words::tests::a_lite_line_carried_in_one_asked_to_finish_is_heard_and_answered_in_turn` and `two_lite_asks_made_while_the_stream_connects_are_both_answered`, through the real thread.
 
 **A line over the lamp's voice.** The Lite cancels the lamp's echo on its own chip, so under `--turn-taking duplex` the mask finds no echo of the lamp's own in what is left and reads the residual as a person over the lamp (hearing margin about 0 dB). Over 354 answers on lamp-9e5f that made 462 `duplex_yield`s and 362 `duplex_commit`s, against none of either on a v1 lamp:
 - each yield withheld the answer, and the speaker played zeros: 438 of 443 mid-answer playback gaps (400-800 ms) were yields;

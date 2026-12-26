@@ -1544,6 +1544,9 @@ pub struct RelayEars {
     /// Each yield's [`Answer`], with its number: only from
     /// [`Self::for_lite_lines`].
     answers: mpsc::Receiver<(u64, Answer)>,
+    /// The yield in force asked for its words and the ask did not fit in
+    /// the queue: no answer will come but [`Answer::Lost`].
+    ask_dropped: bool,
 }
 
 #[derive(Debug)]
@@ -1773,6 +1776,7 @@ impl RelayEars {
             ended,
             marks: 0,
             answers,
+            ask_dropped: false,
         })
     }
 
@@ -1797,9 +1801,8 @@ impl Ears for RelayEars {
         });
     }
     fn finalize(&mut self) {
-        self.send(Command::Finalize {
-            of: self.live.now(),
-        });
+        let of = self.live.now();
+        self.ask_dropped |= self.commands.try_send(Command::Finalize { of }).is_err();
     }
     fn flush(&mut self) {
         self.send(Command::Flush {
@@ -1828,14 +1831,19 @@ impl Ears for RelayEars {
     }
     fn forget(&mut self) {
         self.live.revoke();
+        self.ask_dropped = false;
         self.drain();
     }
     fn rest(&mut self) {
         self.live.revoke();
+        self.ask_dropped = false;
         self.send(Command::Rest);
         self.drain();
     }
     fn answer(&mut self) -> Option<Answer> {
+        if std::mem::take(&mut self.ask_dropped) {
+            return Some(Answer::Lost);
+        }
         let live = self.live.now();
         std::iter::from_fn(|| self.answers.try_recv().ok())
             .find(|(of, _)| *of == live)
@@ -1988,6 +1996,10 @@ fn drop_closed(
     });
 }
 
+/// A stream asked to finish ([`serve`]): its yield, how many asks its words
+/// answer, and its words.
+type Finishing = (u64, usize, tokio::task::JoinHandle<Result<String, String>>);
+
 /// The thread's loop: up to `most_ready` streams connected and kept ready
 /// while a reply is under way, the yield's audio to one, and its words
 /// back once asked for. Its journal lines are called `name`.
@@ -2030,13 +2042,16 @@ async fn serve<C, F>(
     let mut mark: u64 = 0;
     let mut marked: u64 = 0;
     let mut waiting: VecDeque<(u64, u64, Vec<i16>)> = VecDeque::new();
-    let mut finalize_waiting: Option<u64> = None;
+    // The yield of each ask made with no stream to finish, oldest first: a
+    // Lite line and the one carried in it may both ask while the stream
+    // connects (RL's P2 on #12979).
+    let mut finalize_waiting: Vec<u64> = Vec::new();
     let mut connecting: Option<tokio::task::JoinHandle<Result<SttStream, String>>> = None;
-    // Each stream asked to finish, oldest first, with its yield: a Lite
-    // line carried in one asked to finish is asked again under the same
-    // number (#12837), and each ask is answered, in turn.
-    let mut finishing: VecDeque<(u64, tokio::task::JoinHandle<Result<String, String>>)> =
-        VecDeque::new();
+    // Each stream asked to finish, oldest first, with its yield and how
+    // many asks its words answer: a Lite line carried in one asked to
+    // finish is asked again under the same number (#12837), and each ask
+    // is answered, in turn; the asks made while it connected, by it.
+    let mut finishing: VecDeque<Finishing> = VecDeque::new();
     let mut retry_at: Option<tokio::time::Instant> = None;
     let mut told_failure = false;
     // When the connection in hand was asked for, for the journal.
@@ -2071,8 +2086,8 @@ async fn serve<C, F>(
             finals = stream.take_finals();
         }
         waiting.retain(|(of, _, _)| *of == number);
-        finalize_waiting = finalize_waiting.filter(|of| *of == number);
-        finishing.retain(|(of, task)| {
+        finalize_waiting.retain(|of| *of == number);
+        finishing.retain(|(of, _, task)| {
             if *of != number {
                 task.abort();
             }
@@ -2157,7 +2172,7 @@ async fn serve<C, F>(
                         }
                         match current.take() {
                             Some((of, stream)) => {
-                                finishing.push_back((of, tokio::spawn(async move {
+                                finishing.push_back((of, 1, tokio::spawn(async move {
                                     stream.finished().await.map_err(|error| error.to_string())
                                 })));
                             }
@@ -2165,7 +2180,25 @@ async fn serve<C, F>(
                             None if told_failure && answers.is_some() => {
                                 lose(answers.as_ref(), of);
                             }
-                            None => finalize_waiting = Some(of),
+                            // A Lite ask with no audio since the last, a
+                            // stream ready (#12837): no connection is to
+                            // come for it, so the ready one answers it.
+                            None if answers.is_some()
+                                && waiting.is_empty()
+                                && finalize_waiting.is_empty()
+                                && !ready.is_empty() =>
+                            {
+                                drop_closed(name, &mut ready, &mut retry_at);
+                                match ready.pop_front() {
+                                    Some((_, stream)) => {
+                                        finishing.push_back((of, 1, tokio::spawn(async move {
+                                            stream.finished().await.map_err(|error| error.to_string())
+                                        })));
+                                    }
+                                    None => finalize_waiting.push(of),
+                                }
+                            }
+                            None => finalize_waiting.push(of),
                         }
                     }
                     // The stream asked for the words heard so far and kept
@@ -2230,11 +2263,11 @@ async fn serve<C, F>(
                         current = None;
                         listening = None;
                         waiting.clear();
-                        finalize_waiting = None;
+                        finalize_waiting.clear();
                         if let Some(task) = connecting.take() {
                             task.abort();
                         }
-                        for (_, task) in finishing.drain(..) {
+                        for (_, _, task) in finishing.drain(..) {
                             task.abort();
                         }
                     }
@@ -2252,7 +2285,7 @@ async fn serve<C, F>(
                         told_failure = false;
                         retry_at = None;
                         let number = live.now();
-                        if current.is_none() && (!waiting.is_empty() || finalize_waiting.is_some()) {
+                        if current.is_none() && (!waiting.is_empty() || !finalize_waiting.is_empty()) {
                             base = total;
                             for (of, at, block) in waiting.drain(..) {
                                 let taken = live.hand(of, at, &block, &stream);
@@ -2262,9 +2295,13 @@ async fn serve<C, F>(
                                     lose(answers.as_ref(), of);
                                 }
                             }
-                            match finalize_waiting.take() {
+                            // Every ask made while it connected is
+                            // answered by its words: it heard all the
+                            // audio each ask was for.
+                            match finalize_waiting.first().copied() {
                                 Some(of) => {
-                                    finishing.push_back((of, tokio::spawn(async move {
+                                    let asks = std::mem::take(&mut finalize_waiting).len();
+                                    finishing.push_back((of, asks, tokio::spawn(async move {
                                         stream.finished().await.map_err(|error| error.to_string())
                                     })));
                                 }
@@ -2288,13 +2325,17 @@ async fn serve<C, F>(
                             told_failure = true;
                         }
                         retry_at = Some(tokio::time::Instant::now() + RETRY);
-                        // A yield waiting for this stream has none.
-                        if answers.is_some()
-                            && let Some(of) = finalize_waiting
-                                .take()
-                                .or_else(|| waiting.front().map(|(of, _, _)| *of))
-                        {
-                            lose(answers.as_ref(), of);
+                        // A yield waiting for this stream has none: each
+                        // of its asks is told so.
+                        if answers.is_some() {
+                            if finalize_waiting.is_empty()
+                                && let Some((of, _, _)) = waiting.front()
+                            {
+                                lose(answers.as_ref(), *of);
+                            }
+                            for of in finalize_waiting.drain(..) {
+                                lose(answers.as_ref(), of);
+                            }
                         }
                     }
                     Err(_) => {}
@@ -2333,8 +2374,8 @@ async fn serve<C, F>(
                     }
                 }
             },
-            finished = async { (&mut finishing.front_mut().expect("guarded").1).await }, if !finishing.is_empty() => {
-                let Some((of, _)) = finishing.pop_front() else {
+            finished = async { (&mut finishing.front_mut().expect("guarded").2).await }, if !finishing.is_empty() => {
+                let Some((of, asks, _)) = finishing.pop_front() else {
                     continue;
                 };
                 if let Some(answers) = &answers {
@@ -2342,7 +2383,9 @@ async fn serve<C, F>(
                         Ok(Ok(words)) => Answer::Words(words),
                         _ => Answer::Lost,
                     };
-                    let _ = answers.send((of, answer));
+                    for _ in 0..asks {
+                        let _ = answers.send((of, answer.clone()));
+                    }
                 } else if let Ok(Ok(words)) = finished {
                     #[cfg(test)]
                     let _held = {
@@ -4238,6 +4281,33 @@ mod tests {
             answer.is_some()
         });
         assert_eq!(answer, Some(Answer::Words("what time is it".to_owned())));
+    }
+
+    /// The ReSpeaker Lite's ears (#12837), through the real thread: a held
+    /// line and the line carried in it, both finalized while the stream is
+    /// still connecting, as the relay takes 0.6 to 0.7 s, each have their
+    /// answer. With one waiting ask, the second replaced the first, one
+    /// answer came for two, and the held line waited for good (RL's P2 on
+    /// #12979).
+    #[test]
+    fn two_lite_asks_made_while_the_stream_connects_are_both_answered() {
+        let service = Service {
+            delay: Duration::from_millis(700),
+            ..Service::new(&[""])
+        };
+        let mut ears =
+            RelayEars::named("Lite lines", true, 1, None, true, service.connect()).unwrap();
+        ears.ready();
+        ears.hear(pai_ipc::monotonic_us(), &[1; 160]);
+        ears.finalize();
+        ears.hear(pai_ipc::monotonic_us(), &[1; 160]);
+        ears.finalize();
+        let mut answers = Vec::new();
+        until("two answers", || {
+            answers.extend(ears.answer());
+            answers.len() >= 2
+        });
+        assert_eq!(answers, vec![Answer::Words(String::new()); 2]);
     }
 
     /// The ReSpeaker Lite's ears (#12837), through the real thread: a
