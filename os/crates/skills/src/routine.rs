@@ -2713,12 +2713,7 @@ mod tests {
     /// listens: a night sound or the start of a turn.
     fn woken(f: &mut Fixture, voice: &mut Publisher) {
         voice
-            .publish_json(
-                f.now,
-                &VoiceState {
-                    state: Voice::Resting,
-                },
-            )
+            .publish_json(f.now, &VoiceState::of(Voice::Resting))
             .unwrap();
         let rest = resettling(f);
         f.tick(NIGHT);
@@ -2726,12 +2721,7 @@ mod tests {
         assert_eq!(rest.try_recv().unwrap(), Ok(Woke::Owner));
         f.now += 100_000;
         voice
-            .publish_json(
-                f.now,
-                &VoiceState {
-                    state: Voice::Listening,
-                },
-            )
+            .publish_json(f.now, &VoiceState::of(Voice::Listening))
             .unwrap();
         f.admitted(Phase::Cancelled);
         assert_eq!(episode(f), None);
@@ -2757,7 +2747,7 @@ mod tests {
     ) {
         for _ in 0..seconds {
             f.now += 1_000_000;
-            voice.publish_json(f.now, &VoiceState { state }).unwrap();
+            voice.publish_json(f.now, &VoiceState::of(state)).unwrap();
             look(f, eyes, someone);
             f.tick(NIGHT);
         }
@@ -2781,7 +2771,7 @@ mod tests {
             .publisher_declared(VoiceState::TOPIC, &VoiceState::declaration(), "voice")
             .unwrap();
         let mut say = |f: &mut Fixture, state: Voice| {
-            voice.publish_json(f.now, &VoiceState { state }).unwrap();
+            voice.publish_json(f.now, &VoiceState::of(state)).unwrap();
         };
         let mut eyes = eyes(&f);
         say(&mut f, Voice::Resting);
@@ -2838,12 +2828,7 @@ mod tests {
             .publisher_declared(VoiceState::TOPIC, &VoiceState::declaration(), "voice")
             .unwrap();
         voice
-            .publish_json(
-                f.now,
-                &VoiceState {
-                    state: Voice::Resting,
-                },
-            )
+            .publish_json(f.now, &VoiceState::of(Voice::Resting))
             .unwrap();
         let rest = resettling(&mut f);
         f.tick(NIGHT);
@@ -2851,12 +2836,7 @@ mod tests {
         assert_eq!(rest.try_recv().unwrap(), Ok(Woke::Owner));
         f.now += 100_000;
         voice
-            .publish_json(
-                f.now,
-                &VoiceState {
-                    state: Voice::Listening,
-                },
-            )
+            .publish_json(f.now, &VoiceState::of(Voice::Listening))
             .unwrap();
         f.admitted(Phase::Cancelled);
         assert!(f.manager.sources["routine"].stirred.is_some());
@@ -2865,12 +2845,7 @@ mod tests {
         for _ in 0..=31 {
             f.now += 1_000_000;
             voice
-                .publish_json(
-                    f.now,
-                    &VoiceState {
-                        state: Voice::Resting,
-                    },
-                )
+                .publish_json(f.now, &VoiceState::of(Voice::Resting))
                 .unwrap();
             f.tick(morning);
         }
@@ -2887,12 +2862,7 @@ mod tests {
             .publisher_declared(VoiceState::TOPIC, &VoiceState::declaration(), "voice")
             .unwrap();
         voice
-            .publish_json(
-                f.now,
-                &VoiceState {
-                    state: Voice::Resting,
-                },
-            )
+            .publish_json(f.now, &VoiceState::of(Voice::Resting))
             .unwrap();
         let rest = resettling(&mut f);
         f.tick(NIGHT);
@@ -2901,12 +2871,7 @@ mod tests {
         // A hand or the privacy switch: the voice still rests.
         f.now += 100_000;
         voice
-            .publish_json(
-                f.now,
-                &VoiceState {
-                    state: Voice::Resting,
-                },
-            )
+            .publish_json(f.now, &VoiceState::of(Voice::Resting))
             .unwrap();
         f.admitted(Phase::Cancelled);
         assert!(f.manager.sources["routine"].stirred.is_none());
@@ -2935,12 +2900,7 @@ mod tests {
         let mut f = Fixture::new();
         let mut voice = voice_of(&f);
         voice
-            .publish_json(
-                f.now,
-                &VoiceState {
-                    state: Voice::Resting,
-                },
-            )
+            .publish_json(f.now, &VoiceState::of(Voice::Resting))
             .unwrap();
         let rest = resettling(&mut f);
         f.tick(NIGHT);
@@ -2948,12 +2908,7 @@ mod tests {
         assert_eq!(rest.try_recv().unwrap(), Ok(Woke::Owner));
         f.now += 100_000;
         voice
-            .publish_json(
-                f.now,
-                &VoiceState {
-                    state: Voice::Speaking,
-                },
-            )
+            .publish_json(f.now, &VoiceState::of(Voice::Speaking))
             .unwrap();
         f.admitted(Phase::Cancelled);
         assert!(f.manager.sources["routine"].stirred.is_none());
@@ -3001,12 +2956,7 @@ mod tests {
         for _ in 0..40 {
             f.now += 1_000_000;
             voice
-                .publish_json(
-                    f.now,
-                    &VoiceState {
-                        state: Voice::Resting,
-                    },
-                )
+                .publish_json(f.now, &VoiceState::of(Voice::Resting))
                 .unwrap();
             f.tick(NIGHT);
         }
@@ -3014,12 +2964,7 @@ mod tests {
         look(&f, &mut eyes, false);
         f.now += 3_000_000;
         voice
-            .publish_json(
-                f.now,
-                &VoiceState {
-                    state: Voice::Resting,
-                },
-            )
+            .publish_json(f.now, &VoiceState::of(Voice::Resting))
             .unwrap();
         f.tick(NIGHT);
         assert_eq!(episode(&f), None);

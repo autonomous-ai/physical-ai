@@ -86,6 +86,9 @@ tắt, và đèn nghỉ. Độ to của giọng làm đầu đèn cử động q
 người: thân đèn đọc `still` trên `voice/care` (contract 0.277), chỉ nhận từ `pai-voice.service`. Topic này không rời
 khỏi đèn, skill và app không đọc được. Mood socket không còn nhận `{"quiet":true}`.
 
+Lời đèn tự nói (`remark` đi cùng `speaking`, contract 0.286) với thân đèn là lúc nghỉ: không ai vừa nói với đèn. Động tác
+đi cùng lời nói chạy tiếp, ai gọi đèn lúc đó thì được đèn nhìn, và đèn đang gập không đứng dậy vì lời của chính nó.
+
 ## Chuyển động trong Brain v3
 
 Khi bật bus, `body/move` nhận tên động tác, hoặc cả một động tác do skill tự
