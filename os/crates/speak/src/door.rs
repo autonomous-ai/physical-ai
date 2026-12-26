@@ -271,6 +271,19 @@ mod tests {
         }
     }
 
+    /// What is due comes as the mind sends it: a talk of one piece, at a person's rank, that answers nobody.
+    #[test]
+    fn what_is_due_answers_nobody() {
+        let mut due = json!({"talk": "d-1-s1", "n": 1, "text": "Your tea is ready.", "ended": "whole",
+            "answers": false, "start_before_us": 9 * S, "cause": "due-1", "claim": claim("person")});
+        let ask = first(&due, "pai-mind.service").unwrap();
+        assert!(ask.answers_nobody && !ask.own);
+        due["answers"] = json!(true);
+        due["answers_line"] = json!("l-1");
+        let ask = first(&due, "pai-mind.service").unwrap();
+        assert!(!ask.answers_nobody);
+    }
+
     #[test]
     fn an_acts_own_sound_begins_at_once_or_not_at_all() {
         let mut sound = json!({"skill": "act", "text": "[sleepy] Mrrrow?", "exact": true,

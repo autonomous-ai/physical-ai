@@ -1453,6 +1453,8 @@ impl Actors for BusActors {
                 withheld: None,
             };
             asked = json!(piece);
+            // The voice lets an answer go first by this (Arena on #12992: left out, it didn't).
+            asked["answers"] = json!(false);
             asked["start_before_us"] = json!(start_before_us);
             asked["cause"] = json!(cause);
             asked["claim"] = json!(claim);
