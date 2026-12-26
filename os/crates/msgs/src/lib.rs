@@ -392,6 +392,8 @@ pub mod known;
 pub mod memory_asked;
 /// A moment kept for good with its picture: the stream's `memory/remember` ask.
 pub mod memory_moment;
+/// `memory/night`: what memory has still to write about the people, and what the model said to it.
+pub mod memory_night;
 /// `memory/note`: a note the stream keeps, from `pai-act` (the Dec 22 build, piece I).
 pub mod memory_note;
 /// `memory/page`: the lamp's plain pages, memory's private service for the

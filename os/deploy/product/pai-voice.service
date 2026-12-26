@@ -350,10 +350,8 @@ Environment=PAI_MEMORY_PROFILE=on
 # route (#9389); Leo's call, 3 Dec. Needs a pai-memory from the same build, which a product install ships. Its row
 # in docs/switches.md.
 Environment=PAI_MEMORY_NOTE_RICH=on
-# The nightly pass, each day over and unread (docs/memory.md, "The nightly pass"); needs pai-memory's --memory-days.
+# The lamp has its nights (pai-learn's, docs/learn.md, "The night"): for PAI_MEMORY_WEEKLY_CHAPTERS alone.
 Environment=PAI_MEMORY_NIGHTLY=on
-Environment=PAI_MEMORY_NIGHTLY_PATTERNS=on
-Environment=PAI_MEMORY_NIGHTLY_FEELINGS=on
 # The tiered store's night (docs/second-voice.md, C143): at most 16 calls, 1 MiB, 200,000 tokens a night; `shadow` as pai-memory.service.
 Environment=PAI_MEMORY_TIERS=shadow
 # Meaning search (#9388; its row in docs/switches.md): a known person's recall with words is one fused search that
@@ -364,7 +362,6 @@ Environment=PAI_MEMORY_WEEKLY_CHAPTERS=on
 # The new memory stack (#9390): each switch, its prerequisites and its lamp check in docs/switches.md.
 Environment=PAI_DESK_OWNER_HOLD=on
 Environment=PAI_LAMP_LINES_OWNER=on
-Environment=PAI_NIGHTLY_RETRY_ONCE=on
 Environment=PAI_REFUSED_KEEP_KEEPS_EXCHANGE=on
 Environment=PAI_MEMORY_OBSERVE_FOLDS=on
 Environment=PAI_MEMORY_DONE_YES_AGAIN=on
@@ -379,8 +376,6 @@ Environment=PAI_MEMORY_ROLE=on
 # 9 via env) decides whether they stay on.
 Environment=PAI_MEMORY_HITS_TOLD=on
 Environment=PAI_MEMORY_NOTE_NIGHTLY_SUMMARY=on
-Environment=PAI_MEMORY_NIGHTLY_SUMMARY=on
-Environment=PAI_NIGHTLY_ANY_QUIET=on
 # HITS_MEANING (#9388, docs/switches.md): acts with HITS_TOLD and a same-build pai-memory.
 Environment=PAI_MEMORY_HITS_MEANING=on
 # PAI_SERVICE_RECORDS: its why and rules are its row in docs/switches.md.

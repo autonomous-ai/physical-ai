@@ -1,6 +1,8 @@
 //! Bus calls share the sockets' single store owner. The service library checks
 //! the datagram's unit and uid, deadline and call_id before delivery. Never
 //! trust the source header or a field in the caller's JSON for authorization.
+mod night;
+
 use super::{Memory, Server};
 use crate::protocol;
 use pai_bus::{
@@ -37,7 +39,8 @@ const TASKS: Writer = Writer::new("pai-tasks.service", "pai");
 /// stream is, since it reads the voice's model settings: it reads the talk
 /// that's new (`said_after`, on `memory/recall`), reads its own list
 /// back (`memory/page`'s `learned`), and writes it (`learned`, on
-/// `memory/remember`), which replaces the `learned` page. Nothing else.
+/// `memory/remember`), which replaces the `learned` page. And it has the days that are over written
+/// down (`memory/night`, contract 0.295). Nothing else.
 const LEARN: Writer = Writer::new("pai-learn.service", "root");
 /// The shared action layer (the Dec 22 build, piece A): the one writer of each part's request, the
 /// stream's notes among them (`memory/note`).
@@ -58,6 +61,8 @@ pub(super) enum Operation {
     Note,
     /// A row of what the lamp did and why (contract 0.124), from the three that ask and act.
     Record,
+    /// What is still to be written about the people, from `pai-learn` alone (contract 0.295).
+    Night,
 }
 
 impl Operation {
@@ -102,6 +107,11 @@ impl Operation {
                 pai_msgs::memory_record::SERVICE,
                 pai_msgs::memory_record::TYPE,
                 &[THOUGHT, MIND, ACT],
+            ),
+            Self::Night => (
+                pai_msgs::memory_night::SERVICE,
+                pai_msgs::memory_night::TYPE,
+                &[LEARN],
             ),
         }
     }
@@ -236,7 +246,7 @@ enum Learned {
     Begin,
     /// `{"op": "learned", "from": MARK, "list": [text]}`: the room's list made since that mark,
     /// or, with `person`, that person's.
-    List(u64, Option<String>, Vec<String>),
+    List(u64, Option<String>, Vec<String>, Option<u64>),
 }
 
 /// `body` as one of [`Learned`] exactly, at most [`crate::pages::MOST_LEARNED_ENTRIES`] texts;
@@ -257,7 +267,12 @@ fn learned_ask(body: &Value) -> Option<Learned> {
                 .to_owned(),
         ),
     };
-    if ask.len() != 3 + usize::from(person.is_some()) {
+    let through = match ask.get("through") {
+        None => None,
+        Some(id) if person.is_some() => Some(id.as_u64().filter(|id| *id > 0)?),
+        Some(_) => return None,
+    };
+    if ask.len() != 3 + usize::from(person.is_some()) + usize::from(through.is_some()) {
         return None;
     }
     let from = ask.get("from")?.as_u64()?;
@@ -269,7 +284,7 @@ fn learned_ask(body: &Value) -> Option<Learned> {
         .iter()
         .map(|entry| entry.as_str().map(str::to_owned))
         .collect();
-    Some(Learned::List(from, person, list?))
+    Some(Learned::List(from, person, list?, through))
 }
 
 impl Server {
@@ -299,6 +314,7 @@ impl Server {
             Operation::Routines,
             Operation::Note,
             Operation::Record,
+            Operation::Night,
         ] {
             services.push((op, bind(op)?));
         }
@@ -325,6 +341,13 @@ impl Server {
         } else {
             pai_msgs::memory_person::Person::default()
         }
+    }
+
+    /// Memory's id of whose lamp it is, when it knows.
+    fn owner_id(&self) -> Option<String> {
+        let nobody = crate::told::Names::new();
+        let names = self.told.as_ref().map_or(&nobody, |told| told.names());
+        crate::told::owner_of(self.pages.as_deref()?, names).map(|(id, _)| id)
     }
 
     /// Lets go the answers kept for a retry of a read: one from before a forget
@@ -387,8 +410,8 @@ impl Server {
                 (Some(Learned::List(from, ..)), Some(pages)) if from != pages.list_mark() => {
                     Err("forgotten".to_owned())
                 }
-                (Some(Learned::List(_, person, list)), Some(pages)) => pages
-                    .learned(person.as_deref(), &list)
+                (Some(Learned::List(_, person, list, through)), Some(pages)) => pages
+                    .learned_through(person.as_deref(), &list, through)
                     .map(|kept| serde_json::json!({"ok": true, "kept": kept}))
                     .map_err(|_| "failed".to_owned()),
                 (Some(_), None) => Err("none".to_owned()),
@@ -458,13 +481,22 @@ impl Server {
             // name, and never a uid of its own.
             let stream = [THOUGHT.unit, MIND.unit, LEARN.unit]
                 .contains(&request.caller.unit.as_deref().unwrap_or_default());
-            let result = match (
-                stream,
-                pai_msgs::memory_page::Page::asked(&request.body),
-                self.pages.as_ref(),
-            ) {
+            use pai_msgs::memory_page::Page;
+            let result = match (stream, Page::asked(&request.body), self.pages.as_ref()) {
+                (true, Some(Page::LearnedOf(id)), Some(pages)) if unit == Some(LEARN.unit) => pages
+                    .learned_page(&id)
+                    .and_then(|(answer, through)| {
+                        let mut reply = serde_json::to_value(answer)?;
+                        let empty = crate::told::Names::new();
+                        let names = self.told.as_ref().map_or(&empty, |told| told.names());
+                        reply["who"] =
+                            serde_json::json!(crate::told::learned_name(pages, &id, names));
+                        reply["through"] = serde_json::json!(through);
+                        Ok(reply)
+                    })
+                    .map_err(|_| "failed".to_owned()),
                 (true, Some(page), Some(pages)) => match page {
-                    pai_msgs::memory_page::Page::Asked => {
+                    Page::Asked => {
                         let owner = pages.owner_name();
                         crate::asked::page(store, owner.as_deref(), clock())
                             .ok_or_else(|| "failed".to_owned())
@@ -530,6 +562,48 @@ impl Server {
                 log("memory service reply failed");
             }
             return false;
+        }
+        // The night (contract 0.295): only from `pai-learn`, each ask one of the store's own. The
+        // unit is checked again here, as for a page.
+        if op == Operation::Night {
+            let ask = serde_json::from_value::<pai_msgs::memory_night::Ask>(request.body.take());
+            let said = request
+                .attachment(crate::protocol::MOST_LINE_BYTES)
+                .ok()
+                .flatten()
+                .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok());
+            let owner = self.owner_id();
+            let mut kept = false;
+            let result = match ask {
+                _ if request.caller.unit.as_deref() != Some(LEARN.unit) => {
+                    Err("not allowed".to_owned())
+                }
+                Err(_) => Err("bad request".to_owned()),
+                Ok(ask) => {
+                    kept = matches!(ask, pai_msgs::memory_night::Ask::Keep { .. });
+                    night::line(&ask, said, owner.as_deref()).and_then(|line| {
+                        let line = line.to_string().into_bytes();
+                        let answer = self.answer(&line, store, clock, health);
+                        log(&answer.log);
+                        night::told(&ask, op.result(&answer.line)?)
+                    })
+                }
+            };
+            if kept {
+                self.clear_recalls();
+            }
+            let (result, text) = match result {
+                Ok((body, text)) => (Ok(body), text),
+                Err(why) => (Err(why), None),
+            };
+            if self.services[index]
+                .1
+                .reply_attached(request, result, text.as_deref())
+                .is_err()
+            {
+                log("memory service reply failed");
+            }
+            return kept;
         }
         // A person's routines ("Routines"): only from `pai-tasks`, onto the pages, never the
         // store. The unit is checked again here, as for a page, and never a uid of its own.
