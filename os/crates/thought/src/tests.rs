@@ -7688,3 +7688,158 @@ async fn eyes_shut_by_the_gate_never_offers_the_talk_a_picture() {
     }
 }
 mod wake;
+
+#[tokio::test]
+async fn the_skill_question_has_the_filtered_room_and_actual_elapsed_time() {
+    use crate::stream::{Owed, OwedFrom};
+    let water = skill("sip-of-water", "After a long sit.", &[], false);
+    let (model, mut stream) = Picks::stream(&[], &[water]);
+    let mut world = json!({
+        "someone_talking": true, "conversation_open": true, "focus": "notebook",
+        "people": [{"track":"t1", "photo":"hidden-picture", "person":"hidden-id"}],
+        "signals":{"desk":{"state":"leaning_in","since_us":100_000_000,"sitting_since_us":100_000_000}},
+        "air":{"feel":"stuffy","since_us":100_000_000}
+    });
+    let view = |world: &serde_json::Value| View {
+        now: pai_mind::now::Now::of(world),
+        picture: picture(world),
+        world: world.clone(),
+        timers: "A timer is due in 12 s.\n".into(),
+        waits_for: Some(pai_msgs::TalkWait {
+            what: "their answer".into(),
+            since_us: 100_000_000,
+        }),
+        owes: vec![Owed {
+            words: "which train?".into(),
+            since_us: 100_000_000,
+            from: OwedFrom::Web,
+            what: vec![],
+            care: false,
+        }],
+        ..awake()
+    };
+    picked(&mut stream, 113_000_000, &view(&world), Fresh::default()).await;
+    let text = model.asked().pop().unwrap();
+    for fact in [
+        "notebook",
+        "\"conversation_open\":true",
+        "A timer is due in 12 s.",
+        "which train?",
+        "waiting for their answer, for 13 s",
+        "leaned in close for 13 s",
+        "stuffy for 13 s",
+    ] {
+        assert!(text.contains(fact), "{fact} missing from {text}");
+    }
+    assert!(!text.contains("hidden-picture") && !text.contains("hidden-id"));
+    picked(&mut stream, 114_000_000, &view(&world), Fresh::default()).await;
+    assert_eq!(model.asked().len(), 1);
+    // The lamp's own reply can open the conversation. It is evidence for
+    // the next question, never a reason to ask a second time by itself.
+    world["conversation_open"] = json!(false);
+    picked(&mut stream, 115_000_000, &view(&world), Fresh::default()).await;
+    assert_eq!(model.asked().len(), 1);
+    world["signals"]["eyes_shut"] = json!({"why":"desk","since_us":115_000_001});
+    picked(&mut stream, 116_000_000, &view(&world), Fresh::default()).await;
+    assert!(!model.asked().last().unwrap().contains("notebook"));
+}
+
+#[tokio::test]
+async fn the_skill_question_separates_a_request_from_a_start_and_an_end() {
+    let page = skill("desk-plan", "Their plan.", &[], true);
+    let (model, mut stream) = Picks::stream(&["desk-plan"], &[page]);
+    let picks = picked(&mut stream, 60_000_000, &awake(), Fresh::default()).await;
+    let ask = picks[0].skill_request().unwrap().id;
+    for (n, (status, wait, phrase)) in [
+        ("started", Some("turn"), "waiting to start"),
+        ("started", None, "First seen running 0 s ago"),
+        ("done", None, "Reported completed 0 s ago"),
+        ("done", None, "Reported completed 1 s ago"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let work = json!({"id":1,"skill":"desk-plan","line_us":60_000_000,"ask":ask,"status":status,"waits_for":wait});
+        let view = View {
+            works: serde_json::from_value(json!({"store_id":"5".repeat(32),"tasks":[work]}))
+                .unwrap(),
+            due: vec![format!("event {n}")],
+            ..awake()
+        };
+        picked(
+            &mut stream,
+            61_000_000 + n as u64 * 1_000_000,
+            &view,
+            Fresh::default(),
+        )
+        .await;
+        let text = model.asked().pop().unwrap();
+        assert!(
+            text.contains(&format!(
+                "desk-plan: you asked to start it {} s ago.",
+                n + 1
+            )),
+            "{text}"
+        );
+        assert!(text.contains(phrase), "{text}");
+        assert!(
+            !text.contains("The most recent of these was desk-plan"),
+            "{text}"
+        );
+        assert_eq!(text.contains("Reported completed"), n >= 2, "{text}");
+    }
+}
+
+#[tokio::test]
+async fn a_refused_page_request_is_still_told_with_the_next_choice() {
+    let page = skill("desk-plan", "Their plan.", &[], true);
+    let (model, mut stream) = Picks::stream(&["desk-plan"], &[page]);
+    let picks = picked(&mut stream, 60_000_000, &awake(), Fresh::default()).await;
+    let ask = picks[0].skill_request().unwrap().id;
+    let fresh = Fresh {
+        did: vec![crate::stream::Did {
+            ask,
+            at_us: 60_500_000,
+            what: "desk-plan".into(),
+            went: "failed, busy".into(),
+        }],
+        ..Fresh::default()
+    };
+    let view = View {
+        due: vec!["the morning".into()],
+        ..awake()
+    };
+    picked(&mut stream, 62_000_000, &view, fresh).await;
+    let text = model.asked().pop().unwrap();
+    assert!(text.contains("Reported failed, busy 1 s ago."), "{text}");
+    assert!(
+        !text.contains("First seen running") && !text.contains("Reported completed"),
+        "{text}"
+    );
+}
+
+#[tokio::test]
+async fn an_earlier_completed_job_is_not_the_end_of_the_new_request() {
+    let page = skill("desk-plan", "Their plan.", &[], true);
+    let (model, mut stream) = Picks::stream(&["desk-plan"], &[page]);
+    picked(&mut stream, 60_000_000, &awake(), Fresh::default()).await;
+    let view = View {
+        works: serde_json::from_value(json!({"store_id":"5".repeat(32),"tasks":[
+            {"id":1,"skill":"desk-plan","ask":"different","status":"done","line_us":1_000_000}
+        ]}))
+        .unwrap(),
+        due: vec!["the morning".into()],
+        ..awake()
+    };
+    picked(&mut stream, 62_000_000, &view, Fresh::default()).await;
+    let text = model.asked().pop().unwrap();
+    assert!(
+        text.contains("desk-plan: you asked to start it 2 s ago. No end reported."),
+        "{text}"
+    );
+    assert!(
+        text.contains("desk-plan: task requested 1 min ago, status completed."),
+        "{text}"
+    );
+    assert!(!text.contains("Reported completed"), "{text}");
+}
