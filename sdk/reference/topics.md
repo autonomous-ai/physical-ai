@@ -5233,6 +5233,9 @@ Example values (made up from the type, not from a lamp):
       "set_unix_ms": 1,
       "due_unix_ms": 1,
       "due_local": "example",
+      "left_out": [
+        "example"
+      ],
       "again": true,
       "yours": true
     }
@@ -9489,6 +9492,7 @@ A timer, reminder or skill still to come (contracts 0.189 and 0.329).
 | `set_unix_ms` | integer | ms since 1970 | When this item was set, including a replacement. |
 | `due_unix_ms` | integer | ms since 1970 | When it comes next, a snooze counted. |
 | `due_local` | string | — | The same on the lamp's own wall clock and calendar: `2026-12-25T15:00`. |
+| `left_out` | list of string (may be absent) | — | Occurrences left out in the series' own calendar, including any specific time. |
 | `again` | boolean (may be absent) | — | It comes again after that. |
 | `yours` | boolean (may be absent) | — | The talk does it then, itself (contract 0.382): `text` is what they asked it to do. |
 
