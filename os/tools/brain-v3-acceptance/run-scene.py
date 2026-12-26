@@ -135,6 +135,8 @@ COME_BACK = LOOP + ("--mind-script", os.path.join(SCENE_FILES, "come-back.model.
 # Without `--kit`, whose stand-in for the eyes has `eyes/who`: this scene answers on it.
 PHOTO_QUESTION = ("--full", "--brain", "--mind-script", os.path.join(SCENE_FILES, "photo-question.model.json"),
                   "--thought-script", os.path.join(SCENE_FILES, "photo-question.thought.json"))
+PHOTO_CUT = ("--full", "--brain", "--mind-script", os.path.join(SCENE_FILES, "photo-cut.model.json"),
+             "--thought-script", os.path.join(SCENE_FILES, "photo-question.thought.json"))
 MIND_ARRIVES = os.path.join(SCENE_FILES, "mind-arrives.model.json")
 MIND_ARRIVES_THOUGHT = os.path.join(SCENE_FILES, "mind-arrives.thought.json")
 MIND_BOTH = os.path.join(SCENE_FILES, "mind-both-know.model.json")
@@ -241,6 +243,7 @@ SCENES = {
                             run=LOOP + ("--thought-script", SEAM_LOOKS_THOUGHT)),
     "come-back": dict(file="come-back.scene", at="10:00", speed=1, owner="Ana", run=COME_BACK),
     "photo-question": dict(file="photo-question.scene", at="10:00", speed=1, run=PHOTO_QUESTION),
+    "photo-cut": dict(file="photo-cut.scene", at="10:00", speed=1, run=PHOTO_CUT),
     "mind-arrives": dict(file="mind-arrives.scene", at="10:00", speed=1,
                          run=("--brain", "--mind-script", MIND_ARRIVES, "--thought-script", MIND_ARRIVES_THOUGHT)),
     "mind-bang": dict(file="mind-bang.scene", at="10:00", speed=1,
@@ -414,7 +417,7 @@ SCENES = {
                                run=("--brain", "--thought-script", THOUGHT_TALK, "--mind-script", THOUGHT_REPLY_OVER)),
 }
 # The scenes of the stream: their checks read its scripted model's requests too.
-STREAM_SCENES = tuple(name for name in SCENES if name.startswith(("thought-", "first-", "seam-", "repeat-", "mind-", "come-", "made-forgets")) or name in ("made-returns", "asked-from-then-on", "photo-question"))
+STREAM_SCENES = tuple(name for name in SCENES if name.startswith(("thought-", "first-", "seam-", "repeat-", "mind-", "come-", "made-forgets")) or name in ("made-returns", "asked-from-then-on", "photo-question", "photo-cut"))
 # A Unix socket's name holds 103 bytes on a Mac, and the lamp adds up to 64 to the folder's: the reply socket of a
 # caller that cancels an action, `/bus/voice/say/cancel/reply/subs/rpc.PID.<16 hex>.sock`. Past that a part can't
 # ask, and may say little of it: `pai-thought` got no picture and said "0 given" (24 Dec).

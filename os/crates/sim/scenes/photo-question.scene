@@ -1,5 +1,6 @@
 # Somebody's face was added from a photo in the app, as Lan, and now they are at the lamp (contract 0.300). The thinking is told
-# so, and asks by its own talk; the mind fills the name in. They say yes, and the lamp knows them from then on. Run it with
+# so, and chooses in its own words to ask; the talk has the name. Once they heard it the eyes are told that they were asked. They
+# say yes, and the lamp knows them from then on. Run it with
 # `pai-sim run DIR --full --brain --mind-script photo-question.model.json --thought-script photo-question.thought.json`.
 0:03 photo Lan
 0:03 arrive

@@ -3,6 +3,7 @@
 //! changes. No name is asked for or kept: the eyes give `pai-world` none, and one that came is let
 //! go here.
 use crate::World;
+use pai_msgs::PhotoAsk;
 use pai_msgs::known::{FRESH, KnownAnswer, is_person_id, known_answer};
 use std::io::{self, Read, Write};
 use std::os::fd::{AsFd, BorrowedFd};
@@ -49,16 +50,25 @@ impl KnownFace {
 #[derive(Default)]
 struct Heard {
     known: Vec<(KnownFace, Instant)>,
-    /// The passing id of a face from a photo whose person is still to be asked about it.
-    photo: Option<(String, Instant)>,
+    /// The passing id of a face from a photo, and whether its person was asked about it.
+    photo: Option<(String, PhotoAsk, Instant)>,
 }
 
 impl Heard {
     fn of(answer: KnownAnswer) -> Self {
         let now = Instant::now();
         let since = |age| now.checked_sub(age);
-        let photo = (answer.photo.as_ref())
-            .and_then(|one| Some((one.face.clone(), since(Duration::from_millis(one.age_ms))?)));
+        let photo = answer.photo.as_ref().and_then(|one| {
+            let ask = match one.asked {
+                true => PhotoAsk::Asked,
+                false => PhotoAsk::ToAsk,
+            };
+            Some((
+                one.face.clone(),
+                ask,
+                since(Duration::from_millis(one.age_ms))?,
+            ))
+        });
         let known = KnownFace::of(answer).into_iter();
         Self {
             known: known
@@ -69,9 +79,10 @@ impl Heard {
     }
 
     /// Whose faces, without how old the words are.
-    fn who(&self) -> (Vec<&KnownFace>, Option<&String>) {
+    fn who(&self) -> (Vec<&KnownFace>, Option<(&String, PhotoAsk)>) {
         let known = self.known.iter().map(|(known, _)| known).collect();
-        (known, self.photo.as_ref().map(|(face, _)| face))
+        let photo = self.photo.as_ref();
+        (known, photo.map(|(face, ask, _)| (face, *ask)))
     }
 }
 
@@ -125,8 +136,8 @@ impl Eyes {
             .collect();
         world.known_faces(known);
         let photo = last.photo.as_ref();
-        let photo = photo.filter(|(_, since)| since.elapsed() <= FRESH);
-        world.photo_face(photo.map(|(face, _)| face.clone()));
+        let photo = photo.filter(|(_, _, since)| since.elapsed() <= FRESH);
+        world.photo_face(photo.map(|(face, ask, _)| (face.clone(), *ask)));
     }
 }
 

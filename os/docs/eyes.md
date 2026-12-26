@@ -3494,8 +3494,7 @@ kept **unconfirmed**, until its person says yes at the lamp:
 - **Their answer, taken only for the face at the lamp now** (seen within
   `KNOWN_FOR`, `photo::is_here`), so nothing elsewhere can say yes for
   someone (the reviewer on #1968, 22:28): `photo_asked` for a face not here
-  is `not_here`, and `photo_yes` is `not_here` or, if it wasn't asked,
-  `not_asked`.
+  is `not_here`, and so is `photo_yes`.
   - Confirmation uses the name alone. A supplied face ID is refused.
     not understood either way.
   - `{"photo_yes":NAME}` makes it an ordinary person (`People::remember_one`),
@@ -3524,26 +3523,26 @@ kept **unconfirmed**, until its person says yes at the lamp:
   `<people>.from-photos.new` with `people.json` (`reset-plan-product.json`).
 - **The answers** are the voice's: `photos_off`, `not_a_name`, `unreadable`
   (too large, not a JPEG), `no_face`, `too_far`,
-  `two_faces`, `known_as`, `full`, `not_here`, `not_asked`, `not_that_face`,
+  `two_faces`, `known_as`, `full`, `not_here`, `not_that_face`,
   `not_unconfirmed`, `busy`, `eyes_shut` or `storage`; `peer_closed` is
   logged only, as no one is left to answer. The
   journal says only which, never the name or the file.
 
 **The asking** ([contract 0.300](contract/0.300.md); until then the voice's own, `PAI_PHOTO_FACES=on`):
-- **While such a face is at the lamp and wasn't asked about,** the eyes say its passing id on `eyes/known`
-  (`photo`, to pai-world alone, never the name). `world/state` has it as `people[].photo`.
-- **The thinking is told it** beside that person, with the talk that asks (`photo_face`). Whether and when to ask is
-  its own.
-- **`pai-mind` words the question:** it asks the eyes `photo_here` for the name only as it is about to say it, and
-  says nothing if they are gone or were asked. The name isn't used as theirs unless they say yes.
-- **Asked once:** as its first words are taken to be said it tells the eyes `photo_asked`, which they save. From then
-  on they take a yes or a no, and `photo` is gone. A face let go and added again is a new one, and is asked about.
+- **While such a face is at the lamp,** the eyes say its passing id on `eyes/known`, and whether its person was
+  asked (`photo {face, asked}`, to pai-world alone, never the name). `world/state` has it as `people[].photo`.
+- **The thinking is told it** beside that person. Whether and when to ask is its own.
+- **`pai-mind` has the name:** while the world says so, it asks the eyes `photo_here` for each answer and each talk of
+  its own, so the lamp asks in whatever words it finds. The name isn't used as theirs unless they say yes.
+- **Asked once they heard it:** when the lamp's words end, the model judges whether what was heard of them asks it, and
+  `pai-mind` then tells the eyes `photo_asked`, which they save. Words cut before the question don't count, or the face
+  would be let go of somebody nobody asked. A face let go and added again is a new one, and is asked about.
 - **Their spoken answer** is a line like any other. `pai-mind` answers it and
   asks `pai-act` for `keep_photo_face {keep}` ([contract 0.268](contract/0.268.md),
   `crates/act/src/own_face.rs`). `pai-act` asks the eyes `photo_here`, and sends
-  `photo_yes` or `photo_no` for the name they give, if they say it was asked
-  about. The eyes take a yes only for that face, here and asked
-  (`not_here`, `not_asked`). The lamp says it did it only once they did.
+  `photo_yes` or `photo_no` for the name they give. The eyes take a yes only for that face, and only while it is here
+  (`not_here`), whether they have heard yet that it was asked or not: a yes may come as the question ends. The lamp says
+  it did it only once they did.
 - No answer is the eyes' to let go, at the meeting's end.
 
 **From the app:** pai-cloud's `faces.add_photo` sends the app's photo in

@@ -9,7 +9,7 @@
 //! - **As memory last said it** ([`crate::people`]); a forget holds from the very next step.
 use pai_local_time::LocalTime;
 use pai_mind::remembered::{for_how_long, last_told};
-use pai_msgs::{MemoryOfPerson, WorldPerson};
+use pai_msgs::{MemoryOfPerson, PhotoAsk, WorldPerson};
 use serde_json::Value;
 
 /// The time now and the lamp's zone, for the times of what was said.
@@ -57,13 +57,16 @@ fn line(
         let away = for_how_long(u64::from(away) * 1_000_000);
         text.push_str(&format!(" Before that you had not seen them for {away}."));
     }
-    if one.photo {
-        text.push_str(&format!(
+    match one.photo {
+        Some(PhotoAsk::ToAsk) => text.push_str(
             " Somebody added their face to you from a photo, and they haven't been asked whether you may \
-             remember them. The action \"talk: {}\" asks them, with the name it was added under filled \
-             in as you say it.",
-            pai_msgs::MindTalk::PHOTO_FACE
-        ));
+             remember them. Your voice knows the name it was added under.",
+        ),
+        Some(PhotoAsk::Asked) => text.push_str(
+            " Somebody added their face to you from a photo. You asked whether you may remember them, \
+             and they haven't said.",
+        ),
+        None => {}
     }
     let Some(of) = of.filter(|_| alone) else {
         return text;
@@ -157,15 +160,20 @@ mod tests {
         assert!(told(&json!({}), None, |_| None).is_empty());
     }
 
-    /// Somebody whose face came from a photo is told as nobody it knows, with how they are asked,
-    /// until they were.
+    /// Somebody whose face came from a photo is told as nobody it knows, with whether they were asked.
     #[test]
-    fn a_face_from_a_photo_is_told_with_the_talk_that_asks_about_it() {
+    fn a_face_from_a_photo_is_told_with_whether_they_were_asked() {
         let mut came = person("f1", None, 4, None);
-        came["photo"] = json!(true);
-        let told = all(json!([came, person("f2", None, 60, None)]), false);
+        came["photo"] = json!("to_ask");
+        let told = all(json!([came.clone(), person("f2", None, 60, None)]), false);
         assert!(told[0].starts_with("In view (f1): somebody; who it is isn't known just now, for 4 s. Somebody added their face"), "{told:?}");
-        assert!(told[0].contains("\"talk: photo_face\""), "{told:?}");
+        assert!(told[0].contains("haven't been asked"), "{told:?}");
         assert!(!told[1].contains("photo"), "{told:?}");
+        came["photo"] = json!("asked");
+        let told = all(json!([came]), false);
+        assert!(
+            told[0].contains("You asked whether you may remember them"),
+            "{told:?}"
+        );
     }
 }

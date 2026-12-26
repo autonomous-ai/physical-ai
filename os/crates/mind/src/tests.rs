@@ -6245,69 +6245,132 @@ async fn the_lamp_asks_by_itself_whether_to_sign_in() {
     assert!(!unsaid.said && model.asked().len() == 2);
 }
 
-/// A talk that is the question about a face from a photo has the name read from the eyes as it is
-/// worded, and the eyes are told once it is being said: from then on they take a yes or no. With no
-/// such face at the lamp, one asked already, or eyes that don't answer, nothing is said and nobody
-/// is marked asked.
-#[tokio::test]
-async fn the_lamp_asks_by_itself_whether_it_may_keep_a_face_from_a_photo() {
-    let asked: pai_msgs::MindTalk =
-        serde_json::from_value(json!({"id": "s-7-1", "what": pai_msgs::MindTalk::PHOTO_FACE}))
-            .unwrap();
-    let by = || std::time::Instant::now() + Duration::from_secs(3);
-    let here = |name: Value, asked: Value| Ok(json!({"photo_here": name, "asked": asked}));
-    for (eyes, said) in [
-        (here(json!("Lan"), json!(false)), true),
-        (here(json!("Lan"), json!(true)), false),
-        (here(Value::Null, Value::Null), false),
-        (Ok(json!({"error": "photos_off"})), false),
-        (Err("no_answer".to_owned()), false),
-    ] {
-        let model = Scripted::new(vec![Turn::says(&["Shall I remember you?"])]);
-        let stage = Arc::new(Stage::default().answering(acts::EYES_WHO, eyes.clone()));
-        let (senses, kept) = (Arc::new(Aware(None)), Arc::new(Kept::default()));
-        let mind = Mind::new(model.clone(), senses, kept, stage.clone());
-        let decision = mind.talk_by(mind.talk_of(&asked), by(), |_| {}).await;
-        assert_eq!(decision.said, said, "{eyes:?}: {decision:?}");
-        let deadline = std::time::Instant::now() + Duration::from_secs(5);
-        while said && stage.asked().len() < 2 {
-            assert!(
-                std::time::Instant::now() < deadline,
-                "the eyes were never told"
-            );
-            tokio::time::sleep(Duration::from_millis(5)).await;
+/// Somebody at the lamp whose face came from a photo, and what the lamp said last.
+struct FromAPhoto {
+    photo: Option<&'static str>,
+    said: &'static str,
+}
+
+impl Senses for FromAPhoto {
+    fn world(&self) -> Option<Value> {
+        let mut world = standing();
+        let mut one = json!({"track": "f1", "ids": ["f1"], "here_s": 9});
+        if let Some(photo) = self.photo {
+            one["photo"] = photo.into();
         }
-        let of_eyes: Vec<Value> = stage.asked().into_iter().map(|(_, _, body)| body).collect();
-        if !said {
-            assert_eq!(decision.quiet.as_deref(), Some(moment::quiet::NOT_OFFERED));
-            assert_eq!(of_eyes, [json!({"photo_here": true})]);
-            assert!(model.asked().is_empty());
-            continue;
-        }
-        assert_eq!(
-            of_eyes,
-            [json!({"photo_here": true}), json!({"photo_asked": "Lan"})]
-        );
-        let words = &model.asked()[0].words;
-        assert!(words.contains("from a photo, as Lan"), "{words}");
-        assert!(
-            words.contains("Whether they are Lan, only the photo says so far"),
-            "{words}"
-        );
-        assert!(!words.contains("photo_face"), "{words}");
+        world["people"] = json!([one]);
+        Some(world)
     }
-    // The voice takes none of its words: they were not asked.
-    let refusing = Stage {
-        voice_refuses: Some("busy"),
-        ..Stage::default()
-    };
-    let stage = Arc::new(refusing.answering(acts::EYES_WHO, here(json!("Lan"), json!(false))));
-    let model = Scripted::new(vec![Turn::says(&["Shall I remember you?"])]);
-    let (senses, kept) = (Arc::new(Aware(None)), Arc::new(Kept::default()));
-    let mind = Mind::new(model, senses, kept, stage.clone());
-    let decision = mind.talk_by(mind.talk_of(&asked), by(), |_| {}).await;
-    tokio::time::sleep(Duration::from_millis(50)).await;
-    assert!(!decision.said && stage.asked().len() == 1, "{decision:?}");
+    fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
+        Vec::new()
+    }
+    fn own_lines(&self) -> Vec<Own> {
+        let line = |theirs: bool, text: &str| Own {
+            ago: Duration::from_secs(5),
+            theirs,
+            by: Sayer::default(),
+            text: text.to_owned(),
+            cut: false,
+            as_is: false,
+            of: Vec::new(),
+            misnamed: false,
+            unheard: String::new(),
+        };
+        vec![
+            line(false, "Before."),
+            line(true, "Hey Lamp."),
+            line(false, "Hello."),
+            line(false, self.said),
+        ]
+    }
+}
+
+/// With somebody at the lamp whose face came from a photo, a talk is worded knowing the name it was
+/// added under, however the thinking put it, and so is an answer to a line. Nobody such there, or eyes
+/// that don't say, and it is worded without.
+#[tokio::test]
+async fn whatever_the_lamp_says_to_somebody_from_a_photo_it_knows_the_name_to_ask_with() {
+    let here = |name: Value, asked: Value| Ok(json!({"photo_here": name, "asked": asked}));
+    let asked_them = "You asked them whether you may remember them";
+    for (photo, eyes, told, asked) in [
+        (
+            Some("to_ask"),
+            here(json!("Lan"), json!(false)),
+            true,
+            false,
+        ),
+        (Some("asked"), here(json!("Lan"), json!(true)), true, true),
+        (Some("to_ask"), here(Value::Null, Value::Null), false, false),
+        (Some("to_ask"), Err("no_answer".to_owned()), false, false),
+        (None, here(json!("Lan"), json!(false)), false, false),
+    ] {
+        let model = Scripted::new(vec![
+            Turn::says(&["Shall I remember you?"]),
+            Turn::says(&["Hello."]),
+        ]);
+        let stage = Arc::new(Stage::default().answering(acts::EYES_WHO, eyes.clone()));
+        let senses = Arc::new(FromAPhoto { photo, said: "Hm." });
+        let mind = Mind::new(
+            model.clone(),
+            senses,
+            Arc::new(Kept::default()),
+            stage.clone(),
+        );
+        let what = json!({"id": "s-7-1", "what": "ask if I may remember this face"});
+        let talk: pai_msgs::MindTalk = serde_json::from_value(what).unwrap();
+        let by = std::time::Instant::now() + Duration::from_secs(3);
+        assert!(mind.talk_by(mind.talk_of(&talk), by, |_| {}).await.said);
+        hear(&mind, line("l-9", "Hey Lamp, good morning.")).await;
+        for ask in &model.asked()[..2] {
+            let words = &ask.system;
+            assert_eq!(
+                words.contains("from a photo, as \"Lan\""),
+                told,
+                "{eyes:?}: {words}"
+            );
+            assert_eq!(words.contains(asked_them), asked, "{words}");
+        }
+        assert_eq!(stage.asked().is_empty(), photo.is_none());
+    }
+}
+
+/// They were asked once they heard it: the model judges by what was heard of the lamp's last words, and
+/// the eyes are told then alone. Words cut before the question, somebody asked already, and nobody from a
+/// photo leave the eyes as they are.
+#[tokio::test]
+async fn somebody_from_a_photo_was_asked_only_once_they_heard_the_question() {
+    let question = "Somebody gave me a photo of you, as Lan. Shall I remember you?";
+    for (photo, said, judged, marked) in [
+        (Some("to_ask"), question, Some("yes"), true),
+        (Some("to_ask"), "Somebody gave me", Some("no"), false),
+        (Some("to_ask"), question, Some("maybe"), false),
+        (Some("asked"), question, None, false),
+        (None, question, None, false),
+    ] {
+        let model = Scripted::new(judged.map(|word| Turn::says(&[word])).into_iter().collect());
+        let eyes = Ok(json!({"photo_here": "Lan", "asked": true}));
+        let stage = Arc::new(Stage::default().answering(acts::EYES_WHO, eyes));
+        let senses = Arc::new(FromAPhoto { photo, said });
+        let mind = Mind::new(
+            model.clone(),
+            senses,
+            Arc::new(Kept::default()),
+            stage.clone(),
+        );
+        mind.photo_heard("d-1-1").await;
+        let of_eyes: Vec<Value> = stage.asked().into_iter().map(|(_, _, body)| body).collect();
+        let want = match marked {
+            true => vec![json!({"photo_here": true}), json!({"photo_asked": "Lan"})],
+            false => Vec::new(),
+        };
+        assert_eq!(of_eyes, want, "{photo:?} {said} {judged:?}");
+        assert_eq!(model.asked().len(), usize::from(judged.is_some()));
+        if judged.is_some() {
+            // What was said to them since they last spoke, and nothing before.
+            let words = &model.asked()[0].words;
+            assert!(words.contains(&format!("\"Hello. {said}\"")), "{words}");
+        }
+    }
 }
 
 /// The work going is told with the next line only once the lamp really asked which, and never after

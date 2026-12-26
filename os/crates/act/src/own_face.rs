@@ -38,7 +38,6 @@ const NO_PHOTO: &str = "Nobody whose face came from a photo is in front of you n
      again.";
 const KNOWN_ALREADY: &str =
     "You already know this face, by another name, so the photo changed nothing.";
-const NOT_ASKED: &str = "You haven't asked them yet whether to remember the face from the photo.";
 
 /// Nobody can tell who said the line.
 const WHO_ASKED: &str = "cant_tell_who_asked";
@@ -145,9 +144,6 @@ fn photo(bus: &Bus, eyes: &mut Option<Client>, id: &str, keep: bool) -> Replied 
             false => failed("not_here", Some(NO_PHOTO)),
         };
     };
-    if here["asked"] != true {
-        return failed("not_asked", Some(NOT_ASKED));
-    }
     let answer = match keep {
         true => json!({"photo_yes": name}),
         false => json!({"photo_no": name}),
@@ -340,6 +336,8 @@ mod tests {
                     json!({"photo_here": true}),
                     json!({"photo_here": "Generated Person", "asked": false}),
                 ),
+                // Said so soon that the eyes hadn't heard yet that they were asked.
+                (yes(), json!({"remembered": "Generated Person"})),
             ],
         );
         let mut client = None;
@@ -351,9 +349,10 @@ mod tests {
         assert_eq!(kept.ends, Some(Went::Did));
         assert_eq!(kept.result, Some(json!({"name": "Generated Person"})));
         assert_eq!(answer("s-2", false).ends, Some(Went::Did));
-        for (id, keep) in [("s-3", false), ("s-4", true), ("s-5", true), ("s-6", true)] {
+        for (id, keep) in [("s-3", false), ("s-4", true), ("s-5", true)] {
             assert_eq!(answer(id, keep).ends, Some(Went::Failed), "{id}");
         }
+        assert_eq!(answer("s-6", true).ends, Some(Went::Did));
         played.join().unwrap();
         let _ = std::fs::remove_dir_all(root);
     }

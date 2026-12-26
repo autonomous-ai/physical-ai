@@ -38,7 +38,7 @@ pub const SUBSCRIBERS: [&str; 1] = [SUBSCRIBER];
 
 use pai_msgs::{
     AgentState, Faces, FacesAged, HumanFamiliar, LineBy, LineSource, MicrophonePrivacy,
-    OwnVoiceEvidence, Room, RoomPresence, RoomState, SaidLine, ScheduleDue, SlideState,
+    OwnVoiceEvidence, PhotoAsk, Room, RoomPresence, RoomState, SaidLine, ScheduleDue, SlideState,
     SoundClasses, Speech, SpokeKind, TalkingTo, TaskStatus, TurnVerdict, Voice, VoiceMute,
     VoicePlayout, VoiceState, VoiceTurn, WorldState,
 };
@@ -91,8 +91,8 @@ pub struct World {
     /// The recognised person's level, while recognised.
     familiar_level: Option<pai_msgs::FamiliarLevel>,
     known_faces: Vec<known::KnownFace>,
-    /// The face from a photo in view whose person is still to be asked about it, by its passing id.
-    photo_face: Option<String>,
+    /// The face from a photo in view, by its passing id, and whether its person was asked about it.
+    photo_face: Option<(String, PhotoAsk)>,
     /// When presence was said, and since when nobody has been at the lamp.
     presence: Option<(u64, Option<u64>)>,
     /// `room/presence` held 20 s, as it read before the eyes could see the
@@ -178,9 +178,9 @@ impl World {
         self.known_faces = known;
     }
 
-    /// The face in view that somebody added from a photo, while its person has not been asked
-    /// about it: its passing id, as the eyes say ([`known`]).
-    pub fn photo_face(&mut self, face: Option<String>) {
+    /// The face in view that somebody added from a photo, while its person has not said whether it
+    /// may be kept: its passing id and whether they were asked, as the eyes say ([`known`]).
+    pub fn photo_face(&mut self, face: Option<(String, PhotoAsk)>) {
         self.photo_face = face;
     }
 

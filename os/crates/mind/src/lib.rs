@@ -37,6 +37,7 @@ pub mod outcomes;
 pub mod owed;
 pub mod own;
 pub mod pages;
+pub mod photo;
 mod record;
 pub mod remembered;
 pub mod repair;
@@ -2762,54 +2763,6 @@ impl Mind {
             Ok(Err(code)) => (act(&tasks::short_code(&code)), None),
             Err(_) => (act("late"), None),
         }
-    }
-
-    /// The name the face at the lamp was added under from a photo, while its person has not been
-    /// asked about it, for the lamp's own question. None when there is no such face, or the eyes
-    /// don't say by `until`.
-    async fn photo_at_the_lamp(
-        &self,
-        id: &str,
-        until: Option<std::time::Instant>,
-    ) -> Option<String> {
-        let (actors, ask) = (Arc::clone(&self.actors), format!("{id}-photo"));
-        let left = until?.saturating_duration_since(std::time::Instant::now());
-        let here = blocking(move || {
-            actors.ask(
-                acts::EYES_WHO,
-                &ask,
-                &serde_json::json!({"photo_here": true}),
-            )
-        });
-        let said = match tokio::time::timeout(left, here).await {
-            Ok(Ok(said)) => said,
-            Ok(Err(why)) => {
-                eprintln!("pai-mind: {id}: the eyes didn't say who is here: {why}");
-                return None;
-            }
-            Err(_) => {
-                eprintln!("pai-mind: {id}: the eyes didn't say who is here in time");
-                return None;
-            }
-        };
-        (said["asked"] == false).then(|| said["photo_here"].as_str().map(str::to_owned))?
-    }
-
-    /// The question about the face added as `name` is being said: the eyes take a yes or no to it from
-    /// now on, and it is not asked again.
-    fn photo_asked(&self, id: &str, name: String) {
-        let (actors, id) = (Arc::clone(&self.actors), format!("{id}-photo-asked"));
-        tokio::task::spawn_blocking(move || {
-            let said = actors.ask(
-                acts::EYES_WHO,
-                &id,
-                &serde_json::json!({"photo_asked": name}),
-            );
-            if !said.as_ref().is_ok_and(|said| said["asked"] == true) {
-                let why = said.map_or_else(|code| code, |said| said["error"].to_string());
-                eprintln!("pai-mind: {id}: the eyes didn't take it: {why}");
-            }
-        });
     }
 
     /// An ask to `pai-tasks` for the lamp's own idea: nobody asked for it.

@@ -52,7 +52,7 @@ SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", 
            "split-conversation", "new-lamp", "new-lamp-restarted", "settings")
 SCENES += ("reminder-asked", "asked-while-writing")
 SCENES += ("act-sounds", "act-sounds-talk", "act-sounds-stop")
-SCENES += ("come-back", "made-returns", "photo-question")
+SCENES += ("come-back", "made-returns", "photo-question", "photo-cut")
 SCENES += ("memory-put-right", "words-of-harm")
 SCENES += ("asked-from-then-on",)
 # Scenes whose checks are written but whose scene word the virtual lamp lacks yet. Checked here (check-test reads them),
@@ -4691,10 +4691,36 @@ def scene_come_back(messages, report, args, requests):
     report.check(len(hello) == 1, "one-hello", f"{len(hello)} line(s) said after they came back")
 
 
+def photo_told(messages):
+    """What `world/state` says of the face from a photo, each time it changed: when, and `to_ask`, `asked` or None."""
+    said = []
+    for m in on(messages, "world/state"):
+        now = next((one["photo"] for one in m.payload.get("people") or [] if one.get("photo")), None)
+        if not said or said[-1][1] != now:
+            said.append((m.at_us, now))
+    return said
+
+
+def photo_kept(messages, report, after_us):
+    """On their yes, and only then, the lamp knows them."""
+    kept = [m for m in on(messages, "robot/outcome") if m.payload.get("what") == "keep_photo_face"]
+    did = [m for m in kept if m.payload.get("outcome") == "did"]
+    report.check(len(kept) == len(did) == 1, "kept-on-their-yes", f"keep_photo_face ended {[m.payload.get('outcome') for m in kept]}")
+    knew = events(messages, "known")
+    report.check(len(knew) == 1 and bool(did) and knew[0].at_us > after_us, "known-after-their-yes",
+                 f"`world/events` known told {len(knew)} time(s)")
+
+
+def ends_of(messages, line):
+    """The end the voice told of the words `line`."""
+    return [m for m in on(messages, "robot/outcome") if m.payload.get("who") == "voice" and m.payload.get("ask") == line.payload.get("ask")]
+
+
 def scene_photo_question(messages, report, args, requests):
-    """Somebody whose face came from a photo is at the lamp (contract 0.300): the thinking is told it, without the name, until the lamp
-    asked them; it is asked once; and on their yes the lamp knows them."""
-    told = lambda r: any("added their face to you from a photo" in t for t in texts(r, newest=True))
+    """Somebody whose face came from a photo is at the lamp (contract 0.300). The thinking is told it, without the name; the talk is
+    told it with the name, however the thinking put the question. Once they heard it, they are told as asked, and on their yes the
+    lamp knows them."""
+    told = lambda r: any("they haven't been asked whether" in t for t in texts(r, newest=True))
     asks = [r for r in args.thought_requests or [] if told(r)]
     if not report.check(bool(asks), "told", f"{len(asks)} request(s) of the thinking have the face from a photo"):
         return
@@ -4707,14 +4733,31 @@ def scene_photo_question(messages, report, args, requests):
     named = [r for r in before if any(re.search(r"\blan\b", t) for t in texts(r))]
     report.check(bool(before) and not named, "told-without-the-name",
                  f"{len(named)} of {len(before)} request(s) before the question have the name")
-    late = [r for r in asks if request_us(r) > said[0].at_us + 1_500_000]
-    report.check(not late, "not-told-again", f"{len(late)} request(s) still tell it 1.5 s after the question")
-    kept = [m for m in on(messages, "robot/outcome") if m.payload.get("what") == "keep_photo_face"]
-    did = [m for m in kept if m.payload.get("outcome") == "did"]
-    report.check(len(kept) == len(did) == 1, "kept-on-their-yes", f"keep_photo_face ended {[m.payload.get('outcome') for m in kept]}")
-    knew = events(messages, "known")
-    report.check(len(knew) == 1 and bool(did) and knew[0].at_us > said[0].at_us, "known-after-their-yes",
-                 f"`world/events` known told {len(knew)} time(s)")
+    knows = [r for r in requests if any('from a photo, as "lan"' in t for t in texts(r))]
+    report.check(bool(knows), "the-talk-has-the-name", f"{len(knows)} request(s) of the talk have it")
+    ends = ends_of(messages, said[0])
+    photo = photo_told(messages)
+    asked = [at for at, now in photo if now == "asked"]
+    report.check(len(ends) == 1 and len(asked) == 1 and asked[0] >= ends[0].at_us, "asked-once-heard",
+                 f"told {[now for _, now in photo]}, asked {[round((at - e.at_us) / 1e6, 1) for at in asked for e in ends]} s after its words")
+    late = [r for r in asks if asked and request_us(r) > asked[0] + 1_500_000]
+    report.check(not late, "not-told-again", f"{len(late)} request(s) still say 1.5 s later that nobody asked them")
+    photo_kept(messages, report, said[0].at_us)
+
+
+def scene_photo_cut(messages, report, args, requests):
+    """They talk over the question before it is asked, and leave: nobody was asked, so the eyes keep the face. When they are back the
+    lamp asks in an answer of its own, and on their yes it knows them."""
+    lines = [m for m in lines_of_its_own(messages) if "photo of you" in m.payload["text"].lower()]
+    if not report.check(len(lines) == 2, "asked-twice", f"{len(lines)} line(s) of the lamp tell of the photo"):
+        return
+    ends = ends_of(messages, lines[0])
+    report.check(bool(ends) and ends[-1].payload.get("outcome") == "cut", "talked-over", f"it ended {[m.payload.get('outcome') for m in ends]}")
+    photo = photo_told(messages)
+    asked = [at for at, now in photo if now == "asked"]
+    report.check(len(asked) == 1 and asked[0] > ends_of(messages, lines[1])[-1].at_us - 1_000_000, "unasked-until-heard",
+                 f"told {[now for _, now in photo]}")
+    photo_kept(messages, report, lines[1].at_us)
 
 
 def scene_mind_bang(messages, report, args, requests):

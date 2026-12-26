@@ -30,7 +30,7 @@
 //! - `known ID`, `known nobody`: the eyes know their face as the person's with that id in memory from now on, or as nobody's
 //!   (`eyes/known`). `another known ID`, `another known nobody`: the second face's.
 //! - `photo NAME`: somebody has added the first face's from a photo, as `NAME`. The eyes answer for it as on a lamp
-//!   (`eyes/known`, and `photo_*` on `eyes/who`): to be asked about once, then known on a yes, gone on a no.
+//!   (`eyes/known`, and `photo_*` on `eyes/who`): to be asked about, then known on a yes, gone on a no.
 //!   Not with `--kit`, whose own stand-in answers on `eyes/who`.
 //! - `pass UNTIL`: the time from now until then goes by at once, with nothing played in it: an hour or a night with nobody
 //!   there, in a scene at real time. The scene's clock jumps, so what was said before it is that old after it.
@@ -756,14 +756,13 @@ impl Known {
             let is = |said: Option<String>| {
                 said.is_some() && said == kept.as_ref().map(|one| one.0.clone())
             };
-            let asked = kept.as_ref().is_some_and(|one| one.1);
             let answer = if call.body["photo_here"] == true {
                 let (name, asked) = kept.unzip();
                 json!({"photo_here": name, "asked": asked})
             } else if is(name("photo_asked")) {
                 person.photo = kept.map(|(name, _)| (name, true));
                 json!({"asked": true})
-            } else if is(name("photo_yes")) && asked {
+            } else if is(name("photo_yes")) {
                 person.photo = None;
                 person.known = name("photo_yes").map(|name| pai_msgs::known::person_id(&name));
                 json!({"remembered": name("photo_yes")})
@@ -776,12 +775,10 @@ impl Known {
             let _ = asks.reply(call, Ok(answer));
         }
         asks.forget_kept();
-        let to_ask = person
-            .photo
-            .as_ref()
-            .is_some_and(|(_, asked)| here && !asked);
-        let face = to_ask.then(|| format!("scene{}", person.face));
-        self.now.keep_photo(face.as_deref(), Instant::now());
+        let face = format!("scene{}", person.face);
+        let photo = person.photo.as_ref().filter(|_| here);
+        let photo = photo.map(|(_, asked)| (face.as_str(), *asked));
+        self.now.keep_photo(photo, Instant::now());
     }
 }
 

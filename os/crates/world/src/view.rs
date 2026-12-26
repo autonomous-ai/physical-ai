@@ -16,7 +16,7 @@ use crate::{World, same};
 use pai_msgs::{
     ActionDone, AirState, BodyGesture, BodyMotors, ConsentState, DoingNow, Faces, Health,
     HumanDoingNow, HumanGesture, HumanGestureKind, Level, Light, LightOwner, LightShow, MusicStyle,
-    SpeakingState, SuddenSound, TouchEvent, Voice, WorldDoing, WorldHappened, WorldLight,
+    PhotoAsk, SpeakingState, SuddenSound, TouchEvent, Voice, WorldDoing, WorldHappened, WorldLight,
     WorldSignals, WorldState, consent,
 };
 use std::collections::VecDeque;
@@ -1223,11 +1223,11 @@ impl World {
             .map(|known| known.person.clone())
     }
 
-    /// Whether `face` is the one from a photo that is still to be asked about.
-    fn photo_to_ask(&self, face: &str) -> bool {
+    /// Whether the person of `face` was asked about it, if it is the one from a photo.
+    fn photo_of(&self, face: &str) -> Option<PhotoAsk> {
         let whose = |id: &str| self.grown.kept(id).map(|kept| &kept.face);
-        (self.photo_face.as_deref())
-            .is_some_and(|one| whose(one).is_some() && whose(one) == whose(face))
+        let (one, ask) = self.photo_face.as_ref()?;
+        (whose(one).is_some() && whose(one) == whose(face)).then_some(*ask)
     }
 
     /// `call/verdict`: whether a line was for the lamp, once it is settled.
@@ -1620,7 +1620,7 @@ impl World {
                     // the eyes' read of it stays on the lamp (#10529).
                     here_s: u32::try_from(now_us.saturating_sub(since) / 1_000_000)
                         .unwrap_or(u32::MAX),
-                    photo: self.photo_to_ask(&face.id),
+                    photo: self.photo_of(&face.id),
                 }
             })
             .collect()

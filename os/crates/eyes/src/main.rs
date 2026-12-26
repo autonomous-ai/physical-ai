@@ -2328,7 +2328,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                             Some(unconfirmed) => {
                                 let asked = unconfirmed.asked(&name).unwrap_or(false);
                                 if asked {
-                                    who.known_now.keep_photo(None, Instant::now());
+                                    who.known_now.photo_asked();
                                     // The meeting counts from the asking.
                                     who.photo_seen.retain(|(seen, _)| seen != &name);
                                     who.photo_seen.push((name, pai_ipc::monotonic_us()));
@@ -2337,7 +2337,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                             }
                         }
                     }
-                    // Only a face here that has been asked can confirm.
+                    // Only a face here can confirm.
                     Some(Ask::PhotoYes(name)) => {
                         let here = pai_eyes::photo::is_here(
                             who.photo_here
@@ -2349,9 +2349,6 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                         match who.unconfirmed.as_mut() {
                             None => serde_json::json!({"error": "photos_off"}),
                             Some(_) if !here => serde_json::json!({"error": "not_here"}),
-                            Some(unconfirmed) if !unconfirmed.was_asked(&name) => {
-                                serde_json::json!({"error": "not_asked"})
-                            }
                             Some(_) => keep_photo_yes(who, &name),
                         }
                     }
@@ -3690,19 +3687,13 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                         if let Some(gap) = &printed.gap {
                                             eprintln!("{gap}");
                                         }
-                                        // One still to be asked about is said to
-                                        // pai-world, by its passing id alone.
-                                        let asked = |name: &str| {
-                                            who.unconfirmed
-                                                .as_ref()
-                                                .is_none_or(|unconfirmed| unconfirmed.was_asked(name))
-                                        };
-                                        let to_ask = (printed.matched.as_deref())
-                                            .is_some_and(|name| !asked(name));
-                                        who.known_now.keep_photo(
-                                            near_id.as_deref().filter(|_| to_ask),
-                                            checked,
-                                        );
+                                        // Said to pai-world by its passing id alone,
+                                        // with whether its person was asked.
+                                        let asked = (printed.matched.as_deref())
+                                            .zip(who.unconfirmed.as_ref())
+                                            .map(|(name, unconfirmed)| unconfirmed.was_asked(name));
+                                        who.known_now
+                                            .keep_photo(near_id.as_deref().zip(asked), checked);
                                         if let Some(name) = printed.matched
                                             && let Some(unconfirmed) = who.unconfirmed.as_mut()
                                             && let Some(print) = print.as_ref()

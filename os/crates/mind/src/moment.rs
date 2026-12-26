@@ -197,19 +197,6 @@ impl Talk {
     fn asks_sign_in(&self) -> bool {
         self.what.trim() == pai_msgs::MindTalk::SIGN_IN
     }
-
-    /// Whether it is the question about a face somebody added from a photo.
-    fn asks_photo_face(&self) -> bool {
-        self.what.trim() == pai_msgs::MindTalk::PHOTO_FACE
-    }
-}
-
-/// What the lamp's own question about a face from a photo asks ([`pai_msgs::MindTalk::PHOTO_FACE`]).
-fn photo_question(name: &str) -> String {
-    format!(
-        "tell them somebody added their face to you from a photo, as {name}, and ask whether you may \
-         remember them. Whether they are {name}, only the photo says so far"
-    )
 }
 
 /// The package the stream hands over with a `talk` (contract 0.97): how it feels, and the moves and
@@ -769,12 +756,13 @@ impl Mind {
         };
         // Neither an answer nor what somebody asked to be told.
         let own_words = talk.answers.is_none() && !due;
-        let (time, own, aware, (remembered, recalled), learned, had) = tokio::join!(
+        let (time, own, aware, (remembered, recalled), learned, photo, had) = tokio::join!(
             self.time(),
             self.last_lines(&answering),
             self.aware(),
             self.remembered_and(person.clone(), self.recall(&id, &talk.what, person)),
             self.learned(),
+            self.photo_note(&id, world.as_ref()),
             had
         );
         if had == Ok(true) {
@@ -804,17 +792,6 @@ impl Mind {
         } else {
             None
         };
-        // Asked for only now too: they may be gone, or have been asked, since the step.
-        let photo = if talk.asks_photo_face() {
-            let until = by.checked_sub(TO_WORD_IT);
-            let Some(name) = self.photo_at_the_lamp(&id, until).await else {
-                let why = Some(quiet::NOT_OFFERED);
-                return self.quiet(&mut reply, nothing, decide(false, why)).await;
-            };
-            Some(name)
-        } else {
-            None
-        };
         let cause = json!({"cause": cause, "cause_id": cause_id});
         let mut telling = self.telling(&id, cause, care, knows_us);
         // Its words are a step's, which may have been asked before a forget and waited since.
@@ -841,6 +818,7 @@ impl Mind {
             system.push_str(&self.last_note(of, world.as_ref()).await);
         }
         system.push_str(&crate::learned_note(&learned));
+        system.push_str(&photo);
         system.push_str(&self.lately(&own, &sayer, world.as_ref(), &[]));
         let saying = self.saying_note(&own);
         system.push_str(&saying);
@@ -870,9 +848,7 @@ impl Mind {
             system,
             ask: match &owed {
                 Some(Owed::Ask(ask)) => ask.clone(),
-                _ if let Some(what) = (account.as_deref().map(crate::sign_in::question))
-                    .or(photo.as_deref().map(photo_question)) =>
-                {
+                _ if let Some(what) = account.as_deref().map(crate::sign_in::question) => {
                     let talk = Talk {
                         what,
                         ..talk.clone()
@@ -914,11 +890,6 @@ impl Mind {
                 && let Some(answers) = &talk.answers
             {
                 self.line_answered(&answers.line);
-            }
-            if taken.said
-                && let Some(name) = photo.clone()
-            {
-                self.photo_asked(&id, name);
             }
             reply(taken);
         };

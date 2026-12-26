@@ -99,9 +99,9 @@ pub struct KnownNow {
     /// when they were matched ([`crate::others`], [`Self::keep_others`]).
     others: Vec<(String, String)>,
     others_at: Option<Instant>,
-    /// The passing id of the face at the lamp that came from a photo and is still to be asked
-    /// about, and when it was matched ([`Self::keep_photo`]).
-    photo: Option<(String, Instant)>,
+    /// The passing id of the face at the lamp that came from a photo, whether its person was asked
+    /// about it, and when it was matched ([`Self::keep_photo`]).
+    photo: Option<(String, bool, Instant)>,
     /// The names of those who said yes to being named (the old `tellable`).
     tellable: Vec<String>,
     /// Each change of `tellable` counted (the old file's modified time).
@@ -220,12 +220,21 @@ impl KnownNow {
         }
     }
 
-    /// The face from a photo at the lamp whose person has not been asked yet, as matched at `at`;
-    /// or none. Counted as [`Self::keep_others`] is.
-    pub fn keep_photo(&mut self, face: Option<&str>, at: Instant) {
-        let same = self.photo.as_ref().map(|(face, _)| face.as_str()) == face;
-        self.photo = face.map(|face| (face.to_owned(), at));
+    /// The face from a photo at the lamp and whether its person was asked about it, as matched at
+    /// `at`; or none. Counted as [`Self::keep_others`] is.
+    pub fn keep_photo(&mut self, face: Option<(&str, bool)>, at: Instant) {
+        let was = self.photo.as_ref();
+        let same = was.map(|(face, asked, _)| (face.as_str(), *asked)) == face;
+        self.photo = face.map(|(face, asked)| (face.to_owned(), asked, at));
         if !same {
+            self.touched();
+        }
+    }
+
+    /// Its person has been asked about the face kept by [`Self::keep_photo`].
+    pub fn photo_asked(&mut self) {
+        if let Some((face, _, at)) = self.photo.take() {
+            self.photo = Some((face, true, at));
             self.touched();
         }
     }
@@ -302,8 +311,9 @@ impl KnownNow {
                     age_ms: age_ms(at),
                 })
                 .collect(),
-            photo: self.photo.as_ref().map(|(face, at)| PhotoFace {
+            photo: self.photo.as_ref().map(|(face, asked, at)| PhotoFace {
                 face: face.clone(),
+                asked: *asked,
                 age_ms: age_ms(*at),
             }),
             age_ms: self.record.as_ref().map(|record| age_ms(record.at)),
@@ -756,31 +766,36 @@ mod tests {
         assert!(known.answer(now).faces.is_empty());
     }
 
-    /// A face from a photo still to be asked about is told to pai-world by its passing id, with no
-    /// name and nobody known; the skills hear nothing of it. Only another face than before wakes a
-    /// wait.
+    /// A face from a photo is told to pai-world by its passing id and whether its person was asked,
+    /// with no name and nobody known; the skills hear nothing of it. Only another face than before,
+    /// or the asking, wakes a wait.
     #[test]
-    fn a_face_from_a_photo_is_told_to_the_world_alone_until_it_was_asked_about() {
+    fn a_face_from_a_photo_is_told_to_the_world_alone_until_its_person_said() {
         let mut known = KnownNow::default();
         let start = Instant::now();
         known.keep(None, None, None);
         let revision = known.revision();
-        known.keep_photo(Some("f4"), start);
+        known.keep_photo(Some(("f4", false)), start);
         let later = start + Duration::from_secs(2);
-        known.keep_photo(Some("f4"), later);
+        known.keep_photo(Some(("f4", false)), later);
         assert_eq!(known.revision(), revision + 1, "matched again");
         let world = Of::World.told(known.answer(later + Duration::from_millis(300)));
-        let photo = PhotoFace {
+        let photo = |asked| PhotoFace {
             face: "f4".into(),
+            asked,
             age_ms: 300,
         };
         assert_eq!(
             (world.photo, world.name, world.id),
-            (Some(photo), None, None)
+            (Some(photo(false)), None, None)
         );
         assert_eq!(Of::Skills.told(known.answer(later)).photo, None);
-        known.keep_photo(None, later);
+        known.photo_asked();
         assert_eq!(known.revision(), revision + 2);
+        let world = Of::World.told(known.answer(later + Duration::from_millis(300)));
+        assert_eq!(world.photo, Some(photo(true)));
+        known.keep_photo(None, later);
+        assert_eq!(known.revision(), revision + 3);
         assert_eq!(Of::World.told(known.answer(later)).photo, None);
     }
 

@@ -37,6 +37,8 @@ struct Read {
     aware: Option<String>,
     own: Vec<Own>,
     learned: Vec<String>,
+    /// Of somebody whose face came from a photo ([`crate::photo`]).
+    photo: String,
     took: [Duration; READS.len()],
 }
 
@@ -279,7 +281,7 @@ impl Mind {
         let forgot_us = self.senses.forgot_us();
         let world = timed(self.world()).await;
         let person = person_of(line, world.0.as_ref());
-        let (time, (remembered, recalled), offered, aware, own, learned) = tokio::join!(
+        let (time, (remembered, recalled), offered, aware, own, learned, photo) = tokio::join!(
             timed(self.time()),
             self.remembered_and(
                 person.clone(),
@@ -295,7 +297,8 @@ impl Mind {
             }),
             timed(self.aware()),
             timed(self.last_lines(&answering)),
-            self.learned()
+            self.learned(),
+            self.photo_note(&line.line, world.0.as_ref())
         );
         let took = [world.1, time.1, recalled.1, offered.1, aware.1, own.1];
         // Only the lamp's own settings reach the model, and only they may be asked (R11, R12).
@@ -315,6 +318,7 @@ impl Mind {
             aware: aware.0,
             own: own.0,
             learned,
+            photo,
             took,
         }
     }
@@ -448,6 +452,10 @@ impl Mind {
             system.push_str(&told);
         }
         system.push_str(&learned_note(&read.learned));
+        // A program's note answers nobody.
+        if !line.is_note() {
+            system.push_str(&read.photo);
+        }
         let answering: Vec<&str> = (line.earlier.iter())
             .map(|earlier| earlier.line.as_str())
             .chain([line.line.as_str()])
