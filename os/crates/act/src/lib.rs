@@ -1572,6 +1572,7 @@ impl Act {
                 line: self.stopped.clone(),
                 line_us: None,
                 work: String::new(),
+                change: None,
                 on: None,
                 stop: Some(turns::Which::Task(task)),
                 sign_in: None,
@@ -2050,6 +2051,7 @@ fn part(name: &str, bus: Bus, answers: Sender<Answer>) -> Sender<turns::Ask> {
             let work = match &ask {
                 turns::Ask::Task {
                     line,
+                    change,
                     stop,
                     sign_in,
                     ..
@@ -2058,6 +2060,7 @@ fn part(name: &str, bus: Bus, answers: Sender<Answer>) -> Sender<turns::Ask> {
                     cause: line.clone(),
                     who: pai_msgs::Actor::Tasks,
                     what: match (stop, sign_in) {
+                        _ if change.is_some() => "skill_change",
                         (_, Some(_)) => "sign_in",
                         (Some(_), None) => "stop",
                         (None, None) => "run",
@@ -2421,12 +2424,26 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
             line,
             line_us,
             work,
+            change,
             stop,
             sign_in,
             person,
             on,
             priority,
         } => {
+            if let Some(what) = change {
+                return match tasks::change_skill(&id, line.as_deref(), &what, &work) {
+                    Ok(told) => Replied {
+                        result: Some(told),
+                        ends: Some(Went::Did),
+                        ..Replied::taken()
+                    },
+                    Err(why) => Replied {
+                        ends: Some(Went::Dropped),
+                        ..Replied::refused(why)
+                    },
+                };
+            }
             let asked = tasks::TaskAsk {
                 id,
                 cause: line,

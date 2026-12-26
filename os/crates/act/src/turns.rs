@@ -289,6 +289,8 @@ pub enum Ask {
         /// When that line ended, when that is known.
         line_us: Option<u64>,
         work: String,
+        /// A person requested a local skill change, never a generic agent job.
+        change: Option<String>,
         /// Work under way to stop, for the person: which, or the only one going.
         stop: Option<Which>,
         /// Signing the person's computer in: what is asked of it.
@@ -2088,6 +2090,7 @@ impl Turns {
                     // Nobody said when the line ended: when it was asked for here, so a stop since ends it.
                     line_us: line_us.or(Some(request.at_us)),
                     work: work.to_owned(),
+                    change: ActRequest::changes_skill(&action.what).then(|| action.what.clone()),
                     stop,
                     sign_in,
                     person: action

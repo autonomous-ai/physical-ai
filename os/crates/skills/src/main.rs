@@ -198,6 +198,8 @@ impl May {
     }
 }
 
+mod wish;
+
 fn main() -> ExitCode {
     // A broken or full journal must not stop Skills; flush final CLI errors too.
     let _log = pai_ipc::log_relay::guard();
@@ -205,6 +207,7 @@ fn main() -> ExitCode {
     match given.first().map(String::as_str) {
         Some("test") => return test(&given[1..]),
         Some("check") => return check(&given[1..]),
+        Some("requested") => return wish::requested(&given[1..]),
         Some("environment") => return environment(&given[1..]),
         Some(command @ ("install" | "remove" | "list" | "pack" | "asked" | "say-folder")) => {
             return manage(command, &given[1..]);

@@ -220,6 +220,9 @@ pub use pai_msgs::{FORGET_FACE, KEEP_PHOTO_FACE, REMEMBER_FACE};
 
 /// Whether a function is only ever for what a person said, never for a program's note.
 pub fn is_a_persons(name: &str) -> bool {
+    if ActRequest::changes_skill(name) {
+        return true;
+    }
     [
         FORGET,
         FROM_NOW_ON,
@@ -361,7 +364,8 @@ pub fn skill_functions(catalog: &Value, settings: &[Value]) -> Vec<SkillFunction
         .filter_map(|tool| {
             let name = tool["name"].as_str().filter(|name| named(name))?;
             let skill = catalog["skills"][name].as_str().filter(|s| named(s))?;
-            let covered = COVERED_SKILLS.contains(&skill)
+            let covered = ActRequest::changes_skill(name)
+                || COVERED_SKILLS.contains(&skill)
                 || matches!(
                     name,
                     crate::search::NAME

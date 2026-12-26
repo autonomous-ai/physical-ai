@@ -754,6 +754,19 @@ pub struct PoseAsked<'a> {
 }
 
 impl ActRequest {
+    /// A private task for the lamp itself. The person's words, or the exact
+    /// name they want changed, travel as work and never on act/request.
+    pub const MAKE_SKILL: &str = "make_skill";
+    pub const OFF_SKILL: &str = "turn_off_skill";
+    pub const REMOVE_SKILL: &str = "remove_skill";
+
+    pub fn changes_skill(what: &str) -> bool {
+        matches!(
+            what,
+            Self::MAKE_SKILL | Self::OFF_SKILL | Self::REMOVE_SKILL
+        )
+    }
+
     /// The phrase it goes with, if it goes with one.
     pub fn phrase(&self) -> Option<&ActPhrase> {
         match &self.when {
@@ -1080,6 +1093,14 @@ impl ActRequest {
             }
         }
         if self.action.kind == ActionKind::Task {
+            if Self::changes_skill(&self.action.what)
+                && (self.from != ActFrom::Talk
+                    || self.asked_by.is_none()
+                    || !self.action.args.is_empty()
+                    || self.cause != self.asked_by)
+            {
+                return invalid("a skill change needs the person's own line alone".into());
+            }
             let stop = self.action.args.get(Self::STOP);
             if stop.is_some_and(|stop| *stop != true && stop.as_u64().is_none_or(|n| n == 0)) {
                 return invalid("args.stop is a work's number, or true".into());

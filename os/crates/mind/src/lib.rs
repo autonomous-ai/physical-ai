@@ -2545,7 +2545,13 @@ impl Mind {
             if let Some(tasks) = &self.tasks
                 && matches!(
                     call.name.as_str(),
-                    tasks::START_TASK | tasks::START_SKILL | tasks::STOP_TASK | sign_in::SIGN_IN
+                    tasks::START_TASK
+                        | tasks::START_SKILL
+                        | tasks::STOP_TASK
+                        | sign_in::SIGN_IN
+                        | pai_msgs::ActRequest::MAKE_SKILL
+                        | pai_msgs::ActRequest::OFF_SKILL
+                        | pai_msgs::ActRequest::REMOVE_SKILL
                 )
             {
                 let ask = answer.ask_id(at);
@@ -2747,6 +2753,26 @@ impl Mind {
             },
         };
         let tasks = tasks.clone();
+        if pai_msgs::ActRequest::changes_skill(&call.name) {
+            let work = if call.name == pai_msgs::ActRequest::MAKE_SKILL {
+                line.words.trim()
+            } else {
+                call.args["skill"].as_str().unwrap_or_default().trim()
+            };
+            if line.is_note() || work.is_empty() {
+                return (
+                    None,
+                    serde_json::json!({"ok":false,"why":"missing_request"}),
+                );
+            }
+            let work = work.to_owned();
+            let what = call.name.clone();
+            let result = match blocking(move || tasks.change_skill(&ask, &what, &work)).await {
+                Ok(value) => value,
+                Err(why) => serde_json::json!({"ok":false,"why":tasks::short_code(&why)}),
+            };
+            return (Some(Act::new("tasks", &call.name, None)), result);
+        }
         if call.name == sign_in::SIGN_IN {
             let open = self.senses.world().as_ref().and_then(sign_in::of);
             let asked = open.filter(|open| open.stands == pai_msgs::SignInStands::Asking);

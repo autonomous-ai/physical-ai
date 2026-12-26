@@ -1,12 +1,7 @@
-//! A skill typed in the app (#2813; the first builder on #2602, 22 Oct
-//! 10:3x): the person's words go to the same maker the voice uses, the
-//! lamp's own model ([`crate::make_skill_local`], #4914; the only maker
-//! since 3 Nov: no tasks part and no computer), and the skill goes on as
-//! soon as it is kept and checked, with no spoken yes (#5977; the owner, 10 Nov: a
-//! made skill goes on with no spoken yes; the app's MAKE IT and the voice
-//! ask are the ask). Always on, and only with `PAI_MAKE_SKILL` and the say
-//! service (`PAI_SAY`).
-//!
+//! Skill transport. The paired app and a person's talk both ask
+//! pai-skills to take their request to the lamp agent through pai-tasks.
+//! The two callers never share permissions. Only the app can upload a
+//! file or see the app's request history.
 //! - **The socket** ([`SOCKET_ENVIRONMENT`], [`DEFAULT_SOCKET`] if unset),
 //!   for `pai-cloud`: one JSON line in, one out, then closed.
 //!   - `{"make": {"words", "request_id"}}`: the words become the voice's
@@ -845,19 +840,19 @@ pub fn start_from_environment(asks: Option<crate::say::OwnAsks>) {
             return;
         }
     };
-    match serve(
+    match serve_with(
         &path,
         group,
         keeping,
         Some(asks),
-        crate::make_skill_local::own_chat,
+        None,
         app_caller_is_lamp_cloud,
     ) {
         Ok(()) => {
             let agent = crate::make_skill_agent::Agent::for_app();
             eprintln!(
                 "pai-voice: an app's skill: listening at {} (made: true, written: false, \
-                 the lamp's agent after DeepSeek: {}, its guide: {})",
+                 the lamp's agent: {}, its guide: {})",
                 path.display(),
                 agent.is_some(),
                 agent.as_ref().is_some_and(|agent| agent.guide)
@@ -904,6 +899,18 @@ pub fn serve(
     chat: ChatFrom,
     caller_may: fn(Option<&pai_ipc::caller::Caller>) -> bool,
 ) -> io::Result<()> {
+    // Older clients inject a model for their isolated transport tests.
+    serve_with(path, group, keeping, asks, Some(chat), caller_may)
+}
+
+fn serve_with(
+    path: &Path,
+    group: Option<u32>,
+    keeping: made_skill::Keeping,
+    asks: Option<crate::say::OwnAsks>,
+    chat: Option<ChatFrom>,
+    caller_may: fn(Option<&pai_ipc::caller::Caller>) -> bool,
+) -> io::Result<()> {
     // Before any ask is taken: none made now is this process's.
     cut_by_restart(&keeping.directory);
     let (listener, bound) = crate::say::bind(path, group)?;
@@ -916,11 +923,131 @@ pub fn serve(
     Ok(())
 }
 
+fn talk_caller_may(caller: Option<&pai_ipc::caller::Caller>, uid: Option<u32>) -> bool {
+    caller.is_some_and(|c| Some(c.uid) == uid && c.unit.as_deref() == Some("pai-act.service"))
+}
+
+/// A person can ask for one change per line. Only remember IDs, never their words.
+pub fn talk_answer(
+    line: &str,
+    hand: impl FnOnce(String, String, String) + Send + 'static,
+) -> Value {
+    use std::sync::Mutex;
+    static ACTIVE: Mutex<(bool, std::collections::VecDeque<String>)> =
+        Mutex::new((false, std::collections::VecDeque::new()));
+    let no = json!({"accepted":false});
+    let Ok(body) = serde_json::from_str::<Value>(line) else {
+        return no;
+    };
+    let talk = &body["talk"];
+    let (Some(id), Some(cause), Some(op), Some(work)) = (
+        talk["id"].as_str(),
+        talk["cause"].as_str(),
+        talk["op"].as_str(),
+        talk["work"].as_str(),
+    ) else {
+        return no;
+    };
+    if !body.as_object().is_some_and(|m| m.len() == 1)
+        || !talk.as_object().is_some_and(|m| m.len() == 4)
+        || !pai_msgs::is_id(id)
+        || !pai_msgs::is_id(cause)
+        || !pai_msgs::ActRequest::changes_skill(op)
+        || work.trim().is_empty()
+        || work.chars().count() > made_skill::MOST_REQUEST_CHARS
+    {
+        return no;
+    }
+    let Ok(mut active) = ACTIVE.lock() else {
+        return no;
+    };
+    if active.0 || active.1.iter().any(|seen| seen == cause) {
+        return no;
+    }
+    let (op, work, from) = (
+        op.to_owned(),
+        work.to_owned(),
+        format!("local:talk:{cause}"),
+    );
+    if std::thread::Builder::new()
+        .name("skill-request".into())
+        .spawn(move || {
+            struct Release;
+            impl Drop for Release {
+                fn drop(&mut self) {
+                    if let Ok(mut active) = ACTIVE.lock() {
+                        active.0 = false;
+                    }
+                }
+            }
+            let _release = Release;
+            hand(op, work, from);
+        })
+        .is_err()
+    {
+        return no;
+    }
+    active.0 = true;
+    if active.1.len() >= 128 {
+        active.1.pop_front();
+    }
+    active.1.push_back(cause.to_owned());
+    json!({"accepted":true})
+}
+
+fn result_line(reply: &Value) -> &str {
+    reply["line"]
+        .as_str()
+        .unwrap_or("I couldn't complete that skill request.")
+}
+
+/// Keep the paired app's idempotence and its link to the actual package.
+pub fn typed(keeping: &made_skill::Keeping, brief: &str, request_id: &str, at: u64) -> Value {
+    let task = format!("{LOCAL_STORE}:{at}");
+    handed(&keeping.directory, request_id, &task);
+    let from = format!("{task}:1");
+    let reply = fulfill(
+        keeping,
+        pai_msgs::ActRequest::MAKE_SKILL,
+        made_skill::request_of(brief),
+        &from,
+    );
+    if reply["on"] != true {
+        crate::made_counts::refused(&keeping.directory, made_skill::Maker::App);
+        not_kept(&keeping.directory, &from, result_line(&reply));
+    }
+    reply
+}
+
+/// Pass the words through a pipe, never argv, a shell, or a public topic.
+pub fn fulfill(keeping: &made_skill::Keeping, op: &str, work: &str, from: &str) -> Value {
+    use std::process::{Command, Stdio};
+    let no = json!({"on":false,"line":"I couldn't complete that skill request."});
+    let Ok(mut child) = Command::new(&keeping.program)
+        .arg("requested")
+        .args([&keeping.directory, &keeping.installed, &keeping.manage])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+    else {
+        return no;
+    };
+    let sent = child.stdin.take().is_some_and(|input| {
+        serde_json::to_writer(input, &json!({"op":op,"work":work,"from":from})).is_ok()
+    });
+    match child.wait_with_output() {
+        Ok(output) if sent && output.status.success() => {
+            serde_json::from_slice(&output.stdout).unwrap_or(no)
+        }
+        _ => no,
+    }
+}
+
 fn accept(
     listener: &UnixListener,
     keeping: &made_skill::Keeping,
     asks: Option<&crate::say::OwnAsks>,
-    chat: ChatFrom,
+    chat: Option<ChatFrom>,
     caller_may: fn(Option<&pai_ipc::caller::Caller>) -> bool,
 ) {
     // A skill added from a file (`PAI_SKILL_UPLOAD=on`), on this socket.
@@ -930,14 +1057,10 @@ fn accept(
         let Ok(mut stream) = stream else {
             continue;
         };
-        // Only pai-cloud, for the app (App Only's P2 on #5985): with no
-        // spoken yes, any other part in the socket's group could put a
-        // skill on with no person; closed with no answer.
         let caller = pai_ipc::caller::of_stream(&stream);
-        if !caller_may(caller.as_ref()) {
-            eprintln!(
-                "pai-voice: the app-make socket refused a caller that isn't {APP_CALLER_UNIT}"
-            );
+        let talk =
+            chat.is_none() && talk_caller_may(caller.as_ref(), pai_ipc::caller::uid_named("pai"));
+        if !talk && !caller_may(caller.as_ref()) {
             continue;
         }
         let _ = stream.set_read_timeout(Some(LINE_WAIT));
@@ -954,6 +1077,18 @@ fn accept(
             .read_line(&mut line)
             .is_err()
         {
+            continue;
+        }
+        if talk {
+            let making = keeping.clone();
+            let asks = asks.cloned();
+            let told = talk_answer(&line, move |op, work, from| {
+                let reply = fulfill(&making, &op, &work, &from);
+                if let Some(asks) = asks {
+                    say_line(&asks, result_line(&reply));
+                }
+            });
+            let _ = writeln!(stream, "{told}");
             continue;
         }
         if let Some((told, kept)) = serde_json::from_str::<Value>(line.trim_end())
@@ -994,7 +1129,12 @@ fn accept(
                         say_line(asks, line);
                     }
                 };
-                make_here(&making, &brief, &request_id, now_unix_ms(), chat, say);
+                if let Some(chat) = chat {
+                    make_here(&making, &brief, &request_id, now_unix_ms(), chat, say);
+                } else {
+                    let reply = typed(&making, &brief, &request_id, now_unix_ms());
+                    say(result_line(&reply));
+                }
             },
         );
         let _ = writeln!(stream, "{told}");

@@ -35,7 +35,8 @@ pub const STOP_TASK: &str = "stop_agent_task";
 /// own. The functions stay on offer: without them the model said that it has no agent, or did the work
 /// itself, and with them it asked each time (16 asks each way, 26 Dec).
 pub fn hands_over(name: &str) -> bool {
-    [START_TASK, START_SKILL, crate::sign_in::SIGN_IN].contains(&name)
+    ActRequest::changes_skill(name)
+        || [START_TASK, START_SKILL, crate::sign_in::SIGN_IN].contains(&name)
 }
 /// Why it didn't, as the model is told it.
 pub const ASK_FIRST: &str = "ask_them_first";
@@ -82,7 +83,27 @@ fn function(name: &str, description: &str, parameters: Value) -> Value {
 
 /// The task functions the model is offered, with the voice's names and wire.
 pub fn tools() -> Vec<Value> {
+    let named = || {
+        json!({"type":"object","properties":{"skill":{"type":"string",
+        "description":"Exact installed skill ID, including dashes. Ask which if unclear."}},
+        "required":["skill"],"additionalProperties":false})
+    };
     vec![
+        function(
+            ActRequest::MAKE_SKILL,
+            "Have your agent create and install a reusable lamp skill from the person's current request. Their request is permission. The lamp will say when it is on. Do not claim it is ready yet.",
+            json!({"type":"object","properties":{},"additionalProperties":false}),
+        ),
+        function(
+            ActRequest::OFF_SKILL,
+            "Turn off a skill the person had the lamp make, keeping it installed.",
+            named(),
+        ),
+        function(
+            ActRequest::REMOVE_SKILL,
+            "Remove a skill the person had the lamp make, only when they ask to remove it.",
+            named(),
+        ),
         function(
             START_TASK,
             "Start long work the person asks for (writing or changing code, research, making a \
@@ -226,6 +247,9 @@ pub trait Tasks: Send + Sync + 'static {
     /// The work, in the person's words (private: only on the ask), started under the ask's id: where
     /// it goes.
     fn start(&self, ask: &TaskAsk, task: &str) -> Result<String, String>;
+    fn change_skill(&self, _ask: &TaskAsk, _what: &str, _work: &str) -> Result<Value, String> {
+        Err("unavailable".to_owned())
+    }
     /// `skill` started for what the person asked, `task`, in their words.
     fn skill(&self, ask: &TaskAsk, skill: &str, task: &str) -> Result<(), String>;
     /// Work under way stopped: the one numbered `task`, or the only one going. What came of it, or a
@@ -333,6 +357,17 @@ fn by(ask: &TaskAsk) -> Value {
 }
 
 impl Tasks for ActTasks {
+    fn change_skill(&self, ask: &TaskAsk, what: &str, work: &str) -> Result<Value, String> {
+        let reply = self.ask(
+            ask,
+            json!({"action":{"kind":"task","what":what,"args":{}}, "work":work}),
+        )?;
+        if reply.turn != "given" {
+            return Err(reply.why.unwrap_or_else(|| "refused".into()));
+        }
+        reply.result.ok_or_else(|| "no_answer".into())
+    }
+
     fn start(&self, ask: &TaskAsk, task: &str) -> Result<String, String> {
         let mut args = by(ask);
         if let Some(on) = &ask.on {

@@ -3262,6 +3262,39 @@ pub fn remove(skills: &Path, state: Option<&Path>, name: &str) -> Result<String,
     }
 }
 
+/// Check provenance and identity under the same lock as the change. A
+/// replacement under the same name never inherits the earlier request.
+fn change_made(
+    skills: &Path,
+    state: &Path,
+    made: &Path,
+    change: &serde_json::Value,
+    wait: Duration,
+) -> Result<String, String> {
+    let no = || "not the installed made skill".to_owned();
+    let name = change["name"]
+        .as_str()
+        .filter(|s| skill_name_ok(s))
+        .ok_or_else(no)?;
+    let remove = change["remove"].as_bool().ok_or_else(no)?;
+    let _held = locked_within(skills, wait)?;
+    let installed = installed_from(&skills.join(name)).ok_or_else(no)?;
+    if installed.from_store
+        || change["sha256"] != installed.sha256
+        || !pai_voice::made_skill::kept_on_named(made, name)
+            .is_some_and(|m| m.name == name && m.sha256 == installed.sha256)
+    {
+        return Err(no());
+    }
+    if remove {
+        taken_off_held(skills, Some(state), name, None)?;
+        pai_voice::made_skill::forget_named_checked(made, name)?;
+        Ok(removed_said(name))
+    } else {
+        turn_held(skills, state, name, true)
+    }
+}
+
 /// What a remove says once the skill is gone for the running program.
 fn removed_said(name: &str) -> String {
     format!("removed {name}: a running pai-skills lets it go within 2 s")
@@ -3406,6 +3439,10 @@ pub fn turn(
         ));
     }
     let _held = locked_within(skills, wait)?;
+    turn_held(skills, state, name, off)
+}
+
+fn turn_held(skills: &Path, state: &Path, name: &str, off: bool) -> Result<String, String> {
     let skill = load_each(skills)
         .into_iter()
         .find(|(folder, _)| folder.file_name() == Some(std::ffi::OsStr::new(name)))
@@ -4207,6 +4244,14 @@ pub fn asked(
             }
             _ => Err(NOT_A_REQUEST.to_owned()),
         },
+        None if only("change_made").is_some() => {
+            let change = only("change_made").unwrap();
+            if !pushes.is_some_and(|p| matches!(p.asker, Asker::Voice | Asker::Any)) {
+                Err(NOT_ITS_REQUEST.to_owned())
+            } else {
+                change_made(skills, state, made, change, lock_wait).map(serde_json::Value::from)
+            }
+        }
         None => match (only("remove"), install) {
             _ if only("install_made").is_some() => match only("install_made") {
                 Some(serde_json::Value::String(sha256)) => {

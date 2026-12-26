@@ -189,6 +189,35 @@ fn is_example(answer: &str) -> bool {
 /// What the model is told it is, before the brief: the format, a whole
 /// skill the lamp's check takes, and what a skill may use and read
 /// ([`services`]), with a made skill's reads as this process has them.
+/// The skill writer is the lamp agent. Restore account placeholders only
+/// after its answer, before the installer checks the person's own request.
+pub fn agent_candidate<'a>(
+    agent: &crate::make_skill_agent::Agent,
+    brief: &'a str,
+    from: &str,
+) -> Result<(String, made_skill::Asked<'a>), String> {
+    let own = own_accounts();
+    let hidden = placeholders(&own);
+    let system = agents_own_scripts(&hide(&system(), &hidden));
+    let engine = agent.engine().ok_or("no lamp agent")?;
+    let text = agent
+        .write(&system, brief, false)
+        .map_err(|e| e.to_string())?;
+    let answer = whole(shown(&text, &hidden), crate::make_no_cannot::net_by_agent())
+        .map_err(|e| e.to_string())?;
+    let request = made_skill::request_of(brief);
+    Ok((
+        answer,
+        made_skill::Asked {
+            request,
+            own,
+            heard: (!from.starts_with("local:app:")).then_some(request),
+            made_with: made_skill::MadeWith::of_engine(engine),
+            ..Default::default()
+        },
+    ))
+}
+
 fn system() -> String {
     system_with(made_skill::reads_on())
 }

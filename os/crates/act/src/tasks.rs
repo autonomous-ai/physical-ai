@@ -440,6 +440,42 @@ fn confirm(status: &Value, ask: &TaskAsk, ready: &Ready) -> Result<Value, String
     Ok(confirm)
 }
 
+/// Only the private, person-backed task can reach this door. The app's
+/// transport acknowledges admission. The final answer comes from the
+/// installer, asynchronously, never from the model that asked.
+pub(crate) fn change_skill(
+    id: &str,
+    line: Option<&str>,
+    op: &str,
+    work: &str,
+) -> Result<Value, &'static str> {
+    use std::io::{BufRead, BufReader, Read, Write};
+    let cause = line.filter(|s| !s.is_empty()).ok_or("missing_line")?;
+    let socket = pai_env::var_os("PAI_APP_MAKE_SOCKET")
+        .unwrap_or_else(|| "/run/pai-app-make/make.sock".into());
+    let mut stream = std::os::unix::net::UnixStream::connect(socket).map_err(|_| "unavailable")?;
+    stream
+        .set_read_timeout(Some(TASK_LIMIT))
+        .map_err(|_| "unavailable")?;
+    stream
+        .set_write_timeout(Some(TASK_LIMIT))
+        .map_err(|_| "unavailable")?;
+    let body = json!({"talk":{"op":op,"id":id,"cause":cause,"work":work}});
+    writeln!(stream, "{body}").map_err(|_| "unavailable")?;
+    let mut answer = String::new();
+    BufReader::new(stream.take(4096))
+        .read_line(&mut answer)
+        .map_err(|_| "no_answer")?;
+    let answer: Value = serde_json::from_str(&answer).map_err(|_| "no_answer")?;
+    if answer["accepted"] == true {
+        Ok(
+            json!({"ok":true,"state":"requested","next":"The lamp will say how it went. Do not claim it is done."}),
+        )
+    } else {
+        Err("refused")
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
