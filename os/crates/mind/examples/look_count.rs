@@ -35,8 +35,9 @@ struct Seen {
     looks: Mutex<Vec<Value>>,
     begun: AtomicUsize,
     said: Mutex<Vec<(f64, String)>>,
-    /// What the lamp says by itself while the web is asked, once it is said.
-    meanwhile: Mutex<Option<(Instant, String)>>,
+    /// What the lamp says by itself while the web is asked, once it is said, and whether it was cut
+    /// short.
+    meanwhile: Mutex<Option<(Instant, String, bool)>>,
 }
 
 struct Eyes {
@@ -61,12 +62,12 @@ impl Senses for Eyes {
     fn own_lines(&self) -> Vec<Own> {
         let said = self.seen.meanwhile.lock().unwrap();
         (said.iter())
-            .map(|(at, text)| Own {
+            .map(|(at, text, cut)| Own {
                 ago: at.elapsed(),
                 theirs: false,
                 by: Sayer::default(),
                 text: text.clone(),
-                cut: false,
+                cut: *cut,
                 as_is: false,
                 of: vec!["by-itself".to_owned()],
                 misnamed: false,
@@ -137,7 +138,7 @@ async fn asked(
     model: &ChatModel,
     n: usize,
     words: &str,
-    meanwhile: Option<&str>,
+    meanwhile: Option<(&str, bool)>,
 ) -> Value {
     let (seen, began) = (Arc::new(Seen::default()), Instant::now());
     let (turns, mut turn) = mpsc::unbounded_channel();
@@ -177,7 +178,8 @@ async fn asked(
         }
     };
     let (heard, ()) = tokio::join!(mind.hear(line, out), gather);
-    *seen.meanwhile.lock().unwrap() = meanwhile.map(|text| (Instant::now(), text.to_owned()));
+    *seen.meanwhile.lock().unwrap() =
+        meanwhile.map(|(text, cut)| (Instant::now(), text.to_owned(), cut));
     let (mut told, mut quiet) = (0, Vec::new());
     let telling = async {
         loop {
@@ -233,7 +235,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
     for (n, question) in questions.iter().enumerate() {
         let words = question["ask"].as_str().ok_or("a question with no `ask`")?;
         let began = Instant::now();
-        let mut row = asked(&bus, &model, n + 1, words, question["meanwhile"].as_str()).await;
+        let cut = question["cut"] == true;
+        let meanwhile = question["meanwhile"].as_str().map(|text| (text, cut));
+        let mut row = asked(&bus, &model, n + 1, words, meanwhile).await;
         row["kind"] = question["kind"].clone();
         row["meanwhile"] = question["meanwhile"].clone();
         writeln!(out, "{row}")?;
