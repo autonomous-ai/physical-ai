@@ -265,6 +265,8 @@ impl Stops {
             ago_ms: 0,
             word: None,
             over: pai_msgs::StopOver::default(),
+            // Whoever hands it on says it by its own clock.
+            word_us: 0,
         })
     }
 }

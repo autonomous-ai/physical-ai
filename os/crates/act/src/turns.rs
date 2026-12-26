@@ -2746,6 +2746,7 @@ mod tests {
             hold: Some(GateHold {
                 scopes: vec![],
                 why: None,
+                word_us: None,
             }),
             world_holds: vec![],
             head_leased: false,
@@ -2904,6 +2905,7 @@ mod tests {
             hold: Some(GateHold {
                 scopes: vec!["all".into()],
                 why: Some("stop".into()),
+                word_us: None,
             }),
             world_holds: vec!["all".into()],
             ..open()
@@ -3470,6 +3472,7 @@ mod tests {
             hold: Some(GateHold {
                 scopes: vec!["speak".into()],
                 why: None,
+                word_us: None,
             }),
             ..open()
         };
@@ -3555,6 +3558,7 @@ mod tests {
             hold: Some(GateHold {
                 scopes: vec!["move".into()],
                 why: Some("asleep".into()),
+                word_us: None,
             }),
             ..open()
         };
@@ -4627,6 +4631,7 @@ mod tests {
             hold: Some(GateHold {
                 scopes: vec!["own".into()],
                 why: Some("asleep".into()),
+                word_us: None,
             }),
             ..open()
         };
@@ -4673,6 +4678,7 @@ mod tests {
             hold: Some(GateHold {
                 scopes: vec!["all".into()],
                 why: Some("stop".into()),
+                word_us: None,
             }),
             world_holds: vec!["all".into()],
             ..open()
@@ -4774,6 +4780,7 @@ mod tests {
                 hold: Some(GateHold {
                     scopes: vec![scope.into()],
                     why: Some("asleep".into()),
+                    word_us: None,
                 }),
                 ..open()
             };
@@ -4793,6 +4800,7 @@ mod tests {
             hold: Some(GateHold {
                 scopes: vec!["move".into()],
                 why: Some("asleep".into()),
+                word_us: None,
             }),
             ..open()
         };
@@ -4831,6 +4839,7 @@ mod tests {
             hold: Some(GateHold {
                 scopes: vec!["own".into()],
                 why: Some("asleep".into()),
+                word_us: None,
             }),
             ..open()
         };
@@ -4865,6 +4874,7 @@ mod tests {
             hold: Some(GateHold {
                 scopes: vec![scope.into()],
                 why: Some("asleep".into()),
+                word_us: None,
             }),
             ..open()
         };
@@ -5414,6 +5424,7 @@ mod tests {
             hold: Some(GateHold {
                 scopes: vec!["all".into()],
                 why: Some("stop".into()),
+                word_us: None,
             }),
             world_holds: vec!["all".into()],
             ..open()
@@ -5468,6 +5479,7 @@ mod tests {
             hold: Some(GateHold {
                 scopes: vec!["all".into()],
                 why: Some("stop".into()),
+                word_us: None,
             }),
             ..open()
         };
@@ -5910,6 +5922,7 @@ mod tests {
             hold: Some(GateHold {
                 scopes: vec!["own".into()],
                 why: Some("asleep".into()),
+                word_us: None,
             }),
             ..open()
         };

@@ -5025,7 +5025,7 @@ fn the_view_has_what_was_said_for_the_programs_that_act_by_it() {
             Input::StopHeard,
             "stop",
             T0,
-            json!({"score": 0.5, "ago_ms": 80}),
+            json!({"score": 0.5, "ago_ms": 80, "word_us": T0 - 80_000}),
         )
         .feed(Input::Camera, "gate", T0, json!({"open": true}))
         .feed(
