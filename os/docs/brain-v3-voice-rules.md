@@ -208,7 +208,6 @@ What feeds the prompt or acts for it: memory and the people at the lamp, the too
 | `about_me_told` | `remember.rs:11606` | "What do you know about me" gets the person's pages and a note to name concrete things | Mind | 48 | `PAI_MEMORY_ABOUT_ME_TOLD=on` |
 | `conversation_summary::told` | `conversation_summary.rs:621` | Each turn is told its scope's running summary, folded by a second model call | Mind | — | `PAI_CONVERSATION_SUMMARY=on` |
 | `rules::note`, `rules::admit` | `rules.rs:737`, `:705` | A person's taught rules (6 at most) are told, with `keep_rule`, `forget_rule` and `list_rules` | Mind | — | `PAI_MEMORY_RULES=on` |
-| `rules::facts` | `rules.rs:779` | A rule not to speak first (at all, mornings, hellos, news) becomes a fact on `memory/rules` | Choice | — | `PAI_MEMORY_RULES=on` |
 | `role::told`, `heard_sets` | `remember/role.rs:437`, `:373` | A person's role is told on their turns; `set_role` runs only for a name heard in the line | Mind | — | `PAI_MEMORY_ROLE=on` |
 | `keep_quietly::note_for`, `keep_quietly::offers` | `keep_quietly.rs:241`, `:498` | Keep plain facts by a call without asking; offer to keep at most once a talk | Mind | 46 | `PAI_KEEP_QUIETLY=on` |
 | `keep_quietly::unheard` | `keep_quietly.rs:320` | A quiet keep runs only if every key word was heard and the person was seen saying it | Mind; the one-face part dropped (47) | 46, 47 | `PAI_KEEP_QUIETLY_ONE_FACE=on` |
