@@ -8,6 +8,22 @@ AI agents have a mind but no body. Robots have a body but no mind.
 
 Our first robot is Lamp, a desk lamp that looks up when you say its name. You don't need one to start. A virtual Lamp runs on your computer.
 
+<p><b>Supported agents</b> · <a href="agents">Bring your own</a></p>
+<p>
+  <a href="https://claude.com/claude-code"><img src="sdk/media/cards/agent-claude-code.webp" alt="Claude Code" width="24%"></a>
+  <a href="https://github.com/openai/codex"><img src="sdk/media/cards/agent-codex.webp" alt="Codex" width="24%"></a>
+  <a href="https://github.com/openclaw/openclaw"><img src="sdk/media/cards/agent-openclaw.webp" alt="OpenClaw" width="24%"></a>
+  <a href="https://nousresearch.com"><img src="sdk/media/cards/agent-hermes.webp" alt="Hermes" width="24%"></a>
+</p>
+
+<p><b>Supported robots</b> · <a href="robots/_template">Bring your own</a></p>
+<p>
+  <a href="robots/lamp"><img src="sdk/media/cards/robot-lamp.webp" alt="Lamp, a white desk lamp on a jointed arm" width="24%"></a>
+  <a href="https://autonomous.ai/intern"><img src="sdk/media/cards/robot-intern.webp" alt="Intern, a black pyramid with a glowing tip" width="24%"></a>
+  <a href="robots/reachy-mini"><img src="sdk/media/cards/robot-reachy-mini.webp" alt="Reachy Mini, a small white robot with two antennas" width="24%"></a>
+  <a href="robots/unitree-go2w"><img src="sdk/media/cards/robot-go2-w.webp" alt="Unitree Go2-W, a four-legged robot on wheels" width="24%"></a>
+</p>
+
 **On this page:** [How it works](#how-it-works) · [Get started](#get-started) · [Build something of your own](#build-something-of-your-own) · [The hackathon](#the-hackathon) · [Contribute](#contribute)
 
 ## How it works
@@ -264,21 +280,5 @@ PhysicalAI is young, and there's a lot to do. A first contribution can be small:
 | [`models/`](models/) | Small models that run on the robot, and how they were trained |
 
 **Look something up:** [key concepts](sdk/guide/concepts.md) · [`pai` commands](sdk/guide/cli.md) · [Python](sdk/python/README.md) · [topics and services](sdk/reference/README.md) · [notes for coding agents](sdk/AGENTS.md)
-
-<p><b>Supported agents</b> · <a href="agents">Bring your own</a></p>
-<p>
-  <a href="https://claude.com/claude-code"><img src="sdk/media/cards/agent-claude-code.webp" alt="Claude Code" width="24%"></a>
-  <a href="https://github.com/openai/codex"><img src="sdk/media/cards/agent-codex.webp" alt="Codex" width="24%"></a>
-  <a href="https://github.com/openclaw/openclaw"><img src="sdk/media/cards/agent-openclaw.webp" alt="OpenClaw" width="24%"></a>
-  <a href="https://nousresearch.com"><img src="sdk/media/cards/agent-hermes.webp" alt="Hermes" width="24%"></a>
-</p>
-
-<p><b>Supported robots</b> · <a href="robots/_template">Bring your own</a></p>
-<p>
-  <a href="robots/lamp"><img src="sdk/media/cards/robot-lamp.webp" alt="Lamp, a white desk lamp on a jointed arm" width="24%"></a>
-  <a href="https://autonomous.ai/intern"><img src="sdk/media/cards/robot-intern.webp" alt="Intern, a black pyramid with a glowing tip" width="24%"></a>
-  <a href="robots/reachy-mini"><img src="sdk/media/cards/robot-reachy-mini.webp" alt="Reachy Mini, a small white robot with two antennas" width="24%"></a>
-  <a href="robots/unitree-go2w"><img src="sdk/media/cards/robot-go2-w.webp" alt="Unitree Go2-W, a four-legged robot on wheels" width="24%"></a>
-</p>
 
 PhysicalAI is open source under the [Apache 2.0 license](LICENSE).
