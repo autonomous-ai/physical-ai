@@ -539,7 +539,7 @@ struct Served {
     doing: Option<pai_msgs::HumanDoing>,
 }
 
-/// One step of `serve` at `now` (`main.rs`): the keep, posture
+/// One step of `serve` at `now` (`serve.rs`): the keep, posture
 /// and the sitting's timers together, and what is said this step.
 fn as_serve(
     pose: &mut Pose,

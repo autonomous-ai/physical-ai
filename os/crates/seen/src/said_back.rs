@@ -457,7 +457,7 @@ impl Mouth for SayService {
 
 /// The voice's say action on the bus (`voice/say`): the same ask as
 /// [`SayService`]'s, sent as a goal on its private goal service, which takes
-/// `pai-seen.service` as a writer. "Begun" is the action's feedback
+/// `pai-eyes.service` as a writer. "Begun" is the action's feedback
 /// (`{"event":"begun"}`), and any other end is its result's `outcome`
 /// (`refused`, `expired`, `dropped`, …). A withdrawn ask is the action's
 /// cancel. Each ask runs on a thread of its own, so the gate and the frames
@@ -605,7 +605,7 @@ mod bus_say_tests {
     const WAIT: Duration = Duration::from_secs(10);
 
     /// A bus of its own, and the voice's say action on it as a test server
-    /// that takes every caller as `pai-seen.service`.
+    /// that takes every caller as `pai-eyes.service`.
     struct Fixture(pai_bus::Bus);
     impl Fixture {
         fn new() -> Self {
@@ -624,14 +624,14 @@ mod bus_say_tests {
                 SAY_ACTION,
                 SAY_STEM,
                 "voice",
-                // The product's writer is `pai-seen.service` as `pai`; the
+                // The product's writer is `pai-eyes.service` as `pai`; the
                 // test seam names the caller, and `root` is a user every
                 // test machine has.
-                &[Writer::new("pai-seen.service", "root")],
+                &[Writer::new("pai-eyes.service", "root")],
                 Caller {
                     pid: 1,
                     uid: 0,
-                    unit: Some("pai-seen.service".into()),
+                    unit: Some("pai-eyes.service".into()),
                 },
             )
             .unwrap()

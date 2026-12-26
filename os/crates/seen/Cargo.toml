@@ -5,14 +5,11 @@ edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
+# A library `pai-eyes` runs on a thread of its own.
 # What the lamp sees for its proactive skills, from the cloud perception
 # service, on the owner's opt-in (#6543, docs/seen.md). Phase 1: the frame
 # client, the opt-in, the "no frames" gate, V1's encryption, the 503
 # backoff and V1's wire as types. Phase 2: activity's bursts on V1's wire.
-[[bin]]
-name = "pai-seen"
-path = "src/main.rs"
-
 [dependencies]
 pai-env = { path = "../pai-env" }
 pai-bus = { path = "../bus" }
@@ -22,7 +19,6 @@ serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 rustix = { version = "1", features = ["fs", "time"] }
-signal-hook = "0.4"
 # V1's encryption (hal/drivers/sensing/crypto.py): RSA-OAEP(SHA-256) for the
 # session key, AES-256-GCM for each message. RustCrypto, MIT OR Apache-2.0.
 rsa = { version = "=0.9.8", default-features = false, features = ["std", "pem", "u64_digit"] }
