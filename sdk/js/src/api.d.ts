@@ -165,7 +165,7 @@ export declare const topics: {
   readonly gate_muted: Topic<"gate/muted", VoiceMute>;
   /** Whether the senses may take anything in: `open`, `why` (always when shut) */
   readonly gate_senses: Topic<"gate/senses", GateSenses>;
-  /** Up to which moment `pai-hear` has decided about what it hears (0.331): `until_us`, on `mic2/audio`'s clock, and `line` (`id`, `start_us`), the open one, if one is. */
+  /** Up to which moment `pai-hear` has decided about what it hears (0.338): `until_us`, on `mic2/audio`'s clock, and `line` (`id`, `start_us`), the open one, if one is. */
   readonly hearing_heard: Topic<"hearing/heard", HearingHeard>;
   /** Where a person's line is: `line`, `state` (`speaking`, `pausing`, `ended`, `resumed`), `since_us`, and `request`, the voice's own number for the line, when known. */
   readonly hearing_turn: Topic<"hearing/turn", HearingTurn>;
@@ -338,7 +338,7 @@ export declare const topics: {
   readonly speaker_volume: Topic<"speaker/volume", SpeakerVolume>;
   /** The sound the VOICE plays, put on the bus instead of into a sound card (`pai-voice --speaker-device bus:speaker1`, for a developer's computer beside pai-sim): the voice publishes it and a simulator… */
   readonly speaker1_play: Topic<"speaker1/play", { audio: Audio; pcm_b64: string }>;
-  /** A stop word heard in what the microphone hears, by `pai-stop` alone (`WRITERS`): `score` when it reached the bar, 0 to 1, `ago_ms`, how long before this was sent, and `word` (`stop` or `pause`), ab… */
+  /** A stop word heard in what the microphone hears, by `pai-stop` alone (`WRITERS`): `score` when it reached the bar, 0 to 1, `ago_ms`, how long before this was sent, `word_us` (0.338), when that was o… */
   readonly stop_heard: Topic<"stop/heard", StopHeard>;
   /** An engine's exec approval prompt decided by pai-tasks' fence policy, said as decided (#10724 step 5): `engine` (`openclaw`, `hermes`), `decision` (`allow_once`, `deny`), `at_unix_ms`. */
   readonly tasks_approvals: Topic<"tasks/approvals", TaskApproval>;
@@ -845,7 +845,7 @@ export type GateAskStopReply = { said: boolean };
 export type GateAskStopRequest = { line: string; said_us: number };
 
 /** What every actor and the choice must hold (`gate/hold`), written by `pai-gate`. */
-export type GateHold = { scopes: Array<string>; why?: string | null };
+export type GateHold = { scopes: Array<string>; why?: string | null; word_us?: number | null };
 
 /** Who asks for a mute or its lift on `gate/mute`. */
 export type GateMuteBy = "button" | "head" | "computer" | "app" | "said";
@@ -899,7 +899,7 @@ export type HealthItem = { name: string; level: Level; message: string; age_ms: 
 /** The speech-to-text model that heard a line (`HeardSound::heard_by`). */
 export type HeardBy = "nova" | "parakeet";
 
-/** Up to which moment `pai-hear` has decided about what it hears (`hearing/heard`, contract 0.331): what sounded before then belongs to a line that has begun, or to none. */
+/** Up to which moment `pai-hear` has decided about what it hears (`hearing/heard`, contract 0.338): what sounded before then belongs to a line that has begun, or to none. */
 export type HearingHeard = { until_us: number; line?: OpenLine | null };
 
 /** The turn (`hearing/turn`): where the line a person is saying is, so the body can nod at a pause and stop at a cut-in. */
@@ -1339,7 +1339,7 @@ export type StepKind = "call" | "reply" | "error" | "prompt";
 export type StoodUp = { sitting_s: number; side?: Side | null };
 
 /** "Stop", "wait" or "hold on" was heard in what the microphone hears (`stop/heard`, #828): by `pai-stop`, the stop model (`stop.onnx`) as its own sense (contract 0.50). */
-export type StopHeard = { score: number; ago_ms: number; word?: StopWord | null; over?: StopOver };
+export type StopHeard = { score: number; ago_ms: number; word?: StopWord | null; over?: StopOver; word_us: number };
 
 /** What a stop word was said over (`StopHeard::over`). */
 export type StopOver = { words: boolean; move: boolean };

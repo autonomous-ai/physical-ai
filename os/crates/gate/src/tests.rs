@@ -448,65 +448,67 @@ fn only_a_fresh_verdict_of_kind_stop_stops() {
     assert_eq!(held(&gate, 10 * S + FRESH_US), (vec![], None));
 }
 
-/// What `pai-stop` hears, over `words` and a `move`.
-fn word(words: bool, r#move: bool) -> StopHeard {
+/// What `pai-stop` hears at `word_us`, over `words` and a `move`.
+fn word(word_us: u64, words: bool, r#move: bool) -> StopHeard {
     StopHeard {
         score: 0.93,
         ago_ms: 0,
+        word_us,
         word: None,
         over: pai_msgs::StopOver { words, r#move },
     }
 }
 
-/// A verdict that says what the word heard in `line` was.
-fn told(line: &str, kind: Option<CallKind>, at_us: u64) -> CallVerdict {
-    CallVerdict {
-        stop_sound: true,
-        ..judged(line, kind, at_us)
-    }
+/// `pai-mind` knows what each word up to `until_us` was.
+fn known(until_us: u64) -> StopSettled {
+    StopSettled { until_us }
 }
 
-/// A stop word heard over something to stop (contract 0.308): the lamp's
-/// moves and words are held at once, no stop is said, and what the mind makes of the line's words ends
-/// it: "stop" as a stop, "wait" or anything else at once, no words by itself.
+/// A stop word heard over something to stop (contracts 0.308 and 0.338): the lamp's moves and words are
+/// held at once, no stop is said, and they stay held, however long it takes, until the mind knows what
+/// that very word was. A stop among them is said as one.
 #[test]
-fn a_word_that_may_be_a_stop_holds_the_body_until_the_words_tell() {
+fn a_word_that_may_be_a_stop_holds_the_lamp_until_it_is_known_what_it_was() {
     let body = (
         vec!["move".to_owned(), "speak".to_owned()],
         Some("maybe_stop".to_owned()),
     );
-    let heard = || {
-        let mut gate = read_unmuted();
-        gate.heard(&word(false, true), 10 * S);
-        assert_eq!(held(&gate, 10 * S), body);
-        gate
-    };
-    // No words: for as long as a stop holds.
-    let gate = heard();
-    assert_eq!(held(&gate, 10 * S + HOLDS_US - 1), body);
-    assert_eq!(held(&gate, 10 * S + HOLDS_US), (vec![], None));
-    // "Wait", or anything else: lifted at once. A line with no such word in it
-    // lifts nothing, nor one the model is still being asked about.
-    for kind in [None, Some(CallKind::Pause), Some(CallKind::Start)] {
-        let mut gate = heard();
-        let other = judged("line-1", None, 10 * S + 200_000);
-        assert_eq!(gate.verdict(&other, 10 * S + 200_000), None);
-        assert_eq!(held(&gate, 10 * S + 200_000), body);
-        assert_eq!(gate.verdict(&told("line-2", kind, 11 * S), 11 * S), None);
-        assert_eq!(held(&gate, 11 * S), (vec![], None), "{kind:?}");
+    let mut gate = read_unmuted();
+    gate.heard(&word(10 * S, false, true));
+    for at_us in [10 * S, 13 * S, 40 * S] {
+        assert_eq!(held(&gate, at_us), body);
     }
-    // "Stop": a stop.
-    let mut gate = heard();
-    let stop = told("line-1", Some(CallKind::Stop), 11 * S);
-    assert!(gate.verdict(&stop, 11 * S).is_some());
+    assert_eq!(gate.hold(40 * S).word_us, Some(10 * S));
+    // Of a word before it nothing follows, nor of any verdict.
+    gate.settled(&known(10 * S - 1));
+    assert_eq!(gate.verdict(&judged("line-1", None, 40 * S), 40 * S), None);
+    assert_eq!(held(&gate, 40 * S), body);
+    // A second word while the first is judged: only when that is known too.
+    gate.heard(&word(41 * S, true, false));
+    gate.settled(&known(10 * S));
+    assert_eq!(held(&gate, 42 * S), body);
+    gate.settled(&known(41 * S));
+    assert_eq!(held(&gate, 42 * S), (vec![], None));
+    // One lost is no loss: it is said again, and further.
+    gate.heard(&word(50 * S, true, false));
+    gate.settled(&known(60 * S));
+    assert_eq!(held(&gate, 50 * S), (vec![], None));
+    // "Stop": said as one, and what was held for it is over with it.
+    gate.heard(&word(70 * S, false, true));
+    gate.settled(&known(70 * S));
+    let stop = judged("line-2", Some(CallKind::Stop), 71 * S);
+    assert!(gate.verdict(&stop, 71 * S).is_some());
     let all = (vec!["all".to_owned()], Some("stop".to_owned()));
-    assert_eq!(held(&gate, 11 * S), all);
-    assert_eq!(held(&gate, 11 * S + HOLDS_US - 1), all);
+    assert_eq!(held(&gate, 71 * S), all);
+    assert_eq!(held(&gate, 71 * S + HOLDS_US), (vec![], None));
     // Over its words alone the body is held too; over nothing it is a word of a talk.
-    for (over, holds) in [(word(true, false), true), (word(false, false), false)] {
+    for (over, holds) in [
+        (word(80 * S, true, false), true),
+        (word(80 * S, false, false), false),
+    ] {
         let mut gate = read_unmuted();
-        gate.heard(&over, 20 * S);
-        assert_eq!(!held(&gate, 20 * S).0.is_empty(), holds, "{over:?}");
+        gate.heard(&over);
+        assert_eq!(!held(&gate, 80 * S).0.is_empty(), holds, "{over:?}");
     }
 }
 
@@ -516,18 +518,31 @@ fn a_word_that_may_be_a_stop_holds_the_body_until_the_words_tell() {
 fn a_word_nobody_can_judge_is_a_stop() {
     let mut gate = read_unmuted();
     assert_eq!(gate.unjudged(9 * S), None);
-    gate.heard(&word(false, true), 10 * S);
+    gate.heard(&word(10 * S, false, true));
     let stop = gate.unjudged(10 * S + 20_000).unwrap();
     assert_eq!((stop.by, stop.said()), (StopBy::Said, 10 * S));
     assert!(stop.check().is_ok());
     assert_eq!(held(&gate, 10 * S + 20_000).0, vec!["all".to_owned()]);
     assert_eq!(gate.unjudged(10 * S + 40_000), None);
-    // One the mind had judged, or whose hold was over, is none.
-    gate.heard(&word(true, false), 20 * S);
-    gate.verdict(&told("line-1", None, 21 * S), 21 * S);
+    // One the mind knew is none.
+    gate.heard(&word(20 * S, true, false));
+    gate.settled(&known(20 * S));
     assert_eq!(gate.unjudged(21 * S), None);
-    gate.heard(&word(true, false), 30 * S);
-    assert_eq!(gate.unjudged(30 * S + HOLDS_US), None);
+}
+
+/// The gate itself begins again while it holds: its own `gate/hold` says for which word, and it holds on
+/// for that one.
+#[test]
+fn a_gate_begun_again_holds_on_for_the_same_word() {
+    let mut before = read_unmuted();
+    before.heard(&word(10 * S, true, false));
+    let said = before.hold(10 * S);
+    assert_eq!(said.check(), Ok(()));
+    let mut again = read_unmuted();
+    again.held_before(&said);
+    assert_eq!(again.hold(11 * S), said);
+    again.settled(&known(10 * S));
+    assert_eq!(held(&again, 11 * S), (vec![], None));
 }
 
 #[test]
