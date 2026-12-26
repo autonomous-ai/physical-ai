@@ -961,7 +961,7 @@ pub struct Stream {
     past: std::collections::VecDeque<Happening>,
     /// The newest talks cut short, by their ask, and how much of each was heard ([`Fresh::cut`]): told
     /// before the talk's line or after it.
-    cut: std::collections::VecDeque<(String, u32)>,
+    cut: std::collections::VecDeque<(String, CutAt)>,
     /// Of `events`, those a line heard says itself ([`Fresh::once`]).
     once: Vec<String>,
     /// The words of each act its own steps asked for, by the ask's id, for what came of it.
