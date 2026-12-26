@@ -2,11 +2,11 @@
 //! lamp. `pai-hear` opens that line (`hearing/open`), the mind answers it as any line it was called by, and this door
 //! follows it by its id to the end of its answer. Nothing here judges anything.
 use crate::acts::{LOOK, SOURCE, new_id};
-use pai_bus::{Bus, Subscriber, service::Client};
+use pai_bus::{Bus, Subscriber, service::Calls};
 use pai_msgs::{
     ActNow, Actor, HearingLine, HearingOpen, MindDecision, ReadAgain, RobotOutcome, Went,
 };
-use serde_json::json;
+use serde_json::{Value, json};
 use std::{
     collections::HashMap,
     io,
@@ -16,65 +16,106 @@ use std::{
 /// How long the lamp waits for somebody to speak: the reply window `turn.start` promises.
 pub const FOR: Duration = Duration::from_secs(20);
 
+/// How long `pai-hear` has to let go of an ask.
+const TAKEN_BACK_WITHIN: Duration = Duration::from_secs(2);
+
+/// Why a turn that waits ends as its computer opens another.
+pub const NEWER: &str = "a newer turn of its computer's";
+
 /// How a turn ended: `done`'s `how` and `why`.
 pub type Over = (&'static str, Option<String>);
 
-/// The way a turn goes: who opens the next line, and the three topics that tell what became of it.
-pub struct Turn {
+/// The way to `pai-hear`, which opens the next line for a computer.
+#[derive(Clone)]
+pub struct Door {
     bus: Bus,
-    opens: Client,
-    lines: Subscriber,
-    decisions: Subscriber,
-    ends: Subscriber,
-    /// How the words of each decision went, newest last.
-    went: HashMap<String, (Went, Option<String>)>,
+    opens: Calls,
 }
 
-impl Turn {
-    /// Made before the ask, so that nothing quick is missed.
-    pub fn new(bus: &Bus) -> io::Result<Self> {
+impl Door {
+    pub fn new(bus: &Bus) -> Self {
         let (name, of) = (HearingOpen::SERVICE, HearingOpen::TYPE);
-        let opens = Client::new_private_from(bus, name, of, SOURCE, HearingOpen::SERVER)?;
-        Self::with(bus, opens)
+        let opens = Calls::new_private_from(bus, name, of, SOURCE, HearingOpen::SERVER);
+        Self::with_calls(bus, opens)
     }
 
-    fn with(bus: &Bus, opens: Client) -> io::Result<Self> {
-        Ok(Self {
-            bus: bus.clone(),
-            opens,
+    /// Asked with these calls (a test's, their server named in the kernel's place).
+    pub(crate) fn with_calls(bus: &Bus, opens: Calls) -> Self {
+        let bus = bus.clone();
+        Self { bus, opens }
+    }
+
+    fn ask(&self, for_ms: u32, limit: Duration) -> io::Result<Value> {
+        let asked = json!(HearingOpen { for_ms });
+        let answer = self
+            .opens
+            .call_attached(&new_id(), &asked, None, 0, limit)?;
+        Ok(answer.0)
+    }
+
+    /// Takes back the ask that waits for somebody to speak: whoever speaks next speaks for themselves again. A line that
+    /// began just before is told to who asked for it, all the same.
+    pub fn take_back(&self) {
+        if let Err(error) = self.ask(0, TAKEN_BACK_WITHIN) {
+            eprintln!("pai-control: a turn's ask is not taken back: {error}");
+        }
+    }
+
+    /// A turn from here on: made before the ask, so that nothing quick is missed.
+    pub fn turn(&self) -> io::Result<Turn> {
+        let bus = &self.bus;
+        Ok(Turn {
             lines: bus.subscribe_typed(HearingLine::TOPIC, SOURCE, HearingLine::TYPE)?,
             decisions: bus.subscribe_typed(MindDecision::TOPIC, SOURCE, MindDecision::TYPE)?,
             ends: bus.subscribe_typed(RobotOutcome::TOPIC, SOURCE, RobotOutcome::TYPE)?,
             went: HashMap::new(),
+            door: self.clone(),
         })
     }
+}
 
-    /// Opens the next line and waits for the end of its answer, for as long as `keep`: `line` is told the id of the
-    /// line that was opened. A sound with no words in it asked nothing: the next one is waited for, in what is left of
-    /// `within`.
-    pub fn goes(mut self, within: Duration, keep: &dyn Fn() -> bool, line: impl Fn(&str)) -> Over {
+/// One turn, and the three topics that tell what became of it.
+pub struct Turn {
+    door: Door,
+    lines: Subscriber,
+    decisions: Subscriber,
+    ends: Subscriber,
+    /// How the words of each decision went, by its id.
+    went: HashMap<String, (Went, Option<String>)>,
+}
+
+impl Turn {
+    /// Opens the next line and waits for the end of its answer: `line` is told the id of the line that was opened. A
+    /// sound with no words in it asked nothing: while the turn is `still` wanted the next one is opened, in what is left
+    /// of `within`.
+    pub fn goes(
+        mut self,
+        within: Duration,
+        still: &dyn Fn() -> bool,
+        line: impl Fn(Option<&str>),
+    ) -> Over {
         let until = Instant::now() + within;
         loop {
             let left = until.saturating_duration_since(Instant::now());
             let for_ms = u32::try_from(left.as_millis()).unwrap_or(u32::MAX);
+            if !still() {
+                return dropped("withdrawn");
+            }
             if for_ms == 0 {
                 return dropped("nobody spoke");
             }
             // `pai-hear` tells that nobody spoke as the time is over: it is given a moment to say so.
-            let limit = left + ActNow::EVERY;
-            let asked = json!(HearingOpen { for_ms });
-            let opened = match self.opens.call_while(&new_id(), &asked, limit, keep) {
+            let opened = match self.door.ask(for_ms, left + ActNow::EVERY) {
                 Ok(answer) => answer["line"].as_str().map(str::to_owned),
-                Err(_) if !keep() => return dropped("ended by the computer"),
                 Err(error) => return dropped(&unopened(&error)),
             };
             let Some(opened) = opened else {
-                return dropped("the voice did not take it: unreadable");
+                return dropped("the hearing did not take it");
             };
-            line(&opened);
+            line(Some(&opened));
             match self.worded(&opened) {
                 Ok(true) => return self.answered(&opened),
-                Ok(false) => {}
+                Ok(false) => line(None),
                 Err(why) => return dropped(why),
             }
         }
@@ -137,7 +178,8 @@ impl Turn {
 
     /// Whether nobody publishes `topic` any more.
     fn gone(&self, topic: &str) -> bool {
-        self.bus
+        self.door
+            .bus
             .publishers(topic)
             .is_ok_and(|there| there.is_empty())
     }
@@ -152,13 +194,14 @@ fn unopened(error: &io::Error) -> String {
     match error.to_string().as_str() {
         "nobody_spoke" => "nobody spoke".into(),
         "muted" => "the lamp is muted".into(),
-        "newer" => "a newer turn of its computer's".into(),
+        "newer" => NEWER.into(),
+        "withdrawn" => "withdrawn".into(),
         _ => "the hearing did not take it".into(),
     }
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use pai_bus::service::{Caller, Request, Server};
     use serde_json::Value;
@@ -184,12 +227,20 @@ mod tests {
         }
     }
 
+    /// This door's way to a test's `pai-hear`.
+    pub(crate) fn door(bus: &Bus) -> Door {
+        let namer = || -> pai_bus::Namer { Box::new(|_| Some(caller("pai-hear.service"))) };
+        let (name, of) = (HearingOpen::SERVICE, HearingOpen::TYPE);
+        let opens = Calls::new_private_from_naming(bus, name, of, SOURCE, HEAR, Arc::new(namer));
+        Door::with_calls(bus, opens)
+    }
+
     /// A lamp of a test: `pai-hear`'s door, and the topics by which a turn is followed.
-    struct Lamp {
-        bus: Bus,
-        door: Server,
+    pub(crate) struct Lamp {
+        pub(crate) bus: Bus,
+        pub(crate) door: Server,
         tells: [pai_bus::Publisher; 3],
-        _dir: Folder,
+        _dir: Option<Folder>,
     }
 
     impl Lamp {
@@ -199,6 +250,14 @@ mod tests {
             let dir = Folder(format!("/tmp/trn-{}-{n}", std::process::id()).into());
             std::fs::create_dir_all(&dir.0).unwrap();
             let bus = Bus::new(&dir.0).unwrap();
+            let mut lamp = Self::on(&bus);
+            lamp._dir = Some(dir);
+            lamp
+        }
+
+        /// On a bus somebody else made.
+        pub(crate) fn on(bus: &Bus) -> Self {
+            let bus = bus.clone();
             let door = Server::bind_private_for_test(
                 &bus,
                 HearingOpen::SERVICE,
@@ -218,7 +277,7 @@ mod tests {
                 bus,
                 door,
                 tells,
-                _dir: dir,
+                _dir: None,
             };
             lamp.alive();
             lamp
@@ -234,34 +293,30 @@ mod tests {
         fn turn(
             &self,
             within: Duration,
-            keep: impl Fn() -> bool + Send + 'static,
+            still: impl Fn() -> bool + Send + 'static,
         ) -> (std::thread::JoinHandle<Over>, Arc<Mutex<Vec<String>>>) {
-            let (bus, lines) = (self.bus.clone(), Arc::<Mutex<Vec<String>>>::default());
-            let told = Arc::clone(&lines);
+            let lines = Arc::<Mutex<Vec<String>>>::default();
+            let (told, door) = (Arc::clone(&lines), door(&self.bus));
             let (ready, is_ready) = mpsc::channel();
             let turn = std::thread::spawn(move || {
-                let opens = Client::new_private_from_naming(
-                    &bus,
-                    HearingOpen::SERVICE,
-                    HearingOpen::TYPE,
-                    SOURCE,
-                    HEAR,
-                    Box::new(|_| Some(caller("pai-hear.service"))),
-                );
-                let turn = Turn::with(&bus, opens.unwrap()).unwrap();
+                let turn = door.turn().unwrap();
                 ready.send(()).unwrap();
-                turn.goes(within, &keep, |line| told.lock().unwrap().push(line.into()))
+                let line = |line: Option<&str>| {
+                    let line = line.unwrap_or("no words").to_owned();
+                    told.lock().unwrap().push(line);
+                };
+                turn.goes(within, &still, line)
             });
             is_ready.recv().unwrap();
             (turn, lines)
         }
 
-        fn asked(&mut self) -> Request {
+        pub(crate) fn asked(&mut self) -> Request {
             let asked = self.door.recv(Duration::from_secs(5)).unwrap();
             asked.expect("the next line is asked for")
         }
 
-        fn opens(&mut self, line: &str) -> u64 {
+        pub(crate) fn opens(&mut self, line: &str) -> u64 {
             let asked = self.asked();
             let for_ms = asked.body["for_ms"].as_u64().unwrap();
             self.door.reply(asked, Ok(json!({ "line": line }))).unwrap();
@@ -279,7 +334,7 @@ mod tests {
             self.tells[which].publish_json(at_us, &said).unwrap();
         }
 
-        fn line(&mut self, line: &str, words: Option<&str>) {
+        pub(crate) fn line(&mut self, line: &str, words: Option<&str>) {
             let mut said = json!({"line": line, "final": true, "called": {"open": false}, "start_us": 5,
                 "opened": "computer"});
             if let Some(words) = words {
@@ -289,7 +344,7 @@ mod tests {
         }
 
         /// The mind answered `line` in the decision `id`, and its words went so.
-        fn answers(&mut self, id: &str, line: &str, went: Option<(&str, Option<&str>)>) {
+        pub(crate) fn answers(&mut self, id: &str, line: &str, went: Option<(&str, Option<&str>)>) {
             if let Some((went, why)) = went {
                 self.tell(
                     2,
@@ -347,16 +402,17 @@ mod tests {
         lamp.line("h-2", Some("Yes."));
         lamp.answers("d-2", "h-2", Some(("did", None)));
         assert_eq!(turn.join().unwrap(), ("finished", None));
-        assert_eq!(*lines.lock().unwrap(), ["h-1", "h-2"]);
+        assert_eq!(*lines.lock().unwrap(), ["h-1", "no words", "h-2"]);
     }
 
-    /// Nobody speaks, the lamp is muted, a newer turn, its computer goes: each is told at once.
+    /// Nobody speaks, the lamp is muted, a newer turn, its computer takes it back: each is told at once.
     #[test]
     fn a_turn_with_no_line_says_why() {
         for (why, told) in [
             ("nobody_spoke", "dropped: nobody spoke"),
             ("muted", "dropped: the lamp is muted"),
             ("newer", "dropped: a newer turn of its computer's"),
+            ("withdrawn", "dropped: withdrawn"),
         ] {
             let mut lamp = Lamp::new();
             let (turn, lines) = lamp.turn(LONG, || true);
@@ -366,15 +422,15 @@ mod tests {
             assert!(lines.lock().unwrap().is_empty());
         }
         let mut lamp = Lamp::new();
-        let here = Arc::new(std::sync::atomic::AtomicBool::new(true));
-        let still = Arc::clone(&here);
-        let (turn, _) = lamp.turn(LONG, move || {
-            still.load(std::sync::atomic::Ordering::SeqCst)
-        });
-        let _asked = lamp.asked();
-        here.store(false, std::sync::atomic::Ordering::SeqCst);
-        let ended = Some("dropped: ended by the computer".to_owned());
-        assert_eq!(turn.join().unwrap(), ("dropped", ended));
+        let door = door(&lamp.bus);
+        let back = std::thread::spawn(move || door.take_back());
+        let asked = lamp.asked();
+        assert_eq!(asked.body, json!({"for_ms": 0}));
+        lamp.door.reply(asked, Ok(json!({}))).unwrap();
+        back.join().unwrap();
+        let (turn, _) = lamp.turn(LONG, || false);
+        let ended = Some("dropped: withdrawn".to_owned());
+        assert_eq!(turn.join().unwrap(), ("dropped", ended), "nobody is asked");
     }
 
     /// The mind goes away with the line in hand: the turn doesn't wait for ever.
