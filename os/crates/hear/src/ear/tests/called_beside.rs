@@ -145,14 +145,30 @@ impl WithRadio {
 
     /// The newest state of the turn.
     fn turn(&mut self) -> HearingTurn {
-        let mut turn = None;
-        while let Some(message) = self.room.turns.recv(Duration::from_millis(300)).unwrap() {
-            turn = Some(message.parse().unwrap());
-            if self.room.turns.recv(Duration::ZERO).unwrap().is_none() {
+        let turns = &mut self.room.turns;
+        let mut newest = turns
+            .recv(Duration::from_millis(300))
+            .unwrap()
+            .expect("a turn");
+        while let Some(next) = turns.recv(Duration::ZERO).unwrap() {
+            newest = next;
+        }
+        newest.parse().unwrap()
+    }
+
+    /// The final words and Ended arrive on separate topics. Wait for the radio's own line.
+    fn radio_after(&mut self, ended: &[&HearingLine]) -> HearingTurn {
+        let mut radio = self.turn();
+        for _ in ended {
+            if !ended.iter().any(|line| line.line == radio.line) {
                 break;
             }
+            assert_eq!(radio.state, TurnState::Ended);
+            radio = self.turn();
         }
-        turn.expect("a turn")
+        assert!(!ended.iter().any(|line| line.line == radio.line));
+        assert_eq!(radio.state, TurnState::GoesOn);
+        radio
     }
 }
 
@@ -199,9 +215,7 @@ fn who_called_the_lamp_has_finished_though_a_radio_talks_on() {
     assert!(theirs.start_us.abs_diff(from_us + 8_000_000) <= 50_000);
     let for_ms = u64::from(theirs.sound.as_ref().unwrap().for_ms);
     assert!(for_ms.abs_diff(3_000) <= 50, "{for_ms}");
-    let goes_on = with.turn();
-    assert_eq!(goes_on.state, TurnState::GoesOn);
-    assert!(goes_on.line != theirs.line && goes_on.line != radio.line);
+    let goes_on = with.radio_after(&[radio, theirs]);
 
     // The same hearing told once more, as it is over, calls nobody in the radio's line.
     with.name(said_us, false);
@@ -366,15 +380,7 @@ fn a_request_before_the_name_stays_with_the_caller_when_radio_follows() {
     assert_eq!(answer.start_us, start);
     assert_eq!(count(&answer), "call 12");
     assert!(answer.words_before_name);
-    // Reporting the caller's final words also reports Ended on that line.
-    // The radio's next update is for a different line.
-    let mut radio = with.turn();
-    if radio.line == answer.line {
-        assert_eq!(radio.state, TurnState::Ended);
-        radio = with.turn();
-    }
-    assert_ne!(radio.line, answer.line);
-    assert_eq!(radio.state, TurnState::GoesOn);
+    with.radio_after(&[&answer]);
 }
 
 /// Words of self-harm beside a radio wait for nobody: no mind says a word here.

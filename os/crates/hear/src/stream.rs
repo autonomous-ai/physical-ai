@@ -316,7 +316,7 @@ async fn carry(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::sync::Mutex;
     use tokio::net::TcpListener;
@@ -379,6 +379,15 @@ mod tests {
             let _ = socket.close(None).await;
         });
         (address, got)
+    }
+
+    /// On the single-thread test runtime the writer cannot run until the next yield.
+    pub(crate) async fn with_full_queue() -> Stream {
+        let (address, _) = listener(1).await;
+        let mut stream = Stream::open(&service(address)).await.unwrap();
+        assert!(stream.start_with(&vec![7; (QUEUE + 1) * BLOCK]));
+        assert!(stream.hear(&vec![8; (QUEUE - 1) * BLOCK]));
+        stream
     }
 
     #[tokio::test]
