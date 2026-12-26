@@ -684,6 +684,11 @@ def signals_as_said(messages, report, speed=1):
     if not views:
         return
     until = views[-1].at_us - within_us
+    # Where a scene moves its clock on (`come-back`'s hour), neither a sense nor the world says anything in between:
+    # what was said right before, with no view between it and the move, has none to be looked for in. A world that alone
+    # falls silent is found. The body and the microphones aren't asked: they go by the computer's clock.
+    times = sorted([m.at_us for topic in SIGNALS.values() for m in on(messages, topic)] + [v.at_us for v in views])
+    moved_on = [a for a, b in zip(times, times[1:]) if b - a > within_us]
     lost, took, soon = [], [], 0
     for name, topic in SIGNALS.items():
         timed = name in SAID_AT
@@ -705,7 +710,7 @@ def signals_as_said(messages, report, speed=1):
                 took.append((told.at_us - m.at_us) / 1e3)
             elif i + 1 < len(said) and said[i + 1].at_us - m.at_us <= again_us:
                 soon += 1
-            else:
+            elif not any(m.at_us <= at <= m.at_us + within_us and not any(m.at_us <= v.at_us <= at for v in views) for at in moved_on):
                 lost.append(topic)
     report.check(not lost, "signals-as-said", f"{len(took)} message(s) of the senses are in the world as they were said"
                  + (f"; {soon} had a newer one of their kind at once" if soon else "") if not lost

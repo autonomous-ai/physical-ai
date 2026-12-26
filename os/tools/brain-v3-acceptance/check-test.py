@@ -3558,6 +3558,20 @@ def signals_test():
     expect("signals-as-said: a face that shows nobody is left out of the look, passes", run(small=0.62), 0, "PASS signals-as-said: 4 message(s)")
     expect("signals-as-said: a sure one left out of the look fails", run(small=0.80), 1, "1 of `humans/faces/tracked` never came")
     expect("signals-as-said: told three seconds late fails", run(late=3.0), 1, "FAIL signals-as-said")
+    def moved(world_goes_on):
+        """A press right before the scene's clock moves on by an hour; or the world alone falls silent for as long."""
+        r, now = Recording(), {"touch": {"name": "head", "contact_id": 3}}
+        r.add(10.0, "controls/touch", now["touch"])
+        r.add(10.0, "world/state", {"signals": now, "happened": {"n": 0, "entries": []}}, source="lamp_world")
+        r.add(10.1, "controls/touch", {"name": "head", "contact_id": 4})
+        for at in () if world_goes_on else range(11, 3610):
+            r.add(float(at), "voice/mute", {"muted": False})
+        for at in (3610.0, 3620.0):
+            r.add(at, "world/state", {"signals": {**now, "mute": {"muted": False}}, "happened": {"n": 0, "entries": []}}, source="lamp_world")
+        _, printed = r.run("thought-step")
+        return int("FAIL signals-" in printed), printed
+    expect("signals-as-said: said right before the scene's clock moves on, passes", moved(True), 0, "PASS signals-as-said")
+    expect("signals-as-said: the world alone silent for an hour fails", moved(False), 1, "1 of `controls/touch` never came")
     expect("signals-as-said: three of the scene's seconds at 10 times speed are 0.3 s of the lamp's, passes", run(late=3.0, speed=10), 0, "PASS signals-as-said")
     expect("signals-as-said: 25 of them at 10 times speed fails", run(late=25.0, speed=10), 1, "FAIL signals-as-said")
 
