@@ -49,7 +49,8 @@ fn every_example_in_the_reference_is_the_lamps_own_type() {
     check::<pai_msgs::Audio>(&mut failed, "topics.md mic2/over_voice", r#"{"sample_rate": 1, "channels": 1, "sample_format": "example", "sequence": 1}"#);
     check::<pai_msgs::Audio>(&mut failed, "topics.md mic2/sleep_audio", r#"{"sample_rate": 1, "channels": 1, "sample_format": "example", "sequence": 1}"#);
     check::<pai_msgs::NameHeard>(&mut failed, "topics.md name/heard", r#"{"hearing": 1, "score": 0.5, "ago_ms": 1, "rising": true}"#);
-    check::<pai_msgs::StopHeard>(&mut failed, "topics.md stop/heard", r#"{"score": 0.5, "ago_ms": 1, "word": "stop", "over": {"words": true, "move": true}}"#);
+    check::<pai_msgs::StopHeard>(&mut failed, "topics.md stop/heard", r#"{"score": 0.5, "ago_ms": 1, "word_us": 1, "word": "stop", "over": {"words": true, "move": true}}"#);
+    check::<pai_msgs::StopSettled>(&mut failed, "topics.md stop/settled", r#"{"until_us": 1}"#);
     check::<pai_msgs::Bodies>(&mut failed, "topics.md humans/bodies/tracked", r#"{"stamp": 0.5, "bodies": [{"score": 0.5, "keypoints": [{"x": 0.5, "y": 0.5, "score": 0.5}]}], "model": "example"}"#);
     check::<pai_msgs::HumanDoing>(&mut failed, "topics.md humans/doing", r#"{"drank_s_ago": 1, "ate_s_ago": 1, "break_s_ago": 1, "last": "drinking", "confidence": 0.5}"#);
     check::<pai_msgs::HumanDoingMore>(&mut failed, "topics.md humans/doing_more", r#"{"tired_s_ago": 1, "tired_seen": 1, "drank_seen": 1, "ate_seen": 1, "desk_work_s_ago": 1, "desk_work": "computer", "desk_s": 1, "celebrate_seen": 1, "yawn_seen": 1, "yawn_s_ago": 1, "stretch_seen": 1, "stretch_s_ago": 1}"#);
@@ -191,6 +192,7 @@ fn every_example_in_the_reference_is_the_lamps_own_type() {
     check::<pai_msgs::GateMuteRequest>(&mut failed, "topics.md gate/mute/request", r#"{"muted": true, "reason": "sleep", "muted_by": "sleep", "by": "button"}"#);
     check::<pai_msgs::VoiceMute>(&mut failed, "topics.md gate/muted", r#"{"muted": true, "reason": "sleep", "muted_by": "sleep", "control": true, "hears_name": true}"#);
     check::<pai_msgs::GateSenses>(&mut failed, "topics.md gate/senses", r#"{"open": true, "why": "example"}"#);
+    check::<pai_msgs::HearingHeard>(&mut failed, "topics.md hearing/heard", r#"{"until_us": 1, "line": {"id": "example", "start_us": 1}}"#);
     check::<pai_msgs::HearingTurn>(&mut failed, "topics.md hearing/turn", r#"{"line": "example", "state": "speaking", "since_us": 1, "request": 1, "words": true}"#);
     check::<pai_msgs::MindDecision>(&mut failed, "topics.md mind/decision", r#"{"id": "example", "cause": "line", "cause_id": "example", "also": ["example"], "acts": [{"actor": "voice", "verb": "example", "setting": "example"}], "said": true, "says": ["example"], "quiet": "example", "withheld": "care"}"#);
     check::<pai_msgs::MindHearReply>(&mut failed, "topics.md mind/hear/reply", r#"{"accepted": true, "why": "example"}"#);

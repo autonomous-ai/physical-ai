@@ -145,6 +145,7 @@ mod tests {
         GateHold {
             scopes: vec![scope.to_owned()],
             why: Some("asleep".to_owned()),
+            word_us: None,
         }
     }
 

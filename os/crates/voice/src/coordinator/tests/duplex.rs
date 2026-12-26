@@ -2719,6 +2719,7 @@ fn a_stop_heard_by_the_listener_ends_the_reply_though_only_quiet_follows() {
             ago_ms: 0,
             word: None,
             over: pai_msgs::StopOver::default(),
+            word_us: 9,
         },
     )
     .unwrap();

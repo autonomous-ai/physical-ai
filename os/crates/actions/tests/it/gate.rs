@@ -43,6 +43,7 @@ fn an_act_the_gate_holds_is_dropped_by_the_gate_and_not_started() {
     let hold = |scopes: &[&str]| GateHold {
         scopes: scopes.iter().map(|scope| (*scope).to_owned()).collect(),
         why: (!scopes.is_empty()).then(|| "asleep".to_owned()),
+        word_us: None,
     };
     gate.publish_json(bus.now().monotonic_us, &hold(&["all"]))
         .unwrap();
