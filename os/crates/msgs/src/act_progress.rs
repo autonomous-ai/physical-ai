@@ -98,6 +98,9 @@ impl ActProgress {
         pai_bus::Writer::new("pai-body.service", "pai"),
         pai_bus::Writer::new("pai-light.service", "pai"),
         pai_bus::Writer::new("pai-voice.service", "root"),
+        pai_bus::Writer::new("pai-speak.service", "pai"),
+        // The volume is a setting it does itself.
+        pai_bus::Writer::new("pai-sound.service", "pai"),
         pai_bus::Writer::new("pai-actions.service", "pai"),
         pai_bus::Writer::new("pai-schedule.service", "pai"),
         pai_bus::Writer::new("pai-act.service", "pai"),
@@ -255,5 +258,32 @@ impl ActProgress {
             heard: self.heard,
         }
         .check()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `pai-world` takes a line's start and the volume's end from the programs that say and do them, by
+    /// their units' names and users.
+    #[test]
+    fn the_programs_that_speak_and_set_the_volume_are_named_as_their_units_have_them() {
+        for (name, unit) in [
+            (
+                "pai-speak.service",
+                include_str!("../../../deploy/product/pai-speak.service"),
+            ),
+            (
+                "pai-sound.service",
+                include_str!("../../../deploy/product/pai-sound.service"),
+            ),
+        ] {
+            let user = unit.lines().find_map(|line| line.strip_prefix("User="));
+            let mut writers = ActProgress::WRITERS.iter();
+            let does = writers.find(|writer| writer.unit == name);
+            assert_eq!(does.map(|writer| writer.user), user, "{name}");
+            assert!(user.is_some());
+        }
     }
 }

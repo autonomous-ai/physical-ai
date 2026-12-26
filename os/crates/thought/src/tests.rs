@@ -4271,6 +4271,136 @@ fn the_moment_says_the_bodys_posture_and_a_hand_on_it() {
     assert_eq!(Now::of(&let_go).words(now), "");
 }
 
+/// What its voice still owes somebody is told, with their words, until it has told them, also once the
+/// answer that said "let me look" is over (contract 0.315); and each timer, with who says it and when.
+#[tokio::test]
+async fn the_moment_says_what_its_voice_looks_up_and_what_it_says_at_its_time() {
+    const S: u64 = 1_000_000;
+    let world = |signals: serde_json::Value, care: bool| {
+        json!({"people_in_view": 1, "signals": signals, "happened": {"n": 1, "entries": [
+            {"n": 1, "kind": "heard", "ref": "l-1",
+                "heard": {"words": "will it rain in London tomorrow?", "care": care}}]},
+            "self": {"timers": {"items": [{"id": 1, "kind": "reminder", "text": "stretch",
+                "person": "p-0123456789abcdef", "set_unix_ms": 0, "due_unix_ms": 60_000,
+                "due_local": "2026-12-26T07:29"}], "more": 0}}})
+    };
+    let told = async |world: serde_json::Value, private: bool| {
+        let model = Scripted::new((0..2).map(|_| Turn::says(&[RECORD])).collect());
+        let mut stream = Stream::new(model.clone(), "opening".into());
+        let mut view = crate::stream::view(Some(&world), Some(true));
+        view.timers = crate::stream::timers_told(&world, private, 18_000);
+        stream.poll(10 * S, &view, Fresh::default());
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        let out = stream.poll(10 * S + 1, &view, Fresh::default());
+        let step = out.into_iter().find_map(|out| match out {
+            Out::Step(step, _) => Some(step),
+            _ => None,
+        });
+        let withheld = step.expect("a step").withheld;
+        (model.asked()[0].words.clone(), withheld)
+    };
+    let looks = |line: &str| json!({"looking": [{"line": line, "since_us": 7 * S}]});
+    let (words, withheld) = told(world(looks("l-1"), false), true).await;
+    let answering = "Your voice is answering \"will it rain in London tomorrow?\": it has";
+    let web = "been looking it up for 3 s, and tells them itself what it finds.\n";
+    // Only that is the voice's: whatever else happens is still the thinking's to say.
+    let rest = "Anything else you see or think of is yours to say, now as ever.\n";
+    assert!(
+        words.contains(&format!("{answering} {web}{rest}")),
+        "{words}"
+    );
+    let stretch = "Your voice keeps the time for \"stretch\" and says it by itself, in 42 s.\n";
+    assert!(words.contains(stretch), "{words}");
+    assert_eq!(withheld, None);
+    let (words, withheld) = told(world(looks("l-1"), true), false).await;
+    assert!(words.contains(&format!("{answering} {web}")), "{words}");
+    assert_eq!(withheld, Some(pai_msgs::memory_record::Withheld::Care));
+    // Due, it is to come no more, and its voice still has to say it.
+    let due = json!({"due": {"id": 1, "delivery": 1, "due_unix_ms": 60_000, "late": false}});
+    let (due, _) = told(world(due, false), true).await;
+    assert!(
+        due.contains("due now. Your voice tells them by itself, as soon as it can.\n"),
+        "{due}"
+    );
+    assert!(!words.contains("due now"), "{words}");
+    // Whose reminder it is isn't told where not everybody may hear it.
+    assert!(!words.contains("stretch"), "{words}");
+    // The agent works on it for them, and then has something: the same is told, until they had it.
+    let work = |more: serde_json::Value| {
+        let mut one = json!({"id": 1, "status": "started", "line_us": 6 * S, "cause": "l-1"});
+        let more = more.as_object().unwrap().clone();
+        one.as_object_mut().unwrap().extend(more);
+        let view = View {
+            works: serde_json::from_value(
+                json!({"store_id": "5".repeat(32), "since_us": 1, "tasks": [one]}),
+            )
+            .unwrap(),
+            world: world(json!({}), false),
+            ..awake()
+        };
+        let model = Scripted::new(vec![Turn::says(&[RECORD])]);
+        let mut stream = Stream::new(model.clone(), "opening".into());
+        stream.poll(10 * S, &view, Fresh::default());
+        async move {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+            drop(stream);
+            model.asked()[0].words.clone()
+        }
+    };
+    let asked = "Your voice is answering \"will it rain in London tomorrow?\":";
+    let words = work(json!({})).await;
+    let at_it = "your agent is still at it, for 4 s now, and your voice tells them itself what comes of it.\n";
+    assert!(words.contains(&format!("{asked} {at_it}{rest}")), "{words}");
+    // Not told yet, it is told how the work stands: what still goes on isn't ready.
+    for (stands, told) in [
+        (
+            json!({"note": "Two of ten.", "untold": 3}),
+            "your agent is still at it and has said how it goes, and your voice tells them",
+        ),
+        (
+            json!({"status": "done", "note": "Yes.", "untold": 3}),
+            "your agent is done with it, and your voice tells them",
+        ),
+        (
+            json!({"status": "failed", "note": "No page.", "untold": 3}),
+            "your agent couldn't do it, and your voice tells them",
+        ),
+        (
+            json!({"note": "Which London?", "waits_for": "person", "untold": 3}),
+            "your agent asks them something back, and your voice asks them that",
+        ),
+    ] {
+        let words = work(stands).await;
+        let told = format!("{asked} {told} itself as soon as they are there.\n");
+        assert!(words.contains(&told), "{told} {words}");
+    }
+    // It waits for them, not they for it.
+    let asks = json!({"note": "Which London?", "waits_for": "person"});
+    let words = work(asks).await;
+    let waits = format!(
+        "{asked} your agent asked them something back, your voice has asked them that, and their answer \
+         is still to come.\n"
+    );
+    assert!(words.contains(&waits), "{words}");
+    // Told, or nobody can say what became of it: nothing of it is owed.
+    for over in [
+        json!({"status": "done", "note": "Yes."}),
+        json!({"status": "unsure"}),
+    ] {
+        let words = work(over).await;
+        assert!(!words.contains("Your voice is answering"), "{words}");
+    }
+    // Their words are forgotten, or nobody is owed anything.
+    let (words, _) = told(world(looks("l-9"), false), true).await;
+    assert!(
+        words.contains("Your voice is answering somebody who asked: it"),
+        "{words}"
+    );
+    let (words, _) = told(world(json!({}), false), true).await;
+    assert!(!words.contains("Your voice is answering"), "{words}");
+    assert!(!words.contains(rest), "{words}");
+}
+
 /// While its voice answers somebody the moment says so, with their words and the answer so far
 /// (`signals.talk`, contract 0.162). Words the record may not have mark the step, also when they come
 /// here before the line itself.

@@ -29,7 +29,7 @@ const WATCHER: &str = "bridge_dance";
 /// The longest the ask is waited for.
 const WITHIN: Duration = Duration::from_secs(2);
 /// How long one look for a word of the act waits.
-const LOOK: Duration = Duration::from_millis(200);
+pub(crate) const LOOK: Duration = Duration::from_millis(200);
 
 /// The one dance that plays now, by its act's id.
 #[derive(Default)]
@@ -172,10 +172,45 @@ fn heard(bus: &Bus) -> io::Result<(Subscriber, Subscriber)> {
     ))
 }
 
-/// Returns once the act `id` is over, with how `pai-act` said it ended. Without that word: once
-/// `act/now` held it and holds it no longer, or never names it or is silent for as long as one
-/// word of it is good for.
-fn until_over(mut listening: Subscriber, mut ends: Subscriber, id: &str) -> Option<RobotOutcome> {
+/// Whether `pai-act` still has an act, by `act/now`.
+pub(crate) struct Held {
+    listening: Subscriber,
+    seen: bool,
+    since: Instant,
+}
+
+impl Held {
+    pub(crate) fn new(listening: Subscriber) -> Self {
+        Self {
+            listening,
+            seen: false,
+            since: Instant::now(),
+        }
+    }
+
+    /// False once `act/now` held the act `id` and holds it no longer, or never names it or is silent
+    /// for as long as one word of it is good for. Waits up to `within` for its next word.
+    pub(crate) fn still(&mut self, id: &str, within: Duration) -> bool {
+        let mut wait = within;
+        while let Ok(Some(message)) = self.listening.recv(wait) {
+            wait = Duration::ZERO;
+            let Ok(now) = serde_json::from_slice::<ActNow>(&message.payload) else {
+                continue;
+            };
+            match holds(&now, id) {
+                true => self.seen = true,
+                false if self.seen => return false,
+                false => continue,
+            }
+            self.since = Instant::now();
+        }
+        self.since.elapsed() < ActNow::LASTS
+    }
+}
+
+/// Returns once the act `id` is over, with how `pai-act` said it ended, or without that word once
+/// `pai-act` has it no longer ([`Held`]).
+fn until_over(listening: Subscriber, mut ends: Subscriber, id: &str) -> Option<RobotOutcome> {
     let mut end = move |within| {
         while let Ok(Some(message)) = ends.recv(within) {
             if let Ok(end) = serde_json::from_slice::<RobotOutcome>(&message.payload)
@@ -186,24 +221,11 @@ fn until_over(mut listening: Subscriber, mut ends: Subscriber, id: &str) -> Opti
         }
         None
     };
-    let mut seen = false;
-    let mut since = Instant::now();
-    while since.elapsed() < ActNow::LASTS {
+    let mut held = Held::new(listening);
+    while held.still(id, LOOK) {
         if let Some(end) = end(Duration::ZERO) {
             return Some(end);
         }
-        let Ok(Some(message)) = listening.recv(LOOK) else {
-            continue;
-        };
-        let Ok(now) = serde_json::from_slice::<ActNow>(&message.payload) else {
-            continue;
-        };
-        match holds(&now, id) {
-            true => seen = true,
-            false if seen => break,
-            false => continue,
-        }
-        since = Instant::now();
     }
     // Its end may be said just after `act/now` has let it go.
     end(LOOK)

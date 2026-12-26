@@ -1,0 +1,426 @@
+use super::*;
+use pai_bus::caller::Caller;
+use pai_bus::{Publisher, Writer};
+use pai_ring::{EncodedFrame, FrameSink, GuardedRing, PrivacyLook};
+use pai_ring_loop::ring_worker::{Senses, run_with_sink_senses};
+use std::sync::Mutex;
+use std::time::Instant;
+
+/// A ring that keeps the brightest channel of each frame, and when it came.
+#[derive(Clone, Default)]
+struct Film(Arc<Mutex<Vec<(Instant, u8)>>>);
+
+impl FrameSink for Film {
+    fn write_frame(&mut self, frame: &EncodedFrame) -> io::Result<()> {
+        self.0.lock().unwrap().push((Instant::now(), frame.peak()));
+        Ok(())
+    }
+}
+
+/// What the lamp is told, by a test that has the gate's and the speaker's place.
+fn told(bus: &Bus) -> Told {
+    const TEST: &[Writer] = &[Writer::new("a-test.service", "root")];
+    let mut told = Told::on(bus).unwrap();
+    let from_the_test = |topic, kind| {
+        let test = |_: Option<&Caller>| {
+            Some(Caller {
+                unit: Some("a-test.service".into()),
+                uid: 0,
+                pid: std::process::id(),
+            })
+        };
+        bus.subscribe_from_naming(topic, "ring_test", kind, TEST, Box::new(test))
+            .unwrap()
+    };
+    told.played = from_the_test(SpeakerPlayed::TOPIC, SpeakerPlayed::TYPE);
+    told.senses = from_the_test(GateSenses::TOPIC, GateSenses::TYPE);
+    told
+}
+
+/// A lamp whose voice and gate the test is, and whose ring is a [`Film`].
+struct Lamp {
+    voice: Publisher,
+    played: Publisher,
+    gate: Publisher,
+    film: Film,
+    stop: Arc<AtomicBool>,
+    ring: Option<std::thread::JoinHandle<io::Result<()>>>,
+    root: tempfile::TempDir,
+}
+
+impl Lamp {
+    fn on() -> Self {
+        Self::with(|_| Senses::default())
+    }
+
+    /// With what else the loop reads from this bus.
+    fn with(senses: impl Fn(&std::path::Path) -> Senses) -> Self {
+        let root = tempfile::tempdir().unwrap();
+        let bus = Bus::new(root.path()).unwrap();
+        let named = |topic: &str| {
+            bus.publisher_declared(topic, &declared(topic), "test")
+                .unwrap()
+        };
+        let mut lamp = Self {
+            voice: named(VoiceState::TOPIC),
+            played: named(SpeakerPlayed::TOPIC),
+            gate: named(GateSenses::TOPIC),
+            film: Film::default(),
+            stop: Arc::default(),
+            ring: None,
+            root,
+        };
+        let mut told = told(&bus);
+        lamp.may_hear(true, None);
+        let begun = Instant::now();
+        while told.hears(monotonic_us()) != Hears::Yes {
+            assert!(begun.elapsed().as_secs() < 5, "the gate was not heard");
+            told.look();
+        }
+        let (film, stop) = (lamp.film.clone(), Arc::clone(&lamp.stop));
+        let senses = senses(lamp.root.path());
+        lamp.ring = Some(std::thread::spawn(move || {
+            let boot = BootId::new([7; 16]).unwrap();
+            let link = Awake::new(&mut told, boot, 30, stop);
+            run_with_sink_senses(link, boot, film, Some(30), senses)
+        }));
+        lamp
+    }
+
+    fn may_hear(&mut self, open: bool, why: Option<&str>) {
+        let why = why.map(str::to_owned);
+        let said = GateSenses { open, why };
+        self.gate.publish_json(monotonic_us(), &said).unwrap();
+    }
+
+    fn speaks(&mut self, state: Voice) {
+        let said = VoiceState::of(state);
+        self.voice.publish_json(monotonic_us(), &said).unwrap();
+    }
+
+    /// 20 ms of its voice sounded, this loud. The gate and the voice go on saying theirs.
+    fn sounds(&mut self, from: u64, level: f32) {
+        if from.is_multiple_of(25) {
+            self.may_hear(true, None);
+            self.speaks(Voice::Speaking);
+        }
+        let end_us = monotonic_us();
+        let played = SpeakerPlayed {
+            of: Some("say-1".into()),
+            from: from * 480,
+            to: (from + 1) * 480,
+            start_us: end_us - 20_000,
+            end_us,
+            level,
+            coming: Vec::new(),
+            ended: None,
+        };
+        self.played.publish_json(end_us, &played).unwrap();
+        std::thread::sleep(Duration::from_millis(20));
+    }
+
+    /// The brightest and the dimmest frame since `since`.
+    fn drawn(&self, since: Instant) -> (u8, u8) {
+        let film = self.film.0.lock().unwrap();
+        let peaks = || {
+            film.iter()
+                .filter(|(at, _)| *at >= since)
+                .map(|(_, peak)| *peak)
+        };
+        (peaks().max().unwrap_or(0), peaks().min().unwrap_or(0))
+    }
+}
+
+impl Drop for Lamp {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+    }
+}
+
+fn declared(topic: &str) -> pai_bus::Declaration {
+    match topic {
+        VoiceState::TOPIC => VoiceState::declaration(),
+        SpeakerPlayed::TOPIC => SpeakerPlayed::declaration(),
+        _ => GateSenses::declaration(),
+    }
+}
+
+/// At rest it shows its light; while it speaks, the speaking face, which follows how loud its voice is; then its light
+/// again. All in one run of the loop.
+#[test]
+fn it_rests_in_its_light_and_its_face_follows_its_voice() {
+    let mut lamp = Lamp::on();
+    std::thread::sleep(Duration::from_millis(600));
+    let resting = Instant::now();
+    std::thread::sleep(Duration::from_millis(200));
+    assert!(lamp.drawn(resting).1 > 0, "it is lit at rest");
+
+    lamp.speaks(Voice::Speaking);
+    let mut said = 0..;
+    let mut say = |lamp: &mut Lamp, level| {
+        for n in said.by_ref().take(40) {
+            lamp.sounds(n, level);
+        }
+        let last = Instant::now();
+        for n in said.by_ref().take(10) {
+            lamp.sounds(n, level);
+        }
+        lamp.drawn(last)
+    };
+    let quiet = say(&mut lamp, 0.02);
+    let loud = say(&mut lamp, 0.9);
+    assert!(loud.1 > quiet.0, "loud {loud:?}, quiet {quiet:?}");
+
+    lamp.speaks(Voice::Resting);
+    lamp.may_hear(true, None);
+    std::thread::sleep(Duration::from_millis(600));
+    let after = Instant::now();
+    std::thread::sleep(Duration::from_millis(200));
+    assert!(lamp.drawn(after).1 > 0, "it is lit again");
+    assert!(!lamp.ring.as_ref().unwrap().is_finished());
+}
+
+/// The gate shuts the senses, and the light that says it hears is black within a moment, in the middle of a word too.
+#[test]
+fn a_shut_gate_ends_its_light_at_once() {
+    let mut lamp = Lamp::on();
+    lamp.speaks(Voice::Speaking);
+    (0..25).for_each(|n| lamp.sounds(n, 0.9));
+    let spoke = Instant::now();
+    lamp.sounds(25, 0.9);
+    assert!(lamp.drawn(spoke).1 > 0, "its face shows as it speaks");
+    let shut = Instant::now();
+    lamp.may_hear(false, Some("slide"));
+    lamp.ring.take().unwrap().join().unwrap().unwrap();
+    let film = lamp.film.0.lock().unwrap();
+    let (at, peak) = *film.last().unwrap();
+    assert_eq!(peak, 0, "black");
+    let took = at.saturating_duration_since(shut);
+    assert!(took < Duration::from_millis(250), "{took:?}");
+}
+
+/// The slide is closed: the ring is red, and goes on breathing. In the look "off" it is dark, as was asked for.
+#[test]
+fn a_closed_slide_is_red_on_the_ring() {
+    for (look, lit) in [
+        (PrivacyLook::Red, true),
+        (PrivacyLook::Dim, true),
+        (PrivacyLook::Off, false),
+    ] {
+        let film = Film::default();
+        let boot = BootId::new([7; 16]).unwrap();
+        let mut ring = GuardedRing::new(film.clone(), boot).unwrap();
+        let mut shut = Shut::new(boot);
+        for _ in 0..20 {
+            shut.show(&mut ring, look).unwrap();
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let film = film.0.lock().unwrap();
+        assert_eq!(film.iter().any(|(_, peak)| *peak > 0), lit, "{film:?}");
+    }
+}
+
+/// Why the senses are shut chooses the face; with no word of the gate it never looks as if it heard.
+#[test]
+fn the_gates_word_says_which_face_shows() {
+    let root = tempfile::tempdir().unwrap();
+    let bus = Bus::new(root.path()).unwrap();
+    let mut told = told(&bus);
+    assert_eq!(
+        told.hears(monotonic_us()),
+        Hears::No,
+        "the gate said nothing"
+    );
+    let mut gate = bus
+        .publisher_declared(GateSenses::TOPIC, &GateSenses::declaration(), "test")
+        .unwrap();
+    for (open, why, shows) in [
+        (true, None, Hears::Yes),
+        (true, Some("no_slide"), Hears::Yes),
+        (false, Some("slide"), Hears::Slide),
+        (false, Some("put_to_sleep"), Hears::Asleep),
+        (false, Some("muted"), Hears::No),
+        (false, Some("controls_gone"), Hears::No),
+    ] {
+        let why = why.map(str::to_owned);
+        gate.publish_json(
+            monotonic_us(),
+            &GateSenses {
+                open,
+                why: why.clone(),
+            },
+        )
+        .unwrap();
+        let begun = Instant::now();
+        while told.hears(monotonic_us()) != shows && begun.elapsed().as_secs() < 5 {
+            told.look();
+        }
+        assert_eq!(told.hears(monotonic_us()), shows, "{why:?}");
+    }
+    let later = monotonic_us() + GateSenses::LASTS.as_micros() as u64 + 1;
+    assert_eq!(told.hears(later), Hears::No, "the gate fell silent");
+}
+
+/// The button as Controls has it: a finger on it for so long, or none.
+fn button(at_us: u64, held_us: Option<u64>) -> pai_msgs::TouchSourceState {
+    pai_msgs::TouchSourceState {
+        source: pai_msgs::TouchSource::Primary,
+        name: "button".into(),
+        reader_session_id: Some("test".into()),
+        ready: true,
+        fault: None,
+        observed_us: Some(at_us),
+        armed: true,
+        active: Some(held_us.is_some()),
+        contact_id: held_us.map(|_| 1),
+        began_us: held_us.map(|held| at_us - held),
+        held_us,
+        active_mask: Some(u16::from(held_us.is_some())),
+        active_names: Vec::new(),
+        position: None,
+        toward_pad: None,
+        distance: 0.0,
+        speed: 0.0,
+    }
+}
+
+/// A press on the button of 40 ms, over before the loop may have looked: the ring answers within 200 ms of the finger.
+#[test]
+fn a_short_press_lights_the_ring_within_200_ms() {
+    use pai_msgs::{ClockStamp, TouchSource, TouchState};
+    use pai_ring_loop::ring_head::RingHead;
+    let mut lamp = Lamp::with(|root| Senses {
+        button: Some(RingHead::on_source(root, TouchSource::Primary).unwrap()),
+        ..Senses::default()
+    });
+    let bus = Bus::new(lamp.root.path()).unwrap();
+    let mut controls = bus
+        .publisher_declared(TouchState::TOPIC, &TouchState::declaration(), "controls")
+        .unwrap();
+    let mut sequence = 0;
+    let mut says = |held_us: Option<u64>| {
+        sequence += 1;
+        let at_us = monotonic_us();
+        let state = TouchState {
+            stamp: ClockStamp {
+                clock_id: "test".into(),
+                at_us,
+                sequence,
+            },
+            session_id: "test".into(),
+            enabled: true,
+            sources: vec![button(at_us, held_us)],
+            latest: Vec::new(),
+            event_sequence: 0,
+            rejected_inputs: 0,
+        };
+        state.check().unwrap();
+        controls.publish_json(at_us, &state).unwrap();
+    };
+    let mut slowest = Duration::ZERO;
+    for _ in 0..5 {
+        lamp.may_hear(true, None);
+        says(None);
+        for _ in 0..3 {
+            std::thread::sleep(GateSenses::EVERY);
+            lamp.may_hear(true, None);
+        }
+        let calm = lamp.drawn(Instant::now() - Duration::from_millis(100)).0;
+        let pressed = Instant::now();
+        says(Some(0));
+        std::thread::sleep(Duration::from_millis(40));
+        says(None);
+        std::thread::sleep(Duration::from_millis(300));
+        let film = lamp.film.0.lock().unwrap();
+        let first = film
+            .iter()
+            .find(|(at, peak)| *at >= pressed && *peak > calm + 1);
+        slowest = slowest.max(first.expect("the ring felt nothing").0 - pressed);
+    }
+    println!("the slowest of five: {slowest:?}");
+    assert!(slowest < Duration::from_millis(200), "{slowest:?}");
+}
+
+/// Somebody speaks to it and it can't reach the internet: the offline breath, so they see that they were heard. With the
+/// internet there, or the line over, its own light.
+#[test]
+fn a_line_said_to_a_lamp_offline_gets_the_offline_breath() {
+    use pai_ring_loop::ring_face::Mood;
+    let root = tempfile::tempdir().unwrap();
+    let bus = Bus::new(root.path()).unwrap();
+    let named = |topic: &str, declared: pai_bus::Declaration| {
+        bus.publisher_declared(topic, &declared, "test").unwrap()
+    };
+    let mut gate = named(GateSenses::TOPIC, GateSenses::declaration());
+    let mut line = named(HearingTurn::TOPIC, HearingTurn::declaration());
+    let mut health = named(Online::TOPIC, Online::declaration());
+    let mut told = told(&bus);
+    for (online, state, shows) in [
+        (Some(false), TurnState::Speaking, Some(Mood::Offline)),
+        (Some(false), TurnState::Pausing, Some(Mood::Offline)),
+        (Some(false), TurnState::Ended, None),
+        (Some(true), TurnState::Speaking, None),
+        (None, TurnState::Speaking, None),
+    ] {
+        let now = monotonic_us();
+        let said = Online {
+            online,
+            from: online.map_or(String::new(), |_| "reach".into()),
+            down_for_s: None,
+        };
+        health.publish_json(now, &said).unwrap();
+        let turn = HearingTurn {
+            line: "one".into(),
+            state,
+            since_us: now,
+            request: None,
+            words: None,
+        };
+        line.publish_json(now, &turn).unwrap();
+        let senses = GateSenses {
+            open: true,
+            why: None,
+        };
+        gate.publish_json(now, &senses).unwrap();
+        let begun = Instant::now();
+        while begun.elapsed() < Duration::from_millis(100) {
+            told.look();
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let boot = BootId::new([7; 16]).unwrap();
+        let mut ring = Awake::new(&mut told, boot, 30, Arc::default());
+        ring.receive_control().unwrap();
+        let frame = ring.receive_frame().unwrap();
+        assert_eq!(
+            frame.map(|frame| frame.mood()),
+            shows,
+            "{online:?} {state:?}"
+        );
+    }
+}
+
+/// A dead drawing is no secret: the program is told, and one that only waits for the ring says that it draws nothing.
+#[test]
+fn a_drawing_that_died_is_an_error_and_one_that_waits_says_it_is_dark() {
+    let soon = |drawing: &Drawing, wanted: fn(&io::Result<bool>) -> bool| {
+        let begun = Instant::now();
+        while !wanted(&drawing.draws()) {
+            assert!(begun.elapsed().as_secs() < 5, "{:?}", drawing.draws());
+            std::thread::sleep(Duration::from_millis(2));
+        }
+    };
+    let (go, goes) = std::sync::mpsc::channel::<()>();
+    let drawing = Drawing::of(move |dark| {
+        dark.store(true, Ordering::Relaxed);
+        let _ = goes.recv();
+        dark.store(false, Ordering::Relaxed);
+        let _ = goes.recv();
+        panic!("a fault in the drawing");
+    })
+    .unwrap();
+    soon(&drawing, |now| matches!(now, Ok(false)));
+    go.send(()).unwrap();
+    soon(&drawing, |now| matches!(now, Ok(true)));
+    drop(go);
+    soon(&drawing, Result::is_err);
+}

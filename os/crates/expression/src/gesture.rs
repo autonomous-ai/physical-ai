@@ -76,6 +76,13 @@ impl Move {
     pub(crate) const fn whole(name: &'static str) -> Self {
         Self::new(name, 1.0, 1.0)
     }
+
+    /// How `pai-act` is asked for it: only what isn't as its file draws it.
+    pub fn args(&self) -> std::collections::BTreeMap<String, serde_json::Value> {
+        let made = [("size", self.size), ("speed", self.speed)];
+        let made = made.into_iter().filter(|(_, by)| *by != 1.0);
+        made.map(|(arg, by)| (arg.to_owned(), by.into())).collect()
+    }
 }
 
 /// What a feeling of medium strength does, with what each looks like: energy, warmth, direction. Those

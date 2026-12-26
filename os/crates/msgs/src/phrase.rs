@@ -21,6 +21,10 @@ pub struct WordMark {
     /// act's own ([`crate::NamedAct::voice`], contract 0.221). A voice that can't leaves it out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub voice: Option<String>,
+    /// It is a feeling, which a phrase isn't over with: the voice says every sentence from here on so, up to the next mark
+    /// that holds. One with no `voice` is calm: from there on nothing is told to the voice.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub holds: bool,
 }
 
 impl WordMark {
@@ -129,6 +133,49 @@ impl VoiceSentence {
         match self.to_ms {
             Some(to_ms) if to_ms <= self.from_ms => {
                 invalid(format!("it ends at {to_ms}, not after {}", self.from_ms))
+            }
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `voice/saying`: a piece of what `pai-speak` says, most often a sentence, with its words and where
+/// they lie in the ask's sound (contract 0.292). Said as that piece's sound begins to come, before any
+/// of it is heard, and once more with its end as all of it has. Counted in the samples that
+/// `speaker/played` counts, so with it a listener knows when each of the lamp's own words sounds.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VoiceSaying {
+    /// The ask, as `speaker/played` names it.
+    pub of: String,
+    /// How many characters of the ask's words come before it.
+    pub at: u32,
+    /// Its own.
+    pub words: String,
+    /// The sample of the ask's sound that its own begins at.
+    pub from: u64,
+    /// The sample it ends before; none while its sound is still coming.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<u64>,
+}
+
+impl VoiceSaying {
+    pub const TYPE: &str = "pai_msgs/VoiceSaying";
+    pub const VERSION: u32 = 1;
+    /// Stays on the lamp ([`crate::STAYS_ON_THE_LAMP`]).
+    pub const TOPIC: &str = "voice/saying";
+
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        check_id("of", &self.of)?;
+        if self.words.trim().is_empty() {
+            return invalid("a piece with no words".to_owned());
+        }
+        match self.to {
+            Some(to) if to <= self.from => {
+                invalid(format!("it ends at {to}, not after {}", self.from))
             }
             _ => Ok(()),
         }

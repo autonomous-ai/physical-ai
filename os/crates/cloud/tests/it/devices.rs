@@ -300,3 +300,44 @@ fn a_broker_away_is_answered_away_on_the_bus() {
         }
     );
 }
+
+/// The app's `mic.set` (#9036): asked of the gate as the app's lift, and refused in words when the gate
+/// couldn't keep it or isn't there.
+#[test]
+fn the_app_lifts_a_mute_by_asking_the_gate() {
+    use pai_cloud::answer::answer;
+    use pai_msgs::{GateMuteBy, GateMuteRequest};
+    let (mut lamp, root) = lamp("unmute", true);
+    let asked = |lamp: &mut Real| answer(lamp, "mic.set", &json!({"muted": false}));
+    assert!(
+        asked(&mut lamp)
+            .unwrap_err()
+            .starts_with("the lamp is still muted")
+    );
+    let mut gate = pai_bus::service::Server::bind_private(
+        lamp.bus.as_ref().unwrap(),
+        GateMuteRequest::SERVICE,
+        GateMuteRequest::STEM,
+        "gate",
+        &[pai_bus::service::Writer::same_user()],
+    )
+    .unwrap();
+    let serving = std::thread::spawn(move || {
+        for kept in [
+            Ok(json!({"muted": false, "kept": true})),
+            Err("the disk is full".to_owned()),
+        ] {
+            let request = gate.recv(Duration::from_secs(20)).unwrap().unwrap();
+            let ask: GateMuteRequest = serde_json::from_value(request.body.clone()).unwrap();
+            assert_eq!(
+                (ask.muted, ask.by, ask.check()),
+                (false, GateMuteBy::App, Ok(()))
+            );
+            gate.reply(request, kept).unwrap();
+        }
+    });
+    assert_eq!(asked(&mut lamp), Ok(Some(json!({"asked": true}))));
+    assert!(asked(&mut lamp).unwrap_err().contains("the disk is full"));
+    serving.join().unwrap();
+    let _ = std::fs::remove_dir_all(&root);
+}

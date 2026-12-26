@@ -17,9 +17,9 @@
 //! synthetic voice never reached the canceller, as mic2's chip gates them;
 //! a louder sound is not wanted from a lamp next to people (#705, #968).
 //!
-//! Nothing here reads a device or keeps a clock: the coordinator gives it
-//! the blocks and when each was read.
-use pai_audio::evidence::{EchoEvidence, Level, QUIET_BLOCKS_CEILING};
+//! Nothing here reads a device or keeps a clock: whoever has the canceller
+//! gives it the blocks and when each was read.
+use crate::evidence::{EchoEvidence, Level, QUIET_BLOCKS_CEILING};
 
 /// A turn ends when the speaker has been given nothing for this many blocks.
 pub const TURN_ENDS_QUIET_BLOCKS: u8 = QUIET_BLOCKS_CEILING;
@@ -77,7 +77,7 @@ pub struct Measured {
     /// evidence's floor, so the true figures are at least these.
     pub lower_bound: bool,
     /// When the turn's last speaking block was read, in the monotonic
-    /// microseconds the coordinator gives.
+    /// microseconds given with it.
     pub ended_at_us: u64,
 }
 
@@ -154,6 +154,12 @@ impl Turns {
         }
     }
 
+    /// The microphone was closed or lost some: the turn it was in can't be judged.
+    pub fn broken(&mut self) {
+        self.current.clear();
+        self.room.clear();
+    }
+
     /// The last speaking turn of [`TURN_BLOCKS`] or more, measured.
     pub fn last(&self) -> Option<&Measured> {
         self.last.as_ref()
@@ -167,7 +173,7 @@ pub fn verdict(last: Option<&Measured>) -> (&'static str, String) {
         None => (
             "not_checked",
             format!(
-                "the lamp has not spoken for {} s at a stretch since the voice started",
+                "the lamp has not spoken for {} s at a stretch since this began",
                 TURN_BLOCKS / 100
             ),
         ),

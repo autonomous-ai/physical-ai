@@ -23,6 +23,8 @@ pai-env = { path = "../pai-env" }
 pai-ipc = { path = "../ipc" }
 pai-bus = { path = "../bus" }
 pai-msgs = { path = "../msgs" }
+# The line with a place to turn, for who says words of harm while no mind is there.
+pai-care = { path = "../care" }
 serde.workspace = true
 serde_json.workspace = true
 signal-hook = "0.4"
@@ -32,6 +34,9 @@ signal-hook = "0.4"
 pai-bus = { path = "../bus", features = ["test-seam"] }
 # The day's record handed to a test in memory's place (`DayRecord::for_test`).
 pai-ipc = { path = "../ipc", features = ["test-seam"] }
+# The voice, for a lamp with no mind.
+pai-speak = { path = "../speak" }
+tempfile = "3"
 
 [lints]
 workspace = true

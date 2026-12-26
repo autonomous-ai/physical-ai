@@ -13,6 +13,7 @@ path = "src/main.rs"
 # decides nothing about a line: whether it was for the lamp is pai-mind's.
 [dependencies]
 pai-bus = { path = "../bus" }
+pai-care = { path = "../care" }
 pai-env = { path = "../pai-env" }
 pai-msgs = { path = "../msgs" }
 pai-turn-end-wire = { path = "../turn-end-wire" }
@@ -32,6 +33,9 @@ hound.workspace = true
 signal-hook = "0.4"
 # Tungstenite traces the opening's headers, the key among them: those lines are left out of the build.
 log = { version = "0.4", features = ["max_level_info", "release_max_level_info"] }
+
+[dev-dependencies]
+pai-bus = { path = "../bus", features = ["test-seam"] }
 
 [lints]
 workspace = true

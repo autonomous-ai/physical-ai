@@ -28,8 +28,7 @@ const USAGE: &str = "usage: pai-learn [--bus-root ABSOLUTE_DIR] --second-config 
   stdin, the new list as JSON on stdout, asked of the model the second route's\n\
   settings file reaches (DeepSeek on a lamp; --model over its name)\n\
   (docs/learn.md, \"The list\")";
-/// Nothing waiting: rest this long before looking again. The quiet it times is a minute long: a
-/// tenth of a second is nothing to it.
+/// Longest wait with no news, so it still checks the slide, diagnostics and stop flag.
 const REST: Duration = Duration::from_millis(100);
 /// The most messages taken before it reports.
 const MOST_AT_ONCE: usize = 64;
@@ -127,7 +126,7 @@ fn run(root: PathBuf, config: PathBuf) -> std::io::Result<()> {
             let _ = diagnostics.publish_json(now, &diagnostic);
             said_at = Some(now);
         }
-        if !any {
+        if !any && pai_bus::wait([&world, &slide.senses], REST).is_err() {
             thread::sleep(REST);
         }
     }

@@ -163,8 +163,8 @@ skill owns no rest to wake`) and the hum was skipped too.
 - **Never a sleeping lamp.** No `Already` answer, and so no stretch and no
   hum, while the lamp is put to sleep by hand (the newest `voice/mute` says
   muted with reason `sleep`) or kept private (the newest `voice/mute` says
-  muted with no reason, or the newest `voice/privacy` is not a valid open
-  lease: the slide closed). These are read as Expression reads them, and
+  muted with no reason, or the newest `gate/senses` has the slide closed
+  or not known). These are read as Expression reads them, and
   read again just before the stretch. The run is refused (`the lamp was put
   to sleep by hand, so it is not woken`).
 - **Already spoken to.** The morning trigger has `unless_heard = true`:

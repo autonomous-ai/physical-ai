@@ -22,7 +22,7 @@ const MOST_TEXT: usize = 128 * 1024;
 
 /// Whether the privacy slide is open, by the gate's last word while that lasts.
 pub struct Slide {
-    senses: Subscriber,
+    pub(super) senses: Subscriber,
     open_at: Option<u64>,
     says: watch::Sender<bool>,
 }
