@@ -46,11 +46,12 @@ def kept(at, messages):
     messages[-2]["content"] += f'\nWhat you decided {KEPT[at]}, and still holds: "{DECIDED}"'
 
 
-for one in json.load(open(pathlib.Path(__file__).parent / "real.json")):
-    at = one["at"]
-    for name, change, where in (("as it was", None, None), ("who", who, None), ("page", page, PAGE), ("both", both, PAGE), ("kept", kept, KEPT)):
-        if where is None or at in where:
-            body = copy.deepcopy(one["body"])
-            if change:
-                change(at, body["messages"])
-            print(json.dumps({"at": at, "variant": name, "body": body}, ensure_ascii=False))
+if __name__ == "__main__":
+    for one in json.load(open(pathlib.Path(__file__).parent / "real.json")):
+        at = one["at"]
+        for name, change, where in (("as it was", None, None), ("who", who, None), ("page", page, PAGE), ("both", both, PAGE), ("kept", kept, KEPT)):
+            if where is None or at in where:
+                body = copy.deepcopy(one["body"])
+                if change:
+                    change(at, body["messages"])
+                print(json.dumps({"at": at, "variant": name, "body": body}, ensure_ascii=False))
