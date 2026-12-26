@@ -18694,7 +18694,7 @@ async fn a_secret_is_kept_as_one() {
 }
 
 /// What changes of a wish is that wish, in the old one's place, and a secret still: the talk says so of a
-/// correction by the number on their own list. Kept as any fact it was told to everybody (Bench M2 (b)).
+/// correction by the number on their own list. Without that number it is kept as any fact, with no mark.
 #[tokio::test]
 async fn a_secret_that_is_corrected_stays_one() {
     let words = "The party is on Saturday, tell nobody.";
