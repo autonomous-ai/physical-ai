@@ -65,9 +65,10 @@ impl Mind {
         note_with(own, &told, Some(self))
     }
 
-    /// What the lamp has just asked the one who speaks now, and their line before it, as the talk it was: each a
-    /// message of its own, before the line that is answered. None when its last words were no question, or
-    /// [`ASKED`] isn't told.
+    /// What the lamp last said to the one who speaks now, and their line before it, as the talk it was: each a
+    /// message of its own, before the line that is answered. In the list alone "No thanks, I'll watch it myself",
+    /// right after "Four minutes, starting now", was no word on that timer: cancelled in 6 of 20, with this in 15 of
+    /// 15 ([`crate::undone`] beside both).
     pub(crate) fn as_talk(&self, own: &[Own], now: &Sayer, world: Option<&Value>) -> Vec<Value> {
         let told = Told {
             now: Some(now),
@@ -75,14 +76,14 @@ impl Mind {
             spoke: true,
             ..Told::default()
         };
-        let Some((before, asked)) = just_asked(own, &told, Some(self)) else {
+        let Some((before, said)) = just_said(own, &told, Some(self)) else {
             return Vec::new();
         };
         let message = |role: &str, line: &Own| json!({"role": role, "content": quoted(&line.text)});
         let before = before.map(|line| message("user", line));
         before
             .into_iter()
-            .chain([message("assistant", asked)])
+            .chain([message("assistant", said)])
             .collect()
     }
 
@@ -120,7 +121,9 @@ fn note_with(own: &[Own], told: &Told<'_>, mind: Option<&Mind>) -> String {
     // Words of a care turn, and the lamp's answers to them, are whoever's said them to tell: one entry
     // stands for them all, before somebody else.
     let mut stands: Vec<Sayer> = Vec::new();
-    let asked = just_asked(own, told, mind).map(|(_, asked)| asked);
+    let asked = just_said(own, told, mind)
+        .map(|(_, said)| said)
+        .filter(|said| is_question(said));
     let lines = own.iter().filter_map(|line| {
         let in_need = mind.and_then(|mind| mind.said_in_need(&line.of));
         let Some(by) = in_need else {
@@ -162,10 +165,10 @@ fn note_with(own: &[Own], told: &Told<'_>, mind: Option<&Mind>) -> String {
     text
 }
 
-/// The lamp's own question, when it was the last thing said before the one who speaks now, and not
-/// known to have been for somebody else, with the line it came after. None with anybody's hard words
-/// among them: then it may have to ask.
-fn just_asked<'a>(
+/// The lamp's own words, heard to their end, when they were the last thing said before the one who speaks now, and not
+/// known to have been for somebody else; with the line they came after, when it is known to be of the same one. None
+/// with anybody's hard words among them: then it may have to ask.
+fn just_said<'a>(
     own: &'a [Own],
     told: &Told<'_>,
     mind: Option<&Mind>,
@@ -177,8 +180,9 @@ fn just_asked<'a>(
     let last = own.iter().rev().min_by_key(|line| line.ago)?;
     let before = (own.iter().rev().filter(|line| line.theirs)).min_by_key(|line| line.ago);
     let anothers = before.is_some_and(|line| is_now(&line.by, told) == Some(false));
-    let words = before.filter(|line| !line.as_is);
-    (is_question(last) && !anothers).then_some((words, last))
+    let words = before.filter(|line| !line.as_is && is_now(&line.by, told) == Some(true));
+    let whole = last.lamps() && !last.cut && !last.as_is && !last.text.trim().is_empty();
+    (whole && !anothers).then_some((words, last))
 }
 
 /// Whether `line` is the lamp's, heard to its end, and ends by asking something.

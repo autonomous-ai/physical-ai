@@ -4036,7 +4036,7 @@ async fn the_talker_is_told_what_was_said_to_it_before_this_line() {
         "{}",
         asked[1].system
     );
-    // Its question, just asked, is a message of its own before their answer; no more once they have said something.
+    // Its last words are a message of its own before their answer; no more once they have said something.
     let own = json!({"role": "assistant", "content": "What kind?"});
     assert_eq!((asked[0].messages.len(), &asked[0].messages[1]), (3, &own));
     assert_eq!(asked[1].messages.len(), 2);
@@ -16061,6 +16061,63 @@ async fn a_call_the_talk_writes_as_words_is_told_back_to_it() {
             .collect();
         let whole = format!("{before} It's late there.");
         assert_eq!(said.concat().trim(), whole.trim(), "{says:?}");
+    }
+}
+
+/// "Okay, I'll keep that", and nothing was kept (#12992): an answer that called nothing is shown that nothing is done,
+/// and what it calls then is done, with no further word. A look comes too late there. What failed it tells.
+#[tokio::test]
+async fn what_its_words_left_undone_is_done_behind_them() {
+    let keep = |turn: Turn| turn.calling("remember", json!({"text": "no nuts"}));
+    let late = || Turn::says(&["nothing"]).undone();
+    for (looks_back, reply, more, said, kept) in [
+        (
+            keep(late()),
+            Ok(json!({"ok": true, "id": 3})),
+            None,
+            "Okay, no nuts.",
+            1,
+        ),
+        (
+            late(),
+            Ok(json!({"ok": true, "id": 3})),
+            None,
+            "Okay, no nuts.",
+            0,
+        ),
+        (
+            late().calling("look", json!({"at": "desk"})),
+            Ok(json!({"ok": true, "id": 3})),
+            None,
+            "Okay, no nuts.",
+            0,
+        ),
+        (
+            keep(late()),
+            Err("gone".to_owned()),
+            Some(Turn::says(&["Hm, that didn't work."])),
+            "Okay, no nuts. Hm, that didn't work.",
+            1,
+        ),
+    ] {
+        let stage = Stage::default().answering(acts::MEMORY_REMEMBER, reply);
+        let turns = [
+            Some(Turn::says(&["Okay, no nuts."])),
+            Some(looks_back),
+            more,
+        ];
+        let asks = turns.iter().flatten().count();
+        let (mind, model, _, stage) = acting(turns.into_iter().flatten().collect(), stage);
+        let (_, out) = hear(&mind, line("l-1", "Remember that I can't have nuts.")).await;
+        let words = out.concat();
+        assert_eq!(words.split_whitespace().collect::<Vec<_>>().join(" "), said);
+        let asked = model.asked();
+        assert_eq!(asked.len(), asks);
+        let shown = &asked[1].messages[asked[1].messages.len() - 2..];
+        assert_eq!(shown[0]["content"], "Okay, no nuts.");
+        assert_eq!(shown[1]["content"], undone::NOTHING);
+        let remembers = |ask: &&(&str, String, Value)| ask.0 == "memory/remember";
+        assert_eq!(stage.asked().iter().filter(remembers).count(), kept);
     }
 }
 
