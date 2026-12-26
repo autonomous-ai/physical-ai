@@ -12,8 +12,10 @@ use pai_bus::{
     Bus, Writer,
     service::{Request, Server},
 };
+use pai_eyes::bus_out::Ids;
 use pai_eyes::who::{
-    Ask, NEAR_ENOUGH, People, RECOGNISE_EVERY, Refused, Remembered, Taking, ask_of, plain_name,
+    Ask, NEAR_ENOUGH, NotTaken, People, RECOGNISE_EVERY, Refused, Remembered, Taking, ask_of,
+    plain_name,
 };
 use std::{
     path::{Path, PathBuf},
@@ -53,9 +55,11 @@ pub fn forget_all(dir: &Path) -> std::io::Result<bool> {
 /// How long a known face is said to be at the lamp after the last match, as the eyes say it.
 const KNOWN_FOR: Duration = Duration::from_secs(3);
 
-/// What one look gives the recognition: the faces' heights as shares of the picture's and, only if asked for, the print of the largest.
+/// What one look gives the recognition: the faces' heights as shares of the picture's, which of them is the largest and, only if
+/// asked for, its print.
 pub struct Seen<'a> {
     pub heights: &'a [f32],
+    pub nearest: Option<usize>,
     pub print: &'a mut dyn FnMut() -> Option<Vec<f32>>,
 }
 
@@ -114,13 +118,17 @@ impl Recognition {
                 .is_none_or(|at| at.elapsed() >= RECOGNISE_EVERY)
     }
 
-    /// One turn, every tick: the calls that came in, then the look (`None`: no new picture) and whether the camera is open.
-    pub fn turn(&mut self, look: Option<Seen<'_>>, camera_open: bool) {
+    /// One turn, every tick: the calls that came in, then the look (`None`: no new picture) and whether the camera is open. `ids`
+    /// has the passing ids of that look, and the prints of those who are or were here.
+    pub fn turn(&mut self, ids: &mut Ids, look: Option<Seen<'_>>, camera_open: bool) {
+        if !camera_open {
+            ids.forget_prints();
+        }
         for _ in 0..MOST_CALLS {
             let Ok(Some(call)) = self.asks.recv(Duration::ZERO) else {
                 break;
             };
-            self.asked(call);
+            self.asked(call, ids);
         }
         for _ in 0..MOST_CALLS {
             let Ok(Some(call)) = self.waits.recv(Duration::ZERO) else {
@@ -129,7 +137,7 @@ impl Recognition {
             self.wait(call);
         }
         if let Some(look) = look {
-            self.looked(look);
+            self.looked(look, ids);
         } else if let Some((taking, call)) = self.taking.take() {
             if !camera_open {
                 reply(
@@ -191,14 +199,19 @@ impl Recognition {
         }
     }
 
-    fn looked(&mut self, look: Seen<'_>) {
+    fn looked(&mut self, look: Seen<'_>, ids: &mut Ids) {
         let near = look.heights.iter().filter(|h| **h >= NEAR_ENOUGH).count();
-        let print = if near >= 1 && self.wants_print() {
+        let due = [ids.unprinted(look.heights), ids.may_speak(look.heights)];
+        let is_due = look.nearest.is_some() && due.contains(&look.nearest);
+        let print = if near >= 1 && (is_due || self.wants_print()) {
             self.printed_at = Some(Instant::now());
             (look.print)()
         } else {
             None
         };
+        if let (Some(index), Some(print)) = (look.nearest, &print) {
+            ids.printed_at(index, print);
+        }
         if let Some((mut taking, call)) = self.taking.take() {
             taking.look(look.heights, print.clone());
             let now_us = pai_ipc::monotonic_us();
@@ -257,7 +270,7 @@ impl Recognition {
     }
 
     /// One call on `eyes/who`: its body as a line of the old socket, answered at once or, for a remember, when the prints are taken.
-    fn asked(&mut self, call: Request) {
+    fn asked(&mut self, call: Request, ids: &mut Ids) {
         let ask = serde_json::to_vec(&call.body)
             .ok()
             .and_then(|line| ask_of(&line));
@@ -275,9 +288,10 @@ impl Recognition {
             Some(Ask::Known) => answered(&self.known.answer(Instant::now())),
             Some(Ask::Forget(name)) => match self.people.forget(&name) {
                 Ok(forgot) if forgot.forgot => {
+                    ids.forget_prints();
                     self.here = None;
                     self.known.keep(None, None, None);
-                    serde_json::json!({"forgot": name})
+                    serde_json::json!({"forgot": true})
                 }
                 Ok(_) => serde_json::json!({"error": "not_known"}),
                 Err(error) => serde_json::json!({"error": error.to_string()}),
@@ -291,7 +305,14 @@ impl Recognition {
                 replace,
                 apart,
                 known_only,
-            }) => return self.take(name, Some((replace, known_only)), apart, call),
+                of,
+            }) => match of.map(|said| ids.print_of(&said)) {
+                // As the eyes answer: no print of theirs from before they said it.
+                Some(None) => serde_json::json!({"error": NotTaken::NotThem.code()}),
+                of => {
+                    return self.take(name, Some((replace, known_only, of.flatten())), apart, call);
+                }
+            },
             // The waits are `eyes/known`'s, as on a lamp.
             Some(Ask::KnownWait(_)) => serde_json::json!({"error": "not_understood"}),
             // The speaker-bound, photo and visits asks are the product's; the simulator keeps none of them.
@@ -300,7 +321,13 @@ impl Recognition {
         reply(&mut self.asks, call, answer);
     }
 
-    fn take(&mut self, name: String, one_face: Option<(bool, bool)>, apart: bool, call: Request) {
+    fn take(
+        &mut self,
+        name: String,
+        one_face: Option<(bool, bool, Option<Vec<f32>>)>,
+        apart: bool,
+        call: Request,
+    ) {
         let Some(name) = plain_name(&name) else {
             reply(
                 &mut self.asks,
@@ -310,8 +337,10 @@ impl Recognition {
             return;
         };
         let mut taking = Taking::new(name, pai_ipc::monotonic_us());
-        taking.one_face = one_face.map(|(replace, _)| replace);
-        taking.known_only = one_face.is_some_and(|(_, known_only)| known_only);
+        if let Some((replace, known_only, of)) = one_face {
+            taking.one_face = Some(replace);
+            (taking.known_only, taking.of) = (known_only, of);
+        }
         taking.apart = apart;
         self.taking = Some((taking, call));
     }
@@ -378,15 +407,25 @@ mod tests {
         root
     }
 
+    thread_local! {
+        /// The eyes' ids of a test's own looks, from one ask to the next.
+        static IDS: std::cell::Cell<Ids> = std::cell::Cell::default();
+    }
+
     /// The recognition's turns run here, the look giving the print of `seed`, until `asked` (on its own thread) is done.
     fn turned<T>(recognition: &mut Recognition, seed: f32, asked: std::thread::JoinHandle<T>) -> T {
         let mut give = move || Some(print_of(seed));
+        // One face, in one place: its passing id is `f1`, whoever's it is.
+        let mut ids = IDS.take();
         // The test does not wait the two seconds between recognitions.
         recognition.printed_at = None;
-        for _ in 0..400 {
+        for _ in 0..1_000 {
+            ids.of(&[[0.4, 0.3, 0.6, 0.6]], pai_ipc::monotonic_us());
             recognition.turn(
+                &mut ids,
                 Some(Seen {
                     heights: &[0.3],
+                    nearest: Some(0),
                     print: &mut give,
                 }),
                 true,
@@ -396,6 +435,7 @@ mod tests {
             }
             std::thread::sleep(Duration::from_millis(5));
         }
+        IDS.set(ids);
         asked.join().unwrap()
     }
 
@@ -412,6 +452,36 @@ mod tests {
             )
         });
         turned(recognition, seed, client)
+    }
+
+    /// As `pai-act` asks, for the face that said the line and for memory's id of who did.
+    #[test]
+    fn a_face_is_kept_and_forgotten_for_whoever_said_the_line() {
+        let (dir, root) = (lamp("whose"), bus_root());
+        let mut recognition = Recognition::open(&dir, &root).unwrap();
+        // She is seen, and says it as `f1`.
+        let remember = |from_us: u64, to_us: u64| {
+            serde_json::json!({"remember": "Ada", "one_face": true,
+                "of": {"face": "f1", "from_us": from_us, "to_us": to_us}})
+            .to_string()
+        };
+        let began_us = pai_ipc::monotonic_us();
+        let not_seen = ask(&mut recognition, &root, &remember(1, 2), 0.37);
+        assert!(not_seen.contains(r#""error":"not_them""#), "{not_seen}");
+        let said = remember(began_us, pai_ipc::monotonic_us());
+        // Another in her place, with her passing id, isn't kept under her name.
+        let another = ask(&mut recognition, &root, &said, 2.9);
+        assert!(another.contains(r#""error":"not_them""#), "{another}");
+        // She says it again, there herself.
+        let began_us = pai_ipc::monotonic_us();
+        ask(&mut recognition, &root, r#"{"who":true}"#, 0.37);
+        let said = remember(began_us, pai_ipc::monotonic_us());
+        let kept = ask(&mut recognition, &root, &said, 0.37);
+        assert!(kept.contains(r#""remembered":"Ada""#), "{kept}");
+        let theirs = pai_msgs::known::person_id("Ada");
+        let forget = format!(r#"{{"theirs":"{theirs}","do":"forget"}}"#);
+        let said = ask(&mut recognition, &root, &forget, 0.37);
+        assert!(said.contains(r#""forgot":true"#), "{said}");
     }
 
     /// On every computer the simulator runs on, a Mac too (where the bus takes the developer's own process by its reply socket,
@@ -539,8 +609,8 @@ mod tests {
                 |answer| answer.to_string(),
             )
         });
-        for _ in 0..400 {
-            recognition.turn(None, false);
+        for _ in 0..1_000 {
+            recognition.turn(&mut Ids::default(), None, false);
             if client.is_finished() {
                 break;
             }

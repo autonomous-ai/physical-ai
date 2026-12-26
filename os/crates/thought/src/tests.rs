@@ -525,6 +525,23 @@ fn the_picture_keeps_who_is_here_and_leaves_the_rest() {
 
 /// The time zone a person set tells the thinking its country, and nowhere the zone's name: a step
 /// that looks something up took it for the town the lamp is in.
+/// Whether somebody is here, and none of the counts of the lamp's own clock that stand beside it in the
+/// world: somebody has just left, and spoke from beside the lamp before that.
+#[test]
+fn the_picture_says_of_here_that_somebody_is_and_no_time() {
+    let here = pai_msgs::WorldHere {
+        someone: true,
+        since_us: 1,
+        nobody_since_us: Some(2),
+        heard_us: Some(3),
+        unseen_since_us: Some(4),
+        last_sign_us: Some(5),
+    };
+    let world = json!({"people_in_view": 0, "here": here});
+    let told: serde_json::Value = serde_json::from_str(&picture(&world)).unwrap();
+    assert_eq!(told["here"], json!({"someone": true}));
+}
+
 #[test]
 fn the_picture_names_the_country_and_no_town() {
     let told = picture(&json!({"zone": "Asia/Ho_Chi_Minh"}));

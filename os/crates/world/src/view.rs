@@ -13,12 +13,13 @@ use crate::contract::{
 };
 use crate::outcome::Outcomes;
 use crate::signals::us;
+use crate::speaker::{Mouth, SaidBy};
 use crate::{World, same};
 use pai_msgs::{
     ActionDone, AirState, BodyGesture, BodyMotors, ConsentState, DoingNow, EyesLight, Faces,
     HappenedFace, Health, HumanDoingNow, HumanGesture, HumanGestureKind, Level, Light, LightOwner,
-    LightShow, MusicStyle, SeenLight, SpeakingState, SuddenSound, TouchEvent, Voice, WorldDoing,
-    WorldHappened, WorldLight, WorldSignals, WorldState, consent,
+    LightShow, LipsRead, MusicStyle, OpenedBy, SeenLight, SpeakingState, SuddenSound, TouchEvent,
+    Voice, WorldDoing, WorldHappened, WorldLight, WorldSignals, WorldState, consent,
 };
 use std::collections::VecDeque;
 
@@ -100,6 +101,7 @@ struct FaceSeen {
     height: f32,
     facing: bool,
     speaking: Option<SpeakingState>,
+    lips: Option<LipsRead>,
 }
 
 /// A face's passing id, as it is kept.
@@ -436,6 +438,9 @@ impl Grown {
             someone,
             since_us: self.unseen_since.take().unwrap_or(at_us),
             nobody_since_us: self.left_us.take(),
+            heard_us: None,
+            unseen_since_us: None,
+            last_sign_us: None,
         });
         match was {
             Some(false) => self.arrived(at_us),
@@ -448,9 +453,32 @@ impl Grown {
         }
     }
 
-    /// The start of the eyes' publisher a look came from: another one counts
+    /// The faces in view, nearest first, each with how its lips fit the sound.
+    pub(crate) fn mouths(&self) -> Vec<Mouth> {
+        let faces = self.faces.iter().flat_map(|(_, faces)| faces);
+        faces
+            .filter_map(|face| {
+                Some(Mouth {
+                    id: face.id.clone(),
+                    face: self.kept(&face.id)?.face.clone(),
+                    lips: face.lips,
+                })
+            })
+            .collect()
+    }
+
+    /// Which of the lamp's people `face` is, by what the eyes say of it: another of their faces when a
+    /// name or a print said so, and never by a guess.
+    pub(crate) fn whose(&self, face: &str) -> String {
+        let kept = self.tracks.iter().find(|kept| kept.face == face);
+        let told = kept.filter(|kept| !kept.guessed).map(|kept| &kept.track);
+        told.map_or(face, String::as_str).to_owned()
+    }
+
+    /// The start of the eyes' publisher a look came from, and whether it is another than before: that one counts
     /// its ids from one again, so the old ids are nobody's.
-    pub(crate) fn eyes_boot(&mut self, boot: &str) {
+    pub(crate) fn eyes_boot(&mut self, boot: &str) -> bool {
+        let another = !self.eyes_boot.is_empty() && self.eyes_boot != boot;
         if self.eyes_boot != boot {
             self.eyes_boot = boot.into();
             // Who sat there still does: only the ids are over.
@@ -459,6 +487,7 @@ impl Grown {
                 kept.face.clear();
             }
         }
+        another
     }
 
     /// The faces in view: each kept by its track, a face the eyes say
@@ -529,6 +558,7 @@ impl Grown {
                 height: (face.ymax - face.ymin).clamp(0.0, 1.0),
                 facing: face.turned_to_lamp() == Some(true),
                 speaking: face.speaking.map(|speaking| speaking.state),
+                lips: face.speaking.and_then(|speaking| speaking.lips),
             });
         }
         // One a look missed keeps its track: whether an id is that face again,
@@ -668,17 +698,16 @@ impl Grown {
             return;
         }
         let (face, track) = (now.face.clone(), before.track.clone());
-        if now.track == track {
-            for kept in self.tracks.iter_mut().filter(|kept| kept.face == face) {
-                kept.guessed = false;
-            }
-        }
         self.goes_on_as(&face, &track);
     }
 
-    /// `face` is told as `track` from now on. Their stay goes on if they were away for less than
-    /// [`STAY_US`]. Not while that one is in view: two faces in one look are two people.
+    /// `face` is told as `track` from now on, by a name or a print: a guess that said so already is none
+    /// any more. Their stay goes on if they were away for less than [`STAY_US`]. Not while that one is
+    /// in view: two faces in one look are two people.
     fn goes_on_as(&mut self, face: &str, track: &str) {
+        for kept in &mut self.tracks {
+            kept.guessed &= kept.face != face || kept.track != track;
+        }
         let Some(now) = self.tracks.iter().find(|kept| kept.face == face) else {
             return;
         };
@@ -1316,6 +1345,55 @@ impl World {
         }
     }
 
+    /// The line being said, and who the eyes see saying it so far.
+    pub(crate) fn who_speaks(&mut self, now_us: u64) {
+        if let Some((line, start_us, paused_us)) = self.signals.being_said() {
+            let whose = |face: &str| self.grown.whose(face);
+            self.mouths
+                .saying(&line, start_us, paused_us.unwrap_or(now_us), whose);
+        }
+    }
+
+    /// `line` with who said it and whether somebody was turned to the lamp, by what the eyes saw. The
+    /// hearing can't know; the old voice looks for itself, and its own word stands.
+    pub(crate) fn seen_said(&mut self, line: &mut pai_msgs::HearingLine, at_us: u64) {
+        // A computer may open a line; whoever says it says it aloud.
+        if line.opened == Some(OpenedBy::Typed) {
+            return;
+        }
+        let spoke_us = line.sound.map(|sound| u64::from(sound.for_ms) * 1_000);
+        let end_us = spoke_us.map_or(at_us, |spoke| line.start_us.saturating_add(spoke));
+        if let Some(face) = line.face.clone() {
+            self.mouths.said(&line.line, SaidBy::Face(face, line.who));
+        } else if line.r#final {
+            let whose = |face: &str| self.grown.whose(face);
+            self.mouths.saying(&line.line, line.start_us, end_us, whose);
+        }
+        if let Some(SaidBy::Face(face, who)) = self.mouths.said_by(&line.line) {
+            (line.face, line.who) = (Some(face.clone()), *who);
+        }
+        line.faced |= line.r#final && self.mouths.faced(line.start_us, end_us);
+    }
+
+    /// The moment for the programs that act, its open line with who the eyes see saying it.
+    fn signals_at(&self, now_us: u64, begun_us: u64) -> WorldSignals {
+        let mut signals = self.signals.at(now_us, begun_us);
+        if let Some(line) = signals.line.as_mut()
+            && let Some(SaidBy::Face(face, who)) = self.mouths.said_by(&line.line)
+        {
+            (line.face, line.who) = (Some(face.clone()), *who);
+        }
+        signals
+    }
+
+    /// The camera is open, or shut: the ids of the faces it saw are nobody's once it opens again.
+    pub fn camera(&mut self, senses: &pai_msgs::GateSenses, at_us: u64) {
+        self.signals.camera(senses, at_us);
+        if !senses.open {
+            self.mouths.forget(at_us);
+        }
+    }
+
     /// The same line for `happened`, with its words, once it is over.
     pub fn line_over(&mut self, line: &pai_msgs::HearingLine, at_us: u64) {
         self.signals.line(line);
@@ -1546,6 +1624,21 @@ impl World {
             self.presence
                 .is_some_and(|(at, _)| fresh(at, crate::PRESENCE_US))
         });
+        let heard = self.heard_here;
+        let last_sign_us = (self.unseen_since)
+            .filter(|_| !heard.is_some_and(|heard| heard.here(now_us)))
+            .map(|since| heard.map_or(since, |heard| since.max(heard.last_us())));
+        let here = here.map(|here| WorldHere {
+            // As long as they are there themselves, whoever else is.
+            heard_us: (self
+                .heard_here
+                .filter(|heard| here.someone && heard.here(now_us)))
+            .map(|heard| heard.said_us())
+            .filter(|said| *said >= here.since_us),
+            unseen_since_us: self.unseen_since,
+            last_sign_us,
+            ..here
+        });
         let people = self.people(&state, now_us);
         let waiting = self.waiting(now_us);
         let grown = &self.grown;
@@ -1665,7 +1758,7 @@ impl World {
             news: None,
             watching_s: Some(now_us.saturating_sub(begun_at) / 1_000_000),
             zone: self.grown.zone.clone(),
-            signals: Some(self.signals.at(now_us, begun_at)),
+            signals: Some(self.signals_at(now_us, begun_at)),
             happened: None,
         };
         let called = self

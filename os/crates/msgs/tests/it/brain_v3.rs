@@ -600,6 +600,13 @@ fn a_line_has_its_words_and_says_why_exactly_when_called() {
             "called": {"open": false}, "who": "alice", "start_us": 1}))
         .is_err()
     );
+    // They said it and have left: their place is somebody else's, their face isn't.
+    let left = HearingLine {
+        who: None,
+        face: Some("f3".into()),
+        ..read.clone()
+    };
+    left.check().unwrap();
     for bad in [
         HearingLine {
             called: Called {
@@ -664,12 +671,7 @@ fn a_line_has_its_words_and_says_why_exactly_when_called() {
             faced: true,
             ..read.clone()
         },
-        // The face of nobody, and an id that is no code.
-        HearingLine {
-            who: None,
-            face: Some("f3".into()),
-            ..read.clone()
-        },
+        // An id that is no code.
         HearingLine {
             who: Some(0),
             face: Some("A face".into()),
@@ -3725,4 +3727,41 @@ fn both_minds_ask_for_a_skill_and_who_asked_goes_with_their_line() {
         assert_eq!(good(change.clone()), taken, "{change}");
     }
     declared("tasks/request", TasksRequest::declaration());
+}
+
+/// Contract 0.324: the hearing can't know who said a line. `world/state` has it, in `signals.line` while
+/// the line is open and in `happened` once it is over; what the line says of it itself stands.
+#[test]
+fn a_line_is_read_with_who_the_eyes_saw_saying_it() {
+    let line = |whole: bool| -> HearingLine {
+        serde_json::from_value(
+            json!({"line": "l-2", "final": whole, "called": {"open": false},
+            "start_us": 5, "words": "and mine"}),
+        )
+        .unwrap()
+    };
+    let heard = |id: &str, who: u8, face: &str| {
+        json!({"n": who, "kind": "heard", "at_us": 9, "since_us": 9, "ref": id,
+            "heard": {"words": "and mine", "who": who, "face": face, "faced": true}})
+    };
+    let open = json!({"signals": {"line": {"line": "l-2", "who": 0, "face": "f7"}}});
+    let seen = line(false).as_seen_in(&open);
+    seen.check().unwrap();
+    assert_eq!((seen.who, seen.face.as_deref()), (Some(0), Some("f7")));
+    let over = json!({"signals": {"line": {"line": "l-3", "who": 0, "face": "f9"}},
+        "happened": {"entries": [heard("l-1", 0, "f1"), heard("l-2", 1, "f2"),
+            {"n": 3, "kind": "judged", "ref": "l-2", "judged": {"open": true}}]}});
+    let seen = line(true).as_seen_in(&over);
+    seen.check().unwrap();
+    assert_eq!((seen.who, seen.face.as_deref()), (Some(1), Some("f2")));
+    assert!(seen.faced);
+    // Not there, or said by the line itself.
+    assert_eq!(line(true).as_seen_in(&json!({})), line(true));
+    let own = HearingLine {
+        who: Some(3),
+        face: Some("f3".into()),
+        ..line(true)
+    };
+    let seen = own.as_seen_in(&over);
+    assert_eq!((seen.who, seen.face.as_deref()), (Some(3), Some("f3")));
 }
