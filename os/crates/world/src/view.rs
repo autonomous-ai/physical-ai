@@ -11,6 +11,7 @@ use crate::contract::{
     WorldFocus, WorldHeard, WorldHere, WorldHold, WorldPerson, WorldPlace, WorldSeen, WorldSelf,
     WorldTouch, WorldTurn, WorldView, to_code,
 };
+use crate::open_line::OpenLine;
 use crate::outcome::Outcomes;
 use crate::{World, same};
 use pai_msgs::{
@@ -1189,8 +1190,15 @@ impl World {
         self.grown.drawn = Some((at_us, light));
     }
 
+    /// The hearing is gone: nobody will say what becomes of a line it was at.
+    pub fn hearing_gone(&mut self) {
+        self.open_line = None;
+    }
+
     /// `hearing/turn`: a pause begun is news.
     pub fn hearing_turn(&mut self, turn: &HearingTurn, at_us: u64) {
+        let open = self.of_a_talk(at_us);
+        self.open_line = OpenLine::told(self.open_line.take(), turn, open, at_us);
         let was = self.grown.turn.map(|(_, was)| was.state);
         self.grown.turn = Some((
             at_us,

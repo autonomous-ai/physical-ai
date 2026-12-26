@@ -693,6 +693,7 @@ pub fn gone(world: &mut World, input: Input, now_us: u64) {
     match input {
         Input::VoiceState => world.voice_gone(now_us),
         Input::Camera => world.signals.camera_gone(),
+        Input::HearingTurn => world.hearing_gone(),
         _ => {}
     }
 }
