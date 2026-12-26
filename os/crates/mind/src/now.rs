@@ -75,6 +75,8 @@ pub struct Posture {
     pub chosen: Option<Chosen>,
     /// A hand left it where it is.
     pub by_hand: bool,
+    /// It can't get up by itself.
+    pub waits_for_hand: bool,
 }
 
 /// Whose `stand` or `fold` the posture is (contract 0.119).
@@ -125,6 +127,7 @@ impl Now {
             asked: lamp["posture"]["asked"]["share"].as_u64(),
             chosen: None,
             by_hand: lamp["posture"]["by_hand"].as_bool() == Some(true),
+            waits_for_hand: lamp["posture"]["waits_for_hand"].as_bool() == Some(true),
         });
         let hand = (lamp["hand"]["pushed"].as_bool() == Some(true))
             .then(|| since(&lamp["hand"]))
@@ -222,7 +225,12 @@ impl Now {
                 text.push_str(&format!("Someone {what}, for {}.\n", long(*since)));
             }
         }
-        if let Some(posture) = &self.posture {
+        if self.posture.as_ref().is_some_and(|now| now.waits_for_hand) {
+            text.push_str(
+                "Your body lies as it fell or was left. You can't get up or move by yourself: somebody has to \
+                 set you upright with their hands.\n",
+            );
+        } else if let Some(posture) = &self.posture {
             text.push_str(&format!(
                 "Your body: {}, {}% up",
                 posture.stand, posture.share
