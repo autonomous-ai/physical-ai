@@ -516,6 +516,7 @@ fn line(at_us: u64, id: &str, words: Option<&str>) -> HearingLine {
         start_us: at_us - 1_000_000,
         words: words.map(Into::into),
         until_us: None,
+        words_before_name: false,
         since_name: false,
         another_voice: false,
         sound: None,

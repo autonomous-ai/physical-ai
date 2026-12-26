@@ -71,11 +71,10 @@ impl Ear {
             .last()
             .filter(|(id, _)| self.lines.open() == Some(id.as_str()))
             .map(|(_, address)| address);
-        if beside || address.is_some_and(|a| a.words_before(from_us.saturating_sub(self.began_us)))
-        {
+        let first = address.is_some_and(|a| a.heard(began_us.saturating_sub(self.began_us)));
+        if beside || address.is_some_and(|a| a.words_before_name()) {
             self.hears_since(from_us);
-        } else if let Some(address) = address
-            && address.heard(began_us.saturating_sub(self.began_us))
+        } else if first
             && self.lines.open_by() == Some(pai_msgs::HeardBy::Parakeet)
             && let Some(service) = self.services.talk.clone()
         {
@@ -168,8 +167,25 @@ impl Ear {
         };
         if let Some((from, to)) = answer.theirs {
             let (from, to) = (usize::from(from), usize::from(to));
-            if to <= asked.words.len() {
+            // The judge saw only the tail. It cannot tell whether the
+            // question came before the name. Keep the opening with the
+            // caller unless the earlier voice was positively different.
+            let other = self
+                .lines
+                .first_voice()
+                .zip(self.voices.caller)
+                .is_some_and(|(before, caller)| before != caller);
+            if to <= asked.words.len() && other {
                 self.cut(&asked.words, from, to);
+            } else if to < asked.words.len() && to > 0 && self.voices.another() {
+                // A different speaker followed. Read the caller whole up to
+                // that switch, including what they said before the name.
+                let end = f64::midpoint(asked.words[to - 1].to, asked.words[to].from);
+                if self.another(self.at_us(end), None)
+                    && let Some(turn) = self.lines.beside(true, monotonic_us())
+                {
+                    self.say_turn(&turn);
+                }
             }
         }
         true

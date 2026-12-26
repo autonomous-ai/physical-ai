@@ -39,7 +39,13 @@ pub fn address(text: &str) -> Option<std::ops::Range<usize>> {
 /// mention can produce the same sound. If the reader missed the name
 /// altogether, the sound stands. A greeting may follow other people's words.
 pub fn needs_judge(text: &str) -> bool {
-    let mut mentioned = false;
+    needs_judge_at(text, false)
+}
+
+/// With earlier speech in the recording, a missed name can also be a
+/// different word that sounded like the name. Let the judge hear both.
+pub fn needs_judge_at(text: &str, words_before_name: bool) -> bool {
+    let mut mentioned = words_before_name;
     let mut greeting = false;
     let mut opening = true;
     let mut rest = text;
@@ -67,7 +73,21 @@ pub fn needs_judge(text: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::needs_judge;
+    use super::{needs_judge, needs_judge_at};
+
+    #[test]
+    fn a_sound_inside_other_speech_needs_a_verdict_without_an_address() {
+        for text in [
+            "Both lamps are broken",
+            "We're having lamb tonight.",
+            "Look at the lamplight",
+            "It is Caleb",
+        ] {
+            assert!(needs_judge_at(text, true), "{text}");
+        }
+        assert!(!needs_judge_at("What's the weather, hey Lamp?", true));
+        assert!(!needs_judge_at("Hey mom!", false));
+    }
 
     #[test]
     fn a_mention_still_needs_a_verdict_even_under_a_sure_sound() {
