@@ -3759,7 +3759,7 @@ mod tests {
             ..off
         };
         let offered = declared(&on);
-        assert_eq!(offered.len(), VOLUME.len() + 9);
+        assert_eq!(offered.len(), VOLUME.len() + 10);
         assert!(offered.iter().all(|tool| tool.description != "Stale tool"));
         for name in SCHEDULE_NAMES {
             assert_eq!(route(&on, name), Route::Schedule(dir.clone()));
