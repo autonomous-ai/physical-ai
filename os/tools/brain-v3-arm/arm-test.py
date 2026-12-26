@@ -303,7 +303,7 @@ def start(name):
     if os.path.exists(os.path.join(lamp, "refuse-" + name)):
         bad.append(name)
         return
-    # Its first start fails; systemd's own next one, which the next look at it stands for, does not.
+    # Its first start fails; systemd's own next one, after the looks at it that the file names, does not.
     if os.path.exists(os.path.join(lamp, "late-" + name)):
         os.rename(os.path.join(lamp, "late-" + name), os.path.join(lamp, "again-" + name))
         bad.append(name)
@@ -377,9 +377,17 @@ elif verb == "is-failed":
 elif verb == "is-active":
     name = names[0]
     if os.path.exists(os.path.join(lamp, "again-" + name)):
-        os.remove(os.path.join(lamp, "again-" + name))
-        start(name)
-        print("activating")
+        again = os.path.join(lamp, "again-" + name)
+        looks = open(again).read().split() or ["activating"]
+        if looks[1:]:
+            open(again, "w").write(" ".join(looks[1:]))
+        else:
+            os.remove(again)
+            # All its tries fail: from now on it is refused, as one whose first start is.
+            if os.path.exists(os.path.join(lamp, "failing-" + name)):
+                os.rename(os.path.join(lamp, "failing-" + name), os.path.join(lamp, "refuse-" + name))
+            start(name)
+        print(looks[0])
         sys.exit(3)
     on = os.path.exists(flag(name))
     print("active" if on else "failed" if any(os.path.exists(os.path.join(lamp, w + name)) for w in ("refuse-", "failed-")) else "inactive")
@@ -768,6 +776,20 @@ class OnTheLamp(unittest.TestCase):
         self.assertIn("pai-world.service came up at a later try, after 1 s", self.good("on").stdout)
         self.assertEqual(self.running(), self.BUILD)
         self.good("check")
+
+    def test_a_program_whose_next_try_is_still_to_come_is_waited_for(self):
+        """26 Dec 2026, the rehearsal of build 7-q: a look fell on the 0.15 s in which a failed body ends, and `on` said it came up."""
+        self.put("late-pai-world", "activating deactivating")
+        self.assertIn("pai-world.service came up at a later try, after 2 s", self.good("on").stdout)
+        self.assertEqual(self.running(), self.BUILD)
+
+    def test_a_program_that_is_down_after_its_tries_isnt_said_to_have_come_up(self):
+        self.put("late-pai-mind", "activating deactivating")
+        self.put("failing-pai-mind", "")
+        done = self.run_script("on")
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("pai-mind.service failed to start", done.stderr)
+        self.assertNotIn("came up", done.stdout)
 
     def test_a_program_that_stays_down_is_named_and_the_rest_is_the_builds(self):
         self.put("refuse-pai-mind", "")
