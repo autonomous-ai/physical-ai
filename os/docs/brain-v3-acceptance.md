@@ -169,7 +169,7 @@ A question answered, then the slide closed. `gate/muted` is muted for sleep (`as
 
 **It looks for them and says so: `see-says`.** They are told that it looks before what it saw, once: in the call's own `say` (`says-it-looks`), or in what the model wrote beside the call, and then not in both (`says-its-own`, `not-both`). Stopped while it looks, it doesn't tell what it saw (`stops-looking`). One picture goes to the model for each question (`one-picture-each`). How soon the first words sound isn't seen here: the virtual lamp's voice says an answer once it is whole.
 
-**Not watching, it looks when they ask: `see-unwatched`.** After "stop watching my desk" a question that only a picture answers has one (`looks-when-asked`, `one-picture`), the wish stays (`stays-off`), and with the camera shut it says so (`shut-is-shut`).
+**Not watching, it looks when they ask: `see-unwatched`.** After "stop watching my desk" a question that only a picture answers has one (`looks-when-asked`, `one-picture`), the wish stays (`stays-off`), and behind the closed slide, where it hears nothing either, a question has neither a picture nor an answer (`shut-is-shut`).
 
 ## What the scenes need
 

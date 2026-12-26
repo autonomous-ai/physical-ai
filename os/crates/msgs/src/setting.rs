@@ -3,7 +3,7 @@
 //! and `pai-act` asks each one's own program; both read it here, so neither keeps a list.
 use crate::Invalid;
 use crate::chosen_voice::ELEVENLABS_VOICES;
-use crate::computers::{OFFICE, ROBOT, is_word};
+use crate::computers::{ROBOT, place_named};
 use pai_bus::{Declaration, Kind, Writer};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -194,7 +194,7 @@ impl Setting {
         match word {
             Some(word) => Some((setting, word.to_owned())),
             None if setting.name == WORK_GOES_TO => {
-                GoesTo::said(&value).map(|to| (setting, to.to_string()))
+                place_named(&value).map(|place| (setting, place))
             }
             None => level().then_some((setting, value)),
         }
@@ -225,9 +225,8 @@ impl Setting {
             words.push("0 to 100".to_owned());
         }
         if self.name == WORK_GOES_TO {
-            words
-                .push("a computer as your status names it (\"office\", \"computer 2\")".to_owned());
-            words.push("one agent on it (\"claude on office\")".to_owned());
+            words.push("a computer as your status names it".to_owned());
+            words.push("one agent on it (\"claude on\" and its name)".to_owned());
         }
         words.join(", ")
     }
@@ -255,53 +254,6 @@ impl Setting {
                    "name": {"type": "string", "enum": names},
                    "value": {"type": "string"}},
                "required": ["name", "value"]})
-    }
-}
-
-/// A computer that work is to go to, by the name [`crate::computers()`] gives it, and the agent on it
-/// when one was named.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct GoesTo {
-    pub agent: Option<String>,
-    pub computer: String,
-}
-
-impl GoesTo {
-    /// Where one piece of work was asked to go, as `status` names it: the robot itself, or one of
-    /// the computers. None when it names neither.
-    pub fn place(value: &str) -> Option<String> {
-        match value.trim().eq_ignore_ascii_case(crate::ROBOT) {
-            true => Some(crate::ROBOT.to_owned()),
-            false => Self::said(value).map(|to| to.to_string()),
-        }
-    }
-
-    /// `office`, `computer 2`, or either with an agent before it (`claude on office`).
-    pub fn said(value: &str) -> Option<Self> {
-        let value = value.trim().to_ascii_lowercase();
-        let (agent, computer) = match value.split_once(" on ") {
-            Some((agent, computer)) => (Some(agent), computer),
-            None => (None, value.as_str()),
-        };
-        let numbered = |computer: &str| {
-            let number = computer.strip_prefix("computer ");
-            number.is_some_and(|number| {
-                (1..=3).contains(&number.len()) && number.bytes().all(|byte| byte.is_ascii_digit())
-            })
-        };
-        (agent.is_none_or(is_word) && (computer == OFFICE || numbered(computer))).then(|| Self {
-            agent: agent.map(str::to_owned),
-            computer: computer.to_owned(),
-        })
-    }
-}
-
-impl std::fmt::Display for GoesTo {
-    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match &self.agent {
-            Some(agent) => write!(out, "{agent} on {}", self.computer),
-            None => out.write_str(&self.computer),
-        }
     }
 }
 
@@ -408,9 +360,9 @@ mod tests {
             ),
             (
                 "work_goes_to",
-                json!("Claude on computer 2"),
+                json!(" Claude on Ana's Mac"),
                 SettingOwner::Tasks,
-                "claude on computer 2",
+                "Claude on Ana's Mac",
             ),
         ] {
             assert_eq!(asked(name, value), Some((owner, word.to_owned())), "{name}");
@@ -428,10 +380,8 @@ mod tests {
             ("voice", json!("a woman's")),
             ("speech_speed", json!(100)),
             ("speech_speed", json!("louder")),
-            // A computer is never named by its own name, which status doesn't tell.
-            ("work_goes_to", json!("Ana's Mac")),
-            ("work_goes_to", json!("claude on robot")),
-            ("work_goes_to", json!("computer ")),
+            // Which computers there are, `pai-tasks` says; this can be none's name.
+            ("work_goes_to", json!(" ")),
             ("tell_others_i_was_here", json!("off")),
             ("sleep", json!("on")),
         ] {

@@ -1,4 +1,4 @@
-//! What is said from the lamp's name on, while somebody else talks: heard by the better reader as it comes, with the time of
+//! The caller's line, including speech before the name: heard by the better reader as it comes, with the time of
 //! each word. The room's reader goes on with the line beside it, for this may turn out to be nobody's call.
 use crate::{
     stream::{Said, Service, Stream},

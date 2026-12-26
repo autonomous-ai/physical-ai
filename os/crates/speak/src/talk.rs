@@ -377,7 +377,8 @@ impl Talk {
         }
     }
 
-    fn characters_heard(&self) -> u32 {
+    /// How many of its characters were heard, to the last whole word, spaces left out.
+    pub fn characters_heard(&self) -> u32 {
         let mut left = self.way.heard();
         let mut heard = 0;
         for part in &self.parts {

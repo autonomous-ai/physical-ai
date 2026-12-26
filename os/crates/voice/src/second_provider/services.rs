@@ -413,6 +413,7 @@ impl Net {
             why: None,
             back_at: None,
             withheld: None,
+            own: None,
         };
         self.agent.0.take(piece, Some(line), None, 1).unwrap();
     }

@@ -15,7 +15,7 @@
 use crate::BUS_NAME;
 use crate::turns::{AnswerTo, SignIn, Which};
 use pai_bus::{Bus, Writer};
-use pai_msgs::{AgentState, GoesTo};
+use pai_msgs::AgentState;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
@@ -212,11 +212,11 @@ impl Work {
     pub fn goes_to(&self, id: &str, value: &str) -> Result<Value, String> {
         let until = Instant::now() + TASK_LIMIT;
         let before = self.computers(until, id)?;
-        let kept = match GoesTo::said(value) {
-            None => self.ask(until, id, "remote_default_clear", &json!({}))?,
-            Some(to) => {
-                let (alias, agent) = pai_msgs::computer_for(&before, &to)?;
-                let set = json!({"computer": alias, "agent": agent});
+        let kept = match value {
+            pai_msgs::ROBOT => self.ask(until, id, "remote_default_clear", &json!({}))?,
+            place => {
+                let (computer, agent) = pai_msgs::computer_for(&before, place)?;
+                let set = json!({"computer": computer.alias, "agent": agent});
                 self.ask(until, id, "remote_default", &set)?
             }
         };
