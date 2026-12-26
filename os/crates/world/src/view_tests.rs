@@ -5761,6 +5761,52 @@ fn a_line_is_told_with_who_the_eyes_saw_saying_it() {
     assert_eq!((line.face.as_deref(), line.who), (Some("f1"), Some(0)));
 }
 
+/// Ana says a line and leaves before it is over, and Bo sits down: for the stay he may be her come back,
+/// and her words are never his.
+#[test]
+fn who_comes_as_another_leaves_has_not_said_their_line() {
+    let mut run = Replay::new();
+    run.presence(T0, true, 0);
+    run.world.view(T0, false);
+    let line = |whole: bool| {
+        let mut line = json!({"line": "l-1", "final": whole, "called": {"open": false},
+            "start_us": T0, "opened": "person"});
+        if whole {
+            line["words"] = json!("what did I plan for today");
+            line["sound"] = json!({"for_ms": 2_000});
+        }
+        line
+    };
+    run.feed(Input::HearingLine, "hear", T0, line(false));
+    for tenth in 0..=20 {
+        let now = T0 + tenth * 100 * MS;
+        run.presence(now, true, 0);
+        at_the_line(&mut run, "l-1", "speaking", T0, now);
+        if tenth % 2 == 0 {
+            let (face, mouth) = if tenth <= 12 {
+                ("f1", "yes")
+            } else {
+                ("f3", "no")
+            };
+            let faces = [face_json(face, 0.3, true, Some(mouth))];
+            run.feed(Input::Faces, "eyes", now, json!({ "faces": faces }));
+        }
+    }
+    run.world.known_faces(vec![crate::known::KnownFace {
+        face: "f3".into(),
+        person: "p-0123456789abcdef".into(),
+    }]);
+    let over = T0 + 2_600 * MS;
+    at_the_line(&mut run, "l-1", "ended", over, over);
+    run.feed(Input::HearingLine, "hear", over, line(true));
+    let view = run.world.view(over, false);
+    let mut entries = view.happened.unwrap().entries.into_iter();
+    let heard = entries.find_map(|entry| entry.heard).unwrap();
+    assert_eq!((heard.face.as_deref(), heard.person), (Some("f1"), None));
+    // For the stay it is one person, as a face lost and found again is.
+    assert_eq!(view.here.unwrap().since_us, T0);
+}
+
 /// Whoever the eyes saw saying it is the eyes' to follow: with nobody seen any more they are gone as
 /// one who never spoke, and the voice alone doesn't keep them. So is one in view whose mouth can't be
 /// read: that isn't known, and never taken for somebody unseen.

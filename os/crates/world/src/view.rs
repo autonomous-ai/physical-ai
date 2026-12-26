@@ -451,13 +451,18 @@ impl Grown {
         }
     }
 
-    /// The faces in view, nearest first, each with what its mouth does.
+    /// The faces in view, nearest first, each with what its mouth does. One taken for a lost face by the
+    /// time alone goes on with that one's stay, and has said none of its words.
     pub(crate) fn mouths(&self) -> Vec<Mouth> {
         let faces = self.faces.iter().flat_map(|(_, faces)| faces);
+        let itself = |id: &str| {
+            let kept = self.kept(id).filter(|kept| kept.guessed)?;
+            Some(kept.face.clone())
+        };
         faces
             .map(|face| Mouth {
                 id: face.id.clone(),
-                track: face.track.clone(),
+                track: itself(&face.id).unwrap_or_else(|| face.track.clone()),
                 state: face.speaking,
             })
             .collect()
