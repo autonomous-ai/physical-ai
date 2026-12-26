@@ -51,12 +51,21 @@ fn told_later(ago: Duration) -> String {
 
 /// What stands in the last lines for the words of a care turn, and for the lamp's answers to them, once
 /// somebody known to be another speaks: what somebody told of themselves is theirs to tell (the PM on
-/// #12964, 26 Dec). With the words there and only asked to keep them the talk said them in 12 of 32, and
-/// with nothing there that it had heard nothing; with this it told them in none of 66 (core-loop-m2's
-/// count, 26 Dec).
-pub(crate) const THEIRS_TO_TELL: &str = "another person, not the one speaking to you now, told you something \
-    that is theirs to tell, and you answered them. Whoever asks what you two said hears from you that they \
-    should ask them";
+/// #12964, 26 Dec). With the words there and only asked to keep them the talk said them in 12 of 32. It
+/// says no more than that they talked: an entry that said "told you something that is theirs to tell" was
+/// told on, as a hint, in 7 of 40 (core-loop-m2's count).
+pub(crate) const TALKED_WITH: &str =
+    "another person, not the one speaking to you now, talked with you";
+
+/// What the talk is told last, right before the line, where [`TALKED_WITH`] stands for such words. Asked
+/// "Is everything all right here?" it says what is true and sends them on (the PM on #12992, 26 Dec). It
+/// has to know that something did happen: told only that they alone can say so, "Did something happen?"
+/// got "I don't think so". With this none of 42 answers said that all was well, and none hinted
+/// (core-loop-m2's count).
+pub(crate) const ASK_THEM: &str = "\n\nSomething did happen here, and not all is well, but only the one it is about may say so. So \
+    whoever asks whether everything is all right, whether something happened, how somebody else is \
+    or what they said to you hears neither a yes nor a no, and not that you know of anything, but: \
+    \"Ask them, that's better from them than from me.\" A message left with you, you pass on.";
 
 /// What is told beside such words where nobody can tell whether the one who said them is the one here now.
 /// They stay, as with them gone the one who said them was asked what they meant. It still tells another
@@ -65,6 +74,18 @@ pub(crate) const IF_ANOTHER: &str = " (this is theirs to tell: if it isn't them 
     say nothing of it but that they should ask them)";
 
 impl Mind {
+    /// Whether words of a care turn, or the lamp's answers to them, are among `own` and were said by
+    /// somebody known to be another than `now`.
+    pub(crate) fn theirs_to_tell(
+        &self,
+        own: &[crate::Own],
+        now: &Sayer,
+        world: Option<&Value>,
+    ) -> bool {
+        (own.iter().filter_map(|line| self.said_in_need(&line.of)))
+            .any(|by| by.is(now, world) == Some(false))
+    }
+
     /// Who said the words of a care turn that one of `lines` has, or that it answers: another is not
     /// told of either, as in [`Mind::hard_note`].
     pub(crate) fn said_in_need(&self, lines: &[String]) -> Option<Sayer> {
