@@ -340,5 +340,108 @@
         ]
       }
     ]
+  },
+  "revised5": {
+    "caller": "2e854f8bc0",
+    "service": "e8b620c8cb",
+    "close_told": true,
+    "watch_exit_on_stop": 4,
+    "trials": [
+      {
+        "case": 1,
+        "passed": true,
+        "dispatch": [
+          "accepted"
+        ],
+        "started": true,
+        "launches": 1,
+        "close_requests": 1,
+        "exact_close": true,
+        "seconds": 1.712,
+        "signal": 15,
+        "cleanup_only": false,
+        "replies": [
+          "started",
+          "stopped"
+        ],
+        "missed": []
+      },
+      {
+        "case": 2,
+        "passed": true,
+        "dispatch": [
+          "accepted"
+        ],
+        "started": true,
+        "launches": 1,
+        "close_requests": 1,
+        "exact_close": true,
+        "seconds": 1.623,
+        "signal": 15,
+        "cleanup_only": false,
+        "replies": [
+          "started",
+          "stopped"
+        ],
+        "missed": []
+      },
+      {
+        "case": 3,
+        "passed": true,
+        "dispatch": [
+          "accepted"
+        ],
+        "started": true,
+        "launches": 1,
+        "close_requests": 1,
+        "exact_close": true,
+        "seconds": 1.532,
+        "signal": 15,
+        "cleanup_only": false,
+        "replies": [
+          "started",
+          "stopped"
+        ],
+        "missed": []
+      },
+      {
+        "case": 4,
+        "passed": true,
+        "dispatch": [
+          "accepted"
+        ],
+        "started": true,
+        "launches": 1,
+        "close_requests": 1,
+        "exact_close": true,
+        "seconds": 1.778,
+        "signal": 15,
+        "cleanup_only": false,
+        "replies": [
+          "started",
+          "stopped"
+        ],
+        "missed": []
+      },
+      {
+        "case": 5,
+        "passed": true,
+        "dispatch": [
+          "accepted"
+        ],
+        "started": true,
+        "launches": 1,
+        "close_requests": 1,
+        "exact_close": true,
+        "seconds": 1.516,
+        "signal": 15,
+        "cleanup_only": false,
+        "replies": [
+          "started",
+          "stopped"
+        ],
+        "missed": []
+      }
+    ]
   }
 }

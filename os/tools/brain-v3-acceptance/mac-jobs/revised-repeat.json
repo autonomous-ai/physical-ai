@@ -1,0 +1,30 @@
+[
+  {
+    "kind": "list",
+    "case": 1,
+    "passed": true,
+    "checks": {
+      "asked": true,
+      "waited": true,
+      "started_once": true,
+      "files": true,
+      "completed": true,
+      "work": true,
+      "told": true,
+      "one_dispatch": true,
+      "same_start_twice": true
+    },
+    "observations": {
+      "worker_exit": 0,
+      "cleanup_only": false,
+      "start_tool_ok": true
+    },
+    "start_after_yes_s": 2.509,
+    "tool_replies": [
+      "started",
+      "started"
+    ],
+    "task_rows": 1,
+    "launch_requests": 1
+  }
+]
