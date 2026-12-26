@@ -7,47 +7,44 @@ permissions:
   actions: read
 jobs:
   play:
-    name: power-gone, three times (${{ matrix.part }})
+    name: ends of ${{ matrix.scenes }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4, 5, 6]
+        scenes:
+          - seam-answer-waits seam-asked-stop seam-asks-end seam-stop-waits
+          - seam-same-ask seam-one-giver seam-nobody-told seam-wish-left
+          - act-turns act-rank act-dance act-dance-stop
+          - act-sounds act-sounds-talk act-sounds-stop act-dance-wait
+          - act-asks-doing act-added act-two-marks act-nod-called
+          - task task-two task-stop task-fails
+          - skill-dance skill-dance-stop skill-look skill-dance-mind-gone
+          - made-stops made-settings reminder
+          - made-wishes made-touches made-gate
+          - photo-cut photo-question cut-by-sound cut-then-go-on
+          - split-stop split-two split-long go-on-after-wait
+          - model-gone reminder-stalled sleeps-and-rings made-timers-restarted
     env:
       GH_TOKEN: ${{ github.token }}
+      SCENES: ${{ matrix.scenes }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          ref: 0c3220720ff6afed789e18abb5cb094da922206d
+          ref: 56e8c9f37797644ded89f613952972991120ce09
       - name: the virtual lamp
         run: |
-          gh run download 51963593754 -R "$GITHUB_REPOSITORY" -n brain-v3-virtual-lamp -D "$RUNNER_TEMP"
+          gh run download 51968205560 -R "$GITHUB_REPOSITORY" -n brain-v3-virtual-lamp -D "$RUNNER_TEMP"
           mkdir -p os/target/release && tar -xzf "$RUNNER_TEMP/virtual-lamp.tgz" -C os/target/release
           mkdir -m 700 -p "$HOME/.p"
           sudo timeout -k 10 180 apt-get update >/dev/null && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libasound2t64 >/dev/null
       - name: play
         run: |
-          for i in 1 2 3 4 5; do python3 -B -I os/tools/brain-v3-acceptance/run-scene.py power-gone --root "$HOME/.p" --no-build || true; done
-      - name: what it says
-        run: |
-          cat > "$RUNNER_TEMP/look.py" <<'P'
-          import glob,os,json,base64,re
-          for c in sorted(glob.glob(os.path.expanduser('~/.p/rs-*/check.log'))):
-              text=open(c).read(); d=os.path.dirname(c)
-              print('SAY',os.path.basename(d),text.count('PASS'),'pass')
-              for l in text.splitlines():
-                  if l.startswith(('FAIL','WARN')): print('CK',l[:400])
-              bad=re.search(r'FAIL aims-the-focus.*?n=(\d+)',text)
-              if not bad: continue
-              at=int(bad.group(1))
-              for n,l in enumerate(open(d+'/rec.jsonl'),1):
-                  r=json.loads(l); h=r.get('header') or {}; t=h.get('topic') or r.get('topic') or ''
-                  if (h.get('n') or r.get('n') or n)>at+30: break
-                  if t not in('humans/faces/tracked','body/gaze_command','attention/focus','world/state','humans/bodies/tracked','eyes/near'): continue
-                  body=r.get('body') or r.get('payload') or (json.loads(base64.b64decode(r['payload_b64'])) if r.get('payload_b64') else {})
-                  if t=='world/state': body={'people':[{k:p.get(k) for k in('track','ids','near')} for p in body.get('people') or []],'faces':(body.get('signals') or {}).get('faces')}
-                  print('ROW',n,{k:v for k,v in {**h,**r}.items() if k in('at_us','recv_us','seq','n','boot','boot_id','pid','source')},t,json.dumps(body)[:380])
-          P
-          python3 -B "$RUNNER_TEMP/look.py"
+          for s in $SCENES; do
+            had=$(ls "$HOME/.p"); python3 -B -I os/tools/brain-v3-acceptance/run-scene.py $s --root "$HOME/.p" --no-build >/dev/null 2>&1 || true
+            for d in $(ls "$HOME/.p"); do case " $(echo $had) " in *" $d "*) ;; *)
+              rec=$(ls "$HOME/.p/$d"/rec*.jsonl 2>/dev/null | head -1); [ -n "$rec" ] || continue
+              echo "ENDS $s $(grep -c '^FAIL' "$HOME/.p/$d/check.log") red"; python3 -B -I os/tools/ends_of_a_night.py "$rec" | sed 's/^/ENDS   /' || true ;; esac; done
+          done
