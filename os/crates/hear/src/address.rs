@@ -2,7 +2,7 @@
 //! Keep its position with this recording across the live and whole readings.
 use crate::words::Word;
 use pai_msgs::address::{GREETINGS, address};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 
 #[derive(Default, Clone)]
 pub(crate) struct Address(Arc<Position>);
@@ -12,6 +12,15 @@ struct Position {
     name: OnceLock<u64>,
     timed: OnceLock<f64>,
     first_words: OnceLock<f64>,
+    alignment: Mutex<Alignment>,
+}
+
+/// A detector reading may arrive before or after the transcript. Only compare times
+/// within this recording. Keep neither the audio nor the words here.
+#[derive(Default)]
+struct Alignment {
+    strongest: Option<(f32, u64)>,
+    written: Vec<(u16, f64, f64)>,
 }
 
 impl Address {
@@ -47,11 +56,54 @@ impl Address {
         self.0.name.set(offset_us).is_ok()
     }
 
+    /// A possible name, independent of the sure one used to correct or split a line.
+    pub fn possible(&self, score: f32, offset_us: u64) {
+        let Ok(mut at) = self.0.alignment.lock() else {
+            return;
+        };
+        if at.strongest.is_none_or(|(old, _)| score > old) {
+            at.strongest = Some((score, offset_us));
+        }
+    }
+
+    /// Only an actual written name can agree. Never use words we supplied ourselves.
+    pub fn agreement(&self, text: &str) -> Option<pai_msgs::NameInLine> {
+        let at = self.0.alignment.lock().ok()?;
+        let point = at.strongest?.1 as f64 / 1_000_000.;
+        let &(word, _, _) = at
+            .written
+            .iter()
+            .find(|&&(_, from, to)| from <= point && point < to)?;
+        let here = text.split_whitespace().nth(usize::from(word))?;
+        plain(here)
+            .eq_ignore_ascii_case("Lamp")
+            .then_some(pai_msgs::NameInLine {
+                word,
+                before_other: None,
+                after_other: None,
+            })
+    }
+
     pub fn write(&self, text: &str, each: &[Word]) -> String {
         self.live(text, each, &[])
     }
 
     pub fn live(&self, text: &str, each: &[Word], after: &[Word]) -> String {
+        if let Ok(mut at) = self.0.alignment.lock() {
+            at.written.clear();
+            if text
+                .split_whitespace()
+                .eq(each.iter().map(|word| word.word.as_str()))
+            {
+                for (i, word) in each.iter().enumerate() {
+                    if plain(&word.word).eq_ignore_ascii_case("Lamp")
+                        && let Ok(index) = u16::try_from(i)
+                    {
+                        at.written.push((index, word.from, word.to));
+                    }
+                }
+            }
+        }
         let Some(&at) = self.0.name.get() else {
             return text.to_owned();
         };
@@ -130,6 +182,24 @@ mod tests {
                 to: (i + 1) as f64 * 0.4,
             })
             .collect()
+    }
+
+    #[test]
+    fn a_written_name_and_a_sound_have_to_occupy_the_same_word() {
+        let text = "Hey, man. Lamp. Please be quiet.";
+        let address = Address::default();
+        assert_eq!(address.write(text, &timed(text)), text);
+        address.possible(0.8, 600_000);
+        assert_eq!(address.agreement(text), None);
+        address.possible(0.838, 940_000);
+        assert_eq!(address.agreement(text).unwrap().word, 2);
+        assert_eq!(address.agreement("Hey, man. Land. Please be quiet."), None);
+        address.write(text, &[]);
+        assert_eq!(address.agreement(text), None);
+        address.write(text, &timed(text));
+        assert_eq!(address.agreement(text).unwrap().word, 2);
+        address.possible(0.95, 1_500_000);
+        assert_eq!(address.agreement(text), None);
     }
 
     #[test]

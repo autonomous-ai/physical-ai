@@ -205,10 +205,11 @@ impl Ear {
     fn say_line(&mut self, line: &HearingLine) {
         let mut line = line.clone();
         if !line.since_name
-            && line.words.is_some()
+            && let Some(words) = &line.words
             && let Some((_, address)) = self.addresses.iter().find(|(id, _)| id == &line.line)
         {
             line.words_before_name = address.words_before_name();
+            line.name_in_line = address.agreement(words);
         }
         self.care.mark(&mut line);
         if let Err(error) = self.says.publish_json(monotonic_us(), &line) {
@@ -975,9 +976,18 @@ pub fn serve(
             if let Ok(heard) = message.parse::<NameHeard>()
                 && heard.check().is_ok()
             {
+                let at = heard.began_us(message.header.at_us);
+                if let Some(offset) = at.checked_sub(ear.began_us)
+                    && let Some((_, address)) = ear
+                        .addresses
+                        .last()
+                        .filter(|(id, _)| ear.lines.open() == Some(id.as_str()))
+                {
+                    address.possible(heard.score, offset);
+                }
                 ear.begins_better();
                 if heard.score >= NameHeard::ITS_NAME {
-                    ear.named(heard.began_us(message.header.at_us));
+                    ear.named(at);
                 }
             }
         }

@@ -1034,6 +1034,7 @@ pub struct HearingLine {
     pub words_before_name: bool,
     /// With `since_name`, a timed reading from the beginning of speech (0.412).
     /// Older senders gave only the words from the name on, without this field.
+    /// Otherwise, the reader wrote the name at the detector's time. Neither voice is compared.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name_in_line: Option<NameInLine>,
     /// With `until_us`, but at no pause: whose words are they beside other speech?
@@ -1204,15 +1205,25 @@ impl HearingLine {
         {
             return invalid("until_us is a moment, of an open line's words".into());
         }
-        if let Some(name) = self.name_in_line
-            && (!self.since_name
-                || self
-                    .words
-                    .as_deref()
-                    .and_then(|words| words.split_whitespace().nth(usize::from(name.word)))
-                    .is_none())
-        {
-            return invalid("name_in_line needs a word in the caller reading".into());
+        if let Some(name) = self.name_in_line {
+            let Some(word) = self
+                .words
+                .as_deref()
+                .and_then(|words| words.split_whitespace().nth(usize::from(name.word)))
+            else {
+                return invalid("name_in_line needs a word in the caller reading".into());
+            };
+            if !self.since_name
+                && (name.before_other.is_some()
+                    || name.after_other.is_some()
+                    || !word
+                        .trim_matches(|c: char| !c.is_alphanumeric())
+                        .eq_ignore_ascii_case("Lamp"))
+            {
+                return invalid(
+                    "on an ordinary line name_in_line locates the written name alone".into(),
+                );
+            }
         }
         if self.since_name && self.words_before_name {
             return invalid("words_before_name belongs to the whole line".into());

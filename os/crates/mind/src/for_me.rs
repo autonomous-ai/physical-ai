@@ -114,6 +114,8 @@ pub struct Heard {
     pub sounds: Sounds,
     /// How sure the ears are that a person spoke in it, in hundredths (`hearing/line`'s `person_sure`).
     pub person_sure: Option<u8>,
+    /// A written name covering the detector's time on this reading.
+    pub agreed_word: Option<u16>,
     /// What the lamp itself was saying as the line was heard: its last words aren't among those before until it is over.
     pub saying: Option<String>,
     /// Nobody has said anything since, for so long: told only as the model is asked once more of a line that it took for
@@ -133,6 +135,7 @@ pub(crate) struct Room {
     words: String,
     saying: Option<String>,
     noise: Option<u8>,
+    agreed_word: Option<u16>,
     oldest: Option<u64>,
     forgot_us: Option<u64>,
 }
@@ -158,6 +161,7 @@ impl Room {
         self.forgot_us == now.forgot_us
             && self.asked_with(&now.words)
             && self.noise == now.noise
+            && self.agreed_word == now.agreed_word
             && self.saying == now.saying
             && self.turned == now.turned
             && self.view == now.view
@@ -207,6 +211,7 @@ impl Heard {
             words: self.words.clone(),
             saying: self.saying.clone(),
             noise: noise_likelier(self.person_sure),
+            agreed_word: self.agreed_word,
             turned: self.turned,
             view: self.view,
             sounds: self.sounds,
@@ -294,6 +299,10 @@ impl Heard {
             who,
             sounds: Sounds::default(),
             person_sure: line.person_sure,
+            agreed_word: line
+                .name_in_line
+                .filter(|_| !line.since_name)
+                .map(|name| name.word),
             saying: None,
             unanswered: None,
         })
@@ -463,6 +472,13 @@ pub fn told(heard: &Heard) -> String {
             text,
             "{} ms {when} the start of this line, the sound detector scored your name {score} of 100. Someone may have called you there even if the words were written wrong. Your name can also sound like part of what people say to each other.",
             at.unsigned_abs()
+        );
+    }
+    if let Some(word) = heard.agreed_word {
+        let _ = writeln!(
+            text,
+            "The reader wrote your name at word {}, counting from one. The separate name detector heard it during that same word.",
+            usize::from(word) + 1
         );
     }
     if heard.sounds.stop {
@@ -789,6 +805,7 @@ mod tests {
             ],
             sounds: Sounds::default(),
             person_sure: None,
+            agreed_word: None,
             saying: None,
             unanswered: None,
         }
@@ -1192,6 +1209,7 @@ mod tests {
             before: vec![before(4, Who::Lamp, "Shall I dim the light a little?")],
             sounds: Sounds::default(),
             person_sure: None,
+            agreed_word: None,
             saying: None,
             unanswered: None,
         };
@@ -1237,6 +1255,18 @@ mod tests {
             let added = with.lines().find(|l| l.starts_with(expected)).unwrap();
             assert_eq!(with.replace(&format!("{added}\n"), ""), without);
         }
+    }
+
+    #[test]
+    fn both_readers_place_the_name_on_the_same_word() {
+        let mut line = logo();
+        line.words = "Hey, man. Lamp. Please be quiet.".into();
+        line.sounds.name = Some((940, 0.838));
+        assert!(!told(&line).contains("that same word"));
+        line.agreed_word = Some(2);
+        let question = told(&line);
+        assert!(question.contains("84 of 100"));
+        assert!(question.contains("name at word 3, counting from one"));
     }
 
     /// "Stop!" heard at 0.96 over a light show and written "So" (the test lamp, 26 Dec).
