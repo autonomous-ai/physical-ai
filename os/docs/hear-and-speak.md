@@ -42,6 +42,7 @@ It says what it is given, at once, stops when told, and tells what was heard.
 | `voice/say`'s feedback and result, `robot/outcome` and `act/progress` with `who: voice` | Each ask ends once: whole, or cut, by whom, and how much was heard |
 | `voice/line` | A line said as written as it begins, a talk once it is over |
 | `voice/phrase` | Where each marked phrase sounds |
+| `voice/saying` | Each piece of its words before it sounds, and where it lies in the ask's sound, in the samples `speaker/played` counts (0.286). By it `pai-stop` and `pai-name` know the lamp's own "stop" and "Hey Lamp" |
 | `voice/state` | `speaking` or `resting`, and nothing else: whether somebody is heard is on `hearing/turn` |
 
 **What ends its words:** a withdrawal by `pai-act`, the gate, or somebody who says something to the lamp over them. Each
@@ -154,7 +155,7 @@ line end, the samples), always 24 kHz, one channel, 16 bits, 20 ms a block. The 
   drop: at least 100 ms, so that a busy moment makes no gap in a word. A drop takes that back too, and the card itself
   holds at most 40 ms.
 - **`voice/playout` is the same fact with a number the old voice gave.** Its readers (`pai-expression`, `pai-stop`,
-  `pai-world`) move to `speaker/played`, and it goes.
+  `pai-world`) move to `speaker/played`, and it goes. `pai-stop` and `pai-name` read both (0.286).
 - **Other sounds** go the same way, through `pai-speak`: a recording, a paired computer's sound, the self-test's tone.
   They are asked on `voice/say` today, and they need the voice's turn as words do.
 
@@ -173,8 +174,9 @@ programs' pages; each reader's code is read before its topic goes.
 | `apps/triggers`, `apps/trigger`, `apps/context`, `apps/said`, `apps/help`, `apps/took`: a program's phrase, its live line, what it said aloud | `pai-mind`, beside the programs' tools it has already |
 | `speaker/audio`: a paired computer's sound | `pai-speak`, with its ask on the socket |
 | `selftest/speaker/request`, `selftest/speaker` | `pai-speak` |
-| `voice/now` | Nobody, once the code of its two readers, `pai-act` and `pai-mind`, is gone: an answer is an ask of `pai-act`'s, and it knows its own |
+| `voice/now` | `pai-speak`, as the old voice did: which line of a person's is answered, until that answer is over. `pai-mind` takes an answer for lost when nobody says so |
 | `voice/progress`, `voice/timing`, `voice/activity`, `voice/sound`, `voice/level`, `light/reached` | `pai-light` and `pai-expression`, from `hearing/turn`, `voice/state` and `speaker/played` |
+| `voice/said`, `voice/sentence`, `voice/playout` | `voice/saying` and `speaker/played`: what is said, where, and how much of it was heard |
 | `voice/heard` | Its readers move to `hearing/line`. For released programs `pai-bridge` makes the old message from it (the laptop team) |
 | `voice/state`, `voice/line` | Stay, with today's fields. `listening` and `thinking` no longer come on `voice/state`; `pai-bridge` can make them from `hearing/turn` |
 | `voice/turn` | Goes: `call/verdict` says whether a line was the lamp's |

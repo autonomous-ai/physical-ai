@@ -6,7 +6,7 @@
 use crate::talk::{How, Refused, Talk};
 use pai_msgs::{
     ActFor, CallVerdict, GateHold, GateStop, HearingTurn, LineSource, Output, SaidLine,
-    SpeakerPlayed, StopBy, TalkPiece, TurnState, Went,
+    SpeakerPlayed, StopBy, TalkPiece, TurnState, VoiceSaying, Went,
 };
 
 /// Who asks, and what for.
@@ -53,6 +53,8 @@ pub enum Tell {
         mark: String,
         at_us: u64,
     },
+    /// What a piece of it says, and where it lies in its sound.
+    Saying(VoiceSaying),
     /// It is over; so are its phrases, if it had any.
     Over(Box<Outcome>),
 }
@@ -295,6 +297,15 @@ impl Desk {
         (!quiet).then_some(&mut first.words)
     }
 
+    /// The person's line it answers, from when that answer is asked until it is over.
+    pub fn answers(&self) -> Option<&str> {
+        let lines = self
+            .asks
+            .iter()
+            .filter_map(|saying| saying.ask.line.as_ref());
+        lines.filter_map(|line| line.answers.as_deref()).next()
+    }
+
     /// The ask that sounds.
     pub fn sounds(&self) -> Option<&str> {
         self.asks.first().map(|saying| saying.ask.id.as_str())
@@ -335,6 +346,10 @@ impl Desk {
             if saying.begun.is_none() && now_us > saying.ask.by_us {
                 saying.end("expired", None);
             }
+        }
+        for saying in &mut self.asks {
+            let told = saying.words.saying(&saying.ask.id);
+            self.tell.extend(told.into_iter().map(Tell::Saying));
         }
         while let Some(at) = self.asks.iter().position(|one| one.words.ended().is_some()) {
             let over = self.asks.remove(at).over(now_us);

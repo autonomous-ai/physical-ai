@@ -16,7 +16,7 @@ use pai_ipc::act_ends::ActEnds;
 use pai_msgs::{
     ActProgress, ActRequest, Actor, Audio, CallVerdict, Diagnostic, GateHold, GateStop,
     HearingTurn, Level, MindDecision, PhrasesEnd, RobotOutcome, SaidLine, SpeakerPlay,
-    SpeakerPlayed, TurnState, Voice, VoicePhrase, VoiceState, Went,
+    SpeakerPlayed, TurnState, Voice, VoiceNow, VoicePhrase, VoiceSaying, VoiceState, Went,
 };
 use serde_json::json;
 use std::{
@@ -113,8 +113,12 @@ pub struct Serve {
     news: (mpsc::Sender<News>, mpsc::Receiver<News>),
     play: Publisher,
     phrases: Publisher,
+    sayings: Publisher,
     ends: ActEnds,
     lines: Publisher,
+    now: Publisher,
+    /// The line it answered as `voice/now` was last said, and when that was.
+    answered: Option<(Option<String>, u64)>,
     state: Publisher,
     /// The state told last, and when.
     told: Option<(Voice, u64)>,
@@ -156,8 +160,15 @@ impl Serve {
                 &VoicePhrase::declaration(),
                 NAME,
             )?,
+            sayings: bus.publisher_declared(
+                VoiceSaying::TOPIC,
+                &VoiceSaying::declaration(),
+                NAME,
+            )?,
             ends: ActEnds::on(bus, NAME)?,
             lines: bus.publisher_declared(SaidLine::TOPIC, &SaidLine::declaration(), NAME)?,
+            now: bus.publisher_declared(VoiceNow::TOPIC, &VoiceNow::declaration(), NAME)?,
+            answered: None,
             state: bus.publisher_declared(VoiceState::TOPIC, &VoiceState::declaration(), NAME)?,
             told: None,
             bus: bus.clone(),
@@ -246,6 +257,7 @@ impl Serve {
         self.make();
         self.sound()?;
         self.told()?;
+        self.says_now()?;
         self.says_state()
     }
 
@@ -455,6 +467,26 @@ impl Serve {
         }
     }
 
+    /// Which person's line it answers, as that changes and once a second. While it is said the mind
+    /// knows that its answer is on its way, however long that takes, and takes nothing back.
+    fn says_now(&mut self) -> io::Result<()> {
+        let now_us = monotonic_us();
+        let answers = self.desk.answers();
+        let every = VoiceNow::EVERY.as_micros() as u64;
+        let said = (self.answered.as_ref())
+            .is_some_and(|(line, at)| line.as_deref() == answers && now_us < at + every);
+        if !said {
+            let answers = answers.map(str::to_owned);
+            self.answered = Some((answers.clone(), now_us));
+            let now = VoiceNow {
+                answers,
+                at_us: now_us,
+            };
+            self.now.publish_json(now_us, &now)?;
+        }
+        Ok(())
+    }
+
     /// Whether it speaks: as that changes, and once a second.
     fn says_state(&mut self) -> io::Result<()> {
         let now_us = monotonic_us();
@@ -499,6 +531,9 @@ impl Serve {
                 }
                 Tell::Phrase { ask, mark, at_us } => {
                     self.phrase(ask, Some(mark), at_us, None)?;
+                }
+                Tell::Saying(saying) => {
+                    self.sayings.publish_json(now_us, &saying)?;
                 }
                 Tell::Over(end) => self.over(*end, now_us)?,
             }
