@@ -889,10 +889,10 @@ fn a_stop_counts_however_often_the_lamp_was_told_to_wait() {
     }
 }
 
-/// Only the model heard a stop, in a sound that cut an answer and had no word in it: it was a
-/// click, and the pause is over, whether its line had begun or not. The settled verdict then says
-/// neither stop nor pause, which has the mind go on with the answer. Where the sound could not be
-/// read, or cut no answer, or the model named its word, the stop stands.
+/// Only the model heard a stop, in a sound that had no word in it: it was a click, whether its line
+/// had begun or not, and whether it cut an answer (the old voice says so) or not. The settled verdict
+/// then says neither stop nor pause, which has the mind go on with the answer. Where the sound could
+/// not be read, or the model named its word, the stop stands.
 #[test]
 fn a_stop_heard_in_a_sound_with_no_words_was_none() {
     let kind = |line_first: bool, word: Option<CallKind>, cut_answer, words_unknown| {
@@ -918,10 +918,11 @@ fn a_stop_heard_in_a_sound_with_no_words_was_none() {
     };
     let pause = Some(CallKind::Pause);
     for line_first in [true, false] {
-        assert_eq!(kind(line_first, None, true, false), None);
-        assert_eq!(kind(line_first, None, true, true), pause);
-        assert_eq!(kind(line_first, None, false, false), pause);
-        assert_eq!(kind(line_first, pause, true, false), pause);
+        for cut_answer in [true, false] {
+            assert_eq!(kind(line_first, None, cut_answer, false), None);
+            assert_eq!(kind(line_first, None, cut_answer, true), pause);
+            assert_eq!(kind(line_first, pause, cut_answer, false), pause);
+        }
     }
 }
 
