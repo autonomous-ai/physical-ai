@@ -765,7 +765,7 @@ impl Mind {
                 self.keep_said(&answers, said_us, said);
                 let _ = heard_tx.send(matches!(said, Said::Whole | Said::Cut(_)));
                 let whole = matches!(said, Said::Whole | Said::Nothing);
-                self.sleep_after(&answers, || whole && newest() && !ended())
+                self.sleep_after(&answers, whole && newest() && !ended(), newest)
                     .await;
             }
         );
@@ -820,21 +820,21 @@ impl Mind {
         });
     }
 
-    /// Puts the lamp to sleep, if somebody asked for that in `line` and its answer is `over`. The gate
-    /// is asked only now: a mute ends every answer begun before it ([`Self::ended_since`]), and what a
-    /// person asked for that waits for the voice, a timer that is due, so that is told first. Of an
-    /// answer that a stop, a newer line or a person's word ended, the next line is told that it stayed
-    /// awake.
-    async fn sleep_after(&self, line: &str, over: impl Fn() -> bool) {
+    /// Puts the lamp to sleep, if somebody asked for that in `line` and its answer was said `whole`. The
+    /// gate is asked only now: a mute ends every answer begun before it ([`Self::ended_since`]), and
+    /// what a person asked for that waits for the voice, a timer that is due, so that is told first. A
+    /// stop meanwhile ends that one, and the lamp sleeps: they had heard its good night. With a newer
+    /// line, no longer `newest`, they talk with it again. The next line is told why it stayed awake.
+    async fn sleep_after(&self, line: &str, whole: bool, newest: impl Fn() -> bool) {
         let Some(sleep) = (self.to_sleep.lock().ok())
             .and_then(|mut asked| asked.take_if(|asked| asked.line == line))
         else {
             return;
         };
-        while over() && self.asked_beside(line).await {
+        while whole && newest() && self.asked_beside(line).await {
             tokio::time::sleep(LOOK_EVERY).await;
         }
-        let over = over();
+        let over = whole && newest();
         let slept = if over {
             let (actors, ask) = (self.actors.clone(), sleep.ask);
             tokio::task::spawn_blocking(move || crate::acts::sleep(actors.as_ref(), &ask))
@@ -847,6 +847,8 @@ impl Mind {
             eprintln!("pai-mind: line {line}: asked to sleep, and still awake: {why}");
             let awake = if over {
                 "you said you would sleep and did not: you are still awake, and hear and see as before."
+            } else if whole {
+                "they spoke to you again before you slept, so you are still awake."
             } else {
                 "your answer was cut before its end, so you are still awake."
             };
