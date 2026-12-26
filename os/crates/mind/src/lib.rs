@@ -3866,8 +3866,8 @@ impl Mind {
     /// A `status` the model called: what is set up, as the program that holds it says. A read, as a
     /// search is.
     async fn status(&self, line: &Line, call: &Call) -> Value {
-        let Some(of) = status::OF
-            .into_iter()
+        let Some(of) = (status::OF.into_iter())
+            .chain([status::YOURSELF])
             .find(|of| call.args["of"].as_str() == Some(of))
         else {
             return status::none(status::why::UNKNOWN);
@@ -3879,12 +3879,10 @@ impl Mind {
         let read = tokio::task::spawn_blocking(move || match of {
             status::ACCOUNTS if nobodys => status::none(status::why::NOT_THEIRS),
             status::ACCOUNTS => senses.accounts(&asked_in),
-            status::SETTINGS => status::runs_on(
-                senses.status(of),
-                &model.name(),
-                model.by_their_key(),
-                senses.agent(),
-            ),
+            status::YOURSELF => {
+                status::runs_on(&model.name(), model.by_their_key(), senses.agent())
+            }
+            status::COMPUTER => status::with_agent(senses.status(of), senses.agent()),
             _ => senses.status(of),
         });
         let answer = read

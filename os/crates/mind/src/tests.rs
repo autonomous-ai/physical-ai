@@ -3181,7 +3181,7 @@ async fn the_faqs_page_sends_it_to_its_own_settings_in_the_same_answer() {
     let (mind, model, ..) = acting(
         vec![
             Turn::says(&[]).calling("lamp_help", json!({"topic": "agent"})),
-            Turn::says(&[]).calling(status::NAME, json!({"of": status::SETTINGS})),
+            Turn::says(&[]).calling(status::NAME, json!({"of": status::YOURSELF})),
             Turn::says(&["Hermes."]),
         ],
         stage,
@@ -3192,10 +3192,7 @@ async fn the_faqs_page_sends_it_to_its_own_settings_in_the_same_answer() {
     assert_eq!(asked.len(), 3);
     assert!(asked[1].tools.iter().any(|tool| tool == status::NAME));
     let told = asked[1].messages.last().unwrap()["content"].to_string();
-    assert!(
-        told.contains("I read with status, of my settings"),
-        "{told}"
-    );
+    assert!(told.contains("I read with status, of yourself"), "{told}");
 }
 
 /// A developer's skill that lights for half a minute beside its note, with nothing said yet: the
@@ -9474,6 +9471,7 @@ async fn what_is_set_up_is_read_and_worded_in_the_same_answer() {
     let model = Scripted::new(vec![
         Turn::says(&[])
             .calling(status::NAME, json!({"of": "settings"}))
+            .calling(status::NAME, json!({"of": "yourself"}))
             .calling(status::NAME, json!({"of": "accounts"}))
             .calling(status::NAME, json!({"of": "the weather"})),
         Turn::says(&["I'm at forty."]),
@@ -9498,9 +9496,9 @@ async fn what_is_set_up_is_read_and_worded_in_the_same_answer() {
     assert_eq!(
         told_of_acts(&model),
         [
+            json!({"ok": true, "volume": 40}),
             // The scripted model has no name.
-            json!({"ok": true, "volume": 40, "agent_on_you": "hermes",
-                "not_known_just_now": ["language_model"]}),
+            json!({"ok": true, "agent_on_you": "hermes", "not_known_just_now": ["language_model"]}),
             json!({"ok": true, "linked": ["Gmail"]}),
             json!({"ok": false, "why": status::why::UNKNOWN})
         ]
