@@ -146,10 +146,31 @@ class Read:
         return self
 
 
+def recorder_for(root, override):
+    path = override.resolve() if override else root / "pai-bus"
+    if not path.is_file() or not os.access(path, os.X_OK):
+        raise RuntimeError(
+            "The virtual lamp needs a recorder. Build pai-bus with sim-paths "
+            "and pass --recorder PATH (see tools/forget-voice/README.md)."
+        )
+    return path
+
+
+def voice_ready(folder):
+    # pai-sim opens a separate log for each real voice process.
+    try:
+        return "pai-speak: ready" in (folder / "pai-speak.log").read_text(
+            errors="replace"
+        )
+    except FileNotFoundError:
+        return False
+
+
 def run(args):
     os.umask(0o077)
     root = args.bin.resolve()
     sim = root / "pai-sim"
+    recorder = recorder_for(root, args.recorder)
     env = dict(os.environ)
     env.pop("XDG_RUNTIME_DIR", None)
     env["PATH"] = str(root) + os.pathsep + env["PATH"]
@@ -236,7 +257,7 @@ def run(args):
         rec = folder / "rec.jsonl"
         start(
             [
-                root / "pai-bus",
+                recorder,
                 "--root",
                 folder / "bus",
                 "record-all",
@@ -259,12 +280,12 @@ def run(args):
             return (
                 seen
                 and "pai-name: started models=" in log
-                and (not live or "pai-speak: ready" in log)
+                and (not live or voice_ready(folder))
             )
 
         if not wait_for(ready, children, 90, "virtual person"):
             raise RuntimeError(
-                "missing face, name detector or voice startup, see local sim.log"
+                "missing face, name detector or voice startup, see sim.log and pai-speak.log"
             )
         if live and (
             "using the stand-in voice" in (folder / "sim.log").read_text()
@@ -344,4 +365,7 @@ if __name__ == "__main__":
     parser.add_argument("mode", choices=("transport", "voice"))
     parser.add_argument("kind", choices=cases["kinds"])
     parser.add_argument("num", type=int, choices=range(20))
+    parser.add_argument(
+        "--recorder", type=Path, help="Path to a matching pai-bus built with sim-paths"
+    )
     run(parser.parse_args())
