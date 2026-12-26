@@ -3,7 +3,11 @@
 //! [`OFF_LINE`] when it turns off. It asks `pai-act`, as every part does
 //! that has something to say ([`ActSays`], contract 0.325).
 //!
-//! - The on line is said when the opt-in goes from off to on: a kept yes
+//! - A spoken change gets one answer, from the talker. The gate waits for the reply
+//!   to the same line as the successful setting. Neither the setting alone nor some
+//!   other speech counts. When the voice no longer owes the answer, the
+//!   ordinary disclosure is still owed unless that reply played.
+//! - The app's on line is said when the opt-in goes from off to on: a kept yes
 //!   this part takes ([`crate::opt_in::OptIn::on`]) that was not said back.
 //! - The off line is said when it goes from on to off: the last thing said
 //!   back was the on line, and the opt-in is now off. That includes a
@@ -52,6 +56,7 @@
 use crate::opt_in::{Said, Store};
 use pai_ipc::speak::{self, Line, Look, Says};
 use pai_msgs::consent::Kept;
+use pai_msgs::{ActProgress, ActSort, ActStatus, LineBy, LineSource, SaidLine, VoiceNow};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
@@ -148,6 +153,12 @@ pub enum Step {
 /// The said-back's state across steps.
 #[derive(Clone, Debug, Default)]
 pub struct SaidBack {
+    /// The voice reports this from the verdict until it answers or gives up.
+    answering: Option<VoiceNow>,
+    /// The heard line that changed the desk setting, awaiting its spoken reply.
+    answer_to: Option<String>,
+    /// The matching reply played. Count it only against a confirmed spoken yes.
+    answered: bool,
     /// What an ask out is saying.
     asking: Option<Said>,
     /// What was said back in this run, kept or not.
@@ -179,6 +190,31 @@ impl SaidBack {
         Self { more, ..self }
     }
 
+    pub fn answering(&mut self, now: VoiceNow) {
+        self.answering = Some(now);
+    }
+
+    /// A successful setting carries the person's hearing/line id as its cause.
+    pub fn setting(&mut self, act: ActProgress) {
+        if act.kind == ActSort::Setting && act.what == "set_setting.watching_desk" {
+            self.answer_to = act.cause.filter(|_| act.status == ActStatus::Done);
+            self.answered = false;
+        }
+    }
+
+    /// voice/line names the line answered, even when somebody cut the answer short.
+    /// A reply that never played has no such event. No words need to be inspected or kept.
+    pub fn reply(&mut self, line: &SaidLine) {
+        if line.by == LineBy::Lamp
+            && line.source == LineSource::Reply
+            && self.answer_to.is_some()
+            && line.answers == self.answer_to
+        {
+            self.answer_to = None;
+            self.answered = true;
+        }
+    }
+
     /// One step at `now_us`: `opted_in` as the gate takes it, `kept` as the
     /// store read it.
     pub fn step(
@@ -189,7 +225,24 @@ impl SaidBack {
         mouth: &mut impl Mouth,
         now_us: u64,
     ) -> Step {
-        let owed = self.owed(opted_in, kept, store);
+        // The setting can reach the gate before act reports its end. The
+        // voice already knows which caller it owes (contract 0.386). Loss
+        // of that obligation, even on restart, leaves the disclosure owed.
+        let answering = self
+            .answering
+            .as_ref()
+            .filter(|voice| {
+                now_us.saturating_sub(voice.at_us) <= VoiceNow::GOOD_FOR.as_micros() as u64
+            })
+            .and_then(|voice| voice.answers.as_ref());
+        let pending =
+            answering.is_some_and(|line| self.answer_to.as_ref().is_none_or(|id| id == line));
+        if !pending {
+            self.answer_to = None;
+        }
+        let owed = self
+            .owed(opted_in, kept, store)
+            .filter(|_| !(pending && opted_in && voice_yes(kept)));
         if let Some(asked) = self.asking {
             return match mouth.heard() {
                 None if !self.withdrawn && owed != Some(asked) => {
@@ -203,11 +256,7 @@ impl SaidBack {
                     self.asking = None;
                     self.withdrawn = false;
                     self.retry = None;
-                    self.said_here = Some(asked);
-                    Step::Said(
-                        asked,
-                        store.set_said(asked).map_err(|error| error.to_string()),
-                    )
+                    self.begun(asked, store)
                 }
                 Some(Heard::NotBegun(why)) => {
                     self.asking = None;
@@ -217,6 +266,12 @@ impl SaidBack {
                     Step::NotSaid(asked, why)
                 }
             };
+        }
+        if std::mem::take(&mut self.answered) && opted_in && voice_yes(kept) {
+            let said = Said::on_for(kept, self.posture, self.more);
+            if self.last(store) != Some(said) {
+                return self.begun(said, store);
+            }
         }
         let Some(owed) = owed else {
             return Step::Idle;
@@ -230,6 +285,14 @@ impl SaidBack {
         mouth.ask(line(owed));
         self.asking = Some(owed);
         Step::Asked(owed)
+    }
+
+    fn begun(&mut self, said: Said, store: &impl Store) -> Step {
+        self.said_here = Some(said);
+        Step::Said(
+            said,
+            store.set_said(said).map_err(|error| error.to_string()),
+        )
     }
 
     /// The last line said back: in this run, else as kept.
@@ -297,6 +360,10 @@ impl SaidBack {
 /// The default's yes (#7767): no file, read as on, nobody's yes.
 fn default_yes(kept: &Kept) -> bool {
     kept.yes && kept.by_default
+}
+
+fn voice_yes(kept: &Kept) -> bool {
+    kept.yes && kept.by.as_deref() == Some(pai_msgs::consent::BY_VOICE)
 }
 
 /// A no kept by the voice (a spoken stop), whose answer already said it.
@@ -800,6 +867,134 @@ mod tests {
         // A person's own yes still hears the on line.
         say(&mut back, true, &yes(11), &store, &mut voice, 5, on(11));
         assert_eq!(voice.asked, [OFF_LINE, ON_LINE]);
+    }
+
+    #[test]
+    fn a_spoken_yes_waits_for_its_own_answer_and_never_interrupts_it() {
+        let kept = Kept {
+            by: Some(pai_msgs::consent::BY_VOICE.into()),
+            ..yes(7)
+        };
+        let store = Memory::default();
+        let mut voice = Voice::default();
+        let mut back = SaidBack::default();
+        let mut setting = ActProgress::started(
+            ("a-1", Some("l-1")),
+            ActSort::Setting,
+            "set_setting.watching_desk".into(),
+            1,
+            0,
+        );
+        let reply = |id: &str| {
+            serde_json::from_value::<SaidLine>(serde_json::json!({
+                "text":"I keep no pictures.", "by":"lamp", "source":"reply", "answers":id
+            }))
+            .unwrap()
+        };
+        back.answering(VoiceNow {
+            answers: Some("l-1".into()),
+            at_us: 0,
+            owed: true,
+            silent: false,
+            heard: None,
+        });
+        assert_eq!(back.step(true, &kept, &store, &mut voice, 0), Step::Idle);
+        setting.status = ActStatus::Failed;
+        back.setting(setting.clone());
+        back.reply(&reply("l-1"));
+        assert_eq!(back.step(true, &kept, &store, &mut voice, 1), Step::Idle);
+        assert!(!back.said_on(&kept, &store));
+        setting.status = ActStatus::Done;
+        back.setting(setting);
+        back.reply(&reply("l-2"));
+        assert_eq!(back.step(true, &kept, &store, &mut voice, 2), Step::Idle);
+        assert!(!back.said_on(&kept, &store));
+        back.answering(VoiceNow {
+            answers: None,
+            at_us: 3,
+            owed: false,
+            silent: false,
+            heard: None,
+        });
+        back.reply(&reply("l-1"));
+        assert_eq!(
+            back.step(true, &kept, &store, &mut voice, 3),
+            Step::Said(on(7), Ok(()))
+        );
+        assert!(back.said_on(&kept, &store));
+        assert!(SaidBack::default().said_on(&kept, &store));
+        assert!(!back.said_on(&yes(8), &store));
+        // Turning on more noticing later needs a new disclosure.
+        let mut more = SaidBack::with_posture(true).with_more(true);
+        assert!(!more.said_posture(&kept, &store));
+        assert!(!more.said_more(true, &kept, &store));
+        assert!(voice.asked.is_empty());
+        assert_eq!(
+            more.step(true, &kept, &store, &mut voice, 4),
+            Step::Asked(on_more(7, true))
+        );
+    }
+
+    #[test]
+    fn an_unplayed_reply_leaves_the_spoken_yes_owed() {
+        let kept = Kept {
+            by: Some(pai_msgs::consent::BY_VOICE.into()),
+            ..yes(7)
+        };
+        for end in [None, Some("someone-else"), Some("l-1")] {
+            let store = Memory::default();
+            let mut back = SaidBack::default();
+            let mut voice = Voice::default();
+            let mut setting = ActProgress::started(
+                ("a-1", Some("l-1")),
+                ActSort::Setting,
+                "set_setting.watching_desk".into(),
+                1,
+                0,
+            );
+            setting.status = ActStatus::Done;
+            back.setting(setting);
+            back.answering(VoiceNow {
+                answers: Some("l-1".into()),
+                at_us: 0,
+                owed: true,
+                silent: false,
+                heard: None,
+            });
+            assert_eq!(back.step(true, &kept, &store, &mut voice, 1), Step::Idle);
+            back.answering(VoiceNow {
+                answers: end.map(str::to_owned),
+                at_us: 2,
+                owed: false,
+                silent: false,
+                heard: None,
+            });
+            let time = if end == Some("l-1") {
+                VoiceNow::GOOD_FOR.as_micros() as u64 + 3
+            } else {
+                2
+            };
+            assert_eq!(
+                back.step(true, &kept, &store, &mut voice, time),
+                Step::Asked(on(7))
+            );
+            assert!(!back.said_on(&kept, &store));
+            voice.next = Some(Heard::Begun);
+            assert_eq!(
+                back.step(true, &kept, &store, &mut voice, time + 1),
+                Step::Said(on(7), Ok(()))
+            );
+            assert!(back.said_on(&kept, &store));
+        }
+        // Restarted after consent but before any speech, nobody owes a reply.
+        let mut voice = Voice::default();
+        let mut back = SaidBack::default();
+        let store = Memory::default();
+        assert_eq!(
+            back.step(true, &kept, &store, &mut voice, 0),
+            Step::Asked(on(7))
+        );
+        assert!(!back.said_on(&kept, &store));
     }
 
     #[test]

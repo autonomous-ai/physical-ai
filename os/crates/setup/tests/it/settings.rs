@@ -127,6 +127,9 @@ fn a_setting_asked_for_is_kept_and_said_with_no_voice_there() {
     std::thread::sleep(Duration::from_millis(300));
     let off = ask(&bus, "watching_desk", "off").unwrap();
     assert_eq!(off, json!({"value": "off", "was": "off", "changed": false}));
+    let again = ask(&bus, "watching_desk", "on").unwrap();
+    assert_eq!(again["was"], "off");
+    assert_eq!(again["note"], pai_msgs::VoiceSetReply::DESK_NOTE);
     let same = ask(&bus, "voice", "Brian").unwrap();
     assert_eq!(
         same,

@@ -3397,6 +3397,47 @@ async fn an_installed_skills_call_is_told_back_by_the_name_it_was_offered() {
 
 /// A skill whose answer is its note ("what can you do?") gives the note back, and it is worded
 /// even after a first word was heard and the run is done: that word was not the answer.
+/// A spoken yes to the desk is explained in the same answer, even if it started
+/// before setup saved the change. The lamp doesn't call the setting a second time.
+#[tokio::test]
+async fn a_spoken_desk_setting_leaves_the_disclosure_to_the_talker() {
+    let args = json!({"name": pai_msgs::WATCHING_DESK, "value": "on"});
+    let mut result = args.clone();
+    result["note"] = json!(pai_msgs::VoiceSetReply::DESK_NOTE);
+    let stage = Stage {
+        settings: vec![volume_down()],
+        ..Stage::default()
+    }
+    .answering(
+        ACT_CALL,
+        Ok(json!({"ok": true, "next": "Explain what you notice.", "result": result})),
+    )
+    .ending(ACT_CALL, Duration::ZERO, Went::Did, None);
+    let (mind, model, _, stage) = acting(
+        vec![
+            Turn::says(&["Okay."]).calling("set_setting", args),
+            Turn::says(&["I'll glance over now and then. I keep no pictures."]),
+        ],
+        stage,
+    );
+    let (_, out) = hear(
+        &mind,
+        line("l-desk", "watch my desk again, do you save photos?"),
+    )
+    .await;
+    assert_eq!(
+        out.concat().trim(),
+        "Okay. I'll glance over now and then. I keep no pictures."
+    );
+    assert_eq!(stage.asked().len(), 1);
+    let asked = model.asked();
+    assert_eq!(asked.len(), 2);
+    let told = asked[1].messages.last().unwrap()["content"]
+        .as_str()
+        .unwrap();
+    assert!(told.contains(pai_msgs::VoiceSetReply::DESK_NOTE), "{told}");
+}
+
 #[tokio::test]
 async fn a_skills_note_is_worded_by_the_talker() {
     let stage = Stage {

@@ -256,7 +256,16 @@ lamp also says once when the opt-in is turned off.
   - `--opt-in-folder`, which units from before pass, is taken and ignored,
     said once.
 - **The opt-in said back, once each way** (`said_back.rs`, phase 0's
-  seventh line with the lead's addition, 1b). When the opt-in turns on, and
+  seventh line with the lead's addition, 1b). A person asking aloud gets one answer
+  from the talker. On a spoken yes, `pai-seen` waits for the successful
+  `set_setting.watching_desk` on `act/progress` and a played reply on `voice/line`
+  answering that same heard line. While `voice/now` says that answer is owed or
+  under way, the lamp waits. If the answer never plays, the speaker disappears,
+  or the program restarts without a record of the disclosure, the ordinary on
+  line is still owed. Later additions to what it notices need their own disclosure.
+  The camera waits for speech in every case.
+  The setting result tells the talker what the lamp looks for and that it keeps no
+  pictures. A spoken stop closes the gate immediately. For the app, when the opt-in turns on, and
   again when it turns off, the lamp says one line, word for word. It is asked of `pai-act`, as every line of a part's is
   (`from: part`, `part:seen`, [act.md](act.md), contract 0.325; `said_back::ActSays`), may wait two minutes, and is
   asked on a thread of its own so the gate and the frames never wait. That it has begun comes on `act/progress`, and how
