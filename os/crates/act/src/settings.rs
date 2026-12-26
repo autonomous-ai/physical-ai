@@ -484,7 +484,7 @@ mod tests {
 
     /// `pai-setup settings`, played: the setting is what it kept, and one it could not keep is told so.
     #[test]
-    fn the_watching_is_what_the_voice_kept() {
+    fn the_settings_end_with_what_setup_kept() {
         let (bus, root) = a_bus("watching");
         let mut keeper = Server::bind_private_for_test(
             &bus,
@@ -499,39 +499,50 @@ mod tests {
             },
         )
         .unwrap();
+        let cases = [
+            ("watching_desk", "on", "off"),
+            ("language", "en", "es"),
+            ("voice", "Rachel", "Brian"),
+            ("speech_speed", "normal", "slow"),
+            ("speech_speed", "slow", "slow"),
+            ("speech_speed", "slow", "normal"),
+        ];
         let voice = thread::spawn(move || {
-            for reply in [
-                Ok(json!({"value": "off", "was": "on", "changed": true})),
-                Err("not_kept".to_owned()),
-            ] {
+            for (name, was, value) in cases {
                 let call = keeper.recv(Duration::from_secs(5)).unwrap().expect("asked");
                 assert_eq!(
                     call.body,
-                    json!({"line": "l-1", "name": "watching_desk", "value": "off"})
+                    json!({"line": "l-1", "name": name, "value": value})
                 );
-                keeper.reply(call, reply).unwrap();
+                let kept = json!({"value": value, "was": was, "changed": was != value});
+                keeper.reply(call, Ok(kept)).unwrap();
             }
+            let call = keeper.recv(Duration::from_secs(5)).unwrap().expect("asked");
+            keeper.reply(call, Err("not_kept".to_owned())).unwrap();
         });
         let mut kept = Kept::default();
-        let mut set = |id: &str| {
-            set(
-                &bus,
-                &mut kept,
-                &mut None,
-                id,
-                the_line(),
-                &off("watching_desk"),
-            )
-        };
-        let went = set("s-1");
-        let change = pai_msgs::Setting::change("watching_desk", "on", "off").unwrap();
-        assert_eq!(went.changes, std::slice::from_ref(&change));
-        let mut told = off("watching_desk");
-        change.beside(&mut told);
-        assert_eq!(went.result, Some(told));
-        let not = set("s-2");
+        let mut ask =
+            |id: &str, args: &Value| set(&bus, &mut kept, &mut None, id, the_line(), args);
+        for (i, (name, was, now)) in cases.into_iter().enumerate() {
+            let mut told = json!({"name": name, "value": now});
+            let went = ask(&format!("s-{i}"), &told);
+            let change = Setting::change(name, was, now).unwrap();
+            assert_eq!(went.changes, std::slice::from_ref(&change));
+            let effect = if was == now {
+                told["already"] = json!(true);
+                pai_msgs::Effect::Already
+            } else {
+                pai_msgs::Effect::Changed
+            };
+            assert_eq!(went.effect(), Some(effect));
+            change.beside(&mut told);
+            assert_eq!(went.result, Some(told));
+        }
+        let not = ask("s-failed", &off("watching_desk"));
         assert_eq!((not.accepted, not.why.as_str()), (false, "not_kept"));
         assert_eq!(not.ends, Some(Went::Failed));
+        assert_eq!(not.effect(), None);
+        assert!(not.changes.is_empty());
         voice.join().unwrap();
         let _ = std::fs::remove_dir_all(&root);
     }
