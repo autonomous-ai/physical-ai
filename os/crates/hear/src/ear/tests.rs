@@ -1143,9 +1143,11 @@ impl WithRadio {
             score: 0.95,
             ago_ms: 500,
         };
-        self.names
-            .publish_json(self.room.clock.unwrap(), &name)
-            .unwrap();
+        // Told twice: as it is heard, and once it is over.
+        for score in [0.92, name.score] {
+            let name = NameHeard { score, ..name };
+            (self.names.publish_json(self.room.clock.unwrap(), &name)).unwrap();
+        }
         self.speaks(1, ms - 1_000);
         began_us
     }

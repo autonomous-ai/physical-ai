@@ -421,6 +421,9 @@ impl Ear {
         let said_us = began_us.saturating_sub(NameHeard::SAID_BEFORE_US);
         if late {
             self.another(said_us, None);
+        } else if self.voices.is_some() {
+            // The call this line is known by, told again: as it begins, and as it is over.
+            return;
         }
         if let (Some(line), Some((from_us, before))) =
             (self.lines.open(), self.turn.before(said_us))

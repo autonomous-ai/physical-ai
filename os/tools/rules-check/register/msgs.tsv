@@ -22,6 +22,7 @@ msgs/brain_v3.rs BodyMotors::EVERY	plumbing	how often the topic is said
 msgs/brain_v3.rs BodyMotors::LASTS	plumbing	how long a message is good for once its writer is gone
 msgs/brain_v3.rs BodyNow::EVERY	plumbing	how often the topic is said
 msgs/brain_v3.rs BodyNow::LASTS	plumbing	three periods: a body that is gone plays nothing
+msgs/brain_v3.rs GoesOn::PIECE_SAMPLES	signal	not new, from pai-voice's asker_gone.rs: how much sound a print is made of, the least that tells two voices apart (WhoseVoice::LEAST_SAMPLES)
 msgs/brain_v3.rs WhoseVoice::ASKED_SAMPLES	signal	how much of a line's start a voice print is made of: 1.8 s told voices apart no worse than 3 s on lamp-4ace's recordings, and is there before the line is over
 msgs/brain_v3.rs WhoseVoice::LEAST_SAMPLES	signal	under 1.5 s the model takes one voice for two too often (7.7% on lamp-4ace), so no print is made: the line goes without a number
 msgs/brain_world.rs GateHold::EVERY	plumbing	How often a hold is said again, so that a reader that starts late has it; as before, now with its name.
