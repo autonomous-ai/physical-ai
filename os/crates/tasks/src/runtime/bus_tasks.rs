@@ -40,9 +40,10 @@ const ACT_OPS: &[&str] = &[
     "remote_default",
     "remote_default_clear",
 ];
-/// The talker, for a person's question about their computers: this read alone (contract 0.188).
+/// The talker: for a person's question about their computers (contract 0.188), and for the whole of
+/// what their work said last, before it tells them (contract 0.315).
 const MIND: &str = "pai-mind.service";
-const MIND_READS: &[&str] = &["targets"];
+const MIND_READS: &[&str] = &["targets", "get_observation"];
 /// And that somebody was told what came of their work, from the one who tells it.
 const MIND_TOLD: &str = "work_told";
 /// Signing a person's computer in by a spoken code ([`crate::sign_in`]), for the action layer alone:
@@ -853,10 +854,10 @@ mod tests {
 
     /// The talker reads the computers for a person's question, and asks nothing else.
     #[test]
-    fn the_talker_may_read_the_computers_only() {
+    fn the_talker_may_read_the_computers_and_what_work_said() {
         let mind = Writer::new(MIND, "pai");
         for op in READS.iter().chain(VOICE_OPS).chain(APP).chain(&["answer"]) {
-            assert_eq!(writers(op).contains(&mind), *op == "targets", "{op}");
+            assert_eq!(writers(op).contains(&mind), MIND_READS.contains(op), "{op}");
         }
         assert_eq!(route(&Request::Targets {}, Some(MIND)), Ok(Route::Public));
         assert!(route(&Request::Status {}, Some(MIND)).is_err());
@@ -905,6 +906,13 @@ mod tests {
                 assert!(route(&request, Some(unit)).is_err(), "{op} {unit}");
             }
             assert_eq!(writers(op), [Writer::new(ACT, "pai")]);
+        }
+        // The whole of what work said last is read by who tells it, and by nobody beside the voice.
+        let whole = json!({"id": 1, "observation_id": 2});
+        let whole = parse("get_observation", &whole).unwrap();
+        assert_eq!(route(&whole, Some(MIND)), Ok(Route::Public));
+        for unit in [CONTROL, ACT, SKILLS, APP_CALLER_UNIT] {
+            assert!(route(&whole, Some(unit)).is_err(), "{unit}");
         }
         // That they were told what came of their work is the mind's word alone.
         let told = json!({"store_id": "s", "id": 1, "word": 2});

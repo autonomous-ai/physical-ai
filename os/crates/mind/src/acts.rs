@@ -247,6 +247,13 @@ pub const WORK_TOLD: Service = Service {
     stem: "pai_msgs/TasksWorkTold",
     private: true,
 };
+/// `pai-tasks`: the whole of what work said last, where `tasks/progress` has only its beginning
+/// (`crate::owed`, contract 0.315).
+pub const WORK_WORD: Service = Service {
+    name: "tasks/get_observation",
+    stem: "pai_msgs/TasksGetObservation",
+    private: true,
+};
 pub const MEMORY_REMEMBER: Service = Service {
     name: "memory/remember",
     stem: "pai_msgs/Remember",
@@ -978,7 +985,7 @@ fn servers(service: Service) -> &'static [Writer] {
         pai_schedule::client::SERVER
     } else if service == GATE_ASK_STOP {
         GATE
-    } else if service == WORK_TOLD {
+    } else if [WORK_TOLD, WORK_WORD].contains(&service) {
         pai_msgs::TasksProgress::WRITERS
     } else {
         MEMORY
@@ -1083,6 +1090,9 @@ impl BusActors {
             "schedule/call" => private(bus, "schedule/call", SCHEDULE_CALL.stem, service),
             "gate/ask_stop" => private(bus, "gate/ask_stop", GATE_ASK_STOP.stem, service),
             "tasks/work_told" => private(bus, "tasks/work_told", WORK_TOLD.stem, service),
+            "tasks/get_observation" => {
+                private(bus, "tasks/get_observation", WORK_WORD.stem, service)
+            }
             _ => Err(io::ErrorKind::InvalidInput.into()),
         }
     }
