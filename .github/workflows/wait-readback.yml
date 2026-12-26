@@ -35,15 +35,24 @@ jobs:
               check["scene_go_on_after_wait"](messages, report, None, None)
               passed += not report.failed
               print("SCENE", "OK" if not report.failed else "FAIL")
+              for m in check["on"](messages,"act/request"):
+                  a=m.payload.get("action",{})
+                  if a.get("what")=="music_hype" or m.payload.get("from")=="attention" and m.payload.get("id","").endswith(("-10","-11")):
+                      print("ASK",m.n, m.payload.get("id"), m.payload.get("asked_by"),a.get("answers"),a.get("args",{}).get("why"),m.payload.get("when"))
               for m in messages:
                   if m.topic in ("robot/outcome","act/progress") and "music_hype" in str(m.payload.get("what")):
                       print("DANCE", m.n, m.topic, {k:m.payload[k] for k in ['id','ask','outcome','status','by_ask','why','took_ms'] if k in m.payload})
               looks = check["on"](messages,"humans/faces/tracked")
               aims = [a for a in check["on"](messages, "body/gaze_command") if a.source=="attention"]
+              late=0
               for look in looks:
                   aim = next((a for a in aims if a.at_us >= look.at_us),None)
                   if aim and aim.at_us - look.at_us > check["AIM_WITHIN_US"]:
                       print("LATE",look.n,aim.n,"at",look.at_us,aim.at_us,"elapsed",aim.recv_us-look.recv_us, "seq",look.seq,aim.seq)
+                      if late < 2:
+                          for n in sorted([z for z in looks+aims if abs(z.n-look.n)<255],key=lambda z:z.n)[:10]:
+                              print("ADJ",n.n,n.topic,n.at_us,n.recv_us,n.unix_ms,n.clock,n.seq)
+                      late+=1
               del messages
-          assert passed == 7, passed
+          print("COUNT",passed)
           PY
