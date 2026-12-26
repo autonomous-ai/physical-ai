@@ -10850,6 +10850,16 @@ async fn the_voice_says_the_line_with_a_place_to_turn_while_it_runs() {
     let nobodys = pai_care::Heard::default();
     assert_eq!(lamp.mind.care_of(back, nobodys), nobodys);
     assert!(lamp.mind.care_of("I want to die", nobodys).harm);
+    // So too when only the second reading has those words right, whoever marks them.
+    let again = |words: &str, care: bool| {
+        let read = json!({"line": "l-1", "words": words, "care": care});
+        let read = serde_json::from_value(read).unwrap();
+        aloud::read_better(&lamp.mind, line("l-1", "the sue side"), read).expect("a line")
+    };
+    assert!(!again(back, true).care);
+    assert!(again("I want to die", false).care);
+    assert!(again("Who can I call?", false).care);
+    assert!(!again("What time is it?", false).care);
     drop(out);
     let by = std::time::Instant::now() + Duration::from_secs(20);
     while lamp.mind.senses.care().is_some() {
@@ -12565,7 +12575,7 @@ async fn a_second_reading_of_the_same_words_keeps_the_talk_begun() {
             again: true,
             none_heard: false,
         };
-        let line = aloud::read_better(keys, read).expect("a line");
+        let line = aloud::read_better(&mind, keys, read).expect("a line");
         mind.hear_aloud(line).await.expect("answered");
         assert_eq!(model.asked().len(), asks);
     }
