@@ -74,7 +74,35 @@ pub enum Whose {
     Face(u64),
 }
 
+/// Whether a line is of whoever a question was put to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SaidBy {
+    Them,
+    /// Somebody else, by their face.
+    Another,
+    /// Nobody can tell: one of several there, and none was seen saying it, as a word or two is mostly too
+    /// short for that (contract 0.354).
+    NotKnown,
+}
+
 impl Whose {
+    /// Whether what `line` brought is theirs, as [`Self::words`] takes it.
+    pub fn said(&self, line: &crate::Line, person: Option<&str>, world: Option<&Value>) -> SaidBy {
+        if self.words(line, person, world).is_some() {
+            return SaidBy::Them;
+        }
+        let another = |by: &crate::Sayer| match self {
+            Self::Anybody => false,
+            Self::Person(_) => by.person.is_some(),
+            Self::Face(_) => by.face.is_some(),
+        };
+        let by = crate::by_speaker(line, world);
+        match !by.is_empty() && by.iter().all(|(by, _)| another(by)) {
+            true => SaidBy::Another,
+            false => SaidBy::NotKnown,
+        }
+    }
+
     /// What they said of what `line` brought, `person` being who said it by memory's id as it came. None
     /// when none of it is theirs.
     pub fn words(
@@ -337,9 +365,9 @@ pub(crate) fn heard_last(own: &[crate::Own], since: Duration) -> Option<String> 
     Some(words.join(" "))
 }
 
-/// Beside a line, while the question is open. True whatever that line is: an answer made beside the
-/// judging is said only when it was no yes.
-pub fn note(asked: &Asked, now_us: u64) -> String {
+/// Beside a line `by` them or not, while the question is open. True whatever that line is: an answer made
+/// beside the judging is said only when it was no yes.
+pub fn note(asked: &Asked, by: SaidBy, now_us: u64) -> String {
     let (ago, whether) = (crate::ago(asked.ago(now_us)), &asked.whether);
     let forget = |call: &Call| call.name == crate::forget_me::FORGET_ME;
     let more = match asked.call().is_some_and(forget) {
@@ -347,16 +375,25 @@ pub fn note(asked: &Asked, now_us: u64) -> String {
         false => "",
     };
     // A yes of somebody it can't tell is none to it, and may well be meant as one (Reviewer 6 on #12964).
-    let or_whose = match asked.whose {
-        Whose::Anybody => "",
-        Whose::Person(_) | Whose::Face(_) => {
-            ", or you can't tell that it came from the one you asked, whose yes alone counts"
+    // Told that it was no yes, the lamp would ask the same again, and get the same short yes.
+    let now = match by {
+        SaidBy::Them => {
+            "With nothing there, what they say now was no yes, and that isn't done yet: they may ask you \
+             about it, want it otherwise, or let it go."
+        }
+        SaidBy::Another => {
+            "Only the yes of the one you asked counts, and somebody else says this now: nothing is done \
+             with it, whatever it is."
+        }
+        SaidBy::NotKnown => {
+            "Only the yes of the one you asked counts, and you can't tell whether they say this now or \
+             somebody else here does: nothing is done with it, even if it is a yes. A word or two is mostly \
+             too short for you to see who says it."
         }
     };
     format!(
         "(For you to know, not to answer: {ago} you asked them {whether}. A clear yes to that has it done \
-         for you, and what came of it stands after their words. With nothing there, what they say now was \
-         no yes{or_whose}, and that isn't done yet: they may ask you about it, want it otherwise, or let it go.{more})"
+         for you, and what came of it stands after their words. {now}{more})"
     )
 }
 
@@ -533,8 +570,10 @@ mod tests {
             whose: Whose::Person("ana".into()),
             ..asked.clone()
         };
-        let whose = "whose yes alone counts";
-        assert!(note(&theirs, now_us).contains(whose) && !note(&asked, now_us).contains(whose));
+        let told = |by| note(&theirs, by, now_us);
+        assert!(told(SaidBy::Them).contains("was no yes"));
+        assert!(told(SaidBy::Another).contains("somebody else says this now"));
+        assert!(told(SaidBy::NotKnown).contains("even if it is a yes"));
         // Said in a talk of its own, only the voice says that it was heard, and names it by the talk.
         let asked = Asked {
             question: String::new(),
@@ -577,6 +616,12 @@ mod tests {
         assert_eq!(of(&line(Some("f5"), "Yes!", vec![]), &both), None);
         assert_eq!(of(&line(None, "Yes!", vec![]), &both), None);
         assert_eq!(of(&line(None, "Yes!", vec![]), &other), None);
+        let by =
+            |face, world| Whose::Face(LAN).said(&line(face, "Yes!", vec![]), None, Some(world));
+        assert_eq!(by(Some("f4"), &both), SaidBy::Them);
+        assert_eq!(by(Some("f5"), &both), SaidBy::Another);
+        assert_eq!(by(None, &both), SaidBy::NotKnown);
+        assert_eq!(by(None, &alone), SaidBy::Them);
         assert_eq!(
             of(&line(None, "Yes!", vec![]), &alone).as_deref(),
             Some("Yes!")

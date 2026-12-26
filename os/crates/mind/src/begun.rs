@@ -695,7 +695,10 @@ impl Mind {
             if asked.call().is_some() {
                 system.push_str("\n\n");
                 system.push_str(&match at {
-                    0 => crate::asked_first::note(asked, now_us),
+                    0 => {
+                        let by = asked.whose.said(line, person.as_deref(), world);
+                        crate::asked_first::note(asked, by, now_us)
+                    }
                     _ => crate::asked_first::waits(asked, now_us),
                 });
             }
