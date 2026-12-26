@@ -1524,8 +1524,8 @@ impl Actors for BusActors {
     }
 }
 
-/// The most of `pai-skills`' `tools.json` read, as the voice reads it.
-const MOST_SKILLS_BYTES: u64 = 65_536;
+/// The most of `pai-skills`' `tools.json` read.
+pub const MOST_SKILLS_BYTES: u64 = 65_536;
 
 /// `pai-skills`' own folder on a lamp (its unit's `RuntimeDirectory`), which holds its `tools.json`.
 pub const SKILLS_FOLDER: &str = "/run/pai-skills";

@@ -121,9 +121,10 @@ fn writes_replay_once_and_both_transports_invalidate_recall() {
             let caller = Caller {
                 pid: std::process::id(),
                 uid: 0,
-                unit: Some(VOICE.unit.into()),
+                unit: Some(MIND.unit.into()),
             };
-            service::Server::bind_private_for_test(&bus, name, ty, "memory", allowed, caller)
+            let allowed = rooted(allowed);
+            service::Server::bind_private_for_test(&bus, name, ty, "memory", &allowed, caller)
         })
         .unwrap();
     let mut receipts = bus.subscribe("memory/remember/done", "watch").unwrap();
@@ -156,7 +157,7 @@ fn writes_replay_once_and_both_transports_invalidate_recall() {
     let mut recall = client(&bus, Operation::Recall);
     let mut forget = client(&bus, Operation::Forget);
     // #10709's A42: a person's name goes to `pai-skills` alone; this test's
-    // callers are all the voice's, so it is refused, with nothing said.
+    // callers are all the mind's, so it is refused, with nothing said.
     let mut person = client(&bus, Operation::Person);
     assert!(
         person
@@ -210,7 +211,7 @@ fn writes_replay_once_and_both_transports_invalidate_recall() {
             .unwrap()["entries"],
         json!([])
     );
-    let erase = json!({"op":"forget_all","person":PERSON});
+    let erase = json!({"op":"forget_person","person":PERSON,"said":true});
     let removed = forget.call("erase1", &erase, WAIT).unwrap();
     assert_eq!(removed["removed"], 1);
     assert!(forgot.recv(WAIT).unwrap().is_some());
@@ -301,7 +302,7 @@ fn the_mind_recalls_keeps_journals_and_forgets_one_thing_alone() {
             .line(Some(MIND.unit), about.clone())
             .is_ok()
     );
-    for unit in [VOICE.unit, CLOUD.unit, CONTROL.unit, LEARN.unit] {
+    for unit in [CLOUD.unit, CONTROL.unit, LEARN.unit] {
         assert!(Operation::Forget.line(Some(unit), about.clone()).is_err());
     }
     for body in [json!({"op":"forget_all"}), json!({"op":"forget","id":1})] {
@@ -522,7 +523,7 @@ fn what_was_asked_of_the_lamp_is_kept_for_that_person_until_they_take_it_back() 
         ["Never tell them the weather."]
     );
     // Nobody else's to ask, and no other shape.
-    for unit in [VOICE.unit, THOUGHT.unit, LEARN.unit, CLOUD.unit] {
+    for unit in [THOUGHT.unit, LEARN.unit, CLOUD.unit] {
         assert!(
             Operation::Remember
                 .line(Some(unit), keep(None, "x"))
@@ -1214,12 +1215,12 @@ fn the_owners_name_is_memorys_credential_and_only_skills_asks_it() {
 #[test]
 fn a_steps_note_is_on_todays_page_and_only_the_stream_reads_it() {
     let _turn = one_store_at_a_time();
-    // The stream and the voice, as a lamp's kernel names them. The library itself refuses another
+    // The stream, the talk and one that may not, as a lamp's kernel names them. The library itself refuses another
     // uid for the stream; on the virtual lamp it admits the part pai-sim's table names (`sim-paths`).
     for (unit, uid, answered) in [
         (THOUGHT.unit, 0, true),
         (MIND.unit, 0, true),
-        (VOICE.unit, 0, false),
+        (CLOUD.unit, 0, false),
     ] {
         let root = PathBuf::from(format!(
             "/tmp/lmg{}{}{}",
@@ -2189,18 +2190,11 @@ fn only_the_minds_correction_goes_by_the_number_of_a_line() {
         serde_json::from_slice::<Value>(&line).unwrap()["op"].clone()
     };
     assert_eq!(op_of(MIND.unit, &ask), "correct");
-    assert_eq!(op_of(VOICE.unit, &ask), "remember");
     let plain = json!({"at_unix_ms": NOW, "text": "she is called Hannah"});
     assert_eq!(op_of(MIND.unit, &plain), "keep");
     let itself =
         json!({"op": "correct", "at_unix_ms": NOW, "text": "x", "replaces": 7, "shown": [7]});
-    for unit in [MIND.unit, VOICE.unit] {
-        assert!(
-            Operation::Remember
-                .line(Some(unit), itself.clone())
-                .is_err()
-        );
-    }
+    assert!(Operation::Remember.line(Some(MIND.unit), itself).is_err());
 }
 
 /// The night (contract 0.295), through the application's server loop, Days store and bus, with
