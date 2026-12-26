@@ -525,7 +525,7 @@ mod tests {
         };
         let went = set("s-1");
         let change = pai_msgs::Setting::change("watching_desk", "on", "off").unwrap();
-        assert_eq!(went.changes, [change.clone()]);
+        assert_eq!(went.changes, std::slice::from_ref(&change));
         let mut told = off("watching_desk");
         change.beside(&mut told);
         assert_eq!(went.result, Some(told));
