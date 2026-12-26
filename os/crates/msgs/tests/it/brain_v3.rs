@@ -600,6 +600,13 @@ fn a_line_has_its_words_and_says_why_exactly_when_called() {
             "called": {"open": false}, "who": "alice", "start_us": 1}))
         .is_err()
     );
+    // They said it and have left: their place is somebody else's, their face isn't.
+    let left = HearingLine {
+        who: None,
+        face: Some("f3".into()),
+        ..read.clone()
+    };
+    left.check().unwrap();
     for bad in [
         HearingLine {
             called: Called {
@@ -664,12 +671,7 @@ fn a_line_has_its_words_and_says_why_exactly_when_called() {
             faced: true,
             ..read.clone()
         },
-        // The face of nobody, and an id that is no code.
-        HearingLine {
-            who: None,
-            face: Some("f3".into()),
-            ..read.clone()
-        },
+        // An id that is no code.
         HearingLine {
             who: Some(0),
             face: Some("A face".into()),
