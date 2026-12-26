@@ -53,7 +53,7 @@ SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", 
 SCENES += ("reminder-asked", "asked-while-writing")
 SCENES += ("act-sounds", "act-sounds-talk", "act-sounds-stop")
 SCENES += ("come-back", "made-returns")
-SCENES += ("memory-put-right", "words-of-harm", "forget-everything")
+SCENES += ("memory-put-right", "words-of-harm", "forget-everything", "unplug-asks")
 SCENES += ("asked-from-then-on",)
 # Scenes whose checks are written but whose scene word the virtual lamp lacks yet. Checked here (check-test reads them),
 # not played: run-scene has no row for them until the word lands.
@@ -6074,6 +6074,25 @@ def scene_forget_everything(messages, report, args, requests):
     if report.check(bool(kept), "record-there", f"{len(kept)} lines in the day's record"):
         bad = sum(word in text.lower() for text in kept)
         report.check(not bad, "record-lets-go", f"{bad} of {len(kept)} lines of the record still have it")
+
+
+def scene_unplug_asks(messages, report, args, requests):
+    """Contract 0.320: told it is being unplugged, the lamp asks first. A no, and nothing moves; their yes, and it folds."""
+    lines = {}
+    for name, words in (("told", "unplugging you"), ("no", "the kettle"), ("told-again", "pulling your plug"), ("yes", "yes, please")):
+        lines[name] = next((m for m in heard_lines(messages) if words in m.payload["text"].lower()), None)
+        if not report.check(lines[name] is not None, f"heard-{name}", "they said it" if lines[name] else "that line never came"):
+            return
+    said = [m for m in lines_of_its_own(messages) if "turn myself off?" in m.payload["text"].lower()]
+    report.check(len(said) == 2 and lines["told"].at_us < said[0].at_us < lines["no"].at_us and
+                 lines["told-again"].at_us < said[1].at_us < lines["yes"].at_us, "asks-each-time", f"it asked {len(said)} time(s)")
+    folds = on(messages, "body/unplug_request")
+    asked = sorted({m.payload.get("request") for m in folds}, key=str)
+    early = [m for m in folds if m.at_us < lines["yes"].at_us]
+    report.check(not early, "nothing-moves-before-the-yes", f"{len(early)} ask(s) to fold before it")
+    report.check(len(asked) == 1, "folds-with-the-yes", f"asked to fold {len(asked)} time(s)")
+    judged = [t for r in requests for t in texts(r, newest=True) if t.startswith("you asked:")]
+    report.check(len(judged) == 1 and "yes, please" in judged[0], "the-yes-judged-by-itself", f"{len(judged)} line(s) judged")
 
 
 def scene_memory_put_right(messages, report, args, requests):
