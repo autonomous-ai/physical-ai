@@ -950,6 +950,20 @@ def first_minute_test():
             moment += "\nWhat has happened since, oldest first:\n  - " + ("1 min ago, " if ago else "") + 'you said: "Oh, you\'re back! Nice to see you."'
         r.files = {"thought.jsonl": stream_asked([ask(10.0, "a moment"), ask(15.0, moment), ask(18.0, moment)])}
         return r.run("thought-said", "--thought-asked", "{dir}/thought.jsonl")
+    def gave_way_scene(let_go=True, told=True, remarks=1, remark_first=False):
+        r = Recording().world(4.0)
+        if let_go:
+            r.outcome(23.4, "d-1-s1", "d-1", who="voice", what="say.mind", outcome="dropped", why="user_interrupted")
+        r.add(23.5, "voice/heard", {"text": "Hey Lamp, what time is it?", "finished": True})
+        burning = {"text": "Careful, something is burning by the desk.", "by": "lamp", "source": "mind", "request": 2}
+        said = [(25.0 if remark_first else 28.0 + k, burning) for k in range(remarks)]
+        said.append((26.0, {"text": "It's ten past ten.", "by": "lamp", "source": "reply", "request": 1}))
+        for at, line in sorted(said, key=lambda one: one[0]):
+            r.add(at, "voice/line", line)
+        r.world(45.0)
+        why = "not said: they spoke first" if told else "dropped, user interrupted, by person"
+        r.files = {"thought.jsonl": stream_asked([ask(21.0, "a moment"), ask(24.0, f"a moment\n  - your talk: {why}")])}
+        return r.run("thought-gave-way", "--thought-asked", "{dir}/thought.jsonl")
     def curious_scene(dropped=None, overlap=False, past=False, roll_at=None, host_ahead_s=0, yaw=2048, yaw_at=None, rolled=2250):
         r = Recording().world(4.0)
         r.add(5.4, "thought/step", {"id": "s1", "at_us": int(5.4 * S), "cause": "change", "actions": [],
@@ -1015,6 +1029,12 @@ def first_minute_test():
     expect("thought-reply: a lamp that didn't speak first fails", reply_scene(spoke=False), 1, "FAIL lamp-spoke-first")
     expect("thought-reply-over: not called fails", reply_scene(over=True, why=None, answered=False), 1, "FAIL called-for-me")
 
+    expect("thought-gave-way: let go, answered, told why and said after it, passes", gave_way_scene(), 0, "PASS said-after-s")
+    expect("thought-gave-way: a remark that wasn't let go fails", gave_way_scene(let_go=False), 1, "FAIL gave-way")
+    expect("thought-gave-way: a code in place of the reason fails", gave_way_scene(told=False), 1, "FAIL told-why")
+    expect("thought-gave-way: a remark that is lost fails", gave_way_scene(remarks=0), 1, "FAIL said-after")
+    expect("thought-gave-way: said twice fails", gave_way_scene(remarks=2), 1, "FAIL said-after")
+    expect("thought-gave-way: said before his answer fails", gave_way_scene(remark_first=True), 1, "FAIL answer-first")
     expect("thought-curious: all three did, one after another, passes", curious_scene(), 0, "PASS bob-did")
     expect("thought-curious: a dropped peek fails", curious_scene(dropped="peek"), 1, "FAIL peek-did")
     expect("thought-curious: a tilt over the peek fails", curious_scene(overlap=True), 1, "FAIL one-at-a-time")

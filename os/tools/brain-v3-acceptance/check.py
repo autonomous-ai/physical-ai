@@ -56,6 +56,7 @@ SCENES += ("come-back", "made-returns")
 SCENES += ("memory-put-right", "words-of-harm", "forget-everything")
 SCENES += ("asked-from-then-on",)
 SCENES += ("thought-hello-waits",)
+SCENES += ("thought-gave-way",)
 # Scenes whose checks are written but whose scene word the virtual lamp lacks yet. Checked here (check-test reads them),
 # not played: run-scene has no row for them until the word lands.
 WAITING = (# The speech split's rows that need `touch`, `type` and `stt … down`, which come with Builder 2b's PRs.
@@ -3643,6 +3644,32 @@ def scene_thought_reply(messages, report, args, requests, over=False):
 
 def scene_thought_reply_over(messages, report, args, requests):
     scene_thought_reply(messages, report, args, requests, over=True)
+
+
+GAVE_WAY = "burning"   # a word of the remark in thought-gave-way
+
+
+def scene_thought_gave_way(messages, report, args, requests):
+    """A remark of the lamp's own that waits for its turn as he asks something is let go, his answer comes first, the thinking is told
+    why, and the remark is heard after the answer. Says how long after his question; no limit is set on that."""
+    asked = [m for m in heard_lines(messages) if "what time" in m.payload["text"].lower()]
+    if not need(report, asked, "asked", "his question"):
+        return
+    ends = [m for m in on(messages, "robot/outcome") if m.payload.get("who") == "voice"]
+    gave = [m for m in ends if m.payload.get("outcome") == "dropped" and m.payload.get("why") == "user_interrupted"]
+    if not report.check(bool(gave), "gave-way", "the remark was let go unheard as he spoke" if gave
+                        else "no words let go as he spoke: the remark came too early or too late, or it was said"):
+        return
+    lines = [m for m in on(messages, "voice/line") if m.payload.get("text") and (m.n or 0) > asked[0].n]
+    remark = [m for m in lines if GAVE_WAY in m.payload["text"].lower()]
+    answers = [m for m in lines if GAVE_WAY not in m.payload["text"].lower()]
+    first = bool(answers) and (not remark or answers[0].n < remark[0].n)
+    report.check(first, "answer-first", "his answer came first" if first else "no answer before the remark")
+    told = [r for r in (args.thought_requests or []) if "not said: they spoke first" in request_text(r)]
+    report.check(bool(told), "told-why", f"{len(told)} of the thinking's ask(s) say that he spoke first" if told
+                 else "the thinking was never told why its words weren't said")
+    if report.check(len(remark) == 1, "said-after", f"the remark was heard {len(remark)} time(s) after his question"):
+        report.check(True, "said-after-s", f"{(remark[0].at_us - asked[0].at_us) / 1e6:.1f} s after his question was heard")
 
 
 LOOK_STAYS_US = (2_000_000, 4_000_000)   # judged this long after the look is done

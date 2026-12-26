@@ -572,6 +572,10 @@ jobs:
         if: matrix.part == 2 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-tools --root "$HOME/.lampsim" --no-build
         continue-on-error: true
+      - name: "a remark of its own gives way to a question, and is said after the answer"
+        if: matrix.part == 2 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-gave-way --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
       - name: "the lamp speaks first: his answer over its line is called by the window and answered"
         if: matrix.part == 2 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-reply-over --root "$HOME/.lampsim" --no-build

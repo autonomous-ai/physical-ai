@@ -15,7 +15,7 @@ ROWS = (
     ("1. Alone: rests and glances, never twitches or talks to nobody", ("first-rest", "thought-step", "thought-nonstop", "thought-looks-alone")),
     ("2. Someone quiet at the desk: starts something itself, once", ("first-arrival", "first-arrival-awake", "first-look", "thought-saw")),
     ("3. Conversation: under 3 s, no Hey Lamp for follow-ups, no repeats", ("first-hey", "thought-hey", "thought-talk", "thought-reply",
-                                                                           "thought-reply-over", "first-unnamed", "thought-said")),
+                                                                           "thought-reply-over", "first-unnamed", "thought-said", "thought-gave-way")),
     ("4. Two people talking to each other: a glance, no butting in", ("first-two-talking",)),
     ("5. It moves on its own, and the move fits", ("thought-curious", "thought-laugh", "first-joke", "thought-look-stays", "thought-lets-go", "thought-finds-thing", "thought-knock", "thought-feelings", "thought-feeling-acts", "thought-v1-moves", "thought-skill", "thought-skill-asked", "thought-skill-twice",
                                                    "act-turns", "act-rank")),
