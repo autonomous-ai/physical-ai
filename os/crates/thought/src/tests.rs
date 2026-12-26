@@ -4433,7 +4433,8 @@ fn the_moment_says_what_still_waits_for_its_turn() {
 fn the_moment_says_that_it_was_told_to_wait() {
     use crate::stream::Now;
     let now = 100_000_000u64;
-    let words = |signals| Now::of(&json!({"self": {}, "signals": signals})).words(now);
+    let words =
+        |signals: serde_json::Value| Now::of(&json!({"self": {}, "signals": signals})).words(now);
     assert_eq!(
         words(json!({"told_to_wait": {"line": "l-2", "since_us": now - 40_000_000}})),
         "Someone told you to wait, 40 s ago, and nobody spoke to you after that until now.\n"
