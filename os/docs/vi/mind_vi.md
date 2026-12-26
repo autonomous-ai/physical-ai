@@ -145,7 +145,10 @@ người đồng ý ở câu sau) thuộc #11875, không nằm trong danh sách 
   Trong lượt chăm sóc đó, mô hình không được mời gọi một kỹ năng, việc của tác nhân, hay một hành động theo tên
   riêng; một lời gọi vẫn tới được cũng bị chặn ở đó. Nhìn, một thiết lập (đèn, âm lượng, dừng lại) và ngủ đều có
   hàm riêng của chúng và vẫn còn; một dấu trong lời nói vẫn có thể gọi tên một cảm xúc hay một ánh đèn, không bao
-  giờ một hành động.
+  giờ một hành động. Có một lối ra bên cạnh (lời của PM, 26 Dec, 0.339): một tin nhắn gửi cho người được nêu tên,
+  qua kỹ năng mail riêng của đèn, đọc to và chỉ gửi khi họ gật đầu. Khi kỹ năng đó có mặt và là kỹ năng gốc (chưa
+  bao giờ là một kỹ năng tự tạo trùng tên), start_skill chỉ được mời cho riêng nó; cửa cũng để lời gọi ấy qua theo
+  cùng hai dấu hiệu đó. Nếu không có, start_skill không được mời chút nào và đèn nói thẳng điều đó.
 - **`mind/hear`** (riêng tư, unit của giọng nói): `pai_msgs::MindHearRequest`, có kiểm tra. Một ghi chú
   không ai nói: được trả lời ngay, và được diễn đạt như một câu, bằng một lời nói mang id của ghi chú. Với
   `again` thì đó là lúc lần đọc thứ hai của một câu đã nghe kết thúc (khi tách hai mô hình nghe), và câu ấy được trả lời ngay lúc đó, theo

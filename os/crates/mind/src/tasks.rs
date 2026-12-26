@@ -19,6 +19,10 @@ pub const WORK_BEGUN: &str = "Your agent is doing it now. You are told when it i
                               came of it.";
 /// Starts a skill the agent does by its page (contracts 0.200 and 0.217).
 pub const START_SKILL: &str = "start_skill";
+/// The lamp's own mail skill (Builder 2b, contract 0.328): in a care turn the one way left for a
+/// message to somebody the person names, read out and sent only on their yes. Never a made one of
+/// the same name (0.339).
+pub const MAIL_SKILL: &str = "mail";
 /// What the talk is told of a skill it has just started. With "ok" alone it played its own version
 /// beside the agent (the PM's test on the lamp, 25 Dec 17:21 to 17:48).
 pub const SKILL_BEGUN: &str = "Your agent is doing it now, as you. You are told when it is over, \
@@ -140,6 +144,9 @@ pub struct Paged {
     pub does: String,
     /// It needs the camera and has no yes for it (contract 0.206).
     pub camera_waits: bool,
+    /// Part of the robot itself, which nobody turns off (`turned` absent): never one made, bought
+    /// or pushed, whatever name it shares (0.339, a care turn's own door).
+    pub built_in: bool,
 }
 
 /// The skills of a `skills/brief` answer with `all` that are started as work.
@@ -155,6 +162,7 @@ pub fn paged(reply: &Value) -> Vec<Paged> {
             (listed.page && (row["turned"].is_null() || row["turned"] == "on")).then_some(listed)
         })
         .map(|listed| Paged {
+            built_in: listed.turned.is_none(),
             skill: listed.skill,
             does: listed.does,
             camera_waits: listed.camera_waits,
@@ -235,6 +243,7 @@ fn scheduled_skill_explains_start_time_only_when_there_is_work_to_offer() {
         skill: "trains".into(),
         does: "Find a train.".into(),
         camera_waits,
+        built_in: false,
     };
     let mut none = initial();
     offer_skills(&mut none, &[]);
@@ -291,6 +300,7 @@ pub fn every_tool() -> Vec<Value> {
         skill: String::new(),
         does: String::new(),
         camera_waits: false,
+        built_in: false,
     };
     (tools().into_iter())
         .chain(skill_tool(&[any]))

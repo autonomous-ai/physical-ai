@@ -1037,8 +1037,8 @@ impl Mind {
         // same piece completed are kept for after it. Only marks, and no words: its choice too.
         let mut first = String::new();
         let library = self.senses.acts();
-        // The lamp's own words are said by pai-act only when nobody is in need (0.339): a mark
-        // never dances either beside somebody in need, whosever words these are.
+        // Beside somebody in need the words still go, without a move (91cedaf41c): a mark
+        // dances neither in a care turn nor then, whosever words these are (0.339).
         let in_need = to == SaidFor::Own && self.somebody_in_need();
         let mut directions = marks::Marks::of(library.clone(), care || in_need);
         let left = deadline.saturating_duration_since(Instant::now());

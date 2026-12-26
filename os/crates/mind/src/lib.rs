@@ -2267,7 +2267,8 @@ impl Mind {
         self.told_from(&mut answer.telling, first.world.as_ref(), &first.missing);
         answer.telling.leave_out(first.unwritten);
         self.talk_knows(&line.line, answer.telling.known());
-        let (settings, skills, apps) = (first.settings, first.skills, first.apps);
+        let (settings, skills, apps, paged) =
+            (first.settings, first.skills, first.apps, first.paged);
         answer.person = first.person.map(|person| (person, first.forgot_us));
         answer.kept = first.kept;
         answer.wishes = first.wishes;
@@ -2309,7 +2310,7 @@ impl Mind {
                 }
             }
             let results = self
-                .act(turn, line, (&settings, &apps), &calls, answer)
+                .act(turn, line, (&settings, &apps, &paged), &calls, answer)
                 .await;
             for (at, (call, result)) in calls.iter().zip(&results).enumerate() {
                 let ask = answer.ask_id(at);
@@ -2826,7 +2827,7 @@ impl Mind {
         &self,
         turn: u64,
         line: &Line,
-        (settings, apps): (&[Value], &[app_tools::Offered]),
+        (settings, apps, paged): (&[Value], &[app_tools::Offered], &[tasks::Paged]),
         calls: &[Call],
         answer: &mut Answer,
     ) -> Vec<Value> {
@@ -2895,6 +2896,13 @@ impl Mind {
             let persons = acts::is_a_persons(&call.name);
             let of_a_program = call.name == app_phrases::START_APP
                 || apps.iter().any(|app| app.function == call.name);
+            // In a care turn start_skill is let through only for the lamp's own mail, by name and
+            // as one that came with the lamp: a made skill of the same name is never it (0.339).
+            let a_message_home = call.name == tasks::START_SKILL
+                && call.args["skill"] == tasks::MAIL_SKILL
+                && paged
+                    .iter()
+                    .any(|page| page.built_in && page.skill == tasks::MAIL_SKILL);
             let not_asked = if line.is_note() && persons {
                 Some("not_asked")
             } else if !promised && answer.out.is_closed() {
@@ -2909,11 +2917,13 @@ impl Mind {
                 Some(tasks::ASK_FIRST)
             } else if (line.care || self.in_care.load(Ordering::SeqCst) > turn)
                 && !acts::kept_in_care(&call.name, settings)
+                && !a_message_home
             {
-                // In a care turn only a look, a setting, a stop and sleep answer in the lamp's
-                // own place (0.339); anything else would, whether these are the words of harm or
-                // they came after the words that promised it. The same door, read once with the
-                // offer ([begun::first]).
+                // In a care turn only a look, a setting, a stop, sleep and a message to somebody
+                // the person names (the lamp's own mail, read out and sent on their yes) answer in
+                // the lamp's own place (0.339); anything else would, whether these are the words
+                // of harm or they came after the words that promised it. The same door, read once
+                // with the offer ([begun::first]).
                 Some(app_phrases::ANSWER_THEM)
             } else {
                 None

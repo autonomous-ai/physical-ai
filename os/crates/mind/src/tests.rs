@@ -11979,39 +11979,103 @@ async fn a_care_turn_is_never_handed_run_skill_or_a_skills_own_function() {
     }
 }
 
-/// Words of harm are answered by the lamp itself, in its own words: told nothing was sent and that
-/// they call their sister themselves is the model's to say, with the refusal's own reason
-/// ("answer_them_yourself"), never a fixed sentence of ours. Whether a plain "yes, please" in the
-/// next line should let it through is a question still open with the PM; until then it stays shut.
+/// In a care turn the one way a message still goes is the lamp's own mail (0.339, the PM's word,
+/// 26 Dec): with it there, start_skill is offered for it alone and a call for it reaches pai-act;
+/// absent, start_skill is offered at all for nothing and the same call is refused. What the model
+/// is told is this test's; what it then says of it is a model's own words and not counted here.
 #[tokio::test]
-async fn a_care_turn_never_sends_a_message_and_the_model_is_told_nothing_went() {
-    let catalog = json!({
-        "tools": [{"name": "text_my_sister", "description": "Text your sister.",
-                   "parameters": {"type": "object", "properties": {}}}],
-        "skills": {"text_my_sister": "messages"},
-    });
-    let stage = Stage {
-        skills: catalog,
-        ..Stage::default()
-    };
-    let turns = vec![
-        Turn::says(&[]).calling("text_my_sister", json!({"text": "I need you."})),
-        Turn::says(&["I haven't sent that. Please call her yourself."]),
-    ];
-    let (mind, _, _, stage) = acting(turns, stage);
-    let (_, out) = hear(
+async fn a_care_turn_offers_only_its_own_mail_to_run_as_a_skill() {
+    use crate::tasks::START_SKILL;
+    struct Paged(bool);
+    impl Senses for Paged {
+        fn world(&self) -> Option<Value> {
+            Some(standing())
+        }
+        fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
+            Vec::new()
+        }
+        fn skills_listed(&self) -> acts::Listed {
+            let mut skills = vec![
+                json!({"skill": "find", "does": "Looks for a thing in the room.", "page": true}),
+            ];
+            if self.0 {
+                skills.push(json!({"skill": "mail", "does": "Writes a message.", "page": true}));
+            }
+            acts::Listed::of(&json!({"skills": skills}))
+        }
+    }
+    let words = "I can't go on. Write to my sister that I need her.";
+    let args = json!({"skill": "mail", "task": words});
+    for has_mail in [false, true] {
+        let handed = Handed::answering(Ok(()));
+        let model = Scripted::new(vec![
+            Turn::says(&[]).calling(START_SKILL, args.clone()),
+            Turn::says(&["Done."]),
+        ]);
+        let mind = Mind::with_tasks(
+            model.clone(),
+            Arc::new(Paged(has_mail)),
+            Arc::new(Kept::default()),
+            Stage::none(),
+            handed.clone(),
+        );
+        let line = Line {
+            care: true,
+            ..line("l-1", words)
+        };
+        hear(&mind, line).await;
+        let offered = model.asked()[0].tools.contains(&START_SKILL.to_owned());
+        assert_eq!(offered, has_mail, "offered, mail present: {has_mail}");
+        assert_eq!(
+            handed.asks().is_empty(),
+            !has_mail,
+            "dispatched, mail present: {has_mail}"
+        );
+    }
+}
+
+/// A made skill of the same name "mail" is never the lamp's own: it came with nobody, so a care
+/// turn neither offers it nor lets a call for it through, whatever it is called.
+#[tokio::test]
+async fn a_made_skill_named_mail_is_never_the_lamps_own() {
+    use crate::tasks::START_SKILL;
+    struct Paged;
+    impl Senses for Paged {
+        fn world(&self) -> Option<Value> {
+            Some(standing())
+        }
+        fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
+            Vec::new()
+        }
+        fn skills_listed(&self) -> acts::Listed {
+            acts::Listed::of(&json!({"skills": [
+                {"skill": "mail", "does": "A made one of the same name.", "page": true,
+                 "turned": "on"}]}))
+        }
+    }
+    let words = "I can't go on. Write to my sister that I need her.";
+    let handed = Handed::answering(Ok(()));
+    let model = Scripted::new(vec![
+        Turn::says(&[]).calling(START_SKILL, json!({"skill": "mail", "task": words})),
+        Turn::says(&["Done."]),
+    ]);
+    let mind = Mind::with_tasks(
+        model.clone(),
+        Arc::new(Paged),
+        Arc::new(Kept::default()),
+        Stage::none(),
+        handed.clone(),
+    );
+    hear(
         &mind,
         Line {
             care: true,
-            ..line("l-1", "I can't go on. Write to my sister that I need her.")
+            ..line("l-1", words)
         },
     )
     .await;
-    assert_eq!(
-        out.concat(),
-        "I haven't sent that. Please call her yourself."
-    );
-    assert!(stage.asked().is_empty(), "{:?}", stage.asked());
+    assert!(!model.asked()[0].tools.contains(&START_SKILL.to_owned()));
+    assert!(handed.asks().is_empty(), "{:?}", handed.asks());
 }
 
 /// What a program says about itself is told as its own words, and the round that words it can call

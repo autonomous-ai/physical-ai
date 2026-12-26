@@ -157,7 +157,10 @@ Which actors take the mind today is on #11876: `pai-body` and `pai-voice` do;
   In such a turn a skill, the agent's work and an act by its own name are offered to the model none of it, and a
   call for one that reaches it all the same is stopped there too; look, a setting (the light, the volume, stop)
   and sleep are each their own function and stay, and a mark in the words may still name a feeling or a light,
-  never an act.
+  never an act. One way out stands beside these (the PM's word, 26 Dec, 0.339): a message to somebody the person
+  names, by the lamp's own mail skill, read out and sent only on their yes. With that skill there and built in
+  (never a made one of the same name), start_skill is offered for it alone; the door lets a call for it through
+  on the same two marks. Absent, start_skill is offered for nothing and the lamp says so plainly.
 - **`mind/hear`** (private, the voice's unit): `pai_msgs::MindHearRequest`, checked. A note nobody said:
   it is answered at once, and worded as a line is, by a talk under the note's id. With `again` it is the end
   of a heard line's second reading (the speech split), and that line is answered then, by the better words.

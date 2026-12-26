@@ -51,6 +51,8 @@ pub(crate) struct First {
     pub settings: Vec<Value>,
     pub skills: Vec<SkillFunction>,
     pub apps: Vec<app_tools::Offered>,
+    /// Every page there is, whatever a care turn narrowed the offer to (the door's own check).
+    pub paged: Vec<tasks::Paged>,
     pub world: Option<Value>,
     /// Who said the line ([`Answer::person`]).
     pub person: Option<String>,
@@ -812,20 +814,32 @@ impl Mind {
             if !line.is_note() {
                 tools.extend(tasks::tools());
                 tools.push(sign_in::tool());
-                tasks::offer_skills(&mut tools, &read.paged);
+                // In a care turn only the lamp's own "mail" page may be offered (the PM's word,
+                // 26 Dec): the one way a message to somebody they name still goes, read out and
+                // sent on their yes, never free work for the agent. A made skill of the same name
+                // is never it.
+                let offer_pages: Vec<tasks::Paged> = if line.care {
+                    (read.paged.iter())
+                        .filter(|page| page.built_in && page.skill == tasks::MAIL_SKILL)
+                        .cloned()
+                        .collect()
+                } else {
+                    read.paged.clone()
+                };
+                tasks::offer_skills(&mut tools, &offer_pages);
             }
         }
         // In a care turn the lamp answers the person itself: ONLY a look, a setting, a stop (of
-        // itself or of its own work) and sleep are offered, from the one place both the offer and
-        // the door read ([acts::kept_in_care]); a gesture still rides the words as a mark
-        // ([marks]). Whatever this leaves out is a function added since, or one not yet decided
-        // for a care turn: it is shut until someone lets it in here, not by a list kept here too.
+        // itself or of its own work), sleep and, with it there, start_skill for the lamp's own
+        // mail alone (already narrowed to it above) are offered, from the one place both the
+        // offer and the door read ([acts::kept_in_care]); a gesture still rides the words as a
+        // mark ([marks]). Whatever else this leaves out is a function added since, or one not yet
+        // decided for a care turn: it is shut until someone lets it in here, not by a list kept
+        // here too.
         if line.care {
             tools.retain(|tool| {
-                acts::kept_in_care(
-                    tool["function"]["name"].as_str().unwrap_or_default(),
-                    &read.settings,
-                )
+                let name = tool["function"]["name"].as_str().unwrap_or_default();
+                name == tasks::START_SKILL || acts::kept_in_care(name, &read.settings)
             });
         }
         let words = if line.worded() {
@@ -843,6 +857,7 @@ impl Mind {
             settings: read.settings,
             skills: read.skills,
             apps,
+            paged: read.paged,
             missing,
             world: read.world,
             wishes: read.remembered.takes_back(person.as_deref()),
