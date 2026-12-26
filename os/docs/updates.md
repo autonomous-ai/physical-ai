@@ -2455,7 +2455,7 @@ look of the quiet wait (step 7), where a plain check is dropped as before.
 
 A round Update now asked for, or took over, keeps every rule but the quiet
 moment: once, before its switch, it asks `pai-act` for the talk that tells
-whoever is there that the lamp is being updated (contract 0.317), and
+whoever is there that the lamp is being updated (contract 0.321), and
 switches when that was said. Was it let go (nobody there, muted), it gives the voice
 `update_now::GIVE_WAY_QUIET` (3 s) of quiet, watched afresh. All of it takes
 `GIVE_WAY_MOST` (10 s) at most; then it switches, said or not, quiet or not, and is not asked quiet again
