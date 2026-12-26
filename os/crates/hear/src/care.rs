@@ -63,7 +63,11 @@ mod tests {
         }
 
         fn line(&mut self, at_us: u64, words: &str) -> HearingLine {
-            let id = self.lines.began(at_us, HeardBy::Parakeet).0.line;
+            let id = self
+                .lines
+                .began(at_us, HeardBy::Parakeet, pai_msgs::OpenedBy::Person)
+                .0
+                .line;
             self.lines.ended(at_us + S, at_us + S);
             self.lines.read(&id, Read::Words(words.into())).unwrap().0
         }
@@ -119,7 +123,8 @@ mod tests {
     #[test]
     fn it_is_marked_while_it_is_still_being_said() {
         let mut room = Room::new();
-        room.lines.began(S, HeardBy::Nova);
+        room.lines
+            .began(S, HeardBy::Nova, pai_msgs::OpenedBy::Person);
         let mut line = room.lines.grew("Hey Lamp, I want to die").unwrap();
         assert_eq!(room.mark(&mut line), (true, true));
     }

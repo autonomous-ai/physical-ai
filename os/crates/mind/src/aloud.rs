@@ -12,8 +12,8 @@ use crate::{
 use crate::{CutHeard, EarlierLine, LineWas};
 use pai_bus::service::Server;
 use pai_msgs::{
-    AnswerEnd, CallKind, CallVerdict, Called, CalledWhy, HeardBy, HearingLine, MindHearRequest,
-    ReadAgain, TalkPiece, Went, trouble,
+    AnswerEnd, AnswerOver, CallKind, CallVerdict, Called, CalledWhy, HeardBy, HearingLine,
+    MindHearRequest, ReadAgain, TalkPiece, Went, trouble,
 };
 use serde::Deserialize;
 use serde_json::Value;
@@ -486,8 +486,8 @@ pub(crate) struct Written {
 pub(crate) struct Told {
     /// Its last words were written.
     pub written: oneshot::Sender<Written>,
-    /// Whether any of it was heard, once it is over.
-    pub heard: oneshot::Receiver<bool>,
+    /// How it went, once its last part is over: none when nobody heard any of it.
+    pub over: oneshot::Receiver<Option<AnswerOver>>,
 }
 
 /// What was said in an answer's stead, or at its end, as the model failed.
@@ -796,6 +796,7 @@ impl Mind {
             says: Vec::new(),
             quiet: Some(why.to_owned()),
             withheld: None,
+            over: None,
         });
     }
 
@@ -846,14 +847,14 @@ impl Mind {
         let care = line.care && !line.is_note();
         let start_us = line.start_us;
         let (out, words) = mpsc::channel(16);
-        let (heard_tx, heard) = oneshot::channel();
+        let (over_tx, over) = oneshot::channel();
         let (written_tx, written) = oneshot::channel();
         let marks = Some(WordMarks::default());
         let newest = || self.newest.load(Ordering::SeqCst) == turn;
         let ended = || self.ended_since(oldest);
         let told = Told {
             written: written_tx,
-            heard,
+            over,
         };
         let talk = Talk {
             id: &id,
@@ -888,7 +889,11 @@ impl Mind {
                 self.let_go_of_the_waiting(talk.lines).await;
                 self.keep_cut(&answers, said);
                 self.keep_said(&answers, said_us, said);
-                let _ = heard_tx.send(matches!(said, Said::Whole | Said::Cut(_)));
+                let _ = over_tx.send(match said {
+                    Said::Whole => Some(AnswerOver::Whole),
+                    Said::Cut(_) => Some(AnswerOver::Cut),
+                    Said::Nothing | Said::Unheard => None,
+                });
                 let whole = matches!(said, Said::Whole | Said::Nothing);
                 let whole = whole && newest() && !ended();
                 self.sleep_after(&answers, whole, newest).await;
@@ -1504,6 +1509,7 @@ impl Mind {
             says: Vec::new(),
             quiet: (!said).then(|| quiet::NO_WORDS.to_owned()),
             withheld: None,
+            over: said.then_some(AnswerOver::Whole),
         })
         .await;
     }

@@ -9,4 +9,6 @@ control/tools.rs SEARCH_WAIT	plumbing	how long pai-search has to answer: its own
 control/tools.rs SEEN_SIDE	signal	the size of the picture an agent is shown, the stream's newest picture's; it decides nothing
 control/tools.rs SEE_WAIT	plumbing	how long the eyes have to make a picture, their own bound of a picture of now; a camera that is shut answers at once
 control/tools.rs STATUS_WAIT	plumbing	how long pai-tasks and pai-services have to say what is set up, as the talk gives them; past it the agent is told away
+control/turns.rs FOR	plumbing	the 20 s a turn.start promises for somebody to speak, the old voice's own reply window; asked of pai-hear with the turn
+control/turns.rs TAKEN_BACK_WITHIN	plumbing	how long pai-hear has to answer that an ask is let go: a call's own bound, nothing is decided by it
 control/watch.rs ITS_NAME	plumbing	0.9 as before: what `name.heard` has always meant to a program outside the lamp
