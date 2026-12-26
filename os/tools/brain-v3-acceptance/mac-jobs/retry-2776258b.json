@@ -1,0 +1,155 @@
+[
+  {
+    "launches": 2,
+    "distinct_requests": 2,
+    "restarts": 0,
+    "jobs": [
+      [
+        1,
+        "accepted"
+      ],
+      [
+        2,
+        "accepted"
+      ]
+    ],
+    "replies": [
+      "started",
+      "started"
+    ],
+    "marks": [
+      "one",
+      "two"
+    ],
+    "dispatch": [
+      {
+        "number": 1,
+        "code": null,
+        "confirmed": 1128024134,
+        "attempted": 1128024227,
+        "finished": 1128024737
+      },
+      {
+        "number": 2,
+        "code": null,
+        "confirmed": 1128024565,
+        "attempted": 1128024827,
+        "finished": 1128025065
+      }
+    ],
+    "events": [
+      [
+        10.5077,
+        "worker"
+      ],
+      [
+        10.8407,
+        "worker"
+      ]
+    ]
+  },
+  {
+    "launches": 1,
+    "distinct_requests": 2,
+    "restarts": 1,
+    "jobs": [
+      [
+        1,
+        "accepted"
+      ],
+      [
+        2,
+        "invalidated"
+      ]
+    ],
+    "replies": [
+      "started",
+      "started"
+    ],
+    "marks": [
+      "one"
+    ],
+    "dispatch": [
+      {
+        "number": 1,
+        "code": null,
+        "confirmed": 1128041722,
+        "attempted": 1128041816,
+        "finished": 1128042604
+      },
+      {
+        "number": 2,
+        "code": "restart",
+        "confirmed": 1128042157,
+        "attempted": null,
+        "finished": 1128042339
+      }
+    ],
+    "events": [
+      [
+        10.5909,
+        "worker"
+      ],
+      [
+        10.5949,
+        "interrupted"
+      ],
+      [
+        10.6718,
+        "restarted"
+      ]
+    ]
+  },
+  {
+    "launches": 1,
+    "distinct_requests": 2,
+    "restarts": 1,
+    "jobs": [
+      [
+        1,
+        "accepted"
+      ],
+      [
+        2,
+        "invalidated"
+      ]
+    ],
+    "replies": [
+      "started",
+      "started"
+    ],
+    "marks": [
+      "one"
+    ],
+    "dispatch": [
+      {
+        "number": 1,
+        "code": null,
+        "confirmed": 1128086275,
+        "attempted": 1128086383,
+        "finished": 1128087176
+      },
+      {
+        "number": 2,
+        "code": "restart",
+        "confirmed": 1128086722,
+        "attempted": null,
+        "finished": 1128086926
+      }
+    ],
+    "events": [
+      [
+        10.5857,
+        "worker"
+      ],
+      [
+        10.5875,
+        "interrupted"
+      ],
+      [
+        10.6616,
+        "restarted"
+      ]
+    ]
+  }
+]
