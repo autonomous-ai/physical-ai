@@ -143,21 +143,6 @@ fn one_sounds_at_a_time_and_each_ends_once() {
 /// that wait to be said to nobody in particular.
 #[test]
 fn an_answer_waits_for_the_line_that_sounds_and_goes_before_the_others() {
-    let answer = |id: &str| Ask {
-        line: Some(SaidLine {
-            text: String::new(),
-            by: pai_msgs::LineBy::Lamp,
-            source: LineSource::Reply,
-            app: None,
-            request: None,
-            cut: false,
-            scope: None,
-            ask: Some(id.to_owned()),
-            own: None,
-            answers: None,
-        }),
-        ..waits(id)
-    };
     let mut room = Room::new();
     room.desk.ask(ask("app"), line("t-app")).unwrap();
     room.desk.ask(waits("timer"), line("t-timer")).unwrap();
@@ -167,6 +152,16 @@ fn an_answer_waits_for_the_line_that_sounds_and_goes_before_the_others() {
         .filter_map(|told| told.strip_suffix(": begun"))
         .collect();
     assert_eq!(begun, ["app", "a", "b", "timer"]);
+    // While its sound is still to come, nothing slips in before it either.
+    let mut room = Room::new();
+    room.desk.ask(answer("a"), line("t-a")).unwrap();
+    let sound = Ask {
+        gives_way: true,
+        ..ask("purr")
+    };
+    for other in [ask("app"), sound] {
+        assert_eq!(room.desk.ask(other, line("t-o")), Err("busy"));
+    }
 }
 
 #[test]
@@ -359,7 +354,7 @@ fn answer(id: &str) -> Ask {
     Ask {
         cause: Some("l-1".to_owned()),
         line: Some(serde_json::from_value(line).unwrap()),
-        ..ask(id)
+        ..waits(id)
     }
 }
 
@@ -459,9 +454,11 @@ fn early(line: &str) -> CallVerdict {
 #[test]
 fn it_thinks_from_the_end_of_a_line_for_it_until_its_answer_is_heard() {
     let mut room = Room::new();
+    // Nobody knows yet whom it is for: people who talk to each other are listened to by nobody.
     room.desk.talks(of_line("l-1", TurnState::Speaking, None));
-    room.desk.judged(&early("l-1"));
     assert_eq!(room.desk.state(), Voice::Resting);
+    room.desk.judged(&early("l-1"));
+    assert_eq!(room.desk.state(), Voice::Listening);
     for words in [None, Some(true)] {
         room.desk.talks(of_line("l-1", TurnState::Ended, words));
         assert_eq!(room.desk.state(), Voice::Thinking);
@@ -479,6 +476,27 @@ fn it_thinks_from_the_end_of_a_line_for_it_until_its_answer_is_heard() {
     });
     room.steps(100);
     assert_eq!(room.desk.state(), Voice::Resting);
+}
+
+/// Somebody calls it over its own words: they are silent, and it listens. An answer that sounds in a pause of its
+/// line is speaking.
+#[test]
+fn it_listens_to_whoever_calls_it_over_its_words() {
+    let mut room = Room::new();
+    room.desk.ask(answer("a"), line("t-a")).unwrap();
+    room.steps(4);
+    room.desk.talks(of_line("l-2", TurnState::Speaking, None));
+    assert_eq!(room.desk.state(), Voice::Speaking);
+    room.desk.judged(&early("l-2"));
+    assert_eq!(room.desk.state(), Voice::Listening);
+
+    let mut room = Room::new();
+    room.desk.talks(of_line("l-1", TurnState::Pausing, None));
+    room.desk.judged(&early("l-1"));
+    assert_eq!(room.desk.state(), Voice::Listening);
+    room.desk.ask(minds("a"), line("t-a")).unwrap();
+    room.steps(3);
+    assert_eq!(room.desk.state(), Voice::Speaking);
 }
 
 /// What it says meanwhile isn't the answer: it thinks on once that is said.
