@@ -15,7 +15,6 @@ use pai_bus::{
     monotonic_us, ready_or,
 };
 use pai_ipc::{act_ends::ActEnds, near::Near};
-use pai_msgs::word_for_word::in_language;
 use pai_msgs::{
     ActProgress, ActRequest, Actor, Audio, CallVerdict, Diagnostic, GateHold, GateSenses, GateStop,
     HearingTurn, Level, MindDecision, PhrasesEnd, RobotOutcome, SaidLine, SpeakerPlay,
@@ -178,8 +177,6 @@ pub struct Serve {
     recordings: Vec<PathBuf>,
     /// The lines whose sound it keeps.
     kept: Option<Kept>,
-    /// The lamp's language now, one code.
-    language: Box<dyn Fn() -> String>,
     /// `pai-sound` has let go of what one that ran before had said and not ended.
     begun: bool,
     /// When `pai-sound` last told something, or was last handed something: until this passes, what it was handed is
@@ -274,7 +271,6 @@ impl Serve {
             passed: None,
             recordings: Vec::new(),
             kept: None,
-            language: Box::new(|| "en".to_owned()),
             begun: false,
             under_way_until: 0,
         };
@@ -287,12 +283,6 @@ impl Serve {
     /// The folders whose recordings it plays; none without.
     pub fn playing(mut self, folders: Vec<PathBuf>) -> Self {
         self.recordings = folders;
-        self
-    }
-
-    /// The lamp's language, as it is when a line is asked for; English without.
-    pub fn speaking(mut self, language: impl Fn() -> String + 'static) -> Self {
-        self.language = Box::new(language);
         self
     }
 
@@ -440,15 +430,7 @@ impl Serve {
                     }
                     Err(why) => goals.refuse(goal, why)?,
                 },
-                Ok(Read::First(mut ask, mut piece)) => {
-                    // A line said word for word comes in English: it is said, and told, in the lamp's language.
-                    let said = in_language(&piece.text, &(self.language)()).into_owned();
-                    if let Some(line) = &mut ask.line
-                        && line.text == piece.text
-                    {
-                        line.text.clone_from(&said);
-                    }
-                    piece.text = said;
+                Ok(Read::First(ask, piece)) => {
                     let (id, marked) = (ask.id.clone(), !piece.marks.is_empty());
                     let voices = match ask.voice.as_deref() {
                         None => Ok(self.voices()),

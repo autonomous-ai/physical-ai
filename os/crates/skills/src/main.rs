@@ -5943,12 +5943,27 @@ fn says_no(heard: &str) -> bool {
 /// one that can't be read or isn't setup's, is English, as no language file
 /// was. Read where the ask is decided, so a language set since is followed.
 fn owner_speaks_other_than_english(bus: &Bus) -> bool {
+    owners_language(bus).is_some_and(|language| language.other_than_english())
+}
+
+fn owners_language(bus: &Bus) -> Option<pai_msgs::SetupLanguage> {
     bus.latest(pai_msgs::SetupLanguage::TOPIC)
         .ok()
         .flatten()
         .and_then(|message| message.parse::<pai_msgs::SetupLanguage>().ok())
         .filter(|language| language.check().is_ok())
-        .is_some_and(|language| language.other_than_english())
+}
+
+/// A line said word for word is written in English, and is said in the owner's language. Whoever asks for it knows that
+/// it is one: the voice, which gets a model's words as well, can't tell.
+fn in_owners_language(bus: &Bus, asking: &mut serde_json::Value) {
+    let language = owners_language(bus).and_then(|language| language.language);
+    if let (Some(language), Some(true), Some(line)) =
+        (language, asking["exact"].as_bool(), asking["text"].as_str())
+    {
+        let said = pai_msgs::word_for_word::in_language(line, &language).into_owned();
+        asking["text"] = said.into();
+    }
 }
 
 fn yes_to_turn_off(skill: &str, sockets: &Sockets, bus: &Bus) -> Result<(), String> {
@@ -7279,11 +7294,14 @@ fn say_with(
     mouth: &Mouth,
     what: &str,
     skill: &str,
-    asking: serde_json::Value,
+    mut asking: serde_json::Value,
     rest_permits: &[Permit],
     mut begun: impl FnMut(),
     handle: Option<&SayHandle>,
 ) -> Step {
+    if let Some(acts) = &mouth.acts {
+        in_owners_language(acts.topics(), &mut asking);
+    }
     if let Some(acts) = &mouth.acts
         && let Some(step) = said_by_act(
             (acts, mouth.run.as_deref()),
@@ -11560,6 +11578,76 @@ mod tests {
         assert!(outcome.contains("expired"), "{outcome}");
         assert!(outcome.contains("cancel published for r1"), "{outcome}");
         assert!(cancels(&bus).is_some());
+    }
+
+    /// "Please do not unplug yet" is said in the owner's language, as it is by then. Only a line said word for word is
+    /// one of the table's: a note is for a model to word, and it may hold the same sentence.
+    #[test]
+    fn a_line_said_word_for_word_is_asked_in_the_owners_language() {
+        let dir = tempfile::Builder::new()
+            .prefix("ol")
+            .tempdir_in("/tmp")
+            .unwrap();
+        let bus = Bus::new(dir.path().join("bus")).unwrap();
+        let mut kept = bus
+            .publisher_declared(
+                pai_msgs::SetupLanguage::TOPIC,
+                &pai_msgs::SetupLanguage::declaration(),
+                "setup",
+            )
+            .unwrap();
+        let asked = |asking: serde_json::Value| {
+            let mut asking = asking;
+            in_owners_language(&bus, &mut asking);
+            asking["text"].as_str().unwrap_or_default().to_owned()
+        };
+        let not_yet = pai_skills::lines::UNPLUG_FAILED;
+        assert_eq!(asked(exact(not_yet, 5)), not_yet, "no language is set");
+        for (language, begins) in [("en", "I could not"), ("da", "Jeg"), ("vi", "Mình")] {
+            kept.publish_json(1, &json!({ "language": language }))
+                .unwrap();
+            let said = asked(exact(not_yet, 5));
+            assert!(said.starts_with(begins), "{language}: {said}");
+            assert_eq!(asked(json!({"text": not_yet})), not_yet);
+            assert_eq!(
+                asked(json!({"text": "Two new mails.", "exact": true})),
+                "Two new mails."
+            );
+        }
+        // And so it reaches `pai-act`, the language still the last one.
+        use pai_msgs::ActAskReply;
+        let mut server = pai_bus::service::Server::bind_private_for_test(
+            &bus,
+            ActAskReply::SERVICE,
+            ActAskReply::STEM,
+            "act",
+            &[pai_bus::Writer::new("pai-skills.service", "root")],
+            pai_bus::service::Caller {
+                pid: 1,
+                uid: 0,
+                unit: Some("pai-skills.service".into()),
+            },
+        )
+        .unwrap();
+        let serving = std::thread::spawn(move || {
+            let call = server.recv(Duration::from_secs(20)).unwrap().unwrap();
+            let asked = call.body.to_string();
+            let reply = ActAskReply {
+                turn: "refused".into(),
+                why: Some("muted".into()),
+                ..ActAskReply::default()
+            };
+            server.reply(call, Ok(json!(reply))).unwrap();
+            asked
+        });
+        let mut sockets = nowhere(dir.path(), unplug_grants());
+        sockets.acts = Some(pai_skills::acts::Acts::on(&bus));
+        say_unplug_failure("prepare-unplug", &sockets);
+        let asked = serving.join().unwrap();
+        assert!(
+            asked.contains("Bạn đừng rút điện vội nhé.") && !asked.contains(not_yet),
+            "{asked}"
+        );
     }
 
     /// lamp-52e6 on build 11913: a turn-off not taken left the request

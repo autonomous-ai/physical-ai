@@ -1177,6 +1177,8 @@ mod tests {
         shut: AtomicBool,
         /// The voice's service can't be reached.
         away: AtomicBool,
+        /// The lamp's language, English when empty.
+        language: Mutex<&'static str>,
         forgot_us: AtomicU64,
         asked: Mutex<Vec<ActRequest>>,
         /// What `pai-schedule` was told.
@@ -1219,6 +1221,9 @@ mod tests {
         }
         fn voice_away(&self) -> bool {
             self.0.away.load(Ordering::SeqCst)
+        }
+        fn place(&self) -> (Option<String>, String) {
+            (None, self.0.language.lock().unwrap().to_string())
         }
         fn voice_line(&self) -> Option<(pai_msgs::HearingTurn, bool)> {
             Some((self.0.line.lock().unwrap().clone()?, false))
@@ -2306,6 +2311,14 @@ mod tests {
         let said = room.said.lock().unwrap().last().unwrap().clone();
         assert_eq!(said, format!("{} call Ana", pai_msgs::RING_REMINDER_DUE));
         assert_eq!(model.asked().len(), 1);
+        // In the lamp's language, so that what is counted as heard is of the words that sound.
+        *room.language.lock().unwrap() = "vi";
+        *room.end.lock().unwrap() = Some((Went::Dropped, Some("expired")));
+        mind.due(&one(1));
+        let next = room.asked.lock().unwrap().last().unwrap().clone();
+        assert!(worded(&mind, &next).await.said);
+        let said = room.said.lock().unwrap().last().unwrap().clone();
+        assert_eq!(said, "Bạn có một lời nhắc. call Ana");
     }
 
     /// With no internet only its beginning can be said, whose sound is kept. They have heard that, so it isn't said

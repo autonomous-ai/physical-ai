@@ -191,8 +191,6 @@ struct Lamp {
     services: Vec<String>,
     /// Where it keeps the sound of its own lines, if it does.
     folder: Option<std::path::PathBuf>,
-    /// The lamp's language, which its owner may change.
-    language: Arc<Mutex<&'static str>>,
     killed: Arc<AtomicBool>,
     /// The program itself, and the speaker.
     speak: Option<thread::JoinHandle<()>>,
@@ -232,7 +230,6 @@ impl Lamp {
             is,
             services,
             folder,
-            language: Arc::new(Mutex::new("en")),
             killed: Arc::default(),
             speak: None,
             sound: Some(sound),
@@ -246,11 +243,10 @@ impl Lamp {
         let (root, services) = (self.bus.root().to_owned(), self.services.clone());
         let (killed, told) = (Arc::<AtomicBool>::default(), self.is.clone());
         self.killed = killed.clone();
-        let (folder, language) = (self.folder.clone(), self.language.clone());
+        let folder = self.folder.clone();
         let (ready, is_ready) = std::sync::mpsc::channel();
         self.speak = Some(thread::spawn(move || {
-            let mut serve =
-                serve(&root, services).speaking(move || language.lock().unwrap().to_string());
+            let mut serve = serve(&root, services);
             if let Some(folder) = folder {
                 serve = serve.keeping(Keep::at(folder), own_lines);
             }
@@ -849,40 +845,6 @@ fn the_lamps_own_lines_are_heard_with_no_voice_to_make_them() {
     asked["talk"] = json!("t-3");
     lamp.goal("c-back", asked).unwrap();
     assert_eq!(lamp.outcome().outcome, Went::Did);
-}
-
-/// A skill's line comes in English, and is said in the lamp's language, as it is by then: "please do not
-/// unplug yet" is for whoever stands there. Any other words are said as they come.
-#[test]
-fn a_line_said_word_for_word_is_said_in_the_lamps_language() {
-    use pai_msgs::word_for_word::in_language;
-    let mut lamp = Lamp::new();
-    let not_yet = "I could not confirm a safe folded position. Please do not unplug yet.";
-    let theirs = "You have a reminder. Call Ana.";
-    for (language, asked) in [
-        ("vi", not_yet),
-        ("da", not_yet),
-        ("es", theirs),
-        ("en", not_yet),
-        ("vi", "Two new mails."),
-    ] {
-        *lamp.language.lock().unwrap() = language;
-        let line = json!({"skill": "x", "text": asked, "exact": true, "expires_in_ms": 9_000});
-        lamp.goal(&format!("c-{language}-{}", asked.len()), line)
-            .unwrap();
-        assert_eq!(lamp.outcome().outcome, pai_msgs::Went::Did);
-        let said = lamp.line().unwrap().text;
-        assert_eq!(said, in_language(asked, language), "{language}");
-        assert_eq!(said != asked, language != "en" && asked != "Two new mails.");
-        let mut sounded = String::new();
-        while let Some(message) = lamp.sayings.recv(Duration::ZERO).unwrap() {
-            let saying: VoiceSaying = message.parse().unwrap();
-            if saying.to.is_some() {
-                sounded.push_str(&saying.words);
-            }
-        }
-        assert_eq!(sounded.trim(), said, "the very words that sound");
-    }
 }
 
 /// With no internet a timer is told by its beginning, whose sound is kept; the person's own word for it can't be made.

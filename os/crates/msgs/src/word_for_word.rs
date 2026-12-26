@@ -1,7 +1,7 @@
-//! The lines that a skill, the body or the mind says word for word, in every language the lamp speaks. Their
-//! askers have them in English alone, and `pai-speak` says such a line in the lamp's ([`in_language`]), so that
-//! "please do not unplug yet" is understood at home. What is said with no answer, and by set-up, is in
-//! [`crate::trouble`] and [`crate::setup_lines`].
+//! The lines that a skill, the body or the mind says word for word, in every language the lamp speaks. Each is written
+//! in English where it is asked for, and its asker says it in the lamp's ([`in_language`]), so that "please do not
+//! unplug yet" is understood at home. `pai-speak` changes nothing: a model may write the same words, in the language it
+//! was spoken to. What is said with no answer, and by set-up, is in [`crate::trouble`] and [`crate::setup_lines`].
 use crate::{RING_REMINDER_DUE, RING_TIMER_DONE};
 use std::borrow::Cow;
 

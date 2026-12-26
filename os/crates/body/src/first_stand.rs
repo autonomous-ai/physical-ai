@@ -689,6 +689,8 @@ mod run {
 
     fn ask(options: &Options, text: &str) -> io::Result<mpsc::Receiver<Said>> {
         let mut stream = UnixStream::connect(&options.say_socket)?;
+        let language = language_text().unwrap_or_default();
+        let text = pai_msgs::word_for_word::in_language(text, &language);
         let line = serde_json::json!({"skill": SKILL, "text": text, "priority": 5,
             "expires_in_ms": SAY_EXPIRES_MS});
         stream.write_all(format!("{line}\n").as_bytes())?;
