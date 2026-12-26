@@ -424,6 +424,8 @@ pub struct Mouths {
     /// [`Mouths::set_alone`]: the one face near enough to be someone at the
     /// lamp at this look, if exactly one is.
     alone: Option<u32>,
+    /// The passing ids that face has had, for as long as it is the one.
+    alone_ids: Vec<u32>,
     /// [`Mouths::set_asd`]: Light-ASD's verdicts (`PAI_EYES_SPEAKING_ASD`,
     /// [`crate::asd`]), read only with `heard` while a line is heard.
     asd: Option<std::sync::Arc<crate::asd::Verdicts>>,
@@ -608,13 +610,26 @@ impl Mouths {
 
     /// The id of the one face near enough to be someone at the lamp at this
     /// look (`who::NEAR_ENOUGH` tall), or `None` when there is none or more
-    /// than one, for [`SPAN_ENVIRONMENT`] and Light-ASD's veto. Set once a
-    /// look, before its faces are judged.
-    pub fn set_alone(&mut self, id: Option<u32>) {
+    /// than one, for [`SPAN_ENVIRONMENT`] and Light-ASD's veto; and the id it
+    /// had before, when the eyes take it for one they lost. Set once a look,
+    /// before its faces are judged.
+    pub fn set_alone(&mut self, id: Option<u32>, was: Option<u32>) {
         // CARRY's evidence is the lone face's only: it goes when that face
         // changes, a second near face comes or none is near.
         if id.is_none() || id != self.alone {
             self.judged = None;
+        }
+        if let Some(id) = id
+            && !self.alone_ids.contains(&id)
+        {
+            let theirs = was.is_some_and(|was| self.alone_ids.contains(&was));
+            if !theirs {
+                self.alone_ids.clear();
+                self.alone_ids.extend(was);
+            }
+            self.alone_ids.push(id);
+        } else if id.is_none() {
+            self.alone_ids.clear();
         }
         self.alone = id;
     }
@@ -772,17 +787,15 @@ impl Mouths {
         } else {
             window
         };
-        // The one near face's veto pools every id's reads since the line
-        // began (a track lost and found again mid-line keeps the line's
-        // mean, as the climb's mirror read one near face whatever its id);
-        // with two or more, the face's own.
+        // The one near face's veto takes the reads of each id it had since
+        // the line began (lost and found again mid-line, it keeps the line's
+        // mean), never those of somebody who has left; with two or more near,
+        // the face's own.
         let alone = self.alone == Some(id);
         let mean = self.asd.as_ref().and_then(|asd| {
-            if alone {
-                asd.running_mean_any(began, now_us)
-            } else {
-                asd.running_mean(id, began, now_us)
-            }
+            let own = [id];
+            let ids: &[u32] = if alone { &self.alone_ids } else { &own };
+            asd.running_mean(ids, began, now_us)
         });
         if said.state == SpeakingState::Yes
             && let Some(mean) = mean
@@ -3090,7 +3103,7 @@ mod span_tests {
                 mouths.set_head_moved(Some(false), 0);
                 mouths.set_line_heard(began.is_some());
                 mouths.set_span(began);
-                mouths.set_alone(alone);
+                mouths.set_alone(alone, None);
                 let (said, detail) = mouths.judge_with_diagnostics(
                     1,
                     &marks(20.0),
@@ -3124,7 +3137,7 @@ mod span_tests {
                 mouths.set_head_moved(Some(false), 0);
                 mouths.set_line_heard(began.is_some());
                 mouths.set_span(began);
-                mouths.set_alone(Some(1));
+                mouths.set_alone(Some(1), None);
                 let (said, detail) = mouths.judge_with_diagnostics(
                     1,
                     &marks(20.0),
@@ -3199,7 +3212,7 @@ mod span_tests {
         mouths.set_head_moved(Some(false), 0);
         mouths.set_line_heard(true);
         mouths.set_span(Some(minute));
-        mouths.set_alone(Some(1));
+        mouths.set_alone(Some(1), None);
         let (said, detail) = mouths.judge_with_diagnostics(
             1,
             &marks(20.0),
@@ -3331,18 +3344,71 @@ mod span_tests {
     #[test]
     fn the_running_mean_counts_every_frame_since_the_line_began() {
         let verdicts = crate::asd::Verdicts::default();
-        assert_eq!(verdicts.running_mean(1, 0, 10), None);
+        assert_eq!(verdicts.running_mean(&[1], 0, 10), None);
         verdicts.record(1, 1_000, &[1.0, 3.0]);
         verdicts.record(1, 2_000, &[-1.0]);
         verdicts.record(2, 2_000, &[9.0]);
-        assert_eq!(verdicts.running_mean(1, 0, 2_000), Some(1.0));
-        assert_eq!(verdicts.running_mean(1, 1_000, 2_000), Some(-1.0));
-        assert_eq!(verdicts.running_mean(1, 0, 1_500), Some(2.0));
-        // The one near face's veto pools every id's reads.
-        assert_eq!(verdicts.running_mean_any(0, 2_000), Some(3.0));
-        assert_eq!(verdicts.running_mean_any(1_000, 2_000), Some(4.0));
+        assert_eq!(verdicts.running_mean(&[1], 0, 2_000), Some(1.0));
+        assert_eq!(verdicts.running_mean(&[1], 1_000, 2_000), Some(-1.0));
+        assert_eq!(verdicts.running_mean(&[1], 0, 1_500), Some(2.0));
+        // One face found again under another id: the reads of both.
+        assert_eq!(verdicts.running_mean(&[1, 2], 0, 2_000), Some(3.0));
+        assert_eq!(verdicts.running_mean(&[1, 2], 1_000, 2_000), Some(4.0));
         verdicts.clear();
-        assert_eq!(verdicts.running_mean(1, 0, 2_000), None);
+        assert_eq!(verdicts.running_mean(&[1], 0, 2_000), None);
+    }
+
+    /// Two near faces in one line, each with its own read, and then one of them leaves the picture: who
+    /// stays is told as before. What the other one's lips did is no evidence of theirs (Rooms A's four
+    /// cases on #12964).
+    #[test]
+    fn whoever_leaves_takes_their_reads_with_them() {
+        for (theirs, the_others) in [(-5.0, 2.0), (1.0, -6.0), (-5.0, -5.0), (1.0, 1.0)] {
+            let verdicts = std::sync::Arc::new(crate::asd::Verdicts::default());
+            let mut mouths = carrying(true, std::sync::Arc::clone(&verdicts));
+            let mut look = |alone, n: u64| {
+                let open = if n.is_multiple_of(2) { 0.0 } else { 0.04 };
+                look_at(&mut mouths, 1, 1, alone, open, n * 240_000).0
+            };
+            for n in 0..9 {
+                look(None, n);
+            }
+            verdicts.record(1, 2_000_000, &[theirs; 25]);
+            verdicts.record(2, 2_000_000, &[the_others; 25]);
+            let both = [look(None, 9), look(None, 10)];
+            let said = if theirs > 0.0 {
+                SpeakingState::Yes
+            } else {
+                SpeakingState::No
+            };
+            assert_eq!(both, [said; 2], "{theirs} {the_others}");
+            let alone = [look(Some(1), 11), look(Some(1), 12)];
+            assert_eq!(alone, [said; 2], "{theirs} {the_others}");
+        }
+    }
+
+    /// The one near face, lost and found again under a new id in the middle of a line, keeps what its lips
+    /// did under the old one. A stranger in its place doesn't: they are told by the line until their own
+    /// first read.
+    #[test]
+    fn a_face_found_again_keeps_its_reads_and_a_stranger_has_none() {
+        for (was, said) in [(Some(1), SpeakingState::No), (None, SpeakingState::Yes)] {
+            let verdicts = std::sync::Arc::new(crate::asd::Verdicts::default());
+            let mut mouths = carrying(true, std::sync::Arc::clone(&verdicts));
+            verdicts.record(1, 1_000_000, &[-5.0; 25]);
+            let look = |mouths: &mut Mouths, id, was, at_us| {
+                mouths.set_head_moved(Some(false), 0);
+                mouths.set_line_heard(true);
+                mouths.set_span(Some(1));
+                mouths.set_alone(Some(id), was);
+                let face = marks(20.0);
+                mouths.judge(id, &face, Some(5.0), Some(0.004), at_us).state
+            };
+            assert_eq!(look(&mut mouths, 1, None, 1_100_000), SpeakingState::No);
+            for at_us in [1_400_000, 1_600_000] {
+                assert_eq!(look(&mut mouths, 3, was, at_us), said);
+            }
+        }
     }
 
     /// Mouths with SPAN, and CARRY as `carry`, reading these verdicts.
@@ -3372,7 +3438,7 @@ mod span_tests {
         mouths.set_head_moved(Some(false), 0);
         mouths.set_line_heard(true);
         mouths.set_span(Some(began));
-        mouths.set_alone(alone);
+        mouths.set_alone(alone, None);
         let (said, detail) =
             mouths.judge_with_diagnostics(id, &marks(20.0), Some(5.0), Some(open), now_us);
         (said.state, detail.reason)
@@ -3538,20 +3604,18 @@ mod span_tests {
             (SpeakingState::Yes, Reason::Span)
         );
         assert!(mouths.judged.is_none());
-        // A face the line has no read of its own for keeps nothing either:
-        // the one near face's evidence is its own reads.
+        // Somebody else's lips are no evidence of theirs, in the line or
+        // carried to the next.
         let verdicts = std::sync::Arc::new(crate::asd::Verdicts::default());
         verdicts.record(2, 1_000_000, &[-3.0; 25]);
         verdicts.record(2, 2_000_000, &[-3.0; 25]);
         let mut mouths = carrying(true, verdicts);
-        assert_eq!(
-            look_in_line(&mut mouths, 0, 2_250_000),
-            (SpeakingState::No, Reason::AsdVeto)
-        );
-        assert_eq!(
-            look_in_line(&mut mouths, 4_000_000, 4_250_000),
-            (SpeakingState::Yes, Reason::Span)
-        );
+        for (began, now_us) in [(0, 2_250_000), (4_000_000, 4_250_000)] {
+            assert_eq!(
+                look_in_line(&mut mouths, began, now_us),
+                (SpeakingState::Yes, Reason::Span)
+            );
+        }
     }
 
     /// Review P3 3: the evidence must have read CARRY_SOUND_US of the face's
@@ -3696,7 +3760,7 @@ mod asd_tests {
             .map(|(at, &open)| {
                 mouths.set_head_moved(Some(false), 0);
                 mouths.set_line_heard(line);
-                mouths.set_alone(Some(1));
+                mouths.set_alone(Some(1), None);
                 let (said, detail) = mouths.judge_with_diagnostics(
                     1,
                     &marks(20.0),

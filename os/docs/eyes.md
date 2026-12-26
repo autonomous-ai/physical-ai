@@ -4713,9 +4713,10 @@ with none read under this passing id, and once the camera closed.
     the desk reads as the owner's, unless the veto below says no. A `yes` is
     `no` (reason `asd_veto`) when the face's Light-ASD reads since the line
     began average under -1.75 over all their frames
-    (`asd::Verdicts::running_mean`; for the one near face, every passing id's
-    reads, so a track found again mid-line keeps the line's mean); a face
-    with no read yet is not vetoed. Light-ASD's own verdict is not used while
+    (`asd::Verdicts::running_mean`; for the one near face, the reads of each
+    passing id it had, by its print or as the one it `follows`, so a face
+    found again mid-line keeps the line's mean, and never those of somebody
+    who left the picture); a face with no read yet is not vetoed. Light-ASD's own verdict is not used while
     it is on. With it on, every frame of a near face goes to Light-ASD's crop
     thread (a read without the voice's sound asks pai-npu nothing), so a
     line's first second can be read at once: the thread decodes frames and

@@ -469,9 +469,15 @@ fn message_observed(
     // A track gone takes its gazes with it.
     ids.gaze.keep_only(&numbers, now_us);
     // PAI_EYES_SPEAKING_SPAN and Light-ASD's veto: the one face near enough
-    // to be someone at the lamp, if exactly one is.
+    // to be someone at the lamp, if exactly one is, and who the eyes take it
+    // to be of those they lost: by its print, else by where it was found.
+    let was: Vec<(u32, u32)> = (numbers.iter())
+        .filter_map(|id| Some((*id, ids.was(*id).or_else(|| ids.followed(*id))?)))
+        .collect();
     if let Some(mouths) = ids.mouths.as_mut() {
-        mouths.set_alone(alone_near(found, &numbers, height));
+        let alone = alone_near(found, &numbers, height);
+        let before = alone.and_then(|id| was.iter().find(|(new, _)| *new == id));
+        mouths.set_alone(alone, before.map(|(_, was)| *was));
     }
     let faces = found
         .iter()
