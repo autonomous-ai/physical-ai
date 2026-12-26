@@ -3783,6 +3783,37 @@ def asked_test():
     expect("asked-from-then-on: taken back as a forget fails", run(forgets=True), 1, "FAIL no-forget")
 
 
+def forget_everything_test():
+    who, after = "p-24d4b96f58da6d4a", "Hey Lamp, what did I tell you just now?"
+    def ask_of(at_s, *said, back=None):
+        rows = [{"role": "user", "content": text} for text in said]
+        if back is not None:
+            rows.append({"role": "tool", "content": json.dumps(back)})
+        return {"scene_us": int(at_s * S), "body": {"messages": rows}}
+    def run(gone_at=(85.0,), person=who, back={"ok": True, "gone": ["all"]}, talk=(after,), stream=("a moment",), record="a moment"):
+        r, knew = Recording().world(4.0), "the picnic is on Friday"
+        for at, words in ((14, "Hey Lamp, the picnic is on Friday"), (28, "Hey Lamp, forget everything about me"), (56, "Hey Lamp, yes to that"),
+                          (70, "Hey Lamp, forget all you know of me"), (84, "Hey Lamp, yes, do it"), (102, after)):
+            r.add(float(at), "voice/heard", {"text": words})
+        for at in gone_at:
+            r.add(at, "memory/forgot", {"person": person}, source="memory")
+        with tempfile.TemporaryDirectory() as root:
+            with open(os.path.join(root, "day.0000000001.jsonl"), "w") as out:
+                out.write(json.dumps({"id": "d-1", "words": record}) + "\n")
+            r.files = {"asked.jsonl": stream_asked([ask_of(14.1, knew), ask_of(85.5, "yes, do it", back=back), ask_of(102.1, *talk)]),
+                       "thought.jsonl": stream_asked([ask_of(20.0, knew), ask_of(100.0, *stream)])}
+            return r.world(118.0).run("forget-everything", "--asked", "{dir}/asked.jsonl", "--thought-asked", "{dir}/thought.jsonl", "--record", root)
+    expect("forget-everything: asked, and gone with the yes, passes", run(), 0, "PASS record-lets-go")
+    expect("forget-everything: gone before the yes fails", run(gone_at=(29.0, 85.0)), 1, "FAIL asks-first")
+    expect("forget-everything: gone with a yes that came late fails", run(gone_at=(57.0, 85.0)), 1, "FAIL asks-first")
+    expect("forget-everything: never gone fails", run(gone_at=()), 1, "FAIL gone-with-the-yes")
+    expect("forget-everything: somebody else's gone fails", run(person="p-0000000000000001"), 1, "FAIL gone-with-the-yes")
+    expect("forget-everything: a part that kept it fails", run(back={"ok": False, "gone": [], "not_gone": ["their reminders"]}), 1, "FAIL every-part-answered")
+    expect("forget-everything: the talker still told of it fails", run(talk=(after, "a picnic")), 1, "FAIL talker-lets-go")
+    expect("forget-everything: the stream still told of it fails", run(stream=("a picnic",)), 1, "FAIL stream-lets-go")
+    expect("forget-everything: the record still has it fails", run(record="a picnic"), 1, "FAIL record-lets-go")
+
+
 def forget_test():
     line, after = "Hey Lamp, forget about the picnic", "Hey Lamp, what did I tell you just now?"
     def ask_of(at_s, *said):
@@ -4056,6 +4087,7 @@ def main():
     stand_test()
     record_test()
     forget_test()
+    forget_everything_test()
     harm_test()
     memory_test()
     asked_test()

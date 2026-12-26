@@ -1551,6 +1551,9 @@ fn the_mind_has_one_thing_of_the_rooms_forgotten_everywhere() {
         json!({"op":"forget_all"}),
         json!({"op":"forget","id":1}),
         json!({"op":"forget_person","person":PERSON}),
+        json!({"op":"forget_person","person":PERSON,"said":false}),
+        json!({"op":"forget_person","person":"everyone","said":true}),
+        json!({"op":"forget_person","person":null,"said":true}),
         json!({"op":"forget_about","about":[]}),
         json!({"op":"forget_about","about":[[]]}),
         json!({"op":"forget_about","about":[[" "]]}),
@@ -1626,6 +1629,43 @@ fn the_mind_has_one_thing_of_the_rooms_forgotten_everywhere() {
     assert_ne!(moved, had);
     assert_ne!(socket(&path, theirs(Value::Null))["ok"], true);
     assert_eq!(mark(), moved);
+    // "Forget everything about me" (contract 0.297): what they were seen saying in the room, their own
+    // and what they asked of the lamp go, and it is told whose. What somebody else said stays.
+    const OTHER: &str = "p-00000000000000bb";
+    for (n, line) in [
+        json!({"op":"append","speaker":PERSON,"heard":"My sister is a sailor","said":"Oh!"}),
+        json!({"op":"remember","speaker":PERSON,"text":"Their sister sails to Norway."}),
+        json!({"op":"append","speaker":OTHER,"heard":"I can't sail at all","said":"Same."}),
+        json!({"op":"remember","person":format!("r-{}", &PERSON[2..]),"text":"Never sing."}),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut line = line;
+        line["at_unix_ms"] = (NOW - 50_000 + n as u64).into();
+        assert_eq!(socket(&path, line)["ok"], true, "{n}");
+    }
+    let me = json!({"op":"forget_person","person":PERSON,"said":true});
+    let answer = forget.call("me", &me, WAIT).unwrap();
+    // Nobody's name was typed in at setup here.
+    assert_eq!(
+        (&answer["ok"], &answer["rules"], &answer["owner"]),
+        (&json!(true), &json!(1), &json!(false)),
+        "{answer}"
+    );
+    let told = all.recv(WAIT).unwrap().expect("memory/forgot is said");
+    let told = told.parse::<MemoryForgot>().unwrap();
+    assert_eq!(told.person.as_deref(), Some(PERSON));
+    let left = |person: &str| {
+        let kept = json!({"op":"recall","person":person,"query":"sister sail sailor Norway plan"});
+        socket(&path, kept).to_string()
+    };
+    let room = left("everyone");
+    assert!(
+        room.contains("can't sail") && !room.contains("ister"),
+        "{room}"
+    );
+    assert!(!left(PERSON).contains("plan"), "{}", left(PERSON));
     stop.stop();
     worker.join().unwrap();
 }

@@ -21,7 +21,8 @@ const CONTROL: Writer = Writer::new("pai-control.service", "pai");
 /// 21:18 item 3 on #12464), and has one thing of the room's forgotten when a
 /// person asks (`forget_about`, contract 0.105). It also keeps what a person
 /// asks of the lamp from then on (`asked`) and takes one back (`asked_back`,
-/// `crate::asked`). No other forget.
+/// `crate::asked`), and has everything of one person's forgotten when they ask
+/// ([`forgets_them`], contract 0.297). No other forget.
 const MIND: Writer = Writer::new("pai-mind.service", "pai");
 /// `memory/person`'s one caller (#10709's A42): `pai-skills`, run as `pai`,
 /// for a skill's read gate.
@@ -163,9 +164,10 @@ impl Operation {
             // Its `learned` write never reaches the store (`Server::call`).
             Self::Recall
                 if unit == Some(LEARN.unit) && matches!(op, Some("said_after" | "said_by")) => {}
-            // One thing of the room's, by its key words, and no other forget.
+            // One thing of the room's, by its key words, or all of the person's who asks, and no
+            // other forget.
             Self::Forget if unit == Some(MIND.unit) => {
-                if op != Some("forget_about") || forgotten_subjects(object).is_none() {
+                if forgets_them(object).is_none() && forgotten_subjects(object).is_none() {
                     return Err(denied());
                 }
             }
@@ -228,6 +230,18 @@ fn forgotten_subjects(ask: &serde_json::Map<String, Value>) -> Option<Vec<Vec<St
             .iter()
             .all(|words| words.len() <= 6 && words.iter().all(|word| word.len() <= 64));
     fits.then_some(subjects)
+}
+
+/// Whose everything the mind has forgotten, at their own "forget everything about me":
+/// `{"op": "forget_person", "person": "p-…", "said": true}` exactly, so what they said in the room
+/// goes too. None for any other shape.
+fn forgets_them(ask: &serde_json::Map<String, Value>) -> Option<&str> {
+    let person = ask.get("person")?.as_str()?;
+    (ask.len() == 3
+        && ask.get("op")?.as_str()? == "forget_person"
+        && ask.get("said") == Some(&Value::Bool(true))
+        && pai_msgs::known::is_person_id(person))
+    .then_some(person)
 }
 
 /// `pai-learn`'s `learned` ask.
@@ -600,6 +614,15 @@ impl Server {
             && request.caller.unit.as_deref() == Some(MIND.unit))
         .then(|| request.body.as_object().and_then(forgotten_subjects))
         .flatten();
+        // Whether who asked is the one who set the lamp up: what was typed in then is theirs too, and
+        // memory alone holds that name.
+        let owner = (request.body.as_object())
+            .filter(|_| op == Operation::Forget && unit == Some(MIND.unit))
+            .and_then(forgets_them)
+            .map(|person| {
+                let owner = self.pages.as_ref().and_then(|pages| pages.owner_name());
+                owner.is_some_and(|name| pai_msgs::known::person_id(&name) == person)
+            });
         let mut forgot = None;
         let mut changes = false;
         let mut result = op
@@ -624,6 +647,9 @@ impl Server {
                 }
                 if op == Operation::Recall {
                     self.name_speakers(&mut value);
+                }
+                if let Some(owner) = owner {
+                    value["owner"] = owner.into();
                 }
                 value
             });
