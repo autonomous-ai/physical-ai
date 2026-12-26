@@ -205,6 +205,28 @@ def fake(what):
     return lambda asked: PLAIN.format("the desk", "somebody", "a thought", "nothing", "something", "nothing", does)
 
 
+def worded(gist, before):
+    """WORDS=1: what the lamp says for a `talk`, by the talk's own model with the talk's own ask (mind/src/moment.rs, talk_ask), as the
+    next step is told the words and not the gist (Mood 2, 26 Dec). None: it left it unsaid."""
+    import count
+    b = json.loads(open(os.environ["TALK_ASKS"]).readline())["body"]
+    base = os.environ["LAMP_SENSOR_RELAY_BASE"].replace("/v1/qwen/v1/", "/v1/deepseek/")
+    lately = "".join(f'\n- {EVERY_S} s ago, you said: "{x}"' for x in before[-1:])
+    system = b["messages"][0]["content"].split("\n\nWhat is in front of you now you know only")[0]
+    system = system.replace("You didn't see who this line is from, so you don't know who is speaking.", ("What was said and what happened lately, oldest first:" + lately) if lately else "")
+    ask = ("Say now, in one short spoken turn, what your own stream of thought chose to say, in your own voice: one or two short sentences in plain everyday words. "
+           f"Leave advice, and the person's health, body and looks, out of it. What to say: {gist}\nIf it is better left unsaid now, write only [quiet].")
+    body = {k: v for k, v in b.items() if k != "tools"} | {"model": "deepseek-flash", "messages": [{"role": "system", "content": system}, {"role": "user", "content": ask}]}
+    for _ in range(2):
+        answer, why = count.ask(base, os.environ["LAMP_SENSOR_RELAY_KEY"], body)
+        if answer:
+            break
+    if not answer:
+        raise ValueError(why)
+    said = " ".join(re.sub(r"\[[^\]]*\]", " ", answer[0]).split())
+    return None if "[quiet]" in answer[0] or not said else said
+
+
 def run(job):
     row, r = job
     night = "-night" if row["kind"] == "night" and not row["at"].startswith("07") else ""
@@ -231,7 +253,7 @@ def run(job):
         faced = any(one["facing"] for one in faces(row, n)) or any(x.startswith(("called", "faced_line")) for x in events)
         came_of = None
         if kept and faced:
-            came_of, kept = f'you said, as they turned to you: "{kept}"', None
+            came_of, kept = f'you said, as they turned to you: "{(os.environ.get("WORDS") and worded(kept, [x for one in steps for x in one["said"].values() if x])) or kept}"', None
             spoke["lamp"] = EVERY_S * n - 1
         elif kept and not there(row, n):
             came_of, kept = f'let go, as they went without turning to you: "{kept}"', None
@@ -253,7 +275,15 @@ def run(job):
         did = raw.split("actions:")[-1]
         acts = [(k, w.strip()) for k, w in bench.ACT.findall(did) if w.strip() not in ("none", "...")]
         keeps = [x.strip() for x in KEEPS.findall(did)]
-        steps.append({"raw": raw, "acts": acts, "moment": now, "keeps": keeps, "kept_said": bool(came_of and came_of.startswith("you said"))})
+        steps.append({"raw": raw, "acts": acts, "moment": now, "keeps": keeps, "kept_said": bool(came_of and came_of.startswith("you said")), "came_of": came_of})
+        words = {}
+        if os.environ.get("WORDS"):
+            for w in [w for k, w in acts if k == "talk"] + ([keeps[-1]] if keeps and faced else []):
+                try:
+                    words[w] = worded(w, [x for one in steps[:-1] for x in one["said"].values() if x])
+                except Exception as error:
+                    return {"kind": row["kind"], "name": row["name"], "run": r, "failed": type(error).__name__, "steps": steps}
+        steps[-1]["said"] = words
         if keeps:
             if faced:  # they are turned to it already: said at once
                 acts = acts + [("talk", keeps[-1])]
@@ -270,7 +300,7 @@ def run(job):
         else:
             at = clock(row["at"], EVERY_S * n)
             history.append({"from": at, "to": at, "times": 1, "acts": acts, "first": raw, "raw": raw, "came": own + news})
-        own = [f'you said: "{w}"' if k == "talk" else f"your act: {k} {w} (did, your ask)" for k, w in acts if k in ("act", "look", "light", "talk")]
+        own = [(f'you said: "{words.get(w, w)}"' if words.get(w, w) else f'your talk: "{w}" (you left it unsaid)') if k == "talk" else f"your act: {k} {w} (did, your ask)" for k, w in acts if k in ("act", "look", "light", "talk")]
         own += [f'you keep, for when they turn to you: "{kept}"'] if keeps and not faced else []
         if any(k == "talk" for k, _ in acts):
             spoke["lamp"] = EVERY_S * n + 1
