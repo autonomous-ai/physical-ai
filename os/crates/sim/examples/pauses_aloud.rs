@@ -16,7 +16,7 @@
 use pai_bus::Bus;
 use pai_model_standin::{Script, Standin};
 use pai_msgs::{Audio, NameHeard, Room, SlideState, StopHeard, TalkingTo, WorldState};
-use pai_sim::{keys, kit_parts, listen, mic_feed, real_voice, speech, units, units::SpawnPart};
+use pai_sim::{kit_parts, listen, mic_feed, speech, units, units::SpawnPart};
 use serde_json::{Value, json};
 use std::{
     fs,
@@ -465,28 +465,6 @@ impl Told {
     }
 }
 
-#[allow(clippy::too_many_lines)]
-/// The lamp's own unit's switches for how a line is heard, each set as it is there. Without PAI_EXPRESSION_OUT no line is
-/// said before its end, and without PAI_SPOKEN_TO nobody is asked at a pause.
-const HEARING_SWITCHES: &[&str] = &[
-    "PAI_ATTENTION",
-    "PAI_CUT_KEEPS_NAME",
-    "PAI_EXPRESSION_OUT",
-    "PAI_FIRST_SECONDS_QUIET",
-    "PAI_FIRST_WORDS",
-    "PAI_FOLLOW_UPS",
-    "PAI_JOIN_CUT_WORDS",
-    "PAI_JOIN_SAME_VOICE",
-    "PAI_ONE_AS_LAMP",
-    "PAI_SAID_TO_ME",
-    "PAI_SAID_TO_ME_NAME_IN_LINE",
-    "PAI_SAME_VOICE_FOR",
-    "PAI_SECOND_OWN_ECHO",
-    "PAI_SHORT_SOUNDS",
-    "PAI_SPOKEN_STOP_ENDS",
-    "PAI_SPOKEN_TO",
-];
-
 fn main() -> io::Result<()> {
     let mut args = std::env::args().skip(1);
     let mut path = |name: &str| {
@@ -643,45 +621,21 @@ fn main() -> io::Result<()> {
     thread::spawn(move || listen::serve(hears, one, recognizer));
     thread::spawn(move || speech::serve(speaks, two, engine));
 
-    // The voice's settings, as pai-sim makes them for the relay, the addresses these ones'.
-    let environment = |name: &str| (name == "LAMPOS_VOICE_RELAY_KEY").then(|| token.clone().into());
-    let given =
-        keys::load_in(&environment, None, &[]).map_err(|refusal| io::Error::other(refusal.0))?;
-    let home = real_voice::key_home(&dir, None);
-    let setup = real_voice::Setup {
-        dir: &dir,
-        bin: &bin,
-        bus_root: &bus_root,
-        model: real_voice::DEFAULT_MODEL,
-        speaker: pai_sim::bus_speaker::DEVICE,
-        unix_ms: 1,
-        home: &home,
-    };
-    let mut launch = match real_voice::second_route(&given).map_err(io::Error::other)? {
-        real_voice::SecondRoute::Relay(relay) => real_voice::prepare_second_relay(&setup, &relay)?,
-        real_voice::SecondRoute::Own(_) => return Err(io::Error::other("own keys given")),
-    };
-    // The voice asks no model of its own here, and takes only an https address for one.
+    // The settings file of hearing and speaking, and the key it names. They take only an https address for a model.
+    let key_home = dir.join("voice");
+    fs::create_dir_all(&key_home)?;
+    private(&key_home.join("relay.key"), &token)?;
     let settings = json!({
         "llm_base_url": "https://model.invalid",
         "llm_model": "lamp-mind",
-        "llm_credential_file": launch.key_home.join("relay.key"),
+        "llm_credential_file": key_home.join("relay.key"),
         "deepseek_base_url": "https://model.invalid",
         "stt_base_url": format!("http://{hears_at}"),
         "stt_model": "split",
         "tts_provider": "openai",
         "tts_base_url": format!("http://{speaks_at}"),
     });
-    private(&launch.key_home.join("second.json"), &settings.to_string())?;
-    pai_sim::brain::hand_voice_to_mind(&mut launch.set);
-    launch
-        .set
-        .retain(|(name, _)| name != "PAI_SECOND_SPEECH_MODEL");
-    launch.set.extend(real_voice::say_environment(&dir));
-    launch.set.extend(real_voice::name_environment());
-    launch
-        .set
-        .push(("PAI_VOICE_LOOPBACK_SERVICES".into(), "on".into()));
+    private(&key_home.join("second.json"), &settings.to_string())?;
 
     let mind_settings = dir.join("mind.json");
     let mut own = settings.clone();
@@ -799,28 +753,9 @@ fn main() -> io::Result<()> {
         }
     });
 
-    // As the lamp's own unit starts it.
-    launch.set.extend(
-        include_str!("../../voice/pai-voice.service")
-            .lines()
-            .filter_map(|line| line.strip_prefix("Environment=")?.split_once('='))
-            .filter(|(name, _)| HEARING_SWITCHES.contains(name))
-            .map(|(name, value)| (name.to_owned(), value.to_owned())),
-    );
-    launch.set.push((
-        "PAI_SAME_VOICE_MODEL".into(),
-        bin.join("3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx")
-            .display()
-            .to_string(),
-    ));
-    launch.args.extend(
-        ["--endpoint", "smart-turn-fast", "--call-wait-ms", "2000"].map(std::convert::Into::into),
-    );
-    let voice = real_voice::environment(&launch, std::env::vars_os());
-    // With `pai-sound` in BIN the new programs are in the voice's place, as `answers_aloud` starts them.
-    let in_its_place = bin.join("pai-sound").exists();
-    let (log, listens) = if in_its_place {
-        let settings = launch.key_home.join("second.json").display().to_string();
+    // Hearing and speaking, as `answers_aloud` starts them.
+    let log = {
+        let settings = key_home.join("second.json").display().to_string();
         let root = bus_root.display().to_string();
         let of =
             |list: &[&str]| -> Vec<String> { list.iter().map(|&word| word.to_owned()).collect() };
@@ -864,20 +799,10 @@ fn main() -> io::Result<()> {
             })?;
             running.0.push(child);
         }
-        (dir.join("pai-sound.log"), "the microphone hears")
-    } else {
-        running.0.push(start(
-            &launch.program,
-            &launch.args,
-            &dir.join("pai-voice.log"),
-            &mut |command| {
-                command.env_clear().envs(voice.iter().cloned());
-            },
-        )?);
-        (dir.join("pai-voice.log"), "listening_ready")
+        dir.join("pai-sound.log")
     };
     let ready = Instant::now();
-    while !fs::read_to_string(&log)?.contains(listens) {
+    while !fs::read_to_string(&log)?.contains("the microphone hears") {
         if ready.elapsed() > Duration::from_secs(60)
             || running.0.last_mut().unwrap().try_wait()?.is_some()
         {
