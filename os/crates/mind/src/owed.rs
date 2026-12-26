@@ -28,8 +28,7 @@
 //! - The end of work they asked for is owed them in the same way ([`Mind::work`]), and so is a no that
 //!   came after the talk had told them that it was asked ([`Mind::refused_since`]).
 //! - When the model had no words for it, or kept quiet, the next ask is said in plain ones, made from the person's.
-//!   So it is when no voice could make the sound of the last ones, and while the internet is away (`robot/online`):
-//!   the sound of the lamp's own lines is kept.
+//!   So it is while the voice's own service is away (`voice/link`): those are rendered already.
 use crate::acts::{SCHEDULE_CALL, WORK_TOLD};
 use crate::held::{SaidTo, split};
 use crate::model::Ask;
@@ -45,9 +44,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
-
-/// `pai-speak`'s word for it: no voice could make its sound.
-const NO_SOUND: &str = "unavailable";
 
 /// What the ask of `pai-act` says of it: that there is one, and none of the person's words.
 const WHAT: &str = "tell the person that what they asked to be told of is due";
@@ -410,7 +406,7 @@ impl Owed {
         if !unheard || why == VOICE {
             self.written = None;
         }
-        self.plain = [MODEL, LATE, UNSAID, NO_WORDS, NO_SOUND].contains(&why);
+        self.plain = [MODEL, LATE, UNSAID, NO_WORDS].contains(&why);
         if !self.said {
             self.anew();
         }
@@ -631,7 +627,7 @@ impl Mind {
                 None => Wording::Ask(format!("{WORK_ASK} {}{}", owed.uncut(), owed.begun_note())),
             });
         }
-        // The model's words need the voice's service; the sound of the plain ones is kept.
+        // The model's words need the voice's service; the plain ones are rendered already.
         if owed.plain || away {
             owed.sent_with = vec![owed.item.clone()];
             return Some(Wording::Plain(plain(&owed.item)));
@@ -2470,22 +2466,6 @@ mod tests {
         assert!(worded(&mind, &first).await.said);
         room.away.store(true, Ordering::SeqCst);
         *room.end.lock().unwrap() = Some((Went::Dropped, Some("expired")));
-        mind.due(&one(1));
-        let next = room.asked.lock().unwrap().last().unwrap().clone();
-        assert!(worded(&mind, &next).await.said);
-        let said = room.said.lock().unwrap().last().unwrap().clone();
-        assert_eq!(said, format!("{} call Ana", pai_msgs::RING_REMINDER_DUE));
-        assert_eq!(model.asked().len(), 1);
-    }
-
-    /// No voice could make the sound of the model's words: the next ask is said in plain ones, and nobody is asked.
-    #[tokio::test]
-    async fn words_no_voice_could_say_are_said_in_plain_ones() {
-        let (room, mind, model) = lamp(vec![Turn::says(&["Time to call Ana."])]);
-        mind.due(&one(1));
-        let first = room.asked.lock().unwrap()[0].clone();
-        assert!(worded(&mind, &first).await.said);
-        *room.end.lock().unwrap() = Some((Went::Failed, Some(NO_SOUND)));
         mind.due(&one(1));
         let next = room.asked.lock().unwrap().last().unwrap().clone();
         assert!(worded(&mind, &next).await.said);

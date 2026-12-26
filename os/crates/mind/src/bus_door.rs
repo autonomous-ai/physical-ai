@@ -1138,6 +1138,13 @@ impl Senses for BusSenses {
             .and_then(|said| said.parse::<GateSenses>().ok())
             .is_some_and(|gate| gate.open)
     }
+    fn voice_away(&self) -> bool {
+        use pai_msgs::{Link, VoiceLink};
+        let link = self.bus.latest(VoiceLink::TOPIC).ok().flatten();
+        link.filter(|said| !said.expired)
+            .and_then(|said| said.parse::<VoiceLink>().ok())
+            .is_some_and(|link| link.state == Link::Unavailable)
+    }
     fn time(&self) -> Option<String> {
         crate::time::told_now()
     }
