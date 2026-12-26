@@ -9,9 +9,9 @@ hear/stream.rs KEEP_ALIVE	plumbing	the service closes a socket that is quiet for
 hear/stream.rs MAX_MESSAGE	plumbing	the largest message taken from the service
 hear/stream.rs QUEUE	plumbing	sound that may wait to be written; more means the service stopped reading, and the line is read whole
 hear/stream.rs RATE	plumbing	samples a second
-hear/turn.rs ASKS_FOR	plumbing	`CallPause::LASTS` of msgs, in the blocks this file counts in
 hear/turn.rs ASKED_AT	plumbing	when the end-of-turn model is asked: the quiet it was trained on, 200 ms, as pai-voice's
 hear/turn.rs ASKED_OF	signal	speech too short for the end-of-turn model to judge, as pai-voice's
+hear/turn.rs ASKS_FOR	plumbing	`CallPause::LASTS` of msgs, in the blocks this file counts in
 hear/turn.rs BEGINS	signal	60 ms of the speech detector's yes begin a line, as pai-voice's
 hear/turn.rs BETWEEN_ENDS	reflex	quiet that ends a line when the mind says nothing and the model is unsure, as pai-voice's; the mind's word comes first
 hear/turn.rs BLOCK	plumbing	samples in 10 ms, the speech detector's own block
