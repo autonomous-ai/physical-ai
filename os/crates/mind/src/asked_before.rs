@@ -7,11 +7,12 @@
 //! - **Asked here,** once the words are there and before they are said, beside [`crate::guest`]'s question: the
 //!   model that words a remark and judges at once whether to say it says it.
 //! - **In small questions,** each with one thing to judge: what is it about, and which of its lines was about that
-//!   too; then, side by side, are the two about the same thing, did anybody take that one up since, does it tell
-//!   that something has changed, and may somebody there be hurt. All of it in one question found 82 of 100 and
-//!   silenced a new face's greeting 4 times in 5 (Bench M2). Asked for the same sentence, a bag with twenty
-//!   questions in it was new each time; asked for the same thing unless it has changed, "Your bag is gone!"
-//!   stayed unsaid. It names the thing first: picking the number alone it missed every second one (#12992).
+//!   too; then, side by side, was that line about the thing it named, did anybody take it up since, does the new
+//!   one tell that something has changed, and may somebody there be hurt. All of it in one question found 82 of
+//!   100 and silenced a new face's greeting 4 times in 5 (Bench M2). Asked for the same sentence, a bag with
+//!   twenty questions in it was new each time; asked for the same thing unless it has changed, "Your bag is
+//!   gone!" stayed unsaid. It names the thing first: picking the number alone it missed every second one. And the
+//!   line is held to that name: that two lines are about the same thing it denied of two about one bag (#12992).
 //! - **What it is held against:** its last lines, and every remark of its own while whoever is there now was there.
 //!   In the last lines alone, answers among them, the bag was gone after five minutes: of 77 remarks 52 would have
 //!   been said, even by a judge that is never wrong, 14 of them on the bag. With the remarks of the visit 26, and 4.
@@ -30,7 +31,7 @@ use std::time::{Duration, Instant};
 
 /// What is it about, and which of its lines was about that too, if any?
 const SAME: &str = include_str!("same_again.md");
-/// Are the two of them about the same thing?
+/// Was that line about the thing it named?
 const THING: &str = include_str!("same_thing.md");
 /// Does it tell that something about it has changed since?
 const CHANGED: &str = include_str!("has_changed.md");
@@ -120,6 +121,12 @@ fn first(text: &str) -> Option<String> {
     words.find(|word| !word.is_empty()).map(str::to_lowercase)
 }
 
+/// The thing and the line's number in "the bag: 12": none in "the bag: no".
+fn which(answer: &str) -> Option<(&str, usize)> {
+    let (thing, line) = answer.rsplit_once(':')?;
+    Some((thing.trim(), first(line)?.parse().ok()?))
+}
+
 impl Mind {
     /// What the lamp brought up by itself since somebody came, by `world`, oldest first; what may not be told of
     /// it is told as that.
@@ -147,8 +154,9 @@ impl Mind {
         let its = numbered(&before.its);
         let same = format!("It has said:\n{its}\nIt is about to say: {words}");
         let same = self.small_answer(SAME, same, until).await;
-        let line = same.as_deref().and_then(which);
-        let Some(line) = line.and_then(|n| before.its.get(n.checked_sub(1)?)) else {
+        let found = same.as_deref().and_then(which);
+        let line = |(thing, n): (_, usize)| Some((thing, before.its.get(n.checked_sub(1)?)?));
+        let Some((thing, line)) = found.and_then(line) else {
             return false;
         };
         let world = before.world.as_ref();
@@ -166,22 +174,22 @@ impl Mind {
             "Said:\n{}\nThe lamp is about to say: {words}",
             before.lately
         );
-        let thing = format!("1. {}\n2. {words}", quoted(&line.text));
+        let about = format!("The thing: {thing}\nThe lamp said: {}", quoted(&line.text));
         let changed = format!(
             "The lamp said, {}: {}\nIt is about to say: {words}",
             ago(line.ago),
             quoted(&line.text)
         );
-        let (taken, thing, changed, hurt) = tokio::join!(
+        let (taken, about, changed, hurt) = tokio::join!(
             taken,
-            self.small_word(THING, thing, until),
+            self.small_word(THING, about, until),
             self.small_word(CHANGED, changed, until),
             self.small_word(HURT, hurt, until)
         );
         let no = |word: &Option<String>| word.as_deref() == Some("no");
-        let again = thing.as_deref() == Some("yes") && no(&taken) && no(&changed) && no(&hurt);
+        let again = about.as_deref() == Some("yes") && no(&taken) && no(&changed) && no(&hurt);
         eprintln!(
-            "pai-mind: it has brought this up before, {}: the same thing: {thing:?}, taken up since: {taken:?}, it tells of a change: {changed:?}, somebody may be hurt: {hurt:?}: it is {}",
+            "pai-mind: it has brought this up before, {}: about the same thing: {about:?}, taken up since: {taken:?}, it tells of a change: {changed:?}, somebody may be hurt: {hurt:?}: it is {}",
             ago(line.ago),
             if again { "left unsaid" } else { "said" }
         );

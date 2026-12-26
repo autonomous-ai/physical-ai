@@ -15771,7 +15771,7 @@ async fn the_talker_may_leave_the_streams_remark_unsaid() {
 
 /// The thinking brings up once more what somebody left open: it isn't told of its own words. Once it is
 /// worded the model is asked what it is about and which of the lamp's lines was about that too, and only then
-/// whether the two are about the same thing, whether they took that one up, whether it tells of a change and
+/// whether that line was about the thing it named, whether they took that one up, whether it tells of a change and
 /// whether somebody may be hurt. The same thing, left open, with nothing changed and nobody hurt: it stays
 /// unsaid and is taken, its nod with it. Any other word says it, and so does no answer. Where the lamp has said
 /// nothing to them nobody is asked, nor for an answer to a line; and with no word from anybody since, not
@@ -15903,7 +15903,7 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
             }
             let told = "The lamp said, 4 min ago: \"What's your name?\"\nIt is about to say: \"So, who am I";
             assert!(asks[4].words.contains(told), "{}", asks[4].words);
-            let told = "1. \"What's your name?\"\n2. \"So, who am I";
+            let told = "name\nThe lamp said: \"What's your name?\"";
             assert!(asks[3].words.contains(told), "{}", asks[3].words);
         }
     }
