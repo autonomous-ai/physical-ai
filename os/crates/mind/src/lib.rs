@@ -3182,7 +3182,7 @@ impl Mind {
                         state != "started" && state != outcomes::NOT_BEGUN
                     };
                     there = (!turned.is_empty()).then(|| turned.iter().all(ended));
-                    answer.view_us = pai_bus::monotonic_us();
+                    answer.view_us = clock::now_us();
                 }
             }
             // A superseded answer's acts were promised by its words heard: asked, unless a newer
@@ -3475,7 +3475,7 @@ impl Mind {
         let changed = (awaited.iter()).any(|act| acts::changes_the_view(&calls[act.0].name));
         self.came_to(awaited, &mut results).await;
         if changed {
-            answer.view_us = pai_bus::monotonic_us();
+            answer.view_us = clock::now_us();
         }
         for (at, whether) in ask_them {
             // What didn't begin leaves nothing to ask.
@@ -4773,7 +4773,8 @@ struct Answer {
     marked: u32,
     /// The pictures it saw ([`see`]), by the call that asked for each, until the model is given them.
     pictures: std::collections::HashMap<String, Vec<u8>>,
-    /// When its own acts last changed what a picture shows ([`acts::changes_the_view`]): 0, not yet.
+    /// When its own acts last changed what a picture shows ([`acts::changes_the_view`]), on [`clock::now_us`]'s
+    /// clock: 0, not yet.
     view_us: u64,
     /// The acts it called, begun or waiting their turn, that no mark has named yet: the first mark
     /// of one is that act (the PM, 25 Dec), as the model writes "[bob] Like this!" of the bob it
