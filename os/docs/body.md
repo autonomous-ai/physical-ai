@@ -92,9 +92,14 @@ run on a lamp.
   after the old runtime stopped, all five had torque off and goals 18 to 39
   counts from where they were), and torque on alone would send it there. So
   for each such joint it writes the goal (42) as the position just read,
-  then torque on (40), each acknowledged. About 100 ms later it reads all
-  five again; a joint it gave torque that moved more than 12 counts ends the
-  run refused, its goal written where it went ("wrist_roll moved 30 counts
+  then torque on (40), each acknowledged. When a joint is pressed just
+  past its limit, the body holds at the edge. This applies to a hold at
+  the last good reading, within the same 12 counts allowed when taking
+  hold. The arm uses its active window, the head and base their stored
+  ranges. A reading farther out still fails the check before torque.
+  About 100 ms later it reads all five again. A joint more than 12 counts
+  from either its starting position or its written goal ends the run
+  refused, its goal written where it went ("wrist_roll moved 30 counts
   when its torque came on"). Otherwise it starts as usual. The report counts
   the torque writes (`torque_writes`) and names the joints
   (`torque_given`).

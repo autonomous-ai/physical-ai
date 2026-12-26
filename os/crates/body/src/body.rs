@@ -3694,6 +3694,8 @@ impl<P: PortIo, R: Runtime> Bus<'_, P, R> {
         arm: Option<[u16; 2]>,
     ) -> Result<[u16; 3], String> {
         self.bound_head(&mut goals);
+        // A final move home can include the arm held where it was read.
+        let arm = arm.map(|at| self.measured_arm_hold(at));
         self.write_goals(goals, arm, Self::goal_refused)?;
         Ok(goals)
     }
@@ -3729,11 +3731,37 @@ impl<P: PortIo, R: Runtime> Bus<'_, P, R> {
         bounded
     }
 
-    /// The same for a hold: each goal where its joint is, or the one already
-    /// written to it (stop pushing, the settle at rest). Nothing moves, so a
-    /// head or base goal is checked against its own stored range
-    /// (`hold_refused`), as `write_goal`'s is (#3558).
+    /// A hold at the last good reading can be just beyond the edge,
+    /// pressed there by a hand. As for taking up after a slump, move
+    /// the goal only within the tolerance for taking hold. A goal that
+    /// is not that reading, or any farther out, still faces the guard
+    /// unchanged. The head holds to its stored range, not the inset
+    /// motion window. The arm keeps its active recovery window.
+    fn measured_hold(&mut self, joint: Joint, at: u16) -> u16 {
+        if self.left[joint.index()] || self.good[joint.index()] != Some(at) {
+            return at;
+        }
+        let window = if ARM.contains(&joint) {
+            self.window(joint)
+        } else {
+            self.ranges[joint.index()]
+        };
+        let edge = at.max(window.0).min(window.1);
+        if edge != at && edge.abs_diff(at) <= TAKE_HOLD_SLACK {
+            self.bound_goal(joint, at, window)
+        } else {
+            at
+        }
+    }
+
+    fn measured_arm_hold(&mut self, arm: [u16; 2]) -> [u16; 2] {
+        std::array::from_fn(|index| self.measured_hold(ARM[index], arm[index]))
+    }
+
+    /// Hold each joint where it is or at its last written goal.
     fn send_holds(&mut self, goals: [u16; 3], arm: Option<[u16; 2]>) -> Result<(), String> {
+        let goals = std::array::from_fn(|index| self.measured_hold(COMMANDED[index], goals[index]));
+        let arm = arm.map(|at| self.measured_arm_hold(at));
         self.write_goals(goals, arm, Self::hold_refused)
     }
 
@@ -3845,6 +3873,7 @@ impl<P: PortIo, R: Runtime> Bus<'_, P, R> {
         if self.left[joint.index()] {
             return Ok(());
         }
+        let goal = self.measured_hold(joint, goal);
         if let Some(stop) = self.hold_refused(joint, goal) {
             return Err(self.refuse(stop));
         }
@@ -4969,23 +4998,32 @@ fn take_hold<P: PortIo, R: Runtime>(
         }
     };
     report.last = Some(now);
-    let moved: Vec<(Joint, u16)> = joints
+    let missed: Vec<(Joint, u16, u16)> = joints
         .iter()
         .filter(|joint| !bus.left[joint.index()])
         .map(|joint| {
             let index = joint.index();
-            (*joint, now[index].position.abs_diff(found[index].position))
+            // Check both the actual movement and the goal we wrote.
+            // Bounding the goal must not give the joint a second allowance.
+            let at = found[index].position;
+            let target = bus.goals[index].unwrap_or(at);
+            let read = now[index].position;
+            (*joint, read.abs_diff(at), read.abs_diff(target))
         })
-        .filter(|(_, by)| *by > TAKE_HOLD_SLACK)
+        .filter(|(_, by, off)| *by > TAKE_HOLD_SLACK || *off > TAKE_HOLD_SLACK)
         .collect();
-    if let Some((joint, by)) = moved.first() {
+    if let Some(&(joint, by, off)) = missed.first() {
         // Nothing keeps pushing a joint that went somewhere.
-        for (joint, _) in &moved {
+        for (joint, ..) in &missed {
             let at = now[joint.index()].position;
             let _ = bus.write_goal(*joint, at, false);
         }
         return Err(Stop::Refused {
-            why: format!("{joint} moved {by} counts when its torque came on"),
+            why: if by > TAKE_HOLD_SLACK {
+                format!("{joint} moved {by} counts when its torque came on")
+            } else {
+                format!("{joint} was {off} counts from its goal when its torque came on")
+            },
         });
     }
     Ok(now)
@@ -7646,7 +7684,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 let mut outcome = Ok(());
                 if stop_pushing {
                     outcome = bus.write_goal(joint, at, false);
-                    arm_written[index] = at;
+                    if let Some(goal) = bus.goals[joint.index()] {
+                        arm_written[index] = goal;
+                    }
                 }
                 for value in torques {
                     if outcome.is_ok() {
@@ -13852,18 +13892,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             // `--torque on` takes hold, its goal first and then its torque.
             let all: Vec<Joint> = COMMANDED.into_iter().chain(ARM).collect();
             let taken = if by_hand { &COMMANDED[..] } else { &all };
-            // A hand may still press a head joint past the end of its range. Its torque is off
-            // here, so the goal at that end moves it: only as far as a joint may move as its torque
-            // comes on (`TAKE_HOLD_SLACK`). Farther, it is refused as it is.
-            let mut held_there = slumped_at;
-            for joint in COMMANDED {
-                let at = &mut held_there[joint.index()].position;
-                let held = bus.hold_at(joint, *at);
-                if at.abs_diff(held) <= TAKE_HOLD_SLACK {
-                    *at = held;
-                }
-            }
-            let now = match take_hold(bus, &mut report, taken, &held_there) {
+            // Keep the original readings for the check after torque comes on.
+            let now = match take_hold(bus, &mut report, taken, &slumped_at) {
                 Ok(now) => now,
                 Err(Stop::Refused { why }) => {
                     break Stop::Overload {

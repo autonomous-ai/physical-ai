@@ -33403,3 +33403,122 @@ fn a_lamp_sitting_low_plays_every_recording_with_the_arm_it_has_room_for() {
         }
     });
 }
+
+/// A measured hold only a few counts past the edge must not end the
+/// run. The same number as an unmeasured goal must still be refused.
+#[test]
+fn a_hold_just_past_the_edge_stays_in_range_at_each_write() {
+    for joint in Joint::ALL {
+        for high in [false, true] {
+            let i = joint.index();
+            let up = Some(lamp_4ace_standing());
+            let (low, top) = ARM
+                .iter()
+                .position(|&j| j == joint)
+                .map_or(PAI_52E6_RANGES[i], |n| arm_windows(up)[n]);
+            let edge = if high { top } else { low };
+            let outside = |by| if high { edge + by } else { edge - by };
+            for by in [TAKE_HOLD_SLACK, TAKE_HOLD_SLACK + 1] {
+                let at = outside(by);
+                let (mut lamp, mut clock) = folded(Duration::from_secs(1));
+                lamp.may_take_hold = true;
+                lamp.servos[i].position = f32::from(at);
+                lamp.servos[i].goal = at;
+                lamp.servos[i].status = 0;
+                let mut bus = Bus::new(&mut lamp, &mut clock, up);
+                for head in COMMANDED {
+                    bus.ranges[head.index()] = PAI_52E6_RANGES[head.index()];
+                }
+                bus.windows = bus.ranges.map(own_window);
+                let found = bus.samples().unwrap();
+                let head = COMMANDED.map(|j| found[j.index()].position);
+                let arm = ARM.map(|j| found[j.index()].position);
+                let valid = by == TAKE_HOLD_SLACK;
+                let check = |bus: &Bus<'_, Lamp, Clock>| {
+                    assert_eq!(bus.goals[i], valid.then_some(edge), "{joint:?}, {at}");
+                };
+                assert_eq!(
+                    bus.send_holds(head, Some(arm)).is_ok(),
+                    valid,
+                    "hold {joint:?}, {at}"
+                );
+                check(&bus);
+                if ARM.contains(&joint) {
+                    assert_eq!(
+                        bus.send_goals(head, Some(arm)).is_ok(),
+                        valid,
+                        "move {joint:?}, {at}"
+                    );
+                    check(&bus);
+                }
+                assert_eq!(
+                    bus.write_goal(joint, at, true).is_ok(),
+                    valid,
+                    "single {joint:?}, {at}"
+                );
+                check(&bus);
+                assert!(bus.hold_refused(joint, at).is_some());
+                // Even one count past the edge is refused if it isn't the reading.
+                assert!(bus.write_goal(joint, outside(1), true).is_err());
+                check(&bus);
+            }
+        }
+    }
+}
+
+#[test]
+fn torque_takes_a_nearby_hold_at_the_edge_but_never_pulls_a_far_joint_in() {
+    let up = Some(lamp_4ace_standing());
+    let edge = arm_windows(up)[1].1;
+    let joint = Joint::ElbowPitch;
+    for by in [TAKE_HOLD_SLACK, TAKE_HOLD_SLACK + 1] {
+        let (mut lamp, mut clock) = folded(Duration::from_secs(1));
+        lamp.may_take_hold = true;
+        lamp.arm_moves = true;
+        let servo = &mut lamp.servos[joint.index()];
+        servo.torque = 0;
+        servo.status = 0;
+        servo.position = f32::from(edge + by);
+        servo.goal = edge + by;
+        let mut bus = Bus::new(&mut lamp, &mut clock, up);
+        let found = bus.samples().unwrap();
+        let result = take_hold(&mut bus, &mut spare_report(), &[joint], &found);
+        if by == TAKE_HOLD_SLACK {
+            assert!(result.is_ok(), "{result:?}");
+            assert_eq!(bus.goals[joint.index()], Some(edge));
+        } else {
+            assert!(matches!(result, Err(Stop::Window { .. })));
+            assert_eq!(bus.goals[joint.index()], None);
+        }
+    }
+}
+
+/// A missed goal write can carry the joint too far from its first
+/// reading or too far from the edge. Neither gets a second allowance.
+#[test]
+fn torque_takes_a_nearby_hold_without_doubling_the_slack() {
+    let edge = PAI_52E6_RANGES[ROLL].1;
+    let at = edge + TAKE_HOLD_SLACK;
+    for stale in [edge - 1, at + 1] {
+        let (mut lamp, mut clock) = folded(Duration::from_secs(1));
+        lamp.may_take_hold = true;
+        lamp.servos[ROLL].torque = 0;
+        lamp.servos[ROLL].position = f32::from(at);
+        lamp.servos[ROLL].goal = stale;
+        lamp.drops_goal = Some(ROLL);
+        let mut bus = Bus::new(&mut lamp, &mut clock, None);
+        bus.ranges = PAI_52E6_RANGES;
+        bus.windows = bus.ranges.map(own_window);
+        let found = bus.samples().unwrap();
+        let result = take_hold(&mut bus, &mut spare_report(), &[Joint::WristRoll], &found);
+        let Err(Stop::Refused { why }) = result else {
+            panic!("missed hold: {result:?}");
+        };
+        let detail = if stale < edge {
+            "moved"
+        } else {
+            "from its goal"
+        };
+        assert!(why.contains(detail), "{why}");
+    }
+}
