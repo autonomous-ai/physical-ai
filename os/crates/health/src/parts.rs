@@ -200,16 +200,10 @@ pub fn with_reach(online: Online, verdict: Option<bool>) -> Online {
 /// internet not answering is offline from `reach` with the link up too: on
 /// the second route as the only voice the link stays ready until a turn
 /// fails, so the lamp would say online through an outage nobody spoke in.
-/// With no part that has such a link, as without `pai-voice`, the probe alone says it.
 pub fn with_idle_reach(online: Online, verdict: Option<bool>) -> Online {
     match (online.online, verdict) {
         (Some(true), Some(false)) => Online {
             online: Some(false),
-            from: "reach".into(),
-            down_for_s: None,
-        },
-        (None, Some(_)) => Online {
-            online: verdict,
             from: "reach".into(),
             down_for_s: None,
         },
