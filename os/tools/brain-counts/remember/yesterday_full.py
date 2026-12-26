@@ -80,6 +80,8 @@ def how_much(args):
     """HOW_MUCH=1: Builder #2's 15069dbe80, whether memory has more than this. 2: the days' sentence also when the days come with words."""
     if not os.environ.get("HOW_MUCH"):
         return {}
+    if os.environ["HOW_MUCH"] == "3" and args.get("words") and (args.get("from") or args.get("to")):  # Builder #2's c0eaf6f597
+        return {"how_much": "This is everything that you were asked to keep on these days, and all of what was said then that these words find."}
     return {"how_much": "This is all that these words find. Other words may find more." if args.get("words")
             and not (os.environ["HOW_MUCH"] == "2" and (args.get("from") or args.get("to"))) else "This is all that memory has of these days."}
 
