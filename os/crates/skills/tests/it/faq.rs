@@ -483,7 +483,7 @@ fn every_skill_abilities_speaks_of_is_named_so_its_state_is_told() {
 // Review regression (Reviewer-three on #5822): a 2,400-byte section with a
 // permitted hour of room presence loaded, and forty presence spells told
 // beside it made a `use_skill` answer of 4,988 bytes, past what the link
-// carries (`pai_voice::tools::sendable`). Knowledge and `[history]` are
+// carries. Knowledge and `[history]` are
 // now refused together at load, so what loads stays sendable.
 #[test]
 fn reviewer_three_history_and_knowledge_answer_stays_sendable() {
@@ -623,7 +623,7 @@ fn the_about_section_names_the_product_page_and_no_price() {
 
 /// #8729: the agent section never names Linked accounts, says an agent is
 /// no account to link, and its call is told, beside it, which agent and
-/// text model this lamp uses now (`pai_voice::faq_now`), still within what the link carries.
+/// text model this lamp uses now, still within what the link carries.
 #[test]
 fn the_agent_answer_names_no_linked_accounts_and_is_told_this_lamp_now() {
     let skill = faq();

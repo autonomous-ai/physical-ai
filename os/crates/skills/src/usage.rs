@@ -62,7 +62,7 @@ pub enum Source {
 
 /// Who asked for a skill made on this lamp, as its card's front matter
 /// says it: `made_by: voice` or `made_by: app`, written when the voice
-/// packs it (`crate::installed::Maker`), inside the package, so its
+/// packed it, inside the package, so its
 /// SHA-256 and the spoken yes cover it. A skill written in the app (`written:
 /// app`) is the app's too. A card that says neither was made before the
 /// maker was written on it: `Unknown`, never guessed.
@@ -318,7 +318,11 @@ fn lock_file(path: &Path, make: bool) -> io::Result<fs::File> {
 }
 
 fn held(folder: &Path, wait: Duration, make: bool) -> io::Result<Option<fs::File>> {
-    let lock = match lock_file(&folder.join(LOCK), make) {
+    hold_counts(&folder.join(LOCK), wait, make)
+}
+
+pub(crate) fn hold_counts(path: &Path, wait: Duration, make: bool) -> io::Result<Option<fs::File>> {
+    let lock = match lock_file(path, make) {
         Ok(lock) => lock,
         Err(error) if !make && error.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(error),
@@ -335,7 +339,7 @@ fn held(folder: &Path, wait: Duration, make: bool) -> io::Result<Option<fs::File
                     io::ErrorKind::WouldBlock,
                     format!(
                         "{}: held by another run for {} ms",
-                        folder.join(LOCK).display(),
+                        path.display(),
                         wait.as_millis()
                     ),
                 ));

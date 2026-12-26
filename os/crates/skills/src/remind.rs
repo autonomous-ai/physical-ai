@@ -5,8 +5,7 @@
 //! sets one at the next 22:00; `remind = { in = "1h", words = "..." }` one an
 //! hour from the run.
 //!
-//! - **The words are the skill's**, fixed when it loads, with the limits a
-//!   made skill's say has (`crate::installed::say_text`): at most
+//! - **The words are the skill's**, fixed when it loads, with at most
 //!   [`MOST_WORDS_CHARS`] characters, one or two sentences, no web address,
 //!   no quotes, braces or backticks, and no control or format character.
 //!   Never a model's words at run time.
@@ -32,8 +31,7 @@ pub const MOST_A_DAY: usize = 3;
 /// The window [`MOST_A_DAY`] counts in.
 pub const DAY_US: u64 = 86_400_000_000;
 /// The longest reminder's words, in characters: 120, a made skill's say's
-/// bound when #6066 set it (`crate::installed::MOST_SAY_TEXT_CHARS`,
-/// 300 since #7245). Not raised with it: the schedule keeps a reminder's
+/// bound when #6066 set it. The schedule keeps a reminder's
 /// text in at most [`MOST_WORDS_BYTES`] bytes, which 120 Vietnamese
 /// letters, under 2.5 bytes each as written, stay within.
 pub const MOST_WORDS_CHARS: usize = 120;
@@ -220,8 +218,7 @@ pub(crate) fn is_format(c: char) -> bool {
 }
 
 /// A reminder's words, trimmed, if they are plain text a person hears as
-/// written: the rules of a made skill's say
-/// (`crate::installed::say_text`).
+/// written.
 pub fn plain_words(text: &str) -> Option<String> {
     let text = text.trim();
     let lower = text.to_lowercase();
