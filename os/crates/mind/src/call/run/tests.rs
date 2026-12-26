@@ -8,7 +8,8 @@ use crate::{Decision, Mind, aloud};
 use pai_bus::{Bus, Subscriber, monotonic_us};
 use pai_msgs::{
     CallKind, CallPause, CallVerdict, CalledWhy, Finished, GateHold, GateSenses, HearingHeard,
-    HearingLine, OverWhat, RobotOutcome, SaidLine, StopHeard, StopSettled, VoiceState, WorldState,
+    HearingLine, HearingWord, OverWhat, RobotOutcome, SaidLine, SpeakerPlayed, StopHeard,
+    StopSettled, VoiceSaying, VoiceState, WorldState,
 };
 use serde_json::json;
 use std::path::PathBuf;
@@ -268,6 +269,73 @@ async fn a_stop_written_as_another_word_is_asked_about_and_told_as_it_sounded() 
     assert_eq!(told, [true, false]);
 }
 
+/// "Stop" over its story, which no line has: the model is asked by what stood in that sound, with the lamp's own words of
+/// that moment beside it, and the stop is said before the word is known. Its next word is one of the story: nothing is said.
+#[tokio::test]
+async fn a_stop_word_over_its_story_is_asked_about_with_what_it_was_saying() {
+    let model = Scripted::new(vec![Turn::says(&["stop"]), Turn::says(&["person"])]);
+    let mut lamp = Lamp::new("over", Some(model.clone()));
+    lamp.room();
+    let bus = lamp.bus.clone();
+    let says = |topic: &str, of: &pai_bus::Declaration, who: &str| {
+        bus.publisher_declared(topic, of, who).unwrap()
+    };
+    let mut known = bus.subscribe(StopSettled::TOPIC, "test").unwrap();
+    let mut stops = says(StopHeard::TOPIC, &StopHeard::declaration(), "stop");
+    let mut hearing = says(HearingHeard::TOPIC, &HearingHeard::declaration(), "hear");
+    let mut read = says(HearingWord::TOPIC, &HearingWord::declaration(), "hear");
+    let mut saying = says(VoiceSaying::TOPIC, &VoiceSaying::declaration(), "speak");
+    let mut played = says(SpeakerPlayed::TOPIC, &SpeakerPlayed::declaration(), "sound");
+    let story_us = monotonic_us();
+    let piece = json!({"of": "say-1", "at": 0, "words": "and then the little fox", "from": 0, "to": 48_000});
+    saying.publish_json(story_us, &piece).unwrap();
+    let sound = SpeakerPlayed {
+        of: Some("say-1".into()),
+        from: 0,
+        to: 48_000,
+        start_us: story_us,
+        end_us: story_us + 2_000_000,
+        level: 0.5,
+        coming: Vec::new(),
+        ended: None,
+    };
+    played.publish_json(story_us, &sound).unwrap();
+    for (word_us, words, kind) in [
+        (
+            story_us + 1_900_000,
+            "then the little stop fox",
+            Some(CallKind::Stop),
+        ),
+        (story_us + 1_950_000, "the little fox", None),
+    ] {
+        lamp.room();
+        let listened = json!({"until_us": word_us - 1});
+        hearing.publish_json(monotonic_us(), &listened).unwrap();
+        let heard = json!({"score": 0.9, "ago_ms": 0, "word_us": word_us, "over": {"words": true}});
+        stops.publish_json(monotonic_us(), &heard).unwrap();
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let around = json!({"word_us": word_us, "from_us": story_us, "until_us": story_us + 2_000_000, "words": words});
+        read.publish_json(monotonic_us(), &around).unwrap();
+        until(&mut known, word_us).await;
+        let said = lamp.verdicts.recv(Duration::ZERO).unwrap();
+        let said = said.map(|said| said.parse::<CallVerdict>().unwrap());
+        let of = said.map(|said| (said.line, said.kind, said.ended_us));
+        assert_eq!(
+            of,
+            kind.map(|kind| (String::new(), Some(kind), Some(word_us)))
+        );
+    }
+    let asked = model.asked();
+    assert_eq!(asked.len(), 2);
+    assert!(
+        asked[0].words.contains(
+            "while you yourself were saying \"and then the little fox\", your microphone heard: \"then the little stop fox\""
+        ),
+        "{}",
+        asked[0].words
+    );
+}
+
 /// Until `stop/settled` says that every word up to `until_us` is known.
 async fn until(known: &mut Subscriber, until_us: u64) {
     let by = Instant::now() + Duration::from_secs(5);
@@ -342,23 +410,26 @@ async fn a_stop_word_in_a_line_lost_with_the_ears_is_a_stop() {
             .unwrap()
     };
     until(&mut known, 0).await;
+    // On the clock of now: a line that began long ago is given up.
+    let now_us = monotonic_us();
+    let ms = |ago: u64| now_us - ago * 1_000;
     let mut first = ears();
-    let open = json!({"until_us": 5_100, "line": {"id": "l-1", "start_us": 4_000}});
+    let open = json!({"until_us": ms(1), "line": {"id": "l-1", "start_us": ms(5)}});
     first.publish_json(monotonic_us(), &open).unwrap();
     tokio::time::sleep(Duration::from_millis(100)).await;
-    let heard = json!({"score": 0.96, "ago_ms": 0, "word_us": 5_000, "over": {"words": true}});
+    let heard = json!({"score": 0.96, "ago_ms": 0, "word_us": ms(2), "over": {"words": true}});
     stops.publish_json(monotonic_us(), &heard).unwrap();
-    until(&mut known, 4_999).await;
+    until(&mut known, ms(2) - 1).await;
     drop(first);
     let mut second = ears();
-    let past_it = json!({"until_us": 6_000});
+    let past_it = json!({"until_us": now_us});
     second.publish_json(monotonic_us(), &past_it).unwrap();
-    until(&mut known, 5_000).await;
+    until(&mut known, ms(2)).await;
     let said = lamp.verdicts.recv(Duration::ZERO).unwrap();
     let stop: CallVerdict = said.expect("said before it is known").parse().unwrap();
     assert_eq!(
         (stop.kind, stop.ended_us),
-        (Some(CallKind::Stop), Some(5_000))
+        (Some(CallKind::Stop), Some(ms(2)))
     );
 }
 

@@ -770,6 +770,50 @@ impl HearingHeard {
     }
 }
 
+/// What stands in the sound a stop word was heard in (`hearing/word`, contract 0.356). A person over the lamp's voice is taken
+/// out of the sound that lines begin by, and a line beside the lamp can go on for minutes, so the word is read by itself. It
+/// is there to settle that word alone: nobody answers it, nothing keeps it, and most of its words can be the lamp's own.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HearingWord {
+    /// Which word, as `stop/heard` names it.
+    pub word_us: u64,
+    /// The sound it was read from, on the clock of `mic2/over_voice`'s own stamps.
+    pub from_us: u64,
+    pub until_us: u64,
+    /// Absent when there were none in it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub words: Option<String>,
+    /// It couldn't be read: what the word was isn't known.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub words_unknown: bool,
+}
+
+impl HearingWord {
+    pub const TYPE: &str = "pai_msgs/HearingWord";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "hearing/word";
+    pub const WRITERS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-hear.service", "pai")];
+
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        if self.word_us == 0 || !(self.from_us..=self.until_us).contains(&self.word_us) {
+            return invalid("a word lies in the sound it was heard in".into());
+        }
+        if self.words.is_some() && self.words_unknown {
+            return invalid("words that are there are known".into());
+        }
+        if (self.words.as_ref())
+            .is_some_and(|words| words.trim().is_empty() || words.len() > HearingLine::WORDS_MOST)
+        {
+            return invalid("words are some, and no more than a line's".into());
+        }
+        Ok(())
+    }
+}
+
 /// Why a line was taken as said to the lamp.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -1937,6 +1981,7 @@ pub fn brain_v3_topics() -> Vec<(&'static str, Declaration)> {
         (crate::ActProgress::TOPIC, crate::ActProgress::declaration()),
         (HearingTurn::TOPIC, HearingTurn::declaration()),
         (HearingHeard::TOPIC, HearingHeard::declaration()),
+        (HearingWord::TOPIC, HearingWord::declaration()),
         (HearingLine::TOPIC, HearingLine::declaration()),
         (SttUse::TOPIC, SttUse::declaration()),
         (CallVerdict::TOPIC, CallVerdict::declaration()),

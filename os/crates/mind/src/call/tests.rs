@@ -1960,6 +1960,173 @@ fn a_stop_word_is_known_by_its_lines_words_or_by_nobody_having_spoken() {
     assert!(!call.sounds("l-1").stop);
 }
 
+/// What stands in the sound around the word heard at `word_us`.
+fn around(word_us: u64, words: Option<&str>) -> HearingWord {
+    HearingWord {
+        word_us,
+        from_us: word_us - 2 * S,
+        until_us: word_us,
+        words: words.map(str::to_owned),
+        words_unknown: false,
+    }
+}
+
+/// Its story, and a stop word heard over it at `heard_us`; with `line`, in one that is open, as a radio's is.
+fn over_a_story(line: bool, heard_us: u64) -> Call {
+    let mut call = Call::new();
+    call.voice(Voice::Speaking, 90 * S);
+    if line {
+        begun(&mut call, "l-1", 95 * S);
+    }
+    assert!(stop_heard(&mut call, None, heard_us));
+    call
+}
+
+/// A word is settled by what stands in its own sound: a stop, a "wait" or neither, also while a radio's line goes on for
+/// however long, and when it was let go already. Said in no line, it names none.
+#[test]
+fn a_stop_word_is_judged_by_the_sound_it_was_heard_in_and_waits_for_no_line() {
+    let heard_us = 100 * S + 300 * MS;
+    for (answer, kind) in [
+        (Answer::Asks(CallKind::Stop), Some(CallKind::Stop)),
+        (Answer::Asks(CallKind::Pause), Some(CallKind::Pause)),
+        (Answer::NotForIt, None),
+        (Answer::ForTheLamp, None),
+    ] {
+        for (line, let_go) in [("l-1", false), ("", false), ("", true)] {
+            let mut call = over_a_story(!line.is_empty(), heard_us);
+            if let_go {
+                call.listened(heard_us);
+                assert_eq!(call.settled_us(), heard_us);
+            }
+            assert!(call.word_read(&around(heard_us, Some("the fox Stop")), heard_us + 500 * MS));
+            // The ears go on, and even begin again: it is asked about.
+            call.listened(heard_us + S);
+            call.nobody_listens(None, heard_us + S);
+            assert_eq!(said(&mut call, heard_us + S), []);
+            assert_eq!(call.settled_us(), heard_us - 1, "{answer:?}");
+            call.word_judged(heard_us, answer, heard_us + S);
+            let told = take(&mut call, heard_us + S);
+            let of = |one: &CallVerdict| (one.line.clone(), one.kind, one.called.open);
+            let is = kind.map(|kind| (line.to_owned(), Some(kind), false));
+            let is: Vec<_> = is.into_iter().collect();
+            assert_eq!(
+                told.iter().map(of).collect::<Vec<_>>(),
+                is,
+                "{answer:?} {line:?}"
+            );
+            if line.is_empty() && kind.is_some() {
+                assert_eq!(
+                    told[0].ended_us,
+                    Some(heard_us),
+                    "nothing asked since is ended"
+                );
+            }
+            assert_eq!(call.settled_us(), heard_us, "{answer:?} {line:?}");
+            // Told once: the same word again is asked of nobody, and the line's next pause asks nothing of that sound.
+            if !line.is_empty() {
+                assert!(!call.word_read(&around(heard_us, Some("Stop")), heard_us + 2 * S));
+                assert!(!call.sounds("l-1").stop);
+            }
+        }
+    }
+}
+
+/// In no line: with no words in its sound nobody spoke, and where it couldn't be read, or the model gave no answer, it was a
+/// stop. In a line, that line's own words tell then.
+#[test]
+fn a_stop_words_sound_that_tells_nothing_is_a_stop_or_its_lines_to_tell() {
+    let heard_us = 100 * S + 300 * MS;
+    let stop = Some(CallKind::Stop);
+    let nothing = around(heard_us, None);
+    let unknown = HearingWord {
+        words_unknown: true,
+        ..nothing.clone()
+    };
+    for (read, is) in [
+        (&nothing, vec![]),
+        (&unknown, vec![(String::new(), false, stop)]),
+    ] {
+        let mut call = over_a_story(false, heard_us);
+        assert!(!call.word_read(read, heard_us + S));
+        assert_eq!(said(&mut call, heard_us + S), is);
+        assert_eq!(call.settled_us(), heard_us);
+
+        let mut call = over_a_story(true, heard_us);
+        assert!(!call.word_read(read, heard_us + S));
+        assert_eq!(said(&mut call, heard_us + S), []);
+        assert_eq!(call.settled_us(), heard_us - 1);
+        words(&mut call, "l-1", "Stop.", 103 * S);
+        assert_eq!(said(&mut call, 103 * S), [("l-1".into(), false, stop)]);
+        assert_eq!(call.settled_us(), heard_us);
+    }
+    for (line, is) in [(false, vec![(String::new(), false, stop)]), (true, vec![])] {
+        let mut call = over_a_story(line, heard_us);
+        assert!(call.word_read(&around(heard_us, Some("the fox")), heard_us + S));
+        call.word_judged(heard_us, Answer::NobodyKnows, heard_us + 2 * S);
+        assert_eq!(said(&mut call, heard_us + 2 * S), is);
+        assert_eq!(
+            call.settled_us(),
+            if line { heard_us - 1 } else { heard_us }
+        );
+    }
+}
+
+/// Its line told first what it was, at its end: nobody is asked, and an answer that comes after says nothing. Of two words in
+/// a line, a "neither" for the first leaves the second open, and a stop is a stop whatever the second was.
+#[test]
+fn a_stop_word_is_told_once_by_its_line_or_by_its_own_sound() {
+    let heard_us = 100 * S + 300 * MS;
+    let read = around(heard_us, Some("Wait"));
+    for asked in [false, true] {
+        let mut call = over_a_story(true, heard_us);
+        if asked {
+            assert!(call.word_read(&read, 101 * S));
+        }
+        words(&mut call, "l-1", "Wait.", 102 * S);
+        let pause = Some(CallKind::Pause);
+        assert_eq!(said(&mut call, 102 * S), [("l-1".into(), false, pause)]);
+        assert_eq!(call.settled_us(), heard_us);
+        if asked {
+            call.word_judged(heard_us, Answer::Asks(CallKind::Stop), 102 * S);
+        } else {
+            assert!(!call.word_read(&read, 102 * S));
+        }
+        assert_eq!(said(&mut call, 103 * S), []);
+    }
+    let second_us = heard_us + S;
+    for (answer, known_us) in [
+        (Answer::NotForIt, second_us - 1),
+        (Answer::Asks(CallKind::Stop), second_us),
+    ] {
+        let mut call = over_a_story(true, heard_us);
+        stop_heard(&mut call, None, second_us);
+        assert!(call.word_read(&read, second_us));
+        call.word_judged(heard_us, answer, second_us + S);
+        assert_eq!(
+            said(&mut call, second_us + S).len(),
+            usize::from(known_us == second_us)
+        );
+        assert_eq!(call.settled_us(), known_us, "{answer:?}");
+    }
+    // A radio talks on in that line, the lamp has begun something else, and they say it again: told again.
+    for kind in [CallKind::Stop, CallKind::Pause] {
+        let mut call = over_a_story(true, heard_us);
+        for at_us in [heard_us, heard_us + 20 * S] {
+            if at_us != heard_us {
+                stop_heard(&mut call, None, at_us);
+            }
+            assert!(call.word_read(&around(at_us, Some("Stop")), at_us + S));
+            assert_eq!(said(&mut call, at_us + S), []);
+            assert_eq!(call.settled_us(), at_us - 1);
+            call.word_judged(at_us, Answer::Asks(kind), at_us + S);
+            let told = said(&mut call, at_us + S);
+            assert_eq!(told, [("l-1".into(), false, Some(kind))], "at {at_us}");
+            assert_eq!(call.settled_us(), at_us);
+        }
+    }
+}
+
 /// A radio talks beside a story, so a line stays open for minutes (Reviewer 1, 26 Dec). What a stop word in
 /// it was is known at its next pause, by what the model says of the words so far: neither, or a stop or a
 /// "wait", which counts there and then.
@@ -1993,9 +2160,6 @@ fn a_stop_word_in_a_line_that_goes_on_is_known_at_its_next_pause() {
         assert_eq!(kinds(&mut call, 105 * S), now, "{said_of_it:?}");
         assert_eq!(call.settled_us(), 102 * S, "{said_of_it:?}");
         assert_eq!(kinds(&mut call, 160 * S), [], "once");
-        if !now.is_empty() {
-            continue;
-        }
         // A second one, a minute on in the same line, is known on its own.
         stop_heard(&mut call, None, 160 * S);
         assert_eq!(call.settled_us(), 160 * S - 1);
@@ -2049,7 +2213,7 @@ fn a_stop_told_at_a_pause_is_not_told_again_at_the_lines_end() {
                 .iter()
                 .all(|verdict| verdict.kind.is_none() || verdict.settled)
         );
-        assert_eq!(call.to_ask().is_empty(), stands, "{at_the_end}");
+        assert_eq!(call.to_ask.is_empty(), stands, "{at_the_end}");
         if !stands {
             answer(&mut call, "l-1", again);
             verdicts = call.take(141 * S);

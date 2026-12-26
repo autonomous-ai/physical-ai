@@ -47,6 +47,7 @@ msgs/lib.rs NameHeard::BEFORE_US	signal	how long before a line the name may begi
 msgs/lib.rs NameHeard::ITS_NAME	plumbing	0.9 as before, in one place: it was pai-name's own bar for `name/heard`
 msgs/lib.rs SOMEONE_SURE	signal	How sure the face detector must be for a small face to be one: moved unchanged from pai-eyes (away.rs), where room/presence has gone by it since 5 Dec, so that pai-world reads the same; measured on six empty evenings.
 msgs/lib.rs SOMEONE_TALL	signal	How tall a face counts however unsure the detector is: moved with it, unchanged; measured on 12,685 looks at a desk.
+msgs/lib.rs StopHeard::HEARD_OF_US	plumbing	not new, pai-stop's own window as a fact of the contract (a test holds the two alike): no word it tells began longer ago
 msgs/lib.rs UpdateResult::DETAILS	plumbing	the fixed names a refused update may give as its reason; from main
 msgs/lib.rs VoiceState::LASTS	plumbing	how long a message is good for once its writer is gone
 msgs/memory_record.rs MOST_BYTES	plumbing	one row's size, the bus's own limit for an attachment

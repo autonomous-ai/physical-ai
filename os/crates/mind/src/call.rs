@@ -38,12 +38,13 @@
 //! opened has that one alone.
 mod asked;
 pub mod run;
+mod saying;
 pub use asked::opens_with;
 
 use crate::{aloud::same_words, for_me::Sounds};
 use pai_msgs::{
-    CallKind, CallPause, CallVerdict, Called, CalledWhy, Finished, HearingLine, NameHeard,
-    OpenedBy, OverWhat, StopOver, TurnState, Voice,
+    CallKind, CallPause, CallVerdict, Called, CalledWhy, Finished, HearingLine, HearingWord,
+    NameHeard, OpenedBy, OverWhat, StopOver, TurnState, Voice,
 };
 use std::collections::VecDeque;
 
@@ -221,6 +222,8 @@ struct Word {
     at_us: u64,
     /// The line it was said in, once that has begun.
     line: Option<String>,
+    /// The model is asked what it was, by the sound it was heard in.
+    asked: bool,
 }
 
 /// A stop or a pause a model heard before its line had begun.
@@ -297,7 +300,7 @@ impl Call {
         // The line it was the start of asked it.
         let asked = self.before_a_line.take_if(|heard| since_us <= heard.at_us);
         for word in &mut self.words {
-            if word.line.is_none() && since_us <= word.at_us {
+            if word.line.is_none() && !word.asked && since_us <= word.at_us {
                 word.line = Some(line.to_owned());
             }
         }
@@ -571,10 +574,17 @@ impl Call {
             self.words.push_back(Word {
                 at_us: word_us,
                 line: open.map(|index| self.lines[index].id.clone()),
+                asked: false,
             });
         }
         match open {
             Some(index) => {
+                // What the words before it in this line were is known and told: this one begins afresh, as if none had been
+                // heard in it. Beside a radio a line goes on, and they may say "stop" again (Reviewer 5, 26 Dec).
+                let line = &self.lines[index];
+                if !line.sound_open && (1..word_us).contains(&line.words_known_us) {
+                    self.was_no_stop(index);
+                }
                 let line = &mut self.lines[index];
                 line.unsure = unsure && (line.unsure || line.asked.is_none());
                 line.stop_at_us = Some(now_us);
@@ -601,7 +611,7 @@ impl Call {
     pub fn listened(&mut self, until_us: u64) {
         self.listened_us = until_us;
         self.words
-            .retain(|word| word.line.is_some() || word.at_us > until_us);
+            .retain(|word| word.line.is_some() || word.asked || word.at_us > until_us);
         self.before_a_line.take_if(|heard| heard.at_us <= until_us);
     }
 
@@ -613,7 +623,8 @@ impl Call {
         let lines = &self.lines;
         let waits = |word: &Word| {
             let line = word.line.as_ref();
-            line.is_none_or(|id| lines.iter().any(|line| line.id == *id && lost(line)))
+            !word.asked
+                && line.is_none_or(|id| lines.iter().any(|line| line.id == *id && lost(line)))
         };
         let Some(newest_us) = (self.words.iter().filter(|word| waits(word)))
             .map(|word| word.at_us)
@@ -623,7 +634,7 @@ impl Call {
         };
         self.words.retain(|word| !waits(word));
         self.before_a_line = None;
-        self.a_stop_nobody_judged(newest_us, now_us);
+        self.say_of_a_word(newest_us, CallKind::Stop, now_us);
     }
 
     /// The `pai-hear` that had lines open is lost, found at `now_us`: they are over, all but `open`, which the
@@ -643,15 +654,99 @@ impl Call {
         let missed = word_us.filter(|word_us| *word_us > self.newest_word_us);
         if missed.is_some() && missed == self.missed_us {
             self.newest_word_us = missed.unwrap_or_default();
-            self.a_stop_nobody_judged(self.newest_word_us, now_us);
+            self.say_of_a_word(self.newest_word_us, CallKind::Stop, now_us);
         }
         self.missed_us = missed.filter(|word_us| *word_us > self.newest_word_us);
     }
 
-    fn a_stop_nobody_judged(&mut self, word_us: u64, now_us: u64) {
-        self.say(String::new(), word_us, CallKind::Stop, now_us);
+    /// A stop or a "wait" that no line has: it ends what was asked before the word was heard, and nothing asked since.
+    fn say_of_a_word(&mut self, word_us: u64, kind: CallKind, now_us: u64) {
+        self.say(String::new(), word_us, kind, now_us);
         if let Some(said) = self.more.last_mut() {
             said.ended_us = Some(word_us);
+        }
+    }
+
+    /// What stands in the sound a stop word was heard in (`hearing/word`), read at `now_us`. True when the model is to be asked
+    /// what the word was ([`Self::word_judged`]). It is no line: whoever spoke says the rest in lines of their own. With no
+    /// words in it nobody spoke, and where nobody could read it, it was a stop. But a word in a line is told by that line's
+    /// own words then, at its next pause.
+    pub fn word_read(&mut self, heard: &HearingWord, now_us: u64) -> bool {
+        let word_us = heard.word_us;
+        self.before_a_line.take_if(|word| word.at_us == word_us);
+        // The line it was said in told first what it was.
+        let told = |line: &Line| line.words_known_us >= word_us || line.word_is_known();
+        if (self.lines.iter()).any(|line| line.has(word_us) && told(line)) {
+            return false;
+        }
+        let known = self.words.iter_mut().find(|word| word.at_us == word_us);
+        if let Some(word) = known
+            && word.line.is_some()
+        {
+            word.asked = heard.words.is_some();
+            return word.asked;
+        }
+        self.words.retain(|word| word.at_us != word_us);
+        if heard.words.is_none() && !heard.words_unknown {
+            return false;
+        }
+        // Also when it was let go already, as the ears were past it before they were told of it.
+        self.words.push_back(Word {
+            at_us: word_us,
+            line: None,
+            asked: true,
+        });
+        if heard.words_unknown {
+            self.word_judged(word_us, Answer::NobodyKnows, now_us);
+        }
+        !heard.words_unknown
+    }
+
+    /// What the word heard at `word_us` was, by the model: a stop, a pause, or neither. With no answer it was a stop, or its
+    /// line's own words tell. It says nothing of a word that was told meanwhile.
+    pub fn word_judged(&mut self, word_us: u64, answer: Answer, now_us: u64) {
+        let Some(at) = self.words.iter().position(|word| word.at_us == word_us) else {
+            return;
+        };
+        let Some(id) = self.words[at].line.clone() else {
+            self.words.remove(at);
+            match answer {
+                Answer::Asks(CallKind::Pause) => {
+                    self.say_of_a_word(word_us, CallKind::Pause, now_us);
+                }
+                Answer::Asks(CallKind::Stop) | Answer::NobodyKnows => {
+                    self.say_of_a_word(word_us, CallKind::Stop, now_us);
+                }
+                Answer::Asks(CallKind::Start) | Answer::ForTheLamp | Answer::NotForIt => {}
+            }
+            return;
+        };
+        self.words[at].asked = false;
+        let waits = |line: &Line| line.id == id && !line.heard && line.unsure;
+        let Some(index) = self.lines.iter().position(waits) else {
+            return;
+        };
+        if answer == Answer::NobodyKnows {
+            return;
+        }
+        let since = |word: &Word| word.line.as_ref() == Some(&id) && word.at_us > word_us;
+        if self.words.iter().any(since) && !matches!(answer, Answer::Asks(_)) {
+            let line = &mut self.lines[index];
+            line.words_known_us = line.words_known_us.max(word_us);
+            return;
+        }
+        self.known_in(index, word_us, answer, now_us);
+    }
+
+    /// It is known what the stop words up to `up_to_us` in the open line at `index` were: a stop or a "wait", said now, or
+    /// neither, and the line is judged as if none had been heard.
+    fn known_in(&mut self, index: usize, up_to_us: u64, answer: Answer, now_us: u64) {
+        let line = &mut self.lines[index];
+        line.words_known_us = line.words_known_us.max(up_to_us);
+        line.sound_open = false;
+        self.was_no_stop(index);
+        if let Answer::Asks(kind) = answer {
+            self.ask(index, kind, now_us);
         }
     }
 
@@ -819,12 +914,7 @@ impl Call {
         if line.heard || !line.unsure || self.words.iter().any(since) {
             return;
         }
-        line.words_known_us = up_to_us;
-        line.sound_open = false;
-        self.was_no_stop(index);
-        if let Answer::Asks(kind) = answer {
-            self.ask(index, kind, now_us);
-        }
+        self.known_in(index, up_to_us, answer, now_us);
     }
 
     /// The model took the line at `index` for the stop or the "wait" its sound was like: said as any
@@ -1230,6 +1320,11 @@ impl Line {
         // Called, and nothing in it is held for any more: they are talking to the lamp.
         let called = self.asked.is_none() && self.called.is_some_and(|(called, _)| called.open);
         self.settled || said || called && self.judged
+    }
+
+    /// Whether what sounded at `at_us` was in it.
+    fn has(&self, at_us: u64) -> bool {
+        self.start_us <= at_us && self.ended_us.is_none_or(|ended_us| at_us <= ended_us)
     }
 
     /// Whether a name begun at `began_us` can be this line's opening: not one

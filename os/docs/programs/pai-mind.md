@@ -40,7 +40,6 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `apps/tools` | – | `pai-control` |
 | `apps/triggers` | – | `pai-control` |
 | `body/lease` | kept | `pai-body` |
-| `body/now` | – | `pai-body` |
 | `body/posture` | kept | `pai-posture` |
 | `call/verdict` | kept | – |
 | `consent/state` | – | `pai-setup` |
@@ -50,6 +49,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `hearing/heard` | kept | `pai-hear` |
 | `hearing/line` | event | `pai-voice` |
 | `hearing/turn` | kept | `pai-voice` |
+| `hearing/word` | event | `pai-hear` |
 | `memory/ahead` | kept | `pai-memory` |
 | `memory/forgot` | – | `pai-memory` |
 | `memory/forgot_one` | – | `pai-memory` |
@@ -63,6 +63,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `skills/changed` | kept | `pai-skills` |
 | `skills/events` | – | `pai-skills` |
 | `skills/impulses` | kept | `pai-skills` |
+| `speaker/played` | – | – |
 | `stop/heard` | event | `pai-stop` |
 | `tasks/progress` | kept | `pai-tasks` |
 | `thought/step` (the design's; not seen in the code) | event | `pai-thought` |
@@ -72,6 +73,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `voice/now` | – | `pai-speak`, `pai-voice` |
 | `voice/playout` | – | `pai-voice` |
 | `voice/say` (the design's; not seen in the code) | – | by the design, not seen in the code: `pai-gate` |
+| `voice/saying` | event | `pai-speak` |
 | `voice/sentence` | event | `pai-voice` |
 | `voice/state` | – | `pai-voice` |
 | `voice/turn` | – | `pai-voice` |
