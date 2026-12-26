@@ -88,7 +88,7 @@ fn changed_pct(before: &Cells, now: &Cells) -> u8 {
 #[derive(Default)]
 struct Newest {
     jpeg: Vec<u8>,
-    /// When it was captured, on the monotonic clock (0: no frame).
+    /// When it was captured, on the shelf's clock (0: no frame).
     at_us: u64,
     /// The permission's hold it was read under.
     hold: u64,
@@ -96,19 +96,38 @@ struct Newest {
 
 /// The newest frame, shared by the camera loop that keeps it and the thread
 /// that answers the call.
-#[derive(Clone, Default)]
-pub struct Shelf(Arc<Mutex<Newest>>);
+#[derive(Clone)]
+pub struct Shelf {
+    newest: Arc<Mutex<Newest>>,
+    /// The time its frames are stamped with, and judged fresh by.
+    now_us: Arc<dyn Fn() -> u64 + Send + Sync>,
+}
+
+/// On the lamp's own clock.
+impl Default for Shelf {
+    fn default() -> Self {
+        Self::on(pai_ipc::monotonic_us)
+    }
+}
 
 impl Shelf {
+    /// One on another clock: a scene's, on which what is said there is stamped too.
+    pub fn on(now_us: impl Fn() -> u64 + Send + Sync + 'static) -> Self {
+        Self {
+            newest: Arc::default(),
+            now_us: Arc::new(now_us),
+        }
+    }
+
     /// Keep `jpeg`, captured at `captured_us` (0 when the driver gave no
     /// time: now) and read under `hold`, in place of the frame before.
     pub fn frame(&self, jpeg: &[u8], captured_us: u64, hold: u64) {
         let at_us = if captured_us > 0 {
             captured_us
         } else {
-            pai_ipc::monotonic_us()
+            (self.now_us)()
         };
-        let mut newest = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut newest = self.newest.lock().unwrap_or_else(PoisonError::into_inner);
         newest.jpeg.clear();
         newest.jpeg.extend_from_slice(jpeg);
         newest.at_us = at_us;
@@ -117,7 +136,7 @@ impl Shelf {
 
     /// The permission's hold now: a frame kept under another goes at once.
     pub fn alive(&self, held: Option<u64>) {
-        let mut newest = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut newest = self.newest.lock().unwrap_or_else(PoisonError::into_inner);
         if newest.at_us > 0 && held != Some(newest.hold) {
             *newest = Newest::default();
         }
@@ -125,7 +144,7 @@ impl Shelf {
 
     /// The camera closed: the frame goes, its memory with it.
     pub fn closed(&self) {
-        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = Newest::default();
+        *self.newest.lock().unwrap_or_else(PoisonError::into_inner) = Newest::default();
     }
 
     /// The newest frame's bytes and capture time, if it is fresh at `now_us`
@@ -134,7 +153,7 @@ impl Shelf {
     /// next turn, so a camera taken back is never shown a moment later
     /// (Reviewer 1 on #12667). A frame whose hold has ended goes at once.
     fn fresh(&self, now_us: u64, held: Option<u64>) -> Option<(Vec<u8>, u64)> {
-        let mut newest = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut newest = self.newest.lock().unwrap_or_else(PoisonError::into_inner);
         if newest.at_us > 0 && held != Some(newest.hold) {
             *newest = Newest::default();
         }
@@ -227,7 +246,7 @@ pub fn serve(
                 if !wished(ask, call.caller.unit.as_deref(), watches()) {
                     return Err(camera_glimpse::NONE.to_owned());
                 }
-                let now_us = pai_ipc::monotonic_us();
+                let now_us = (shelf.now_us)();
                 let (jpeg, at_us) = shelf
                     .fresh(now_us, held())
                     .ok_or_else(|| camera_glimpse::NONE.to_owned())?;
@@ -502,6 +521,21 @@ mod tests {
         assert_eq!(shrink(&rgb, 2, 2, 2), (rgb.to_vec(), 2, 2));
     }
 
+    /// A scene's clock is far from the computer's: a frame is stamped and judged by the one it was given.
+    #[test]
+    fn a_frame_is_stamped_and_fresh_by_the_shelfs_own_clock() {
+        use std::sync::atomic::{AtomicU64, Ordering::SeqCst};
+        let clock = Arc::new(AtomicU64::new(5_000_000));
+        let reads = Arc::clone(&clock);
+        let shelf = Shelf::on(move || reads.load(SeqCst));
+        shelf.frame(b"frame", 0, 7);
+        clock.fetch_add(1_000, SeqCst);
+        let given = shelf.fresh((shelf.now_us)(), Some(7));
+        assert_eq!(given, Some((b"frame".to_vec(), 5_000_000)));
+        clock.fetch_add(camera_glimpse::FRESH.as_micros() as u64, SeqCst);
+        assert!(shelf.fresh((shelf.now_us)(), Some(7)).is_none());
+    }
+
     #[test]
     fn a_frame_is_given_only_while_fresh_and_held() {
         let shelf = Shelf::default();
@@ -537,12 +571,12 @@ mod tests {
             shelf.fresh(now, Some(8)).is_none(),
             "another hold: no picture"
         );
-        assert!(shelf.0.lock().unwrap().jpeg.capacity() == 0);
+        assert!(shelf.newest.lock().unwrap().jpeg.capacity() == 0);
         // A close takes it, and its bytes with it.
         shelf.frame(b"frame", now, 7);
         shelf.closed();
         assert!(shelf.fresh(now, held).is_none());
-        assert!(shelf.0.lock().unwrap().jpeg.capacity() == 0);
+        assert!(shelf.newest.lock().unwrap().jpeg.capacity() == 0);
     }
 
     #[test]

@@ -1355,7 +1355,8 @@ pub fn play_after(
 }
 
 /// The scene's camera: the eyes' newest frame for `camera/glimpse`, a call, so on the host's clock (its server and the
-/// shelf it answers from are the eyes' own, `pai_eyes::glimpse`). Whether it may be open is the gate's to say.
+/// shelf it answers from are the eyes' own, `pai_eyes::glimpse`). When a frame was taken is told on the scene's, as its
+/// lines are: on the host's, every picture was newer than what was asked. Whether it may be open is the gate's to say.
 struct Camera {
     shelf: pai_eyes::glimpse::Shelf,
     open: std::sync::Arc<std::sync::atomic::AtomicBool>,
@@ -1366,7 +1367,7 @@ struct Camera {
 const CAMERA_HOLD: u64 = 1;
 
 impl Camera {
-    fn on(host: &Bus) -> io::Result<Self> {
+    fn on(host: &Bus, clock: &Clock) -> io::Result<Self> {
         use pai_msgs::camera_glimpse;
         let mut server = pai_bus::service::Server::bind_private(
             host,
@@ -1375,8 +1376,11 @@ impl Camera {
             "eyes",
             camera_glimpse::CALLERS,
         )?;
+        let clock = clock.clone();
+        // A clock that can't be read is 0, which is no picture.
+        let now_us = move || clock.read().map_or(0, |now| now.monotonic_us);
         let camera = Self {
-            shelf: pai_eyes::glimpse::Shelf::default(),
+            shelf: pai_eyes::glimpse::Shelf::on(now_us),
             open: std::sync::Arc::default(),
             picture: crate::kit_stand_ins::test_card()?,
         };
@@ -1530,7 +1534,7 @@ pub fn play_with(
         let host = options.camera.as_ref().ok_or_else(|| {
             io::Error::other("camera needs the lamp's bus: run the scene with `pai-sim scene`")
         })?;
-        out.camera = Some(Camera::on(host)?);
+        out.camera = Some(Camera::on(host, clock)?);
     }
     if events
         .iter()
