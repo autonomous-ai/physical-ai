@@ -1858,13 +1858,12 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             settle,
         } => store.nightly_apply(&one(person)?, &job, &proposal, patterns, feelings, settle)?,
         Extra::NightlyPending {} => {
-            let pending: Vec<Value> = store
-                .nightly_pending()?
+            let (days, weeks) = store.nights_owed()?;
+            let pending: Vec<Value> = days
                 .into_iter()
                 .map(|(person, day, after)| json!({"person":person,"day":day,"after_id":after}))
                 .collect();
-            let weeks: Vec<Value> = store
-                .weeks_owed()?
+            let weeks: Vec<Value> = weeks
                 .into_iter()
                 .map(|(person, week)| json!({"person":person,"week":week}))
                 .collect();
