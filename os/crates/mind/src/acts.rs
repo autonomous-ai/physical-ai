@@ -64,7 +64,7 @@ pub enum SaidFor<'a> {
     /// talk whose end tells how much of it was heard (0.209). `rings`: they set it to sound at its
     /// time, so it does on a lamp they sent to sleep too (0.367). Ended work doesn't.
     Due { rings: bool },
-    /// The same in plain words, which the voice has rendered already: one line, said with no link.
+    /// The same in plain words, whose beginning the voice has as sound: one line, said with no link.
     Ring,
     /// Nobody asked: the lamp's own words.
     Own,
@@ -229,6 +229,12 @@ pub const MEMORY_FORGET: Service = Service {
     stem: "pai_msgs/Forget",
     private: true,
 };
+/// The eyes: the name a face from a photo was added under, and that its person was asked about it.
+pub const EYES_WHO: Service = Service {
+    name: pai_msgs::known::WHO_SERVICE,
+    stem: pai_msgs::known::WHO_TYPE,
+    private: true,
+};
 pub const GATE_ASK_STOP: Service = Service {
     name: pai_msgs::GateAskStopRequest::SERVICE,
     stem: pai_msgs::GateAskStopRequest::STEM,
@@ -256,6 +262,7 @@ pub fn is_a_persons(name: &str) -> bool {
     [
         FORGET,
         FORGET_ME,
+        crate::set_up::NAME,
         FROM_NOW_ON,
         NOT_ANY_MORE,
         CORRECT,
@@ -282,6 +289,13 @@ pub const SCHEDULE_CALL: Service = Service {
 pub const WORK_TOLD: Service = Service {
     name: "tasks/work_told",
     stem: "pai_msgs/TasksWorkTold",
+    private: true,
+};
+/// `pai-tasks`: what an agent asks whoever gave it the work, whole, by the question's own number
+/// (`crate::owed::question`, contract 0.312).
+pub const WORK_WORD: Service = Service {
+    name: "tasks/get_observation",
+    stem: "pai_msgs/TasksGetObservation",
     private: true,
 };
 /// `pai-tasks`: the whole words of one piece of work, for telling them (`crate::work`).
@@ -350,6 +364,11 @@ pub trait Actors: Send + Sync + 'static {
     fn set_up(&self, _change: &Value) -> Result<(), String> {
         Err("not_there".to_owned())
     }
+    /// Whether there is any of what the lamp's old monitor kept, which goes with anybody's "forget
+    /// everything": they are told so before they say yes.
+    fn has_monitored(&self) -> bool {
+        false
+    }
     /// What the lamp's old monitor kept, gone ([`crate::old_monitor`]). Whether there was any; none by
     /// default.
     fn forget_monitored(&self) -> std::io::Result<bool> {
@@ -399,6 +418,9 @@ const COVERED_SKILLS: &[&str] = &["move", POSE_SKILL];
 pub struct SkillFunction {
     pub declared: Value,
     pub skill: String,
+    /// What the person says yes to before it runs, as it goes on from "You asked somebody"
+    /// ([`crate::asked_first`]).
+    pub asks_then: Option<String>,
 }
 
 /// The installed skills' own functions, from `pai-skills`' `tools.json` (`tools`, and `skills`,
@@ -443,9 +465,16 @@ pub fn skill_functions(catalog: &Value, settings: &[Value]) -> Vec<SkillFunction
                 Value::Object(given) => Value::Object(given.clone()),
                 _ => json!({"type": "object", "properties": {}}),
             };
+            let asks_then = catalog[ASKS_THEN][name].as_str().map(str::to_owned);
+            let mut declared =
+                function(name, tool["description"].as_str().unwrap_or(""), parameters);
+            if asks_then.is_some() {
+                declared = crate::asked_first::declared(declared);
+            }
             (!covered).then(|| SkillFunction {
-                declared: function(name, tool["description"].as_str().unwrap_or(""), parameters),
+                declared,
                 skill: skill.to_owned(),
+                asks_then,
             })
         })
         .take(MOST_SKILLS)
@@ -504,17 +533,47 @@ pub fn turn_skills(skills: &[(String, String)]) -> Option<Value> {
 }
 
 /// A call of an installed skill's function as the act it is, `run_skill`; any other as it came.
-pub fn as_run(call: Call, skills: &[SkillFunction]) -> Call {
+pub fn as_run(mut call: Call, skills: &[SkillFunction]) -> Call {
+    // A yes is the person's ([`with_their_yes`]), never the model's own word.
+    if let Some(args) = call.args.as_object_mut() {
+        args.remove(pai_msgs::SkillsRunRequest::SAID_YES);
+        if let Some(args) = args.get_mut("args").and_then(Value::as_object_mut) {
+            args.remove(pai_msgs::SkillsRunRequest::SAID_YES);
+        }
+    }
     match skills
         .iter()
         .find(|skill| skill.declared["function"]["name"] == call.name.as_str())
     {
-        Some(found) => Call {
-            args: json!({"skill": found.skill, "args": call.args}),
-            name: "run_skill".to_owned(),
-            ..call
-        },
+        Some(found) => {
+            let mut args = json!({"skill": found.skill, "args": call.args});
+            if let Some(whether) = &found.asks_then {
+                args[ASKS_THEN] = json!({"function": call.name, "whether": whether});
+            }
+            Call {
+                args,
+                name: "run_skill".to_owned(),
+                ..call
+            }
+        }
         None => call,
+    }
+}
+
+/// What a skill's function asks them once it began, in `tools.json` by the function's name and in the act it is made
+/// ([`as_run`]).
+pub const ASKS_THEN: &str = "asks_then";
+
+/// The run of a skill that asks them ([`ASKS_THEN`]) as `pai-skills` takes it: with their yes or no to
+/// that, once they said it.
+pub fn with_their_yes(call: &Call, yes: Option<bool>) -> Call {
+    let mut args = call.args["args"].clone();
+    if let (Some(args), Some(yes)) = (args.as_object_mut(), yes) {
+        args.insert(pai_msgs::SkillsRunRequest::SAID_YES.to_owned(), yes.into());
+    }
+    Call {
+        args: json!({"skill": call.args["skill"], "args": args}),
+        ..call.clone()
     }
 }
 
@@ -699,6 +758,7 @@ fn fixed(name: &str) -> bool {
             | CORRECT
             | FORGET
             | FORGET_ME
+            | crate::set_up::NAME
             | SET_POSE
             | STOP
             | GO_TO_SLEEP
@@ -1156,6 +1216,9 @@ fn talk_request(id: &str, kind: ActionKind, what: &str) -> ActRequest {
     }
 }
 
+/// Who answers on `eyes/who` on a lamp.
+const EYES: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-eyes.service", "pai")];
+
 /// Who answers the private asks, as the kernel names each reply's sender (Linux).
 #[cfg(target_os = "linux")]
 fn servers(service: Service) -> &'static [Writer] {
@@ -1168,7 +1231,7 @@ fn servers(service: Service) -> &'static [Writer] {
         pai_schedule::client::SERVER
     } else if [GATE_ASK_STOP, GATE_MUTE].contains(&service) {
         GATE
-    } else if [WORK_TOLD, WORK_READ, FORGET_SESSIONS].contains(&service) {
+    } else if [WORK_TOLD, WORK_WORD, WORK_READ, FORGET_SESSIONS].contains(&service) {
         pai_msgs::TasksProgress::WRITERS
     } else {
         MEMORY
@@ -1272,9 +1335,20 @@ impl BusActors {
             "memory/recall" => private(bus, "memory/recall", CHECK_OWNER.stem, service),
             "memory/forget" => private(bus, "memory/forget", MEMORY_FORGET.stem, service),
             "schedule/call" => private(bus, "schedule/call", SCHEDULE_CALL.stem, service),
+            // Where the lamp's users are not, a virtual lamp's scene answers for the eyes.
+            pai_msgs::known::WHO_SERVICE => pai_ipc::private_call::client(
+                bus,
+                pai_msgs::known::WHO_SERVICE,
+                EYES_WHO.stem,
+                crate::bus_door::SOURCE,
+                EYES,
+            ),
             "gate/ask_stop" => private(bus, "gate/ask_stop", GATE_ASK_STOP.stem, service),
             "gate/mute" => private(bus, "gate/mute", GATE_MUTE.stem, service),
             "tasks/work_told" => private(bus, "tasks/work_told", WORK_TOLD.stem, service),
+            "tasks/get_observation" => {
+                private(bus, "tasks/get_observation", WORK_WORD.stem, service)
+            }
             "tasks/read" => private(bus, "tasks/read", WORK_READ.stem, service),
             "tasks/forget_sessions" => {
                 private(bus, "tasks/forget_sessions", FORGET_SESSIONS.stem, service)
@@ -1367,6 +1441,10 @@ impl Actors for BusActors {
         set_up_at(Path::new(SET_UP), change)
     }
 
+    fn has_monitored(&self) -> bool {
+        // One nobody can look for may be there.
+        !matches!(Path::new(crate::old_monitor::FILE).try_exists(), Ok(false))
+    }
     fn forget_monitored(&self) -> io::Result<bool> {
         crate::old_monitor::forget(Path::new(crate::old_monitor::FILE))
     }

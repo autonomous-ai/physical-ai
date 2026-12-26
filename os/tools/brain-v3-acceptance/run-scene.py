@@ -147,6 +147,16 @@ THOUGHT_TOOLS = os.path.join(SCENE_FILES, "thought-tools.thought.json")
 THOUGHT_LOOK_STAYS = os.path.join(SCENE_FILES, "thought-look-stays.thought.json")
 COME_BACK = LOOP + ("--mind-script", os.path.join(SCENE_FILES, "come-back.model.json"),
              "--thought-script", os.path.join(SCENE_FILES, "come-back.thought.json"))
+# Without `--kit`, whose stand-in for the eyes has `eyes/who`: this scene answers on it.
+PHOTO_QUESTION = ("--full", "--brain", "--mind-script", os.path.join(SCENE_FILES, "photo-question.model.json"),
+                  "--thought-script", os.path.join(SCENE_FILES, "photo-question.thought.json"))
+PHOTO_CUT = ("--full", "--brain", "--mind-script", os.path.join(SCENE_FILES, "photo-cut.model.json"),
+             "--thought-script", os.path.join(SCENE_FILES, "photo-question.thought.json"))
+PHOTO_OTHER_YES = ("--full", "--brain", "--mind-script", os.path.join(SCENE_FILES, "photo-other-yes.model.json"),
+                   "--thought-script", os.path.join(SCENE_FILES, "photo-question.thought.json"))
+# Memory runs with the kit alone; the scene has the eyes, which tell it the name.
+WHO_SET_UP = LOOP + ("--eyes-by-scene", "--mind-script", os.path.join(SCENE_FILES, "who-set-up.model.json"),
+              "--thought-script", os.path.join(SCENE_FILES, "photo-question.thought.json"))
 MIND_ARRIVES = os.path.join(SCENE_FILES, "mind-arrives.model.json")
 MIND_ARRIVES_THOUGHT = os.path.join(SCENE_FILES, "mind-arrives.thought.json")
 MIND_BOTH = os.path.join(SCENE_FILES, "mind-both-know.model.json")
@@ -176,6 +186,7 @@ SEAM_FOCUS_MIND = os.path.join(SCENE_FILES, "seam-need-focus.model.json")
 SEAM_SAME_THOUGHT = os.path.join(SCENE_FILES, "seam-same-ask.thought.json")
 SEAM_SAME_MIND = os.path.join(SCENE_FILES, "seam-same-ask.model.json")
 SEAM_FORGET_MIND = os.path.join(SCENE_FILES, "seam-forget.model.json")
+UNPLUG_MIND = os.path.join(SCENE_FILES, "unplug-asks.model.json")
 FORGET_ALL_MIND = os.path.join(SCENE_FILES, "forget-everything.model.json")
 HARM_MIND = os.path.join(SCENE_FILES, "words-of-harm.model.json")
 MEMORY_RIGHT_MIND = os.path.join(SCENE_FILES, "memory-put-right.model.json")
@@ -256,6 +267,10 @@ SCENES = {
     "seam-looks-line": dict(file="seam-looks-line.scene", at="10:00", speed=1,
                             run=LOOP + ("--thought-script", SEAM_LOOKS_THOUGHT)),
     "come-back": dict(file="come-back.scene", at="10:00", speed=1, owner="Ana", run=COME_BACK),
+    "photo-question": dict(file="photo-question.scene", at="10:00", speed=1, run=PHOTO_QUESTION),
+    "who-set-up": dict(file="who-set-up.scene", at="10:00", speed=1, run=WHO_SET_UP),
+    "photo-cut": dict(file="photo-cut.scene", at="10:00", speed=1, run=PHOTO_CUT),
+    "photo-other-yes": dict(file="photo-other-yes.scene", at="10:00", speed=1, run=PHOTO_OTHER_YES),
     "thought-hello-waits": dict(file="thought-hello-waits.scene", at="10:00", speed=1,
                                 run=("--brain", "--mind-script", os.path.join(SCENE_FILES, "thought-hello-waits.model.json"),
                                      "--thought-script", os.path.join(SCENE_FILES, "thought-hello-waits.thought.json"))),
@@ -302,6 +317,7 @@ SCENES = {
     "made-reminders": dict(made="reminders", at="10:00", speed=1, run=LOOP),
     "made-mutes": dict(made="mutes", at="10:00", speed=1, run=LOOP),
     "made-asleep": dict(made="asleep", at="10:00", speed=1, run=LOOP),
+    "made-updates": dict(made="updates", at="10:00", speed=1, run=LOOP),
     "made-timers-restarted": dict(made="timers-restarted", at="10:00", speed=1, run=LOOP),
     "made-forgets-restarted": dict(made="forgets-restarted", at="10:00", speed=1, record=True, pages=True,
                                    run=LOOP + ("--thought-script", SEAM_NOBODY_THOUGHT)),
@@ -334,6 +350,9 @@ SCENES = {
     # Everything about somebody it knows, forgotten once they said yes to its question (contract 0.297).
     "forget-everything": dict(file="forget-everything.scene", at="10:00", speed=1, record=True,
                               run=LOOP + ("--mind-script", FORGET_ALL_MIND, "--thought-script", SEAM_NOBODY_THOUGHT)),
+    # It asks before it folds up to turn itself off (contract 0.320). Nobody is there to turn it off, so it says that it couldn't.
+    "unplug-asks": dict(file="unplug-asks.scene", at="10:00", speed=1, env={"PAI_UNPLUG": "on", "PAI_UNPLUG_OFF_SOCKET": "/nowhere/change.sock"},
+                        run=LOOP + ("--mind-script", UNPLUG_MIND, "--thought-script", SEAM_NOBODY_THOUGHT)),
     # What it remembers is recalled, put right by its number, and forgotten (contract 0.239).
     "memory-put-right": dict(file="memory-put-right.scene", at="10:00", speed=1, record=True,
                              run=LOOP + ("--mind-script", MEMORY_RIGHT_MIND, "--thought-script", THOUGHT_NOTE)),
@@ -455,7 +474,7 @@ SCENES = {
                                run=("--brain", "--thought-script", THOUGHT_TALK, "--mind-script", THOUGHT_REPLY_OVER)),
 }
 # The scenes of the stream: their checks read its scripted model's requests too.
-STREAM_SCENES = tuple(name for name in SCENES if name.startswith(("thought-", "first-", "seam-", "repeat-", "mind-", "come-", "made-forgets")) or name in ("made-returns", "asked-from-then-on", "forget-everything"))
+STREAM_SCENES = tuple(name for name in SCENES if name.startswith(("thought-", "first-", "seam-", "repeat-", "mind-", "come-", "made-forgets")) or name in ("made-returns", "asked-from-then-on", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "forget-everything", "unplug-asks"))
 # A Unix socket's name holds 103 bytes on a Mac, and the lamp adds up to 64 to the folder's: the reply socket of a
 # caller that cancels an action, `/bus/voice/say/cancel/reply/subs/rpc.PID.<16 hex>.sock`. Past that a part can't
 # ask, and may say little of it: `pai-thought` got no picture and said "0 given" (24 Dec).
@@ -679,7 +698,7 @@ def run(arguments):
     if spec.get("owner"):
         with open(os.path.join(folder, "owner"), "w") as out:
             out.write(spec["owner"] + "\n")
-    environment = child_environment(release_dir)
+    environment = child_environment(release_dir) | spec.get("env", {})
     recording = os.path.join(folder, "rec.jsonl")
     pids = Pids(folder)
     loads = [os.getloadavg()[0]]

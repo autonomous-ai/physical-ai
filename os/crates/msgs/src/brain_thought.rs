@@ -997,6 +997,9 @@ impl ActRequest {
     pub const FILE_MOST: usize = 512;
     /// [`Self::voice`]'s place in the args.
     pub const VOICE: &str = "voice";
+    /// `true` on a part's words that are for whoever is there: with nobody there they aren't said
+    /// ([`Self::only_if_here`]).
+    pub const ONLY_IF_HERE: &str = "only_if_here";
 
     pub const TYPE: &str = "pai_msgs/ActRequest";
     pub const VERSION: u32 = 1;
@@ -1009,6 +1012,9 @@ impl ActRequest {
     /// for the code to say, `"state"` for how far it is and the account to ask about, or
     /// `{id, answer: "yes"|"no"}` for what they answered, by their line.
     pub const SIGN_IN: &str = "sign_in";
+    /// The key that brings what the person said to the question their work waits with (contract
+    /// 0.312): `{task, word, yes, words}`, the question's number, whether it was a yes, and their words.
+    pub const ANSWER: &str = "answer";
     /// The arg of a step's task that names a skill on the robot. It is asked for on
     /// [`crate::TasksRequest`] (contract 0.217).
     pub const SKILL: &str = "skill";
@@ -1185,6 +1191,12 @@ impl ActRequest {
         self.action.args.get(Self::VOICE)?.as_str()
     }
 
+    /// Whether these words are for whoever is there, and for nobody else: "I'm updating now" to an empty room says
+    /// nothing to anybody. A reminder is no such line, as somebody may hear it from the next room.
+    pub fn only_if_here(&self) -> bool {
+        self.action.args.contains_key(Self::ONLY_IF_HERE)
+    }
+
     /// The end of the work `task`, as its own door asks it: all it has under way goes back.
     pub fn work_over(task: u64, at_us: u64) -> Self {
         Self {
@@ -1293,6 +1305,11 @@ impl ActRequest {
             {
                 return invalid("a part's own words are said in a voice of the lamp's".into());
             }
+        }
+        if let Some(here) = self.action.args.get(Self::ONLY_IF_HERE)
+            && (self.from != ActFrom::Part || self.action.kind != ActionKind::Talk || *here != true)
+        {
+            return invalid("args.only_if_here is true, on what a part has to say".into());
         }
         let stop = self.action.kind == ActionKind::Stop;
         if stop != (self.from == ActFrom::Gate) || stop != self.said_us.is_some() {
@@ -1491,6 +1508,7 @@ mod tests {
             the_minds,
             act("part", "body", lost.clone()),
             act("talk", "talk", lost),
+            act("talk", "talk", serde_json::json!({"only_if_here": true})),
             act("part", "talk", serde_json::json!({"source": "skill:tea"})),
             act(
                 "part",
@@ -1505,9 +1523,11 @@ mod tests {
         ] {
             assert!(wrong.check().is_err(), "{wrong:?}");
         }
-        for unit in
-            (crate::ActAskReply::PARTS.into_iter()).chain(["pai-seen.service", "pai-cloud.service"])
-        {
+        for unit in (crate::ActAskReply::PARTS.into_iter()).chain([
+            crate::ActAskReply::UPDATER,
+            "pai-seen.service",
+            "pai-cloud.service",
+        ]) {
             assert!(crate::ActAskReply::may_ask(Some(unit), ActFrom::Part));
             assert!(!crate::ActAskReply::may_ask(Some(unit), ActFrom::Agent));
         }

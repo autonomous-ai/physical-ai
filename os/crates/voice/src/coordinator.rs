@@ -4896,13 +4896,6 @@ fn conversation_with_gate_inner(
     // being no answer (`AnswerAudio`).
     let mut answer_audio = AnswerAudio::default();
     leases.keep(rig, owner, &mut stalls)?;
-    // A face added from a photo, asked about once at the lamp
-    // (`PAI_PHOTO_FACES=on`, #1968): the eyes on the bus, and when they
-    // were last asked whether one is here.
-    let photo_faces = (lifetime.continuous() && crate::photo_faces::on())
-        .then(crate::eyes_bus::from_environment)
-        .flatten()
-        .map(crate::photo_faces::Watch::start);
     // Whether someone is at the lamp, when the eyes keep a presence file
     // for it: for a reminder or news that waits for a person, and who a
     // skill's note is told is there. The hello on an arrival is Welcome
@@ -6175,9 +6168,9 @@ fn conversation_with_gate_inner(
             rig.publish(snapshot)?;
             last_publish = monotonic_us();
         }
-        // The owner's Update now (#7517): a reply of the lamp's own being
-        // spoken ends, so it says it is updating before lamp-update restarts
-        // it. A person's line under way is answered with those words instead.
+        // Auto update (#8769), with its lines on: a reply of the lamp's own
+        // being spoken ends, so it says it is updating before lamp-update
+        // restarts it. The owner's Update now lamp-update says itself.
         if give_way.owed(true)
             && !paused
             && privacy_state == PrivacyState::Allowed
@@ -9269,10 +9262,9 @@ fn conversation_with_gate_inner(
                 back_owed_since = None;
             }
         }
-        // The owner's Update now (#7517): once a round, to someone near, the
-        // lamp says it is updating, in the owner's words, before lamp-update
-        // restarts it. Nobody near: nothing. Auto update (#8769): by day to
-        // the room, and once its round has switched, the done line by day.
+        // Auto update (#8769), with its lines on: once a round the lamp says
+        // it is updating before lamp-update restarts it, by day to the room;
+        // and once its round has switched, the done line by day.
         let give_way_near = give_way.near(
             reply.is_some() || admission.owns_stream(),
             Some(last_speech_us.max(said_at_us.unwrap_or(0))).filter(|at| *at > 0),
@@ -10104,40 +10096,6 @@ fn conversation_with_gate_inner(
         }
         if let Some(presence) = presence.as_mut() {
             presence.watch(clock);
-        }
-        // A face added from a photo at the lamp, unconfirmed: asked once,
-        // gently, as the lamp's own written turn, while it is quiet (#1968);
-        // in English its fixed words, never the model's (#5907).
-        // The person's spoken yes or no is theirs to give; no answer in the
-        // meeting is the eyes' to let go.
-        if let Some(watch) = photo_faces.as_ref()
-            && !care_holds
-            && reply.is_none()
-            && provider_queue.is_empty()
-            && !admission.owns_stream()
-            && !submission_draining
-            && snapshot.listening_ready(now())
-            && clock.saturating_sub(last_turn_us) >= 3_000_000
-            && let Some(provider_session) = unasked_session(&cloud, unasked_paused)
-        {
-            // The eyes took it as asked: say it now. Else ask them to.
-            if let Some(name) = watch.asked() {
-                eprintln!("pai-voice: a face added from a photo is at the lamp; asking them once");
-                snapshot = commit_written_turn(
-                    owner,
-                    reply,
-                    &mut provider_queue,
-                    &crate::photo_faces::turn(&name, crate::language::now()),
-                    "photo_face_ask",
-                    provider_session,
-                    rig.playout_start,
-                    trace,
-                    |state| rig.publish(state),
-                )?;
-                last_publish = monotonic_us();
-            } else if let Some(name) = watch.to_ask() {
-                watch.ask(name);
-            }
         }
         // News from an agent, told the way a chief of staff would: when
         // someone is at the lamp (its eyes say so, or a person said

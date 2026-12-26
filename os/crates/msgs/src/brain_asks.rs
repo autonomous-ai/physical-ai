@@ -441,6 +441,10 @@ impl SkillsRunRequest {
     pub const TYPE: &str = "pai_msgs/SkillsRunRequest";
     pub const VERSION: u32 = 1;
     pub const SERVICE: &str = "skills/run";
+    /// In `args`: whether the person said yes to what the skill asks once it began (contract 0.320):
+    /// true, false for a no, and left out when nobody asked them. `pai-act` passes it on from the talk
+    /// alone, for a person's line.
+    pub const SAID_YES: &str = "said_yes";
     pub const STEM: &str = "pai_msgs/SkillsRun";
     pub const TOPIC: &str = "skills/run/request";
 
@@ -803,8 +807,8 @@ pub struct SkillListed {
     /// word or at its set time, and a small act of the robot's own is its thinking's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub when: Option<String>,
-    /// It has a function of its own, so a person can ask for it: the skills the thinking is told of.
-    /// The others start by themselves. Absent is no.
+    /// A person can request it through its own function. The moment
+    /// picker uses `when` independently. Absent is no.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub asked: bool,
     /// An agent does it by its page (contract 0.200): it is started as work
@@ -1010,6 +1014,22 @@ pub fn brain_ask_topics() -> Vec<(&'static str, Declaration)> {
         (
             crate::ServicesLinkedReply::TOPIC,
             crate::ServicesLinkedReply::declaration(),
+        ),
+        (
+            crate::ServicesReadRequest::TOPIC,
+            crate::ServicesReadRequest::declaration(),
+        ),
+        (
+            crate::ServicesReadReply::TOPIC,
+            crate::ServicesReadReply::declaration(),
+        ),
+        (
+            crate::ServicesChangeRequest::TOPIC,
+            crate::ServicesChangeRequest::declaration(),
+        ),
+        (
+            crate::ServicesChangeReply::TOPIC,
+            crate::ServicesChangeReply::declaration(),
         ),
         (SkillsOpenRequest::TOPIC, SkillsOpenRequest::declaration()),
         (SkillsOpenReply::TOPIC, SkillsOpenReply::declaration()),

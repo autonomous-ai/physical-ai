@@ -1,16 +1,57 @@
 //! What lets a lamp the strain guard seated stand again (#4501,
 //! `docs/body.md`, "The strain guard"): a person's deliberate hold of a head
-//! pad or the primary button for a second (`first_stand::Touches`, from
+//! pad or the primary button for a second ([`Touches`], from
 //! `controls/touch_state`: the product's head pads are only there, never in
 //! `controls/state`'s `head_active`, which needs the pins' `legacy_head`),
 //! or a health check (`robot/selftest`) started since it was seated. Looked
 //! at ten times a second, and only while it is seated.
 
-use crate::first_stand::{HOLD_US, Touches};
 use pai_bus::Bus;
 use pai_msgs::{SelfTest, TouchSource, TouchState};
 
 const LOOK_EVERY_US: u64 = 100_000;
+/// The hold: a touch this long.
+const HOLD_US: u64 = 1_000_000;
+
+/// A deliberate hold of the head pads or the button. Nothing counts until the
+/// hands have been seen off them, so a pad touched before is not one.
+#[derive(Debug, Clone)]
+pub struct Touches {
+    hold_us: u64,
+    armed: bool,
+    since_us: Option<u64>,
+}
+
+impl Touches {
+    pub fn new(hold_us: u64) -> Self {
+        Self {
+            hold_us,
+            armed: false,
+            since_us: None,
+        }
+    }
+
+    /// Whether a touch has now been held long enough. `touched` is None
+    /// while the controls' state is not known: no touch, and not a release.
+    pub fn observe(&mut self, touched: Option<bool>, now_us: u64) -> bool {
+        match touched {
+            None => {
+                self.since_us = None;
+                false
+            }
+            Some(false) => {
+                self.armed = true;
+                self.since_us = None;
+                false
+            }
+            Some(true) if self.armed => {
+                let since = *self.since_us.get_or_insert(now_us);
+                now_us.saturating_sub(since) >= self.hold_us
+            }
+            Some(true) => false,
+        }
+    }
+}
 
 /// What has been seen since the lamp was seated.
 #[derive(Debug, Default)]
@@ -21,7 +62,7 @@ pub struct Unseat {
 
 impl Unseat {
     /// One look. `seated`: whether the body says it is; `touched`: the
-    /// controls' touch (`first_stand::touched`); `checked`: when the newest
+    /// controls' touch ([`touched`]); `checked`: when the newest
     /// health check started, in Unix seconds; `now_us` monotonic. What lets
     /// it stand, in words, once; nothing otherwise.
     pub fn look(
@@ -128,6 +169,32 @@ pub fn touched(state: &TouchState) -> Option<bool> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_hold_of_a_second_after_a_release_counts() {
+        let mut touches = Touches::new(HOLD_US);
+        // Touched from the start: it doesn't count, however long.
+        assert!(!touches.observe(Some(true), 0));
+        assert!(!touches.observe(Some(true), 5_000_000));
+        // Let go, touched again: it counts once held a second.
+        assert!(!touches.observe(Some(false), 5_100_000));
+        assert!(!touches.observe(Some(true), 6_000_000));
+        assert!(!touches.observe(Some(true), 6_900_000));
+        assert!(touches.observe(Some(true), 7_000_000));
+    }
+
+    #[test]
+    fn a_brush_does_not_count_and_an_unknown_state_breaks_a_hold() {
+        let mut touches = Touches::new(HOLD_US);
+        assert!(!touches.observe(Some(false), 0));
+        assert!(!touches.observe(Some(true), 100_000));
+        assert!(!touches.observe(Some(false), 400_000));
+        assert!(!touches.observe(Some(true), 500_000));
+        assert!(!touches.observe(None, 1_000_000));
+        assert!(!touches.observe(Some(true), 1_600_000));
+        assert!(!touches.observe(Some(true), 2_500_000));
+        assert!(touches.observe(Some(true), 2_600_000));
+    }
+
     /// `controls/touch_state` as pai-controls says it with the product's
     /// pins: the primary button and the head, each known or not.
     fn state(button: Option<bool>, head: Option<bool>) -> TouchState {
@@ -191,7 +258,7 @@ mod tests {
             unseat.look(true, Some(true), None, 2_200_000, 1_002.2),
             None
         );
-        // An unknown state breaks a hold, as for the first stand's yes.
+        // An unknown state breaks a hold, as in [`Touches`].
         assert_eq!(unseat.look(true, None, None, 2_600_000, 1_002.6), None);
         assert_eq!(
             unseat.look(true, Some(true), None, 2_700_000, 1_002.7),

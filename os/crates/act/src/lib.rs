@@ -1574,6 +1574,9 @@ impl Act {
             in_need: (self.world_at.as_ref().filter(|(at, _)| fresh(*at)))
                 .and(self.world_seen.as_ref())
                 .is_some_and(|world| world["signals"]["in_need_us"].is_u64()),
+            nobody: (self.world_at.as_ref().filter(|(at, _)| fresh(*at)))
+                .and(self.world_seen.as_ref())
+                .is_some_and(fold::nobody),
         }
     }
 
@@ -1900,6 +1903,8 @@ impl Act {
                 line: line.clone(),
                 stop: Some(turns::Which::Task(task)),
                 sign_in: None,
+                answer: None,
+                line_us: None,
                 person: None,
             });
         }
@@ -2460,13 +2465,19 @@ fn part(name: &str, bus: Bus, answers: Sender<Answer>) -> Sender<turns::Ask> {
                 _ => None,
             };
             let work = match &ask {
-                turns::Ask::Task { line, sign_in, .. } => Some(Ended {
+                turns::Ask::Task {
+                    line,
+                    sign_in,
+                    answer,
+                    ..
+                } => Some(Ended {
                     ask: id.clone(),
                     cause: line.clone(),
                     who: pai_msgs::Actor::Tasks,
-                    what: match sign_in {
-                        Some(_) => "sign_in",
-                        None => "stop",
+                    what: match (sign_in, answer) {
+                        (Some(_), _) => "sign_in",
+                        (None, Some(_)) => "answer",
+                        (None, None) => "stop",
                     }
                     .to_owned(),
                 }),
@@ -2881,18 +2892,26 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
             line,
             stop,
             sign_in,
+            answer,
+            line_us,
             person,
         } => {
             let asked = tasks::TaskAsk {
                 id,
                 cause: line,
+                line_us,
                 person,
             };
             let tasks = clients
                 .tasks
                 .get_or_insert_with(|| tasks::Work::new(bus.clone()));
-            if let Some(sign_in) = sign_in {
-                return match tasks.sign_in(&asked, sign_in) {
+            let brought = match (sign_in, answer) {
+                (Some(sign_in), _) => Some(tasks.sign_in(&asked, sign_in)),
+                (None, Some(to)) => Some(tasks.answer(&asked, &to)),
+                (None, None) => None,
+            };
+            if let Some(told) = brought {
+                return match told {
                     Ok(told) => Replied {
                         result: Some(told),
                         ends: Some(Went::Did),
@@ -4879,6 +4898,40 @@ mod tests {
         assert!(!at(60, None), "the world is gone");
         let empty = world(json!({"someone": false, "since_us": 1}));
         assert!(at(61, Some(empty)), "it is back, and nobody is there");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Whether nobody is there for "I'm updating now" is the world's own word. With the camera shut the world has no
+    /// `here`, and counts nobody in view all the same: somebody may well stand beside the lamp, so it is said.
+    #[test]
+    fn a_line_for_whoever_is_there_goes_by_what_the_world_knows() {
+        let root = std::path::PathBuf::from(format!("/tmp/pact-hr-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut act = Act::open(&bus, Box::new(|_| {})).unwrap();
+        act.may_say_at = Some((5, all()));
+        act.hold_at = Some((5, Vec::new()));
+        let update: ActRequest =
+            serde_json::from_value(json!({"id": "u-1", "at_us": 5, "from": "part",
+            "action": {"kind": "talk", "what": "say",
+                "args": {"source": "part:update", "only_if_here": true}}}))
+            .unwrap();
+        let mut why = |world: Value| {
+            act.world_at = Some((5, Vec::new()));
+            act.world_seen = Some(world);
+            turns::held(&update, &act.gate(5))
+        };
+        let world = |here: Value| json!({"here": here, "people_in_view": 0});
+        assert_eq!(
+            why(json!({"people_in_view": 0})),
+            None,
+            "the camera is shut"
+        );
+        let left = world(json!({"someone": false, "since_us": 1}));
+        assert_eq!(why(left), Some("world_holds"));
+        let heard = world(json!({"someone": true, "since_us": 1, "heard_us": 1}));
+        assert_eq!(why(heard), None, "somebody it only heard");
         let _ = std::fs::remove_dir_all(&root);
     }
 
