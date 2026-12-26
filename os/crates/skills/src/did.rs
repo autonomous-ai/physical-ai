@@ -229,13 +229,38 @@ impl Teller {
     }
 }
 
-/// Only a complete run advances the skill's last-done time. A spoken
-/// line can be complete while another step of the same run failed.
-pub fn did_it(dids: &[LampDid], run: &crate::impulses::RunWent) -> bool {
-    !dids.is_empty()
-        && run.undone.is_empty()
-        && run.ended().0 == pai_msgs::Went::Did
-        && dids.iter().all(|did| did.outcome == DidOutcome::Done)
+/// What happened to each outward part. A move that was stopped says
+/// nothing about the line that played with it. Only kinds and outcomes
+/// leave here, never a trigger, clip name or spoken text.
+pub fn parts(dids: &[LampDid], run: &crate::impulses::RunWent) -> Vec<(DidWhat, pai_msgs::Went)> {
+    use pai_msgs::Went;
+    dids.iter()
+        .map(|did| {
+            // The names of the steps in `act_name`, including the short names
+            // of a run that hides its details.
+            let step = run.undone.iter().find(|step| {
+                let verb = step.what.split('.').next().unwrap_or_default();
+                match did.what {
+                    DidWhat::Moved => matches!(verb, "move" | "act" | "mood" | "look" | "stand"),
+                    DidWhat::Lit => verb == "light",
+                    DidWhat::Spoke => matches!(verb, "say" | "sound"),
+                    DidWhat::StartedTask => verb == "task",
+                }
+            });
+            let outcome = if let Some(step) = step {
+                step.outcome
+            } else if did.what == DidWhat::Spoke
+                && let Some(spoken) = run.spoken
+            {
+                if spoken { Went::Did } else { Went::Cut }
+            } else if let Some(cut) = &run.cut {
+                cut.went
+            } else {
+                robot_outcome_of(did).1
+            };
+            (did.what, outcome)
+        })
+        .collect()
 }
 
 /// A did as Brain v3's `robot/outcome` names it (`docs/brain-v3-contract.md`):
@@ -286,27 +311,29 @@ mod outcome_tests {
     }
 
     #[test]
-    fn the_last_complete_run_requires_every_step_even_with_a_spoken_line() {
-        let mut run = crate::impulses::RunWent::default();
-        let mut steps = [
+    fn speech_and_a_failed_light_are_kept_as_two_facts() {
+        use pai_msgs::Went;
+        let run = crate::impulses::RunWent {
+            begun: true,
+            spoken: Some(true),
+            undone: vec![pai_msgs::Undone {
+                what: "light".into(),
+                outcome: Went::Failed,
+                why: "not_reached".into(),
+                by: None,
+            }],
+            ..Default::default()
+        };
+        let steps = [
             did("dance", DidWhat::Spoke, DidOutcome::Done),
-            did("dance", DidWhat::Moved, DidOutcome::Cut),
+            did("dance", DidWhat::Lit, DidOutcome::Done),
         ];
-        assert!(!did_it(&[], &run));
-        assert!(!did_it(&steps, &run));
-        steps[1].outcome = DidOutcome::Done;
-        assert!(did_it(&steps, &run));
-        assert!(did_it(&steps[1..], &run));
-        run.begun = true;
-        run.spoken = Some(true);
-        run.undone.push(pai_msgs::Undone {
-            what: "light".into(),
-            outcome: pai_msgs::Went::Failed,
-            why: "not_reached".into(),
-            by: None,
-        });
-        assert_eq!(run.ended().0, pai_msgs::Went::Did);
-        assert!(!did_it(&steps, &run));
+        assert_eq!(run.ended().0, Went::Did);
+        assert_eq!(
+            parts(&steps, &run),
+            [(DidWhat::Spoke, Went::Did), (DidWhat::Lit, Went::Failed)]
+        );
+        assert!(parts(&[], &run).is_empty());
     }
 
     #[test]

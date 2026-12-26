@@ -3092,6 +3092,7 @@ fn skill(name: &str, when: &str, steps: &[&str], page: bool) -> crate::fits::Ski
         steps: steps.iter().map(|&step| step.into()).collect(),
         page,
         did_ms: None,
+        did_parts: Vec::new(),
     }
 }
 
