@@ -1,13 +1,17 @@
 """meanwhile.py (Look-up, 26 Dec, written before any run). The PM, #12992 c8092377431, 2: "Looking up Bitcoin's price right now, one moment." and no call; and where it looks, ten or eleven words, about 4 s, stand before an answer the web has after 0.7 s.
 before   as the lamp of this afternoon (3f617bdbc9): `web_search(query)`, and it writes that it looks     say      as tonight's head and build 7: the words are a field of the call (SRC, mind/src/search.rs)
-short    the same field, told how long a search takes and how much that leaves to say
+short    look-up/short-words (SRC1, its search.rs): told how long a search takes and how much that leaves to say, and with "search at once, never ask first" and "ask first which place" no longer in one text
 Counted, twenty that need the web and ten it knows by itself: promised with no call (bar 0) | looked up | words in the meantime, the middle one (bar 4) and the most | a finding or a guess in them (READ THEM) | known ones looked up.
-SRC, SIDES, RUNS (1), AT_ONCE (1), OUT. Read by eye. Invented lines."""
+SRC, SRC1, DAY, SIDES, RUNS (1), AT_ONCE (1), OUT. Read by eye. Invented lines."""
 import concurrent.futures as cf, copy, json, os, re, statistics as st, sys
 here = os.path.dirname(os.path.abspath(__file__)) + "/account-count-45274091ae"; sys.path.insert(0, here); import count
-b = json.loads(open(here + "/asks.jsonl").readline())["body"]; SYS = b["messages"][0]["content"]; R = re.sub(r"\\\n\s*", "", open(os.environ["SRC"]).read())
-SAYS = re.search(r'pub const SAYS: &str = "(.*?)";', R).group(1); SAY = re.search(r'properties\["say"\] = json!\(\{"type": "string",\s*"description": "(.*?)"\}\)', R, re.S).group(1)
-SHORT = "What they hear meanwhile: two to four words of yours. It takes about a second, so more than that is still being said when you have the answer. Nothing is found yet, so no answer and no guess."
+b = json.loads(open(here + "/asks.jsonl").readline())["body"]; SYS = b["messages"][0]["content"]
+# A day's memory, as the lamp's own question has it (the PM, 8092813672, 2): a text file, put behind the opening.
+if os.environ.get("DAY"): SYS += "\n\n" + open(os.environ["DAY"]).read()
+def text(path):
+    r = re.sub(r"\\\n\s*", "", open(path).read()); one = lambda e: re.search(e, r, re.S).group(1).replace('\\"', '"')
+    return one(r'pub const DESCRIPTION: &str = "((?:[^"\\]|\\.)*)";'), one(r'pub const SAYS: &str = "((?:[^"\\]|\\.)*)";'), one(r'properties\["say"\] = json!\(\{"type": "string",\s*"description": "((?:[^"\\]|\\.)*)"\}\)')
+OLD, NEW = text(os.environ["SRC"]), text(os.environ["SRC1"]); assert OLD != NEW and "a second" in NEW[0]
 LOOK = ["What's the price of Bitcoin right now?", "Will it rain in Porto tomorrow?", "Who won the Grand Prix last Sunday?", "Is the Louvre open on Mondays in January?", "What's the latest on the rail strike in France?", "How much is a train from Hanoi to Hue?", "Who is the prime minister of Japan at the moment?", "What does a litre of petrol cost in Germany today?", "Any news about the Mars rover this week?", "When does the pharmacy at Ben Thanh market close?",
         "How did Vietnam play against Thailand?", "What's on at the cinema in Da Nang tonight?", "How long is the wait at Heathrow today?", "What's the dollar worth in dong?", "Did the Fed change its rate this month?", "Which song is number one in Spain now?", "Is there a storm coming to Manila?", "What's a good recipe for bun bo from someone in Hue?", "When is the next solar eclipse in Europe, and where?", "What are people saying about the new Pixel phone?"]
 KNOWN = ["Who wrote Romeo and Juliet?", "What's seven times eight?", "How many legs does a spider have?", "What's the capital of Portugal?", "Why is the sky blue?", "What does 'carpe diem' mean?", "How long do you boil an egg?", "Which planet is the biggest?", "What colour do blue and yellow make?", "What's the opposite of brave?"]
@@ -17,8 +21,8 @@ def tools(side):
     for t in T:
         f = t["function"]
         if f["name"] != "web_search": continue
-        p = f["parameters"]; p["properties"].pop("say", None); f["description"] = f["description"].replace(SAYS, ""); p["required"] = [r for r in p.get("required", []) if r != "say"]
-        if side != "before": f["description"] += SAYS; p["properties"]["say"] = {"type": "string", "description": SAY if side == "say" else SHORT}; p["required"].append("say")
+        p = f["parameters"]; p["properties"].pop("say", None); p["required"] = [r for r in p.get("required", []) if r != "say"]; what, says, say = NEW if side == "short" else OLD; f["description"] = what
+        if side != "before": f["description"] += says; p["properties"]["say"] = {"type": "string", "description": say}; p["required"].append("say")
     return T
 def one(j):
     side, kind, line = j; a, why = count.ask(os.environ["LAMP_SENSOR_RELAY_BASE"], os.environ["LAMP_SENSOR_RELAY_KEY"], {**b, "model": "deepseek-flash", "tools": tools(side), "messages": [{"role": "system", "content": SYS}, {"role": "user", "content": line}]})
