@@ -85,6 +85,29 @@ fn of_two_programs_with_the_same_words_the_named_one_is_asked() {
     assert_eq!((asked.as_deref(), took), (Some("coach"), true));
 }
 
+/// Words that differ only in a capital are the same words: both programs are told, to ask which, and the
+/// named one is started by the words as its own manifest writes them.
+#[test]
+fn a_capital_makes_no_other_words() {
+    let mut apps = played(Ok(json!({})));
+    let coach = AppsTriggers {
+        app: "coach".into(),
+        triggers: vec!["Start my English lesson".into()],
+    };
+    (apps.phrases, apps.takes) = (vec![lessons(), coach], true);
+    for words in ["start my english lesson", "Start my English lesson"] {
+        let (asked, took, told) = start(&apps, "l-1", &json!({"words": words}));
+        assert_eq!((asked, took), (None, false), "{words}");
+        assert_eq!(told["apps"], json!(["english-lessons", "coach"]), "{words}");
+    }
+    assert!(apps.started.lock().unwrap().is_empty());
+    let named = json!({"words": "start my english lesson", "app": "coach"});
+    assert!(start(&apps, "l-1", &named).1);
+    let started = apps.started.lock().unwrap();
+    let theirs = ["l-1", "coach", "Start my English lesson"].map(String::from);
+    assert_eq!(started[..], [theirs.into()]);
+}
+
 /// On the bus: the line and the phrase as pai-control reads them, and only the program's word for that
 /// very start counts.
 #[test]

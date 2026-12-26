@@ -101,15 +101,17 @@ fn function(name: &str, description: &str, takes: &[(&str, &[&str])], required: 
 /// what the model is told. Blocking up to [`TAKEN_WITHIN`].
 pub fn start(apps: &dyn Apps, line: &str, args: &Value) -> (Option<String>, bool, Value) {
     let running = apps.phrases();
+    // A capital makes no other words, as a manifest counts them.
+    let words = args["words"].as_str().unwrap_or_default().to_lowercase();
     let found: Vec<_> = phrases(&running)
         .filter(|(phrase, app)| {
-            args["words"] == *phrase && (args["app"].is_null() || args["app"] == *app)
+            phrase.to_lowercase() == words && (args["app"].is_null() || args["app"] == *app)
         })
         .collect();
     let (phrase, app) = match found[..] {
         [one] => one,
         [] => {
-            let why = "no program running now goes by those words; nothing was started";
+            let why = "no program running now has those words, or not the one you named; nothing was started";
             return (None, false, json!({"ok": false, "why": why}));
         }
         _ => {
