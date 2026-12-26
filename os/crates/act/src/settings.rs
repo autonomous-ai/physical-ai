@@ -535,6 +535,8 @@ mod tests {
         .unwrap();
         let cases = [
             ("watching_desk", "on", "off"),
+            ("watching_desk", "off", "on"),
+            ("watching_desk", "on", "on"),
             ("language", "en", "es"),
             ("voice", "Rachel", "Brian"),
             ("speech_speed", "normal", "slow"),
@@ -548,7 +550,10 @@ mod tests {
                     call.body,
                     json!({"line": "l-1", "name": name, "value": value})
                 );
-                let kept = json!({"value": value, "was": was, "changed": was != value});
+                let mut kept = json!({"value": value, "was": was, "changed": was != value});
+                if name == "watching_desk" && value == "on" {
+                    kept["note"] = json!("You look now and then and keep no pictures.");
+                }
                 keeper.reply(call, Ok(kept)).unwrap();
             }
             let call = keeper.recv(Duration::from_secs(5)).unwrap().expect("asked");
@@ -570,6 +575,10 @@ mod tests {
             };
             assert_eq!(went.effect(), Some(effect));
             change.beside(&mut told);
+            if name == "watching_desk" && now == "on" {
+                told["note"] = json!("You look now and then and keep no pictures.");
+            }
+            assert!(went.next.is_none());
             assert_eq!(went.result, Some(told));
         }
         let not = ask("s-failed", &off("watching_desk"));

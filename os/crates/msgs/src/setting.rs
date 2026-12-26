@@ -327,6 +327,11 @@ pub struct VoiceSetReply {
 }
 
 impl VoiceSetReply {
+    /// Facts for answering questions about desk watching and pictures.
+    pub const DESK_NOTE: &str = "You glance over now and then to notice meals, drinks, \
+        how they sit and their expression. With extra noticing on you can also notice \
+        breaks, yawns, stretches, celebrations and what they work on. You keep none of the pictures.";
+
     pub const TYPE: &str = "pai_msgs/VoiceSetReply";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "voice/set/reply";
