@@ -113,8 +113,6 @@ export declare const topics: {
   readonly devices_answer: Topic<"devices/answer", DevicesAnswer>;
   /** One question or command by its `req_id`: `list`, `state` of a `device_id`, or a `command` to a desk, `goto_height` (60 to 132 cm) or `stop`. */
   readonly devices_ask: Topic<"devices/ask", DevicesAsk>;
-  /** A device's own news from the cloud (`hydrate.sip`, `desk.height`): `device_id`, `device_type` (`desk` or `hydrate`), `event`, `at` and a small `data`. */
-  readonly devices_event: Topic<"devices/event", DevicesEvent>;
   /** One part's health (`diagnostics`): its level, the part, what is the matter for a person, and a few facts that explain the level. */
   readonly diagnostics: Topic<"diagnostics", Diagnostic>;
   /** Unavailable with no scores, or multi-label speech/music/laughter scores with original window times, completion, capture epoch, model id and own-voice evidence, in music the likeliest of four styles… */
@@ -502,7 +500,7 @@ export type ActAskReply = { turn: string; behind?: string | null; why?: string |
 export type ActFrom = "thought" | "attention" | "expression" | "talk" | "app" | "computer" | "skill" | "gate" | "agent" | "part" | "program";
 
 /** One act that holds a device, or waits for it. */
-export type ActHeld = { id: string; from: ActFrom; asked_by?: string | null; cause?: string | null; what?: string | null; since_us: number };
+export type ActHeld = { id: string; from: ActFrom; kind?: ActionKind | null; asked_by?: string | null; cause?: string | null; what?: string | null; since_us: number };
 
 /** What holds each device now and what waits for it (`act/now`; stage 1, seam 1), from `pai-act` alone: on a change, and once a second. */
 export type ActNow = { head: ActQueue; voice: ActQueue; skills: ActQueue; posture?: ActHeld | null };
@@ -514,7 +512,7 @@ export type ActProgress = { id: string; status: ActStatus; kind: ActSort; what: 
 export type ActQueue = { now?: ActHeld | null; waiting: Array<ActHeld> };
 
 /** What kind of act it is. */
-export type ActSort = "speech" | "move" | "light" | "timer" | "setting";
+export type ActSort = "speech" | "move" | "light" | "timer" | "setting" | "skill" | "work";
 
 /** How an act stands. */
 export type ActStatus = "waits" | "started" | "done" | "failed" | "stopped";
@@ -743,9 +741,6 @@ export type DevicesAnswer = { req_id: string } & DeviceAnswer;
 
 /** One question or command, by the id its answer comes back under. */
 export type DevicesAsk = { req_id: string } & DeviceAsk;
-
-/** A device's own news: `hydrate.sip` `{ml, today_ml, sips_today}`, `desk.height` `{height_cm}`. */
-export type DevicesEvent = { device_id: string; device_type: DeviceType; event: string; at: string; data: unknown };
 
 /** One part's health (`diagnostics`): its level, the part, what is the matter for a person, and a few facts that explain the level. */
 export type Diagnostic = { level: Level; name: string; message: string; values: Array<KeyValue> };

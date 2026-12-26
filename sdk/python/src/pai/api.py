@@ -120,8 +120,6 @@ class topics:
     """The cloud's reply under the same `req_id`: `list` (the owner's devices), `state` (`height_cm`, `online`, `today_ml`, `sips_today`, `goal_ml`, each only when the cloud has it), `command` (`ok`, `ref`…"""
     devices_ask = Topic("devices/ask")
     """One question or command by its `req_id`: `list`, `state` of a `device_id`, or a `command` to a desk, `goto_height` (60 to 132 cm) or `stop`."""
-    devices_event = Topic("devices/event")
-    """A device's own news from the cloud (`hydrate.sip`, `desk.height`): `device_id`, `device_type` (`desk` or `hydrate`), `event`, `at` and a small `data`."""
     diagnostics = Topic("diagnostics")
     """One part's health (`diagnostics`): its level, the part, what is the matter for a person, and a few facts that explain the level."""
     ears_classes = Topic("ears/classes")

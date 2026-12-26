@@ -62,6 +62,8 @@ pub mod trouble;
 pub use service_call::{ServiceCall, ServiceResult};
 pub use services_linked::*;
 
+mod act_holds;
+pub use act_holds::*;
 mod act_progress;
 pub use act_progress::*;
 mod expression;
@@ -328,7 +330,10 @@ pub use consent_state::*;
 mod computers;
 mod own_face;
 mod setting;
-pub use computers::{Computer, OFFICE, OWN_TARGET, ROBOT, computers, work_goes_to};
+pub use computers::{
+    Computer, NO_AGENT, NO_COMPUTER, OFFICE, OWN_TARGET, ROBOT, computer_for, computers,
+    work_goes_to,
+};
 pub use own_face::*;
 pub use setting::*;
 mod output_caps;

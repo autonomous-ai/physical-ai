@@ -89,7 +89,7 @@ From the hardware: microphone 2.
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `act/progress` | event | `pai-skills`, `pai-world` |
+| `act/progress` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-seen`, `pai-setup`, `pai-skills`, `pai-thought`, `pai-world` |
 | `apps/said` | – | no program |
 | `chat/out` | – | `pai-cloud` |
 | `devices/ask` | – | `pai-cloud` |
@@ -100,7 +100,6 @@ From the hardware: microphone 2.
 | `mic1/audio` | – | `pai-control`, `pai-ears`, `pai-hear`, `pai-name`, `pai-sound` |
 | `mic2/audio` | – | `pai-eyes`, `pai-name`, `pai-selftest` |
 | `mic2/over_voice` | – | `pai-hear`, `pai-stop` |
-| `robot/outcome` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-seen`, `pai-setup`, `pai-skills`, `pai-thought`, `pai-world` |
 | `room/state` | – | no program |
 | `selftest/speaker` | – | `pai-selftest` |
 | `speaker1/play` | – | no program |
@@ -119,7 +118,7 @@ From the hardware: microphone 2.
 | `voice/playout` | – | `pai-expression`, `pai-mind`, `pai-name`, `pai-stop`, `pai-world` |
 | `voice/privacy` | – | `pai-seen` |
 | `voice/progress` | kept | `pai-expression`; not yet: `pai-light` |
-| `voice/said` | – | `pai-name`, `pai-stop`, `pai-world` |
+| `voice/said` | – | `pai-name`, `pai-stop` |
 | `voice/sentence` | event | `pai-mind`, `pai-name`, `pai-stop` |
 | `voice/sound` | – | `pai-expression` |
 | `voice/state` | – | `pai-body`, `pai-ears`, `pai-expression`, `pai-eyes`, `pai-gate`, `pai-light`, `pai-mind`, `pai-selftest`, `pai-setup`, `pai-skills`, `pai-stop`, `pai-world` |
@@ -155,7 +154,7 @@ To the hardware: the speaker.
 - **On a lamp:** `os/crates/voice/pai-voice.service`
 - **Tests:** beside the code and in `os/crates/voice/tests`
 - **Run them,** from `os/`: `cargo test --locked -p pai-voice`
-- **Scenes that check a topic it writes:** `act-nod-called`, `act-sounds-stop`, `act-sounds-talk`, `act-turns`, `act-two-marks`, `answer-noise`, `asked-from-then-on`, `asked-while-writing`, `company-answered`, `company-unanswered`, `cut-by-sound`, `cut-then-go-on`, `first-faced`, `first-hold-new-wish`, `first-hold-stop`, `first-hold-wait`, `first-joke`, `first-pause`, `first-rest`, `first-stop`, `first-two-talking`, `first-unnamed`, `go-on-after-wait`, `idle-shift`, `living-heard`, `mind-both-know`, `model-gone`, `power-gone`, `reminder`, `reminder-asked`, `repeat-focus`, `repeat-long`, `seam-answer-waits`, `seam-asked-stop`, `seam-looks-line`, `seam-need-focus`, `seam-offer-yes`, `seam-record`, `seam-same-ask`, `seam-stand-fold`, `seam-stop-waits`, `seam-wish-left`, `setting-not-kept`, `settings`, `skill-look`, `skill-start-stop`, `slide-job`, `slide-sleeps`, `split-stop`, `task`, `task-stop`, `thought-busy`, `thought-feeling-acts`, `thought-hey`, `thought-knock`, `thought-learned`, `thought-lets-go`, `thought-look-stays`, `thought-looks-alone`, `thought-nonstop`, `thought-reply`, `thought-said`, `thought-saw`, `thought-skill-asked`, `thought-skill-twice`, `thought-tools`, `thought-welcome`, `told-to-sleep`, `words-of-harm`
+- **Scenes that check a topic it writes:** `act-sounds-talk`, `act-turns`, `act-two-marks`, `answer-noise`, `asked-from-then-on`, `asked-while-writing`, `cut-by-sound`, `cut-then-go-on`, `first-faced`, `first-hold-new-wish`, `first-hold-stop`, `first-hold-wait`, `first-joke`, `first-pause`, `first-stop`, `first-two-talking`, `first-unnamed`, `go-on-after-wait`, `living-heard`, `reminder-asked`, `repeat-focus`, `repeat-long`, `seam-answer-waits`, `seam-need-focus`, `seam-record`, `seam-same-ask`, `seam-stop-waits`, `seam-wish-left`, `split-stop`, `thought-busy`, `thought-hey`, `thought-lets-go`, `thought-looks-alone`, `thought-reply`, `thought-said`, `thought-welcome`, `words-of-harm`
 
 <!-- /facts -->
 

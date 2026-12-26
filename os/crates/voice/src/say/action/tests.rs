@@ -482,9 +482,14 @@ fn each_unit_claims_only_as_the_body_takes_its_claims() {
             .goal("claimed", &claimed(cause, "asker", priority, soon()), WAIT)
             .unwrap();
         assert_eq!(asked.map(|_| ()), taken, "{unit} {priority:?}");
-        if taken.is_err() {
+        if let Err(why) = taken {
             f.says.poll(pai_ipc::monotonic_us());
             assert_eq!(f.says.waiting(), 0);
+            let end = f.outcome();
+            assert_eq!(
+                told(&end),
+                ("claimed", cause, Went::Dropped, Some(why.as_str()), None)
+            );
             f.no_outcome();
         }
     }
@@ -519,7 +524,9 @@ fn an_acts_sound_is_asked_by_pai_act_alone() {
             .unwrap(),
         Err("not allowed".to_owned())
     );
-    mind.no_outcome();
+    let end = mind.outcome();
+    let not_allowed = (Went::Dropped, Some("not_allowed"));
+    assert_eq!((end.outcome, end.why.as_deref()), not_allowed);
     let mut act = Fixture::as_unit(ask::ACT);
     let taken = act.client.goal("s2", &body(Priority::Person), WAIT);
     assert!(taken.unwrap().is_ok());
@@ -569,8 +576,10 @@ fn a_line_that_ends_while_the_action_waits_outranks_nothing() {
     f.no_outcome();
 }
 
+/// Its asker may have stopped waiting, so the voice, which says no, tells the end of every ask it can
+/// name (contract 0.336).
 #[test]
-fn an_expired_foreign_or_malformed_ask_is_refused_at_the_door_and_tells_nothing() {
+fn an_expired_foreign_or_malformed_ask_is_refused_at_the_door_and_ends_once() {
     let mut f = Fixture::as_unit(MIND);
     let now = pai_ipc::monotonic_us();
     let mut other_clock = claimed(None, "mind", Priority::Skill, soon());
@@ -623,11 +632,66 @@ fn an_expired_foreign_or_malformed_ask_is_refused_at_the_door_and_tells_nothing(
             Err(why.into()),
             "{call_id}"
         );
+        // Without a name of its own no end can say whose it is.
+        if why == "invalid_ask_id" {
+            f.no_outcome();
+            continue;
+        }
+        let why = Some(why).filter(|why| pai_msgs::is_code(why));
+        let end = f.outcome();
+        assert_eq!(
+            told(&end),
+            (
+                call_id,
+                None,
+                Went::Dropped,
+                why.or(Some("invalid_line")),
+                None
+            )
+        );
     }
     f.says.poll(pai_ipc::monotonic_us());
     assert_eq!(f.says.waiting(), 0);
     assert!(f.client.status().unwrap().is_empty());
     f.no_outcome();
+}
+
+/// The mind has stopped listening by the time the voice says no: the end is told all the same, at the
+/// door of a line and at that of a talk.
+#[test]
+fn an_ask_that_comes_too_late_ends_once() {
+    let line = claimed(Some("line-1"), "mind", Priority::Skill, soon());
+    let mut talk = json!({"talk": "t-1", "n": 1, "text": "Synthetic words."});
+    for field in ["cause", "claim"] {
+        talk[field] = line[field].clone();
+    }
+    talk["start_before_us"] = json!(soon());
+    for body in [line, talk] {
+        let mut f = Fixture::as_unit(MIND);
+        // One whose time runs out on its way isn't the voice's to refuse: again, until one gets there.
+        let mut ended = Vec::new();
+        for n in 0..100 {
+            if !ended.is_empty() {
+                break;
+            }
+            let _ = f
+                .client
+                .goal(&format!("late-{n}"), &body, ANSWER_MARGIN / 2);
+            while let Some(end) = f.outcomes.recv(Duration::from_millis(100)).unwrap() {
+                let end = end.parse::<RobotOutcome>().unwrap();
+                let (id, cause, went, why, by) = told(&end);
+                assert_eq!(
+                    (cause, went, why, by),
+                    (Some("line-1"), Went::Dropped, Some(TOO_LATE), None)
+                );
+                assert!(!ended.contains(&id.to_owned()), "{id} ends once");
+                ended.push(id.to_owned());
+            }
+        }
+        assert!(!ended.is_empty(), "one that got there");
+        f.says.poll(pai_ipc::monotonic_us());
+        assert_eq!(f.says.waiting(), 0, "nothing is said");
+    }
 }
 
 #[test]
@@ -1009,7 +1073,12 @@ fn a_goal_with_too_little_time_left_is_refused_and_nothing_is_said() {
             assert_eq!(answer, Err(TOO_LATE.into()), "{call_id}");
         }
     }
-    f.no_outcome();
+    while f
+        .outcomes
+        .recv(Duration::from_millis(150))
+        .unwrap()
+        .is_some()
+    {}
     f.says.poll(pai_ipc::monotonic_us());
     assert_eq!(f.says.waiting(), 0);
     assert!(f.client.status().unwrap().is_empty());

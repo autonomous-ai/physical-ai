@@ -840,14 +840,33 @@ impl Outcomes {
         self.ends.tell(value.at_us, value)
     }
 
+    /// `ask` is the body's from here on, until its end is told: before it plays and before the yes.
+    /// Whether its asker still waits for one.
+    fn takes(
+        &self,
+        ask: &BodyMoveRequest,
+        name: &str,
+        now: u64,
+        deadline: std::time::Instant,
+    ) -> bool {
+        let held = pai_msgs::ActHeldAsk {
+            id: ask.id.clone(),
+            cause: ask.cause.clone(),
+            who: Actor::Body,
+            what: named(name),
+            at_us: self.scene.as_ref().map_or(now, |scene| scene.now().0),
+        };
+        self.ends.holds().takes(held, deadline)
+    }
+
     /// The move of `active`, which began to play at `since`: told once for each ask.
     fn started(&mut self, active: &Active, since: u64) {
         let ask = (active.ask.id.as_str(), active.ask.cause.as_deref());
         let at = self.scene.as_ref().map_or(since, |scene| scene.now().0);
         let took_ms = since.saturating_sub(active.start) / 1000;
         let what = named(active.name);
-        let act = ActProgress::started(ask, Actor::Body, what, at, took_ms);
-        if !act.is_some_and(|act| act.check().is_ok() && self.ends.goes_on(&act).is_ok()) {
+        let act = ActProgress::started(ask, pai_msgs::ActSort::Move, what, at, took_ms);
+        if act.check().is_err() || self.ends.goes_on(&act).is_err() {
             eprintln!("pai-body: a move's start can't be said");
         }
     }
@@ -1200,7 +1219,13 @@ impl Door {
                                     .until
                                     .store(ask.claim.until_us, Ordering::Release);
                                 deadlines[index].owner.store(key, Ordering::Release);
-                                if send.try_send(motion).is_err() {
+                                let in_time = outcomes.borrow().takes(
+                                    &ask,
+                                    motion.0.name,
+                                    now,
+                                    request.deadline,
+                                );
+                                if !in_time || send.try_send(motion).is_err() {
                                     deadlines[index].finish(key);
                                     return Err(REFUSED);
                                 }

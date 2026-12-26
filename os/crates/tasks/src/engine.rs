@@ -476,6 +476,22 @@ struct Asked {
     /// The ask that started it, by which its asker knows it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     ask: Option<String>,
+    /// Where that ask said it is to be done.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    on: Option<String>,
+    /// They asked to be told as it ends.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    tell: bool,
+}
+
+/// An ask whose work was begun before this start and has no end yet ([`Engine::asks_open`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct OpenAsk {
+    pub ask: String,
+    pub cause: Option<String>,
+    pub task: u64,
+    /// When the line that asked for it ended.
+    pub line_us: u64,
 }
 
 /// When the line that asked for work ended (now, when no line is named), who
@@ -503,6 +519,8 @@ fn asked_by(
         cause: cause.clone(),
         person: person.clone(),
         ask: ask.map(str::to_owned),
+        on: None,
+        tell: false,
     })
 }
 
@@ -1796,6 +1814,24 @@ impl<P: Persistence> Engine<P> {
         }
     }
 
+    /// The target and the engine of work asked for: `on` as `status` names the place, and nowhere
+    /// else when that is none; with none named, where the person's work goes.
+    fn place(&self, on: Option<&str>) -> Result<(String, Option<String>), Error> {
+        let none = |code| err(code, "The place named for the work isn't there.");
+        let own = crate::runtime::PAI_TARGET;
+        match on {
+            None => Ok(self.goes_to()),
+            Some(pai_msgs::ROBOT) if self.targets.contains_key(own) => Ok((own.to_owned(), None)),
+            Some(pai_msgs::ROBOT) => Err(none(pai_msgs::NO_AGENT)),
+            Some(on) => {
+                let to = pai_msgs::GoesTo::said(on).ok_or_else(|| none(pai_msgs::NO_COMPUTER))?;
+                let there = pai_msgs::computer_for(&self.targets_told(), &to);
+                let (target, agent) = there.map_err(none)?;
+                Ok((target, Some(agent)))
+            }
+        }
+    }
+
     /// `agent` (any name Harness gives an engine) on `computer` as a remote
     /// default (#8697), when that computer is one of the targets other than
     /// the lamp's own and is known to have it now: its own engine, or one
@@ -2022,9 +2058,20 @@ impl<P: Persistence> Engine<P> {
                     page.untold = Some(1);
                 }
             }
+            let mut taken_over = false;
             for task in &mut state.tasks {
                 let mut changed = false;
                 match task.dispatch.state {
+                    // Asked for and never handed over, so nothing of it can have begun: it keeps its
+                    // place, and is this session's to hand over. Another boot's is not begun late.
+                    DispatchState::Queued
+                        if by_one_message(task) && task.created.boot_id == at.boot_id =>
+                    {
+                        let mine = |audit: &mut Audit| audit.session_id.clone_from(&at.session_id);
+                        mine(&mut task.created);
+                        task.dispatch.confirmed.as_mut().map(mine);
+                        taken_over = true;
+                    }
                     DispatchState::Prepared | DispatchState::Queued => {
                         task.dispatch.state = DispatchState::Invalidated;
                         task.dispatch.finished = Some(at.clone());
@@ -2085,6 +2132,10 @@ impl<P: Persistence> Engine<P> {
                 if changed {
                     task.updated = at.clone();
                 }
+            }
+            // The last receipt is of the session before. The same ask again finds its work.
+            if taken_over {
+                state.last_receipt = None;
             }
         }
         state.schema = state.schema_needed();
@@ -2327,6 +2378,119 @@ impl<P: Persistence> Engine<P> {
             .collect()
     }
 
+    /// Where work can go, as `targets` answers it.
+    fn targets_told(&self) -> Value {
+        let mut told = json!({"targets":self.targets.iter()
+        .map(|(alias, target)| {
+            // The lamp's own: the app's choice (#6492).
+            let engine = self.lamp_engine(alias, target);
+            let mut told = match self.names.get(alias) {
+                Some(name) => json!({"alias":alias,"engine":engine,"name":name}),
+                None => json!({"alias":alias,"engine":engine}),
+            };
+            // And every engine of the lamp's, the default first
+            // (#6492), so the voice can name any of them.
+            if alias == crate::runtime::PAI_TARGET && !self.lamp_order.is_empty() {
+                told["engines"] = self
+                    .lamp_order
+                    .iter()
+                    .map(|engine| engine.argument())
+                    .collect::<Vec<_>>()
+                    .into();
+            }
+            // The lamp's Codex or Claude Code taking a make on its
+            // direct path (#9646, #9647, `crate::direct::takes_runs`,
+            // as the make socket picks it): only then does the voice
+            // hand it a make. Absent otherwise, so every other lamp's
+            // answer is as before.
+            if alias == crate::runtime::PAI_TARGET
+                && matches!(engine, EngineKind::Codex | EngineKind::Claude)
+                && crate::direct::takes_runs(engine, false)
+            {
+                told["direct"] = true.into();
+            }
+            if self.readiness.get(alias).is_some_and(|known| known.missing(engine)) {
+                told["installed"] = false.into();
+            }
+            // A computer's agents known there now, whether it is
+            // online, and its last task, so the voice can route an
+            // agent the lamp doesn't run to it (rule 2a, 25 Nov).
+            let agents = self.computer_agents(alias);
+            if !agents.is_empty() {
+                told["agents"] = agents
+                    .iter()
+                    .map(|engine| engine.argument())
+                    .collect::<Vec<_>>()
+                    .into();
+            }
+            if alias != crate::runtime::PAI_TARGET {
+                match self.readiness.get(alias).and_then(|known| known.status.as_ref()) {
+                    Some(status) if status.value == "offline" => {
+                        told["status"] = "offline".into();
+                    }
+                    Some(status) if status.value == "running" => {
+                        told["status"] = "online".into();
+                    }
+                    _ => {}
+                }
+                if let Some(used) = self
+                    .state
+                    .tasks
+                    .iter()
+                    .filter(|task| task.target_alias == *alias)
+                    .map(|task| task.id)
+                    .max()
+                {
+                    told["used"] = used.into();
+                }
+            }
+            told
+        })
+        .collect::<Vec<_>>()});
+        if self.hermes_on_lamp
+            && !self.targets.values().any(|target| {
+                target.engine == EngineKind::Hermes && target.project == crate::runtime::PAI_PROJECT
+            })
+        {
+            told["lamp"] = "installing".into();
+        }
+        // Before the first look settled, no target says nothing
+        // yet: the lamp is still starting.
+        if self.starting {
+            told["lamp"] = "starting".into();
+        }
+        // The person's default agent on a computer (#8697), so the
+        // voice hands a plain ask there; the lamp's own target and
+        // its engine above are unchanged by it.
+        if let Some(remote) = &self.remote_default {
+            told["remote_default"] =
+                json!({"computer":remote.computer,"agent":remote.agent.argument()});
+        }
+        told
+    }
+
+    /// The asks nobody told an end of yet: their work was going when the tasks part last ended, and goes on or was cut
+    /// by this very start. Asked as it starts. Of this boot's work alone: an ask is
+    /// known no longer than the bus it went over, and what came of older work is told on `tasks/progress`.
+    pub(crate) fn asks_open(&self) -> Vec<OpenAsk> {
+        let states = self.action_states();
+        let open = self.state.tasks.iter().filter_map(|task| {
+            let begun = task.dispatch.confirmed.as_ref()?;
+            let asked = task.asked.as_ref()?;
+            let over = matches!(states[&task.id].0, "answered" | "failed" | "cancelled");
+            let cut = (task.dispatch.finished.as_ref())
+                .is_some_and(|at| at.session_id == self.state.session_id);
+            (begun.boot_id == self.state.saved_at.boot_id && (cut || !over)).then_some(())?;
+            Some(OpenAsk {
+                ask: asked.ask.clone()?,
+                cause: asked.cause.clone(),
+                task: task.id,
+                line_us: asked.line_us,
+            })
+        });
+        open.collect()
+    }
+
     pub fn summary(&self) -> Value {
         let count = |state| {
             self.state
@@ -2357,7 +2521,7 @@ impl<P: Persistence> Engine<P> {
         // An acknowledgement of a due skill may have been lost, even across a
         // restart. The preparation id lives with the task, beyond the most
         // recent receipt. Match its full instruction before reporting success.
-        if let Request::Skill {
+        if let Request::Start {
             skill,
             words,
             cause,
@@ -2371,7 +2535,7 @@ impl<P: Persistence> Engine<P> {
                 .tasks
                 .iter()
                 .find(|t| t.prepare_request_id == guard.request_id)
-            && task.skill.as_ref() == Some(skill)
+            && task.skill == *skill
             && task.launch.prompt == *words
             && task.person == *person
             && task.asked.as_ref().is_some_and(|a| a.cause == *cause)
@@ -2379,7 +2543,7 @@ impl<P: Persistence> Engine<P> {
             return self.reply(json!({"id":task.id, "already_started":true}));
         }
 
-        self.handle(request, now, matches!(request, Request::Skill { .. }))
+        self.handle(request, now, matches!(request, Request::Start { .. }))
     }
 
     pub fn handle(
@@ -2428,96 +2592,7 @@ impl<P: Persistence> Engine<P> {
             // `"lamp":"installing"` only with the lamp looked at and
             // no lamp Hermes target yet (#5978): the voice then says the
             // lamp's own helper is still being installed.
-            Request::Targets {} => {
-                let mut told = json!({"targets":self.targets.iter()
-                .map(|(alias, target)| {
-                    // The lamp's own: the app's choice (#6492).
-                    let engine = self.lamp_engine(alias, target);
-                    let mut told = match self.names.get(alias) {
-                        Some(name) => json!({"alias":alias,"engine":engine,"name":name}),
-                        None => json!({"alias":alias,"engine":engine}),
-                    };
-                    // And every engine of the lamp's, the default first
-                    // (#6492), so the voice can name any of them.
-                    if alias == crate::runtime::PAI_TARGET && !self.lamp_order.is_empty() {
-                        told["engines"] = self
-                            .lamp_order
-                            .iter()
-                            .map(|engine| engine.argument())
-                            .collect::<Vec<_>>()
-                            .into();
-                    }
-                    // The lamp's Codex or Claude Code taking a make on its
-                    // direct path (#9646, #9647, `crate::direct::takes_runs`,
-                    // as the make socket picks it): only then does the voice
-                    // hand it a make. Absent otherwise, so every other lamp's
-                    // answer is as before.
-                    if alias == crate::runtime::PAI_TARGET
-                        && matches!(engine, EngineKind::Codex | EngineKind::Claude)
-                        && crate::direct::takes_runs(engine, false)
-                    {
-                        told["direct"] = true.into();
-                    }
-                    if self.readiness.get(alias).is_some_and(|known| known.missing(engine)) {
-                        told["installed"] = false.into();
-                    }
-                    // A computer's agents known there now, whether it is
-                    // online, and its last task, so the voice can route an
-                    // agent the lamp doesn't run to it (rule 2a, 25 Nov).
-                    let agents = self.computer_agents(alias);
-                    if !agents.is_empty() {
-                        told["agents"] = agents
-                            .iter()
-                            .map(|engine| engine.argument())
-                            .collect::<Vec<_>>()
-                            .into();
-                    }
-                    if alias != crate::runtime::PAI_TARGET {
-                        match self.readiness.get(alias).and_then(|known| known.status.as_ref()) {
-                            Some(status) if status.value == "offline" => {
-                                told["status"] = "offline".into();
-                            }
-                            Some(status) if status.value == "running" => {
-                                told["status"] = "online".into();
-                            }
-                            _ => {}
-                        }
-                        if let Some(used) = self
-                            .state
-                            .tasks
-                            .iter()
-                            .filter(|task| task.target_alias == *alias)
-                            .map(|task| task.id)
-                            .max()
-                        {
-                            told["used"] = used.into();
-                        }
-                    }
-                    told
-                })
-                .collect::<Vec<_>>()});
-                if self.hermes_on_lamp
-                    && !self.targets.values().any(|target| {
-                        target.engine == EngineKind::Hermes
-                            && target.project == crate::runtime::PAI_PROJECT
-                    })
-                {
-                    told["lamp"] = "installing".into();
-                }
-                // Before the first look settled, no target says nothing
-                // yet: the lamp is still starting.
-                if self.starting {
-                    told["lamp"] = "starting".into();
-                }
-                // The person's default agent on a computer (#8697), so the
-                // voice hands a plain ask there; the lamp's own target and
-                // its engine above are unchanged by it.
-                if let Some(remote) = &self.remote_default {
-                    told["remote_default"] =
-                        json!({"computer":remote.computer,"agent":remote.agent.argument()});
-                }
-                Some(told)
-            }
+            Request::Targets {} => Some(self.targets_told()),
             Request::List { after_id, limit } => {
                 if !(1..=MAX_PAGE_SIZE).contains(limit) {
                     return Err(err("bad_request", "Page size must be between 1 and 8."));
@@ -2660,9 +2735,9 @@ impl<P: Persistence> Engine<P> {
         // task's looks move the revision on every few seconds), and every
         // outcome is read from the task as it is now. Its request id and
         // receipt above still hold, so a retry is never a second change.
-        // A skill begun by its name goes by nothing read before either.
+        // Work asked for under a number of its own goes by nothing read before either.
         if guard.revision != self.revision()
-            && !matches!(request, Request::Stop { .. } | Request::Skill { .. })
+            && !matches!(request, Request::Stop { .. } | Request::Start { .. })
         {
             return Err(err(
                 "conflict",
@@ -2693,6 +2768,15 @@ impl<P: Persistence> Engine<P> {
             self.save(next)?;
             return self.reply(stop_body(*id, "stopped"));
         }
+        // Asked for under a number that is known: that very work is it.
+        if let Some(task) = self
+            .state
+            .tasks
+            .iter()
+            .find(|task| task.prepare_request_id == guard.request_id && is_start(task, request))
+        {
+            return self.reply(json!({"id":task.id,"queued":true}));
+        }
         // The person's stop of a task already handed over, or one not
         // here: answered from what is known, the store unchanged. One not
         // yet begun is dropped below, as `cancel` drops it.
@@ -2722,6 +2806,16 @@ impl<P: Persistence> Engine<P> {
                     true => (&goes_to, &its_agent),
                     false => (target, engine),
                 };
+                // A start to this target that timed out is still being
+                // checked (#8170): an offer names no ask that would tell the
+                // same work asked for again from another, so it is held, and
+                // the person is told it is being checked.
+                if (next.tasks.iter()).any(|task| checking(task) && task.target_alias == *target) {
+                    return Err(err(
+                        START_CHECKING,
+                        "A start there is still being checked; nothing is sent again until it is settled.",
+                    ));
+                }
                 let new = New {
                     request_id: &guard.request_id,
                     text,
@@ -2733,35 +2827,46 @@ impl<P: Persistence> Engine<P> {
                 };
                 self.add(&mut next, &new, now, &at)?;
             }
-            Request::Skill {
+            Request::Start {
                 skill,
                 words,
+                on,
                 cause,
                 line_us,
                 person,
+                tell,
                 ..
             } => {
-                let asked = asked_by(*line_us, cause, person, Some(&guard.request_id))?;
-                if !pai_msgs::is_id(skill) {
+                let mut asked = asked_by(*line_us, cause, person, Some(&guard.request_id))?;
+                asked.on.clone_from(on);
+                asked.tell = *tell;
+                if skill
+                    .as_deref()
+                    .is_some_and(|skill| !pai_msgs::is_id(skill))
+                {
                     return Err(err("bad_skill", "A skill is named by its name."));
                 }
+                let (target, engine) = match skill {
+                    Some(_) => (crate::runtime::PAI_TARGET.to_owned(), None),
+                    None => self.place(on.as_deref())?,
+                };
                 let new = New {
                     request_id: &guard.request_id,
                     text: words,
-                    target: crate::runtime::PAI_TARGET,
+                    target: &target,
                     session: None,
-                    engine: None,
+                    engine: engine.as_deref(),
                     no_news: false,
                     person: person.as_deref(),
                 };
-                if cause.is_none() && self.own_under_way(now, skill, words) {
+                if cause.is_none() && self.own_under_way(now, skill.as_deref(), words) {
                     return Err(err(
                         "already_under_way",
                         "That very work of the lamp's own is under way.",
                     ));
                 }
                 let task = self.add(&mut next, &new, now, &at)?;
-                task.skill = Some(skill.clone());
+                task.skill.clone_from(skill);
                 task.dispatch.state = DispatchState::Queued;
                 task.dispatch.confirmed = Some(at.clone());
                 task.asked = Some(asked);
@@ -2989,10 +3094,12 @@ impl<P: Persistence> Engine<P> {
                     cause: Some(cause),
                     skill: None,
                     person,
+                    on: None,
                     goal: Some("Create a personal skill".into()),
                     note: TaskWork::shown("The agent is writing the skill."),
                     why: None,
                     untold: None,
+                    tell: false,
                 });
                 self.save(next)?;
                 let ticket = crate::skill_make::pages::Ticket::new(id);
@@ -3133,20 +3240,6 @@ impl<P: Persistence> Engine<P> {
             .get(new.target)
             .ok_or_else(|| err("target", "Choose a provisioned target alias."))?
             .clone();
-        // A start to this target that timed out is still being
-        // checked (#8170): a retry or the same ask again is held, so
-        // the work never runs twice; the person is told it is being
-        // checked.
-        if next
-            .tasks
-            .iter()
-            .any(|task| checking(task) && task.target_alias == *new.target)
-        {
-            return Err(err(
-                START_CHECKING,
-                "A start there is still being checked; nothing is sent again until it is settled.",
-            ));
-        }
         // One agent per lamp: the lamp's own target always runs on
         // the lamp's default engine, whatever engine the person
         // named; a name never moves the lamp's work to another
@@ -4123,6 +4216,10 @@ impl<P: Persistence> Engine<P> {
         let mut status = match (&task.dispatch.state, end.map(|seen| seen.state.as_str())) {
             // It may be under way there: looked for, not failed.
             _ if checking(task) => WorkStatus::Started,
+            (DispatchState::Queued, _) => {
+                waits_for = Some(WaitsFor::Turn);
+                WorkStatus::Started
+            }
             (DispatchState::Cancelled, _) | (_, Some("stopped")) => WorkStatus::Stopped,
             (DispatchState::NotSent | DispatchState::Invalidated, _) | (_, Some("failed")) => {
                 WorkStatus::Failed
@@ -4183,6 +4280,8 @@ impl<P: Persistence> Engine<P> {
             cause: asked.cause.clone(),
             skill: task.skill.clone(),
             person: asked.person.clone().filter(|_| kept),
+            // Said by whoever tells all of it ([`Self::places`]).
+            on: None,
             goal: words(&task.launch.prompt).filter(|_| kept),
             note: note.and_then(words).filter(|_| kept),
             why: match given_up {
@@ -4191,7 +4290,20 @@ impl<P: Persistence> Engine<P> {
                     .filter(|_| status == WorkStatus::Failed && end.is_none()),
             },
             untold,
+            tell: asked.tell,
         })
+    }
+
+    /// The names `status` has for the places work is done at, by the alias it was sent to.
+    fn places(&self) -> BTreeMap<String, String> {
+        let targets = self.targets_told();
+        let computers = pai_msgs::computers(&targets);
+        let robot = (crate::runtime::PAI_TARGET, pai_msgs::ROBOT);
+        let robot = (robot.0.to_owned(), robot.1.to_owned());
+        (computers.iter())
+            .map(|computer| (computer.alias.to_owned(), computer.name.clone()))
+            .chain([robot])
+            .collect()
     }
 
     /// The work started in this boot and how each stands, for
@@ -4207,9 +4319,13 @@ impl<P: Persistence> Engine<P> {
         stop_asked: &BTreeSet<u64>,
         forgotten: Option<&crate::works::Forgotten>,
     ) -> TasksProgress {
+        let places = self.places();
         let tasks = self.state.tasks.iter();
-        let tasks =
-            tasks.filter_map(|task| self.work(task, now, stop_asked, forgotten, TaskWork::shown));
+        let tasks = tasks.filter_map(|task| {
+            let mut work = self.work(task, now, stop_asked, forgotten, TaskWork::shown)?;
+            work.on = places.get(&task.target_alias).cloned();
+            Some(work)
+        });
         // Keep running work in view for pai-act. Old finished and already
         // heard tasks may yield their slot to an as yet unheard answer.
         let mut tasks: Vec<_> = tasks.collect();
@@ -4239,12 +4355,12 @@ impl<P: Persistence> Engine<P> {
     /// Whether the lamp's own work with this skill and these very words isn't over: asked for once
     /// more, it is that work and not a second. Work a person asked for is never compared, nor are
     /// other words for the same skill.
-    fn own_under_way(&self, now: &Clock, skill: &str, words: &str) -> bool {
+    fn own_under_way(&self, now: &Clock, skill: Option<&str>, words: &str) -> bool {
         let told = self.progress(now, &BTreeSet::new(), None).tasks;
         let mut own = told.iter().filter(|work| {
             work.status == WorkStatus::Started
                 && work.cause.is_none()
-                && work.skill.as_deref() == Some(skill)
+                && work.skill.as_deref() == skill
         });
         own.any(|work| {
             (self.state.tasks.iter()).any(|t| t.id == work.id && t.launch.prompt == words)
@@ -4918,9 +5034,9 @@ fn as_kept(request: &Request, revision: u64) -> Request {
             id: *id,
             wait_ms: *wait_ms,
         },
-        Request::Skill { .. } => {
+        Request::Start { .. } => {
             let mut kept = request.clone();
-            if let Request::Skill { guard, .. } = &mut kept {
+            if let Request::Start { guard, .. } = &mut kept {
                 guard.revision = revision;
             }
             kept
@@ -4929,7 +5045,7 @@ fn as_kept(request: &Request, revision: u64) -> Request {
     }
 }
 /// Whether `request` is the exact request `kept` was the receipt of: a
-/// stop's or a skill's whatever its guard's revision ([`as_kept`]).
+/// stop's or a start's whatever its guard's revision ([`as_kept`]).
 fn same_request(kept: &Request, request: &Request) -> bool {
     match (kept, request) {
         (
@@ -4940,15 +5056,39 @@ fn same_request(kept: &Request, request: &Request) -> bool {
                 guard: b, id: y, ..
             },
         ) => x == y && a.store_id == b.store_id && a.request_id == b.request_id,
-        (Request::Skill { guard: a, .. }, Request::Skill { guard: b, .. }) => {
+        (Request::Start { guard: a, .. }, Request::Start { guard: b, .. }) => {
             let mut now = request.clone();
-            if let Request::Skill { guard, .. } = &mut now {
+            if let Request::Start { guard, .. } = &mut now {
                 guard.revision = a.revision;
             }
             a.store_id == b.store_id && *kept == now
         }
         _ => kept == request,
     }
+}
+/// Whether `task` was asked for by one message ([`Request::Start`]), whose id is its number: not
+/// offered first and begun on a yes, as the old voice does.
+fn by_one_message(task: &Task) -> bool {
+    let ask = task.asked.as_ref().and_then(|asked| asked.ask.as_ref());
+    ask == Some(&task.prepare_request_id)
+}
+/// Whether `task` is the work a start asked for.
+fn is_start(task: &Task, start: &Request) -> bool {
+    let Request::Start {
+        skill,
+        on,
+        words,
+        cause,
+        person,
+        ..
+    } = start
+    else {
+        return false;
+    };
+    task.launch.prompt == *words
+        && task.skill == *skill
+        && (task.asked.as_ref())
+            .is_some_and(|by| (&by.cause, &by.person, &by.on) == (cause, person, on))
 }
 /// The `stop` op's answer for task `id`: `stop` the outcome, given at the
 /// top level and as `data` (the voice reads `data.stop`).
@@ -4962,7 +5102,7 @@ fn stopped_by_person(value: &Observation) -> bool {
 }
 fn receipt_effect<'a>(state: &'a State, request: &Request) -> Result<&'a Audit, Error> {
     let task = match request {
-        Request::Prepare { guard, .. } | Request::Skill { guard, .. } => state
+        Request::Prepare { guard, .. } | Request::Start { guard, .. } => state
             .tasks
             .iter()
             .find(|task| task.prepare_request_id == guard.request_id),
@@ -4977,7 +5117,7 @@ fn receipt_effect<'a>(state: &'a State, request: &Request) -> Result<&'a Audit, 
     }
     .ok_or_else(storage)?;
     match request {
-        Request::Prepare { .. } | Request::Skill { .. } => Ok(&task.created),
+        Request::Prepare { .. } | Request::Start { .. } => Ok(&task.created),
         Request::Confirm { .. } => task.dispatch.confirmed.as_ref().ok_or_else(storage),
         Request::Cancel { .. } | Request::Stop { .. } => {
             task.dispatch.finished.as_ref().ok_or_else(storage)
@@ -5027,18 +5167,13 @@ fn receipt_body(state: &State, request: &Request) -> Result<Value, Error> {
                 json!({"id":task.id,"target_alias":task.target_alias,"prepared_digest":task.prepared_digest,"label":task.launch.name,"expires_monotonic_ms":task.expires_monotonic_ms}),
             )
         }
-        Request::Skill {
-            guard,
-            skill,
-            words,
-            ..
-        } => {
+        Request::Start { guard, .. } => {
             let task = state
                 .tasks
                 .iter()
                 .find(|t| t.prepare_request_id == guard.request_id)
                 .ok_or_else(storage)?;
-            if task.launch.prompt != *words || task.skill.as_ref() != Some(skill) {
+            if !is_start(task, request) {
                 return Err(storage());
             }
             Ok(json!({"id":task.id,"queued":true}))
@@ -5295,16 +5430,18 @@ mod tests {
         let mut work = TaskWork {
             id,
             status: WorkStatus::Started,
-            waits_for: None,
+            waits_for: Some(WaitsFor::Turn),
             ask: Some("ask-1".into()),
             line_us: 7,
             cause: Some("line-1".into()),
             skill: None,
             person: Some("p-0123456789abcdef".into()),
+            on: Some("computer 1".into()),
             goal: Some("Review this project without changing files.".into()),
             note: None,
             why: None,
             untold: None,
+            tell: false,
         };
         assert_eq!(told.tasks, [work.clone()], "and nothing handed over yet");
         let stopped = engine.progress(&clock(2), &BTreeSet::from([id]), None);
@@ -5314,7 +5451,7 @@ mod tests {
             code: "busy".into(),
         };
         engine.finish_launch(id, not_sent, &clock(4)).unwrap();
-        work.status = WorkStatus::Failed;
+        (work.status, work.waits_for) = (WorkStatus::Failed, None);
         work.why = Some("busy".into());
         work.untold = Some(TaskWork::NEVER_BEGAN);
         assert_eq!(
@@ -5720,14 +5857,15 @@ mod tests {
             )])
         };
         engine.set_readiness(readiness(false));
-        let mut ask = Request::Skill {
+        let mut ask = Request::Start {
             guard: guard(&engine, "due-1"),
-            skill: "agenda".into(),
+            skill: Some("agenda".into()),
+            on: None,
             words: "Read my morning calendar".into(),
             cause: Some("line-1".into()),
-            claim: None,
             line_us: None,
             person: Some("p-0123456789abcdef".into()),
+            tell: false,
         };
         assert_eq!(
             engine.scheduled(&ask, &clock(0)).unwrap_err().code,
@@ -5743,7 +5881,7 @@ mod tests {
         assert_eq!(again["already_started"], true);
         assert_eq!(engine.begin_launch(&clock(4)).unwrap().unwrap().task_id, id);
         assert!(engine.begin_launch(&clock(5)).unwrap().is_none());
-        if let Request::Skill { words, .. } = &mut ask {
+        if let Request::Start { words, .. } = &mut ask {
             *words = "Something else".into();
         }
         assert!(engine.scheduled(&ask, &clock(6)).is_err());
@@ -5755,17 +5893,18 @@ mod tests {
     fn a_skill_is_begun_once_with_no_offer() {
         let mut engine = lamp_engine_rig(vec![EngineKind::Hermes], None);
         prepare(&mut engine, 1);
-        let mut ask = Request::Skill {
+        let mut ask = Request::Start {
             guard: Guard {
                 revision: 0,
                 ..guard(&engine, "ask-1")
             },
-            skill: "look-for-things".into(),
+            skill: Some("look-for-things".into()),
+            on: None,
             words: "Where are my keys?".into(),
             cause: Some("line-1".into()),
-            claim: None,
             line_us: Some(7),
             person: Some("p-0123456789abcdef".into()),
+            tell: false,
         };
         assert!(ask.trusted());
         let untrusted = engine.handle(&ask, &clock(2), false).unwrap_err();
@@ -5774,7 +5913,7 @@ mod tests {
         let id = began["id"].as_u64().unwrap();
         let told = engine.progress(&clock(2), &BTreeSet::new(), None);
         assert_eq!((told.tasks[0].id, told.tasks[0].line_us), (id, 7));
-        if let Request::Skill { guard, .. } = &mut ask {
+        if let Request::Start { guard, .. } = &mut ask {
             guard.revision = 99;
         }
         assert_eq!(engine.handle(&ask, &clock(3), true).unwrap(), began);
@@ -5792,6 +5931,53 @@ mod tests {
         assert!(engine.begin_launch(&clock(5)).unwrap().is_none(), "one run");
     }
 
+    /// As the tasks part begins again, the asks still owed an end are those of work that goes on and of
+    /// work this very start cut; not of what was over before, and none in another boot.
+    #[test]
+    fn a_restart_takes_up_the_asks_nobody_told_an_end_of() {
+        let (mut engine, memory) = opened();
+        let asks = |engine: &mut Engine<Memory>, id: u64, ask: &str| {
+            let tasks = &mut engine.state.tasks;
+            let task = tasks.iter_mut().find(|task| task.id == id).unwrap();
+            task.asked.as_mut().unwrap().ask = Some(ask.into());
+        };
+        let over = accepted(&mut engine, 10);
+        asks(&mut engine, over, "over");
+        observe(&mut engine, over, "The party is at eight.", 30);
+        let going = queued(&mut engine, 40);
+        engine.begin_launch(&clock(40)).unwrap().unwrap();
+        let created = LaunchOutcome::Created {
+            agent_id: AGENT.replacen("1111", "6666", 1),
+        };
+        engine.finish_launch(going, created, &clock(40)).unwrap();
+        asks(&mut engine, going, "going");
+        let cut = queued(&mut engine, 60);
+        asks(&mut engine, cut, "cut");
+        let kept = engine.state.clone();
+        engine.save(kept).unwrap();
+        let open = |engine: &Engine<Memory>| -> Vec<(u64, String)> {
+            let open = engine.asks_open().into_iter();
+            open.map(|one| (one.task, one.ask)).collect()
+        };
+        drop(engine);
+        let again = |session: &str, now: &Clock| {
+            Engine::open(memory.clone(), targets(), STORE, session, now).unwrap()
+        };
+        let (went_on, was_cut) = ((going, "going".to_owned()), (cut, "cut".to_owned()));
+        assert_eq!(
+            open(&again(RESTART, &clock(70))),
+            [went_on.clone(), was_cut]
+        );
+        // Begun once more, only what still goes on: the end of the other was told.
+        let third = "4".repeat(32);
+        assert_eq!(open(&again(&third, &clock(80))), [went_on]);
+        let other_boot = Clock {
+            boot_id: "another-boot".into(),
+            ..clock(5)
+        };
+        assert_eq!(open(&again(&"5".repeat(32), &other_boot)), []);
+    }
+
     /// The lamp's own ask for work it has under way, word for word, is that work and not a second.
     /// Other words are another work, a person's ask is never compared, and once it is over the same
     /// words begin it anew.
@@ -5799,17 +5985,18 @@ mod tests {
     fn the_lamps_own_work_asked_for_again_word_for_word_is_one() {
         let mut engine = lamp_engine_rig(vec![EngineKind::Hermes], None);
         let ask = |engine: &mut Engine<_>, id: &str, words: &str, line: Option<&str>| {
-            let ask = Request::Skill {
+            let ask = Request::Start {
                 guard: Guard {
                     request_id: id.into(),
                     ..guard(engine, id)
                 },
-                skill: "act-it-out".into(),
+                skill: Some("act-it-out".into()),
+                on: None,
                 words: words.into(),
                 cause: line.map(str::to_owned),
-                claim: None,
                 line_us: line.map(|_| 7),
                 person: None,
+                tell: false,
             };
             let said = engine.handle(&ask, &clock(3), true);
             said.map(|said| said["id"].as_u64().unwrap())
@@ -5831,6 +6018,173 @@ mod tests {
         };
         engine.handle(&stop, &clock(3), true).unwrap();
         ask(&mut engine, "a-4", "be a cat", None).unwrap();
+    }
+
+    fn start(engine: &Engine<Memory>, id: &str, words: &str, on: Option<&str>) -> Request {
+        Request::Start {
+            guard: Guard {
+                request_id: id.into(),
+                ..guard(engine, id)
+            },
+            skill: None,
+            on: on.map(str::to_owned),
+            words: words.into(),
+            cause: Some("line-1".into()),
+            line_us: Some(7),
+            person: Some("p-0123456789abcdef".into()),
+            tell: false,
+        }
+    }
+
+    /// That they asked to be told as it ends is kept with the work, over a restart of `pai-tasks`, and
+    /// told with it. Of work nobody asked that of, nothing more is said than before.
+    #[test]
+    fn that_they_asked_to_be_told_outlives_the_tasks_part() {
+        let (mut engine, memory) = opened();
+        for (id, asked) in [("a-1", true), ("a-2", false)] {
+            let mut ask = start(&engine, id, id, Some("computer 1"));
+            if let Request::Start { tell, .. } = &mut ask {
+                *tell = asked;
+            }
+            engine.handle(&ask, &clock(1_000), true).unwrap();
+        }
+        let told = |engine: &Engine<Memory>| {
+            let told = engine.progress(&clock(2_000), &BTreeSet::new(), None);
+            told.check().unwrap();
+            let one = |work: TaskWork| {
+                (
+                    work.ask.clone().unwrap(),
+                    work.tell,
+                    json!(work)["tell"] == true,
+                )
+            };
+            told.tasks.into_iter().map(one).collect::<Vec<_>>()
+        };
+        let both = [
+            ("a-1".to_owned(), true, true),
+            ("a-2".to_owned(), false, false),
+        ];
+        assert_eq!(told(&engine), both);
+        let quiet = engine.progress(&clock(2_000), &BTreeSet::new(), None);
+        assert!(json!(quiet.tasks[1]).get("tell").is_none());
+        drop(engine);
+        let engine = Engine::open(memory, targets(), STORE, RESTART, &clock(1_500)).unwrap();
+        assert_eq!(told(&engine), both);
+    }
+
+    /// Work asked for again under its number is that work, whatever was asked since: never a second,
+    /// and nobody else's. It goes where they said or nowhere.
+    #[test]
+    fn work_asked_for_under_a_number_is_begun_once() {
+        let mut engine = opened().0;
+        let mut ask = |change: fn(&mut Request), id: &str, words: &str, on: Option<&str>| {
+            let mut ask = start(&engine, id, words, on);
+            change(&mut ask);
+            let said = engine.handle(&ask, &clock(1_000), true);
+            said.map(|said| said["id"].as_u64().unwrap())
+                .map_err(|why| why.code)
+        };
+        let there = Some("computer 1");
+        let first = ask(|_| (), "a-1", "tidy my notes", there).unwrap();
+        let second = ask(|_| (), "a-2", "book a table", there).unwrap();
+        assert_ne!(first, second);
+        assert_eq!(ask(|_| (), "a-1", "tidy my notes", there), Ok(first));
+        let others: [fn(&mut Request); 5] = [
+            |ask| {
+                if let Request::Start { words, .. } = ask {
+                    *words = "sing".into();
+                }
+            },
+            |ask| {
+                if let Request::Start { person, .. } = ask {
+                    *person = None;
+                }
+            },
+            |ask| {
+                if let Request::Start { cause, .. } = ask {
+                    *cause = Some("line-2".into());
+                }
+            },
+            |ask| {
+                if let Request::Start { on, .. } = ask {
+                    *on = None;
+                }
+            },
+            |ask| {
+                if let Request::Start { on, .. } = ask {
+                    *on = Some("office".into());
+                }
+            },
+        ];
+        for other in others {
+            let said = ask(other, "a-1", "tidy my notes", there);
+            assert!(said.is_err(), "{said:?}");
+        }
+        for (on, why) in [
+            ("computer 9", pai_msgs::NO_COMPUTER),
+            ("hermes on computer 1", pai_msgs::NO_AGENT),
+            (pai_msgs::ROBOT, pai_msgs::NO_AGENT),
+        ] {
+            assert_eq!(ask(|_| (), "a-3", "sing", Some(on)), Err(why), "{on}");
+        }
+        assert_eq!(engine.state.tasks.len(), 2);
+    }
+
+    /// Two pieces of work are asked for, and `pai-tasks` ends while the first is being handed over.
+    /// The second, which can't have begun, keeps its place and is handed over by the next one. A
+    /// start still looked for at a computer holds no other.
+    #[test]
+    fn work_that_waits_its_turn_outlives_the_tasks_part() {
+        let (mut engine, memory) = opened();
+        let there = Some("computer 1");
+        for (id, words) in [("a-1", "tidy my notes"), ("a-2", "book a table")] {
+            let ask = start(&engine, id, words, there);
+            engine.handle(&ask, &clock(1_000), true).unwrap();
+        }
+        let first = engine.begin_launch(&clock(1_000)).unwrap().unwrap().task_id;
+        let stands = |engine: &Engine<Memory>, at| {
+            let told = engine.progress(&clock(at), &BTreeSet::new(), None);
+            told.check().unwrap();
+            let one = |work: TaskWork| (work.ask.unwrap(), work.status, work.waits_for, work.on);
+            told.tasks.into_iter().map(one).collect::<Vec<_>>()
+        };
+        let work = |ask: &str, waits_for| {
+            let on = Some("computer 1".to_owned());
+            (ask.to_owned(), WorkStatus::Started, waits_for, on)
+        };
+        let both = [work("a-1", None), work("a-2", Some(WaitsFor::Turn))];
+        assert_eq!(stands(&engine, 1_000), both);
+        let other_boot = {
+            let kept = Memory::default();
+            kept.0.borrow_mut().bytes = memory.0.borrow().bytes.clone();
+            kept
+        };
+        drop(engine);
+        let mut engine =
+            Engine::open(memory.clone(), targets(), STORE, RESTART, &clock(1_500)).unwrap();
+        assert_eq!(code_of(&engine, first).as_deref(), Some(START_CHECKING));
+        assert_eq!(stands(&engine, 1_500), both);
+        let open: Vec<_> = engine.asks_open().into_iter().map(|one| one.ask).collect();
+        assert_eq!(open, ["a-1", "a-2"]);
+        for (id, words) in [("a-1", "tidy my notes"), ("a-2", "book a table")] {
+            let ask = start(&engine, id, words, there);
+            engine.handle(&ask, &clock(1_600), true).unwrap();
+        }
+        assert_eq!(engine.state.tasks.len(), 2);
+        let next = engine.begin_launch(&clock(1_700)).unwrap().unwrap();
+        assert_eq!(next.launch.prompt, "book a table");
+        assert_eq!(stands(&engine, 1_700)[1], work("a-2", None));
+        // It is this session's now, and a third finds the store sound.
+        drop(engine);
+        let third = "4".repeat(32);
+        Engine::open(memory, targets(), STORE, &third, &clock(1_800)).unwrap();
+        // Work asked for before the lamp itself went out is not begun late.
+        let late = Clock {
+            boot_id: "another-boot".into(),
+            ..clock(5)
+        };
+        let mut engine = Engine::open(other_boot, targets(), STORE, RESTART, &late).unwrap();
+        assert!(engine.begin_launch(&late).unwrap().is_none());
     }
 
     /// With no line named, the start itself is when it was asked for.

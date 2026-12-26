@@ -6698,6 +6698,7 @@ fn serve_with_port<C: Clock, A: Adapter>(
         None
     };
     let session_lane = adapter.session_lane();
+    let open = engine.asks_open();
     let current = Arc::new(Mutex::new(Report {
         updated: Instant::now(),
         summary: engine.summary(),
@@ -6724,6 +6725,10 @@ fn serve_with_port<C: Clock, A: Adapter>(
         None => None,
     };
     let bus = Bus::new(&config.bus_root)?;
+    // Read before anything here can tell an end: the work of what the last run was asked may go on.
+    let list = pai_ipc::act_ends::Holds::on(&bus, "tasks")
+        .inspect_err(|error| eprintln!("tasks: what was asked before isn't known: {error}"))
+        .ok();
     // Brain v3: each act asked of the tasks ends with this actor's own
     // robot/outcome (`serve_client`, `TASK_ACTS`).
     if let Err(error) = pai_ipc::robot_outcome::start(&bus, pai_msgs::Actor::Tasks, "tasks") {
@@ -6970,6 +6975,8 @@ fn serve_with_port<C: Clock, A: Adapter>(
             .name("tasks-bus".into())
             .spawn(move || -> io::Result<()> {
                 let mut bridge = bus_tasks::Bridge::bind(&bus, app_enabled, watch, port)?;
+                let (_list, left) = list.unzip();
+                bridge.take_up(open, left.unwrap_or_default());
                 while !stopped.load(Ordering::Acquire) {
                     bridge.tick(&sender, &report);
                     thread::sleep(TICK);

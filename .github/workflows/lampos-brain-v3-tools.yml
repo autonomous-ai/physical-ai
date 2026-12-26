@@ -17,7 +17,7 @@ on:
       - 'os/tools/motor-heat/**'
       - 'os/docs/brain-v3.md'
       - 'os/docs/brain-v3-contract.md'
-      - 'os/crates/mind/src/outcomes.rs'
+      - 'os/crates/msgs/src/act_progress.rs'
       - 'os/crates/body/src/targets.rs'
       - 'os/crates/msgs/src/brain_world.rs'
       - '.github/workflows/lampos-brain-v3-tools.yml'

@@ -88,6 +88,23 @@ fn host_clock() -> &'static str {
     pai_bus::kernel_boot_id().unwrap_or("host")
 }
 
+impl Ask {
+    /// The ask of a goal that is refused, however little of it can be read.
+    fn named(goal: &Goal) -> Option<Self> {
+        let given = |field: &str| goal.body.get(field).filter(|value| !value.is_null());
+        let cause = given("cause");
+        (pai_msgs::is_id(&goal.call_id) && (cause.is_some() || given("claim").is_some())).then(
+            || Self {
+                id: goal.call_id.clone(),
+                cause: (cause.and_then(Value::as_str))
+                    .filter(|cause| pai_msgs::is_id(cause))
+                    .map(str::to_owned),
+                claim: None,
+            },
+        )
+    }
+}
+
 /// The ask goal `call_id`'s `body` carries, checked at `now_us` on the
 /// host's clock: none for today's, with neither a cause nor a claim; or why
 /// it is refused, as a closed code (the real voice's `Ask::admit`).
@@ -532,6 +549,30 @@ struct Door {
 }
 
 impl Door {
+    /// `ask` is the voice's until its end is told, as `pai-voice` keeps it.
+    fn takes(&self, ask: &Ask, deadline: Instant) -> bool {
+        let held = pai_msgs::ActHeldAsk {
+            id: ask.id.clone(),
+            cause: ask.cause.clone(),
+            who: Actor::Voice,
+            what: WHAT.into(),
+            at_us: self.bus.now().monotonic_us,
+        };
+        self.outcomes.holds().takes(held, deadline)
+    }
+
+    /// Says no to `goal` and tells that end when it is an ask, as `pai-voice` does (contract 0.336). A
+    /// talk's later piece is none: the talk has the end.
+    fn refuse(&mut self, goal: Goal, why: &str, by: Option<String>) {
+        let ask = Ask::named(&goal);
+        let _ = self.server.refuse(goal, why);
+        if let Some(ask) = ask {
+            let now_us = self.bus.now().monotonic_us;
+            let end = (Went::Dropped, Some(why.to_owned()), by);
+            self.tell(&ask, end, now_us, None);
+        }
+    }
+
     fn tell(
         &mut self,
         ask: &Ask,
@@ -763,7 +804,7 @@ fn take(
     if body.get("talk").is_some_and(|talk| !talk.is_null()) {
         let piece = TalkPiece::deserialize(&body).ok();
         let Some(piece) = piece.filter(|piece| piece.check().is_ok()) else {
-            let _ = door.server.refuse(goal, "invalid_piece");
+            door.refuse(goal, "invalid_piece", None);
             return None;
         };
         let of = |taken: &&mut Taken| taken.talk.as_ref().is_some_and(|had| had.id == piece.talk);
@@ -772,7 +813,7 @@ fn take(
             return None;
         }
         if piece.n != 1 {
-            let _ = door.server.refuse(goal, "cut");
+            door.refuse(goal, "cut", None);
             return None;
         }
         let remark = body["answers_line"].is_null();
@@ -782,7 +823,7 @@ fn take(
             body["answers_line"].as_str()
         };
         let Some(line) = line.filter(|line| pai_msgs::is_id(line)) else {
-            let _ = door.server.refuse(goal, "invalid_line");
+            door.refuse(goal, "invalid_line", None);
             return None;
         };
         let mut begun = Talk {
@@ -800,13 +841,13 @@ fn take(
             .as_str()
             .is_none_or(|text| text.trim().is_empty())
     {
-        let _ = door.server.refuse(goal, "no_text");
+        door.refuse(goal, "no_text", None);
         return None;
     }
     let ask = match admit(&goal.call_id, &body, pai_ipc::monotonic_us()) {
         Ok(ask) => ask,
         Err(why) => {
-            let _ = door.server.refuse(goal, why);
+            door.refuse(goal, why, None);
             return None;
         }
     };
@@ -817,14 +858,14 @@ fn take(
             pai_ipc::monotonic_us(),
         )
     {
-        let by = holder.source.clone();
-        let _ = door.server.refuse(goal, "outranked");
-        door.tell(
-            ask,
-            (Went::Dropped, Some("outranked".to_owned()), Some(by)),
-            asked_us,
-            None,
-        );
+        let by = Some(holder.source.clone());
+        door.refuse(goal, "outranked", by);
+        return None;
+    }
+    if let Some(ask) = &ask
+        && !door.takes(ask, goal.deadline)
+    {
+        door.refuse(goal, "too_late", None);
         return None;
     }
     let id = door.server.accept(goal).ok()?;
@@ -874,7 +915,7 @@ fn more(
         talk.take(piece)
     };
     if let Err(why) = took {
-        let _ = door.server.refuse(goal, why);
+        door.refuse(goal, why, None);
         return;
     }
     if let Ok(id) = door.server.accept(goal) {

@@ -1,4 +1,5 @@
 msgs/account.rs AccountState::LASTS	plumbing	the topic's own lifespan, 15 s as before, by name for its reader
+msgs/act_holds.rs ActHolds::ENDS_KEPT	plumbing	how many told ends a part's list keeps for who asks late, so that the message has a size; an open ask is never left out for it
 msgs/agent_step.rs AGENT_STEP_MOST_AGENT_BYTES	plumbing	an agent's id is a UUID or Harness's cloud id: longer is no id, and is left out
 msgs/agent_step.rs AGENT_STEP_MOST_NAME_BYTES	plumbing	a tool's plain name: longer is more than a name, and is left out, never cut
 msgs/air.rs AirDust::DUSTY_ABOVE	signal	PM2.5 band from docs/air.md (ruled c8088639064), measured independently of CO2

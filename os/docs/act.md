@@ -99,9 +99,11 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
   - `world/state`'s `signals.mind`: whether the mind can think
     ([below](#a-lamp-nobody-can-think-for));
   - `world/state`, and `light/state`, the person's own light: what a `dim` goes down from;
-  - `call/verdict` from `pai-mind` alone, and `robot/outcome`.
+  - `call/verdict` from `pai-mind` alone, and the ends on `act/progress`;
+  - `act/holds/<part>`, what each part has: when a call got no answer, and while a talk is open
+    ([0.336](contract/0.336.md)). Held, its part tells the end. Ended already, that is its end. On no list, with no end told since, it ends here.
 - **It writes:** `body/move`, `light/request`, the talker's `mind/moment`
-  `talk`, `skills/run`, `tasks/prepare` and `tasks/run`, plus `act/turns`, what became of each request,
+  `talk`, `skills/run`, `tasks/stop`, plus `act/turns`, what became of each request,
   `act/now`, what holds the head, the voice and the skills and what waits for
   each (on a change and each second; ids and names, never a talk's words),
   `robot/outcome` and `act/progress` for an act no part will tell the end of (below), and,
@@ -157,8 +159,6 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
 - `drawn` is a move a skill drew, whole, from `skill` alone: `pai-act` passes it
   to `body/move` unread, and `what` only names it. Every move goes with when it
   was asked (`asked_at_us`), so none asked before a stop plays after it.
-- `work` is a task's work, whole and in the person's words, when it is longer than `what`
-  holds. `what` then only names it.
 - It can carry words (what to say), so it never leaves the lamp, and no skill
   reads it.
 
@@ -399,15 +399,21 @@ before that.
     `say`). `did` when each was, else as the first that wasn't, so one cut by
     a stop is `cut`, by the `person`, and one whose rest was dropped is `cut`
     too. It ends by its own asks alone: how another talk went says nothing of
-    it. A voice that began again (another `boot` on `voice/now`) tells no end
-    of what the last one had: that is `failed`, `not_known`, or `cut` when words
-    before it were said. A talker that began again names no more asks, so the
-    last one's talk ends as its first words do. One the talker
-    gave no answer for may still be said, so nothing is told.
+    it. An ask no voice has (`act/holds/<part>`) and whose end wasn't told is
+    `not_known`: the talk is `failed`, or `cut` when words before it were said.
+    A talker that hasn't the talk any more and told no decision names no more
+    asks, so it ends as its first words do. One the talker gave no answer for
+    may still be said: it ends as `mind/decision`, which names it as its cause,
+    and the voice tell.
+  - An ask no part has once its time for an answer is over, and whose end wasn't told: `dropped`,
+    `no_answer`, `not_there`, `not_allowed` or `busy` (0.336). One a part has is taken, though its yes
+    never came. One the voice says no to, the voice ends.
+  - A light asked for that nobody has when its claim is over: `dropped`, `no_answer`.
+  - What the last `pai-act` left open, by the `act/now` it kept: `not_known`, what waited
+    `dropped`, a talk or an act under way `failed`.
   - A light that could not be sent: `failed`, `not_sent`.
-  - A move the body took and can't tell the end of any more: `failed`, `not_known`, once `body/now`
-    comes from another body than the one that took it, or has not been said for as long as it is
-    good for. A body that is stopped ends its moves itself; one that dies doesn't.
+  - Not a move the body took: a body that is stopped ends its moves itself, and one that died leaves
+    them on its list, where the next one ends them as it starts: `failed`, `not_known`. So do the other parts.
   - Work that never reached `pai-tasks`' run: `dropped`, `run`, with its code. Work that did, it tells.
   - What `pai-skills` and `pai-body` take or refuse, they tell:
     a move refused at the body's door ends as `dropped`, with the reply's why.
@@ -469,18 +475,11 @@ before that.
 
 ## Work for the agent
 
-`pai-act` alone asks `pai-tasks`, for either half of the mind (`act/src/tasks.rs`). It takes no
-turn: `pai-tasks` keeps its own queue.
+Work and skills are asked for on `tasks/request`, by the talk, and a skill by the thinking too
+([0.217](contract/0.217.md)). `pai-act` starts neither: a `task` here is a stop or a sign-in, and any
+other is refused by the contract. What was started is on `tasks/progress`, which lets its own acts
+through. A stop takes no turn (`act/src/tasks.rs`).
 
-- **A start** is a `task` with the `work`, from the talk, for the person's line that asked for it
-  (`asked_by`): the asking is the yes ([0.269](contract/0.269.md)). For one ask `pai-act` asks
-  `tasks/status` for the store's guard, `tasks/prepare`, and `tasks/run` with that line as its
-  `cause`. `act/ask` answers `result: {begun, target}`, or is refused with the code of what went
-  wrong, so what the lamp says of it is true. From nobody's line, or from anybody but the talk, it is
-  no request.
-- **A skill on the robot** is no act: either mind asks `pai-tasks` for it on `tasks/request`
-  ([0.217](contract/0.217.md)), and a `task` with `args.skill` is refused here. Its work is on
-  `tasks/progress`, which lets the skill's own acts through.
 - **A stop**, when a person asks, is a `task` with `args.stop`: the work's number, or `true` for the
   only one going. `tasks/tasks_now` says what is going, `tasks/get_task` what each is, then
   `tasks/stop`. Given, `result: {stop, asked_by, work}`. With several going and none named, or a number that
@@ -489,13 +488,7 @@ turn: `pai-tasks` keeps its own queue.
   (`args.person`, memory's id, kept by `pai-tasks`; [0.185](contract/0.185.md)).
   Its end is told by `pai-act`, `what: stop`: `failed`, `unconfirmed` when it was sent and isn't
   known to have stopped anything.
-- **The target** is `pai-tasks`' to choose, by what the person set (`work_goes_to`, contract
-  [0.167](contract/0.167.md)), and the answer says where the work goes. When a person said where
-  this one piece is to be done, the start has `args.on`: `robot`, or a computer as `status` names it,
-  with an agent before it if they named one (`claude on computer 2`). It goes there, or is refused
-  (`no_such_computer`, `no_agent_there`, or `pai-tasks`' own code) and prepared nowhere else.
-- An answer that can't say whether a change was made is asked again, whole, under a new call id. The
-  run is tried once, under the ask's own id, which its `robot/outcome` names.
+- An answer that can't say whether a change was made is asked again, whole, under a new call id.
 - A person's stop ends the lamp's own acts, a skill on the robot, and the work whose act it cut. Other work with an
   agent goes on, until somebody asks for that work to stop.
 

@@ -861,7 +861,7 @@ skills".)
   never below 1, and is left out when no light is on. Each ask holds 15 s and
   is asked again under its id every 10 s while the run keeps the light: until
   the say ends, however it ends, or after the run's longest `for` in a run
-  with no say, and after its last move ends (as `robot/outcome` says, so a
+  with no say, and after its last move ends (as `act/progress` says, so a
   dance cut short frees the light and the skill at once). Then it is withdrawn, and the
   person's light shows again by itself. A person who asks for their light
   meanwhile ends the glow at once (the ring's rule). An ask `pai-act` refuses

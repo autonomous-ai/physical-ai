@@ -7,8 +7,8 @@ use crate::model::{End, Model, Scripted, Turn};
 use crate::{Decision, Mind, aloud};
 use pai_bus::{Bus, Subscriber, monotonic_us};
 use pai_msgs::{
-    CallKind, CallPause, CallVerdict, CalledWhy, Finished, GateHold, GateSenses, HearingHeard,
-    HearingLine, HearingWord, OverWhat, RobotOutcome, SaidLine, SpeakerPlayed, StopHeard,
+    ActProgress, CallKind, CallPause, CallVerdict, CalledWhy, Finished, GateHold, GateSenses,
+    HearingHeard, HearingLine, HearingWord, OverWhat, SaidLine, SpeakerPlayed, StopHeard,
     StopSettled, VoiceSaying, VoiceState, WorldState,
 };
 use serde_json::json;
@@ -656,7 +656,7 @@ async fn a_line_nobody_can_judge_is_not_called_and_holds_nothing_up() {
 }
 
 /// A hello never shows as speech on `voice/state`: `voice/line` tells the judge that it plays, and
-/// `robot/outcome` that it is over.
+/// `act/progress` that it is over.
 #[tokio::test]
 async fn a_stop_over_a_line_of_its_own_is_one_until_that_line_is_over() {
     let mut lamp = Lamp::new("hello", None);
@@ -665,17 +665,20 @@ async fn a_stop_over_a_line_of_its_own_is_one_until_that_line_is_over() {
         .publisher_declared(SaidLine::TOPIC, &SaidLine::declaration(), "voice")
         .unwrap();
     let mut ends = (lamp.bus)
-        .publisher_declared(RobotOutcome::TOPIC, &RobotOutcome::declaration(), "voice")
+        .publisher_declared(ActProgress::TOPIC, &ActProgress::declaration(), "voice")
         .unwrap();
     let began = json!({"text": "Good morning.", "by": "skill", "source": "exact", "app": "mind", "ask": "hello-1"});
     hellos.publish_json(monotonic_us(), &began).unwrap();
+    // Its first sound is no end of it.
+    let heard = json!({"id": "hello-1", "kind": "speech", "what": "say", "status": "started", "at_us": monotonic_us(), "took_ms": 1});
+    ends.publish_json(monotonic_us(), &heard).unwrap();
     // Read first in each look: 100 ms is ten of them.
     tokio::time::sleep(Duration::from_millis(100)).await;
     lamp.says("l-1", "Hey Lamp, stop.");
     let over_it = lamp.settled("l-1").await;
     assert_eq!(over_it.kind, Some(CallKind::Stop));
     assert_eq!(over_it.over, [OverWhat::Words]);
-    let end = json!({"ask": "hello-1", "who": "voice", "what": "say", "outcome": "cut", "at_us": monotonic_us(), "took_ms": 100});
+    let end = json!({"id": "hello-1", "kind": "speech", "what": "say", "status": "stopped", "at_us": monotonic_us(), "took_ms": 100});
     ends.publish_json(monotonic_us(), &end).unwrap();
     tokio::time::sleep(Duration::from_millis(100)).await;
     lamp.says("l-2", "Hey Lamp, what time is it?");

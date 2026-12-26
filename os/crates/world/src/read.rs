@@ -3,16 +3,16 @@
 //! only it says.
 use crate::World;
 use crate::contract::{
-    BodyPosture, FocusSeen, GateHold, HearingTurn, Impulses, LineSeen, MindDecision, RobotOutcome,
+    BodyPosture, FocusSeen, GateHold, HearingTurn, Impulses, LineSeen, MindDecision,
 };
 use pai_bus::{Message, Notice, Subscriber, monotonic_us};
 use pai_msgs::{
-    AccountState, ActProgress, ActTurn, ActionDone, AirState, Bodies, BodyGesture, BodyMotors,
-    BodyNow, CallVerdict, ConsentState, ControlGesture, ControlsState, ExpressionState, EyesLight,
-    Faces, FacesAged, GateSenses, Hand, HeadPet, Health, HearingLine, HumanDoing, HumanDoingMore,
+    AccountState, ActProgress, ActTurn, AirState, Bodies, BodyGesture, BodyMotors, BodyNow,
+    CallVerdict, ConsentState, ControlGesture, ControlsState, ExpressionState, EyesLight, Faces,
+    FacesAged, GateSenses, Hand, HeadPet, Health, HearingLine, HumanDoing, HumanDoingMore,
     HumanDoingNow, HumanFamiliar, HumanGesture, HumanPosture, Light, LightShow, MemoryForgot,
     MemoryForgotOne, MindState, NameHeard, RoomActivity, RoomPresence, SaidLine, ScheduleDue,
-    ScheduleNext, SetupMeeting, SetupZone, SoundClasses, SpeakerPlayed, Speech, StoodUp, StopHeard,
+    ScheduleNext, SetupMeeting, SetupZone, SoundClasses, SpeakerPlayed, StoodUp, StopHeard,
     SuddenSound, TalkState, TaskSignIn, TaskStatus, TasksProgress, TouchEvent, TouchState,
     VoiceMute, VoiceNow, VoicePlayout, VoiceState,
 };
@@ -60,7 +60,6 @@ pub enum Input {
     /// `controls/pet`.
     Pat,
     VoiceState,
-    Said,
     Line,
     Playout,
     Played,
@@ -69,10 +68,8 @@ pub enum Input {
     Tasks,
     Due,
     Sound,
-    /// Brain v3: the body's gestures, for the outcome bridge.
+    /// Brain v3: the body's gestures.
     Gesture,
-    /// Brain v3: the command servers' receipts, for the outcome bridge.
-    Action,
     /// Brain v3: `body/posture`.
     Posture,
     /// Brain v3: `controls/touch`.
@@ -88,8 +85,6 @@ pub enum Input {
     /// `memory/forgot` and `memory/forgot_one`: what was said before goes.
     Forgot,
     ForgotOne,
-    /// Brain v3: `robot/outcome`, for a skill's run, work and an app's tool: an act's end is on `act/progress`.
-    Outcome,
     /// Brain v3: `act/progress`, how each of the lamp's own acts goes (contract 0.216).
     Progress,
     /// Brain v3: `act/turns`, which asks are acts of the library's: told before any piece of one, a
@@ -158,7 +153,7 @@ pub enum Input {
 }
 
 impl Input {
-    pub const ALL: [Input; 66] = [
+    pub const ALL: [Input; 63] = [
         Input::Faces,
         Input::Bodies,
         Input::Familiar,
@@ -175,7 +170,6 @@ impl Input {
         Input::StoodUp,
         Input::Pat,
         Input::VoiceState,
-        Input::Said,
         Input::Line,
         Input::Playout,
         Input::Played,
@@ -185,7 +179,6 @@ impl Input {
         Input::Due,
         Input::Sound,
         Input::Gesture,
-        Input::Action,
         Input::Posture,
         Input::Touch,
         Input::Air,
@@ -197,7 +190,6 @@ impl Input {
         // An act's turn before its pieces' ends: with both waiting, a look reads one after the other.
         Input::Turns,
         Input::Progress,
-        Input::Outcome,
         Input::Decision,
         Input::Mood,
         Input::Health,
@@ -265,7 +257,6 @@ impl Input {
             Input::Answers => (VoiceNow::TOPIC, VoiceNow::TYPE),
             Input::HearingTurn => return (HearingTurn::TOPIC, None),
             Input::HearingLine => return (HearingLine::TOPIC, None),
-            Input::Outcome => return (RobotOutcome::TOPIC, None),
             Input::Turns => (ActTurn::TOPIC, ActTurn::TYPE),
             Input::Progress => (ActProgress::TOPIC, ActProgress::TYPE),
             Input::Decision => return (MindDecision::TOPIC, None),
@@ -289,7 +280,6 @@ impl Input {
             Input::Consent => (ConsentState::TOPIC, ConsentState::TYPE),
             Input::Health => (Health::TOPIC, Health::TYPE),
             Input::Gesture => (BodyGesture::TOPIC, BodyGesture::TYPE),
-            Input::Action => (ActionDone::TOPIC, ActionDone::TYPE),
             Input::Touch => (TouchEvent::TOPIC, TouchEvent::TYPE),
             Input::Air => (AirState::TOPIC, AirState::TYPE),
             Input::Hand => (Hand::TOPIC, Hand::TYPE),
@@ -315,7 +305,6 @@ impl Input {
             Input::Presence => (RoomPresence::TOPIC, RoomPresence::TYPE),
             Input::NameHeard => (NameHeard::TOPIC, NameHeard::TYPE),
             Input::VoiceState => (VoiceState::TOPIC, VoiceState::TYPE),
-            Input::Said => (Speech::TOPICS[1], Speech::TYPE),
             Input::Line => (SaidLine::TOPIC, SaidLine::TYPE),
             Input::Playout => (VoicePlayout::TOPIC, VoicePlayout::TYPE),
             Input::Played => (SpeakerPlayed::TOPIC, SpeakerPlayed::TYPE),
@@ -431,7 +420,6 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
         Input::VoiceState => message
             .parse::<VoiceState>()
             .map(|v| world.voice_state(&v, at)),
-        Input::Said => message.parse::<Speech>().map(|v| world.said(&v, at)),
         Input::Line => message.parse::<SaidLine>().map(|v| world.line(&v, at)),
         Input::Playout => message
             .parse::<VoicePlayout>()
@@ -454,16 +442,6 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
         Input::Gesture => message
             .parse::<BodyGesture>()
             .map(|v| world.gesture(&v, at)),
-        Input::Action => match ActionDone::from_message(message) {
-            Ok(done) => {
-                world.action(&done, at);
-                Ok(())
-            }
-            Err(_) => {
-                counts.unreadable += 1;
-                return;
-            }
-        },
         Input::Posture => message
             .parse::<BodyPosture>()
             .map(|v| world.posture(&v, at)),
@@ -645,8 +623,6 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
                 world.act_turn(&turn);
             }
         }),
-        // What pai-world published itself it took in as it made it.
-        Input::Progress if message.header.source == crate::OUTCOMES => return,
         Input::Progress => match message.parse::<ActProgress>() {
             Ok(act) if act.check().is_ok() => {
                 world.act_goes(&act);
@@ -662,21 +638,6 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
                 world.decision(&v);
             }
         }),
-        // What pai-world published itself it took in as it made it.
-        Input::Outcome if message.header.source == crate::OUTCOMES => return,
-        Input::Outcome => match message.parse::<RobotOutcome>() {
-            Ok(outcome) if outcome.check().is_ok() => {
-                // An act's end comes on `act/progress`: here, a skill's run, work and an app's tool.
-                if ActProgress::of(&outcome).is_none() {
-                    world.outcome(&outcome);
-                }
-                Ok(())
-            }
-            _ => {
-                counts.unreadable += 1;
-                return;
-            }
-        },
     };
     match read {
         Ok(()) => counts.received += 1,

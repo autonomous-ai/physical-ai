@@ -35,15 +35,6 @@ fn faces(list: Vec<Face>) -> Faces {
     Faces { faces: list }
 }
 
-fn speech(text: &str, finished: bool, request: u64) -> Speech {
-    Speech {
-        text: text.into(),
-        finished,
-        locale: None,
-        request: Some(request),
-    }
-}
-
 /// A line somebody said aloud, over or still being said.
 fn heard(words: &str, is_final: bool, id: u64) -> pai_msgs::HearingLine {
     let line = serde_json::json!({"line": format!("l-{id}"), "final": is_final, "called": {"open": false},
@@ -842,7 +833,6 @@ fn no_words_of_any_line_reach_the_snapshot() {
     let mut world = World::new();
     world.heard(&heard(CANARY, false, 1), T0);
     world.heard(&heard(CANARY, true, 1), T0 + S);
-    world.said(&speech(CANARY, true, 1), T0 + 2 * S);
     world.line(&reply(CANARY, 1), T0 + 3 * S);
     world.line(&fixed(CANARY), T0 + 4 * S);
     world.faces(&faces(vec![face(CANARY, true)]), T0 + 4 * S);

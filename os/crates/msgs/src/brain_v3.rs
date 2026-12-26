@@ -462,10 +462,8 @@ pub enum Went {
 }
 
 /// How one act went (`robot/outcome`): an actor that takes an ask ends it
-/// with exactly one of these, whose `ask` is that ask's id. Every actor
-/// writes it, and until each tells all its own `pai-world` writes the rest
-/// for it (`world_outcomes`, `who` naming the actor); `pai-world`,
-/// `pai-choice`, `pai-mind` and `pai-learn` read it.
+/// with exactly one of these, whose `ask` is that ask's id. Every program
+/// reads the same end on `act/progress` ([`crate::ActProgress`], 0.336).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RobotOutcome {
     /// The ask's id.

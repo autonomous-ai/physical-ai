@@ -425,7 +425,8 @@ impl SaidLately {
             began_us: _,
         } = self;
         while let Some(Ok(Some(message))) = ends.as_mut().map(|on| on.recv(Duration::ZERO)) {
-            let end = message.parse::<pai_msgs::RobotOutcome>().ok();
+            let act = message.parse::<pai_msgs::ActProgress>().ok();
+            let end = act.and_then(|act| act.end());
             let of_words = |end: &pai_msgs::RobotOutcome| {
                 end.who == pai_msgs::Actor::Voice && end.outcome == pai_msgs::Went::Cut
             };
