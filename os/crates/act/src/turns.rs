@@ -4725,6 +4725,88 @@ mod tests {
         }
     }
 
+    #[test]
+    fn scheduled_skill_code_carries_the_due_ask_to_its_steps_until_stopped() {
+        let gate = Gate {
+            hold: Some(GateHold {
+                scopes: vec!["all".into()],
+                why: Some("quiet".into()),
+            }),
+            ..open()
+        };
+        let ordinary = req("ordinary", "s1", "thought", "skill", "night-light");
+        assert_eq!(
+            Turns::new().request(&ordinary, &gate, &unjudged, 100),
+            Taken::Passed("held")
+        );
+        let mut turns = Turns::new();
+        let due = ActRequest::scheduled_skill(
+            "due.1".into(),
+            "installed-1-1".into(),
+            "night-light".into(),
+            100,
+        );
+        due.check().unwrap();
+        let taken = turns.request(&due, &gate, &unjudged, 100);
+        assert!(
+            matches!(
+                taken,
+                Taken::Given(Ask::Skill {
+                    priority: Priority::Person,
+                    said_us: None,
+                    ..
+                })
+            ),
+            "{taken:?}"
+        );
+        let mut stranger = req("not-linked", "not-this-run", "skill", "light", "blue");
+        stranger.asked_by = Some(due.id.clone());
+        assert_eq!(
+            turns.request(&stranger, &gate, &unjudged, 105),
+            Taken::Passed("held")
+        );
+        let closed = Gate {
+            senses_open: Some(false),
+            ..open()
+        };
+        let mut silent = req("closed", &due.id, "skill", "talk", "Time for the bus.");
+        silent.at_us = 106;
+        assert_eq!(
+            turns.request(&silent, &closed, &unjudged, 106),
+            Taken::Passed("shut")
+        );
+        for (kind, what) in [("light", "blue"), ("talk", "Time for the bus.")] {
+            let mut line = req(kind, &due.id, "skill", kind, what);
+            line.at_us = 107;
+            let taken = turns.request(&line, &gate, &unjudged, 107);
+            assert!(matches!(taken, Taken::Given(_)), "{kind}: {taken:?}");
+        }
+        let mut step = req("first", &due.id, "skill", "body", "bob");
+        step.at_us = 110;
+        let taken = turns.request(&step, &gate, &unjudged, 110);
+        assert!(
+            matches!(
+                taken,
+                Taken::Given(Ask::Move {
+                    priority: Priority::Person,
+                    ..
+                })
+            ),
+            "{taken:?}"
+        );
+        assert_eq!(
+            turns.now().head.now.unwrap().asked_by.as_ref(),
+            Some(&due.id)
+        );
+        turns.stop(200, 210);
+        let mut late = req("second", &due.id, "skill", "light", "blue");
+        late.at_us = 220;
+        assert_eq!(
+            turns.request(&late, &open(), &unjudged, 220),
+            Taken::Passed("held")
+        );
+    }
+
     /// "Stop" ends the run and every step still to come, whenever that step is asked, the lamp's own
     /// run too. A run asked for after the words of the stop goes on.
     #[test]

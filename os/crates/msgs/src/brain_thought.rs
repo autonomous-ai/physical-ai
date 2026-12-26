@@ -921,15 +921,17 @@ pub struct PoseAsked<'a> {
 }
 
 impl ActRequest {
-    /// A due local skill goes through the same turn as a skill from the
-    /// stream. The private caller alone attests that its time has come.
+    /// A local skill at the time its owner enabled. Only the private
+    /// schedule reader can attest that its time has come.
     pub fn scheduled_skill(id: String, cause: String, skill: String, at_us: u64) -> Self {
+        // Like a reminder, use the due ask's own id. There is no new
+        // heard line to wait for. Each step inherits its run's asker.
         Self {
+            asked_by: Some(id.clone()),
             id,
             at_us,
             cause: Some(cause),
-            asked_by: None,
-            from: ActFrom::Thought,
+            from: ActFrom::Talk,
             action: StepAction {
                 kind: ActionKind::Skill,
                 what: skill,
