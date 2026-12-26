@@ -640,6 +640,48 @@ fn a_mute_ends_what_the_lamp_says_and_stands_until_a_gate_lifts_it() {
     assert_eq!(shut(&lamp.outcome()), dropped);
 }
 
+/// Muted, no recording and no sound of its own begins either, not for one look: their sound is there as they are
+/// asked, and what words sound like comes only later.
+#[test]
+fn what_has_its_sound_at_once_is_silent_under_a_mute() {
+    let mut lamp = Lamp::new();
+    let folder = lamp._dir.path().to_owned();
+    let spec = hound::WavSpec {
+        channels: 1,
+        sample_rate: 24_000,
+        bits_per_sample: 16,
+        sample_format: hound::SampleFormat::Int,
+    };
+    let mut file = hound::WavWriter::create(folder.join("ring.wav"), spec).unwrap();
+    for _ in 0..3_000 {
+        file.write_sample(7_i16).unwrap();
+    }
+    file.finalize().unwrap();
+    let mut gate = (lamp.bus)
+        .publisher_declared(GateMaySay::TOPIC, &GateMaySay::declaration(), "gate")
+        .unwrap();
+    let now = monotonic_us();
+    let muted = GateMaySay {
+        may: MaySay::Nothing,
+        ends_before_us: Some(now),
+    };
+    gate.publish_json(now, &muted).unwrap();
+    // The service has read the mute.
+    thread::sleep(Duration::from_millis(200));
+    for n in 0..10 {
+        let body = if n % 2 == 0 {
+            json!({"file": folder.join("ring.wav"), "expires_in_ms": 5_000})
+        } else {
+            json!({"sound": "hm", "expires_in_ms": 5_000})
+        };
+        lamp.goal(&format!("c-{n}"), body).unwrap();
+        let end = lamp.outcome();
+        assert_eq!(end.outcome, pai_msgs::Went::Dropped, "{n}");
+        assert_eq!(end.why.as_deref(), Some("shut"), "{n}");
+    }
+    assert!(lamp.heard.lock().unwrap().is_empty());
+}
+
 /// A recording sounds as it is in its file; one that isn't there fails.
 #[test]
 fn a_recording_is_played_as_it_is() {

@@ -315,7 +315,7 @@ before that.
   10 s. A skill's may say `owed: true`: the sign that the lamp keeps watch, a
   warning's light, or that of news a person waits for (`pai_msgs::ActFor::Owed`).
   No hold and no stop puts it out, and its asker takes it back.
-- **While somebody is in need** (`signals.in_need_us`, contract 0.339) nothing goes that nobody asked for (`turns::unasked`): a move of
+- **While somebody is in need** (`signals.in_need_us`, contract 0.339), or no `world/state` of the last 3 s says whether anybody is, nothing goes that nobody asked for (`turns::unasked`): a move of
   its own, a greeting, a skill's words or light, the words and moves of a computer's program. It is refused `held`, and why stays on the lamp. What the thinking has to say goes to `pai-mind`, which lets a danger alone be said. Answers, what a
   person asked for or set for a time, the light that is owed, a program's light and warnings go on.
 - **While a paired computer holds the head** (`body/lease` says `held`, or

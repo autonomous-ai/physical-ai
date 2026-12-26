@@ -3,6 +3,8 @@ control/acts.rs LANE	plumbing	how many asks wait for pai-act to answer the one b
 control/acts.rs LOOK	plumbing	how often a wait for an act's end looks up to see that pai-act is still there
 control/parts.rs PAIR_CUE_HOLD_MS	signal	how long the pairing light is asked for: its one pulse and the way out, as before the light went through pai-act
 control/parts.rs VOLUME_WAIT	plumbing	how long a paired computer waits for the answer to a change of the volume
+control/task_yes.rs LOOK_EVERY	plumbing	the longest a thread waits for one ask before it looks whether a skill waits for a yes, or whether to stop
+control/task_yes.rs read_list::MOST_BYTES	plumbing	the most of a file of yeses or noes that is read, as it was for the yeses alone: a larger one isn't one this program wrote
 control/tools.rs CHANGE_WAIT	plumbing	how long pai-services has to make a change ready or do it: its own calls to the service; past it nobody knows, and the agent is told uncertain
 control/tools.rs LISTEN	plumbing	how long one wait for the next message lasts before it waits again: nothing is judged by it, a message is taken as it comes
 control/tools.rs SCHEDULE_WAIT	plumbing	how long pai-schedule has for one page of the list: its own 1.2 s and the way there and back, as every asker's

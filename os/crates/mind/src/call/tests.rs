@@ -1655,6 +1655,33 @@ fn a_tap_over_a_hello_is_no_call() {
     assert!(call.tapped(102 * S, 102 * S + 100 * MS, 102 * S + 110 * MS));
 }
 
+/// A voice that is gone in the middle of its words, or hangs, tells no end: once what it said last holds no more, a tap
+/// is a call, and its words were over when it was heard of last.
+#[test]
+fn a_voice_that_is_gone_speaks_no_more() {
+    for shown in [true, false] {
+        let mut call = Call::new();
+        if shown {
+            call.voice(Voice::Speaking, 90 * S);
+            call.voice(Voice::Speaking, 91 * S);
+        } else {
+            call.voice(Voice::Resting, 90 * S);
+            call.unshown(Some("hello"), 91 * S);
+        }
+        assert!(!call.tapped(93 * S, 93 * S + 100 * MS, 93 * S + 110 * MS));
+        call.voice_gone();
+        assert!(!call.speaks());
+        assert!(call.spoke_at(91 * S - MS) == shown && !call.spoke_at(92 * S));
+        assert!(call.tapped(95 * S, 95 * S + 100 * MS, 95 * S + 110 * MS));
+    }
+    // One that had said all is over as it was told.
+    let mut call = Call::new();
+    call.voice(Voice::Speaking, 90 * S);
+    call.voice(Voice::Listening, 91 * S);
+    call.voice_gone();
+    assert!(call.spoke_at(90 * S + 500 * MS) && !call.spoke_at(91 * S));
+}
+
 /// An answer's own outcome comes seconds after its cut: the end `voice/state` told stands.
 #[test]
 fn an_answers_outcome_moves_no_end() {
@@ -1908,16 +1935,23 @@ fn speaker_evidence_is_part_of_a_pause_verdict() {
         ..plain.clone()
     };
     let voice = with(Some(1), None, None);
-    let sure = with(None, Some(60), None);
+    let noise = with(None, Some(5), None);
     let face = with(None, None, Some("f1"));
     for open in [true, false] {
-        for extra in [&voice, &sure, &face] {
+        for extra in [&voice, &noise, &face] {
             try_pause(&plain, extra, true, open);
             try_pause(extra, &plain, true, open);
             try_pause(extra, extra, false, open);
         }
         try_pause(&voice, &with(Some(2), None, None), true, open);
-        try_pause(&sure, &with(None, Some(61), None), true, open);
+        try_pause(&noise, &with(None, Some(6), None), true, open);
+        for sure in [50, 91, 99, 100] {
+            let speech = with(None, Some(sure), None);
+            try_pause(&plain, &speech, false, open);
+            try_pause(&speech, &plain, false, open);
+            try_pause(&speech, &noise, true, open);
+            try_pause(&noise, &speech, true, open);
+        }
         try_pause(&face, &with(None, None, Some("f2")), true, open);
         // An empty sound report, duration and loudness say nothing about who spoke.
         try_pause(&plain, &with(None, None, None), false, open);
@@ -2178,6 +2212,60 @@ fn a_line_for_nobody_is_not_held_open() {
         assert_eq!(call.is_nobodys("l-1", at, at + 3), None);
         assert_eq!(call.pauses_to_ask().len(), 1);
     }
+}
+
+/// That a line's words so far are said to others is told as it becomes known, once, and again when later words of the same
+/// line are for the lamp. Of a sound nobody may have said it is never told, nor of a line that is over.
+#[test]
+fn that_the_words_so_far_are_for_others_is_told_while_they_are_still_being_said() {
+    let (at, later) = (102 * S, 106 * S);
+    let mut call = Call::new();
+    begun(&mut call, "l-1", 100 * S);
+    let paused = |call: &mut Call, until_us, answer, others| {
+        at_a_pause(call, "l-1", &format!("And then, at {until_us},"), until_us);
+        assert_eq!(asked_at_pauses(call, until_us), [(until_us, true)]);
+        assert_eq!(call.to_others("l-1", until_us, others, until_us + 1), None);
+        assert!(call.answered_at_a_pause("l-1", until_us, answer));
+        let said = call.to_others("l-1", until_us, others, until_us + 1);
+        assert!(said.as_ref().is_none_or(|said| said.check().is_ok()));
+        said.map(|said| (said.finished, said.to_others))
+    };
+    assert_eq!(
+        paused(&mut call, at, Answer::NotForIt, false),
+        None,
+        "a noise"
+    );
+    let others = Some((Finished::NotKnown, Some(true)));
+    assert_eq!(paused(&mut call, at + S, Answer::NotForIt, true), others);
+    assert_eq!(paused(&mut call, at + 2 * S, Answer::NotForIt, true), None);
+    let lamp = paused(&mut call, later, Answer::ForTheLamp, false);
+    assert_eq!(lamp, Some((Finished::Asked, Some(false))));
+    // An answer about a pause they have gone on from says nothing any more.
+    assert_eq!(call.to_others("l-1", at, true, later + 1), None);
+    call.turn("l-1", TurnState::Ended, later + S);
+    assert_eq!(call.to_others("l-1", later, true, later + S), None);
+}
+
+/// On the phone, they turn to the lamp in the middle of the line and call it: its words are for the lamp from then on, and
+/// what the model says late of those before changes nothing (Rooms A on #12992, 26 Dec).
+#[test]
+fn words_for_others_are_the_lamps_once_it_is_called_among_them() {
+    let (at, later) = (102 * S, 106 * S);
+    let mut call = Call::new();
+    begun(&mut call, "l-1", 100 * S);
+    at_a_pause(&mut call, "l-1", "And then she told me", at);
+    assert_eq!(asked_at_pauses(&mut call, at), [(at, true)]);
+    call.answered_at_a_pause("l-1", at, Answer::NotForIt);
+    let said = call.to_others("l-1", at, true, at + 1);
+    assert_eq!(said.unwrap().to_others, Some(true));
+    assert_eq!(call.called_after_all("l-1", at + 1), None);
+    so_far(&mut call, "l-1", "Hey Lamp, what time is it?", later);
+    let verdicts = take(&mut call, later);
+    assert!(verdicts.iter().any(|verdict| verdict.called.open));
+    let said = call.called_after_all("l-1", later).unwrap();
+    assert_eq!((said.to_others, said.check()), (Some(false), Ok(())));
+    assert_eq!(call.called_after_all("l-1", later), None);
+    assert_eq!(call.to_others("l-1", at, true, later), None, "late");
 }
 
 /// More was said after the pause: the answer for its words is not the line's.
@@ -2671,6 +2759,90 @@ fn a_stop_told_at_a_pause_is_not_told_again_at_the_lines_end() {
                 .all(|verdict| verdict.settled || verdict.kind.is_none())
         );
         assert_eq!(call.settled_us(), 101 * S);
+    }
+}
+
+/// The stop has already been acted on. That does not settle whose line it was.
+/// Even a one-word misreading must go back to the judge with the new evidence.
+#[test]
+fn a_stop_at_a_pause_cannot_answer_for_another_speaker() {
+    use crate::for_me::Heard;
+    let world = serde_json::from_value(serde_json::json!({
+        "people_in_view": 0, "known_in_view": 0, "facing_lamp": 0, "someone_talking": false,
+        "talking_to": "unknown", "voices_recent": 0, "conversation_open": false,
+        "window_left_ms": 0, "tasks_running": 0, "privacy": "open", "muted": false,
+        "quiet_hours": false, "room": "quiet", "at_ms": 1, "seq": 1, "people": [],
+    }))
+    .unwrap();
+    let room = |line: &HearingLine, sounds, saying| {
+        let mut heard = Heard::of(line, 103 * S, &world).unwrap();
+        heard.sounds = sounds;
+        heard.saying = saying;
+        heard.room(&world)
+    };
+    for (kind, words) in [(CallKind::Stop, "So."), (CallKind::Pause, "How long?")] {
+        for change in [
+            "same", "speech", "voice", "noise", "both", "saying", "missing", "person", "failed",
+        ] {
+            let mut call = over_its_words();
+            stop_heard(&mut call, None, 101 * S);
+            call.listened(102 * S);
+            at_a_pause(&mut call, "l-1", words, 102 * S);
+            assert_eq!(asked_at_pauses(&mut call, 102 * S), [(102 * S, true)]);
+            let mut end = final_line("l-1", words, 100 * S);
+            let then = room(&end, call.sounds("l-1"), None);
+            call.lines[0].pause.as_mut().unwrap().room = Some(then);
+            call.answered_at_a_pause("l-1", 102 * S, Answer::Asks(kind));
+            assert_eq!(
+                said(&mut call, 103 * S),
+                [("l-1".into(), false, Some(kind))]
+            );
+            if matches!(change, "voice" | "both" | "person") {
+                end.sound = Some(HeardSound {
+                    for_ms: 900,
+                    over_room_db: None,
+                    heard_by: None,
+                    early: false,
+                    voice: Some(61),
+                });
+            }
+            if matches!(change, "noise" | "both" | "failed") {
+                end.person_sure = Some(5);
+            } else if change == "speech" {
+                end.person_sure = Some(100);
+            }
+            let saying = (change == "saying").then(|| "Once upon a time".to_owned());
+            call.words_in(&end, 104 * S, |sounds| {
+                (change != "missing").then(|| room(&end, sounds, saying))
+            });
+            if matches!(change, "same" | "speech") {
+                assert_eq!(settled_of(&mut call, 104 * S).kind, Some(kind));
+                assert!(call.to_ask().is_empty());
+                continue;
+            }
+            let pending = call.take(104 * S);
+            assert!(pending.iter().all(|v| v.kind.is_none() && !v.settled));
+            let sounds = call.sounds("l-1");
+            assert!(sounds.stop);
+            let mut heard = Heard::of(&end, 104 * S, &world).unwrap();
+            heard.sounds = sounds;
+            assert!(crate::for_me::told(&heard).contains("you went still"));
+            let again = match change {
+                "voice" => Answer::ForTheLamp,
+                "person" => Answer::NotForIt,
+                "missing" | "failed" => Answer::NobodyKnows,
+                _ => Answer::Asks(kind),
+            };
+            answer(&mut call, "l-1", again);
+            let verdicts = call.take(105 * S);
+            assert!(verdicts.iter().all(|v| v.kind.is_none() || v.settled));
+            let last = verdicts.last().unwrap();
+            assert!(last.settled && last.stop_sound && last.check().is_ok());
+            assert_eq!(last.called.open, again == Answer::ForTheLamp);
+            let stands = !matches!(change, "voice" | "person");
+            assert_eq!(last.kind, stands.then_some(kind));
+            assert!(call.take(106 * S).is_empty());
+        }
     }
 }
 

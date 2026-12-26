@@ -66,48 +66,6 @@ fn score(vad: &mut VoiceActivityDetectorWrapper, block: &[i16; BLOCK]) -> f32 {
     }
 }
 
-/// Whether the plain microphone hears somebody. A person who speaks softly is lost in its own noise while the voice
-/// board's still hears them well, so its silence proves nothing: it only says where not to read a line from.
-pub struct Beside {
-    vad: VoiceActivityDetectorWrapper,
-    scores: VecDeque<f32>,
-    through_us: u64,
-}
-
-impl Default for Beside {
-    fn default() -> Self {
-        Self {
-            vad: detector(),
-            scores: VecDeque::with_capacity(LEAD),
-            through_us: 0,
-        }
-    }
-}
-
-impl Beside {
-    /// Its next sound, whose last sample was heard at `end_us`.
-    pub fn hear(&mut self, end_us: u64, samples: &[i16]) {
-        for block in samples.as_chunks().0 {
-            if self.scores.len() == LEAD {
-                self.scores.pop_front();
-            }
-            self.scores.push_back(score(&mut self.vad, block));
-        }
-        self.through_us = end_us;
-    }
-
-    /// Whether somebody speaks in it at `at_us`, by the same measure as begins a line.
-    pub fn speaks(&self, at_us: u64) -> bool {
-        let here = self.through_us + LEAD as u64 * BLOCK_US > at_us;
-        here && speaks(self.scores.iter().copied())
-    }
-
-    /// The senses shut.
-    pub fn forget(&mut self) {
-        *self = Self::default();
-    }
-}
-
 /// What a block of sound changed.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Step {
@@ -171,6 +129,8 @@ struct Open {
     speaks: Vec<bool>,
     speech: u16,
     quiet: u16,
+    /// The pause they are in was told.
+    paused: bool,
     spoke_us: u64,
     judged: Judged,
     asked: Asked,
@@ -242,19 +202,15 @@ impl Turn {
         self.scored(at_us, block, score)
     }
 
-    /// The next block of a line that a voice goes on with beside the lamp's own words (`TurnState::GoesOn`), while the lamp
-    /// sounds. Whoever takes the lamp's voice out takes a softer one with it at times: a radio that never pauses was gone for
-    /// half a second (on the virtual lamp, 26 Dec). So what is heard of theirs counts, and hearing none is no pause.
-    pub fn covered(&mut self, at_us: u64, block: &[i16; BLOCK], own: Option<bool>) -> Step {
-        let score = score(&mut self.vad, block);
-        if score >= SPEECH && own != Some(true) {
-            return self.scored(at_us, block, score);
-        }
+    /// Before the block heard from `at_us` on: the lamp itself sounded until `lamp_us`, in a line that a voice goes on with
+    /// beside its words (`TurnState::GoesOn`). Whoever takes the lamp's voice out takes a softer one with it at times: a radio
+    /// that never pauses was gone for half a second (on the virtual lamp, 26 Dec). So hearing none of theirs until then is no
+    /// pause, and quiet counts from there on.
+    pub fn lamp_sounded(&mut self, at_us: u64, lamp_us: u64) {
         if let Some(open) = self.open.as_mut() {
-            open.sound.extend_from_slice(block);
-            open.speaks.push(false);
+            let since = at_us.saturating_sub(lamp_us) / BLOCK_US;
+            open.quiet = open.quiet.min(u16::try_from(since).unwrap_or(u16::MAX));
         }
-        Step::Goes
     }
 
     /// Whether they have finished is asked of the mind, for the pause after `until_us`. Until it says
@@ -362,6 +318,7 @@ impl Turn {
             speaks,
             speech: speech as u16,
             quiet: 0,
+            paused: false,
             spoke_us: at_us + BLOCK_US,
             judged: Judged::Not,
             asked: Asked::Nobody,
@@ -386,7 +343,7 @@ impl Turn {
             }
         }
         if score >= SPEECH {
-            let paused = open.quiet >= ASKED_AT;
+            let paused = std::mem::take(&mut open.paused);
             open.speech = open.speech.saturating_add(1);
             open.quiet = 0;
             open.spoke_us = at_us + BLOCK_US;
@@ -437,7 +394,8 @@ impl Turn {
             self.open = None;
             return Step::Ended { spoke_us };
         }
-        if open.quiet == ASKED_AT {
+        if open.quiet == ASKED_AT && !open.paused {
+            open.paused = true;
             return Step::Pauses {
                 since_us: open.spoke_us,
             };
@@ -608,53 +566,43 @@ mod tests {
         assert_eq!(asked, asks + 2, "of its own sound alone");
     }
 
-    #[test]
-    fn the_plain_microphone_is_heard_by_the_same_measure_and_only_while_it_is_there() {
-        let mut beside = Beside::default();
-        beside.hear(1_000_000, &[0; 4_800]);
-        assert!(!beside.speaks(1_000_000));
-        beside.hear(1_050_000, &[1; 800]);
-        assert!(!beside.speaks(1_050_000), "a knock");
-        beside.hear(1_060_000, &[1; 160]);
-        assert!(beside.speaks(1_060_000));
-        assert!(beside.speaks(1_359_999));
-        assert!(!beside.speaks(1_360_000), "it is gone");
-        beside.forget();
-        assert!(!beside.speaks(1_060_000));
-    }
-
-    /// A radio beside the lamp's own words is lost in them, or heard, or can't be told from them.
+    /// A radio beside the lamp's own words is lost in them. Quiet counts from the lamp's last sound on, however many phrases
+    /// it says, and also where it is told a little late that it sounded.
     #[test]
     fn under_the_lamps_own_words_nobody_can_hear_that_a_voice_beside_them_paused() {
-        let mut heard = Heard::new(None);
-        assert!(matches!(
-            heard.hears(30, 0.9)[..],
-            [(6, Step::Began { .. })]
-        ));
-        let covered = |heard: &mut Heard, speech: bool, own| {
-            heard.at += 1;
-            let block = [i16::from(speech); BLOCK];
-            heard.turn.covered(heard.at * BLOCK_US, &block, own)
-        };
-        for (speech, own) in [(false, Some(false)), (true, Some(true)), (false, None)] {
-            for _ in 0..500 {
-                assert_eq!(covered(&mut heard, speech, own), Step::Goes);
+        for late in [0, 30] {
+            let mut heard = Heard::new(None);
+            assert!(matches!(
+                heard.hears(30, 0.9)[..],
+                [(6, Step::Began { .. })]
+            ));
+            let mut sounded_us = 0;
+            let mut steps = Vec::new();
+            for _phrase in 0..5 {
+                for (blocks, sounds) in [(100, true), (30, false)] {
+                    for _ in 0..blocks {
+                        let at_us = heard.at * BLOCK_US;
+                        let now_us = at_us + BLOCK_US;
+                        if sounds {
+                            sounded_us = now_us;
+                        }
+                        let told_us = sounded_us.min(now_us.saturating_sub(late * BLOCK_US));
+                        heard.turn.lamp_sounded(at_us, told_us);
+                        steps.extend(heard.hears(1, 0.0));
+                    }
+                }
             }
+            // One pause of theirs, told once.
+            assert!(matches!(steps[..], [(1, Step::Pauses { .. })]), "{steps:?}");
+            assert!(heard.turn.open());
+            // Heard through the lamp's words, it goes on.
+            assert!(matches!(heard.hears(5, 0.9)[..], [(1, Step::Resumed)]));
+            // Not heard once the lamp is silent either, it has stopped.
+            assert!(matches!(
+                heard.hears(60, 0.0)[..],
+                [(20, Step::Pauses { .. }), (60, Step::Ended { .. })]
+            ));
         }
-        assert!(heard.turn.open());
-        // Not heard between the lamp's words either, the voice has stopped: what quiet there is adds up.
-        assert_eq!(heard.hears(19, 0.0), []);
-        covered(&mut heard, false, Some(false));
-        assert!(matches!(
-            heard.hears(40, 0.0)[..],
-            [(1, Step::Pauses { .. })]
-        ));
-        // Heard through them, it goes on.
-        assert_eq!(covered(&mut heard, true, Some(false)), Step::Resumed);
-        assert!(matches!(
-            heard.hears(60, 0.0)[..],
-            [(20, Step::Pauses { .. }), (60, Step::Ended { .. })]
-        ));
     }
 
     /// The lamp's first words, before anybody can tell them from a person's, begin no line. A line that a person began

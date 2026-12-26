@@ -31,11 +31,17 @@ const MAY_NAME_IT: &[(&str, &str)] = &[
     ),
 ];
 
-/// Files outside the crates that may name it, and why.
-const FILES_MAY_NAME_IT: &[(&str, &str)] = &[(
-    "sdk/reference/gen.py",
-    "keeps it off the bridge's pages (STAYS_HOME) and describes it as staying on the lamp",
-)];
+/// Single files that may name it, and why: outside the crates, or in a crate that otherwise may not.
+const FILES_MAY_NAME_IT: &[(&str, &str)] = &[
+    (
+        "sdk/reference/gen.py",
+        "keeps it off the bridge's pages (STAYS_HOME) and describes it as staying on the lamp",
+    ),
+    (
+        "os/crates/thought/tests/senses_told.rs",
+        "the test that plays it through pai-world and shows that neither model is told it",
+    ),
+];
 
 const NAMES: &[&str] = &["humans/doing_now", "HumanDoingNow", "DoingNow"];
 
@@ -64,6 +70,14 @@ fn sources(dir: &Path, found: &mut Vec<PathBuf>) {
     }
 }
 
+/// Whether `file` is one of [`FILES_MAY_NAME_IT`].
+fn may_name_it(file: &Path) -> bool {
+    let file = file.canonicalize().unwrap();
+    FILES_MAY_NAME_IT
+        .iter()
+        .any(|(allowed, _)| file.ends_with(allowed))
+}
+
 fn names_it(file: &Path) -> bool {
     let text = fs::read_to_string(file).unwrap_or_default();
     NAMES.iter().any(|name| text.contains(name))
@@ -87,7 +101,7 @@ fn no_part_that_leaves_the_lamp_or_lasts_reads_what_the_person_is_doing() {
         let mut files = Vec::new();
         sources(&entry.path(), &mut files);
         for file in files {
-            if names_it(&file) {
+            if names_it(&file) && !may_name_it(&file) {
                 reached.push(format!("{name}: {}", file.display()));
             }
         }
@@ -114,7 +128,7 @@ fn no_part_that_leaves_the_lamp_or_lasts_reads_what_the_person_is_doing() {
 }
 
 /// The skills, the SDK and the tools' scripts, outside the crates, never name
-/// it, but for the reference's generator.
+/// it, but for [`FILES_MAY_NAME_IT`].
 #[test]
 fn no_skill_or_script_outside_the_crates_names_what_the_person_is_doing() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
@@ -128,13 +142,7 @@ fn no_skill_or_script_outside_the_crates_names_what_the_person_is_doing() {
                 .unwrap_or(&file)
                 .to_string_lossy()
                 .into_owned();
-            if FILES_MAY_NAME_IT
-                .iter()
-                .any(|(allowed, _)| *allowed == relative)
-            {
-                continue;
-            }
-            if names_it(&file) {
+            if names_it(&file) && !may_name_it(&file) {
                 reached.push(relative);
             }
         }

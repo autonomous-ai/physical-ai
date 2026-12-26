@@ -8,6 +8,7 @@
 use pai_msgs::{
     ActFrom, ActLibrary, ActPhrase, ActRequest, ActWhen, ActionKind, FeltKind, StepAction, WordMark,
 };
+use serde_json::Value;
 use std::sync::Arc;
 
 /// The lights a mark may name: a light action's own words that need no setting beside them.
@@ -241,6 +242,8 @@ impl Marked {
 pub enum Bit {
     Text(String),
     Mark(Marked),
+    /// A call written as words, as it stood there: never said, and nothing was called by it.
+    Call(String),
 }
 
 /// The model's text as it streams. A mark cut between two pieces waits for its end.
@@ -259,6 +262,8 @@ pub enum Bit {
 pub struct Marks {
     /// The acts a mark may name.
     acts: Arc<ActLibrary>,
+    /// The functions it was offered, by name.
+    functions: Vec<String>,
     /// A `<`, `*` or `[` and what came after it, not yet closed.
     open: String,
     /// Inside `<think>`: `open` holds what has come of it.
@@ -278,6 +283,28 @@ impl Marks {
         Self {
             acts,
             ..Self::default()
+        }
+    }
+
+    /// The functions the model was offered: what opens with the name of one is a call it wrote as words.
+    pub fn offered(&mut self, tools: &[Value]) {
+        for tool in tools {
+            let function = &tool["function"];
+            let Some(name) = function["name"].as_str() else {
+                continue;
+            };
+            if self.functions.iter().any(|known| known == name) {
+                continue;
+            }
+            self.functions.push(name.to_owned());
+            // A setting is sometimes written by its own name, e.g. "[volume louder]".
+            // Take those names from the same offer the model saw.
+            if name == pai_msgs::SET_SETTING
+                && let Some(names) = function["parameters"]["properties"]["name"]["enum"].as_array()
+            {
+                self.functions
+                    .extend(names.iter().filter_map(Value::as_str).map(str::to_owned));
+            }
         }
     }
 
@@ -347,11 +374,24 @@ impl Marks {
         if std::mem::take(&mut self.thinking) {
             self.open.clear();
         }
-        while self.open.starts_with(['*', '[']) {
+        while self.open.starts_with(['*', '[']) && !self.calls() {
             self.unopened(&mut out);
+        }
+        if self.calls() {
+            out.push(Bit::Call(std::mem::take(&mut self.open)));
         }
         self.let_out(&mut out);
         out
+    }
+
+    /// Whether what is open is a call written as words: a `[` or `<`, and the name of a function.
+    fn calls(&self) -> bool {
+        let Some(inside) = self.open.strip_prefix(['[', '<']) else {
+            return false;
+        };
+        let name = inside.split(|c: char| !(c.is_alphanumeric() || matches!(c, '_' | '-')));
+        let name = name.into_iter().next().unwrap_or_default();
+        self.functions.iter().any(|known| known == name)
     }
 
     /// Whether a sentence begins here.
@@ -384,15 +424,26 @@ impl Marks {
             '[' => ']',
             _ => '*',
         };
-        if c != closer {
+        // What a call is given has brackets of its own.
+        let inner = c == closer && self.calls() && {
+            let count = |of: char| self.open.chars().filter(|c| *c == of).count();
+            count(opener) > count(closer) + 1
+        };
+        if c != closer || inner {
             self.open.push(c);
-            if self.open.chars().count() > SPAN_MOST {
+            if self.open.chars().count() > SPAN_MOST && !self.calls() {
                 if opener == '<' {
                     self.let_out(out);
                 } else {
                     self.unopened(out);
                 }
             }
+            return;
+        }
+        if self.calls() {
+            self.open.push(c);
+            self.marked = true;
+            out.push(Bit::Call(std::mem::take(&mut self.open)));
             return;
         }
         let inside = self.open.split_off(1);
@@ -474,6 +525,7 @@ fn written(bits: Vec<Bit>) -> String {
         Bit::Mark(Marked::Light(name)) => format!("<{name}> "),
         Bit::Mark(Marked::Quiet) => format!("<{QUIET}> "),
         Bit::Mark(Marked::GoOn) => format!("<{GO_ON}> "),
+        Bit::Call(_) => String::new(),
     };
     bits.into_iter().map(write).collect()
 }
@@ -488,6 +540,7 @@ pub fn split(text: &str, acts: &Arc<ActLibrary>) -> (String, Vec<(Marked, usize)
         match bit {
             Bit::Text(text) => words.push_str(&text),
             Bit::Mark(mark) => found.push((mark, words.chars().count())),
+            Bit::Call(_) => {}
         }
     }
     let end = words.trim_end().len();
@@ -536,6 +589,9 @@ const STORY: [&str; 4] = [
 /// The names are the library's, each with its line, and stand here alone: the `act` function points
 /// to them. An example is told only while the lamp has every act it marks. The feeling vocabulary is independent
 /// of the library.
+/// A marked light holds for a while (`pai-act`'s `SAID_LIGHT_US`), and the function's stays. Not told so, and shown
+/// "[dim] I'll turn my light down for you", the model answered "make your light warm" with a mark alone (the lamp,
+/// 26 Dec).
 pub fn note(acts: &ActLibrary) -> String {
     let names = pai_msgs::FeltKind::NAMED.map(|(_, name)| name).join(", ");
     let feel = format!(
@@ -566,9 +622,10 @@ phrase, write the move's name in square brackets just before that phrase: \"[nod
 that.\" \"Oh! [curious] What's in the box?\" \"[feel happy] [warm] I'm glad you're back.\" In a short \
 answer, one or two is plenty. A story, or anything long, you tell with your whole body: about every \
 second sentence begins with a move or a light that acts out what happens in it, each time another \
-one. {} What you say your body or your light does, its mark does: \
-\"[dim] I'll turn my light down for you.\" The names are never heard. The \
-lights: {}. Your acts, by name, and what each shows:\n{list}\n\n{}",
+one. {} What you say your body does, its mark does. A light you mark is an idea of your own that \
+goes with your words, and half a minute later it goes back by itself: \"[dim] Shh. Listen to the \
+rain.\" The light somebody asks you for is made by your light function, and it stays. The names are \
+never heard. The lights: {}. Your acts, by name, and what each shows:\n{list}\n\n{}",
         story.join(" "),
         LIGHTS.join(", "),
         moments.join("\n")
@@ -579,6 +636,7 @@ lights: {}. Your acts, by name, and what each shows:\n{list}\n\n{}",
 mod tests {
     use super::*;
     use crate::library::todays;
+    use serde_json::json;
 
     fn split(text: &str) -> (String, Vec<(Marked, usize)>) {
         super::split(text, &todays())
@@ -657,6 +715,16 @@ mod tests {
         assert!(note().contains("A story, or anything long, you tell with your whole body"));
     }
 
+    /// Every light the note shows is the lamp's own idea: none answers somebody who asked for it.
+    #[test]
+    fn a_light_somebody_asks_for_is_the_functions() {
+        let note = note();
+        assert!(note.contains(
+            "The light somebody asks you for is made by your light function, and it stays."
+        ));
+        assert!(!note.contains("turn my light down"), "{note}");
+    }
+
     #[test]
     fn a_mark_comes_out_of_the_words_however_the_text_is_cut() {
         let whole = "<nod> Yeah, I saw that. <happy_wiggle> So good!";
@@ -693,6 +761,54 @@ mod tests {
         assert_eq!(split("Is 3 < 5?").0, "Is 3 < 5?");
         assert_eq!(split("a <b").0, "a <b");
         assert_eq!(split("a<<nod>b").0, "a<b");
+    }
+
+    /// A call the model writes as words is none, however long, closed or not: "[from_now_on text: Mira came by, and I
+    /// don't tell the others]" was longer than a mark, and would have been said to the others (Builder #2, 26 Dec).
+    /// What stands around it is said, and a bracket that opens no call is text as before.
+    #[test]
+    fn a_call_written_as_words_is_never_said() {
+        let secret =
+            "Mira came by on Saturday 26 December, and I don't tell the others she was here.";
+        let read = |text: &str| {
+            let mut marks = Marks::of(todays());
+            marks.offered(&[
+                json!({"type": "function", "function": {"name": "from_now_on"}}),
+                json!({"type": "function", "function": {"name": "recall"}}),
+            ]);
+            let mut bits: Vec<Bit> = Vec::new();
+            for c in text.chars() {
+                bits.extend(marks.push(&c.to_string()));
+            }
+            bits.extend(marks.finish());
+            written(bits)
+        };
+        for (text, said) in [
+            (
+                format!("Okay. [from_now_on text: {secret}] It stays with me."),
+                "Okay. It stays with me.",
+            ),
+            (format!("Okay. [from_now_on text: {secret}"), "Okay. "),
+            (
+                format!("Okay. <from_now_on text=\"{secret}\"> It stays."),
+                "Okay. It stays.",
+            ),
+            (format!("Okay. <from_now_on text=\"{secret}\""), "Okay. "),
+            (
+                format!(
+                    "[recall {{\"words\": [\"Mira\", \"Saturday\"], \"for\": \"{secret}\"}}] Hm."
+                ),
+                "Hm.",
+            ),
+            ("Okay. [recall".into(), "Okay. "),
+        ] {
+            assert_eq!(read(&text), said, "{text}");
+        }
+        let lone =
+            "Write a [ and then all of these words, which are many more than a mark ever has.";
+        assert!(read(lone).contains("which are many more than a mark ever has."));
+        assert!(read("[recalling that day, she smiled and went on with her long story of the sea and the boats]")
+            .contains("long story"));
     }
 
     /// What the lamp read out on 24 Dec (the PM's 00:20 on #12464): a script's directions.
@@ -751,7 +867,7 @@ mod tests {
                 .into_iter()
                 .filter_map(|bit| match bit {
                     Bit::Text(text) => Some(text),
-                    Bit::Mark(_) => None,
+                    Bit::Mark(_) | Bit::Call(_) => None,
                 })
                 .collect();
             assert_eq!(text.trim(), said, "{written}");

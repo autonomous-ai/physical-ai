@@ -405,6 +405,26 @@ mod tests {
         assert_eq!((small.width, small.height), (320, 240));
     }
 
+    /// The whole frame at its own size, as the talk asks for it, is given whatever it shows: noise
+    /// takes the most bytes, and a dark room's picture is half made of it.
+    #[test]
+    fn a_whole_frame_of_noise_is_not_too_large() {
+        let mut seed = 1u32;
+        let noise: Vec<u8> = (0..1280 * 960 * 3)
+            .map(|_| {
+                seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                (seed >> 24) as u8
+            })
+            .collect();
+        let mut frame = Vec::new();
+        jpeg_encoder::Encoder::new(&mut frame, 95)
+            .encode(&noise, 1280, 960, jpeg_encoder::ColorType::Rgb)
+            .unwrap();
+        let (said, picture, _) = glimpse(&frame, camera_glimpse::MOST_SIDE, 0, 0).unwrap();
+        assert_eq!((said.width, said.height), (1280, 960));
+        assert!(picture.len() > 512 * 1024, "{}", picture.len());
+    }
+
     #[test]
     fn what_changed_is_said_in_percent_of_the_picture() {
         let grey = vec![100u8; 160 * 120 * 3];

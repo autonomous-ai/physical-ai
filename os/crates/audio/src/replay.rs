@@ -1325,7 +1325,7 @@ fn apply_step(
                         "aec_ns": segment.ns_processor.internal_alignment_ms(),
                     },
                     "steady_reference": segment.aec_processor.steadiness().map(|s| json!({
-                        "delay_ms": s.delay_ms, "target_ms": s.target_ms, "echo_ms": s.echo_ms,
+                        "delay_ms": s.delay_ms, "echo_ms": s.echo_ms,
                     })),
                     // Measurements, not verdicts; see `crate::evidence`.
                     // `recorded` compares the microphone with what the

@@ -84,6 +84,26 @@ impl Mind {
         }
     }
 
+    /// The words of `line` so far are for others, or are no longer: as `call/pause` tells it (contract 0.389).
+    pub(crate) fn words_are_for_others(&self, line: &str, others: bool) {
+        if let Ok(mut now) = self.for_others.lock() {
+            if others {
+                *now = Some(line.to_owned());
+            } else {
+                now.take_if(|of| of == line);
+            }
+        }
+    }
+
+    /// Whom `line` was said to, as far as that is known: its settled verdict, or else that its words so far are for others.
+    pub(crate) fn said_to_by_now(&self, line: &str) -> Option<crate::held::SaidTo> {
+        let others = || {
+            let now = self.for_others.lock().ok()?;
+            (now.as_deref() == Some(line)).then_some(crate::held::SaidTo::Others)
+        };
+        self.senses.said_to(line).or_else(others)
+    }
+
     /// Whether the lamp's own `words` may be said now, known by `until`: they are left unsaid when a talk
     /// of others goes on and they can wait. With no talk of others lately nobody is asked. With no answer
     /// they are said: nothing it did before is lost to a question.

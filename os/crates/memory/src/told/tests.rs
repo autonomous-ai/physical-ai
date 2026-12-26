@@ -473,6 +473,19 @@ fn who_set_the_lamp_up_is_known_by_the_typed_name_or_by_their_own_word() {
     }
 }
 
+/// Another owner has other wishes: the thinking is told to ask for its page of them again, once.
+#[test]
+fn a_new_owner_changes_what_the_thinking_was_told_was_asked() {
+    let mut lamp = Lamp::new("new-owner");
+    lamp.tell(NOW);
+    let before = lamp.pages.counts().asked;
+    lamp.pages.said_of_set_up(PERSON, true).unwrap();
+    lamp.tell(NOW);
+    assert_eq!(lamp.pages.counts().asked, before + 1);
+    lamp.tell(NOW);
+    assert_eq!(lamp.pages.counts().asked, before + 1);
+}
+
 /// What somebody said of who set the lamp up goes with everything of theirs, with everybody's, and once
 /// the eyes don't know their face any more; the question may come again then.
 #[test]
