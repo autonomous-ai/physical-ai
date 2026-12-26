@@ -5135,6 +5135,9 @@ def main():
         turns = (("light as low as you can", "light.1", "changed", "As low as it goes."),
                  ("turn your light down a little", "light.dimmer", effect, f"There, a bit dimmer. {put_right}"),
                  ("now a bit brighter", "light.brighter", then, f"There, a bit brighter. {more}"))
+        r.add(12.1, "act/request", {"id": "called-1", "cause": "called", "from": "expression", "at_us": int(12.1 * S),
+                                    "action": {"kind": "light", "what": "warm"}})
+        r.add(12.4, "act/progress", {"id": "called-1", "status": "done", "kind": "light", "what": "light.warm", "at_us": int(12.4 * S), "took_ms": 5}, source="light")
         for k, (words, what, ended, say) in enumerate(turns):
             at = 12.0 + 14 * k
             r.add(at, "voice/heard", {"text": f"Hey Lamp, {words}.", "finished": True}, source="voice")
