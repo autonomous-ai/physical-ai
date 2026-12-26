@@ -502,11 +502,12 @@ fn a_pause_is_judged_by_who_reads_the_words() {
     for _ in 0..3 {
         // It reads on, or it would count as gone.
         while another.recv(Duration::ZERO).unwrap().is_some() {}
+        // Its word is good for 1.5 s of sound, and the sound here comes faster than it is said.
         says(&mut room, &asked, Finished::Asked);
-        room.hears(1_000, false);
+        room.hears(500, false);
         nothing(&mut room);
     }
-    room.hears(1_000, false);
+    room.hears(2_000, false);
     assert_eq!(room.over().line, "run-line-4");
     // Over by its quiet, and not because the gate's word had lapsed: it hears on.
     room.hears(1_000, true);
