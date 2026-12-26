@@ -4135,7 +4135,7 @@ Deciding, remembering and working: the policy, the world, tasks, skills, apps, t
 |---|---|---|---|---|---|
 | [`actions/coverage`](#topic-actions-coverage) | `pai_msgs/ActionCoverage` | event | as it happens | not seen on the lamp read | Optional v2 capability and closed-prefix counters for one observation publisher boot, including loss, rejection, unknown source intervals and the quiet tail. |
 | [`actions/done`](#topic-actions-done) | `pai_msgs/ActionDone` | event | as it happens | not seen on the lamp read | A direct socket's terminal reply or Body intake: fixed server/caller class, operation, outcome/reason, elapsed microseconds and a server-assigned request count. |
-| [`apps/call`](#topic-apps-call) | `pai_msgs/AppCall` | event | as it happens | none in 4 s | A tool call the model made, as checked by whoever answered the line, the voice or `pai-mind`: its own `call` id (`app-<boot>-<request>-<n>`, never reused), the `app`, the tool's `name` and its chec… |
+| [`apps/call`](#topic-apps-call) | `pai_msgs/AppCall` | event | as it happens | none in 4 s | A tool call the model made, as checked by whoever answered the line, the voice or `pai-mind`: its own `call` id (`app-<boot>-<request>-<n>`, never reused), its `line` as `hearing/line` names it (0.… |
 | [`apps/called`](#topic-apps-called) | `pai_msgs/AppCalled` | event | as it happens | none in 4 s | A call's answer: its `call` and `app`, and exactly one of the app's `result` (an object of at most 2,048 bytes) and an `error` line (the app's own, or the lamp's word: timeout, too_long, busy, priv… |
 | [`apps/context`](#topic-apps-context) | `pai_msgs/AppContext` | event | as it happens | none in 4 s | An installed app's live context line, checked and tidied at the door (`app`, `name`, `line` at most 120 characters, `for_ms` 1 to 600000); a clear is `line` `""`, `name` `""`, `for_ms` 0, sent too… |
 | [`apps/help`](#topic-apps-help) | `pai_msgs/AppHelps` | latest | at least every 10 s; each good for 30 s | 2 in 4 s | The help of every installed app with one, started or not (each manifest's `help`, by language key, `en` always there, at most 8 languages of at most 300 bytes, tidied to one line: no double quotes,… |
@@ -4283,13 +4283,14 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/AppCall` v1 · **Kind** event · **Rate** as it happens · **Seen** none in 4 s
 
-A tool call the model made, as checked by whoever answered the line, the voice or `pai-mind`: its own `call` id (`app-<boot>-<request>-<n>`, never reused), the `app`, the tool's `name` and its checked `args` (an object of at most 2,048 bytes); the voice or `pai-mind` to pai-control, once per call; no transcript, no name (#8406)
+A tool call the model made, as checked by whoever answered the line, the voice or `pai-mind`: its own `call` id (`app-<boot>-<request>-<n>`, never reused), its `line` as `hearing/line` names it (0.375), the `app`, the tool's `name` and its checked `args` (an object of at most 2,048 bytes); the voice or `pai-mind` to pai-control, once per call; no transcript, no name (#8406)
 
 Fields of `AppCall` (`crates/msgs/src/app_tools.rs`):
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
 | `call` | string | — | — |
+| `line` | string (may be absent) | — | The line it was asked in, as `hearing/line` names it. |
 | `app` | string | — | — |
 | `name` | string | — | — |
 | `args` | any JSON | — | — |
@@ -4299,6 +4300,7 @@ Example values (made up from the type, not from a lamp):
 ```json
 {
   "call": "example",
+  "line": "example",
   "app": "example",
   "name": "example",
   "args": {}

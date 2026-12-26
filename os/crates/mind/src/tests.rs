@@ -2525,7 +2525,7 @@ async fn a_running_apps_tool_is_called_and_its_answer_worded() {
     assert!(told.contains("three days a week"), "{told}");
     let calls = stage.apps.as_ref().unwrap().asked.lock().unwrap().clone();
     assert_eq!(calls.len(), 1);
-    assert_eq!(calls[0].2, json!({"days": 3}));
+    assert_eq!(calls[0].1, json!({"days": 3}));
     let acts = kept.all().last().unwrap().acts.clone();
     assert_eq!(
         acts,
