@@ -317,7 +317,8 @@ impl Paused {
         format!(
             "(For you to know: somebody told you to wait in the middle of what you were saying, so you stopped. {was} You \
 still have that rest, just as you had it. When they want you to go on, write [{}] and nothing after it: it says that rest \
-for you, from the word where you stopped. What they say now may be about something else, and then answer that.)",
+for you, all of it as it was, from the word where you stopped. A shorter or another telling of it is yours to say, \
+without the mark. What they say now may be about something else, and then answer that.)",
             crate::marks::GO_ON
         )
     }
