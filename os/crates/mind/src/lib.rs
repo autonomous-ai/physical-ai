@@ -2967,6 +2967,7 @@ impl Mind {
             call: kept,
             whether: whether.to_owned(),
             whose,
+            while_last: function == acts::FORGET_ME,
             line: answer.cause_id.clone(),
             at_us: clock::now_us(),
             said: false,

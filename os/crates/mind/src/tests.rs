@@ -6501,6 +6501,53 @@ async fn a_face_from_a_photo_is_kept_with_their_own_yes_to_the_question_alone() 
     }
 }
 
+/// Words that may mean harm wait for nothing: they aren't judged against what somebody was asked, and it
+/// isn't asked of them any more (Reviewer 1 on #12964).
+#[tokio::test]
+async fn words_of_harm_are_answered_at_once_whatever_was_asked() {
+    let lan = json!([{"track": "f1", "ids": ["f1"], "here_s": 60, "photo": "asked",
+        "face": {"n": 1, "ids": ["f1"]}}]);
+    let own = Own {
+        ago: Duration::from_secs(3),
+        theirs: false,
+        by: Sayer::default(),
+        text: "Shall I remember you?".into(),
+        cut: false,
+        as_is: false,
+        of: vec!["d-7-s1".into()],
+        misnamed: false,
+        unheard: String::new(),
+    };
+    let senses = Arc::new(AtThePhoto {
+        people: lan,
+        own: vec![own],
+    });
+    let model = Scripted::new(vec![Turn::says(&["I'm here with you."])]);
+    let stage = Arc::new(Stage::default());
+    let kept = Arc::new(Kept::default());
+    let mind = Mind::new(model.clone(), senses, kept, stage.clone());
+    let question = photo::asked(1, "d-7");
+    *mind.asked_first.lock().unwrap() = Some(asked_first::Asked {
+        at_us: question.at_us.saturating_sub(5_000_000),
+        ..question
+    });
+    let care = Line {
+        care: true,
+        face: Some("f1".into()),
+        ..line("l-1", "No. I can't go on.")
+    };
+    let (decision, _) = hear(&mind, care).await;
+    assert!(decision.said);
+    let asked = model.asked();
+    assert_eq!(asked.len(), 1, "only the answer");
+    assert!(
+        !asked[0]
+            .system
+            .contains("whether you may remember their face")
+    );
+    assert!(mind.asked_first.lock().unwrap().is_none());
+}
+
 /// Without the question asked, the talk's own call keeps nobody: it is told to ask. What it is told while
 /// somebody was asked and hasn't said has no name in it.
 #[tokio::test]

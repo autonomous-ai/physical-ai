@@ -47,6 +47,7 @@ pub(crate) fn asked(face: u64, id: &str) -> Asked {
         on_no: Some(keep(false)),
         whether: WHETHER.to_owned(),
         whose: Whose::Face(face),
+        while_last: false,
         line: id.to_owned(),
         at_us: clock::now_us(),
         said: true,

@@ -365,6 +365,11 @@ impl Mind {
         let which = self.asked_which(line);
         let first = self.was_asked_first(line);
         answer.was_asked.clone_from(&first);
+        if line.care
+            && let Ok(mut open) = self.asked_first.lock()
+        {
+            *open = None;
+        }
         // Words that didn't come may be the answer to that: they can be said again.
         if !line.is_note()
             && line.worded()
@@ -414,10 +419,10 @@ impl Mind {
     }
 
     /// What somebody was asked for their yes to before `line`, as [`Self::asked_which`]: none when
-    /// nobody heard the question, or the lamp said something else since.
+    /// nobody heard the question or it is over, and to words that may mean harm, which wait for nothing.
     fn was_asked_first(&self, line: &Line) -> Option<crate::asked_first::Asked> {
         // Words that didn't come may be the answer: they can be said again.
-        if line.is_note() || !line.worded() {
+        if line.is_note() || !line.worded() || line.care {
             return None;
         }
         let asked = self.asked_first.lock().ok()?.clone()?;

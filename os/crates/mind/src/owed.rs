@@ -852,7 +852,9 @@ impl Mind {
         let whose = crate::asked_first::Whose::Face(face);
         let other = |open: &crate::asked_first::Asked| open.whose != whose;
         let another = (self.asked_first.lock()).is_ok_and(|open| open.as_ref().is_some_and(other));
-        if !self.had_whole(&begins) && (another || crate::moment::on_a_call(&*self.senses)) {
+        let not_now =
+            another || crate::moment::on_a_call(&*self.senses) || self.somebody_said_hard(&world);
+        if !self.had_whole(&begins) && not_now {
             return;
         }
         let at_act = self.senses.voice_asks();
@@ -1503,6 +1505,16 @@ mod tests {
         mind.photo();
         assert!(newest().is_none(), "one question at a time");
         *mind.asked_first.lock().unwrap() = None;
+        // Not of somebody who said words that may mean harm.
+        let hard = crate::Line {
+            face: Some("f4".into()),
+            care: true,
+            ..crate::tests::line("l-2", "I can't go on.")
+        };
+        mind.care_turn(&hard);
+        mind.photo();
+        assert!(newest().is_none(), "not now");
+        mind.let_go_of_hard();
         mind.photo();
         let first = newest().unwrap();
         assert!(first.id.starts_with("photo-4-") && !first.action.what.contains("Lan"));
