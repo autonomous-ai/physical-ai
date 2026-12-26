@@ -10966,7 +10966,8 @@ async fn a_question_whose_answer_had_not_begun_is_told_with_the_next_line() {
             ..Stage::default()
         }
         .answering(acts::SCHEDULE_CALL, Ok(json!({"ok": true, "result": {}})))
-        .answering(ACTIONS_CALL, Ok(json!({"ok": true, "result": {}})));
+        .answering(BODY_MOVE, Ok(json!({"accepted": true})))
+        .ending(BODY_MOVE, Duration::from_millis(5), Went::Did, None);
         let (stage, room) = (Arc::new(stage), Arc::new(Room::default()));
         let model = Scripted::new(vec![
             Turn::says(&[]).calling(name, args),
