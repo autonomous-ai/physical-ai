@@ -642,7 +642,48 @@ def arrivals(draw):
     return events, [{"again": True, "first_ms": 300, "say": "Hello."}], cases
 
 
-KINDS = {"timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
+# Work for the agent, and what the lamp's voice says of it once it is done.
+WORKS = (("tidy my notes", "Your notes are tidy."), ("write a packing list", "Your packing list is written."), ("sort my photos", "Your photos are sorted."),
+         ("plan a picnic", "Your picnic is planned."), ("compare three kettles", "Your kettles are compared."), ("draft a poem", "Your poem is drafted."),
+         ("clean up my inbox", "Your inbox is clean."), ("find a dentist", "Your dentist is found."))
+
+
+def news(draw):
+    """What came of work is told once, whole and to somebody: in the quiet, two pieces of work one after the other, muted as it is done, with
+    nobody there as it is done and a timer rings meanwhile, and with somebody who only looks in for three seconds (the cases 10, 16, 19
+    and 20 against two minds). Each piece of work takes 15 s (`--tasks-for`)."""
+    works, rounds = draw.sample(WORKS, 6), ["quiet", "two at once", "muted", "away, with a timer", "a glance"]
+    draw.shuffle(rounds)
+    events, turns, cases, now = [(3, "arrive")], [], [], 12.0
+
+    def ask(at_s, when):
+        work, says = works.pop()
+        events.append((at_s - 2.5, f"speak {at(at_s)} Hey Lamp, {work}."))
+        turns.append({"when": f"Hey Lamp, {work}", "first_ms": 400, "calls": [{"name": "start_agent_task", "arguments": {"task": work}}]})
+        cases.append({"at_s": at_s, "when": when, "work": work, "says": says})
+
+    for what in rounds:
+        ask(now, what)
+        if what == "two at once":
+            ask(now + 9, what)
+        if what == "muted":
+            events += [(now + 8, "mute"), (now + 25, "unmute")]
+        if what == "away, with a timer":
+            events += [(now + 5.5, f"speak {at(now + 8)} Hey Lamp, set a timer of twenty seconds for the tea."), (now + 12, "leave"), (now + 40, "arrive")]
+            turns += [{"when": "twenty seconds for the tea", "first_ms": 400, "say": "Okay, the tea.",
+                       "calls": [{"name": "set_timer", "arguments": {"text": "tea", "seconds": 20}}]}]
+        if what == "a glance":
+            events += [(now + 11, "leave"), (now + 24, "arrive"), (now + 27, "leave"), (now + 45, "arrive")]
+        now += {"quiet": 34, "two at once": 44, "muted": 44}.get(what, 64)
+    events.append((now, "end"))
+    done = [{"when": case["work"], "say": case["says"]} for case in cases] + [{"when": '"tea"', "say": "Your tea timer is done."}]
+    return events, [{"when": "Heard of the lamp's words", "again": True, "first_ms": 200, "say": "no"},
+                    {"when": "has a word for them", "again": True, "first_ms": 400, "each": done},
+                    {"when": "you to tell them is due now", "again": True, "first_ms": 400, "each": done}] + turns + [
+        {"role": "tool", "again": True, "first_ms": 300, "say": "It's on its way."}, {"again": True, "first_ms": 300, "say": "Okay."}], cases
+
+
+KINDS = {"news": news, "timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
          "forgets-more": forgets_more, "stops": stops, "returns": returns}
 
 

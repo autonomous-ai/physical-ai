@@ -44,7 +44,7 @@ SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", 
            "thought-v1-moves", "thought-saw", "thought-feelings", "thought-feeling-acts", "thought-skill", "thought-skill-asked", "thought-skill-twice", "thought-tools",
            "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-lets-go", "thought-finds-thing", "thought-learned",
            "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "setting-not-kept", "power-gone", "made-timers", "made-mutes", "made-settings", "made-settings-more", "made-wishes", "made-new-lamp", "made-stops", "made-forgets", "made-reminders", "made-forgets-more",
-           "made-timers-restarted", "made-timers-steps", "made-forgets-restarted", "made-forgets-nothing", "made-gate", "made-arrivals",
+           "made-timers-restarted", "made-timers-steps", "made-forgets-restarted", "made-forgets-nothing", "made-gate", "made-news", "made-arrivals",
            "seam-need-focus", "seam-looks-line", "idle-sitting", "idle-feeling", "idle-shift", "repeat-focus", "repeat-quiet", "repeat-long", "mind-arrives", "mind-bang", "mind-both-know", "mind-quiet-talk", "seam-one-judge", "seam-stand-fold", "seam-offer-yes", "seam-asked-stop",
            "living-heard", "cut-by-sound", "cut-then-go-on", "skill-dance", "skill-dance-stop", "skill-start", "skill-start-stop", "skill-look", "act-dance", "act-dance-called", "act-dance-stop", "act-nod-called", "act-asks-doing", "act-two-marks", "answer-noise", "act-added",
            "first-hold-silent", "first-hold-wait", "first-hold-stop",
@@ -5116,6 +5116,30 @@ def scene_made_mutes(messages, report, args, requests):
     """Each mute shuts `gate/senses` within a second and it stays shut until the unmute, opens again within a second and a half, and the
     lamp begins no words of its own in between."""
     mutes_judged(messages, report, the_cases(report, args))
+
+
+def scene_made_news(messages, report, args, requests):
+    """What came of each piece of work is told once, to its end, with somebody there and the lamp not muted."""
+    cases, faces, mutes = the_cases(report, args), on(messages, "humans/faces/tracked"), on(messages, "voice/mute")
+    done = [w for m in on(messages, "tasks/progress") for w in m.payload.get("tasks") or [] if w.get("status") == "done"]
+    if not report.check(len({w["id"] for w in done}) == len(cases), "all-work-done", f"{len({w['id'] for w in done})} of {len(cases)} pieces of work done"):
+        return
+    ends = {m.payload.get("ask"): m for m in on(messages, "robot/outcome") if m.payload.get("what") == "talk" or m.payload.get("who") == "voice"}
+    for number, case in enumerate(cases, 1):
+        told = [m for m in lines_of_its_own(messages) if case["says"].lower().rstrip(".") in m.payload["text"].lower()]
+        whole = [m for m in told if not ends.get(m.payload.get("ask")) or ends[m.payload["ask"]].payload.get("outcome") == "did"]
+        wrong = [] if len(whole) == 1 else [f"told whole {len(whole)} time(s), {len(told) - len(whole)} cut"]
+        for m in told:
+            end = ends.get(m.payload.get("ask"))
+            began = end.payload["at_us"] - 1000 * end.payload.get("took_ms", 0) if end else m.at_us
+            seen = [f for f in faces if began - 3_000_000 <= f.at_us <= m.at_us]
+            if seen and not any(f.payload.get("faces") for f in seen):
+                wrong.append("told to nobody")
+            if any(f.payload.get("muted") for f in mutes if began + 500_000 <= f.at_us <= m.at_us):
+                wrong.append("told while muted")
+        one_case(report, f"news-{number}", wrong, f"{case['when']}: told once")
+    owed = [w for w in (on(messages, "tasks/progress") or [None])[-1].payload.get("tasks") or [] if w.get("untold") is not None]
+    report.check(not owed, "nothing-stays-owed", f"{len(owed)} still owed at the end" if owed else "every piece was told")
 
 
 def scene_made_gate(messages, report, args, requests):
