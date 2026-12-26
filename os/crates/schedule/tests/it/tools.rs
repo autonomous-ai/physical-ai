@@ -441,6 +441,25 @@ fn move_by_text_keeps_the_repeat_and_changes_only_the_time() {
     assert_eq!(texts.iter().filter(|t| **t == "Call the bank").count(), 1);
 }
 
+#[test]
+fn moving_a_wake_up_call_keeps_its_purpose() {
+    let schedule = Schedule::new();
+    let actions = schedule.actions();
+    let ann = caller(Some(ANN), false);
+    let call = |name: &str, args: Value| actions.call_as(name, args, ann.clone());
+    let set = call(
+        "set_reminder",
+        json!({"text":"Seven","wake":true,"time":"07:00","day":"tomorrow"}),
+    );
+    let moved = call(
+        "move_reminder",
+        json!({"id":set["result"]["id"],"time":"07:30"}),
+    );
+    assert_eq!(moved["result"]["moved"], true, "{set} {moved}");
+    let list = call("list_reminders", json!({}));
+    assert_eq!(list["result"]["items"][0]["wake"], true, "{list}");
+}
+
 /// "Two more minutes", "make it ten", "a minute less": the timer rings at its new end, once, with its words. By a minute more
 /// after a minute it has just the length it was set with, and that is no second wish for the same.
 #[test]

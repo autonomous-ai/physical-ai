@@ -316,6 +316,64 @@ fn the_motors_are_told_beside_what_they_read_when_it_stood_up() {
     assert_eq!(elbow(&mut run, T0 + 9 * s + MS), None);
 }
 
+#[test]
+fn a_scheduled_call_is_unanswered_until_somebody_moves_or_speaks() {
+    let rang = T0 + MS;
+    for hand in [true, false] {
+        let mut run = Replay::new();
+        run.world.view(T0, false);
+        let says = |run: &mut Replay, at| {
+            run.feed(
+                Input::Talk,
+                "mind",
+                at,
+                json!({"at_us":at,"rang":{"at_us":rang,"due_unix_ms":1_798_354_800_000_i64}}),
+            );
+        };
+        let unanswered =
+            |run: &mut Replay, at| run.world.view(at, false).signals.unwrap().rang.is_some();
+        run.feed(
+            Input::Hand,
+            "body",
+            T0,
+            json!({"pushed":false, "since_us":T0}),
+        );
+        says(&mut run, rang);
+        run.gesture(
+            rang + MS,
+            json!({"name":"nod","state":"began","source":"skill:hello"}),
+        );
+        assert!(unanswered(&mut run, rang + MS));
+        let at = rang + 5 * MS;
+        if hand {
+            run.feed(
+                Input::Hand,
+                "body",
+                at,
+                json!({"pushed":true,"since_us":at}),
+            );
+        } else {
+            run.feed(
+                Input::HearingLine,
+                "voice",
+                at,
+                over("l-1", Some("I'm up."), at),
+            );
+        }
+        says(&mut run, at + MS);
+        assert!(!unanswered(&mut run, at + MS), "hand {hand}");
+        // The next call is independent of whoever moved or spoke before it.
+        run.feed(
+            Input::Talk,
+            "mind",
+            at + 2 * MS,
+            json!({"at_us":at+2*MS,"rang":{"at_us":at+2*MS,"due_unix_ms":1_798_354_900_000_i64}}),
+        );
+        assert!(unanswered(&mut run, at + 2 * MS));
+        assert!(!unanswered(&mut run, at + 5_000 * MS));
+    }
+}
+
 /// That somebody is in need is passed on until the talk says otherwise or the time is over, also while the mind
 /// begins again, and is no skill's to know (contract 0.339).
 #[test]

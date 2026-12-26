@@ -1883,6 +1883,8 @@ impl Mind {
         if let Ok(mut talk) = self.talk.lock() {
             let state = &mut *talk;
             change(state);
+            let spoke = self.person_line_us.load(Ordering::SeqCst);
+            state.rang.take_if(|rang| rang.at_us <= spoke);
             if !self.place.holds(std::time::Instant::now()) {
                 state.in_need_us = None;
             }

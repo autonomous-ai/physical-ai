@@ -197,6 +197,8 @@ pub struct Talk {
     pub forgot_us: Option<u64>,
     /// When the step that chose it began, if it says so ([`pai_msgs::MindTalk::CHOSEN_US`]).
     pub chosen_us: Option<u64>,
+    /// Finished playback behind the thinking's request for a second wake-up call.
+    pub rang_us: Option<u64>,
     /// The line that step was about, not known to be the lamp's then ([`pai_msgs::MindTalk::HEARD`]).
     pub heard: Option<String>,
 }
@@ -405,6 +407,10 @@ impl Mind {
             task: talk.task.clone(),
             withheld: talk.withheld,
             forgot_us: talk.forgot_us,
+            rang_us: talk
+                .args
+                .get(pai_msgs::MindTalk::RANG_US)
+                .and_then(Value::as_u64),
             chosen_us: (talk.args.get(pai_msgs::MindTalk::CHOSEN_US)).and_then(Value::as_u64),
             heard: (talk.args.get(pai_msgs::MindTalk::HEARD))
                 .and_then(Value::as_str)
@@ -567,6 +573,7 @@ struct Wording<'a> {
     ahead: bool,
     /// The feeling the lamp holds as it is asked.
     held: Option<pai_msgs::FeltKind>,
+    wake_us: Option<u64>,
 }
 
 /// The id of the ask that says part `n` of decision `id`'s words.
@@ -729,6 +736,7 @@ impl Mind {
             again: None,
             ahead: false,
             held: crate::holds(world.as_ref()),
+            wake_us: None,
         };
         let said = self.say_moment(wording, current, decide, &mut reply);
         said.await
@@ -765,6 +773,7 @@ impl Mind {
             task: None,
             withheld: None,
             forgot_us: None,
+            rang_us: None,
             chosen_us: None,
             heard: None,
         };
@@ -798,7 +807,25 @@ impl Mind {
         };
         // The reminder and the general history must agree about the
         // last words they heard. Read those lines just once.
-        let (owed, recent) = if self.tells_owed(&talk.id) {
+        let wake = talk.what == pai_msgs::MindTalk::WAKE_AGAIN;
+        let (owed, recent) = if wake {
+            // A step can ask only for a new wake-up call, never pass words through the
+            // sleep gate. The talk checks its own receipt and World's current view.
+            let rang = talk
+                .rang_us
+                .filter(|&at| at > 0 && talk.chosen_us.is_some_and(|chosen| chosen >= at));
+            let valid = !ahead
+                && talk.answers.is_none()
+                && talk.task.is_none()
+                && rang.is_some()
+                && self.still_unanswered(rang, false).await;
+            let call = if valid {
+                Owed::Ask("They asked you to wake them. Your first call got no response. Call out again now in their language, briefly and warmly. Only the wake-up call.".into())
+            } else {
+                Owed::Absent
+            };
+            (Some(call), None)
+        } else if self.tells_owed(&talk.id) {
             self.owed_as_it_is().await;
             let recent = self.last_lines(&[]).await;
             let owed = self.owed_wording(&talk.id, &recent).await;
@@ -810,8 +837,9 @@ impl Mind {
         // What a person asked to be told is as true after somebody's next line: only the lamp's own
         // words are for the moment they were written in.
         let current = || {
-            due || self.newest.load(Ordering::SeqCst) == line_turn
-                && self.moments.load(Ordering::SeqCst) == mine
+            (due && !wake)
+                || self.newest.load(Ordering::SeqCst) == line_turn
+                    && self.moments.load(Ordering::SeqCst) == mine
         };
         let id = new_id("d");
         // A `mind/moment` ask: the lamp's own line is a moment's decision, named by the talk's id
@@ -1097,7 +1125,7 @@ impl Mind {
                 SaidFor::Ring
             } else if due {
                 SaidFor::Due {
-                    rings: self.owed_rings(&talk.id),
+                    rings: wake || self.owed_rings(&talk.id),
                 }
             } else {
                 SaidFor::answering(talk.answers.as_ref().map(|answers| answers.line.as_str()))
@@ -1107,6 +1135,7 @@ impl Mind {
             again,
             ahead,
             held: crate::holds(world.as_ref()),
+            wake_us: talk.rang_us.filter(|_| wake),
         };
         // Marked as its first words are taken, not after the rest: another talk may come between.
         let mut reply = |taken: Taken| {
@@ -1124,6 +1153,34 @@ impl Mind {
             decision = &mut said => decision,
             () = judged => said.await,
         }
+    }
+
+    /// Check again just before speaking, when the receipt may be used once.
+    async fn still_unanswered(&self, receipt: Option<u64>, consume: bool) -> bool {
+        let Some(at) = receipt else { return false };
+        let world = self.world().await.unwrap_or_default();
+        let signals = &world["signals"];
+        if signals["rang"]["at_us"].as_u64() != Some(at)
+            || signals["due"].is_object()
+            || signals["line"].is_object()
+        {
+            return false;
+        }
+        let valid = |state: &pai_msgs::TalkState| {
+            state.rang.is_some_and(|r| r.at_us == at)
+                && at > self.person_line_us.load(Ordering::SeqCst)
+        };
+        if !consume {
+            return self.talk.lock().is_ok_and(|state| valid(&state));
+        }
+        // The room can change during wording. Only the first submission spends this call.
+        let mut taken = false;
+        self.talk(|state| {
+            if valid(state) {
+                taken = state.rang.take().is_some();
+            }
+        });
+        taken
     }
 
     /// What a moment or a talk has to say, worded in one call and said: whole in one ask when the
@@ -1152,6 +1209,7 @@ impl Mind {
             again,
             ahead,
             mut held,
+            wake_us,
         } = wording;
         let deadline = by.checked_sub(MARGIN).unwrap_or(by);
         let nothing = Taken {
@@ -1300,7 +1358,7 @@ impl Mind {
             }
         };
         // A person's line, or a newer moment, came while the words were written: nothing said.
-        if !current() {
+        if (wake_us.is_some() && !self.still_unanswered(wake_us, true).await) || !current() {
             let decision = decide(false, Some(quiet::SUPERSEDED));
             return self.quiet(reply, nothing, decision).await;
         }

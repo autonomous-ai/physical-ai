@@ -521,6 +521,13 @@ whole `seconds` from now, `- timer: tea {"seconds": 600}`, the fields of `pai-sc
 the record stands, as a loose body move is. A step that fails the check is said as refused. A refused
 answer isn't kept in the history.
 
+**Did the wake-up call work?** When a scheduled call finishes, World reports `signals.rang` while
+it has seen no movement from anyone and heard no one speak since the call. The stream pairs the speaker's completion time
+with the words it heard on `voice/line`. The next step that has both facts can choose
+`- talk: wake_again`. For example, a person who asked to wake up at seven may need a second call.
+A reminder to take out the bins can be left alone. The model can wait and consider the same unanswered call on a later step.
+If someone moves or answers while it thinks, the step loses the chance to call again.
+
 **The opening asks one question at each step: "would a curious kid do something now?"** (the
 product owner's point 1, the PM's 22:30 on #12464). If so it does it, several actions together
 when they fit; if not it takes no action, which is what the prompt says in place of "rest". The
