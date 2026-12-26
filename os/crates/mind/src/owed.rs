@@ -352,16 +352,21 @@ pub(crate) fn question(
     (!question.is_empty()).then(|| (question.to_owned(), say))
 }
 
-/// What of `say` isn't in the lamp's words they heard, `heard`. Word by word: a longer address that
-/// holds one is another.
+/// What of `say` isn't in the lamp's words they heard, `heard`. Whole: a longer address that holds one
+/// is another, and one may begin with a sign.
 pub(crate) fn not_heard(say: Vec<String>, heard: &str) -> Vec<String> {
     let heard = heard.to_lowercase();
-    let apart = |c: char| c.is_whitespace() || !c.is_ascii() || "<>()[],;:\\\"".contains(c);
-    let words: Vec<&str> = (heard.split(apart))
-        .map(|word| word.trim_matches(|c: char| !c.is_alphanumeric()))
-        .collect();
+    let more = |c: char| c.is_ascii_graphic() && !"<>()[],;:\\\"".contains(c);
+    let stands = |from: usize, to: usize| {
+        let before = heard[..from].trim_end_matches(['\'', '*', '`']);
+        let mut after = heard[to..].chars().take_while(|c| more(*c));
+        !before.ends_with(more) && !after.any(|c| c.is_ascii_alphanumeric())
+    };
     let mut left = say;
-    left.retain(|one| !words.contains(&one.to_lowercase().as_str()));
+    left.retain(|one| {
+        let one = one.to_lowercase();
+        !(heard.match_indices(&one)).any(|(at, _)| stands(at, at + one.len()))
+    });
     left
 }
 
@@ -1165,6 +1170,33 @@ mod tests {
         (lines[2].cut, lines[2].text) = (true, "Shall I".to_owned());
         lines[2].unheard = "send it?".to_owned();
         assert_eq!(last(&lines).unwrap(), "It's to Ben. Shall I");
+    }
+
+    /// An address is heard whole or not at all, whatever sign it begins with, and however it is quoted.
+    #[test]
+    fn an_address_is_heard_as_it_stands() {
+        let missing = |one: &str, heard: &str| !not_heard(vec![one.to_owned()], heard).is_empty();
+        for one in ["_ana@example.test", "+ana@example.test", "ana@example.test"] {
+            for heard in [
+                format!("It goes to {one}. Shall I send it?"),
+                format!("To {}? Shall I?", one.to_uppercase()),
+                format!("To \"{one}\" and '{one}', *{one}*, <{one}>"),
+            ] {
+                assert!(!missing(one, &heard), "{one} in {heard}");
+            }
+            for heard in [
+                "To big.X.",
+                "To X.vn.",
+                "To bigX.",
+                "To X-two.",
+                "To big_X.",
+                "To Ana.",
+            ] {
+                assert!(missing(one, &heard.replace('X', one)), "{one} in {heard}");
+            }
+        }
+        assert!(missing("_ana@example.test", "To ana@example.test."));
+        assert!(missing("ana@example.test", "To _ana@example.test."));
     }
 
     #[derive(Default)]

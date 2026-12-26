@@ -75,13 +75,16 @@ pub struct Pending {
     /// nothing (Reviewer-two on #5982: a draft prepared as one account was
     /// saved into the next one linked).
     pub account: String,
+    /// Those Google mails when an event that is there already is changed or goes: its guests.
+    pub guests: Vec<String>,
 }
 
 impl Pending {
-    /// The addresses it is sent to: a mail's, and those a new event invites. A draft goes to nobody yet,
-    /// and an event's guests of before were chosen before.
+    /// The addresses it is sent to: a mail's, those a new event invites, and the guests of one that is
+    /// changed or goes. A draft goes to nobody yet.
     pub fn goes_to(&self) -> Vec<String> {
         match &self.action {
+            _ if !self.guests.is_empty() => self.guests.clone(),
             Action::Mail(out) => out.to.iter().chain(&out.cc).cloned().collect(),
             Action::Http { body, .. } => (body["attendees"].as_array().into_iter().flatten())
                 .filter_map(|guest| guest["email"].as_str().map(str::to_owned))
@@ -383,6 +386,7 @@ pub fn prepare_mcp(
     }
     crate::mcp::write_allowed(service.code, name, &arguments)?;
     fits(Pending {
+        guests: Vec::new(),
         account: entry.account(),
         service: service.code,
         link: 0,
@@ -531,6 +535,7 @@ fn http(
     read_back: String,
 ) -> Result<Pending, String> {
     Ok(Pending {
+        guests: Vec::new(),
         account: String::new(),
         service: code,
         link: 0,
@@ -584,6 +589,7 @@ fn prepare_unbounded(
         ("gmail" | "gmail-app", "send_mail") => {
             let (out, copy) = outgoing(args)?;
             Ok(Pending {
+                guests: Vec::new(),
                 account: String::new(),
                 service: code,
                 link: 0,
@@ -603,6 +609,7 @@ fn prepare_unbounded(
         ("gmail", "save_draft") if !entry.oauth() => {
             let (out, copy) = outgoing(args)?;
             Ok(Pending {
+                guests: Vec::new(),
                 account: String::new(),
                 service: code,
                 link: 0,
@@ -1067,6 +1074,7 @@ fn drive_create(action: &str, args: &Value, entry: &Entry) -> Result<Pending, St
         boundary = format!("lamp-{}", random_id());
     }
     Ok(Pending {
+        guests: Vec::new(),
         account: String::new(),
         service: "google_drive",
         link: 0,
@@ -1378,14 +1386,19 @@ pub fn prepare_edit(args: &Value, current: &Value, clock: &Clock) -> Result<Pend
         ),
         _ => String::new(),
     };
-    let guests: Vec<String> = current
-        .get("attendees")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
+    // They themselves, in their own calendar, and a room get no mail.
+    let own = calendar == "primary";
+    let mailed = |guest: &&Value| !(own && guest["self"] == true || guest["resource"] == true);
+    let guests: Vec<String> = (current["attendees"].as_array().into_iter().flatten())
+        .filter(mailed)
         .filter_map(|guest| given(guest, "/email"))
-        .take(RECIPIENTS_MOST)
         .collect();
+    if guests.len() > RECIPIENTS_MOST {
+        return Err(format!(
+            "that event has {} guests, and each would get a mail: with more than {RECIPIENTS_MOST} it is changed in the calendar itself",
+            guests.len()
+        ));
+    }
     let told = if guests.is_empty() {
         String::new()
     } else {
@@ -1393,6 +1406,7 @@ pub fn prepare_edit(args: &Value, current: &Value, clock: &Clock) -> Result<Pend
     };
     let segments = ["calendar", "v3", "calendars", calendar, "events", event];
     let query = [("sendUpdates", "all".to_owned())];
+    let told_too = |pending: Pending| Pending { guests, ..pending };
     if text(args, "action") == Some("delete_event") {
         return http(
             code,
@@ -1403,7 +1417,8 @@ pub fn prepare_edit(args: &Value, current: &Value, clock: &Clock) -> Result<Pend
             format!(
                 "Delete the event \"{name}\"{now} from your Google Calendar ({calendar}).{told} The lamp can't bring it back."
             ),
-        );
+        )
+        .map(told_too);
     }
     let mut patch = serde_json::Map::new();
     let mut changes = Vec::new();
@@ -1441,6 +1456,7 @@ pub fn prepare_edit(args: &Value, current: &Value, clock: &Clock) -> Result<Pend
             changes.join(", and ")
         ),
     )
+    .map(told_too)
 }
 
 /// Whether `args` change or delete a saved Gmail draft
@@ -1527,6 +1543,7 @@ pub fn prepare_draft_edit(
     };
     if text(args, "action") == Some("delete_draft") {
         return fits(Pending {
+            guests: Vec::new(),
             account: String::new(),
             service: "gmail",
             link: 0,
@@ -1567,6 +1584,7 @@ pub fn prepare_draft_edit(
     }
     let (out, copy) = outgoing(&new)?;
     fits(Pending {
+        guests: Vec::new(),
         account: String::new(),
         service: "gmail",
         link: 0,
@@ -2189,6 +2207,24 @@ mod tests {
             told.read_back
                 .contains("Its guests, octavia@b.test, sam@b.test, are told by email.")
         );
+        // Google mails each of them, so a yes has to have heard of each. Not oneself, nor a room.
+        assert_eq!(told.goes_to(), ["octavia@b.test", "sam@b.test"]);
+        guests["attendees"][0]["self"] = json!(true);
+        let room = json!({"email": "room@b.test", "resource": true});
+        guests["attendees"].as_array_mut().unwrap().push(room);
+        let moved = json!({"action": "update_event", "event_id": "evnt1", "title": "Later"});
+        let told = prepare_edit(&moved, &guests, &at_0645()).unwrap();
+        assert_eq!(told.goes_to(), ["sam@b.test"]);
+        assert!(!told.read_back.contains("room@"), "{}", told.read_back);
+        // In another's calendar "self" is the one it is of.
+        let theirs =
+            json!({"action": "delete_event", "event_id": "evnt1", "calendar": "octavia@b.test"});
+        let told = prepare_edit(&theirs, &guests, &at_0645()).unwrap();
+        assert_eq!(told.goes_to(), ["octavia@b.test", "sam@b.test"]);
+        let many = (0..=RECIPIENTS_MOST).map(|n| json!({"email": format!("g{n}@b.test")}));
+        guests["attendees"] = many.collect();
+        let refused = prepare_edit(&moved, &guests, &at_0645()).unwrap_err();
+        assert!(refused.contains("21 guests"), "{refused}");
     }
 
     /// Refused before anything is held: no id or one that isn't, a move
