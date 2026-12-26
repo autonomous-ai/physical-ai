@@ -232,6 +232,7 @@ pub fn is_a_persons(name: &str) -> bool {
         FORGET_FACE,
         KEEP_PHOTO_FACE,
         TURN_SKILLS,
+        crate::app_phrases::START_APP,
         crate::tasks::START_TASK,
         crate::tasks::START_SKILL,
     ]
@@ -380,7 +381,13 @@ pub fn skill_functions(catalog: &Value, settings: &[Value]) -> Vec<SkillFunction
                         | crate::tasks::STOP_TASK
                         | crate::sign_in::SIGN_IN
                 )
-                || [ACT, TURN_SKILLS].contains(&name)
+                || [
+                    ACT,
+                    TURN_SKILLS,
+                    crate::app_phrases::START_APP,
+                    crate::app_phrases::APP_HELP,
+                ]
+                .contains(&name)
                 || taken.iter().any(|other| other["function"]["name"] == name);
             let parameters = match &tool["parameters"] {
                 Value::Object(given) => Value::Object(given.clone()),

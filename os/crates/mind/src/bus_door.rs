@@ -257,54 +257,6 @@ fn keep_senses(senses: pai_bus::Subscriber, calls: Arc<crate::held::Calls>) {
     });
 }
 
-/// The lines the voice offers to an app (`apps/trigger`) and those one took (`apps/took`), each from
-/// its one writer, checked by the kernel on a lamp.
-#[cfg(all(target_os = "linux", not(test)))]
-fn subscribe_apps(bus: &Bus) -> io::Result<(pai_bus::Subscriber, pai_bus::Subscriber)> {
-    use pai_msgs::{AppTook, AppTrigger};
-    Ok((
-        bus.subscribe_from(AppTrigger::TOPIC, "mind", AppTrigger::TYPE, &[VOICE])?,
-        bus.subscribe_from(AppTook::TOPIC, "mind", AppTook::TYPE, AppTook::WRITERS)?,
-    ))
-}
-
-/// Off Linux no kernel names a writer: typed only.
-#[cfg(not(all(target_os = "linux", not(test))))]
-fn subscribe_apps(bus: &Bus) -> io::Result<(pai_bus::Subscriber, pai_bus::Subscriber)> {
-    use pai_msgs::{AppTook, AppTrigger};
-    Ok((
-        bus.subscribe_typed(AppTrigger::TOPIC, "mind", AppTrigger::TYPE)?,
-        bus.subscribe_typed(AppTook::TOPIC, "mind", AppTook::TYPE)?,
-    ))
-}
-
-/// Reads `offers` and `took` into `calls`, as [`keep_calls`].
-fn keep_apps(
-    offers: pai_bus::Subscriber,
-    took: pai_bus::Subscriber,
-    calls: &Arc<crate::held::Calls>,
-) {
-    keep(
-        offers,
-        "mind-offers",
-        Arc::clone(calls),
-        |calls, message| {
-            if let Ok(trigger) = message.parse::<pai_msgs::AppTrigger>()
-                && trigger.check().is_ok()
-            {
-                calls.keep_offer(trigger, message.header.at_us);
-            }
-        },
-    );
-    keep(took, "mind-took", Arc::clone(calls), |calls, message| {
-        if let Ok(took) = message.parse::<pai_msgs::AppTook>()
-            && took.check().is_ok()
-        {
-            calls.keep_taken(took, message.header.at_us);
-        }
-    });
-}
-
 /// The person's yeses as `pai-voice` last said them, and when that came.
 type Consents = Mutex<Option<(Instant, pai_msgs::ConsentState)>>;
 
@@ -774,10 +726,6 @@ impl BusSenses {
             Ok(senses) => keep_senses(senses, Arc::clone(&judged)),
             Err(error) => eprintln!("pai-mind: a mute is not known: {error}"),
         }
-        match subscribe_apps(&bus) {
-            Ok((offers, took)) => keep_apps(offers, took, &judged),
-            Err(error) => eprintln!("pai-mind: the lines apps take are not known: {error}"),
-        }
         let consents = Arc::default();
         match subscribe_consents(&bus) {
             Ok(said) => keep_consents(said, Arc::clone(&consents)),
@@ -1211,9 +1159,6 @@ impl Senses for BusSenses {
     }
     fn shut_us(&self) -> u64 {
         self.judged.shut_us()
-    }
-    fn taken(&self, line: &str) -> bool {
-        self.judged.taken(line)
     }
     fn voice_verdict(&self, request: u64) -> Option<pai_msgs::TurnVerdict> {
         let mut verdicts = self.verdicts.lock().ok()?;
