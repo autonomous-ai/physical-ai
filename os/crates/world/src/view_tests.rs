@@ -5964,3 +5964,99 @@ fn a_call_or_a_hand_with_nobody_in_the_picture_is_a_sign_of_somebody() {
         assert_eq!(here.nobody_since_us, Some(T0 + 500 * S), "hand: {hand}");
     }
 }
+
+#[test]
+fn air_passes_on_the_sensors_dust_and_the_bases_own_readings() {
+    let mut run = Replay::new();
+    run.feed(
+        Input::Air,
+        "air",
+        T0,
+        json!({"pm2_5": 70.0, "pm2_5_times_dust_mark":2.0, "dust": "dusty", "humidity": 40.0,
+            "temperature": 34.5, "co2_ppm": 530, "feel": "fresh"}),
+    );
+    let air = run.world.view(T0 + S, false).air.unwrap();
+    assert_eq!(
+        serde_json::to_value(air).unwrap(),
+        json!({
+            "pm2_5_ug_m3":70.0, "pm2_5_times_dust_mark":2.0, "dust":"dusty", "co2_ppm":530, "feel":"fresh",
+            "inside_warm_lamp_base_celsius":34.5, "inside_warm_lamp_base_humidity_percent":40.0
+        })
+    );
+    // A partial reading replaces the whole previous one. A missing judgement stays missing.
+    run.feed(
+        Input::Air,
+        "air",
+        T0 + 5 * S,
+        json!({"feel":"unknown", "pm2_5":70.0}),
+    );
+    let air = run.world.view(T0 + 6 * S, false).air.unwrap();
+    assert_eq!(
+        serde_json::to_value(air).unwrap(),
+        json!({"feel":"unknown", "pm2_5_ug_m3":70.0})
+    );
+    assert!(run.world.view(T0 + 21 * S, false).air.is_none());
+}
+
+#[test]
+fn air_absence_needs_a_current_positive_report_even_when_another_part_is_worse() {
+    use pai_msgs::AirUnavailable::{NoReadingNow, SensorNotFitted};
+    let mut run = Replay::new();
+    let report = |level: &str, message: &str, age: u64| {
+        json!({
+            "level":"warn", "message":"body: yaw is hot", "missing":[],
+            "items":[{"name":"body","level":"warn","message":"yaw is hot","age_ms":10},
+                     {"name":"air","level":level,"message":message,"age_ms":age}]
+        })
+    };
+    let absent = "not fitted: no air sensor has answered since start";
+    assert_eq!(
+        run.world.view(T0, false).air_unavailable,
+        Some(NoReadingNow)
+    );
+    run.feed(Input::Health, "health", T0, report("ok", absent, 100));
+    let view = run.world.view(T0 + S, false);
+    assert_eq!(view.air_unavailable, Some(SensorNotFitted));
+    assert!(view.air.is_none());
+    assert_eq!(
+        run.world.view(T0 + HEALTH_US, false).air_unavailable,
+        Some(NoReadingNow)
+    );
+
+    run.feed(
+        Input::Health,
+        "health",
+        T0 + 16 * S,
+        report("stale", absent, 80),
+    );
+    assert_eq!(
+        run.world.view(T0 + 17 * S, false).air_unavailable,
+        Some(NoReadingNow)
+    );
+    run.feed(
+        Input::Health,
+        "health",
+        T0 + 18 * S,
+        report("ok", absent, 100),
+    );
+    run.feed(
+        Input::Air,
+        "air",
+        T0 + 19 * S,
+        json!({"pm2_5":88.0, "dust":"dusty", "feel":"unknown"}),
+    );
+    let recovered = run.world.view(T0 + 20 * S, false);
+    assert_eq!(recovered.air.unwrap().pm2_5_ug_m3, Some(88.0));
+    assert_eq!(recovered.air_unavailable, None);
+
+    run.feed(
+        Input::Health,
+        "health",
+        T0 + 21 * S,
+        report("warn", "the sensor does not answer", 50),
+    );
+    run.feed(Input::Air, "air", T0 + 22 * S, json!({"feel":"unknown"}));
+    let empty = run.world.view(T0 + 23 * S, false);
+    assert!(empty.air.is_none());
+    assert_eq!(empty.air_unavailable, Some(NoReadingNow));
+}

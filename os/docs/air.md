@@ -131,11 +131,27 @@ were. Where the sensor sits in the base is the hardware team's question
 
 | Topic | Type | Kind | What |
 |---|---|---|---|
-| `air/state` | `AirState` | latest, every 5 s | PM1, PM2.5, PM4, PM10 (ug/m3), humidity (%), temperature (°C), CO2 (ppm), and `feel`: fresh (under 800 ppm), fine (to 1,200), stuffy (to 2,000), very stuffy, or unknown |
+| `air/state` | `AirState` | latest, every 5 s | PM1, PM2.5, PM4, PM10 (ug/m3), humidity (%), temperature (°C), CO2 (ppm), `dust` (PM2.5 alone) and `feel` (CO2 alone): fresh (under 800 ppm), fine (to 1,200), stuffy (to 2,000), very stuffy, or unknown |
 | `diagnostics` | `Diagnostic` | every second | `air`: ok, or a warning with why the sensor does not answer ("the sensor does not answer: …" in its first three looks; then, for a sensor that has never answered since `pai-air` started, an **`ok`** report, `not fitted: no air sensor has answered since start` (the sensor is optional, so a lamp without one is well; the journal keeps `no air sensor answers on I2C bus 0 (…); looked for again every 10 min`), or `the air sensor answered but gives no reading on I2C bus 0 (…)` for one that has, by name or with a reading that failed its CRC. The self-test reads these words, kept as `watch::LOOKING`, `NOT_FITTED` (and `ABSENT`) and `NO_READING`: the first is `not_checked`, the second `not_fitted`, the third a `fail` (#1324)); the feel, CO2 and PM2.5 |
 
-The bands follow carbon dioxide because that is what a person at the desk
+The `feel` bands follow carbon dioxide because that is what a person at the desk
 feels as a stuffy room; they are round figures, not a standard.
+
+### What the talk and the thinking know
+
+`pai-air` calls PM2.5 over 35 µg/m³ `dusty` and a reading up to 35
+`not_elevated`. A sensor that has no PM2.5 reading gives neither. A low CO2
+reading can sit beside a high dust reading.
+
+[Contract 0.362](contract/0.362.md) carries both through the world to the
+talk and the thinking. Temperature and relative humidity come from inside
+the warm base. The temperature there can be higher than in the room, so
+neither reading gives the room's conditions.
+
+Without a current reading, only an up-to-date `robot/health` report from
+the air part that says “not fitted” at level `ok` tells the models that
+there is no air sensor. Otherwise they know only that they cannot tell
+how the air is right now.
 
 ## On the lamp
 

@@ -1270,6 +1270,9 @@ const NOT_TOLD: [&str; 22] = [
 /// line to its person.
 fn told_world(world: &Value) -> Value {
     let mut told = world.clone();
+    if let Some(fields) = told.as_object_mut() {
+        now::air_for_model(fields);
+    }
     for path in NOT_TOLD {
         if let Some((parent, name)) = path.rsplit_once('/')
             && let Some(Value::Object(fields)) = told.pointer_mut(parent)

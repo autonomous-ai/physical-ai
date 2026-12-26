@@ -342,10 +342,13 @@ pub fn air_of(text: &str) -> Option<AirState> {
         values.insert(key.to_owned(), json!(value.parse::<f64>().ok()?));
     }
     let number = |key: &str| values.get(key).and_then(Value::as_f64);
+    let pm2_5 = number("pm2_5").map(|v| v as f32);
     let co2_ppm = number("co2_ppm").map(|v| v.clamp(0.0, 40_000.0) as u16);
     let air = AirState {
         pm1_0: number("pm1_0").map(|v| v as f32),
-        pm2_5: number("pm2_5").map(|v| v as f32),
+        pm2_5,
+        dust: pai_msgs::AirDust::of_pm2_5(pm2_5),
+        pm2_5_times_dust_mark: pai_msgs::AirDust::times_mark(pm2_5),
         pm4_0: number("pm4_0").map(|v| v as f32),
         pm10: number("pm10").map(|v| v as f32),
         humidity: number("humidity").map(|v| v as f32),
@@ -393,6 +396,7 @@ mod tests {
     fn a_reading_is_words_and_its_feel_follows_the_carbon_dioxide() {
         let air = air_of("pm2_5=41 co2_ppm=1350").unwrap();
         assert_eq!(air.pm2_5, Some(41.0));
+        assert_eq!(air.dust, Some(pai_msgs::AirDust::Dusty));
         assert_eq!(air.co2_ppm, Some(1350));
         assert_eq!(air.feel, AirFeel::Stuffy);
         assert!(air.humidity.is_none());
