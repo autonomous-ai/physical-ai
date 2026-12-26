@@ -1188,7 +1188,6 @@ impl Lamp {
             }
         })))
     }
-
 }
 
 /// What a computer has the voice say.
