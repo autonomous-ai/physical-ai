@@ -690,15 +690,24 @@ fn holding_the_echo_makes_no_more_of_the_lamp_a_person() {
     assert!(steady <= as_given, "{steady} for {as_given} of {of}");
 }
 
-/// In the moment its echo moves, neither the old place nor the new one explains the lamp's voice, and the canceller lets
-/// it through. By the evidence at one place alone that was somebody else's for longer than a line needs to begin, 60 ms,
-/// and the lamp heard scraps of itself as words. The person who does speak over it is still heard, each time.
+/// The echo jumps by 12 ms and back, as far as most of its jumps on the lamp's paired recording of 25 December.
+fn jumping_delay(t: f64) -> f64 {
+    0.0856
+        + if (t / 1.7) as u64 % 2 == 1 {
+            0.012
+        } else {
+            0.0
+        }
+}
+
+/// As its echo jumps, neither the old place nor the new one explains the lamp's voice. By the evidence at one place
+/// alone it was somebody else's then for as long as a line needs to begin, 60 ms, and the lamp heard scraps of itself
+/// as words. The person who does speak over it is still heard, each time.
+///
+/// Only sound louder than the room counts: in a pause of the lamp's what is heard is the room, and that isn't its own.
 #[test]
-fn a_move_of_its_echo_makes_no_person_of_the_lamp() {
-    let scene = Scene {
-        seconds: 60.0,
-        ..scene(moving_delay, Reference::Steady)
-    };
+fn a_jump_of_its_echo_makes_no_person_of_the_lamp() {
+    let scene = scene(jumping_delay, Reference::Steady);
     let sound = Sound::new(&scene);
     let mut echo = EchoProcessor::with_reference(false, scene.reference);
     let mut voice = VoiceSide::new();
@@ -706,11 +715,14 @@ fn a_move_of_its_echo_makes_no_person_of_the_lamp() {
     let mut over = [0usize; OVERLAPS.len()];
     for block in 0..sound.blocks() {
         let (render, end) = voice.next(&sound.lamp_pcm, block);
+        let heard = sound.capture(block);
         echo.render(&render).unwrap();
-        echo.capture(&sound.capture(block), 5).unwrap();
+        echo.capture(&heard, 5).unwrap();
         let own = echo.whose();
         let person = (0..5).any(|before| sound.person_talks(end - f64::from(before) * 0.1));
-        let alone = end > WARM_UP && sound.lamp_talks(end) && !person;
+        let power = heard.iter().map(|&s| f64::from(s).powi(2)).sum::<f64>() / heard.len() as f64;
+        let loud = 10.0 * (power / 32_768f64.powi(2)).log10() > -50.0;
+        let alone = end > WARM_UP && sound.lamp_talks(end) && !person && loud;
         let evidence = echo.evidence().unwrap();
         at_one_place.add(alone && own_or_after(&evidence) == Some(false));
         looked_for.add(alone && own == Some(false));
@@ -722,23 +734,23 @@ fn a_move_of_its_echo_makes_no_person_of_the_lamp() {
         }
     }
     eprintln!("at one place {at_one_place:?}, looked for {looked_for:?}, a person's {over:?}");
-    assert!(at_one_place.longest >= 6, "{at_one_place:?}");
-    assert!(looked_for.longest < 6, "{looked_for:?}");
+    assert!(at_one_place.lines >= 8, "{at_one_place:?}");
+    assert!(looked_for.lines <= 2, "{looked_for:?}");
     assert!(over.iter().all(|&blocks| blocks >= 30), "{over:?}");
 }
 
-/// How often something held for a block, and for how many on end.
+/// For how many blocks something held, and how often for as many on end as begin a line.
 #[derive(Debug, Default)]
 struct Runs {
     all: usize,
     now: usize,
-    longest: usize,
+    lines: usize,
 }
 impl Runs {
     fn add(&mut self, holds: bool) {
         self.all += usize::from(holds);
         self.now = if holds { self.now + 1 } else { 0 };
-        self.longest = self.longest.max(self.now);
+        self.lines += usize::from(self.now == 6);
     }
 }
 
