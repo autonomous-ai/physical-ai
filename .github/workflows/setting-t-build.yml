@@ -1,0 +1,35 @@
+name: Build the four settings checks on 7-t
+on:
+  push:
+    branches: [customize/setting-t-five]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CARGO_PROFILE_RELEASE_OPT_LEVEL: 1
+      CARGO_PROFILE_RELEASE_LTO: "false"
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: 16
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq libasound2-dev libclang-dev
+      - name: Build the virtual lamp and installed skills
+        run: |
+          python3 -IB - <<'PY'
+          import os, runpy
+          runpy.run_path("os/tools/brain-v3-acceptance/run-scene.py")["build"](os.path.abspath("os/target/release"))
+          PY
+          cd os/target/release
+          find . -maxdepth 1 -type f -perm -u+x > "$RUNNER_TEMP/programs"
+          echo ./builtin-skills >> "$RUNNER_TEMP/programs"
+          tar -czf "$RUNNER_TEMP/virtual-lamp.tgz" -T "$RUNNER_TEMP/programs"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: brain-v3-virtual-lamp
+          path: ${{ runner.temp }}/virtual-lamp.tgz
+          retention-days: 1
+          compression-level: 0
