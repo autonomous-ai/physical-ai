@@ -846,13 +846,17 @@ impl Act {
             self.reply(call, refused("not_allowed"));
             return;
         }
-        // A marked act has its own way in, a talk comes here with its words, or from a skill
-        // with what it has to say, which is private too, and only the stream keeps notes and
+        // A marked act has its own way in, a talk comes here with its words, or from a skill or
+        // a computer with what it has to say, which is private too, and only the stream keeps notes and
         // names a feeling this way.
         let to_be_worded = request.action.kind == ActionKind::Talk && request.piece.is_none();
         if request.phrase().is_some()
             || matches!(request.action.kind, ActionKind::Note | ActionKind::Feel)
-            || (to_be_worded && request.from != pai_msgs::ActFrom::Skill)
+            || (to_be_worded
+                && !matches!(
+                    request.from,
+                    pai_msgs::ActFrom::Skill | pai_msgs::ActFrom::Computer
+                ))
         {
             self.reply(call, refused("not_carried"));
             return;
@@ -3421,9 +3425,9 @@ mod tests {
         .unwrap();
         let mut voice = action::Server::bind_private_for_test(
             &bus,
-            "voice/say",
-            "pai_msgs/Say",
-            "voice",
+            pai_msgs::SAY_ACTION,
+            pai_msgs::SAY_TYPE,
+            "speak",
             &[pai_bus::Writer::new("pai-act.service", "root")],
             caller("pai-act.service"),
         )

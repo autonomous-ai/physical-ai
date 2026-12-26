@@ -107,7 +107,8 @@ pub fn leave(bus: &Bus, source: &str, ask: &Value) -> io::Result<Result<(), Stri
 }
 
 /// For tests of the parts that ask: a `pai-speak` on `bus`, each ask as from `unit`, that begins and says what it is
-/// asked, or ends as `answer` makes of it: `spoken`, or another end before it began, or `refused:<why>`.
+/// asked, or ends as `answer` makes of it: `spoken`, or another end before it began, or `refused:<why>`, or `held`
+/// until it is taken back.
 #[cfg(any(test, feature = "test-seam"))]
 pub fn fake_speak(
     bus: &Bus,
@@ -126,28 +127,34 @@ pub fn fake_speak(
     let mut server = Server::bind_private_for_test(bus, action, of, "speak", &allowed, caller)
         .expect("a test's voice");
     let (tell, asked) = std::sync::mpsc::channel();
+    let over = Instant::now() + Duration::from_secs(60);
     std::thread::spawn(move || {
-        while let Ok(goal) = server.recv_goal(Duration::from_secs(60)) {
-            let Some(goal) = goal else { break };
+        while Instant::now() < over {
+            if let Ok(Some(back)) = server.recv_cancel(Duration::ZERO) {
+                let end = serde_json::json!({"outcome": "cancelled"});
+                let _ = server.finish(&back.goal_id, Outcome::Cancelled, &end);
+            }
+            let Ok(Some(goal)) = server.recv_goal(Duration::from_millis(5)) else {
+                continue;
+            };
             let end = answer(&goal.body);
-            let heard = tell.send(goal.body.clone()).is_ok();
+            let body = goal.body.clone();
             if let Some(why) = end.strip_prefix("refused:") {
                 let _ = server.refuse(goal, why);
-            } else if let Ok(id) = server.accept(goal) {
+            } else if let Ok(id) = server.accept(goal)
+                && end != "held"
+            {
                 let said = end == "spoken";
                 if said {
                     let _ = server.feedback(&id, &serde_json::json!({"event": "begun"}));
                 }
-                let how = if said {
-                    Outcome::Succeeded
-                } else {
-                    Outcome::Failed
+                let how = match said {
+                    true => Outcome::Succeeded,
+                    false => Outcome::Failed,
                 };
                 let _ = server.finish(&id, how, &serde_json::json!({"outcome": end}));
             }
-            if !heard {
-                break;
-            }
+            let _ = tell.send(body);
         }
     });
     asked
@@ -167,34 +174,27 @@ mod tests {
     #[test]
     fn an_ask_ends_in_the_words_the_socket_had() {
         let (bus, root) = bus("ends");
-        let asks = |body: &Value| {
+        let asks = |body: &Value, back: bool| {
             let mut began = 0;
             let until = Instant::now() + Duration::from_secs(5);
-            let end = ask(&bus, "setup", body, until, &mut || began += 1, &|| false).unwrap();
-            (end, began)
+            let end = ask(&bus, "setup", body, until, &mut || began += 1, &|| back);
+            end.map(|end| (end, began))
         };
         let line = json!({"skill": "wifi", "text": "Hi.", "exact": true, "expires_in_ms": 900});
-        assert!(
-            ask(
-                &bus,
-                "setup",
-                &line,
-                Instant::now() + LOOK,
-                &mut || (),
-                &|| false
-            )
-            .is_err(),
-            "nobody is there"
-        );
-        let mut ends = ["spoken", "expired", "refused:busy", "spoken"].into_iter();
-        let asked = fake_speak(&bus, "pai-setup-wifi@.service", move |_| {
-            ends.next().unwrap()
-        });
-        assert_eq!(asks(&line), (Ended::of(true, "spoken", None), 1));
+        assert!(asks(&line, false).is_err(), "nobody is there");
+        let mut ends = ["spoken", "expired", "refused:busy", "held", "spoken"].into_iter();
+        let unit = "pai-setup-wifi@.service";
+        let asked = fake_speak(&bus, unit, move |_| ends.next().unwrap());
+        let ended = |begun, outcome: &str, why| Ended::of(begun, outcome, why);
+        let spoken = asks(&line, false).unwrap();
+        assert_eq!(spoken, (ended(true, "spoken", None), 1));
         assert_eq!(asked.recv().unwrap(), line);
-        assert_eq!(asks(&line), (Ended::of(false, "expired", None), 0));
-        let (refused, _) = asks(&line);
+        let late = asks(&line, false).unwrap();
+        assert_eq!(late, (ended(false, "expired", None), 0));
+        let (refused, _) = asks(&line, false).unwrap();
         assert_eq!(refused.to_string(), "refused (busy)");
+        let back = asks(&line, true).unwrap();
+        assert_eq!(back, (ended(false, "cancelled", None), 0));
         assert_eq!(leave(&bus, "setup", &line).unwrap(), Ok(()));
         let _ = std::fs::remove_dir_all(root);
     }
