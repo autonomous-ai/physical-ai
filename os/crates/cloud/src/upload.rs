@@ -17,17 +17,11 @@
 //! - **Never as the Store's**: a package carrying the Store's signature is
 //!   refused, [`FROM_THE_STORE`]; the Store has its own route.
 //! - **No code**: a `run.py`, or any file but `skill.toml` and `SKILL.md`.
-//! - **A name the lamp holds** (core, Store, pushed; pai-voice adds those
-//!   made or added here that are on or being put on) is refused, never
-//!   replaced.
 //!
-//! Then the two files go to pai-voice's app-make socket
-//! (`pai_voice::upload_skill`), which holds them to a made skill's checks
-//! and its own (no trigger, the cap, at most five), keeps it, and asks
-//! aloud; only a spoken yes at the lamp puts it on. The kind's second
-//! reply, which lets the backend delete the file, waits for that: `success`
-//! once a spoken yes put it on, `failure` with a plain reason on any check
-//! that fails, or when it was left off ([`Uploads::settle`]).
+//! Only the page goes to pai-skills (0.298). The install lock protects
+//! occupied names. pai-skills checks the page and keeps it without grants.
+//! The second reply lets the backend release the file once the installer
+//! has answered. Only a pending legacy receipt can still need pai-voice.
 //!
 //! A repeat of the same kind while that upload is still in flight (fetched,
 //! checked, or waiting for the yes, until the broker acks its result) is
@@ -603,9 +597,6 @@ impl Uploads {
         {
             return Err(TOO_LONG.into());
         }
-        if let Some(why) = held(&card, &self.skills, &self.pushed) {
-            return Err(why);
-        }
         if let Some(socket) = &self.pages {
             // The paired app supplies the page only. In particular the
             // manifest of a package can never give the page a grant.
@@ -625,6 +616,9 @@ impl Uploads {
             page["uploaded"] = json!(true);
             page["may_use"] = json!(crate::skills::may_use(&Default::default()));
             return Ok(page);
+        }
+        if let Some(why) = held(&card, &self.skills, &self.pushed) {
+            return Err(why);
         }
         let mut upload = json!({"skill_md": card});
         if let Some(toml) = toml {
@@ -946,7 +940,7 @@ pub fn held(card: &str, skills: &Path, pushed: &Path) -> Option<String> {
     })
 }
 
-/// One line to pai-voice, one line back, within [`VOICE_WAIT`].
+/// One line to the helper, one line back, within [`VOICE_WAIT`].
 fn exchange(socket: &Path, line: &Value) -> Result<Value, String> {
     use std::io::{BufRead, BufReader, Read, Write};
     let asked = || -> std::io::Result<String> {
