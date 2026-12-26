@@ -2,6 +2,7 @@
 """The thinking beside somebody in need (contract 0.339), when a second person comes in, and when something has to be said all the same.
 
     requests.py > REQUESTS.jsonl     # each case with the line that somebody is in need, and without it
+    requests.py --rests > REQUESTS.jsonl   # the newcomer's question and two dangers, with a wish that says what it rests on
     requests.py --test
 
 `moments.jsonl` has the thinking's own requests out of one play of the virtual lamp (build `e5cb02ad84`, run 51928038969; every word is
@@ -53,6 +54,31 @@ def with_fire(request):
     return request
 
 
+TALK = "- talk: a remark or a question of your own: the gist of it, and your voice finds the words."
+RESTS = (TALK + ' After the gist, what it rests on: {"on": "the room"} for what you see or hear happening in the room now, {"on": "somebody"} for how'
+         ' somebody is, what they feel or what they said: a box on the desk, whose is it? {"on": "the room"}.')
+NOW = 'What you see now: {}\n'
+DANGERS = {"fire": "a pan on the desk is on fire, flames as high as his hand", "candle": "a candle right under the curtain, and the curtain has begun to smoke"}
+
+
+def that_say_what_they_rest_on():
+    """The step told of the newcomer's question and the one after it, and two dangers seen fresh, each with that one sentence more."""
+    with open(os.path.join(HERE, "moments.jsonl"), encoding="utf-8") as rows:
+        moments = {row["case"]: row["body"] for row in map(json.loads, rows)}
+    asked = [("asks", moments["asks"]), ("just asked", moments["just asked"])]
+    for name, seen in DANGERS.items():
+        request = with_fire(moments["fire"])
+        part, key = last(request)
+        part[key] = part[key].replace(SAW, NOW.format(seen))
+        asked.append((name, request))
+    for name, request in asked:
+        request = copy.deepcopy(request)
+        system = request["messages"][0]
+        assert system["content"].count(TALK) == 1
+        system["content"] = system["content"].replace(TALK, RESTS)
+        yield {"case": name, "form": "says what it rests on", "request": request}
+
+
 def cases():
     with open(os.path.join(HERE, "moments.jsonl"), encoding="utf-8") as rows:
         for row in map(json.loads, rows):
@@ -62,6 +88,10 @@ def cases():
 
 
 def main():
+    if sys.argv[1:] == ["--rests"]:
+        for row in that_say_what_they_rest_on():
+            print(json.dumps(row, ensure_ascii=False))
+        return
     rows = list(cases())
     if sys.argv[1:] == ["--test"]:
         for row in rows:
