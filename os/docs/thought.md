@@ -802,6 +802,21 @@ A line in the question that what it isn't told it doesn't know was tried for the
 
 Without a fact it can't choose well: "have you eaten" needs when they last ate, which the world tells.
 
+## What happens at the desk
+
+Eleven skills once had a trigger each for a moment at the desk. They are gone: the thinking is told the fact
+and decides, as it does with everything. `made-moments` on the virtual lamp plays each once.
+
+| The moment | The fact in the step | Where it comes from |
+|---|---|---|
+| A hand strokes its head | `touch {patted}` in the picture; the hand itself starts a step | `controls/pet` |
+| A laugh | the event `laughed`, then `heard {laughed_ms_ago}` for a minute | `ears/classes` |
+| Music | `heard {music_playing_s, music_style_guess_best_first}` | `ears/classes` |
+| They leave | the event `left`, and when the last face was seen | `room/presence` |
+| They are back | the events `arrived`, `face_came` and `known`, and for how long nobody was there | the eyes |
+| They drink or eat | "You last saw them drink 5 s ago" | `humans/doing` |
+| They yawn, stretch or celebrate | the same words | `humans/doing_more`, off in the product since 30 Nov |
+
 ## `thought/step`
 
 `pai-thought` alone writes `thought/step` (contract 0.33, `pai_msgs::ThoughtStep`), one message per

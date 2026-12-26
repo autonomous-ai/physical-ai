@@ -7,8 +7,8 @@ What the lamp says unasked, through the voice (`crates/voice/src/speak_up.rs`,
 with the eyes' `eyes/near` and a written request in `pai-gemini`): a
 look it said it would take, an ask again, a note given it by another part
 (the say service, below). **The hello to someone who comes back to the desk
-is the Welcome back skill's alone** ([skills.md](skills.md),
-`skills/welcome-back`).
+is the thinking's** ([thought.md](thought.md#what-happens-at-the-desk)): it is told who came and how long
+nobody was there. The Welcome back skill, which the next section tells of, went on 26 December 2026.
 
 ## One hello, from the skill (#2825)
 
