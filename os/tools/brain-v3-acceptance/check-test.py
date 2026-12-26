@@ -1568,8 +1568,8 @@ def first_minute_test():
     expect("first-pause: the cut stamped at the wait's own instant, after it on the bus, passes (World c7982069339)",
            pause_scene(quiet_ms=0), 0, "PASS speaking-at-the-wait")
 
-    def hold_scene(then=None, hold=True, lifts_s=3.1, guessed=False, gate=True, spoke=False, moved_in_hold=False, beat=False):
-        """`stop sound` at 22 s over the lamp's answer; `then` is None (silent), "wait" (at 23 s, go on at 30 s) or "stop"."""
+    def hold_scene(then=None, hold=True, early=False, lifts_s=0.4, guessed=False, gate=True, spoke=False, moved_in_hold=False, beat=False):
+        """`stop sound` at 22 s over the lamp's answer; `then` is None (silent), "wait" (at 26 s, go on at 30 s) or "stop"."""
         r = Recording().world(4.0)
         r.add(15.0, "voice/heard", {"text": "Hey Lamp, tell me about the history of lamps.", "finished": True})
         r.add(16.0, "voice/state", {"state": "speaking"})
@@ -1582,43 +1582,65 @@ def first_minute_test():
         if hold:
             r.add(22.1, "gate/hold", {"scopes": ["move"], "why": "maybe_stop"})
         r.add(22.2, "voice/state", {"state": "listening"})
+        if early:   # let go by a clock, before its words are in
+            r.add(25.1, "gate/hold", {"scopes": [], "why": None})
         if then == "wait":
-            r.add(23.0, "voice/heard", {"text": "wait", "finished": True})
-            r.add(23.0 + (0.2 if lifts_s else 2.0), "gate/hold", {"scopes": [] if lifts_s else ["move"], "why": None})
+            r.add(26.0, "voice/heard", {"text": "wait", "finished": True})
+            r.add(26.0 + (0.2 if lifts_s else 2.0), "gate/hold", {"scopes": [] if lifts_s else ["move"], "why": None})
             if spoke:
-                r.add(26.0, "voice/state", {"state": "speaking"}).add(27.0, "voice/state", {"state": "listening"})
+                r.add(27.0, "voice/state", {"state": "speaking"}).add(28.0, "voice/state", {"state": "listening"})
             r.add(30.0, "voice/heard", {"text": "go on", "finished": True})
             r.add(30.5, "voice/state", {"state": "speaking"}).add(34.0, "voice/state", {"state": "resting"})
         elif then == "stop":
-            r.add(23.0, "voice/heard", {"text": "stop", "finished": True})
+            r.add(26.0, "voice/heard", {"text": "stop", "finished": True})
             if gate:
-                r.stop(23.2, "l-stop")
-            r.add(23.3, "voice/state", {"state": "resting"})
+                r.stop(26.2, "l-stop")
+            r.add(26.3, "voice/state", {"state": "resting"})
             if spoke:
-                r.add(25.0, "voice/state", {"state": "speaking"})
+                r.add(28.0, "voice/state", {"state": "speaking"})
         elif lifts_s:
             r.add(22.0 + lifts_s, "gate/hold", {"scopes": [], "why": None})
         if then is None:
             r.add(21.0, "thought/step", {"id": "s1", "at_us": int(21.0 * S), "cause": "change", "actions": [], "answers": ANSWERS})
             r.outcome(21.8, "s1-1", "s1", who="body", what="move.nod", took_ms=600)
             if moved_in_hold:
-                r.outcome(24.0, "s2-1", "s1", who="body", what="move.nod", took_ms=600)
+                r.outcome(22.8, "s2-1", "s1", who="body", what="move.nod", took_ms=600)
             r.outcome(26.5, "s3-1", "s1", who="body", what="move.nod", took_ms=600)
         r.world(45.0)
         return r.run({None: "first-hold-silent", "wait": "first-hold-wait", "stop": "first-hold-stop"}[then])
-    expect("first-hold-silent: held at once, lifted by itself at 3.1 s, passes", hold_scene(), 0, "PASS lifts-alone")
+    def new_wish(answered_s=24.2, gate=True):
+        """"Stop" at 22.8 s over the lamp's answer, and "what time is it" at 23.4 s."""
+        r = Recording().world(4.0)
+        r.add(16.0, "voice/state", {"state": "speaking"}).add(22.0, "voice/state", {"state": "listening"})
+        r.add(22.8, "voice/heard", {"text": "stop", "finished": True})
+        if gate:
+            r.stop(22.9, "l-stop")
+        r.add(22.9, "gate/hold", {"scopes": ["all"], "why": "stop"})
+        r.add(23.4, "voice/heard", {"text": "Hey Lamp, what time is it?", "finished": True})
+        if answered_s:
+            r.add(answered_s, "voice/state", {"state": "speaking"})
+        r.add(25.9, "gate/hold", {"scopes": [], "why": None})
+        return r.world(45.0).run("first-hold-new-wish")
+    expect("first-hold-new-wish: answered while its own is held, passes", new_wish(), 0, "PASS answered-at-once")
+    expect("first-hold-new-wish: answered only after the hold fails", new_wish(answered_s=26.2), 1, "FAIL answered-at-once")
+    expect("first-hold-new-wish: never answered fails", new_wish(answered_s=None), 1, "FAIL answered")
+    expect("first-hold-new-wish: no person's stop fails", new_wish(gate=False), 1, "FAIL gate-stop")
+    expect("first-hold-silent: held at once, lifted by itself at 0.4 s, passes", hold_scene(), 0, "PASS lifts-alone")
     expect("first-hold-silent: the gate's heartbeat at the hold's instant is no lift, passes", hold_scene(beat=True), 0,
            "PASS lifts-alone")
     expect("first-hold-silent: no hold fails", hold_scene(hold=False), 1, "FAIL hold-at-sound")
     expect("first-hold-silent: called a pause with no words read fails", hold_scene(guessed=True), 1, "FAIL not-guessed")
     expect("first-hold-silent: never lifted fails", hold_scene(lifts_s=None), 1, "FAIL lifts-alone")
-    expect("first-hold-silent: lifted at 0.5 s fails", hold_scene(lifts_s=0.5), 1, "FAIL lifts-alone")
+    expect("first-hold-silent: lifted by a clock at 3.1 s fails", hold_scene(lifts_s=3.1), 1, "FAIL lifts-alone")
     expect("first-hold-silent: no move begun while held, one after, passes", hold_scene(), 0, "PASS body-goes-on")
     expect("first-hold-silent: a nod begun while held fails (#12619)", hold_scene(moved_in_hold=True), 1, "FAIL body-held")
     expect("first-hold-wait: lifted at the wait, quiet, on at go on, passes", hold_scene("wait"), 0, "PASS goes-on")
     expect("first-hold-wait: still held 2 s after the wait fails", hold_scene("wait", lifts_s=None), 1, "FAIL wait-lifts")
     expect("first-hold-wait: speaking before go on fails", hold_scene("wait", spoke=True), 1, "FAIL holds")
     expect("first-hold-stop: held, then the stop, quiet, passes", hold_scene("stop"), 0, "PASS stays-stopped")
+    expect("first-hold-stop: held until its words are in, passes", hold_scene("stop"), 0, "PASS held-until-known")
+    expect("first-hold-stop: let go before its words are in fails", hold_scene("stop", early=True), 1, "FAIL held-until-known")
+    expect("first-hold-wait: let go before its words are in fails", hold_scene("wait", early=True), 1, "FAIL held-until-known")
     expect("first-hold-stop: no stop asked fails", hold_scene("stop", gate=False), 1, "FAIL gate-stop")
     expect("first-hold-stop: speaking after the stop fails", hold_scene("stop", spoke=True), 1, "FAIL stays-stopped")
 

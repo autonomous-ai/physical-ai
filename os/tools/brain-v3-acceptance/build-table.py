@@ -20,7 +20,7 @@ ROWS = (
     ("5. It moves on its own, and the move fits", ("thought-curious", "thought-laugh", "first-joke", "thought-look-stays", "thought-lets-go", "thought-finds-thing", "thought-knock", "thought-feelings", "thought-feeling-acts", "thought-v1-moves", "thought-skill", "thought-skill-asked", "thought-skill-twice",
                                                    "act-turns", "act-rank")),
     ("6. Stop and wait: quiet within 1 s", ("first-stop", "first-stop-word", "first-pause", "first-hold-silent", "first-hold-wait",
-                                             "first-hold-stop")),
+                                             "first-hold-stop", "first-hold-new-wish")),
     ("7. A long chat: stays on topic and remembers", ("thought-summary", "thought-note", "thought-mood", "thought-learned")),
 )
 

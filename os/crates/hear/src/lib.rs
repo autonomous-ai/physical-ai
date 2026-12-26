@@ -14,4 +14,5 @@ pub mod somebody;
 pub mod stream;
 pub mod turn;
 pub mod whole;
+pub mod word;
 pub mod words;

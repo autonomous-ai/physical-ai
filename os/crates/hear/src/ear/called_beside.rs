@@ -46,9 +46,11 @@ impl Ear {
     fn hears_since(&mut self, from_us: u64) {
         (self.called, self.asked_whose) = (true, None);
         let samples = from_us.saturating_sub(self.began_us) * 16 / 1_000;
-        self.give(Sound::Called {
+        self.give(Sound::Beside {
             from: usize::try_from(samples).unwrap_or(usize::MAX),
-            service: self.services.called.clone(),
+            service: (self.services.talk.as_ref())
+                .unwrap_or(&self.services.live)
+                .clone(),
         });
     }
 

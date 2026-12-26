@@ -176,6 +176,7 @@ fn an_end_names_who_ended_it_and_what_was_heard() {
     let all = GateHold {
         scopes: vec!["speak".to_owned()],
         why: None,
+        word_us: None,
     };
     type End = Box<dyn Fn(&mut Desk)>;
     let ends: [(End, &str); 5] = [
@@ -229,6 +230,7 @@ fn a_hold_keeps_the_lamps_own_and_never_a_persons() {
         Some(GateHold {
             scopes: vec![scope.to_owned()],
             why: None,
+            word_us: None,
         })
     };
     room.desk.hold(hold("move"));
@@ -313,6 +315,7 @@ fn silence_as_an_answer_is_held_by_nothing() {
     room.desk.hold(Some(GateHold {
         scopes: vec!["all".to_owned()],
         why: None,
+        word_us: None,
     }));
     assert_eq!(room.desk.ask(ask("words"), line("t1")), Err("held"));
     let nothing = piece("t2", 1, "", Some(AnswerEnd::Whole));
@@ -603,6 +606,7 @@ fn it_thinks_no_longer_once_no_answer_comes() {
             room.desk.hold(Some(GateHold {
                 scopes: vec!["all".to_owned()],
                 why: None,
+                word_us: None,
             }));
             assert!(room.desk.ask(minds("a"), line("t-a")).is_err());
         }),
@@ -687,6 +691,7 @@ fn a_maybe_stop_holds_its_words_and_doesnt_end_them() {
     let hold = |scope: &str| GateHold {
         scopes: vec![scope.to_owned()],
         why: Some(GateHold::MAYBE_STOP.to_owned()),
+        word_us: None,
     };
     // Whoever asked for them: a story somebody wanted is what they stop.
     for whose in [ActFor::Own, ActFor::Owed, ActFor::Person] {

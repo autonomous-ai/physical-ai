@@ -10581,7 +10581,8 @@ fn a_sound_like_a_stop(words_unknown: bool) -> Vec<pai_msgs::CallVerdict> {
         words: true,
         r#move: false,
     };
-    assert!(call.stop_heard(None, over, now_us.saturating_sub(300_000)));
+    let heard_us = now_us.saturating_sub(300_000);
+    assert!(call.stop_heard(None, over, heard_us, heard_us));
     let mut line = json!({"line": id, "final": true, "called": {"open": false, "why": null},
         "who": null, "start_us": start_us, "opened": "person"});
     if words_unknown {
