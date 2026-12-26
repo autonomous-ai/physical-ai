@@ -1,0 +1,56 @@
+name: lampOS switch rehearsal
+
+# Two finished ARM64 builds, named in os/tools/rehearsal/pair.env, on a throwaway machine: the old one started by
+# systemd, the trial switch to the new one and back, and the new one installed over the old. Publishes nothing.
+on:
+  push:
+    branches: ['bench-m2/rehearse-*']
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: lampos-rehearsal-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rehearse:
+    name: lampOS switch rehearsal
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: here, persist-credentials: false }
+      - name: which two builds
+        id: pair
+        run: grep -E '^[A-Z_]+=[A-Za-z0-9 _-]*$' here/os/tools/rehearsal/pair.env >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with: { ref: '${{ steps.pair.outputs.OLD_SHA }}', path: old, persist-credentials: false }
+      - uses: actions/checkout@v4
+        with: { ref: '${{ steps.pair.outputs.NEW_SHA }}', path: new, persist-credentials: false }
+      - uses: actions/download-artifact@v4
+        with:
+          name: lampos-arm64-${{ steps.pair.outputs.OLD_SHA }}
+          run-id: ${{ steps.pair.outputs.OLD_RUN }}
+          github-token: ${{ github.token }}
+          path: old-build
+      - uses: actions/download-artifact@v4
+        with:
+          name: lampos-arm64-${{ steps.pair.outputs.NEW_SHA }}
+          run-id: ${{ steps.pair.outputs.NEW_RUN }}
+          github-token: ${{ github.token }}
+          path: new-build
+      - name: systemd-nspawn
+        run: |
+          sudo apt-get update -q
+          sudo DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=60 install -y --no-install-recommends systemd-container
+      - name: rehearse
+        env:
+          ARM_ARGS: ${{ steps.pair.outputs.ARM_ARGS }}
+        run: |
+          bash here/os/tools/rehearsal/run.sh old-build old new-build new out
+          cat out/table.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: rehearsal, path: out, retention-days: 7 }
