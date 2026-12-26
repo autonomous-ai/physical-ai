@@ -76,22 +76,29 @@ pub fn in_view(world: &Value) -> Vec<String> {
         .collect()
 }
 
+fn told(services: &Bus, person: Option<&str>) -> Option<MemoryTold> {
+    let (name, kind) = (memory_page::SERVICE, memory_page::TYPE);
+    let memory = &[crate::day::MEMORY];
+    let mut client = Client::new_private_from(services, name, kind, "thought", memory).ok()?;
+    // Its own for each ask: a server answers an id it knows with what it answered then.
+    let call = format!("in-view-{}", pai_bus::monotonic_us());
+    let reply = client.call(&call, &MemoryTold::ask(person), crate::day::WAIT);
+    serde_json::from_value(reply.ok()?).ok()
+}
+
+/// Read with the opening when memory changes. The prose page has lost the privacy
+/// marks, so a named task may take wishes only from the typed answer.
+pub fn room(services: &Bus, forgot: &str) -> Option<Vec<pai_msgs::memory_asked::Asked>> {
+    let today = told(services, None)?.today;
+    today.check().ok()?;
+    (today.forgot == forgot).then_some(today.asked)
+}
+
 impl People {
     /// Their topics are on `bus`; memory's service is asked on `services`.
     pub fn new(bus: &Bus, services: &Bus) -> Self {
         let services = services.clone();
-        Self::asking(bus, move |id| {
-            let (name, kind) = (memory_page::SERVICE, memory_page::TYPE);
-            let memory = &[crate::day::MEMORY];
-            let mut client =
-                Client::new_private_from(&services, name, kind, "thought", memory).ok()?;
-            // Its own for each ask: a server answers an id it knows with what it answered then.
-            let call = format!("in-view-{}", pai_bus::monotonic_us());
-            let told = client.call(&call, &MemoryTold::ask(Some(id)), crate::day::WAIT);
-            serde_json::from_value::<MemoryTold>(told.ok()?)
-                .ok()?
-                .person
-        })
+        Self::asking(bus, move |id| told(&services, Some(id))?.person)
     }
 
     fn asking(

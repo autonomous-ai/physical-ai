@@ -915,7 +915,9 @@ fn run(args: Args) -> Result<(), String> {
     let mut told_now = pai_thought::day::Told::new(&first_day);
     let mut people = pai_thought::people::People::new(&bus, &asks);
     let mut learned = pai_thought::people::Learned::new(&asks);
-    type Asking = tokio::task::JoinHandle<pai_thought::day::Day>;
+    type Room = Vec<pai_msgs::memory_asked::Asked>;
+    let mut room = None;
+    type Asking = tokio::task::JoinHandle<(pai_thought::day::Day, Option<Room>)>;
     let mut asking: Option<(pai_thought::day::PagesMark, Asking)> = None;
     // A forget in memory, of everything or of one thing (`memory/forgot`, `memory/forgot_one`, from
     // `pai-memory` alone): the pages are asked again, which now finds none of what was forgotten, and
@@ -1253,6 +1255,7 @@ fn run(args: Args) -> Result<(), String> {
             }
             if all_forgotten || one_forgotten || missed.is_some() {
                 people.forget();
+                room = None;
                 learned.forget();
                 glimpses.forget();
                 describer.let_go();
@@ -1271,20 +1274,24 @@ fn run(args: Args) -> Result<(), String> {
             // The newest count heard: one that isn't had is asked for now, and so is a list of which
             // something was asked for a time that is over by now.
             let asked_ends = newest_day.one_ended(pai_mind::clock::wall_ms());
-            if let Some(mark) = heard.as_ref().map(pai_thought::day::pages_mark)
+            if let Some(pages) = memory_pages
                 && asking.is_none()
-                && (pages_had.moved(&mark) || asked_ends)
+                && (pages_had.moved(&pai_thought::day::pages_mark(pages)) || asked_ends)
             {
+                room = None;
                 let on = asks.clone();
+                let forgot = pages.forgot.clone();
                 let ask = tokio::task::spawn_blocking(move || {
-                    pai_thought::day::ask(&on, SOURCE, &mut |line| eprintln!("pai-thought: {line}"))
+                    let day = pai_thought::day::ask(&on, SOURCE, &mut |line| eprintln!("pai-thought: {line}"));
+                    (day, pai_thought::people::room(&on, &forgot))
                 });
-                asking = Some((mark, ask));
+                asking = Some((pai_thought::day::pages_mark(pages), ask));
             }
             if asking.as_ref().is_some_and(|(_, ask)| ask.is_finished()) {
                 let (mark, finished) = asking.take().expect("an ask was under way");
-                if let Ok(day) = finished.await {
+                if let Ok((day, wishes)) = finished.await {
                     if day.answered {
+                        room = wishes;
                         pages_had.has(mark);
                         newest_day.clone_from(&day);
                         routines.clone_from(&day.routines);
@@ -1448,6 +1455,18 @@ fn run(args: Args) -> Result<(), String> {
             let in_view = pai_thought::people::in_view(&view.world);
             learned.follow(&view.world, memory_pages);
             people.follow(&in_view, memory_pages.is_some()).await;
+            if skills_told.pages.as_ref().is_some_and(|pages| !pages.is_empty()) {
+                let language = bus.latest(pai_msgs::SetupLanguage::TOPIC).ok().flatten()
+                    .filter(|m| !m.expired)
+                    .and_then(|m| m.parse::<pai_msgs::SetupLanguage>().ok())
+                    .filter(|m| m.check().is_ok()).and_then(|m| m.language);
+                let personal = match in_view.as_slice() {
+                    [id] if room.is_some() => people.of(id).map(|page| (id.as_str(), page.asked)),
+                    _ => None,
+                };
+                view.choices = pai_thought::handover::Choices::new(&view, language, room.as_deref().unwrap_or_default(),
+                    personal.as_ref().map(|(id, wishes)| (*id, wishes.as_slice())));
+            }
             view.who = pai_thought::who::told(&view.world, clock, |person| people.of(person));
             if let Some(note) = learned.ready().await {
                 view.who.push(note.to_owned());
@@ -1477,13 +1496,13 @@ fn run(args: Args) -> Result<(), String> {
                     _ => {}
                 }
                 match said {
-                    Out::Step(step, took) => {
+                    Out::Step(step, finished) => {
                         eprintln!(
                             "pai-thought: step {}: {}, {} actions, {} ms",
                             step.id,
                             cause_name(step.cause),
                             step.actions.len(),
-                            took.as_millis()
+                            finished.took.as_millis()
                         );
                         if let Err(error) = out.publish_json(now, &step) {
                             eprintln!("pai-thought: step {}: not published: {error}", step.id);
@@ -1494,7 +1513,7 @@ fn run(args: Args) -> Result<(), String> {
                         for act in stream::act_requests(&step, now) {
                             not_sent.extend(ask_act(&mut acts, now, &act));
                         }
-                        for start in stream::skill_requests(&step, now) {
+                        for start in finished.jobs {
                             not_sent.extend(ask_start(&mut starts, now, &start, &skills_told));
                         }
                         for ask in pai_thought::lookup::asked(&step) {

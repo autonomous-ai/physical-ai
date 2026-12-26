@@ -135,7 +135,7 @@ pub(crate) struct Fitting {
     moment: String,
     page: String,
     /// The skill picked and why, while its step is being asked.
-    of: Option<(Skill, Option<String>)>,
+    of: Option<Box<Pick>>,
     call: Call,
 }
 
@@ -146,12 +146,13 @@ pub(crate) enum Fits {
     /// It asks which step of the skill it picked.
     Asks(Ask),
     /// It ended: what it picked, or none; what the model wrote, or why it failed.
-    Ended(Option<Pick>, Result<String, String>),
+    Ended(Option<Box<Pick>>, Result<String, String>),
 }
 
 /// A skill picked for the moment.
 pub(crate) struct Pick {
     pub skill: Skill,
+    pub job: serde_json::Value,
     pub step: Option<String>,
     /// Why now, in the model's own words, for the line it says ([`pai_msgs::MindTalk::WHY`]).
     pub why: Option<String>,
@@ -183,16 +184,35 @@ impl Fitting {
             Some(Err(why)) => return Fits::Ended(None, Err(why)),
             Some(Ok(text)) => text,
         };
-        if let Some((skill, why)) = self.of.take() {
+        if let Some(mut pick) = self.of.take() {
+            let skill = &pick.skill;
             let step = named(&text, skill.steps.iter().map(String::as_str)).map(str::to_owned);
             // With no step named there is nothing to run.
-            let step = step.map(Some);
-            return Fits::Ended(step.map(|step| Pick { skill, step, why }), Ok(text));
+            return Fits::Ended(
+                step.map(|step| {
+                    pick.step = Some(step);
+                    pick
+                }),
+                Ok(text),
+            );
         }
         let name = named(&text, skills.iter().map(|skill| skill.name.as_str()));
         let picked = skills
             .iter()
             .find(|skill| Some(skill.name.as_str()) == name);
+        let choice = |skill: &Skill| {
+            Box::new(Pick {
+                skill: skill.clone(),
+                step: skill.steps.first().cloned(),
+                why: why_of(&text),
+                job: text
+                    .trim()
+                    .lines()
+                    .nth(1)
+                    .and_then(|line| serde_json::from_str(line).ok())
+                    .unwrap_or_default(),
+            })
+        };
         match picked {
             Some(skill) if skill.steps.len() > 1 => {
                 let told = (STEP.trim())
@@ -200,17 +220,10 @@ impl Fitting {
                     .replace("SKILL", &format!("{}: {}", skill.name, skill.when));
                 let ask = asked(&with_page(&told, &self.page), &self.moment);
                 self.call = Call::as_long_as_it_takes(model, ask.clone());
-                self.of = Some((skill.clone(), why_of(&text)));
+                self.of = Some(choice(skill));
                 Fits::Asks(ask)
             }
-            Some(skill) => Fits::Ended(
-                Some(Pick {
-                    skill: skill.clone(),
-                    step: skill.steps.first().cloned(),
-                    why: why_of(&text),
-                }),
-                Ok(text),
-            ),
+            Some(skill) => Fits::Ended(Some(choice(skill)), Ok(text)),
             None => Fits::Ended(None, Ok(text)),
         }
     }
