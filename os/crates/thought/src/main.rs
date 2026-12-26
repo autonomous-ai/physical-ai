@@ -1170,6 +1170,9 @@ fn run(args: Args) -> Result<(), String> {
                 .map(|pages| &pages.forgot)
                 .filter(|mark| seen.as_ref().is_some_and(|seen| seen.missed(mark)));
             let memory_pages = heard.as_ref();
+            if let Some(pages)=memory_pages {
+                people.after_forget_mark(&pages.forgot);
+            }
             if all_forgotten || one_forgotten || missed.is_some() {
                 people.forget();
                 learned.forget();

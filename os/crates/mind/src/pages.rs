@@ -144,6 +144,32 @@ impl Pages {
         (self.learned).insert(person.to_owned(), (mark, list.to_owned()));
     }
 
+    /// The marks do not tell which page is newer. If they differ, the
+    /// only coherent source is a fresh answer from memory itself.
+    fn agree(&self, person: Option<&str>) -> bool {
+        let mut marks = self
+            .changed
+            .now
+            .iter()
+            .map(|pages| &pages.forgot)
+            .chain(self.week.now.iter().map(|page| &page.forgot))
+            .chain(self.today.now.iter().map(|page| &page.forgot))
+            .chain(
+                person
+                    .and_then(|id| self.people.get(id)?.now.as_ref())
+                    .map(|page| &page.forgot),
+            );
+        marks
+            .next()
+            .is_none_or(|first| marks.all(|mark| mark == first))
+    }
+
+    fn clear_pages(&mut self) {
+        self.week.now = None;
+        self.today.now = None;
+        self.people.values_mut().for_each(|page| page.now = None);
+    }
+
     /// What is remembered, of `person` too; `ask`ed of memory only for what isn't held.
     /// `forgot_us`: the newest forget.
     pub fn told(
@@ -159,23 +185,28 @@ impl Pages {
             self.people.insert(id.to_owned(), page);
         }
         self.read();
-        if self.forgot_us != forgot_us {
-            self.week.now = None;
-            self.today.now = None;
-            self.people.values_mut().for_each(|page| page.now = None);
+        if self.forgot_us != forgot_us || !self.agree(person) {
+            self.clear_pages();
         }
-        let mut page = person.and_then(|id| self.people.get_mut(id));
+        self.forgot_us = forgot_us;
+        let page = person.and_then(|id| self.people.get_mut(id));
         let held = self.week.now.is_some()
             && self.today.now.is_some()
             && page.as_ref().is_none_or(|page| page.now.is_some());
         if !held && let Some(told) = ask() {
+            // A forget can arrive while the private read is in progress.
+            self.changed.read();
             self.week.now = Some(told.week);
             self.today.now = Some(told.today);
-            if let Some(page) = &mut page {
+            if let Some(page) = page {
                 page.now = told.person;
             }
+            if !self.agree(person) {
+                self.clear_pages();
+                return Remembered::default();
+            }
         }
-        self.forgot_us = forgot_us;
+        let page = person.and_then(|id| self.people.get_mut(id));
         Remembered {
             week: self.week.told(),
             person: page.and_then(Followed::told),
@@ -384,5 +415,61 @@ mod tests {
             pages.keep_learned(ANA, now, &list);
             assert!(pages.learned(ANA, forgot_us).is_ok());
         }
+    }
+    #[test]
+    fn a_missed_forget_and_a_late_person_page_never_mix_two_marks() {
+        let root = tempfile::Builder::new()
+            .prefix("mpm")
+            .tempdir_in("/tmp")
+            .unwrap();
+        let bus = Bus::new(root.path()).unwrap();
+        let mut pages = Pages::new(&bus);
+        let mut changed = Says::new(&bus, MemoryPages::TOPIC, &MemoryPages::declaration());
+        let mut say = |run: &str, forgot: &str| {
+            changed.say(&json!({"run":run,"pages":pai_msgs::PageCounts::default(),"forgot":forgot,"at_us":1}))
+        };
+        let snapshot = |mark: &str| {
+            let mut reply = all(Some(mark), mark).unwrap();
+            reply.week.forgot = mark.into();
+            reply.today.forgot = mark.into();
+            reply.person.as_mut().unwrap().forgot = mark.into();
+            reply
+        };
+        say("a", "1");
+        let old = pages.told(Some(ANA), 0, || Some(snapshot("1")));
+        assert_eq!(old.person.as_ref().unwrap().about, "1");
+        // Reopening the same memory is not a forget. Nothing to re-read.
+        say("b", "1");
+        assert_eq!(pages.told(Some(ANA), 0, unasked), old);
+        let mut person = Says::new(
+            &bus,
+            &pai_msgs::person_topic(ANA).unwrap(),
+            &MemoryOfPerson::declaration(),
+        );
+        let mut today = Says::new(&bus, MemoryToday::TOPIC, &MemoryToday::declaration());
+        // No forget event. Today comes first. Even without an answer,
+        // no mixing with the old week or a person's earlier page.
+        today.say(&snapshot("2").today);
+        assert_eq!(pages.told(Some(ANA), 0, || None), Remembered::default());
+        say("b", "2");
+        assert_eq!(
+            pages.told(Some(ANA), 0, || Some(snapshot("1"))),
+            Remembered::default()
+        );
+        let mut mixed = snapshot("2");
+        mixed.person = snapshot("1").person;
+        assert_eq!(
+            pages.told(Some(ANA), 0, || Some(mixed)),
+            Remembered::default()
+        );
+        let new = pages.told(Some(ANA), 0, || Some(snapshot("2")));
+        assert_eq!(new.person.as_ref().unwrap().about, "2");
+        person.say(&snapshot("1").person.unwrap());
+        let safe = pages.told(Some(ANA), 0, || Some(snapshot("2")));
+        assert_eq!(safe, new);
+        assert_eq!(pages.told(Some(ANA), 0, unasked), new);
+        // The mark alone is sufficient, even when the event and pages were missed.
+        say("b", "3");
+        assert_eq!(pages.told(Some(ANA), 0, || None), Remembered::default());
     }
 }
