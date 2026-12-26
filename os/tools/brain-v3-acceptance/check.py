@@ -5618,10 +5618,10 @@ def scene_made_stops(messages, report, args, requests):
 
 def scene_made_touches(messages, report, args, requests):
     """A hand on the head of a lamp that speaks has it quiet within a second and quiet for ten, whether it comes once or twice. One that
-    rests answers within a second: its mood asks for something of the shared action, and a part does it. A muted lamp does nothing at one
-    and stays muted."""
+    rests answers within a second: its mood does something it didn't do before the hand (`expression/state`'s `behaviours`, "looking up at
+    a tap"). A muted lamp does nothing at one and stays muted."""
     cases = the_cases(report, args)
-    states, asks, ends = on(messages, "voice/state"), on(messages, "act/request"), on(messages, "act/progress")
+    states, moods = on(messages, "voice/state"), on(messages, "expression/state")
     lines, contacts = heard_lines(messages), {}
     for m in on(messages, "controls/touch"):
         contacts.setdefault(m.payload.get("contact_id"), m)
@@ -5633,7 +5633,9 @@ def scene_made_touches(messages, report, args, requests):
         hand = hands.pop(0)
         last = hands.pop(0) if how == "twice" else hand
         speaking = [m.payload.get("state") for m in states if m.n < hand.n][-1:] == ["speaking"]
-        its = [m for m in asks if m.payload.get("from") == "expression" and hand.n < m.n and m.at_us <= hand.at_us + STOP_WITHIN_US]
+        does = [(m, set(m.payload.get("behaviours") or [])) for m in moods]
+        before = [names for m, names in does if m.at_us < hand.at_us][-1:]
+        its = set().union(*(names for m, names in does if hand.at_us <= m.at_us <= hand.at_us + STOP_WITHIN_US)).difference(*before)
         if how in ("speaking", "twice"):
             quiet = next((m for m in states if m.n > hand.n and m.payload.get("state") != "speaking"), None)
             took = (quiet.at_us - hand.at_us) / 1e6 if quiet else None
@@ -5650,12 +5652,8 @@ def scene_made_touches(messages, report, args, requests):
                 wrong.append("it wasn't muted all through")
             if its:
                 wrong.append("it answered, muted")
-        else:
-            did = {m.payload.get("id") for m in ends if m.payload.get("status") in ("started", "done")}
-            if not its:
-                wrong.append("nothing was asked for within a second")
-            elif not any(m.payload.get("id") in did for m in its):
-                wrong.append("what was asked for was never done")
+        elif not its:
+            wrong.append("no answer to it within a second")
         one_case(report, f"touch-{number}", [f"{how}: {what}" for what in wrong], how + (f": quiet after {took:.1f} s" if took is not None else ""))
 
 
