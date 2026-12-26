@@ -793,7 +793,7 @@ fn main() -> io::Result<()> {
 
     // As the lamp's own unit starts it.
     launch.set.extend(
-        include_str!("../../../deploy/product/pai-voice.service")
+        include_str!("../../voice/pai-voice.service")
             .lines()
             .filter_map(|line| line.strip_prefix("Environment=")?.split_once('='))
             .filter(|(name, _)| HEARING_SWITCHES.contains(name))
@@ -1037,6 +1037,7 @@ fn main() -> io::Result<()> {
                     ago_ms: 0,
                     word: None,
                     over: pai_msgs::StopOver::default(),
+                    word_us: pai_ipc::monotonic_us(),
                 };
                 stop.publish_json(pai_ipc::monotonic_us(), &heard)
                     .map_err(io::Error::other)?;
