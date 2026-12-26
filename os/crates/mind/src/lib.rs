@@ -3433,7 +3433,7 @@ impl Mind {
                     }
                     // Kept in nobody's place: what was asked before holds beside it, and the talk isn't told so
                     // else.
-                    if let Some(kept) = acts::kept_beside(name, &result) {
+                    if let Some(kept) = acts::kept_beside(&name, &result) {
                         let whose = self.who_said_it(answer).await;
                         let now = self.remembered(whose.clone()).await;
                         if acts::holds_beside(&mut result, &now.wishes(Some(&kept))) {
