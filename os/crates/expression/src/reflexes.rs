@@ -16,9 +16,12 @@ pub const HM: &str = "hm";
 pub const FALLING_ASLEEP: &str = "falling_asleep";
 pub const WAKING: &str = "waking";
 
-/// The breath begins when a hand has been there this long: it is out as the sleep comes. Once the
-/// sleep is there the lamp is mute, and nobody would hear it.
-const BREATHES_US: u64 = HEAD_SLEEP_US - OwnSound::BREATH_MS as u64 * 1_000;
+/// The breath is asked for when a hand has been there this long: it is out as the sleep comes. Once the
+/// sleep is there the lamp is mute, and what sounds ends too.
+const BREATHES_US: u64 = HEAD_SLEEP_US - OwnSound::BREATH_MS as u64 * 1_000 - TO_THE_SPEAKER_US;
+/// From the ask to the loudspeaker, through `pai-act`, the act's script and `pai-speak`. The old voice
+/// began its breath as long before.
+const TO_THE_SPEAKER_US: u64 = 100_000;
 
 /// What the world says that these go by.
 #[derive(Clone, Debug, Default)]
@@ -333,7 +336,7 @@ mod tests {
     fn it_breathes_out_while_the_hand_still_puts_it_to_sleep() {
         let mut lamp = Lamp::new();
         let came = lamp.holds();
-        assert_eq!(lamp.until(came + HEAD_SLEEP_US - S), []);
+        assert_eq!(lamp.until(came + BREATHES_US - 20_000), []);
         let asked = lamp.until(came + HEAD_SLEEP_US - 20_000);
         assert_eq!(asked, [(FALLING_ASLEEP.to_owned(), came + BREATHES_US)]);
         lamp.mute(true, true);
