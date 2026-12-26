@@ -5069,16 +5069,17 @@ fn tool_call(
 fn write_tools(dir: &Path, engine: &Engine) {
     let file = tools_file(engine.skills());
     let path = dir.join("tools.json");
-    let written = if file["tools"].as_array().is_some_and(Vec::is_empty) {
-        std::fs::remove_file(&path).or_else(|error| match error.kind() {
-            io::ErrorKind::NotFound => Ok(()),
-            _ => Err(error),
-        })
-    } else {
-        // Whole or not at all: the voice may read it as it is written.
-        let fresh = dir.join(".tools.json");
-        std::fs::write(&fresh, file.to_string()).and_then(|()| std::fs::rename(&fresh, &path))
-    };
+    let written =
+        if file["tools"].as_array().is_some_and(Vec::is_empty) && file["made_asks"].is_null() {
+            std::fs::remove_file(&path).or_else(|error| match error.kind() {
+                io::ErrorKind::NotFound => Ok(()),
+                _ => Err(error),
+            })
+        } else {
+            // Whole or not at all: the voice may read it as it is written.
+            let fresh = dir.join(".tools.json");
+            std::fs::write(&fresh, file.to_string()).and_then(|()| std::fs::rename(&fresh, &path))
+        };
     if let Err(error) = written {
         eprintln!("pai-skills: {} not written: {error}", path.display());
     }
