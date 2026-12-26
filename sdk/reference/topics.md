@@ -8501,6 +8501,7 @@ Who asks for an act on `ActRequest`: the lamp's own minds, which `pai-act` ranks
 | `gate` | A person's stop, from the reflexes (`pai-gate`). |
 | `agent` | An agent, or a script it runs, doing the work `ActRequest::task` (0.188). |
 | `part` | A part of the lamp that has something of its own to say: set-up, of a new Wi-Fi (0.307). |
+| `program` | A developer's program, by the bridge: its own words and no more (`voice/say`). |
 
 <a id="type-actheld"></a>
 
