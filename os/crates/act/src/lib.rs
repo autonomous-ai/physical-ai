@@ -844,11 +844,13 @@ impl Act {
             self.reply(call, refused("not_allowed"));
             return;
         }
-        // A marked act has its own way in, a talk comes here with its words,
-        // and only the stream keeps notes and names a feeling this way.
+        // A marked act has its own way in, a talk comes here with its words, or from a skill
+        // with what it has to say, which is private too, and only the stream keeps notes and
+        // names a feeling this way.
+        let to_be_worded = request.action.kind == ActionKind::Talk && request.piece.is_none();
         if request.phrase().is_some()
             || matches!(request.action.kind, ActionKind::Note | ActionKind::Feel)
-            || (request.action.kind == ActionKind::Talk && request.piece.is_none())
+            || (to_be_worded && request.from != pai_msgs::ActFrom::Skill)
         {
             self.reply(call, refused("not_carried"));
             return;
@@ -3378,6 +3380,86 @@ mod tests {
             heard[1].1,
             json!({"talk": "t1", "n": 2, "text": "it is ten."})
         );
+    }
+
+    /// A skill's line reaches the voice whole, as that skill's own, with when it may begin at the latest.
+    #[test]
+    fn a_skills_line_goes_to_the_voice_whole() {
+        use pai_bus::action;
+        let root = std::path::PathBuf::from(format!("/tmp/act-line-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let caller = |unit: &str| pai_bus::caller::Caller {
+            pid: 1,
+            uid: 0,
+            unit: Some(unit.into()),
+        };
+        let door = Server::bind_private_for_test(
+            &bus,
+            ActAskReply::SERVICE,
+            ActAskReply::STEM,
+            BUS_NAME,
+            &[pai_bus::Writer::new("pai-skills.service", "root")],
+            caller("pai-skills.service"),
+        )
+        .unwrap();
+        let mut voice = action::Server::bind_private_for_test(
+            &bus,
+            "voice/say",
+            "pai_msgs/Say",
+            "voice",
+            &[pai_bus::Writer::new("pai-act.service", "root")],
+            caller("pai-act.service"),
+        )
+        .unwrap();
+        let mut act = Act::open_with(&bus, &bus, door, Box::new(|_| ())).unwrap();
+        let now = pai_ipc::monotonic_us();
+        act.senses_at = Some((now, true));
+        act.hold_at = Some((now, Vec::new()));
+        let speaks = thread::spawn(move || {
+            let goal = voice.recv_goal(Duration::from_secs(9)).unwrap().unwrap();
+            let heard = (goal.call_id.clone(), goal.body.clone());
+            voice.accept(goal).unwrap();
+            heard
+        });
+        let ask_bus = bus.clone();
+        let asker = thread::spawn(move || {
+            let body = json!({"id": "p1", "at_us": now, "cause": "run-1", "from": "skill",
+                "piece": {"talk": "p1", "n": 1, "text": "Time for tea.", "ended": "whole"},
+                "action": {"kind": "talk", "what": "say", "args": {
+                    "source": "skill:tea", "start_before_us": now + 9_000_000}}});
+            let mut client =
+                Client::new_private(&ask_bus, ActAskReply::SERVICE, ActAskReply::STEM, "skills")
+                    .unwrap();
+            client.call("p1", &body, Duration::from_secs(5)).unwrap()
+        });
+        while !asker.is_finished() {
+            act.poll(pai_ipc::monotonic_us());
+            thread::sleep(Duration::from_millis(1));
+        }
+        assert_eq!(asker.join().unwrap()["turn"], json!("given"));
+        let (id, said) = speaks.join().unwrap();
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(id, "p1");
+        assert_eq!(
+            (
+                &said["skill"],
+                &said["text"],
+                &said["exact"],
+                &said["cause"]
+            ),
+            (
+                &json!("tea"),
+                &json!("Time for tea."),
+                &json!(true),
+                &json!("run-1")
+            )
+        );
+        assert_eq!(said["claim"]["priority"], json!("skill"));
+        assert_eq!(said["talk"], Value::Null);
+        assert_eq!(said["start_before_us"], json!(now + 9_000_000));
+        let left_ms = said["expires_in_ms"].as_u64().unwrap();
+        assert!((1..=9_000).contains(&left_ms), "{left_ms}");
     }
 
     /// Each turn says itself on `policy/decisions` as the rc12 SDK reads it

@@ -104,8 +104,19 @@ pub(crate) fn ask(bus: &Bus, voice: &mut Voice, ask: turns::Ask) -> Replied {
             begins_by_us,
             priority,
             holds_us,
+            skill,
         } => {
-            let mut body = json!(*piece);
+            let mut body = match skill {
+                None => json!(*piece),
+                // All its words are there: the voice says them as that skill's line, not as a talk of the lamp's.
+                Some(skill) => {
+                    let left_us = begins_by_us.map_or(holds_us, |by_us| {
+                        by_us.saturating_sub(pai_ipc::monotonic_us())
+                    });
+                    json!({"skill": skill, "text": piece.text, "marks": piece.marks, "exact": true,
+                        "expires_in_ms": (left_us / 1_000).max(1)})
+                }
+            };
             body["cause"] = json!(cause);
             body["claim"] = json!(claim_for(priority, holds_us));
             if let Some(line) = answers {
@@ -194,6 +205,7 @@ mod tests {
             begins_by_us: Some(pai_ipc::monotonic_us() + 9_000_000),
             priority: pai_msgs::Priority::Person,
             holds_us: 1_000_000,
+            skill: None,
         }
     }
 
