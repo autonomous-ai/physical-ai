@@ -2640,7 +2640,7 @@ fn time_spoken_recall_over_bus() {
                 serial += 1;
                 let id = format!("q{serial}");
                 let start = Instant::now();
-                let answer = recall.call(&id, &body, Duration::from_secs(30)).unwrap();
+                let mut answer = recall.call(&id, &body, Duration::from_secs(30)).unwrap();
                 let us = start.elapsed().as_micros();
                 let store = store_time.recv_timeout(WAIT).unwrap();
                 let embed = if words {
@@ -2651,6 +2651,15 @@ fn time_spoken_recall_over_bus() {
                 assert_eq!(answer["ok"], true);
                 let count = answer["entries"].as_array().unwrap().len();
                 assert_eq!(count, if words && case == "miss" { 0 } else { 200 });
+                // Only the measurement varies. The result itself must stay identical.
+                let wait = answer.as_object_mut().unwrap().remove("vector_wait_us");
+                if words {
+                    assert!(wait.is_none());
+                } else {
+                    let wait = wait.unwrap().as_u64().unwrap();
+                    assert!(u128::from(wait) <= store);
+                    eprintln!("VECTOR96 {case} {run} {wait}");
+                }
                 let hash = format!("{:x}", Sha256::digest(answer.to_string().as_bytes()));
                 assert_eq!(replies[phase].get_or_insert_with(|| hash.clone()), &hash);
                 eprintln!("BUS96 {case} {run} {phase} {count} {us} {store} {embed} {hash}");

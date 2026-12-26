@@ -1749,6 +1749,14 @@ impl Senses for BusSenses {
     }
 }
 
+/// Only a duration from the second reply belongs in the journal. An older memory,
+/// an untimed backend or a missing reply tells us nothing about the wait.
+fn vector_wait_us(reply: Option<&Value>) -> String {
+    reply
+        .and_then(|value| value["vector_wait_us"].as_u64())
+        .map_or_else(|| "unavailable".to_owned(), |us| us.to_string())
+}
+
 impl BusSenses {
     /// Memory's answer to `ask`, with a client no other call waits behind.
     fn memory_told(&self, id: &str, ask: &Value, within: Duration) -> Result<Value, &'static str> {
@@ -1795,8 +1803,7 @@ impl BusSenses {
         let words_took = began.elapsed();
         let whole = told(&ask, within.saturating_sub(words_took));
         // Past its time the answer goes on with what the words find, and nothing said so: a third of
-        // the questions of 26 December waited that long. Times only, never the words. Whether memory
-        // looked by meaning at all it doesn't say.
+        // the questions of 26 December waited that long. Times only, never the words.
         if by_words.is_some() {
             let second = match &whole {
                 Ok(reply) if reply["ok"] != false => "there",
@@ -1804,10 +1811,11 @@ impl BusSenses {
                 Err(_) => "not there",
             };
             eprintln!(
-                "pai-mind: memory for {}: by words {} ms, second answer {second} after {} ms",
+                "pai-mind: memory for {}: by words {} ms, second answer {second} after {} ms, vector_wait_us={}",
                 asked.line,
                 words_took.as_millis(),
-                began.elapsed().as_millis()
+                began.elapsed().as_millis(),
+                vector_wait_us(whole.as_ref().ok())
             );
         }
         let reply = match (whole, by_words) {
@@ -1960,6 +1968,23 @@ impl Decisions for BusDecisions {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn vector_wait_is_a_duration_or_unavailable() {
+        assert_eq!(vector_wait_us(None), "unavailable");
+        assert_eq!(vector_wait_us(Some(&json!({"ok":true}))), "unavailable");
+        assert_eq!(
+            vector_wait_us(Some(&json!({"vector_wait_us":"words"}))),
+            "unavailable"
+        );
+        assert_eq!(vector_wait_us(Some(&json!({"vector_wait_us":0}))), "0");
+        let reply = json!({"ok":true, "entries":[], "vector_wait_us":2345});
+        assert_eq!(vector_wait_us(Some(&reply)), "2345");
+        assert_eq!(
+            found(&reply, None, Recalling::ThinkingBack),
+            Found::default()
+        );
+    }
 
     /// Contract 0.115: a brief is kept while the skills stay at the count it was asked at, and
     /// never while no count is heard.
