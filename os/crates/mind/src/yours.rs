@@ -319,6 +319,7 @@ impl Mind {
             // Nobody called the lamp by it, and it is no program's note.
             why: None,
             who: None,
+            voice: None,
             face,
             start_us: clock::now_us(),
             cut: None,
