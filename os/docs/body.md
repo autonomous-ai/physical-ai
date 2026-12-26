@@ -4548,8 +4548,12 @@ that does not move for half a second keeps its stop.
 **When a gesture meets an obstruction.** With give-way on, a standing
 lamp ends an ordinary gesture if a joint has moved with it, then stalls
 for the contact interval above its hand load. A motor can build up that
-much load before it starts moving. Until the joint follows the move,
-the usual overload protections still apply. The shoulder and elbow use
+much load before it starts moving. When the gesture turns back and
+its goal crosses the joint, the body measures travel toward it afresh.
+Dropping the lead on contact can move the goal across the joint while
+the gesture still rises. The body keeps the travel already seen in that case.
+Until the joint follows the move, the usual overload protections still apply.
+The shoulder and elbow use
 the same hand limit as the arm lead. The body reports contact on that
 step, clears the lead and eases back from the measured positions of all
 five joints. This leaves safety moves, rising and folding alone. A rim

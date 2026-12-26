@@ -6176,7 +6176,7 @@ fn blocked_move(
             // On lamp-dbda pitch can load up at rest before its first
             // step. Only a joint already on its way can be stopped short.
             stall.steps >= u16::from(CONTACT_STEPS)
-                && travel.followed(i, STALL_SLACK)
+                && travel.followed(i, read.position, STALL_SLACK)
                 && read.load > bounds.get(i).copied().unwrap_or(LEAD_HAND_LOAD)
         })
 }

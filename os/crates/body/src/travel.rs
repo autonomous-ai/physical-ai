@@ -38,6 +38,10 @@ pub(crate) struct Travel {
     asked: [Span; JOINTS],
     sent: [[Span; 2]; JOINTS],
     went: [[Span; 2]; JOINTS],
+    /// Previous request before lead or hold corrections.
+    last: [f32; JOINTS],
+    /// Where the joint was when its move turned to this side of it.
+    pursuit: [Option<(std::cmp::Ordering, u16)>; JOINTS],
 }
 
 /// How far a joint moved, and how far apart from the pose under the move:
@@ -71,6 +75,15 @@ impl Travel {
         pose: [f32; JOINTS],
     ) {
         for index in 0..JOINTS {
+            let side = sent[index].cmp(&read[index]);
+            // On contact the body drops the lead. That alone can put the
+            // goal on the other side of the joint while the gesture is
+            // still rising. Only the move itself can turn back.
+            let toward = laid[index].partial_cmp(&self.last[index]) == Some(side);
+            if !side.is_eq() && self.pursuit[index].is_none_or(|(was, _)| was != side && toward) {
+                self.pursuit[index] = Some((side, read[index]));
+            }
+            self.last[index] = laid[index];
             self.asked[index] = widened(self.asked[index], laid[index]);
             for (spans, at) in [
                 (&mut self.sent[index], f32::from(sent[index])),
@@ -83,7 +96,15 @@ impl Travel {
 
     /// Has this joint broken loose on this move? Neither a moving goal
     /// alone nor the motion of the pose underneath is enough.
-    pub(crate) fn followed(&self, index: usize, slack: u16) -> bool {
+    pub(crate) fn followed(&self, index: usize, at: u16, slack: u16) -> bool {
+        // The way out cannot count for the way back. At a reversal a
+        // servo can be building up load again before its first step.
+        let Some((side, from)) = self.pursuit[index] else {
+            return false;
+        };
+        if at.cmp(&from) != side || at.abs_diff(from) <= slack {
+            return false;
+        }
         let slack = f32::from(slack);
         wide(self.asked[index]) > slack
             && moved(self.sent[index]) > slack
@@ -153,6 +174,21 @@ mod tests {
             sent,
             bound,
         })
+    }
+
+    #[test]
+    fn reversing_the_goal_needs_a_first_step_of_its_own() {
+        let mut travel = Travel::default();
+        let mut follows = |goal: u16, at| {
+            travel.step([f32::from(goal) - POSE[0]; 5], [goal; 5], [at; 5], POSE);
+            travel.followed(0, at, 6)
+        };
+        assert!(!follows(1_900, 1_904));
+        assert!(follows(1_850, 1_870));
+        assert!(!follows(1_920, 1_870));
+        assert!(!follows(1_930, 1_860), "still moving away");
+        assert!(!follows(1_930, 1_876), "no farther than the slack");
+        assert!(follows(1_930, 1_877));
     }
 
     #[test]
