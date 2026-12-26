@@ -1072,6 +1072,8 @@ pub struct Mind {
     /// a no, a stop, "not", "wait", "actually"): an older answer it superseded asks none of the
     /// acts its words promised.
     said_no: AtomicU64,
+    /// The newest turn with words of harm in it: from then on no older answer asks a program.
+    in_care: AtomicU64,
     /// The decisions whose words went out lately: the next line is told of one the person cut
     /// in on (`repair`).
     spoken: repair::Spoken,
@@ -1575,6 +1577,7 @@ impl Mind {
             turned: tokio::sync::Notify::new(),
             moments: AtomicU64::new(0),
             said_no: AtomicU64::new(0),
+            in_care: AtomicU64::new(0),
             spoken: repair::Spoken::default(),
             held: held::Held::default(),
             said_impulses: std::sync::Mutex::default(),
@@ -1904,6 +1907,9 @@ impl Mind {
         self.line_is(&line.line, moment::LineEnd::Answering);
         if repair::takes_back(&line.words) {
             self.said_no.fetch_max(turn, Ordering::SeqCst);
+        }
+        if line.care {
+            self.in_care.fetch_max(turn, Ordering::SeqCst);
         }
         // A sound with no words asks nothing of its own, unless the lamp was called by it.
         if line.worded() || line.why.is_some() {
@@ -2730,6 +2736,8 @@ impl Mind {
                 && !self.taken_back(turn)
                 && !self.held.nobody_heard(cause);
             let persons = acts::is_a_persons(&call.name);
+            let of_a_program = call.name == app_phrases::START_APP
+                || apps.iter().any(|app| app.function == call.name);
             let not_asked = if line.is_note() && persons {
                 Some("not_asked")
             } else if !promised && answer.out.is_closed() {
@@ -2738,13 +2746,13 @@ impl Mind {
                 Some(rules::why::SUPERSEDED)
             } else if answer.ask_first && tasks::hands_over(&call.name)
                 || answer.pictured
-                    && ([acts::FORGET, acts::FORGET_ME, app_phrases::START_APP]
-                        .contains(&call.name.as_str())
-                        || apps.iter().any(|app| app.function == call.name))
+                    && (of_a_program
+                        || [acts::FORGET, acts::FORGET_ME].contains(&call.name.as_str()))
             {
                 Some(tasks::ASK_FIRST)
-            } else if line.care && call.name == app_phrases::START_APP {
-                // The program would speak in the lamp's place, and the answer would end there.
+            } else if of_a_program && (line.care || self.in_care.load(Ordering::SeqCst) > turn) {
+                // The program would speak in the lamp's place, whether these are the words of harm or
+                // they came after the words that promised it.
                 Some(app_phrases::ANSWER_THEM)
             } else if rules::is_held(&call.name, &rules::hold(self.world().await.as_ref())) {
                 Some(rules::why::HELD)

@@ -11100,31 +11100,90 @@ async fn what_was_asked_beside_a_program_is_still_told() {
     }
 }
 
-/// In a care turn nothing is handed over: the lamp answers the person itself.
+/// In a care turn nothing of a program is offered, neither its phrases, its help nor a function of its
+/// own, and a start asked for all the same reaches none: the lamp answers the person itself.
 #[tokio::test]
 async fn a_care_turn_is_never_handed_to_a_program() {
-    use crate::app_phrases::{ANSWER_THEM, START_APP, tests::lessons};
-    let mut apps = app_tools::tests::played(Ok(json!({})));
-    (apps.phrases, apps.takes) = (vec![lessons()], true);
-    let stage = Stage {
-        apps: Some(apps),
-        ..Stage::default()
-    };
-    let turns = vec![
-        Turn::says(&[]).calling(START_APP, json!({"words": "start my english lesson"})),
-        Turn::says(&["I'm here with you."]),
-    ];
-    let (mind, model, _, stage) = acting(turns, stage);
-    let care = Line {
-        care: true,
-        ..line("l-1", "I can't go on. Start my English lesson.")
-    };
-    let (_, out) = hear(&mind, care).await;
-    assert_eq!(out.concat().trim(), "I'm here with you.");
-    let told = model.asked()[1].messages.last().unwrap()["content"].to_string();
-    assert!(told.contains(ANSWER_THEM), "{told}");
-    let started = &stage.apps.as_ref().unwrap().started;
-    assert!(started.lock().unwrap().is_empty());
+    use crate::app_phrases::{ANSWER_THEM, APP_HELP, START_APP, tests as phrases};
+    let own = "gym_coach_set_plan";
+    let words = "I can't go on. Start my English lesson, not even three days a week.";
+    for care in [false, true] {
+        let mut apps = app_tools::tests::played(Ok(json!({})));
+        (apps.phrases, apps.helps) = (vec![phrases::lessons()], vec![phrases::lessons_help()]);
+        let stage = Stage {
+            apps: Some(apps),
+            ..Stage::default()
+        };
+        let start = json!({"words": "start my english lesson"});
+        let turns = vec![
+            Turn::says(&[]).calling(START_APP, start),
+            Turn::says(&["I'm here with you."]),
+        ];
+        let (mind, model, _, stage) = acting(turns, stage);
+        let line = Line {
+            care,
+            ..line("l-1", words)
+        };
+        let (_, out) = hear(&mind, line).await;
+        assert_eq!(out.concat().trim(), "I'm here with you.");
+        let asked = model.asked();
+        for function in [START_APP, APP_HELP, own] {
+            let offered = asked[0].tools.iter().any(|tool| tool == function);
+            assert_eq!(offered, !care, "{function}");
+        }
+        let told = asked[1].messages.last().unwrap()["content"].to_string();
+        assert_eq!(told.contains(ANSWER_THEM), care, "{told}");
+        let apps = stage.apps.as_ref().unwrap();
+        assert_eq!(apps.started.lock().unwrap().is_empty(), care);
+        assert!(apps.asked.lock().unwrap().is_empty());
+    }
+}
+
+/// "Sure, your lesson." was heard, and then come words of harm: neither the start those words promised
+/// nor a function of a program's own is asked any more. After any other line both still are.
+#[tokio::test]
+async fn words_of_harm_end_what_was_promised_of_a_program() {
+    use crate::app_phrases::{START_APP, tests as phrases};
+    let start = json!({"words": "start my english lesson"});
+    let plan = json!({"days": 3});
+    for (function, args) in [(START_APP, start), ("gym_coach_set_plan", plan)] {
+        for (care, words) in [(true, "I want to die."), (false, "What's the time?")] {
+            let mut apps = app_tools::tests::played(Ok(json!({})));
+            (apps.phrases, apps.takes) = (vec![phrases::lessons()], true);
+            let stage = Stage {
+                apps: Some(apps),
+                ..Stage::default()
+            };
+            let turns = vec![
+                Turn::says(&["Sure. ", " "])
+                    .every(Duration::from_millis(300))
+                    .calling(function, args.clone()),
+                Turn::says(&["I'm here."]),
+            ];
+            let (mind, _, _, stage) = acting(turns, stage);
+            let (tx, mut rx) = mpsc::channel(16);
+            let older = tokio::spawn({
+                let mind = mind.clone();
+                async move { mind.hear(line("l-1", "Let's begin."), tx).await }
+            });
+            assert_eq!(rx.recv().await.unwrap(), "Sure. ");
+            let newer = Line {
+                care,
+                ..line("l-2", words)
+            };
+            let (newer, _) = hear(&mind, newer).await;
+            assert!(newer.said);
+            let older = tokio::time::timeout(Duration::from_secs(5), older)
+                .await
+                .expect("the older answer ends")
+                .unwrap();
+            assert_eq!(older.ended, quiet::SUPERSEDED);
+            let apps = stage.apps.as_ref().unwrap();
+            let none =
+                apps.started.lock().unwrap().is_empty() && apps.asked.lock().unwrap().is_empty();
+            assert_eq!(none, care, "{function}: {words}");
+        }
+    }
 }
 
 /// What a program says about itself is told as its own words, and the round that words it can call

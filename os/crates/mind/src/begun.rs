@@ -546,14 +546,19 @@ impl Mind {
             tools.push(crate::forget_me::tool());
             tools.extend(crate::see::tool());
             tools.extend(acts::turn_skills(&read.turnable));
-            tools.extend(crate::app_phrases::functions(&read.phrases, &read.helps));
+            // In a care turn the lamp answers the person itself: nothing of a program is offered.
+            if !line.care {
+                tools.extend(crate::app_phrases::functions(&read.phrases, &read.helps));
+            }
             // A call with nothing in it that can be read is offered nothing, below.
             if !line.all_words().trim().is_empty() {
                 system.push_str(crate::see::TOLD);
             }
         }
         // The running apps' own tools: a name the lamp's own functions have stays theirs.
-        let apps = {
+        let apps = if line.care {
+            Vec::new()
+        } else {
             let taken: Vec<Value> = tools.iter().cloned().chain(tasks::every_tool()).collect();
             let named = self
                 .app_named
