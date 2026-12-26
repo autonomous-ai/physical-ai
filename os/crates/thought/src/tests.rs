@@ -3688,7 +3688,7 @@ async fn what_was_said_since_it_was_asked_takes_a_pick_back() {
 #[tokio::test]
 async fn a_late_answer_counts_while_its_moment_lasts() {
     let water = skill("sip-of-water", "A hint to drink.", &[], false);
-    let seated = |people: Value| View {
+    let seated = |people: serde_json::Value| View {
         now: crate::stream::Now {
             sitting: Some(1_000_000),
             ..Default::default()
