@@ -10,6 +10,7 @@ pub mod feeling;
 pub mod find;
 pub mod fits;
 pub mod glimpse;
+pub mod linked;
 pub mod lookup;
 pub mod moment;
 pub mod people;

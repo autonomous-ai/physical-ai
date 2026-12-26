@@ -766,6 +766,7 @@ fn run(args: Args) -> Result<(), String> {
     let mut routines = first_day.routines.clone();
     let mut asked = first_day.timed.clone();
     let mut skills_had = pai_thought::day::Follow::<(String, u64)>::new();
+    let mut linked = pai_thought::linked::Linked::default();
     type Skills = Result<Listed, String>;
     let mut skills_asking: Option<((String, u64), tokio::task::JoinHandle<Skills>)> = None;
     // The camera's newest picture, asked on a thread of its own while awake (the product owner:
@@ -1300,6 +1301,9 @@ fn run(args: Args) -> Result<(), String> {
                 view.who.push(note.to_owned());
             }
             stream.may_pick(&skills_told.on, day_told.as_deref());
+            if view.awake && !in_view.is_empty() {
+                view.linked = linked.follow(&asks, std::time::Instant::now()).await;
+            }
             let said = stream.poll(now, &view, fresh);
             macro_rules! say_back {
                 () => {

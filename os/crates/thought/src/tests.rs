@@ -3262,6 +3262,50 @@ async fn how_they_sit_now_and_music_are_told_to_the_skill_question() {
     }
 }
 
+/// Whether they are alone, and which accounts are linked, is told to the skill question: "a few minutes at
+/// the desk, alone" left the model guessing at both. An account linked since asks it anew.
+#[tokio::test]
+async fn who_else_is_there_and_what_is_linked_is_told_to_the_skill_question() {
+    let agenda = skill(
+        "morning-agenda",
+        "Reads them the day's calendar.",
+        &[],
+        false,
+    );
+    let (model, mut stream) = Picks::stream(&[], &[agenda]);
+    let one = json!([{"track": "t1"}]);
+    let two = json!([{"track": "t1"}, {"track": "t2"}]);
+    let calendar = || Some(vec!["Google Calendar".to_owned()]);
+    let steps = [
+        (&one, None, 1),
+        (&one, Some(Vec::new()), 2),
+        (&one, calendar(), 3),
+        (&one, calendar(), 3),
+        (&two, calendar(), 4),
+    ];
+    for (n, (people, linked, asks)) in steps.into_iter().enumerate() {
+        let world = json!({"people": people});
+        let view = View {
+            now: pai_mind::now::Now::of(&world),
+            world,
+            linked: linked.clone(),
+            ..awake()
+        };
+        let at_us = 60_000_000 + 1_000_000 * n as u64;
+        picked(&mut stream, at_us, &view, Fresh::default()).await;
+        assert_eq!(model.asked().len(), asks, "step {n}: {:?}", model.asked());
+        let told = model.asked().pop().unwrap();
+        assert_eq!(
+            told.contains("Nobody else is in view."),
+            *people == one,
+            "{told}"
+        );
+        assert_eq!(told.contains("No account is linked"), n == 1, "{told}");
+        let reads = "Linked accounts, which your skills can read: Google Calendar.";
+        assert_eq!(told.contains(reads), n > 1, "{told}");
+    }
+}
+
 /// That somebody is in need is told to the skill question as it is to a step, with none of the words
 /// they said: a hint about water has no place beside them.
 #[tokio::test]

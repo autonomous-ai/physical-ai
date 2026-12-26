@@ -370,6 +370,8 @@ pub struct View {
     pub asked: Vec<String>,
     /// Who is in view, and what is remembered of them ([`crate::who`]).
     pub who: Vec<String>,
+    /// The accounts that are linked, by name ([`crate::linked`]); none while that isn't known.
+    pub linked: Option<Vec<String>>,
     /// The moments it chose to keep, and what came of each ([`crate::moment::Moments::told`]).
     pub kept: Vec<String>,
     /// When the oldest of those was chosen: none with none kept.
@@ -449,6 +451,7 @@ pub fn view(world: Option<&Value>, online: Option<bool>) -> View {
         due: Vec::new(),
         asked: Vec::new(),
         who: Vec::new(),
+        linked: None,
         kept: Vec::new(),
         kept_since_us: None,
         world: state.clone(),
@@ -802,6 +805,20 @@ fn of_the_desk(view: &View, now_us: u64) -> String {
         text.push_str(&how_the_air_is(&air, now_us));
     }
     text
+}
+
+/// Whether the one in view is there alone, and which accounts a skill can read: some skills are for
+/// somebody alone, and one that reads a calendar has no moment without it. For the skill question alone.
+fn what_a_skill_needs(view: &View) -> String {
+    let alone = view.world["people"]
+        .as_array()
+        .is_some_and(|people| people.len() == 1);
+    let alone = if alone {
+        "Nobody else is in view.\n"
+    } else {
+        ""
+    };
+    format!("{alone}{}", crate::linked::told(view.linked.as_deref()))
 }
 
 /// How the air feels, and for how long, once it was heard to turn. Nothing while the sensor can't say.
@@ -2497,6 +2514,7 @@ impl Stream {
             text.push_str(one);
             text.push('\n');
         }
+        text.push_str(&what_a_skill_needs(view));
         text.push_str(&view.now.words(now_us));
         text.push_str(&of_the_desk(view, now_us));
         text.push_str(&as_they_sit(view, now_us));
@@ -2563,13 +2581,14 @@ impl Stream {
             ..view.now.clone()
         };
         format!(
-            "{people:?}\n{:?}\n{:?}\n{:?}\n{}{}{}{}",
+            "{people:?}\n{:?}\n{:?}\n{:?}\n{}{}{}{}{}",
             nobody.then_some(now_us),
             view.due,
             view.asked,
             now.words(now_us),
             of_the_desk(view, now_us),
             unwell,
+            crate::linked::told(view.linked.as_deref()),
             self.under_way(view, minute)
         )
     }

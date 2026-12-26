@@ -64,6 +64,7 @@ The stream: one conversation with a model that goes on all day. As soon as one s
 | `memory/page` | `pai-memory` |
 | `memory/recall` | `pai-memory` |
 | `search/ask` | `pai-search` |
+| `services/linked` | `pai-services` |
 | `skills/brief` | `pai-skills` |
 
 ## Its code and tests
