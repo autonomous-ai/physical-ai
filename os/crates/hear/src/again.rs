@@ -40,8 +40,10 @@ impl Again {
             self.called.swap_remove(at);
         }
         let by = line.sound.as_ref().and_then(|sound| sound.heard_by);
-        // The better reader had it already, or nobody could read it.
-        if by != Some(HeardBy::Parakeet) || line.words_unknown || sound.is_empty() {
+        // The better reader had its words already, or nobody could read it. One in which it found none is kept: called by its
+        // name's sound, the mind is to know that no words come any more.
+        let had = by != Some(HeardBy::Parakeet) && line.words.is_some();
+        if by.is_none() || had || line.words_unknown || sound.is_empty() {
             let sound = Vec::new();
             return Coming { line, sound };
         }
@@ -50,7 +52,12 @@ impl Again {
             sound,
         });
         if called.is_some() {
-            return self.begins(self.over.len() - 1);
+            let coming = self.begins(self.over.len() - 1);
+            // With nothing to read, that is told after the line itself ([`Self::told`]).
+            return coming.unwrap_or(Coming {
+                line,
+                sound: Vec::new(),
+            });
         }
         let mut kept: usize = self.over.iter().map(|over| over.sound.len()).sum();
         while kept > KEPT {
@@ -73,13 +80,20 @@ impl Again {
         self.over.iter().any(|over| over.line.line == line)
     }
 
-    fn begins(&mut self, at: usize) -> Coming {
+    /// The line at `at` was called: to be read again now. None for one that the better reader had, and found no word in.
+    fn begins(&mut self, at: usize) -> Option<Coming> {
         let over = &mut self.over[at];
-        over.line.again = Some(ReadAgain::Coming);
-        Coming {
-            line: over.line.clone(),
-            sound: std::mem::take(&mut over.sound),
+        let sound = std::mem::take(&mut over.sound);
+        let by = over.line.sound.as_ref().and_then(|sound| sound.heard_by);
+        if by == Some(HeardBy::Nova) {
+            over.line.again = Some(ReadAgain::None);
+            return None;
         }
+        over.line.again = Some(ReadAgain::Coming);
+        Some(Coming {
+            line: over.line.clone(),
+            sound,
+        })
     }
 
     /// The mind judged a line; `open` says that its first words aren't in yet. A line to say again and read, when it
@@ -95,7 +109,7 @@ impl Again {
             return None;
         };
         match self.over[at].line.again {
-            None if verdict.called.open => return Some(self.begins(at)),
+            None if verdict.called.open => return self.begins(at),
             // It was nobody's call: its sound is kept no longer.
             None if verdict.settled => drop(self.over.remove(at)),
             Some(ReadAgain::Coming) | None => {}
@@ -262,6 +276,39 @@ mod tests {
         again.judged(&verdict(2, false, true), false);
         assert_eq!(again.judged(&verdict(2, true, true), false), None);
         assert!(again.over.is_empty() && again.called.is_empty());
+    }
+
+    /// The better reader heard a line from its start, or read it whole, and found no word in it, though its name's sound called
+    /// it: there is nothing to read again, and the mind, which waits for that, is told so until it has it.
+    #[test]
+    fn a_called_line_in_which_the_better_reader_found_nothing_says_so() {
+        for called_first in [true, false] {
+            let mut again = Again::default();
+            let mut empty = line(1, HeardBy::Nova, "x");
+            empty.words = None;
+            if called_first {
+                assert_eq!(again.judged(&verdict(1, true, false), true), None);
+            }
+            let out = again.over(empty.clone(), vec![1; 100]);
+            assert_eq!((out.line, out.sound.len()), (empty.clone(), 0));
+            if !called_first {
+                assert_eq!(again.told().count(), 0, "nobody called it");
+                assert_eq!(again.judged(&verdict(1, true, true), false), None);
+            }
+            let told: Vec<_> = again.told().cloned().collect();
+            assert_eq!(told.len(), 1);
+            assert_eq!(told[0].again, Some(ReadAgain::None));
+            assert_eq!(told[0].check(), Ok(()));
+            again.judged(&had(1), false);
+            assert_eq!(again.told().count(), 0);
+        }
+        // Nobody's call: it is kept no longer.
+        let mut again = Again::default();
+        let mut empty = line(1, HeardBy::Nova, "x");
+        empty.words = None;
+        again.over(empty, vec![1; 100]);
+        again.judged(&verdict(1, false, true), false);
+        assert!(!again.keeps("run-line-1") && again.over.is_empty());
     }
 
     #[test]
