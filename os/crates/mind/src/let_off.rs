@@ -7,8 +7,8 @@
 //! - **That a wish binds the lamp and not the person** is told with it. Without it "Turn the light down" was read as
 //!   the end of "speak only when asked", as somebody spoke (Bench M2 (b)'s count: 13 of 48 such lines, with it 2).
 //! - **All of them at once, by number,** or "you can talk to me again" ends "call them Captain" too.
-//! - **It thinks before it answers,** on the thinking's model: without that it ended 11 wishes at 96 everyday lines,
-//!   with it none, and saw 26 let-offs of 30 in place of 22 (Bench M2 (b)). It takes 6 s, 16 s nine times in ten.
+//! - **It thinks before it answers,** on the thinking's model: without that it ended 11 wishes at 96 everyday lines
+//!   (Bench M2 (b)), with it none, and saw 27 let-offs of 30 in place of 22. It takes 6 s, 17 s nine times in ten.
 //!   Nobody waits for the words, and the answer counts for its own line, whatever was said since.
 //! - **What it is about** is told in its first words: a robot at home, and no riddle. "The lamp they live with" was
 //!   taken for one with a genie in it, and what they said for a trick to be seen through. It thought on until its room
@@ -27,8 +27,8 @@ use tokio::task::JoinHandle;
 
 const QUESTION: &str = include_str!("let_off.md");
 
-/// The longest of 216 took 37 s. A service that hangs holds nothing.
-const WITHIN: Duration = Duration::from_secs(60);
+/// The longest of 648 took 72 s, and nobody waits for it. A service that hangs holds nothing.
+const WITHIN: Duration = Duration::from_secs(90);
 
 /// Which of the wishes a line was told with it lets the lamp off, as places in their list.
 pub(crate) type Asking = JoinHandle<Vec<usize>>;
@@ -53,14 +53,15 @@ fn ask(wishes: &[Wish], words: &str) -> Ask {
     }
 }
 
-/// The places the answer calls over: "1 stands", "2 over", a line each. Any other line says nothing.
+/// The places the answer calls over: "1 stands", "2 over", a line each. Its number and the first word say it; a
+/// reason may stand behind them. Any other line says nothing.
 fn over(answer: &str, wishes: usize) -> Vec<usize> {
     let one = |line: &str| {
         let mut words = line
             .split(|c: char| !c.is_ascii_alphanumeric())
             .filter(|word| !word.is_empty());
         let number: usize = words.next()?.parse().ok()?;
-        let over = words.next()?.eq_ignore_ascii_case("over") && words.next().is_none();
+        let over = words.next()?.eq_ignore_ascii_case("over");
         (over && (1..=wishes).contains(&number)).then(|| number - 1)
     };
     let mut over: Vec<usize> = answer.lines().filter_map(one).collect();
@@ -164,7 +165,12 @@ mod tests {
             ("**1 over**\n2. Over", vec![0, 1]),
             ("1 once\n2 stands", vec![]),
             ("3 over\n0 over", vec![]),
-            ("1 over and done with", vec![]),
+            (
+                "**1. over**: they may be spoken to again.\n**2. stands**: over is only the first.",
+                vec![0],
+            ),
+            ("1. Over (for good)\n2. once, and over after that", vec![0]),
+            ("It is over: 1", vec![]),
             ("over", vec![]),
             ("", vec![]),
         ] {
