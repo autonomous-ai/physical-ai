@@ -10710,10 +10710,19 @@ fn a_story_with(
     cut_by_them: bool,
     end: End,
 ) -> (InARoom, &'static str, &'static str) {
-    let (first, rest) = (
+    let story = (
         "The boat left the harbour. ",
         "[nod] It sailed all night. Then a whale sang.",
     );
+    a_story_of(story, beside, cut_by_them, end)
+}
+
+fn a_story_of(
+    (first, rest): (&'static str, &'static str),
+    beside: bool,
+    cut_by_them: bool,
+    end: End,
+) -> (InARoom, &'static str, &'static str) {
     let room = Room {
         answering: Mutex::new(Some("h-1.2-3".to_owned())),
         beside: beside.into(),
@@ -10787,6 +10796,57 @@ async fn a_story_makes_room_at_the_end_of_a_sentence_and_goes_on_after() {
     let just_said = mind.just_said.lock().unwrap();
     let just_said = just_said.as_ref().expect("said");
     assert!(just_said.whole && just_said.text.ends_with("a whale sang."));
+}
+
+/// A story told sadly goes on sadly after the tea, up to where another feeling stands. The voice begins anew there and
+/// would say it as if nothing had happened. It is heard, and no move is made again.
+#[tokio::test]
+async fn a_story_that_made_room_goes_on_in_its_feeling() {
+    for (first, rest, voices) in [
+        (
+            "[feel sad] The boat left the harbour. ",
+            "It sailed all night. Then a whale sang.",
+            vec![(0, true)],
+        ),
+        (
+            "[feel sad] The boat left the harbour. ",
+            "It sailed all night. [feel happy] Then a whale sang.",
+            vec![(0, true), (21, true)],
+        ),
+        (
+            "[feel sad] The boat left the harbour. ",
+            "[feel happy] It sailed all night.",
+            vec![(0, true)],
+        ),
+        (
+            "[feel sad] The boat [feel calm] left the harbour. ",
+            "It sailed all night.",
+            vec![],
+        ),
+    ] {
+        let ((mind, _, room, stage, _), ..) = a_story_of((first, rest), true, false, End::Done);
+        let tea = async {
+            while stage.unsaid.lock().unwrap().is_empty() {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+            room.beside.store(false, Ordering::SeqCst);
+        };
+        let story = mind.hear_aloud(said_ago("h-1.2-3", "tell me a long story", 2));
+        let (heard, ()) = tokio::join!(story, tea);
+        assert!(heard.is_some());
+        let pieces = stage.pieces.lock().unwrap().clone();
+        let of_the_rest = (pieces.iter()).filter(|(piece, _)| piece.talk.contains("-p"));
+        let holds: Vec<_> = of_the_rest
+            .flat_map(|(piece, _)| piece.marks.clone())
+            .filter(|mark| mark.holds)
+            .map(|mark| (mark.at, mark.voice.is_some()))
+            .collect();
+        assert_eq!(holds, voices, "{first}{rest}");
+        let sads = asked_of_act(&stage)
+            .into_iter()
+            .filter(|(what, _)| what == "droop");
+        assert_eq!(sads.count(), 1, "{first}{rest}");
+    }
 }
 
 /// The model fails in the middle of a story that then makes room: why it broke off is said once, at the
