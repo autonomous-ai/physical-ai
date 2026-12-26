@@ -146,6 +146,7 @@ On the Brain v3 branch (`docs/brain-v3-contract.md`), `world/state` adds these f
 | `slide` | `open`, `closed`, `fault` (wired, and can't be read) or `not_wired`; absent when the controls say nothing of it | `controls/state` |
 | `touch`, `press` | the newest touch and the newest press, as they are | `controls/touch`, `controls/gesture` |
 | `held` | `[{source, name, contact_id, began_us}]`: where a hand is on the lamp now | `controls/touch_state` |
+| `head` | `{hand, since_us}` ([contract 0.360](contract/0.360.md)): whether a hand is on its head, and since when it is so. Both are left out while nobody can say: the pads aren't read, touch is switched off, or the body pushes its head against something. A tap too short for a state begins the time without one anew | `controls/touch_state`, `controls/touch` |
 | `sudden`, `due` | the newest sudden sound; the reminder that is due | `ears/sudden`, `schedule/due` |
 | `mute` | who muted the lamp, and why | `gate/muted` |
 | `camera` | whether the camera may be open now: false unless the gate says so | `gate/senses`, from `pai-gate` alone |
