@@ -1,7 +1,7 @@
 {
   "model": "lamp-stream",
   "turns": [
-    {"first": "these are your skills", "when": "10:06", "first_ms": 3500, "every_ms": 10, "say": "welcome-back"},
+    {"first": "these are your skills", "when": "10:06", "first_ms": 3500, "every_ms": 10, "say": "sit-back"},
     {"again": true, "first_ms": 200, "every_ms": 10, "say": "seeing: nothing\nlistening: nothing\nthe people: nothing\nthe mood: calm\nawareness: nothing new\nthought: nothing\nhabits: nothing\naction selection: nothing\nlearning: nothing\nactions: nothing"}
   ]
 }

@@ -1,6 +1,6 @@
-# The hello on a return, the stream's own pick: someone sits, leaves for five and a half minutes (past welcome-back's five
-# with nobody) and sits down again. The stream asks its model whether
-# a skill fits the moment, and it names this one (`thought-welcome.thought.json`). They answer the hello without the lamp's name, so the judge
+# A skill for somebody who came back, the stream's own pick: someone sits, leaves for five and a half minutes and sits down
+# again. The hello is the step's own; what the question picks here is `sit-back`. The stream asks its model whether
+# a skill fits the moment, and it names this one (`thought-welcome.thought.json`). They answer its line without the lamp's name, so the judge
 # asks the model whom it was said to. Run it with `run-scene.py thought-welcome`.
 0:05 arrive
 0:08 sit
@@ -8,5 +8,5 @@
 0:32 leave
 6:00 arrive
 6:03 sit
-6:18 say Thanks, good to be back.
+6:18 say Thanks, I will.
 6:40 end

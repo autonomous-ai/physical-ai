@@ -56,6 +56,7 @@ It hands long work to an agent, such as a coding agent on the person's computer 
 
 | It asks | Answered by |
 |---|---|
+| `act/ask` | `pai-act` |
 | `memory/routines` | `pai-memory` |
 | `schedule/call` | `pai-schedule` |
 | `skills/open` | `pai-skills` |

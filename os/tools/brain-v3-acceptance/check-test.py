@@ -4312,7 +4312,7 @@ def main():
 
     def welcome(pick=True, early=False, said=1, back=True, turn="given", answer_s=375, why="for_me"):
         r = Recording()
-        event = {"skill": "welcome-back", "why": "", "allowed": None}
+        event = {"skill": "sit-back", "why": "", "allowed": None}
         r.add(1, "world/events", {"kind": "left", "at_us": S})
         if early:
             r.add(2, "skills/events", {**event, "stage": "triggered"})
@@ -4320,19 +4320,19 @@ def main():
             r.add(360, "world/events", {"kind": "arrived", "at_us": 360 * S})
         if pick:
             r.add(365.4, "act/request", {"id": "s1-0", "cause": "s1", "from": "thought", "at_us": int(365.4 * S),
-                                         "action": {"kind": "skill", "what": "welcome-back"}})
+                                         "action": {"kind": "skill", "what": "sit-back"}})
             r.add(365.5, "act/turns", {"id": "s1-0", "from": "thought", "kind": "skill", "turn": turn, "why": None,
                                        "at_us": int(365.5 * S)})
         for n in range(said):
             r.outcome(367 + n, f"s1-{n}", "s1", who="skills", what="say")
-        r.add(answer_s, "hearing/line", {"line": "l1", "final": True, "words": "Thanks, good to be back.", "called": {"open": False},
+        r.add(answer_s, "hearing/line", {"line": "l1", "final": True, "words": "Thanks, I will.", "called": {"open": False},
                                          "start_us": answer_s * S})
         r.add(answer_s + 0.1, "call/verdict", {"line": "l1", "settled": True, "called": {"open": bool(why), "why": why}})
         return r
 
-    expect("thought-welcome: their answer to the hello not called fails", welcome(why=None).run("thought-welcome"), 1,
-           "FAIL answer-called: their answer to the hello isn't called")
-    expect("thought-welcome: an answer before it is over is no case", welcome(answer_s=366).run("thought-welcome"), 1, "FAIL case-after-the-hello")
+    expect("thought-welcome: their answer to it not called fails", welcome(why=None).run("thought-welcome"), 1,
+           "FAIL answer-called: their answer to it isn't called")
+    expect("thought-welcome: an answer before it is over is no case", welcome(answer_s=366).run("thought-welcome"), 1, "FAIL case-after-its-line")
 
     expect("thought-welcome: a pick given its turn passes, no `answered` said",
            welcome().run("thought-welcome"), 0, "PASS let-through")
@@ -4343,8 +4343,8 @@ def main():
     expect("thought-welcome: the skill before the return fails", welcome(early=True).run("thought-welcome"), 1, "FAIL not-before")
     expect("thought-welcome: a stream that never picks it fails",
            welcome(pick=False, said=0).run("thought-welcome"), 1, "FAIL picked")
-    expect("thought-welcome: no hello said fails", welcome(said=0).run("thought-welcome"), 1, "FAIL said-once")
-    expect("thought-welcome: two hellos fail", welcome(said=2).run("thought-welcome"), 1, "FAIL said-once")
+    expect("thought-welcome: no line said fails", welcome(said=0).run("thought-welcome"), 1, "FAIL said-once")
+    expect("thought-welcome: two lines fail", welcome(said=2).run("thought-welcome"), 1, "FAIL said-once")
 
     expect("company-unanswered: passes", company_scene().run("company-unanswered"), 0)
     expect("company-unanswered: the look's did from self.last passes",

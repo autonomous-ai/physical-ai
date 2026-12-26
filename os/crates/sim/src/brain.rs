@@ -1470,10 +1470,10 @@ mod tests {
     fn a_scene_that_picks_no_skill_is_answered_none() {
         let asked = include_str!("../../../deploy/robots/lamp/thought/fits.md");
         assert!(asked.contains(SKILLS_ASKED));
-        let script = r#"{"turns": [{"say": "a step"}, {"first": "these are your skills", "say": "welcome-back"}]}"#;
+        let script = r#"{"turns": [{"say": "a step"}, {"first": "these are your skills", "say": "sit-back"}]}"#;
         let script = no_skill_fits(pai_model_standin::Script::parse(script).unwrap());
         let said: Vec<&str> = script.turns.iter().map(|turn| turn.say.as_str()).collect();
-        assert_eq!(said, ["welcome-back", "none", "a step"]);
+        assert_eq!(said, ["sit-back", "none", "a step"]);
     }
 
     #[test]
