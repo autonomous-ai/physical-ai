@@ -3188,14 +3188,42 @@ async fn an_empty_room_is_asked_about_while_a_light_burns_in_it() {
 /// `world/state` has them.
 #[tokio::test]
 async fn how_they_sit_now_and_music_are_told_to_the_skill_question() {
-    for (state, told) in [
-        ("head_down", "They have had their head down for 47 min."),
-        ("at_desk", "They have had their head up for 47 min."),
-        ("leaning_in", "They have been leaned in close for 47 min."),
+    let none = serde_json::Value::Null;
+    for (state, down, told) in [
+        (
+            "head_down",
+            none.clone(),
+            "They have had their head down for 47 min.",
+        ),
+        // Through a glance up it is one time.
+        (
+            "head_down",
+            json!({"since_us": 0}),
+            "They have had their head down for 48 min.",
+        ),
+        (
+            "at_desk",
+            none.clone(),
+            "They have had their head up for 47 min.",
+        ),
+        (
+            "at_desk",
+            json!({"since_us": 0, "until_us": 60_000_000}),
+            "They have had their head up for 47 min; before that it was down for 1 min.",
+        ),
+        (
+            "leaning_in",
+            none,
+            "They have been leaned in close for 47 min.",
+        ),
     ] {
         let quiet = skill("quiet-focus", "A warm word once they look up.", &[], false);
         let (model, mut stream) = Picks::stream(&[], &[quiet]);
-        let desk = json!({"state": state, "since_us": 60_000_000, "sitting_since_us": 60_000_000});
+        let mut desk =
+            json!({"state": state, "since_us": 60_000_000, "sitting_since_us": 60_000_000});
+        if !down.is_null() {
+            desk["head_down"] = down;
+        }
         let world = json!({"signals": {"desk": desk}, "heard": {"music_playing_s": 240},
             "self": {"health": "fault_camera"}});
         let now = pai_mind::now::Now::of(&world);

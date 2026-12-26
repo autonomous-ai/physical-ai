@@ -201,6 +201,19 @@ pub struct AtDesk {
     /// How they have sat lately (`humans/posture`). None as `seen_more`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub posture: Option<HumanPosture>,
+    /// The last time they had their head down this sitting, a short look up forgiven as a short look away
+    /// is ([`crate::RoomActivity::SITTING_GAP_S`], contract 0.378). None when it wasn't down.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub head_down: Option<HeadDown>,
+}
+
+/// From when to when somebody at the desk had their head down.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HeadDown {
+    pub since_us: u64,
+    /// When they looked up. None while it is down.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub until_us: Option<u64>,
 }
 
 /// When the one at the desk was last seen doing each since they sat down, none for what wasn't seen,
