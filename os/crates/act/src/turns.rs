@@ -665,7 +665,7 @@ impl Turns {
         }
         self.saw(request);
         if a_skills_line(request) && !self.lines.is_empty() {
-            self.lines.push_back(request.clone());
+            self.line_waits(request);
             return Taken::Waits;
         }
         if heard_in(request).is_none() {
@@ -1309,7 +1309,7 @@ impl Turns {
             return Taken::Waits;
         }
         if a_skills_line(request) {
-            self.lines.push_back(request.clone());
+            self.line_waits(request);
             return Taken::Waits;
         }
         if own_remark(request) {
@@ -1349,6 +1349,19 @@ impl Turns {
             done.push((Some(line), taken));
         }
         done
+    }
+
+    /// A skill's line waits behind those asked before it; one that goes first, behind such ones alone.
+    fn line_waits(&mut self, line: &ActRequest) {
+        let ahead = match line.goes_first() {
+            true => self
+                .lines
+                .iter()
+                .take_while(|line| line.goes_first())
+                .count(),
+            false => self.lines.len(),
+        };
+        self.lines.insert(ahead, line.clone());
     }
 
     /// The lamp's own remark, once the voice is free for it and no skill's line waits: given, or passed over if a
@@ -4258,6 +4271,19 @@ mod tests {
         let remark = req("s1-0", "s1", "thought", "talk", "say hello");
         assert_eq!(turns.request(&remark, &open(), no, 4), Taken::Waits);
         assert!(turns.passed_over().is_empty());
+        // The air reads like smoke: before the others, and behind another such.
+        let mut smoke = Turns::new();
+        smoke.answering(Some(("line-2", 2)));
+        for (id, first) in [("a", false), ("b", true), ("c", true)] {
+            let mut line = line(id, 900);
+            if first {
+                let priority = (ActRequest::PRIORITY.to_owned(), json!("safety"));
+                line.action.args.extend([priority]);
+            }
+            assert_eq!(smoke.request(&line, &open(), no, 3), Taken::Waits);
+        }
+        let ids: Vec<_> = smoke.lines.iter().map(|line| line.id.as_str()).collect();
+        assert_eq!(ids, ["b", "c", "a"]);
         let waiting = |turns: &Turns| -> Vec<_> {
             let waits = turns.now().voice.waiting.into_iter();
             waits.map(|act| act.id).collect()

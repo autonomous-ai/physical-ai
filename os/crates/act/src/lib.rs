@@ -1492,6 +1492,13 @@ impl Act {
                     }
                     None => None,
                 };
+                // The voice has the first words, under an ask its asker doesn't know: what goes with
+                // the talk starts now.
+                if say.is_some() {
+                    let ask = (talk.ask.as_str(), talk.cause.as_deref());
+                    let started = ActProgress::started(ask, talk.who, talk.what.clone(), now_us, 0);
+                    self.going(started, None);
+                }
                 self.talks.answered(talk, say);
             }
             if let Some(say) = say.filter(|_| !replied.accepted) {

@@ -164,7 +164,11 @@ impl StepAction {
     }
 
     pub fn check(&self) -> Result<(), Invalid> {
-        check_text("what", &self.what, ThoughtStep::TEXT_MOST, false)?;
+        let most = match self.kind {
+            ActionKind::Talk => crate::MindTalk::WHAT_MOST,
+            _ => ThoughtStep::TEXT_MOST,
+        };
+        check_text("what", &self.what, most, false)?;
         if let Some(line) = &self.answers {
             check_id("answers", line)?;
         }
@@ -805,7 +809,8 @@ impl ActRequest {
     pub const TOWARD: &str = "toward";
     /// The poses there are: over the desk, reading what lies on it.
     pub const POSES: [&str; 1] = ["reading"];
-    /// A computer's arg: the priority its program names for the act ([`Self::priority`]).
+    /// A computer's arg: the priority its program names for the act ([`Self::priority`]). A skill's line has it as
+    /// `safety` when it goes before the other skills' ([`Self::goes_first`]).
     pub const PRIORITY: &str = "priority";
     /// The app's name at the ring, over a paired computer's light: the person's own preview.
     pub const APP: &str = "cloud";
@@ -941,6 +946,14 @@ impl ActRequest {
             said_us: None,
             caller: None,
         }
+    }
+
+    /// Whether it is a skill's line that can't stand in a row behind the others: the air reads like smoke.
+    pub fn goes_first(&self) -> bool {
+        self.from == ActFrom::Skill
+            && self.action.kind == ActionKind::Talk
+            && (self.action.args.get(Self::PRIORITY))
+                .is_some_and(|named| *named == serde_json::json!(crate::Priority::Safety))
     }
 
     /// The priority a computer's program names for its act, if it names one.
