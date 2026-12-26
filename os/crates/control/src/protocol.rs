@@ -13,9 +13,7 @@ use serde_json::{Map, Value, json};
 /// The protocol's version, as the path (`/v1`) and `hello` say it.
 pub const VERSION: u32 = 1;
 
-/// The longest `say`, in UTF-8 bytes: the voice's own (`pai_voice::say`'s
-/// `MOST_WORDS_BYTES`), so a say the voice would refuse is refused here, in
-/// words, never answered `{"to":"voice"}` and then dropped.
+/// The longest `say`, in UTF-8 bytes. It is asked here alone: `pai-speak` says what it is given.
 pub const SAY_MAX_BYTES: usize = 900;
 /// How many phrases one client may listen for (`phrase.heard`).
 pub const PHRASES_MAX: usize = 16;
@@ -439,8 +437,8 @@ pub enum EventKind {
     /// A line the lamp said out loud: `text`, `by`, `source`, `cut`.
     #[serde(rename = "lamp.said")]
     LampSaid,
-    /// A step of a task this computer started (`agent.task`): `task`, `n`,
-    /// `kind`, `tool`, `args`, `result`, `ok`, from `tasks/step`.
+    /// A tool the agent took up for a task this computer started (`agent.task`):
+    /// `task`, `n`, `kind` (`call`), `tool`, from `agent/step`.
     #[serde(rename = "task.progress")]
     TaskProgress,
     /// A task this computer started settled: `task`, `state`, from
@@ -1825,9 +1823,7 @@ mod tests {
         assert!(why(&still(252)).1.contains("not 1500 to 10000"));
     }
 
-    /// A say is held to the voice's own length, 900 UTF-8 bytes
-    /// (`pai_voice::say::MOST_WORDS_BYTES`), counted in bytes, not
-    /// characters.
+    /// A say has 900 UTF-8 bytes at most, counted in bytes, not characters.
     #[test]
     fn a_say_is_at_most_the_900_bytes_the_voice_takes() {
         let say = |text: &str| format!(r#"{{"id":1,"op":"say","text":"{text}"}}"#);

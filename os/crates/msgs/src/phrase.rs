@@ -1,6 +1,6 @@
 //! The lamp's words and its moves together (`docs/brain-v3-contract.md`,
 //! `voice/phrase`): the writer of the words marks a phrase ([`WordMark`]),
-//! apart from the words, and `pai-voice` says when that phrase plays
+//! apart from the words, and `pai-speak` says when that phrase plays
 //! ([`VoicePhrase`]). What a mark stands for, a move or a light, is known to
 //! its writer and to `pai-act`, never to the voice.
 use crate::brain_v3::check_id;
@@ -21,6 +21,10 @@ pub struct WordMark {
     /// act's own ([`crate::NamedAct::voice`], contract 0.221). A voice that can't leaves it out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub voice: Option<String>,
+    /// It is a feeling, which a phrase isn't over with: the voice says every sentence from here on so, up to the next mark
+    /// that holds. One with no `voice` is calm: from there on nothing is told to the voice.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub holds: bool,
 }
 
 impl WordMark {
@@ -183,12 +187,16 @@ impl VoiceSaying {
 /// any words.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VoiceNow {
-    /// The line, from when its answer is asked until that answer is over or
-    /// cut; none while the voice answers nobody. The id is
-    /// `hearing/line`'s.
+    /// The line, from when it is settled as said to the lamp, before its answer
+    /// is asked, until that answer is over or cut, or none comes; none while the
+    /// voice answers nobody. The id is `hearing/line`'s.
     pub answers: Option<String>,
     /// When it was so, on the host's monotonic clock.
     pub at_us: u64,
+    /// The voice has none of that answer yet (contract 0.386): somebody waits for it, and whether it
+    /// comes only the mind knows. Absent once the voice has it, and from a writer that doesn't say.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub owed: bool,
 }
 
 impl VoiceNow {
@@ -274,12 +282,16 @@ mod tests {
         let nobody = VoiceNow {
             answers: None,
             at_us: 9,
+            owed: false,
         };
         assert_eq!(nobody.check(), Ok(()));
         assert_eq!(
             serde_json::to_value(&nobody).unwrap(),
             json!({"answers": null, "at_us": 9})
         );
+        let owed: VoiceNow =
+            serde_json::from_value(json!({"answers": "line-7", "at_us": 5, "owed": true})).unwrap();
+        assert!(owed.owed && !answers.owed);
         let bad = VoiceNow {
             answers: Some("a line".into()),
             ..nobody

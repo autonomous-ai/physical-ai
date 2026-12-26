@@ -33,9 +33,9 @@
 use crate::feeds::GateFrom;
 use pai_bus::{Bus, Kind, Message, Subscriber};
 use pai_msgs::{
-    ActNow, ActRequest, ActTurn, HearingLine, HearingTurn, LineBy, LineSource, MindCause,
-    MindDecision, MindTurn, OwnLine, ReadAgain, SaidLine, Speech, SpokeKind, TalkingTo, VoiceNow,
-    VoiceState, WorldEvent, WorldState, memory_record::Withheld,
+    ActNow, ActRequest, ActTurn, AppCall, GateHold, HearingLine, HearingTurn, LineBy, LineSource,
+    MindCause, MindDecision, MindTurn, OwnLine, ReadAgain, SaidLine, Speech, SpokeKind, TalkingTo,
+    VoiceNow, VoiceState, WorldEvent, WorldState, memory_record::Withheld,
 };
 use serde_json::{Map, Value, json};
 use std::{
@@ -66,21 +66,27 @@ const SAID_BY: &[pai_bus::Writer] = &[
     pai_bus::Writer::new("pai-voice.service", "root"),
 ];
 /// The fields that say of a line whether it had words, or of what the lamp says whether it answers
-/// one: no program is told them. `hear2/turn` is the hearing part's while it runs beside the old voice.
+/// one: no program is told them. A hold names no line either. `hear2/turn` is the hearing part's while
+/// it runs beside the old voice.
 /// An object left with nothing in it goes too: that it is there would say the same.
-const NOT_TOLD: [(&str, &str); 5] = [
+const NOT_TOLD: [(&str, &str); 9] = [
     (HearingTurn::TOPIC, "words"),
     ("hear2/turn", "words"),
     ("voice/stt", "used"),
     (VoiceState::TOPIC, "remark"),
+    (VoiceNow::TOPIC, "owed"),
+    (GateHold::TOPIC, "told_to_wait"),
+    ("schedule/due", "skill"),
+    ("schedule/due", "missed_skill"),
     (WorldState::TOPIC, "heard.spoke_ms_ago"),
 ];
 /// `world/state`'s field for what the lamp's last words were, told as any other words.
 const SPOKE_KIND: &str = "lamp_last_spoke_kind";
 /// The topics said again and again, and at once on a change, with their beat.
-const BEATS: [(&str, Duration); 2] = [
+const BEATS: [(&str, Duration); 3] = [
     (VoiceNow::TOPIC, VoiceNow::EVERY),
     (ActNow::TOPIC, ActNow::EVERY),
+    (GateHold::TOPIC, GateHold::EVERY),
 ];
 /// The fields that name a line as one that was heard, on the topics that tell every line alike: they
 /// alone may hold a marked line's id. Any other that does says what the message is because of.
@@ -122,6 +128,11 @@ fn request(id: &str) -> u64 {
 /// the old voice; should the form change, the notes are not told.
 fn is_note(id: &str) -> bool {
     id.starts_with("voice-") && !id.contains("-line-")
+}
+
+/// The line in `id`: a "wait" is asked by `wait-<line>` (contract 0.346), any other id is itself.
+fn line_of(id: &str) -> &str {
+    id.strip_prefix("wait-").unwrap_or(id)
 }
 
 /// Whether `id` is a line's of `hearing/line`.
@@ -201,7 +212,7 @@ pub struct Marks {
     decided: Subscriber,
     /// What the mind takes up, what is asked of `pai-act` and what came of it:
     /// the ids that grow from a marked line.
-    acts: [Subscriber; 3],
+    acts: [Subscriber; 4],
     grown: Ids,
     /// The lines that are over with no words in them. What the lamp does because of one is not told
     /// either: else a marked line would differ from it.
@@ -301,6 +312,7 @@ impl Marks {
                     ActRequest::WRITERS,
                 )?,
                 part(bus, from, ActTurn::TOPIC, ActTurn::TYPE, ActTurn::WRITERS)?,
+                part(bus, from, AppCall::TOPIC, AppCall::TYPE, MindTurn::WRITERS)?,
             ],
             grown: Ids::default(),
             wordless: Ids::default(),
@@ -393,11 +405,15 @@ impl Marks {
             lines.filter_map(|line| line.get("line").and_then(Value::as_str))
         };
         // One marked among several hides the answer to all; one with no words doesn't.
+        // An app's call has an id of its own, by which its answer names it, and one line.
+        let call = body.get("call");
+        let asked_in = call.and(body.get("line")).and_then(Value::as_str);
         let answers = ids().any(|line| self.marked.has(line) || self.unheard(line))
-            || ids().next().is_some() && ids().all(|line| self.untold(line));
+            || ids().next().is_some() && ids().all(|line| self.untold(line))
+            || asked_in.is_some_and(|line| self.unheard(line));
         let care = body.get("withheld").and_then(Value::as_str) == Some("care");
         if (answers || care || self.because("", body))
-            && let Some(id) = body.get("id").and_then(Value::as_str)
+            && let Some(id) = body.get("id").or(call).and_then(Value::as_str)
         {
             self.grown.add(id);
         }
@@ -407,7 +423,7 @@ impl Marks {
     /// holds, whatever their fields are called.
     fn because(&self, topic: &str, body: &Map<String, Value>) -> bool {
         body.iter().any(|(field, value)| {
-            value.as_str().is_some_and(|id| {
+            value.as_str().map(line_of).is_some_and(|id| {
                 self.grown.has(id)
                     || self.untold(id) && !NAMES_A_LINE.contains(&(topic, field.as_str()))
                     || field == "answers" && self.unheard(id)
@@ -520,7 +536,9 @@ impl Marks {
             if topic != VoiceNow::TOPIC {
                 return None;
             }
-            took |= body.as_object_mut()?.remove("answers").is_some();
+            let body = body.as_object_mut()?;
+            body.insert("answers".into(), Value::Null);
+            took = true;
         }
         took |= self.takes_out(&mut body);
         if took {
@@ -1172,13 +1190,26 @@ mod tests {
         // An act belongs to its line, also one from before the bridge started; what no line asked for
         // is told.
         for field in OF_A_LINE {
-            for unheard in ["19b7-line-4", "typed-7-1"] {
+            for unheard in ["19b7-line-4", "typed-7-1", "wait-19b7-line-4", "wait-l1"] {
                 assert_eq!(told("act/progress", json!({field: unheard})), None);
             }
-            for other in ["touch-3000000", "d4-1", "19b7-line-5"] {
+            for other in ["touch-3000000", "d4-1", "19b7-line-5", "wait-19b7-line-5"] {
                 let act = json!({field: other});
                 assert_eq!(told("act/progress", act.clone()), Some(act), "{other}");
             }
+        }
+        // Whom the lamp answers is nobody, and that an answer is owed would say that there was a line.
+        let owed = json!({"answers": "l1", "at_us": 1, "owed": true});
+        let nobody = json!({"answers": null, "at_us": 1});
+        assert_eq!(told(VoiceNow::TOPIC, owed), Some(nobody));
+        // "Wait" was a word, in whichever line it was said: nothing is held, and that is all.
+        // Said again unchanged within its second, it would be told once: two scopes here.
+        for (line, scope) in [("l1", "talk"), ("l2", "body")] {
+            let waits = json!({"scopes": [scope], "told_to_wait": {"line": line, "since_us": 1}});
+            assert_eq!(
+                told(GateHold::TOPIC, waits),
+                Some(json!({"scopes": [scope]}))
+            );
         }
         // A marked line's own id in a list.
         let lines = json!({"of": ["l1", "l2"], "n": 1});

@@ -79,8 +79,6 @@ const PARTS: &[(&str, &str)] = &[
         "pai-tasks",
         include_str!("../../../deploy/product/pai-tasks.service"),
     ),
-    // The old voice, which scenes of it still start (docs/hear-and-speak.md).
-    ("pai-voice", include_str!("../../voice/pai-voice.service")),
     (
         "pai-sound",
         include_str!("../../../deploy/product/pai-sound.service"),
@@ -88,6 +86,10 @@ const PARTS: &[(&str, &str)] = &[
     (
         "pai-hear",
         include_str!("../../../deploy/product/pai-hear.service"),
+    ),
+    (
+        "pai-same-voice",
+        include_str!("../../../deploy/product/pai-same-voice.service"),
     ),
     (
         "pai-speak",
@@ -212,11 +214,7 @@ const OTHERWISE: &[(&str, &[&str], &str)] = &[
     ),
     (
         "pai-control",
-        &[
-            "--actions-socket",
-            "--manage-socket",
-            "--apps-manage-socket",
-        ],
+        &["--manage-socket", "--apps-manage-socket"],
         "their programs are not here, or `--kit` gives them",
     ),
     (
@@ -391,10 +389,6 @@ pub fn complete(command: &mut Command) -> Vec<String> {
         return Vec::new();
     };
     let program = unit_name.trim_end_matches(".service");
-    // The old voice's own launcher reads its unit switch by switch (`real_voice.rs`), and goes with it.
-    if program == "pai-voice" {
-        return Vec::new();
-    }
     let Some((_, unit)) = PARTS.iter().find(|(part, _)| *part == program) else {
         return Vec::new();
     };
@@ -485,7 +479,7 @@ pub fn open(bus_root: &Path) -> io::Result<()> {
 
 /// A part another launcher started itself, `pid` running `program` (`pai-sim units started BUS PID PROGRAM`), or
 /// one that becomes the part itself ([`become_part`]: the container's entry script), or a pai-sim of its own standing
-/// for one (the stand-in scene's `remind`, for pai-voice): its row in the table in the bus root `bus_root`, with the
+/// for one (the stand-in scene's `remind`, for pai-mind): its row in the table in the bus root `bus_root`, with the
 /// unit and user its product unit names, as pai-sim's own parts have.
 pub fn started_outside(bus_root: &Path, pid: u32, program: &str) -> io::Result<()> {
     if !bus_root.is_absolute() {
@@ -519,6 +513,22 @@ pub fn standing_in(unit: &str, user: &str) {
         && let Err(error) = table.standing_in_too(std::process::id(), unit, user)
     {
         eprintln!("pai-sim: {unit}'s stand-in is not in the parts' table: {error}");
+    }
+}
+
+/// Who says what a voice says, which pai-sim's stand-in says alone: what is spoken, heard and played. The last is the name that readers
+/// not yet moved to the three still take.
+pub const THE_VOICE: [(&str, &str); 4] = [
+    ("pai-speak.service", "pai"),
+    ("pai-hear.service", "pai"),
+    ("pai-sound.service", "pai"),
+    ("pai-voice.service", "root"),
+];
+
+/// pai-sim itself stands in for the lamp's voice ([`THE_VOICE`]).
+pub fn stands_for_the_voice() {
+    for (unit, user) in THE_VOICE {
+        standing_in(unit, user);
     }
 }
 
@@ -577,7 +587,6 @@ mod tests {
         assert_eq!(user_of("[Service]\nUser=pai\nGroup=pai\n"), "pai");
         assert_eq!(user_of("[Service]\nExecStart=/x\n"), "root");
         let users: Vec<_> = PARTS.iter().map(|(p, u)| (*p, user_of(u))).collect();
-        assert!(users.contains(&("pai-voice", "root")), "{users:?}");
         assert!(users.contains(&("pai-control", "pai")), "{users:?}");
         assert!(users.contains(&("pai-bridge", "pai")), "{users:?}");
         assert!(users.contains(&("pai-memory", "pai-memory")), "{users:?}");
@@ -720,7 +729,6 @@ mod tests {
         starts.sort_unstable();
         starts.dedup();
         let parts = [
-            "actions",
             "bridge",
             "expression",
             "memory",
@@ -783,9 +791,9 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("sim-both-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         open(&dir).unwrap();
-        standing_in("pai-voice.service", "root");
+        stands_for_the_voice();
         standing_in("pai-tasks.service", "pai");
-        standing_in("pai-voice.service", "root");
+        stands_for_the_voice();
         let rows =
             pai_bus::sim_units::parse(&std::fs::read_to_string(dir.join(TABLE_FILE)).unwrap());
         let mut ours: Vec<_> = rows
@@ -797,6 +805,9 @@ mod tests {
         assert_eq!(
             ours,
             [
+                ("pai-hear.service", "pai", true),
+                ("pai-sound.service", "pai", true),
+                ("pai-speak.service", "pai", true),
                 ("pai-tasks.service", "pai", true),
                 ("pai-voice.service", "root", true)
             ]

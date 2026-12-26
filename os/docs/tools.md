@@ -451,7 +451,7 @@ and none of the skills' own (`crate::use_skill`):
 
 `PAI_SCHEDULE_TOOLS=on` enables Schedule's tools:
 `set_timer`, `set_reminder`, `repeat_reminder`, `list_reminders`,
-`cancel_reminder`, `snooze_reminder` and `move_reminder`. Voice declares them from Schedule's own
+`cancel_reminder`, `snooze_reminder`, `move_reminder` and `change_timer`. Voice declares them from Schedule's own
 catalog, still needs `PAI_ACTIONS_DIR`, and never takes one of these names from a
 `tools.json`. `off`, `ON`, `true`, `1` and padded values do not
 enable anything. The normal catalog and ordinary Written wire messages stay
@@ -613,7 +613,7 @@ isn't answering. It may be switched off." (the cloud says `online: false`),
 "I don't know how much you've had yet."; no device, "I can't find a desk of
 yours."; no answer, "I couldn't reach the desk." or "I'm not online right
 now, so I can't reach your devices." The Hydrate never speaks unasked: these
-functions answer a question and the sips (`devices/event`) are not told.
+functions answer a question, and nothing tells the lamp of a sip.
 
 
 ### `desk_stop`, the stop (#7470 S3a)

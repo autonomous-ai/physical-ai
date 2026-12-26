@@ -14,7 +14,8 @@
 //!   `skills/state`), made skills' split by the same card.
 //! - **Made-skill asks, by voice and from the app**, by [`Outcome`]: the
 //!   voice's running totals per maker, asked on its app-make socket
-//!   (`{"counts": {}}`, `pai_voice::made_counts`). The app's makes are
+//!   (`{"counts": {}}`). Nobody answers that since the old voice: `pai-tasks`
+//!   keeps no such totals, so the day goes without them. The app's makes are
 //!   counted here, on the lamp, never by the backend, so none is counted
 //!   twice.
 //!

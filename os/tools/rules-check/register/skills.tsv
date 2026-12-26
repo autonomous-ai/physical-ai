@@ -1,10 +1,25 @@
 skills/daily.rs at::LONG	plumbing	The days' names as `pai-schedule` writes them; nothing is weighed by them.
 skills/glow.rs ANSWER_WITHIN	plumbing	How long a run waits for `pai-act` to answer the ask of its light before it says so and goes on; the light itself is not bounded by it.
 skills/glow.rs GLOW_HOLDS_MS	plumbing	How long one ask of a run's light holds. It is asked again every 10 s, so a program that dies leaves no light on for longer than this. The same 15 s as before, now named for the ask.
+skills/grants.rs GRANTS	safety	Existing capability names and disclosure text used to check stored grants with pai-control.
+skills/grants.rs HELPER_WAIT	plumbing	Existing deadline for a request to the control socket. A missing answer grants nothing.
+skills/grants.rs SERVICE_GRANT_CODES	safety	Existing service identifiers allowed in a saved grant. Reject unrecognized services.
+skills/grants.rs hears its own phrases, never the words around them	safety	Describes the privacy boundary of the declared sensor grant.
+skills/grants.rs hears kinds of sound, never words	safety	Describes the privacy boundary of the declared sensor grant.
+skills/grants.rs knows when someone is there, never who	safety	Describes the privacy boundary of the declared sensor grant.
+skills/installed.rs MANNERS_MOST_A_DAY	plumbing	Recognize the daily field written by the retired writer when reading a saved folder in loose mode. An explicitly requested bound stays in place.
+skills/installed.rs MANNERS_PER_HOUR	plumbing	Recognize the original wellbeing budget in stored packages, preserving the explicit limits marker.
+skills/installed.rs MOST_TASK_CHARS	plumbing	Character limit of a saved task field, unchanged from the writer.
+skills/lib.rs Never turn it on for this request.	safety	The disabled tool reports that it did nothing and requires the owner to explicitly enable it via turn_skills.
+skills/lib.rs Only use turn_skills when the owner asks to turn it on, and never say it is on or back on unless the call succeeds.	safety	The disabled tool reports that it did nothing and requires the owner to explicitly enable it via turn_skills.
 skills/lib.rs PAGE_KEYS	plumbing	The keys of the file format that a skill with page = true may have; any other key belongs to a skill the lamp runs itself
 skills/lib.rs WHEN_PICKED_MOST_BYTES	plumbing	The bound of a line of the skills' list, the message's own.
 skills/lib.rs at most {most} bytes, not empty, with no control characters	plumbing	A journal line: a skill's when over its bound is left out.
 skills/lib.rs retired::RETIRED	plumbing	The names of former core skills whose folders an update leaves on a lamp, so that pai-skills passes over them. An old list, moved into a function of its own; night-sleep is new in it. A skill installed under one of the names still runs.
+skills/lines.rs I couldn't turn myself off just now, so please don't unplug me yet.	safety	Existing power-down instruction to keep the lamp plugged in until safe.
+skills/lines.rs NOT_READY_WITHIN_MS	plumbing	Same startup diagnostic window for a task whose agent is still starting. It does not schedule a task.
+skills/lines.rs Please do not unplug yet.	safety	Existing power-down instruction to keep the lamp plugged in until safe.
+skills/lines.rs fixed::FIXED	safety	Only the exact built-in lines qualify for the quiet-hours exception. No arbitrary text from a saved skill.
 skills/main.rs LOOK	plumbing	how often a line's start and end are looked for on the bus
 skills/main.rs TAKEN_WITHIN	plumbing	how long pai-act may take to answer the ask of a line, the voice's own answer in it
 skills/main.rs first_told::LINES_KEPT	plumbing	the ids of finished lines, so that one read a second time is told to a skill once; it bounds memory, and more lines than this are never being read at once
@@ -16,3 +31,16 @@ skills/opened.rs ANSWER_WITHIN	plumbing	how long the asker's reply waits for the
 skills/opened.rs ONE_WAIT	plumbing	one wait for an ask before the thread looks again
 skills/package/pages.rs LINE_BYTES	plumbing	bounds one page request including worst-case JSON escaping
 skills/package/pages.rs PAGE_BYTES	plumbing	the existing maximum SKILL.md upload size, before escaping
+skills/package/speech.rs HAND_TOPICS	safety	Distinguish a physical request from an unattended trigger when checking access to speech.
+skills/package/speech.rs Make its [[do]] a task step (task = { task, run }), never a run step;	safety	Package validation error explaining how to return results without speaking from an unattended script.
+skills/package/speech.rs and end the agent's answer with the short spoken summary, never a dash.	safety	Package validation error explaining how to return results without speaking from an unattended script.
+skills/package/speech.rs have its scripts print what they found and never call lamp.say, lamp.sound, the speaker or control.sock;	safety	Package validation error explaining how to return results without speaking from an unattended script.
+skills/wav.rs MOST_BYTES	safety	Existing size ceiling for a requested recording before reading the asset.
+skills/wav.rs MOST_FRAMES	safety	Existing size ceiling for a requested recording before decoding the PCM samples.
+skills/wav.rs SOUND_LOUDEST_DBFS	safety	Existing maximum window loudness for skill audio.
+skills/wav.rs SOUND_MOST_BYTES	safety	Existing size ceiling for a short sound before reading the asset.
+skills/wav.rs SOUND_MOST_FRAMES	safety	Existing size ceiling for a short sound before decoding the PCM samples.
+skills/wav.rs SOUND_PEAK_DBFS	safety	Peak limit on a skill sound before playback.
+skills/wav.rs SOUND_RATE	signal	PCM sample rate of the lamp.
+skills/wav.rs SOUND_WINDOW	signal	Number of samples in the existing loudness measurement window.
+skills/wav.rs not 1 to {most_frames} frames ({} s at most)	plumbing	WAV decoder diagnostic reporting the permitted frame count.

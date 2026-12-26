@@ -11,10 +11,6 @@ const MAY_NAME_IT: &[(&str, &str)] = &[
     ("msgs", "the type and its topic"),
     ("voice", "tells its own lines"),
     ("skills", "tells each outward run it makes"),
-    (
-        "voice-eval",
-        "names the topic only to count a left-out message by it (BUS_TOPICS), never reads one",
-    ),
 ];
 
 const NAMES: &[&str] = &[

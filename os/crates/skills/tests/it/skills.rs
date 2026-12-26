@@ -685,12 +685,12 @@ fn a_skill_reads_and_does_only_what_its_permissions_declare() {
             "\"voice/state\", \"voice/state\"]",
             "[permissions] topics lists one twice",
         ),
-        // An agent's steps carry its words: never a skill's to read (#7267).
+        // An agent's steps, a skill's own work among them: never a skill's to read (#7267).
         (
             "welcome-back",
             "\"voice/state\"]",
-            "\"voice/state\", \"tasks/step\"]",
-            "[permissions] topics: tasks/step is never a skill's to read",
+            "\"voice/state\", \"agent/step\"]",
+            "[permissions] topics: agent/step is never a skill's to read",
         ),
         // A turn's decision names the tools it called: the same (#7267).
         (
@@ -6854,13 +6854,7 @@ impl ToolProgram {
         let (kept, showing) = (called.clone(), bus.clone());
         let (moved, moves) = mpsc::channel();
         let (pose, posed) = mpsc::channel();
-        let outcomes = bus
-            .publisher_declared(
-                pai_msgs::RobotOutcome::TOPIC,
-                &pai_msgs::RobotOutcome::declaration(),
-                "act",
-            )
-            .unwrap();
+        let outcomes = pai_ipc::act_ends::ActEnds::on(&bus, "act").unwrap();
         let outcomes = std::sync::Mutex::new(outcomes);
         std::thread::spawn(move || {
             let mut shown = showing
@@ -9250,7 +9244,7 @@ fn the_skills_word_for_word_lines_reach_the_voice_as_exact_fixed_lines() {
     // Smoke can't stand in a row behind other skills' lines.
     assert_eq!(asked["priority"], 8, "{name}: {asked}");
     assert_eq!(asked["exact"], true, "{name}: {asked}");
-    assert!(lines.iter().all(|line| pai_voice::language::is_fixed(line)));
+    assert!(lines.iter().all(|line| pai_skills::lines::fixed(line)));
 }
 
 /// A nudge started by a stuffy room, as the nudges' limits are tested with
@@ -10823,15 +10817,15 @@ fn guard_mode_texts_a_visit_on_messages_out_and_ends_on_the_askers_face() {
     };
     shown(&mut events, "a renewal taken again");
     bus.publisher_declared(
-        pai_msgs::RobotOutcome::TOPIC,
-        &pai_msgs::RobotOutcome::declaration(),
+        pai_msgs::ActProgress::TOPIC,
+        &pai_msgs::ActProgress::declaration(),
         "ring",
     )
     .unwrap()
     .publish_json(
         1,
-        &serde_json::json!({"ask": mark.id, "who": "light", "what": "light.blue",
-                "outcome": "cut", "why": "stopped", "at_us": 1, "took_ms": 1}),
+        &serde_json::json!({"id": mark.id, "kind": "light", "what": "light.blue",
+                "status": "stopped", "why": "stopped", "at_us": 1, "took_ms": 1}),
     )
     .unwrap();
     watch_said(&mut events, &not_shown("stopped"), "the ring ended it");

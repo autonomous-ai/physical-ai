@@ -22,21 +22,8 @@ use std::{
 use unicode_normalization::UnicodeNormalization;
 
 pub const DATABASE: &str = "memory-days.sqlite3";
-/// A follow-up's observation is at least this old: not the same conversation.
-pub const FOLLOW_UP_AFTER_MS: u64 = 6 * 3_600_000;
-/// And at most this old: a wedding three weeks ago isn't asked about.
-pub const FOLLOW_UP_WITHIN_MS: u64 = 14 * 86_400_000;
-/// At most one follow-up a day for a person, so open threads never nag.
-pub const FOLLOW_UP_EVERY_MS: u64 = 86_400_000;
-/// An observation with an event day is asked about at most this many local
-/// days after it, instead of [`FOLLOW_UP_WITHIN_MS`] from when it was said.
+/// An observation with an event day is kept, used or not, until this many local days after it.
 pub const FOLLOW_UP_WITHIN_DAYS: u32 = 14;
-/// With `until_asked` (#1693, the first builder on #2602, 22 Oct 09:4x), a
-/// follow-up, dated or not (13:1x), the lamp has not been heard asking about is offered in at most
-/// this many sessions, each on its own day ([`FOLLOW_UP_EVERY_MS`]): the
-/// first and at most two more, so it never nags. The last offer is recorded
-/// as given, as without `until_asked`.
-pub const FOLLOW_UP_OFFERS: u32 = 3;
 pub const NOTE_BYTES: usize = 1200;
 /// With `profile` (`Days::session_open_with`), the note's first pass of
 /// preferences and kept facts fills at most this much of the note and at
@@ -377,19 +364,6 @@ pub struct Days {
     /// `PAI_MEMORY_ABOUT_ME_THREADS`: `about_me` also answers the person's
     /// fact and thread lines. Off unless [`Self::enable_about_me_threads`].
     pub(crate) about_me_threads: bool,
-    /// Each forget about a thing of a person's service records
-    /// ([`crate::service_records`]): whose, its subjects and when, so a
-    /// record asked before it that matches it is refused. Never on disk,
-    /// since it names what was forgotten; the voice drops its waiting
-    /// changes before it sends the forget, so only one already in flight
-    /// can come after it. The oldest goes past
-    /// [`crate::service_records::FORGOT_ABOUT_HELD`].
-    pub(crate) records_forgot_about: std::collections::VecDeque<(String, Vec<Vec<String>>, u64)>,
-    /// Each forget about a mail contact
-    /// ([`crate::service_contacts`]): whose, the addresses it removed and
-    /// when, so a record asked before it that was sent to one of them is
-    /// refused. Never on disk, held as [`Self::records_forgot_about`] is.
-    pub(crate) records_forgot_addresses: std::collections::VecDeque<(String, Vec<String>, u64)>,
     /// The exchanges the last forget removed, each by its scope, id and
     /// turn id on the account (#7771): the voice asks the account's history
     /// to delete the same turns. Never on disk; taken by the request's
@@ -481,7 +455,7 @@ impl Days {
             private_file(&path)?;
         }
         // SQLite inherits the database's private mode for its rollback journal.
-        let mut db = Connection::open(&path)?;
+        let db = Connection::open(&path)?;
         db.busy_timeout(std::time::Duration::from_millis(50))?;
         // EXTRA also syncs the rollback-journal unlink's directory entry;
         // FULL alone can lose the most recent commit on power failure here.
@@ -502,7 +476,6 @@ impl Days {
                 ))?;
             }
         }
-        crate::service_records::migrate(&mut db)?;
         let set_aside = kept_aside(&options.dir)?;
         let mut this = Self {
             db,
@@ -512,8 +485,6 @@ impl Days {
             now,
             set_aside,
             said_pending: std::collections::VecDeque::new(),
-            records_forgot_about: std::collections::VecDeque::new(),
-            records_forgot_addresses: std::collections::VecDeque::new(),
             forgot: Vec::new(),
             forgot_rests: std::collections::VecDeque::new(),
             forgot_rest_base: None,
@@ -2578,7 +2549,7 @@ impl Days {
 
     /// A known person's own exchanges (what they said and the lamp said,
     /// never kept) with every key word of any of `about` (a forget about a
-    /// thing's subjects, as `service_records_forget` matches them: lower
+    /// thing's subjects, by their words: lower
     /// case, without accents, a plural its singular), each forgotten as
     /// `forget {id}` of an exchange forgets it: what derives from it goes
     /// too (its talk notes), never a kept thing (#3113). A forget about a
@@ -2589,8 +2560,8 @@ impl Days {
     /// for the night first, found or not ([`Self::forget_mark`]). How many
     /// exchanges went.
     pub fn exchanges_forget(&mut self, person: &Person, about: &[Vec<String>]) -> Result<u64> {
-        crate::service_records::owner_only(person)?;
-        let subjects = crate::service_records::subjects_of(about);
+        crate::subjects::known_only(person)?;
+        let subjects = crate::subjects::subjects_of(about);
         if subjects.is_empty() {
             return Ok(0);
         }
@@ -2620,7 +2591,7 @@ impl Days {
         about: &[Vec<String>],
         asker: Option<&Person>,
     ) -> Result<u64> {
-        let subjects = crate::service_records::subjects_of(about);
+        let subjects = crate::subjects::subjects_of(about);
         if subjects.is_empty() {
             return Err(bad("a forget about a thing names its key words"));
         }
@@ -2644,7 +2615,7 @@ impl Days {
             let all = rows.len();
             let matching: Vec<u64> = rows
                 .into_iter()
-                .filter(|(_, text)| crate::service_records::about_any(&subjects, text))
+                .filter(|(_, text)| crate::subjects::about_any(&subjects, text))
                 .map(|(id, _)| id)
                 .collect();
             (matching, all)
@@ -2675,7 +2646,7 @@ impl Days {
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?
             .into_iter()
-            .filter(|(_, text)| crate::service_records::about_any(subjects, text))
+            .filter(|(_, text)| crate::subjects::about_any(subjects, text))
             .map(|(rid, _)| rid)
             .collect();
         if matching.is_empty() {
@@ -2741,7 +2712,7 @@ impl Days {
             .collect::<rusqlite::Result<Vec<_>>>()?
             .into_iter()
             .filter(|(_, heard, said)| {
-                crate::service_records::about_any(subjects, &format!("{heard} {said}"))
+                crate::subjects::about_any(subjects, &format!("{heard} {said}"))
             })
             .map(|(id, _, _)| id)
             .collect())
@@ -2862,7 +2833,7 @@ impl Days {
         if let Some(person) = person {
             crate::nightly::mark_said(&tx, person, self.now)?;
         }
-        crate::service_records::mark_forgot(&tx, person, self.now)?;
+        crate::app_facts::mark_forgot(&tx, person, self.now)?;
         // Everyone's forget everything reaches nothing on the account: none
         // kept for it. A known person's is kept as their whole history.
         let unsent = match person {
@@ -2982,7 +2953,7 @@ impl Days {
         let removed = empty(&tx, Some(person), &mut Vec::new())?;
         let ruled = empty(&tx, Some(&rules), &mut Vec::new())?;
         tx.execute("DELETE FROM speakers WHERE speaker=?1", [person.as_str()])?;
-        crate::service_records::mark_forgot(&tx, Some(person), self.now)?;
+        crate::app_facts::mark_forgot(&tx, Some(person), self.now)?;
         tx.commit()?;
         self.forget_set_aside()?;
         Ok((removed, ruled))
@@ -3498,206 +3469,6 @@ impl Days {
                 },
             )
             .transpose()
-    }
-    /// At most one open `thread` or `promise` observation of a known
-    /// person's to ask about once, unprompted, at a new conversation's start
-    /// (#1693 (3)): at least [`FOLLOW_UP_AFTER_MS`] old, so not the same
-    /// conversation, and at most [`FOLLOW_UP_WITHIN_MS`], newest first, never
-    /// one given before, and none when one was given to them within
-    /// [`FOLLOW_UP_EVERY_MS`]. The one given is recorded as given in the
-    /// same transaction: once, even if the moment never comes. The room's
-    /// scope and a rules scope have none: a lamp that can't tell who is
-    /// there never asks one person about another's week. Event days only
-    /// hold one back until its day is over ([`Self::follow_up_with`]
-    /// without `events`): never asked about before the event.
-    pub fn follow_up(&mut self, person: &Person) -> Result<Option<serde_json::Value>> {
-        self.follow_up_with(person, false)
-    }
-
-    /// [`Self::follow_up`], and with `events` (the voice's
-    /// `PAI_MEMORY_EVENTS`) an observation with an event day (`event_days`)
-    /// is asked about after it: from the local day after its event day to
-    /// [`FOLLOW_UP_WITHIN_DAYS`] after it, never on the day itself or
-    /// before, whenever it was said. An undated one keeps its rules. A
-    /// dated one comes first, then the newest; once, and one a day, as
-    /// ever. The answer carries a dated one's `on`. A kept thing with a
-    /// day ([`Self::remember_on`]) is one of these too, with the category
-    /// `"kept"`; a kept thing without one is never given, as without
-    /// `events`.
-    pub fn follow_up_with(
-        &mut self,
-        person: &Person,
-        events: bool,
-    ) -> Result<Option<serde_json::Value>> {
-        self.follow_up_until_asked(person, events, false)
-    }
-
-    /// [`Self::follow_up_with`], and with `until_asked` (the voice's
-    /// `PAI_MEMORY_THREADS`; the first builder on #2602, 22 Oct 09:4x for
-    /// a dated one, 13:1x for an undated thread or promise, with `events`
-    /// or without) the one given is marked asked when the lamp asks, not
-    /// when it is given: given, it is counted as offered (`follow_up_offers`) and
-    /// its answer carries `"until_asked":true`, and it stays eligible
-    /// until the voice says the lamp asked ([`Self::follow_up_asked`]) or
-    /// it has been offered [`FOLLOW_UP_OFFERS`] times, the last of which is
-    /// recorded as given in its transaction as ever. An offer counts as a
-    /// give for the one a day, so it is offered again on a later day at the
-    /// earliest.
-    pub fn follow_up_until_asked(
-        &mut self,
-        person: &Person,
-        events: bool,
-        until_asked: bool,
-    ) -> Result<Option<serde_json::Value>> {
-        if person.as_str() == Person::EVERYONE || person.as_str().starts_with("r-") {
-            return Err(Error::new(
-                "bad_person",
-                "a follow-up is for someone known, never the room's",
-            ));
-        }
-        let now = self.now;
-        let tx = self.db.transaction()?;
-        // An offer not yet asked about counts as a give (#1693): one a day.
-        // Without offers, the newest of `follow_ups` as before.
-        let lately: Option<u64> = tx.query_row(
-            "SELECT max(at) FROM (SELECT asked_unix_ms AS at FROM follow_ups WHERE person=?1 UNION ALL SELECT offered_unix_ms FROM follow_up_offers WHERE person=?1)",
-            [person.as_str()],
-            |r| r.get(0),
-        )?;
-        if lately.is_some_and(|at| now.saturating_sub(at) < FOLLOW_UP_EVERY_MS) {
-            return Ok(None);
-        }
-        let found: Option<(i64, u64, String, String, Option<String>)> = if events {
-            let today = Day::at(now, &self.local).ok_or_else(|| {
-                Error::new("bad_time", "the timestamp is outside 1970 through 9999")
-            })?;
-            // Days are `YYYY-MM-DD`, so text order is day order.
-            let earliest = today
-                .before(FOLLOW_UP_WITHIN_DAYS)
-                .map(|day| day.to_string())
-                .unwrap_or_default();
-            tx.query_row(
-                "SELECT e.rid,e.id,e.text,coalesce(e.category,'kept'),d.day FROM entries e LEFT JOIN event_days d ON d.rid=e.rid WHERE e.person=?1 AND e.active=1 AND ((e.kind='observation' AND e.category IN ('thread','promise')) OR (e.kind='kept' AND d.day IS NOT NULL)) AND NOT EXISTS (SELECT 1 FROM follow_ups f WHERE f.rid=e.rid) AND ((d.day IS NULL AND e.at_unix_ms<=?2 AND e.at_unix_ms>=?3) OR (d.day<?4 AND d.day>=?5)) ORDER BY d.day IS NULL,e.at_unix_ms DESC,e.id DESC LIMIT 1",
-                params![
-                    person.as_str(),
-                    now.saturating_sub(FOLLOW_UP_AFTER_MS),
-                    now.saturating_sub(FOLLOW_UP_WITHIN_MS),
-                    today.to_string(),
-                    earliest
-                ],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
-            )
-            .optional()?
-        } else {
-            // A dated one is never asked about before its day is over, even
-            // with the switch since turned off; after it, as any other.
-            // Without dated rows this is the query from before event days.
-            let today = Day::at(now, &self.local)
-                .map(|day| day.to_string())
-                .unwrap_or_default();
-            tx.query_row(
-                "SELECT e.rid,e.id,e.text,e.category FROM entries e WHERE e.person=?1 AND e.kind='observation' AND e.active=1 AND e.category IN ('thread','promise') AND e.at_unix_ms<=?2 AND e.at_unix_ms>=?3 AND NOT EXISTS (SELECT 1 FROM follow_ups f WHERE f.rid=e.rid) AND NOT EXISTS (SELECT 1 FROM event_days d WHERE d.rid=e.rid AND d.day>=?4) ORDER BY e.at_unix_ms DESC,e.id DESC LIMIT 1",
-                params![
-                    person.as_str(),
-                    now.saturating_sub(FOLLOW_UP_AFTER_MS),
-                    now.saturating_sub(FOLLOW_UP_WITHIN_MS),
-                    today
-                ],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, None)),
-            )
-            .optional()?
-        };
-        let Some((rid, id, text, category, on)) = found else {
-            return Ok(None);
-        };
-        // With `until_asked`, whatever is given is offered, and recorded as
-        // given only on its last offer: a dated one, and an undated thread
-        // or promise too (the first builder on #2602, 22 Oct 13:1x, after
-        // lamp-06c1 told one at "good morning" and never asked). Without
-        // it, recorded now, as ever.
-        let held = if until_asked {
-            let offers: u32 = tx.query_row(
-                "INSERT INTO follow_up_offers(rid,person,offers,offered_unix_ms) VALUES(?1,?2,1,?3) ON CONFLICT(rid) DO UPDATE SET offers=offers+1,offered_unix_ms=excluded.offered_unix_ms RETURNING offers",
-                params![rid, person.as_str(), now],
-                |r| r.get(0),
-            )?;
-            offers < FOLLOW_UP_OFFERS
-        } else {
-            false
-        };
-        if !held {
-            tx.execute(
-                "INSERT INTO follow_ups(rid,person,asked_unix_ms) VALUES(?1,?2,?3)",
-                params![rid, person.as_str(), now],
-            )?;
-        }
-        tx.commit()?;
-        let mut given = serde_json::json!({"id":id,"category":category,"text":text});
-        if let Some(on) = on {
-            given["on"] = on.into();
-        }
-        if held {
-            given["until_asked"] = true.into();
-        }
-        Ok(Some(given))
-    }
-
-    /// The lamp asked about follow-up `id`, given with `until_asked` (#1693,
-    /// the first builder on #2602, 22 Oct 09:4x): recorded as given now, so
-    /// never given again. Only one of this person's that was offered and
-    /// not yet recorded; anything else (another's, unknown, forgotten,
-    /// never offered, already recorded) changes nothing and is `false`.
-    pub fn follow_up_asked(&mut self, person: &Person, id: u64) -> Result<bool> {
-        let now = self.now;
-        let marked = self.db.execute(
-            "INSERT OR IGNORE INTO follow_ups(rid,person,asked_unix_ms) SELECT e.rid,?1,?3 FROM entries e JOIN follow_up_offers o ON o.rid=e.rid WHERE e.person=?1 AND e.id=?2 AND o.person=?1",
-            params![person.as_str(), id, now],
-        )?;
-        Ok(marked > 0)
-    }
-
-    /// The session follow-up `id` was offered in had no greeting to ask it
-    /// at: the person's first line asked for something (the voice's
-    /// `PAI_MEMORY_EVENTS`, the first builder on #2602, 22 Oct 22:17), so
-    /// it was never put to the model to ask and waits for a later session.
-    /// That offer is taken back: one fewer counted (`follow_up_offers`),
-    /// and when it was its last, recorded as given in its transaction
-    /// (`follow_ups` at the offer's own time), that record goes, so it is
-    /// offered again. The time of the offer stays: one a day as ever, so the
-    /// next offer is on a later day. Only one of this person's, offered and
-    /// not taken back past none; anything else (another's, unknown, never
-    /// offered, already asked) changes nothing and is `false`.
-    pub fn follow_up_unoffered(&mut self, person: &Person, id: u64) -> Result<bool> {
-        let tx = self.db.transaction()?;
-        let offer: Option<(i64, u64)> = tx
-            .query_row(
-                "SELECT o.rid,o.offered_unix_ms FROM follow_up_offers o JOIN entries e ON e.rid=o.rid WHERE e.person=?1 AND e.id=?2 AND o.person=?1 AND o.offers>0",
-                params![person.as_str(), id],
-                |r| Ok((r.get(0)?, r.get(1)?)),
-            )
-            .optional()?;
-        let Some((rid, offered)) = offer else {
-            return Ok(false);
-        };
-        // Asked about since (`follow_up_asked`, a later time): kept.
-        let asked: bool = tx.query_row(
-            "SELECT EXISTS(SELECT 1 FROM follow_ups WHERE rid=?1 AND asked_unix_ms<>?2)",
-            params![rid, offered],
-            |r| r.get(0),
-        )?;
-        if asked {
-            return Ok(false);
-        }
-        tx.execute(
-            "DELETE FROM follow_ups WHERE rid=?1 AND asked_unix_ms=?2",
-            params![rid, offered],
-        )?;
-        tx.execute(
-            "UPDATE follow_up_offers SET offers=offers-1 WHERE rid=?1",
-            [rid],
-        )?;
-        tx.commit()?;
-        Ok(true)
     }
 
     pub fn session_close(&mut self, person: &Person, session: &str) -> Result<()> {
@@ -5564,18 +5335,32 @@ fn empty(
         "DELETE FROM roles WHERE ?1 IS NULL OR person=?1",
         [person.map(Person::as_str)],
     )?;
-    // Their service records too (the voice's `PAI_SERVICE_RECORDS`),
-    // counted, so a forget of someone who kept only records still says it
-    // removed something.
-    let count = count + crate::service_records::empty(tx, person)?;
-    // And their mail contacts (the voice's `PAI_SERVICE_CONTACTS`).
-    let count = count + crate::service_contacts::empty(tx, person)?;
+    let count = count + empty_copies(tx, person)?;
     tx.execute(
         "UPDATE people SET skipped=0 WHERE ?1 IS NULL OR person=?1",
         [person.map(Person::as_str)],
     )?;
     Ok(count)
 }
+
+/// What the voice before Brain v3 copied of somebody's mail and calendar, and whom they wrote to: only on a
+/// lamp it ran on. Nothing writes or reads it any more, and it goes with a forget of everything, as before.
+fn empty_copies(tx: &Transaction<'_>, person: Option<&Person>) -> Result<u64> {
+    let mut count = 0;
+    for table in ["service_records", "service_contacts"] {
+        if tx
+            .prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?1")?
+            .exists([table])?
+        {
+            count += tx.execute(
+                &format!("DELETE FROM {table} WHERE ?1 IS NULL OR person=?1"),
+                [person.map(Person::as_str)],
+            )? as u64;
+        }
+    }
+    Ok(count)
+}
+
 /// With [`empty`]'s forget everything of `person`, after the room's lines
 /// citing their kept things are doomed (Thirteen's P2 on #5291): what was
 /// made from those lines, reached parent to child through `sources` (a
@@ -7758,6 +7543,51 @@ mod tests {
         }
     }
 
+    /// What an older lamp copied of somebody's mail stays as the store opens, and goes with a forget of
+    /// everything of theirs, nobody else's with it.
+    #[test]
+    fn a_forget_of_everything_takes_the_copies_of_their_mail() {
+        const ANA: &str = "p-0123456789abcdef";
+        const BEN: &str = "p-fedcba9876543210";
+        let dir = std::env::temp_dir().join(format!("lamp-days-mail-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let open = || {
+            let options = Options {
+                dir: dir.clone(),
+                keep_days: 30,
+                local: LocalTime::Offset(0),
+            };
+            Days::open(options, 1_791_892_800_000).unwrap()
+        };
+        let store = open();
+        store
+            .db
+            .execute_batch(&format!(
+                "CREATE TABLE service_records(person TEXT, detail TEXT);
+                 INSERT INTO service_records VALUES('{ANA}', 'a letter'),('{BEN}', 'a letter');
+                 CREATE TABLE service_contacts(person TEXT, address TEXT);
+                 INSERT INTO service_contacts VALUES('{ANA}', 'ana@example.com'),('{BEN}', 'ben@example.com');"
+            ))
+            .unwrap();
+        drop(store);
+        let mut store = open();
+        let left = |store: &Days| -> Vec<String> {
+            let mut of = store
+                .db
+                .prepare("SELECT person FROM service_records UNION ALL SELECT person FROM service_contacts")
+                .unwrap();
+            let rows = of.query_map([], |r| r.get(0)).unwrap();
+            rows.collect::<rusqlite::Result<_>>().unwrap()
+        };
+        assert_eq!(left(&store).len(), 4);
+        let (removed, _) = store.forget_person(&Person::new(ANA).unwrap()).unwrap();
+        assert_eq!((removed, left(&store)), (2, vec![BEN.to_owned(); 2]));
+        assert_eq!(store.forget_all(None).unwrap(), 2);
+        assert!(left(&store).is_empty());
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
     #[test]
     fn the_live_connection_requests_durable_commits_and_private_deletion() {
         let dir = std::env::temp_dir().join(format!("lamp-days-pragmas-{}", std::process::id()));
@@ -8676,7 +8506,7 @@ mod origin_walk {
     /// [`Days::exchanges_forget`] as it was before (a8ae82eece): a turn at
     /// a time by [`forget_turn_before`], `origins` kept each turn.
     fn per_turn(store: &mut Days, person: &Person, about: &[Vec<String>]) -> Result<u64> {
-        let subjects = crate::service_records::subjects_of(about);
+        let subjects = crate::subjects::subjects_of(about);
         store.forget_mark(person)?;
         let matching = store.exchanges_about(person, &subjects)?;
         let tx = store.db.transaction()?;

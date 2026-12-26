@@ -59,7 +59,9 @@ không đổi việc; một `claim` sai dạng bị từ chối `bad_request`.
 
 Kỹ năng trên robot được yêu cầu qua topic `tasks/request`, chỉ từ pai-mind và
 pai-thought ([hợp đồng 0.217](../contract/0.217.md)): `{id, at_us, from, skill,
-words, cause?, line_us?, person?}`. Nó bắt đầu ngay. Yêu cầu của luồng suy nghĩ
+words, cause?, line_us?, person?, tell?}`. Nó bắt đầu ngay. `tell` là họ đã xin được báo khi
+việc kết thúc ([0.363](../contract/0.363.md)): nó được giữ cùng việc và có trên
+`tasks/progress`. Yêu cầu của luồng suy nghĩ
 chờ `call/verdict` về câu nói của nó; câu không nói với đèn, hoặc không có câu
 nào, thì đó là việc của chính đèn, và bị từ chối khi `gate/hold` hoặc world
 đang giữ chuyển động (`held`, `world_holds`). Việc đã bắt đầu có trên
@@ -6681,11 +6683,6 @@ bước (`try_send`) sau khi đã xong, và một worker ghi (`pai_ipc::receipts
 Hàng đợi đầy, bus chậm hoặc không có bus thì bước bị bỏ và không bao giờ chờ;
 worker ghi số bước bị bỏ vào journal (`a_stalled_bus_never_holds_a_turn`,
 `a_stalled_or_gone_worker_never_blocks_a_call`).
-
-## Các bước của agent (`tasks/step`)
-
-`pai-tasks` chỉ đọc chúng từ transcript của OpenClaw cho chế độ monitor của `pai-peek`. Cả hai đã được bỏ ngày
-26/12/2026 (#12964), nên trên đèn không còn ai gửi `tasks/step`. Tình trạng của một tác vụ nằm trên `tasks/progress` và `tasks/status`.
 
 ## Ai đã nhờ việc này (`tasks/progress`)
 

@@ -7,9 +7,8 @@ use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
-const PARTS: [&str; 17] = [
+const PARTS: [&str; 16] = [
     "pai-act",
-    "pai-actions",
     "pai-attention",
     "pai-body",
     "pai-bridge",

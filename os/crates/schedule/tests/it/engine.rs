@@ -149,8 +149,7 @@ fn even_a_one_millisecond_overdue_restart_is_marked_late() {
 /// #7517: the owner's Update now restarts the lamp's parts for about a
 /// minute. A timer due in that minute is kept pending through the restart
 /// and found when the owner opens again, marked late by the restart only,
-/// never dropped (that is only past `TIMER_TOO_LATE_MS`, 10 min), so the
-/// voice says it as soon as it is back.
+/// so it is said as soon as the lamp is back.
 #[test]
 fn a_timer_due_while_an_update_restarts_the_lamp_is_kept_and_said_late_after() {
     let disk = Disk::default();
@@ -165,7 +164,6 @@ fn a_timer_due_while_an_update_restarts_the_lamp_is_kept_and_said_late_after() {
     let notice = due(&e, &back).oldest.expect("still pending");
     assert!(notice.late);
     assert_eq!(notice.late_by_ms, Some(60_000));
-    assert!(notice.late_by_ms.unwrap() < pai_schedule::engine::TIMER_TOO_LATE_MS);
 }
 #[test]
 fn exact_due_time_is_pending_without_lateness() {
@@ -631,18 +629,135 @@ fn after_time_off_the_oldest_notice_is_chosen_by_the_occurrence_shown() {
     assert_eq!(shown.oldest.unwrap().id, 2, "the one-off fell due first");
 }
 
+/// After a power cut with no network it doesn't know the time of day, and counts all the same. Once it knows, the timer has its
+/// real time, also for another boot.
 #[test]
-fn untrusted_wall_time_cannot_create_a_false_reboot_deadline() {
+fn a_timer_is_counted_without_the_time_of_day_and_gets_its_real_one() {
+    let disk = Disk::default();
     let mut at = now(0);
     at.wall_trusted = false;
-    let mut e = open(Disk::default(), &at);
-    let r = Request::Set {
+    let mut e = open(disk.clone(), &at);
+    let ask = |e: &Engine<Disk>, when| Request::Set {
         person: None,
-        guard: guard(&e),
+        guard: guard(e),
         text: "Tea".into(),
-        when: When::After { seconds: 1 },
+        when,
     };
-    assert_eq!(e.answer(r, &at).unwrap_err().code, "bad_time");
+    let clock = When::Daily {
+        time: "09:00".into(),
+        zone: None,
+    };
+    let request = ask(&e, clock);
+    assert_eq!(e.answer(request, &at).unwrap_err().code, "bad_time");
+    let request = ask(&e, When::After { seconds: 600 });
+    assert_eq!(e.answer(request, &at).unwrap()["ok"], true);
+    // The network is back a minute later, and it is three hours later than it thought.
+    let mut known = now(60_000);
+    known.unix_ms += 3 * HOUR as i64;
+    e.tick(&known).unwrap();
+    let item = get(&mut e, &known, 1);
+    assert_eq!(item["remaining_ms"], 540_000);
+    let due_ms = known.unix_ms + 540_000;
+    assert_eq!(item["due_unix_ms"], due_ms);
+    assert_eq!(e.next().items[0].set_unix_ms, due_ms - 600_000);
+    // Known, it is written once and left alone.
+    let revision = e.revision();
+    known.boot_ms += 1_000;
+    known.unix_ms += 1_500;
+    assert!(!e.tick(&known).unwrap());
+    assert_eq!(e.revision(), revision);
+    drop(e);
+    let mut later = known.clone();
+    later.boot_id = "boot-b".into();
+    later.boot_ms = 1_000;
+    later.unix_ms = due_ms;
+    let mut e = open(disk, &later);
+    e.tick(&later).unwrap();
+    assert_eq!(due(&e, &later).oldest.unwrap().late_by_ms, Some(0));
+}
+/// The same when only `pai-schedule` begins again meanwhile, and of one put off.
+#[test]
+fn a_guessed_time_is_known_for_one_after_a_restart_and_of_a_snooze() {
+    let disk = Disk::default();
+    let mut at = now(0);
+    at.wall_trusted = false;
+    let mut e = open(disk.clone(), &at);
+    set(&mut e, &at, 60);
+    set(&mut e, &at, 7_200);
+    at.boot_ms = 60_000;
+    at.unix_ms += 60_000;
+    e.tick(&at).unwrap();
+    let snooze = Request::Snooze {
+        guard: guard(&e),
+        id: 1,
+        delivery: 1,
+        seconds: 300,
+        asker: None,
+    };
+    assert_eq!(e.answer(snooze, &at).unwrap()["ok"], true);
+    drop(e);
+    // The same boot, a minute on, and it is eight hours later than it thought.
+    let mut known = now(120_000);
+    known.unix_ms += 8 * HOUR as i64;
+    let mut e = open(disk.clone(), &known);
+    e.tick(&known).unwrap();
+    let dues = |e: &mut Engine<Disk>| -> Vec<i64> {
+        let of = |id| get(e, &known, id)["due_unix_ms"].as_i64().unwrap() - known.unix_ms;
+        [1, 2].map(of).to_vec()
+    };
+    assert_eq!(dues(&mut e), [240_000, 7_080_000]);
+    drop(e);
+    // Real by now, so another boot counts how late each is.
+    let mut later = known.clone();
+    later.boot_id = "boot-b".into();
+    later.boot_ms = 1_000;
+    later.unix_ms += 600_000;
+    let mut e = open(disk, &later);
+    e.tick(&later).unwrap();
+    let late = due(&e, &later).oldest.unwrap();
+    assert_eq!((late.id, late.late_by_ms), (1, Some(360_000)));
+}
+
+/// The power goes again before it knew the time: how long it was off nobody can say, so how late one is neither.
+#[test]
+fn a_guess_from_another_boot_is_never_told_as_how_late_it_is() {
+    for snoozed in [false, true] {
+        let disk = Disk::default();
+        let mut at = now(0);
+        at.wall_trusted = false;
+        let mut e = open(disk.clone(), &at);
+        set(&mut e, &at, 60);
+        if snoozed {
+            at.boot_ms = 60_000;
+            at.unix_ms += 60_000;
+            e.tick(&at).unwrap();
+            let snooze = Request::Snooze {
+                guard: guard(&e),
+                id: 1,
+                delivery: 1,
+                seconds: 60,
+                asker: None,
+            };
+            e.answer(snooze, &at).unwrap();
+        }
+        drop(e);
+        let mut back = now(0);
+        back.boot_id = "boot-b".into();
+        back.boot_ms = 1_000;
+        back.unix_ms += 8 * HOUR as i64;
+        let mut e = open(disk.clone(), &back);
+        e.tick(&back).unwrap();
+        let late = due(&e, &back).oldest.unwrap();
+        assert_eq!((late.late, late.late_by_ms), (true, None), "{snoozed}");
+        let item = get(&mut e, &back, 1);
+        assert_eq!(
+            (&item["late"], &item["late_by_ms"]),
+            (&json!(true), &Value::Null)
+        );
+        // Said, it is done like any other.
+        ack(&mut e, &back, 1, late.delivery);
+        assert_eq!(e.counts(&back), (0, 0, 0));
+    }
 }
 #[test]
 fn backward_elapsed_clock_or_boot_replacement_is_refused_within_one_owner() {
@@ -2169,255 +2284,101 @@ fn list_set_says_when_each_was_set_to_the_millisecond() {
     assert_eq!(set, [WALL, WALL + 29_000]);
 }
 
-// #5258, #5219: a reminder or timer too late to mean anything is dropped,
-// never said, and the store keeps it as dropped late.
-
-use pai_schedule::engine::{REMINDER_TOO_LATE_MS, TIMER_TOO_LATE_MS};
-
-/// The store's record of those dropped too late, as written.
-fn dropped_late(disk: &Disk) -> Vec<Value> {
-    let bytes = disk.0.lock().unwrap().bytes.clone().unwrap();
-    let stored: Value = serde_json::from_slice(&bytes).unwrap();
-    stored["dropped_late"]
-        .as_array()
-        .cloned()
-        .unwrap_or_default()
-}
-
+/// However late one is, it stays due until it was said. On lamp-e82d a one-minute timer came back 18.4 hours later as "your
+/// timer is done" (#5258); a reminder for 23:58 was never heard of when the lamp was back at 00:01. Whether a late one still
+/// means anything is told by who says it, who knows how late it is.
 #[test]
-fn a_timer_ten_minutes_late_still_rings_and_one_a_second_more_is_dropped() {
+fn however_late_one_is_it_stays_due_until_it_was_said() {
     let disk = Disk::default();
-    let mut e = open(disk.clone(), &now(0));
-    set(&mut e, &now(0), 60);
-    let ten = now(60_000 + TIMER_TOO_LATE_MS);
-    e.tick(&ten).unwrap();
-    let oldest = due(&e, &ten).oldest.unwrap();
-    assert_eq!(oldest.id, 1);
-    assert_eq!(oldest.late_by_ms, Some(TIMER_TOO_LATE_MS));
-    assert!(dropped_late(&disk).is_empty());
-
-    let over = now(60_000 + TIMER_TOO_LATE_MS + 1_000);
-    e.tick(&over).unwrap();
-    assert!(due(&e, &over).oldest.is_none());
-    assert_eq!(e.counts(&over), (0, 0, 0));
-    let dropped = dropped_late(&disk);
-    assert_eq!(dropped.len(), 1);
-    assert_eq!(dropped[0]["id"], 1);
-    assert_eq!(dropped[0]["timer"], true);
-    assert_eq!(dropped[0]["late_by_ms"], TIMER_TOO_LATE_MS + 1_000);
-    assert_eq!(dropped[0]["waiting"], false);
-    // Never told as said.
-    assert!(said(&mut e, &over, None).is_empty());
-}
-
-#[test]
-fn a_reminder_two_hours_late_still_rings_and_one_a_second_more_is_dropped() {
-    let disk = Disk::default();
-    let mut e = open(disk.clone(), &now(0));
-    // 08:10 in the lamp's zone (now(0) is 08:00 UTC).
-    let id = set_by(&mut e, &now(0), "Water the plant", None);
-    // Set for three hours from now: a reminder, kept as one, not a timer.
-    let long = set_when(
-        &mut e,
-        &now(0),
-        "Renew the prescription",
-        None,
-        When::After { seconds: 3 * 3_600 },
-    );
-    let due_ms = 600_000;
-    let two = now(due_ms + REMINDER_TOO_LATE_MS);
-    e.tick(&two).unwrap();
-    let oldest = due(&e, &two).oldest.unwrap();
-    assert_eq!(oldest.id, id);
-    assert_eq!(oldest.late_by_ms, Some(REMINDER_TOO_LATE_MS));
-
-    let over = now(due_ms + REMINDER_TOO_LATE_MS + 1_000);
-    e.tick(&over).unwrap();
-    assert_eq!(e.counts(&over).0, 1, "only the three-hour one is left");
-    let dropped = dropped_late(&disk);
-    assert_eq!(dropped.len(), 1);
-    assert_eq!(dropped[0]["id"], id);
-    assert_eq!(dropped[0]["timer"], false);
-    assert_eq!(dropped[0]["late_by_ms"], REMINDER_TOO_LATE_MS + 1_000);
-
-    // The three-hour one half an hour late: a timer's ten minutes would
-    // have dropped it; a reminder's two hours keep it.
-    let half = now(3 * HOUR + 30 * 60_000);
-    e.tick(&half).unwrap();
-    let oldest = due(&e, &half).oldest.unwrap();
-    assert_eq!(oldest.id, long);
-    assert_eq!(oldest.late_by_ms, Some(30 * 60_000));
-}
-
-/// Due before midnight in the lamp's zone and offered after it: from an
-/// earlier day, it is dropped, however few minutes late. The same lateness
-/// before midnight is said. The lamp's zone, not UTC, draws the line.
-#[test]
-fn a_reminder_due_before_local_midnight_is_dropped_after_it() {
-    let disk = Disk::default();
-    // 15:00 in Ho Chi Minh City (now(0) is 08:00 UTC); midnight there is
-    // 17:00 UTC.
     let mut e = Engine::open(disk.clone(), "Asia/Ho_Chi_Minh", &now(0), STORE).unwrap();
-    let at = |time: &str| When::At {
-        time: time.into(),
+    set(&mut e, &now(0), 60);
+    let when = When::At {
+        time: "23:58".into(),
         day: None,
         zone: None,
         fold: None,
     };
-    let earlier = set_when(&mut e, &now(0), "Lock the door", None, at("23:40"));
-    let later = set_when(&mut e, &now(0), "Take the pills", None, at("23:50"));
-    // 23:55: both late, on their own day, so both are said.
-    let before = now(8 * HOUR + 55 * 60_000);
-    e.tick(&before).unwrap();
-    assert_eq!(due(&e, &before).pending, 2);
-    assert_eq!(due(&e, &before).oldest.unwrap().id, earlier);
-
-    // 00:05 the next day: 25 and 15 minutes late, from yesterday.
-    let after = now(9 * HOUR + 5 * 60_000);
-    e.tick(&after).unwrap();
-    assert!(due(&e, &after).oldest.is_none());
-    let dropped: Vec<_> = dropped_late(&disk)
-        .iter()
-        .map(|d| (d["id"].as_u64().unwrap(), d["late_by_ms"].as_u64().unwrap()))
-        .collect();
-    assert_eq!(dropped, [(earlier, 25 * 60_000), (later, 15 * 60_000)]);
-}
-
-/// lamp-e82d (#5258): a one-minute timer due 21:49:37 rang into a sleep
-/// mute, was never proven said, and came back 18.4 hours later as the lamp
-/// woke. Waiting out the mute, still unacknowledged, it is dropped once it
-/// is ten minutes late, so the waking lamp finds nothing to ring. One that
-/// comes due while Schedule itself was down is dropped on its first look.
-#[test]
-fn a_timer_waiting_out_a_sleep_mute_is_dropped_not_rung_when_the_lamp_wakes() {
-    let disk = Disk::default();
-    let mut e = open(disk.clone(), &now(0));
-    set(&mut e, &now(0), 60);
-    // Due, offered and never acknowledged: the voice is muted.
-    let muted = now(60_000 + 5 * 60_000);
-    e.tick(&muted).unwrap();
-    assert_eq!(due(&e, &muted).pending, 1);
-    // The lamp wakes 18.4 hours on.
+    let tablet = set_when(&mut e, &now(0), "Take the tablet", None, when);
+    // 18.4 hours on, first in the same run and then after a power cut.
     let woke = now(60_000 + 66_240_000);
     e.tick(&woke).unwrap();
-    assert_eq!(due(&e, &woke).pending, 0);
-    assert!(due(&e, &woke).oldest.is_none());
-    assert_eq!(dropped_late(&disk).len(), 1);
-    // It stays dropped across a restart.
+    assert_eq!(due(&e, &woke).pending, 2);
     drop(e);
-    let mut e = open(disk.clone(), &woke);
-    e.tick(&woke).unwrap();
-    assert_eq!(e.counts(&woke), (0, 0, 0));
-
-    // Set, then Schedule is down past its time: its first look drops it.
-    let set_at = now(70_000_000);
-    set(&mut e, &set_at, 60);
-    drop(e);
-    let mut back = now(70_000_000 + 60_000 + HOUR);
+    let mut back = woke;
     back.boot_id = "boot-b".into();
     back.boot_ms = 5_000;
     let mut e = open(disk.clone(), &back);
     e.tick(&back).unwrap();
-    assert!(due(&e, &back).oldest.is_none());
-    let dropped = dropped_late(&disk);
-    assert_eq!(dropped.len(), 2);
-    assert_eq!(dropped[1]["late_by_ms"], HOUR);
+    let oldest = due(&e, &back).oldest.unwrap();
+    assert_eq!((oldest.id, oldest.late_by_ms), (1, Some(66_240_000)));
+    ack(&mut e, &back, 1, 1);
+    assert_eq!(due_of(&e, &back), Some(tablet));
+    ack(&mut e, &back, tablet, 1);
+    assert_eq!(e.counts(&back), (0, 0, 0));
+    assert_eq!(said(&mut e, &back, None).len(), 2);
 }
 
-/// A daily reminder missed by more than two hours: that day's is dropped,
-/// and the next goes on, as an acknowledged one does.
+/// A daily one missed for days is due once, late by its newest, and goes on with the next.
 #[test]
-fn a_repeat_too_late_drops_only_that_occurrence() {
+fn a_repeat_missed_for_days_is_due_once_and_goes_on() {
     let disk = Disk::default();
     let mut e = open(disk.clone(), &now(0));
-    create(
-        &mut e,
-        &now(0),
-        When::Daily {
-            time: "09:00".into(),
-            zone: None,
-        },
-    );
+    let daily = When::Daily {
+        time: "09:00".into(),
+        zone: None,
+    };
+    create(&mut e, &now(0), daily);
     let first = get(&mut e, &now(0), 1)["due_unix_ms"].as_i64().unwrap();
     drop(e);
     let mut at = now(0);
     at.boot_id = "boot-b".into();
     at.boot_ms = 1_000;
-    at.unix_ms = first + 3 * HOUR as i64;
+    at.unix_ms = first + 2 * 86_400_000 + 3 * HOUR as i64;
     let mut e = open(disk.clone(), &at);
     e.tick(&at).unwrap();
-    assert!(due(&e, &at).oldest.is_none());
+    let late = due(&e, &at).oldest.unwrap();
+    assert_eq!(late.late_by_ms, Some(3 * HOUR));
+    ack(&mut e, &at, 1, late.delivery);
     let item = get(&mut e, &at, 1);
-    assert_eq!(item["delivery"], 2);
-    assert_eq!(item["due_unix_ms"].as_i64(), Some(first + 86_400_000));
-    assert_eq!(dropped_late(&disk)[0]["late_by_ms"], 3 * HOUR);
+    assert_eq!(item["state"], "scheduled");
+    assert_eq!(item["due_unix_ms"].as_i64(), Some(first + 3 * 86_400_000));
 }
 
-/// A clock not yet trusted tells no lateness: nothing is dropped on it.
+/// A store with some that an older build dropped is read, and a person's `forget` reaches those too.
 #[test]
-fn nothing_is_dropped_on_a_clock_not_yet_trusted() {
+fn those_an_older_build_dropped_are_read_and_forgotten() {
     let disk = Disk::default();
     let mut e = open(disk.clone(), &now(0));
-    set_by(&mut e, &now(0), "Water the plant", None);
+    set_by(&mut e, &now(0), "Water the plant", Some(ANN));
+    e.tick(&now(HOUR)).unwrap();
+    ack(&mut e, &now(HOUR), 1, 1);
     drop(e);
-    let mut at = now(10 * HOUR);
-    at.boot_id = "boot-b".into();
-    at.boot_ms = 1_000;
-    at.wall_trusted = false;
-    let mut e = open(disk.clone(), &at);
-    e.tick(&at).unwrap();
-    assert_eq!(e.counts(&at).0, 1);
-    assert!(
-        disk.0
-            .lock()
+    let mut stored: Value =
+        serde_json::from_slice(disk.0.lock().unwrap().bytes.as_ref().unwrap()).unwrap();
+    stored["dropped_late"] = stored["said"].take();
+    stored.as_object_mut().unwrap().remove("said");
+    stored["last_receipt"] = Value::Null;
+    disk.0.lock().unwrap().bytes = Some(serde_json::to_vec(&stored).unwrap());
+    let kept = |disk: &Disk| {
+        let bytes = disk.0.lock().unwrap().bytes.clone().unwrap();
+        String::from_utf8(bytes)
             .unwrap()
-            .bytes
-            .as_ref()
-            .is_some_and(|b| { !String::from_utf8_lossy(b).contains("dropped_late") })
+            .contains("Water the plant")
+    };
+    let mut e = open(disk.clone(), &now(HOUR));
+    assert!(
+        said(&mut e, &now(HOUR), None).is_empty(),
+        "never told as said"
     );
+    assert!(kept(&disk));
+    let request = Request::Forget {
+        guard: guard(&e),
+        person: ANN.into(),
+    };
+    assert_eq!(e.answer(request, &now(HOUR)).unwrap()["ok"], true);
+    assert!(!kept(&disk));
 }
 
-/// #5447's P3: a timer rung just before its cut-off and acknowledged just
-/// after it is kept as said, not dropped: read for its offer 9 min 59 s
-/// late, acknowledged at 10 min 1 s. One never offered is dropped at 10 min
-/// 1 s, and one offered but never acknowledged is dropped a minute after
-/// its last read before the cut-off; reads after it don't renew that.
-#[test]
-fn a_timer_offered_before_its_cut_off_and_acked_after_it_is_kept_as_said() {
-    use pai_schedule::engine::OFFERED_HOLD_MS;
-    let disk = Disk::default();
-    let mut e = open(disk.clone(), &now(0));
-    set(&mut e, &now(0), 60);
-    set(&mut e, &now(0), 60);
-    let offered = now(60_000 + TIMER_TOO_LATE_MS - 1_000);
-    assert_eq!(get(&mut e, &offered, 1)["state"], "pending");
-    let after = now(60_000 + TIMER_TOO_LATE_MS + 1_000);
-    ack(&mut e, &after, 1, 1);
-    let kept = said(&mut e, &after, None);
-    assert_eq!(kept.len(), 1);
-    assert_eq!(kept[0]["id"], 1);
-    assert_eq!(kept[0]["late_by_ms"], TIMER_TOO_LATE_MS + 1_000);
-    let dropped = dropped_late(&disk);
-    assert_eq!(dropped.len(), 1, "{dropped:?}");
-    assert_eq!(dropped[0]["id"], 2, "the one never offered");
-
-    // Offered just before the cut-off and never acknowledged: read again
-    // after it, still held for a minute from the read before it, then
-    // dropped.
-    let at = now(HOUR);
-    set(&mut e, &at, 60);
-    let due = HOUR + 60_000;
-    let before = now(due + TIMER_TOO_LATE_MS - 1_000);
-    get(&mut e, &before, 3);
-    get(&mut e, &now(due + TIMER_TOO_LATE_MS + 30_000), 3);
-    let held = now(due + TIMER_TOO_LATE_MS - 1_000 + OFFERED_HOLD_MS);
-    e.tick(&held).unwrap();
-    assert_eq!(due_of(&e, &held), Some(3));
-    let gone = now(due + TIMER_TOO_LATE_MS + OFFERED_HOLD_MS);
-    e.tick(&gone).unwrap();
-    assert_eq!(due_of(&e, &gone), None);
-    assert_eq!(dropped_late(&disk).len(), 2);
-}
 fn due_of(engine: &Engine<Disk>, at: &ClockSample) -> Option<u64> {
     due(engine, at).oldest.map(|oldest| oldest.id)
 }
@@ -3250,6 +3211,62 @@ fn full_store_names_every_unscheduled_page_and_fills_a_freed_place() {
     assert_eq!(e.answer(list, &at).unwrap()["skills"], json!([]));
 }
 
+/// An item as the build in people's homes reads it (`main` of 26 December, schema 2): its text is a string, and
+/// it knows three kinds of repeat.
+fn read_at_home(item: &Value) -> bool {
+    let known = |deadline: &Value| {
+        let repeat = &deadline["repeat"];
+        repeat.is_null() || ["daily", "weekly", "every"].contains(&repeat["kind"].as_str().unwrap())
+    };
+    let snooze = item.get("snooze").is_none_or(|s| s.is_null() || known(s));
+    item["text"].is_string() && known(&item["deadline"]) && snooze
+}
+
+/// A lamp that goes back to the build before keeps its alarms: that one reads the store, sounds what it knows and
+/// writes the rest back as it is. With the next update those are there again.
+#[test]
+fn the_build_before_sounds_the_ordinary_alarms_and_keeps_the_new_kinds() {
+    use std::collections::BTreeMap;
+    let disk = Disk::default();
+    let mut e = open(disk.clone(), &now(0));
+    set(&mut e, &now(0), 60);
+    let time = || "08:30".to_owned();
+    let weekdays = When::Weekdays {
+        time: time(),
+        zone: None,
+    };
+    create(&mut e, &now(0), weekdays.clone());
+    schedule_skill(&mut e, &now(0), weekdays);
+    let days = pai_msgs::SkillTime::Days {
+        time: time(),
+        days: vec!["monday".into(), "friday".into()],
+    };
+    let pages = BTreeMap::from([("agenda".into(), days)]);
+    e.installed(Some(&pages), &now(0)).unwrap();
+    drop(e);
+    let stored = || -> Value {
+        let state = disk.0.lock().unwrap();
+        serde_json::from_slice(state.bytes.as_ref().unwrap()).unwrap()
+    };
+    let mut store = stored();
+    assert!(store["schema"].as_u64().unwrap() <= 2, "{store}");
+    let items = store["items"].as_array().unwrap().clone();
+    let (ordinary, new): (Vec<_>, Vec<_>) = items.into_iter().partition(read_at_home);
+    assert_eq!((ordinary.len(), new.len()), (1, 3));
+    assert_eq!(ordinary[0]["text"], "Call Maria");
+    // It has sounded its one, and saved what it can't read as it was.
+    store["items"] = json!(new);
+    store["last_receipt"] = Value::Null;
+    store["revision"] = json!(store["revision"].as_u64().unwrap() + 2);
+    disk.0.lock().unwrap().bytes = Some(serde_json::to_vec(&store).unwrap());
+    let mut e = open(disk.clone(), &now(1_000));
+    assert_eq!((e.unread(), e.set_aside()), (0, None));
+    e.installed(Some(&pages), &now(1_000)).unwrap();
+    set(&mut e, &now(1_000), 60);
+    let kept = stored()["items"].as_array().unwrap()[..3].to_vec();
+    assert_eq!(kept, new);
+}
+
 #[test]
 fn installed_page_on_two_days_has_one_slot_through_friday_and_a_restart() {
     use std::collections::BTreeMap;
@@ -3268,7 +3285,7 @@ fn installed_page_on_two_days_has_one_slot_through_friday_and_a_restart() {
     let day = |n: u64| now(n * 86_400_000 + 1_800_000);
     let mut e = open(disk.clone(), &now(0));
     e.installed(Some(&pages), &now(0)).unwrap(); // Wednesday
-    assert_eq!(schema(), 5);
+    assert_eq!(schema(), 1);
     assert_eq!(e.next().items.len(), 1);
     let id = e.next().items[0].id;
     for (offset, delivery) in [

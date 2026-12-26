@@ -27,7 +27,7 @@
 //!   with nothing said. Judged again before each line: a face or a voice
 //!   that comes stops it after the line said, with [`STOP_LINE`] alone.
 //!   In the voice's private room (`PAI_PRIVATE_ROOM=on`,
-//!   `pai_voice::person::private_room`, the owner's call on 6 Nov) no
+//!   `crate::lines::private_room`, the owner's call on 6 Nov) no
 //!   ownership check runs: one face alone in view will do, with no owner's
 //!   name or known face. Counting faces is not an ownership check, so two
 //!   faces still hold it and a face that comes still stops it; a voice
@@ -464,7 +464,7 @@ pub struct Seen {
     pub paused: bool,
     /// In the lamp's quiet hours or the skill's own `[quiet]`.
     pub quiet: bool,
-    /// The voice's private room (`pai_voice::person::private_room`): no
+    /// The voice's private room (`crate::lines::private_room`): no
     /// ownership check, so the owner's name and their known face are not
     /// asked; one face alone in view and no voice still are.
     pub private_room: bool,
@@ -587,7 +587,7 @@ pub trait Room {
     /// [`SAY_WHY_EVERY`]. The default keeps nothing.
     fn waits(&mut self, _why: &str) {}
     /// Says `text` as exact words as the answer to the conversation that
-    /// asked the run (`pai_voice::made_run::answers_now`), with no gate of
+    /// asked the run, with no gate of
     /// a read's: Ok once it began, or whenever it may have (its outcome
     /// lost: the say socket timed out or closed with the line queued), so it
     /// is never said twice; Err only when the voice surely never played it
@@ -683,7 +683,7 @@ pub const NOT_JUST_YOU: &str = "I'll tell you when it's just you.";
 pub enum Asker {
     /// Its owner, asked by voice now: in the private room
     /// (`PAI_PRIVATE_ROOM`) whoever asked; outside it the owner the voice
-    /// heard (the person scope naming them, `pai_voice::made_run`).
+    /// heard (the person scope naming them).
     Owner,
     /// Asked by voice now by anyone else: a guest, or nobody named.
     Another,

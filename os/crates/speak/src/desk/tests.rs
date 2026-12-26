@@ -14,6 +14,7 @@ fn ask(id: &str) -> Ask {
         asked_us: S,
         by_us: 5 * S,
         waits: false,
+        own: false,
         line: None,
         voice: None,
         gives_way: false,
@@ -453,6 +454,114 @@ fn an_answer_lets_whoever_goes_on_finish() {
     assert_eq!(room.steps(3), ["a: begun"]);
 }
 
+/// The answer to a person's line, as the door knows it.
+fn for_somebody(id: &str) -> Ask {
+    Ask {
+        whose: ActFor::Person,
+        ..answer(id)
+    }
+}
+
+/// Beside a radio somebody always speaks. Whoever asked is answered all the same, from the first word to the last, also
+/// in the radio's pauses and as its line ends.
+#[test]
+fn an_answer_does_not_wait_for_a_voice_that_was_there_already() {
+    let mut room = Room::new();
+    room.desk
+        .talks(of_line("l-1", TurnState::Ended, Some(true)));
+    room.desk.judged(&verdict("l-1", true));
+    room.desk.talks(of_line("l-2", TurnState::GoesOn, None));
+    room.desk.ask(for_somebody("a"), line("t-a")).unwrap();
+    assert_eq!(room.steps(4), ["a: begun"]);
+    // The radio's line ends, its words are not read yet, and none of that stops the answer.
+    room.desk.talks(of_line("l-2", TurnState::Ended, None));
+    assert_eq!(room.steps(80), ["a: begun", "a: Did - - 8"]);
+    assert_eq!(room.heard(), 9 * 1_600);
+}
+
+/// What a person sent from the app, or what the lamp owes, is said beside a radio, though it is no talk. What it says of its
+/// own accord isn't, though it be one: a hello said into the talk of two people.
+#[test]
+fn beside_that_voice_it_counts_whose_the_words_are_and_not_what_they_are() {
+    for (whose, talk, said) in [
+        (ActFor::Person, false, true),
+        (ActFor::Owed, false, true),
+        (ActFor::Own, false, false),
+        (ActFor::Own, true, false),
+    ] {
+        let mut room = Room::new();
+        room.desk.talks(of_line("l-2", TurnState::GoesOn, None));
+        let ask = if talk { answer("a") } else { ask("a") };
+        let ask = Ask {
+            whose,
+            waits: true,
+            ..ask
+        };
+        room.desk.ask(ask, line("t-a")).unwrap();
+        assert_eq!(
+            !room.steps(20).is_empty(),
+            said,
+            "{whose:?}, a talk: {talk}"
+        );
+    }
+}
+
+/// Somebody who speaks up beside the radio is waited for as ever: by a line of their own, or because the line that went
+/// on is said to be theirs now.
+#[test]
+fn an_answer_waits_for_whoever_speaks_up_beside_that_voice() {
+    for line_of_theirs in ["l-3", "l-2"] {
+        let mut room = Room::new();
+        room.desk.talks(of_line("l-2", TurnState::GoesOn, None));
+        room.desk.ask(for_somebody("a"), line("t-a")).unwrap();
+        assert_eq!(room.steps(4), ["a: begun"]);
+        room.desk
+            .talks(of_line(line_of_theirs, TurnState::Speaking, None));
+        room.steps(20);
+        let heard = room.heard();
+        assert_eq!(room.steps(100), ["a: begun"], "{line_of_theirs}");
+        assert_eq!(room.heard(), heard, "{line_of_theirs}");
+    }
+}
+
+/// Handed over as somebody begins to speak, a remark of the lamp's own waits. It isn't said between their line and its
+/// answer, nor is the rest of one; if they spoke to somebody else it is. A program's line stays, and goes behind an answer asked by then.
+#[test]
+fn its_own_remark_never_goes_before_the_answer_somebody_waits_for() {
+    let own = |id: &str| Ask {
+        own: true,
+        ..waits(id)
+    };
+    for for_it in [false, true] {
+        let mut room = Room::new();
+        room.desk.talks(of_line("l-1", TurnState::Speaking, None));
+        room.desk.ask(own("a"), line("t-a")).unwrap();
+        room.desk.ask(own("b"), line("t-b")).unwrap();
+        room.desk
+            .talks(of_line("l-1", TurnState::Ended, Some(true)));
+        assert!(room.steps(10).is_empty());
+        room.desk.judged(&verdict("l-1", for_it));
+        let told = room.steps(160);
+        if for_it {
+            let over = ["a", "b"].map(|id| format!("{id}: Dropped user_interrupted person 0"));
+            assert_eq!(told, over);
+        } else {
+            let said = ["a: begun", "a: Did - - 8", "b: begun", "b: Did - - 8"];
+            assert_eq!(told, said);
+        }
+    }
+    let mut room = Room::new();
+    room.desk.talks(of_line("l-1", TurnState::Speaking, None));
+    room.desk.ask(waits("tea"), line("t-t")).unwrap();
+    room.desk
+        .talks(of_line("l-1", TurnState::Ended, Some(true)));
+    room.desk.judged(&verdict("l-1", true));
+    room.desk.ask(answer("a"), line("t-a")).unwrap();
+    let told = room.steps(160);
+    assert_eq!(told[..2], ["a: begun", "a: Did - - 8"]);
+    assert_eq!(told[2..], ["tea: begun", "tea: Did - - 8"]);
+}
+
 /// The mind's own answer to `l-1`: its cause is what the mind decided, and the line is named beside it.
 fn minds(id: &str) -> Ask {
     let line = json!({"text": "", "by": "lamp", "source": "reply", "answers": "l-1"});
@@ -505,6 +614,62 @@ fn it_thinks_from_the_end_of_a_line_for_it_until_its_answer_is_heard() {
     });
     room.steps(100);
     assert_eq!(room.desk.state(), Voice::Resting);
+}
+
+/// `voice/now` names a line from when it is settled as said to the lamp (contract 0.120), so `pai-act` gives a remark
+/// of the lamp's own no turn between a question and its answer; and until that answer is over.
+#[test]
+fn it_answers_a_line_from_when_that_is_known_to_be_for_it() {
+    let mut room = Room::new();
+    room.desk.talks(of_line("l-1", TurnState::Speaking, None));
+    room.desk.judged(&early("l-1"));
+    assert_eq!(room.desk.answers(), None, "it may turn out to be nobody's");
+    room.desk
+        .talks(of_line("l-1", TurnState::Ended, Some(true)));
+    room.desk.judged(&verdict("l-1", true));
+    assert_eq!(
+        room.desk.answers(),
+        Some(("l-1", true)),
+        "nothing is asked yet"
+    );
+    room.desk.ask(minds("a"), line("t-a")).unwrap();
+    assert_eq!(room.steps(3), ["a: begun"]);
+    assert_eq!(room.desk.answers(), Some(("l-1", false)));
+    room.steps(100);
+    assert_eq!(room.desk.answers(), None);
+    room.desk.judged(&verdict("l-2", false));
+    assert_eq!(room.desk.answers(), None, "said to somebody else");
+}
+
+/// Each line is settled by itself. One said earlier but settled later isn't the one it owes an answer, whether the
+/// newer one is settled too or still being said (Reviewer 4 on #12992): both answers would wait for each other.
+#[test]
+fn an_older_line_settled_later_takes_no_newer_ones_place() {
+    let settled = |line: &str, ended_us: u64| CallVerdict {
+        ended_us: Some(ended_us),
+        ..verdict(line, true)
+    };
+    let mut room = Room::new();
+    room.desk.judged(&settled("l-2", 2 * S));
+    room.desk.judged(&settled("l-1", S));
+    assert_eq!(room.desk.answers(), Some(("l-2", true)));
+    room.desk.judged(&settled("l-3", 3 * S));
+    assert_eq!(room.desk.answers(), Some(("l-3", true)));
+
+    let mut room = Room::new();
+    for line in ["l-1", "l-2"] {
+        room.desk.talks(of_line(line, TurnState::Speaking, None));
+    }
+    room.desk.judged(&early("l-2"));
+    room.desk.judged(&settled("l-1", S));
+    assert_eq!(room.desk.state(), Voice::Listening);
+    room.desk.judged(&settled("l-2", 2 * S));
+    assert_eq!(room.desk.answers(), Some(("l-2", true)));
+    // A call that was never settled holds up no later line.
+    room.desk.judged(&early("l-2"));
+    room.desk.talks(of_line("l-3", TurnState::Speaking, None));
+    room.desk.judged(&settled("l-3", 3 * S));
+    assert_eq!(room.desk.answers(), Some(("l-3", true)));
 }
 
 /// Somebody calls it over its own words: they are silent, and it listens. An answer that sounds in a pause of its
@@ -609,6 +774,16 @@ fn it_thinks_no_longer_once_no_answer_comes() {
         room.desk.decided(&decision(said, "l-1", &[]));
         assert_eq!(room.desk.state(), is);
     }
+    // Its answer is over, and none of it came here.
+    let mut over = decision(true, "l-1", &[]);
+    over.over = Some(pai_msgs::AnswerOver::Cut);
+    let mut room = Room::new();
+    room.desk.judged(&verdict("l-1", true));
+    room.desk.decided(&over);
+    assert_eq!(
+        (room.desk.state(), room.desk.answers()),
+        (Voice::Resting, None)
+    );
     // A line it heard half of before the hearing went; one that was heard out still gets its answer.
     for (heard, is) in [
         (early("l-1"), Voice::Resting),

@@ -289,15 +289,14 @@ struct Lamp {
     said: Vec<String>,
 }
 
-/// Every binary the product starts, the voice's worker and same-voice
-/// check, and the body's factory tools: a line of text each.
+/// Every binary the product starts, the hearing's worker, and the body's
+/// factory tools: a line of text each.
 fn binaries() -> Vec<String> {
     let mut names: Vec<String> = install::parts()
         .into_iter()
         .map(|part| part.binary)
         .collect();
     names.push("pai-turn-end".into());
-    names.push("pai-same-voice".into());
     names.push("pai-body-measure".into());
     names.push("pai-body-mood".into());
     names
@@ -448,14 +447,8 @@ fn a_blank_lamp_gets_every_part_its_units_and_nothing_started() {
         let binary = fs::read_to_string(current.join(&part.binary)).unwrap();
         assert_eq!(binary, format!("{} of build 188\n", part.binary));
     }
-    // The hearing's worker beside it, where it starts it, and the same-voice check.
-    for worker in ["pai-turn-end", "pai-same-voice"] {
-        assert!(
-            lamp.on(&format!("/opt/pai/hear/current/{worker}"))
-                .is_file(),
-            "{worker}"
-        );
-    }
+    // The hearing's worker beside it, where it starts it.
+    assert!(lamp.on("/opt/pai/hear/current/pai-turn-end").is_file());
     // The body's factory tools beside the body, where steps.sh runs them (#2189).
     for tool in ["pai-body-measure", "pai-body-mood"] {
         assert!(
@@ -1473,11 +1466,12 @@ fn section<'a>(text: &'a str, name: &str) -> Vec<&'a str> {
     lines
 }
 
-const HARDWARE_UNITS: [(&str, &str); 17] = [
+const HARDWARE_UNITS: [(&str, &str); 18] = [
     ("pai-sound.service", "voice"),
     ("pai-hear.service", "voice"),
     ("pai-speak.service", "voice"),
     ("pai-stop.service", "voice"),
+    ("pai-same-voice.service", "voice"),
     ("pai-name.service", "voice"),
     ("pai-phonon.service", "voice"),
     ("pai-ears.service", "ears"),
@@ -1543,9 +1537,11 @@ fn hardware_start_allowed(root: &Path, name: &str) -> bool {
 fn a_legacy_lamp_without_robot_or_markers_can_start_every_hardware_unit_after_an_update() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path();
-    // Already set up, with its account's key, and the optional voice that Phonon needs.
+    // Already set up, with its account's key, the optional voice that Phonon needs, and the model
+    // by which voices are told apart, which a round fetches.
     for path in [
         "var/lib/pai-setup/done",
+        "opt/pai/same-voice/current/3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx",
         "etc/pai/voice/credential",
         "etc/pai/voice/own/phonon.voice",
     ] {
@@ -1673,8 +1669,8 @@ fn every_part_of_the_lamp_waits_for_setups_marker_itself() {
     // pai-search, the mind's web look-ups; 42 since pai-call runs inside pai-mind; 43 with
     // what a new lamp has met (pai-setup-meeting, contract 0.212); 44 with setup's settings
     // program (pai-setup-settings); 47 with pai-sound, pai-hear, pai-speak and pai-stop in
-    // pai-voice's place; 46 since pai-actions went.
-    assert_eq!(gated.len(), 46, "{gated:?}");
+    // pai-voice's place; 46 since pai-actions went; 47 with pai-same-voice, which the old voice ran as a child.
+    assert_eq!(gated.len(), 47, "{gated:?}");
     for outside in ["lamp-update.service", "pai-records.timer"] {
         assert!(!gated.contains(&outside), "{outside}");
     }
@@ -4441,7 +4437,10 @@ fn the_pinned_models_are_the_ones_their_parts_check() {
         "d09ea533d033a688f02ba625dce295bb93c66bf6f1707f77990df3a2697ecc35"
     );
     let same_voice = models.iter().find(|m| m.path.ends_with(campplus)).unwrap();
-    assert_eq!(same_voice.path, format!("/opt/pai/hear/current/{campplus}"));
+    assert_eq!(
+        same_voice.path,
+        format!("/opt/pai/same-voice/current/{campplus}")
+    );
     assert_eq!(same_voice.url, format!("{same_voice_release}{campplus}"));
     assert_eq!(same_voice.bytes, 29_596_978);
     assert!(same_voice.archive.is_none());
@@ -8050,24 +8049,24 @@ fn no_other_lampos_unit_can_write(folder: &str, state_directory: Option<&str>) {
     }
 }
 
-/// A build that carries no same-voice check still
-/// installs every part; the check is said missing, once, and not put beside
-/// `pai-hear`, while the turn-end worker still is.
+/// A build that carries no factory tool of the body's still
+/// installs every part; the tool is said missing, once, and not put beside
+/// `pai-body`, while the other still is.
 #[test]
-fn a_build_without_the_same_voice_check_still_installs() {
-    let mut lamp = Lamp::new(188, &["pai-same-voice"]);
+fn a_build_without_a_factory_tool_still_installs() {
+    let mut lamp = Lamp::new(188, &["pai-body-mood"]);
     lamp.install().unwrap();
-    assert!(lamp.on("/opt/pai/hear/current/pai-hear").is_file());
-    assert!(lamp.on("/opt/pai/hear/current/pai-turn-end").is_file());
-    assert!(!lamp.on("/opt/pai/hear/current/pai-same-voice").exists());
+    assert!(lamp.on("/opt/pai/body/current/pai-body").is_file());
+    assert!(lamp.on("/opt/pai/body/current/pai-body-measure").is_file());
+    assert!(!lamp.on("/opt/pai/body/current/pai-body-mood").exists());
     let said: Vec<&String> = lamp
         .said
         .iter()
-        .filter(|line| line.contains("pai-same-voice"))
+        .filter(|line| line.contains("pai-body-mood"))
         .collect();
     assert_eq!(said.len(), 1, "{:?}", lamp.said);
     assert!(
-        said[0].contains("build 188 carries no pai-same-voice"),
+        said[0].contains("build 188 carries no pai-body-mood"),
         "{said:?}"
     );
 }

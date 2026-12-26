@@ -18,7 +18,10 @@ const SERVER: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-act.service", "pa
 /// The action layer, as a skill's run asks it.
 #[derive(Clone)]
 pub struct Acts {
+    /// Asked on: the host's clock, as every ask.
     bus: Bus,
+    /// Where what it does is told.
+    topics: Bus,
     /// Callers open and not in a call now. Opening one takes longer than the ask itself, and runs ask
     /// beside each other, so each takes one from here or opens its own, and leaves it for the next.
     open: Arc<Mutex<Vec<Client>>>,
@@ -29,13 +32,23 @@ impl Acts {
     pub fn on(bus: &Bus) -> Self {
         Self {
             bus: bus.clone(),
+            topics: bus.clone(),
             open: Arc::default(),
         }
     }
 
-    /// The bus it is asked on, where the ends of its acts come.
-    pub fn bus(&self) -> &Bus {
-        &self.bus
+    /// The ends of its acts are heard on `topics`. An ask keeps the host's clock; what is told of an act has the
+    /// topics', a scene's in a scene, and judged by the other it would long be past.
+    pub fn hears_on(self, topics: &Bus) -> Self {
+        Self {
+            topics: topics.clone(),
+            ..self
+        }
+    }
+
+    /// Where the ends of its acts come.
+    pub fn topics(&self) -> &Bus {
+        &self.topics
     }
 
     /// One caller opened now, so that the first ask doesn't wait for it: opening writes what it asks
@@ -175,7 +188,6 @@ pub fn act(
         withheld: None,
         forgot_us: None,
         drawn: None,
-        work: None,
         piece: None,
         said_us: None,
         caller: None,
@@ -187,6 +199,29 @@ pub fn act(
 mod tests {
     use super::*;
     use serde_json::json;
+
+    /// In a scene the end of an act has the scene's clock, and is heard all the same. On the bus the ask goes by it
+    /// counts as another boot's: each skill that spoke there waited for its own words for good.
+    #[test]
+    fn the_end_of_an_act_is_heard_on_the_scenes_clock() {
+        use pai_msgs::RobotOutcome;
+        let dir = tempfile::tempdir().unwrap();
+        let hosts = Bus::new(dir.path()).unwrap().boot_id(Some("host"));
+        let scene = hosts.clone().clocks(|| 1_766_000_000_000, || 5_000_000);
+        let scene = scene.boot_id(Some("scene"));
+        let hears = |bus: &Bus, name| bus.subscribe(RobotOutcome::TOPIC, name).unwrap();
+        let acts = Acts::on(&hosts);
+        let mut before = hears(acts.topics(), "asks");
+        let acts = acts.hears_on(&scene);
+        let mut ends = hears(acts.topics(), "ends");
+        let declared = RobotOutcome::declaration();
+        let mut act = (scene.publisher_declared(RobotOutcome::TOPIC, &declared, "act")).unwrap();
+        act.stamp_monotonic_clock();
+        act.publish_json(5_000_000, &json!({"ask": "l-1"})).unwrap();
+        let within = Duration::from_millis(500);
+        assert!(ends.recv(within).unwrap().is_some());
+        assert!(before.recv(Duration::ZERO).unwrap().is_none());
+    }
 
     /// Words as they are go whole, a note as what to say, and a sound is no line.
     #[test]

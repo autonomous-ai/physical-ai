@@ -532,6 +532,7 @@ fn the_picture_says_of_here_that_somebody_is_and_no_time() {
         since_us: 1,
         nobody_since_us: Some(2),
         heard_us: Some(3),
+        felt_us: Some(6),
         unseen_since_us: Some(4),
         last_sign_us: Some(5),
     };
@@ -623,6 +624,41 @@ fn worded(at_us: u64, words: &str) -> Fresh {
         }],
         line_ids: vec![format!("line-{at_us}")],
         ..heard(words)
+    }
+}
+
+/// "Hey Helen" was "Hey Lamp", written down wrong: the mind says so with its verdict, and from then on the
+/// line has the lamp's name wherever the stream tells it. Said of no line, the words stay as they are, and so
+/// does a line that was written right.
+#[tokio::test]
+async fn a_line_that_opens_with_its_own_name_is_told_with_it() {
+    const HELEN: &str = "Hey Helen, what does Helen want?";
+    const LAMP: &str = "Hey Lamp, what does Helen want?";
+    for (words, named, is) in [
+        (HELEN, true, LAMP),
+        (HELEN, false, HELEN),
+        (LAMP, true, LAMP),
+    ] {
+        let model = Scripted::new(vec![Turn::says(&[RECORD]), Turn::says(&[RECORD])]);
+        let mut stream = Stream::new(model.clone(), "opening".into());
+        let mut first = worded(1_000_000, words);
+        let id = first.line_ids[0].clone();
+        first.lines = vec![json!({"line": id, "words": words}).to_string()];
+        first.events = vec![format!("called ({id})")];
+        let verdict = json!({"line": id, "called": {"open": true, "why": "for_me"}, "waited_ms": 9,
+            "at_us": 9, "settled": true, "name_confirmed": named});
+        first.judged(serde_json::from_value(verdict).unwrap());
+        stream.poll(1_000_000, &awake(), first);
+        until_said(&mut stream, 2_000_000, &awake()).await;
+        stream.poll(3_000_000, &awake(), called("and now?"));
+        until_said(&mut stream, 4_000_000, &awake()).await;
+        let asked = model.asked();
+        assert_eq!(asked.len(), 2);
+        for ask in &asked {
+            let told = json!(ask.messages).to_string();
+            let has = [HELEN, LAMP].map(|line| told.contains(line));
+            assert_eq!(has, [is == HELEN, is == LAMP], "{told}");
+        }
     }
 }
 
@@ -1822,7 +1858,12 @@ async fn a_skill_it_asked_for_is_told_until_it_is_over() {
 #[tokio::test]
 async fn a_skill_lost_in_a_restart_of_the_tasks_part_is_told_as_lost() {
     let own = "seeing: a desk\nlistening: nothing\nactions:\n- task: be a storm {\"skill\": \"act-it-out\"}";
-    for (since_us, lost) in [(1_500_000, false), (2_500_000, true)] {
+    for (since_us, waits, lost) in [
+        (1_500_000, false, false),
+        (2_500_000, false, true),
+        // Its work waits its turn there: neither lost nor begun.
+        (2_500_000, true, false),
+    ] {
         let model = Scripted::new(
             [own, RECORD, RECORD]
                 .map(|said| Turn::says(&[said]))
@@ -1833,7 +1874,11 @@ async fn a_skill_lost_in_a_restart_of_the_tasks_part_is_told_as_lost() {
         tokio::time::sleep(Duration::from_millis(20)).await;
         stream.poll(2_000_000, &awake(), Fresh::default());
         tokio::time::sleep(Duration::from_millis(20)).await;
-        let said = json!({"store_id": "5".repeat(32), "since_us": since_us, "tasks": []});
+        let mut said = json!({"store_id": "5".repeat(32), "since_us": since_us, "tasks": []});
+        if waits {
+            said["tasks"] = json!([{"id": 3, "status": "started", "line_us": 7, "ask": "1-0",
+                "skill": "act-it-out", "waits_for": "turn"}]);
+        }
         let view = View {
             works: serde_json::from_value(said).unwrap(),
             ..awake()
@@ -3580,8 +3625,8 @@ async fn a_skill_an_agent_does_goes_to_the_tasks() {
     let start = picks[0].skill_request().expect("a start");
     start.check().unwrap();
     assert_eq!(
-        (start.skill.as_str(), start.from),
-        ("act-it-out", pai_msgs::ActFrom::Thought)
+        (start.skill.as_deref(), start.from),
+        (Some("act-it-out"), pai_msgs::ActFrom::Thought)
     );
 }
 
@@ -5152,6 +5197,11 @@ async fn the_moment_says_what_its_voice_looks_up_and_what_it_says_at_its_time() 
     let words = work(json!({})).await;
     let at_it = "your agent is still at it, for 4 s now, and your voice tells them itself what comes of it.\n";
     assert!(words.contains(&format!("{asked} {at_it}{rest}")), "{words}");
+    // It waits its turn: nobody is at it.
+    let words = work(json!({"waits_for": "turn"})).await;
+    let waits = "it was asked for 4 s ago and hasn't begun, as it waits its turn, and your voice tells them \
+                 itself what comes of it.\n";
+    assert!(words.contains(&format!("{asked} {waits}{rest}")), "{words}");
     // Not told yet, it is told how the work stands: what still goes on isn't ready.
     for (stands, told) in [
         (
@@ -5763,8 +5813,8 @@ async fn a_skill_the_thinking_starts_is_the_lamps_own() {
         (&None, None, &None)
     );
     assert_eq!(
-        (start.skill.as_str(), start.words.as_str()),
-        ("act-it-out", "be a cat")
+        (start.skill.as_deref(), start.words.as_str()),
+        (Some("act-it-out"), "be a cat")
     );
 }
 
