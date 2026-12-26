@@ -136,7 +136,7 @@ impl VoiceSentence {
 }
 
 /// `voice/saying`: a piece of what `pai-speak` says, most often a sentence, with its words and where
-/// they lie in the ask's sound (contract 0.286). Said as that piece's sound begins to come, before any
+/// they lie in the ask's sound (contract 0.292). Said as that piece's sound begins to come, before any
 /// of it is heard, and once more with its end as all of it has. Counted in the samples that
 /// `speaker/played` counts, so with it a listener knows when each of the lamp's own words sounds.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

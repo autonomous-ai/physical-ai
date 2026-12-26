@@ -139,6 +139,36 @@ fn one_sounds_at_a_time_and_each_ends_once() {
     assert_eq!(room.desk.more(piece("t-a", 2, "x", None)), Err("cut"));
 }
 
+/// Somebody is answered though a line of another program sounds just then, and before the lines
+/// that wait to be said to nobody in particular.
+#[test]
+fn an_answer_waits_for_the_line_that_sounds_and_goes_before_the_others() {
+    let answer = |id: &str| Ask {
+        line: Some(SaidLine {
+            text: String::new(),
+            by: pai_msgs::LineBy::Lamp,
+            source: LineSource::Reply,
+            app: None,
+            request: None,
+            cut: false,
+            scope: None,
+            ask: Some(id.to_owned()),
+            own: None,
+            answers: None,
+        }),
+        ..waits(id)
+    };
+    let mut room = Room::new();
+    room.desk.ask(ask("app"), line("t-app")).unwrap();
+    room.desk.ask(waits("timer"), line("t-timer")).unwrap();
+    room.desk.ask(answer("a"), line("t-a")).unwrap();
+    room.desk.ask(answer("b"), line("t-b")).unwrap();
+    let begun: Vec<_> = (room.steps(400).iter())
+        .filter_map(|told| told.strip_suffix(": begun"))
+        .collect();
+    assert_eq!(begun, ["app", "a", "b", "timer"]);
+}
+
 #[test]
 fn an_end_names_who_ended_it_and_what_was_heard() {
     let long = "One two three four five six seven eight nine ten.";

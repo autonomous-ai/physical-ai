@@ -1,6 +1,6 @@
 //! The plain microphone in the base (`mic1/audio`). It writes a person down better than the voice board's, but the lamp's
 //! own voice is loud in it, and it doesn't hear who speaks softly. So a line is read from it when it hears them and the
-//! lamp made no sound as the line began, and from `mic2/audio` otherwise. Who speaks and until when is told from `mic2/audio` alone ([`crate::turn`]).
+//! lamp makes no sound, and from `mic2/audio` otherwise: from there on, if the lamp begins to speak in its middle. Who speaks and until when is told from `mic2/audio` alone ([`crate::turn`]).
 //!
 //! Both say when their sound was heard, on the lamp's one clock. Its own blocks follow each other by their count, never
 //! by those times, which come some milliseconds early or late. The ears lose one now and then (66 in 20 minutes on a
@@ -18,6 +18,8 @@ struct Block {
 
 /// The open line's sound comes from here.
 struct Follows {
+    /// Its sound begins here.
+    from_us: u64,
     /// Handed on as far as this.
     through_us: u64,
     /// What the other microphone heard since: the line goes on with it, should this one stop.
@@ -51,9 +53,11 @@ fn all(blocks: Vec<Block>) -> Vec<i16> {
 }
 
 impl Plain {
-    /// The lamp's own speaker sounded until `end_us`.
-    pub fn lamp_sounded(&mut self, end_us: u64) {
+    /// The lamp's own speaker sounded until `end_us`. If that was in the open line, it goes on from the other microphone:
+    /// what that one heard since.
+    pub fn lamp_sounded(&mut self, end_us: u64) -> Option<Vec<i16>> {
         self.lamp_us = self.lamp_us.max(end_us);
+        self.other_from_here(|line| end_us > line.from_us)
     }
 
     /// Its next block, which the open line gets, if it is read from here. After a lost one, what the other microphone
@@ -112,6 +116,7 @@ impl Plain {
             .flat_map(|block| block.samples.iter().copied())
             .collect();
         self.line = Some(Follows {
+            from_us,
             through_us,
             other: Vec::new(),
         });
@@ -134,8 +139,12 @@ impl Plain {
     /// They spoke until `spoke_us` and pause now, or are done. What is missing if this microphone hasn't come so far:
     /// from here on the line is read from the other.
     pub fn spoke(&mut self, spoke_us: u64) -> Option<Vec<i16>> {
+        self.other_from_here(|line| line.through_us < spoke_us)
+    }
+
+    fn other_from_here(&mut self, when: impl Fn(&Follows) -> bool) -> Option<Vec<i16>> {
         self.line
-            .take_if(|line| line.through_us < spoke_us)
+            .take_if(|line| when(line))
             .map(|line| all(line.other))
     }
 
@@ -229,6 +238,24 @@ mod tests {
             let next = plain.heard(boot, 23, 480_000, block(23));
             assert_eq!(next, Some(block(23)));
         }
+    }
+
+    #[test]
+    fn once_the_lamp_sounds_in_a_line_the_other_goes_on() {
+        let mut plain = Plain::default();
+        heard(&mut plain, 0..20);
+        plain.begins(200_000, true).unwrap();
+        assert_eq!(plain.lamp_sounded(200_000), None, "told late, of before");
+        heard(&mut plain, 20..22);
+        other(&mut plain, 20..24);
+        let since = plain.lamp_sounded(470_000).unwrap();
+        assert_eq!(told(&since), [-22, -22, -23, -23]);
+        assert_eq!(heard(&mut plain, 22..24), [None, None]);
+        assert_eq!(plain.other(500_000, &[-24]), Some(vec![-24]));
+        // The next line begins in the quiet again.
+        plain.over();
+        heard(&mut plain, 24..60);
+        assert!(plain.begins(800_000, true).is_some());
     }
 
     #[test]
