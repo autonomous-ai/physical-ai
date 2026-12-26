@@ -343,6 +343,7 @@ const BEFORE_A_SERVICE: Duration = Duration::from_secs(4);
 /// The lamp's own lines, for one in English.
 fn own_lines() -> Vec<String> {
     let lines = pai_msgs::trouble::all("en").map(str::to_owned);
+    let lines = lines.chain(pai_msgs::word_for_word::all("en").map(str::to_owned));
     lines.chain([pai_care::line_here("en")]).collect()
 }
 
@@ -840,6 +841,23 @@ fn a_line_said_word_for_word_is_said_in_the_lamps_language() {
         }
         assert_eq!(sounded.trim(), said, "the very words that sound");
     }
+}
+
+/// With no internet a timer is told by its beginning, whose sound is kept; the person's own word for it can't be made.
+#[test]
+fn a_timer_is_told_with_no_voice_to_make_its_words() {
+    let kept = tempfile::tempdir().unwrap();
+    let status = Arc::new(AtomicU16::new(200));
+    let mut lamp = Lamp::keeping(vec![service_of(status.clone())], Some(kept.path().into()));
+    all_kept(kept.path());
+    status.store(503, Ordering::Relaxed);
+    let line = json!({"skill": "mind", "text": "Your timer is done. pasta", "exact": true,
+        "expires_in_ms": 9_000});
+    lamp.goal("c-timer", line).unwrap();
+    lamp.soon(|heard| !heard.is_empty());
+    let end = lamp.outcome();
+    // Heard to there and no further, and so it is told: the mind knows that the rest wasn't said.
+    assert_eq!((end.outcome, end.heard), (pai_msgs::Went::Failed, Some(16)));
 }
 
 /// A voice that died tells no end of what it had. The next one says that it is there before anything

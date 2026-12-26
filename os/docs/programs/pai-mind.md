@@ -71,7 +71,6 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `thought/step` (the design's; not seen in the code) | event | `pai-thought` |
 | `voice/care` | – | `pai-voice` |
 | `voice/line` | – | `pai-speak`, `pai-voice` |
-| `voice/link` | – | `pai-voice` |
 | `voice/now` | – | `pai-speak`, `pai-voice` |
 | `voice/playout` | – | `pai-voice` |
 | `voice/say` (the design's; not seen in the code) | – | by the design, not seen in the code: `pai-gate` |

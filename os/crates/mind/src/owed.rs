@@ -26,13 +26,15 @@
 //! - While the lamp is muted or its slide shut (`gate/senses`) it isn't asked, and stays due. What
 //!   was written before that, or before memory forgot something, is written anew.
 //! - When the model had no words for it, or kept quiet, the next ask is said in plain ones, made from the person's.
-//!   So it is while the voice's own service is away (`voice/link`): those are rendered already.
+//!   So it is while the internet is away (`robot/online`), in the lamp's language: the sound of how they begin is
+//!   kept. Heard to there and no further, it is told again when the internet is back, knowing what they heard.
 use crate::acts::{SCHEDULE_CALL, WORK_TOLD};
 use crate::held::{SaidTo, split};
 use crate::model::Ask;
 use crate::timers::To;
 use crate::work::GOES_ON;
 use crate::{Mind, clock};
+use pai_msgs::word_for_word::in_language;
 use pai_msgs::{
     ActFrom, ActRequest, ActionKind, RobotOutcome, ScheduleDue, StepAction, TaskWords, TaskWork,
     TasksProgress, WaitsFor, Went, WorkStatus,
@@ -95,6 +97,8 @@ pub(crate) struct Owed {
     plain: bool,
     /// How often it was begun and cut.
     cut: u32,
+    /// The voice couldn't make the rest of it the last time, after its beginning was heard.
+    halfway: bool,
     /// What was heard of it each time, where the voice told.
     heard: Vec<HeardOf>,
     /// How many of those the model has judged not to have told it.
@@ -211,7 +215,7 @@ pub(crate) fn asked(begins: &str, what: &str, at_us: u64) -> ActRequest {
     }
 }
 
-/// `item` in plain words, for a lamp whose model has none. The voice has them rendered already.
+/// `item` in plain words, for a lamp whose model has none.
 fn plain(item: &Value) -> String {
     let text = item["text"].as_str().unwrap_or_default().trim();
     if item["missed"] == true {
@@ -301,6 +305,7 @@ impl Owed {
             also_at: None,
             plain: false,
             cut: 0,
+            halfway: false,
             heard: Vec::new(),
             judged: 0,
             had: false,
@@ -354,7 +359,8 @@ impl Owed {
             || self.had
             || (self.cut > 0 && self.heard.is_empty() && [ALREADY_SAID, UNSAID].contains(&why));
         let unheard = end.outcome == Went::Dropped || end.heard == Some(0);
-        let cut = end.outcome == Went::Cut && !unheard;
+        self.halfway = end.outcome == Went::Failed && end.heard.is_some_and(|heard| heard > 0);
+        let cut = end.outcome == Went::Cut && !unheard || self.halfway;
         if cut {
             self.cut += 1;
         }
@@ -561,10 +567,14 @@ impl Mind {
                 None => Wording::Ask(format!("{WORK_ASK} {}{}", owed.uncut(), owed.begun_note())),
             });
         }
-        // The model's words need the voice's service; the plain ones are rendered already.
+        // The model's words need the voice's service; how the plain ones begin is kept as sound.
         if owed.plain || away {
             owed.sent_with = vec![owed.item.clone()];
-            return Some(Wording::Plain(plain(&owed.item)));
+            let words = plain(&owed.item);
+            let theirs = in_language(&words, &self.senses.place().1).into_owned();
+            owed.sent.clone_from(&theirs);
+            owed.sent_us = owed.begun_us;
+            return Some(Wording::Plain(theirs));
         }
         // Words nobody heard are still good while they tell just what is due by now: one more, or one
         // called off or put off since ("never mind the cat"), and they are written anew.
@@ -956,6 +966,9 @@ impl Mind {
         }
         if one.said {
             return Some(one.request.id.clone());
+        }
+        if one.halfway && self.senses.voice_away() {
+            return None;
         }
         if self.senses.open() {
             let waits = one.theirs && at_act.contains(&one.request.id);
@@ -2178,6 +2191,41 @@ mod tests {
         let said = room.said.lock().unwrap().last().unwrap().clone();
         assert_eq!(said, format!("{} call Ana", pai_msgs::RING_REMINDER_DUE));
         assert_eq!(model.asked().len(), 1);
+    }
+
+    /// With no internet only its beginning can be said, whose sound is kept. They have heard that, so it isn't said
+    /// again and again: the rest is told when the internet is back, knowing what they heard.
+    #[tokio::test]
+    async fn half_said_with_no_internet_it_waits_for_the_link_and_then_tells_the_rest() {
+        let (room, mind, model) = lamp(vec![
+            Turn::says(&["no"]),
+            Turn::says(&["The reminder was to call Ana."]),
+        ]);
+        room.away.store(true, Ordering::SeqCst);
+        mind.due(&one(1));
+        let first = room.asked.lock().unwrap()[0].clone();
+        assert!(worded(&mind, &first).await.said);
+        *room.heard.lock().unwrap() = Some(17);
+        *room.end.lock().unwrap() = Some((Went::Failed, Some("no_service")));
+        mind.due(&one(1));
+        *room.end.lock().unwrap() = None;
+        for _ in 0..5 {
+            mind.due(&one(1));
+        }
+        assert_eq!(room.asked.lock().unwrap().len(), 1, "once, and no more");
+        assert_eq!(acks(&room), 0, "and it is still owed");
+        room.away.store(false, Ordering::SeqCst);
+        mind.due(&one(1));
+        let next = room.asked.lock().unwrap().last().unwrap().clone();
+        assert_ne!(next.id, first.id);
+        assert!(worded(&mind, &next).await.said);
+        assert_eq!(
+            model.asked()[0].messages.last().unwrap()["content"],
+            "What is due: a reminder: \"call Ana\"\n\
+             Heard of the lamp's words: \"You have a reminder.\" (cut short)"
+        );
+        let said = room.said.lock().unwrap().last().unwrap().clone();
+        assert_eq!(said, "The reminder was to call Ana.");
     }
 
     /// Only the quiet it was asked for says that they have had it: a nod with no words doesn't, and

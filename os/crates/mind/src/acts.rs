@@ -63,7 +63,7 @@ pub enum SaidFor<'a> {
     /// What a person asked to be told of, now due: asked at a person's rank (contract 0.177), as a
     /// talk whose end tells how much of it was heard (0.209).
     Due,
-    /// The same in plain words, which the voice has rendered already: one line, said with no link.
+    /// The same in plain words, whose beginning the voice has as sound: one line, said with no link.
     Ring,
     /// Nobody asked: the lamp's own words.
     Own,

@@ -857,10 +857,10 @@ pub trait Senses: Send + Sync + 'static {
     fn open(&self) -> bool {
         true
     }
-    /// Whether the voice says that the service it speaks with can't be reached now (`voice/link`,
-    /// kept): not while nobody says so.
+    /// Whether the voice can make no new words now, as the internet can't be reached (`robot/online`): not while nobody
+    /// says so.
     fn voice_away(&self) -> bool {
-        false
+        self.online() == Some(false)
     }
     /// Whether the lamp is a private room, where each line hears and changes every reminder
     /// (`PAI_PRIVATE_ROOM`): no by default.

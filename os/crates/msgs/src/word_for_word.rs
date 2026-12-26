@@ -227,10 +227,14 @@ pub fn in_language<'a>(line: &'a str, language: &str) -> Cow<'a, str> {
         .map_or(line.into(), Cow::from)
 }
 
-/// Every whole line in `language`: what is kept as sound.
+/// Every line in `language`, and what a timer and a reminder begin with: what is kept as sound. With no internet
+/// "Your timer is done." is heard, if not what it was for.
 pub fn all(language: &str) -> impl Iterator<Item = &'static str> {
     let at = column(language).unwrap_or(0);
-    LINES.into_iter().map(move |words| words[at])
+    LINES
+        .into_iter()
+        .chain(BEGINNINGS)
+        .map(move |words| words[at])
 }
 
 #[cfg(test)]
@@ -273,7 +277,7 @@ mod tests {
                 );
             }
         }
-        assert_eq!(all("vi").count(), LINES.len());
+        assert_eq!(all("vi").count(), LINES.len() + BEGINNINGS.len());
         assert_eq!(all("xx").next(), Some(LINES[0][0]));
     }
 

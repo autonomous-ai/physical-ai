@@ -110,7 +110,7 @@ them, as the voice may be a person's own.
 
 While `pai-voice` runs it says all this itself, as before, and neither of the two does.
 
-**What is said word for word is said in the lamp's language** (`msgs/src/word_for_word.rs`). A skill, the body or the mind asks for such a line in English: turning off ("Please do not unplug yet."), the air that reads like smoke, a hand on its head, standing up for the first time, and what a timer or a reminder begins with when no model answers, the person's own words after it. `pai-speak` finds it by its English words as it takes the ask, says it in the language that is set by then, and tells it so on `voice/line`. Any other words are said as they come. The whole lines are kept as sound, as those above.
+**What is said word for word is said in the lamp's language** (`msgs/src/word_for_word.rs`). A skill, the body or the mind asks for such a line in English: turning off ("Please do not unplug yet."), the air that reads like smoke, a hand on its head, standing up for the first time, and what a timer or a reminder begins with when no model answers, the person's own words after it. `pai-speak` finds it by its English words as it takes the ask, says it in the language that is set by then, and tells it so on `voice/line`. Any other words are said as they come. The whole lines and the two beginnings are kept as sound, as those above: with no internet a timer is still told by "Your timer is done.", if not by what it was for. The rest is told once the internet is back, and not before: `pai-mind` knows how much was heard.
 
 ### It must sound as it does now
 
@@ -234,7 +234,7 @@ programs' pages; each reader's code is read before its topic goes.
 | `voice/exchange`, `voice/decision` | Go: they tell of the old brain. `mind/decision` tells of the new one |
 | `voice/turn_record` | Goes: it is off on every lamp |
 | `voice/turn_time` | `pai-cloud` works it out from `hearing/line` and `speaker/played` |
-| `voice/link` | Goes: each program says on `diagnostics` whether its own service answers |
+| `voice/link` | Goes: each program says on `diagnostics` whether its own service answers. `pai-mind` goes by `robot/online` |
 | `consent/state`, `voice/set` | `pai-setup settings`, which runs as root and keeps the files they are read from (moved, 26 Dec) |
 | `room/state` | Goes: `pai-world` judges `world/state`'s `room` itself, from `hearing/line` and `call/verdict` (contract 0.290) |
 | `memory/rules` | `pai-memory` |
