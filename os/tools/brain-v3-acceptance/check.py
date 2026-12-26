@@ -1772,7 +1772,7 @@ def request_us(request):
 
 
 def scene_thought_hello_waits(messages, report, args, requests):
-    """A talk for when they turn to the lamp (contract 0.286): kept, asked once the one it was for turns, and let go for the one who
+    """A talk for when they turn to the lamp (contract 0.288): kept, asked once the one it was for turns, and let go for the one who
     leaves without turning."""
     kept = [f"{step_id(m)}-{n}" for m in steps(messages) for n, a in enumerate(m.payload.get("actions") or [])
             if a.get("kind") == "talk" and (a.get("args") or {}).get("when") == "turned"]

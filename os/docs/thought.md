@@ -213,7 +213,7 @@ before the ask is out, so without this it asked the same question in three steps
 record, #12831 c8066171459). Told so, it asked again in 0 of 24 steps, not 8 (core-loop-m2,
 c8066931281). While `act/now` isn't heard nothing is told of it. Its own words to say are left out of what waits, above, so they are told once.
 
-**What it keeps to say until they turn to it** ([0.286](contract/0.286.md), `Stream::kept_until_turned`):
+**What it keeps to say until they turn to it** ([0.288](contract/0.288.md), `Stream::kept_until_turned`):
 `- when they turn to me: say hello` is a `talk` with `when: "turned"`. It isn't asked with the step. Each moment tells it
 (`You keep this to say when they turn to you: "say hello".`) until somebody is turned to the lamp or a line was for it: then
 its voice is asked, with the time it was chosen. Once nobody is in view it is let go, and the stream is told so. Sleep and a
