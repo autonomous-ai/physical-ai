@@ -7,7 +7,7 @@ use crate::talk::{How, Refused, Talk};
 use pai_msgs::{
     ActFor, CallKind, CallPause, CallVerdict, GateHold, GateMaySay, GateStop, HearingTurn,
     LineSource, MindCause, MindDecision, Output, SaidLine, SpeakerPlayed, StopBy, TalkPiece,
-    TurnState, Voice, VoiceNow, VoiceSaying, VoiceSilent, Went,
+    TurnState, Voice, VoiceNow, VoiceSaying, Went,
 };
 
 /// Who asks, and what for.
@@ -486,17 +486,16 @@ impl Desk {
     }
 
     /// Where the answer to that line stands, while somebody speaks and it waits: what its end will tell of it if they
-    /// speak to the lamp (contract 0.405). Told only then, whoever answers them knew it too late.
-    pub fn silent(&self) -> Option<VoiceSilent> {
+    /// speak to the lamp (contract 0.405). Told only then, whoever answers them knew it too late. How many of its
+    /// characters were heard is none inside when nobody heard any of it.
+    pub fn silent(&self) -> Option<Option<u32>> {
         let answers = |saying: &&Saying| {
             let line = saying.ask.line.as_ref();
             line.is_some_and(|line| line.answers.is_some())
         };
         let saying = self.asks.iter().find(answers)?;
-        (saying.ask.answers() && self.quiet(saying)).then(|| VoiceSilent {
-            begun: saying.begun.is_some(),
-            heard: saying.words.characters_heard(),
-        })
+        let heard = || saying.begun.map(|_| saying.words.characters_heard());
+        (saying.ask.answers() && self.quiet(saying)).then(heard)
     }
 
     /// The ask that sounds.

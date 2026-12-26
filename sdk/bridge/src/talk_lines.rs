@@ -69,12 +69,14 @@ const SAID_BY: &[pai_bus::Writer] = &[
 /// one: no program is told them. A hold names no line either. `hear2/turn` is the hearing part's while
 /// it runs beside the old voice.
 /// An object left with nothing in it goes too: that it is there would say the same.
-const NOT_TOLD: [(&str, &str); 10] = [
+const NOT_TOLD: [(&str, &str); 12] = [
     (HearingTurn::TOPIC, "words"),
     ("hear2/turn", "words"),
     ("voice/stt", "used"),
     (VoiceState::TOPIC, "remark"),
     (VoiceNow::TOPIC, "owed"),
+    (VoiceNow::TOPIC, "silent"),
+    (VoiceNow::TOPIC, "heard"),
     (GateHold::TOPIC, "told_to_wait"),
     ("schedule/due", "skill"),
     ("schedule/due", "missed_skill"),
@@ -1203,6 +1205,10 @@ mod tests {
         let owed = json!({"answers": "l1", "at_us": 1, "owed": true});
         let nobody = json!({"answers": null, "at_us": 1});
         assert_eq!(told(VoiceNow::TOPIC, owed), Some(nobody));
+        // Nor that it stands still, and how much of it was heard.
+        let silent = json!({"answers": "19b7-line-5", "at_us": 1, "silent": true, "heard": 14});
+        let answers = json!({"answers": "19b7-line-5", "at_us": 1});
+        assert_eq!(told(VoiceNow::TOPIC, silent), Some(answers));
         // "Wait" was a word, in whichever line it was said: nothing is held, and that is all.
         // Said again unchanged within its second, it would be told once: two scopes here.
         for (line, scope) in [("l1", "talk"), ("l2", "body")] {

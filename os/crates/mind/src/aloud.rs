@@ -623,14 +623,16 @@ impl Mind {
     pub(crate) fn stands(&self, line: &str) -> Option<Stands> {
         let theirs = line;
         let (line, at) = self.senses.silent()?;
+        let begun = at.is_some();
+        let at = at.unwrap_or(0);
         let on_its_way = self.on_its_way.lock().ok()?;
         let mut way = on_its_way.iter();
         let way = way.find(|way| way.line == line && line != theirs)?;
-        let unheard = !at.begun && way.heard == 0;
-        let words = at.begun.then(|| self.held.words_of(&line)).flatten();
+        let unheard = !begun && way.heard == 0;
+        let words = begun.then(|| self.held.words_of(&line)).flatten();
         let said = words.map(|(_, words)| {
             let part = crate::held::split(&words, way.heard).1;
-            let (heard, rest) = crate::held::split(part, at.heard);
+            let (heard, rest) = crate::held::split(part, at);
             let secret = self.untold([&line]);
             crate::Own {
                 ago: Duration::ZERO,
@@ -651,11 +653,11 @@ impl Mind {
             },
             cut: CutHeard {
                 line,
-                heard: way.heard + at.heard,
+                heard: way.heard + at,
                 unheard,
             },
             said: said.filter(|own| !own.text.is_empty() || !own.unheard.is_empty()),
-            decision: at.begun.then(|| self.held.decision()).flatten(),
+            decision: begun.then(|| self.held.decision()).flatten(),
         })
     }
 

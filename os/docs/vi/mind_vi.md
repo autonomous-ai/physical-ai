@@ -133,7 +133,7 @@ người đồng ý ở câu sau) thuộc #11875, không nằm trong danh sách 
   chúng trong lượt nó giữ mở cho câu đó, và `robot/outcome` của lời nói cho biết bao nhiêu đã được nghe.
   Câu mới, một "dừng" hay "chờ", hoặc nút dừng thì kết thúc nó. Khi giọng nói còn báo đang trả lời câu
   đó (`voice/now`), bộ óc vẫn đợi, dù lời nói phải chờ hay kéo dài bao lâu.
-  Khi có người nói chen vào, giọng nói đứng yên và báo ngay nó dừng ở đâu (`silent` trên `voice/now`, hợp đồng
+  Khi có người nói chen vào, giọng nói đứng yên và báo ngay nó dừng ở đâu (`silent` và `heard` trên `voice/now`, hợp đồng
   [0.405](../contract/0.405.md)): câu trả lời kế được bắt đầu từ chỗ ngừng của họ đã biết họ nghe được đến đâu. Nếu họ nói với
   người khác thì câu trả lời trước đi tiếp, và không có gì được giữ lại.
 - **Khi không có câu trả lời:** ai đã gọi đèn thì được nghe vì sao, bằng một trong vài câu có sẵn của đèn, bằng ngôn ngữ của chủ:

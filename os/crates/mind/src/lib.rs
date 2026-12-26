@@ -1006,8 +1006,9 @@ pub trait Senses: Send + Sync + 'static {
         None
     }
     /// The line whose answer stands still while somebody speaks, and where (`voice/now`'s `silent`): none by default,
-    /// while it sounds, or where the voice doesn't say.
-    fn silent(&self) -> Option<(String, pai_msgs::VoiceSilent)> {
+    /// while it sounds, or where the voice doesn't say. How many of its characters were heard is none when nobody heard
+    /// any of it.
+    fn silent(&self) -> Option<(String, Option<u32>)> {
         None
     }
     /// Whether the voice has the answer to `line`, and it isn't over: no longer than the voice says so.

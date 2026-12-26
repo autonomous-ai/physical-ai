@@ -12260,7 +12260,8 @@ fn what_waits_for_the_voice_beside_an_answer_is_read_off_the_bus() {
             answers,
             at_us,
             owed: false,
-            silent: None,
+            silent: false,
+            heard: None,
         };
         voice.publish_json(at_us, &said).unwrap();
         let voice = ActQueue {
@@ -12302,11 +12303,12 @@ fn an_answer_that_is_owed_isnt_with_the_voice() {
     let mut voice = bus
         .publisher_declared(VoiceNow::TOPIC, &VoiceNow::declaration(), "voice")
         .unwrap();
-    let stands = pai_msgs::VoiceSilent {
-        begun: true,
-        heard: 14,
-    };
-    for (owed, silent) in [(true, None), (false, None), (false, Some(stands))] {
+    for (owed, silent, heard) in [
+        (true, false, None),
+        (false, false, None),
+        (false, true, None),
+        (false, true, Some(14)),
+    ] {
         let at_us = bus.now().monotonic_us;
         let answers = Some("h-1.2-3".to_owned());
         let now = VoiceNow {
@@ -12314,9 +12316,13 @@ fn an_answer_that_is_owed_isnt_with_the_voice() {
             at_us,
             owed,
             silent,
+            heard,
         };
         voice.publish_json(at_us, &now).unwrap();
-        assert_eq!(senses.silent(), silent.map(|at| ("h-1.2-3".to_owned(), at)));
+        assert_eq!(
+            senses.silent(),
+            silent.then(|| ("h-1.2-3".to_owned(), heard))
+        );
         assert_eq!(senses.answering_now().as_deref(), Some("h-1.2-3"));
         assert_eq!(senses.voice_has("h-1.2-3"), !owed);
         assert!(!senses.voice_has("h-1.2-4"));
@@ -12646,8 +12652,8 @@ struct Room {
     answering: Mutex<Option<String>>,
     /// The voice has none of the answer to that line: it only owes it.
     owed: std::sync::atomic::AtomicBool,
-    /// Where the answer to that line stands still.
-    silent: Mutex<Option<pai_msgs::VoiceSilent>>,
+    /// The answer to that line stands still, and so much of it was heard.
+    silent: Mutex<Option<Option<u32>>>,
     /// What the voice has told of its own lines.
     told: Mutex<Vec<Own>>,
     /// Something a person asked for has the voice's turn, or waits for it.
@@ -12710,7 +12716,7 @@ impl Senses for Room {
     fn voice_has(&self, line: &str) -> bool {
         !self.owed.load(Ordering::SeqCst) && self.answering_now().as_deref() == Some(line)
     }
-    fn silent(&self) -> Option<(String, pai_msgs::VoiceSilent)> {
+    fn silent(&self) -> Option<(String, Option<u32>)> {
         self.answering_now().zip(*self.silent.lock().unwrap())
     }
     fn asked_beside(&self, _line: &str) -> bool {
@@ -18023,7 +18029,7 @@ async fn a_talk_begun_over_an_answer_is_told_where_that_stands() {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
         *room.answering.lock().unwrap() = Some("h-1.2-3".to_owned());
-        *room.silent.lock().unwrap() = Some(pai_msgs::VoiceSilent { begun, heard });
+        *room.silent.lock().unwrap() = Some(begun.then_some(heard));
         let next = said_ago("h-1.2-4", "is it long?", 1);
         mind.begin(next.clone(), &tokio::runtime::Handle::current());
         asked_times(&model, 2).await;
@@ -18061,7 +18067,7 @@ async fn an_answer_that_goes_on_is_told_to_nobody_as_cut() {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
         *room.answering.lock().unwrap() = Some("h-1.2-3".to_owned());
-        *room.silent.lock().unwrap() = Some(pai_msgs::VoiceSilent { begun, heard });
+        *room.silent.lock().unwrap() = Some(begun.then_some(heard));
         let salt = said_ago("h-1.2-4", "can you pass me the salt?", 2);
         mind.begin(salt, &tokio::runtime::Handle::current());
         asked_times(&model, 2).await;

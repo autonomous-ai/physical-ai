@@ -719,7 +719,8 @@ impl Now {
             answers,
             at_us,
             owed,
-            silent: None,
+            silent: false,
+            heard: None,
         };
         if self.out.publish_json(at_us, &now).is_err() {
             eprintln!("pai-sim: the line answered was not told");

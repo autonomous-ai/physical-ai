@@ -794,8 +794,7 @@ fn where_an_answer_stands_is_what_its_end_tells() {
             room.desk.talks(of_line("l-2", TurnState::Speaking, None));
             room.steps(30);
             let stands = room.desk.silent().expect("it stands still");
-            assert_eq!(stands.begun, before > 0);
-            assert_eq!(stands.heard > 0, before > 0);
+            assert_eq!(stands.is_some_and(|heard| heard > 0), before > 0);
             assert_eq!(room.desk.answers(), Some(("l-1", false)));
             room.steps(30);
             assert_eq!(room.desk.silent(), Some(stands));
@@ -805,7 +804,7 @@ fn where_an_answer_stands_is_what_its_end_tells() {
             assert_eq!(room.desk.silent(), None);
             let told = room.steps(4).to_vec();
             let how = if before > 0 { "Cut" } else { "Dropped" };
-            let end = format!("a: {how} user_interrupted person {}", stands.heard);
+            let end = format!("a: {how} user_interrupted person {}", stands.unwrap_or(0));
             assert_eq!(told.contains(&end), for_it, "{told:?}");
         }
     }

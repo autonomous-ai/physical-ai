@@ -779,7 +779,7 @@ impl Serve {
         let said = (self.answered.as_ref()).is_some_and(|now| {
             now.answers.as_deref() == answers
                 && now.owed == owed
-                && now.silent == silent
+                && (now.silent, now.heard) == (silent.is_some(), silent.flatten())
                 && now_us < now.at_us + every
         });
         if !said {
@@ -787,7 +787,8 @@ impl Serve {
                 answers: answers.map(str::to_owned),
                 at_us: now_us,
                 owed,
-                silent,
+                silent: silent.is_some(),
+                heard: silent.flatten(),
             };
             self.now.publish_json(now_us, &now)?;
             self.answered = Some(now);
