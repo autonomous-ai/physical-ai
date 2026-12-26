@@ -95,6 +95,16 @@ pub struct Sounds {
     pub stop: bool,
 }
 
+/// Facts about the same temporary voice number in the visible conversation.
+/// The number is not an identity, and gaps are not evidence of continuous speech.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct VoiceHistory {
+    /// Event number of the earliest matching line still in view.
+    first: u64,
+    other: bool,
+    answered: bool,
+}
+
 /// The line, and the room as it was said.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Heard {
@@ -105,6 +115,7 @@ pub struct Heard {
     pub view: View,
     /// What was said before it, the lamp's own words too, in any order.
     pub before: Vec<Before>,
+    pub voice_history: Option<VoiceHistory>,
     pub sounds: Sounds,
     /// How sure the ears are that a person spoke in it, in hundredths (`hearing/line`'s `person_sure`).
     pub person_sure: Option<u8>,
@@ -119,6 +130,7 @@ pub(crate) struct Room {
     view: View,
     sounds: Sounds,
     before: Vec<(u64, Who, bool)>,
+    voice_history: Option<VoiceHistory>,
     oldest: Option<u64>,
     forgot_us: Option<u64>,
 }
@@ -143,6 +155,10 @@ impl Room {
             && self.sounds.stop == now.sounds.stop
             && self.sounds.near_percent() == now.sounds.near_percent()
             && self.same_speakers(gone, now, same_source)
+            // Eviction alone may shorten the same voice's history.
+            && (self.voice_history == now.voice_history
+                || (same_source && self.voice_history.is_some_and(|voice|
+                    now.oldest.is_some_and(|oldest| voice.first < oldest))))
     }
 
     /// The judge knows voice A and B, never the tracking IDs.
@@ -186,6 +202,7 @@ impl Heard {
             turned: self.turned,
             view: self.view,
             sounds: self.sounds,
+            voice_history: self.voice_history,
             before: self
                 .before
                 .iter()
@@ -234,6 +251,42 @@ impl Heard {
         });
         let voice = line.sound.and_then(|sound| sound.voice);
         let who = who_said(line.face.as_deref(), voice, world);
+        // Only a numbered voice can be compared. If it would join two
+        // different speaker labels in this very prompt, report neither as the other.
+        let voice_history = voice.and_then(|voice| {
+            let mut first = None;
+            let mut other = false;
+            let mut replied = false;
+            for entry in entries() {
+                let Some(prior) = &entry.heard else { continue };
+                if entry.r#ref.as_ref() == Some(&line.line) || prior.words.is_none() {
+                    continue;
+                }
+                let Some(number) = prior.sound.and_then(|sound| sound.voice) else {
+                    continue;
+                };
+                if number != voice {
+                    other |= first.is_some();
+                    continue;
+                }
+                if who_said(prior.face.as_deref(), Some(number), world) != who {
+                    return None;
+                }
+                first.get_or_insert(entry.n);
+                if let Some(id) = &entry.r#ref {
+                    replied |= entries().any(|reply| {
+                        reply.at_us >= entry.at_us
+                            && reply.said.as_ref().and_then(|said| said.answers.as_ref())
+                                == Some(id)
+                    });
+                }
+            }
+            Some(VoiceHistory {
+                first: first?,
+                other,
+                answered: replied,
+            })
+        });
         let turned = || {
             // Of the face seen saying this very line: a voice alone can be another's, much alike.
             line.face.as_ref()?;
@@ -275,6 +328,7 @@ impl Heard {
                 _ => View::NotKnown,
             },
             before: before.collect(),
+            voice_history,
             who,
             sounds: Sounds::default(),
             person_sure: line.person_sure,
@@ -439,6 +493,26 @@ fn told_with_reply(heard: &Heard, show_reply: bool) -> String {
         );
     }
     let who = voices.told(&heard.who);
+    if show_reply
+        && let Some(history) = heard.voice_history
+        && let Some(first) = before.iter().find(|said| said.event == history.first)
+    {
+        let other = if history.other {
+            "A different voice number appears in between."
+        } else {
+            "No different voice number appears in between."
+        };
+        let reply = if history.answered {
+            "There is a reply from you to at least one of its lines."
+        } else {
+            "There is no reply from you to its lines on record here."
+        };
+        let _ = writeln!(
+            text,
+            "In this history, {who} was first heard {} s ago. {other} {reply}",
+            first.ago_s
+        );
+    }
     let _ = write!(text, "Just now, {who} said: {}", quoted(&heard.words));
     text
 }
@@ -584,6 +658,7 @@ mod tests {
                 before(8, voice("v7"), "Can you make the logo a bit brighter?"),
             ],
             sounds: Sounds::default(),
+            voice_history: None,
             person_sure: None,
         }
     }
@@ -707,6 +782,91 @@ mod tests {
         assert!(!first.still_applies(&room(4, &now), false));
     }
 
+    #[test]
+    fn a_voice_has_a_history_only_as_far_as_the_room_can_tell() {
+        let heard = |id: &str, at: u64, n: Option<u64>, face: Option<&str>| {
+            serde_json::json!({"kind":"heard","at_us":at*S,"ref":id,
+                "heard":{"words":"More on that later.", "faced":false, "face":face,
+                    "sound":{"for_ms":900,"voice":n}}})
+        };
+        let earlier = heard("l-1", 32, Some(4), None);
+        let another = heard("l-2", 60, Some(5), None);
+        let reply = |id: &str| {
+            serde_json::json!({"kind":"said","at_us":80*S,
+            "said":{"text":"Right.", "by":"lamp","answers":id}})
+        };
+        let read = |events: Vec<serde_json::Value>, number: Option<u64>| {
+            let world = world(look(1), events.into());
+            let mut now = line(None);
+            now.sound =
+                serde_json::from_value(serde_json::json!({"for_ms":900,"voice":number})).unwrap();
+            Heard::of(&now, 102 * S, &world).unwrap()
+        };
+        let history = read(vec![earlier.clone()], Some(4));
+        let prompt = told(&history);
+        assert!(prompt.contains(
+            "voice A was first heard 70 s ago. No different voice number appears in between."
+        ));
+        assert!(prompt.contains("no reply from you"));
+        assert!(!told_at_a_pause(&history, &[], Duration::from_secs(1)).contains("first heard"));
+        let other = read(
+            vec![earlier.clone(), another.clone(), reply("l-2")],
+            Some(4),
+        );
+        assert!(told(&other).contains("A different voice number appears in between."));
+        assert!(told(&other).contains("no reply from you"));
+        let ours = read(
+            vec![earlier.clone(), another.clone(), reply("l-1")],
+            Some(4),
+        );
+        assert!(told(&ours).contains("a reply from you to at least one"));
+        assert_ne!(other.voice_history, ours.voice_history);
+        for unknown in [
+            read(vec![], Some(4)),
+            read(vec![earlier], None),
+            read(vec![another], Some(4)),
+            read(vec![heard("l-9", 80, Some(4), None)], Some(4)),
+            read(vec![heard("l-3", 110, Some(4), None)], Some(4)),
+            read(vec![heard("l-4", 80, None, None)], Some(4)),
+            read(
+                vec![
+                    heard("l-5", 30, Some(4), Some("f3")),
+                    heard("l-6", 60, Some(4), Some("f1")),
+                ],
+                Some(4),
+            ),
+        ] {
+            assert_eq!(unknown.voice_history, None);
+            assert!(!told(&unknown).contains("first heard"));
+        }
+    }
+
+    #[test]
+    fn the_voice_history_can_change_while_the_face_label_stays_the_same() {
+        let world = world(
+            look(1),
+            serde_json::json!([
+                {"kind":"heard", "at_us":80*S, "ref":"l-1",
+                 "heard":{"faced":true,"face":"f1","words":"When?", "sound":{"for_ms":900,"voice":3}}}
+            ]),
+        );
+        let read = |voice| {
+            let mut now = line(Some("f1"));
+            now.sound =
+                serde_json::from_value(serde_json::json!({"for_ms":900,"voice":voice})).unwrap();
+            Heard::of(&now, 102 * S, &world).unwrap()
+        };
+        let first = read(3);
+        let next = read(4);
+        assert_eq!(first.who, next.who);
+        assert_eq!(
+            told_with_reply(&first, false),
+            told_with_reply(&next, false)
+        );
+        assert_ne!(told(&first), told(&next));
+        assert!(!first.room(&world).still_applies(&next.room(&world), false));
+    }
+
     fn look(faces: usize) -> serde_json::Value {
         let face = serde_json::json!({"id": "f1", "xmin": 0.3, "ymin": 0.2, "xmax": 0.6,
             "ymax": 0.6, "confidence": 0.9});
@@ -784,6 +944,7 @@ mod tests {
              - 37 s ago, voice B said: \"He comes at two.\"\n\
              - 32 s ago, somebody said: \"Ah.\"\n\
              - 27 s ago, voice A said: \"Then I stay home.\"\n\
+             In this history, voice A was first heard 42 s ago. A different voice number appears in between. There is no reply from you to its lines on record here.\n\
              Just now, voice A said: \"Can you call me back?\""
         );
     }
@@ -871,6 +1032,7 @@ mod tests {
             view: View::Shut,
             before: vec![before(4, Who::Lamp, "Shall I dim the light a little?")],
             sounds: Sounds::default(),
+            voice_history: None,
             person_sure: None,
         };
         assert_eq!(
