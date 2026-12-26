@@ -1422,7 +1422,7 @@ fn an_item_without_a_readable_set_time_lists_with_it_unknown() {
 
 /// `list_reminders`' description names questions about reminders, in any
 /// wording or language and even heard a word short, as answered only after
-/// it, not recall (#7987), says how the set time reads, and never lists
+/// it, refers older ones to recall, says how the set time reads, and never lists
 /// unasked (rule 8); it stays within a function's 1,024 bytes.
 #[test]
 fn list_reminders_is_described_for_questions_about_reminders() {
@@ -1433,7 +1433,9 @@ fn list_reminders_is_described_for_questions_about_reminders() {
     assert_eq!(listing.description, tools::LIST_DESCRIBED);
     assert!(listing.description.starts_with(tools::LIST_BEFORE));
     for words in [
-        "not recall",
+        "not lamp_help",
+        "said in the last 7 days",
+        "Older ones are in neither: ask recall",
         "in any wording or language, even one that sounds a word short",
         "is answered only after calling this in that turn",
         "set_day/set_clock",
