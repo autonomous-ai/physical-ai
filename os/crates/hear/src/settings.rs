@@ -26,6 +26,8 @@ pub struct Settings {
     /// Live, by the model the room's lines go to.
     pub live: Service,
     pub by: HeardBy,
+    /// Live, by the better reader, for a line that may be a call. None when the room's lines go to it already.
+    pub better: Option<Service>,
     /// For a whole line.
     pub whole: Service,
 }
@@ -53,9 +55,10 @@ pub fn read(file: &Path, key_file: Option<&Path>, own: Option<&Path>) -> io::Res
         base.to_owned()
     };
     // Under the split the room's lines go to Parakeet.
+    let nova = "ws/audio/transcriptions";
     let (by, live) = match set.stt_model.as_deref() {
         Some("parakeet" | "split") => (HeardBy::Parakeet, "ws/parakeet/audio/transcriptions"),
-        None | Some("" | "nova") => (HeardBy::Nova, "ws/audio/transcriptions"),
+        None | Some("" | "nova") => (HeardBy::Nova, nova),
         Some(_) => {
             return Err(io::Error::other(
                 "stt_model is \"nova\", \"parakeet\" or \"split\"",
@@ -76,6 +79,7 @@ pub fn read(file: &Path, key_file: Option<&Path>, own: Option<&Path>) -> io::Res
     let lamps = Settings {
         live: service(format!("{socket}/{live}")),
         by,
+        better: (by == HeardBy::Parakeet).then(|| service(format!("{socket}/{nova}"))),
         whole: service(format!("{base}/audio/transcriptions")),
     };
     Ok(match own.and_then(theirs) {
@@ -113,6 +117,7 @@ impl Settings {
         Self {
             live: at(LIVE, self.live),
             by: HeardBy::Nova,
+            better: None,
             whole: at(WHOLE, self.whole),
         }
     }
@@ -161,6 +166,11 @@ mod tests {
             let set = set(name, more).unwrap();
             assert_eq!((set.by, set.live.address.as_str()), (by, live));
             assert_eq!(set.live.key, "the-key");
+            // Beside Parakeet, Nova listens too to a line that may be a call.
+            let better = set.better.map(|better| (better.address, better.key));
+            let nova = "wss://example.com/ai/ws/audio/transcriptions";
+            let split = by == HeardBy::Parakeet;
+            assert_eq!(better, split.then(|| (nova.into(), "the-key".into())));
             assert!(set.whole.address.ends_with("/audio/transcriptions"));
             assert_eq!(set.live.language, if name == "split" { "vi" } else { "en" });
         }
@@ -191,6 +201,7 @@ mod tests {
             (LIVE, HeardBy::Nova)
         );
         assert_eq!(theirs.whole.address, WHOLE);
+        assert!(theirs.better.is_none(), "it hears every line already");
         for service in [theirs.live, theirs.whole] {
             assert_eq!(
                 (service.key.as_str(), service.signs),
