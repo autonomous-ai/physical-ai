@@ -306,7 +306,7 @@ impl Now {
                 }
             };
             text.push_str(&format!(
-                "Your body lies as it fell or was left. You can't get up or move by yourself. {needs}\n"
+                "You can't get up or move your body by yourself now. {needs}\n"
             ));
         } else if let Some(posture) = &self.posture {
             text.push_str(&format!(
