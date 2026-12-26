@@ -183,7 +183,7 @@ pub(crate) fn request_for(begins: &str, what: &str) -> ActRequest {
 }
 
 /// That ask, made at `at_us`.
-fn asked(begins: &str, what: &str, at_us: u64) -> ActRequest {
+pub(crate) fn asked(begins: &str, what: &str, at_us: u64) -> ActRequest {
     let id = format!("{begins}{at_us}");
     ActRequest {
         cause: Some(id.clone()),
@@ -818,8 +818,10 @@ impl Mind {
             let one = one.before(&world, &at_act);
             self.owe(|of| matches!(of, Of::Work { .. }), Some(one));
         }
-        // Theirs to hear, but not over their call.
-        if !self.had_whole(begins) && crate::moment::on_a_call(&*self.senses) {
+        // Theirs to hear, but not over their call, nor while somebody is in need (contract 0.339): it is
+        // said again each second, and told after that.
+        let waits = || crate::moment::on_a_call(&*self.senses) || self.somebody_in_need();
+        if !self.had_whole(begins) && waits() {
             return;
         }
         if let Some(ask) = self.press(begins, &world, &at_act) {
@@ -1753,6 +1755,22 @@ mod tests {
         let item = work_item(&goes_on, false);
         assert_eq!(item["stands"], crate::work::NOT_STOPPED);
         assert!(item["why"].is_null(), "a code is no word for them");
+    }
+
+    /// While somebody is in need, news of work waits, and a reminder they asked for is told.
+    #[tokio::test]
+    async fn news_of_work_waits_while_somebody_is_in_need_and_a_reminder_does_not() {
+        let (room, mind, _) = lamp(Vec::new());
+        ana_there(&room);
+        mind.place.goes_on(Instant::now());
+        mind.work(&works(Some(3)));
+        assert!(room.asked.lock().unwrap().is_empty());
+        mind.due(&one(1));
+        assert_eq!(room.asked.lock().unwrap().len(), 1);
+        let (room, mind, _) = lamp(Vec::new());
+        ana_there(&room);
+        mind.work(&works(Some(3)));
+        assert_eq!(room.asked.lock().unwrap().len(), 1, "else it is told");
     }
 
     /// A line that isn't for the lamp, or has no words, keeps it no longer than its verdict; and one

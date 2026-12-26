@@ -2382,6 +2382,29 @@ fn bus_root() -> tempfile::TempDir {
         .unwrap()
 }
 
+/// What a mind that is gone last said it looks up is there for the next one, past its life on the bus, until
+/// that one says its own.
+#[test]
+fn the_next_mind_reads_what_the_last_one_still_looked_up() {
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    assert!(
+        bus_door::talk_before(&bus).is_none(),
+        "the lamp just started"
+    );
+    let looking = json!([{"line": "l-1", "since_us": 5}]);
+    let long_ago = crate::clock::now_us() - 60_000_000;
+    let said = json!({"at_us": long_ago, "at_it": false, "looking": looking});
+    let one = bus_door::BusDecisions::new(&bus).unwrap();
+    one.talk(&serde_json::from_value(said).unwrap());
+    drop(one);
+    let before = bus_door::talk_before(&bus).unwrap();
+    assert_eq!(json!(before.looking), looking);
+    let next = bus_door::BusDecisions::new(&bus).unwrap();
+    next.talk(&serde_json::from_value(json!({"at_us": 9, "at_it": false})).unwrap());
+    assert!(bus_door::talk_before(&bus).unwrap().looking.is_empty());
+}
+
 #[test]
 fn between_decisions_the_mind_stays_listed_as_the_decisions_publisher() {
     // A short lease, so silence past it takes a moment, not seconds.
@@ -10250,6 +10273,24 @@ async fn a_failed_story_that_made_room_still_says_why_it_ends() {
     );
     let ended = pieces.last().unwrap().0.ended;
     assert_eq!(ended, Some(pai_msgs::AnswerEnd::Whole));
+}
+
+/// Somebody is in need from their words on, before an answer is written, and an ordinary line says nothing
+/// of it. A forget doesn't end it: they are still there.
+#[tokio::test]
+async fn somebody_is_in_need_from_words_that_may_mean_harm_on() {
+    let turns = vec![Turn::says(&["Three."]), Turn::says(&["I'm here."])];
+    let (mind, _, _, _, _) = in_a_room(Room::default(), Some(Went::Did), turns);
+    let in_need = || mind.talk.lock().unwrap().in_need_us;
+    mind.hear_aloud(said_ago("h-1.2-2", "what time is it?", 1))
+        .await;
+    assert_eq!(in_need(), None);
+    mind.care_turn(&said_ago("h-1.2-3", "I want to die", 0));
+    let since = in_need();
+    assert!(since.is_some());
+    mind.talk(pai_msgs::TalkState::forget);
+    mind.talk_again();
+    assert_eq!(in_need(), since);
 }
 
 /// An answer to words that may mean harm is said in one: the tea waits for its end.

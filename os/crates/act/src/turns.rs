@@ -139,6 +139,9 @@ pub struct Gate {
     /// The ask whose move plays now, as the body says it (`body/now`): one of
     /// these turns, or one of a sender that still asks the body itself.
     pub head_plays: Option<String>,
+    /// Somebody is in need (`world/state`'s `signals.in_need_us`, contract 0.339): nothing nobody asked for
+    /// is shown or said ([`unasked`]).
+    pub in_need: bool,
 }
 
 /// An ask for one part, with the request's id and cause.
@@ -2621,6 +2624,35 @@ fn own_remark(request: &ActRequest) -> bool {
         && !a_line(request)
 }
 
+/// What the lamp, a skill, an agent or a computer's program shows or says with nobody having asked for it: a
+/// remark, a greeting, a skill's words or its light. Not an answer or what goes with its phrases, nor what a
+/// person asked for or set for a time, an app's tap, the light that is owed, or a warning of a part's. A
+/// computer's program lights the lamp and lets it go dark as ever: somebody chose it, and a light says nothing.
+fn unasked(request: &ActRequest) -> bool {
+    let lights = match request.action.kind {
+        ActionKind::Light => true,
+        ActionKind::Call => {
+            pai_msgs::Actor::of_call(&request.action.what) == pai_msgs::Actor::Light
+        }
+        _ => false,
+    };
+    let shows = lights
+        || matches!(
+            request.action.kind,
+            ActionKind::Talk | ActionKind::Body | ActionKind::Act | ActionKind::Skill
+        );
+    // Each asker by its name, so that a new one can't go by unweighed.
+    let by_itself = match request.from {
+        ActFrom::Thought | ActFrom::Skill | ActFrom::Agent => shows,
+        ActFrom::Computer | ActFrom::Program => shows && !lights,
+        ActFrom::Talk => shows && request.phrase().is_none(),
+        ActFrom::Attention | ActFrom::Expression | ActFrom::App | ActFrom::Gate | ActFrom::Part => {
+            false
+        }
+    };
+    by_itself && !by_a_person(request) && !request.answers_a_call() && !request.owed()
+}
+
 /// What a skill, a part of the lamp, a computer or a program has to say by itself, a reminder or a warning: it waits
 /// its turn. It is owed ([`ActFor::Owed`]), as the voice weighs it, but a program's, which nobody has weighed.
 fn a_line(request: &ActRequest) -> bool {
@@ -2654,6 +2686,10 @@ fn own_move(request: &ActRequest) -> bool {
 /// ([`ActRequest::owed`]); the lamp's minds are. Its line is a line as a skill's is: none is said
 /// while the slide is closed or a person has muted the lamp.
 pub(crate) fn held(request: &ActRequest, gate: &Gate) -> Option<&'static str> {
+    // It says no more than that: why it is held stays on the lamp.
+    if gate.in_need && unasked(request) {
+        return Some("held");
+    }
     let theirs = matches!(request.from, ActFrom::App | ActFrom::Computer) && !a_line(request);
     if theirs || request.owed() {
         return None;
@@ -2754,6 +2790,7 @@ mod tests {
             head_leased: false,
             head_reflex: false,
             head_plays: None,
+            in_need: false,
         }
     }
 
@@ -2775,6 +2812,71 @@ mod tests {
         serde_json::from_value(json!({"id": id, "at_us": 1, "cause": cause, "from": from,
             "action": {"kind": kind, "what": what}}))
         .unwrap()
+    }
+
+    /// While somebody is in need nothing is shown or said that nobody asked for, whoever would; what a person
+    /// asked for or set for a time, the answer to them with its gestures, the light that is owed and a warning
+    /// go on (contract 0.339).
+    #[test]
+    fn while_somebody_is_in_need_only_what_was_asked_for_goes_on() {
+        let in_need = Gate {
+            in_need: true,
+            ..open()
+        };
+        let own = |from: &str, kind: &str, what: &str| req("a-1", "a", from, kind, what);
+        for unasked in [
+            own("thought", "talk", "ask about the box"),
+            own("thought", "act", "happy_wiggle"),
+            own("thought", "light", "blue"),
+            own("thought", "skill", "dance"),
+            own("talk", "talk", "hello"),
+            own("skill", "talk", "Fancy a stretch?"),
+            own("skill", "light", "pink"),
+            own("computer", "talk", "The build is done."),
+            own("computer", "act", "nod"),
+        ] {
+            assert_eq!(held(&unasked, &in_need), Some("held"), "{unasked:?}");
+            assert_eq!(held(&unasked, &open()), None, "else it goes: {unasked:?}");
+        }
+        let more = |mut request: ActRequest, set: &dyn Fn(&mut ActRequest)| {
+            set(&mut request);
+            request
+        };
+        let asked = |request| {
+            more(request, &|request: &mut ActRequest| {
+                request.asked_by = Some("l-1".into());
+            })
+        };
+        for goes in [
+            asked(own("talk", "light", "blue")),
+            asked(own("skill", "talk", "Eleven degrees.")),
+            asked(own("computer", "talk", "It is done.")),
+            // A reminder's turn is asked by its own id.
+            asked(own("talk", "talk", "a reminder")),
+            more(own("talk", "talk", "answer"), &|request| {
+                request.action.answers = Some("l-1".into());
+            }),
+            more(own("talk", "act", "nod"), &|request| {
+                request.when = Some(pai_msgs::ActWhen::Phrase(
+                    serde_json::from_value(json!({"of": "l-1", "mark": "m1"})).unwrap(),
+                ));
+            }),
+            more(own("skill", "light", "watching"), &|request| {
+                request
+                    .action
+                    .args
+                    .insert(ActRequest::OWED.into(), json!(true));
+            }),
+            own("app", "light", "green"),
+            // A program's light goes on and off, and is given back.
+            own("computer", "light", "green"),
+            own("computer", "call", "light"),
+            own("computer", "call", "settle"),
+            own("gate", "body", "stop"),
+            own("thought", "note", "today: he was sad"),
+        ] {
+            assert_eq!(held(&goes, &in_need), None, "{goes:?}");
+        }
     }
 
     /// A move a skill drew takes the head's turn as any move of its run, and goes to the body whole,
