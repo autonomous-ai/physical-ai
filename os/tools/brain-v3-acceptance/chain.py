@@ -109,7 +109,7 @@ FLOWS = {
     ]),
     8: ("Memory: an answered line", [
         ("the talk has memory before it answers", "memory/recall/done, mind/decision"),
-        ("what was said is kept", "memory/remember/done, mind/decision"),
+        ("what was said is kept, and a forget isn't", "memory/remember/done, mind/decision"),
         ("a wish or a forget: memory tells what it holds now", "memory/today"),
         ("the world tells what memory holds", "world/state"),
     ]),
@@ -341,9 +341,10 @@ def stops(bus, case):
     """Flow 1. `case`: when a "stop" sounded, and when somebody speaks next."""
     at, until = case["from"], case["until"]
     heard = bus.on("stop/heard", at - S // 2, at + S)
-    steps = [by_whom(heard[:1], "stop/heard") if heard else (WRONG, "not heard")]
+    # A scene that plays the word and no sound shows nothing of this step.
+    steps = [by_whom(heard[:1], "stop/heard") if heard else (UNSEEN, "played as a word, with no sound") if case.get("word") else (WRONG, "not heard")]
     hold = bus.on("gate/hold", at, at + S, lambda b: b.get("scopes"))
-    whole = [m for m in hold if "all" in m.body["scopes"] or {"speak", "move"} <= set(m.body["scopes"])]
+    whole = [m for m in hold if "all" in m.body["scopes"] or ({"speak"} if case.get("word") == "pause" else {"speak", "move"}) <= set(m.body["scopes"])]
     steps.append(by_whom(whole[:1], "gate/hold") if whole else (WRONG, "never within a second"))
     before = bus.on("voice/state", 0, at)
     speaking = bool(before) and before[-1].body.get("state") == "speaking"
@@ -473,9 +474,16 @@ def kept(bus, case):
     good = lambda rows: [m for m in rows if m.body.get("status") == "ok"]
     recalls = asked("memory/recall/done", since - 2 * S, decided.at_us)
     steps = [by_whom(good(recalls)[:1], "memory") if good(recalls) else (WRONG, "memory failed" if recalls else "not asked")]
-    keeps = asked("memory/remember/done", decided.at_us, until)
-    steps.append(by_whom(good(keeps)[:1], "memory") if good(keeps) else (WRONG, "memory failed" if keeps else "not kept"))
-    changes = good(asked("memory/remember/done", since, decided.at_us) + asked("memory/forget/done", since, decided.at_us))
+    # An answer cut by the next line is kept a moment after it.
+    keeps = asked("memory/remember/done", decided.at_us, until + 2 * S)
+    forgets = good(asked("memory/forget/done", since, decided.at_us))
+    if forgets:
+        # A wish taken back is a forget to memory too, and that line may stay: only the other is told on `memory/forgot_one`.
+        gone = bus.on("memory/forgot_one", since, decided.at_us + S)
+        steps.append((WRONG, "the forget is kept") if keeps and gone else (RIGHT, ""))
+    else:
+        steps.append(by_whom(good(keeps)[:1], "memory") if good(keeps) else (WRONG, "memory failed" if keeps else "not kept"))
+    changes = sorted(good(asked("memory/remember/done", since, decided.at_us)) + forgets, key=lambda m: m.at_us)
     news = bus.on("memory/today", changes[0].at_us, changes[-1].at_us + 2 * S) if changes else []
     steps.append((RIGHT, "") if not changes else by_whom(news[:1], "memory") if news else (WRONG, "nothing new told"))
     holds = [m for m in bus.on("world/state", since, until) if m.body.get("memory")]
@@ -573,6 +581,7 @@ def cases_of(bus, lines, start_us):
     """The cases of each flow in a recording. Without the scene, a call is one that was heard as a line and taken for the
     lamp, so one that nobody heard isn't among them, and that is said."""
     cases = {flow: [] for flow in FLOWS}
+    stop_words = {m.body.get("line"): m.body["kind"] for m in bus.of["call/verdict"] if m.body.get("kind") in ("stop", "pause")}
     finals = [m for m in bus.of["hearing/line"] if m.body.get("final") and (m.body.get("words") or "").strip()]
     if lines is None:
         opened = {m.body.get("line") for m in bus.of["call/verdict"] if (m.body.get("called") or {}).get("why") == "name"}
@@ -583,17 +592,20 @@ def cases_of(bus, lines, start_us):
     spoken = ([m.at_us for topic in ("hearing/line", "stop/heard") for m in bus.of[topic]] if lines is None
               else [start_us + int(at * S) for at, _, _ in lines])
     begins = sorted({a for a, _, _ in said} | {m.at_us for m in finals})
+    # "Hey Lamp, stop." is a stop (flow 1), and no question.
+    stop_said = [m.at_us for m in finals if m.body.get("line") in stop_words]
     for a, e, words in said:
+        if any(abs(at - e) < 2 * S for at in stop_said):
+            continue
         until = min([b for b in begins if b > e + S] or [bus.end_us])
         if until - e >= 3 * S or until != bus.end_us:
             cases[4].append({"from": a, "to": e, "until": until, "words": words, "spoken": spoken, "id": f"call at {(a - start_us) / S:.0f} s"})
     named = {m.body.get("line") for m in bus.of["call/verdict"] if (m.body.get("called") or {}).get("why") == "name"}
-    stop_words = {m.body.get("line") for m in bus.of["call/verdict"] if m.body.get("kind") == "stop"}
     seen = set()
     for m in finals:
         line = m.body.get("line")
         # Its name alone is a "stop" while it speaks (flow 1), or the start of a call.
-        if line in named | stop_words | seen or plain(m.body["words"]) in (["hey", "lamp"], ["lamp"]) or m.at_us > bus.end_us - 10 * S:
+        if line in named | set(stop_words) | seen or plain(m.body["words"]) in (["hey", "lamp"], ["lamp"]) or m.at_us > bus.end_us - 10 * S:
             continue
         seen.add(line)
         until = min([b for b in begins if b > m.at_us + S] or [bus.end_us])
@@ -646,6 +658,12 @@ def cases_of(bus, lines, start_us):
             until = min([f.at_us for f in finals if f.at_us > m.at_us + S] or [bus.end_us])
             cases[1].append({"from": m.at_us, "until": until, "id": f"stop at {(m.at_us - start_us) / S:.0f} s"})
         seen = m.at_us
+    sounds = [m.at_us for m in bus.of["stop/heard"]]
+    for m in finals:
+        if m.body.get("line") in stop_words and not any(abs(at - m.at_us) < 2 * S for at in sounds) and m.at_us < bus.end_us - 5 * S:
+            until = min([f.at_us for f in finals if f.at_us > m.at_us + S] or [bus.end_us])
+            kind = stop_words[m.body["line"]]
+            cases[1].append({"from": m.at_us, "until": until, "word": kind, "id": f"{kind} in words at {(m.at_us - start_us) / S:.0f} s"})
     for m in bus.of["act/request"]:
         kind = (m.body.get("action") or {}).get("kind")
         if m.body.get("from") == "thought" and kind not in ("feel", "note", "withdraw", None) and m.at_us < bus.end_us - 5 * S:

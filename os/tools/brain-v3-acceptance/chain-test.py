@@ -141,6 +141,14 @@ class Chain(unittest.TestCase):
         self.breaks(1, stopped(STOP + [end(12, "body", "m1", "started", "move", cause="t1")]), "no move goes on or begins")
         self.breaks(1, stopped(STOP + [(13, "voice/state", "speak", {"state": "speaking"})]), "nothing is said again until somebody speaks")
 
+    def test_a_stop_in_words_is_a_stop_and_no_question(self):
+        rows = [(9, "voice/state", "speak", {"state": "speaking"}), (10, "hearing/line", "hear", {"line": "l1", "final": True, "words": "Hey Lamp, stop."}),
+                (10, "call/verdict", "call", {"line": "l1", "kind": "stop", "settled": True, "called": {"open": False}}),
+                (10, "gate/hold", "gate", {"scopes": ["speak", "move"]}), (10.2, "voice/state", "speak", {"state": "resting"}), world(30)]
+        cases = chain.cases_of(bus(rows), [(10.0, "call", "Hey Lamp, stop.")], 0)
+        self.assertEqual((len(cases[1]), len(cases[4]), len(cases[5])), (1, 0, 0))
+        self.assertEqual(chain.follow(1, bus(rows + [(1, "stop/heard", "stop", {})]), cases[1][0])[0][0], chain.UNSEEN)
+
     def test_its_own_words_break_where_they_break(self):
         self.breaks(3, thought(without(OWN, "thought/step") + [(1, "thought/step", "thought", {"id": "t0"})]), "one step chooses it")
         self.breaks(3, thought(without(OWN, "hearing/turn", lambda b: b["state"] == "ended")), "not over anybody's words")
@@ -234,7 +242,11 @@ class Chain(unittest.TestCase):
             messages = bus(these)
             return chain.follow(8, messages, chain.cases_of(messages, None, 0)[8][0])
         self.breaks(8, follow(rows))
-        self.breaks(8, follow([m for m in rows if m[0] != 14]), "what was said is kept")
+        self.breaks(8, follow([m for m in rows if m[0] != 14]), "what was said is kept, and a forget isn't")
+        forgets = [(at, topic.replace("remember", "forget") if at == 9.5 else topic, by, body) for at, topic, by, body in rows]
+        self.breaks(8, follow([m for m in forgets if m[0] != 14]))
+        self.breaks(8, follow(forgets))
+        self.breaks(8, follow(forgets + [(9.5, "memory/forgot_one", "memory", {"forgot": "x"})]), "what was said is kept, and a forget isn't")
         self.breaks(8, follow([(20 if m[1] == "memory/today" else m[0], *m[1:]) for m in rows]), "a wish or a forget: memory tells what it holds now")
         self.breaks(8, follow([m for m in rows if m[0] != 15]), "the world tells what memory holds")
         late = [(12 if m[0] == 9.1 else m[0], *m[1:]) for m in rows]
