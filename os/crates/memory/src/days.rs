@@ -931,13 +931,7 @@ impl Days {
         let speaker = speaker_of(person, speaker)?;
         let on = on.and_then(|on| kept_day(on, at, &self.local));
         let text = self.kept_text(person, text, from)?;
-        if once
-            && let Some(id) = self.kept_already(
-                person,
-                &text,
-                speaker == Some(pai_msgs::known::GUEST_SPEAKER),
-            )?
-        {
+        if once && let Some(id) = self.kept_already(person, &text, speaker)? {
             let tx = self.db.transaction()?;
             link_sources(&tx, person, id, from)?;
             let rid: i64 = tx.query_row(
@@ -1152,15 +1146,24 @@ impl Days {
     /// on #8903): the household's keep of a guest's words is its own, kept
     /// unmarked beside the guest's, and never expires with it at 30 days. A
     /// guest's keep of the household's words finds the household's, as before.
-    fn kept_already(&self, person: &Person, text: &str, guest: bool) -> Result<Option<u64>> {
+    /// What a known person says of themselves is found only where they said it:
+    /// the same words of somebody else, or of nobody known, are another thing.
+    fn kept_already(
+        &self,
+        person: &Person,
+        text: &str,
+        speaker: Option<&str>,
+    ) -> Result<Option<u64>> {
         let wanted = once_text(person, text);
+        let guest = speaker == Some(pai_msgs::known::GUEST_SPEAKER);
         let mut statement = self.db.prepare(
-            "SELECT id,text FROM entries WHERE person=?1 AND kind='kept' AND active=1 AND rid NOT IN (SELECT rid FROM app_facts) AND (?2 OR rid NOT IN (SELECT rid FROM speakers WHERE speaker=?3)) ORDER BY id",
+            "SELECT id,text FROM entries WHERE person=?1 AND kind='kept' AND active=1 AND rid NOT IN (SELECT rid FROM app_facts) AND (?2 OR rid NOT IN (SELECT rid FROM speakers WHERE speaker=?3)) AND (?4 IS NULL OR rid IN (SELECT rid FROM speakers WHERE speaker=?4)) ORDER BY id",
         )?;
         let mut rows = statement.query(params![
             person.as_str(),
             guest,
-            pai_msgs::known::GUEST_SPEAKER
+            pai_msgs::known::GUEST_SPEAKER,
+            speaker.filter(|_| !guest)
         ])?;
         while let Some(row) = rows.next()? {
             let kept: String = row.get(1)?;

@@ -904,11 +904,15 @@ pub fn act(
                 Ok(keep) => keep.until(until),
                 Err(why) => return refused(why),
             };
-            let mut result = told(actors.ask(MEMORY_REMEMBER, ask, &json!(keep)));
+            let kept = actors.ask(MEMORY_REMEMBER, ask, &json!(keep));
+            // Asked in the words it already has, the new one is the old one, and stays.
+            let same = |old: &TakeBack| kept.as_ref().is_ok_and(|kept| kept["id"] == old.id);
+            let old = serde_json::from_value::<TakeBack>(call.args[TAKES].clone());
+            let stays = old.as_ref().is_ok_and(same);
+            let mut result = told(kept);
             // The one it takes the place of goes once the new one is there, so a failure loses neither.
             // A number that isn't on the list ([`TAKES`]) takes nobody's place.
-            if result["ok"] == true && !call.args["number"].is_null() {
-                let old = serde_json::from_value::<TakeBack>(call.args[TAKES].clone());
+            if result["ok"] == true && !call.args["number"].is_null() && !stays {
                 let goes = |old| told(actors.ask(MEMORY_FORGET, &format!("{ask}-n"), &json!(old)));
                 if !old.is_ok_and(|old| goes(old)["ok"] == true) {
                     result["the_old_one"] = "still_holds".into();

@@ -161,10 +161,12 @@ impl Operation {
                 None | Some("remember") if object.contains_key("replaces") => {
                     object.insert("op".into(), "correct".into());
                 }
-                None => {
+                // What somebody said twice in the same words is kept once.
+                None | Some("remember") => {
                     object.insert("op".into(), "remember".into());
+                    object.insert("once".into(), true.into());
                 }
-                Some("remember" | "append" | "whose") => {}
+                Some("append" | "whose") => {}
                 Some(_) => return Err(denied()),
             },
             // `pai-learn`'s two reads of the store: the talk after the last
