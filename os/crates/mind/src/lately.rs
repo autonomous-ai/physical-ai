@@ -8,6 +8,7 @@ use crate::{MISNAMED, Mind, OWN_CHARS, OWN_KEEPS, Own, Sayer, ago, person_with};
 use pai_msgs::{Actor, Happened, HappenedAct, HappenedLine, Went, WorldEventKind, WorldHappened};
 use serde::Deserialize;
 use serde_json::Value;
+use std::borrow::Cow;
 use std::time::Duration;
 
 /// Whose words they are when nobody can tell: "they" is the one speaking now alone.
@@ -87,14 +88,15 @@ fn own_line(line: &Own, told: &Told<'_>) -> String {
     }
     format!(
         "{}: \"{words}\"{}",
-        they_said(&line.by, told),
+        they_said(&line.by, line.of.first().map(String::as_str), told),
         if line.misnamed { MISNAMED } else { "" }
     )
 }
 
 /// Another's words than the one's speaking now only when their faces or names say so
 /// ([`Sayer::is`]).
-fn they_said(by: &Sayer, told: &Told<'_>) -> &'static str {
+/// Where they don't, the voice says it: which of those heard lately `line` was said in.
+fn they_said(by: &Sayer, line: Option<&str>, told: &Told<'_>) -> Cow<'static, str> {
     let gone = |n: u64| {
         let list = |at: &str| told.world.and_then(|world| world.pointer(at)?.as_array());
         let has =
@@ -103,12 +105,31 @@ fn they_said(by: &Sayer, told: &Told<'_>) -> &'static str {
             one["kind"] == "face_gone" && one["face"]["n"] == n
         }) && !has("/people", &|one| one["face"]["n"] == n)
     };
-    match is_now(by, told) {
+    let is_now = is_now(by, told);
+    if is_now.is_none()
+        && let Some(voice) = line.and_then(|line| voice_of(line, told.world))
+    {
+        return format!("voice {voice} said").into();
+    }
+    Cow::Borrowed(match is_now {
         None if by.face_n.is_some_and(gone) => SOMEONE_GONE,
         Some(true) => "they said",
         Some(false) => "another person, not the one speaking to you now, said",
         None => SOMEONE,
-    }
+    })
+}
+
+/// Which voice said `line`, by `world`'s list: the voices in it are 1, 2 and so on, from the one first
+/// heard. A number tells one from another and names nobody, and it is no leave to be told anything: two
+/// alike voices can have one. None for a line with no print, or one that is out of the list.
+pub(crate) fn voice_of(line: &str, world: Option<&Value>) -> Option<usize> {
+    let entries = world?.pointer("/happened/entries")?.as_array()?;
+    let voice = |entry: &Value| entry["heard"]["sound"]["voice"].as_u64();
+    let mut all: Vec<u64> = entries.iter().filter_map(voice).collect();
+    all.sort_unstable();
+    all.dedup();
+    let entry = (entries.iter()).find(|one| one["ref"] == line && one["heard"].is_object())?;
+    all.binary_search(&voice(entry)?).ok().map(|at| at + 1)
 }
 
 /// Whether `who` is the one speaking now; none when nobody can tell.
@@ -191,7 +212,7 @@ fn in_words(
         }
         return Some(format!(
             "{}{}: \"{}\"",
-            they_said(&by, told),
+            they_said(&by, id, told),
             if to_it == Some(false) {
                 ", not to you"
             } else {
@@ -435,6 +456,45 @@ mod tests {
              whoever you can't tell by their face: the one here now, or another):\n\
              - 15 min ago, you said: \"an old one\"\n- 1 min ago, someone said: \"What time is it?\""
         );
+    }
+
+    /// Whom nobody saw is told apart by the voice: of two who each told a thing, the talk gave the one the
+    /// other's in 41 of 72 answers, and in 13 told so (26 Dec, #12964). A face that is seen says more.
+    #[test]
+    fn whom_nobody_saw_is_told_by_the_voice() {
+        let in_voice = |voice: u64| json!({"sound": {"for_ms": 900, "voice": voice}});
+        let mut seen = in_voice(500);
+        seen["face"] = json!("a");
+        let world = world(&[
+            heard(910, "l-1", "I'm off to Lisbon.", in_voice(700)),
+            heard(920, "l-2", "I hate flying.", in_voice(500)),
+            heard(930, "l-3", "Mhm.", json!({})),
+            heard(940, "l-4", "I live here.", seen),
+            heard(950, "l-5", "Where am I off to?", in_voice(700)),
+        ]);
+        let now = Sayer::seen(Some("a"), Some(&world));
+        let told = Told {
+            now: Some(&now),
+            world: Some(&world),
+            answering: &["l-5"],
+            private_room: true,
+            now_us: 1_000 * S,
+            ..Told::default()
+        };
+        let told = note(&[], &told);
+        let lines: Vec<&str> = told.lines().skip(3).collect();
+        assert_eq!(
+            lines,
+            [
+                "- 1 min ago, voice 2 said: \"I'm off to Lisbon.\"",
+                "- 1 min ago, voice 1 said: \"I hate flying.\"",
+                "- 1 min ago, someone said: \"Mhm.\"",
+                "- 1 min ago, they said: \"I live here.\"",
+            ]
+        );
+        assert_eq!(voice_of("l-5", Some(&world)), Some(2));
+        assert_eq!(voice_of("l-3", Some(&world)), None);
+        assert_eq!(voice_of("l-9", Some(&world)), None);
     }
 
     #[test]

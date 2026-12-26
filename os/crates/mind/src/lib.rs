@@ -59,6 +59,7 @@ use model::{Ask, Call, Model, Piece};
 use pai_msgs::memory_record::Withheld;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::borrow::Cow;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
@@ -160,7 +161,7 @@ impl Line {
     fn for_talk(mut self, mind: &Mind) -> Self {
         let restore = |id: &str, words: &mut String, why| {
             let confirmed = mind.name_in(id, words, why);
-            if let std::borrow::Cow::Owned(fixed) = call::addressed(words, confirmed) {
+            if let Cow::Owned(fixed) = call::addressed(words, confirmed) {
                 *words = fixed;
             }
         };
@@ -303,8 +304,9 @@ fn earlier_note(line: &Line, world: Option<&Value>, now_us: u64) -> String {
 
 /// Who said the line `id`, by the `face` the eyes saw saying it: what the model is told beside the
 /// words. Told nothing of it, it gave a voice from out of its sight the name in its learned list
-/// (the main test lamp, 25 Dec 05:31). By the face alone: somebody being in view, or having been,
-/// says nothing of whose words these were. Never who by name: the eyes give none (contract 0.159).
+/// (the main test lamp, 25 Dec 05:31). By the face, and with none by the voice's passing number, as the
+/// lines before are told ([`lately::voice_of`]): somebody being in view, or having been, says nothing of
+/// whose words these were. Never who by name: the eyes give none (contract 0.159).
 /// Of a face it doesn't know it is told whom its days and its memory are about: without that it took
 /// 12 of 16 strangers for the person its day told of (core-loop-m2's count, 26 Dec).
 /// Whose face it was as they said it comes first (`happened`'s `heard`), as they may have turned
@@ -314,15 +316,23 @@ fn who_note(
     face: Option<&str>,
     why: Option<pai_msgs::CalledWhy>,
     world: Option<&Value>,
-) -> &'static str {
+) -> Cow<'static, str> {
     use pai_msgs::CalledWhy::{Computer, Typed};
     if matches!(why, Some(Computer | Typed)) {
-        return "";
+        return "".into();
     }
     let list = |at: &str| world.and_then(|world| world.pointer(at)?.as_array());
     let knows = |person: &Value| person["known"] == true || person["person"].is_string();
     let Some(face) = face else {
-        return "\n\nYou didn't see who this line is from, so you don't know who is speaking.";
+        // The number it is told the lines before by.
+        return match lately::voice_of(id, world) {
+            Some(voice) => {
+                format!("\n\nYou didn't see who this line is from. It is voice {voice} speaking.")
+                    .into()
+            }
+            None => "\n\nYou didn't see who this line is from, so you don't know who is speaking."
+                .into(),
+        };
     };
     let then = (list("/happened/entries").into_iter().flatten())
         .find(|entry| entry["ref"] == id && entry["heard"].is_object());
@@ -333,14 +343,14 @@ fn who_note(
     });
     let known =
         then.is_some_and(|then| then["heard"]["person"].is_string()) || now.is_some_and(knows);
-    match (known, now) {
+    Cow::Borrowed(match (known, now) {
         (true, _) => "\n\nYou saw who said this line: somebody whose face you know.",
         (false, Some(_)) => {
             "\n\nYou saw who said this line, and you don't know whose face it is. Who is with you now you don't know: nobody has told you yet whose face or voice this is. Your days and your memory tell of the people you know, and this may be none of them."
         }
         // Out of view by now, and nobody said whose it was.
         (false, None) => "\n\nYou saw who said this line.",
-    }
+    })
 }
 
 /// Who said a line, by what the eyes knew as it came: what tells them from another later, when

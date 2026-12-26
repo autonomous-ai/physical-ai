@@ -13422,7 +13422,7 @@ impl Senses for ToldOf {
     }
 }
 
-/// Whose line it is, is told by the face seen saying it and by nothing else: a voice with no face
+/// Whose line it is, is told by the face seen saying it, and with none by the number of its voice: that
 /// is nobody's the lamp can name, also with somebody it knows in view (25 Dec: a voice from out of
 /// its sight was wished goodnight by the name in the learned list). Somebody it knew as they spoke
 /// is known after they turned away. The same for the line a stream's `talk` answers, and nothing
@@ -13434,7 +13434,12 @@ async fn the_talker_is_told_whether_it_saw_who_said_the_line() {
     let stranger = "You saw who said this line, and you don't know whose face it is. Who is with you now you don't know: nobody has told you yet whose face or voice this is. Your days and your memory tell of the people you know, and this may be none of them.";
     let seen = "You saw who said this line.";
     let unseen = "You didn't see who this line is from, so you don't know who is speaking.";
-    let notes = [known, stranger, seen, unseen];
+    let by_voice = "You didn't see who this line is from. It is voice 2 speaking.";
+    let notes = [known, stranger, seen, unseen, by_voice];
+    let in_voice = |id: &str, voice: u64| {
+        json!({"n": 1, "kind": "heard", "at_us": 1, "since_us": 1, "ref": id,
+            "heard": {"faced": false, "sound": {"for_ms": 900, "voice": voice}}})
+    };
     let heard = |id: &str, person: Option<&str>| {
         json!({"n": 1, "kind": "heard", "at_us": 1, "since_us": 1, "ref": id,
             "heard": {"face": "f9", "person": person}})
@@ -13455,6 +13460,9 @@ async fn the_talker_is_told_whether_it_saw_who_said_the_line() {
         // Whoever is in view, and with nobody it knows there: the line may be anybody's.
         (None, Name, None, Some(unseen)),
         (None, Window, None, Some(unseen)),
+        // Another line's voice says nothing of this one's.
+        (None, Name, Some(in_voice("l-0", 5)), Some(unseen)),
+        (None, Name, Some(in_voice("l-1", 7)), Some(by_voice)),
         // Nobody said these aloud.
         (None, Computer, None, None),
         (None, Typed, None, None),
@@ -13469,7 +13477,9 @@ async fn the_talker_is_told_whether_it_saw_who_said_the_line() {
         if why == Window {
             world["people"] = json!([{"track": "f2", "ids": ["f2"], "known": false}]);
         }
-        world["happened"] = json!({"n": 1, "entries": Vec::from_iter(entry)});
+        let mut entries = vec![in_voice("l-7", 6)];
+        entries.extend(entry);
+        world["happened"] = json!({"n": 2, "entries": entries});
         let voices = pai_msgs::HearingLine {
             line: "l-1".into(),
             who: face.map(|_| 0),

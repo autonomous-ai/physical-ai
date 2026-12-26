@@ -16,6 +16,7 @@ use crate::{
     set_note, sign_in, status, tasks, timed, timers, who_note, work,
 };
 use serde_json::Value;
+use std::borrow::Cow;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
@@ -115,7 +116,7 @@ impl Held {
 
 /// Whose line it is, as far as its answer goes by it: memory's id of them, and what the model is told
 /// of who said it.
-type Whose = (Option<String>, &'static str);
+type Whose = (Option<String>, Cow<'static, str>);
 
 fn whose(line: &Line, world: Option<&Value>) -> Whose {
     let told = who_note(&line.line, line.face.as_deref(), line.why, world);
@@ -501,7 +502,7 @@ impl Mind {
         let now = crate::Sayer::seen(line.face.as_deref(), world);
         system.push_str(&self.lately(&read.own, &now, world, &answering));
         system.push_str(&aware_note(read.aware.as_deref().unwrap_or(SEES_NOTHING)));
-        system.push_str(who_note(&line.line, line.face.as_deref(), line.why, world));
+        system.push_str(&who_note(&line.line, line.face.as_deref(), line.why, world));
         // Such words themselves come with how to answer them.
         let hard = match line.care {
             true => String::new(),
