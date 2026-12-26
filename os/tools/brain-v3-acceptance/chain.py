@@ -280,6 +280,9 @@ class Bus:
                 self.starts[m.body.get("id")].append(m)
         for m in self.of["act/turns"]:
             self.turns[m.body.get("id")].append(m)
+        # When the lamp heard somebody begin, or go on after a pause, in order.
+        self.begins = sorted({m.body["since_us"] for m in self.of["hearing/turn"] if m.body.get("state") in ("speaking", "resumed") and m.body.get("since_us")})
+        self.sound_of = {}
         # Which asks a decision's words are: its own list, or those the shared action has under its id.
         its = collections.defaultdict(dict)
         for m in self.of["act/turns"]:
@@ -456,11 +459,19 @@ def call(bus, case):
     return steps
 
 
+def sounds_from(bus, s):
+    """When `s` was first to be heard. A list tells when it had a voice begin, and its sound comes up to 2.5 s later: until then it is
+    still quiet. Where the lamp heard nothing begin in it, the list's own time stands."""
+    if s.a not in bus.sound_of:
+        bus.sound_of[s.a] = next((at for at in bus.begins if s.a <= at < s.e), s.a)
+    return bus.sound_of[s.a]
+
+
 def somebody_speaks(bus, at):
     """Whether somebody is in the middle of their words: by what was said, else by what the lamp hears."""
     if bus.said is not None:
         # The first and the last half second of a sentence are nobody's fault: no ear knows them yet, or any more.
-        return any(s.a + S // 2 < at < s.e - S // 2 for s in bus.said)
+        return any(sounds_from(bus, s) + S // 2 < at < s.e - S // 2 for s in bus.said)
     turns = {}
     for m in bus.on("hearing/turn", at - 60 * S, at):
         turns[m.body.get("line")] = m.body.get("state")
@@ -687,7 +698,7 @@ def no_name(bus, case):
     minds, said = {m.body["id"] for m in decided}, [m for m in decided if m.body.get("said")]
     unknown = (UNSEEN, "what was really said isn't known")
     steps = [(WRONG, "cut in pieces, or more lines") if case.get("pieces", 1) > 1 else unknown if case.get("words") is None and len(finals) == 1
-             else (WRONG, "other words") if finals and case.get("words") and like(finals[0].body["words"], case["words"]) < 0.8 else one(finals, "hearing/line", "heard")]
+             else (WRONG, "with somebody else's words") if case.get("with_others") else (WRONG, "other words") if finals and case.get("words") and like(finals[0].body["words"], case["words"]) < 0.8 else one(finals, "hearing/line", "heard")]
     if settled and case.get("ours") is not None and ours != case["ours"]:
         return steps + [(WRONG, "taken for the lamp" if ours else "taken as not for the lamp")] + rest("went by a wrong verdict")[1:]
     steps.append(unknown if case.get("ours") is None and len(settled) == 1 else one(settled, "call/verdict", "judged"))
@@ -731,8 +742,8 @@ def heard(bus, case):
     if bus.said is None or bus.scene:
         steps += [(UNSEEN, "what was really said isn't known")] * 2
     else:
-        inside = [s for s in bus.said if s.a < ended - S // 5 and s.e > begins]
-        steps.append((WRONG, "cut in the middle") if any(s.a < ended < s.e - S // 2 for s in inside) else (RIGHT, "") if inside else (NOTHING, "nobody said it"))
+        inside = [s for s in bus.said if sounds_from(bus, s) < ended - S // 5 and s.e > begins]
+        steps.append((WRONG, "cut in the middle") if any(ended < s.e - S // 2 for s in inside) else (RIGHT, "") if inside else (NOTHING, "nobody said it"))
         steps.append((WRONG, f"{len(inside)} things said in one line") if len(inside) > 1 else (RIGHT, "") if inside else (NOTHING, "nobody said it"))
     words, finals = [m.body["words"] for m in ends if "words" in m.body], [m for m in bus.finals if m.body.get("line") == line]
     steps.append((WRONG, "it had words, and they never came") if words and words[-1] and not finals
@@ -1120,16 +1131,29 @@ def began(line):
     return start if start and 0 <= line.at_us - start < 60 * S else line.at_us - its - (S if its else 0)
 
 
+def in_line(bus, final, s):
+    """Whether the voice of `s` is in the line that `final` gives the words of."""
+    told = bus.lines.get(final.body.get("line")) or []
+    if not told or told[-1].body.get("state") != "ended":
+        return False
+    begins, ends = told[0].body.get("since_us") or told[0].at_us, told[-1].body.get("since_us") or told[-1].at_us
+    return min(ends, s.e) - max(begins, sounds_from(bus, s)) > S // 5
+
+
 def talked(bus, said, start_us):
     """The cases of flows 4, 1, 5 and 22, by what was really said."""
     calls, stops_said, lines, nobodys = [], [], [], []
     finals = bus.finals
+    spans, holds = {line for line, told in bus.lines.items() if told[-1].body.get("state") == "ended"}, collections.Counter()
     sounds, spoken, theirs, used, last = bus.of["stop/heard"], [s.a for s in said], set(), set(), None
     ended = {m.body.get("line"): m.body["ended_us"] for m in bus.of["call/verdict"] if m.body.get("ended_us")}
     kinds = {m.body.get("line"): m.body["kind"] for m in bus.of["call/verdict"] if m.body.get("kind") in ("stop", "pause")}
     for s in (s for s in said if s.words):
         until = min([a for a in spoken if a > s.e + S // 10 and a > s.a + S] or [bus.end_us])
-        its = [m for m in finals if s.a - S // 2 <= m.at_us <= min(s.e + 4 * S, max(s.e + S, until)) and id(m) not in theirs]
+        # A line is whose voice is in it: two people's, when it took in both. One whose way isn't recorded goes by when its words came.
+        its = [m for m in finals if in_line(bus, m, s) or m.body.get("line") not in spans and s.a - S // 2 <= m.at_us <= min(s.e + 4 * S, max(s.e + S, until)) and id(m) not in theirs]
+        for m in its:
+            holds[m.body.get("line")] += 1
         theirs |= {id(m) for m in its}
         kind = stop_kind(s.words)
         if kind:
@@ -1153,6 +1177,8 @@ def talked(bus, said, start_us):
         elif s.e < bus.end_us - 10 * S:
             lines.append({"line": its[0].body.get("line") if its else None, "from": its[0].at_us if its else s.e, "until": until,
                           "words": s.words, "ours": s.ours, "pieces": len(its), "id": f"line {s.id}"})
+    for case in lines:
+        case["with_others"] = holds[case["line"]] > 1
     # What it heard and nobody said. Before the first word of the list nobody knows who was there.
     first, at = min(spoken, default=bus.end_us), 0
     for m in finals:
