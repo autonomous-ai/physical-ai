@@ -58,13 +58,12 @@ struct Clip {
     kind: String,
     words: String,
     sound: Vec<u8>,
-    /// As long as its sound, the voice alone, loud and dry: where in it the words are said. `FILE.voice.wav`, and the sound
-    /// itself without one.
-    voice: Vec<u8>,
     /// Its parts after each of which somebody would think that they are done (`|` in the words).
     done: Vec<String>,
     /// Its fourth column.
     note: String,
+    /// Its fifth: the sample in the middle of each word. Without it they are spread over its sound.
+    at: Vec<usize>,
 }
 
 /// The clip that plays.
@@ -72,7 +71,7 @@ struct Clip {
 struct Playing {
     words: String,
     sound: Vec<i16>,
-    voice: Vec<i16>,
+    at: Vec<usize>,
     /// When its last word was first written: what ends later than this and not than the word itself waited for this
     /// stand-in.
     all_written: Option<Instant>,
@@ -80,15 +79,12 @@ struct Playing {
 
 impl Playing {
     fn of(clip: &Clip) -> Self {
-        let samples = |bytes: &[u8]| {
-            let two = bytes.chunks_exact(2);
-            two.map(|two| i16::from_le_bytes([two[0], two[1]]))
-                .collect()
-        };
+        let samples = clip.sound.chunks_exact(2);
+        let samples = samples.map(|two| i16::from_le_bytes([two[0], two[1]]));
         Self {
             words: clip.words.clone(),
-            sound: samples(&clip.sound),
-            voice: samples(&clip.voice),
+            sound: samples.collect(),
+            at: clip.at.clone(),
             all_written: None,
         }
     }
@@ -103,20 +99,20 @@ fn loud(sample: i16) -> bool {
     sample.unsigned_abs() > 1_000
 }
 
-/// Where the speech of `piece` begins and ends in `clip`; none when it has none of it.
-fn place(piece: &[i16], clip: &[i16]) -> Option<(usize, usize)> {
+/// Where `piece` begins to be loud, and where in `clip` that speech begins and ends; none when it has none of it.
+fn place(piece: &[i16], clip: &[i16]) -> Option<(usize, usize, usize)> {
     const ALIKE: usize = 64;
     let find = |part: &[i16]| clip.windows(part.len()).position(|of| of == part);
     let first = piece.iter().position(|sample| loud(*sample))?;
     let last = piece.iter().rposition(|sample| loud(*sample))? + 1;
     let begins = find(&piece[first..(first + ALIKE).min(piece.len())])?;
     let ends = find(&piece[last.saturating_sub(ALIKE)..last])? + ALIKE.min(last);
-    Some((begins, ends))
+    Some((first, begins, ends))
 }
 
 /// The same by how loud each 10 ms is, for sound that a canceller or a level has changed since the clip.
 /// `least`: how many of them there have to be.
-fn place_by_loudness(piece: &[i16], clip: &[i16], least: usize) -> Option<(usize, usize)> {
+fn place_by_loudness(piece: &[i16], clip: &[i16], least: usize) -> Option<(usize, usize, usize)> {
     const FRAME: usize = 160;
     /// As alike as the same words are after the canceller: other words stay under it.
     const ALIKE: f64 = 0.93;
@@ -140,7 +136,7 @@ fn place_by_loudness(piece: &[i16], clip: &[i16], least: usize) -> Option<(usize
     };
     let of = clip_at.windows(said.len()).map(alike).enumerate();
     let (at, best) = of.max_by(|a, b| a.1.total_cmp(&b.1))?;
-    (best > ALIKE).then_some((at * FRAME, (at + said.len()) * FRAME))
+    (best > ALIKE).then_some((first * FRAME, at * FRAME, (at + said.len()) * FRAME))
 }
 
 impl listen::Recognizer for Words {
@@ -149,7 +145,7 @@ impl listen::Recognizer for Words {
         let Playing {
             words,
             sound: clip,
-            voice,
+            at,
             all_written,
         } = &mut *playing;
         // A sound with no words in it.
@@ -157,7 +153,7 @@ impl listen::Recognizer for Words {
             return Ok(String::new());
         }
         let found = place(samples, clip).or_else(|| place_by_loudness(samples, clip, self.2));
-        let Some((begins, ends)) = found else {
+        let Some((first, begins, ends)) = found else {
             // With the lamp's own sound in the room, what can't be found may be that: no words of a person's.
             if self.1 {
                 return Ok(String::new());
@@ -176,21 +172,24 @@ impl listen::Recognizer for Words {
             all_written.get_or_insert_with(Instant::now);
             return Ok(words.clone());
         };
-        // Each letter takes as long as the next, and a pause or a noise takes none.
-        let spoken = |to: usize| {
-            let voice = &voice[..to.min(voice.len())];
-            voice.iter().filter(|sample| loud(**sample)).count()
-        };
-        let (all, begins, ends) = (spoken(voice.len()), spoken(begins), spoken(ends));
+        // The whole piece, also what is too quiet to be found by, holds the words whose middle is in it.
+        let known = (begins + samples.len()).saturating_sub(first);
+        let within = begins.saturating_sub(first)..known;
+        // Else each letter takes as long as the next, and a pause takes none.
+        let spoken = |to: usize| clip[..to].iter().filter(|sample| loud(**sample)).count();
+        let ends = ends.min(clip.len());
+        let (all, spread) = (spoken(clip.len()), spoken(begins)..spoken(ends));
         let letters = words.len();
-        let mut at = 0;
-        let mut last = false;
-        let said = words.split(' ').filter(|word| {
-            let middle = (at + word.len() / 2) * all / letters;
-            at += word.len() + 1;
-            last = (begins..ends).contains(&middle);
+        let (mut to, mut last) = (0, false);
+        let said = words.split(' ').enumerate().filter(|(nth, word)| {
+            let middle = (to + word.len() / 2) * all / letters;
+            to += word.len() + 1;
+            last = at
+                .get(*nth)
+                .map_or_else(|| spread.contains(&middle), |at| within.contains(at));
             last
         });
+        let said = said.map(|(_, word)| word);
         let said = said.collect::<Vec<_>>().join(" ");
         if last {
             all_written.get_or_insert_with(Instant::now);
@@ -288,20 +287,18 @@ fn clips(folder: &Path) -> io::Result<Vec<Clip>> {
             else {
                 return Err(io::Error::other(format!("clips.tsv: {line}")));
             };
-            let sound = sound_of(&folder.join(&file))?;
-            let voice = folder.join(file.replace(".wav", ".voice.wav"));
-            let voice = if voice.exists() {
-                sound_of(&voice)?
-            } else {
-                sound.clone()
-            };
             Ok(Clip {
                 kind,
                 words: words.replace('|', " "),
-                sound,
-                voice,
+                sound: sound_of(&folder.join(file))?,
                 done: words.split('|').map(str::to_owned).collect(),
                 note: parts.next().unwrap_or_default(),
+                at: parts
+                    .next()
+                    .iter()
+                    .flat_map(|at| at.split(','))
+                    .filter_map(|at| at.parse().ok())
+                    .collect(),
             })
         })
         .collect()

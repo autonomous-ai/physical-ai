@@ -25,7 +25,9 @@ pub fn judged(clips: &[Clip]) -> Vec<Value> {
     // Asked again, in the middle of a sentence that goes on.
     let again = json!({"first": "You said middle", "again": true, "first_ms": 200, "say": "wait"});
     let done = said.flat_map(|clip| clip.done.iter()).map(|done| {
-        json!({"first": "has just paused", "ends": format!("{done}\""), "again": true, "first_ms": 200, "say": "done"})
+        // By its last words: what a line lacks at its beginning is another fault.
+        let from = done.rmatch_indices(' ').nth(2).map_or(0, |(at, _)| at + 1);
+        json!({"first": "has just paused", "ends": format!("{}\"", &done[from..]), "again": true, "first_ms": 200, "say": "done"})
     });
     std::iter::once(again).chain(done).collect()
 }
