@@ -7564,6 +7564,7 @@ Example values (made up from the type, not from a lamp):
   "since_name": true,
   "another_voice": true,
   "sound": {
+    "person_pending": true,
     "for_ms": 1,
     "over_room_db": 1,
     "heard_by": "nova",
@@ -9071,6 +9072,7 @@ How a line sounded, as numbers: never the sound.
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
+| `person_pending` | boolean (may be absent) | — | At a pause, the ears have been asked whether a person spoke and have yet to answer. |
 | `for_ms` | integer | ms | From the person's first speech in the line to their last, in milliseconds. |
 | `over_room_db` | integer (may be absent) | dB | The loudest 100 ms of it over the room's own quiet, in whole dB (`ears/level`); absent when the ears said no level through it. |
 | `heard_by` | one of `nova`, `parakeet` (may be absent) | — | Under the speech split (`stt_model: "split"`), which model heard the line from its start; absent otherwise. |
