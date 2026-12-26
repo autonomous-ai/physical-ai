@@ -294,7 +294,7 @@ new.` (the PM's 21:18 on #12464, item 1: "it doesn't start anything"; pictures h
 camera went unremarked). It isn't said over an answer, a move that failed, a look-up under way or what one brought (`Happening::is_told`): they stand below it, under `What has happened since`. **A long quiet with someone there** is told too: `Nothing has been said
 for 12 min.`, once no words have been heard or said for `QUIET_TOLD_AFTER` = 10 s and someone is
 in view. **Having spoken last** is told too: `You spoke last, 6 s ago, and nobody has answered yet.`,
-while the lamp's own words are the last said, so it can leave the others their turn. Of a line a timer, a skill or a computer had it say, it is told that instead: nobody owes an answer to one. A moment with no picture says so: `No picture comes with this moment.`, and what `world/state` gives is headed `What your senses tell you of the room:`, never "the picture". A line with no
+while the lamp's own words are the last said, so it can leave the others their turn. Of a line a timer, a skill or a computer had it say, it is told that instead: nobody owes an answer to one. A moment with no picture says so: `No picture from your camera comes with this moment.` A line with no
 words in it is no answer. **A picture alone is no news to the history:** it makes no entry of
 its own and never stops a moment saying "Nothing new". A picture is never journaled or printed
 (`Frame`'s and the picture's `Debug` give its size or place alone). **Where the pictures come

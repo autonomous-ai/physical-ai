@@ -753,7 +753,7 @@ async fn a_step_is_published_and_kept_as_one_line() {
     assert!(
         asked[0]
             .words
-            .contains("It is 09:32 on Tuesday.\nA routine due now, from their page: - 09:30 mon-fri: coffee\nWhat your senses tell you of the room: {\"people_in_view\":1}")
+            .contains("It is 09:32 on Tuesday.\nA routine due now, from their page: - 09:30 mon-fri: coffee\nThe picture: {\"people_in_view\":1}")
     );
     // The history holds when it was and its record, without the picture; the next step is sent when.
     let history = stream.history();
@@ -5432,7 +5432,7 @@ async fn each_moment_carries_how_long_in_words() {
     let words = &model.asked()[0].words;
     assert!(
         words.contains(
-            "What your senses tell you of the room: {\"people_in_view\":1}\nSomeone has been here with you for 1 min.\n"
+            "The picture: {\"people_in_view\":1}\nSomeone has been here with you for 1 min.\n"
         ),
         "{words}"
     );
@@ -6790,7 +6790,7 @@ async fn what_is_under_way_and_what_came_are_never_told_as_nothing() {
         words.contains(looks) && !words.contains("Nothing new"),
         "{words}"
     );
-    assert!(words.contains("No picture comes with this moment.\n"));
+    assert!(words.contains("No picture from your camera comes with this moment.\n"));
     let came = Fresh {
         found: vec![Found {
             at_us: 19_000_000,

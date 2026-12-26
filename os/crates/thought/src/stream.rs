@@ -2529,11 +2529,7 @@ impl Stream {
         for routine in &view.due {
             text.push_str(&format!("A routine due now, from their page: {routine}\n"));
         }
-        // Never "the picture": beside no photograph the words promised one.
-        text.push_str(&format!(
-            "What your senses tell you of the room: {}\n",
-            view.picture
-        ));
+        text.push_str(&format!("The picture: {}\n", view.picture));
         for one in &view.who {
             text.push_str(one);
             text.push('\n');
@@ -2606,7 +2602,7 @@ impl Stream {
             }
         }
         if shown == 0 {
-            text.push_str("No picture comes with this moment.\n");
+            text.push_str("No picture from your camera comes with this moment.\n");
         }
         if self.let_go > 0 {
             text.push_str(&format!(
