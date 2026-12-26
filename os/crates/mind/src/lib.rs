@@ -3093,10 +3093,10 @@ impl Mind {
         answer.acts.push(Act::new("tasks", "answer", Some(setting)));
         Some(work::Answered {
             id: work.id,
-            told: if why.is_none() {
-                told
-            } else {
-                tasks::NOT_BROUGHT
+            told: match why.as_deref() {
+                None => told,
+                Some("answered_already") => tasks::ANSWERED_BEFORE,
+                Some(_) => tasks::NOT_BROUGHT,
             },
         })
     }

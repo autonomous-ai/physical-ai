@@ -3113,6 +3113,47 @@ fn the_talker_is_told_what_the_lamp_said_and_when_until_a_forget() {
     }
 }
 
+/// They answer as the last word of a question ends, and the voice breaks it off there: it was heard
+/// whole, and it is what they answer, never the question before it. With nobody telling how much was
+/// heard, what they answer isn't known.
+#[test]
+fn a_question_broken_off_as_its_last_word_ends_was_heard_last() {
+    use pai_msgs::{RobotOutcome, SaidLine};
+    const SEND: (&str, &str, u32) = ("d-1-s1", "Shall I send it?", 13);
+    const DIM: (&str, &str, u32) = ("d-2-s1", "Shall I dim the light?", 18);
+    let heard = |lines: &[(&str, &str, Option<u32>)]| {
+        let root = bus_root();
+        let bus = pai_bus::Bus::new(root.path()).unwrap();
+        let senses = bus_door::BusSenses::new(bus.clone());
+        assert_eq!(senses.own_lines(), []);
+        let mut voice = bus
+            .publisher_declared(SaidLine::TOPIC, &SaidLine::declaration(), "voice")
+            .unwrap();
+        let mut ends = bus
+            .publisher_declared(RobotOutcome::TOPIC, &RobotOutcome::declaration(), "voice")
+            .unwrap();
+        for (ask, text, heard) in lines {
+            let line =
+                json!({"text": text, "by": "lamp", "source": "reply", "cut": true, "ask": ask});
+            voice.publish_json(crate::clock::now_us(), &line).unwrap();
+            let Some(heard) = heard else { continue };
+            let end = json!({"ask": ask, "cause": "d-1", "who": "voice", "what": "say",
+                "outcome": "cut", "why": "cancelled", "by": "pai-act", "at_us": 1, "took_ms": 900,
+                "heard": heard});
+            ends.publish_json(crate::clock::now_us(), &end).unwrap();
+        }
+        owed::heard_last(&senses.own_lines(), Duration::from_secs(60))
+    };
+    let (send, dim) = ((SEND.0, SEND.1, Some(SEND.2)), (DIM.0, DIM.1, Some(DIM.2)));
+    assert_eq!(heard(&[send]).as_deref(), Some(SEND.1));
+    assert_eq!(heard(&[send, dim]).as_deref(), Some(DIM.1));
+    assert_eq!(
+        heard(&[send, (DIM.0, DIM.1, Some(6))]).as_deref(),
+        Some("Shall I")
+    );
+    assert_eq!(heard(&[send, (DIM.0, DIM.1, None)]), None);
+}
+
 /// The thinking's own remark, begun and then cut by the person: the voice tells its line as it begins,
 /// whole, and what was heard only at its end. A find told after it hears of the part that was heard:
 /// "I think a" is no answer.
@@ -6155,6 +6196,17 @@ async fn what_they_say_to_the_agents_question_goes_to_the_agent() {
             Some(true),
             "couldn't be given that",
         ),
+        // "Yes.", and then "Send it."
+        (
+            work(json!({})),
+            ANA,
+            all,
+            false,
+            Some("yes"),
+            &Err("answered_already".to_owned()),
+            Some(true),
+            "your agent has that first answer",
+        ),
         // They were asked nothing.
         (
             work(json!({})),
@@ -6242,10 +6294,7 @@ async fn what_they_say_to_the_agents_question_goes_to_the_agent() {
         assert_eq!(asked.len(), 1 + usize::from(judged.is_some()));
         let talk = &asked.last().unwrap().system;
         assert!(talk.contains(told), "{told}: {talk}");
-        assert_eq!(
-            talk.contains("just answered its question"),
-            brought.is_some()
-        );
+        assert_eq!(talk.contains("answered its question"), brought.is_some());
         if judged.is_some() {
             assert_eq!(asked[0].system, crate::tasks::WHAT_THEY_SAID);
             let given = asked[0].messages.last().unwrap().to_string();

@@ -277,15 +277,14 @@ pub(crate) fn whole_word(actors: &dyn Actors, work: &TaskWork, word: u64) -> Opt
 }
 
 /// The last thing they heard the lamp say, by its lines `own`, if that was `since` then: all its lines
-/// of the same answer or telling. Of a line cut short with nothing told of where, nobody knows what was
-/// heard: it is none.
+/// of the same answer or telling. With the last cut short and nothing told of where, nobody knows what
+/// they heard last: none, never the one before it.
 pub(crate) fn heard_last(own: &[crate::Own], since: Duration) -> Option<String> {
     let mut heard: Vec<_> = (own.iter())
         .filter(|own| own.lamps() && own.ago < since && !own.text.trim().is_empty())
-        .filter(|own| !own.cut || !own.unheard.is_empty())
         .collect();
     heard.sort_by_key(|own| std::cmp::Reverse(own.ago));
-    let last = *heard.last()?;
+    let last = *(heard.last()).filter(|own| !own.cut || !own.unheard.is_empty())?;
     heard.retain(|own| *own == last || own.of.iter().any(|of| last.of.contains(of)));
     let words: Vec<&str> = heard.iter().map(|own| own.text.trim()).collect();
     Some(words.join(" "))
@@ -1080,6 +1079,17 @@ mod tests {
         assert_eq!(last(&lines).unwrap(), "It's to Ben. Shall I send it?");
         lines.push(own(4, "Shall I dim the light?", "l-2"));
         assert_eq!(last(&lines).unwrap(), "Shall I dim the light?");
+        // Cut short with nothing told of where: not known, and never the question before it.
+        lines[4].cut = true;
+        assert_eq!(last(&lines), None);
+        // What was cut before it and said after all is told with it.
+        lines.truncate(3);
+        lines[1].cut = true;
+        assert_eq!(last(&lines).unwrap(), "It's to Ben. Shall I send it?");
+        // Told where, it is what they heard of it.
+        (lines[2].cut, lines[2].text) = (true, "Shall I".to_owned());
+        lines[2].unheard = "send it?".to_owned();
+        assert_eq!(last(&lines).unwrap(), "It's to Ben. Shall I");
     }
 
     #[derive(Default)]

@@ -64,6 +64,10 @@ pub(crate) fn answered(word: &str) -> Option<&'static str> {
 pub(crate) const NOT_BROUGHT: &str = "they have just answered its question, and your agent couldn't be \
 given that. Tell them";
 
+/// So they are when the question had its answer before: "Yes." and then "Send it.", or "No, wait."
+pub(crate) const ANSWERED_BEFORE: &str = "they had already answered its question: your agent has that \
+first answer, and not what they say now";
+
 /// Whether a function hands work on, or signs a computer in for it. In an answer that has seen a
 /// picture or thought back, none does: the model is told [`ASK_FIRST`], and their yes is a line of its
 /// own. The functions stay on offer: without them the model said that it has no agent, or did the work
