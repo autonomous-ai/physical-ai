@@ -31,11 +31,8 @@ realtime = { max-threads = 1 }
 
 [[profile.default.overrides]]
 filter = '''
-    (binary_id(pai-voice::it) & test(/^capture_hold_worker::/))
-  | (binary_id(pai-voice) & test(=coordinator::tests::endpoint_session::endpoint_fixture_reaps_on_panic_before_and_after_handoff))
-  | (binary_id(pai-health::it) & test(=program::between_two_healths_five_seconds_apart_the_program_is_not_taken_for_gone))
+    (binary_id(pai-health::it) & test(=program::between_two_healths_five_seconds_apart_the_program_is_not_taken_for_gone))
   | (binary_id(pai-skills::it) & (test(=skills::asking_the_policy_on_the_hosts_clock_gives_up_after_its_wait) | test(=skills::asking_the_policy_a_hello_made_and_not_noticed_rests) | test(=skills::the_program_keeps_a_skill_off_across_a_restart) | test(=skills::the_program_forgets_a_snooze_at_a_restart)))
-  | (binary_id(pai-voice) & (test(=hand_controls::tests::with_the_wait_an_idle_pump_wakes_five_times_a_second_and_stops_at_once) | test(=hand_controls::tests::with_the_wait_an_owner_polling_every_2_ms_does_not_wake_the_pump)))
   | binary_id(pai-sim::body_entrances)
 '''
 test-group = 'realtime'
@@ -45,36 +42,6 @@ priority = 100
 # A passing test's output at the end of every run: `capture_hold_worker`
 # prints the medians it bounds, so a drift toward a bound shows before it
 # turns a run red (the reviewer on #1299).
-success-output = "final"
-
-# On 2026-11-16 two merge trains in a row ended on a `capture_hold_worker`
-# test, with nothing of theirs changed (#7295). In train 968 the worker ended
-# after 28 quiet blocks where 4 to 10 are allowed; in train 969 a control
-# message was read 136 ms after it was sent, past the channel's 100 ms. The
-# rig pushes each block at a wall-clock due time, so a test thread held up on
-# a busy runner pushes the ones it fell behind on back to back. Until the rig
-# is paced on the worker's own reads (#7295), a failed test of this file is
-# tried twice more. One that needed another try is printed as FLAKY in the
-# run's summary, so it still shows; three failures in a row fail the run.
-[[profile.default.overrides]]
-filter = 'binary_id(pai-voice::it) & test(/^capture_hold_worker::/)'
-retries = 2
-
-# speaker_lapse_worker's two tests start a speaker worker, which ends when a
-# control message reaches it more than 100 ms after it was sent (the
-# channel's bound). On ARM64, beside the rest of a pull request's tests, its
-# third message was read 126 to 138 ms late, three times, both tests
-# together (#1569 row 42). With every core to themselves, nothing else runs
-# while they start. They take about 0.6 s each.
-[[profile.default.overrides]]
-filter = 'binary_id(pai-voice::it) & test(/^speaker_lapse_worker::/)'
-threads-required = "num-cpus"
-
-# `privacy_worker` says when it begins a test again because its own Controls
-# producer was held up (#1569 row 45), so how often that happens shows in
-# every run's output, passing ones included (the reviewer on #2234).
-[[profile.default.overrides]]
-filter = 'binary_id(pai-voice::it) & test(/^privacy_worker::/)'
 success-output = "final"
 
 # Pull requests and pushes to main on GitHub Actions
@@ -92,10 +59,7 @@ fail-fast = false
 #   cargo nextest run --release --workspace --profile realtime -j 1
 [profile.realtime]
 default-filter = '''
-    (binary_id(pai-voice::it) & test(/^capture_hold_worker::/))
-  | (binary_id(pai-voice) & test(=coordinator::tests::endpoint_session::endpoint_fixture_reaps_on_panic_before_and_after_handoff))
-  | (binary_id(pai-health::it) & test(=program::between_two_healths_five_seconds_apart_the_program_is_not_taken_for_gone))
+    (binary_id(pai-health::it) & test(=program::between_two_healths_five_seconds_apart_the_program_is_not_taken_for_gone))
   | (binary_id(pai-skills::it) & (test(=skills::asking_the_policy_on_the_hosts_clock_gives_up_after_its_wait) | test(=skills::asking_the_policy_a_hello_made_and_not_noticed_rests) | test(=skills::the_program_keeps_a_skill_off_across_a_restart) | test(=skills::the_program_forgets_a_snooze_at_a_restart)))
-  | (binary_id(pai-voice) & (test(=hand_controls::tests::with_the_wait_an_idle_pump_wakes_five_times_a_second_and_stops_at_once) | test(=hand_controls::tests::with_the_wait_an_owner_polling_every_2_ms_does_not_wake_the_pump)))
   | binary_id(pai-sim::body_entrances)
 '''
