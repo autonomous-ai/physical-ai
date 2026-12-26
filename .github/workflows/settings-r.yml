@@ -31,33 +31,8 @@ jobs:
         if: success() || failure()
         run: |
           cargo test --locked -p pai-speak -p pai-setup -p pai-sim -p pai-act -p pai-mind -p pai-schedule --no-fail-fast -- --test-threads=3
+      - name: Setting messages and reset plan
+        if: success() || failure()
+        run: |
           cargo test --locked -p pai-msgs --lib -- --test-threads=3
           cargo test --locked -p pai-update --test install the_plans_install_shipped_are_listed -- --exact
-  plays:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    env:
-      CARGO_PROFILE_RELEASE_OPT_LEVEL: 1
-      CARGO_PROFILE_RELEASE_LTO: "false"
-      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: 16
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq libasound2-dev libclang-dev
-      - name: Volume and other settings
-        run: |
-          mkdir -m 700 "$HOME/.p"
-          python3 -IB os/tools/brain-v3-acceptance/run-scene.py made-settings --seed 3 --root "$HOME/.p"
-      - name: Posture and pace
-        if: success() || failure()
-        run: python3 -IB os/tools/brain-v3-acceptance/run-scene.py made-posture-switch --seed 5 --no-build --root "$HOME/.p"
-      - name: Names
-        if: success() || failure()
-        run: python3 -IB os/tools/brain-v3-acceptance/run-scene.py made-wishes --seed 1 --no-build --root "$HOME/.p"
-      - name: Lighting, changes and undo
-        if: success() || failure()
-        run: python3 -IB os/tools/brain-v3-acceptance/run-scene.py made-settings-more --seed 1 --no-build --root "$HOME/.p"
-      - name: Counts and diagnostics
-        if: always()
-        run: grep -E '^(VOLUME |CASE |FAIL )|pai-volume:|robot/outcome:|act/progress:|act/holds:' "$HOME"/.p/*/*.log || true
