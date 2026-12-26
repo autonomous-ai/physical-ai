@@ -18,3 +18,6 @@ starts nothing. No scene plays it: the virtual lamp has a stand-in for it. No mo
 A job is right when Harness was asked to start it once, `tasks/progress` said that it began and how it ended, with the
 agent's own answer, and that word was owed to whoever asked until it was told, and not after. It ends with a `ROW` line
 for the page, and with 1 when a job was wrong.
+
+`last_answer.py BEFORE AFTER` is the one count here that asks a model: what the agent on the lamp writes at the end of
+five tasks with a list, by the guidance of each revision. All of it in, free of markdown, how long, how it begins.
