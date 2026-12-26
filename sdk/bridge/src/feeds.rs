@@ -22,7 +22,7 @@ use crate::{
 };
 use base64::Engine as _;
 use pai_bus::{Bus, Header, Kind, Message, Now, Subscriber};
-use pai_msgs::{GateSenses, MindDecision, VoiceMute};
+use pai_msgs::{GateSenses, VoiceMute};
 use serde_json::{Value, json};
 use std::{
     collections::HashMap,
@@ -659,11 +659,9 @@ impl OldMood {
 }
 
 /// A bus message as programs get it ([`Marks::for_programs`]), the lines read
-/// first. Without them nothing that may tell of a line is told.
+/// first. Without them nothing that may tell of a line is told. Sound passes as it is.
 fn for_programs(judged: bool, marks: Option<&Mutex<Marks>>, message: Message) -> Option<Message> {
-    let may_tell = message.header.topic == MindDecision::TOPIC
-        || judged && crate::talk_lines::may_tell(&message);
-    if !may_tell {
+    if !judged || message.header.enc != pai_bus::JSON {
         return Some(message);
     }
     let mut marks = marks?.lock().unwrap_or_else(PoisonError::into_inner);

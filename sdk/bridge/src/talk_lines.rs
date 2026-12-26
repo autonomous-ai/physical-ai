@@ -33,7 +33,7 @@ use crate::feeds::GateFrom;
 use pai_bus::{Bus, Kind, Message, Subscriber};
 use pai_msgs::{
     ActNow, ActRequest, ActTurn, HearingLine, HearingTurn, LineBy, LineSource, MindCause,
-    MindDecision, MindTurn, OwnLine, ReadAgain, SaidLine, Speech, VoiceNow,
+    MindDecision, MindTurn, OwnLine, ReadAgain, SaidLine, Speech, VoiceNow, WorldEvent,
     memory_record::Withheld,
 };
 use serde_json::{Map, Value, json};
@@ -76,10 +76,13 @@ const BEATS: [(&str, Duration); 2] = [
     (VoiceNow::TOPIC, VoiceNow::EVERY),
     (ActNow::TOPIC, ActNow::EVERY),
 ];
-/// The fields by which a message says what it is because of.
-const BECAUSE: [&str; 6] = ["cause", "cause_id", "answers", "asked_by", "of", "by_ask"];
-/// The fields that name the thing itself, or point at one.
-const ITSELF: [&str; 3] = ["id", "ask", "ref"];
+/// The fields that name a line as one that was heard, on the topics that tell every line alike: they
+/// alone may hold a marked line's id. Any other that does says what the message is because of.
+const NAMES_A_LINE: [(&str, &str); 3] = [
+    (HearingTurn::TOPIC, "line"),
+    ("hear2/turn", "line"),
+    (WorldEvent::TOPIC, "ref"),
+];
 /// The line ids kept, of those told and of those marked.
 const KEPT: usize = 256;
 /// The wait for the topic itself, the others read without one.
@@ -211,22 +214,6 @@ fn part(
 /// once for a feed, as it starts.
 pub fn is_judged(topic: &str) -> bool {
     pai_msgs::declaration_of(topic).is_some() || SAYS_WORDS.iter().any(|(says, _)| *says == topic)
-}
-
-/// Whether `message`, of a topic that is judged ([`is_judged`]), may tell of a line, by the names of
-/// its fields: a cheap look, so that one that comes fifty times a second is passed as it is.
-pub fn may_tell(message: &Message) -> bool {
-    let named = |field: &str| {
-        let name = format!("\"{field}\"");
-        (message.payload)
-            .windows(name.len())
-            .any(|part| part == name.as_bytes())
-    };
-    message.header.enc == pai_bus::JSON
-        && (BECAUSE.iter().any(|field| named(field))
-            || ["ask", "ref"].iter().any(|field| named(field))
-            || (SAYS_WORDS.iter()).any(|(topic, _)| *topic == message.header.topic)
-            || (BEATS.iter()).any(|(topic, _)| *topic == message.header.topic))
 }
 
 /// All that is there, after waiting up to `wait` for the first.
@@ -362,25 +349,32 @@ impl Marks {
         let answers = ids().any(|line| self.marked.has(line) || self.unheard(line))
             || ids().next().is_some() && ids().all(|line| self.untold(line));
         let care = body.get("withheld").and_then(Value::as_str) == Some("care");
-        if (answers || care || self.because(body))
+        if (answers || care || self.because("", body))
             && let Some(id) = body.get("id").and_then(Value::as_str)
         {
             self.grown.add(id);
         }
     }
 
-    /// Whether `body` is because of a marked line, or is something that grew from one.
-    fn because(&self, body: &Map<String, Value>) -> bool {
-        let named = |field: &&str| body.get(*field).and_then(Value::as_str);
-        let mut because = BECAUSE.iter().filter_map(named);
-        because.any(|id| self.untold(id) || self.grown.has(id))
-            || named(&"answers").is_some_and(|line| self.unheard(line))
-            || ITSELF.iter().filter_map(named).any(|id| self.grown.has(id))
+    /// Whether `body` is because of a marked line, or is something that grew from one: by the ids it
+    /// holds, whatever their fields are called.
+    fn because(&self, topic: &str, body: &Map<String, Value>) -> bool {
+        body.iter().any(|(field, value)| {
+            value.as_str().is_some_and(|id| {
+                self.grown.has(id)
+                    || self.untold(id) && !NAMES_A_LINE.contains(&(topic, field.as_str()))
+                    || field == "answers" && self.unheard(id)
+            })
+        })
     }
 
     /// Takes out of `value` each thing in it that is because of a marked line; whether it took any.
     fn takes_out(&self, value: &mut Value) -> bool {
-        let hidden = |value: &Value| value.as_object().is_some_and(|body| self.because(body));
+        let hidden = |value: &Value| match value {
+            Value::Object(body) => self.because("", body),
+            Value::String(id) => self.grown.has(id),
+            _ => false,
+        };
         match value {
             Value::Array(items) => {
                 let had = items.len();
@@ -414,7 +408,10 @@ impl Marks {
         for (_, field) in SAYS_WORDS.iter().filter(|(of, _)| *of == topic) {
             took |= (body.as_object_mut()).is_some_and(|body| body.remove(*field).is_some());
         }
-        if body.as_object().is_some_and(|body| self.because(body)) {
+        if body
+            .as_object()
+            .is_some_and(|body| self.because(topic, body))
+        {
             // It says again and again whom the lamp answers: nobody, then.
             if topic != VoiceNow::TOPIC {
                 return None;
@@ -995,6 +992,43 @@ mod tests {
             assert!(of_the_old_voice(SAID, "on", line.clone()).is_empty());
             assert!(of_the_old_voice(SaidLine::TOPIC, "ol", line).is_empty());
         }
+    }
+
+    #[test]
+    fn what_holds_a_hidden_id_is_not_told_whatever_its_field_is_called() {
+        let root = std::env::temp_dir().join(format!("hi{}", std::process::id()));
+        let bus = Bus::new(&root).unwrap();
+        let marks = Marks::on(&bus, GateFrom::Simulator).unwrap();
+        let mut marks = marks.lock().unwrap();
+        marks.known.add("l1");
+        marks.marked.add("l1");
+        marks.grown.add("t1-1");
+        let mut told = |topic: &str, message: Value| {
+            let mut publisher = bus.publisher(topic, Kind::Event, "part").unwrap();
+            let mut heard = bus.subscribe(topic, "test").unwrap();
+            publisher.publish_json(1, &message).unwrap();
+            let message = heard.recv(Duration::from_secs(1)).unwrap().unwrap();
+            marks.for_programs(message).map(|told| told.json().unwrap())
+        };
+        for field in ["id", "ask", "ref", "cause", "whatever"] {
+            let ended = json!({field: "t1-1", "status": "done"});
+            assert_eq!(told("a/b", ended), None, "{field}");
+        }
+        // A line that starts a program had words.
+        let starts = json!({"line": "l1", "app": "tea", "phrase": "tea time"});
+        assert_eq!(told("apps/trigger", starts), None);
+        for (topic, field) in NAMES_A_LINE {
+            let named = json!({field: "l1"});
+            assert_eq!(told(topic, named.clone()), Some(named));
+        }
+        assert_eq!(
+            told(
+                "a/b",
+                json!({"now": {"by": "t1-1"}, "all": ["t1-1", "t2-1"], "n": 1})
+            ),
+            Some(json!({"all": ["t2-1"], "n": 1}))
+        );
+        let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]

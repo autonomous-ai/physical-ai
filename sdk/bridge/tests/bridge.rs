@@ -749,6 +749,11 @@ async fn all_a_program_gets(line: Value, answers: bool) -> Vec<(String, Value)> 
                 json!({"id": "t1-1", "status": "done", "kind": "body", "what": "nod", "cause": "t1",
                     "asked_by": "l1", "at_us": 9}),
             ),
+            // An end may name nothing but its ask, by the ask's own id.
+            (
+                ActProgress::TOPIC,
+                json!({"id": "t1-1", "status": "done", "kind": "body", "what": "nod", "at_us": 9}),
+            ),
             (
                 RobotOutcome::TOPIC,
                 json!({"ask": "t1-0", "cause": "t1", "who": "voice", "what": "say", "outcome": "did",
