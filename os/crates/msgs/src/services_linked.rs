@@ -41,6 +41,13 @@ pub struct LinkedAccount {
     /// Its link has ended: they have to link it again.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub ended: bool,
+    /// Nothing can be read there the way they signed in: Google's sign-in for Gmail only sends (contract
+    /// 0.383).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub cant_read: bool,
+    /// Nothing can be written there.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub cant_write: bool,
 }
 
 /// The answer: every one, each service once.

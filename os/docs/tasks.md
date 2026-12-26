@@ -3821,8 +3821,7 @@ for each run, and is answered once the run ends
   pai-control's own (`CONTROL_GRANTS`: `body`, `light`, `speak`, `look`,
   `hear`, `sound`, `air`, `device`, `camera`, `microphone`, `notes`,
   `speech`; never `skills`), or a linked service's `<code>-read` or
-  `<code>-write` (#6432, `SERVICE_GRANTS`: pai-services' catalog codes,
-  `gmail-app` told as `gmail` and `figma-api` as `figma`, so `gmail-read`,
+  `<code>-write` (#6432, `SERVICE_GRANTS`: pai-services' one name for each service, so `gmail-read`,
   `google_calendar-write`). A test holds `SERVICE_GRANTS` to the catalog.
   Anything else is `bad_request`, and no token is asked for.
 - **The answer:** `{"ok":true,"id":N}` once the run ended, or
@@ -5144,15 +5143,15 @@ pai-tasks, the hand-over socket also takes a made skill's fixed write
 
 - **The line:** `{"op":"skill_write","skill","folder","grants","write"}`,
   every field needed and no other taken. `skill` and `folder` are checked
-  as a task's; `grants` is exactly one, the write's own service's `-write`
-  (`gmail-app` and `figma-api` as `gmail` and `figma`); `write` is an
+  as a task's; `grants` is exactly one, a service's `-write` (`pai-control`
+  mints it only as the owner's yes to the skill's own file has it); `write` is an
   object with a `service` and an `action`, at most 8 KiB as JSON. Anything
   else is `bad_request`, and no token is asked for.
 - **The run** is a task's (`run_on_token`, the same mint, grant check, end
   and runner): pai-control mints its token for that one grant
   (docs/control.md), and Hermes is told, with the skill's name and the
   run's id, to call `pai-services`' `service_write` once naming only the
-  write's service and action (`{"service":"gmail-app","action":"send_mail"}`),
+  write's service and action (`{"service":"gmail","action":"send_mail"}`),
   never again whatever it answers. pai-control gives that call the
   skill's write by the run's token (`runs::FixedWrite`), and pai-services
   sends it only as the owner's kept yes has it, once a run

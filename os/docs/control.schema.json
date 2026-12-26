@@ -3864,19 +3864,17 @@
       "additionalProperties": false
     },
     "service_grant": {
-      "description": "A linked service's grant, a skill run's alone (on the control socket, from the owner's yes; never a paired computer's): <code>-read reads it, <code>-write prepares a write the person's spoken yes sends. The codes are lamp-services' (gmail covers gmail-app, figma covers figma-api).",
+      "description": "A linked service's grant, a skill run's alone (on the control socket, from the owner's yes; never a paired computer's): <code>-read reads it, <code>-write prepares a write the person's spoken yes sends. The codes are lamp-services', one for each service, whichever way the person signed in.",
       "type": "string",
       "pattern": "^(gmail|google_calendar|google_drive|figma|github|linear|asana|ahrefs|facebook|grokbot|slack|mondaydotcom|hubspot|amplitude|notion)-(read|write)$"
     },
     "service_code": {
-      "description": "A linked service's code, as lamp-services' catalog has it.",
+      "description": "A linked service's one name, as lamp-services' catalog has it.",
       "enum": [
         "gmail",
-        "gmail-app",
         "google_calendar",
         "google_drive",
         "figma",
-        "figma-api",
         "github",
         "linear",
         "asana",
