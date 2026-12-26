@@ -551,6 +551,7 @@ fn every_skill_folder_says_its_kind_and_version() {
             "laugh-glance",
             "light-out",
             "light-scenes",
+            "mail",
             "move",
             "music-sway",
             "not-feeling-well",

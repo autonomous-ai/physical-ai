@@ -19,6 +19,8 @@ struct Asked {
     /// When it was asked, on the bus's clock: its number, as [`TaskWork::untold`] tells it.
     word: u64,
     question: String,
+    /// What of it they have to hear as it stands.
+    say: Vec<String>,
     told: bool,
     answer: Option<Value>,
 }
@@ -36,10 +38,17 @@ pub struct Asks(BTreeMap<u64, Asked>);
 type Said = Result<Value, &'static str>;
 
 impl Asks {
-    /// The agent of work `id` asks `question` at `now_us`. Only of work somebody asked for aloud:
-    /// of any other there is nobody to ask. One question at a time; the same asked again is the one
-    /// that waits, as its asker may have started again meanwhile.
-    pub fn ask(&mut self, now: &TasksProgress, id: u64, question: &str, now_us: u64) -> Said {
+    /// The agent of work `id` asks `question` at `now_us`, with what of it they have to hear as it
+    /// stands. Only of work somebody asked for aloud: of any other there is nobody to ask. One question
+    /// at a time; the same asked again is the one that waits, as its asker may have started again
+    /// meanwhile.
+    pub fn ask(
+        &mut self,
+        now: &TasksProgress,
+        id: u64,
+        (question, say): (&str, &[String]),
+        now_us: u64,
+    ) -> Said {
         let question = question.trim();
         if question.is_empty() {
             return Err("bad_request");
@@ -51,7 +60,7 @@ impl Asks {
         }
         let waits = |asked: &Asked| asked.answer.is_none() && asked.stands(now_us);
         if let Some(asked) = self.0.get(&id).filter(|asked| waits(asked)) {
-            return match asked.question == question {
+            return match (asked.question.as_str(), asked.say.as_slice()) == (question, say) {
                 true => Ok(json!({"id": id, "word": asked.word})),
                 false => Err("asked_already"),
             };
@@ -60,6 +69,7 @@ impl Asks {
         let asked = Asked {
             word,
             question: question.to_owned(),
+            say: say.to_vec(),
             told: false,
             answer: None,
         };
@@ -105,7 +115,7 @@ impl Asks {
     /// The whole of question `word`, as a work's other words are read.
     pub fn whole(&self, id: u64, word: u64) -> Option<Value> {
         let asked = self.one(id, word)?;
-        Some(json!({"id": id, "data": {"ask": asked.question}}))
+        Some(json!({"id": id, "data": {"ask": asked.question, "say": asked.say}}))
     }
 
     fn one(&self, id: u64, word: u64) -> Option<&Asked> {
@@ -155,16 +165,28 @@ mod tests {
         let mut asks = Asks::default();
         let long = format!("{} Shall I send it?", "Dear Ben, thank you. ".repeat(20));
         assert_eq!(
-            asks.ask(&now("started"), 7, &long, 100).unwrap()["word"],
+            asks.ask(
+                &now("started"),
+                7,
+                (&long, &["ben@example.test".into()]),
+                100
+            )
+            .unwrap()["word"],
             100
         );
         // The same asked again, by one that started again, is the one that waits.
         assert_eq!(
-            asks.ask(&now("started"), 7, &long, 101).unwrap()["word"],
+            asks.ask(
+                &now("started"),
+                7,
+                (&long, &["ben@example.test".into()]),
+                101
+            )
+            .unwrap()["word"],
             100
         );
         assert_eq!(
-            asks.ask(&now("started"), 7, "And?", 101),
+            asks.ask(&now("started"), 7, ("And?", &[]), 101),
             Err("asked_already")
         );
         let told = |asks: &mut Asks| {
@@ -179,7 +201,8 @@ mod tests {
             (Some(WaitsFor::Person), Some(100))
         );
         assert!(work.note_is_cut(), "{:?}", work.note);
-        assert_eq!(asks.whole(7, 100).unwrap()["data"]["ask"], long);
+        let whole = json!({"ask": long, "say": ["ben@example.test"]});
+        assert_eq!(asks.whole(7, 100).unwrap()["data"], whole);
         assert!(!asks.told(7, 99) && asks.told(7, 100));
         let work = told(&mut asks);
         assert_eq!(
@@ -206,7 +229,7 @@ mod tests {
             (None, None)
         );
         // The next question is one of its own.
-        asks.ask(&now("started"), 7, "To his work address?", 300)
+        asks.ask(&now("started"), 7, ("To his work address?", &[]), 300)
             .unwrap();
         assert_eq!(asks.state(7, 100, 301), Err("not_asked"));
         // Nobody came for so long that its run would be taken for stuck: no answer is no yes.
@@ -225,18 +248,23 @@ mod tests {
     fn a_question_has_somebody_to_answer_it_and_ends_with_its_work() {
         let mut asks = Asks::default();
         assert_eq!(
-            asks.ask(&now("started"), 8, "Which one?", 1),
+            asks.ask(&now("started"), 8, ("Which one?", &[]), 1),
             Err("nobody_to_ask")
         );
         assert_eq!(
-            asks.ask(&now("done"), 7, "Which one?", 1),
+            asks.ask(&now("done"), 7, ("Which one?", &[]), 1),
             Err("not_running")
         );
-        assert_eq!(asks.ask(&now("started"), 7, "  ", 1), Err("bad_request"));
-        asks.ask(&now("started"), 7, "Which one?", 1).unwrap();
+        assert_eq!(
+            asks.ask(&now("started"), 7, ("  ", &[]), 1),
+            Err("bad_request")
+        );
+        asks.ask(&now("started"), 7, ("Which one?", &[]), 1)
+            .unwrap();
         asks.tell(&mut now("stopped"), 2);
         assert_eq!(asks.state(7, 1, 2), Err("not_asked"));
-        asks.ask(&now("started"), 7, "Which one?", 1).unwrap();
+        asks.ask(&now("started"), 7, ("Which one?", &[]), 1)
+            .unwrap();
         let mut forgotten = now("started");
         forgotten.tasks[0].goal = None;
         asks.tell(&mut forgotten, 2);
@@ -244,9 +272,10 @@ mod tests {
         // One that ran out with nobody left to read that (its caller began again) blocks none.
         let late = 1 + STANDS_FOR.as_micros() as u64;
         assert_eq!(
-            asks.ask(&now("started"), 7, "And now?", late - 1),
+            asks.ask(&now("started"), 7, ("And now?", &[]), late - 1),
             Err("asked_already")
         );
-        asks.ask(&now("started"), 7, "And now?", late).unwrap();
+        asks.ask(&now("started"), 7, ("And now?", &[]), late)
+            .unwrap();
     }
 }

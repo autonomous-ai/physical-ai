@@ -6103,17 +6103,26 @@ async fn what_they_say_to_the_agents_question_goes_to_the_agent() {
     let work = |more: Value| {
         let mut work = json!({"id": 7, "status": "started", "line_us": 1, "person": ANA,
             "goal": "answer Ben's mail", "waits_for": "person", "asks": 5,
-            "note": "Shall I send it?"});
+            "note": "Shall I send…"});
         work.as_object_mut()
             .unwrap()
             .extend(more.as_object().unwrap().clone());
         work
     };
-    let all = Some(("Shall I tell Ben you'll be there at ten?", ""));
+    const TO: &str = "ben@example.test";
+    // An address is in words of its own: a longer one that holds it is another.
+    let question = json!({"id": 7, "data": {"ask": "Shall I send it?", "say": [TO]}});
+    let all = Some((
+        "To Ben@example.test: you'll be there at ten. Shall I send it?",
+        "",
+    ));
+    let to_ben = Some(("Shall I tell Ben you'll be there at ten?", ""));
+    let another = Some(("To big.ben@example.test: shall I send it?", ""));
     let begun = Some(("Ben", "'s mail: shall I tell him you'll be there at ten?"));
     // Cut, and nobody knows where.
     let cut = Some(("Shall I send it?", ""));
     let took: Result<(), String> = Ok(());
+    let untold = "goes to [\"ben@example.test\"], exactly";
     for (work, who, heard, private, judged, took, brought, told) in [
         (
             work(json!({})),
@@ -6174,6 +6183,37 @@ async fn what_they_say_to_the_agents_question_goes_to_the_agent() {
             &took,
             None,
             "hasn't got yet",
+        ),
+        // They have to have heard where it goes for a yes, and not for a no.
+        (
+            work(json!({})),
+            ANA,
+            to_ben,
+            false,
+            Some("yes"),
+            &took,
+            None,
+            untold,
+        ),
+        (
+            work(json!({})),
+            ANA,
+            another,
+            false,
+            Some("yes"),
+            &took,
+            None,
+            untold,
+        ),
+        (
+            work(json!({})),
+            ANA,
+            to_ben,
+            false,
+            Some("no"),
+            &took,
+            Some(false),
+            "with a no",
         ),
         // Nobody knows what it was; and one the agent isn't there to have.
         (
@@ -6272,11 +6312,11 @@ async fn what_they_say_to_the_agents_question_goes_to_the_agent() {
                 work,
                 who,
                 heard,
-                heard.is_some() && heard != all,
+                heard == begun || heard == cut,
                 private,
             )),
             Arc::new(Kept::default()),
-            Stage::none(),
+            Arc::new(Stage::default().answering(acts::WORK_WORD, Ok(question.clone()))),
             handed.clone(),
         );
         let done = hear(&mind, said_by("l-1", "Yes, send it.", Some(0))).await;

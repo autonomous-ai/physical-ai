@@ -465,9 +465,10 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // Contract 0.212: head-pat and head-pat-wiggle answer a pet in a new lamp's first talk too.
         // onboarding is no product skill now: the lamp leads its first talk itself, and faq's knowledge says so.
         // Contract 0.261: task-news is no product skill now, the mind tells what came of a person's work.
+        // Contract 0.328: `mail` is new, and `calendar` puts things in.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "0c9f991f63b52f2f8b163530a69e243954e3f83d415bb3a4067e5cc8a0385f6c",
+            "c04908b132080de8ae66e9d76a7c0ce3497952ee17cd63fe58154e6d67cab6bc",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
@@ -502,9 +503,10 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // #12831: `page`, a skill an agent does by its page alone.
         // Contract 0.212 takes out `[onboarding]`, its grant and `from = "onboarding"`: only that skill used them.
         // Contract 0.261 takes out `[news]` and `from = "tasks"`: only task-news did.
+        // Contract 0.328: a skill done by its page may have `"write"` in an account.
         "sdk-python/lampos/skill-format.schema.json" => Some((
             "9b7da564b75e6745658111726aee6b801f0a8431f42104c1832a09591e13c5cd",
-            "3c453d49dc1b450d61f8e7be1be67d5cd0d26e60a4c686a613af3c0fc93c9790",
+            "f9fa40f6b6276177c9fcafc7c38318d9c590fd5ecdf6a9eaa6a89be9811f25d3",
         )),
         // #11079: FakeLamp's `app.took` answers `taken` as the lamp does (only for a turn
         // `trigger()` named, once).
@@ -655,7 +657,7 @@ const EDITED: &[(&str, &str, &str)] = &[
         "product/pai-services.service",
         "ProtectSystem=strict\n",
         "ProtectSystem=strict\n\
-         # The bus, for services/linked and services/read.\n\
+         # The bus, for services/linked, services/read and services/change.\n\
          ReadWritePaths=-/run/pai-bus\n",
     ),
     // The voice has no `PAI_DESK_TIME` any more (contract 0.170); a comment only.

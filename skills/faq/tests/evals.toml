@@ -51,7 +51,7 @@ holds = ["out loud at the lamp", "a text from the app can't"]
 [[ask]]
 said = "Can you send an email for me?"
 topic = "connectors"
-holds = ["works for Google Calendar", "only read"]
+holds = ["works for Google Calendar and Gmail", "only if you say yes"]
 
 [[ask]]
 said = "How do I unlink my Slack?"

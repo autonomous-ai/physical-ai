@@ -2309,9 +2309,11 @@ impl Permissions {
     }
 
     /// Each list's entries well formed, once each.
-    fn check(&self) -> Result<(), String> {
+    fn check(&self, page: bool) -> Result<(), String> {
         // A service a skill may read (#5288), or with the switch write to
-        // (#6066).
+        // (#6066). The agent that does a skill by its `page` changes nothing
+        // there before the person said yes to that very change (contract
+        // 0.328): the switch is for the writes the lamp's own runs make.
         for (service, how) in &self.services {
             match how.as_str() {
                 "read" => {
@@ -2321,7 +2323,7 @@ impl Permissions {
                         ));
                     }
                 }
-                "write" if !service_write::on() => {
+                "write" if !page && !service_write::on() => {
                     return Err(format!(
                         "[permissions] services: {service} = \"write\": a skill's writes are off on this lamp ({} is not on)",
                         service_write::ENVIRONMENT
@@ -6071,7 +6073,7 @@ fn manifest(
             "version = {version:?}: MAJOR.MINOR.PATCH, three whole numbers (\"1.0.0\")"
         ));
     }
-    file.permissions.check()?;
+    file.permissions.check(file.page)?;
     // A search is a person's ask (#1685): a tool alone starts it, each call
     // is a look, and its first is at the choice's default (the desk).
     let search = match file.search {
@@ -14470,7 +14472,7 @@ not a name!
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
         let (all, errors) = load_all_with(&root, None);
         assert!(errors.is_empty(), "{errors:?}");
-        assert_eq!(all.len(), 49);
+        assert_eq!(all.len(), 50);
         let dir = tempfile::tempdir().unwrap();
         for part in ["voice", "ears", "light", "controls"] {
             fs::write(dir.path().join(part), "").unwrap();
@@ -14482,7 +14484,14 @@ not a name!
         let names: BTreeSet<_> = skills.iter().map(|s| s.name.as_str()).collect();
         assert_eq!(
             names,
-            BTreeSet::from(["ask-grok", "bedtime-morning", "calendar", "faq", "head-pat"])
+            BTreeSet::from([
+                "ask-grok",
+                "bedtime-morning",
+                "calendar",
+                "faq",
+                "head-pat",
+                "mail"
+            ])
         );
         assert_eq!(journal.len(), all.len() - names.len());
         let absent = ["body", "eyes", "air", "expression"];
@@ -14510,7 +14519,7 @@ not a name!
         assert_ne!(partial, full);
         let mut skills = all;
         assert!(full.keep_by_needs(&mut skills).is_empty());
-        assert_eq!(skills.len(), 49);
+        assert_eq!(skills.len(), 50);
         let bus = pai_bus::Bus::new(dir.path().join("bus")).unwrap();
         assert_eq!(Parts::on_bus(dir.path(), Some(&bus)), full);
         let mut health = bus
@@ -15121,16 +15130,19 @@ not a name!
             "write is its skill's only step",
         );
         service_write::set_on_here(Some(false));
-        // Its permission listed with the switch off.
+        // Its permission listed with the switch off. One the agent does by its page has no write of
+        // its own: `pai-services` makes each, once the person said yes to it.
+        let writes = Permissions {
+            services: [("gmail".to_owned(), "write".to_owned())].into(),
+            ..Permissions::default()
+        };
         assert!(
-            Permissions {
-                services: [("gmail".to_owned(), "write".to_owned())].into(),
-                ..Permissions::default()
-            }
-            .check()
-            .unwrap_err()
-            .contains("PAI_SKILL_WRITES")
+            writes
+                .check(false)
+                .unwrap_err()
+                .contains("PAI_SKILL_WRITES")
         );
+        assert_eq!(writes.check(true), Ok(()));
         service_write::set_on_here(None);
     }
 

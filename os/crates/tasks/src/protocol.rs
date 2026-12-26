@@ -211,6 +211,10 @@ pub enum Request {
     AskPerson {
         id: u64,
         question: String,
+        /// What of it they have to hear as it stands, such as the addresses a mail goes to
+        /// (contract 0.328).
+        #[serde(default)]
+        say: Vec<String>,
     },
     /// What became of its question `word`: their answer, or that it waits.
     Asked {

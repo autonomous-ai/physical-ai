@@ -32,7 +32,7 @@ fn theirs(work: &TaskWork, to: To<'_>) -> bool {
 pub struct Answered {
     /// The work that waited.
     pub id: u64,
-    pub told: &'static str,
+    pub told: String,
 }
 
 /// How the work stands, in words, at `now_us` by the bus's clock, one of it just `answered`.
@@ -81,7 +81,7 @@ fn line(work: &TaskWork, theirs: bool, now_us: u64, answered: Option<&Answered>)
     };
     // The question is answered: what they said of it is how it stands.
     let (stands, note) = match answered {
-        Some(answered) => (answered.told, None),
+        Some(answered) => (answered.told.as_str(), None),
         None => (stands, note.or_else(|| quoted(&work.why))),
     };
     let note = note.map_or_else(String::new, |note| format!(": {note}"));
@@ -161,7 +161,7 @@ mod tests {
         // Their question just answered: how it stands is what they said, and no question any more.
         let answered = Answered {
             id: 12,
-            told: "they said yes",
+            told: "they said yes".to_owned(),
         };
         let now = told(&work(), To::Room, 12 * MIN_US, Some(&answered));
         assert!(

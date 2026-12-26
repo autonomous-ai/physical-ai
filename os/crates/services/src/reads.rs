@@ -517,18 +517,28 @@ fn day_here(day: &str, now: i64) -> Result<(String, String), String> {
     day_in(day, now, &zone.time_zone())
 }
 
-/// `day` as a person's words come out: `today`, `tomorrow`, or a date.
+/// What a day that is none is told.
+const DAY_WRONG: &str = "day is today, tomorrow or YYYY-MM-DD";
+
+/// The date `day` names in `zone`: `today`, `tomorrow`, or a date.
+pub fn date_in(
+    day: &str,
+    now: jiff::Timestamp,
+    zone: &jiff::tz::TimeZone,
+) -> Option<jiff::civil::Date> {
+    let today = now.to_zoned(zone.clone()).date();
+    match day {
+        "today" => Some(today),
+        "tomorrow" => today.tomorrow().ok(),
+        date => date.parse().ok(),
+    }
+}
+
+/// `day` as a person's words come out, from its start to the next one's ([`date_in`]).
 fn day_in(day: &str, now: i64, zone: &jiff::tz::TimeZone) -> Result<(String, String), String> {
-    let wrong = || "day is today, tomorrow or YYYY-MM-DD".to_owned();
-    let today = jiff::Timestamp::from_second(now)
-        .map_err(|_| wrong())?
-        .to_zoned(zone.clone())
-        .date();
-    let date = match day {
-        "today" => today,
-        "tomorrow" => today.tomorrow().map_err(|_| wrong())?,
-        date => date.parse().map_err(|_| wrong())?,
-    };
+    let wrong = || DAY_WRONG.to_owned();
+    let now = jiff::Timestamp::from_second(now).map_err(|_| wrong())?;
+    let date = date_in(day, now, zone).ok_or_else(wrong)?;
     let start = |date: jiff::civil::Date| -> Result<String, String> {
         let at = date.to_zoned(zone.clone()).map_err(|_| wrong())?;
         Ok(rfc3339(at.timestamp().as_second()))

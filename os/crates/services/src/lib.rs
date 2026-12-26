@@ -20,8 +20,8 @@
 //! ([`skill_secrets`]).
 //!
 //! On the bus it serves two things: `services/linked`, which services are linked, by name alone, for
-//! `pai-mind` and `pai-control` ([`linked_asked`]), and `services/read`, a read for the lamp's agent
-//! at its work, asked by `pai-control` ([`read_asked`]).
+//! `pai-mind` and `pai-control` ([`linked_asked`]), and `services/read` and `services/change`, a
+//! read and a change for the lamp's agent at its work, asked by `pai-control` ([`read_asked`]).
 pub mod catalog;
 pub mod linked_asked;
 pub mod mail;

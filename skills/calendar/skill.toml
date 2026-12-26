@@ -1,10 +1,11 @@
 # Calendar (#12964): "What's on my calendar today?" The agent reads it by the page, SKILL.md, with the
-# robot's own tools (contract 0.311). No step of its own.
+# robot's own tools (contracts 0.311 and 0.328). No step of its own.
 page = true
 needs = []
 kind = "core"
 version = "1.0.0"
 
-# The one account it reads. pai-control lets its work reach no other.
+# The one account it reads and writes in. pai-control lets its work reach no other, and nothing is
+# changed before the person said yes to that very change.
 [permissions]
-services = { google_calendar = "read" }
+services = { google_calendar = "write" }

@@ -21,6 +21,7 @@ One list, for the robot's talk, for its thinking and for an agent at work for it
 | [`start_task`](#start_task) | talk, thinking | as it begins |
 | [`status`](#status) | talk, thinking, agent | with what came of it |
 | [`account`](#account) | agent | with what came of it |
+| [`account_change`](#account_change) | agent | with what came of it |
 | [`ask_person`](#ask_person) | agent | with what came of it |
 | [`set_setting`](#set_setting) | talk | with what came of it |
 
@@ -247,6 +248,16 @@ Read in an account the person linked to the robot, such as their calendar. The s
 - `service`: string.
 - `what`: string.
 - `with` (may be left out): object. What that read takes, by its names.
+
+## `account_change`
+
+Done by `pai-services`, `pai-tasks`.
+
+Send, make or change something in an account the person linked to the robot, such as a mail or an event in their calendar. The skill you work by says which service, what to do there, and with what. The person is asked first: they are told all of it and it is done only on their yes, so don't ask them yourself. It waits until they have answered, and gives you their words, whether those were a yes, and what was done. When they want it otherwise, call it again with what they want.
+
+- `service`: string.
+- `what`: string.
+- `with`: object. What that takes, by its names.
 
 ## `ask_person`
 

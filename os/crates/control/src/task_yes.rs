@@ -223,7 +223,8 @@ pub const NOT_AGREED: &str = "not_agreed";
 /// Whether work of the skill `name` may reach the account `service`
 /// (contract 0.311): its own file, as it is now, names it (`[permissions]
 /// services`). One it writes to it may read too: an event has to be found
-/// before it is moved.
+/// before it is moved. For a `change` (contract 0.328) the file has to say
+/// `"write"`.
 ///
 /// A core skill comes with the lamp, and neither a package nor a paired
 /// computer brings one. Any other's file is somebody else's word, so it
@@ -234,6 +235,7 @@ pub fn reaches_account(
     skills: &Path,
     name: &str,
     service: &str,
+    change: bool,
 ) -> Result<(), &'static str> {
     if !name_ok(name) {
         return Err(NOT_IN_SKILL);
@@ -241,7 +243,8 @@ pub fn reaches_account(
     let folder = folder_of(skills, name);
     let skill = pai_skills::load_with(&folder, false).map_err(|_| NOT_IN_SKILL)?;
     let named = &skill.permissions.services;
-    if !named.contains_key(service) {
+    let how = named.get(service).ok_or(NOT_IN_SKILL)?;
+    if change && how != "write" {
         return Err(NOT_IN_SKILL);
     }
     if skill.kind == pai_skills::SkillKind::Core
@@ -1558,9 +1561,18 @@ mod tests {
         put(&skills, "own", "core", mail);
         put(&skills, "other", "installable", mail);
         put(&dir.join(PUSHED_NAME), "pushed", "core", mail);
-        let reaches = |name: &str, service: &str| reaches_account(&state, &skills, name, service);
+        let reaches =
+            |name: &str, service: &str| reaches_account(&state, &skills, name, service, false);
         assert_eq!(reaches("own", "gmail"), Ok(()));
         assert_eq!(reaches("own", "google_calendar"), Err(NOT_IN_SKILL));
+        // One that may read may change nothing.
+        let changes = |name: &str| reaches_account(&state, &skills, name, "gmail", true);
+        assert_eq!(changes("own"), Err(NOT_IN_SKILL));
+        put(&skills, "writes", "core", "gmail = \"write\"");
+        assert_eq!(
+            (changes("writes"), reaches("writes", "gmail")),
+            (Ok(()), Ok(()))
+        );
         assert_eq!(reaches("../own", "gmail"), Err(NOT_IN_SKILL));
         for name in ["other", "pushed"] {
             assert_eq!(reaches(name, "gmail"), Err(NOT_AGREED), "{name}");

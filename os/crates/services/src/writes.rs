@@ -77,6 +77,20 @@ pub struct Pending {
     pub account: String,
 }
 
+impl Pending {
+    /// The addresses it is sent to: a mail's, and those a new event invites. A draft goes to nobody yet,
+    /// and an event's guests of before were chosen before.
+    pub fn goes_to(&self) -> Vec<String> {
+        match &self.action {
+            Action::Mail(out) => out.to.iter().chain(&out.cc).cloned().collect(),
+            Action::Http { body, .. } => (body["attendees"].as_array().into_iter().flatten())
+                .filter_map(|guest| guest["email"].as_str().map(str::to_owned))
+                .collect(),
+            _ => Vec::new(),
+        }
+    }
+}
+
 /// Which account a link is, by what a replacement link changes and a
 /// token refresh keeps: its code, kind, client, account, extras, static
 /// key, and its refresh token (its access token when it has none). Never
@@ -478,6 +492,30 @@ fn time<'a>(args: &'a Value, key: &str) -> Result<&'a str, String> {
     Ok(time)
 }
 
+/// `args` with an event's `start` and `end` as the calendar takes them, where they are given as a person
+/// says a time: `today 15:00`, `tomorrow 15:00` or `2026-12-27 15:00`, by the lamp's own clock. Any other
+/// stays as it is.
+pub fn times_here(args: &Value, clock: &Clock) -> Result<Value, String> {
+    let mut args = args.clone();
+    for key in ["start", "end"] {
+        let Some((day, at)) = text(&args, key).and_then(|time| time.split_once(' ')) else {
+            continue;
+        };
+        let Ok(at) = at.trim().parse::<jiff::civil::Time>() else {
+            continue;
+        };
+        let zone = (clock.zone.as_ref())
+            .ok_or("the robot doesn't know its time zone, so give the time with its UTC offset")?;
+        let local = reads::date_in(day, clock.now, zone)
+            .and_then(|date| date.to_datetime(at).to_zoned(zone.clone()).ok())
+            .ok_or_else(|| {
+                format!("{key} is a day and a time, like tomorrow 15:00 or 2026-12-27 15:00")
+            })?;
+        args[key] = json!(local.strftime("%Y-%m-%dT%H:%M:%S%:z").to_string());
+    }
+    Ok(args)
+}
+
 fn base(code: &str) -> Result<&'static str, String> {
     catalog::service(code)
         .and_then(|service| service.api)
@@ -613,7 +651,7 @@ fn prepare_unbounded(
                 );
                 query.push(("sendUpdates", "all".to_owned()));
                 invited = format!(
-                    ", inviting {} (each gets an invitation by email)",
+                    " and send an invitation by email to {}",
                     attendees.join(", ")
                 );
             }
@@ -625,7 +663,7 @@ fn prepare_unbounded(
                 &query,
                 event,
                 format!(
-                    "Add an event to your Google Calendar ({calendar}): \"{name}\", from {}{invited}.{noted} Seen by whoever your calendar is shared with{}.",
+                    "Add an event to your Google Calendar ({calendar}){invited}: \"{name}\", from {}.{noted} Seen by whoever your calendar is shared with{}.",
                     clock.span(start, end),
                     if attendees.is_empty() {
                         ""
@@ -1754,6 +1792,53 @@ mod tests {
     /// lamp-06c1's live clock on 17 Nov: 16:45 in Asia/Ho_Chi_Minh.
     fn at_0645() -> Clock {
         Clock::at(NOV_17, Some("Asia/Ho_Chi_Minh"))
+    }
+
+    /// An event's times as a person says them are the lamp's own, summer time and all; one with its
+    /// offset stays as it is, and no day is told what one is.
+    #[test]
+    fn an_events_time_is_taken_as_a_person_says_it() {
+        let here = |start: &str| {
+            let args = json!({"action": "create_event", "start": start, "end": start});
+            times_here(&args, &at_0645()).map(|args| args["start"].as_str().unwrap().to_owned())
+        };
+        for (said, taken) in [
+            ("today 18:00", "2026-11-17T18:00:00+07:00"),
+            ("tomorrow 9:30", "tomorrow 9:30"),
+            ("tomorrow 09:30", "2026-11-18T09:30:00+07:00"),
+            ("2026-12-04 15:00", "2026-12-04T15:00:00+07:00"),
+            ("2026-12-04T15:00:00+01:00", "2026-12-04T15:00:00+01:00"),
+        ] {
+            assert_eq!(here(said).unwrap(), taken);
+        }
+        assert!(here("Friday 15:00").unwrap_err().contains("tomorrow 15:00"));
+        let berlin = Clock::at(NOV_17, Some("Europe/Berlin"));
+        let args = json!({"start": "2026-07-01 15:00", "end": "2026-12-01 15:00"});
+        let args = times_here(&args, &berlin).unwrap();
+        assert_eq!(args["start"], "2026-07-01T15:00:00+02:00");
+        assert_eq!(args["end"], "2026-12-01T15:00:00+01:00");
+        let nowhere = Clock::at(NOV_17, None);
+        assert!(times_here(&json!({"start": "today 18:00"}), &nowhere).is_err());
+    }
+
+    /// Whom a yes has to have heard of: a mail's own addresses and a new event's guests, never one that
+    /// only stands in the text.
+    #[test]
+    fn what_is_sent_says_whom_it_goes_to() {
+        let entry = Entry {
+            user_email: "ana@example.test".into(),
+            ..Entry::default()
+        };
+        let to = |code: &str, args: Value| {
+            let pending = prepare_at(code, &args, &entry, &at_0645()).unwrap();
+            pending.goes_to()
+        };
+        let mail = json!({"action": "send_mail", "to": ["bo@example.test"], "cc": ["ana@example.test"],
+            "subject": "New address", "text": "Write to office@example.test from now on."});
+        assert_eq!(to("gmail", mail), ["bo@example.test", "ana@example.test"]);
+        let event = json!({"action": "create_event", "title": "Lunch", "attendees": ["lan@example.test"],
+            "start": "2026-11-18T12:00:00+07:00", "end": "2026-11-18T13:00:00+07:00"});
+        assert_eq!(to("google_calendar", event), ["lan@example.test"]);
     }
 
     /// lamp-06c1, 17 Nov, build 13753: five of five move and cancel

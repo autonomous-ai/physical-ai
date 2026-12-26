@@ -3055,11 +3055,13 @@ impl Mind {
         let (actors, senses, of) = (self.actors.clone(), self.senses.clone(), work.clone());
         let read = tokio::task::spawn_blocking(move || {
             let since = Duration::from_micros(clock::now_us().saturating_sub(word));
-            let heard = owed::heard_last(&senses.own_lines(), since)?;
-            let question = owed::whole_word(actors.as_ref(), &of, word).or(of.note);
-            question.map(|question| (question, heard))
+            let own = senses.own_lines();
+            let heard = owed::heard_last(&own, since)?;
+            let (question, say) = owed::question(actors.as_ref(), &of, word)?;
+            let missing = owed::not_heard(say, &owed::surely_heard(&own, since));
+            Some((question, heard, missing))
         });
-        let (question, heard) = read.await.ok().flatten()?;
+        let (question, heard, missing) = read.await.ok().flatten()?;
         let words = line.all_words();
         let quoted = |words: &str| words.trim().replace('"', "'");
         let judged = format!(
@@ -3084,8 +3086,16 @@ impl Mind {
         if self.newest.load(Ordering::SeqCst) != turn {
             return None;
         }
+        let yes = what.eq_ignore_ascii_case("yes");
+        // Whoever says no needn't know where it would have gone.
+        if yes && !missing.is_empty() {
+            return Some(work::Answered {
+                id: work.id,
+                told: tasks::not_all_heard(&missing),
+            });
+        }
         let to = serde_json::json!({"task": work.id, "word": word,
-            "yes": what.eq_ignore_ascii_case("yes")});
+            "yes": yes});
         let brought = blocking(move || tasks.answer(&ask, to, &words)).await;
         let why = brought.err().map(|why| tasks::short_code(&why));
         let setting = why.clone().unwrap_or_else(|| "accepted".to_owned());
@@ -3097,7 +3107,8 @@ impl Mind {
                 None => told,
                 Some("answered_already") => tasks::ANSWERED_BEFORE,
                 Some(_) => tasks::NOT_BROUGHT,
-            },
+            }
+            .to_owned(),
         })
     }
 

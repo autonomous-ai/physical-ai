@@ -60,6 +60,15 @@ pub(crate) fn answered(word: &str) -> Option<&'static str> {
         _ => return None,
     })
 }
+/// What the talk is told of a yes given before they had heard all it goes to: `missing`, addresses.
+pub(crate) fn not_all_heard(missing: &[String]) -> String {
+    format!(
+        "they said yes to its question, but they haven't heard yet all it goes to, so your agent waits \
+         and nothing is done. Tell them that it goes to {}, exactly as that is written here, and ask \
+         them again",
+        json!(missing)
+    )
+}
 /// What the talk is told when that didn't get to the agent.
 pub(crate) const NOT_BROUGHT: &str = "they have just answered its question, and your agent couldn't be \
 given that. Tell them";

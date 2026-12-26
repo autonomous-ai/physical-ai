@@ -1,19 +1,30 @@
-//! `services/read` on the bus (`pai_msgs::ServicesReadRequest`, contract 0.311): one read in a linked
-//! account, for the lamp's agent at work a person asked for. `pai-control` asks, and only for an
-//! account that the work's skill names. An agent reads as a made skill does ([`Asker::Skill`]): the same
-//! allow-lists and quoting, security mails left out, and no whole text or free-form read
+//! `services/read` and `services/change` on the bus (contracts 0.311 and 0.328): one read or one change
+//! in a linked account, for the lamp's agent at work a person asked for. `pai-control` asks, and only
+//! for an account that the work's skill names. An agent reads as a made skill does ([`Asker::Skill`]):
+//! the same allow-lists and quoting, security mails left out, and no whole text or free-form read
 //! ([`spoken::skill_read_refused`]).
 //!
+//! A change is asked for twice: for what it would do, and then with that, once the person said yes to it
+//! ([`Services::change`]).
+//!
 //! In a private room whoever speaks is the owner (`PAI_PRIVATE_ROOM`). Without it nobody can say yet
-//! whose line it is, so nothing is read.
+//! whose line it is, so nothing is read or changed.
 use crate::{
-    linked_asked::AGAIN, mail::Mail, net::Http, reads::Asker, serve::Services, spoken, tools,
+    linked_asked::AGAIN,
+    mail::Mail,
+    net::{Http, NotDone},
+    reads::Asker,
+    serve::Services,
+    spoken, tools,
 };
 use pai_bus::{
     Bus, Writer,
     service::{Request, Server},
 };
-use pai_msgs::{ServicesLinkedReply, ServicesReadReply, ServicesReadRequest};
+use pai_msgs::{
+    ServicesChangeReply, ServicesChangeRequest, ServicesLinkedReply, ServicesReadReply,
+    ServicesReadRequest,
+};
 use serde_json::{Value, json};
 use std::{io, rc::Rc, sync::Arc, thread, time::Duration};
 use tokio::task::{JoinSet, LocalSet};
@@ -25,11 +36,37 @@ const WAIT: Duration = Duration::from_secs(1);
 /// How often asks are looked for while something is read. The bus reader is synchronous.
 const READ_EVERY: Duration = Duration::from_millis(10);
 
-/// One read under way, and the ask it answers.
-type Reading = JoinSet<(Request, Value)>;
+/// One read or change under way, and the ask it answers.
+type Doing = JoinSet<(Request, Value)>;
 
-/// Answers for as long as the program runs, on a thread of its own.
+/// What is asked for.
+#[derive(Clone, Copy, PartialEq)]
+enum What {
+    Read,
+    Change,
+}
+
+impl What {
+    fn service(self) -> (&'static str, &'static str) {
+        match self {
+            Self::Read => (ServicesReadRequest::SERVICE, ServicesReadRequest::STEM),
+            Self::Change => (ServicesChangeRequest::SERVICE, ServicesChangeRequest::STEM),
+        }
+    }
+}
+
+/// Answers for as long as the program runs, on a thread for each.
 pub fn start<H, M>(services: Arc<Services<H, M>>, private_room: bool)
+where
+    H: Http + Send + Sync + 'static,
+    M: Mail + Send + Sync + 'static,
+{
+    for what in [What::Read, What::Change] {
+        start_one(what, services.clone(), private_room);
+    }
+}
+
+fn start_one<H, M>(what: What, services: Arc<Services<H, M>>, private_room: bool)
 where
     H: Http + Send + Sync + 'static,
     M: Mail + Send + Sync + 'static,
@@ -39,13 +76,13 @@ where
         loop {
             let callers = ServicesReadRequest::CALLERS;
             let served = Bus::from_environment()
-                .and_then(|bus| serve(&bus, callers, private_room, services.clone()));
+                .and_then(|bus| serve(&bus, what, callers, private_room, services.clone()));
             if let Err(error) = served
                 && !told
             {
                 eprintln!(
                     "pai-services: {} can't be served yet: {error}; tried again every {} s",
-                    ServicesReadRequest::SERVICE,
+                    what.service().0,
                     AGAIN.as_secs()
                 );
                 told = true;
@@ -58,6 +95,7 @@ where
 /// The service bound and answered, until the bus gives an error.
 fn serve<H, M>(
     bus: &Bus,
+    what: What,
     callers: &[Writer],
     private_room: bool,
     services: Arc<Services<H, M>>,
@@ -66,21 +104,16 @@ where
     H: Http + 'static,
     M: Mail + 'static,
 {
-    let mut asks = Server::bind_private(
-        bus,
-        ServicesReadRequest::SERVICE,
-        ServicesReadRequest::STEM,
-        SOURCE,
-        callers,
-    )?;
+    let (service, stem) = what.service();
+    let mut asks = Server::bind_private(bus, service, stem, SOURCE, callers)?;
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?;
     let services = Rc::new(services);
-    let mut reading = Reading::new();
+    let mut doing = Doing::new();
     LocalSet::new().block_on(&runtime, async {
         loop {
-            let mut wait = if reading.is_empty() {
+            let mut wait = if doing.is_empty() {
                 WAIT
             } else {
                 Duration::ZERO
@@ -88,12 +121,15 @@ where
             while let Some(ask) = asks.recv(wait)? {
                 wait = Duration::ZERO;
                 let services = services.clone();
-                reading.spawn_local(async move {
-                    let answer = answered(&ask.body, private_room, &services).await;
+                doing.spawn_local(async move {
+                    let answer = match what {
+                        What::Read => answered(&ask.body, private_room, &services).await,
+                        What::Change => changed(&ask.body, private_room, &services).await,
+                    };
                     (ask, answer)
                 });
             }
-            let over = tokio::time::timeout(READ_EVERY, reading.join_next());
+            let over = tokio::time::timeout(READ_EVERY, doing.join_next());
             if let Ok(Some(Ok((ask, answer)))) = over.await {
                 // An asker that is gone is told nothing.
                 let _ = asks.reply(ask, Ok(answer));
@@ -137,10 +173,36 @@ async fn answered<H: Http, M: Mail>(
     }
 }
 
+async fn changed<H: Http, M: Mail>(
+    body: &Value,
+    private_room: bool,
+    services: &Services<H, M>,
+) -> Value {
+    let none = |NotDone { why, unsure }: NotDone| {
+        json!(ServicesChangeReply {
+            why: Some(why),
+            unsure,
+            ..Default::default()
+        })
+    };
+    let ask = (serde_json::from_value::<ServicesChangeRequest>(body.clone()).ok())
+        .filter(|ask| ask.check().is_ok());
+    let Some(ask) = ask else {
+        return none("bad_request".into());
+    };
+    if !private_room {
+        return none(ServicesLinkedReply::NOT_THE_OWNER.into());
+    }
+    match services.change(&ask.args, ask.agreed.as_ref()).await {
+        Ok(reply) => json!(reply),
+        Err(not) => none(not),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::serve::tests::linked_gmail;
+    use crate::serve::tests::{linked_gmail, linked_gmail_that};
     use pai_bus::service::Client;
     use std::time::Instant;
 
@@ -160,7 +222,7 @@ mod tests {
         let served = bus.clone();
         thread::spawn(move || {
             let _kept = kept;
-            serve(&served, &[Writer::same_user()], true, services)
+            serve(&served, What::Read, &[Writer::same_user()], true, services)
         });
         let until = Instant::now() + Duration::from_secs(10);
         let mut n = 0;
@@ -210,5 +272,51 @@ mod tests {
         let of = |body: &Value, private| runtime.block_on(answered(body, private, &services));
         assert_eq!(of(&body, false), json!({"why": "not_the_owner"}));
         assert_eq!(of(&json!({}), true), json!({"why": "bad_request"}));
+        let mail = json!({"service": "gmail", "action": "send_mail", "to": ["mom@home.test"],
+            "subject": "Dinner", "text": "Home by 7"});
+        let change = json!({"line": "l-1", "args": mail});
+        let of = |private| runtime.block_on(changed(&change, private, &services));
+        assert_eq!(of(false), json!({"why": "not_the_owner"}));
+        assert!(of(true)["would"].is_object());
+    }
+
+    /// A mail goes only with what the person said yes to, as it still is, and one that was handed over
+    /// with no answer may have gone.
+    #[test]
+    fn a_change_is_done_as_it_was_agreed_to_and_not_otherwise() {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let mail = |text: &str| {
+            json!({"service": "gmail", "action": "send_mail", "to": ["mom@home.test"],
+                "subject": "Dinner", "text": text})
+        };
+        for silent in [false, true] {
+            let (_kept, services) = linked_gmail_that(silent);
+            let of = |args: Value, agreed: Value| {
+                let mut ask = json!({"line": "l-1", "args": args});
+                if agreed.is_object() {
+                    ask["agreed"] = agreed;
+                }
+                let told = runtime.block_on(changed(&ask, true, &services));
+                let told: ServicesChangeReply = serde_json::from_value(told).unwrap();
+                told.check().unwrap();
+                told
+            };
+            let would = of(mail("Home by 7"), Value::Null).would.unwrap();
+            assert_eq!(would.goes_to, ["mom@home.test"]);
+            assert_eq!(would.account, "ana@example.test");
+            assert!(would.read_back.contains("Home by 7"), "{}", would.read_back);
+            // Another text, or another account: they said yes to neither.
+            let other = of(mail("Home by 8"), json!(would));
+            assert_eq!(other.why.as_deref(), Some(crate::serve::CHANGED_SINCE));
+            let mut account = would.clone();
+            account.account = "bo@example.test".into();
+            assert!(of(mail("Home by 7"), json!(account)).done.is_none());
+            let end = of(mail("Home by 7"), json!(would));
+            assert_eq!(end.unsure, silent, "{end:?}");
+            assert_eq!(end.done.is_some(), !silent, "{end:?}");
+        }
     }
 }

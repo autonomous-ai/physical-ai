@@ -77,7 +77,7 @@ RuntimeDirectoryMode=0750
 StateDirectory=pai-services
 StateDirectoryMode=0700
 ProtectSystem=strict
-# The bus, for services/linked and services/read.
+# The bus, for services/linked, services/read and services/change.
 ReadWritePaths=-/run/pai-bus
 ProtectHome=yes
 PrivateTmp=yes
