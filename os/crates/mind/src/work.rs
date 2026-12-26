@@ -329,7 +329,7 @@ mod tests {
     fn none_is_said_and_not_knowing_is_silent() {
         let none = of(&json!({"self": {"tasks": []}})).unwrap();
         assert_eq!(
-            told(&none, To::One(None), 0, None),
+            told(&none, To::One(None), 0, &[]),
             "No work has been handed over since you started."
         );
         assert_eq!(of(&json!({"self": {}})), None);
