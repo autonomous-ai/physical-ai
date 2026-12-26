@@ -92,7 +92,7 @@ fn a_held_skills_run_is_refused_and_leaves_no_ask_open() {
     let mut gate = bus
         .publisher_declared(GateHold::TOPIC, &GateHold::declaration(), "gate")
         .unwrap();
-    let mut outcomes = bus.subscribe("robot/outcome", "check").unwrap();
+    let mut outcomes = pai_ipc::act_ends::Ends::on(&bus, "check").unwrap();
     let mut command = Command::new(env!("CARGO_BIN_EXE_pai-skills"));
     command.env("LAMPOS_CONTAINER", "1");
     command.args([
@@ -412,7 +412,7 @@ fn on_a_scene_clock_an_asked_runs_outcome_is_the_scenes_and_the_ask_the_hosts() 
         .clocks(move || scene_now().1, move || scene_now().0)
         .boot_id(Some("scene-test"));
     let host = Bus::new(root.join("bus")).unwrap();
-    let mut outcomes = bus.subscribe("robot/outcome", "check").unwrap();
+    let mut outcomes = pai_ipc::act_ends::Ends::on(&bus, "check").unwrap();
     let mut command = Command::new(env!("CARGO_BIN_EXE_pai-skills"));
     command.env("LAMPOS_CONTAINER", "1");
     command.args([
@@ -533,7 +533,7 @@ fn a_skill_runs_only_when_asked_and_its_step_by_name() {
     .unwrap();
     let bus = Bus::new(root.join("bus")).unwrap();
     let mut events = bus.subscribe("skills/events", "check").unwrap();
-    let mut outcomes = bus.subscribe("robot/outcome", "check").unwrap();
+    let mut outcomes = pai_ipc::act_ends::Ends::on(&bus, "check").unwrap();
     let mut command = Command::new(env!("CARGO_BIN_EXE_pai-skills"));
     command.env("LAMPOS_CONTAINER", "1");
     command.args([
@@ -650,7 +650,7 @@ fn a_persons_stand_reaches_the_body_without_waiting_for_a_line() {
     });
     let bus = Bus::new(root.join("bus")).unwrap();
     let act = ActStandIn::on(&bus);
-    let mut outcomes = bus.subscribe("robot/outcome", "check").unwrap();
+    let mut outcomes = pai_ipc::act_ends::Ends::on(&bus, "check").unwrap();
     let mut command = Command::new(env!("CARGO_BIN_EXE_pai-skills"));
     command.env("LAMPOS_CONTAINER", "1");
     command.args([
@@ -751,7 +751,7 @@ fn a_run_held_by_its_line_gives_way_to_a_persons_ask() {
     });
     let bus = Bus::new(root.join("bus")).unwrap();
     let act = ActStandIn::on(&bus);
-    let mut outcomes = bus.subscribe("robot/outcome", "check").unwrap();
+    let mut outcomes = pai_ipc::act_ends::Ends::on(&bus, "check").unwrap();
     let mut command = Command::new(env!("CARGO_BIN_EXE_pai-skills"));
     command.env("LAMPOS_CONTAINER", "1");
     command.args([
@@ -851,7 +851,7 @@ fn a_skill_that_is_only_its_note_gives_it_back_to_the_mind() {
     let listener = UnixListener::bind(root.join("say.sock")).unwrap();
     listener.set_nonblocking(true).unwrap();
     let bus = Bus::new(root.join("bus")).unwrap();
-    let mut outcomes = bus.subscribe("robot/outcome", "check").unwrap();
+    let mut outcomes = pai_ipc::act_ends::Ends::on(&bus, "check").unwrap();
     let mut command = Command::new(env!("CARGO_BIN_EXE_pai-skills"));
     command.env("LAMPOS_CONTAINER", "1");
     command.args([

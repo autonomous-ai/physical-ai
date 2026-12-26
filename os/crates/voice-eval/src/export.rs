@@ -836,7 +836,6 @@ const BUS_TOPICS: &[&str] = &[
     "robot/did",
     "robot/health",
     "robot/online",
-    "robot/outcome",
     "robot/pause",
     "robot/selftest",
     "robot/shutdown_request",

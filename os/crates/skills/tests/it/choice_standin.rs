@@ -44,7 +44,7 @@ pub fn let_through(bus_root: &Path) -> Choice {
     let thread = thread::spawn(move || {
         let bus = Bus::new(&root).unwrap();
         let mut events = bus.subscribe("skills/events", "choice").unwrap();
-        let mut outcomes = bus.subscribe("robot/outcome", "choice").unwrap();
+        let mut outcomes = pai_ipc::act_ends::Ends::on(&bus, "choice").unwrap();
         let mut client = None;
         // Each offer by its skill and its trigger's line, oldest first.
         let mut offered: Vec<(String, String)> = Vec::new();

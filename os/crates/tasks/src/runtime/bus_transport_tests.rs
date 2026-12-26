@@ -263,7 +263,7 @@ fn delayed_confirmation(started: bool) {
 #[test]
 fn each_run_ask_ends_with_one_outcome() {
     let confirm = |id: u64| json!({"op":"confirm","id":id,"guard":{"store_id":"store","revision":1,"request_id":"r"},"prepared_digest":"digest","session_id":"private-session","cause":"l-7"});
-    let outcome = |outcomes: &mut pai_bus::Subscriber| {
+    let outcome = |outcomes: &mut pai_ipc::act_ends::Ends| {
         let message = outcomes.recv(WAIT).unwrap().expect("an outcome");
         let outcome: RobotOutcome = serde_json::from_value(message.json().unwrap()).unwrap();
         outcome.check().unwrap();
@@ -284,9 +284,7 @@ fn each_run_ask_ends_with_one_outcome() {
     ] {
         let dir = tempfile::tempdir_in("/tmp").unwrap();
         let bus = Bus::new(dir.path()).unwrap();
-        let mut outcomes = bus
-            .subscribe_typed(RobotOutcome::TOPIC, "world", RobotOutcome::TYPE)
-            .unwrap();
+        let mut outcomes = pai_ipc::act_ends::Ends::on(&bus, "world").unwrap();
         let (mut bridge, current) = fixture(&bus);
         let mut report = current.lock().unwrap();
         report.actions.insert(5, ("failed", None));
@@ -500,9 +498,7 @@ fn a_skill_asked_for_is_a_persons_or_the_lamps_own_by_the_verdict_on_its_line() 
 fn a_hold_refuses_the_lamps_own_start_and_never_a_persons() {
     let dir = tempfile::tempdir_in("/tmp").unwrap();
     let bus = Bus::new(dir.path()).unwrap();
-    let mut outcomes = bus
-        .subscribe_typed(RobotOutcome::TOPIC, "world", RobotOutcome::TYPE)
-        .unwrap();
+    let mut outcomes = pai_ipc::act_ends::Ends::on(&bus, "world").unwrap();
     let (mut bridge, current) = fixture(&bus);
     let (owner, rx) = mpsc::sync_channel(8);
     let mut around = Around::on(&bus);
@@ -531,9 +527,7 @@ fn a_hold_refuses_the_lamps_own_start_and_never_a_persons() {
 fn a_skill_asked_for_ends_once_as_its_work_does() {
     let dir = tempfile::tempdir_in("/tmp").unwrap();
     let bus = Bus::new(dir.path()).unwrap();
-    let mut outcomes = bus
-        .subscribe_typed(RobotOutcome::TOPIC, "world", RobotOutcome::TYPE)
-        .unwrap();
+    let mut outcomes = pai_ipc::act_ends::Ends::on(&bus, "world").unwrap();
     let mut end = |within: Duration| {
         let message = outcomes.recv(within).unwrap()?;
         let end: RobotOutcome = message.parse().unwrap();

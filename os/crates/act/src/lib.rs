@@ -3695,13 +3695,7 @@ mod tests {
         std::fs::create_dir_all(&root).unwrap();
         let bus = Bus::new(&root).unwrap();
         let mut act = Act::open(&bus, Box::new(|_| {})).unwrap();
-        let mut heard = bus
-            .subscribe_typed(
-                pai_msgs::RobotOutcome::TOPIC,
-                "test",
-                pai_msgs::RobotOutcome::TYPE,
-            )
-            .unwrap();
+        let mut heard = pai_ipc::act_ends::Ends::on(&bus, "test").unwrap();
         let ask = |value: Value| -> ActRequest {
             let request: ActRequest = serde_json::from_value(value).unwrap();
             assert_eq!(request.check(), Ok(()));
@@ -3978,9 +3972,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
         let bus = Bus::new(&root).unwrap();
-        let mut ends = bus
-            .subscribe(pai_msgs::RobotOutcome::TOPIC, "ends")
-            .unwrap();
+        let mut ends = pai_ipc::act_ends::Ends::on(&bus, "ends").unwrap();
         let mut act = Act::open(&bus, Box::new(|_| {})).unwrap();
         let gate = turns::Gate {
             senses_open: Some(true),
@@ -4064,13 +4056,7 @@ mod tests {
             },
         )
         .unwrap();
-        let mut ends = bus
-            .subscribe_typed(
-                pai_msgs::RobotOutcome::TOPIC,
-                "test",
-                pai_msgs::RobotOutcome::TYPE,
-            )
-            .unwrap();
+        let mut ends = pai_ipc::act_ends::Ends::on(&bus, "test").unwrap();
         let mut act = Act::open(&bus, Box::new(|_| {})).unwrap();
         let gate = turns::Gate {
             senses_open: Some(true),
@@ -4286,13 +4272,7 @@ mod tests {
         std::fs::create_dir_all(&root).unwrap();
         let bus = Bus::new(&root).unwrap();
         let mut act = Act::open(&bus, Box::new(|_| {})).unwrap();
-        let mut heard = bus
-            .subscribe_typed(
-                pai_msgs::RobotOutcome::TOPIC,
-                "test",
-                pai_msgs::RobotOutcome::TYPE,
-            )
-            .unwrap();
+        let mut heard = pai_ipc::act_ends::Ends::on(&bus, "test").unwrap();
         let request = |id: &str, kind: &str, what: &str| -> ActRequest {
             serde_json::from_value(
                 json!({"id": id, "at_us": 5, "cause": "9", "from": "thought",
@@ -4354,13 +4334,7 @@ mod tests {
         std::fs::create_dir_all(&root).unwrap();
         let bus = Bus::new(&root).unwrap();
         let mut act = Act::open(&bus, Box::new(|_| {})).unwrap();
-        let mut heard = bus
-            .subscribe_typed(
-                pai_msgs::RobotOutcome::TOPIC,
-                "test",
-                pai_msgs::RobotOutcome::TYPE,
-            )
-            .unwrap();
+        let mut heard = pai_ipc::act_ends::Ends::on(&bus, "test").unwrap();
         let (answers_in, answers) = mpsc::channel();
         act.answers = answers;
         let talk = |id: &str| Ended {
@@ -4409,13 +4383,7 @@ mod tests {
         std::fs::create_dir_all(&root).unwrap();
         let bus = Bus::new(&root).unwrap();
         let mut act = Act::open(&bus, Box::new(|_| {})).unwrap();
-        let mut heard = bus
-            .subscribe_typed(
-                pai_msgs::RobotOutcome::TOPIC,
-                "test",
-                pai_msgs::RobotOutcome::TYPE,
-            )
-            .unwrap();
+        let mut heard = pai_ipc::act_ends::Ends::on(&bus, "test").unwrap();
         let talk = |id: &str| Ended {
             ask: id.to_owned(),
             cause: Some("9".to_owned()),

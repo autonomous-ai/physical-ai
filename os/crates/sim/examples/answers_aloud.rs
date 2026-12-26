@@ -360,7 +360,7 @@ fn main() -> io::Result<()> {
     }
 
     let told = Arc::new(Told::default());
-    for topic in ["hearing/line", "call/verdict", "robot/outcome", "voice/now"] {
+    for topic in ["hearing/line", "call/verdict", "act/progress", "voice/now"] {
         told.follow(&bus, topic)?;
     }
     let sound_us = Arc::new(AtomicU64::new(0));
@@ -471,7 +471,10 @@ fn main() -> io::Result<()> {
         }
         let ended = Instant::now();
         // Until every answer written has its end, and the speaker is quiet.
-        let says = |value: &Value| value["what"] == "say";
+        let over = ["done", "failed", "stopped"];
+        let says = |value: &Value| {
+            value["what"] == "say" && over.iter().any(|over| value["status"] == *over)
+        };
         let mut quiet = (Instant::now(), sound_us.load(Ordering::Relaxed));
         loop {
             thread::sleep(Duration::from_millis(50));
@@ -481,7 +484,7 @@ fn main() -> io::Result<()> {
             }
             let answers = written(&mind) - written_before;
             let ends = told
-                .since(from, "robot/outcome")
+                .since(from, "act/progress")
                 .iter()
                 .filter(|value| says(value))
                 .count();
@@ -494,16 +497,16 @@ fn main() -> io::Result<()> {
         }
         let answers = written(&mind) - written_before;
         let ends: Vec<Value> = told
-            .since(from, "robot/outcome")
+            .since(from, "act/progress")
             .into_iter()
             .filter(says)
             .collect();
         let sound_ms = (sound_us.load(Ordering::Relaxed) - sound_before) / 1_000;
         // Spoken: its end says so and its sound was played. Else its end names who stopped it.
-        let spoken = ends.iter().filter(|end| end["outcome"] == "did").count();
+        let spoken = ends.iter().filter(|end| end["status"] == "done").count();
         let stopped = ends
             .iter()
-            .filter(|end| end["outcome"] != "did" && end["by"].is_string())
+            .filter(|end| end["status"] != "done" && end["by"].is_string())
             .count();
         let played = spoken == 0 || sound_ms > 0;
         let is_lost = answers > spoken + stopped || !played;
@@ -522,8 +525,8 @@ fn main() -> io::Result<()> {
             number + 1,
             clip.kind,
             ends.iter()
-                .filter(|end| end["outcome"] != "did")
-                .map(|end| format!(" [{} why {} by {}]", end["outcome"], end["why"], end["by"]))
+                .filter(|end| end["status"] != "done")
+                .map(|end| format!(" [{} why {} by {}]", end["status"], end["why"], end["by"]))
                 .collect::<String>()
         );
     }

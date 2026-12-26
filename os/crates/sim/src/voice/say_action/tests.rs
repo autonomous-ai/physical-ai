@@ -170,9 +170,7 @@ fn door(name: &str) -> (std::path::PathBuf, Bus, pai_bus::action::Client) {
 #[test]
 fn the_minds_caused_words_are_said_and_end_with_one_outcome_naming_its_cause() {
     let (dir, bus, mut mind) = door("said");
-    let mut outcomes = bus
-        .subscribe_typed(RobotOutcome::TOPIC, "t", RobotOutcome::TYPE)
-        .unwrap();
+    let mut outcomes = pai_ipc::act_ends::Ends::on(&bus, "t").unwrap();
     let mut heard = bus
         .subscribe_typed(SaidLine::TOPIC, "t", SaidLine::TYPE)
         .unwrap();
@@ -256,9 +254,7 @@ fn the_minds_caused_words_are_said_and_end_with_one_outcome_naming_its_cause() {
 #[test]
 fn the_minds_own_line_waits_while_someone_talks() {
     let (dir, bus, mut mind) = door("waits");
-    let mut outcomes = bus
-        .subscribe_typed(RobotOutcome::TOPIC, "t", RobotOutcome::TYPE)
-        .unwrap();
+    let mut outcomes = pai_ipc::act_ends::Ends::on(&bus, "t").unwrap();
     let mut heard = bus
         .subscribe_typed(SaidLine::TOPIC, "t", SaidLine::TYPE)
         .unwrap();
@@ -310,9 +306,7 @@ fn what_a_person_asked_to_be_told_starts_in_a_pause_of_the_talk() {
 
 fn starts_in_a_pause(name: &str, talk: bool) {
     let (dir, bus, mut mind) = door(name);
-    let mut outcomes = bus
-        .subscribe_typed(RobotOutcome::TOPIC, "t", RobotOutcome::TYPE)
-        .unwrap();
+    let mut outcomes = pai_ipc::act_ends::Ends::on(&bus, "t").unwrap();
     // Told as its words begin; its outcome comes seconds later, once they are said.
     // A talk's line comes at its end, and the phrase of its first word as it begins.
     let mut begun = if talk {
@@ -457,9 +451,7 @@ fn a_talk_in_pieces_is_said_whole_and_ends_with_one_outcome() {
     let mut lines = bus
         .subscribe_typed(SaidLine::TOPIC, "test", SaidLine::TYPE)
         .unwrap();
-    let mut outcomes = bus
-        .subscribe_typed(RobotOutcome::TOPIC, "test", RobotOutcome::TYPE)
-        .unwrap();
+    let mut outcomes = pai_ipc::act_ends::Ends::on(&bus, "test").unwrap();
     let wait = Duration::from_secs(10);
     let first = json!({"talk": "t-1", "n": 1, "text": "Hi", "answers_line": "h-1",
         "cause": "h-1", "claim": minds_claim("person", 20_000_000)});
@@ -536,9 +528,7 @@ fn a_line_spoken_over_is_told_once_theirs_is_over() {
 #[test]
 fn a_talk_cancelled_half_written_is_not_said() {
     let (root, bus, mut mind) = door("talk-cut");
-    let mut outcomes = bus
-        .subscribe_typed(RobotOutcome::TOPIC, "test", RobotOutcome::TYPE)
-        .unwrap();
+    let mut outcomes = pai_ipc::act_ends::Ends::on(&bus, "test").unwrap();
     let wait = Duration::from_secs(10);
     let first = json!({"talk": "t-2", "n": 1, "text": "Well,", "answers_line": "h-2",
         "cause": "h-2", "claim": minds_claim("person", 20_000_000)});
@@ -611,9 +601,7 @@ fn an_acts_sound_is_said_now_or_not_at_all() {
     let mut lines = bus
         .subscribe_typed(SaidLine::TOPIC, "t", SaidLine::TYPE)
         .unwrap();
-    let mut ends = bus
-        .subscribe_typed(RobotOutcome::TOPIC, "t", RobotOutcome::TYPE)
-        .unwrap();
+    let mut ends = pai_ipc::act_ends::Ends::on(&bus, "t").unwrap();
     let mut end = || -> (String, Went, Option<String>) {
         let end = ends.recv(Duration::from_secs(25)).unwrap().unwrap();
         let end: RobotOutcome = end.parse().unwrap();

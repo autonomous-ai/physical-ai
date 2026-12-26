@@ -1,60 +1,74 @@
-//! Where a part tells how its acts go: `act/progress`, and each end on `robot/outcome` too for as long
-//! as somebody still reads that. One end goes in and both are made from it.
-use pai_bus::{Bus, Publisher};
+//! Where a part tells how its acts go (`act/progress`), and where a program that waits for an act's end
+//! hears it.
+use pai_bus::{Bus, Message, Publisher, Subscriber};
 use pai_msgs::{ActProgress, RobotOutcome};
 use std::io;
+use std::time::{Duration, Instant};
 
-pub struct ActEnds {
-    outcome: Publisher,
-    progress: Publisher,
-}
+pub struct ActEnds(Publisher);
 
 impl ActEnds {
-    /// Both topics declared on `bus` as `source`.
+    /// The topic declared on `bus` as `source`.
     pub fn on(bus: &Bus, source: &str) -> io::Result<Self> {
-        Ok(Self {
-            outcome: bus.publisher_declared(
-                RobotOutcome::TOPIC,
-                &RobotOutcome::declaration(),
-                source,
-            )?,
-            progress: bus.publisher_declared(
-                ActProgress::TOPIC,
-                &ActProgress::declaration(),
-                source,
-            )?,
-        })
+        let declared = ActProgress::declaration();
+        bus.publisher_declared(ActProgress::TOPIC, &declared, source)
+            .map(Self)
     }
 
-    /// Both stamped on the bus's own clock, for a scene; whether both can be.
+    /// Stamped on the bus's own clock, for a scene; whether it can be.
     pub fn stamp_monotonic_clock(&mut self) -> bool {
-        self.outcome.stamp_monotonic_clock() & self.progress.stamp_monotonic_clock()
+        self.0.stamp_monotonic_clock()
     }
 
-    /// An act that waits or started, told on `act/progress` alone: the old topic has only ends.
+    /// An act that waits or started.
     pub fn goes_on(&mut self, act: &ActProgress) -> io::Result<()> {
-        self.progress.publish_json(act.at_us, act).map(drop)
+        self.0.publish_json(act.at_us, act).map(drop)
     }
 
-    /// `end`, told on both.
+    /// An act's end.
     pub fn tell(&mut self, at_us: u64, end: &RobotOutcome) -> io::Result<()> {
         self.tell_for(at_us, end, None)
     }
 
-    /// [`Self::tell`], for an act of the work `task`. One topic that can't be written keeps nothing
-    /// from the other.
+    /// [`Self::tell`], for an act of the work `task`.
     pub fn tell_for(
         &mut self,
         at_us: u64,
         end: &RobotOutcome,
         task: Option<u64>,
     ) -> io::Result<()> {
-        let old = self.outcome.publish_json(at_us, end).map(drop);
-        let progress = ActProgress {
+        let act = ActProgress {
             task,
             ..ActProgress::of(end)
         };
-        old.and(self.progress.publish_json(at_us, &progress).map(drop))
+        self.0.publish_json(at_us, &act).map(drop)
+    }
+}
+
+/// The ends on `act/progress`, without what waits or only started.
+pub struct Ends(Subscriber);
+
+impl Ends {
+    pub fn on(bus: &Bus, name: &str) -> io::Result<Self> {
+        bus.subscribe_typed(ActProgress::TOPIC, name, ActProgress::TYPE)
+            .map(Self)
+    }
+
+    /// The next end within `wait`, its message holding it as a [`RobotOutcome`]. What is no act's word is
+    /// passed over.
+    pub fn recv(&mut self, wait: Duration) -> io::Result<Option<Message>> {
+        let until = Instant::now() + wait;
+        loop {
+            let left = until.saturating_duration_since(Instant::now());
+            let Some(mut message) = self.0.recv(left)? else {
+                return Ok(None);
+            };
+            let act = message.parse::<ActProgress>().ok();
+            if let Some(end) = act.and_then(|act| act.end()) {
+                message.payload = serde_json::to_vec(&end)?;
+                return Ok(Some(message));
+            }
+        }
     }
 }
 
@@ -62,16 +76,14 @@ impl ActEnds {
 mod tests {
     use super::*;
     use pai_msgs::{ActStatus, Actor, Went};
-    use std::time::Duration;
 
-    /// One end in, one on each topic, of the same act and the same moment: a skill's run, work and an
-    /// app's tool too.
+    /// An end comes out as it went in, whoever did it, and what only started isn't one.
     #[test]
-    fn one_end_is_told_on_both_topics_whoever_did_it() {
+    fn an_end_is_heard_as_it_was_told_whoever_did_it() {
         let root = std::env::temp_dir().join(format!("act-ends-{}", std::process::id()));
         let bus = Bus::new(&root).unwrap();
-        let mut old = bus.subscribe(RobotOutcome::TOPIC, "test").unwrap();
-        let mut new = bus.subscribe(ActProgress::TOPIC, "test").unwrap();
+        let mut acts = bus.subscribe(ActProgress::TOPIC, "test").unwrap();
+        let mut heard = Ends::on(&bus, "test_ends").unwrap();
         let mut ends = ActEnds::on(&bus, "body").unwrap();
         let end = |who, ask: &str, outcome, why: Option<&str>| RobotOutcome {
             ask: ask.into(),
@@ -95,21 +107,20 @@ mod tests {
             end(Actor::Skills, "a-4", Went::Cut, Some("stopped")),
             end(Actor::Apps, "a-5", Went::Did, None),
         ];
+        let begins = ActProgress::started(("a-1", None), Actor::Body, "move.nod".to_owned(), 80, 0);
+        ends.goes_on(&begins).unwrap();
         for (n, end) in told.iter().enumerate() {
             ends.tell_for(90, end, (n == 0).then_some(7)).unwrap();
         }
         let wait = Duration::from_millis(200);
         for end in &told {
-            let heard: RobotOutcome = old.recv(wait).unwrap().unwrap().parse().unwrap();
+            let heard: RobotOutcome = heard.recv(wait).unwrap().unwrap().parse().unwrap();
             assert_eq!(heard, *end);
         }
-        let mut heard = || -> ActProgress { new.recv(wait).unwrap().unwrap().parse().unwrap() };
-        let acts: Vec<ActProgress> = told.iter().map(|_| heard()).collect();
-        // A reader of the new topic has the same end.
-        for (act, end) in acts.iter().zip(&told) {
-            assert_eq!(act.end().as_ref(), Some(end));
-        }
-        let (first, second) = (&acts[0], &acts[1]);
+        assert!(heard.recv(Duration::from_millis(20)).unwrap().is_none());
+        let mut next = || -> ActProgress { acts.recv(wait).unwrap().unwrap().parse().unwrap() };
+        assert_eq!(next(), begins);
+        let (first, second) = (next(), next());
         assert_eq!(
             (first.id.as_str(), first.status, first.began, first.task),
             ("a-1", ActStatus::Done, true, Some(7))
@@ -123,7 +134,6 @@ mod tests {
             ),
             ("a-2", ActStatus::Stopped, false, Some("held"))
         );
-        assert!(new.recv(Duration::from_millis(20)).unwrap().is_none());
         let _ = std::fs::remove_dir_all(&root);
     }
 }

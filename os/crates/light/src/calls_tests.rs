@@ -15,7 +15,7 @@ fn light(colour: &str, level: u8) -> Light {
 struct Rig {
     calls: Calls,
     ring: Publisher,
-    ends: Subscriber,
+    ends: pai_ipc::act_ends::Ends,
     bus: Bus,
     _root: tempfile::TempDir,
 }
@@ -47,9 +47,7 @@ impl Rig {
             ring.publish_json(1, &shown).unwrap();
         }
         let calls = Calls::with(&bus, None, server).unwrap();
-        let ends = bus
-            .subscribe_typed(RobotOutcome::TOPIC, "test", RobotOutcome::TYPE)
-            .unwrap();
+        let ends = pai_ipc::act_ends::Ends::on(&bus, "test").unwrap();
         Self {
             calls,
             ring,

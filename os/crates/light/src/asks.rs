@@ -530,9 +530,7 @@ mod tests {
         std::fs::create_dir_all(&root).unwrap();
         let bus = Bus::new(&root).unwrap();
         let mut asks = Asks::on(&bus, "boot").unwrap();
-        let mut told = bus
-            .subscribe_typed(RobotOutcome::TOPIC, "test", RobotOutcome::TYPE)
-            .unwrap();
+        let mut told = pai_ipc::act_ends::Ends::on(&bus, "test").unwrap();
         let mut ring = bus
             .publisher_declared(LightReached::TOPIC, &LightReached::declaration(), "voice")
             .unwrap();
@@ -757,9 +755,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
         let bus = Bus::new(&root).unwrap();
-        let mut told = bus
-            .subscribe_typed(RobotOutcome::TOPIC, "test", RobotOutcome::TYPE)
-            .unwrap();
+        let mut told = pai_ipc::act_ends::Ends::on(&bus, "test").unwrap();
         let mut asks = Asks::on(&bus, "boot").unwrap();
         for (id, source) in [("a-1", SOURCE), ("a-2", "agent:7"), ("a-3", "agent:8")] {
             let light = Light::new(true, "blue", 3).unwrap();
@@ -1024,9 +1020,7 @@ mod tests {
         let mut read = bus
             .subscribe_typed(LightRequest::TOPIC, "test", LightRequest::TYPE)
             .unwrap();
-        let mut outcomes = bus
-            .subscribe_typed(RobotOutcome::TOPIC, "test", RobotOutcome::TYPE)
-            .unwrap();
+        let mut outcomes = pai_ipc::act_ends::Ends::on(&bus, "test").unwrap();
         let mut sender = bus
             .publisher_declared(LightRequest::TOPIC, &LightRequest::declaration(), "test")
             .unwrap();

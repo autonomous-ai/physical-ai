@@ -46,9 +46,7 @@ fn an_act_the_gate_holds_is_dropped_by_the_gate_and_not_started() {
     };
     gate.publish_json(bus.now().monotonic_us, &hold(&["all"]))
         .unwrap();
-    let mut told = bus
-        .subscribe_typed(RobotOutcome::TOPIC, "t", RobotOutcome::TYPE)
-        .unwrap();
+    let mut told = pai_ipc::act_ends::Ends::on(&bus, "t").unwrap();
     let mut child = Process(
         Command::new(env!("CARGO_BIN_EXE_pai-actions"))
             .args([

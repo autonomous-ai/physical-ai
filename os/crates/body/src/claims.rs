@@ -1381,9 +1381,7 @@ mod simulated_tests {
         let scene = SceneClock::new(&file, "pai-sim-scene").unwrap();
         let mut outcomes = Outcomes::on_scene(Bus::new(root.join("b")).unwrap(), &scene).unwrap();
         let reader = scene.bus(Bus::new(root.join("b")).unwrap());
-        let mut told = reader
-            .subscribe_typed(RobotOutcome::TOPIC, "t", RobotOutcome::TYPE)
-            .unwrap();
+        let mut told = pai_ipc::act_ends::Ends::on(&reader, "t").unwrap();
         let mut value = RobotOutcome {
             ask: "body-1-1".into(),
             cause: None,

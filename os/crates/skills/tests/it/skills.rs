@@ -841,12 +841,12 @@ fn a_skill_reads_and_does_only_what_its_permissions_declare() {
             "\"voice/state\", \"memory/people/p_0123456789abcdef\"]",
             "[permissions] topics: memory/people/p_0123456789abcdef is never a skill's to read",
         ),
-        // Brain v3: each run ends with a robot/outcome, so the same.
+        // Each run ends with one on act/progress, so the same.
         (
             "welcome-back",
             "\"voice/state\"]",
-            "\"voice/state\", \"robot/outcome\"]",
-            "[permissions] topics: robot/outcome is never a skill's to read",
+            "\"voice/state\", \"act/progress\"]",
+            "[permissions] topics: act/progress is never a skill's to read",
         ),
         // The engines' readiness is the owner's brain state (#10724).
         (

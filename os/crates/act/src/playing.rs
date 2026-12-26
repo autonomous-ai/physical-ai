@@ -579,7 +579,7 @@ mod tests {
         root: PathBuf,
         act: Act,
         requests: pai_bus::Publisher,
-        ends: pai_bus::Subscriber,
+        ends: pai_ipc::act_ends::Ends,
         goes: pai_bus::Subscriber,
         lights: pai_bus::Subscriber,
         moves: Arc<Mutex<Vec<Value>>>,
@@ -627,7 +627,7 @@ mod tests {
             let request = ActRequest::declaration();
             Self {
                 requests: (bus.publisher_declared(ActRequest::TOPIC, &request, "mind")).unwrap(),
-                ends: bus.subscribe(RobotOutcome::TOPIC, "test").unwrap(),
+                ends: pai_ipc::act_ends::Ends::on(&bus, "test").unwrap(),
                 goes: bus.subscribe(ActProgress::TOPIC, "test").unwrap(),
                 lights: (bus.subscribe(pai_msgs::LightRequest::TOPIC, "test")).unwrap(),
                 root,

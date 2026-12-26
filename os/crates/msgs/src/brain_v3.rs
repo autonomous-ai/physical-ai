@@ -468,11 +468,10 @@ pub enum Went {
     Cut,
 }
 
-/// How one act went (`robot/outcome`): an actor that takes an ask ends it
-/// with exactly one of these, whose `ask` is that ask's id. Every actor
-/// writes it, and until each tells all its own `pai-world` writes the rest
-/// for it (`world_outcomes`, `who` naming the actor); `pai-world`,
-/// `pai-choice`, `pai-mind` and `pai-learn` read it.
+/// How one act went: an actor that takes an ask ends it with exactly one of
+/// these, whose `ask` is that ask's id. It is no message of its own: on the
+/// bus it is an end on `act/progress` ([`crate::ActProgress::of`],
+/// [`crate::ActProgress::end`]).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RobotOutcome {
     /// The ask's id.
@@ -587,18 +586,11 @@ pub enum OutcomeFrom {
 }
 
 impl RobotOutcome {
-    pub const TYPE: &str = "pai_msgs/RobotOutcome";
-    pub const VERSION: u32 = 1;
-    pub const TOPIC: &str = "robot/outcome";
     /// The verb of a line the voice says, for the mind or for itself; and
     /// of a skill's say, as `say.<skill>`.
     pub const SAY: &str = "say";
     /// The verb of a body move, as `move.<move>`.
     pub const MOVE: &str = "move";
-
-    pub fn declaration() -> Declaration {
-        Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
-    }
 
     /// An act's name (contract 0.10): `verb`, then `.on` where it names
     /// what it acted on. None when that is no act's name, so a writer
@@ -1806,7 +1798,6 @@ pub fn brain_v3_topics() -> Vec<(&'static str, Declaration)> {
         (BodyLease::TOPIC, BodyLease::declaration()),
         (BodyNow::TOPIC, BodyNow::declaration()),
         (BodyMotors::TOPIC, BodyMotors::declaration()),
-        (RobotOutcome::TOPIC, RobotOutcome::declaration()),
         (crate::ActProgress::TOPIC, crate::ActProgress::declaration()),
         (HearingTurn::TOPIC, HearingTurn::declaration()),
         (HearingLine::TOPIC, HearingLine::declaration()),

@@ -1749,9 +1749,7 @@ mod tests {
                     let mut said = bus
                         .subscribe_typed(Speech::TOPICS[1], "test_said", Speech::TYPE)
                         .unwrap();
-                    let mut outcomes = bus
-                        .subscribe_typed(RobotOutcome::TOPIC, "test", RobotOutcome::TYPE)
-                        .unwrap();
+                    let mut outcomes = pai_ipc::act_ends::Ends::on(&bus, "test").unwrap();
                     let mut hearing = bus
                         .subscribe_typed(HearingLine::TOPIC, "test_hearing", HearingLine::TYPE)
                         .unwrap();

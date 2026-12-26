@@ -12909,7 +12909,7 @@ mod tests {
         };
         IMPULSES
             .with(|slot| *slot.borrow_mut() = Some(ImpulseSide::open(&bus, &bus, &waker).unwrap()));
-        let mut outcomes = bus.subscribe("robot/outcome", "test").unwrap();
+        let mut outcomes = pai_ipc::act_ends::Ends::on(&bus, "test").unwrap();
         let mut out = bus
             .publisher_declared(SkillEvent::TOPIC, &SkillEvent::declaration(), "skills")
             .unwrap();
@@ -12950,7 +12950,7 @@ mod tests {
         let waker = Arc::new(waker);
         let bus = Bus::new(dir.path().join("bus")).unwrap();
         let mut side = ImpulseSide::open(&bus, &bus, &waker).unwrap();
-        let mut outcomes = bus.subscribe("robot/outcome", "test").unwrap();
+        let mut outcomes = pai_ipc::act_ends::Ends::on(&bus, "test").unwrap();
         let asks = [
             (
                 json!({"id": "mind-7", "cause": "line-3", "skill": "dance"}),
@@ -13055,7 +13055,7 @@ mod tests {
         };
         IMPULSES
             .with(|slot| *slot.borrow_mut() = Some(ImpulseSide::open(&bus, &bus, &waker).unwrap()));
-        let mut outcomes = bus.subscribe("robot/outcome", "test").unwrap();
+        let mut outcomes = pai_ipc::act_ends::Ends::on(&bus, "test").unwrap();
         let mut out = bus
             .publisher_declared(SkillEvent::TOPIC, &SkillEvent::declaration(), "skills")
             .unwrap();
@@ -13109,7 +13109,7 @@ mod tests {
             );
             *slot.borrow_mut() = Some(side);
         });
-        let mut outcomes = bus.subscribe("robot/outcome", "test").unwrap();
+        let mut outcomes = pai_ipc::act_ends::Ends::on(&bus, "test").unwrap();
         // The mind's run of small-wave is under way; its trigger fires: refused.
         did_refused("small-wave", false, &[], None);
         // Light out's trigger made a run, refused at its start.

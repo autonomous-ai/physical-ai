@@ -17,7 +17,7 @@ use std::{
 
 struct Fixture {
     client: Client,
-    outcomes: pai_bus::Subscriber,
+    outcomes: pai_ipc::act_ends::Ends,
     door: RefCell<Door>,
     _cleanup: Cleanup,
 }
@@ -50,9 +50,7 @@ impl Fixture {
         .unwrap();
         let door = RefCell::new(Door::start(&bus, server, Default::default(), false).unwrap());
         let client = Client::new(&bus, Request::SERVICE, Request::STEM, "mind").unwrap();
-        let outcomes = bus
-            .subscribe_typed(RobotOutcome::TOPIC, "observer", RobotOutcome::TYPE)
-            .unwrap();
+        let outcomes = pai_ipc::act_ends::Ends::on(&bus, "observer").unwrap();
         Self {
             _cleanup: Cleanup(bus),
             client,

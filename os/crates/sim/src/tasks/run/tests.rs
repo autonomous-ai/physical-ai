@@ -53,9 +53,7 @@ fn a_task_is_offered_run_on_its_yes_and_told_once_as_pai_tasks_tells_it() {
     let dir = std::path::Path::new("/tmp").join(format!("strun-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let bus = Bus::new(&dir).unwrap();
-    let mut outcomes = bus
-        .subscribe_typed(RobotOutcome::TOPIC, "world", RobotOutcome::TYPE)
-        .unwrap();
+    let mut outcomes = pai_ipc::act_ends::Ends::on(&bus, "world").unwrap();
     let mut doors = Doors::bind(
         &bus,
         |name, type_name, callers| {
@@ -217,9 +215,7 @@ fn a_goal_that_is_no_confirm_is_dropped_naming_no_cause_as_pai_tasks_drops_it() 
     let dir = std::path::Path::new("/tmp").join(format!("strun2-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let bus = Bus::new(&dir).unwrap();
-    let mut outcomes = bus
-        .subscribe_typed(RobotOutcome::TOPIC, "world", RobotOutcome::TYPE)
-        .unwrap();
+    let mut outcomes = pai_ipc::act_ends::Ends::on(&bus, "world").unwrap();
     let mut doors = Doors::bind(
         &bus,
         |name, type_name, callers| {

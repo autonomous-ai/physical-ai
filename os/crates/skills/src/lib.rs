@@ -187,7 +187,7 @@ pub const SITTING_SLOT: &str = "{sitting}";
 /// the same reason: what the person at the desk is doing, as the lamp's own
 /// eyes read it, stays on the lamp. `world/doing` is the seventeenth, the same
 /// kind as Brain v3's world passes it to the mind alone (contract 0.5).
-/// `robot/outcome` is the eighteenth, for `robot/did`'s reason: each run ends
+/// `act/progress` is the eighteenth, for `robot/did`'s reason: each run ends
 /// with one, so a skill triggered by it would be triggered by its own runs.
 /// `voice/level` is the nineteenth (contract 0.23): how loud the person is,
 /// drawn from their microphone, for the ring of light alone. `thought/step`
@@ -207,7 +207,7 @@ pub const SITTING_SLOT: &str = "{sitting}";
 /// `tasks/request` (contract 0.217) is for `pai-tasks` alone.
 /// `setup/place` (contract 0.302) says where the lamp stands: for the mind alone.
 /// `hear2/line` is `hearing/line` as `pai-hear` says it beside the old voice (contract 0.265).
-pub const NEVER_READ: [&str; 37] = [
+pub const NEVER_READ: [&str; 36] = [
     pai_msgs::ActLibrary::TOPIC,
     "tasks/step",
     pai_msgs::TasksProgress::TOPIC,
@@ -228,7 +228,6 @@ pub const NEVER_READ: [&str; 37] = [
     "humans/seems",
     "humans/doing_now",
     pai_msgs::WorldDoing::TOPIC,
-    pai_msgs::RobotOutcome::TOPIC,
     pai_msgs::ActProgress::TOPIC,
     pai_msgs::VoiceLevel::TOPIC,
     pai_msgs::ThoughtStep::TOPIC,

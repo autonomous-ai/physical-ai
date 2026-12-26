@@ -37,9 +37,7 @@ fn each_act_ends_with_its_own_outcome() {
     let runtime = root.path().join("run");
     let bus = Bus::new(root.path().join("bus")).unwrap();
     let _ring = super::Ring::on(&bus);
-    let mut told = bus
-        .subscribe_typed(RobotOutcome::TOPIC, "t", RobotOutcome::TYPE)
-        .unwrap();
+    let mut told = pai_ipc::act_ends::Ends::on(&bus, "t").unwrap();
     let mut child = Process(
         Command::new(env!("CARGO_BIN_EXE_pai-actions"))
             .args([

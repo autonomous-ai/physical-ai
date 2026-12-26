@@ -123,9 +123,7 @@ fn the_start_sets_the_kept_level_back_and_each_act_ends_once() {
     let home = home(80);
     fs::write(home.path().join("kept/kept-volume"), "40\n").unwrap();
     let bus = Bus::new(home.path().join("bus")).unwrap();
-    let mut told = bus
-        .subscribe_typed(RobotOutcome::TOPIC, "t", RobotOutcome::TYPE)
-        .unwrap();
+    let mut told = pai_ipc::act_ends::Ends::on(&bus, "t").unwrap();
     let _service = started(home.path());
     until("the level said", || said(&bus).is_some());
     assert_eq!(raw(home.path()), "40");

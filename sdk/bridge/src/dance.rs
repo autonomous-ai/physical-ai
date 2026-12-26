@@ -5,7 +5,7 @@
 //! to its end. A stop takes the act as it takes any other.
 use crate::Shared;
 use pai_bus::{Bus, Subscriber};
-use pai_ipc::act_ask;
+use pai_ipc::{act_ask, act_ends::Ends};
 use pai_msgs::{
     ActFrom, ActNow, ActRequest, ActionKind, RobotOutcome, SkillEvent, SkillStage, StepAction, Went,
 };
@@ -164,18 +164,18 @@ fn tell(shared: &Shared, stage: SkillStage, why: String) {
     }
 }
 
-/// `act/now` and `robot/outcome`, listened to together.
-fn heard(bus: &Bus) -> io::Result<(Subscriber, Subscriber)> {
+/// `act/now` and the ends on `act/progress`, listened to together.
+fn heard(bus: &Bus) -> io::Result<(Subscriber, Ends)> {
     Ok((
         bus.subscribe(ActNow::TOPIC, WATCHER)?,
-        bus.subscribe(RobotOutcome::TOPIC, WATCHER)?,
+        Ends::on(bus, WATCHER)?,
     ))
 }
 
 /// Returns once the act `id` is over, with how `pai-act` said it ended. Without that word: once
 /// `act/now` held it and holds it no longer, or never names it or is silent for as long as one
 /// word of it is good for.
-fn until_over(mut listening: Subscriber, mut ends: Subscriber, id: &str) -> Option<RobotOutcome> {
+fn until_over(mut listening: Subscriber, mut ends: Ends, id: &str) -> Option<RobotOutcome> {
     let mut end = move |within| {
         while let Ok(Some(message)) = ends.recv(within) {
             if let Ok(end) = serde_json::from_slice::<RobotOutcome>(&message.payload)
@@ -414,9 +414,7 @@ mod tests {
         std::fs::create_dir(&root).unwrap();
         let bus = Bus::new(&root).unwrap();
         let (listening, ends) = heard(&bus).unwrap();
-        let mut says = bus
-            .publisher_declared(RobotOutcome::TOPIC, &RobotOutcome::declaration(), "act")
-            .unwrap();
+        let mut says = pai_ipc::act_ends::ActEnds::on(&bus, "act").unwrap();
         let end = |ask: &str, outcome: &str, why: Value, undone: Value| {
             json!({"ask": ask, "cause": null, "who": "body", "what": "act.dance_529",
                 "outcome": outcome, "why": why, "by": null, "undone": undone,
@@ -426,7 +424,8 @@ mod tests {
             end("another", "did", Value::Null, json!([])),
             end("d1", "failed", json!("would_tip"), json!([])),
         ] {
-            says.publish_json(pai_ipc::monotonic_us(), &said).unwrap();
+            let said = serde_json::from_value(said).unwrap();
+            says.tell(pai_ipc::monotonic_us(), &said).unwrap();
         }
         let began = Instant::now();
         let heard = until_over(listening, ends, "d1");
