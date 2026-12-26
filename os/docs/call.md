@@ -276,9 +276,9 @@ again while they stay quiet, and told how often it has waited and how long that 
 answer beside "done" and "go on waiting" (`at_a_longer_pause.md`): it is time to say something. That ends the line as
 "done" does, and the talk answers the words there are ("Who wrote what?"), so nobody who trails off, or whose last word
 speech to text lost, stands before a silent lamp. With `--judge talk` that second question goes to the talk's model: the one
-that took whole words for the middle of a sentence went on saying so, and the line stayed open for up to half a minute. A "yes" is about
-the words: at a later pause of the line it holds as long as no new word is read, and is said at once (a radio that goes on in
-the line makes one pause after the other). The answer to whom is kept: a line over with the
+that took whole words for the middle of a sentence went on saying so, and the line stayed open for up to half a minute. A "done" is about
+the very words it was asked of: at a later pause of the line with no other word and no other voice it holds, and is said at
+once (a radio that goes on in the line makes one pause after the other). That it is time to say something isn't kept so. The answer to whom is kept: a line over with the
 same words is settled by it. With no model in reach it says `not_known`, and the sound decides.
 
 ## While they still speak

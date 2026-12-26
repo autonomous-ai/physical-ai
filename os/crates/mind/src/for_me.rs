@@ -608,6 +608,16 @@ pub async fn confirm_name(model: &dyn Model, heard: &Heard) -> bool {
         .is_ok_and(|word| word.eq_ignore_ascii_case("yes"))
 }
 
+/// How somebody who has paused stands ([`finished`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AtPause {
+    /// They are in the middle of it.
+    Middle,
+    Finished,
+    /// In the middle of it still, and quiet for so long that the lamp says something.
+    SaySomething,
+}
+
 /// Asks, of a line whose speaker has said nothing for `quiet`, whether to answer it now: they have finished, or have
 /// been silent for so long in the middle of it that the lamp says something. Which of the two, the talk sees by the words.
 /// `waited`: how long it had been each time the model said that they hadn't finished. `taken` is called as its service
@@ -618,18 +628,17 @@ pub async fn finished(
     waited: &[Duration],
     quiet: Duration,
     taken: Taken,
-) -> Result<bool, NoAnswer> {
+) -> Result<AtPause, NoAnswer> {
     let told = told_at_a_pause(heard, waited, quiet);
-    let (question, yes, no) = if waited.is_empty() {
-        (AT_A_PAUSE, &["done"][..], "middle")
-    } else {
-        (AT_A_LONGER_PAUSE, &["done", "ask"][..], "wait")
-    };
+    let first = waited.is_empty();
+    let question = if first { AT_A_PAUSE } else { AT_A_LONGER_PAUSE };
     let ask = Ask::line(question.trim_end(), &told, Vec::new());
     let word = first_word_of(model.ask_telling(ask, taken)).await?;
     match word.to_ascii_lowercase().as_str() {
-        word if yes.contains(&word) => Ok(true),
-        word if word == no => Ok(false),
+        "done" => Ok(AtPause::Finished),
+        "middle" if first => Ok(AtPause::Middle),
+        "wait" if !first => Ok(AtPause::Middle),
+        "ask" if !first => Ok(AtPause::SaySomething),
         _ => Err(NoAnswer(NoAnswer::ANOTHER_WORD.into())),
     }
 }
@@ -1337,13 +1346,13 @@ mod tests {
             That is 1.1 s of silence now.";
         let (first, then) = (&[][..], &[ms(400)][..]);
         for (waited, pieces, answer) in [
-            (first, &["done"][..], Ok(true)),
-            (first, &["Mid", "dle."][..], Ok(false)),
+            (first, &["done"][..], Ok(AtPause::Finished)),
+            (first, &["Mid", "dle."][..], Ok(AtPause::Middle)),
             (first, &["ask"][..], Err("another word")),
             (first, &[][..], Err("nothing written")),
-            (then, &["done"][..], Ok(true)),
-            (then, &["Ask", "."][..], Ok(true)),
-            (then, &["wait"][..], Ok(false)),
+            (then, &["done"][..], Ok(AtPause::Finished)),
+            (then, &["Ask", "."][..], Ok(AtPause::SaySomething)),
+            (then, &["wait"][..], Ok(AtPause::Middle)),
             (then, &["lamp"][..], Err("another word")),
         ] {
             let model = Scripted::new(vec![Turn::says(pieces)]);
