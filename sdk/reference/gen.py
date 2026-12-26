@@ -24,8 +24,9 @@ Every example shown, real or made up, is read back as its Rust type by a
 program built against `pai-msgs`: one that is not stops the run. The same
 checks, but those of what stays on the lamp, are written to
 `sdk/bridge/tests/reference_examples.rs`, which CI runs, so a type the
-examples no longer fit fails CI. CI doesn't run `gen.py --check`: a page left
-behind its sources doesn't fail it, so run that after changing a source.
+examples no longer fit fails CI. On `first/brain-v3` the clippy run does
+`gen.py --check` too (`.github/workflows/lampos-clippy.yml`): a page left
+behind its sources fails it, so run that after changing a source.
 
 A source whose shape changed (a table without its columns, a catalogue the
 generator cannot call, a service it does not describe) stops the run with
