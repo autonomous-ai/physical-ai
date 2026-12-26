@@ -70,6 +70,9 @@ not fit, and removes every file nobody is bound to. So a dead subscriber
 never takes a place under the cap of 64, and the sockets a voice leaves at
 each restart go at the next publish, however seldom the topic is published
 (#8272).
+A private service publishes no answer, it sends each to its caller. So it
+looks through its callers itself, at the first request after somebody came
+or went.
 Both reach `subs/` through its handle, and only a name that is a socket.
 A publisher connects to each subscriber's socket once and sends on that
 connection. A file is removed only while its name is still the socket that
