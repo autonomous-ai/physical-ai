@@ -11256,6 +11256,7 @@ async fn an_answer_just_given_goes_with_the_other_last_lines() {
     for (whole, minutes, told) in [(true, 9, 1), (true, 11, 0), (false, 11, 0)] {
         let over_us = crate::clock::now_us();
         *mind.just_said.lock().unwrap() = Some(crate::JustSaid {
+            line: "l-1".to_owned(),
             said_us: over_us.saturating_sub(4_000_000).max(1),
             began_us: over_us.saturating_sub(2_000_000).max(1),
             over_us,
@@ -15473,6 +15474,7 @@ async fn a_begun_talk_stays_when_only_the_oldest_line_fell_out() {
                 id: "h-1.2-2".to_owned(),
                 words: "in the kitchen".to_owned(),
                 by: Sayer::default(),
+                care: false,
                 misnamed: false,
                 at_us: crate::clock::now_us(),
             });
