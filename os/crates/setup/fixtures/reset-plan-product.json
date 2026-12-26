@@ -71,6 +71,7 @@
     "/etc/pai/setup/wifi-setup.json",
     "/etc/pai/setup/display-name",
     "/etc/pai/setup/voice",
+    "/etc/pai/setup/speech-speed",
     "/etc/pai/setup/character",
     "/etc/pai/setup/energy",
     "/etc/pai/person",

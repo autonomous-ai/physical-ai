@@ -6,7 +6,7 @@
 //! - answers `voice/set` (`pai_msgs::VoiceSetRequest`, contract 0.167), by
 //!   which `pai-act` has a setting changed that a person asked for:
 //!   `watching_desk`, the lamp's yes to look at the people here, and the
-//!   `language` and the `voice` it speaks in, by the change helper's own
+//!   pace, `language` and `voice` it speaks in, by the change helper's own
 //!   steps ([`crate::change`]), said on the bus as the helper says them.
 //!
 //! An answer goes out once the setting is kept.
@@ -144,11 +144,28 @@ fn watch(folder: &Path, by_default: bool, on: bool) -> Kept {
     })
 }
 
+/// The same atomic, readable line as the chosen voice. Only a checked voice/set value gets here.
+fn pace(language: &Path, own: Option<&str>, value: &str) -> Kept {
+    if own.is_some_and(|name| name != crate::keys::Service::ElevenLabs.name()) {
+        return Err("this_voice_cannot_change_speed");
+    }
+    let path = language.with_file_name(pai_msgs::SPEECH_SPEED_FILE);
+    let changed = change::keep_line(&path, Some(value)).map_err(|_| "not_kept")?;
+    Ok(VoiceSetReply {
+        changed,
+        value: value.to_owned(),
+        note: changed.then(|| "you speak at this pace from the next line on".to_owned()),
+    })
+}
+
 /// The language or the voice a person asked for (`name`), kept and said as
 /// the app's own change is.
 fn speak(bus: &Bus, config: &Config, name: &str, value: &str) -> Kept {
     let keys = Path::new(crate::keys::FOLDER);
     let voice = crate::voice_topic::read(&config.language, keys);
+    if name == pai_msgs::SPEECH_SPEED {
+        return pace(&config.language, voice.own.as_deref(), value);
+    }
     let now = if name == pai_msgs::VOICE {
         // One of the lamp's own voices would be kept and never heard.
         if voice.own.is_some() {
