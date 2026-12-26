@@ -2534,7 +2534,7 @@ impl Mind {
                 .enumerate()
                 .filter(|(_, (call, _))| undone::lasts(&call.name))
                 .map(|(at, (call, (asked, result)))| {
-                    let mut kept = result.clone();
+                    let mut kept = acts::kept_for_later(result.clone());
                     if call.name == tasks::START_TASK && result["state"].is_string() {
                         kept["ask"] = answer.ask_id(at).into();
                     }

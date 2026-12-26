@@ -20605,6 +20605,67 @@ async fn an_old_wish_goes_along_to_the_one_who_asked_alone() {
     }
 }
 
+/// The list of all their wishes, told with a call whose wish had changed, is for that answer alone: whoever speaks
+/// next, known or not, is answered with the call and why nothing came of it, and none of the list.
+#[tokio::test]
+async fn the_list_told_with_a_stale_wish_stays_in_its_answer() {
+    for face in [None, Some("7")] {
+        let stale = Err(pai_msgs::memory_asked::CHANGED_SINCE.to_owned());
+        let (mind, model, senses, _) = remembering(
+            vec![
+                Turn::says(&["Captain, then."]).calling(
+                    acts::FROM_NOW_ON,
+                    json!({"text": "Say Captain.", "number": 1}),
+                ),
+                Turn::says(&[]),
+                Turn::says(&["You're welcome."]),
+            ],
+            Stage::default().answering(acts::MEMORY_REMEMBER, stale),
+        );
+        hear(&mind, from("7", "no, Captain")).await;
+        let list = "Speak only when asked.";
+        let told = |at: usize| {
+            let messages = model.asked()[at].messages.clone();
+            let tool = messages.into_iter().find(|one| one["role"] == "tool");
+            tool.expect("the call and what came of it")["content"].to_string()
+        };
+        assert!(told(1).contains(list), "{}", told(1));
+        let line_of = |theirs: bool, ago: u64, text: &str| Own {
+            ago: Duration::from_secs(ago),
+            theirs,
+            by: Sayer {
+                face: Some("7".into()),
+                person: Some(ANA.into()),
+                ..Sayer::default()
+            },
+            text: text.into(),
+            cut: false,
+            as_is: false,
+            of: vec!["l-1".into()],
+            unheard: String::new(),
+        };
+        *senses.own.lock().unwrap() = vec![
+            line_of(true, 2, "no, Captain"),
+            line_of(false, 0, "Captain, then."),
+        ];
+        let next = Line {
+            face: face.map(str::to_owned),
+            ..line("l-2", "Thanks!")
+        };
+        hear(&mind, next).await;
+        let later = told(model.asked().len() - 1);
+        assert!(later.contains("changed_since"), "{later}");
+        assert!(
+            !later.contains(list) && !later.contains("your list"),
+            "{later}"
+        );
+        if face.is_none() {
+            let all = json!(model.asked().last().unwrap().messages).to_string();
+            assert!(!all.contains(list), "{all}");
+        }
+    }
+}
+
 /// "Call me Doctor. No, Captain": the second names a number whose wish the first has changed. Nothing is changed
 /// by it, and the talk is told so with its list as it stands now: whether it is the one or one more, only they said.
 /// Of a kept thing corrected twice it is told the same, and nothing is kept beside the first correction.

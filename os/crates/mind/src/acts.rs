@@ -984,10 +984,24 @@ pub(crate) fn unworded(result: &mut Value) {
     }
 }
 
+/// Where the list of all their wishes stands in such a result.
+const LIST_NOW: &str = "on_your_list_now";
+
+/// What came of a call as the next line's exchange has it: without the list of all their wishes, which was for
+/// this very answer. Whoever speaks next may be somebody else, and to them its numbers are old.
+pub(crate) fn kept_for_later(mut result: Value) -> Value {
+    if let Some(fields) = result.as_object_mut()
+        && fields.remove(LIST_NOW).is_some()
+    {
+        fields.remove("next");
+    }
+    result
+}
+
 /// What is told besides of a wish that was to be changed or taken back and isn't on the list any more: the
 /// list as it `stands` now, whose numbers count from here on.
 pub(crate) fn list_now(result: &mut Value, stands: &str) {
-    result["on_your_list_now"] = match stands.trim() {
+    result[LIST_NOW] = match stands.trim() {
         "" => "nothing".into(),
         list => list.into(),
     };
