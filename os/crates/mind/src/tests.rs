@@ -7362,6 +7362,10 @@ async fn what_they_say_to_the_agents_question_goes_to_the_agent() {
         fn world(&self) -> Option<Value> {
             let mut world = standing();
             world["people"] = json!([{"person": self.1, "face": {"n": 1, "ids": ["f1"]}}]);
+            if self.1.is_empty() {
+                world["people"][0]["person"] = Value::Null;
+            }
+            world["happened"]["task_faces"] = json!({"l-same":1, "l-other":2});
             world["self"]["tasks"] = json!([self.0]);
             Some(world)
         }
@@ -7375,6 +7379,7 @@ async fn what_they_say_to_the_agents_question_goes_to_the_agent() {
             let mut own = Aware(None).own_lines();
             own.retain_mut(|own| {
                 let (heard, unheard) = self.2.unwrap_or_default();
+                own.of = vec!["d-42-s1".into()];
                 (own.text, own.unheard, own.cut) = (heard.into(), unheard.into(), self.3);
                 self.2.is_some()
             });
@@ -7579,6 +7584,58 @@ async fn what_they_say_to_the_agents_question_goes_to_the_agent() {
             None,
             "hasn't got yet",
         ),
+        // In a private room neither an unplaced speaker nor a different
+        // face can answer for the person who gave the work.
+        (
+            work(json!({})),
+            "",
+            all,
+            true,
+            None,
+            &took,
+            None,
+            "hasn't got yet",
+        ),
+        (
+            work(json!({"person":null})),
+            BEN,
+            all,
+            true,
+            None,
+            &took,
+            None,
+            "hasn't got yet",
+        ),
+        (
+            work(json!({"person":null,"cause":"l-other"})),
+            "",
+            all,
+            true,
+            None,
+            &took,
+            None,
+            "hasn't got yet",
+        ),
+        (
+            work(json!({"person":null,"cause":"l-door"})),
+            "",
+            all,
+            true,
+            Some("yes"),
+            &took,
+            Some(true),
+            "with a yes",
+        ),
+        (
+            work(json!({"person":null,"cause":"l-same"})),
+            "",
+            all,
+            true,
+            Some("yes"),
+            &took,
+            Some(true),
+            "with a yes",
+        ),
         // It is Ana's to answer, in a private room too.
         (
             work(json!({})),
@@ -7631,6 +7688,9 @@ async fn what_they_say_to_the_agents_question_goes_to_the_agent() {
             Some("conditional") => "Yes, if it costs under 20 euros.",
             _ => "Yes, send it.",
         };
+        // A fresh talker has only the link between the read-back and the voice.
+        mind.readbacks.lock().unwrap().record(7, 5, "d-42");
+        assert!(mind.lines.lock().unwrap().is_empty());
         let done = hear(&mind, said_by("l-1", words, Some(0))).await;
         let asks = handed.asks();
         let to = |yes: bool| json!({"task": 7, "word": 5, "yes": yes});
@@ -7647,6 +7707,10 @@ async fn what_they_say_to_the_agents_question_goes_to_the_agent() {
         let asks_made = 1 + usize::from(judged.is_some()) + compared + usize::from(anew);
         assert_eq!(asked.len(), asks_made);
         let talk = &asked[if anew { 2 + compared } else { 0 }].system;
+        if private && who.is_empty() && judged.is_none() {
+            assert!(talk.contains("cannot identify this speaker"), "{talk}");
+            assert!(!talk.contains("answer Ben's mail"));
+        }
         assert!(talk.contains(told), "{told}: {talk}");
         assert_eq!(talk.contains("answered its question"), brought.is_some());
         if judged.is_some() {
@@ -21039,6 +21103,12 @@ const MAILS: &str = "p-0123456789abcdef";
 /// Ana, whose agent asks her whether to send a mail, by the number of its question; and whether the
 /// lamp asked her something of its own after it said that.
 struct Two(u64, bool);
+impl Two {
+    /// The decision the talk asked it with, which the voice names its line by.
+    fn asked_by(mind: &Mind, word: u64) {
+        mind.readbacks.lock().unwrap().asks(7, word, "d-123");
+    }
+}
 impl Senses for Two {
     fn world(&self) -> Option<Value> {
         let mut world = standing();
@@ -21064,11 +21134,7 @@ impl Senses for Two {
         };
         let (mail, off) = if self.1 { (20, 5) } else { (5, 20) };
         let mut own = vec![
-            own(
-                mail,
-                "Shall I send it?",
-                format!("work-01234567-7-{}-9", self.0),
-            ),
+            own(mail, "Shall I send it?", crate::moment::say_id("d-123", 1)),
             own(off, "Shall I turn off?", "l-0".to_owned()),
         ];
         own.sort_by_key(|own| std::cmp::Reverse(own.ago));
@@ -21161,6 +21227,65 @@ async fn thanks_for_a_report_go_to_no_agent() {
     }
 }
 
+/// A question back leaves the job open. Compare exactly the words that
+/// reached the person, even when someone else got a different answer.
+#[tokio::test]
+async fn a_recipient_said_in_reply_to_a_question_back_counts_for_that_job() {
+    struct Clarified(Two, Mutex<Option<Own>>);
+    impl Senses for Clarified {
+        fn world(&self) -> Option<Value> {
+            self.0.world()
+        }
+        fn recall(&self, _: &str, _: &str) -> Vec<String> {
+            Vec::new()
+        }
+        fn own_lines(&self) -> Vec<Own> {
+            let mut own = self.0.own_lines();
+            own.extend(self.1.lock().unwrap().clone());
+            own
+        }
+    }
+    let word = crate::clock::now_us().saturating_sub(40_000_000);
+    let mail = "To ben@example.test. Bring the keys.";
+    for (spoken, missing, sent) in [
+        (mail, "no", 1),
+        ("To ben@example.test.", "yes", 0),
+        ("To ben@example.test.", "hm", 0),
+    ] {
+        let senses = Arc::new(Clarified(Two(word, false), Mutex::new(None)));
+        let handed = Handed::answering(Ok(()));
+        let model = Scripted::new(vec![
+            Turn::says(&[spoken]),
+            Turn::says(&["other"]),
+            Turn::says(&["Okay."]),
+            Turn::says(&["yes"]),
+            Turn::says(&[missing]),
+            Turn::says(&["All right."]),
+        ]);
+        let question = json!({"id": 7, "data": {"ask":mail, "say":["ben@example.test"]}});
+        let mind = Mind::with_tasks(
+            model.clone(),
+            senses.clone(),
+            Arc::new(Kept::default()),
+            Arc::new(Stage::default().answering(acts::WORK_WORD, Ok(question))),
+            handed.clone(),
+        );
+        Two::asked_by(&mind, word);
+        hear(&mind, said_by("l-1", "Who does it go to?", Some(0))).await;
+        assert!(handed.asks().is_empty());
+        let mut part = senses.0.own_lines().pop().unwrap();
+        part.ago = Duration::from_secs(1);
+        part.text = spoken.to_owned();
+        part.of = vec!["l-1".into(), "d-reply-s1".into()];
+        *senses.1.lock().unwrap() = Some(part);
+        hear(&mind, said_by("l-2", "Yes.", Some(0))).await;
+        let given = model.asked();
+        let expected = crate::asked_first::all_told(mail, &format!("Shall I send it?\n{spoken}"));
+        assert_eq!(given[4].messages, expected.messages);
+        assert_eq!(handed.asks().len(), sent, "{missing}");
+    }
+}
+
 /// A yes to half a mail sends none (core-loop-m2 on #12964, 26 Dec: 0 of 20 such yeses were caught): the talk
 /// is told the whole of it and asks again. With nobody to say whether they were told all, none goes either.
 #[tokio::test]
@@ -21183,9 +21308,11 @@ async fn a_yes_to_half_a_mail_sends_none_and_the_whole_is_told() {
             Arc::new(Stage::default().answering(acts::WORK_WORD, Ok(question))),
             handed.clone(),
         );
+        Two::asked_by(&mind, word);
         hear(&mind, said_by("l-1", "Yes.", Some(0))).await;
         assert_eq!(handed.asks().len(), sent, "{left_out}");
         let asked = model.asked();
+        assert!(!asked[2].words.contains("Shall I turn off?"));
         for words in ["Bring the keys.", "Shall I send it?"] {
             assert!(asked[2].words.contains(words), "{}", asked[2].words);
         }
@@ -21225,6 +21352,7 @@ async fn with_two_questions_open_each_has_its_own_answer() {
             Arc::new(Stage::default().answering(acts::WORK_WORD, Ok(question))),
             handed.clone(),
         );
+        Two::asked_by(&mind, ago(40));
         let off = Asked {
             of: For::Call {
                 call: Call {

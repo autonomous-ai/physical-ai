@@ -1224,6 +1224,8 @@ pub struct Mind {
     skill_files: std::sync::Mutex<std::collections::BTreeMap<String, String>>,
     /// The reminder or timer that is due, and the ended work they weren't told of ([`owed`]).
     owed: std::sync::Mutex<Vec<owed::Owed>>,
+    /// Which decisions and answers carried each open read-back. IDs only.
+    readbacks: std::sync::Mutex<asked_first::Readbacks>,
     /// The work there is, as `tasks/progress` said it last ([`work`]).
     works: std::sync::Mutex<Option<pai_msgs::TasksProgress>>,
     /// When this mind began, on its own wall clock.
@@ -1769,6 +1771,7 @@ impl Mind {
             waits_for: Arc::default(),
             skill_files: std::sync::Mutex::default(),
             owed: std::sync::Mutex::default(),
+            readbacks: std::sync::Mutex::default(),
             works: std::sync::Mutex::default(),
             owed_line_us: AtomicU64::new(0),
             began_ms: clock::wall_ms(),
@@ -3657,6 +3660,14 @@ impl Mind {
         } else if reply == Reply::Yes && !will.is_empty() {
             let ask = asked_first::all_told(&will, &told);
             reply = asked_first::yes_to_all(self.model.ask(ask)).await;
+        }
+        // A question back and an early yes both leave the job open. Link the
+        // answer by its line. Only what the voice reports can count as heard.
+        if let For::Work { id, word } = asked.of
+            && tasks::answered(reply).is_none()
+            && let Ok(mut links) = self.readbacks.lock()
+        {
+            links.record(id, word, &line.line);
         }
         match (asked.of.clone(), reply) {
             // The call itself tells the talk what to ask them, when it was too soon.

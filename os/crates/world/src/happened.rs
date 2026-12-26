@@ -28,6 +28,7 @@ struct Line {
 /// The list, and what came since it was last told.
 #[derive(Debug, Default)]
 pub(crate) struct List {
+    pub(crate) task_faces: std::collections::BTreeMap<String, u64>,
     n: u64,
     entries: VecDeque<Happened>,
     /// Read since [`Self::told`], not numbered yet: the topics are read one after another, so what
@@ -41,7 +42,7 @@ pub(crate) struct List {
     /// The asks whose cut end is told with their words.
     cut: VecDeque<String>,
     /// What was said by then goes: when the last forget was read here.
-    forgot_us: u64,
+    pub(crate) forgot_us: u64,
     /// The forget this knows of, by the time memory gave it ([`WorldHappened::forgot_us`]).
     knows_us: Option<u64>,
     picture: Option<WorldPicture>,
@@ -399,6 +400,7 @@ impl List {
     /// lamp's from before goes, and an answer to such a line when it comes.
     pub(crate) fn forget(&mut self, at_us: u64) {
         self.forgot_us = self.forgot_us.max(at_us);
+        self.task_faces.clear();
     }
 
     /// The forget told at `told_us` is one of those let go for.
@@ -465,6 +467,7 @@ impl List {
             self.entries.pop_front();
         }
         WorldHappened {
+            task_faces: self.task_faces.clone(),
             picture: self.picture,
             n: self.n,
             entries: self.entries.iter().cloned().collect(),
