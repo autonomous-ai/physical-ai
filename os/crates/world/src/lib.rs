@@ -113,8 +113,8 @@ pub struct World {
     line_heard_at: Option<u64>,
     /// The lines said aloud that nobody has judged yet.
     pending: VecDeque<String>,
-    /// The line somebody is saying, or whose judgment the talk waits for.
-    open_line: Option<open_line::OpenLine>,
+    /// The line somebody is saying, and those whose judgment the talk waits for.
+    open_lines: open_line::OpenLines,
     /// Which start of the hearing said the newest turn.
     hearing_boot: String,
     /// Whether the newest judged one was for the lamp, and when that was said.
@@ -200,9 +200,7 @@ impl World {
     /// the start of its 15 s carry. Each is news, also in a conversation.
     pub fn name_heard(&mut self, at_us: u64) {
         self.called_at = Some(at_us);
-        if let Some(line) = self.open_line.as_mut() {
-            line.called(at_us);
-        }
+        self.open_lines.called(at_us);
         self.grown.called(at_us);
     }
 
@@ -247,8 +245,10 @@ impl World {
                 None | Some(ReadAgain::Coming) if words || line.again.is_some() => {
                     self.pending.retain(|pending| *pending != line.line);
                     self.pending.push_back(line.line.clone());
-                    if self.pending.len() > PENDING_MOST {
-                        self.pending.pop_front();
+                    if self.pending.len() > PENDING_MOST
+                        && let Some(oldest) = self.pending.pop_front()
+                    {
+                        self.line_done(&oldest);
                     }
                 }
                 // Read a second time and nobody said a word: there is no line to judge.
@@ -272,7 +272,7 @@ impl World {
 
     /// Nothing more is to come of `line`: it keeps no talk open any more.
     fn line_done(&mut self, line: &str) {
-        self.open_line.take_if(|open| open.is(line));
+        self.open_lines.done(line);
     }
 
     /// How long the lamp still listens for more after its own words. The window runs from the newest
@@ -298,7 +298,7 @@ impl World {
         self.voice
             .is_some_and(|(_, voice)| voice == Voice::Listening)
             || self.of_a_talk(now_us)
-            || (self.open_line.as_ref()).is_some_and(|line| line.keeps_the_talk(now_us))
+            || self.open_lines.keep_the_talk(now_us)
     }
 
     /// Whether a line begun now is one of a talk with the lamp: by what the lamp does and by a call,

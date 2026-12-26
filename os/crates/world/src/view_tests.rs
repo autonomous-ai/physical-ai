@@ -2479,16 +2479,46 @@ fn a_line_begun_in_a_talk_keeps_it_open_until_it_is_judged_and_a_televisions_ope
     assert!(!open(&mut run, T0 + 31 * S));
 
     // A television talks on: the line begun in the window keeps the talk open while it is said, and
-    // hands it to none of those after it, though nobody has judged the first yet.
+    // hands it to none of those after it.
     let mut run = talked();
     says(&mut run, "tv-1", T0 + 15 * S, T0 + 24 * S);
     assert!(open(&mut run, T0 + 24 * S));
     at_the_line(&mut run, "tv-1", "ended", T0 + 24 * S, T0 + 24 * S);
+    let no = verdict("tv-1", false, true, T0 + 25 * S);
+    run.feed(Input::Verdict, "mind", T0 + 25 * S, no);
     for n in 0..5 {
         let from = T0 + (25 + 5 * n) * S;
         says(&mut run, &format!("tv-{}", n + 2), from, from + 4 * S);
         assert!(!open(&mut run, from + 4 * S), "{n}");
     }
+
+    // The end of the line before is said again once its words are read, in the middle of the next one,
+    // past the window: the next one is still of the talk, and still the room's turn.
+    let mut run = talked();
+    says(&mut run, "l-1", T0 + 15 * S, T0 + 17 * S);
+    at_the_line(&mut run, "l-1", "ended", T0 + 17 * S, T0 + 17 * S);
+    says(&mut run, "l-2", T0 + 18 * S, T0 + 24 * S);
+    at_the_line(&mut run, "l-1", "ended", T0 + 17 * S, T0 + 24 * S);
+    let turn = run.world.view(T0 + 24 * S, false).signals.unwrap().turn;
+    assert_eq!(turn.unwrap().line, "l-2");
+    let no = verdict("l-1", false, true, T0 + 24 * S);
+    run.feed(Input::Verdict, "mind", T0 + 24 * S, no);
+    assert!(open(&mut run, T0 + 24 * S));
+    says(&mut run, "l-2", T0 + 24 * S, T0 + 26 * S);
+    assert!(open(&mut run, T0 + 26 * S));
+
+    // A long answer has ended, and a television says something before it is judged: the talk waits for
+    // the judgment of the answer, and not for the television's.
+    let mut run = talked();
+    says(&mut run, "l-1", T0 + 15 * S, T0 + 30 * S);
+    at_the_line(&mut run, "l-1", "ended", T0 + 30 * S, T0 + 30 * S);
+    says(&mut run, "tv-1", T0 + 31 * S, T0 + 33 * S);
+    assert!(open(&mut run, T0 + 33 * S));
+    at_the_line(&mut run, "tv-1", "ended", T0 + 33 * S, T0 + 33 * S);
+    assert!(open(&mut run, T0 + 33 * S));
+    let no = verdict("l-1", false, true, T0 + 34 * S);
+    run.feed(Input::Verdict, "mind", T0 + 34 * S, no);
+    assert!(!open(&mut run, T0 + 34 * S));
 
     // With the hearing gone, nobody will judge it.
     let mut run = talked();

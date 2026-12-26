@@ -11,7 +11,6 @@ use crate::contract::{
     WorldFocus, WorldHeard, WorldHere, WorldHold, WorldPerson, WorldPlace, WorldSeen, WorldSelf,
     WorldTouch, WorldTurn, WorldView, to_code,
 };
-use crate::open_line::OpenLine;
 use crate::outcome::Outcomes;
 use crate::{World, same};
 use pai_msgs::{
@@ -1194,8 +1193,7 @@ impl World {
     /// words are there waits for the mind alone.
     pub fn hearing_gone(&mut self) {
         let pending = &self.pending;
-        self.open_line
-            .take_if(|line| !pending.iter().any(|whole| line.is(whole)));
+        (self.open_lines).hearing_gone(|line| pending.iter().any(|whole| whole == line));
     }
 
     /// Which start of the hearing says the turns.
@@ -1208,21 +1206,25 @@ impl World {
     /// The start of the hearing that still owes the words of a line that has ended. Another start
     /// never says them, and says nothing at all before somebody speaks.
     pub fn owed_by_hearing(&self) -> Option<&str> {
-        let line = self.open_line.as_ref().filter(|line| line.ended())?;
-        let whole = self.pending.iter().any(|pending| line.is(pending));
-        (!whole).then_some(self.hearing_boot.as_str())
+        let whole = |line: &str| self.pending.iter().any(|pending| pending == line);
+        (self.open_lines.owes_words(whole)).then_some(self.hearing_boot.as_str())
     }
 
     /// The mind is gone, or began again: it judges each line once, so nobody will say whom one that
     /// has ended was for. One still being said the new one judges.
     pub fn mind_gone(&mut self) {
-        self.open_line.take_if(|line| line.ended());
+        self.open_lines.mind_gone();
     }
 
-    /// `hearing/turn`: a pause begun is news.
+    /// `hearing/turn`: a pause begun is news. The hearing says a line's end again once its words are
+    /// read, and somebody may be in their next one by then: that one is the room's turn.
     pub fn hearing_turn(&mut self, turn: &HearingTurn, at_us: u64) {
         let open = self.of_a_talk(at_us);
-        self.open_line = OpenLine::told(self.open_line.take(), turn, open, at_us);
+        self.open_lines.told(turn, open, at_us);
+        if self.open_lines.another_is_said(&turn.line, at_us) {
+            return;
+        }
+        self.signals.turn(turn, at_us);
         let was = self.grown.turn.map(|(_, was)| was.state);
         self.grown.turn = Some((
             at_us,

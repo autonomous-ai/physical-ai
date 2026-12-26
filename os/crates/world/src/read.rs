@@ -532,7 +532,6 @@ pub fn feed(
         // Said by the voice (`pai-voice`'s `hearing.rs`).
         Input::HearingTurn => message.parse::<HearingTurn>().map(|v| {
             world.hearing_boot(&message.header.boot);
-            world.signals.turn(&v, at);
             world.hearing_turn(&v, at);
         }),
         Input::HearingLine => message
