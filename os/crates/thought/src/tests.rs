@@ -7431,3 +7431,51 @@ async fn a_name_confirmed_in_the_first_words_is_none_in_others() {
         }
     }
 }
+
+#[tokio::test]
+async fn eyes_shut_replaces_an_old_focus_and_even_a_recent_picture() {
+    let first = RECORD.replace("actions:", "attending: thing, the mug\nactions:");
+    let model = Scripted::new(vec![Turn::says(&[&first]), Turn::says(&[RECORD])]);
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    stream.poll(1_000_000, &awake(), Fresh::default());
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    let world = json!({"signals":{"eyes_shut":{"why":"desk","since_us":1_000_001}}});
+    let view = crate::stream::view(Some(&world), Some(true));
+    let mut asked = called("What colour is my mouse?");
+    asked.frames.push(Frame {
+        at_us: 1_000_000,
+        jpeg: b"old".to_vec(),
+        changed_pct: None,
+        large: None,
+    });
+    stream.poll(2_000_000, &view, asked);
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    assert!(stream.eyes(2_000_000).unwrap().contains("the mug"));
+    let asks = model.asked();
+    let last = &asks.last().unwrap();
+    assert!(last.words.contains("You stopped watching their desk"));
+    assert!(last.words.contains("You can't open them yourself"));
+    assert!(
+        last.words
+            .contains("your voice takes that one picture and answers")
+    );
+    assert!(!last.words.contains("Your eyes: on"));
+    assert!(last.messages.last().unwrap()["content"].is_string());
+}
+
+#[tokio::test]
+async fn eyes_shut_by_the_gate_never_offers_the_talk_a_picture() {
+    for reason in ["slide", "mute", "desk"] {
+        let model = Scripted::new(vec![Turn::says(&[RECORD])]);
+        let mut stream = Stream::new(model.clone(), "opening".into());
+        let world = json!({"signals":{"eyes_shut":{"why":reason}}});
+        let mut view = crate::stream::view(Some(&world), Some(true));
+        // The direct gate reader can hear the close before the world does.
+        view.closed = true;
+        stream.poll(2_000_000, &view, Fresh::default());
+        tokio::task::yield_now().await;
+        let asks = model.asked();
+        assert_eq!(asks.len(), 1);
+        assert!(!asks[0].words.contains("takes that one picture"));
+    }
+}

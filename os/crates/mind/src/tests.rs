@@ -20705,3 +20705,42 @@ async fn a_wish_is_taken_while_an_answer_waits_for_its_moment() {
     })
     .await;
 }
+
+#[test]
+fn eyes_shut_is_told_once_in_words_instead_of_an_old_light_reading() {
+    for (why, cause) in [
+        (
+            "desk",
+            "You stopped watching their desk 2 min ago at their request.",
+        ),
+        (
+            "slide",
+            "Your eyes have been shut for 2 min. The privacy slide is closed.",
+        ),
+        ("mute", "Your eyes have been shut for 2 min. You are muted."),
+    ] {
+        let world = json!({
+            "at_ms": 121_000,
+            "signals":{"eyes_shut":{"why":why, "since_us":1_000_000}},
+            "seen":{"light":{"dark":true}}
+        });
+        let text = prompt(&library::todays(), Some(&world), None, &[]);
+        assert_eq!(text.matches(cause).count(), 1);
+        assert!(!text.contains("Before your eyes"));
+        assert!(!text.contains("eyes_shut"));
+    }
+}
+
+#[test]
+fn eyes_shut_at_start_has_no_invented_duration() {
+    for why in ["desk", "slide", "mute"] {
+        let world = json!({"at_ms":300_000, "signals":{"eyes_shut":{"why":why}}});
+        let told = now_note(&world);
+        assert!(
+            told.contains("their request") || told.contains("eyes are shut"),
+            "{told}"
+        );
+        assert!(!told.contains("ago") && !told.contains("5 min"), "{told}");
+        assert!(!told.contains("takes that one picture"));
+    }
+}
