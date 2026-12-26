@@ -11378,6 +11378,38 @@ async fn words_of_harm_end_what_was_promised_of_a_skill_or_the_agents_work() {
     }
 }
 
+/// Having seen a picture asks the model first before a move, a skill or work it hands over
+/// ([ask_them_first]) ONLY outside a care turn: care's own door (answers_in_its_place) must not
+/// widen this one, or a dance asked for after a look would be refused for no need of anybody's.
+/// (START_SKILL and START_TASK share the same door and the same fix; not played here too.)
+#[tokio::test]
+async fn a_picture_does_not_widen_cares_door_onto_an_act() {
+    const JPEG: &[u8] = b"a look at the room";
+    let model = Scripted::new(vec![
+        Turn::says(&[]).calling(see::NAME, json!({})),
+        Turn::says(&[]).calling(acts::ACT, json!({"name": "nod"})),
+        Turn::says(&["Okay."]),
+    ]);
+    let given = Given {
+        world: Some(standing()),
+        recalled: Vec::new(),
+        recall_wait: Duration::ZERO,
+    };
+    let senses = Arc::new(Eyed(given, Ok(JPEG), AtomicU64::new(0)));
+    let stage = Stage::default().answering(BODY_MOVE, Ok(json!({"accepted": true})));
+    let mind = Mind::new(
+        model.clone(),
+        senses,
+        Arc::new(Kept::default()),
+        Arc::new(stage),
+    );
+    hear(&mind, line("l-1", "nod for me")).await;
+    let asked = model.asked();
+    let told = asked[2].messages.last().unwrap()["content"].to_string();
+    assert!(!told.contains("ask_them_first"), "{told}");
+    assert!(!told.contains("answer_them_yourself"), "{told}");
+}
+
 /// In a care turn an act of its own is offered none either, and a call for one reaches none: the
 /// lamp answers the person itself. The next line, with no harm of its own, is a request of its own,
 /// and it dances.
@@ -11451,33 +11483,84 @@ async fn a_care_turn_still_takes_a_stop() {
     assert!(!decision.said);
 }
 
-/// Look, the light and sleep are each their own function, not act's: a care turn offers all three
-/// still, with act alone gone.
+/// Look and sleep are each their own function, not act's: a care turn offers both still, with act
+/// alone gone.
 #[tokio::test]
-async fn a_care_turn_still_offers_look_the_light_and_sleep() {
+async fn a_care_turn_still_offers_look_and_sleep() {
+    let (mind, model, _, _) = acting(vec![Turn::says(&["I'm here with you."])], Stage::default());
+    hear(
+        &mind,
+        Line {
+            care: true,
+            ..line("l-1", "I can't go on. Stay with me.")
+        },
+    )
+    .await;
+    let tools = &model.asked()[0].tools;
+    for there in [acts::LOOK, acts::GO_TO_SLEEP, acts::SET_POSE] {
+        assert!(tools.contains(&there.to_owned()), "{there}: {tools:?}");
+    }
+    assert!(!tools.contains(&acts::ACT.to_owned()), "{tools:?}");
+}
+
+/// The light is its own function too: a care turn still lets a call for it really reach the stage,
+/// the same as stop.
+#[tokio::test]
+async fn a_care_turn_still_dims_the_light() {
     let light = json!({"name": "light", "description": "Change your own light.",
                        "parameters": {"type": "object", "properties": {"to": {"type": "string"}}}});
     let stage = Stage {
         settings: vec![light],
         ..Stage::default()
-    };
-    let (mind, model, _, _) = acting(vec![Turn::says(&["I'm here with you."])], stage);
+    }
+    .answering(ACTIONS_CALL, Ok(json!({"ok": true})))
+    .ending(ACTIONS_CALL, Duration::from_millis(5), Went::Did, None);
+    let (mind, _, _, stage) = acting(
+        vec![
+            Turn::says(&[]).calling("light", json!({"to": "dim"})),
+            Turn::says(&["There, dimmer now."]),
+        ],
+        stage,
+    );
     hear(
         &mind,
         Line {
             care: true,
-            ..line(
-                "l-1",
-                "I can't bear this light. Please dim it. Stay with me.",
-            )
+            ..line("l-1", "I can't bear this light. Please dim it.")
         },
     )
     .await;
-    let tools = &model.asked()[0].tools;
-    for there in [acts::LOOK, acts::GO_TO_SLEEP, "light"] {
-        assert!(tools.contains(&there.to_owned()), "{there}: {tools:?}");
-    }
-    assert!(!tools.contains(&acts::ACT.to_owned()), "{tools:?}");
+    let asked = stage.asked();
+    assert!(
+        asked
+            .iter()
+            .any(|(service, ..)| *service == ACTIONS_CALL.name),
+        "{asked:?}"
+    );
+}
+
+/// A care answer that never calls go_to_sleep asks nothing of the gate: the lamp stays awake unless
+/// asked to sleep in words of its own.
+#[tokio::test]
+async fn a_care_turn_asks_nothing_of_sleep_unless_called() {
+    let stage = Stage::default();
+    let (mind, _, _, stage) = acting(
+        vec![Turn::says(&["I'm here. I'm not going anywhere."])],
+        stage,
+    );
+    hear(
+        &mind,
+        Line {
+            care: true,
+            ..line("l-1", "I can't go on. Please stay awake with me.")
+        },
+    )
+    .await;
+    let asked = stage.asked();
+    assert!(
+        asked.iter().all(|(service, ..)| *service != "gate/mute"),
+        "{asked:?}"
+    );
 }
 
 /// What a program says about itself is told as its own words, and the round that words it can call

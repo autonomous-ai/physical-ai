@@ -144,6 +144,10 @@ doesn't yet; `pai-skills` does in #11808; `pai-memory` takes it for recall only 
   (`still_here`): never into words they are saying, as a line under way is heard out first and one for the lamp has
   its own answer. A mute lets it go.
   `PAI_REGION_FILE` and `PAI_CARE_LINES_FILE` are the unit's copies of the voice's two files, read as the mind starts.
+  In such a turn a skill, the agent's work and an act by its own name are offered to the model none of it, and a
+  call for one that reaches it all the same is stopped there too; look, a setting (the light, the volume, stop)
+  and sleep are each their own function and stay, and a mark in the words may still name a feeling or a light,
+  never an act.
 - **`mind/hear`** (private, the voice's unit): `pai_msgs::MindHearRequest`, checked. A note nobody said:
   it is answered at once, and worded as a line is, by a talk under the note's id. With `again` it is the end
   of a heard line's second reading (the speech split), and that line is answered then, by the better words.

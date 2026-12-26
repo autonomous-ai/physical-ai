@@ -1027,7 +1027,8 @@ impl Mind {
         // same piece completed are kept for after it. Only marks, and no words: its choice too.
         let mut first = String::new();
         let library = self.senses.acts();
-        let mut directions = marks::Marks::of(library.clone());
+        // Not yet care-aware here: a self-started moment has no line.care of its own to read (open question).
+        let mut directions = marks::Marks::of(library.clone(), false);
         let left = deadline.saturating_duration_since(Instant::now());
         let words = async {
             if ahead {

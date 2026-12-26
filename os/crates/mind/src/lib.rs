@@ -2005,7 +2005,7 @@ impl Mind {
             stopped: None,
             text: String::new(),
             back_at: None,
-            marks: marks::Marks::of(self.senses.acts()),
+            marks: marks::Marks::of(self.senses.acts(), line.care),
             waiting: Vec::new(),
             feeling: None,
             marked: 0,
@@ -2808,12 +2808,12 @@ impl Mind {
                 && !self.taken_back(turn)
                 && !self.held.nobody_heard(cause);
             let persons = acts::is_a_persons(&call.name);
-            // A skill, the agent's work or an act of its own would answer them in the lamp's
-            // place too: the same door as a program's own (tasks::hands_over, acts::ACT).
             let of_a_program = call.name == app_phrases::START_APP
-                || apps.iter().any(|app| app.function == call.name)
-                || tasks::hands_over(&call.name)
-                || call.name == acts::ACT;
+                || apps.iter().any(|app| app.function == call.name);
+            // In a care turn a skill, the agent's work or an act of its own would answer them in
+            // the lamp's place too: the same door as a program's own, care alone.
+            let answers_in_its_place =
+                of_a_program || tasks::hands_over(&call.name) || call.name == acts::ACT;
             let not_asked = if line.is_note() && persons {
                 Some("not_asked")
             } else if !promised && answer.out.is_closed() {
@@ -2826,7 +2826,9 @@ impl Mind {
                         || [acts::FORGET, acts::FORGET_ME].contains(&call.name.as_str()))
             {
                 Some(tasks::ASK_FIRST)
-            } else if of_a_program && (line.care || self.in_care.load(Ordering::SeqCst) > turn) {
+            } else if answers_in_its_place
+                && (line.care || self.in_care.load(Ordering::SeqCst) > turn)
+            {
                 // The program would speak in the lamp's place, whether these are the words of harm or
                 // they came after the words that promised it.
                 Some(app_phrases::ANSWER_THEM)
