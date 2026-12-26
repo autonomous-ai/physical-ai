@@ -86,6 +86,8 @@ impl<P: Persistence> Engine<P> {
                 deadline,
                 // Placed on a clock that is set, or not at all.
                 guessed: false,
+                skipped: Vec::new(),
+                after_skip: None,
                 snooze: None,
                 snooze_guessed: false,
                 delivery: 1,

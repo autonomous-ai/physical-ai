@@ -57,7 +57,7 @@ pub fn with_move(mut catalog: Vec<Function>) -> Vec<Function> {
     });
     catalog.push(Function {
         name: SKIP,
-        description: "Leave out part of a repeating reminder only when asked. Keep the series. Use this for a temporary stop, including 'no water reminders today', 'skip tomorrow' or 'not this week'. Choose by id from the list or by text. A day without a time skips every occurrence that day. Give through for a range, including the last day. To resume on Friday, skip through Thursday.",
+        description: "Leave out part of a repeating reminder only when asked. Keep the series. To put a skipped day back, give that day and restore=true. Use this for a temporary stop, including 'no water reminders today', 'skip tomorrow' or 'not this week'. Choose by id from the list or by text. A day without a time skips every occurrence that day. Give through for a range, including the last day. To resume on Friday, skip through Thursday.",
         parameters: Some(json!({
           "type": "object",
           "properties": {
@@ -73,6 +73,10 @@ pub fn with_move(mut catalog: Vec<Function>) -> Vec<Function> {
             "day": {
               "type": "string",
               "description": "next for just the next occurrence, today, tomorrow, this_week for the rest of this week, a weekday in lowercase or YYYY-MM-DD. The first day for a range."
+            },
+            "restore": {
+              "type":"boolean",
+              "description":"True only to undo a skip for one day, as in 'do remind me today after all'. Omit time and through."
             },
             "through": {
               "type": "string",
@@ -549,6 +553,7 @@ impl<'a> Tools<'a> {
                 Request::Skip {
                     guard,
                     id,
+                    restore: skip.restore,
                     day: skip.day,
                     through: skip.through,
                     time: skip.time,
@@ -1316,6 +1321,8 @@ fn refused(reply: &Value, mutation: bool) -> Failure {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Skip {
+    #[serde(default)]
+    restore: bool,
     id: Option<u64>,
     text: Option<String>,
     day: String,
@@ -1765,16 +1772,21 @@ fn resolved(reply: &Value) -> Result<(i64, &str), Failure> {
 fn committed(request: &Request, reply: &Value) -> Result<Value, Failure> {
     let guard = request.guard().ok_or(Failure::Uncertain)?;
     let (store, revision) = identity(reply).map_err(|_| Failure::Uncertain)?;
-    if let Request::Skip { id, .. } = request
+    if let Request::Skip { id, restore, .. } = request
         && store == guard.store_id
         && revision == guard.revision
         && reply["id"] == *id
         && reply["skipped"] == false
     {
         let (due, local) = resolved(reply)?;
+        let message = if *restore {
+            "No skipped times remain to put back that day. Nothing changed. Say when the next one is due."
+        } else {
+            "No reminders in this series are left in that period. Nothing changed. Say when the next one is due using local and clock."
+        };
         return Ok(
             json!({"status":"unchanged","id":id,"skipped":false,"local":local,"clock":clock_of(local),
-            "due_unix_ms":due,"message":"No reminders in this series are left in that period. Nothing changed. Say when the next one is due using local and clock."}),
+            "due_unix_ms":due,"message":message}),
         );
     }
     if store != guard.store_id || guard.revision.checked_add(1) != Some(revision) {
@@ -1795,12 +1807,22 @@ fn committed(request: &Request, reply: &Value) -> Result<Value, Failure> {
                 json!({"status":"committed","id":id,"delivery":delivery,"due_unix_ms":due,"local":local,"clock":clock_of(local),"message":"The timer or reminder is saved.","say":SAY_CLOCK}),
             )
         }
-        Request::Skip { id: asked, .. }
-            if *asked == id && reply["skipped"].as_array().is_some_and(|s| !s.is_empty()) =>
+        Request::Skip {
+            id: asked, restore, ..
+        } if *asked == id
+            && reply["restored"] == *restore
+            && reply["skipped"]
+                .as_array()
+                .is_some_and(|s| *restore || !s.is_empty()) =>
         {
             let (due, local) = resolved(reply)?;
+            let message = if *restore {
+                "The remaining reminders for that day are back. The series continues."
+            } else {
+                "The series continues. Only the times listed in skipped are left out."
+            };
             Ok(
-                json!({"status":"committed","id":id,"delivery":delivery,"skipped":reply["skipped"],"local":local,"clock":clock_of(local),"due_unix_ms":due,"message":"The series continues. Only the times listed in skipped are left out."}),
+                json!({"status":"committed","id":id,"delivery":delivery,"skipped":reply["skipped"],"restored":restore,"local":local,"clock":clock_of(local),"due_unix_ms":due,"message":message}),
             )
         }
         Request::Cancel { id: asked, .. } if *asked == id && reply["cancelled"] == true => Ok(

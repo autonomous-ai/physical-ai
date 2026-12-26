@@ -134,6 +134,8 @@ pub enum Request {
     },
     /// Omit one time or a range of local days without replacing the series.
     Skip {
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        restore: bool,
         guard: Guard,
         id: u64,
         day: String,

@@ -200,6 +200,63 @@ fn on_or_after(first: &Deadline, start: Date) -> Result<Deadline, TimeError> {
     }
 }
 
+/// Put back the remaining occurrences of one local day. Keep both sides
+/// of a longer break and never replay an occurrence that already passed.
+pub(crate) fn restore(
+    first: &Deadline,
+    skipped: &[Omission],
+    now: &ClockSample,
+    day: &str,
+) -> Result<Option<(Vec<Omission>, Deadline)>, TimeError> {
+    if !now.wall_trusted {
+        return Err(TimeError::UntrustedClock);
+    }
+    let rule = first.repeat.as_ref().ok_or(TimeError::InvalidDeadline)?;
+    let today = timestamp(now.unix_ms)?
+        .to_zoned(named_zone(rule.parts().1)?)
+        .date();
+    let target = day_on_or_after(day, today, today)?;
+    if target < today {
+        return Err(TimeError::InvalidDay);
+    }
+    let date = target.to_string();
+    let mut remaining = Vec::new();
+    let mut found = false;
+    for skip in skipped {
+        if skip.from > date || skip.through < date {
+            remaining.push(skip.clone());
+            continue;
+        }
+        found = true;
+        if skip.from < date {
+            remaining.push(Omission {
+                through: add_days(target, -1)?.to_string(),
+                ..skip.clone()
+            });
+        }
+        if skip.through > date {
+            remaining.push(Omission {
+                from: add_days(target, 1)?.to_string(),
+                ..skip.clone()
+            });
+        }
+    }
+    if !found {
+        return Ok(None);
+    }
+    let mut first_back = on_or_after(first, target)?;
+    while let Some(r) = &first_back.repeat {
+        if r.parts().2 != date {
+            break;
+        }
+        if first_back.unix_ms > now.unix_ms && skipped.iter().any(|s| s.includes(&first_back)) {
+            return Ok(Some((remaining, first_back)));
+        }
+        first_back = advance(&first_back)?.ok_or(TimeError::InvalidDeadline)?;
+    }
+    Ok(None)
+}
+
 pub(crate) fn allowed(mut next: Deadline, skips: &[Omission]) -> Result<Deadline, TimeError> {
     while let Some(skip) = skips.iter().find(|s| s.includes(&next)) {
         next = if skip.time.is_some() {

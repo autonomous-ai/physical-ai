@@ -1100,14 +1100,21 @@ nothing. The service returns `skipped: false` with the next due time and the
 same revision. The tool reports `status: "unchanged"`. The same applies to
 any valid period with no remaining occurrence.
 
+“Do remind me today after all” calls `skip_reminder` with the series id
+or its unique text, `day: "today"` and `restore: true`. This puts back the
+remaining times on that day and keeps the days on either side quiet.
+Omit `time` and `through` when restoring a day. If nothing remains to put
+back, the tool reports `unchanged`.
+
 A caller needs the same access as for a cancellation. A timer, a one-time
 reminder or a skill schedule refuses a skip with `not_series`. An invalid
 range gives `bad_time`. Up to 24 entries fit beside a reminder in a bounded list.
 A further entry returns `skips_full` and leaves all existing dates in place.
 A move would replace the series, so it leaves a series with skips alone.
-The schedule drops spent exceptions as it acknowledges deliveries. A build
-that predates skips keeps a series with exceptions unread until a build that
-understands them runs again.
+The schedule drops spent exceptions as it acknowledges deliveries. The
+ordinary deadline stays in the store alongside the skipped dates. An older
+build rings on the ordinary schedule, including skipped days. An older
+build that saves the store drops the skips.
 
 ## Model tools
 
@@ -1119,7 +1126,7 @@ understands them runs again.
 | `set_reminder` | `text` | `time`, as they said it (without it nothing is set and the code is `no_time`, as with a timer's length), `day`, `zone`, `fold` | `Set` with `At` |
 | `repeat_reminder` | `text`, `time`, `every` | `weekday` (required for weekly), `zone` | `Set` with `Daily` or `Weekly` |
 | `list_reminders` | none (empty object allowed) | `pending_only` (default false), `after_id` (default 0) | `ListSet` with the line's `asker`, at most eight source items per page, only the line's own, and the room's (set by no one) |
-| `skip_reminder` | `day` and either `id` or `text` | `through` or `time` | Skip part of one repeating reminder. If several reminders match, ask which one. |
+| `skip_reminder` | `day` and either `id` or `text` | `through`, `time` or `restore` | Skip part of one repeating reminder. If several reminders match, ask which one. |
 | `cancel_reminder` | `id`, or `text` | none | `Cancel` of the selected whole item/series, only the line's own or the room's; by `text`, the one item whose text holds the words (case and edge spaces aside), resolved from the line's own list, else the matches named and nothing cancelled |
 | `snooze_reminder` | `id`, `seconds` | none | `Get` then `Snooze` of the exact pending delivery, or of a one-time one said within two minutes (its said delivery, from `ListSet`'s `said`), only the line's own or the room's |
 | `move_reminder` (#8840) | `time`, `day`, and `id` or `text` | | The one reminder named, resolved from the line's own list as a cancel by `text` is: `Set` again with its words at `time`, keeping how it repeats (daily stays `Daily`, weekly keeps its weekday, once stays `At`), its zone, and for a one-time one the `day` said, or its own date where a caller leaves the day out; a repeating one takes no day; as the mover's, or as the room's when the old one was the room's (`list_set`'s `set_by_room`); then `Cancel` of the old one. Never neither: a failed `Set` changes nothing. A failed `Cancel` leaves both, told as not moved with `old_kept`, `old_id` and the new `id`. A `Set` whose reply is lost (`uncertain`) is told as uncertain with no `old_id`, so both may then be set, as when pai-schedule stops between the two. Several or none matching: named, nothing moves. A timer, or an `every` series, is not moved by clock: told so, nothing changes. A new id, not the old one: there is no edit op in pai-schedule, so a store an older build reads is the same |

@@ -347,6 +347,80 @@ fn skip_after_the_last_reminder_in_a_day_or_week_reports_the_next_without_a_writ
 }
 
 #[test]
+fn restore_one_day_in_a_break_keeps_the_other_days_quiet_across_restart() {
+    let lamp = Lamp::new(ms("2026-12-28T08:00:00"), true);
+    let call = |name: &str, args: Value| {
+        lamp.call(&Call {
+            name: name.into(),
+            args,
+        })
+        .unwrap()
+    };
+    call(
+        "repeat_reminder",
+        json!({"text":"water","time":"10:00","every":"daily"}),
+    );
+    call(
+        "skip_reminder",
+        json!({"id":1,"day":"today","through":"friday"}),
+    );
+    lamp.starts(ms("2026-12-28T09:00:00"));
+    let restored = call(
+        "skip_reminder",
+        json!({"text":"water","day":"wednesday","restore":true}),
+    );
+    assert_eq!(restored["restored"], true, "{restored}");
+    assert_eq!(restored["id"], 1);
+    assert_eq!(
+        restored["skipped"],
+        json!([{"from":"2026-12-28","through":"2026-12-29"},{"from":"2026-12-31","through":"2027-01-01"}])
+    );
+    lamp.starts(ms("2026-12-29T12:00:00"));
+    assert_eq!(
+        lamp.runs(ms("2027-01-02T11:00:00"), None),
+        vec![
+            ("2026-12-30T10:00:00".to_owned(), "water".to_owned()),
+            ("2027-01-02T10:00:00".to_owned(), "water".to_owned()),
+        ]
+    );
+}
+
+#[test]
+fn restore_today_after_all_puts_back_only_future_times() {
+    let lamp = Lamp::new(ms("2026-12-28T08:00:00"), true);
+    let call = |name: &str, args: Value| {
+        lamp.call(&Call {
+            name: name.into(),
+            args,
+        })
+        .unwrap()
+    };
+    call(
+        "repeat_reminder",
+        json!({"text":"water","every":"interval","hours":1}),
+    );
+    call("skip_reminder", json!({"id":1,"day":"today"}));
+    lamp.starts(ms("2026-12-28T11:30:00"));
+    let restored = call(
+        "skip_reminder",
+        json!({"id":1,"day":"today","restore":true}),
+    );
+    assert_eq!(restored["restored"], true, "{restored}");
+    assert_eq!(restored["skipped"], json!([]));
+    assert_eq!(restored["due_unix_ms"], ms("2026-12-28T12:00:00"));
+    let again = call(
+        "skip_reminder",
+        json!({"id":1,"day":"today","restore":true}),
+    );
+    assert_eq!(again["status"], "unchanged");
+    lamp.starts(ms("2026-12-28T11:45:00"));
+    assert_eq!(
+        lamp.runs(ms("2026-12-28T12:30:00"), None),
+        vec![("2026-12-28T12:00:00".to_owned(), "water".to_owned())]
+    );
+}
+
+#[test]
 fn skip_dates_still_fit_beside_a_full_label_or_are_refused_before_commit() {
     let lamp = Lamp::new(ms("2026-12-28T08:00:00"), true);
     let call = |name: &str, args: Value| {

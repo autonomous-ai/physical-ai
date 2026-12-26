@@ -317,6 +317,7 @@ fn automatic_due_updates_preserve_the_last_mutation_receipt() {
 
 fn skip(e: &Engine<Disk>, day: &str, through: Option<&str>, time: Option<&str>) -> Request {
     Request::Skip {
+        restore: false,
         guard: guard(e),
         id: 1,
         day: day.into(),
