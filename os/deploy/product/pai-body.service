@@ -14,7 +14,7 @@ ConditionPathExists=|/etc/pai/parts/body
 PartOf=pai.target
 # Not before setup has finished (#806). The target's own condition holds back none of its parts.
 ConditionPathExists=/var/lib/pai-setup/done
-After=pai-voice.service
+After=pai-speak.service
 StartLimitIntervalSec=600
 StartLimitBurst=3
 

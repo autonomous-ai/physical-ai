@@ -202,7 +202,7 @@ Every box is merged on the branch. Solid arrows are topics; dashed arrows are as
 | The checks on every draft | The no-orphans check: each new topic has a reader and each new service a caller (`tools/no-orphans`), with the contract's promised ends in `awaited.tsv`. The lanes check: a draft names each other team whose programs it changes. The updater knows the brain's new units | merged #11800, #11814, #11833, #11868, #11881, #11884, #11885 |
 | `pai-mind` (new) | **The one judge of a line, since 24 Dec (contract 0.114): was it for the lamp, and was it a "stop"?** The voice hands every line's words over on `hearing/line` and judges none itself. `pai-mind` may say a verdict early on `call/verdict`, by a tap, the window or the name, and settles each line once: from its words, or by the stream's word that it is for the lamp ([call.md](call.md)). `pai-voice` asks for an answer only on that verdict. **One exception, and it is meant: a line with words of self-harm is asked whatever the verdict, and waits for none** ([call.md](call.md)). `pai-gate`, `pai-act`, `pai-tasks`, `pai-attention`, `pai-learn`, `pai-thought` and `pai-mind` go by the verdict too. While it is down the lamp answers nobody but such a line, and systemd starts it again for as long as it takes | merged #12115; the one judge #12829 |
 | `pai-memory` | Recalls ahead of the turn for a line placed on one known person, said on `memory/ahead` with no words, fetched by the private `memory/recall {ahead}`; serves `memory/person`, the owner's name for a made skill's read, to `pai-skills` alone | merged #11841, #11998, #12020, #12163 |
-| `pai-light` (new) | It takes `light/command` and `light/request`, settles which light the ring shows at rest, and says it on `light/show`. The voice draws it, and takes `light/command` itself while `pai-light` is down ([light.md](light.md)) | merged #12231, #12277, #12317; the ring itself moves later |
+| `pai-light` (new) | It takes `light/command` and `light/request`, settles which light the ring shows at rest, and says it on `light/show`. The voice draws it, and takes `light/command` itself while `pai-light` is down; once the voice is gone, `pai-light` draws the ring ([light.md](light.md)) | merged #12231, #12277, #12317; the ring itself moves with the old voice's end (0.285) |
 | Habits | Later than the first loop ([brain-v3.md](brain-v3.md), piece 8) | not started |
 
 **What Brain v3 adds on the bus.** Topics: `body/posture`, `robot/outcome`, `hearing/turn`, `hearing/line`, `skills/impulses`, `mind/decision`, `world/events`, `attention/focus`, `gate/senses`, `gate/hold`, and with 0.5 `world/doing` (kept for the mind alone, never off the lamp) and `memory/ahead`, and with 0.33 `thought/step` (one writer, `pai-thought`; on the lamp only, never read by a skill). Two existing topics grow: `world/state` and `policy/decisions`, each keeping its type name and kind. Asks: `mind/hear` (private: a note nobody said, to be worded; a person's words are on `hearing/line`, every line heard while awake, on the lamp only), `mind/moment` (served), `skills/run` and `body/move` (served). Each ask to an actor carries an id, its cause and today's `Claim`, and ends with exactly one `robot/outcome`; a renewal names the ask it extends (`renews`) and has no outcome of its own. An id is never made twice, across its maker's restarts too, because a bus server answers a repeated call id from what it kept. Every actor takes `pai-mind.service` as a caller (0.4). Every type is listed in [msgs.md](msgs.md#the-brain-v3-contract), and how they travel in [bus.md](bus.md#brain-v3-two-kinds-on-the-bus).
@@ -453,14 +453,15 @@ sequenceDiagram
 flowchart LR
     slide["The privacy slide"] --> controls["pai-controls<br/>reads its pin"]
     controls -- "controls/state" --> voice["pai-voice<br/>closes mic2"]
-    voice -- "voice/privacy: a permission that<br/>lasts 50 ms, renewed every 10 ms" --> ears["pai-ears<br/>drops mic1"]
-    voice -- "voice/privacy" --> others["pai-seen: no frames<br/>pai-control: no camera, no sound<br/>pai-bridge: no camera"]
-    voice -- "its camera permits stop" --> eyes["pai-eyes<br/>closes the camera"]
+    controls -- "controls/state" --> gate["pai-gate"]
+    gate -- "gate/senses: open is good for 1.5 s,<br/>a shut holds at once" --> ears["pai-ears<br/>drops mic1"]
+    voice -- "voice/privacy" --> others["pai-seen: no frames"]
+    gate -- "gate/senses" --> eyes["pai-eyes<br/>closes the camera"]
     voice -- "the ring" --> ring["a red breath"]
 ```
 
-- pai-controls reads the slide and publishes its position on `controls/state`. pai-voice turns that into `voice/privacy`, a permission that lasts 50 ms and is renewed every 10 ms: a microphone or the camera works only while a fresh permission allows it.
-- With the slide closed, pai-voice closes mic2, pai-ears drops mic1, pai-eyes closes the camera when the voice's camera permits stop, pai-seen takes no frames, pai-control refuses a computer's camera and microphone, and pai-bridge reads and sends no frame. The ring shows a red breath; the owner can pick red, dim or off, which changes only the light.
+- pai-controls reads the slide and publishes its position on `controls/state`. pai-gate turns that into `gate/senses`, good for 1.5 s and said twice a second: the room's microphone and the camera work only while a fresh word says open. pai-voice does the same for its own microphone and says `voice/privacy` (50 ms, every 10 ms).
+- With the slide closed, pai-voice closes mic2, pai-ears drops mic1, pai-eyes closes the camera, pai-seen takes no frames, pai-control refuses a computer's camera and microphone, and pai-bridge reads and sends no frame. The ring shows a red breath; the owner can pick red, dim or off, which changes only the light.
 - **The mute is not the slide.** `voice/mute` is the voice's own: asleep (a hold, or "Lamp, go to sleep"), or the guard after a fault. A tap or a press wakes it. In the product a sleeping lamp doesn't listen for its name.
 
 **What stays on the lamp, and what leaves it, each for one job:**
@@ -964,7 +965,7 @@ From lamp-dbda on the feed build 22656 (`b4d2d6b3b4`) on 20 Dec 2026 at 11:03 GM
 | `gate/muted` | gate | body, cloud, selftest, skills, update, world | kept value |
 | `voice/mute` | voice | gate | kept value |
 | `voice/playout` | voice | world | events |
-| `voice/privacy` | voice | control, ears_privacy, lamp_seen, world | kept value |
+| `voice/privacy` | voice | lamp_seen | kept value |
 | `voice/progress` | voice | expression | kept value |
 | `voice/said` | voice | expression, policy, update, update_hermes, world | events |
 | `voice/sound` | voice | expression | events |

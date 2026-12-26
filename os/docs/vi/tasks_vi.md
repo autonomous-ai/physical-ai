@@ -6422,7 +6422,7 @@ câu nói tiếp theo của người dùng. Giờ pai-skills giữ một lời s
 lúc đó, một lần (voice kể mỗi tin một lần, dù ai hỏi). Các lần chạy sau của
 kỹ năng xếp hàng sau lần đang giữ, nên các tin được giữ được kể đúng thứ tự.
 Khi đèn ở chế độ riêng tư (công tắc riêng tư đọc là đóng trên
-`voice/privacy`, hoặc voice bị người dùng tắt mic:
+`gate/senses`, hoặc voice bị người dùng tắt mic:
 `pai_skills::routine::private_for_news`) thì tin không được giữ và chờ câu
 trả lời tiếp theo, như trước; công tắc chưa đọc được, như lúc voice khởi động
 lại, không tính là riêng tư, và lệnh tắt mic của restart guard sau một lỗi

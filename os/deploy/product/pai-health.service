@@ -21,7 +21,7 @@ Nice=5
 # Health checks connectivity between turns so voice can distinguish a relay outage from lost internet.
 # camera/image's folder: only the units that read the camera see it (#10152).
 InaccessiblePaths=-/run/pai-eyes-image
-ExecStart=/opt/pai/health/current/pai-health serve --bus-root /run/pai-bus --expect board --expect voice --expect eyes --expect body --expect name --expect controls --expect expression --expect actions --expect ears --expect memory --expect schedule --expect air --expect gate --expect world --expect call --expect thought --expect act --expect attention --expect learn --expect posture --expect light --expect setup --expect tasks --needs tasks=/usr/local/bin/harness --judge-zone skin --online on --reach-probe on
+ExecStart=/opt/pai/health/current/pai-health serve --bus-root /run/pai-bus --expect board --expect sound --expect hear --expect speak --expect stop --expect eyes --expect body --expect name --expect controls --expect expression --expect actions --expect ears --expect memory --expect schedule --expect air --expect gate --expect world --expect call --expect thought --expect act --expect attention --expect learn --expect posture --expect light --expect setup --expect tasks --needs tasks=/usr/local/bin/harness --judge-zone skin --online on --reach-probe on
 Restart=on-failure
 RestartSec=5s
 StandardInput=null

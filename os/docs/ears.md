@@ -72,16 +72,15 @@ recordings (16 kHz, one channel, 16 bits) and prints each sudden sound.
 ### On a developer's computer: `--device bus:mic1`
 
 `--device bus:mic1` reads `mic1/audio` off the bus (320-sample, 16 kHz, mono S16LE blocks, as `pai-sim --microphone`
-publishes the host's microphone) instead of an ALSA device. It is a `Capture` for the same privacy owner, so the lease,
+publishes the host's microphone) instead of an ALSA device. It is a `Capture` for the same privacy owner, so the gate's word,
 `ears/level`, `ears/sudden` and `ears/classes` are the lamp's own code; it works only on the privacy route
 (`PAI_PRIVACY_CONTROLS=on` or `no-slide`) and refuses otherwise. It waits for nothing, holds at most one second of sound
 and drops the oldest, and writes nothing. This device works on macOS too (the room microphone's own path needs the lamp's Linux). With it, `PAI_EARS_ROOM_SOUNDS_FILE` (an absolute path) names the developer's own yes to room sounds, read in place of `consent/state` (no voice on a developer's computer is a service the kernel can name); it is read only with this device, and a lamp's microphone always takes the topic. It is refused with `PAI_BUS_AUDIO=on` (that would publish raw sound back onto `mic1/audio`, the topic it reads: a loop), as pai-voice refuses its `bus:mic1`. In no product unit. See `simulator-lamp.md` (`PAI_SOUNDS=on`).
 
 ## Optional microphone privacy boundary (#755)
 
-`PAI_PRIVACY_CONTROLS=on`, or `no-slide` for a lamp with no slide (whose
-lease Voice grants from its software mute alone,
-[privacy-switch.md](privacy-switch.md#a-lamp-with-no-slide-no-slide)), selects
+`PAI_PRIVACY_CONTROLS=on`, or `no-slide` for a lamp with no slide
+([privacy-switch.md](privacy-switch.md#a-lamp-with-no-slide-no-slide)), selects
 the new capture boundary. An absent value or
 `off` preserves the existing capture path, CLI and output; no privacy subscriber
 or new worker is created. Any other value, an empty one included, does the same,
@@ -90,32 +89,23 @@ than empty or `off` is named in one journal line, since the room microphone then
 ignores the switch. `check FILE...` is unchanged.
 The product's unit sets `PAI_PRIVACY_CONTROLS=on`.
 
-When enabled, Ears starts with its microphone closed and consumes the declared
-`voice/privacy` topic (`pai_msgs/MicrophonePrivacy`, version 1, latest, published
-every 10 ms, lifespan 50 ms). Only Voice grants this short lease. Controls switch
-observations and `voice/state` speaking metadata never grant microphone access.
-Voice must retain both its own microphone permission and a fresh physical
-observation; software mute or loss of Voice therefore closes Ears as well.
+When enabled, Ears starts with its microphone closed and opens it only by the
+gate's word on `gate/senses` (`pai_msgs::GateSenses`), as the eyes open the
+camera: `pai-gate` alone may say it (`WRITERS`, the kernel names the sender on
+a lamp), and the topic's kept file is never read. A word that the senses are
+open is good for 1.5 s from when it was said (`GateSenses::LASTS`; it is said
+twice a second), so one that waited in a queue has aged there. A shut closes
+the microphone at once, whatever its reason: the slide, a person's mute, sleep,
+controls that are gone, or the gate being stopped. A gate that dies closes it
+as its last word runs out.
 
-The receiver checks the exact typed envelope and source, publisher boot, kernel
-boot clock, original switch acquisition, expiry, monotonic sequence/time and
-controller/microphone generation. Missing, invalid, expired, future, duplicate,
-reordered or gapped input closes capture. Publisher, controller or microphone
-generation changes close the old handle before another can open. Once a publisher
-session has reported the switch closed, Ears refuses any later permit from that
-same session, as Voice ends such a worker; only a new session can reopen. Up to 32 retired
-publisher sessions are remembered for 50 ms after their retirement, using the
-monotonic receipt time of the replacement. An entry is removed only at or after
-`retired_at_us + 50_000`: every lease published before retirement has then expired
-because its original publication cannot be in the future and its immutable
-lifetime is at most 50 ms. Forgotten IDs do not refresh old packets, and the
-global publication timestamp high-water is retained. This assumes the Voice
-supervisor has retired the previous live publisher before starting its replacement.
-A transition that would exceed 32 recent retired IDs closes capture and is
-rejected; a fresh transition can recover after entries expire. Clock regression
-and counter or retirement-time overflow remain closed until process restart.
-A valid contiguous heartbeat can recover after a gap. Neither recovery can reuse
-the old partial block, quiet history or pending sudden-sound observation.
+Anything that may have hidden a shut ends the capture too, and only a word after
+it opens another: a word missed, one from a gate that began again, or a source
+that is gone. A word that can't be read, came twice, is older than the last one
+or is from the future closes it and opens nothing. Clock regression and a counter
+that has run out stay shut until the process restarts. No opening reuses the old
+partial block, quiet history or pending sudden-sound observation. Until 26 Dec
+2026 the voice gave this on `voice/privacy`, 50 ms at a time.
 
 The microphone owner holds one ALSA handle and at most one 320-sample partial
 block. Reads are nonblocking. It checks permission before open, after open, after
@@ -128,13 +118,13 @@ latency qualification; a late return is checked before any sound is used.
 One separate Bus pump performs filesystem/socket I/O. Input and metadata-output
 queues each hold at most 16 items, drained at most 16 per tick. PCM never enters
 these queues; the optional PCM handoff below uses a separate single slot. Input loss, queue overflow, source restart and failed pump work
-fence queued output. The original lease is checked again immediately before each
-level/sudden publication; later heartbeats cannot extend queued metadata's lease.
+fence queued output. The word it was taken under is checked again immediately before each
+level/sudden publication; a later one cannot extend it.
 A blocked Bus operation cannot prevent the independent capture owner expiring
 and closing its handle. A publication already inside a Bus syscall cannot be
-retracted and may arrive after the lease expires. Level/sudden metadata retains
+retracted and may arrive after the word has run out. Level/sudden metadata retains
 its original observation timestamp; these existing topic types do not carry a
-privacy lease or guarantee that capture remains open when a reader sees them.
+permission or guarantee that capture remains open when a reader sees them.
 Capture errors use a nonblocking two-second retry deadline and never retry while
 permission is absent. Diagnostics carry `capture_open_observed`,
 `capture_observed_us`, `capture_clock_id` and the failure count. Their header uses
@@ -144,10 +134,9 @@ is still open. Neither output carries sound samples.
 The intended boundaries are accepted denial to local discard/drop on the next
 2 ms owner tick, and expiry to discard/drop on the first owner tick at expiry.
 These are polling targets, not measured hardware maxima. Host fixtures cover
-missing/denied startup, malformed and stale leases, slow open/read results,
-discard failure, generation and session changes, duplicate/gap fences, held
-audio and queued metadata, 128 ordinary publisher cycles, recent and expired
-retired replays, and retirement-capacity recovery. Linux ALSA behavior, scheduler
+missing/denied startup, words that can't be read or have run out, slow open/read
+results, discard failure, another gate, missed and repeated words, held
+audio and queued metadata, and 128 gates one after another. Linux ALSA behavior, scheduler
 delay, physical-switch latency and electrical privacy are not established by
 those fixtures.
 
@@ -213,7 +202,7 @@ Taken: level and onset now; a classifier only when a behaviour needs one.
 `PAI_BUS_AUDIO=on` in Ears explicitly opts into raw room audio export. It is
 otherwise off. This requires `PAI_PRIVACY_CONTROLS=on` or `no-slide`; requesting audio without
 that boundary fails before the compatibility capture path can open the device.
-No product unit or default is changed by this code. Voice's same variable still
+The product unit has it on for `pai-hear` ([pai-hear.md](pai-hear.md)). Voice's same variable still
 controls its own microphone independently.
 
 Ears remains the only room-microphone reader. It publishes `mic1/audio` as the
@@ -231,15 +220,15 @@ A gap indicates missing coverage, not an exact duration to fill with silence.
 The envelope uses the original read-completion monotonic timestamp, not a later
 pump time. It is not a hardware ADC timestamp.
 
-The capture owner exposes a complete block only after its post-read lease/fence
+The capture owner exposes a complete block only after its post-read permit/fence
 checks. The optional handoff uses `try_lock` and a single slot; contention or a
 valid full slot drops the incoming block instead of waiting. A stale slot is
 cleared before a new offer. The metadata queue never owns PCM. The pump performs
 Bus maintenance, then drains privacy again before taking the slot. It releases
 the slot lock before packing and uses the guarded Event send with the original
 permit and fence checked again.
-Later heartbeats cannot extend a held block's permission. Mute, source restart,
-lease gaps and owner invalidation retire the old capture era.
+Later heartbeats cannot extend a held block's permission. A shut, a gate begun again,
+a missed word and owner invalidation retire the old capture era.
 
 Buffer clearing is best effort, not secure erasure of compiler/kernel/subscriber
 copies. The final callback cannot retract a datagram already handed to the
@@ -259,7 +248,7 @@ Audio publisher creation, maintenance or send failures discard the pending
 block and retry the optional exporter after two seconds, reporting the first
 failure and recovery once. Such an exporter error does not deliberately restart
 the metadata pump or discard healthy level/sudden state. A genuinely blocked
-filesystem operation can still delay lease delivery, which makes the independent
+filesystem operation can still delay the gate's word, which makes the independent
 capture owner close on expiry as before.
 
 Privacy denial stops PCM events; there is no separate "export stopped" event.
@@ -284,8 +273,8 @@ and footsteps (#2562) with a pinned YAMNet and publishes them on
 ([privacy-switch.md](privacy-switch.md#a-lamp-with-no-slide-no-slide)) while
 the person's yes to room sounds holds on `consent/state` (`classes::Start::OnYes`:
 from `pai-setup-settings.service` run as root alone, subscriber `ears_consent`,
-asked every 100 ms; none heard, run out or a no holds no sound and loads
-no model, and a later yes starts it with no restart); otherwise one journal
+asked every 100 ms; none heard, run out or a no holds no sound,
+and a later yes starts it with no restart); otherwise one journal
 line says no classifier runs. The consent folder is never read. `PAI_EARS_CLASSES_MODEL` is the absolute path to
 `yamnet.onnx`, with `yamnet.data` beside it; both must match their pinned
 SHA256 or the topic says `invalid_model`. The product's `pai-ears.service`

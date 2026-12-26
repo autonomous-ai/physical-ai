@@ -249,11 +249,11 @@ fn on_this_repository_each_listed_switch_is_off_in_every_product_file() {
     let lamp_os = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../os");
     let page = std::fs::read_to_string(lamp_os.join("docs/switches.md")).unwrap();
     let files = notes::product_files(&lamp_os).unwrap();
-    assert!(files.contains_key("pai-voice.service") && files.contains_key("store.env"));
+    assert!(files.contains_key("pai-body.service") && files.contains_key("store.env"));
     let on = turned_on(&files);
     assert_eq!(
-        on.get("PAI_ATTENTION").map(String::as_str),
-        Some("pai-voice.service")
+        on.get("PAI_CLOUD").map(String::as_str),
+        Some("pai-cloud.service")
     );
     let found = waiting(&page, &on);
     // Cleanup can leave no switches waiting. Check membership even then.
@@ -367,15 +367,15 @@ fn on_this_repository_the_carried_update_switch_file_turns_switches_on() {
 #[test]
 fn a_file_with_an_installed_text_under_another_name_is_not_read() {
     let lamp_os = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../os");
-    let voice = std::fs::read_to_string(lamp_os.join("deploy/product/pai-voice.service")).unwrap();
+    let body = std::fs::read_to_string(lamp_os.join("deploy/product/pai-body.service")).unwrap();
     let copy = tempfile::tempdir().unwrap();
     let product = copy.path().join("deploy/product");
     std::fs::create_dir_all(product.join("settings")).unwrap();
-    std::fs::write(product.join("pai-voice.service"), &voice).unwrap();
-    std::fs::write(product.join("hand-voice.conf"), &voice).unwrap();
+    std::fs::write(product.join("pai-body.service"), &body).unwrap();
+    std::fs::write(product.join("hand-body.conf"), &body).unwrap();
     let files = notes::product_files(copy.path()).unwrap();
-    assert!(files.contains_key("pai-voice.service"));
-    assert!(!files.contains_key("hand-voice.conf"));
+    assert!(files.contains_key("pai-body.service"));
+    assert!(!files.contains_key("hand-body.conf"));
 }
 
 /// The real page and units: no switch a product file turns on is counted

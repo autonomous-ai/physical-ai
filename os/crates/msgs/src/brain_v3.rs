@@ -904,6 +904,11 @@ pub struct HearingLine {
     /// the final line.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sound: Option<HeardSound>,
+    /// How sure the ears are that a person speaks in it, in hundredths, by its sound alone (contract 0.306): the lamp's
+    /// motors sound like speech to who hears a line begin, and not to them. A fact for who judges the line, never a bar.
+    /// On a final line, and at a pause. Absent when they didn't say in time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub person_sure: Option<u8>,
     /// Who opened the line: a fact, not a judgment (contract 0.114). Absent
     /// from a writer before it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1008,6 +1013,11 @@ impl HearingLine {
             && (self.r#final || self.words.is_none() || until_us == 0)
         {
             return invalid("until_us is a moment, of an open line's words".into());
+        }
+        if (self.person_sure)
+            .is_some_and(|sure| sure > 100 || !(self.r#final || self.until_us.is_some()))
+        {
+            return invalid("person_sure is 0 to 100, of a final line or a pause".into());
         }
         if self.harm && !self.care {
             return invalid("words of harm belong to a care turn".into());
@@ -1825,6 +1835,7 @@ pub fn brain_v3_topics() -> Vec<(&'static str, Declaration)> {
             crate::VoiceSentence::TOPIC,
             crate::VoiceSentence::declaration(),
         ),
+        (crate::VoiceSaying::TOPIC, crate::VoiceSaying::declaration()),
         (crate::VoiceNow::TOPIC, crate::VoiceNow::declaration()),
         (crate::VoiceCare::TOPIC, crate::VoiceCare::declaration()),
         (Impulses::TOPIC, Impulses::declaration()),

@@ -8,7 +8,7 @@ ConditionPathExists=|/etc/pai/parts/ears
 PartOf=pai.target
 # Not before setup has finished (#806). The target's own condition holds back none of its parts.
 ConditionPathExists=/var/lib/pai-setup/done
-After=sound.target local-fs.target pai-voice.service
+After=sound.target local-fs.target pai-gate.service
 # Started again for as long as it takes (docs/keeper.md, "Restart limits"): nothing is heard while it is gone.
 StartLimitIntervalSec=0
 
@@ -20,7 +20,7 @@ Slice=pai-parts.slice
 SupplementaryGroups=audio
 Nice=5
 # The privacy route (docs/privacy-switch.md): Controls reads the lamp's privacy switch (chip 1 line 9, the pins file's
-# privacy section), Voice leases the microphones from it and Ears captures only under that lease. Set in Controls,
+# privacy section), and Ears captures only while pai-gate says that the senses are open (gate/senses). Set in Controls,
 # Voice and Ears together (the lead on #1711, 20 Oct 09:33: the lamps have the switch; the first builder at 09:51).
 Environment=PAI_PRIVACY_CONTROLS=on
 # Room sound classes (#1669, docs/sound-events.md): speech, music, laughter, a door and footsteps scored on the lamp
@@ -31,6 +31,9 @@ Environment=PAI_EARS_CLASSES_MODEL=/opt/pai/ears/models/yamnet.onnx
 # PAI_NOTICING_BY_DEFAULT: its why and rules are its row in docs/switches.md (#7767). The same line in pai-seen,
 # pai-eyes, pai-ears, pai-skills, pai-cloud, pai-setup, lamp-setup-change@ and pai-voice.
 Environment=PAI_NOTICING_BY_DEFAULT=on
+# mic1/audio on the bus for pai-hear (docs/pai-hear.md): a line said while the lamp is silent is read from it. As long as the
+# senses are open, as mic2/audio is, and never written down (the PM's yes on #12964, 26 Dec, 8078792052).
+Environment=PAI_BUS_AUDIO=on
 # mic1's capture level, pinned (#694, 21 Oct): --rise-db 30 and the quiet in docs/ears.md were measured at the C-Media
 # card's `Mic` capture 4 (-8 dB), lamp-4ace's. lamp-75c9 was left at 20 (+8 dB) and its quiet read 16 dB louder,
 # -37.6 against -53.6 at 4. Said once in the journal at each start; a lamp without the card starts ears all the same.

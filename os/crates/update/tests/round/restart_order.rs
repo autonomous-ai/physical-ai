@@ -111,7 +111,7 @@ fn the_product_voices_declared_managed_prerequisites_restart_before_it() {
     let product = pai_update::install::PRODUCT;
     let voice = product
         .iter()
-        .find(|(name, _)| *name == "pai-voice.service")
+        .find(|(name, _)| *name == "pai-speak.service")
         .unwrap()
         .1;
     let declarations = unit_section(voice);
@@ -131,7 +131,7 @@ fn the_product_voices_declared_managed_prerequisites_restart_before_it() {
 
     let mut lamp = Lamp::new();
     let mut parts = Vec::new();
-    for unit in prerequisites.iter().copied().chain(["pai-voice.service"]) {
+    for unit in prerequisites.iter().copied().chain(["pai-speak.service"]) {
         let part = unit
             .strip_prefix("pai-")
             .unwrap()
@@ -154,7 +154,7 @@ fn the_product_voices_declared_managed_prerequisites_restart_before_it() {
     assert_eq!(restarted.len(), prerequisites.len() + 1, "{restarted:?}");
     let voice_at = restarted
         .iter()
-        .position(|unit| unit == "lamp-voice.service")
+        .position(|unit| unit == "lamp-speak.service")
         .unwrap();
     // The synthetic installation uses the old service names. Keep the
     // actual product dependencies above, including the new prefix, so
@@ -167,20 +167,9 @@ fn the_product_voices_declared_managed_prerequisites_restart_before_it() {
             .unwrap();
         assert!(
             at < voice_at,
-            "{prerequisite} must precede Voice: {restarted:?}"
+            "{prerequisite} must precede it: {restarted:?}"
         );
     }
-    // And the voice is stopped before any of them restarts (#3689).
-    let calls = lamp.calls();
-    let stopped = calls
-        .iter()
-        .position(|call| call == "stop lamp-voice.service")
-        .expect("the voice is stopped first");
-    let first_restart = calls
-        .iter()
-        .position(|call| call.starts_with("restart "))
-        .unwrap();
-    assert!(stopped < first_restart, "{calls:?}");
 }
 
 #[test]

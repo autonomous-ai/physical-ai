@@ -8,7 +8,7 @@ use pai_audio::{
     soft_pcm::{SoftFaults, SoftPcm},
     testing::{CaptureControl, ScriptedCapture},
 };
-use pai_msgs::PlayedEnd;
+use pai_msgs::{PlayedEnd, SpeakerCheck, SpeakerCheckRequest};
 use std::{
     path::PathBuf,
     sync::{Arc, Mutex},
@@ -35,6 +35,8 @@ struct Lamp {
     sound: Subscriber,
     over_voice: Subscriber,
     health: Subscriber,
+    checks: Publisher,
+    checked: Subscriber,
 }
 
 impl Lamp {
@@ -54,6 +56,14 @@ impl Lamp {
             sound: bus.subscribe(MICROPHONE, test).unwrap(),
             over_voice: bus.subscribe(Audio::OVER_VOICE_TOPIC, test).unwrap(),
             health: bus.subscribe(Diagnostic::TOPIC, test).unwrap(),
+            checks: bus
+                .publisher_declared(
+                    SpeakerCheckRequest::TOPIC,
+                    &SpeakerCheckRequest::declaration(),
+                    test,
+                )
+                .unwrap(),
+            checked: bus.subscribe(SpeakerCheck::TOPIC, test).unwrap(),
             name: name.into(),
             root,
             bus,
@@ -125,6 +135,23 @@ impl Lamp {
             .collect()
     }
 
+    /// What the self-test is told of the loudspeaker.
+    fn check(&mut self, id: &str) -> SpeakerCheck {
+        let asks = SpeakerCheckRequest {
+            id: id.into(),
+            occasion: "on_demand".into(),
+        };
+        self.checks.publish_json(monotonic_us(), &asks).unwrap();
+        let mut says = None;
+        until("the check is answered", || {
+            says = self.checked.recv(Duration::ZERO).unwrap();
+            says.is_some()
+        });
+        let says: SpeakerCheck = says.unwrap().parse().unwrap();
+        assert_eq!(says.id, id);
+        says
+    }
+
     /// Until `of` has ended, all that was told.
     fn ended(&mut self, of: &str) -> Vec<SpeakerPlayed> {
         let mut all = Vec::new();
@@ -175,15 +202,18 @@ fn talk(frames: usize) -> Vec<i16> {
         .collect()
 }
 
-/// It speaks for four seconds with the gate open. What reaches the speaker is what was given, to the sample; all of it
-/// is told as heard; and the microphone's two topics go on beside it.
+/// It speaks for five seconds with the gate open. What reaches the speaker is what was given, to the sample; all of it
+/// is told as heard; and the microphone's two topics go on beside it. Then the self-test's check of the loudspeaker
+/// knows what the microphone made of it.
 #[test]
 fn it_plays_what_it_is_given_and_hears_meanwhile() {
     let mut lamp = Lamp::new("whole");
     lamp.start();
     lamp.gate(true);
     until("the microphone opens", || lamp.microphone.counts().1 == 1);
-    let words = talk(4 * 24_000);
+    let before = lamp.check("before");
+    assert_eq!(before.verdict, "not_checked", "it hasn't spoken yet");
+    let words = talk(5 * 24_000);
     let mut handed = 0;
     let mut heard_from = 0;
     let (mut blocks, mut kept, mut told) = (0, 0, Vec::new());
@@ -257,8 +287,19 @@ fn it_plays_what_it_is_given_and_hears_meanwhile() {
     );
     assert_eq!(told.last().unwrap().ended, Some(PlayedEnd::Whole));
     let took = told.last().unwrap().end_us - told[0].start_us;
-    assert!(took > 3_960_000, "{took} us for four seconds");
+    assert!(took > 4_960_000, "{took} us for five seconds");
     assert!(blocks > 100 && kept >= blocks - 1, "{blocks} and {kept}");
+    // The end of what it said is over once the speaker was silent for 0.64 s.
+    drop(out);
+    until("the microphone has heard the silence", || {
+        lamp.gate(true);
+        lamp.microphone.push(&[0; CAPTURE_SAMPLES]);
+        thread::sleep(Duration::from_millis(9));
+        lamp.check("after").verdict != "not_checked"
+    });
+    let after = lamp.check("again");
+    assert!(after.rise_db.unwrap() > 10.0, "it was heard: {after:?}");
+    assert!(after.cancelled_median_db.is_some() && after.turn_age_s == Some(0));
 }
 
 /// With no word from the gate, and with the gate shut, the microphone is closed: the device itself is let go, and
@@ -308,6 +349,27 @@ fn with_the_gate_shut_the_microphone_is_closed_and_the_speaker_plays() {
         next = lamp.sound.recv(Duration::from_millis(10)).unwrap();
         next.is_some()
     });
+}
+
+/// While the gate is shut the microphone's topic has its writer, though nothing comes on it. A microphone that should hear
+/// and isn't there has none: who waits for the end of a line knows that no more comes.
+#[test]
+fn a_closed_microphone_has_its_writer_and_one_that_is_gone_has_none() {
+    let mut lamp = Lamp::new("unplugged");
+    lamp.name = "nobody-plugged-it-in".into();
+    lamp.start();
+    let mut writes_for = |open: bool, most: Duration| {
+        let (began, mut writes) = (Instant::now(), true);
+        while writes && began.elapsed() < most {
+            lamp.gate(open);
+            thread::sleep(Duration::from_millis(200));
+            writes = !lamp.bus.publishers(MICROPHONE).unwrap().is_empty();
+        }
+        writes
+    };
+    let twice = pai_bus::DEFAULT_LEASE * 2;
+    assert!(writes_for(false, twice), "closed, and there");
+    assert!(!writes_for(true, twice * 3), "it should hear and can't");
 }
 
 /// The word of a gate that is gone is good for its time and no longer.

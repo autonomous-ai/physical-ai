@@ -26,9 +26,9 @@ The stream: one conversation with a model that goes on all day. As soon as one s
 |---|---|---|
 | `act/now` | – | `pai-act` |
 | `act/request` | event | `pai-attention`, `pai-expression`, `pai-gate`, `pai-mind` |
-| `call/verdict` | kept | `pai-mind` |
+| `call/verdict` | kept | `pai-hear`, `pai-mind` |
 | `camera/decoded` (the design's; not seen in the code) | kept | by the design, not seen in the code: `pai-eyes` |
-| `gate/senses` | kept | `pai-gate` |
+| `gate/senses` | kept | `pai-gate`, `pai-hear` |
 | `hearing/line` | event | `pai-mind`, `pai-voice` |
 | `memory/ahead` | kept | `pai-memory` |
 | `memory/forgot` | – | `pai-memory` |
@@ -37,11 +37,11 @@ The stream: one conversation with a model that goes on all day. As soon as one s
 | `memory/week` | kept | `pai-memory` |
 | `mind/decision` | event | `pai-mind` |
 | `robot/online` | – | – |
-| `robot/outcome` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-schedule`, `pai-skills`, `pai-tasks`, `pai-voice`, `pai-world` |
+| `robot/outcome` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-schedule`, `pai-skills`, `pai-sound`, `pai-speak`, `pai-tasks`, `pai-voice`, `pai-world` |
 | `skills/changed` | kept | `pai-skills` |
 | `tasks/progress` | kept | `pai-tasks` |
 | `tasks/sign_in` | kept | `pai-tasks` |
-| `voice/line` | – | `pai-voice` |
+| `voice/line` | – | `pai-speak`, `pai-voice` |
 | `world/events` | event | `pai-world` |
 | `world/state` | kept | `pai-world` |
 
@@ -49,7 +49,7 @@ The stream: one conversation with a model that goes on all day. As soon as one s
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `act/request` | event | `pai-act`, `pai-body`, `pai-light`, `pai-mind`, `pai-skills`, `pai-voice` |
+| `act/request` | event | `pai-act`, `pai-body`, `pai-light`, `pai-mind`, `pai-skills`, `pai-speak`, `pai-voice` |
 | `mind/state` | kept | `pai-world` |
 | `tasks/request` | event | `pai-tasks` |
 | `thought/listening` | – | no program |

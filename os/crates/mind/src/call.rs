@@ -310,6 +310,11 @@ impl Call {
         self.take_back_pauses();
     }
 
+    /// Whether `line` is one of those remembered.
+    pub fn knows(&self, line: &str) -> bool {
+        self.lines.iter().any(|known| known.id == line)
+    }
+
     /// Lines whose words are in and need an addressee or a spelling confirmed.
     /// Drained, so ask after each [`Call::take`].
     pub fn to_ask(&mut self) -> Vec<String> {

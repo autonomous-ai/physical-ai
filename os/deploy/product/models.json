@@ -1,14 +1,14 @@
 {
-  "about": "Models a build lists in its manifest but never carries in its files, fetched by lamp-update install where missing and checked by size and SHA-256 before they are placed (os/docs/install.md, #811). The models from releases of ours, each with its licence beside it: models-2026-10-16 (the first builder on #811, 2026-10-16 13:58), except the name part's name.onnx, heylamp-7 from models-2026-12-01 since 1 Dec 2026 (#8907, #9226, its source and credit lines beside it); the same-voice check's CAM++ from models-2026-11-04 (#829), placed beside the voice and read only where PAI_SAME_VOICE_MODEL names it; the ears' YAMNet, our own conversion of Google's yamnet.h5 (#6232, os/tools/yamnet-convert.sh), from models-2026-11-11, read by pai-ears and pinned in crates/ears/src/classes.rs; memory's meaning search model (#9388), sentence-transformers' all-MiniLM-L6-v2 at revision 1110a243, its fp32 model.onnx and tokenizer.json (Apache-2.0, licence beside them), from models-2026-12-08, placed as model.onnx and tokenizer.json in /opt/pai/memory/models/semantic, which the product's pai-memory.service names with both SHA-256s, read with PAI_MEMORY_SEMANTIC=on (set by that unit): every lamp fetches its 90 MB once and keeps it; the voice's spoken notices (the offline line, back online and the voice service's line, rendered in the second route's voice (#1844); the Wi-Fi helper's no-Wi-Fi line and its recovery line, rendered in Kore and retimed to 1.25x after a person's listen (#3743); with their manifest) from notices-2026-11-03; the eyes' Light-ASD head and Silero VAD (#9157) from models-2026-12-11, each with its MIT licence beside it and the head's credit lines (the AMI Meeting Corpus, CC BY 4.0) in light-asd.NOTICE.txt. A file under a part's current/ goes beside its binary in the build's folder; a round carries it to the next.",
+  "about": "Models a build lists in its manifest but never carries in its files, fetched by lamp-update install where missing and checked by size and SHA-256 before they are placed (os/docs/install.md, #811). The models from releases of ours, each with its licence beside it: models-2026-10-16 (the first builder on #811, 2026-10-16 13:58), except the name part's name.onnx, heylamp-7 from models-2026-12-01 since 1 Dec 2026 (#8907, #9226, its source and credit lines beside it); the same-voice check's CAM++ from models-2026-11-04 (#829), placed beside the hearing and read only where PAI_SAME_VOICE_MODEL names it; the ears' YAMNet, our own conversion of Google's yamnet.h5 (#6232, os/tools/yamnet-convert.sh), from models-2026-11-11, read by pai-ears and pinned in crates/ears/src/classes.rs; memory's meaning search model (#9388), sentence-transformers' all-MiniLM-L6-v2 at revision 1110a243, its fp32 model.onnx and tokenizer.json (Apache-2.0, licence beside them), from models-2026-12-08, placed as model.onnx and tokenizer.json in /opt/pai/memory/models/semantic, which the product's pai-memory.service names with both SHA-256s, read with PAI_MEMORY_SEMANTIC=on (set by that unit): every lamp fetches its 90 MB once and keeps it; the voice's spoken notices (the offline line, back online and the voice service's line, rendered in the second route's voice (#1844); the Wi-Fi helper's no-Wi-Fi line and its recovery line, rendered in Kore and retimed to 1.25x after a person's listen (#3743); with their manifest) from notices-2026-11-03; the eyes' Light-ASD head and Silero VAD (#9157) from models-2026-12-11, each with its MIT licence beside it and the head's credit lines (the AMI Meeting Corpus, CC BY 4.0) in light-asd.NOTICE.txt. A file under a part's current/ goes beside its binary in the build's folder; a round carries it to the next.",
   "models": [
     {
-      "path": "/opt/pai/voice/current/smart-turn-v3.2-gpu.onnx",
+      "path": "/opt/pai/hear/current/smart-turn-v3.2-gpu.onnx",
       "url": "https://github.com/autonomous-ai/lampOS/releases/download/models-2026-10-16/smart-turn-v3.2-gpu.onnx",
       "bytes": 32411198,
       "sha256": "ab8dc64b88713f90b571c15b714bd1330e6c883cad8763dacf65c9376dc539be"
     },
     {
-      "path": "/opt/pai/voice/current/libonnxruntime.so.1.30.0",
+      "path": "/opt/pai/hear/current/libonnxruntime.so.1.30.0",
       "url": "https://github.com/autonomous-ai/lampOS/releases/download/models-2026-10-16/onnxruntime-linux-aarch64-1.30.0.tgz",
       "bytes": 25135496,
       "sha256": "64e903a43a041240fd6bcffe0ac6d4fea47ef87bf24b9d097801bd00a9612a4b",
@@ -19,7 +19,7 @@
       }
     },
     {
-      "path": "/opt/pai/voice/current/3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx",
+      "path": "/opt/pai/hear/current/3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx",
       "url": "https://github.com/autonomous-ai/lampOS/releases/download/models-2026-11-04/3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx",
       "bytes": 29596978,
       "sha256": "357a834f702b80161e5b981182c038e18553c1f2ca752ed6cec2052365d4129b"
@@ -85,37 +85,37 @@
       "sha256": "d09ea533d033a688f02ba625dce295bb93c66bf6f1707f77990df3a2697ecc35"
     },
     {
-      "path": "/opt/pai/voice/notices/manifest.json",
+      "path": "/opt/pai/speak/notices/manifest.json",
       "url": "https://github.com/autonomous-ai/lampOS/releases/download/notices-2026-11-03/manifest.json",
       "bytes": 2227,
       "sha256": "c117f819b86754330e7c068e177091b53f05f6c77f336a6461b0a158ea65314e"
     },
     {
-      "path": "/opt/pai/voice/notices/provider-unavailable.en-US.wav",
+      "path": "/opt/pai/speak/notices/provider-unavailable.en-US.wav",
       "url": "https://github.com/autonomous-ai/lampOS/releases/download/notices-2026-11-03/provider-unavailable.en-US.wav",
       "bytes": 180294,
       "sha256": "685c5c4fdfb55f1726fa6744303564442d0c9fa3e65287e9a9a6edaf69597c66"
     },
     {
-      "path": "/opt/pai/voice/notices/back-online.en-US.wav",
+      "path": "/opt/pai/speak/notices/back-online.en-US.wav",
       "url": "https://github.com/autonomous-ai/lampOS/releases/download/notices-2026-11-03/back-online.en-US.wav",
       "bytes": 55086,
       "sha256": "e7ec0ee934b3ffd49e87646e4d80d3a931d35e1847fc4bd6eca0555de8749001"
     },
     {
-      "path": "/opt/pai/voice/notices/voice-service-unreachable.en-US.wav",
+      "path": "/opt/pai/speak/notices/voice-service-unreachable.en-US.wav",
       "url": "https://github.com/autonomous-ai/lampOS/releases/download/notices-2026-11-03/voice-service-unreachable.en-US.wav",
       "bytes": 190290,
       "sha256": "61620e23e0957d79d5c0fed4b72e4376b8de16f5ff05a3155e897069a656522f"
     },
     {
-      "path": "/opt/pai/voice/notices/wifi-lost.en-US.wav",
+      "path": "/opt/pai/speak/notices/wifi-lost.en-US.wav",
       "url": "https://github.com/autonomous-ai/lampOS/releases/download/notices-2026-11-03/wifi-lost.en-US.wav",
       "bytes": 547048,
       "sha256": "7eaeea4252bb8a83f57e7deb25c35ad0bd86f6de7b72febe5fd2d859576120a3"
     },
     {
-      "path": "/opt/pai/voice/notices/wifi-recovering.en-US.wav",
+      "path": "/opt/pai/speak/notices/wifi-recovering.en-US.wav",
       "url": "https://github.com/autonomous-ai/lampOS/releases/download/notices-2026-11-03/wifi-recovering.en-US.wav",
       "bytes": 248060,
       "sha256": "2927e69c468bbebf76a9271d76cc3625a638513bbafe458607c2d271f11eac3a"

@@ -23,7 +23,7 @@ The design also gives it `gate/mute` to answer and `voice/say` to ask; neither i
 
 | Topic | Kind | Written by |
 |---|---|---|
-| `call/verdict` | kept | `pai-mind` |
+| `call/verdict` | kept | `pai-hear`, `pai-mind` |
 | `controls/state` | – | `pai-controls` |
 | `controls/touch` | – | `pai-controls` |
 | `stop/heard` | event | `pai-stop` |
@@ -34,8 +34,8 @@ The design also gives it `gate/mute` to answer and `voice/say` to ask; neither i
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `act/request` | event | `pai-act`, `pai-body`, `pai-light`, `pai-mind`, `pai-skills`, `pai-thought`, `pai-voice` |
-| `gate/hold` | kept | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-skills`, `pai-tasks`, `pai-voice`, `pai-world`; by the design, not seen in the code: `pai-schedule` |
+| `act/request` | event | `pai-act`, `pai-body`, `pai-light`, `pai-mind`, `pai-skills`, `pai-speak`, `pai-thought`, `pai-voice` |
+| `gate/hold` | kept | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-skills`, `pai-sound`, `pai-speak`, `pai-tasks`, `pai-voice`, `pai-world`; by the design, not seen in the code: `pai-schedule` |
 | `gate/muted` | kept | `pai-body`, `pai-cloud`, `pai-control`, `pai-selftest`, `pai-skills`, `pai-update`, `pai-world`; by the design, not seen in the code: `pai-bridge` |
 | `gate/senses` | kept | `pai-act`, `pai-eyes`, `pai-learn`, `pai-mind`, `pai-thought`, `pai-voice`, `pai-world` |
 | `voice/say` (the design's; not seen in the code) | – | `pai-mind`, `pai-voice`; by the design, not seen in the code: `pai-actions`, `pai-expression`, `pai-skills`, `pai-world` |

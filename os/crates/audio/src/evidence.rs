@@ -254,6 +254,13 @@ pub struct EchoObserver {
     /// How far the search has got: steps behind the newest render while
     /// nothing is matched, steps outward from the alignment once one is.
     sweep: i64,
+    /// Render blocks since the speaker began after a silence.
+    sounded: u32,
+    /// The round of the search that goes on began once the render had had the time to arrive at every delay searched,
+    /// and nothing has matched since.
+    whole: bool,
+    /// [`Self::unheard`].
+    unheard: bool,
     /// Which rivals of the held alignment are fitted next.
     rival: i64,
     latest: Option<EchoEvidence>,
@@ -320,6 +327,9 @@ impl EchoObserver {
             activity: 0,
             alignment: None,
             sweep: 0,
+            sounded: 0,
+            whole: false,
+            unheard: false,
             rival: 0,
             latest: None,
             silent_at: None,
@@ -333,6 +343,13 @@ impl EchoObserver {
     /// The evidence of the most recent capture block, if any since reset.
     pub fn latest(&self) -> Option<EchoEvidence> {
         self.latest
+    }
+
+    /// The speaker's sound doesn't reach the microphone: since it began, the render has been compared with the capture
+    /// at every delay there may be, each time after it had had the time to arrive, and explains it at none. So whatever
+    /// the microphone hears isn't the speaker's. A quiet speaker is so, or one far away.
+    pub fn unheard(&self) -> bool {
+        self.unheard
     }
 
     /// How long after the newest render the echo of the alignment held
@@ -357,10 +374,14 @@ impl EchoObserver {
             self.render.push(reduced);
         }
         let active = energy >= SILENT_RMS * SILENT_RMS * BLOCK as u64;
-        if active && self.alignment.is_none() && self.activity & ((1 << ACTIVITY_BLOCKS) - 1) == 0 {
-            // The speaker starts after a silence with nothing matched: its
-            // echo is at the short delays first, so look there first.
-            self.sweep = 0;
+        self.sounded = self.sounded.saturating_add(1);
+        if active && self.activity & ((1 << ACTIVITY_BLOCKS) - 1) == 0 {
+            (self.sounded, self.whole, self.unheard) = (0, false, false);
+            if self.alignment.is_none() {
+                // The speaker starts after a silence with nothing matched: its
+                // echo is at the short delays first, so look there first.
+                self.sweep = 0;
+            }
         }
         self.activity = (self.activity << 1) | u64::from(active);
     }
@@ -606,6 +627,18 @@ impl EchoObserver {
         (!exhausted).then(|| (low..=newest).contains(&offset).then_some(offset))
     }
 
+    /// The next step of the search, and what a whole round of it that found nothing says.
+    fn goes_round(&mut self, low: i64, newest: i64) {
+        self.sweep += SWEEP;
+        if self.candidate(low, newest, self.sweep).is_some() {
+            return;
+        }
+        self.sweep = 0;
+        self.unheard |= self.whole;
+        let arrives = (MAX_DELAY as usize + WINDOW) / BLOCK;
+        self.whole = self.sounded as usize >= arrives;
+    }
+
     fn matched(&mut self, raw_energy: f64) -> Option<EchoMatch> {
         self.silent_at = None;
         let (low, newest) = self.offsets()?;
@@ -640,10 +673,7 @@ impl EchoObserver {
                     None => break,
                 }
             }
-            self.sweep = match self.candidate(low, newest, self.sweep + SWEEP) {
-                Some(_) => self.sweep + SWEEP,
-                None => 0,
-            };
+            self.goes_round(low, newest);
             let found = self
                 .best(raw_energy, tried.into_iter().flatten())
                 // A challenger has to beat the held alignment with one copy
@@ -717,12 +747,16 @@ impl EchoObserver {
                 {
                     self.sweep = 0;
                 }
+                (self.whole, self.unheard) = (false, false);
                 self.alignment = Some(Alignment {
                     offset: adopted.offset,
                     age_blocks: 0,
                 });
                 fitted = Some(adopted);
             }
+        } else {
+            // Nor does the render explain a silence, at any delay.
+            self.goes_round(low, newest);
         }
         let (offset, age_blocks) = self
             .alignment
@@ -818,6 +852,46 @@ mod tests {
         assert!(mean <= 20, "held {held:?}");
         assert!(tail.len() >= 3, "tail matched {} blocks", tail.len());
         assert!(tail.iter().all(|&drop| drop >= 60), "tail {tail:?}");
+    }
+
+    /// The lamp speaks for three seconds, twice. Where its echo reaches the microphone, that is never denied. Where it
+    /// doesn't, in a quiet room or with a person there, it is known within two seconds, and anew each time.
+    #[test]
+    fn a_speaker_that_does_not_reach_the_microphone_is_known_to_be_unheard() {
+        let known_at = |echo: f64, person: f64| -> Vec<Option<u64>> {
+            let mut observer = EchoObserver::new();
+            let speaks = |block: u64| block % 400 < 300;
+            let mut known = vec![None; 2];
+            for block in 0..700 {
+                let render: RenderBlock = std::array::from_fn(|index| {
+                    let sample = block * RENDER_SAMPLES as u64 + index as u64;
+                    let level = if speaks(block) { 8_000.0 } else { 0.0 };
+                    (level * noise(1, sample / 6)) as i16
+                });
+                let capture: CaptureBlock = std::array::from_fn(|index| {
+                    let sample = block * CAPTURE_SAMPLES as u64 + index as u64;
+                    let heard = if block >= 5 && speaks(block - 5) {
+                        echo * noise(1, (sample - 5 * CAPTURE_SAMPLES as u64) / 4)
+                    } else {
+                        0.0
+                    };
+                    (heard + person * noise(2, sample / 4)).round() as i16
+                });
+                observer.render(&render);
+                observer.capture(&capture, &capture);
+                if speaks(block) && observer.unheard() {
+                    known[(block / 400) as usize].get_or_insert(block % 400);
+                }
+            }
+            known
+        };
+        assert_eq!(known_at(4_000.0, 0.0), [None, None]);
+        assert_eq!(known_at(4_000.0, 400.0), [None, None]);
+        for person in [0.0, 2_000.0] {
+            let known = known_at(0.0, person);
+            let soon = |at: &Option<u64>| at.is_some_and(|at| (52..=200).contains(&at));
+            assert!(known.iter().all(soon), "{known:?}");
+        }
     }
 
     /// The reviewer-lead's P1 on #5037: a person saying a short "Stop."

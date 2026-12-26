@@ -354,6 +354,7 @@ pub fn ask_line(line: &str) -> String {
     let ask = serde_json::json!({
         "skill": SKILL,
         "text": line,
+        "exact": true,
         "priority": PRIORITY,
         "expires_in_ms": EXPIRES_IN_MS,
     });
@@ -472,7 +473,7 @@ pub struct BusSay {
 }
 
 /// The voice's say action (`say::action`'s name and message stem).
-pub const SAY_ACTION: &str = "voice/say";
+pub const SAY_ACTION: &str = pai_msgs::SAY_ACTION;
 pub const SAY_STEM: &str = "pai_msgs/Say";
 /// How this part names itself on the bus.
 const SAY_SOURCE: &str = "seen";

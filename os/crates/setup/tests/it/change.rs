@@ -1230,9 +1230,9 @@ fn a_restart_from_the_app_waits_for_the_voice_to_rest() {
         now: 0,
         at: Box::new(|_| vec![Heard::State(Voice::Resting)]),
     };
-    let said = change::when_rested(&mut ears, "pai-voice.service", || Ok(()));
+    let said = change::when_rested(&mut ears, "pai-speak.service", || Ok(()));
     assert_eq!(ears.now, 5 * S);
-    assert_eq!(said, "the voice rested; pai-voice.service restarted");
+    assert_eq!(said, "the voice rested; pai-speak.service restarted");
 }
 
 /// A person may change the language or the voice as often as they like: such a restart never counts
@@ -1258,13 +1258,13 @@ fn a_restart_a_person_asked_for_is_never_counted_as_a_failing_voice() {
     assert_eq!(
         runs.1,
         [
-            "reset-failed pai-voice.service",
-            "try-restart pai-voice.service"
+            "reset-failed pai-speak.service",
+            "try-restart pai-speak.service"
         ]
     );
     let mut down = Script(true, Vec::new());
     assert_eq!(change::restart_voice_asked(&mut down), Ok(()));
-    assert_eq!(down.1, ["try-restart pai-voice.service"]);
+    assert_eq!(down.1, ["try-restart pai-speak.service"]);
 }
 
 /// The binary as its unit runs it: one line in on standard input, one
@@ -1524,7 +1524,7 @@ fn the_products_reset_wipes_the_lamps_name_and_the_unit_runs_the_helper() {
         std::path::Path::new(pai_msgs::chosen_voice::ENERGY_FILE)
     );
     assert!(
-        include_str!("../../../../deploy/product/pai-voice.service")
+        include_str!("../../../../crates/voice/pai-voice.service")
             .contains("Environment=PAI_LANGUAGE_FILE=/etc/pai/setup/language\n")
     );
     let unit = include_str!("../../../../deploy/product/pai-setup-change@.service");

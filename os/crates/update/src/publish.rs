@@ -1111,7 +1111,7 @@ mod tests {
             manifest::MOST_UNIT_BYTES
         );
         assert!(made.units.iter().any(|unit| {
-            unit.lamp == manifest::PRODUCT_LAMP && unit.unit == "pai-voice.service"
+            unit.lamp == manifest::PRODUCT_LAMP && unit.unit == "pai-speak.service"
         }));
     }
 }

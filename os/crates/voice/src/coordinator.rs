@@ -105,7 +105,7 @@ const DIAGNOSTIC_SHUTDOWN_GRACE: Duration = Duration::from_millis(750);
 /// The workers' shared grace on a stop without audio diagnostics, as `serve`
 /// always runs. A worker not gone by then is killed and reaped.
 const SHUTDOWN_GRACE: Duration = Duration::from_millis(300);
-/// `TimeoutStopSec` of `deploy/product/pai-voice.service`: systemd kills
+/// `TimeoutStopSec` of `crates/voice/pai-voice.service`: systemd kills
 /// what is left of the voice this long after its SIGTERM. Checked against
 /// the unit by a test.
 #[cfg(test)]
@@ -13987,7 +13987,7 @@ mod tests {
     /// with either grace stays within half of the timeout.
     #[test]
     fn every_bounded_step_of_a_stop_stays_inside_the_units_stop_timeout() {
-        let unit = include_str!("../../../deploy/product/pai-voice.service");
+        let unit = include_str!("../../../crates/voice/pai-voice.service");
         assert!(
             unit.lines()
                 .any(|line| line == format!("TimeoutStopSec={}s", UNIT_STOP_TIMEOUT.as_secs())),

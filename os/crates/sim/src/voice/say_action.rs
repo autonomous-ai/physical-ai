@@ -47,7 +47,7 @@ use std::{
 };
 
 /// The action's name and type, as the real voice serves it.
-pub const NAME: &str = "voice/say";
+pub const NAME: &str = pai_msgs::SAY_ACTION;
 pub const TYPE: &str = "pai_msgs/Say";
 /// A say's act, by name, on `robot/outcome`, as the real voice names it.
 const WHAT: &str = "say";

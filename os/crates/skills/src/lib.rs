@@ -243,10 +243,10 @@ pub fn never_read(topic: &str) -> bool {
 
 /// How a `drops_kept` `[[while]]` reads the privacy slide (#7668): told by
 /// the program on a change ([`Engine::privacy`]), from the bus's newest
-/// `voice/privacy` as the watches read it, never subscribed (the voice
-/// renews that lease every 10 ms: Heron's P2 on #7668).
+/// `gate/senses` as the watches read it, never subscribed.
 const PRIVACY_TOLD: &str = "the privacy slide, told by the program";
-/// The topic a `drops_kept` `[[while]]` reads ([`Engine::privacy`]).
+/// What a skill's file calls the privacy in a `drops_kept` `[[while]]` ([`Engine::privacy`]): the
+/// format's word, kept as skills on lamps have it. The program tells it from `gate/senses`.
 pub const PRIVACY_TOPIC: &str = "voice/privacy";
 
 /// The engine's local clock value, produced internally rather than by a
@@ -2760,8 +2760,7 @@ impl Skill {
     /// the body's clips, a hand, the pause) belong to the program itself.
     pub fn reads(&self) -> Vec<(String, &'static str)> {
         let mut reads = self.listens();
-        // The privacy switch, looked at as it goes, never listened to: the
-        // voice says it a hundred times a second.
+        // The privacy switch, looked at as it goes, never listened to.
         if self.watch.is_some() {
             reads.push((watch::PRIVACY.to_owned(), "a watch"));
         }
@@ -9736,10 +9735,9 @@ impl Engine {
         })
     }
 
-    /// The privacy slide, as the program read it from the bus's newest
-    /// `voice/privacy` (the watches' own reading, `physical_muted`), told
-    /// on a change only (#7668): pai-skills does not subscribe to the
-    /// voice's 10 ms lease. Said to the skills as `voice/privacy` with
+    /// Whether the senses are shut, as the program read it from the bus's
+    /// newest `gate/senses`, told on a change only (#7668): the engine
+    /// doesn't subscribe to it. Said to the skills as `voice/privacy` with
     /// `permitted` (open) or not (closed), a value that lasts until the
     /// next; closing drops every chance a `drops_kept` skill keeps.
     pub fn privacy(&mut self, closed: bool, now_us: u64) -> Vec<Run> {
