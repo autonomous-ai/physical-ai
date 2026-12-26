@@ -309,6 +309,13 @@ class Chain(unittest.TestCase):
         world = lambda change: [change(m) if m[1] == "world/state" else m for m in rows]
         put = lambda m, **new: (*m[:3], {**m[3], **new})
         self.breaks(13, follow(world(lambda m: put(m, signals={"faces": face("f1")}))), "the faces in them are in the world, and those gone aren't")
+        # It folds for 1.4 s, and the world tells both at once and nothing in between: it was told, and over before the next word.
+        fold = [(20, "folding"), (21, "folding"), (21.4, "standing")]
+        folds = [m for m in rows if m[1] != "body/posture" and not (m[1] == "world/state" and 20 <= m[0] < 22)] + [(n, "body/posture", "posture", {"stand": "standing"}) for n in range(62) if not 20 <= n < 22]
+        folds += [(at, "body/posture", "posture", {"stand": stand}) for at, stand in fold]
+        both = [told(at + .01, stand=stand) for at, stand in fold[::2]]
+        self.breaks(13, follow(sorted(folds + both, key=lambda m: m[0])))
+        self.breaks(13, follow(sorted(folds + both[1:], key=lambda m: m[0])), "how it stands is in the world")
         self.breaks(13, follow(world(lambda m: put(m, heard={}))), "a laugh is in the world")
         whole = "all of the air a person could ask for: dust, damp, warmth"
         self.breaks(13, follow(world(lambda m: put(m, air={}))), "the air is in the world", whole)
