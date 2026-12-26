@@ -391,3 +391,27 @@ fn words_of_self_harm_beside_a_radio_wait_for_nobody() {
         count(&over)
     );
 }
+
+#[test]
+fn timing_a_late_call_on_the_loopback_reader() {
+    for seconds in [30, 60] {
+        let mut with = WithRadio::new(&format!("radio-{seconds}"));
+        with.speaks(RADIO, seconds * 1_000);
+        with.calls(CALLER, 3_000);
+        let start = std::time::Instant::now();
+        let before = with.room.clock.unwrap();
+        let asked = loop {
+            let asked = with.asked();
+            if with.reads(&asked) == Finished::Yes {
+                break asked;
+            }
+        };
+        let words = with.told(|line| line.r#final && line.line != asked.line);
+        assert_eq!(count(&words), "call 6");
+        eprintln!(
+            "RADIO_PROBE {seconds}s before, {}ms elapsed, {}ms simulated after caller, six words",
+            start.elapsed().as_millis(),
+            (with.room.clock.unwrap() - before) / 1000
+        );
+    }
+}

@@ -58,3 +58,6 @@ jobs:
           git diff -- sdk/ | base64 -w 0 | fold -w 120 | sed 's/^/REFERENCE_PATCH /'
           echo
           python -B sdk/reference/gen.py --check
+      - name: Time a call over thirty and sixty seconds of radio on loopback
+        if: success() || failure()
+        run: cargo test --locked -p pai-hear --lib timing_a_late_call_on_the_loopback_reader -- --nocapture
