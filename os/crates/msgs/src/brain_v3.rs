@@ -787,6 +787,30 @@ pub struct HeardSound {
     pub voice: Option<u64>,
 }
 
+/// What `voices/whose` answers (contract 0.327): `pai-hear` attaches the start of a line's own sound from the cleaned
+/// microphone (16 kHz, one channel, S16LE), and is told whose voice it is among those heard lately. The sound is kept
+/// nowhere, the print of the voice in that program's memory alone.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WhoseVoice {
+    /// As [`HeardSound::voice`]: a passing number, never who somebody is. Absent when no print could be made of it, as of a
+    /// line under 1.5 s.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub voice: Option<u64>,
+}
+
+impl WhoseVoice {
+    pub const SERVICE: &str = "voices/whose";
+    pub const TYPE: &str = "pai_msgs/WhoseVoice";
+    pub const CALLERS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-hear.service", "pai")];
+    /// `pai-same-voice`: the only server whose answers are taken.
+    pub const SERVER: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-same-voice.service", "pai")];
+    /// The least of a line that is judged, in samples: 1.5 s.
+    pub const LEAST_SAMPLES: usize = 24_000;
+    /// What is judged of a longer one: its first 1.8 s, the 0.3 s before its first speech with them. They told the voices
+    /// apart no worse than 3 s, and are there before the line is over (`docs/same-voice.md`).
+    pub const ASKED_SAMPLES: usize = 28_800;
+}
+
 /// The speech-to-text model that heard a line ([`HeardSound::heard_by`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -896,8 +920,7 @@ pub struct HearingLine {
     /// another voice has spoken in the line since. [`CallPause`] answers it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub until_us: Option<u64>,
-    /// How it sounded, with
-    /// the final line.
+    /// How it sounded: with the final line, and at a pause (`until_us`), so far (contract 0.327).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sound: Option<HeardSound>,
     /// How sure the ears are that a person speaks in it, in hundredths, by its sound alone (contract 0.306): the lamp's
@@ -1026,8 +1049,11 @@ impl HearingLine {
         check_id("line", &self.line)?;
         self.called.check()?;
         check_face(self.face.as_deref(), self.who)?;
-        if !self.r#final && (self.sound.is_some() || self.faced) {
-            return invalid("a line has its sound and faced only once it is final".into());
+        if !self.r#final && self.faced {
+            return invalid("a line has faced only once it is final".into());
+        }
+        if self.sound.is_some() && !self.r#final && self.until_us.is_none() {
+            return invalid("a line has its sound at a pause, and once it is final".into());
         }
         if let Some(until_us) = self.until_us
             && (self.r#final || self.words.is_none() || until_us == 0)

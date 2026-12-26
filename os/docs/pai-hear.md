@@ -41,7 +41,7 @@ acts on those; only the comparison reads them.
 | `line`, `final`, `start_us`, `words`, `words_unknown`, `until_us` | `pai-hear` | `pai-voice` |
 | `person_sure` | `pai-hear`, from `pai-ears` | nobody |
 | `sound.for_ms`, `sound.heard_by`, `sound.early` | `pai-hear` | `pai-voice` |
-| `sound.voice`, whose voice it was | not there yet (Open) | `pai-voice` |
+| `sound.voice`, whose voice it was | `pai-hear`, from `pai-same-voice` | `pai-voice` |
 | `sound.over_room_db` | whoever needs it, from `ears/level` | `pai-voice` copies it |
 | `called` | `pai-mind`, on `call/verdict`. `pai-hear` always says "not called" | `pai-voice` |
 | `who`, `face`, `faced` | `pai-world`, which has the faces and their times | `pai-voice` joins them |
@@ -159,6 +159,12 @@ there yet goes without. Counted by Sounds on one lamp's recordings of a morning 
 line: 52 lines of a person 95 or more, 15 lines of the motors 37 or less. The lamp's own voice is a voice too, and isn't
 told apart by this.
 
+**Whose voice is it?** As soon as 1.8 s of a line are spoken, or at its pause if it is shorter, `pai-hear` hands its start to
+`pai-same-voice` (`voices/whose`, [contract 0.327](contract/0.327.md)), once for each line. That program makes a print of the
+voice and says which of those heard lately it is, by a passing number, never who somebody is. The number goes with the line's
+`sound`, at a pause and at its end, and no words wait for it. A line of less than 1.5 s has none, and neither has one the
+lamp itself sounded in. So the judge is told "voice A" and "voice B" where nobody was seen speaking.
+
 **A paired computer opens a line** (`hearing/open`, [contract 0.316](contract/0.316.md)): whoever speaks next speaks to
 the lamp, without its name. `pai-hear` hears as always and says that line with `opened: computer`; `pai-control`, which
 asked, is told the line's id, or that nobody spoke in the time it gave.
@@ -191,8 +197,6 @@ what the system had already taken of that one request may still go out.
 3. **The motors in the head** sound like speech in `mic2/audio` at times: 48 moves in 16 minutes with nobody there opened 15
    lines. They are the lamp's own sound, as its voice is, so whoever cleans `mic2/audio` would have to say `own` of them too. Until then
    `person_sure` (above) tells the mind that hardly a person spoke; the line is there all the same.
-4. **Whose voice said a line** (`sound.voice`, contract 0.215). `pai-hear` never sets it. Without it two people nobody sees are
-   one "somebody" to the judge: it took 54 of 160 lines of their talk as said to the lamp, with it 9 of 80 (core-loop-m2, 25 Dec).
 
 ## The comparison
 

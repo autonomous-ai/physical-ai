@@ -18,7 +18,7 @@ use crate::{
 use pai_bus::{Bus, Publisher, Subscriber, Writer, monotonic_us};
 use pai_msgs::{
     Audio, CallPause, CallVerdict, Diagnostic, Finished, GateSenses, HeardBy, HearingLine,
-    HearingTurn, Level, MicrophoneSound, OpenedBy, SetupLanguage, SpeakerPlayed,
+    HearingTurn, Level, MicrophoneSound, OpenedBy, SetupLanguage, SpeakerPlayed, WhoseVoice,
 };
 use std::{
     io,
@@ -91,6 +91,8 @@ enum Heard {
     Again(Read, Option<String>),
     /// How sure the ears are that a person speaks in it, up to its pause since then.
     Sure(u64, u8),
+    /// Whose voice it is.
+    Voice(u64),
 }
 
 /// A line being read.
@@ -109,6 +111,8 @@ struct Ear {
     beside: Beside,
     plain: Plain,
     lines: Lines,
+    /// When the newest line's sound begins.
+    began_us: u64,
     /// The connection the next line takes, opened before it begins.
     next: Option<JoinHandle<Option<Stream>>>,
     /// Where the open line's sound goes.
@@ -122,6 +126,9 @@ struct Ear {
     asked: Option<(u64, Vec<String>)>,
     /// Who asks the ears whether a person speaks.
     somebody: Asker,
+    /// Who asks whose voice it is, and of which line that has been asked.
+    whose: Asker,
+    whose_asked: bool,
     bus: Bus,
     topics: Topics,
     tells: mpsc::UnboundedSender<(String, Heard)>,
@@ -212,7 +219,9 @@ impl Ear {
             self.give_heard(sound);
         }
         match step {
-            Step::Quiet | Step::Goes => {}
+            Step::Quiet => {}
+            // Its voice is known before it is over.
+            Step::Goes => self.asks_whose(WhoseVoice::ASKED_SAMPLES),
             Step::Began {
                 at_us,
                 spoke_us,
@@ -224,6 +233,7 @@ impl Ear {
                 let hears = self.beside.speaks(spoke_us);
                 let plain = self.plain.begins(at_us, known && hears);
                 self.counts.plain += u64::from(plain.is_some());
+                (self.began_us, self.whose_asked) = (at_us, false);
                 self.began(spoke_us, plain.unwrap_or(sound));
             }
             Step::Pauses { since_us } => {
@@ -231,6 +241,7 @@ impl Ear {
                 self.give_heard(missing);
                 self.pauses(true, since_us);
                 self.asks_the_ears(since_us);
+                self.asks_whose(WhoseVoice::LEAST_SAMPLES);
                 if !self.judges().is_empty() {
                     self.turn.ask(since_us);
                 }
@@ -264,6 +275,25 @@ impl Ear {
         }
     }
 
+    /// Whose voice the open line is said in, asked once, when so much of it has been spoken. Not of one the lamp sounded in: what
+    /// it left is in the sound, too.
+    fn asks_whose(&mut self, least: usize) {
+        let sound = self.turn.spoken();
+        if self.whose_asked || sound.len() < least {
+            return;
+        }
+        if let Some(line) = self.lines.open() {
+            self.whose_asked = true;
+            if !self.plain.lamp_sounded_since(self.began_us) {
+                self.whose.ask(Asked {
+                    line: line.to_owned(),
+                    since_us: 0,
+                    sound: sound[..sound.len().min(WhoseVoice::ASKED_SAMPLES)].to_vec(),
+                });
+            }
+        }
+    }
+
     /// Whether a person speaks in the open line, which pauses since `since_us`: mostly known as soon as its words are.
     fn asks_the_ears(&self, since_us: u64) {
         if let Some(line) = self.lines.open() {
@@ -283,13 +313,12 @@ impl Ear {
 
     fn began(&mut self, spoke_us: u64, sound: Vec<i16>) {
         self.counts.lines += 1;
-        let opened = if self.services.door.opened() {
+        let opened = if self.services.door.opens(&self.lines.next()) {
             OpenedBy::Computer
         } else {
             OpenedBy::Person
         };
         let (line, turn) = self.lines.began(spoke_us, self.services.by, opened);
-        self.services.door.is(&line.line);
         self.say_turn(&turn);
         self.say_line(&line);
         let (to, sounds) = mpsc::unbounded_channel();
@@ -358,6 +387,7 @@ impl Ear {
                     }
                 }
                 Heard::Sure(since_us, sure) => self.lines.sure(&line, since_us, sure),
+                Heard::Voice(voice) => self.lines.voice(&line, voice),
                 Heard::Again(read, why) => {
                     self.readings.retain(|reading| reading.line != line);
                     if let Some(why) = why {
@@ -446,6 +476,7 @@ impl Ear {
     fn shut(&mut self) {
         self.sound = None;
         self.somebody.forget();
+        self.whose.forget();
         if let Some(next) = self.next.take() {
             next.abort();
         }
@@ -521,8 +552,14 @@ pub fn serve(
     let (tells, told) = mpsc::unbounded_channel();
     let somebody = {
         let tells = tells.clone();
-        Asker::new(bus, LAST_WORDS, move |line, since_us, sure| {
+        Asker::of_somebody(bus, LAST_WORDS, move |line, since_us, sure| {
             let _ = tells.send((line, Heard::Sure(since_us, sure)));
+        })?
+    };
+    let whose = {
+        let tells = tells.clone();
+        Asker::of_whose(bus, LAST_WORDS, move |line, voice| {
+            let _ = tells.send((line, Heard::Voice(voice)));
         })?
     };
     let mut ear = Ear {
@@ -534,6 +571,7 @@ pub fn serve(
         beside: Beside::default(),
         plain: Plain::default(),
         lines: Lines::new(run),
+        began_us: 0,
         next: None,
         sound: None,
         readings: Vec::new(),
@@ -542,6 +580,8 @@ pub fn serve(
         care: Care::default(),
         asked: None,
         somebody,
+        whose,
+        whose_asked: false,
         bus: bus.clone(),
         topics,
         tells,

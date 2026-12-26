@@ -192,6 +192,12 @@ impl Turn {
         (self.spoke / BLOCK) as f64 * BLOCK_US as f64 / 1e6
     }
 
+    /// The open line's sound up to its last speech.
+    pub fn spoken(&self) -> &[i16] {
+        let sound = self.sound();
+        &sound[..self.spoke.min(sound.len())]
+    }
+
     /// The open line's sound so far.
     pub fn sound(&self) -> &[i16] {
         self.open.as_ref().map_or(&[], |open| &open.sound)
