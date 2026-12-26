@@ -7153,7 +7153,7 @@ Fields of `CallVerdict` (`crates/msgs/src/brain_v3.rs`):
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
 | `name_confirmed` | boolean (may be absent) | — | The judge confirmed the address in the words of this line (0.376). |
-| `seems_for_it` | boolean (may be absent) | — | While it is still being said, its words so far sound as if they were for the lamp (contract 0.399): a sign for the light alone, which shows it until the line is settled. |
+| `seems_for_it` | boolean (may be absent) | — | While it is still being said, its words so far sound as if they were for the lamp (contract 0.399): a sign for the light alone, which shows it until the line is settled, or said again without it, as the judge has it for somebody else. |
 | `line` | string (may be absent) | — | The line's id, as `hearing/turn` carries it. |
 | `called` | object, see [`Called`](#type-called) | — | — |
 | `score` | number (may be absent) | 0 to 1 | The best hearing of the name in the line's window, 0 to 1, at the bar or not: a near miss shows, for the detector's tuning. |
