@@ -4375,7 +4375,8 @@ impl Mind {
 
     /// A `see` the model called: what it is told beside the picture, or why there is none. A read, as
     /// a search is. The picture is kept in `answer` for the model's next message alone, so no record
-    /// of the results has it. `there`: whether the turn asked before it has ended, and since when.
+    /// of the results has it. It is one taken since they had asked, or since the turn asked before it (`there`: whether
+    /// that has ended, and when).
     async fn see(
         &self,
         line: &Line,
@@ -4384,7 +4385,8 @@ impl Mind {
         answer: &mut Answer,
     ) -> Value {
         let senses = self.senses.clone();
-        let since_us = there.map_or(0, |(_, since_us)| since_us);
+        // The eyes give their newest, which may be from before the question: what they held up then wasn't there yet.
+        let since_us = there.map_or(line.said_us(), |(_, since_us)| since_us);
         let they_asked = !line.is_note() && !self.at_its_time(&line.line);
         let seen = tokio::task::spawn_blocking(move || senses.see(since_us, they_asked)).await;
         let (told, bytes) = match seen {
