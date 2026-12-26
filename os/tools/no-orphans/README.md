@@ -69,10 +69,9 @@ has no subscriptions. The skills engine supplies `clock/local` internally.
 
 ## Read by hand
 
-`by-hand.tsv` lists the topics only a person reads, to find a fault, with
-`pai-bus record` or `pai-bus tap`: `NAME`, a tab, and what it shows. Today it
-holds the slow brain's copies (`brain/turn` and the rest), which the PM keeps
-until the mind has replaced the voice's own deciding code. A row follows the
+`by-hand.tsv` lists the topics only a person reads, at the Robot Monitor
+(`monitor/`) or to find a fault with `pai-bus record` or `pai-bus tap`:
+`NAME`, a tab, and what it shows. A row follows the
 same rules as the SDK's: one that excuses no orphan fails the check, and the
 list read is the scanned tree's own.
 

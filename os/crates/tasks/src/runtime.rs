@@ -5104,17 +5104,6 @@ fn keep_engines(targets: &Path, known: &Known, said: &mut String, targets_due: &
             Ok(written) => {
                 if written.changed {
                     *targets_due = Instant::now();
-                    // The computers' engines, read from the machines: said
-                    // on `brain/calls` with the file's size (#10724 step 6).
-                    let bytes = std::fs::metadata(engines_path(targets)).map_or(0, |m| m.len());
-                    crate::brain_bus::call(
-                        pai_msgs::BrainCallKind::HarnessEngines,
-                        "tasks",
-                        "written",
-                        0,
-                        bytes as usize,
-                        Duration::ZERO,
-                    );
                 }
                 written.said
             }
@@ -6742,8 +6731,8 @@ fn serve_with_port<C: Clock, A: Adapter>(
     if let Err(error) = crate::night_routines::start(&bus, &config.dir) {
         eprintln!("[pai-tasks] the night's tidy is off: {error}");
     }
-    if let Err(error) = crate::brain_bus::start(&bus, &config.dir) {
-        eprintln!("tasks: brain mirrors off: {error}");
+    if let Err(error) = crate::agent_steps::start(&bus) {
+        eprintln!("tasks: the agents' steps aren't said: {error}");
     }
     let mut diagnostic =
         bus.publisher_declared(Diagnostic::TOPIC, &Diagnostic::declaration(), "tasks")?;
