@@ -13,12 +13,13 @@ use crate::contract::{
 };
 use crate::open_line::OpenLine;
 use crate::outcome::{LISTENING, Outcomes};
+use crate::signals::us;
 use crate::{World, same};
 use pai_msgs::{
-    ActionDone, AirState, BodyGesture, BodyMotors, ConsentState, DoingNow, Faces, HappenedFace,
-    Health, HumanDoingNow, HumanGesture, HumanGestureKind, Level, Light, LightOwner, LightShow,
-    MusicStyle, SpeakingState, SuddenSound, TouchEvent, Voice, WorldDoing, WorldHappened,
-    WorldLight, WorldSignals, WorldState, consent,
+    ActionDone, AirState, BodyGesture, BodyMotors, ConsentState, DoingNow, EyesLight, Faces,
+    HappenedFace, Health, HumanDoingNow, HumanGesture, HumanGestureKind, Level, Light, LightOwner,
+    LightShow, MusicStyle, SeenLight, SpeakingState, SuddenSound, TouchEvent, Voice, WorldDoing,
+    WorldHappened, WorldLight, WorldSignals, WorldState, consent,
 };
 use std::collections::VecDeque;
 
@@ -128,6 +129,13 @@ struct FaceKept {
     guessed: bool,
 }
 
+/// Whether what the eyes see is dark, by their own word, and when they last said so.
+#[derive(Clone, Copy, Debug)]
+struct LightSeen {
+    seen: SeenLight,
+    said_us: u64,
+}
+
 /// Music in the room: its times, and its likeliest styles.
 #[derive(Clone, Debug)]
 struct MusicSeen {
@@ -216,6 +224,8 @@ pub(crate) struct Grown {
     scored_at: Option<u64>,
     /// When the eyes last said a raised hand.
     hand_raised_at: Option<u64>,
+    /// Whether what the eyes see is dark.
+    light_seen: Option<LightSeen>,
     /// When a short sudden sound was last heard.
     sudden_at: Option<u64>,
     /// When a person's words were last heard (`hearing/line`), said to the lamp or not.
@@ -939,6 +949,31 @@ impl World {
         self.grown.hand_raised_at = Some(at_us);
     }
 
+    /// How light the eyes' picture is (`eyes/light`). When it turned is known only while they look
+    /// on: had the camera been shut between, nobody saw it.
+    pub fn eyes_light(&mut self, light: &EyesLight, at_us: u64) {
+        let Some(dark) = light.dark else { return };
+        let looked_on = |said: u64| at_us.saturating_sub(said) <= us(EyesLight::LASTS);
+        let was = self.grown.light_seen.filter(|was| looked_on(was.said_us));
+        let seen = match was.map(|was| was.seen) {
+            Some(was) if was.dark == dark => was,
+            Some(was) => SeenLight {
+                dark,
+                since_us: Some(at_us),
+                before_us: was.since_us,
+            },
+            None => SeenLight {
+                dark,
+                since_us: None,
+                before_us: None,
+            },
+        };
+        self.grown.light_seen = Some(LightSeen {
+            seen,
+            said_us: at_us,
+        });
+    }
+
     /// A sound that rose out of the room's quiet (`ears/sudden`, which says
     /// none while the lamp speaks). Only a short one, as the startle takes
     /// it: a knock, a clap, something dropped, and not a voice beginning or
@@ -1547,6 +1582,10 @@ impl World {
                 .face_at
                 .map(|(at, _)| if in_view { 0 } else { ago(at) }),
             face_at: grown.face_at.filter(|_| !in_view).map(|(_, place)| place),
+            light: grown
+                .light_seen
+                .filter(|light| fresh(light.said_us, us(EyesLight::LASTS)))
+                .map(|light| light.seen),
         };
         let seen = (seen != WorldSeen::default()).then_some(seen);
         let mut view = WorldView {
@@ -1778,11 +1817,12 @@ fn heard_same(a: Option<&WorldHeard>, b: Option<&WorldHeard>) -> bool {
 /// The same was seen: everything but how long ago.
 fn seen_same(a: Option<&WorldSeen>, b: Option<&WorldSeen>) -> bool {
     let kinds = |seen: Option<&WorldSeen>| {
-        seen.map_or((false, false, false), |seen| {
+        seen.map_or((false, false, false, None), |seen| {
             (
                 seen.raised_hand_ms_ago.is_some(),
                 seen.face_ms_ago.is_some(),
                 seen.face_at.is_some(),
+                seen.light,
             )
         })
     };

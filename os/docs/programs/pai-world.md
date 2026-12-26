@@ -46,6 +46,7 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 | `ears/classes` | – | `pai-ears` |
 | `ears/sudden` | – | `pai-ears` |
 | `expression/state` | kept | `pai-expression` |
+| `eyes/light` | – | `pai-eyes` |
 | `gate/hold` | kept | `pai-gate` |
 | `gate/muted` | kept | `pai-gate` |
 | `hearing/line` | event | `pai-mind`, `pai-voice` |

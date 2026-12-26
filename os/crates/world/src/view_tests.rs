@@ -4046,6 +4046,40 @@ fn a_sudden_sound_is_told_once_and_never_the_lamp_s_own_motors() {
     assert_eq!(told(&mut run).len(), 1);
 }
 
+/// Dark by the eyes' own word is in the picture while they look, with when it turned and when it had
+/// turned before. One that turned while the camera was shut has no time anybody knows. It is a state
+/// and no event: a film on a screen in the evening turned it 32 times in 14 minutes, and none of that
+/// is what happened.
+#[test]
+fn what_it_sees_is_dark_and_since_when_is_told_only_when_the_eyes_saw_it_turn() {
+    let mut run = Replay::new();
+    let mut light = |at: u64, dark: Value| {
+        let mut said = json!({"luma": 50.0});
+        said["dark"] = dark;
+        run.feed(Input::EyesLight, "eyes", at, said);
+        let view = run.world.view(at + S, false);
+        assert!(run.world.take_events().is_empty());
+        assert!(view.happened.is_none_or(|list| list.entries.is_empty()));
+        let light = view.seen.and_then(|seen| seen.light);
+        light.map(|light| (light.dark, light.since_us, light.before_us))
+    };
+    assert_eq!(light(T0, Value::Null), None, "nobody says");
+    let opens = T0 + S;
+    assert_eq!(light(opens, json!(false)), Some((false, None, None)));
+    let went = T0 + 2 * S;
+    let dark = Some((true, Some(went), None));
+    assert_eq!(light(went, json!(true)), dark);
+    assert_eq!(light(went + 2 * S, json!(true)), dark);
+    let lit = went + 4 * S;
+    let back = Some((false, Some(lit), Some(went)));
+    assert_eq!(light(lit, json!(false)), back);
+    // The camera was shut for a minute.
+    let again = lit + 60 * S;
+    assert_eq!(light(again, json!(true)), Some((true, None, None)));
+    let gone = run.world.view(again + 5 * S, false).seen;
+    assert_eq!(gone.and_then(|seen| seen.light), None, "not looking");
+}
+
 /// `pai-body` and `pai-air` stamp by the time since they started, the ears by
 /// the machine's clock: a gesture, a hand, the motors and the air count from when they come.
 #[test]

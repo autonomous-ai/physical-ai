@@ -31,6 +31,8 @@ pub struct Now {
     /// Since when somebody has sat at the desk (`signals.desk`, contract 0.170), a short look away
     /// forgiven by the eyes. Never whose sitting it is, as `signals` doesn't say.
     pub sitting: Option<u64>,
+    /// Whether what its eyes see is dark, and since when (`seen.light`, contract 0.301).
+    pub eyes: Option<pai_msgs::SeenLight>,
     /// A hand pushing the body (`self.hand`), and since when.
     pub hand: Option<u64>,
     /// The light that shows, whose it is and since when (`self.light`), so the stream doesn't ask
@@ -134,6 +136,7 @@ impl Now {
             posture,
             sits: world["signals"]["sits_since_us"].as_u64(),
             sitting: world["signals"]["desk"]["sitting_since_us"].as_u64(),
+            eyes: serde_json::from_value(world["seen"]["light"].clone()).ok(),
             hand,
             light: crate::light_of(world),
             waiting: Vec::new(),
@@ -191,6 +194,9 @@ impl Now {
                 "Someone has been sitting at the desk for {}.\n",
                 long(since)
             ));
+        }
+        if let Some(light) = &self.eyes {
+            text.push_str(&before_its_eyes(light, now_us));
         }
         if let Some(unseen) = &self.unseen {
             text.push_str(unseen);
@@ -352,6 +358,25 @@ fn face_gone(world: &Value) -> bool {
 }
 
 /// A span in words: `4 s`, `12 min`, `2 h 5 min`.
+/// What its eyes see is dark or light, and since when, as far as they saw it turn. With how long it
+/// was the other way before: a film on a screen turns it every few seconds, and that shows it.
+fn before_its_eyes(light: &pai_msgs::SeenLight, now_us: u64) -> String {
+    let [is, was] = match light.dark {
+        true => ["dark", "light"],
+        false => ["light", "dark"],
+    };
+    let Some(since) = light.since_us else {
+        return format!("Before your eyes it is {is}.\n");
+    };
+    let lasted = |us: u64| format!(" for {}", for_how_long(us));
+    let before = light.before_us.map(|at| lasted(since.saturating_sub(at)));
+    format!(
+        "Before your eyes it has been {is}{}; before that it was {was}{}.\n",
+        lasted(now_us.saturating_sub(since)),
+        before.unwrap_or_default()
+    )
+}
+
 pub fn for_how_long(us: u64) -> String {
     let s = us / 1_000_000;
     match s {
