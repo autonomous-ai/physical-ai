@@ -2213,7 +2213,7 @@ fn a_stop_told_at_a_pause_is_not_told_again_at_the_lines_end() {
                 .iter()
                 .all(|verdict| verdict.kind.is_none() || verdict.settled)
         );
-        assert_eq!(call.to_ask().is_empty(), stands, "{at_the_end}");
+        assert_eq!(call.to_ask.is_empty(), stands, "{at_the_end}");
         if !stands {
             answer(&mut call, "l-1", again);
             verdicts = call.take(141 * S);

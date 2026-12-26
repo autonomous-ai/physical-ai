@@ -409,23 +409,26 @@ async fn a_stop_word_in_a_line_lost_with_the_ears_is_a_stop() {
             .unwrap()
     };
     until(&mut known, 0).await;
+    // On the clock of now: a line that began long ago is given up.
+    let now_us = monotonic_us();
+    let ms = |ago: u64| now_us - ago * 1_000;
     let mut first = ears();
-    let open = json!({"until_us": 5_100, "line": {"id": "l-1", "start_us": 4_000}});
+    let open = json!({"until_us": ms(1), "line": {"id": "l-1", "start_us": ms(5)}});
     first.publish_json(monotonic_us(), &open).unwrap();
     tokio::time::sleep(Duration::from_millis(100)).await;
-    let heard = json!({"score": 0.96, "ago_ms": 0, "word_us": 5_000, "over": {"words": true}});
+    let heard = json!({"score": 0.96, "ago_ms": 0, "word_us": ms(2), "over": {"words": true}});
     stops.publish_json(monotonic_us(), &heard).unwrap();
-    until(&mut known, 4_999).await;
+    until(&mut known, ms(2) - 1).await;
     drop(first);
     let mut second = ears();
-    let past_it = json!({"until_us": 6_000});
+    let past_it = json!({"until_us": now_us});
     second.publish_json(monotonic_us(), &past_it).unwrap();
-    until(&mut known, 5_000).await;
+    until(&mut known, ms(2)).await;
     let said = lamp.verdicts.recv(Duration::ZERO).unwrap();
     let stop: CallVerdict = said.expect("said before it is known").parse().unwrap();
     assert_eq!(
         (stop.kind, stop.ended_us),
-        (Some(CallKind::Stop), Some(5_000))
+        (Some(CallKind::Stop), Some(ms(2)))
     );
 }
 
