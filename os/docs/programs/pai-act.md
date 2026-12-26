@@ -88,7 +88,7 @@ Turns. The lamp's own minds say what they want done; `pai-act` gives each device
 - **On a lamp:** `os/deploy/product/pai-act.service`
 - **Tests:** beside the code and in `os/crates/act/tests/full_log.rs`
 - **Run them,** from `os/`: `cargo test --locked -p pai-act`
-- **Scenes that check a topic it writes:** `act-added`, `act-dance-called`, `act-nod-called`, `act-turns`, `act-two-marks`, `company-answered`, `first-joke`, `light-at-its-lowest`, `seam-asks-end`, `seam-one-giver`, `seam-stand-fold`, `thought-feeling-acts`, `thought-gave-way`, `thought-welcome`
+- **Scenes that check a topic it writes:** `act-added`, `act-dance-called`, `act-nod-called`, `act-turns`, `act-two-marks`, `company-answered`, `first-joke`, `light-at-its-lowest`, `seam-asks-end`, `seam-one-giver`, `seam-stand-fold`, `thought-feeling-acts`, `thought-gave-way`, `thought-waited`, `thought-welcome`
 
 <!-- /facts -->
 
