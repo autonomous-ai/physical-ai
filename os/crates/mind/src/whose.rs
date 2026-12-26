@@ -1,0 +1,277 @@
+//! Whose words are whose, where lines of more than one person may wait for one answer: what the model is
+//! told of each beside the newest, and for whom a call of that answer keeps or forgets something.
+
+use crate::model::Call;
+use crate::{EarlierLine, Line, Sayer, acts, remembered, tasks, work};
+use serde_json::{Value, json};
+
+/// Whether a line that waits and the newest one are one person's, and by what that is known.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Same {
+    Seen(bool),
+    /// By the number the ears gave each voice (contract 0.215).
+    Heard(bool),
+    /// A line under a second and a half has no such number, and neither has one said over the lamp's own
+    /// voice.
+    Unknown,
+}
+
+impl Same {
+    pub(crate) fn of(earlier: &EarlierLine, line: &Line, world: Option<&Value>) -> Self {
+        let now = Sayer::seen(line.face.as_deref(), world);
+        if let Some(same) = Sayer::seen(earlier.face.as_deref(), world).is(&now, world) {
+            return Self::Seen(same);
+        }
+        match (earlier.voice, line.voice) {
+            (Some(one), Some(two)) => Self::Heard(one == two),
+            _ => Self::Unknown,
+        }
+    }
+
+    pub(crate) fn told(self) -> &'static str {
+        match self {
+            Self::Seen(true) => "the same person",
+            Self::Seen(false) => "another person, not the one speaking to you now",
+            Self::Heard(true) => "the same voice",
+            Self::Heard(false) => "another voice than the one speaking to you now",
+            Self::Unknown => "someone",
+        }
+    }
+}
+
+/// What stands before the newest line in the talk, with others that wait before it: where nobody can tell
+/// whether it was the same voice, it is someone's, as theirs are. With nothing said of that, "Eight." was
+/// taken for a change of the timer another had just asked for; told in words that nobody can tell, the
+/// model did half of what the same person had taken back (core-loop-m2's counts, 26 Dec).
+pub(crate) fn now(all: &[Same]) -> &'static str {
+    match all.contains(&Same::Unknown) {
+        true => "(now, someone:) ",
+        false => "(now:) ",
+    }
+}
+
+/// The argument in which a call says which of the lines asks for it, in that line's own words. A number was
+/// 1 whichever line it was; in words it was wrong in none of 48 (core-loop-m2's count, 26 Dec).
+pub(crate) const ASKED_IN: &str = "asked_in";
+
+/// Whether what `name` does is done for one person: whoever asked for it.
+fn for_one(name: &str) -> bool {
+    acts::keeps(name)
+        || [
+            acts::FORGET,
+            acts::FORGET_ME,
+            remembered::RECALL,
+            work::READ,
+            tasks::REMOVE_SKILL,
+        ]
+        .contains(&name)
+}
+
+/// The lines one answer is to, the oldest first, each with who said it. None of them where all are one
+/// person's, or nobody who said one is known: there is nothing to tell apart then.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Several {
+    lines: Vec<(Sayer, String)>,
+    /// The newest forget as they were read.
+    forgot_us: u64,
+}
+
+impl Several {
+    pub(crate) fn of(line: &Line, world: Option<&Value>, forgot_us: u64) -> Self {
+        let one = (line.earlier.iter()).all(|earlier| {
+            matches!(
+                Same::of(earlier, line, world),
+                Same::Seen(true) | Same::Heard(true)
+            )
+        });
+        let earlier = line.earlier.iter().map(|one| (&one.face, &one.words));
+        let lines: Vec<(Sayer, String)> = earlier
+            .chain([(&line.face, &line.words)])
+            .map(|(face, words)| (Sayer::seen(face.as_deref(), world), plain(words)))
+            .collect();
+        if one || line.is_note() || lines.iter().all(|(by, _)| by.person.is_none()) {
+            return Self::default();
+        }
+        Self { lines, forgot_us }
+    }
+
+    /// Has each of `tools` that does something for one person say which line asks for it.
+    pub(crate) fn declared(&self, tools: &mut [Value]) {
+        if self.lines.is_empty() {
+            return;
+        }
+        for tool in tools {
+            let function = &mut tool["function"];
+            if !function["name"].as_str().is_some_and(for_one) {
+                continue;
+            }
+            let parameters = &mut function["parameters"];
+            parameters["properties"][ASKED_IN] = json!({"type": "string", "description":
+                "The line that asks for this, word for word as it was said to you. The lines that wait \
+                 aren't all one person's, and this is done for whoever said it."});
+            match parameters["required"].as_array_mut() {
+                Some(required) => required.insert(0, ASKED_IN.into()),
+                None => parameters["required"] = json!([ASKED_IN]),
+            }
+        }
+    }
+
+    /// Whether `call` is for whoever said the newest line, whose list of wishes the model was told.
+    pub(crate) fn is_the_newest(&self, call: &Call) -> bool {
+        match self.asked(call) {
+            Ok(Some((by, _))) => self.lines.last().is_some_and(|(newest, _)| newest == by),
+            _ => true,
+        }
+    }
+
+    /// Who said the line `call` is for, and the newest forget as that was known; none where there is
+    /// nothing to tell apart. What the model is told, when the call doesn't say which line.
+    pub(crate) fn asked(&self, call: &Call) -> Result<Option<(&Sayer, u64)>, Value> {
+        if self.lines.is_empty() || !for_one(&call.name) {
+            return Ok(None);
+        }
+        let words = plain(call.args[ASKED_IN].as_str().unwrap_or_default());
+        let has = |all: &str, some: &str| !some.is_empty() && spaced(all).contains(&spaced(some));
+        let mut found = (self.lines.iter())
+            .filter(|(_, line)| has(line, &words) || has(&words, line))
+            .map(|(by, _)| by);
+        // The same words said twice are one person's all the same.
+        match found.next() {
+            Some(by) if found.all(|other| other == by) => Ok(Some((by, self.forgot_us))),
+            _ => Err(json!({"ok": false, "why": "whose", "next":
+                "Not done: the lines that wait aren't all one person's. Call it again and give, as \
+                 asked_in, the line that asks for it, word for word."})),
+        }
+    }
+}
+
+/// Its words alone, small, one space between them.
+fn plain(words: &str) -> String {
+    let words = words.to_lowercase();
+    let words = words.split(|one: char| !one.is_alphanumeric());
+    let words: Vec<&str> = words.filter(|word| !word.is_empty()).collect();
+    words.join(" ")
+}
+
+fn spaced(words: &str) -> String {
+    format!(" {words} ")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tests::line;
+
+    const ANA: &str = "p-00000000000000a1";
+
+    fn two(
+        first: (&str, Option<&str>, Option<u64>),
+        then: (&str, Option<&str>, Option<u64>),
+    ) -> Line {
+        let mut newer = line("l-2", then.0);
+        (newer.face, newer.voice) = (then.1.map(str::to_owned), then.2);
+        newer.earlier = vec![EarlierLine {
+            line: "l-1".into(),
+            words: first.0.into(),
+            who: None,
+            face: first.1.map(str::to_owned),
+            called: pai_msgs::Called {
+                open: true,
+                why: Some(pai_msgs::CalledWhy::Name),
+            },
+            start_us: 1,
+            early: false,
+            voice: first.2,
+        }];
+        newer
+    }
+
+    fn world() -> Value {
+        json!({"people": [
+            {"track": "f1", "ids": ["f1"], "person": ANA, "face": {"n": 1, "ids": ["f1"]}},
+            {"track": "f2", "ids": ["f2"], "face": {"n": 2, "ids": ["f2"]}}]})
+    }
+
+    /// The eyes first, then the ears; and where neither can tell, that nobody can.
+    #[test]
+    fn two_lines_are_one_persons_by_the_eyes_then_by_the_ears() {
+        let world = world();
+        for (first, then, is) in [
+            (
+                (Some("f1"), Some(5)),
+                (Some("f1"), Some(9)),
+                Same::Seen(true),
+            ),
+            (
+                (Some("f1"), Some(5)),
+                (Some("f2"), Some(5)),
+                Same::Seen(false),
+            ),
+            ((Some("f1"), Some(5)), (None, Some(5)), Same::Heard(true)),
+            ((None, Some(5)), (None, Some(9)), Same::Heard(false)),
+            ((None, Some(5)), (None, None), Same::Unknown),
+            ((None, None), (None, None), Same::Unknown),
+        ] {
+            let line = two(("Dim it.", first.0, first.1), ("Eight.", then.0, then.1));
+            let found = Same::of(&line.earlier[0], &line, Some(&world));
+            assert_eq!(found, is, "{first:?} {then:?}");
+            assert_eq!(now(&[found]) == "(now:) ", is != Same::Unknown);
+        }
+    }
+
+    /// A call says which line asks for it, and is for whoever said that one. One that doesn't, or that says
+    /// something nobody said, isn't done.
+    #[test]
+    fn a_call_is_for_whoever_said_the_line_it_names() {
+        let world = world();
+        let (first, then) = ("Remember that I hate olives.", "And I love them!");
+        let line = two((first, Some("f1"), None), (then, Some("f2"), None));
+        let several = Several::of(&line, Some(&world), 7);
+        let call = |name: &str, words: &str| Call {
+            id: "c-1".into(),
+            name: name.into(),
+            args: json!({"text": "x", ASKED_IN: words}),
+        };
+        let by = |words: &str| {
+            let call = call("remember", words);
+            let asked = several.asked(&call).map(|by| by.map(|(by, _)| by.face_n));
+            asked.ok().flatten()
+        };
+        assert_eq!(by("remember that I hate olives"), Some(Some(1)));
+        assert_eq!(by("And I love them!"), Some(Some(2)));
+        for nobodys in ["", "I", "I like figs"] {
+            assert_eq!(by(nobodys), None, "{nobodys}");
+        }
+        // What isn't done for one person asks nothing more.
+        assert!(matches!(several.asked(&call("light", "")), Ok(None)));
+        let mut tools = vec![
+            json!({"function": {"name": "remember", "parameters":
+                {"properties": {"text": {}}, "required": ["text"]}}}),
+            json!({"function": {"name": "light", "parameters": {"properties": {}}}}),
+        ];
+        several.declared(&mut tools);
+        let required = &tools[0]["function"]["parameters"]["required"];
+        assert_eq!(required, &json!([ASKED_IN, "text"]));
+        assert!(tools[1]["function"]["parameters"]["required"].is_null());
+    }
+
+    /// One person's lines, a line alone, and lines of nobody who is known are asked nothing more of.
+    #[test]
+    fn one_persons_lines_are_told_apart_by_nobody() {
+        let world = world();
+        let of = |line: &Line| Several::of(line, Some(&world), 0).lines.len();
+        let (one, two_) = ("Dim it.", "No, leave it.");
+        assert_eq!(of(&line("l-1", one)), 0);
+        assert_eq!(
+            of(&two((one, Some("f1"), None), (two_, Some("f1"), None))),
+            0
+        );
+        assert_eq!(
+            of(&two((one, Some("f1"), Some(5)), (two_, None, Some(5)))),
+            0
+        );
+        assert_eq!(of(&two((one, None, None), (two_, Some("f2"), None))), 0);
+        // Ana was seen saying the first, and nobody can tell whose the second is.
+        assert_eq!(of(&two((one, Some("f1"), None), (two_, None, None))), 2);
+    }
+}
