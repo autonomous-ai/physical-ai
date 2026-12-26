@@ -528,6 +528,7 @@ impl Hearing {
             since_us,
             who: open.who,
             sound: Some(HeardSound {
+                person_pending: false,
                 for_ms: u32::try_from(for_ms).unwrap_or(u32::MAX),
                 over_room_db: open.over_room_db,
                 heard_by: None,

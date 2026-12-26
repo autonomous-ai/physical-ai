@@ -852,6 +852,9 @@ impl Called {
 /// How a line sounded, as numbers: never the sound.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HeardSound {
+    /// At a pause, the ears have been asked whether a person spoke and have yet to answer.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub person_pending: bool,
     /// From the person's first speech in the line to their last, in
     /// milliseconds.
     pub for_ms: u32,
@@ -1185,6 +1188,11 @@ impl HearingLine {
         }
         if self.another_voice && !self.since_name {
             return invalid("another_voice is of the words since_name".into());
+        }
+        if self.sound.is_some_and(|sound| sound.person_pending)
+            && (self.until_us.is_none() || self.since_name || self.person_sure.is_some())
+        {
+            return invalid("person_pending is of a pause still awaiting person_sure".into());
         }
         if (self.person_sure)
             .is_some_and(|sure| sure > 100 || !(self.r#final || self.until_us.is_some()))

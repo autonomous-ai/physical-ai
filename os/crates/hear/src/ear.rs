@@ -95,7 +95,7 @@ enum Heard {
     Sound(Vec<i16>, Ahead),
     Again(Read, Option<String>),
     /// How sure the ears are that a person speaks in it, up to its pause since then.
-    Sure(u64, u8),
+    Sure(u64, Option<u8>),
     /// Whose voice it is.
     Voice(Of, Option<u64>),
     /// What stands in the sound a stop word was heard in, and why it couldn't be read.
@@ -106,6 +106,13 @@ enum Heard {
 struct Reading {
     line: String,
     task: AbortHandle,
+}
+
+/// Only a pause that sent words before its sound estimate needs a second telling.
+struct Estimate {
+    line: String,
+    since_us: u64,
+    sent: Option<HearingLine>,
 }
 
 struct Ear {
@@ -148,6 +155,7 @@ struct Ear {
     asked: Option<(u64, Vec<String>)>,
     /// Who asks the ears whether a person speaks.
     somebody: Asker,
+    estimate: Option<Estimate>,
     /// Who asks whose voice it is, and of which line that has been asked.
     whose: Asker,
     whose_asked: bool,
@@ -192,6 +200,7 @@ async fn open(service: Service) -> Option<Stream> {
 impl Ear {
     /// No line is open any more.
     fn over(&mut self) {
+        self.estimate = None;
         (self.sound, self.called, self.asked_whose) = (None, false, None);
     }
 
@@ -204,6 +213,16 @@ impl Ear {
 
     fn say_line(&mut self, line: &HearingLine) {
         let mut line = line.clone();
+        if let Some(estimate) = &mut self.estimate
+            && line.line == estimate.line
+            && line.until_us == Some(estimate.since_us)
+            && !line.since_name
+            && line.person_sure.is_none()
+            && let Some(sound) = &mut line.sound
+        {
+            sound.person_pending = true;
+            estimate.sent = Some(line.clone());
+        }
         self.care.mark(&mut line);
         if let Err(error) = self.says.publish_json(monotonic_us(), &line) {
             log(&format!("{}: {error}", self.topics.line));
@@ -328,6 +347,7 @@ impl Ear {
             }
             Step::Pauses { since_us } => self.paused(since_us),
             Step::Resumed => {
+                self.estimate = None;
                 self.asked = None;
                 self.give(Sound::Speaks);
                 self.give(Sound::Heard(read.to_vec()));
@@ -435,8 +455,13 @@ impl Ear {
     }
 
     /// Whether a person speaks in the open line, which pauses since `since_us`: mostly known as soon as its words are.
-    fn asks_the_ears(&self, since_us: u64) {
+    fn asks_the_ears(&mut self, since_us: u64) {
         if let Some(line) = self.lines.open() {
+            self.estimate = Some(Estimate {
+                line: line.to_owned(),
+                since_us,
+                sent: None,
+            });
             self.somebody.ask(Asked {
                 line: line.to_owned(),
                 of: Of::Line,
@@ -453,6 +478,7 @@ impl Ear {
     }
 
     fn began(&mut self, spoke_us: u64, sound: Vec<i16>) {
+        self.estimate = None;
         self.counts.lines += 1;
         let opened = if self.services.door.opens(&self.lines.next()) {
             OpenedBy::Computer
@@ -548,7 +574,19 @@ impl Ear {
                         }
                     }
                 }
-                Heard::Sure(since_us, sure) => self.lines.sure(&line, since_us, sure),
+                Heard::Sure(since_us, sure) => {
+                    if let Some(number) = sure {
+                        self.lines.sure(&line, since_us, number);
+                    }
+                    let current = |e: &mut Estimate| e.line == line && e.since_us == since_us;
+                    if let Some(mut sent) = self.estimate.take_if(current).and_then(|e| e.sent) {
+                        sent.person_sure = sure;
+                        if let Some(sound) = &mut sent.sound {
+                            sound.person_pending = false;
+                        }
+                        self.say_line(&sent);
+                    }
+                }
                 Heard::Voice(Of::Line, voice) => {
                     if let Some(voice) = voice {
                         self.lines.voice(&line, voice);
@@ -817,6 +855,7 @@ pub fn serve(
         care: Care::default(),
         asked: None,
         somebody,
+        estimate: None,
         whose,
         whose_asked: false,
         called: false,

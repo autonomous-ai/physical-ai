@@ -489,7 +489,10 @@ or a hold is all they want, and a line that wants more ("Wait, what did she say?
 may also answer `own`: the words were the lamp's own voice, back by its microphone. The judge can always answer `nobody` if a noise was written as words.
 When the ears report the chance that a person spoke (`person_sure`, [contract 0.306](contract/0.306.md)), the
 judge sees that number and the chance that nobody spoke. When it is unknown, the judge gets the same question
-without numbers. A new or changed estimate after a pause changes what the judge knows. Voices are told as "voice A" and "voice B",
+without numbers. While the ears are still checking a pause (`sound.person_pending`), the question of whom
+they addressed waits for the result, failure or end of the line, whichever comes first. Asking whether
+they have finished and preparing an answer begin at once. If a final line changes evidence already
+judged, it is judged again. Voices are told as "voice A" and "voice B",
 never by an id or a name. With `--judge talk`
 in the unit the talk's model is asked, in the words of `for_me_yours.md`, and once more about a line it took for somebody
 else's that nobody has answered, with that fact behind it ("Nobody has answered it, for 3 s."; [call.md](call.md), rule 3).

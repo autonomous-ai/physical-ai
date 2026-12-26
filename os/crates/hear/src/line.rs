@@ -104,6 +104,7 @@ impl Told {
     fn sound(&self, spoke_us: u64) -> HeardSound {
         let for_ms = spoke_us.saturating_sub(self.start_us) / 1_000;
         HeardSound {
+            person_pending: false,
             for_ms: u32::try_from(for_ms).unwrap_or(u32::MAX),
             over_room_db: self.over_room_db,
             heard_by: Some(self.by),
