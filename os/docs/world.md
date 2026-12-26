@@ -86,7 +86,7 @@ service `eyes/known`, on a thread of its own, answered as soon as it changes ([e
 - **No name.** The eyes give `pai-world` none, and it keeps none.
 - **It stays on the lamp** (`FIELDS_STAY_ON_THE_LAMP`), no skill is given it (`WorldView::for_skills`), and
   `pai-mind` and `pai-thought` don't tell their models it.
-- **Who said a line** `pai-world` finds itself, since the hearing can't know a face (`speaker.rs`, contract 0.324): one face whose mouth moved in at least half of the looks that read it while the line was said, of three looks or more, and no other face's did. It is `face` and `who` on the line's `heard` entry in `happened`, and `person` there, by that `face`. A line with no face, or
+- **Who said a line** `pai-world` finds itself, since the hearing can't know a face (`speaker.rs`, contract 0.324): one face whose mouth moved in at least half of the looks that read it while the line was said, of three looks or more, and no other face in view may have (a mouth that wasn't read may have moved). It is `face` and `who` on the line's `heard` entry in `happened`, and `person` there, by that `face`. A line with no face, or
   one whose face the eyes don't know, has none: nobody can tell who said it, whoever else is in view.
 - **Everybody they know has one,** up to four near faces, while the eyes' prints run on the NPU. Without it only the nearest known person has an id. Only the nearest is held through a look away; the others have an id while their faces match ([eyes.md](eyes.md#who-is-there)).
 

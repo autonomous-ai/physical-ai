@@ -1,6 +1,7 @@
 //! Who said a line: the hearing has its sound and the eyes have the mouths, and nobody else has both.
 //! The eyes read each mouth over the last two seconds, so a face said a line when its mouth moved in
-//! at least half of the looks that read it, and no other face's did.
+//! at least half of the looks that read it, and no other face in view may have: a mouth that wasn't read
+//! may have moved. A line under the wrong name does more harm than one under none.
 use pai_msgs::{FacedLooks, Faces, PersonSlot, SpeakingState, WorldView};
 use std::collections::VecDeque;
 
@@ -138,9 +139,13 @@ impl Mouths {
         let mouths: Vec<(&str, (usize, usize))> =
             faces.iter().map(|face| (*face, counted(face))).collect();
         let spoke = |(_, (moved, read)): &&(&str, (usize, usize))| *moved > 0 && moved * 2 >= *read;
+        // Counting each look that didn't read its mouth as one in which it may have moved.
+        let may_have = |(_, (moved, read)): &&(&str, (usize, usize))| {
+            (moved + during.len() - read) * 2 >= during.len()
+        };
         let mut speakers = mouths.iter().filter(spoke);
         match (speakers.next(), speakers.next()) {
-            (Some((face, _)), None) => {
+            (Some((face, _)), None) if mouths.iter().filter(may_have).count() == 1 => {
                 // By the id they have now, or had last.
                 let last = during.iter().rev().find_map(|look| {
                     let mut seen = look.faces.iter().take(WorldView::PEOPLE_MOST).enumerate();
@@ -206,6 +211,16 @@ mod tests {
             &[("f2", NO), ("f1", YES)],
         ];
         assert_eq!(by(&two), ana(1));
+        // Her mouth can't be read, all through or but for one look, and the other one's moves: it may
+        // have been her. One look that didn't read it leaves no such doubt.
+        let chews = |hers: [Option<SpeakingState>; 4]| {
+            let look = hers.map(|hers| [("f2", YES), ("f1", hers)]);
+            by(&[&look[0], &look[1], &look[2], &look[3]])
+        };
+        assert_eq!(chews([UNREAD; 4]), SaidBy::NotKnown);
+        assert_eq!(chews([NO, UNREAD, UNREAD, UNREAD]), SaidBy::NotKnown);
+        let bo = SaidBy::Face("f2".into(), 0);
+        assert_eq!(chews([NO, NO, UNREAD, NO]), bo);
         // Both spoke, or a mouth was never read: not known, and never taken for nobody.
         assert_eq!(
             by(&[
