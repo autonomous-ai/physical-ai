@@ -1848,25 +1848,17 @@ mod routine_tests {
     /// Asleep for a moment, as by a privacy slide that is only brushed, it doesn't stretch as after a night.
     #[test]
     fn it_stretches_by_as_much_as_it_slept() {
-        let stretch = |slept_us: u64| {
-            let mut life = life();
-            let woken = night(&mut life) + slept_us;
-            let mut now = START;
-            while now < woken {
-                now += SECOND / 50;
-                life.step(now, &resting());
-            }
-            life.set_rule_asleep(Some(false));
-            let mut least: f64 = 0.0;
-            while now < woken + 5 * SECOND {
-                now += SECOND / 50;
-                least = least.min(life.step(now, &resting()).offsets.head_pitch);
-            }
-            least
+        let life = life();
+        // How far its head lifts while it wakes.
+        let lifts = |slept_us: u64| {
+            let (from, settled) = life.sleeping(START + slept_us, START);
+            let at = |tick: u64| life.waking(START + tick * 20_000, START, from, 1.0 - settled);
+            let lifted = (0..250).map(|tick| -at(tick).0.head_pitch);
+            lifted.fold(0.0, f64::max)
         };
-        let (night, moment) = (stretch(60 * SECOND), stretch(SECOND / 5));
-        assert!(night < -0.03, "{night}");
-        assert!(moment > night / 5.0, "{moment} of {night}");
+        let (night, moment) = (lifts(60 * SECOND), lifts(SECOND / 5));
+        assert!(night > 0.03, "{night}");
+        assert!(moment < night / 5.0, "{moment} of {night}");
     }
 
     /// The rule says awake every second: a person's own sleep (a hand held on
