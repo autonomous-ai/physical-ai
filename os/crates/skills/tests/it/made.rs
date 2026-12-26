@@ -23,12 +23,6 @@ policy = "nudge"
 light = { dim = 1 }
 "#;
 
-fn card(name: &str) -> String {
-    format!(
-        "---\nname: {name}\ndescription: Dims the light a shade at 10 pm.\n---\n\n# Evening dim\n\nAt ten it dims the light a shade.\n"
-    )
-}
-
 fn folders_to(dir: &Path, mode: u32) {
     for entry in fs::read_dir(dir).unwrap().flatten() {
         if entry.file_type().unwrap().is_dir() {
@@ -40,20 +34,48 @@ fn folders_to(dir: &Path, mode: u32) {
 pub(super) fn stored(skills: &Path, name: &str, manifest: &str) -> std::path::PathBuf {
     let folder = skills.join(name);
     fs::create_dir_all(&folder).unwrap();
-    fs::write(folder.join("skill.toml"), manifest).unwrap();
-    fs::write(
-        folder.join("SKILL.md"),
-        card(name).replace("---\n\n", "made: here\nmade_by: voice\n---\n\n"),
-    )
-    .unwrap();
+    // Rebuild the on-disk record from a genuine unsigned format-1 package.
+    // There is no current writer or pending approval in the test.
+    let card = format!(
+        "---\nname: {name}\ndescription: A saved skill.\nmade: here\nmade_by: voice\n---\n\n# {name}\n"
+    );
+    let files = [
+        ("SKILL.md", card.as_bytes()),
+        ("skill.toml", manifest.as_bytes()),
+    ];
+    let listed = package::Manifest {
+        format: 1,
+        name: name.into(),
+        version: "1.0.0".into(),
+        files: files
+            .iter()
+            .map(|(path, data)| package::Entry {
+                path: (*path).to_owned(),
+                size: data.len() as u64,
+                sha256: package::sha256_hex(data),
+            })
+            .collect(),
+    };
+    let bytes = crate::store::tar_of(&[
+        (
+            package::MANIFEST,
+            serde_json::to_vec(&listed).unwrap(),
+            None,
+        ),
+        (&format!("{name}/SKILL.md"), card.into_bytes(), None),
+        (
+            &format!("{name}/skill.toml"),
+            manifest.as_bytes().to_vec(),
+            None,
+        ),
+    ]);
+    let checked = package::read_package_bytes(&bytes, None).unwrap();
+    for (path, bytes) in checked.files {
+        fs::write(folder.join(path), bytes).unwrap();
+    }
     let record = package::Installed {
-        sha256: "ab".repeat(32),
-        manifest: package::Manifest {
-            format: 1,
-            name: name.into(),
-            version: "1.0.0".into(),
-            files: Vec::new(),
-        },
+        sha256: checked.sha256,
+        manifest: checked.manifest,
         from_store: false,
     };
     fs::write(
@@ -84,6 +106,58 @@ fn an_existing_evening_dim_runs_after_the_writer_is_gone() {
             .count();
     }
     assert_eq!(dim, 1);
+}
+
+#[test]
+fn an_existing_greeting_ignores_a_glance_away_but_runs_on_return() {
+    const S: u64 = 1_000_000;
+    const FACE: &[u8] = br#"{"faces":[{"id":1,"xmin":0.4,"xmax":0.6,"ymin":0.3,"ymax":0.55}]}"#;
+    const NOBODY: &[u8] = br#"{"faces":[]}"#;
+    let greetings = |skill: pai_skills::Skill| {
+        let mut engine = pai_skills::Engine::new(vec![skill]);
+        let mut at_s = Vec::new();
+        for at in 0..260u64 {
+            let faces = match at {
+                0..70 => NOBODY,
+                // A frame without the face: a glance away.
+                100 => NOBODY,
+                70..130 => FACE,
+                // Away 70 s, then back.
+                130..200 => NOBODY,
+                _ => FACE,
+            };
+            let mut runs = engine.tick(at * S);
+            runs.extend(engine.observe("humans/faces/tracked", at * S, faces, Some(2_000)));
+            if runs.iter().any(|run| {
+                run.events
+                    .iter()
+                    .any(|event| event.stage == pai_msgs::SkillStage::Triggered)
+            }) {
+                at_s.push(at);
+            }
+        }
+        at_s
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let saved = r#"kind = "installable"
+version = "1.0.0"
+needs = ["body"]
+[permissions]
+topics = ["humans/faces/tracked"]
+body = true
+[trigger]
+topic = "humans/faces/tracked"
+when = "appears"
+absent_for = "1m"
+[ask]
+policy = "nudge"
+[[do]]
+body = { gesture = "greeting" }
+"#;
+    let folder = stored(dir.path(), "face-hello", saved);
+    let skill = pai_skills::load(&folder).unwrap();
+    assert!(skill.made_here);
+    assert_eq!(greetings(skill), [70, 200]);
 }
 
 #[test]
