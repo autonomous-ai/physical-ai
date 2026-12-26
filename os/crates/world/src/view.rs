@@ -1293,6 +1293,27 @@ impl World {
 
     /// `tasks/progress`, from `pai-tasks`: kept, and said again when anything in it changes.
     pub fn work(&mut self, said: pai_msgs::TasksProgress) {
+        self.grown.happened.task_faces = said
+            .tasks
+            .iter()
+            .filter_map(|work| {
+                let line = work.cause.as_ref()?;
+                if work.person.is_some()
+                    || work.goal.is_none()
+                    || work.line_us <= self.grown.happened.forgot_us
+                {
+                    return None;
+                }
+                let face = self
+                    .grown
+                    .happened
+                    .task_faces
+                    .get(line)
+                    .copied()
+                    .or_else(|| self.whose_line(line).0)?;
+                Some((line.clone(), face))
+            })
+            .collect();
         self.grown.work = Some(said.tasks);
     }
 

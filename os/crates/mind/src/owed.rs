@@ -178,6 +178,7 @@ enum Of {
         store_id: String,
         id: u64,
         word: u64,
+        cause: Option<String>,
         /// Memory's id of who asked for it.
         person: Option<String>,
     },
@@ -398,18 +399,75 @@ fn work_item(work: &TaskWork, theirs: bool) -> Value {
     item
 }
 
-/// Whether an answer to the question `work` waits with is theirs to give, who are `person` or somebody
-/// the lamp can't tell: of whoever gave the work, as it is told them alone ([`told_to`]).
-pub(crate) fn may_answer(
-    work: &TaskWork,
+/// Both the telling and the answer name the original speaker. Only the
+/// world that numbered a face can say who gave an unnamed job.
+fn matches_requester(
+    owner: Option<&str>,
+    cause: Option<&str>,
     person: Option<&str>,
+    face: Option<u64>,
     world: &Value,
     private: bool,
-) -> bool {
-    let known = person.zip(work.person.as_deref());
-    let theirs = known.map(|(person, asked)| person == asked);
-    work.asks.is_some()
-        && theirs.unwrap_or_else(|| private && told_to(work, world, private).is_some())
+) -> Option<crate::asked_first::Whose> {
+    use crate::asked_first::Whose;
+    match owner {
+        Some(id) if person == Some(id) => Some(Whose::Person(id.to_owned())),
+        Some(_) => None,
+        None if private => {
+            if let Some(by) = world["happened"]["task_faces"]
+                .get(cause?)
+                .and_then(Value::as_u64)
+            {
+                return (face == Some(by)).then_some(Whose::Face(by));
+            }
+            // A voice out of view, or the world began again. Only the
+            // one person alone here can hear and answer that question.
+            let [one] = world["people"].as_array()?.as_slice() else {
+                return None;
+            };
+            let alone = one["face"]["n"].as_u64()?;
+            if face.is_some_and(|n| n != alone)
+                || person.is_some_and(|id| one["person"].as_str() != Some(id))
+            {
+                return None;
+            }
+            Some(Whose::Face(alone))
+        }
+        None => None,
+    }
+}
+
+pub(crate) fn answerer(
+    work: &TaskWork,
+    person: Option<&str>,
+    face: Option<u64>,
+    world: &Value,
+    private: bool,
+) -> Option<crate::asked_first::Whose> {
+    matches_requester(
+        work.person.as_deref(),
+        work.cause.as_deref(),
+        person,
+        face,
+        world,
+        private,
+    )
+}
+
+fn requester_here(owner: Option<&str>, cause: Option<&str>, world: &Value, private: bool) -> bool {
+    world["people"].as_array().is_some_and(|people| {
+        people.iter().any(|one| {
+            matches_requester(
+                owner,
+                cause,
+                one["person"].as_str(),
+                one["face"]["n"].as_u64(),
+                world,
+                private,
+            )
+            .is_some()
+        })
+    })
 }
 
 /// The word `word` of work `id` as `pai-tasks` keeps it.
@@ -497,20 +555,16 @@ pub(crate) fn audience(person: Option<&str>, world: &Value, private: bool) -> Op
 /// the status, without the person's words. `None` means the news waits.
 /// A question is for whoever gave the work: with others there and them not, it waits.
 pub fn told_to(work: &TaskWork, world: &Value, private: bool) -> Option<bool> {
-    if work.waits_with().is_some() && others_alone(work.person.as_deref(), world) {
-        return None;
+    if work.waits_with().is_some() {
+        return requester_here(
+            work.person.as_deref(),
+            work.cause.as_deref(),
+            world,
+            private,
+        )
+        .then_some(true);
     }
     audience(work.person.as_deref(), world, private)
-}
-
-/// Whether people the lamp knows are there, and `person` isn't one of them.
-fn others_alone(person: Option<&str>, world: &Value) -> bool {
-    let people = world["people"].as_array().map_or(&[][..], Vec::as_slice);
-    let mut known = people
-        .iter()
-        .filter_map(|one| one["person"].as_str())
-        .peekable();
-    person.is_some_and(|asked| known.peek().is_some() && known.all(|id| id != asked))
 }
 
 impl Of {
@@ -585,7 +639,12 @@ fn visit(world: &Value, person: Option<&str>, own: &[crate::Own]) -> String {
 impl Owed {
     /// Whether whoever it is for is there to be told, or asked.
     fn there(&self, world: &Value, private: bool) -> bool {
-        !(self.asks && others_alone(self.of.person(), world)) && self.of.present(world, private)
+        if self.asks
+            && let Of::Work { person, cause, .. } = &self.of
+        {
+            return requester_here(person.as_deref(), cause.as_deref(), world, private);
+        }
+        self.of.present(world, private)
     }
 
     fn new(of: Of, begins: String, item: Value) -> Self {
@@ -1211,9 +1270,31 @@ impl Mind {
     /// Of ended work only whoever may have its words is told, `to`.
     pub(crate) fn owed_note(&self, line: &str, to: To<'_>) -> Option<String> {
         let room = self.senses.world().unwrap_or_default();
+        let speaker = self.sayer_of(line);
         let mut owed = self.owed.lock().ok()?;
         let mut notes = Vec::new();
         for one in owed.iter_mut().filter(|one| !one.said) {
+            if one.asks
+                && let Of::Work { person, cause, .. } = &one.of
+            {
+                let who = match to {
+                    To::Room => speaker.as_ref().and_then(|by| by.person.as_deref()),
+                    To::One(who) => who,
+                };
+                let face = speaker.as_ref().and_then(|by| by.face_n);
+                if matches_requester(
+                    person.as_deref(),
+                    cause.as_deref(),
+                    who,
+                    face,
+                    &room,
+                    matches!(to, To::Room),
+                )
+                .is_none()
+                {
+                    continue;
+                }
+            }
             let theirs = match (&one.of, to) {
                 (Of::Schedule, _) => true,
                 (_, To::Room) | (Of::Photo { .. }, _) => one.there(&room, true),
@@ -1412,6 +1493,7 @@ impl Mind {
                     id: work.id,
                     word: *word,
                     person: work.person.clone(),
+                    cause: work.cause.clone(),
                 };
                 let theirs = work.person.is_some() || private;
                 let mut item = work_item(work, theirs);
@@ -3753,7 +3835,7 @@ mod tests {
             (json!([ben]), Some(3), None),
             (json!([ben, face]), Some(3), None),
             (json!([ben, ana]), Some(3), Some(true)),
-            (json!([face]), Some(3), Some(true)),
+            (json!([face]), Some(3), None),
             (json!([ben]), None, None),
         ] {
             let world = json!({"people": people});
@@ -3766,13 +3848,43 @@ mod tests {
         };
         let world = json!({"people": [ben]});
         assert_eq!(told_to(&ended, &world, true), None);
-        assert!(may_answer(&ended, Some(ANA), &world, true));
-        assert!(!may_answer(
-            &ended,
-            Some("p-00000000000000bb"),
-            &world,
-            true
-        ));
+        assert!(answerer(&ended, Some(ANA), None, &world, true).is_some());
+        assert!(answerer(&ended, Some("p-00000000000000bb"), Some(5), &world, true).is_none());
+        assert!(answerer(&ended, None, Some(5), &world, true).is_none());
+    }
+
+    #[test]
+    fn a_question_from_an_unseen_voice_needs_one_person_alone_in_private() {
+        let work = TaskWork {
+            asks: Some(3),
+            status: WorkStatus::Started,
+            cause: Some("door".to_owned()),
+            person: None,
+            ..works(Some(3)).tasks.remove(0)
+        };
+        let one = json!({"face":{"n":2}});
+        let other = json!({"face":{"n":3}});
+        for (people, private, allowed) in [
+            (json!([]), true, false),
+            (json!([one]), false, false),
+            (json!([one, other]), true, false),
+            (json!([one]), true, true),
+        ] {
+            let world = json!({"people":people});
+            assert_eq!(told_to(&work, &world, private), allowed.then_some(true));
+            for face in [None, Some(2), Some(3)] {
+                assert_eq!(
+                    answerer(&work, None, face, &world, private).is_some(),
+                    allowed && face != Some(3)
+                );
+            }
+        }
+        let mut world = json!({"people":[one],"happened":{"task_faces":{"door":3}}});
+        assert_eq!(told_to(&work, &world, true), None);
+        assert!(answerer(&work, None, Some(2), &world, true).is_none());
+        world["happened"] = json!({});
+        assert_eq!(told_to(&work, &world, true), Some(true));
+        assert!(answerer(&work, None, Some(2), &world, true).is_some());
     }
 
     /// Refused after the talk had told them that it was asked: they are told it didn't begin and why, once

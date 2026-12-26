@@ -7358,6 +7358,10 @@ async fn what_they_say_to_the_agents_question_goes_to_the_agent() {
         fn world(&self) -> Option<Value> {
             let mut world = standing();
             world["people"] = json!([{"person": self.1, "face": {"n": 1, "ids": ["f1"]}}]);
+            if self.1.is_empty() {
+                world["people"][0]["person"] = Value::Null;
+            }
+            world["happened"]["task_faces"] = json!({"l-same":1, "l-other":2});
             world["self"]["tasks"] = json!([self.0]);
             Some(world)
         }
@@ -7575,6 +7579,58 @@ async fn what_they_say_to_the_agents_question_goes_to_the_agent() {
             None,
             "hasn't got yet",
         ),
+        // In a private room neither an unplaced speaker nor a different
+        // face can answer for the person who gave the work.
+        (
+            work(json!({})),
+            "",
+            all,
+            true,
+            None,
+            &took,
+            None,
+            "hasn't got yet",
+        ),
+        (
+            work(json!({"person":null})),
+            BEN,
+            all,
+            true,
+            None,
+            &took,
+            None,
+            "hasn't got yet",
+        ),
+        (
+            work(json!({"person":null,"cause":"l-other"})),
+            "",
+            all,
+            true,
+            None,
+            &took,
+            None,
+            "hasn't got yet",
+        ),
+        (
+            work(json!({"person":null,"cause":"l-door"})),
+            "",
+            all,
+            true,
+            Some("yes"),
+            &took,
+            Some(true),
+            "with a yes",
+        ),
+        (
+            work(json!({"person":null,"cause":"l-same"})),
+            "",
+            all,
+            true,
+            Some("yes"),
+            &took,
+            Some(true),
+            "with a yes",
+        ),
         // It is Ana's to answer, in a private room too.
         (
             work(json!({})),
@@ -7627,6 +7683,8 @@ async fn what_they_say_to_the_agents_question_goes_to_the_agent() {
             Some("conditional") => "Yes, if it costs under 20 euros.",
             _ => "Yes, send it.",
         };
+        // A fresh talker has no local history of the request.
+        assert!(mind.lines.lock().unwrap().is_empty());
         let done = hear(&mind, said_by("l-1", words, Some(0))).await;
         let asks = handed.asks();
         let to = |yes: bool| json!({"task": 7, "word": 5, "yes": yes});
@@ -7643,6 +7701,10 @@ async fn what_they_say_to_the_agents_question_goes_to_the_agent() {
         let asks_made = 1 + usize::from(judged.is_some()) + compared + usize::from(anew);
         assert_eq!(asked.len(), asks_made);
         let talk = &asked[if anew { 2 + compared } else { 0 }].system;
+        if private && who.is_empty() && judged.is_none() {
+            assert!(talk.contains("cannot identify this speaker"), "{talk}");
+            assert!(!talk.contains("answer Ben's mail"));
+        }
         assert!(talk.contains(told), "{told}: {talk}");
         assert_eq!(talk.contains("answered its question"), brought.is_some());
         if judged.is_some() {

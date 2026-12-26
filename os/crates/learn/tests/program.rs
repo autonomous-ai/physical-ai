@@ -58,6 +58,7 @@ fn world(lines: u64) -> serde_json::Value {
         went: None,
     });
     let happened = WorldHappened {
+        task_faces: Default::default(),
         picture: None,
         n: lines,
         entries: entries.collect(),
