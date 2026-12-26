@@ -6882,13 +6882,14 @@ fn perform(
             None => said.went.begun = true,
         }
     }
-    // A light held until its moment ends (a dim, or a colour such as a
-    // pale breath, #1681) waits for that end, asked again meanwhile.
+    // A light held until its trigger ends (a dim, or a colour such as a
+    // pale breath, #1681) waits for that end, however long, asked again
+    // meanwhile.
     let held = end.filter(|_| changed.lit);
     if let Some(end) = held {
         match trigger_ended(&end, stops) {
             Some(stop) => said.cut(&stop, format!("{stop}: no longer held")),
-            None => said.words.push("held until its moment ended".into()),
+            None => said.words.push("held until its trigger ended".into()),
         }
     }
     said.words.extend(glow.and_then(Glow::give_back));
@@ -7126,13 +7127,10 @@ fn wait_out(
     }
 }
 
-/// Waits for a held light's trigger to end, or for a person's stop, which is given. A run the lamp picked
-/// has no trigger to end it: its light goes back once it was up as long as a light may be asked for.
+/// Waits for a held light's trigger to end, or for a person's stop, which is given.
 fn trigger_ended(end: &mpsc::Receiver<()>, stops: Stops) -> Option<Stopped> {
-    let until = clock::now() + pai_skills::MOST_LIGHT;
     loop {
         match end.recv_timeout(SHOW_LOOKS) {
-            Err(mpsc::RecvTimeoutError::Timeout) if clock::now() >= until => return None,
             Err(mpsc::RecvTimeoutError::Timeout) if stops.came() => {
                 return Some(Stopped::by_a_stop());
             }

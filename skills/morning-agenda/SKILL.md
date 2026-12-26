@@ -1,7 +1,7 @@
 ---
 name: morning-agenda
-description: Once a morning, when you have settled at the desk between 7 and 11, the lamp reads you today's Google Calendar, how many events and then each time and title. Needs Google Calendar linked in the app and your face known to the lamp.
-when: Once a morning, when the person it lives with has been at the desk a few minutes, between 7 and 11 and alone, the lamp reads them today's Google Calendar: how many events, then each time and title.
+description: Once a morning, as you start your day at the desk, the lamp reads you today's Google Calendar, how many events and then each time and title. Needs Google Calendar linked in the app and your face known to the lamp.
+when: Reads the person it lives with today's Google Calendar, as they start their day at the desk.
 ---
 
 # Morning agenda

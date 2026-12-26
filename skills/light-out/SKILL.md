@@ -1,7 +1,7 @@
 ---
 name: light-out
 description: When nobody has been at the lamp for a while, its light goes out, like falling asleep, and comes back as it was the moment someone sits down or speaks; it never says a word about it.
-when: When nobody has been at the lamp for ten minutes or more by day, and its light is on, the lamp lets its light go out slowly until somebody is back. Not while somebody may still sit there out of its sight, and not when they asked it to leave the light on.
+when: Lets its own light go out until somebody is back, when nobody has been there for a while and it still burns. Not when they asked it to leave the light on.
 ---
 
 # Light out when you leave

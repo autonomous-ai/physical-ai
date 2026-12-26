@@ -1,7 +1,7 @@
 ---
 name: room-temperature
 description: When the air at the desk has turned warm or cool, the lamp says so once, in one short line of its own words. Installed off: the sensor reads the lamp's own heat.
-when: When the air at the desk has been warmer than 27 or cooler than 19 degrees Celsius for five minutes, the lamp says so in one short line. Once, until the air has been good again.
+when: Says in one short line that it has become too warm or too cold at the desk.
 ---
 
 # Room temperature

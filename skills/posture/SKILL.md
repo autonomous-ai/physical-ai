@@ -1,7 +1,7 @@
 ---
 name: posture
 description: When the lamp's posture reading has read the last minute at the desk (two checks, 30 seconds apart) as bad, the lamp says in one short, kind line which part to ease and how, as V1's posture reminder did.
-when: When the last minutes' readings say somebody at the desk sits in a way that is bad for them, the lamp says in one short, kind line which part to ease and how. One hint about their body an hour is enough, whichever it is.
+when: Says in one short, kind line which part of the body to ease and how, for somebody who sits in a way that is bad for them.
 ---
 
 # Posture

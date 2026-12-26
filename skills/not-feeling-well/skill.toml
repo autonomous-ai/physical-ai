@@ -12,8 +12,8 @@ body = true
 
 [[do]]
 body = { gesture = "sleepy" }          # a slow droop, once
-# A pale, low, slow breath, given back after ten minutes. Without the ring's
+# A pale, low, slow breath, twice, given back after them. Without the ring's
 # light requests it is a steady pale light. Never brighter than the person's
 # light as it begins (#3691): over level 1 a steady pale 1, and over a light
 # that is off nothing.
-light = { colour = "white", level = 2, pattern = { kind = "breathe", period = "10s", low = 1 }, until = "ends", no_brighter = true }
+light = { colour = "white", level = 2, pattern = { kind = "breathe", period = "10s", low = 1 }, for = "20s", no_brighter = true }

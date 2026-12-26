@@ -1,4 +1,4 @@
-# Stuffy air: the lamp droops once, its light a shade dimmer for a while, and says so in one
+# Stuffy air: the lamp droops once, its light a shade dimmer meanwhile, and says so in one
 # short sentence. When, is its `when` in SKILL.md: the lamp picks it (docs/skills.md).
 needs = ["air", "body", "light", "voice"]
 kind = "installable"
@@ -12,5 +12,5 @@ body = true
 
 [[do]]
 body = { gesture = "sleepy" }          # a slow droop
-light = { dim = 1, until = "ends" }    # a shade dimmer, given back after ten minutes
+light = { dim = 1 }                    # a shade dimmer, given back when the line ends
 say = { note = "The air at the desk has turned stuffy. Say so in one short, casual sentence, with at most one practical suggestion, such as letting some fresh air in; no numbers, units or sensor names.", expires = "10m" }

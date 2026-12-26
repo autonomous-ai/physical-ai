@@ -15275,7 +15275,7 @@ fn dusty_air_waits_for_a_pick_and_speaks_once_when_picked() {
     );
 }
 
-/// A skill the lamp picks names its steps by itself, holds its light without a trigger, and puts the light
+/// A skill the lamp picks names its steps by itself, gives its light back with its words, and puts the light
 /// out for while nobody is there: nothing in it waits for a trigger to come true (#12992).
 #[test]
 fn a_picked_skill_needs_no_trigger_for_its_steps_or_its_light() {
@@ -15308,7 +15308,7 @@ fn a_picked_skill_needs_no_trigger_for_its_steps_or_its_light() {
         dims.calls.iter().any(|call| matches!(
             call,
             Call::Dim {
-                until_ends: true,
+                until_ends: false,
                 ..
             }
         )),
@@ -15337,7 +15337,6 @@ fn a_picked_skills_light_and_step_names_are_checked_as_it_loads() {
     let when = "when: When it is dark.\n";
     let step = |light: &str| format!("[[do]]\nlight = {{ {light} }}\n");
     load("alone", when, &step("out = true, until = \"someone\"")).unwrap();
-    load("held", when, &step("dim = 1, until = \"ends\"")).unwrap();
     for (name, light, why) in [
         (
             "a",
@@ -15353,8 +15352,8 @@ fn a_picked_skills_light_and_step_names_are_checked_as_it_loads() {
         let error = load(name, when, &step(light)).unwrap_err();
         assert!(error.contains(why), "{light}: {error}");
     }
-    // Nobody picks one without a sentence, so nothing would ever end it.
-    assert!(load("never", "", &step("dim = 1, until = \"ends\"")).is_err());
+    // Nothing would ever end what a skill without a trigger holds until its trigger ends.
+    assert!(load("never", when, &step("dim = 1, until = \"ends\"")).is_err());
     let error = load(
         "name",
         when,

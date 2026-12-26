@@ -1,7 +1,7 @@
 ---
 name: room-humidity
 description: When the air at the desk has turned humid or dry, the lamp says so once, in one short line of its own words. Installed off: the sensor reads the lamp's own heat.
-when: When the air at the desk has been humid or dry for five minutes, the lamp says so in one short line. Once, until the air has been good again.
+when: Says in one short line that the air at the desk has become too humid or too dry.
 ---
 
 # Room humidity

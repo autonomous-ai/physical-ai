@@ -1,12 +1,12 @@
 ---
 name: tomorrows-plan
-description: Once an evening, when you have settled at the desk between 6 and 9:30 pm, the lamp reads you tomorrow's Google Calendar, how many events and then each time and title. Needs Google Calendar linked in the app and your face known to the lamp.
-when: Once an evening, when the person it lives with has been at the desk a few minutes, between 18:00 and 21:30 and alone, the lamp reads them tomorrow's Google Calendar: how many events, then each time and title.
+description: Once an evening, as your day at the desk comes to its end, the lamp reads you tomorrow's Google Calendar, how many events and then each time and title. Needs Google Calendar linked in the app and your face known to the lamp.
+when: Reads the person it lives with tomorrow's Google Calendar, as their day at the desk comes to its end.
 ---
 
 # Tomorrow's plan
 
-Once an evening, as you have settled at your desk, the lamp tells you what is on your Google
+Once an evening, as your day at the desk comes to its end, the lamp tells you what is on your Google
 Calendar tomorrow: how many events, then each one's time and title ("You have 2 events
 tomorrow. At 10:00, Dentist. ..."). It needs Google Calendar linked in the app: open this
 lamp, then Settings, then Linked accounts.

@@ -53,10 +53,14 @@ pub fn skills(reply: &serde_json::Value) -> Vec<Skill> {
         .collect()
 }
 
-/// What the model is told before the moment: the skills, then `page`, what memory gives of the day.
-fn opening(skills: &[Skill], page: &str) -> String {
+/// What the model is told before the moment: the skills, each with how long ago it was `last` done, then
+/// `page`, what memory gives of the day.
+pub fn opening(skills: &[Skill], last: impl Fn(&str) -> Option<String>, page: &str) -> String {
     let list: Vec<String> = (skills.iter())
-        .map(|skill| format!("- {}: {}", skill.name, skill.when))
+        .map(|skill| match last(&skill.name) {
+            Some(ago) => format!("- {}: {} You last did it {ago}.", skill.name, skill.when),
+            None => format!("- {}: {}", skill.name, skill.when),
+        })
         .collect();
     with_page(&PROMPT.trim().replace("SKILLS", &list.join("\n")), page)
 }
@@ -101,12 +105,12 @@ pub(crate) enum Fits {
 impl Fitting {
     pub fn ask(
         model: &Arc<dyn Model>,
-        skills: &[Skill],
+        opening: &str,
         page: &str,
         moment: String,
         n: u64,
     ) -> (Self, Ask) {
-        let ask = asked(&opening(skills, page), &moment);
+        let ask = asked(opening, &moment);
         let asking = Self {
             n,
             moment,
@@ -210,8 +214,11 @@ mod tests {
         assert_eq!(names, ["sip-of-water", "posture", "morning-mail"]);
         assert_eq!(skills[1].steps, ["neck", "trunk"]);
         assert!(skills[2].page && !skills[0].page);
-        let told = opening(&skills, "What they asked of you:\n1. No water.");
-        assert!(told.contains("\n- sip-of-water: A hint to drink.\n- posture: "));
+        let last = |name: &str| (name == "sip-of-water").then(|| "17 min ago".to_owned());
+        let told = opening(&skills, last, "What they asked of you:\n1. No water.");
+        assert!(told.contains(
+            "\n- sip-of-water: A hint to drink. You last did it 17 min ago.\n- posture: They sit badly.\n"
+        ));
         assert!(told.ends_with("or with: none\n\nWhat they asked of you:\n1. No water."));
     }
 }

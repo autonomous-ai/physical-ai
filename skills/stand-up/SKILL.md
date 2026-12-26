@@ -1,7 +1,7 @@
 ---
 name: stand-up
-description: After someone has sat at the desk over an hour without getting up, the lamp turns to them with a small curious tilt, an invitation to stand and move, with one short, friendly line; never a word about posture.
-when: When somebody has sat at the desk well over an hour without getting up, the lamp turns to them with a small curious tilt and one short, friendly line: an invitation to stand and move. One hint about their body an hour is enough, whichever it is, and none while they have their head down at work.
+description: After someone has sat at the desk for very long without getting up, the lamp turns to them with a small curious tilt, an invitation to stand and move, with one short, friendly line; never a word about posture.
+when: Invites them in one short, friendly line to stand and move, for somebody who has sat for very long without getting up.
 ---
 
 # Stand up

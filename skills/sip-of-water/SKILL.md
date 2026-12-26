@@ -1,7 +1,7 @@
 ---
 name: sip-of-water
-description: After someone has sat at the desk half an hour, the lamp turns to them and its light breathes once, a slow cool blue, a hint to drink some water, with one short, friendly line suggesting a sip.
-when: When somebody has sat at the desk half an hour and hasn't been seen drinking in that time, the lamp turns to them and one short, friendly line suggests a sip of water. One hint about their body an hour is enough, whichever it is, and none while they have their head down at work.
+description: After someone has sat at the desk a while without a drink, the lamp turns to them and its light breathes once, a slow cool blue, a hint to drink some water, with one short, friendly line suggesting a sip.
+when: Suggests a sip of water in one short, friendly line, for somebody who hasn't drunk for a long while.
 ---
 
 # A sip of water

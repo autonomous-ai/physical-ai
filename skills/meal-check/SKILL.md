@@ -1,7 +1,7 @@
 ---
 name: meal-check
 description: When someone has been at the desk through most of lunchtime or dinnertime, the lamp turns to them and asks once, warmly, whether they've eaten.
-when: When it is well into lunchtime (from about 12:45 to 13:30) or dinnertime (from about 19:45 to 20:30) and somebody has sat at the desk for over an hour without being seen eating, the lamp turns to them and asks once a meal, warmly, whether they've eaten.
+when: Asks warmly whether they've eaten, for somebody who has worked through a meal.
 ---
 
 # A meal check

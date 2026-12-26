@@ -1,7 +1,7 @@
 ---
 name: morning-mail
-description: Once a morning, after you have been at the desk 20 minutes between 7 and 11, the lamp tells you who your five newest mails are from and their subjects, never their text. Needs Gmail linked in the app and your face known to the lamp.
-when: Once a morning, when the person it lives with has been at the desk about 20 minutes, between 7 and 11 and alone, the lamp tells them who their five newest mails are from and their subjects, never their text.
+description: Once a morning, once you have settled at the desk, the lamp tells you who your five newest mails are from and their subjects, never their text. Needs Gmail linked in the app and your face known to the lamp.
+when: Tells the person it lives with who their newest mails are from, once they have settled in for the day.
 ---
 
 # Morning mail

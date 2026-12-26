@@ -1,7 +1,7 @@
 ---
 name: comfort-break
-description: After someone has sat at the desk about an hour, the lamp turns to them and says in one short, light line that it's a good moment for a short break.
-when: When somebody has sat at the desk about an hour, the lamp turns to them and says in one short, light line that it's a good moment for a short break. One hint about their body an hour is enough, whichever it is, and none while they have their head down at work.
+description: After someone has sat at the desk for a long while, the lamp turns to them and says in one short, light line that it's a good moment for a short break.
+when: One short, light line that it's a good moment for a break, for somebody who has sat for a long while.
 ---
 
 # A comfort break

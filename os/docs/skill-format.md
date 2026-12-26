@@ -57,8 +57,10 @@ what the lamp says as it calls. The voice
 lists it in place of the description (#6218, skills.md, "Tools for the
 model"); a longer one is left out with a journal line, and the skill loads as without it.
 In a skill without a function, `when` is the one sentence its moment is picked by, at most 300 bytes:
-the whole moment and what lets it wait, in words ("Once an evening, when somebody ..."). `pai-thought`
-is told it in place of the description and the triggers ([0.326](contract/0.326.md)).
+what it does and for whom that is good ("Suggests a sip of water in one short, friendly line, for somebody
+who hasn't drunk for a long while."). Write no hours or minutes in it: they are checked as thresholds, and
+the moment around them is missed. `pai-thought` is told it in place of the description and the triggers,
+with how long ago the skill was last done ([0.326](contract/0.326.md)).
 It can lean only on what that question is told: the day and the time, who is there, for how long and after how
 long away, sitting, their head down or leaned in, how they sat, seen drinking, eating or at a screen, just stood
 up, what was said, music, how the air feels, the lamp's own light and health, its day so far, and what they asked

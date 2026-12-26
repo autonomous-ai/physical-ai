@@ -1,7 +1,6 @@
 skills/daily.rs at::LONG	plumbing	The days' names as `pai-schedule` writes them; nothing is weighed by them.
 skills/glow.rs ANSWER_WITHIN	plumbing	How long a run waits for `pai-act` to answer the ask of its light before it says so and goes on; the light itself is not bounded by it.
 skills/glow.rs GLOW_HOLDS_MS	plumbing	How long one ask of a run's light holds. It is asked again every 10 s, so a program that dies leaves no light on for longer than this. The same 15 s as before, now named for the ask.
-skills/lib.rs MOST_LIGHT	plumbing	The longest a skill's light is up, the bound its `for` has had: one held until its moment ends has nothing else to end it.
 skills/lib.rs PAGE_KEYS	plumbing	The keys of the file format that a skill with page = true may have; any other key belongs to a skill the lamp runs itself
 skills/lib.rs WHEN_PICKED_MOST_BYTES	plumbing	The bound of a line of the skills' list, the message's own.
 skills/lib.rs at most {most} bytes, not empty, with no control characters	plumbing	A journal line: a skill's when over its bound is left out.

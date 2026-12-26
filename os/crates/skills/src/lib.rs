@@ -300,8 +300,6 @@ pub const SHOW_FRAME_US: std::ops::RangeInclusive<u64> = 2_000_000..=20_000_000;
 pub const SHOW_AT_MOST_US: u64 = 60_000_000;
 /// The longest a held-back chance may wait for its conditions.
 const MOST_WAIT_US: u64 = 3_600_000_000;
-/// The longest a skill's light is up: its `for` at most, and one held until its moment ends.
-pub const MOST_LIGHT: std::time::Duration = std::time::Duration::from_secs(600);
 /// How long a face message counts when its header names no lifespan: the
 /// eyes' two seconds. A value on another topic counts until it is replaced.
 pub(crate) const FACE_LIFESPAN_MS: u64 = 2_000;
@@ -6101,16 +6099,15 @@ fn manifest(
                 .into(),
         );
     }
-    // A tool's run has no moment to end it: what it held would be held for
-    // good. The lamp's own pick lets it go in time ([`MOST_LIGHT`]).
-    if ((triggers.is_empty() && when.is_none()) || file.tool.is_some())
+    // A tool's run has no trigger to end it: what it held would be held for
+    // good.
+    if (triggers.is_empty() || file.tool.is_some())
         && steps
             .iter()
             .any(|(_, step)| matches!(step, Step::Call(call) if call.held_until_ends()))
     {
         return Err(
-            "until = \"ends\" is the end of its moment: in a skill with a trigger or a when, and no tool"
-                .into(),
+            "until = \"ends\" is the end of a trigger: in a skill with one and no tool".into(),
         );
     }
     // An item's run has no quiet hours and no end of its own: quiet would be
@@ -6666,7 +6663,7 @@ fn light_call(file: LightFile) -> Result<Call, String> {
         }
     };
     if let Some(lasting) = &file.lasting
-        && u128::from(duration_us(lasting)?) > MOST_LIGHT.as_micros()
+        && duration_us(lasting)? > 600_000_000
     {
         return Err("a light's for is at most 10m".into());
     }
@@ -12344,6 +12341,10 @@ impl Engine {
         );
         if calls.is_empty() {
             return Err("it has nothing to do but at its own moment".into());
+        }
+        // No trigger runs a skill any more, so nothing would end what it holds until its trigger ends.
+        if calls.iter().any(Call::held_until_ends) {
+            return Err("its light has no end once it is asked for".into());
         }
         // Its own words answer the person who asked: said after a second
         // of quiet, as a due reminder's ([`MOST_SAY_PRIORITY`]), never the
