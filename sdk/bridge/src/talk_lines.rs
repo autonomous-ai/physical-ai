@@ -14,11 +14,12 @@
 //! is said to it is told on neither `voice/said` nor `voice/line`. Whoever writes
 //! `hearing/line` marks it: the hearing part, the old voice, or the mind for a
 //! typed one. The marks are kept once for the whole bridge, from its start
-//! ([`Marks`]), so a program that subscribes late misses none. An answer to
-//! anything else, the lamp's own note or a task's news, is told, unless the
-//! newest line heard with words is a marked one: the mind's own word that it is
-//! still here is such a note. Until the bridge has heard a line since it started
-//! it can't know which is which, and tells no answer to any.
+//! ([`Marks`]), so a program that subscribes late misses none. An answer is told
+//! only if the bridge itself heard its line: of one from before it started, and of
+//! the mind's own word after a marked line that it is still here, it can't know
+//! better. The lamp's notes and a task's news answer no line, and are told. What
+//! the old voice had the mind word is a note by its id ([`is_note`]), told unless
+//! the newest line heard with words is a marked one.
 //!
 //! A marked line looks like one with no words on every other topic too: what the
 //! lamp does because of it, by the ids that grow from the line's, is not told,
@@ -96,14 +97,21 @@ fn request(id: &str) -> u64 {
     hasher.finish() >> 11
 }
 
+/// Whether `id` is one the old voice gives a note it hands to the mind to word, an app's line or a
+/// task's news: never on `hearing/line`, whose own ids are `TAG-line-N` or `typed-`. It goes with
+/// the old voice; should the form change, the notes are not told.
+fn is_note(id: &str) -> bool {
+    id.starts_with("voice-") && !id.contains("-line-")
+}
+
 /// What `hearing/line` adds to `voice/heard`: a line that is over, its second
 /// reading too. One with no words made out has an empty text, as the old voice
 /// told it, and a marked one reads the same.
-fn heard(line: &HearingLine, number: Option<u64>) -> Option<Value> {
+fn heard(line: &HearingLine, is_marked: bool, number: Option<u64>) -> Option<Value> {
     if !line.r#final || line.words_unknown || line.again == Some(ReadAgain::Coming) {
         return None;
     }
-    let words = line.words.as_deref().filter(|_| !marked(line));
+    let words = line.words.as_deref().filter(|_| !is_marked);
     Some(json!({
         "text": words.unwrap_or_default(),
         "finished": true,
@@ -175,7 +183,7 @@ pub struct Marks {
     wordless: Ids,
     /// What each of [`BEATS`] last told a program, and when it was published.
     last: HashMap<&'static str, (Value, u64)>,
-    /// The lines heard: an answer to any other id is to a note.
+    /// The lines heard: an answer to any other is not told, but to a note ([`is_note`]).
     known: Ids,
     marked: Ids,
     /// What answers these says a sign-in's code or account: lines, and the
@@ -327,7 +335,10 @@ impl Marks {
                     self.marked.add(line);
                 }
             }
-            if lines().all(|line| self.untold(line)) {
+            let unheard = |line: &String| self.unheard(line);
+            if lines().all(|line| self.untold(line))
+                || decision.cause == MindCause::Line && lines().any(unheard)
+            {
                 self.grown.add(&decision.id);
             }
         }
@@ -348,7 +359,7 @@ impl Marks {
             lines.filter_map(|line| line.get("line").and_then(Value::as_str))
         };
         // One marked among several hides the answer to all; one with no words doesn't.
-        let answers = ids().any(|line| self.marked.has(line))
+        let answers = ids().any(|line| self.marked.has(line) || self.unheard(line))
             || ids().next().is_some() && ids().all(|line| self.untold(line));
         let care = body.get("withheld").and_then(Value::as_str) == Some("care");
         if (answers || care || self.because(body))
@@ -363,6 +374,7 @@ impl Marks {
         let named = |field: &&str| body.get(*field).and_then(Value::as_str);
         let mut because = BECAUSE.iter().filter_map(named);
         because.any(|id| self.untold(id) || self.grown.has(id))
+            || named(&"answers").is_some_and(|line| self.unheard(line))
             || ITSELF.iter().filter_map(named).any(|id| self.grown.has(id))
     }
 
@@ -453,11 +465,17 @@ impl Marks {
         self.marked.has(id) || self.wordless.has(id)
     }
 
-    /// Whether what answers `id` may be told.
+    /// Whether `id` is a line's that the bridge never heard, so whether it was marked is unknown.
+    fn unheard(&self, id: &str) -> bool {
+        !self.known.has(id) && !is_note(id)
+    }
+
+    /// Whether what answers `id` may be told: the bridge heard that line or it is a note, and
+    /// nothing keeps it.
     fn may_answer(&self, id: &str) -> bool {
-        let note = !self.known.has(id);
-        let held = note && (self.newest.as_ref()).is_none_or(|(_, newest)| self.marked.has(newest));
-        !self.untold(id) && !self.secret.has(id) && !held
+        let held =
+            is_note(id) && (self.newest.as_ref()).is_none_or(|(_, newest)| self.marked.has(newest));
+        !self.unheard(id) && !self.untold(id) && !self.secret.has(id) && !held
     }
 
     /// Whether a program may get the lamp's line: not one of its own for care,
@@ -556,7 +574,11 @@ impl Talk {
             let by = message.header.source.as_str();
             if (by == "hear" || self.by_lines && by == "voice")
                 && let Ok(line) = message.parse::<HearingLine>()
-                && let Some(words) = heard(&line, marks.number(&line.line))
+                && let Some(words) = heard(
+                    &line,
+                    marks.marked.has(&line.line),
+                    marks.number(&line.line),
+                )
                 && self.told.add(&line.line)
             {
                 told.extend(old(HEARD, message, &words));
@@ -605,7 +627,8 @@ mod tests {
     }
 
     fn told(line: Value) -> Option<Value> {
-        heard(&serde_json::from_value(line).unwrap(), None)
+        let line = serde_json::from_value(line).unwrap();
+        heard(&line, marked(&line), None)
     }
 
     fn words(text: &str) -> Value {
@@ -747,7 +770,7 @@ mod tests {
 
     #[test]
     fn a_note_s_answer_is_told_once_a_line_has_been_heard() {
-        let note = says("speak", json!({"answers": "note-1"}));
+        let note = says("speak", json!({"answers": "voice-19b.7-0"}));
         assert_eq!(
             run(SAID, "au", std::slice::from_ref(&note)),
             [] as [Value; 0]
@@ -757,7 +780,7 @@ mod tests {
 
     #[test]
     fn a_note_waits_while_the_newest_words_heard_are_marked() {
-        let note = || says("speak", json!({"answers": "note-1"}));
+        let note = || says("speak", json!({"answers": "voice-19b.7-0"}));
         let care = hears(json!({"care": true, "harm": true, "start_us": 5}));
         let mut sound = line(json!({"line": "l2", "start_us": 9}));
         sound.as_object_mut().unwrap().remove("words");
@@ -766,6 +789,40 @@ mod tests {
         assert_eq!(run(SAID, "nw", &parts), [] as [Value; 0]);
         let later = hears(json!({"line": "l3", "start_us": 12}));
         assert_eq!(run(SAID, "nf", &[care, later, note()]).len(), 1);
+    }
+
+    #[test]
+    fn an_answer_to_a_line_the_bridge_never_heard_is_not_told() {
+        // Heard before the bridge started, or the mind's own "still here" after a marked line.
+        for (n, unheard) in ["19b7-line-4", "typed-7-1", "n-19b.7-3", "h-19b.7-1"]
+            .into_iter()
+            .enumerate()
+        {
+            let answer = || says("speak", json!({"answers": unheard}));
+            let parts = [answer(), hears(json!({"start_us": 9})), answer()];
+            for (topic, tag) in [(SAID, "ua"), (SaidLine::TOPIC, "ub")] {
+                assert!(
+                    run(topic, &format!("{tag}{n}"), &parts).is_empty(),
+                    "{unheard}"
+                );
+            }
+        }
+        // The lamp's own news answers no line.
+        assert_eq!(
+            run(SAID, "uc", &[says("speak", json!({"ask": "d1-s1"}))]).len(),
+            1
+        );
+    }
+
+    #[test]
+    fn a_line_marked_while_it_is_said_stays_marked() {
+        let parts = [
+            hears(json!({"final": false, "care": true})),
+            hears(json!({})),
+            says("speak", json!({"answers": "l1"})),
+        ];
+        assert_eq!(run(HEARD, "ma", &parts), [words("")]);
+        assert!(run(SAID, "mb", &parts).is_empty());
     }
 
     #[test]

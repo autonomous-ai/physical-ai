@@ -875,7 +875,7 @@ async fn a_late_subscriber_gets_a_note_s_answer_and_never_one_of_care() {
     let mut got = Vec::new();
     let until = Instant::now() + WAIT;
     while got.len() < 3 && Instant::now() < until {
-        for message in [said("l1"), said("note-1")] {
+        for message in [said("l1"), said("voice-19b.7-1")] {
             speaks
                 .publish_json(pai_bus::monotonic_us(), &message)
                 .unwrap();
