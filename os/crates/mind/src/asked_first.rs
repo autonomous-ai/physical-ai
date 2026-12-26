@@ -248,12 +248,32 @@ pub struct Judging {
 pub(crate) const WHAT_THEY_SAID: &str = include_str!("they_said.md");
 
 /// Asks what `words` are to what somebody was `asked`, who heard the lamp say `own` since. None when
-/// nobody knows what they heard last: then nobody can say what a yes is to.
-pub fn to_judge(asked: &Asked, own: &[crate::Own], words: &str, now_us: u64) -> Option<Ask> {
+/// nobody knows what they heard last: then nobody can say what a yes is to. `others` are the questions that
+/// wait beside it, each with whether it was asked after this one: told of one alone, the model took a "yes"
+/// to the newer for the older once in 15 times, and "both" for neither (Bench M2 on #12992, 27 Dec).
+pub fn to_judge(
+    asked: &Asked,
+    others: &[(bool, String)],
+    own: &[crate::Own],
+    words: &str,
+    now_us: u64,
+) -> Option<Ask> {
     let quoted = |words: &str| words.trim().replace('"', "'");
     let heard = asked.heard(own, now_us)?;
+    let mut beside = String::new();
+    for (after, whether) in others {
+        let when = if *after { "after" } else { "before" };
+        beside.push_str(&format!("\n- asked {when} it: {whether}"));
+    }
+    if !beside.is_empty() {
+        beside = format!(
+            "\nWhat else you asked them, which waits for its own answer:{beside}\n\
+             What they say may be to one of these or to all of them. Say what it is to the question \
+             alone: a yes or a no with nothing more is to the one asked last."
+        );
+    }
     let told = format!(
-        "The question: {}\nThey last heard you say: \"{}\"\nThey said next: \"{}\"",
+        "The question: {}{beside}\nThey last heard you say: \"{}\"\nThey said next: \"{}\"",
         asked.whether,
         quoted(&heard),
         quoted(words)
@@ -803,8 +823,9 @@ mod tests {
             said: true,
             question: "Shall I turn off?".into(),
         };
-        let told =
-            |own: &[crate::Own]| json!(to_judge(&asked, own, "Yes.", now_us).unwrap().messages);
+        let told = |own: &[crate::Own]| {
+            json!(to_judge(&asked, &[], own, "Yes.", now_us).unwrap().messages)
+        };
         let before = own(90, "Good morning.", "m-1");
         let question = own(50, "Shall I turn off?", "l-1");
         let since = own(10, "Shall I dim the light?", "l-2");
@@ -816,6 +837,11 @@ mod tests {
         let judged = told(&both).to_string();
         assert!(judged.contains("dim the light") && !judged.contains("Shall I turn off?"));
         assert!(judged.contains("whether to turn yourself off"));
+        assert!(!judged.contains("What else you asked them"));
+        let mail = [(true, "\"Shall I send it?\"".to_owned())];
+        let beside = to_judge(&asked, &mail, &both, "Yes.", now_us).unwrap();
+        let beside = beside.messages.last().unwrap()["content"].clone();
+        assert!((beside.as_str().unwrap()).contains("- asked after it: \"Shall I send it?\"\n"));
         assert!(!asked.stands(&both[1..], now_us), "nobody heard it");
         // For good: over once the lamp said something else.
         let for_good = Asked {
@@ -825,7 +851,7 @@ mod tests {
         assert!(for_good.stands(&both[..1], now_us) && !for_good.stands(&both, now_us));
         assert!(for_good.stands(&[], now_us), "not told of yet");
         both[1].cut = true;
-        assert!(to_judge(&asked, &both, "Yes.", now_us).is_none());
+        assert!(to_judge(&asked, &[], &both, "Yes.", now_us).is_none());
         // Where one person's yes alone counts, it is told that it may not know whose this was.
         let theirs = Asked {
             whose: Whose::Person("ana".into()),
@@ -914,7 +940,7 @@ mod tests {
         ];
         assert_eq!(asked.last_us(&lines, now_us), 70_000_000);
         // With nothing the voice has told of, nobody knows what they heard.
-        assert!(to_judge(&asked, &[], "Yes.", now_us).is_none());
+        assert!(to_judge(&asked, &[], &[], "Yes.", now_us).is_none());
     }
 
     /// All since they were first asked counts as told, and nothing they didn't hear. The question itself does
