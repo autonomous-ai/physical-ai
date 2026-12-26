@@ -549,7 +549,7 @@ mod tests {
     /// sentence, each at its own sentence and all within what one answer may carry.
     #[test]
     fn a_story_has_a_move_at_every_second_sentence() {
-        let moves = ["look_left", "peek", "shock", "dim", "lean"];
+        let moves = ["tilt", "peek", "shock", "dim", "lean"];
         let part = |n: usize| format!("[{}] Up he went. He looked around. ", moves[n % 5]);
         let story: String = (0..30).map(part).collect();
         let (words, found) = split(&story);

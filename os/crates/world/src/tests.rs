@@ -855,7 +855,12 @@ fn a_turn_away_is_no_leaving_for_the_call_it_answered() {
         by: someone.then_some(pai_msgs::SeenBy::Face),
     };
     let mut world = World::new();
-    world.heard(&heard("hello", true, 1), T0);
+    // Seen saying it: whoever isn't stays by their voice.
+    let seen = HearingLine {
+        face: Some("f1".into()),
+        ..heard("hello", true, 1)
+    };
+    world.heard(&seen, T0);
     world.judged(&judged(1, true), T0);
     world.presence(&presence(true, 0), T0);
     world.presence(&presence(true, 0), T0 + S);

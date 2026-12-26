@@ -6,6 +6,7 @@ use crate::{
     keep::Keep,
     recording,
     service::{Fault, Provider, Service, Setting},
+    setting::with_nearer,
     voices::{Made, Making, News, runtime},
 };
 use pai_bus::{
@@ -13,12 +14,12 @@ use pai_bus::{
     action::{Goal, Outcome as Result_, Server},
     monotonic_us, ready_or,
 };
-use pai_ipc::act_ends::ActEnds;
+use pai_ipc::{act_ends::ActEnds, near::Near};
 use pai_msgs::{
     ActHeldAsk, ActProgress, ActRequest, ActSort, Actor, Audio, CallVerdict, Diagnostic, GateHold,
     GateSenses, GateStop, HearingTurn, Level, MindDecision, PhrasesEnd, RobotOutcome, SaidLine,
-    SpeakerPlay, SpeakerPlayed, TurnState, Voice, VoiceNow, VoicePhrase, VoiceSaying, VoiceState,
-    Went,
+    SpeakerPlay, SpeakerPlayed, TurnState, Voice, VoiceMute, VoiceNow, VoicePhrase, VoiceSaying,
+    VoiceState, Went,
 };
 use serde_json::json;
 use std::{
@@ -54,6 +55,7 @@ pub struct Doors {
     pub stops: Subscriber,
     pub hold: Subscriber,
     pub senses: Subscriber,
+    pub mute: Subscriber,
     pub turns: Subscriber,
     pub verdicts: Subscriber,
     pub decisions: Subscriber,
@@ -82,6 +84,12 @@ impl Doors {
                 NAME,
                 GateSenses::TYPE,
                 GateSenses::WRITERS,
+            )?,
+            mute: bus.subscribe_from(
+                VoiceMute::GATE_TOPIC,
+                NAME,
+                VoiceMute::TYPE,
+                VoiceMute::GATE_WRITERS,
             )?,
             turns: bus.subscribe_typed(HearingTurn::TOPIC, NAME, HearingTurn::TYPE)?,
             verdicts: bus.subscribe_from(
@@ -138,6 +146,8 @@ pub struct Serve {
     /// Whose voice it speaks in now.
     voices: Box<dyn Fn() -> Vec<Setting>>,
     services: Vec<(Setting, Arc<Service>)>,
+    /// The relay's nearer server for the lamp's own voice.
+    near: Near,
     on: Handle,
     news: (mpsc::Sender<News>, mpsc::Receiver<News>),
     play: Publisher,
@@ -165,7 +175,6 @@ pub struct Serve {
     passed: Option<(Provider, Fault)>,
 }
 
-/// The end of what holds for `long` from now.
 /// Its one act, by name.
 const SAYS: &str = "say";
 
@@ -182,6 +191,7 @@ fn writes_down(ends: &ActEnds, ask: &Ask, deadline: Instant) -> Result<(), &'sta
     taken.then_some(()).ok_or("too_late")
 }
 
+/// The end of what holds for `long` from now.
 fn lasts(long: Duration) -> u64 {
     monotonic_us() + long.as_micros() as u64
 }
@@ -203,10 +213,11 @@ impl Serve {
         doors: Doors,
         voices: impl Fn() -> Vec<Setting> + 'static,
     ) -> io::Result<Self> {
-        Ok(Self {
+        let mut serve = Self {
             doors,
             desk: Desk::default(),
             open: HashMap::new(),
+            near: Near::default(),
             voices: Box::new(voices),
             services: Vec::new(),
             on: runtime()?,
@@ -239,7 +250,11 @@ impl Serve {
             kept: None,
             begun: false,
             under_way_until: 0,
-        })
+        };
+        // Before the first ask is taken: whoever waits for the end of what the last voice had learns by
+        // it that nobody will tell.
+        serve.says_now()?;
+        Ok(serve)
     }
 
     /// The folders whose recordings it plays; none without.
@@ -281,6 +296,12 @@ impl Serve {
         }
     }
 
+    /// The relay's nearer server for the lamp's own voice; the relay's own address without.
+    pub fn nearer(mut self, near: Near) -> Self {
+        self.near = near;
+        self
+    }
+
     /// How it is, for `diagnostics`: which voice was set and couldn't speak in the last answer, so that
     /// a person whose own key is refused can be told.
     pub fn is(&self) -> Diagnostic {
@@ -305,6 +326,7 @@ impl Serve {
                 &doors.stops,
                 &doors.hold,
                 &doors.senses,
+                &doors.mute,
                 &doors.turns,
                 &doors.verdicts,
                 &doors.decisions,
@@ -487,11 +509,14 @@ impl Serve {
     /// open connection.
     fn voices(&mut self) -> Arc<Vec<Arc<Service>>> {
         let mut now = Vec::new();
-        for setting in (self.voices)() {
+        for (setting, near) in with_nearer((self.voices)(), &self.near) {
             let kept = self.services.iter().find(|(was, _)| *was == setting);
             let service = match kept {
                 Some((_, service)) => service.clone(),
-                None => match Service::new(setting.clone()) {
+                None => match near.map_or_else(
+                    || Service::new(setting.clone()),
+                    |near| Service::nearer(setting.clone(), near),
+                ) {
                     Ok(service) => Arc::new(service),
                     Err(why) => {
                         eprintln!("pai-speak: a voice can't be asked ({why:?})");
@@ -639,8 +664,13 @@ impl Serve {
                 // A gate that stops says nothing of a mute, neither yes nor no.
                 if senses.why.as_deref() != Some(GateSenses::STOPPING) {
                     self.shut_until = (!senses.open).then(|| lasts(GateSenses::LASTS));
-                    self.muted = senses.shut_by_a_person();
                 }
+            }
+        }
+        // Whether a person shut it is on `gate/muted`, a closed slide too, also while a fault shuts the senses.
+        for message in waiting(&mut self.doors.mute) {
+            if let Ok(mute) = message.parse::<VoiceMute>() {
+                self.muted = mute.muted;
             }
         }
         self.shut_until.take_if(|by| *by <= monotonic_us());

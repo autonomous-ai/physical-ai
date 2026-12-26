@@ -9,7 +9,7 @@
 //! they counted clockwise as a person facing the lamp sees them (pixels 8,
 //! 16 and 24 at three, six and nine o'clock), and every angle here is
 //! counted that way.
-use pai_msgs::{Dials, LightPattern, PatternKind};
+use pai_msgs::{Comes, Dials, LightPattern, PatternKind};
 use pai_ring::{PIXEL_COUNT, Rgb};
 use std::f32::consts::{PI, TAU};
 
@@ -401,10 +401,13 @@ pub struct Face {
     /// goes with it as shown, easing ([`BREATH_DEEP`], [`BREATH_SMALL`]).
     felt: Option<Dials>,
     depth: f32,
-    /// Whether the light shown is the feeling's own ([`Face::feeling`]), and its warmth and direction as shown,
-    /// easing: none, and the light is as asked.
+    /// Whether the light shown is the feeling's own ([`Face::feeling`]), and its warmth and its shape as shown, easing:
+    /// none, and the light is as asked.
     feeling: bool,
-    leans: [f32; 2],
+    warmth: f32,
+    shape: Shape,
+    /// The moving light shown now, as it came.
+    came: Option<Came>,
     /// The speaking face's colour and least glow now, eased toward the
     /// feeling's ([`speaking`]).
     speaking: ([f32; 3], f32),
@@ -418,6 +421,15 @@ pub struct Face {
     /// of the last swings of it (a flash's half) began ([`Face::flash_safe`]).
     rest_shown: Option<Shown>,
     swings: std::collections::VecDeque<u64>,
+}
+
+/// A moving light as it came: the light and since when it moves, when the face first drew it, and the ring as it was
+/// then, which it fades in over.
+#[derive(Clone, Copy, Debug)]
+struct Came {
+    what: (Lit, u64),
+    at_us: u64,
+    over: [[f32; 3]; PIXEL_COUNT],
 }
 
 impl Default for Face {
@@ -458,7 +470,9 @@ impl Face {
             felt: None,
             depth: 1.0,
             feeling: false,
-            leans: [0.0; 2],
+            warmth: 0.0,
+            shape: Shape::BREATH,
+            came: None,
             speaking: (SPEAKING_TINT, SPEAKING_LEAST),
             dims: false,
             dimmed: 1.0,
@@ -775,6 +789,9 @@ impl Face {
             && !settling
             && let Some(pixels) = self.pixels
         {
+            // What comes after them eases from them, as from any other light.
+            let share = |channel: u8| f32::from(channel) / 255.0;
+            self.shown = pixels.map(|p| [share(p.red), share(p.green), share(p.blue)]);
             let scale = |channel: u8| ((u16::from(channel) * u16::from(ceiling) + 127) / 255) as u8;
             return pixels
                 .map(|pixel| Rgb::new(scale(pixel.red), scale(pixel.green), scale(pixel.blue)));
@@ -859,13 +876,28 @@ impl Face {
             Dials::along(felt.energy, [BREATH_SMALL, 1.0, BREATH_DEEP])
         });
         self.depth += (deep - self.depth) * follow(step_us, FEELS_EASE_US);
-        let leans = (self.felt.filter(|_| self.feeling))
-            .map_or([0.0; 2], |felt| [felt.warmth, felt.direction]);
-        for (shown, wanted) in self.leans.iter_mut().zip(leans) {
-            *shown += (wanted - *shown) * follow(step_us, FEELS_EASE_US);
+        // A moving light that comes has its shape at once: it fades in as a whole.
+        let new = (self.pattern)
+            .map(|(_, since)| (self.lit, since))
+            .filter(|now| self.came.is_none_or(|came| came.what != *now));
+        if let Some(now) = new {
+            self.came = Some(Came {
+                what: now,
+                at_us: now_us,
+                over: self.shown,
+            });
         }
-        let [warmth, direction] = self.leans;
-        let lit = self.lit.felt(warmth);
+        let felt = self.felt.filter(|_| self.feeling);
+        let step = if new.is_some() {
+            1.0
+        } else {
+            follow(step_us, FEELS_EASE_US)
+        };
+        self.warmth += (felt.map_or(0.0, |felt| felt.warmth) - self.warmth) * step;
+        self.shape
+            .toward(felt.map_or(Shape::BREATH, Shape::of), step);
+        let shape = self.shape;
+        let lit = self.lit.felt(self.warmth);
         let (tint, least) = speaking(self.felt);
         let comes = follow(step_us, FEELS_EASE_US);
         for (shown, wanted) in self.speaking.0.iter_mut().zip(tint) {
@@ -899,6 +931,19 @@ impl Face {
             let cycles = (now_us.saturating_sub(since) as f64 / period_us) as f32;
             (pattern.kind, cycles, pattern.low)
         });
+        // A light that moves fades in over the ring as it was. Its own motion isn't slowed by it.
+        let faded = (self.came.filter(|_| motion.is_some()))
+            .zip(self.fade_us.filter(|_| own))
+            .map(|(came, fade_us)| {
+                let gone =
+                    now_us.saturating_sub(came.at_us) as f32 * FADE_EASES / fade_us.max(1) as f32;
+                (1.0 - (-gone).exp(), came.over)
+            });
+        let ease = if faded.is_some() {
+            follow(step_us, EASE_US)
+        } else {
+            ease
+        };
         let mut frame = [Rgb::BLACK; PIXEL_COUNT];
         for (pixel, (shown, out)) in self.shown.iter_mut().zip(&mut frame).enumerate() {
             let angle = TAU * pixel as f32 / PIXEL_COUNT as f32;
@@ -910,7 +955,16 @@ impl Face {
                     && !(*kind == PatternKind::Pulse && *cycles >= 1.0)
             };
             let wanted = match motion.filter(moves) {
-                Some(motion) => moving(lit, motion, direction, pixel),
+                Some(motion) => {
+                    let moves = moving(lit, motion, shape, pixel);
+                    faded.map_or(moves, |(share, from)| {
+                        let mut mixed = moves;
+                        for (mixed, from) in mixed.iter_mut().zip(from[pixel]) {
+                            *mixed = from + (*mixed - from) * share;
+                        }
+                        mixed
+                    })
+                }
                 None => look(
                     mood, self.level, seconds, breath, depth, angle, lit, spoken, ceiling, look_to,
                 ),
@@ -1069,8 +1123,7 @@ pub fn toward(xmin: f32, ymin: f32, xmax: f32, ymax: f32) -> [f32; 2] {
 /// shifting.
 /// - Breathe: the whole ring on a sine between the glow of `low` and the
 ///   light's level, from its low. A feeling's own ([`Face::feeling`]) has a
-///   shape too, by its `direction`: toward somebody, a wide bright side goes
-///   round; away, the breath draws in to the foot of the ring.
+///   [`Shape`] too.
 /// - Candle: each pixel wanders at most a fifth under the level (V1's
 ///   candle, `CANDLE_FLICKER_MIN` 0.8), on two slow waves of two and three
 ///   lobes, so neighbours stay close and the shimmer has no beat.
@@ -1082,7 +1135,7 @@ pub fn toward(xmin: f32, ymin: f32, xmax: f32, ymax: f32) -> [f32; 2] {
 fn moving(
     lit: Lit,
     (kind, cycles, low): (PatternKind, f32, u8),
-    direction: f32,
+    shape: Shape,
     pixel: usize,
 ) -> [f32; 3] {
     let glow = |level: u8| LEVEL_GLOW[usize::from(level.clamp(1, LEVELS)) - 1].0;
@@ -1091,13 +1144,14 @@ fn moving(
     let shown = match kind {
         PatternKind::Breathe => {
             let bottom = glow(low);
-            let whole = 0.5 - 0.5 * (TAU * cycles).cos();
-            let shaped = if direction > 0.0 {
-                0.5 + 0.5 * (angle - TAU * cycles).cos()
-            } else {
-                whole * (0.5 - 0.5 * angle.cos()).powi(2)
-            };
-            bottom + (top - bottom) * (whole + (shaped - whole) * direction.abs())
+            let breath = 0.5 - 0.5 * (TAU * cycles).cos();
+            let beat = shape.beat(cycles);
+            let whole = breath + (beat - breath) * shape.beats;
+            let side =
+                (0.5 + 0.5 * (angle - TAU * cycles).cos()) * (1.0 - shape.beats * (1.0 - beat));
+            let foot = whole * (0.5 - 0.5 * angle.cos()).powi(2);
+            let up = whole + (side - whole) * shape.around + (foot - whole) * shape.away;
+            bottom + (top - bottom) * up
         }
         PatternKind::Candle => {
             let wander = 0.5
@@ -1124,6 +1178,75 @@ fn moving(
     };
     lit.tint.map(|channel| channel * shown)
 }
+
+/// How the breath of a feeling's own light moves, made of its dials: each a share from 0 to 1.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Shape {
+    /// It pulls away: the breath draws in to the foot of the ring.
+    away: f32,
+    /// It goes around: a wide bright side goes round, once a breath.
+    around: f32,
+    /// It beats in the breath's place, the more the livelier it is, and wholly from [`LIVELY`] on.
+    beats: f32,
+    /// The beats come in bursts: over half a breath, and then it rests.
+    bursts: f32,
+    /// How many beats a breath has.
+    many: f32,
+}
+
+impl Shape {
+    /// A plain breath of the whole ring.
+    const BREATH: Self = Self {
+        away: 0.0,
+        around: 0.0,
+        beats: 0.0,
+        bursts: 0.0,
+        many: 0.0,
+    };
+
+    fn of(felt: Dials) -> Self {
+        let share = |yes: bool| f32::from(u8::from(yes));
+        let bursts = share(felt.comes == Comes::InBursts);
+        let quicker = ((felt.energy - QUICKER) / (1.0 - QUICKER)).max(0.0);
+        Self {
+            away: (-felt.direction).max(0.0),
+            around: share(felt.comes == Comes::Around),
+            beats: ((felt.energy - 0.5) / (LIVELY - 0.5)).clamp(bursts, 1.0),
+            bursts,
+            // A burst has them in half the time already.
+            many: (BEATS * (1.0 + quicker * (1.0 - bursts))).round(),
+        }
+    }
+
+    /// `step` of the way to another. The beats' number is a count, and changes at once.
+    fn toward(&mut self, to: Self, step: f32) {
+        let ease = |shown: &mut f32, wanted: f32| *shown += (wanted - *shown) * step;
+        ease(&mut self.away, to.away);
+        ease(&mut self.around, to.around);
+        ease(&mut self.beats, to.beats);
+        self.bursts = to.bursts;
+        self.many = to.many;
+    }
+
+    /// Up quickly, a moment at the top, and down to spring again, as a ball does.
+    fn beat(&self, cycles: f32) -> f32 {
+        let run = 1.0 - 0.5 * self.bursts;
+        let part = cycles.rem_euclid(1.0) / run;
+        if part < 1.0 {
+            (PI * self.many * part).sin().abs()
+        } else {
+            0.0
+        }
+    }
+}
+
+/// From this energy on a feeling beats wholly.
+const LIVELY: f32 = 0.8;
+/// And from this on quicker, up to twice as quick with all the energy there is: joy stays apart from excitement.
+const QUICKER: f32 = 0.9;
+/// The beats in one breath of a lively feeling: about one a second, as a body bounces with joy. With all the energy
+/// there is they are two a second: under the three from which flashes trouble some people's eyes ([`Face::flash_safe`]).
+const BEATS: f32 = 4.0;
 
 /// How far under its level a candle dips at most: V1's 0.8 of its colour.
 const CANDLE_DIP: f32 = 0.2;
@@ -2655,6 +2778,42 @@ mod tests {
 
     /// A tap's listening face goes over a light's pixels for its window and the settle back, and
     /// then they are drawn again: one tap doesn't end them for as long as the ring runs.
+    /// An act that drew its own light gives the ring back, and a feeling shows: its light comes over the act's, and the
+    /// person's light under both isn't seen in between (Mood 2 on #12964, 26 Dec).
+    #[test]
+    fn a_feeling_after_a_lights_own_pixels_comes_over_them() {
+        let mut face = Face::new();
+        face.light(Lit::of(true, "white", 2).unwrap());
+        for frame in 0..100_u64 {
+            face.render(Mood::Resting, 0, frame * 20_000, 120);
+        }
+        face.pixels(Some(&[[0, 0, 160]; PIXEL_COUNT]));
+        for frame in 100..150_u64 {
+            face.render(Mood::Resting, 0, frame * 20_000, 120);
+        }
+        let kind = PatternKind::Breathe;
+        let pattern = LightPattern {
+            kind,
+            period_ms: 5_000,
+            low: 1,
+        };
+        face.pixels(None);
+        face.light(Lit::of(true, "warm", 2).unwrap());
+        face.pattern(Some((pattern, 3_000_000)));
+        face.fade(Some(1_600), 3_000_000);
+        face.feels(Some(FeltKind::Amused.dials()));
+        face.feeling(true);
+        let blue = |frame: [Rgb; PIXEL_COUNT]| frame[0].blue;
+        let film: Vec<u8> = (150..200_u64)
+            .map(|frame| blue(face.render(Mood::Resting, 0, frame * 20_000, 120)))
+            .collect();
+        // Blue from the act's pixels down to a warm light's, with no jump: 5 % of its way at most in a frame of 20 ms.
+        assert!(film[0] >= 65, "{film:?}");
+        let falls = |two: &[u8]| two[1] <= two[0] && two[0] - two[1] <= 8;
+        assert!(film.windows(2).all(falls), "{film:?}");
+        assert!(film[49] < 12, "{film:?}");
+    }
+
     #[test]
     fn a_lights_own_pixels_come_back_after_a_tap() {
         let mut face = Face::default();
@@ -2962,7 +3121,141 @@ mod tests {
             .collect()
     }
 
-    /// The light of a feeling says all it is made of: cold makes white cool; toward somebody a bright side goes round,
+    /// The frames at which the ring's light begins a rise of more than a sixth of all it does in the film, and of a step
+    /// in each pixel.
+    fn beats(film: &[[Rgb; PIXEL_COUNT]]) -> Vec<usize> {
+        let light = |frame: &[Rgb; PIXEL_COUNT]| frame.iter().map(|p| f32::from(p.green)).sum();
+        let all: Vec<f32> = film.iter().map(light).collect();
+        let (least, most) = all.iter().fold((f32::MAX, 0.0_f32), |(least, most), now| {
+            (least.min(*now), most.max(*now))
+        });
+        let deep = ((most - least) / 6.0).max(PIXEL_COUNT as f32);
+        let (mut rises, mut low, mut high, mut up) = (Vec::new(), all[0], all[0], false);
+        for (at, now) in all.into_iter().enumerate() {
+            (low, high) = (low.min(now), high.max(now));
+            if !up && now > low + deep {
+                rises.push(at);
+                (up, high) = (true, now);
+            } else if up && now < high - deep {
+                (up, low) = (false, now);
+            }
+        }
+        rises
+    }
+
+    /// A lively feeling beats, about once a second, and twice with all the energy there is; one no livelier than at
+    /// rest goes up and down once. So scared and sad, both cold and low, or surprised and confused, both white, don't
+    /// move alike. In one breath, of 5.2 s.
+    #[test]
+    fn a_lively_feeling_beats_and_a_quiet_one_breathes() {
+        for (kind, many) in [
+            (FeltKind::Excited, 8),
+            (FeltKind::Happy, 4),
+            (FeltKind::Surprised, 4),
+            (FeltKind::Scared, 4),
+            (FeltKind::Playful, 4),
+            (FeltKind::Amused, 4),
+            (FeltKind::Curious, 0),
+            (FeltKind::Confused, 1),
+            (FeltKind::Sad, 1),
+            (FeltKind::Shy, 1),
+        ] {
+            let film = breath_of("white", kind, true);
+            let seen = beats(&film).len();
+            assert!(
+                seen.abs_diff(many) <= usize::from(many > 1),
+                "{kind:?}: {seen} of {many}"
+            );
+        }
+    }
+
+    /// A laugh comes in bursts: from its first moment four quick beats over half a breath, and then it rests, also while
+    /// its light fades in. The beats are nearly as deep as with no fade: a fade is over the ring as it was, and no brake on
+    /// the light's own motion.
+    #[test]
+    fn a_laugh_begins_with_its_beats_and_then_rests() {
+        let film = |fade_ms: Option<u32>| -> Vec<[Rgb; PIXEL_COUNT]> {
+            let mut face = Face::new();
+            face.light(Lit::of(true, "warm", 1).unwrap());
+            for frame in 0..100_u64 {
+                face.render(Mood::Resting, 0, frame * 20_000, 120);
+            }
+            let kind = PatternKind::Breathe;
+            let pattern = LightPattern {
+                kind,
+                period_ms: 5_000,
+                low: 1,
+            };
+            face.light(Lit::of(true, "warm", 2).unwrap());
+            face.pattern(Some((pattern, 2_000_000)));
+            face.fade(fade_ms, 2_000_000);
+            face.feels(Some(FeltKind::Amused.dials()));
+            face.feeling(true);
+            (100..350_u64)
+                .map(|frame| face.render(Mood::Resting, 0, frame * 20_000, 120))
+                .collect()
+        };
+        let swing = |film: &[[Rgb; PIXEL_COUNT]]| {
+            let light =
+                |frame: &[Rgb; PIXEL_COUNT]| frame.iter().map(|p| u32::from(p.green)).sum::<u32>();
+            let all: Vec<u32> = film.iter().map(light).collect();
+            all.iter().max().unwrap() - all.iter().min().unwrap()
+        };
+        let (plain, faded) = (film(None), film(Some(1_600)));
+        for film in [&plain, &faded] {
+            // 2.5 s of beats, then 2.5 s of rest.
+            assert_eq!(beats(&film[..125]).len(), 4);
+            assert!(swing(&film[150..]) * 8 < swing(&film[..125]), "it rests");
+        }
+        assert!(
+            swing(&faded[60..125]) * 10 >= swing(&plain[60..125]) * 9,
+            "{} {}",
+            swing(&faded[60..125]),
+            swing(&plain[60..125])
+        );
+    }
+
+    /// Whatever a feeling is made of, it beats at most twice a second, also in its quickest breath.
+    #[test]
+    fn no_feeling_beats_more_than_twice_a_second() {
+        let quickest_s = *LightPattern::BREATHE_MS.start() as f32 / 1_000.0;
+        for comes in [Comes::Steady, Comes::Around, Comes::InBursts] {
+            for energy in (0..=100_u8).map(|energy| f32::from(energy) / 100.0) {
+                let felt = Dials {
+                    comes,
+                    ..Dials::new(energy, 0.0, 0.0)
+                };
+                let shape = Shape::of(felt);
+                let run_s = quickest_s * (1.0 - 0.5 * shape.bursts);
+                assert!(
+                    shape.many / run_s <= 2.0,
+                    "{felt:?}: {}",
+                    shape.many / run_s
+                );
+            }
+        }
+    }
+
+    /// Looking about and playing go round; joy, though it is toward somebody, moves as one.
+    #[test]
+    fn only_what_comes_around_goes_round() {
+        for (kind, round) in [
+            (FeltKind::Curious, true),
+            (FeltKind::Playful, true),
+            (FeltKind::Happy, false),
+            (FeltKind::Excited, false),
+            (FeltKind::Amused, false),
+        ] {
+            let film = breath_of("white", kind, true);
+            let uneven = |frame: &[Rgb; PIXEL_COUNT]| {
+                let all = frame.iter().map(|pixel| pixel.green);
+                all.clone().max().unwrap() - all.min().unwrap() > 4
+            };
+            assert_eq!(film.iter().any(uneven), round, "{kind:?}");
+        }
+    }
+
+    /// The light of a feeling says all it is made of: cold makes white cool; one that comes around has a bright side going round,
     /// away the breath draws in to the foot, and with neither the whole ring breathes as one. A colour somebody chose
     /// stays, and so does every light that isn't the feeling's own.
     #[test]

@@ -187,30 +187,16 @@ fn action(line: &str) -> Result<Option<Action>, Refused> {
     if what.is_empty() {
         return Err(Refused("an action with nothing to do"));
     }
-    // A body action is one of the opening's moves, and where it aims goes in `at`, so the
-    // writer of `thought/step` carries the move's own name (the PM's 08:05 on #12464).
     let what = match kind {
         Kind::Body if label == "look" => look(&what).ok_or(Refused(NOT_A_MOVE))?.to_owned(),
         Kind::Light => light(&what, &mut args)?,
-        Kind::Body => {
-            let (step, at) = body_move(&what).ok_or(Refused(NOT_A_MOVE))?;
-            if !at.is_empty() && BodyMoveRequest::is_own(step) {
-                args.entry("at".to_owned())
-                    .or_insert_with(|| Value::from(at));
-            }
-            step.to_owned()
-        }
         _ => what,
     };
-    // An act by its name in the library, which `pai-act` knows; how it stands and where it looks
-    // are the body's, and no file's (contract 0.197). Whichever of the two kinds it was written as.
+    // How it stands and where it looks are the body's, and no file's (contract 0.197), and where it
+    // aims goes in `at`. Anything else is an act by its name in the library, which `pai-act` knows.
+    // Whichever of the two kinds it was written as.
     let (kind, what) = match kind {
-        Kind::Body if !BodyMoveRequest::is_own(&what) => {
-            // Its file takes no aim and no level.
-            args.retain(|name, _| ["size", "speed"].contains(&name.as_str()));
-            (Kind::Act, what)
-        }
-        Kind::Act => match body_move(&what).filter(|(step, _)| BodyMoveRequest::is_own(step)) {
+        Kind::Act | Kind::Body => match body_move(&what) {
             Some((step, at)) => {
                 if !at.is_empty() {
                     args.entry("at".to_owned())
@@ -218,7 +204,13 @@ fn action(line: &str) -> Result<Option<Action>, Refused> {
                 }
                 (Kind::Body, step.to_owned())
             }
-            None => (Kind::Act, act_name(&what)),
+            None => {
+                if kind == Kind::Body {
+                    // Its file takes no aim and no level.
+                    args.retain(|name, _| ["size", "speed"].contains(&name.as_str()));
+                }
+                (Kind::Act, act_name(&what))
+            }
         },
         _ => (kind, what),
     };
@@ -235,22 +227,15 @@ fn action(line: &str) -> Result<Option<Action>, Refused> {
     Ok(Some(action))
 }
 
-/// The words a move may begin with, whatever follows it. How the lamp stands (contract 0.119) and
-/// sits (0.148) and where it looks are the body's (`BodyMoveRequest::is_own`); the others are asked
-/// for as the library's acts of these names (`perk up` as `perk_up`).
-pub const MOVES: [&str; 12] = [
-    pai_msgs::BodyMoveRequest::STAND,
-    pai_msgs::BodyMoveRequest::FOLD,
-    pai_msgs::BodyMoveRequest::SHIFT,
-    "nod",
+/// The words a move of the body's own may begin with, whatever follows it: how the lamp stands
+/// (contract 0.119) and sits (0.148), and where it looks.
+pub const MOVES: [&str; 6] = [
+    BodyMoveRequest::STAND,
+    BodyMoveRequest::FOLD,
+    BodyMoveRequest::SHIFT,
     "glance",
-    "lean",
     "look",
     "turn away",
-    "peek",
-    "tilt",
-    "perk up",
-    "bob",
 ];
 
 /// `opening` with the examples' acts that there are (`act/library`): an example that did one that was
@@ -282,9 +267,9 @@ const SIDES: [(&str, &str); 4] = [
     ("look down", "look_down"),
 ];
 
-/// Why a body action is left out: it names no move of the body's. Only that action goes; the
-/// record stands, so a step's talk or light isn't lost for one loose move.
-const NOT_A_MOVE: &str = "a body move not one of the opening's";
+/// Why a look is left out: the body turns to no such place. Only that action goes; the record stands,
+/// so a step's talk or light isn't lost for one loose look.
+const NOT_A_MOVE: &str = "a look at no place of the tool's";
 
 /// Why a light is left out: none of the `light` tool's words, or a time that is no whole seconds.
 const NOT_A_LIGHT: &str = "a light the tool doesn't take";
@@ -345,15 +330,15 @@ pub fn light_call(to: &str, args: &std::collections::BTreeMap<String, Value>) ->
 /// as a loose move does; the record stands.
 const NOT_A_TIMER: &str = "a timer without its seconds";
 
-/// The move `text` names, and where it aims. One of the body's own names exactly
+/// The body's own move `text` names, and where it aims. One of the body's own names exactly
 /// (`pai_msgs::BodyMoveRequest::NAMED`, "look down" written for `look_down`) is taken as it is.
 /// Otherwise one of [`MOVES`] at the start, in any case, and the rest after it: `glance at the
 /// door` gives `("glance", "at the door")`. A look that names its side keeps it, and the rest after
 /// it: `look left at the plant` gives `("look_left", "at the plant")` ([`SIDES`]). `look` alone
 /// turns the head to the face in view, so it takes no aim but "at …": "look away" would turn the
 /// head the opposite way, and is no move (#12524).
-/// `None` when it names no move, or runs one into a word (`nodding`). `turn_away` and `turn-away`
-/// are taken as `turn away`; `perk up`, `perk-up` and `perk_up` are all the body's `perk_up`.
+/// `None` when it names none, as an act of the library does, or runs one into a word (`looking`).
+/// `turn_away` and `turn-away` are taken as `turn away`.
 fn body_move(text: &str) -> Option<(&'static str, &str)> {
     let trimmed = text
         .trim()
@@ -368,9 +353,7 @@ fn body_move(text: &str) -> Option<(&'static str, &str)> {
     let lower = text.to_ascii_lowercase();
     let lower = lower
         .replacen("turn_away", "turn away", 1)
-        .replacen("turn-away", "turn away", 1)
-        .replacen("perk_up", "perk up", 1)
-        .replacen("perk-up", "perk up", 1);
+        .replacen("turn-away", "turn away", 1);
     let sided = lower.replacen("look_", "look ", 1);
     if let Some((name, at)) = SIDES.iter().find_map(|(words, name)| {
         let rest = sided.strip_prefix(words)?;
@@ -409,7 +392,7 @@ fn body_move(text: &str) -> Option<(&'static str, &str)> {
         if step == "look" && !at.is_empty() && !aimed_at {
             return None;
         }
-        Some((if step == "perk up" { "perk_up" } else { step }, at))
+        Some((step, at))
     })
 }
 

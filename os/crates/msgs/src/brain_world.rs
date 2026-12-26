@@ -429,8 +429,8 @@ pub struct WorldFocus {
     pub line: Option<String>,
 }
 
-/// Whether someone is at the lamp, as `room/presence` says it, held a minute
-/// past its nobody: out of the camera's view is not a leaving, and one stay
+/// Whether someone is at the lamp, seen (`room/presence`) or heard saying something to it, held a
+/// minute past the last sign: out of the camera's view is not a leaving, and one stay
 /// keeps its `since_us` through it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorldHere {
@@ -441,6 +441,20 @@ pub struct WorldHere {
     /// when that isn't known: nobody left since `pai-world` started, or the eyes had stopped looking.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub nobody_since_us: Option<u64>,
+    /// With someone here: when somebody last said something to the lamp whom the eyes didn't see
+    /// saying it, so that they may still be there beside whoever is in view. Absent when nobody did
+    /// since someone came.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub heard_us: Option<u64>,
+    /// With nobody in view: when the eyes last saw somebody. Absent while they see somebody. Told from
+    /// their first word of it on: a look away is told so too, and is no leaving.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unseen_since_us: Option<u64>,
+    /// With nobody in view and nobody heard who may still be there (`heard_us`): the last sign of
+    /// anybody, seen or heard. `someone` goes on for as long as a stay is held, so whoever has to know of
+    /// an empty desk goes by this.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_sign_us: Option<u64>,
 }
 
 /// Where the line a person is saying to the lamp is, as `hearing/turn` says
@@ -1015,15 +1029,6 @@ impl GateSenses {
             .lasting(Self::LASTS)
     }
 
-    /// Whether somebody shut them: the slide, a mute, or a lamp put to sleep. Any other reason is a fault, or a gate that
-    /// doesn't know yet, and nobody asked for silence.
-    pub fn shut_by_a_person(&self) -> bool {
-        matches!(
-            self.why.as_deref(),
-            Some("slide" | "muted" | "put_to_sleep")
-        )
-    }
-
     pub fn check(&self) -> Result<(), Invalid> {
         match &self.why {
             Some(why) => check_code("why", why),
@@ -1054,6 +1059,10 @@ pub enum StopBy {
     /// A press the controls read as a stop (`controls/state`'s
     /// `latest_stop`).
     Touch,
+    /// A line `pai-mind` judged a "wait" (`kind: "pause"`, contract 0.346). It ends what a stop ends:
+    /// the lamp stands at ease, and what it was at can be asked for again. Nothing is held after it,
+    /// work for an agent goes on, and `gate/hold` says that the lamp was told to wait.
+    Wait,
 }
 
 /// A person's stop (contract 0.57), as `pai-gate` alone asks it on
@@ -1068,7 +1077,7 @@ pub enum StopBy {
 pub struct GateStop {
     /// The stop's id: the line's for a stop said on a line, `said-<at_us>`
     /// (the verdict's) for one said before any line began, `touch-<n>` for a
-    /// press.
+    /// press, and `wait-` before either of the first two for a "wait".
     pub id: String,
     pub by: StopBy,
     /// When the gate took it, on the host's monotonic clock.
@@ -1099,6 +1108,7 @@ impl GateStop {
         let what = match self.by {
             StopBy::Said => Self::SAID,
             StopBy::Touch => Self::TOUCH,
+            StopBy::Wait => Self::WAIT,
         };
         crate::ActRequest {
             id: self.id.clone(),
@@ -1131,6 +1141,7 @@ impl GateStop {
         let by = match request.action.what.as_str() {
             Self::SAID => StopBy::Said,
             Self::TOUCH => StopBy::Touch,
+            Self::WAIT => StopBy::Wait,
             _ => return None,
         };
         Some(Self {
@@ -1149,6 +1160,7 @@ impl GateStop {
 
     const SAID: &str = "said";
     const TOUCH: &str = "touch";
+    const WAIT: &str = "wait";
 
     pub fn check(&self) -> Result<(), Invalid> {
         check_id("id", &self.id)?;
@@ -1386,6 +1398,23 @@ pub struct GateHold {
     /// Why, as a short code; always given when anything is held.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why: Option<String>,
+    /// With [`GateHold::MAYBE_STOP`], the newest word it holds for ([`crate::StopHeard::word_us`],
+    /// contract 0.338), until `stop/settled` has reached it. `pai-mind` finds here a word it never read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub word_us: Option<u64>,
+    /// The lamp was told to wait, and nobody has spoken to it or touched it since (contract 0.346).
+    /// Nothing is held for it: what it was at is over ([`StopBy::Wait`]), and whoever acts knows why.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub told_to_wait: Option<ToldToWait>,
+}
+
+/// A "wait" said to the lamp (`gate/hold`, and `world/state`'s signals).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ToldToWait {
+    /// The line it was said in, or, before any line began, `said-<at_us>` as [`GateStop::id`] has it.
+    pub line: String,
+    /// When it was said.
+    pub since_us: u64,
 }
 
 impl GateHold {
@@ -1421,6 +1450,12 @@ impl GateHold {
         // reader drop the whole hold (contract 0.9).
         for scope in &self.scopes {
             check_code("scope", scope)?;
+        }
+        if self.word_us.is_some() && self.why.as_deref() != Some(Self::MAYBE_STOP) {
+            return invalid("only what may be a stop is held for a word".into());
+        }
+        if let Some(told) = &self.told_to_wait {
+            check_id("told_to_wait.line", &told.line)?;
         }
         match &self.why {
             Some(why) => check_code("why", why),

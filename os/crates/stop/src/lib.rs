@@ -290,4 +290,11 @@ mod tests {
     fn the_model_built_in_is_the_pinned_one() {
         assert_eq!(pai_name::hear::is_the_stop_model(MODEL), Ok(()));
     }
+
+    /// The contract tells all the sound one hearing is made from, for whoever looks for the word there.
+    #[test]
+    fn a_hearing_is_made_from_as_much_as_is_told() {
+        let window_us = pai_name::hear::WINDOW as u64 * 1_000_000 / 16_000;
+        assert_eq!(pai_msgs::StopHeard::HEARD_OF_US, window_us);
+    }
 }

@@ -26,8 +26,10 @@ The design also gives it `voice/say` to ask, which is not in the code yet.
 | `call/verdict` | kept | `pai-hear`, `pai-mind` |
 | `controls/state` | – | `pai-controls` |
 | `controls/touch` | – | `pai-controls` |
+| `gate/hold` | kept | – |
 | `gate/muted` | kept | – |
-| `stop/heard` | event | `pai-stop` |
+| `stop/heard` | event | `pai-hear`, `pai-stop` |
+| `stop/settled` | kept | `pai-mind` |
 | `voice/state` | – | `pai-speak`, `pai-voice` |
 
 ## What it writes
@@ -35,8 +37,8 @@ The design also gives it `voice/say` to ask, which is not in the code yet.
 | Topic | Kind | Read by |
 |---|---|---|
 | `act/request` | event | `pai-act`, `pai-body`, `pai-light`, `pai-mind`, `pai-skills`, `pai-speak`, `pai-thought`, `pai-voice` |
-| `gate/hold` | kept | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-skills`, `pai-speak`, `pai-tasks`, `pai-voice`, `pai-world`; by the design, not seen in the code: `pai-schedule` |
-| `gate/muted` | kept | `pai-body`, `pai-cloud`, `pai-control`, `pai-controls`, `pai-selftest`, `pai-skills`, `pai-update`, `pai-world`; by the design, not seen in the code: `pai-bridge` |
+| `gate/hold` | kept | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-mind`, `pai-skills`, `pai-speak`, `pai-tasks`, `pai-voice`, `pai-world`; by the design, not seen in the code: `pai-schedule`, `pai-sound` |
+| `gate/muted` | kept | `pai-body`, `pai-cloud`, `pai-control`, `pai-controls`, `pai-selftest`, `pai-skills`, `pai-speak`, `pai-update`, `pai-world`; by the design, not seen in the code: `pai-bridge` |
 | `gate/senses` | kept | `pai-act`, `pai-cloud`, `pai-ears`, `pai-expression`, `pai-eyes`, `pai-hear`, `pai-learn`, `pai-light`, `pai-mind`, `pai-npu`, `pai-skills`, `pai-sound`, `pai-speak`, `pai-thought`, `pai-voice`, `pai-world` |
 | `voice/say` (the design's; not seen in the code) | – | `pai-voice`; by the design, not seen in the code: `pai-actions`, `pai-expression`, `pai-mind`, `pai-skills`, `pai-world` |
 
@@ -53,7 +55,7 @@ The design also gives it `voice/say` to ask, which is not in the code yet.
 - **On a lamp:** `os/deploy/product/pai-gate.service`
 - **Tests:** beside the code and in `os/crates/gate/tests/full_log.rs`, `os/crates/gate/tests/program.rs`, `os/crates/gate/tests/who_tells_the_slide.rs`
 - **Run them,** from `os/`: `cargo test --locked -p pai-gate`
-- **Scenes that check a topic it writes:** `act-nod-called`, `act-rank`, `act-turns`, `act-two-marks`, `answer-noise`, `first-joke`, `first-two-talking`, `idle-shift`, `living-heard`, `seam-answer-waits`, `seam-asked-stop`, `seam-looks-line`, `seam-record`, `seam-same-ask`, `seam-wish-left`, `slide-sleeps`, `thought-feeling-acts`, `thought-hello-waits`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-tools`, `thought-welcome`, `told-to-sleep`
+- **Scenes that check a topic it writes:** `act-dance-wait`, `act-nod-called`, `act-rank`, `act-turns`, `act-two-marks`, `answer-noise`, `first-hold-new-wish`, `first-joke`, `first-two-talking`, `idle-shift`, `living-heard`, `seam-answer-waits`, `seam-asked-stop`, `seam-looks-line`, `seam-record`, `seam-same-ask`, `seam-wish-left`, `slide-sleeps`, `thought-feeling-acts`, `thought-hello-waits`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-tools`, `thought-welcome`, `told-to-sleep`
 
 <!-- /facts -->
 

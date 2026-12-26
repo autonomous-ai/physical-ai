@@ -4,8 +4,8 @@
 use pai_msgs::memory_record::Withheld;
 use pai_msgs::{
     CallVerdict, Called, Happened, HappenedAct, HappenedCut, HappenedFace, HappenedLine,
-    HappenedSaid, HearingLine, MindDecision, OwnLine, RobotOutcome, SaidLine, Went, WorldEventKind,
-    WorldHappened, WorldPicture,
+    HappenedSaid, HearingLine, MindDecision, OwnLine, PersonSlot, RobotOutcome, SaidLine, Went,
+    WorldEventKind, WorldHappened, WorldPicture,
 };
 use std::collections::VecDeque;
 
@@ -157,6 +157,29 @@ impl List {
     /// Whether `line` was over before.
     pub(crate) fn was_heard(&self, line: &str) -> bool {
         (self.lines.iter()).any(|known| known.id == line && known.heard_us.is_some())
+    }
+
+    /// Who said `line` is known only now: its own entry says so, when it said nobody.
+    pub(crate) fn said_by(
+        &mut self,
+        line: &str,
+        (face, who): (&str, Option<PersonSlot>),
+        face_n: Option<u64>,
+        person: Option<String>,
+    ) {
+        let mut its = (self.entries.iter_mut().chain(&mut self.new))
+            .filter(|told| told.r#ref.as_deref() == Some(line));
+        let entry = its.find(|told| {
+            told.heard
+                .as_ref()
+                .is_some_and(|heard| heard.face.is_none())
+        });
+        if let Some(entry) = entry
+            && let Some(heard) = &mut entry.heard
+        {
+            (heard.face, heard.who, heard.person) = (Some(face.to_owned()), who, person);
+            entry.face = face_n.map(|n| HappenedFace { n, away_s: None });
+        }
     }
 
     /// `pai-call`'s last word on a line: in the line's own entry while that isn't told yet.

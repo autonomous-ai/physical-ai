@@ -38,6 +38,10 @@ the detector missed: the bridge.
 | `voice/line`, `act/progress` | a line that `voice/state` never shows as speech, on purpose: a hello, a remark, a skill's words. `voice/line` tells that it begins, and for which ask, and the voice's outcome for that ask that it is over; so do the next line, an answer that begins, and a voice that starts anew. Until then the lamp speaks, as over an answer. Its words are never read |
 | `body/now`, `body/posture`, `body/lease`, `act/now`, `skills/events` | whether it does what somebody or something set going: a move that plays, standing up or folding, a computer that holds the body and moves it, an act somebody asked for or a program began (also one of light alone), a skill. A stop is for that too, never for its breath (contract 0.128). The first and the third from `pai-body` alone, the fourth from `pai-act` alone |
 | `stop/heard` | a stop or a pause, from the stop model (`word`; without one, whichever the words tell), and what it was said over (`over`: words, a move, both or nothing). From `pai-stop` alone, which holds its bar and says it at once: `pai-gate` holds the motors by it, without this judge |
+| `hearing/heard` | up to when `pai-hear` has decided what is in a line and what in none, and the open one: whose a stop word was, or nobody's |
+| `hearing/word` | what stands in the sound a stop word was heard in (contract 0.356): the model says what the word was, and no line is waited for |
+| `voice/saying`, `speaker/played` | which of its own words sounded while a line, or such a word, was heard: told right beside it |
+| `gate/hold` | the word the lamp is held for (`word_us`): one never read here is a stop |
 | `hearing/line` | the final line's words: the backup when no model heard the name, a stop or a pause. An open line's settled words so far: whether they open with the name (contract 0.350), and what is asked at a pause. Never kept or logged |
 | `world/state` | the room and what was said before, for the question about a line nothing called |
 
@@ -96,7 +100,7 @@ A line is called, in this order:
 3. **`for_me`**, any other line: a model is asked, once, when the line's words are in, or at the pause
    that had the same words ("At a pause", below) ([mind.md](mind.md),
    "Was it said to me?"). It is told the words, who is in view, which voice said each line (by the face seen saying it, else by the voice's number, 0.215), how the one who spoke stood to the lamp and what was
-   said before, with the lamp's own words, so "And tomorrow?" after an answer is known for what it is. How long ago the lamp
+   said before, with the lamp's own words, so "And tomorrow?" after an answer is known for what it is, and what the lamp itself was saying as the line was heard (contract 0.356). How long ago the lamp
    spoke calls nothing by itself. No rule of this program's weighs the answer. **So a line it takes
    wrongly as the lamp's is answered.** `pai-mind` starts its answer on the settled verdict.
 
@@ -161,13 +165,18 @@ by a model, with the words as backup, and `pai-call` decides.
   "stop" from "wait") is not judged here before its words are read (contract
   [0.308](contract/0.308.md)): `pai-gate` holds the lamp's own moves and words, and the
   voice goes quiet, at once, by `stop/heard` itself. The line's words then say it once: a
-  stop, a pause for a "wait", or a line like any other. Such a verdict has `stop_sound`,
-  and that ends the hold. With no word in the sound it was none (a click); where nobody could read it, it is a pause.
+  stop, a pause for a "wait", or a line like any other. Such a verdict has `stop_sound`.
+  The hold ends once the word is known, which this judge says on `stop/settled` (contract
+  [0.338](contract/0.338.md)), however long that takes. A line that goes on, beside a radio,
+  needn't be over for it: at its next pause the model is asked whom the words so far were said to, told of the sound, and what it
+  says of the word counts there and then. Where `hearing/heard` says that no line has it, nobody spoke, and
+  it is known at once. A word nobody can judge any more (`pai-hear` is gone, or the gate holds for one that was never read
+  here) is a stop, said with no line. With no word in the sound it was none (a click); where nobody could read it, it is a stop too.
   **Where the words name neither** ("So." for a "Stop!" over a light show, the test lamp, 26 Dec),
   they are something else, or they are written wrong. Neither the sound nor the words can tell: the
   name said by itself scores as high as a stop does. So the model that is asked whom the line was said
-  to is told what the sound was like, and may answer `stop` or `wait` too
-  ([mind.md](mind.md#was-it-said-to-me)). The hold goes on until it has answered. With no answer it is a pause. Of a line that
+  to is told what the sound was like, and may answer `stop` or `wait` too, or `own` for the lamp's own voice
+  ([mind.md](mind.md#was-it-said-to-me)). The hold goes on until it has answered. With no answer it is a stop: a pause is only ever a "wait" that somebody said. Of a line that
   didn't sound like a stop, `stop` is no answer.
   "Hey Lamp" itself sets the stop model off (4 of
   8 calls on a test lamp on 24 December), so a stop word heard up
@@ -193,12 +202,13 @@ by a model, with the words as backup, and `pai-call` decides.
 - **Only `pai-call` turns a pause into a stop,** by the line's words or the model's. A stop word
   that asks nothing, the lamp neither speaking, moving nor running a skill, is said in the journal.
 - **The verdict** has the `kind`, and `open: false`: it is acted on, never
-  answered. `pai-gate` asks a stop on `act/request`; the pause is the talker's.
+  answered. `pai-gate` asks a stop on `act/request`, and a "wait" as well ([0.346](contract/0.346.md)).
 - **The newest verdict on a line stands.** A line over the lamp's words is
   stopped as its word is heard. If its words then ask
   more ("stop, what time is it?"), or the model was wrong, it is
   judged as any other line.
-- **Nothing here remembers that the lamp was told to wait** (0.308): a "wait" ends its words. Whom a "wait"
+- **Nothing here remembers that the lamp was told to wait** (0.308): a "wait" ends what runs, and `pai-gate`
+  says on `gate/hold` that it was said, until somebody speaks to the lamp (0.346). Whom a "wait"
   or a "go on" was for with the lamp quiet, the model says, as of any line.
 
 **The lamp's own voice** can set the model off when a story has "stop" or

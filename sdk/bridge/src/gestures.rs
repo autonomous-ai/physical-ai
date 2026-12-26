@@ -596,7 +596,7 @@ mod tests {
             json!({"gesture": "bob"}),
             json!({"gesture": "idle"}),
             json!({"gesture": "nod", "replace": true}),
-            json!({"move": {"name": "nod", "step_ms": 600, "frames": frames}}),
+            json!({"move": {"name": "look_up", "step_ms": 600, "frames": frames}}),
             json!({"move": {"name": "mine", "step_ms": 600, "frames": []}}),
         ] {
             assert!(asks(straight.clone()).is_none(), "{straight}");

@@ -42,6 +42,9 @@ pub struct Now {
     /// The light that shows, whose it is and since when (`self.light`), so the stream doesn't ask
     /// for the one it already has.
     pub light: Option<pai_msgs::WorldLight>,
+    /// When it was told to wait, while nobody has spoken to it or touched it since
+    /// (`signals.told_to_wait`, contract 0.346).
+    pub told_to_wait: Option<u64>,
     /// What was asked and still waits for its turn, from `act/now` ([`Now::waits`]).
     pub waiting: Vec<Waiting>,
     /// What a new lamp has not met yet (`self.meeting`, contract 0.212).
@@ -144,6 +147,7 @@ impl Now {
             eyes: serde_json::from_value(world["seen"]["light"].clone()).ok(),
             hand,
             light: crate::light_of(world),
+            told_to_wait: world["signals"]["told_to_wait"]["since_us"].as_u64(),
             waiting: Vec::new(),
             meeting: serde_json::from_value(lamp["meeting"].clone()).ok(),
             unwell: serde_json::from_value(lamp["unwell"].clone()).unwrap_or_default(),
@@ -224,6 +228,14 @@ impl Now {
             if let Some(what) = what {
                 text.push_str(&format!("Someone {what}, for {}.\n", long(*since)));
             }
+        }
+        if let Some(since) = self.told_to_wait {
+            // Told only that nobody had spoken since, the thinking took up the story by itself a minute later, 27 of 52
+            // times; told whose it is to say, 0 of 52 (Builder 4's count on #12964, 26 Dec).
+            text.push_str(&format!(
+                "Someone told you to wait, {} ago, and nobody has told you to go on since. When to go on is theirs to say.\n",
+                long(since)
+            ));
         }
         if let Some(posture) = &self.posture {
             text.push_str(&format!(
@@ -374,6 +386,22 @@ fn new_here(met: &pai_msgs::SetupMeeting) -> String {
         text.push_str("You are being updated, and will start again when it is done.\n");
     }
     text
+}
+
+/// Whether a hand is on its head, in words (contract 0.360): that none is, too. Told only that it has
+/// pads there, the talk said that it felt a hand when nobody touched it (a lamp, 26 Dec). For the talk
+/// alone, until the thinking's steps are counted with it.
+pub fn head(world: &Value, now_us: u64) -> Option<String> {
+    let felt = world["signals"]["head"].clone();
+    let felt: pai_msgs::HeadFelt = serde_json::from_value(felt).ok()?;
+    let long = |since_us: u64| for_how_long(now_us.saturating_sub(since_us));
+    Some(match (felt.hand, felt.since_us.map(long)) {
+        (Some(true), Some(long)) => format!("A hand is on your head now, for {long}."),
+        (Some(false), Some(long)) => {
+            format!("No hand is on your head now, and you have felt none there for {long}.")
+        }
+        _ => "You can't tell now whether a hand is on your head.".to_owned(),
+    })
 }
 
 /// Whether the last face it saw has gone, and isn't only out of view for a moment as somebody looks

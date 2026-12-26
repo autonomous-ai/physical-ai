@@ -4,8 +4,14 @@
 //! What it is for, what it asks and what came of it are told only to whoever asked for it, as they
 //! say the line, and to anybody in a private room (`PAI_PRIVATE_ROOM`). Everybody else, and whoever
 //! the lamp can't tell, hears that there is work, and its number: a stop names it by that.
+//!
+//! The view holds the beginning of a long result. The rest is `pai-tasks`' (`tasks/read`): read as
+//! the lamp tells it by itself (`crate::owed`), and by [`READ`] when they ask for it.
+use crate::acts::{Actors, WORK_READ, not_taken};
+use crate::model::Call;
 use crate::timers::To;
-use pai_msgs::{TaskWork, WaitsFor, WorkStatus};
+use crate::{Mind, clock};
+use pai_msgs::{TaskWords, TaskWork, WaitsFor, WorkStatus};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::time::Duration;
@@ -18,6 +24,87 @@ pub(crate) const NOT_STOPPED: &str = "is still under way: its stop was asked for
 /// How work stands that was handed over while nobody can tell whether it began.
 pub(crate) const UNSURE: &str =
     "handed over, but nobody can tell whether it began: it may be going on there or not";
+
+/// The whole of what came of work, for whoever may hear it.
+pub(crate) const READ: &str = "read_work";
+
+/// [`READ`] as the model is given it, while there is work of theirs with more to read.
+pub(crate) fn tool() -> Value {
+    json!({"type": "function", "function": {
+        "name": READ,
+        "description": "Get all that came of a piece of work, when you were given its beginning. \
+            Then answer from it; and when they ask to hear it, or all of a list, read it to them \
+            as it is written, to its end.",
+        "parameters": {"type": "object", "properties": {
+            "number": {"type": "integer", "description": "the work's number"}},
+            "required": ["number"]},
+    }})
+}
+
+/// Whether `one` is theirs to hear of, who said the line.
+fn is_theirs(one: &TaskWork, to: To<'_>) -> bool {
+    match to {
+        To::Room => true,
+        To::One(person) => person.is_some() && one.person.as_deref() == person,
+    }
+}
+
+/// Whether there is more to read of any of `work` that is theirs.
+pub(crate) fn to_read(work: &[TaskWork], to: To<'_>) -> bool {
+    work.iter().any(|one| one.goes_on() && is_theirs(one, to))
+}
+
+/// The whole words of `work`, of `pai-tasks`' store `store_id`. Blocking.
+pub(crate) fn words_of(
+    actors: &dyn Actors,
+    store_id: &str,
+    work: &TaskWork,
+) -> Result<TaskWords, String> {
+    let ask = format!("work-read-{}-{}", work.id, clock::now_us());
+    let body = json!({"store_id": store_id, "id": work.id});
+    let words = actors.ask(WORK_READ, &ask, &body)?;
+    serde_json::from_value(words).map_err(|_| "no_answer".to_owned())
+}
+
+impl Mind {
+    /// The model's [`READ`] at `line`, which `person` said. A read: nothing joins the decision's acts.
+    pub(crate) async fn read_work(&self, line: &str, call: &Call, person: Option<String>) -> Value {
+        let to = match self.senses.private_room() {
+            true => To::Room,
+            false => To::One(person.as_deref()),
+        };
+        let now = self.works.lock().ok().and_then(|now| now.clone());
+        let one = now.and_then(|now| {
+            let of = |one: &TaskWork| call.args["number"] == one.id && is_theirs(one, to);
+            let one = now.tasks.into_iter().find(of)?;
+            Some((now.store_id, one))
+        });
+        let Some((store_id, one)) = one else {
+            return not_taken("no_such_work_of_theirs");
+        };
+        let actors = self.actors.clone();
+        let read = move || words_of(actors.as_ref(), &store_id, &one);
+        let read = tokio::task::spawn_blocking(read).await;
+        let read = read.unwrap_or_else(|_| Err("failed".to_owned()));
+        // Its words are never logged: only how many there are.
+        let long =
+            (read.as_ref()).map(|words| words.note.as_ref().map(|note| note.chars().count()));
+        eprintln!("pai-mind: line {line}: read_work, characters: {long:?}");
+        match read {
+            Ok(words) => {
+                let mut told = json!({"ok": true, "asked": words.goal, "text": words.note});
+                if words.cut {
+                    told[GOES_ON] = true.into();
+                }
+                told
+            }
+            Err(why) => not_taken(&why),
+        }
+    }
+}
+
+/// Beside a text that isn't there to its end.
+pub(crate) const GOES_ON: &str = "its_end_is_missing";
 
 /// The work as `world` has it; none while nobody knows.
 pub fn of(world: &Value) -> Option<Vec<TaskWork>> {
@@ -39,18 +126,14 @@ pub fn told(work: &[TaskWork], to: To<'_>, now_us: u64) -> String {
     );
     for one in work {
         told.push('\n');
-        told.push_str(&each(one, to, now_us));
+        told.push_str(&line(one, is_theirs(one, to), now_us));
     }
     told
 }
 
 /// How one work stands, with its words if they are for whoever is told (`to`).
 pub fn each(work: &TaskWork, to: To<'_>, now_us: u64) -> String {
-    let theirs = match to {
-        To::Room => true,
-        To::One(person) => person.is_some() && work.person.as_deref() == person,
-    };
-    line(work, theirs, now_us)
+    line(work, is_theirs(work, to), now_us)
 }
 
 /// Whether what `whose` asked for is another's than `who`'s, for all that is known of the two.
@@ -102,8 +185,12 @@ fn line(work: &TaskWork, theirs: bool, now_us: u64) -> String {
     let why = work.why.clone().filter(|why| why != TaskWork::NOT_STOPPED);
     let note = note.or_else(|| quoted(&why));
     let note = note.map_or_else(String::new, |note| format!(": {note}"));
+    let more = match theirs && work.goes_on() {
+        true => format!(" (its beginning: {READ} has all of it)"),
+        false => String::new(),
+    };
     format!(
-        "- {whose} (number {}), asked for {since}: {stands}{note}",
+        "- {whose} (number {}), asked for {since}: {stands}{note}{more}",
         work.id
     )
 }
@@ -174,6 +261,25 @@ mod tests {
             (work.status, work.waits_for) = (WorkStatus::Started, waits_for);
             let said = told(&[work.clone()], To::Room, 12 * MIN_US);
             assert!(said.ends_with(NOT_STOPPED), "{said}");
+        }
+    }
+
+    /// Only its beginning is in the view: whoever may hear it is told that there is more, and the
+    /// model is given the way to it.
+    #[test]
+    fn a_long_result_says_that_there_is_more_to_whoever_may_hear_it() {
+        let mut long = work().remove(2);
+        assert!(!to_read(std::slice::from_ref(&long), To::Room));
+        long.note = Some("x".repeat(299) + "…");
+        let work = [long];
+        for (to, theirs) in [
+            (To::Room, true),
+            (To::One(Some(ANA)), true),
+            (To::One(Some("p-fedcba9876543210")), false),
+            (To::One(None), false),
+        ] {
+            assert_eq!(to_read(&work, to), theirs);
+            assert_eq!(told(&work, to, 12 * MIN_US).contains(READ), theirs);
         }
     }
 

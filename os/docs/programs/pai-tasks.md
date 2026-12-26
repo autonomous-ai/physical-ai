@@ -60,7 +60,7 @@ It hands long work to an agent, such as a coding agent on the person's computer 
 - **On a lamp:** `os/deploy/product/pai-tasks.service`
 - **Tests:** beside the code and in `os/crates/tasks/tests`
 - **Run them,** from `os/`: `cargo test --locked -p pai-tasks`
-- **Scenes that check a topic it writes:** `act-two-marks`, `thought-skill-twice`
+- **Scenes that check a topic it writes:** `act-two-marks`, `task-long`, `thought-skill-twice`
 
 <!-- /facts -->
 
@@ -70,7 +70,7 @@ The ruling is in [design-rules.md](../design-rules.md). The audit of 24 Dec 2026
 
 | Rule | What replaces it |
 |---|---|
-| How long a task's spoken answer is (`TELL_LINE`, and the 800 and 1,200 characters in `guidance_for`) | The agent's answer reaches the brain as a fact, and the brain words it |
+| How long a skill's spoken answer is (`TELL_LINE`) | The agent's answer reaches the brain as a fact, and the brain words it |
 | A result can be said for 10 min only (`SPEECH_AGE_MS`) | It comes with its age |
 | An answer is told only after a second look 10 s later (`WATCH_CONFIRM_MS`) | The fault under it: a turn that waits for its own background work reads as idle |
 | An answer not yet told loses its session after 60 s (`UNTOLD_CLOSE_MS`) | It closes when the answer was told |
