@@ -1475,7 +1475,9 @@ impl Days {
     /// in the whole store, as each scope counts its ids by itself. With a
     /// question, words, names and, with `fused`, meaning rank them together;
     /// with none, the newest first. What was kept on the days asked for is found
-    /// beside what the question finds ([`Self::kept_on`]). With `words_first`,
+    /// beside what the question finds ([`Self::kept_on`]), and after both what else
+    /// was said on them: the days say which lines, the question which come first
+    /// when they don't all fit. With `words_first`,
     /// words and names alone, and the question's meaning is begun for the next.
     /// Whether there was more.
     pub(crate) fn recall_with_room(
@@ -1505,32 +1507,30 @@ impl Days {
             }
             _ => vec![Vec::new(); scopes.len()],
         };
+        // The same days with no question, which a guest's own lines aren't asked for with.
+        let days_alone = (query.is_some() && ask.day.is_some() && !wider.guest).then_some(Ask {
+            query: None,
+            ..*ask
+        });
         let mut any_more = false;
         let mut ranked = Vec::new();
         let mut all = BTreeMap::new();
+        let mut besides = Vec::new();
         for (scope, meant) in scopes.into_iter().zip(&meant) {
             let meant = wider.fused.then_some(meant.as_slice());
             let (found, more, _) =
                 self.find_more_fused(scope, ask, &[], false, false, wider, meant)?;
             any_more |= more;
-            // Corrections can have changed this order or added records. Resolve
-            // the final ids in one read within this scope, in their given order.
-            let ids: Vec<_> = found.iter().map(|r| r.id).collect();
-            let numbers = self.ranked_rows(scope, &ids, "e.rid", |r| r.get::<_, u64>(0))?;
-            let mut lines = Vec::with_capacity(found.len());
-            for (record, number) in found.into_iter().zip(numbers) {
-                if let Some(entry) = record.legacy() {
-                    lines.push(Numbered {
-                        number,
-                        scope: scope.clone(),
-                        entry,
-                        changed: false,
-                    });
-                }
-            }
+            let lines = self.numbered_lines(scope, found)?;
             for list in [lines, self.kept_on(scope, ask, wider)?] {
                 ranked.push(list.iter().map(|line| line.number).collect::<Vec<_>>());
                 all.extend(list.into_iter().map(|line| (line.number, line)));
+            }
+            if let Some(days) = &days_alone {
+                let (said, more, _) =
+                    self.find_more_fused(scope, days, &[], false, false, wider, None)?;
+                any_more |= more;
+                besides.extend(self.numbered_lines(scope, said)?);
             }
         }
         let order = if query.is_some() {
@@ -1542,11 +1542,34 @@ impl Days {
                 .sort_by_key(|number| std::cmp::Reverse((all[number].entry.at_unix_ms(), *number)));
             newest
         };
-        let found = order
+        let mut found: Vec<Numbered> = order
             .iter()
             .filter_map(|number| all.remove(number))
             .collect();
+        besides.retain(|line| !order.contains(&line.number));
+        besides.sort_by_key(|line| std::cmp::Reverse((line.entry.at_unix_ms(), line.number)));
+        found.append(&mut besides);
         Ok((found, any_more))
+    }
+
+    /// `found` of `scope`, each with its number. Corrections can have changed
+    /// their order or added records: the final ids are resolved in one read
+    /// within this scope, in their given order.
+    fn numbered_lines(&self, scope: &Person, found: Vec<Record>) -> Result<Vec<Numbered>> {
+        let ids: Vec<_> = found.iter().map(|r| r.id).collect();
+        let numbers = self.ranked_rows(scope, &ids, "e.rid", |r| r.get::<_, u64>(0))?;
+        let mut lines = Vec::with_capacity(found.len());
+        for (record, number) in found.into_iter().zip(numbers) {
+            if let Some(entry) = record.legacy() {
+                lines.push(Numbered {
+                    number,
+                    scope: scope.clone(),
+                    entry,
+                    changed: false,
+                });
+            }
+        }
+        Ok(lines)
     }
 
     /// What was kept in `person`'s scope on the days asked for, the newest first;
@@ -1612,6 +1635,25 @@ impl Days {
             Ok((r.get(0)?, r.get(1)?))
         })?;
         Ok(counted.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// How many exchanges `person`'s scope has on the days `ask` names, whatever its words: by the same
+    /// rules as the read of those days with no question. None when it names no day.
+    pub(crate) fn how_many_said(
+        &self,
+        person: &Person,
+        ask: &Ask<'_>,
+        wider: Wider,
+    ) -> Result<Option<u64>> {
+        let Some(first) = ask.day else {
+            return Ok(None);
+        };
+        let last = wider.last_day.unwrap_or(first);
+        let mut counted = self.db.prepare_cached(
+            "SELECT count(*) FROM entries WHERE person=?1 AND kind='exchange' AND active=1 AND coalesce(category,'')!='talk' AND day BETWEEN ?2 AND ?3",
+        )?;
+        let days = params![person.as_str(), first.to_string(), last.to_string()];
+        Ok(Some(counted.query_row(days, |r| r.get(0))?))
     }
 
     /// Look up one scope's matching rows in one statement. Drive the indexed

@@ -223,6 +223,8 @@ pub struct Found {
     pub lines: Vec<String>,
     /// The kept ones among them, by memory's number, which [`CORRECT`] may name, with their words.
     pub kept: Vec<(u64, String)>,
+    /// How many exchanges the days asked for have besides: more than one answer tells.
+    pub not_told: u64,
 }
 
 /// Why nothing came of a [`RECALL`], as the model is told it.
@@ -280,6 +282,29 @@ pub fn alone_in_view(world: Option<&Value>) -> Option<String> {
     pai_msgs::known::is_person_id(id).then(|| id.to_owned())
 }
 
+/// What was found, as the model is told it. A day that isn't told whole says how much more it has: taken for
+/// all of it, it was told as a day on which nobody came, though memory had both visitors (eight of nine wrong
+/// answers, core-loop-m2, 27 Dec). Asked for with words (`by_words`) or alone, it can be too long for one answer.
+pub fn told(found: Found, by_words: bool) -> Value {
+    let mut told = if found.lines.is_empty() {
+        json!({"ok": false, "why": why::NOTHING_FOUND})
+    } else {
+        json!({"ok": true, "found": found.lines})
+    };
+    if found.not_told > 0 {
+        let how = match by_words {
+            true => "Ask for fewer days, or with other words.",
+            false => "Ask for the days with words to look for something among them.",
+        };
+        let besides = format!(
+            "Exchanges of those days that aren't told here: {}. {how}",
+            found.not_told
+        );
+        told["besides"] = besides.into();
+    }
+    told
+}
+
 impl Mind {
     /// [`last_told`] of the one person in view, by the lamp's clock.
     pub(crate) async fn last_note(&self, of: &MemoryOfPerson, world: Option<&Value>) -> String {
@@ -335,16 +360,16 @@ impl Mind {
             Err(why) => return json!({"ok": false, "why": why}),
         };
         let senses = self.senses.clone();
+        let by_words = !asked.words.is_empty();
         let found = tokio::task::spawn_blocking(move || senses.think_back(&asked)).await;
         let found = found.unwrap_or(Err(why::AWAY));
         // Its words are never logged: only of how many days they are.
         let how = found.as_ref().map(|found| found.lines.len());
         eprintln!("pai-mind: line {}: recall, days: {how:?}", line.line);
         match found {
-            Ok(found) if found.lines.is_empty() => json!({"ok": false, "why": why::NOTHING_FOUND}),
-            Ok(found) => {
-                kept.extend(found.kept);
-                json!({"ok": true, "found": found.lines})
+            Ok(mut found) => {
+                kept.append(&mut found.kept);
+                told(found, by_words)
             }
             Err(why) => json!({"ok": false, "why": why}),
         }
@@ -364,6 +389,35 @@ mod tests {
             until_unix_ms: None,
             secret: false,
         }]
+    }
+
+    /// Nothing found by the words is told apart from a day on which nothing was said.
+    #[test]
+    fn what_the_words_did_not_find_of_a_day_is_told() {
+        let of = |lines: &[&str], not_told, by_words| {
+            let lines = lines.iter().map(|&line| line.into()).collect();
+            let found = Found {
+                lines,
+                not_told,
+                ..Found::default()
+            };
+            told(found, by_words)
+        };
+        let found = |lines: &[&str], not_told| of(lines, not_told, true);
+        let nothing = json!({"ok": false, "why": why::NOTHING_FOUND});
+        assert_eq!(found(&[], 0), nothing);
+        assert_eq!(found(&["a"], 0), json!({"ok": true, "found": ["a"]}));
+        for lines in [&[][..], &["a"]] {
+            let besides = found(lines, 6)["besides"].clone();
+            let besides = besides.as_str().unwrap();
+            assert!(besides.contains("here: 6. Ask for fewer days"), "{besides}");
+        }
+        // Asked for alone: with words the days bring what these find first.
+        let besides = of(&["a"], 11, false)["besides"].to_string();
+        assert!(
+            besides.contains("here: 11. Ask for the days with words"),
+            "{besides}"
+        );
     }
 
     /// Past its time a wish is told nowhere, whatever a topic still holds.
