@@ -12574,6 +12574,48 @@ fn stationary_pressure_remains_a_hand_when_it_eases_above_half_the_bound() {
     }
 }
 
+/// At contact the roll is twenty counts from home. The hand then leaves.
+/// The motor alone could move it away from the point of contact.
+fn brief_grip(stand_roll: f32) {
+    let pressed = GLANCE_UNTIL;
+    let gone = pressed + Duration::from_millis(200);
+    let at = HOME[1] + 20;
+    let mut seen = Vec::new();
+    let (report, _) = rest_glances_watched(
+        |lamp, limits| {
+            limits.give_way = Some(GiveWay::Return);
+            limits.limp = true;
+            limits.stand_roll = stand_roll;
+            lamp.hands.push((pressed, gone, ROLL, f32::from(at)));
+            lamp.strains.push((pressed, gone, ROLL, 800));
+        },
+        vec![(GLANCE_FROM, gone, 0.0)],
+        |time, g| seen.push((time, *g)),
+    );
+    assert_eq!(report.stop, Stop::Cancelled);
+    assert_eq!(report.eased, [0, 1, 0]);
+    let (_, held) = seen.iter().rfind(|(time, _)| *time < gone).unwrap();
+    assert_eq!(held.positions[1], at);
+    assert_eq!(report.released_by_hand, [0; 3]);
+    assert_eq!(held.goals[1], at);
+    // Before shutdown, which itself takes the head home.
+    let (_, free) = seen
+        .iter()
+        .find(|(time, _)| *time >= Duration::from_secs(15))
+        .unwrap();
+    assert_eq!(free.positions[1], HOME[1]);
+}
+
+#[test]
+fn a_brief_grip_outside_the_resting_roll_does_not_make_it_slump() {
+    brief_grip(1.0);
+}
+
+#[test]
+fn a_brief_grip_does_not_make_the_yielded_pose_its_rest() {
+    brief_grip(30.0);
+}
+
 /// Once contact has pinned a joint, thirteen counts of displacement keep
 /// its limp guard held even without load: above LIMP_LAG, below HAND_MOVED.
 /// That continuing physical hold must not disappear from the hand report.
@@ -22567,6 +22609,35 @@ fn a_hand_that_holds_the_head_in_a_long_move_up_is_given_way_to_at_once() {
         seen.iter().all(|step| !step.3),
         "nobody was near: {report:?}"
     );
+}
+
+/// A brief grip during the turn: on release the move still has sixty
+/// counts of turn in it, already in the pose that the hand stopped.
+#[test]
+fn a_turn_resumes_from_the_hold_without_adding_the_turn_twice() {
+    let limits = Limits {
+        limp: true,
+        ..gesture_limits()
+    };
+    let (_, free) = held_lift_run_with(limits, Some(&HELD_LIFT_TURN), |_| {});
+    let start = free.iter().find(|step| step.4.is_some()).unwrap().0;
+    let pressed = start + Duration::from_millis(650);
+    let gone = pressed + Duration::from_millis(200);
+    let (report, seen) = held_lift_run_with(limits, Some(&HELD_LIFT_TURN), |lamp| {
+        lamp.strains.push((pressed, gone, YAW, 800));
+    });
+    assert_eq!(report.stop, Stop::Cancelled);
+    assert_eq!(report.eased[2], 1);
+    assert!(seen.iter().any(|step| step.3));
+    let after = seen.partition_point(|step| step.0 < gone);
+    assert!(seen[after].1[2] > HOME[2] + GESTURE_STEP[2] as u16);
+    for pair in seen[after..].windows(2) {
+        assert!(
+            pair[0].1[2].abs_diff(pair[1].1[2]) <= GESTURE_STEP[2] as u16,
+            "{pair:?}"
+        );
+    }
+    assert_eq!(seen.last().unwrap().2[2], HOME[2]);
 }
 
 /// A gentle hand on the base during the same move (the stall rule's hand,

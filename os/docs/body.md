@@ -4764,6 +4764,15 @@ degrees), but the cut itself dropped them with the rest. The body handles contac
   limit) for 3 steps (60 ms), or over the joint's own bound for six steps
   as before, whichever comes first, and the joint stops where it is: its
   goal becomes its position, as above ("When it stops").
+  At the contact floor this hold uses the measured position within the
+  joint's stored range, even when a move took it past the reach of a
+  resting pose. Pulling it back to that reach could itself trip the
+  cut-off below after the hand had gone.
+- **Resuming.** Time in a hand does not count toward settling at rest.
+  When a move is still playing on release, the body subtracts its current
+  offset from the last goal to recover the posture underneath. The turn
+  already in the held pose is then applied only once
+  (`a_turn_resumes_from_the_hold_without_adding_the_turn_twice`).
 - **Letting go.** Only a joint stopped by its contact floor, as only
   V1's contact stop handed over to the cut-off; one that gave way by
   `--give-way`'s lower bounds gives way and comes back (or stays) as

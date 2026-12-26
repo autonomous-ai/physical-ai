@@ -9399,6 +9399,12 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         let in_hand_now = (0..3)
             .any(|index| easing[index] > 0 && (felt[index] || stopped_short[index].is_none()))
             || test_held;
+        // Quiet where a hand stopped it is not rest. Counting the hold
+        // as rest would keep it there after the hand has gone. A joint
+        // stopped short by itself still rests against its stop.
+        if in_hand_now {
+            resting_steps = 0;
+        }
         // An unprompted gesture, a skill's or idle life's, is an invitation:
         // whatever `--arbitration`, it ends the moment a conversation begins
         // or a hand comes on the lamp, and eases out as one ended for a
@@ -12311,6 +12317,12 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             if relaxed {
                 continue;
             }
+            // A hold wrote the whole pose. On the first free step, put
+            // the posture under the move again, as for a held pitch above.
+            // Otherwise the move is added to the hold in a single step.
+            if last_held[index] == Some(report.steps - 1) && over_of[index] != 0.0 {
+                commanded[index] = f32::from(written[index]) - over_of[index];
+            }
             // A glance does not turn the base, but a move from a computer does: while one plays the
             // base is asked as if no glance were under way. Run 5 on lamp-75c9 (10 Nov): every move
             // after the first was taken, the gesture layer wanted 683 counts of yaw, and the base's
@@ -14030,10 +14042,18 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                         load: is.load,
                     });
                 } else {
-                    commanded[index] = f32::from(is.position).clamp(
-                        low[index].min(commanded[index]),
-                        high[index].max(commanded[index]),
-                    );
+                    // A move can reach past the resting pose. At contact hold
+                    // where it stopped, within the joint's own range. Pulling
+                    // it back to the pose would look like a hand moving it
+                    // away from the point of contact to the limp guard.
+                    commanded[index] = if touched {
+                        f32::from(bus.hold_at(*joint, is.position))
+                    } else {
+                        f32::from(is.position).clamp(
+                            low[index].min(commanded[index]),
+                            high[index].max(commanded[index]),
+                        )
+                    };
                     velocity[index] = 0.0;
                     easing[index] = EASE_STEPS;
                     // Where it stood: one that has not moved since it last
