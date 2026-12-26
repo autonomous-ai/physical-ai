@@ -560,6 +560,29 @@ fn attended(to: pai_msgs::AttendsTo, which: Option<&str>) -> String {
 /// How a skill it picked for the moment stands until what became of it is told.
 const PICKED: &str = "picked for this moment, under way";
 
+/// Whether they have their head down or are leaned in close, and since when, and for how long music has
+/// played in the room: `world/state` has both, and a skill may be for them ("once they look up").
+fn as_they_sit(view: &View, now_us: u64) -> String {
+    let mut text = String::new();
+    if let Some(desk) = view.now.desk {
+        let is = match desk.state {
+            pai_msgs::Activity::HeadDown => Some("had their head down"),
+            pai_msgs::Activity::LeaningIn => Some("been leaned in close"),
+            pai_msgs::Activity::AtDesk => Some("had their head up"),
+            pai_msgs::Activity::Away => None,
+        };
+        if let Some(is) = is {
+            let since = pai_mind::now::for_how_long(now_us.saturating_sub(desk.since_us));
+            text.push_str(&format!("They have {is} for {since}.\n"));
+        }
+    }
+    if let Some(s) = view.world["heard"]["music_playing_s"].as_u64() {
+        let long = pai_mind::now::for_how_long(s.saturating_mul(1_000_000));
+        text.push_str(&format!("Music has been playing here for {long}.\n"));
+    }
+    text
+}
+
 /// The minute a time is in: how long a thing has been so is told, and compared, in whole minutes.
 fn whole_minute(at_us: u64) -> u64 {
     const MINUTE: u64 = 60_000_000;
@@ -2196,6 +2219,7 @@ impl Stream {
             text.push('\n');
         }
         text.push_str(&view.now.words(now_us));
+        text.push_str(&as_they_sit(view, now_us));
         text.push_str(&self.under_way(view, now_us));
         if let Some(talk) = &view.talk {
             text.push_str(&talk.told());
@@ -2204,7 +2228,8 @@ impl Stream {
     }
 
     /// What of [`Self::facts`] is a change for a skill: who is there, how long somebody has sat, the
-    /// air, a routine due, work under way. The lamp's own doing is told, but is no change: its body's
+    /// air, a routine due, work under way. Their head down and music are told, but are no change: with
+    /// somebody there it is asked each minute they sit. The lamp's own doing is told, but is no change: its body's
     /// share alone moved in nearly every step, and each asked again (#12964 c8085397522). So is how they
     /// sit and for how long they were seen at work, measured anew with each look: which work it is
     /// counts. Dark or light before its eyes counts from the next whole minute on, since a film turns it

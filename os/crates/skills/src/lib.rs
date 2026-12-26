@@ -601,8 +601,11 @@ pub const STOP_KIND_MOST_BYTES: usize = 32;
 pub const STOP_KIND_LEAD: &str = "When they name a kind ('stop the water nudge', 'no more eye nudges'), give that kind: never all, and never the one that came last.";
 /// The most a `[stop]`'s `about` may say.
 pub const STOP_ABOUT_MOST_BYTES: usize = 512;
-/// The most a `when` may say: `SKILL.md`'s, or a `[stop]`'s (#6218).
+/// The most a `when` may say about a function: `SKILL.md`'s, or a `[stop]`'s (#6218).
 pub const WHEN_MOST_BYTES: usize = 200;
+/// The most `SKILL.md`'s `when` may say in a skill without a function: the one sentence told to whoever
+/// picks its moment (contract 0.326), as long as any other line of the list.
+pub const WHEN_PICKED_MOST_BYTES: usize = pai_msgs::SkillsBriefReply::BRIEF_MOST;
 
 /// Whether `kind` is a `[stop] kind`: a lowercase letter, then lowercase
 /// letters, digits and single hyphens between them, at most
@@ -628,20 +631,20 @@ fn stop_kind_folded(kind: &str) -> String {
         .join("-")
 }
 
-/// A `when` as kept: some text, at most [`WHEN_MOST_BYTES`], with no
+/// A `when` as kept: some text, at most `most` bytes, with no
 /// control characters. Any other is left out with a journal line, never a
 /// refusal: the skill loads as it did without one, so a Store skill's
 /// stray `when:` never stops it loading with the switch off (Twelve's P3
 /// on #6521). The repo's own are held to the bound by its tests.
-fn checked_when(when: Option<String>, whose: &str) -> Option<String> {
+fn checked_when(when: Option<String>, most: usize, whose: &str) -> Option<String> {
     match when {
         Some(when)
             if when.trim().is_empty()
-                || when.len() > WHEN_MOST_BYTES
+                || when.len() > most
                 || when.chars().any(char::is_control) =>
         {
             eprintln!(
-                "pai-skills: {whose} when is left out: at most {WHEN_MOST_BYTES} bytes, not empty, with no control characters"
+                "pai-skills: {whose} when is left out: at most {most} bytes, not empty, with no control characters"
             );
             None
         }
@@ -2578,7 +2581,8 @@ pub struct Skill {
     pub name: String,
     pub description: String,
     /// `SKILL.md`'s `when`, if it has one (#6218): when to call its tool and
-    /// when not, in short, at most [`WHEN_MOST_BYTES`].
+    /// when not, in short, at most [`WHEN_MOST_BYTES`]. Without a tool, the
+    /// sentence its moment is picked by, at most [`WHEN_PICKED_MOST_BYTES`].
     pub when: Option<String>,
     pub enabled: bool,
     pub limits: Option<routine::Limits>,
@@ -4104,7 +4108,7 @@ fn plain_name(name: &str) -> bool {
 }
 
 /// `name` and `description` from `SKILL.md`'s front matter (Agent Skills),
-/// and its `when`, if it has one (#6218).
+/// and its `when`, if it has one (#6218), as it stands: [`with_when`] bounds it.
 fn front_matter(text: &str) -> Result<(String, String, Option<String>), String> {
     let body = text
         .strip_prefix("---\n")
@@ -4118,8 +4122,17 @@ fn front_matter(text: &str) -> Result<(String, String, Option<String>), String> 
             .filter(|value| !value.is_empty())
     };
     let field = |key: &str| optional(key).ok_or(format!("SKILL.md's front matter has no {key}"));
-    let when = checked_when(optional("when"), "SKILL.md's");
-    Ok((field("name")?, field("description")?, when))
+    Ok((field("name")?, field("description")?, optional("when")))
+}
+
+/// `skill` with `SKILL.md`'s `when`: about its function's call, or the sentence its moment is picked by.
+fn with_when(skill: Skill, when: Option<String>) -> Skill {
+    let most = match skill.tool {
+        Some(_) => WHEN_MOST_BYTES,
+        None => WHEN_PICKED_MOST_BYTES,
+    };
+    let when = checked_when(when, most, "SKILL.md's");
+    Skill { when, ..skill }
 }
 
 /// A field's path: names joined by dots, none empty (Jarvis on #1920: a
@@ -4598,7 +4611,7 @@ pub fn load_with(dir: &Path, present: bool) -> Result<Skill, String> {
     let Some(overlay) = table.remove("present") else {
         let file =
             toml::from_str(&manifest_text).map_err(|error| format!("skill.toml: {error}"))?;
-        return manifest(dir, name, description, texts, file).map(|skill| Skill { when, ..skill });
+        return manifest(dir, name, description, texts, file).map(|skill| with_when(skill, when));
     };
     let toml::Value::Table(overlay) = overlay else {
         return Err("skill.toml: [present] is a table".into());
@@ -4617,10 +4630,7 @@ pub fn load_with(dir: &Path, present: bool) -> Result<Skill, String> {
     let own = manifest(dir, name.clone(), description.clone(), texts, own)?;
     let with =
         manifest(dir, name, description, texts, with).map_err(|why| format!("[present]: {why}"))?;
-    Ok(Skill {
-        when,
-        ..if present { with } else { own }
-    })
+    Ok(with_when(if present { with } else { own }, when))
 }
 
 /// All that `skill.toml` may say of a skill an agent does by its page.
@@ -5421,7 +5431,7 @@ fn manifest(
             Some(Stop {
                 tool: stop.tool,
                 about: stop.about,
-                when: checked_when(stop.when, "[stop]"),
+                when: checked_when(stop.when, WHEN_MOST_BYTES, "[stop]"),
                 done,
                 group: stop.group,
                 apart_us,

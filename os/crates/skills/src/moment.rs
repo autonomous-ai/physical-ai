@@ -5,6 +5,24 @@
 use crate::{Skill, Test, Trigger, When};
 use serde_json::Value;
 
+/// When a skill is for, as it is told to whoever picks its moment.
+pub enum Told {
+    /// Its author's own line: `SKILL.md`'s `when`.
+    Authors(String),
+    /// Its triggers in words, for a file that says it nowhere else.
+    Triggers(String),
+}
+
+/// When `skill` is for. Its author's `when` stands alone: the triggers said beside it made one moment
+/// two, and the model weighed them without end. With a function of its own, `when` is about the call
+/// (#6218), so its triggers are told. None when it has neither.
+pub fn told(skill: &Skill) -> Option<Told> {
+    match &skill.when {
+        Some(when) if skill.tool.is_none() => Some(Told::Authors(when.clone())),
+        _ => said(skill).map(|moment| Told::Triggers(format!("{moment}."))),
+    }
+}
+
 /// `skill`'s own moments as the beginning of a sentence ("When somebody comes back to the desk
 /// after 5 min or more away"); none when it has no trigger.
 pub fn said(skill: &Skill) -> Option<String> {

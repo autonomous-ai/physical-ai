@@ -866,6 +866,11 @@ pub struct SkillListed {
     pub skill: String,
     /// One line of at most [`SkillsBriefReply::BRIEF_MOST`] bytes.
     pub does: String,
+    /// When it is for, for whoever picks its moment (contract 0.326): its author's own line, else what
+    /// it does and then its triggers in words. One line of at most [`SkillListed::WHEN_MOST`] bytes.
+    /// Absent when `does` is all there is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub when: Option<String>,
     /// It has a function of its own, so a person can ask for it: the skills the thinking is told of.
     /// The others start by themselves. Absent is no.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -911,6 +916,9 @@ pub struct SkillTakes {
 }
 
 impl SkillListed {
+    /// The most bytes of `when`: what it does and its triggers in words, each whole.
+    pub const WHEN_MOST: usize = 2 * SkillsBriefReply::BRIEF_MOST + 2;
+
     pub fn check(&self) -> Result<(), Invalid> {
         check_skill(&self.skill)?;
         if self.schedule.is_some() && self.turned.is_some_and(|t| t != crate::SkillTurn::On) {
@@ -921,6 +929,13 @@ impl SkillListed {
                 "{}: what a skill does is 1 to {} bytes, one line",
                 self.skill,
                 SkillsBriefReply::BRIEF_MOST
+            ));
+        }
+        if (self.when.as_deref()).is_some_and(|when| !one_line(when, Self::WHEN_MOST)) {
+            return invalid(format!(
+                "{}: when a skill is for is 1 to {} bytes, one line",
+                self.skill,
+                Self::WHEN_MOST
             ));
         }
         if self.on.iter().any(|on| !one_line(on, 64)) {

@@ -3084,13 +3084,23 @@ fn listed(engine: &Engine) -> Vec<pai_msgs::SkillListed> {
         let does =
             one_line(&skill.description).or_else(|| engine.brief(&skill.name).and_then(one_line));
         let Some(does) = does else { continue };
-        // The lamp's own say when they are right; an installed one may say it in its triggers alone.
-        let moment = (skill.kind != pai_skills::SkillKind::Core)
-            .then(|| pai_skills::moment::said(skill))
-            .flatten();
-        let does = moment
-            .and_then(|moment| one_line(&format!("{moment}: {does}")))
-            .unwrap_or(does);
+        // The lamp's own say it in what they do.
+        let when = (skill.kind != pai_skills::SkillKind::Core)
+            .then(|| pai_skills::moment::told(skill))
+            .flatten()
+            .and_then(|when| match when {
+                pai_skills::moment::Told::Authors(when) => one_line(&when),
+                // What its author says it does stands first and whole: cut off behind the triggers'
+                // words, nothing said what it was for.
+                pai_skills::moment::Told::Triggers(when) => {
+                    let end = if does.ends_with(['.', '!', '?', '…']) {
+                        ""
+                    } else {
+                        "."
+                    };
+                    Some(format!("{does}{end} {}", one_line(&when)?))
+                }
+            });
         let mut on: Vec<String> = Vec::new();
         if skill.triggers.len() > 1 {
             for name in skill
@@ -3106,6 +3116,7 @@ fn listed(engine: &Engine) -> Vec<pai_msgs::SkillListed> {
         let listed = pai_msgs::SkillListed {
             skill: skill.name.clone(),
             does,
+            when,
             asked: skill.tool.is_some(),
             page: skill.page,
             schedule: skill
@@ -14639,6 +14650,52 @@ mod tests {
         ]));
         assert_eq!(list.len(), 1, "left out of the list");
         assert!(list[0].takes[0].about.starts_with("How tall to stand"));
+    }
+
+    /// Who picks a skill's moment is told its author's own sentence, alone; for a file that says its
+    /// moment in its trigger only, what it does, whole, and then that trigger in words. The talk is
+    /// told what it does, with no moment in front.
+    #[test]
+    fn the_list_says_when_a_skill_is_for_in_its_authors_words() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+        let load = |path: &str| pai_skills::load_with(&root.join(path), true).unwrap();
+        let mail = load("skills/morning-mail");
+        let back = load("sdk/guide/tutorials/skills/back-at-desk");
+        let (when, does) = (mail.when.clone(), back.description.clone());
+        assert!(when.is_some());
+        let listed = listed(&Engine::new(vec![
+            mail.clone(),
+            back,
+            load("skills/posture"),
+        ]));
+        let of = |name: &str| listed.iter().find(|one| one.skill == name).unwrap();
+        assert_eq!(of("morning-mail").when, when);
+        assert_eq!(of("morning-mail").does, mail.description);
+        assert_eq!(of("back-at-desk").does, does);
+        let told = of("back-at-desk").when.as_deref().unwrap();
+        assert!(told.starts_with(&does), "{told}");
+        assert!(
+            told.ends_with(
+                " When somebody comes to the desk after 5 min or more away, at most once in 30 min."
+            ),
+            "{told}"
+        );
+        // One of the lamp's own says it in what it does.
+        assert_eq!(of("posture").when, None);
+    }
+
+    /// Every skill that ships and may be put on by itself says when it is for in one sentence, so none
+    /// is picked by the words of a trigger.
+    #[test]
+    fn every_shipped_skill_that_is_put_on_says_when_it_is_for() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
+        for (folder, skill) in pai_skills::load_each(&root) {
+            let skill = skill.unwrap_or_else(|why| panic!("{}: {why}", folder.display()));
+            let picked = skill.kind != pai_skills::SkillKind::Core
+                && !skill.unpicked()
+                && !skill.triggers.is_empty();
+            assert!(!picked || skill.when.is_some(), "{}", skill.name);
+        }
     }
 
     /// The list says which skill's camera still waits for its owner's yes, and no longer once it is

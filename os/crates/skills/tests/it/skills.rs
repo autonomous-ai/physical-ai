@@ -2283,11 +2283,11 @@ fn the_program_looks_and_lights_with_the_words_and_gives_the_light_back() {
     );
     assert!(done.contains("say: spoken"), "{done}");
     assert!(done.contains("light given back"), "{done}");
-    // A trigger run's own note is asked as a moment (#10683).
+    // The lamp picked it at its moment, so its words are said, not left to a second model (0.326).
     assert_eq!(
         seen.asked.as_deref(),
         Some(
-            "{\"expires_in_ms\":30000,\"moment\":true,\"note\":\"Greet them.\",\"priority\":5,\"skill\":\"hello\"}\n"
+            "{\"expires_in_ms\":30000,\"note\":\"Greet them.\",\"priority\":5,\"skill\":\"hello\"}\n"
         )
     );
     assert!(seen.looked, "{done}");
@@ -12872,6 +12872,7 @@ fn a_skill_only_a_persons_word_starts_is_never_picked() {
             "pose",
             "prepare-unplug",
             "smoky-air",
+            "startle",
             "who-was-here"
         ]
     );
@@ -16149,11 +16150,11 @@ fn every_when_in_the_repo_is_within_its_bound() {
     for skill in &loaded {
         let stop = skill.stop.as_ref().and_then(|stop| stop.when.as_deref());
         for line in skill.when.iter().map(String::as_str).chain(stop) {
-            assert!(
-                line.len() <= pai_skills::WHEN_MOST_BYTES,
-                "{}: {line}",
-                skill.name
-            );
+            let most = match (&skill.tool, Some(line) == skill.when.as_deref()) {
+                (None, true) => pai_skills::WHEN_PICKED_MOST_BYTES,
+                _ => pai_skills::WHEN_MOST_BYTES,
+            };
+            assert!(line.len() <= most, "{}: {line}", skill.name);
         }
         if let Some(stop) = &skill.stop
             && stop.tool == "wellbeing_nudges"
@@ -16199,6 +16200,21 @@ fn a_when_over_its_bound_is_left_out() {
         .unwrap();
         load(&skill)
     };
+    assert_eq!(
+        front(&"w".repeat(most)).unwrap().when,
+        Some("w".repeat(most))
+    );
+    assert_eq!(front(&"w".repeat(most + 1)).unwrap().when, None);
+    // Without a function it is the sentence its moment is picked by, as long as a line of the list.
+    let most = pai_skills::WHEN_PICKED_MOST_BYTES;
+    let picked = "[permissions]\nspeak = true\ntopics = [\"room/stood_up\"]\n\
+        [[trigger]]\ntopic = \"room/stood_up\"\nfield = \"sitting_s\"\nabove = 60\n\
+        [ask]\npolicy = \"Now?\"\n[[do]]\nsay = \"Hello.\"\n";
+    fs::write(
+        skill.join("skill.toml"),
+        format!("version = \"1.0.0\"\n{picked}"),
+    )
+    .unwrap();
     assert_eq!(
         front(&"w".repeat(most)).unwrap().when,
         Some("w".repeat(most))

@@ -20,7 +20,7 @@ const NONE: &str = "none";
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Skill {
     pub name: String,
-    /// Its own sentence on what it is for.
+    /// Its own sentence on when it is for, else on what it does.
     pub does: String,
     /// Its steps by name, for one with several.
     pub steps: Vec<String>,
@@ -43,7 +43,7 @@ pub fn skills(reply: &serde_json::Value) -> Vec<Skill> {
         })
         .map(|listed| Skill {
             name: listed.skill,
-            does: listed.does,
+            does: listed.when.unwrap_or(listed.does),
             steps: listed.on,
             page: listed.page,
         })
@@ -193,7 +193,7 @@ mod tests {
     #[test]
     fn only_a_skill_that_is_on_may_be_picked() {
         let reply = json!({"brief": null, "skills": [
-            {"skill": "sip-of-water", "does": "A hint to drink.", "turned": "on"},
+            {"skill": "sip-of-water", "does": "Turns to you.", "when": "A hint to drink.", "turned": "on"},
             {"skill": "posture", "does": "Says which part to ease.", "turned": "on", "on": ["neck", "trunk"]},
             {"skill": "stand-up", "does": "Get up.", "turned": "off"},
             {"skill": "sit-back", "does": "Sit back.", "turned": "off_until_tomorrow"},

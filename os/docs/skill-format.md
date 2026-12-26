@@ -56,6 +56,9 @@ only when the model calls the skill's tool and when not, and any rule on
 what the lamp says as it calls. The voice
 lists it in place of the description (#6218, skills.md, "Tools for the
 model"); a longer one is left out with a journal line, and the skill loads as without it.
+In a skill without a function, `when` is the one sentence its moment is picked by, at most 300 bytes:
+the whole moment and what lets it wait, in words ("Once an evening, when somebody ..."). `pai-thought`
+is told it in place of the description and the triggers ([0.326](contract/0.326.md)).
 
 **A made skill's `SKILL.md`** (#8157; made by the lamp's agent with
 code of its own, never a built-in, Store or pushed skill's) has three more

@@ -3077,6 +3077,35 @@ async fn a_number_measured_anew_never_asks_whether_a_skill_fits() {
     assert!(told.contains("Before your eyes it has been dark"), "{told}");
 }
 
+/// A skill may be for somebody who looks up from their work, or for music: whether their head is down
+/// and since when, and how long music has played, are told as `world/state` has them.
+#[tokio::test]
+async fn how_they_sit_now_and_music_are_told_to_the_skill_question() {
+    for (state, told) in [
+        ("head_down", "They have had their head down for 47 min."),
+        ("at_desk", "They have had their head up for 47 min."),
+        ("leaning_in", "They have been leaned in close for 47 min."),
+    ] {
+        let quiet = skill("quiet-focus", "A warm word once they look up.", &[], false);
+        let (model, mut stream) = Picks::stream(&[], &[quiet]);
+        let desk = json!({"state": state, "since_us": 60_000_000, "sitting_since_us": 60_000_000});
+        let world = json!({"signals": {"desk": desk}, "heard": {"music_playing_s": 240}});
+        let now = pai_mind::now::Now::of(&world);
+        let view = View {
+            now,
+            world,
+            ..awake()
+        };
+        picked(&mut stream, 48 * 60_000_000, &view, Fresh::default()).await;
+        let asked = model.asked().pop().unwrap();
+        assert!(asked.contains(told), "{asked}");
+        assert!(
+            asked.contains("Music has been playing here for 4 min."),
+            "{asked}"
+        );
+    }
+}
+
 /// With no skill that is on there is nothing to ask, nor asleep.
 #[tokio::test]
 async fn whether_a_skill_fits_is_not_asked_asleep_or_with_no_skill_on() {
