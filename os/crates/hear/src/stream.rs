@@ -35,6 +35,9 @@ pub struct Service {
     /// `wss://…`; plain `ws://` to this computer alone.
     pub address: String,
     pub key: String,
+    /// The word before the key where a whole line is read: the relay's is another than Deepgram's. Live it is Deepgram's
+    /// for both.
+    pub signs: &'static str,
     pub language: String,
     /// The words it is told to listen for, the lamp's name first.
     pub terms: Vec<String>,
@@ -223,6 +226,7 @@ mod tests {
         Service {
             address,
             key: "the-key".into(),
+            signs: "Bearer",
             language: "en".into(),
             terms: vec!["Lamp".into(), "Hey Lamp".into()],
         }

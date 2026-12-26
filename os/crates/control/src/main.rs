@@ -510,7 +510,7 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
                 .map_err(|error| eprintln!("pai-control: no computer's mute here: {error}"))
                 .ok()
         });
-        let lamp = parts::Lamp::new(say, events)
+        let lamp = parts::Lamp::new(events)
             .watching(watching)
             .with_clips(clips);
         let lamp = match mute {

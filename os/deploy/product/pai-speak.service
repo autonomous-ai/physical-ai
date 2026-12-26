@@ -40,6 +40,8 @@ Environment=PAI_CARE_LINES_FILE=%d/care-lines
 StateDirectory=pai-speak
 StateDirectoryMode=0700
 ExecStart=/opt/pai/speak/current/pai-speak --config %d/second --key %d/key --model eleven_v4_turbo --recordings /var/lib/pai/skills --recordings /var/lib/pai-control/sounds --recordings /opt/pai/speak/notices --kept /var/lib/pai-speak --bus-root /run/pai-bus
+# Its last lines are kept past a power cut when it ends by a fault (docs/install.md, "A fault's last lines").
+ExecStopPost=-+/bin/bash /usr/local/libexec/pai-journal-keep fault %n
 Restart=on-failure
 RestartSec=1s
 StandardInput=null

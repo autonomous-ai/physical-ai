@@ -35,7 +35,7 @@ SCENES = ("line", "posture", "reminder", "reminder-stalled", "company-unanswered
           "thought-step", "thought-hey", "thought-cancel", "thought-busy", "thought-nonstop", "thought-summary", "thought-talk",
           "thought-laugh", "thought-note", "thought-welcome",
           "first-arrival", "first-arrival-awake", "first-look", "first-hey", "first-stop", "first-unnamed", "first-two-talking", "first-faced", "first-rest",
-          "sleep-afternoon", "sleep-night", "sleep-wakes", "sleep-muted", "told-to-sleep", "slide-sleeps", "act-rank", "first-pause", "thought-mood", "first-stop-word")
+          "sleep-afternoon", "sleep-night", "sleep-wakes", "sleep-muted", "told-to-sleep", "slide-sleeps", "slide-waits", "slide-job", "slide-look", "act-rank", "first-pause", "thought-mood", "first-stop-word")
 # The hello's skill (pai-skills' `welcome-back`): matched by its name exactly.
 HELLO_SKILL = "welcome-back"
 HELLO_ANSWERED = "good to be back"
@@ -228,7 +228,15 @@ def topic_times(messages, topic):
 
 
 def on(messages, topic):
-    return list(topic_times(messages, topic).found)
+    found = list(topic_times(messages, topic).found)
+    if topic != "mind/decision":
+        return found
+    # A decision told again only to say that its words are over (`over`, 0.359) is no second one.
+    acts = {}
+    for m in found:
+        if not m.payload.get("over"):
+            acts[m.payload.get("id")] = m.payload.get("acts") or []
+    return [m for m in found if not (m.payload.get("over") and acts.get(m.payload.get("id")) == (m.payload.get("acts") or []))]
 
 
 def its_name(messages):
@@ -2761,6 +2769,74 @@ def scene_slide_sleeps(messages, report, args, requests):
     report.check(up is not None, "gets-up", f"standing {(up.at_us - woke.at_us) / 1e6:.1f} s after the slide opened" if up else "it never stood again")
     answered = [m for m in on(messages, "robot/outcome") if m.payload.get("who") == "voice" and m.payload.get("outcome") == "did" and m.n > after.n]
     report.check(bool(answered), "answers-again", f"answered at n={answered[0].n}" if answered else "the line after it was never answered")
+
+
+def behind_the_slide(messages, report, times):
+    """The spans asleep by a slide closed `times` times, and what the lamp said; nothing may be said behind it."""
+    turns = [(m.n, m.at_us, m.payload.get("reason") == "sleep") for m in on(messages, "gate/muted")]
+    changes = [t for i, t in enumerate(turns) if i == 0 or t[2] != turns[i - 1][2]]
+    spans = [(a, b) for a, b in zip(changes, changes[1:]) if a[2]]
+    if not report.check(len(spans) == times, "closed-and-opened", f"asleep {len(spans)} time(s), and awake again (wanted {times})"):
+        return None, None
+    said = [m for m in on(messages, "voice/line") if m.payload.get("by") == "lamp" and m.payload.get("text")]
+    asleep = [m for m in said if any(a[0] < m.n < b[0] for a, b in spans)]
+    report.check(not asleep, "says-nothing-closed", "no words while it was closed" if not asleep else f"words behind a closed slide ({ns(asleep)})")
+    return spans, said
+
+
+def scene_slide_waits(messages, report, args, requests):
+    """The slide closed three times: nothing is said meanwhile, the question it cut is never answered, the two reminders due
+    behind it are each told once after it opens, and a line said as it opens is answered."""
+    spans, said = behind_the_slide(messages, report, 3)
+    if spans is None:
+        return
+    holds = lambda words: [m for m in said if words in m.payload["text"].lower()]
+    late = holds("just after ten")
+    report.check(not late, "cut-stays-cut", "the question it cut was never answered" if not late else f"answered all the same ({ns(late)})")
+    opened = spans[1][1]
+    told = [holds("time for the call"), holds("water the plant")]
+    once = all(len(m) == 1 and m[0].n > opened[0] for m in told)
+    report.check(once, "due-told-once", f"both told after it opened, {', '.join(f'{(m[0].at_us - opened[1]) / 1e6:.1f} s' for m in told)}" if once
+                 else f"the call told {len(told[0])} time(s), the plant {len(told[1])} ({ns(told[0] + told[1])})")
+    if once:
+        report.check(told[0][0].n <= told[1][0].n, "in-order", "the older one first")
+    last = [m for m in holds("thursday") if m.n > spans[2][1][0]]
+    report.check(len(last) == 1, "hears-as-it-opens", f"the line said as it opened was answered {len(last)} time(s)")
+
+
+def scene_slide_look(messages, report, args, requests):
+    """The slide closes twice while the lamp looks for them: no picture goes to the model behind it, and neither question is
+    answered. Opened, it looks and answers."""
+    spans, said = behind_the_slide(messages, report, 2)
+    if spans is None:
+        return
+    asks = [r for r in requests or [] if r.get("scene_us") is not None]
+    pictured = [r["scene_us"] for r in asks if has_picture(r)]
+    where = f"{len(pictured)} ask(s) of {len(asks)} with a picture, at " + (", ".join(f"{(at - messages[0].at_us) / 1e6:.1f}" for at in pictured) or "no time")
+    behind = [at for at in pictured if any(a[1] + CAMERA_SHUTS_US < at < b[1] for a, b in spans)]
+    report.check(not behind, "no-picture-closed", where if not behind else f"{len(behind)} behind the slide: {where}")
+    (_, first), (second, last) = spans
+    report.check(any(first[1] < at <= second[1] + CAMERA_SHUTS_US for at in pictured), "case-at-the-model",
+                 f"the second time the picture was at the model as it closed: {where}")
+    before = [m for m in said if m.n < last[0]]
+    report.check(not before, "cut-stays-cut", "neither question it cut was answered" if not before else f"answered all the same ({ns(before)})")
+    after = [m for m in said if m.n > last[0]]
+    report.check(len(after) == 1, "looks-again", f"after it opened for good one answer: {len(after)}; {where}")
+
+
+def scene_slide_job(messages, report, args, requests):
+    """Their agent finishes behind a closed slide: told once, after it opens. A question the slide cuts is never answered."""
+    spans, said = behind_the_slide(messages, report, 2)
+    if spans is None:
+        return
+    ended = [m for m in on(messages, "robot/outcome") if m.payload.get("who") == "tasks" and str(m.payload.get("what")).startswith("run")]
+    behind = [m for m in ended if spans[0][0][0] < m.n < spans[0][1][0]]
+    report.check(len(ended) == 1 and len(behind) == 1, "ends-behind-it", f"the job ended {len(ended)} time(s), {len(behind)} behind the slide")
+    told = [m for m in said if "notes are" in m.payload["text"].lower()]
+    ok = len(told) == 1 and told[0].n > spans[0][1][0]
+    report.check(ok, "told-once", f"told {(told[0].at_us - spans[0][1][1]) / 1e6:.1f} s after it opened" if ok else f"told {len(told)} time(s) ({ns(told)})")
+    late = [m for m in said if "just after ten" in m.payload["text"].lower()]
+    report.check(not late, "cut-stays-cut", "the question it cut was never answered" if not late else f"answered all the same ({ns(late)})")
 
 
 # The shared action layer's fixed rank (PM 09:39, 10:05 and 10:23): lower number wins a device. `act/request`'s

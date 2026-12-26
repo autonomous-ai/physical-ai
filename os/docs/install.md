@@ -4177,8 +4177,10 @@ lamp-update check-units --cat units.txt --image robots/lamp --variant pro
     so the lines are the dead run's last. A drop-in of its own, never
     `exit-note.conf`, which install owns and rounds never rewrite: a lamp's
     copy can be removed by name.
-  - **Only the voice:** each part more is one more of the image's files in
-    every variant, of `MOST_IMAGE`'s 64 (50 used before this one).
+  - **Who runs it:** the old voice by that drop-in, and the four programs
+    that took over from it, `pai-sound`, `pai-hear`, `pai-mind` and
+    `pai-speak`, by the same line in their own units. Five files a boot are
+    kept for all of them together.
   - **Privacy:** only lines the journal already holds, so it follows the
     kept boots' rules: none past 72 hours (`link` at boot and every
     `pai-journal-setup` run delete older, `… a fault's kept lines are
@@ -4218,8 +4220,10 @@ lamp-update check-units --cat units.txt --image robots/lamp --variant pro
     of this boot's closed journal files (4M at most, an archived name with
     "@") is copied once to `/var/lib/pai-journal/setup` on the eMMC, oldest
     first. "Under way" is read as `lamp-update`'s `walk.rs` reads it: setup
-    done (`/var/lib/pai-setup/done`), and the voice's onboarding file
-    (`/var/lib/pai/voice/onboarding/progress.json`) not yet written or
+    done (`/var/lib/pai-setup/done`), and by setup's own record
+    (`/var/lib/pai-setup/meeting.json`) the lamp's first talk not over. A
+    lamp with no such record goes by the old voice's onboarding file
+    (`/var/lib/pai/voice/onboarding/progress.json`): not yet written or
     without an outcome for one of its 9 steps. Files closed before the walk
     was first seen hold nothing of it and are left. After the hour, the
     first file closed after it, which holds the walk's end, is copied, and

@@ -1514,7 +1514,7 @@ mod tests {
                 )
             );
             let end = if had { Went::Dropped } else { Went::Did };
-            let why = had.then_some(crate::moment::quiet::UNSAID);
+            let why = had.then_some(crate::moment::quiet::ALREADY_SAID);
             *room.end.lock().unwrap() = Some((end, why));
             mind.due(&several(5, 1));
             assert_eq!(acks(&room), 2);
@@ -1772,7 +1772,7 @@ mod tests {
             );
             assert_eq!(told.said, !had, "{answer}");
             if had {
-                let quiet = crate::moment::quiet::UNSAID;
+                let quiet = crate::moment::quiet::ALREADY_SAID;
                 assert_eq!(told.quiet.as_deref(), Some(quiet));
                 *room.end.lock().unwrap() = Some((Went::Dropped, Some(quiet)));
                 mind.due(&one(1));

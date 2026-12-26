@@ -4056,7 +4056,7 @@ mod tests {
             (&said["skill"], &said["by"], &said["text"]),
             (&json!("control"), &json!("c_1"), &json!("Time for tea."))
         );
-        let lost = "/opt/pai/voice/notices/wifi-lost.en-US.wav";
+        let lost = "/opt/pai/speak/notices/wifi-lost.en-US.wav";
         let said = at_the_voice(
             "pai-setup-wifi@.service",
             "part",

@@ -1648,6 +1648,7 @@ pub fn contract(decision: &Decision) -> Result<pai_msgs::MindDecision, String> {
         says: decision.says.clone(),
         quiet: decision.quiet.clone(),
         withheld: decision.withheld,
+        over: decision.over,
     })
 }
 
