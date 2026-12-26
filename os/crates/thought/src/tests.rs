@@ -2785,6 +2785,54 @@ async fn a_feeling_is_said_since_when_it_began_and_never_told_back() {
     }
 }
 
+/// A step with nothing new to feel says `still`: it asks for no feeling, and goes out with the one that
+/// `pai-expression` holds. So a sadness that faded there is not said for as long as steps have nothing new.
+#[tokio::test]
+async fn still_asks_for_nothing_and_goes_by_what_is_held() {
+    use crate::stream::act_requests;
+    use serde_json::Value;
+    let moods = ["sad", "still", "still", "still"];
+    let records = moods.map(|mood| RECORD.replace("calm", mood));
+    let model = Scripted::new(records.iter().map(|record| Turn::says(&[record])).collect());
+    let mut stream = Stream::new(model, "opening".into());
+    let mood = |felt: Value| {
+        let breath = json!({"phase": 0.5, "pace": 1.0, "at_us": 1});
+        json!({"self": {"mood": {"energy": 0.3, "warmth": 0.6, "breath": breath, "felt": felt}}})
+    };
+    let held =
+        |until_us: u64| mood(json!({"kind": "sad", "until_us": until_us, "since_us": 1_500_000}));
+    let mut said = Vec::new();
+    // Until 91 s it holds; looked at after its end it doesn't, though the world still has it.
+    for (at_us, world) in [
+        (1_000_000, Value::Null),
+        (2_000_000, held(91_000_000)),
+        (3_000_000, held(91_000_000)),
+        (92_000_000, held(91_000_000)),
+        (93_000_000, mood(Value::Null)),
+    ] {
+        let view = View { world, ..awake() };
+        let out = stream.poll(at_us, &view, Fresh::default());
+        said.extend(out.iter().filter_map(|out| match out {
+            Out::Step(step, _) => {
+                let asks = act_requests(step, at_us);
+                let feels = asks.iter().any(|ask| ask.id.ends_with("-feel"));
+                Some((step.felt.map(|felt| felt.since_us), feels))
+            }
+            _ => None,
+        }));
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(
+        said,
+        [
+            (Some(1_000_000), true),
+            (Some(1_500_000), false),
+            (None, false),
+            (None, false)
+        ]
+    );
+}
+
 /// The `attending` line, as the model may write it. Anything else in it changes nothing.
 #[test]
 fn a_record_says_what_it_attends_to() {

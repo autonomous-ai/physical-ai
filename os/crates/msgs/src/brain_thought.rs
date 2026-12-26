@@ -313,7 +313,7 @@ pub struct ThoughtStep {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_saw: Option<StepSaw>,
     /// The feeling it holds after this step, and since when (0.116). Absent when it is calm. A
-    /// step whose `mood` names none leaves the one before.
+    /// step whose `mood` names none, `still` above all, has the one `pai-expression` holds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub felt: Option<StepFelt>,
     /// What it attends to after this step, and since when (0.143). Absent until a step names one,

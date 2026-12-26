@@ -10,12 +10,9 @@ use std::time::Duration;
 
 /// A feeling goes this long after the mind last named it.
 pub const FELT_HOLD_US: u64 = 90_000_000;
-/// The least a feeling stays before another takes its place: time for its own move, whose longest
+/// The least a feeling stays before another takes its place or `calm` ends it: time for its own move, whose longest
 /// is a wiggle of about four seconds. No longer, or joy waits behind a curious look.
 pub const FELT_STAYS_US: u64 = 5_000_000;
-/// A feeling stays at least this long before `calm` ends it: long enough for the people in the
-/// room to see it, since most steps say `calm`.
-pub const CALM_WAITS_US: u64 = 20_000_000;
 /// `energy` and `warmth` at rest, and as each feeling holds: happy's are what a smile moved them
 /// by, and excited's gives the quickest breath. They leave the lamp and `felt` doesn't, so sad,
 /// scared, shy, sleepy and confused have calm's: no number may tell a program that someone
@@ -58,15 +55,15 @@ impl Held {
         let talk = ask.from == Some(pai_msgs::ActFrom::Talk) && ask.id.is_some();
         let taken = match kind {
             None => {
-                // A line names its change once. A step that cannot see it (0.116)
-                // cannot end it with its ordinary calm. A test may always clear it.
+                // A line names its change once, and a step doesn't end what a line named. A test may
+                // always clear it.
                 if ask.id.is_some()
                     && let Some(felt) = &self.felt
                 {
                     if felt.by_talk != talk {
                         return Err("held_by_other");
                     }
-                    if !talk && now_us.saturating_sub(felt.since_us.unwrap_or(0)) < CALM_WAITS_US {
+                    if !talk && now_us.saturating_sub(felt.since_us.unwrap_or(0)) < FELT_STAYS_US {
                         return Err(TOO_SOON);
                     }
                 }
@@ -295,7 +292,7 @@ mod tests {
         let echo = ask(json!({"id":"line", "from":"talk", "kind":"sad"}));
         assert_eq!(held.asked(&echo, 9 * S), Ok(Some("t-1".into())));
         assert_eq!(held.felt(), Some(&original));
-        assert!(mind(&mut held, "calm", "small", "t-2", S + CALM_WAITS_US));
+        assert!(mind(&mut held, "calm", "small", "t-2", S + FELT_STAYS_US));
         assert_eq!(kind(&held), None);
     }
 
@@ -333,7 +330,8 @@ mod tests {
         assert_eq!(kind(&held), None);
     }
 
-    /// Most steps say calm: a feeling is seen for twenty seconds first, then calm ends it.
+    /// A step says calm when it is over, and `still` when nothing is new: so calm ends it as soon as another feeling
+    /// could.
     #[test]
     fn calm_ends_a_feeling_once_it_has_been_seen() {
         let mut held = Held::new(S);
@@ -344,7 +342,7 @@ mod tests {
             "calm",
             "small",
             "t-3",
-            10 * S + CALM_WAITS_US - 1
+            10 * S + FELT_STAYS_US - 1
         ));
         assert_eq!(kind(&held), Some(FeltKind::Happy));
         assert!(mind(
@@ -352,7 +350,7 @@ mod tests {
             "calm",
             "small",
             "t-4",
-            10 * S + CALM_WAITS_US
+            10 * S + FELT_STAYS_US
         ));
         assert_eq!(kind(&held), None);
     }

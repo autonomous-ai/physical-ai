@@ -3342,8 +3342,8 @@ impl Stream {
                             if !record.dropped.is_empty() {
                                 out.push(Out::Dropped(running.id, record.dropped.len()));
                             }
-                            // The same feeling named again goes on; an answer that names none
-                            // leaves it.
+                            // The same feeling named again goes on. With an answer that names none, `still` above
+                            // all, it is what `pai-expression` holds: that alone lets it fade.
                             match crate::feeling::named(&record.answers.mood) {
                                 Some(Some(kind))
                                     if self.felt.is_none_or(|felt| felt.kind != kind) =>
@@ -3354,7 +3354,13 @@ impl Stream {
                                     });
                                 }
                                 Some(None) => self.felt = None,
-                                _ => {}
+                                Some(Some(_)) => {}
+                                None => {
+                                    if let Some(held) = felt_now(&view.world, now_us, running.at_us)
+                                    {
+                                        self.felt = held;
+                                    }
+                                }
                             }
                             // So does what it attends to: `still`, or the same one named again.
                             // Then only when it was last said moves on.
@@ -3939,6 +3945,19 @@ fn read_listening(heard: &str) -> Listened {
             .filter_map(|n| n.parse().ok())
             .collect(),
     )
+}
+
+/// What the lamp feels at `now_us` by `world/state`, for a step that began at `step_us`: nothing it goes out
+/// with began after it. None while the world tells no mood, then nobody knows.
+fn felt_now(world: &Value, now_us: u64, step_us: u64) -> Option<Option<pai_msgs::StepFelt>> {
+    let mood = pai_msgs::Mood::deserialize(&world["self"]["mood"]).ok()?;
+    let felt = mood.felt_at(now_us).and_then(|felt| {
+        Some(pai_msgs::StepFelt {
+            kind: felt.kind,
+            since_us: felt.since_us?.clamp(1, step_us.max(1)),
+        })
+    });
+    Some(felt)
 }
 
 /// What an answer, as far as it has come, says in its `listening` line: none until that line is

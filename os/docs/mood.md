@@ -30,8 +30,8 @@ when its pace changes. A reader moves it on to its own now (`MoodBreath::phase_a
 head, the ring and the arm breathe as one with nothing said for each breath.
 
 **How long it lasts.** 90 s after it was last named (`FELT_HOLD_US`). Another takes its
-place only once it has stayed 5 s (`FELT_STAYS_US`), and `calm` ends it only once it has
-stayed 20 s (`CALM_WAITS_US`), since most steps say `calm`. Asked sooner, the answer is
+place, or `calm` ends it, only once it has stayed 5 s (`FELT_STAYS_US`). A step with nothing
+new to feel says `still`, which asks for nothing: what is held goes on. Asked sooner, the answer is
 `too_soon` and nothing changes; `pai-act` puts that code in its journal.
 
 The numbers are authored, not fitted to a lamp. They are the mood's and not a feeling's. `felt` carries the feeling, and it
