@@ -236,7 +236,7 @@ enum Learned {
     Begin,
     /// `{"op": "learned", "from": MARK, "list": [text]}`: the room's list made since that mark,
     /// or, with `person`, that person's.
-    List(u64, Option<String>, Vec<String>),
+    List(u64, Option<String>, Vec<String>, Option<u64>),
 }
 
 /// `body` as one of [`Learned`] exactly, at most [`crate::pages::MOST_LEARNED_ENTRIES`] texts;
@@ -257,7 +257,12 @@ fn learned_ask(body: &Value) -> Option<Learned> {
                 .to_owned(),
         ),
     };
-    if ask.len() != 3 + usize::from(person.is_some()) {
+    let through = match ask.get("through") {
+        None => None,
+        Some(id) if person.is_some() => Some(id.as_u64().filter(|id| *id > 0)?),
+        Some(_) => return None,
+    };
+    if ask.len() != 3 + usize::from(person.is_some()) + usize::from(through.is_some()) {
         return None;
     }
     let from = ask.get("from")?.as_u64()?;
@@ -269,7 +274,7 @@ fn learned_ask(body: &Value) -> Option<Learned> {
         .iter()
         .map(|entry| entry.as_str().map(str::to_owned))
         .collect();
-    Some(Learned::List(from, person, list?))
+    Some(Learned::List(from, person, list?, through))
 }
 
 impl Server {
@@ -387,8 +392,8 @@ impl Server {
                 (Some(Learned::List(from, ..)), Some(pages)) if from != pages.list_mark() => {
                     Err("forgotten".to_owned())
                 }
-                (Some(Learned::List(_, person, list)), Some(pages)) => pages
-                    .learned(person.as_deref(), &list)
+                (Some(Learned::List(_, person, list, through)), Some(pages)) => pages
+                    .learned_through(person.as_deref(), &list, through)
                     .map(|kept| serde_json::json!({"ok": true, "kept": kept}))
                     .map_err(|_| "failed".to_owned()),
                 (Some(_), None) => Err("none".to_owned()),
@@ -458,13 +463,22 @@ impl Server {
             // name, and never a uid of its own.
             let stream = [THOUGHT.unit, MIND.unit, LEARN.unit]
                 .contains(&request.caller.unit.as_deref().unwrap_or_default());
-            let result = match (
-                stream,
-                pai_msgs::memory_page::Page::asked(&request.body),
-                self.pages.as_ref(),
-            ) {
+            use pai_msgs::memory_page::Page;
+            let result = match (stream, Page::asked(&request.body), self.pages.as_ref()) {
+                (true, Some(Page::LearnedOf(id)), Some(pages)) if unit == Some(LEARN.unit) => pages
+                    .learned_page(&id)
+                    .and_then(|(answer, through)| {
+                        let mut reply = serde_json::to_value(answer)?;
+                        let empty = crate::told::Names::new();
+                        let names = self.told.as_ref().map_or(&empty, |told| told.names());
+                        reply["who"] =
+                            serde_json::json!(crate::told::learned_name(pages, &id, names));
+                        reply["through"] = serde_json::json!(through);
+                        Ok(reply)
+                    })
+                    .map_err(|_| "failed".to_owned()),
                 (true, Some(page), Some(pages)) => match page {
-                    pai_msgs::memory_page::Page::Asked => {
+                    Page::Asked => {
                         let owner = pages.owner_name();
                         crate::asked::page(store, owner.as_deref(), clock())
                             .ok_or_else(|| "failed".to_owned())

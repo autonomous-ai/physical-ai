@@ -2,7 +2,7 @@
 
 ## What it owns
 
-When nobody has talked for a while, it asks a model for a short list of who each person is and what they like, from what they newly said, and one for the room, from what nobody known said and today's notes. `pai-memory` keeps them as the `learned` pages.
+When the room is quiet, it updates each known person's list from that person's own lines. `pai-memory` keeps the lists. Both `pai-mind` and `pai-thought` read them by speaker id.
 
 ## What it never does
 
@@ -35,7 +35,7 @@ No topic.
 
 - **Code:** `os/crates/learn`
 - **On a lamp:** `os/deploy/product/pai-learn.service`
-- **Tests:** beside the code and in `os/crates/learn/tests/by_person.rs`, `os/crates/learn/tests/list.rs`, `os/crates/learn/tests/program.rs`
+- **Tests:** beside the code and in `os/crates/learn/tests/by_person.rs`, `os/crates/learn/tests/list.rs`, `os/crates/learn/tests/program.rs`, `os/crates/learn/tests/restart.rs`
 - **Run them,** from `os/`: `cargo test --locked -p pai-learn`
 - **Scenes that check a topic it writes:** none
 

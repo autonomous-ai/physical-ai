@@ -761,9 +761,8 @@ pub trait Senses: Send + Sync + 'static {
     fn remembered(&self, _person: Option<&str>) -> remembered::Remembered {
         remembered::Remembered::default()
     }
-    /// What `pai-learn` has learned about the people, one sentence each (`memory/page`'s
-    /// `learned`, contract 0.100): none by default, before there is a list, or when memory is away.
-    fn learned(&self) -> Vec<String> {
+    /// The list made from this person's own lines.
+    fn learned(&self, _person: &str) -> Vec<String> {
         Vec::new()
     }
     /// The acts the lamp can do ([`library`]): none by default, or before `pai-act` has said them.
@@ -1429,27 +1428,17 @@ pub fn journal_line(
     line
 }
 
-/// What `pai-learn` has learned, as the talker is told it at every line (the PM's 23:28 point 4 on
-/// #12464, 23 Dec: both brains always have the list). It comes after what memory recalled, and
-/// its heading is core-loop-m2's: said to be about one person, who may not be the one speaking, a
-/// voice nobody saw is called by that person's name in 4 of 48 answers and not 22, the person seen
-/// saying the line as often as before, and an older memory's wrong name in 0 of 48 (25 Dec).
-/// Nothing when there is no list.
-pub fn learned_note(learned: &[String]) -> String {
-    if learned.is_empty() {
+/// The same list in both minds, only for an identified person.
+pub fn learned_note(lines: &[String]) -> String {
+    if lines.is_empty() {
         return String::new();
     }
-    let mut text = String::from(
-        "\n\nWhat you know of one person, from talking with them, kept up to date. It is about them \
-alone; whoever speaks to you now may be them or somebody else. Where an older memory says \
-otherwise, even in your own words, this is right, and what it replaced is gone. You bring one up \
-when it fits and you know it is them who is speaking:",
-    );
-    for line in learned {
-        text.push_str("\n- ");
-        text.push_str(line);
-    }
-    text
+    format!(
+        "\n\nWhat you know about this person, from their own words, kept up to date. \
+Where an older memory says otherwise, even in your own words, this list is newer and what \
+it replaced is gone.\n- {}",
+        lines.join("\n- ")
+    )
 }
 
 /// The stream's awareness as the talker is told it, cut to [`MOST_AWARE_CHARS`]: the moment as
@@ -3231,12 +3220,16 @@ impl Mind {
         said
     }
 
-    /// The learned list, inside its own short wait, beside the recall.
-    async fn learned(&self) -> Vec<String> {
+    /// Only the known addressee's list, beside recall. No fallback to a bystander or the room.
+    async fn learned(&self, person: Option<String>) -> String {
+        let Some(id) = person else {
+            return String::new();
+        };
         let senses = self.senses.clone();
-        tokio::task::spawn_blocking(move || senses.learned())
+        let lines = tokio::task::spawn_blocking(move || senses.learned(&id))
             .await
-            .unwrap_or_default()
+            .unwrap_or_default();
+        learned_note(&lines)
     }
 
     /// Who said `line`, as it came ([`LineKept::by`]); none is a line this program doesn't hold.

@@ -262,8 +262,8 @@ const LEARN_LOOK: Duration = Duration::from_secs(5);
 const MEMORY_WITHIN: Duration = Duration::from_secs(5);
 
 /// The learner (contract 0.100), on a thread of its own, so an answer on its way holds up no stop:
-/// in each quiet ([`pai_learn::learner::due`]) the talk journalled since the last list and
-/// today's new notes go to the engine with the list as it is, and the new list replaces memory's
+/// in each quiet ([`pai_learn::learner::due`]) each known speaker's new lines go to the engine
+/// with their current list, and the new list replaces that speaker's
 /// `learned` page. `heard_us` is when the last line was heard, 0 for
 /// none yet.
 fn learning(root: PathBuf, config: PathBuf, heard_us: Arc<AtomicU64>, stop: Arc<AtomicBool>) {
@@ -317,10 +317,9 @@ fn learning(root: PathBuf, config: PathBuf, heard_us: Arc<AtomicU64>, stop: Arc<
             Ok(Some(made)) => {
                 said = None;
                 eprintln!(
-                    "pai-learn: the list: {} entries, from {} lines and {} notes, in {} ms",
+                    "pai-learn: the list: {} entries, from {} lines in {} ms",
                     made.entries,
                     made.lines,
-                    made.notes,
                     started.elapsed().as_millis()
                 );
             }

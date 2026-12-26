@@ -1,6 +1,6 @@
 //! The stream: one conversation with the model, kept open all day, one step at a time.
 //!
-//! The conversation starts with a fixed opening (the character, the person, yesterday's page
+//! The conversation starts with a fixed opening (the character, requests, yesterday's page
 //! and the skills), then the day so far, then what has happened since, one entry for each thing
 //! that happened ([`Entry`]), and last the new moment: the picture, the events and the lines heard
 //! since the last step, and the frames. The model answers with a record ([`crate::record`]).
