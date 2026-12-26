@@ -14188,7 +14188,11 @@ impl OnABus {
 
     /// The final `hearing/line` of `id`, with what `more` says of it.
     fn heard(&mut self, id: &str, more: Value) {
-        let now = crate::clock::now_us();
+        self.heard_at(crate::clock::now_us(), id, more);
+    }
+
+    /// The same, told at `now`.
+    fn heard_at(&mut self, now: u64, id: &str, more: Value) {
         let mut line = json!({"line": id, "final": true, "called": {"open": false},
             "start_us": now});
         let more = more.as_object().unwrap().clone();
@@ -15173,9 +15177,42 @@ async fn a_line_only_the_stream_took_is_none_without_words_in_its_sound() {
     }
 }
 
-/// A line settled as said to the lamp whose words the mind hasn't, as after a forget: whoever called the lamp
-/// is told that there is no answer, though the voice has no turn open for it. For one only the stream took as
-/// for the lamp nothing is said.
+/// A line's words and the verdict on it come on two topics, and either may be first: it is answered once, with its
+/// words, or as one with none, and nobody is told that it was lost.
+#[tokio::test]
+async fn a_verdict_that_comes_before_its_words_waits_for_them() {
+    for harm in [true, false] {
+        let turns = (0..3).map(|_| Turn::says(&["Watch this!"])).collect();
+        let mut lamp = OnABus::with(says_all(), turns, harm).await;
+        for (n, (why, more)) in [
+            ("name", json!({"words": "dance for me"})),
+            ("for_me", json!({"words": "and once more"})),
+            ("touch", json!({"sound": {"for_ms": 900}})),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let id = format!("h-1.2-{}", n + 3);
+            let told_us = crate::clock::now_us();
+            let settled = json!({"settled": true, "at_us": told_us});
+            lamp.judged(&id, Some(why), settled);
+            assert_eq!(lamp.asks_after_a_while().await, n, "{why}: asked too early");
+            // Told before the verdict was, and slower on its way.
+            lamp.heard_at(told_us - 1_000, &id, more.clone());
+            let asked = lamp.asked(n + 1).await;
+            if let Some(words) = more["words"].as_str() {
+                assert!(asked.contains(words), "{asked}");
+            }
+            assert_eq!(lamp.asks_come_to(n + 1).await, n + 1, "{why}");
+        }
+        let said = lamp.stage.said.lock().unwrap().clone();
+        assert!(said.iter().all(|(_, words)| words == "Watch this!"));
+    }
+}
+
+/// A line settled as said to the lamp whose words the mind hasn't, and a newer line shows that they were lost, or as
+/// after a forget: whoever called the lamp is told that there is no answer, though the voice has no turn open for it.
+/// For one only the stream took as for the lamp nothing is said.
 #[tokio::test]
 async fn whoever_called_is_told_when_the_words_are_not_here() {
     use pai_msgs::{AnswerEnd, TURN_LOST};
@@ -15196,6 +15233,8 @@ async fn whoever_called_is_told_when_the_words_are_not_here() {
         };
         let settled = json!({"settled": true, "at_us": at_us});
         lamp.judged(&format!("h-1.2-{}", n + 3), Some(why), settled);
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        lamp.heard(&format!("h-1.3-{n}"), json!({"words": "a newer one"}));
         let by = std::time::Instant::now() + Duration::from_secs(5);
         while lamp.stage.pieces.lock().unwrap().len() <= n {
             assert!(std::time::Instant::now() < by, "{why}: never told");

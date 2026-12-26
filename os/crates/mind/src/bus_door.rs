@@ -350,6 +350,12 @@ struct SaidLately {
     wordless: VecDeque<(u64, pai_msgs::HearingLine)>,
     /// When each of the newest lines was first told, by its id, with words or without.
     heard_at: VecDeque<(String, u64)>,
+    /// The newest lines told to their end, by their ids: also those a forget has let go of since.
+    over: VecDeque<String>,
+    /// When the newest of all that `hearing/line` said was told.
+    newest_us: u64,
+    /// The verdicts whose lines' words are still on the way.
+    owed: Vec<Owed>,
     /// Memory's forgets of one thing (contract 0.108): what it was isn't said, so all that was said
     /// before it is let go, as when everything is forgotten.
     forgets_one: Option<pai_bus::Subscriber>,
@@ -365,6 +371,14 @@ struct SaidLately {
     forgot_us: u64,
     /// When it began to hear of forgets: it holds nothing from before.
     began_us: u64,
+}
+
+/// A settled verdict that came before its line's words ([`Senses::when_heard`]).
+struct Owed {
+    line: String,
+    /// When it was given: the words were told before that.
+    at_us: u64,
+    then: Box<dyn FnOnce() + Send>,
 }
 
 /// A line of the lamp's, as `voice/line` told it.
@@ -406,6 +420,9 @@ impl SaidLately {
             heard_kept: VecDeque::new(),
             wordless: VecDeque::new(),
             heard_at: VecDeque::new(),
+            over: VecDeque::new(),
+            newest_us: 0,
+            owed: Vec::new(),
             forgets_one,
             forgets,
             kept: VecDeque::new(),
@@ -426,6 +443,9 @@ impl SaidLately {
             heard_kept,
             wordless,
             heard_at,
+            over,
+            newest_us,
+            owed,
             forgets_one,
             forgets,
             kept,
@@ -451,6 +471,10 @@ impl SaidLately {
                     && line.check().is_ok()
                 {
                     let at_us = message.header.at_us;
+                    *newest_us = at_us.max(*newest_us);
+                    if line.r#final && !over.contains(&line.line) {
+                        over.push_back(line.line.clone());
+                    }
                     if !heard_at.iter().any(|(id, _)| *id == line.line) {
                         heard_at.push_back((line.line.clone(), at_us));
                     }
@@ -554,6 +578,14 @@ impl SaidLately {
         }
         while kept.len() > crate::OWN_MOST {
             kept.pop_front();
+        }
+        while over.len() > crate::LINES_KEPT {
+            over.pop_front();
+        }
+        // One topic keeps its order: with a newer word there, theirs won't come any more.
+        let come = |owed: &mut Owed| over.contains(&owed.line) || *newest_us > owed.at_us;
+        for owed in owed.extract_if(.., come) {
+            (owed.then)();
         }
     }
 }
@@ -1408,6 +1440,39 @@ impl Senses for BusSenses {
         let heard = heard.clone();
         drop(said);
         Some(as_seen(&self.bus, heard))
+    }
+
+    fn when_heard(&self, verdict: &pai_msgs::CallVerdict, then: Box<dyn FnOnce() + Send>) -> bool {
+        let Ok(mut said) = self.said.lock() else {
+            return false;
+        };
+        said.read();
+        let line = &verdict.line;
+        let kept = said.heard_kept.iter().chain(&said.wordless);
+        let here = kept.rev().any(|(_, heard)| heard.line == *line);
+        if here {
+            // They came as it was being asked.
+            drop(said);
+            then();
+            return true;
+        }
+        let ended_us = verdict.ended_us.unwrap_or(verdict.at_us);
+        let lost = said.over.contains(line) || said.newest_us > verdict.at_us;
+        if lost || said.heard.is_none() || ended_us < said.began_us {
+            return false;
+        }
+        said.owed.push(Owed {
+            line: line.clone(),
+            at_us: verdict.at_us,
+            then,
+        });
+        true
+    }
+
+    fn take_in(&self) {
+        if let Ok(mut said) = self.said.lock() {
+            said.read();
+        }
     }
 
     fn forgot_us(&self) -> u64 {
