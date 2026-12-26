@@ -45,7 +45,7 @@ matches_install() {
 
 # A blank lamp, dry run: everything to add, nothing written.
 out=$(sync)
-check "a dry run lists startle and reminders to add" '[[ $out == *"add: startle/skill.toml"* && $out == *"add: head-pat/skill.toml"* ]]'
+check "a dry run lists startle and reminders to add" '[[ $out == *"add: startle/skill.toml"* && $out == *"add: pose/skill.toml"* ]]'
 check "a dry run writes nothing" '[[ ! -e $D ]]'
 check "a dry run says so" '[[ $out == *"dry run: nothing written"* ]]'
 
@@ -59,11 +59,11 @@ mkdir -p "$D"
 out=$(sync --apply)
 check "fresh sync matches install including every agent brief" 'matches_install HEAD'
 check "sit-back is the only installed agent brief" '[[ $(find "$D" -path "*/scripts/agent.py") == "$D/sit-back/scripts/agent.py" ]]'
-check "apply writes the product skills" '[[ -f $D/startle/skill.toml && -f $D/head-pat/SKILL.md && -f $D/welcome-back/lights/warm_glow.toml ]]'
-check "a written file is the repo's own" 'cmp -s "$D/head-pat/skill.toml" "$REPO/skills/head-pat/skill.toml"'
+check "apply writes the product skills" '[[ -f $D/startle/skill.toml && -f $D/pose/SKILL.md && -f $D/move/moves/turn-left.json ]]'
+check "a written file is the repo's own" 'cmp -s "$D/pose/skill.toml" "$REPO/skills/pose/skill.toml"'
 check "no tests folder is written" '[[ -z $(find "$D" -path "*/tests*") ]]'
 check "a skill not in the product is not written" '[[ ! -e $D/desk-tutor && ! -e $D/guard-mode ]]'
-for skill in light-out smoky-air feelings room-temperature room-humidity posture seen-celebrate seen-drink seen-eat seen-tired; do
+for skill in light-out smoky-air room-temperature room-humidity posture; do
   check "$skill is absent from a fresh sync" '[[ ! -e $D/$skill ]]'
 done
 check "bedtime-morning keeps its own file" 'cmp -s "$D/bedtime-morning/skill.toml" "$REPO/skills/bedtime-morning/skill.toml"'
@@ -75,15 +75,15 @@ out=$(sync)
 check "a second run finds nothing to add or change" '[[ $out == *"0 to add, 0 to change"* ]]'
 
 # A changed file is put back; the person's own skill and a stray file are never touched.
-echo "changed here" >>"$D/head-pat/SKILL.md"
+echo "changed here" >>"$D/pose/SKILL.md"
 mkdir -p "$D/my-own-skill" && echo mine >"$D/my-own-skill/skill.toml"
 echo mine >"$D/startle/notes.md"
 out=$(sync)
-check "a changed file is listed as a change" '[[ $out == *"change: head-pat/SKILL.md"* ]]'
+check "a changed file is listed as a change" '[[ $out == *"change: pose/SKILL.md"* ]]'
 check "a stray file in a product folder is listed as left" '[[ $out == *"left: startle/notes.md"* ]]'
 check "a skill the person installed is not listed" '[[ $out != *my-own-skill* ]]'
 sync --apply >/dev/null
-check "apply puts the changed file back" 'cmp -s "$D/head-pat/SKILL.md" "$REPO/skills/head-pat/SKILL.md"'
+check "apply puts the changed file back" 'cmp -s "$D/pose/SKILL.md" "$REPO/skills/pose/SKILL.md"'
 check "apply never deletes a stray file" '[[ $(cat "$D/startle/notes.md") == mine ]]'
 check "apply never touches a skill the person installed" '[[ $(cat "$D/my-own-skill/skill.toml") == mine ]]'
 

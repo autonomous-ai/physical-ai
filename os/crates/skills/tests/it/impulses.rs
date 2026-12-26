@@ -168,6 +168,13 @@ fn a_held_skills_run_is_refused_and_leaves_no_ask_open() {
     assert_eq!(held, [json!("own-1"), json!("own-2")]);
 }
 
+/// A skill of the tests' own.
+fn of_the_tests(name: &str) -> std::path::PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/skills")
+        .join(name)
+}
+
 /// `skills/brief` (contract 0.7), through the program: the mind asks a
 /// skill's brief and gets its manifest's line; a skill with none gets `{}`;
 /// an ask not in the contract's shape is refused.
@@ -180,9 +187,8 @@ fn the_mind_is_given_a_skills_brief_from_its_manifest() {
     let root = dir.path();
     let skills = root.join("skills");
     let shipped = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
-    for skill in ["seen-drink", "smoky-air"] {
-        copy(&shipped.join(skill), &skills.join(skill));
-    }
+    copy(&of_the_tests("seen-drink"), &skills.join("seen-drink"));
+    copy(&shipped.join("smoky-air"), &skills.join("smoky-air"));
     let manifest: toml::Value =
         toml::from_str(&fs::read_to_string(skills.join("seen-drink/skill.toml")).unwrap()).unwrap();
     let written = manifest["brief"].as_str().unwrap().to_owned();
@@ -313,7 +319,7 @@ fn the_mind_is_given_a_skills_brief_from_its_manifest() {
 /// of two lines, keeps the skill from loading, with why.
 #[test]
 fn a_brief_longer_than_300_bytes_or_of_two_lines_is_refused() {
-    let shipped = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills/seen-drink");
+    let shipped = of_the_tests("seen-drink");
     let loaded = pai_skills::load(&shipped).unwrap();
     assert!(loaded.name == "seen-drink");
     for bad in [

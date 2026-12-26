@@ -353,7 +353,7 @@ fn nudge_help_keeps_sit_back_and_omits_the_withdrawn_reactions() {
     let answer = told_of(json!({ "topic": "nudges" }), &["sit-back"], &[]);
     let text = answer["next"].as_str().unwrap();
     assert!(text.contains("sit-back is on"));
-    for name in pai_skills::SEEN_PRODUCT.into_iter().chain(["posture"]) {
+    for name in ["seen-", "posture"] {
         assert!(!text.contains(name), "{name}");
     }
 }

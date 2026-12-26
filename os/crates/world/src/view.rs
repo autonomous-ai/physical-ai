@@ -67,8 +67,7 @@ pub const CONSENT_US: u64 = 3_000_000;
 /// At most this many faces' tracks are remembered.
 const TRACKS_KEPT: usize = 16;
 /// A laughter score over this, in a window the lamp wasn't speaking in, is a
-/// laugh: the laugh-glance skill's `above` (`skills/laugh-glance/skill.toml`,
-/// `crates/ears/examples/score_wav.rs`).
+/// laugh (`crates/ears/examples/score_wav.rs`).
 pub const LAUGHTER_ABOVE: f32 = 0.05;
 /// A laugh after none for this long is a new one, told on `world/events`.
 pub const LAUGH_APART_US: u64 = 3_000_000;
@@ -76,10 +75,9 @@ pub const LAUGH_APART_US: u64 = 3_000_000;
 /// its rattle are one.
 pub const SUDDEN_APART_US: u64 = 3_000_000;
 /// A music score over this, in a window the lamp wasn't speaking in, is
-/// music: the music-sway skill's `above` (`skills/music-sway/skill.toml`).
+/// music.
 pub const MUSIC_ABOVE: f32 = 0.6;
-/// Music is over after this long without it, a quiet bar not ending it: the
-/// music-sway skill's `gap`.
+/// Music is over after this long without it, a quiet bar not ending it.
 pub const MUSIC_GAP_US: u64 = 5_000_000;
 /// Music not heard for this long, the windows since all perhaps the lamp's
 /// own sound, isn't known to play any more: longer than most answers.

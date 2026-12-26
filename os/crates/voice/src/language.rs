@@ -687,7 +687,7 @@ const FIXED_LINES: &[(&str, [&str; 7])] = &[
         ],
     ),
     // The skills' own words, sent as exact words (#5999): Smoky air's line
-    // (`skills/smoky-air`) and each of Head pat's (`skills/head-pat`); Dusty
+    // (`skills/smoky-air`) and those Head pat had; Dusty
     // air's is worded by the voice since #9608. A line reworded in its skill
     // file is no longer one of these, and is said as written, in English.
     (

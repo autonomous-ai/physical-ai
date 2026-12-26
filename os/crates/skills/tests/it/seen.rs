@@ -1,23 +1,16 @@
-//! The four seen reactions together, as the product ships them (#6543, the
-//! owner's call on #7401 and the first builder's rulings for the switch-on,
-//! #7668): Seen celebrating, a
-//! drink, eating and tired each say one line when pai-seen's count of
-//! their kind rises, with no day's most, group's hour or gap, or rest; the
-//! same kind not again within 20 minutes of its last line heard (a
-//! different kind may come sooner, and a line never heard costs nothing);
-//! never while the lamp talks or listens (a rise then is said once it
-//! rests, or dropped 3 minutes after it was seen), sleeps or with the
-//! privacy slide closed, whose closing drops a kept rise at once; no quiet
-//! hours, so a remark at night is said as normal; one function stops them;
-//! and nothing they see leaves the lamp through them.
+//! A skill that reads what the person does at the desk (`humans/doing_more`, #6543): Seen drink,
+//! which came with the lamp once and is the tests' own now. It says one line when pai-seen's count
+//! rises; never while the lamp talks or listens (a rise then is said once it rests, or dropped
+//! 3 minutes after it was seen), sleeps or with the privacy slide closed, whose closing drops a
+//! kept rise at once; and nothing without the owner's yes to its `seen_more`.
 use crate::skills::seen_more_yes;
 use pai_skills::{Call, Engine, Permissions, Run, Skill, SkillKind, load, tools_file};
 use std::path::{Path, PathBuf};
 
-const SEEN: [&str; 4] = ["seen-celebrate", "seen-drink", "seen-eat", "seen-tired"];
+const SEEN: [&str; 1] = ["seen-drink"];
 
 fn skills_root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/skills")
 }
 
 /// The seen reactions named, loaded as the product installs them: core
@@ -204,290 +197,6 @@ fn named(said: &[(u64, String)]) -> Vec<(u64, &str)> {
 }
 
 #[test]
-fn the_seen_reactions_ship_with_a_rest_a_short_wait_and_one_function_to_stop_them() {
-    let skills = seen(&SEEN);
-    for skill in &skills {
-        let name = &skill.name;
-        assert_eq!(skill.budget, None, "{name}: no group's hour or gap");
-        assert!(skill.rest.is_none(), "{name}: no rest after lines ignored");
-        assert_eq!(skill.most_a_day, None, "{name}: no day's most");
-        // Seen tired has a trigger and a line for a yawn and for a
-        // stretch (#8123); the others one.
-        let triggers = if name == "seen-tired" { 2 } else { 1 };
-        assert_eq!(skill.triggers.len(), triggers, "{name}: a trigger a line");
-        for trigger in &skill.triggers {
-            // One remark a meal, which ends after 30 minutes with none seen
-            // (the owner, 01:5x on #7668); a drink rests 15 minutes (the owner,
-            // 02:1x, the first builder's yes 02:14); tired and celebrating 20.
-            let (cooldown, still) = match name.as_str() {
-                "seen-eat" => (0, Some(30)),
-                "seen-drink" => (15, None),
-                _ => (20, None),
-            };
-            assert_eq!(
-                trigger.cooldown_us,
-                cooldown * 60_000_000,
-                "{name}: the per-kind rest"
-            );
-            assert_eq!(
-                trigger.rearm_line.as_ref().map(|line| line.for_us),
-                still.map(|minutes| minutes * 60_000_000),
-                "{name}: the meal or stretch"
-            );
-            assert_eq!(
-                trigger.wait_us,
-                3 * 60_000_000,
-                "{name}: a kept rise, 3 minutes"
-            );
-        }
-        let stop = skill.stop.as_ref().unwrap();
-        assert_eq!(
-            (stop.tool.as_str(), stop.group.as_deref()),
-            ("seen_remarks", Some("seen-remarks")),
-            "{name}"
-        );
-    }
-    let tools = tools_file(&skills);
-    let functions: Vec<&str> = tools["tools"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|tool| tool["name"].as_str().unwrap())
-        .collect();
-    assert_eq!(functions, ["seen_remarks"], "{tools}");
-}
-
-/// kit-10682 run 1 (#10682, k33-k36): `seen_remarks` offered no kind, so
-/// "stop commenting when you see me celebrate" stopped all four, and its
-/// `about`, "Remarks: snooze, off or on.", never said what the remarks
-/// are, so the model took keep_rule or wellbeing_nudges for "stop saying I
-/// look tired". Each reaction's kind is its own name, so the journal,
-/// which hides those names (the privacy read on #8375), names no kind.
-#[test]
-fn the_seen_remarks_stop_says_what_they_are_and_stops_one_kind() {
-    let tools = tools_file(&seen(&SEEN));
-    let stop = &tools["tools"][0];
-    assert_eq!(
-        stop["parameters"]["properties"]["kind"]["enum"],
-        serde_json::json!(SEEN),
-        "{tools}"
-    );
-    let about = stop["description"].as_str().unwrap();
-    for word in SEEN.iter().copied().chain([
-        "drink",
-        "eat",
-        "tired",
-        "celebrat",
-        "stop_looking_at_my_desk",
-    ]) {
-        assert!(about.contains(word), "{word}: {about}");
-    }
-    assert!(about.ends_with(pai_skills::STOP_KIND_LEAD), "{about}");
-    let functions: std::collections::BTreeSet<String> = ["seen_remarks".to_owned()].into();
-    for kind in SEEN {
-        let mut engine = Engine::new(seen(&SEEN));
-        let run = engine
-            .tool(
-                "seen_remarks",
-                &serde_json::json!({"how": "off", "kind": kind}),
-                0,
-            )
-            .unwrap();
-        for name in SEEN {
-            assert_eq!(engine.stopped(name, 0), name == kind, "{kind}: {name}");
-        }
-        let hidden = SEEN.iter().map(|name| (*name).to_owned()).collect();
-        for event in &run.events {
-            let line = pai_skills::journal::redact(
-                &format!("pai-skills: {} Triggered: {}", event.skill, event.why),
-                &hidden,
-                &functions,
-                false,
-            );
-            for word in ["drink", "eat", "tired", "celebrat"] {
-                assert!(!line.contains(word), "{word}: {line}");
-            }
-        }
-    }
-    // A kind not in the enum is refused with the kinds there are, and
-    // pai-skills journals that refusal (main.rs, "not run: {why}") through
-    // `journal::redact`: the kinds it lists are hidden names, so the line
-    // names none of them (the pre-review's P3 on #10682).
-    // A plain word ("tired", "drinking") is refused too, and neither the
-    // args nor the refusal's echo of it is journaled by name (the RL HOLD
-    // on #10750).
-    let hidden: std::collections::BTreeSet<String> =
-        SEEN.iter().map(|name| (*name).to_owned()).collect();
-    for kind in ["dancing", "tired", "drinking"] {
-        let args = serde_json::json!({"how": "off", "kind": kind});
-        let why = Engine::new(seen(&SEEN))
-            .tool("seen_remarks", &args, 0)
-            .err()
-            .unwrap();
-        assert!(why.starts_with("Nothing changed"), "{why}");
-        let line = pai_skills::journal::redact(
-            &format!("pai-skills: seen_remarks with {args} not run: {why}"),
-            &hidden,
-            &functions,
-            false,
-        );
-        for word in ["drink", "eat", "tired", "celebrat"] {
-            assert!(!line.contains(word), "{word}: {line}");
-        }
-    }
-    // A variant of a kind ("seen drink", "seen_tired", "Seen-Eat") stops
-    // that kind, and its line journals the declared kind, hidden, never the
-    // variant (the RL HOLD on #10750).
-    for (variant, kind) in [
-        ("seen drink", "seen-drink"),
-        ("seen_tired", "seen-tired"),
-        ("Seen-Eat", "seen-eat"),
-    ] {
-        let mut engine = Engine::new(seen(&SEEN));
-        let run = engine
-            .tool(
-                "seen_remarks",
-                &serde_json::json!({"how": "off", "kind": variant}),
-                0,
-            )
-            .unwrap();
-        for name in SEEN {
-            assert_eq!(engine.stopped(name, 0), name == kind, "{variant}: {name}");
-        }
-        for event in &run.events {
-            assert!(!event.why.contains(variant), "{}", event.why);
-            let line = pai_skills::journal::redact(
-                &format!("pai-skills: {} Triggered: {}", event.skill, event.why),
-                &hidden,
-                &functions,
-                false,
-            );
-            for word in ["drink", "eat", "tired", "celebrat"] {
-                assert!(!line.contains(word), "{word}: {line}");
-            }
-        }
-    }
-}
-
-/// Nothing seen leaves the lamp through the reactions (#7668, the first
-/// builder's condition): each may read its five topics, speak and turn,
-/// and nothing else (no service, write, message, camera, history, search
-/// or watch), and every call they make is a turn to the face or a line.
-/// What leaves the lamp stays pai-seen's own, as before the switch-on.
-#[test]
-fn nothing_the_reactions_see_leaves_the_lamp_through_them() {
-    for skill in seen(&SEEN) {
-        let name = &skill.name;
-        assert_eq!(
-            skill.permissions,
-            Permissions {
-                topics: [
-                    "humans/doing_more",
-                    "voice/state",
-                    "voice/privacy",
-                    "expression/state",
-                    "humans/faces/tracked"
-                ]
-                .map(String::from)
-                .to_vec(),
-                speak: true,
-                body: true,
-                // How the file was written, not a permission.
-                format_2: skill.permissions.format_2,
-                ..Permissions::default()
-            },
-            "{name}"
-        );
-        assert!(
-            skill.history.is_none()
-                && skill.search.is_none()
-                && skill.knowledge.is_none()
-                && skill.watch.is_none()
-                && skill.tool.is_none(),
-            "{name}"
-        );
-    }
-    // Each kind an hour after the one before: the wellbeing lines' gap
-    // (#9053, the owner, 30 Nov: one an hour).
-    let sightings = [
-        (10, "drank"),
-        (71, "ate"),
-        (132, "tired"),
-        (193, "celebrate"),
-    ];
-    let (said, called) = play_calls(seen(&SEEN), &Sitting::of(200, &sightings), true);
-    assert_eq!(said.len(), 4, "{said:?}");
-    assert_eq!(called.len(), 8, "{called:?}");
-    for (_, name, call) in &called {
-        assert!(
-            matches!(call, Call::Say(_) | Call::Gaze { .. }),
-            "{name}: {call:?}"
-        );
-    }
-}
-
-#[test]
-fn a_kind_rests_twenty_minutes_from_its_line_and_another_kind_may_come_sooner() {
-    // Out of the wellbeing lines' hour (#9053, `seen_kinds`): a drink at
-    // 10, then each other kind a minute apart: a line each. The drink at 14
-    // is within 15 minutes of the one at 10 and says nothing; the one at 31
-    // is past them.
-    let sightings = [
-        (10, "drank"),
-        (11, "ate"),
-        (12, "celebrate"),
-        (13, "tired"),
-        (14, "drank"),
-        (31, "drank"),
-    ];
-    let said = play(seen_kinds(&SEEN), &Sitting::of(35, &sightings));
-    assert_eq!(
-        named(&said),
-        [
-            (10, "seen-drink"),
-            (11, "seen-eat"),
-            (12, "seen-celebrate"),
-            (13, "seen-tired"),
-            (31, "seen-drink")
-        ]
-    );
-}
-
-/// A yawn is told as a yawn and a stretch as a stretch, never one for the
-/// other (#8123: on lamp-06c1 a yawn was told as "Big stretch"); each has
-/// its own 20 minutes' rest, so a stretch may follow a yawn sooner (out of
-/// the wellbeing lines' hour, `seen_kinds`, #9053).
-#[test]
-fn a_yawn_and_a_stretch_are_each_told_as_what_was_seen() {
-    let sightings = [
-        (10, "tired"),
-        (12, "stretch"),
-        (14, "tired"),
-        (16, "stretch"),
-    ];
-    let (said, called) = play_calls(seen_kinds(&SEEN), &Sitting::of(20, &sightings), true);
-    assert_eq!(named(&said), [(10, "seen-tired"), (12, "seen-tired")]);
-    let notes: Vec<(u64, &str)> = called
-        .iter()
-        .filter_map(|(minute, _, call)| match call {
-            Call::Say(note) => Some((*minute, note.as_str())),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(notes.len(), 2, "{notes:?}");
-    let (yawn, stretch) = (notes[0].1, notes[1].1);
-    assert!(
-        yawn.contains("saw them yawn") && !yawn.contains("saw them stretch"),
-        "{yawn}"
-    );
-    assert!(
-        stretch.contains("saw them stretch") && !stretch.contains("saw them yawn"),
-        "{stretch}"
-    );
-    assert!(!yawn.contains("yawn or stretch") && !stretch.contains("yawn or stretch"));
-}
-
-#[test]
 fn half_an_hour_seated_with_water_often_has_two_lines() {
     // The switch-on's row, played (#7401, the first builder's 19:05): 30
     // minutes seated, water drunk six times. Two lines, the second past the
@@ -503,31 +212,6 @@ fn half_an_hour_seated_with_water_often_has_two_lines() {
     ];
     let said = play(seen_kinds(&SEEN), &Sitting::of(30, &sightings));
     assert_eq!(named(&said), [(2, "seen-drink"), (17, "seen-drink")]);
-}
-
-/// The owner's call, 01:5x on #7668: "30m for meal, 5m for drink".
-#[test]
-fn a_meal_has_one_remark_and_eating_again_past_half_an_hour_is_a_new_one() {
-    // Eating seen every 15 s from 5 to 45, a 40-minute meal: one remark, at
-    // 5. Its last bite just before 45; eating again at 76, 31 minutes
-    // after: a new meal, a second remark.
-    let spells = [(5, 45, "ate")];
-    let sightings = [(76, "ate")];
-    let sitting = Sitting {
-        spells: &spells,
-        ..Sitting::of(80, &sightings)
-    };
-    assert_eq!(
-        named(&play(seen(&SEEN), &sitting)),
-        [(5, "seen-eat"), (76, "seen-eat")]
-    );
-    // At 74, under 30 minutes after the last bite: the same meal.
-    let sightings = [(74, "ate")];
-    let sitting = Sitting {
-        spells: &spells,
-        ..Sitting::of(80, &sightings)
-    };
-    assert_eq!(named(&play(seen(&SEEN), &sitting)), [(5, "seen-eat")]);
 }
 
 /// The owner, 02:1x on #7668 (the first builder's yes, 02:14): a drink
@@ -590,16 +274,14 @@ fn a_rise_while_the_lamp_talks_is_said_once_it_rests() {
     // Seen at 10 in a talk from 9 to 11: said at 12, a minute after the
     // talk (#9053), though pai-seen's count stopped rising two minutes
     // before. Two seen in one talk are one line after it.
-    for kind in ["drank", "ate", "tired", "celebrate"] {
-        let sightings = [(10, kind)];
-        let sitting = Sitting {
-            talks: &[(9, 11)],
-            ..Sitting::of(20, &sightings)
-        };
-        let said = play(seen(&SEEN), &sitting);
-        assert_eq!(said.len(), 1, "{kind}: {said:?}");
-        assert_eq!(said[0].0, 12, "{kind}: {said:?}");
-    }
+    let sightings = [(10, "drank")];
+    let sitting = Sitting {
+        talks: &[(9, 11)],
+        ..Sitting::of(20, &sightings)
+    };
+    let said = play(seen(&SEEN), &sitting);
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert_eq!(said[0].0, 12, "{said:?}");
     let sightings = [(10, "drank"), (11, "drank")];
     let sitting = Sitting {
         talks: &[(9, 11)],
@@ -619,23 +301,21 @@ fn a_rise_kept_past_three_minutes_is_dropped_never_said_after_the_turn() {
     // dropped at 13, nothing at 14 or after. In a 30-minute talk, 9 to 39:
     // nothing at its end either. In a talk from 9 to 11: said at 12, a
     // minute after it (#9053).
-    for kind in ["drank", "ate", "tired", "celebrate"] {
-        let sightings = [(10, kind)];
-        for talk in [(9, 14), (9, 39)] {
-            let sitting = Sitting {
-                talks: &[talk],
-                ..Sitting::of(45, &sightings)
-            };
-            assert_eq!(play(seen(&SEEN), &sitting), [], "{kind}: {talk:?}");
-        }
-        let short = Sitting {
-            talks: &[(9, 11)],
-            ..Sitting::of(20, &sightings)
+    let sightings = [(10, "drank")];
+    for talk in [(9, 14), (9, 39)] {
+        let sitting = Sitting {
+            talks: &[talk],
+            ..Sitting::of(45, &sightings)
         };
-        let said = play(seen(&SEEN), &short);
-        assert_eq!(said.len(), 1, "{kind}: {said:?}");
-        assert_eq!(said[0].0, 12, "{kind}: {said:?}");
+        assert_eq!(play(seen(&SEEN), &sitting), [], "{talk:?}");
     }
+    let short = Sitting {
+        talks: &[(9, 11)],
+        ..Sitting::of(20, &sightings)
+    };
+    let said = play(seen(&SEEN), &short);
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert_eq!(said[0].0, 12, "{said:?}");
 }
 
 /// Heron's P2 on #7668: the voice renews `voice/privacy` every 10 ms, so
@@ -730,21 +410,19 @@ fn closing_the_privacy_slide_drops_a_kept_rise_at_once() {
     // a minute after the talk (#9053), with the slide open. Closed from 11
     // to 12, while it was kept, and open again when it would be said:
     // nothing, then or after.
-    for kind in ["drank", "ate", "tired", "celebrate"] {
-        let sightings = [(10, kind)];
-        let open = Sitting {
-            talks: &[(9, 11)],
-            ..Sitting::of(20, &sightings)
-        };
-        let said = play(seen(&SEEN), &open);
-        assert_eq!(said.len(), 1, "{kind}: open: {said:?}");
-        assert_eq!(said[0].0, 12, "{kind}: open: {said:?}");
-        let closed = Sitting {
-            closed: &[(11, 12)],
-            ..open
-        };
-        assert_eq!(play(seen(&SEEN), &closed), [], "{kind}: closed");
-    }
+    let sightings = [(10, "drank")];
+    let open = Sitting {
+        talks: &[(9, 11)],
+        ..Sitting::of(20, &sightings)
+    };
+    let said = play(seen(&SEEN), &open);
+    assert_eq!(said.len(), 1, "open: {said:?}");
+    assert_eq!(said[0].0, 12, "open: {said:?}");
+    let closed = Sitting {
+        closed: &[(11, 12)],
+        ..open
+    };
+    assert_eq!(play(seen(&SEEN), &closed), [], "closed");
 }
 
 #[test]
@@ -762,110 +440,25 @@ fn nothing_is_said_with_the_slide_closed() {
 #[test]
 fn a_remark_at_night_is_said_as_normal() {
     // No quiet hours (the owner, 20 Nov 13:1x on #7668: someone may work
-    // late or wake early). A drink at 22:05 is said; a yawn at 07:50 and a
-    // drink at 08:51, past the wellbeing gap (#9053: an hour), are both said.
+    // late or wake early). A drink at 22:05 is said.
     let sightings = [(15, "drank")];
     let night = Sitting {
         starts: 21 * 3600 + 50 * 60,
         ..Sitting::of(30, &sightings)
     };
     assert_eq!(named(&play(seen(&SEEN), &night)), [(15, "seen-drink")]);
-    let sightings = [(10, "tired"), (71, "drank")];
-    let morning = Sitting {
-        starts: 7 * 3600 + 40 * 60,
-        ..Sitting::of(75, &sightings)
-    };
-    assert_eq!(
-        named(&play(seen(&SEEN), &morning)),
-        [(10, "seen-tired"), (71, "seen-drink")]
-    );
-}
-
-#[test]
-fn a_line_never_heard_costs_nothing() {
-    // The drink's lines at 10, 12 and 14 are dropped unheard (the voice's
-    // `no_audio_answer`: `main` gives the run back with `Engine::unsaid`);
-    // eating's at 74 is heard, past the wellbeing gap (#9053: an hour, which
-    // a line never heard keeps). An unheard line begins no rest, so the
-    // drink at 12 and 14 still has its line; and a "stop that" at 76
-    // stops eating, the one heard last, not the drink.
-    let sightings = [(10, "drank"), (12, "drank"), (14, "drank"), (74, "ate")];
-    let mut engine = Engine::new(seen(&SEEN));
-    let _yes = seen_more_yes(&mut engine, &SEEN);
-    let mut stopped = None;
-    let said = play_on(
-        &mut engine,
-        &Sitting::of(80, &sightings),
-        |engine, at, runs| {
-            for run in runs {
-                if run.skill == "seen-drink" && run.calls.iter().any(|c| matches!(c, Call::Say(_)))
-                {
-                    assert_eq!(
-                        engine.unsaid(&run.skill, at),
-                        None,
-                        "no group's hour to give"
-                    );
-                }
-            }
-            if at / 30_000_000 == 152 {
-                let run = engine
-                    .tool("seen_remarks", &serde_json::json!({ "how": "snooze" }), at)
-                    .unwrap();
-                stopped = Some((
-                    engine.stopped("seen-eat", at),
-                    engine.stopped("seen-drink", at),
-                    run.calls,
-                ));
-            }
-        },
-    );
-    assert_eq!(
-        named(&said),
-        [
-            (10, "seen-drink"),
-            (12, "seen-drink"),
-            (14, "seen-drink"),
-            (74, "seen-eat")
-        ]
-    );
-    let (eat, drink, calls) = stopped.unwrap();
-    assert!(eat && !drink, "{calls:?}");
-    // Heard, the drink at 10 rests its kind: the drinks at 12 and 14 say
-    // nothing.
-    let mut engine = Engine::new(seen(&SEEN));
-    let _yes = seen_more_yes(&mut engine, &SEEN);
-    let said = play_on(&mut engine, &Sitting::of(80, &sightings), |_, _, _| {});
-    assert_eq!(named(&said), [(10, "seen-drink"), (74, "seen-eat")]);
 }
 
 #[test]
 fn without_the_owners_seen_more_yes_no_seen_reaction_makes_a_call() {
-    // Every kind seen: with the owner's seen_more yes (#7529, kept by the
-    // app per skill) each has its line; without it none makes a call of
-    // any kind, no say, no gaze, nothing.
-    let sightings = [
-        (10, "drank"),
-        (71, "ate"),
-        (132, "tired"),
-        (193, "celebrate"),
-    ];
-    // Each an hour after the one before: the wellbeing gap (#9053).
-    let sitting = Sitting::of(200, &sightings);
+    // With the owner's seen_more yes (#7529, kept by the app per skill) it
+    // has its line; without it no call of any kind, no say, no gaze.
+    let sightings = [(10, "drank")];
+    let sitting = Sitting::of(20, &sightings);
     let said = play(seen(&SEEN), &sitting);
-    assert_eq!(
-        named(&said),
-        [
-            (10, "seen-drink"),
-            (71, "seen-eat"),
-            (132, "seen-tired"),
-            (193, "seen-celebrate")
-        ],
-        "with the yes"
-    );
-    for name in SEEN {
-        let (said, called) = play_calls(seen(&[name]), &sitting, false);
-        assert!(said.is_empty() && called.is_empty(), "{name}: {called:?}");
-    }
+    assert_eq!(named(&said), [(10, "seen-drink")], "with the yes");
+    let (said, called) = play_calls(seen(&SEEN), &sitting, false);
+    assert!(said.is_empty() && called.is_empty(), "{called:?}");
 }
 
 /// [`play_on`] seen-drink alone, drinks seen at `sightings` in a talk from
@@ -931,123 +524,6 @@ fn a_new_rise_after_a_kept_rise_dropped_past_its_wait_still_has_its_line() {
     assert_eq!(named(&said), [(expires + 5, "seen-drink")]);
     assert_eq!(drops.len(), 1, "{drops:?}");
     assert_eq!(drops[0].0, expires, "{drops:?}");
-}
-
-/// The owner's call (23 Nov on #7668): the desk-noticing yes covers the
-/// four. With it and no `seen_more` line each has its line; without it
-/// none; taken back (or a forget, which removes it) nothing more is said;
-/// and each skill's own off still silences it.
-#[test]
-fn the_desk_noticing_yes_covers_the_four_with_no_seen_more_line() {
-    let sightings = [
-        (10, "drank"),
-        (71, "ate"),
-        (132, "tired"),
-        (193, "celebrate"),
-    ];
-    // Each an hour after the one before: the wellbeing gap (#9053).
-    let sitting = Sitting::of(200, &sightings);
-    let every = [
-        (10, "seen-drink"),
-        (71, "seen-eat"),
-        (132, "seen-tired"),
-        (193, "seen-celebrate"),
-    ];
-
-    // The yes, with no seen_more line kept.
-    let mut engine = Engine::new(seen(&SEEN));
-    let _state = seen_more_yes(&mut engine, &[]);
-    for name in SEEN {
-        assert!(!engine.hears_more(name), "{name} before the yes");
-    }
-    assert!(engine.set_desk_noticing(true).is_some());
-    assert!(engine.set_desk_noticing(true).is_none(), "unchanged");
-    for name in SEEN {
-        assert!(engine.hears_more(name), "{name}");
-    }
-    let said = play_on(&mut engine, &sitting, |_, _, _| {});
-    assert_eq!(named(&said), every);
-
-    // Without it, none.
-    let mut engine = Engine::new(seen(&SEEN));
-    let _state = seen_more_yes(&mut engine, &[]);
-    assert!(engine.set_desk_noticing(false).is_none());
-    let said = play_on(&mut engine, &sitting, |_, _, _| {});
-    assert!(said.is_empty(), "{said:?}");
-
-    // Taken back at 15 minutes: the drink's line, nothing after.
-    let mut engine = Engine::new(seen(&SEEN));
-    let _state = seen_more_yes(&mut engine, &[]);
-    engine.set_desk_noticing(true);
-    let said = play_on(&mut engine, &sitting, |engine, at, _| {
-        if at / 60_000_000 == 15 {
-            engine.set_desk_noticing(false);
-        }
-    });
-    assert_eq!(named(&said), [(10, "seen-drink")]);
-
-    // Each keeps its own off: seen-drink off, the other three speak.
-    let state = tempfile::tempdir().unwrap();
-    pai_skills::keep_names(
-        &state.path().join(pai_skills::OFF_FILE),
-        &["seen-drink".to_owned()].into_iter().collect(),
-    )
-    .unwrap();
-    let mut engine = Engine::new(seen(&SEEN));
-    engine.keep_off_in(state.path()).unwrap();
-    engine.set_desk_noticing(true);
-    let said = play_on(&mut engine, &sitting, |_, _, _| {});
-    assert_eq!(named(&said), every[1..]);
-}
-
-/// The cover is the four product skills' alone: a skill of another name,
-/// an installable one or a pushed one of one of the four names still needs
-/// its own `seen_more` yes, desk-noticing yes or not.
-#[test]
-fn a_skill_not_among_the_four_still_needs_its_own_seen_more_yes() {
-    let sitting = Sitting::of(12, &[(10, "drank")]);
-    let mut renamed = seen(&["seen-drink"]).remove(0);
-    renamed.name = "my-drink".into();
-    let mut installable = seen(&["seen-drink"]).remove(0);
-    installable.kind = SkillKind::Installable;
-    let mut pushed = seen(&["seen-drink"]).remove(0);
-    pushed.pushed_by = Some("a computer".into());
-    for skill in [renamed, installable, pushed] {
-        let name = skill.name.clone();
-        let mut engine = Engine::new(vec![skill.clone()]);
-        // Named in no journal line with PAI_SEEN_JOURNAL_LABELS off: it
-        // names humans/doing_more (pai_skills::journal).
-        assert!(pai_skills::journal::hidden_now().contains(&name), "{name}");
-        let _state = seen_more_yes(&mut engine, &[]);
-        engine.set_desk_noticing(true);
-        assert!(!engine.hears_more(&name), "{name}");
-        let said = play_on(&mut engine, &sitting, |_, _, _| {});
-        assert!(said.is_empty(), "{name}: {said:?}");
-        // Its own yes, as before.
-        let mut engine = Engine::new(vec![skill]);
-        let _state = seen_more_yes(&mut engine, &[&name]);
-        engine.set_desk_noticing(true);
-        let said = play_on(&mut engine, &sitting, |_, _, _| {});
-        assert_eq!(said.len(), 1, "{name}: {said:?}");
-    }
-}
-
-/// #9053 (the boss, 30 Nov: "the lamp speaks too much"): a seen reaction
-/// and a wellbeing nudge hold each other by the one hour's gap (the owner,
-/// 30 Nov). A drink seen at 28 minutes is said then, and Rest your eyes,
-/// due at 30, waits until 88; with the eyes said at 30, a drink seen at 33 is not said in
-/// the gap, and its kept rise is dropped as one through a talk is.
-#[test]
-fn a_seen_reaction_and_a_wellbeing_nudge_share_the_hours_gap() {
-    let with_eyes = || {
-        let mut skills = seen(&["seen-drink"]);
-        skills.push(load(&skills_root().join("rest-your-eyes")).unwrap());
-        skills
-    };
-    let said = play(with_eyes(), &Sitting::of(92, &[(28, "drank")]));
-    assert_eq!(named(&said), [(28, "seen-drink"), (88, "rest-your-eyes")]);
-    let said = play(with_eyes(), &Sitting::of(44, &[(33, "drank")]));
-    assert_eq!(named(&said), [(30, "rest-your-eyes")]);
 }
 
 /// The pre-review on #10750: pai-skills starts with no skills and loads

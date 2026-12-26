@@ -1026,8 +1026,7 @@ fn publish(out: &mut Publisher, mut event: SkillEvent) {
 /// The lamp's yeses on `consent/state`, from the voice's service alone
 /// (`pai_msgs::ConsentFollow`, a thread of its own), followed from this
 /// program's start: the face-expressions yes decides where a face looks
-/// before a skill sees it (#7442), and the desk-noticing yes whether the
-/// four seen reactions hear `humans/doing_more`. The consent folder is never
+/// before a skill sees it (#7442). The consent folder is never
 /// read here; none heard, run out or a no is no.
 static CONSENT: std::sync::OnceLock<pai_msgs::ConsentFollow> = std::sync::OnceLock::new();
 
@@ -1784,24 +1783,6 @@ fn serve(
             &mut out,
             &runner,
         );
-        // The owner's desk-noticing yes covers the four seen reactions
-        // (the owner's call, 23 Nov on #7668): taken from `consent/state` as
-        // pai-seen takes it, at every turn of this loop (one atomic read),
-        // so a no ends their hearing within a second; none heard, run out
-        // or a no is off.
-        let desk = CONSENT
-            .get()
-            .is_some_and(|follow| follow.allowed(pai_msgs::consent::SEEN_ACTIVITY));
-        if let Some(ends) = engine.set_desk_noticing(desk) {
-            eprintln!(
-                "pai-skills: the desk-noticing yes is {}: the four seen reactions {} humans/doing_more",
-                if desk { "on" } else { "off" },
-                if desk { "hear" } else { "no longer hear" }
-            );
-            for run in ends {
-                handle(run, &mut runs, &mut out, &runner);
-            }
-        }
         if looked.is_none_or(|at| clock::now().saturating_duration_since(at) >= RELOAD_EVERY) {
             looked = Some(clock::now());
             // The app's off and on (#2815), written by the manage helper.
@@ -11957,13 +11938,9 @@ mod tests {
         assert!(say_ask(&Call::Cue, true, false).is_none());
         // The skills that must never name anyone are not given it.
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
-        for (skill, given) in [
-            ("welcome-back", true),
-            ("guard-mode", false),
-            ("who-was-here", false),
-        ] {
+        for skill in ["guard-mode", "who-was-here"] {
             let text = std::fs::read_to_string(root.join(skill).join("skill.toml")).unwrap();
-            assert_eq!(text.contains("\nwho = true"), given, "{skill}");
+            assert!(!text.contains("\nwho = true"), "{skill}");
         }
     }
 
@@ -14736,13 +14713,16 @@ mod tests {
         }
     }
 
-    fn skills_dir() -> PathBuf {
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills")
+    /// A skill of the tests' own.
+    fn of_the_tests(name: &str) -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/skills")
+            .join(name)
     }
 
     /// The feelings skill's recorded `case`, as replayed.
     fn feelings_case(case: &str) -> Vec<Call> {
-        pai_skills::replayed_calls(&skills_dir().join("feelings"), case).unwrap()
+        pai_skills::replayed_calls(&of_the_tests("feelings"), case).unwrap()
     }
 
     /// The feelings skill's three recorded cases, each with its clip.
@@ -14769,7 +14749,7 @@ mod tests {
 
     /// The feelings skill as it loads, let use the light too.
     fn feelings_with_a_light() -> pai_skills::Skill {
-        let mut feelings = pai_skills::load(&skills_dir().join("feelings")).unwrap();
+        let mut feelings = pai_skills::load(&of_the_tests("feelings")).unwrap();
         feelings.permissions.light = true;
         feelings
     }
@@ -14782,8 +14762,8 @@ mod tests {
     /// clip. `hidden_skills` is what the program keeps as of each load.
     #[test]
     fn each_feelings_run_a_trigger_held_hides_its_move_and_light() {
-        let feelings = pai_skills::load(&skills_dir().join("feelings")).unwrap();
-        let welcome = pai_skills::load(&skills_dir().join("welcome-back")).unwrap();
+        let feelings = pai_skills::load(&of_the_tests("feelings")).unwrap();
+        let welcome = pai_skills::load(&of_the_tests("welcome-back")).unwrap();
         assert_eq!(
             hidden_skills(&[feelings, welcome]),
             HashSet::from(["feelings".to_owned()])
@@ -14823,7 +14803,7 @@ mod tests {
     /// trigger held the run), is named as ever on every part.
     #[test]
     fn a_feelings_move_asked_by_voice_is_named_as_ever() {
-        let feelings = pai_skills::load(&skills_dir().join("feelings")).unwrap();
+        let feelings = pai_skills::load(&of_the_tests("feelings")).unwrap();
         let mut rig = HidingRig::new(&[feelings]);
         let perk: Vec<Call> = feelings_case("lively-perks")
             .into_iter()
@@ -14877,8 +14857,8 @@ mod tests {
     /// `skills/events`.
     #[test]
     fn a_trigger_held_run_of_a_skill_that_reads_nothing_that_stays_is_said_as_ever() {
-        let feelings = pai_skills::load(&skills_dir().join("feelings")).unwrap();
-        let wiggle_dir = skills_dir().join("head-pat-wiggle");
+        let feelings = pai_skills::load(&of_the_tests("feelings")).unwrap();
+        let wiggle_dir = of_the_tests("head-pat-wiggle");
         let wiggle = pai_skills::load(&wiggle_dir).unwrap();
         let mut rig = HidingRig::new(&[feelings, wiggle]);
         let first: Vec<Call> = pai_skills::replayed_calls(&wiggle_dir, "every-pet-gets-a-wiggle")
@@ -14993,7 +14973,7 @@ mod tests {
             mail.clone(),
             back,
             load("skills/posture"),
-            load("skills/music-sway"),
+            load("skills/company-lean"),
         ]));
         let of = |name: &str| listed.iter().find(|one| one.skill == name).unwrap();
         assert_eq!(of("morning-mail").when, when);
@@ -15010,7 +14990,7 @@ mod tests {
         // One of the lamp's own that says when it is for is picked by it, and one that doesn't is the
         // thinking's own small act.
         assert!(of("posture").when.is_some());
-        assert_eq!(of("music-sway").when, None);
+        assert_eq!(of("company-lean").when, None);
     }
 
     /// Every skill that ships and may be put on by itself says when it is for in one sentence, so none

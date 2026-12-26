@@ -117,15 +117,6 @@ pub struct Places {
     /// `can` names `skills.seen_more` and a row that names the topic
     /// carries `seen_more_allowed`; off, the page is as before.
     pub seen_more: bool,
-    /// The lamp's yeses on `consent/state`, from the voice's service alone
-    /// ([`pai_msgs::ConsentFollow`], [`follow_consent`]), as `pai-skills`
-    /// takes them: while the owner's desk-noticing yes stands, the four seen
-    /// reactions ([`pai_skills::SEEN_PRODUCT`], core) carry
-    /// `seen_more_allowed` true, as `pai-skills` gives them the topic (the
-    /// owner's call, 23 Nov on #7668). Read only with [`Places::seen_more`]
-    /// on; the consent folder is never read for it. None heard, run out or
-    /// a no is no ([`Places::product`]'s, until [`follow_consent`]).
-    pub consent: pai_msgs::ConsentFollow,
     /// `pai-services`' admin socket, asked once a list which services are
     /// linked, for each row's `needs_link` and the [`NEEDS_LINK_KIND`]
     /// event; none in a test that names no socket.
@@ -146,40 +137,9 @@ impl Places {
             manage: pai_skills::package::MANAGE_SOCKET.into(),
             addons: pai_env::var(pai_skills::ADDONS_ENVIRONMENT).is_ok_and(|value| value == "on"),
             seen_more: pai_env::var(SEEN_MORE_ENVIRONMENT).is_ok_and(|value| value == "on"),
-            consent: Default::default(),
             link: Some(crate::services::ADMIN_SOCKET.into()),
             parts: Default::default(),
         }
-    }
-}
-
-/// pai-cloud's subscriber's name on `consent/state`.
-pub const CONSENT_SUBSCRIBER: &str = "cloud_consent";
-
-/// [`Places::consent`] on `bus`, with [`Places::seen_more`] on alone (the
-/// page reads it only then): a follower of its own on a thread, as
-/// `pai-skills` starts its own, which subscribes again after 1 s, then
-/// twice as long each time, at most 30 s, while the topic can't be read.
-/// No bus is every yes no for good: `pai_bus::Bus::new` does no I/O and
-/// fails only on a root that is not an absolute path, which no retry
-/// changes, so it is said once.
-pub fn follow_consent(places: &mut Places, bus: Option<&pai_bus::Bus>) {
-    if !places.seen_more {
-        return;
-    }
-    let Some(bus) = bus else {
-        eprintln!(
-            "pai-cloud: no bus: {} is not followed, the skills page shows the four seen reactions not allowed",
-            pai_msgs::ConsentState::TOPIC
-        );
-        return;
-    };
-    match pai_msgs::ConsentFollow::start(bus, CONSENT_SUBSCRIBER) {
-        Ok(follow) => places.consent = follow,
-        Err(error) => eprintln!(
-            "pai-cloud: {} can't be heard ({error}): the skills page shows the four seen reactions not allowed",
-            pai_msgs::ConsentState::TOPIC
-        ),
     }
 }
 
@@ -539,10 +499,7 @@ pub struct Listed {
     /// (its `may_use` has `seen_more`): true when the owner said yes to it
     /// hearing that, `skills.seen_more`, kept in `pai-skills`'
     /// `seen_more` beside the off file, false when not or when that file
-    /// can't be read (#6543). A core skill too needs the yes, but the four
-    /// seen reactions ([`pai_skills::SEEN_PRODUCT`], core), which the
-    /// owner's desk-noticing yes covers while it stands
-    /// ([`Places::consent`]). Left out otherwise, so the page is as
+    /// can't be read (#6543). A core skill too needs the yes. Left out otherwise, so the page is as
     /// before with the switch off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub seen_more_allowed: Option<bool>,
@@ -600,22 +557,15 @@ pub fn list(places: &Places) -> Result<Value, String> {
         }
         rows.push(row(entry, off.as_ref(), camera.as_ref(), places));
     }
-    // The owner's seen_more yes, only with the switch on (#6543), and the
-    // desk-noticing yes's cover of the four seen reactions, as pai-skills
-    // reads both, the yes on `consent/state` (the owner's call, 23 Nov on
-    // #7668).
+    // The owner's seen_more yes, only with the switch on (#6543).
     if places.seen_more {
         let yes = seen_more;
-        let desk = places.consent.allowed(pai_msgs::consent::SEEN_ACTIVITY);
         for listed in &mut rows {
-            let covered = desk
-                && listed.group == Group::Core
-                && pai_skills::SEEN_PRODUCT.contains(&listed.name.as_str());
             listed.seen_more_allowed = listed
                 .may_use
                 .iter()
                 .any(|used| used.name == "seen_more")
-                .then(|| covered || yes.as_ref().is_some_and(|yes| yes.contains(&listed.name)));
+                .then(|| yes.as_ref().is_some_and(|yes| yes.contains(&listed.name)));
         }
     }
     rows.sort_by(|a, b| (a.group, &a.name).cmp(&(b.group, &b.name)));
@@ -1159,55 +1109,9 @@ pub mod tests {
             store: true,
             addons: false,
             seen_more: false,
-            consent: Default::default(),
             link: None,
             parts: Default::default(),
         }
-    }
-
-    /// `follow_consent` subscribes to `consent/state` as `cloud_consent`
-    /// only with the seen_more switch on and a bus; with the switch off, or
-    /// no bus, nothing is subscribed and the desk-noticing yes is no.
-    #[test]
-    fn the_consent_follow_starts_only_with_the_seen_more_switch_and_a_bus() {
-        let root = PathBuf::from(format!("/tmp/lcsf-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&root);
-        let bus = pai_bus::Bus::new(&root).unwrap();
-        let listening = || {
-            bus.subscribers(pai_msgs::ConsentState::TOPIC)
-                .map(|subscribers| {
-                    subscribers
-                        .iter()
-                        .filter(|one| one.listening && one.socket.starts_with(CONSENT_SUBSCRIBER))
-                        .count()
-                })
-                .unwrap_or(0)
-        };
-        let desk = |places: &Places| places.consent.allowed(pai_msgs::consent::SEEN_ACTIVITY);
-        let mut off = places("follow-off");
-        follow_consent(&mut off, Some(&bus));
-        assert_eq!(listening(), 0, "switch off: not followed");
-        assert!(!desk(&off));
-        let mut none = Places {
-            seen_more: true,
-            ..places("follow-none")
-        };
-        follow_consent(&mut none, None);
-        assert_eq!(listening(), 0, "no bus: not followed");
-        assert!(!desk(&none));
-        let mut on = Places {
-            seen_more: true,
-            ..places("follow-on")
-        };
-        follow_consent(&mut on, Some(&bus));
-        assert_eq!(
-            listening(),
-            1,
-            "switch on: followed as {CONSENT_SUBSCRIBER}"
-        );
-        assert!(!desk(&on), "nothing said yet: no");
-        drop(on);
-        let _ = fs::remove_dir_all(&root);
     }
 
     /// The off file in `places`' state folder, where pai-skills keeps it:

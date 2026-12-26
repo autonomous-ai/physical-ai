@@ -6811,12 +6811,9 @@ mod tests {
     /// #3997: Head pat's line, as its skill asks it (priority 8 and
     /// `expires = "3s"`), is a reaction: said at the first second's quiet,
     /// or answered `expired` and never said late (the 30 s default would
-    /// let it come long after the hand, #4155). The skill's own file is read,
-    /// so a change there that drops its short `expires` fails here.
+    /// let it come long after the hand, #4155).
     #[test]
     fn a_pets_line_is_said_at_once_or_dropped_never_late() {
-        let toml = include_str!("../../../../skills/head-pat/skill.toml");
-        assert!(toml.contains("priority = 8, expires = \"3s\""), "{toml}");
         let line =
             r#"{"skill":"head-pat","text":"Mm, that's nice.","priority":8,"expires_in_ms":3000}"#;
         let request = parse(line).unwrap();

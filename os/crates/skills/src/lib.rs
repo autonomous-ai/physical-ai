@@ -676,7 +676,6 @@ pub const CAMERA_FILE: &str = "camera";
 /// ([`package::seen_more`]), as the camera's. A skill, core or not, that
 /// names the topic receives nothing from it while its name is not here: no
 /// trigger, no `[[while]]`, no `sooner` reads it ([`Engine::reread_seen_more`]),
-/// but for [`SEEN_PRODUCT`] while the desk-noticing yes stands.
 pub const SEEN_MORE_FILE: &str = "seen_more";
 /// The file in `--state-dir` beside [`OFF_FILE`] that keeps which one-time
 /// carries were made, one name a line ([`read_names`], [`keep_names`]): only
@@ -695,27 +694,9 @@ const CARRIED_POSTURE_FROM: &str = "sit-back";
 /// What the owner's [`SEEN_MORE_FILE`] yes gives: tiredness, desk work and
 /// celebrating (`pai_msgs::HumanDoingMore`, `PAI_SEEN_MORE_DOINGS=on`).
 pub const SEEN_MORE_TOPIC: &str = pai_msgs::HumanDoingMore::TOPIC;
-/// The four seen reactions retained on earlier installs (#6543). The owner's call (23 Nov on #7668):
-/// the desk-noticing yes covers them, so a core skill of one of these names,
-/// not pushed, hears [`SEEN_MORE_TOPIC`] while that yes stands
-/// (`pai_msgs::consent::SEEN_ACTIVITY` on `consent/state`, [`desk_covers`]),
-/// as if its name were in [`SEEN_MORE_FILE`]. Taking the yes back or a forget (which removes it)
-/// takes that away. Each keeps its own off and the shared `seen_remarks`
-/// stop; any other skill still needs its own `seen_more` yes.
-pub const SEEN_PRODUCT: [&str; 4] = ["seen-celebrate", "seen-drink", "seen-eat", "seen-tired"];
-/// Whether the desk-noticing yes covers `skill` ([`SEEN_PRODUCT`]): one of
-/// the four names, core and not pushed.
-pub fn desk_covers(skill: &Skill) -> bool {
-    SEEN_PRODUCT.contains(&skill.name.as_str())
-        && skill.kind == SkillKind::Core
-        && skill.pushed_by.is_none()
-}
-
-/// Whether `skill` hears [`SEEN_MORE_TOPIC`]: its name kept in
-/// [`SEEN_MORE_FILE`] (`kept`), or covered by the desk-noticing yes while
-/// it stands (`desk`, [`desk_covers`]).
-fn hears_more_with(kept: &BTreeSet<String>, desk: bool, skill: &Skill) -> bool {
-    kept.contains(&skill.name) || (desk && desk_covers(skill))
+/// Whether `skill` hears [`SEEN_MORE_TOPIC`]: its name kept in [`SEEN_MORE_FILE`].
+fn hears_more_with(kept: &BTreeSet<String>, skill: &Skill) -> bool {
+    kept.contains(&skill.name)
 }
 
 /// The most a names file ([`read_names`]) is read to: far more than every
@@ -6898,16 +6879,27 @@ fn retired(folder: &Path) -> bool {
         "comfort-break",
         "dance",
         "dusty-air",
+        "feelings",
+        "head-pat",
+        "head-pat-wiggle",
+        "laugh-glance",
         "light-show",
+        "music-sway",
         "night-sleep",
         "onboarding",
         "reminders",
         "rest-your-eyes",
+        "seen-celebrate",
+        "seen-drink",
+        "seen-eat",
+        "seen-tired",
         "sip-of-water",
         "stand-up",
         "stretch-break",
         "stuffy-air",
         "task-news",
+        "watch-you-leave",
+        "welcome-back",
         "wind-down",
     ];
     let named = folder.file_name().and_then(|name| name.to_str());
@@ -7835,12 +7827,12 @@ impl Run {
 
 /// The newest values `$skill` may read: every topic's, but
 /// [`SEEN_MORE_TOPIC`]'s only with the owner's `seen_more` yes for it
-/// ([`SEEN_MORE_FILE`]) or the desk-noticing yes's cover ([`desk_covers`]).
+/// ([`SEEN_MORE_FILE`]).
 /// Field by field, so it borrows beside a `&mut` of another of the
 /// engine's fields.
 macro_rules! seen {
     ($engine:ident, $skill:expr) => {
-        if hears_more_with(&$engine.seen_more, $engine.desk_noticing, $skill) {
+        if hears_more_with(&$engine.seen_more, $skill) {
             &$engine.latest
         } else {
             &$engine.latest_without_more
@@ -7865,10 +7857,6 @@ pub struct Engine {
     /// again with the off file ([`Engine::reread_seen_more`]). None without
     /// a state folder.
     seen_more: BTreeSet<String>,
-    /// The owner's desk-noticing yes stands (`pai_msgs::consent::SEEN_ACTIVITY`), so
-    /// [`SEEN_PRODUCT`] hear [`SEEN_MORE_TOPIC`] ([`Engine::set_desk_noticing`]).
-    /// False until said.
-    desk_noticing: bool,
     /// The skills whose refusal of [`SEEN_MORE_TOPIC`] the journal said,
     /// once each until a yes is given.
     seen_more_said: BTreeSet<String>,
@@ -8272,7 +8260,6 @@ impl Engine {
             latest: HashMap::new(),
             latest_without_more: HashMap::new(),
             seen_more: BTreeSet::new(),
-            desk_noticing: false,
             seen_more_said: BTreeSet::new(),
             holding: HashMap::new(),
             tool_ran: HashMap::new(),
@@ -8929,30 +8916,16 @@ impl Engine {
                 return None;
             }
         };
-        let desk = self.desk_noticing;
-        Some(self.hearing_changed(yes, desk))
-    }
-
-    /// The owner's desk-noticing yes as it now stands on `consent/state`
-    /// (`pai_msgs::consent::SEEN_ACTIVITY`): while it does, [`SEEN_PRODUCT`] hear
-    /// [`SEEN_MORE_TOPIC`]. `None` when it did not change; taken back (a
-    /// forget's too), the runs ended, as [`Engine::reread_seen_more`]'s.
-    pub fn set_desk_noticing(&mut self, yes: bool) -> Option<Vec<Run>> {
-        if yes == self.desk_noticing {
-            return None;
-        }
-        let kept = self.seen_more.clone();
-        Some(self.hearing_changed(kept, yes))
+        Some(self.hearing_changed(yes))
     }
 
     /// The skills hearing [`SEEN_MORE_TOPIC`] now by the `seen_more` yeses
-    /// `kept` and the desk-noticing yes `desk`: a skill that no longer hears
+    /// `kept`: a skill that no longer hears
     /// it lets go of what it held on the topic (the runs returned).
-    fn hearing_changed(&mut self, kept: BTreeSet<String>, desk: bool) -> Vec<Run> {
+    fn hearing_changed(&mut self, kept: BTreeSet<String>) -> Vec<Run> {
         journal::hide(kept.iter().map(String::as_str));
         let before = self.hearing_more();
         self.seen_more = kept;
-        self.desk_noticing = desk;
         let after = self.hearing_more();
         let taken: BTreeSet<String> = before.difference(&after).cloned().collect();
         // A yes given: a later no is said again.
@@ -9000,22 +8973,15 @@ impl Engine {
     fn hearing_more(&self) -> BTreeSet<String> {
         self.skills
             .iter()
-            .filter(|skill| hears_more_with(&self.seen_more, self.desk_noticing, skill))
+            .filter(|skill| hears_more_with(&self.seen_more, skill))
             .map(|skill| skill.name.clone())
             .collect()
     }
 
     /// Whether `skill` hears [`SEEN_MORE_TOPIC`]: with the owner's yes kept
-    /// for its name ([`SEEN_MORE_FILE`]), a core skill's too, or, for one
-    /// of [`SEEN_PRODUCT`] loaded as core and not pushed, while the
-    /// desk-noticing yes stands ([`Engine::set_desk_noticing`]).
+    /// for its name ([`SEEN_MORE_FILE`]), a core skill's too.
     pub fn hears_more(&self, skill: &str) -> bool {
         self.seen_more.contains(skill)
-            || (self.desk_noticing
-                && self
-                    .skills
-                    .iter()
-                    .any(|loaded| loaded.name == skill && desk_covers(loaded)))
     }
 
     /// The skills turned off read again from where they are kept, which
@@ -10686,7 +10652,7 @@ impl Engine {
             // A skill that names it without the owner's seen_more yes
             // receives nothing from it, said once a skill (#6543).
             for skill in &self.skills {
-                if !hears_more_with(&self.seen_more, self.desk_noticing, skill)
+                if !hears_more_with(&self.seen_more, skill)
                     && skill.permissions.topics.iter().any(|named| named == topic)
                     && self.seen_more_said.insert(skill.name.clone())
                 {
@@ -10702,7 +10668,7 @@ impl Engine {
         }
         let mut dropping: Vec<String> = Vec::new();
         for skill in &self.skills {
-            if more && !hears_more_with(&self.seen_more, self.desk_noticing, skill) {
+            if more && !hears_more_with(&self.seen_more, skill) {
                 continue;
             }
             for (index, condition) in skill.conditions.iter().enumerate() {
@@ -10835,7 +10801,7 @@ impl Engine {
                 }
                 if trigger.topic != topic
                     || quiet_press
-                    || (more && !hears_more_with(&self.seen_more, self.desk_noticing, skill))
+                    || (more && !hears_more_with(&self.seen_more, skill))
                 {
                     continue;
                 }
@@ -14634,7 +14600,7 @@ not a name!
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
         let (all, errors) = load_all_with(&root, None);
         assert!(errors.is_empty(), "{errors:?}");
-        assert_eq!(all.len(), 48);
+        assert_eq!(all.len(), 37);
         let dir = tempfile::tempdir().unwrap();
         for part in ["voice", "ears", "light", "controls"] {
             fs::write(dir.path().join(part), "").unwrap();
@@ -14646,7 +14612,7 @@ not a name!
         let names: BTreeSet<_> = skills.iter().map(|s| s.name.as_str()).collect();
         assert_eq!(
             names,
-            BTreeSet::from(["ask-grok", "bedtime-morning", "faq", "head-pat"])
+            BTreeSet::from(["ask-grok", "bedtime-morning", "faq"])
         );
         assert_eq!(journal.len(), all.len() - names.len());
         let absent = ["body", "eyes", "air", "expression"];

@@ -616,29 +616,26 @@ fn a_core_skill_is_never_installed_replaced_or_removed() {
     assert!(why.contains("curtsy says kind = \"core\""), "{why}");
     assert!(left(&skills).is_empty());
     // As lamp-update install puts it.
-    copy(
-        &skills_root().join("welcome-back"),
-        &skills.join("welcome-back"),
-    );
-    let before = read_folder(&skills.join("welcome-back")).unwrap();
+    copy(&skills_root().join("startle"), &skills.join("startle"));
+    let before = read_folder(&skills.join("startle")).unwrap();
     let theirs = copied(
         &dir.path().join("theirs"),
-        "welcome-back",
+        "startle",
         "kind = \"core\"",
         "kind = \"installable\"",
     );
     let why = package::install(&skills, None, &theirs).unwrap_err();
     assert!(
-        why.contains("welcome-back is a core skill on this lamp"),
+        why.contains("startle is a core skill on this lamp"),
         "{why}"
     );
-    let why = package::remove(&skills, None, "welcome-back").unwrap_err();
+    let why = package::remove(&skills, None, "startle").unwrap_err();
     assert_eq!(
         why,
-        "welcome-back is a core skill: it comes with the lamp and can't be removed"
+        "startle is a core skill: it comes with the lamp and can't be removed"
     );
-    assert_eq!(left(&skills), ["welcome-back"]);
-    assert_eq!(read_folder(&skills.join("welcome-back")).unwrap(), before);
+    assert_eq!(left(&skills), ["startle"]);
+    assert_eq!(read_folder(&skills.join("startle")).unwrap(), before);
 }
 
 #[test]
@@ -938,7 +935,7 @@ fn a_list_says_each_skills_name_kind_version_and_what_it_may_use() {
     let dir = tempfile::tempdir().unwrap();
     let skills = dir.path().join("skills");
     copy(
-        &skills_root().join("welcome-back"),
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/skills/welcome-back"),
         &skills.join("welcome-back"),
     );
     copy(

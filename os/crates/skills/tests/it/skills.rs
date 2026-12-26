@@ -179,10 +179,18 @@ fn copy(from: &Path, to: &Path) {
     }
 }
 
+/// A skill of the tests' own, shaped as one with triggers is: Welcome back and Seen drink came
+/// with the lamp once.
+fn of_the_tests(name: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/skills")
+        .join(name)
+}
+
 /// A copy of Welcome back in `dir`, with one line of its `skill.toml` changed.
 fn welcome_back_with(dir: &Path, from: &str, to: &str) -> PathBuf {
     let skill = dir.join("welcome-back");
-    copy(&skills_root().join("welcome-back"), &skill);
+    copy(&of_the_tests("welcome-back"), &skill);
     let toml = fs::read_to_string(skill.join("skill.toml")).unwrap();
     assert!(toml.contains(from), "{from}");
     fs::write(skill.join("skill.toml"), toml.replace(from, to)).unwrap();
@@ -271,7 +279,7 @@ fn the_loader_refuses_what_it_cannot_do() {
     fs::write(skill.join("run.py"), "").unwrap();
     assert!(load(&skill).unwrap_err().contains("run.py"));
     let skill = dir.path().join("renamed/hello");
-    copy(&skills_root().join("welcome-back"), &skill);
+    copy(&of_the_tests("welcome-back"), &skill);
     assert!(load(&skill).unwrap_err().contains("folder"));
 }
 
@@ -279,8 +287,8 @@ fn the_loader_refuses_what_it_cannot_do() {
 /// `skill.toml` changed to `to`.
 fn repo_skill_with(dir: &Path, name: &str, from: &str, to: &str) -> PathBuf {
     let skill = dir.join(name);
-    let own = a_core_skill();
-    let of = if own.ends_with(name) {
+    let own = of_the_tests(name);
+    let of = if own.is_dir() {
         own
     } else {
         skills_root().join(name)
@@ -292,158 +300,47 @@ fn repo_skill_with(dir: &Path, name: &str, from: &str, to: &str) -> PathBuf {
     skill
 }
 
-/// Head pat wiggle's move (#3997, #4133): passes the body's own check, turns
-/// the base alone, at most half the farthest and fastest a move may, in
-/// 3.075 s, three quick swings and a softer sway, eased in and out, played
-/// as each pet ends and still going as head pat's line begins.
+/// A list of lines in a skill's file (#3997): 2 to 16 different ones, one picked each run, said
+/// as written.
 #[test]
-fn head_pat_wiggle_is_small_quick_and_the_bases_alone() {
-    use pai_body::moves::{FARTHEST, FASTEST, check, read};
-    let skill = skills_root().join("head-pat-wiggle");
-    assert_eq!(load(&skill).unwrap().kind, SkillKind::Core);
-    let wiggle = read(&skill.join("moves/pat-wiggle.json")).unwrap();
-    // The body's own check, as pai-skills makes it at load and the body
-    // again on the mood socket.
-    check(&wiggle).unwrap();
-    // The base (yaw, joint 2) alone: the head stays still under the hand.
-    for frame in &wiggle.frames {
-        assert_eq!(
-            [frame[0], frame[1], frame[3], frame[4]],
-            [0; 4],
-            "{frame:?}"
+fn a_list_of_lines_is_two_to_sixteen_different_ones_and_one_is_said() {
+    let dir = tempfile::tempdir().unwrap();
+    let with = |case: &str, lines: &[String]| {
+        let lines: Vec<String> = lines.iter().map(|line| format!("{line:?}")).collect();
+        let toml = format!(
+            "[permissions]\ntopics = [\"controls/pet\"]\nspeak = true\n\
+             [trigger]\ntopic = \"controls/pet\"\nfield = \"ended\"\nequals = false\nrearm = \"ends\"\n\
+             [ask]\npolicy = \"nudge\"\n[[do]]\nsay = {{ text = [{}], expires = \"3s\" }}\n",
+            lines.join(", ")
         );
-    }
-    // At most half the farthest a move may turn the base, and half its speed.
-    let yaw: Vec<i16> = wiggle.frames.iter().map(|frame| frame[2]).collect();
-    let farthest = yaw.iter().map(|count| count.unsigned_abs()).max().unwrap();
-    assert!(farthest * 2 <= FARTHEST[2].unsigned_abs(), "{farthest}");
-    let step = f32::from(wiggle.step_ms) / 1_000.0;
-    let fastest = yaw
-        .windows(2)
-        .map(|pair| f32::from(pair[1] - pair[0]).abs() / step)
-        .fold(0.0, f32::max);
-    assert!(fastest * 2.0 <= FASTEST[2], "{fastest}");
-    // About 3 s: the line's first sound comes about 2.5 s after the pet
-    // (the lamp check, #4133), so the wiggle is still going as it begins.
-    let lasts_ms = (wiggle.frames.len() - 1) * usize::from(wiggle.step_ms);
-    assert_eq!(lasts_ms, 3_075);
-    // Three quick swings (left, right, left), then a softer sway right and
-    // left, eased in and out: small first and last steps.
-    let turns = yaw
-        .windows(2)
-        .filter(|pair| pair[0] != 0 && pair[1] != 0 && pair[0].signum() != pair[1].signum())
-        .count();
-    assert_eq!(turns, 3, "{yaw:?}");
-    for edge in [yaw[1], yaw[yaw.len() - 2]] {
-        assert!(edge.unsigned_abs() * 4 <= farthest, "{yaw:?}");
-    }
-}
-
-/// Head pat's response is chosen in its `skill.toml` (#3997, #4133): its
-/// seven lines, one picked each run, said as written; or, by editing that
-/// file alone, a purr with light. A list of lines is 2 to 16 different ones.
-#[test]
-fn head_pats_response_is_chosen_in_its_file() {
-    let lines = [
-        "Mm, that's nice.",
-        "Oh, I like that.",
-        "Hehe, that tickles.",
-        "Aw, thank you.",
-        "That feels good.",
-        "Mmm. More of that, please.",
-        "Oh, hello to you too.",
-    ];
-    let toml = fs::read_to_string(skills_root().join("head-pat/skill.toml")).unwrap();
-    assert_eq!(
-        load(&skills_root().join("head-pat")).unwrap().kind,
-        SkillKind::Core
-    );
-    let say = &toml[toml.find("[[do]]\nsay").unwrap()..toml.find("# A non-word").unwrap()];
-    // Its own steps in a skill that runs at each pet, with no gate.
-    let runs_of = |permissions: &str, steps: &str| {
-        let dir = tempfile::tempdir().unwrap();
-        let skill = dir.path().join("head-pat");
-        fs::create_dir_all(&skill).unwrap();
-        fs::write(
-            skill.join("SKILL.md"),
-            "---\nname: head-pat\ndescription: A pet.\n---\n",
-        )
-        .unwrap();
-        fs::write(
-            skill.join("skill.toml"),
-            format!(
-                "[permissions]\ntopics = [\"controls/pet\"]\n{permissions}\n\
-                 [trigger]\ntopic = \"controls/pet\"\nfield = \"ended\"\nequals = false\nrearm = \"ends\"\n\
-                 [ask]\npolicy = \"nudge\"\n{steps}"
-            ),
-        )
-        .unwrap();
-        let mut engine = Engine::new(vec![load(&skill).unwrap()]);
-        let mut runs = Vec::new();
-        for pet in 0..200u64 {
-            let at = 1_000_000 + pet * 1_234_567;
-            for (ended, at) in [(false, at), (true, at + 500_000)] {
-                let payload = format!("{{\"ended\":{ended}}}");
-                runs.extend(engine.observe("controls/pet", at, payload.as_bytes(), Some(500)));
+        load(&skill_with(dir.path(), case, &toml))
+    };
+    let lines = |count: usize| (0..count).map(|n| format!("Line {n}.")).collect::<Vec<_>>();
+    let mut engine = Engine::new(vec![with("three", &lines(3)).unwrap()]);
+    let mut said = std::collections::BTreeSet::new();
+    for pet in 0..200u64 {
+        let at = 1_000_000 + pet * 1_234_567;
+        for (ended, at) in [(false, at), (true, at + 500_000)] {
+            let payload = format!("{{\"ended\":{ended}}}");
+            for run in engine.observe("controls/pet", at, payload.as_bytes(), Some(500)) {
+                let [Call::Words(words)] = run.calls.as_slice() else {
+                    panic!("{:?}", run.calls);
+                };
+                assert!(words.exact && words.expires_ms == 3_000);
+                said.insert(words.words.clone());
             }
         }
-        runs
-    };
-    let runs = runs_of("speak = true", say);
-    assert_eq!(runs.len(), 200);
-    let mut said = std::collections::BTreeSet::new();
-    for run in &runs {
-        let [Call::Words(words)] = run.calls.as_slice() else {
-            panic!("{:?}", run.calls);
-        };
-        assert!(words.exact && words.priority == 8 && words.expires_ms == 3_000);
-        assert!(lines.contains(&words.words.as_str()), "{words:?}");
-        said.insert(words.words.clone());
     }
-    assert_eq!(said.len(), lines.len());
-    // The purr with light, from the file's own commented step.
-    let purr = &toml[toml.find("# [[do]]\n# cue").unwrap()..];
-    let purr: String = purr
-        .lines()
-        .map(|line| line.trim_start_matches("# "))
-        .collect::<Vec<_>>()
-        .join("\n");
-    let runs = runs_of("speak = true\nlight = true", &purr);
-    assert!(runs[0].calls.iter().any(|call| matches!(call, Call::Cue)));
-    assert!(
-        runs[0]
-            .calls
-            .iter()
-            .any(|call| matches!(call, Call::Light { .. }))
-    );
-    // A list is 2 to 16 different lines.
-    let dir = tempfile::tempdir().unwrap();
-    let from = &toml[toml.find("text = [").unwrap()..=toml.find("], priority").unwrap()];
-    let many: Vec<String> = (0..17).map(|n| format!("\"Line {n}.\"")).collect();
-    for (case, to, why) in [
-        (
-            "one",
-            "text = [\"Mm.\"]".to_owned(),
-            "2 to 16 different lines",
-        ),
-        (
-            "same",
-            "text = [\"Mm.\", \"Mm.\"]".to_owned(),
-            "2 to 16 different lines",
-        ),
-        (
-            "empty",
-            "text = [\"Mm.\", \" \"]".to_owned(),
-            "1 to 900 bytes",
-        ),
-        (
-            "many",
-            format!("text = [{}]", many.join(", ")),
-            "2 to 16 different lines",
-        ),
+    assert_eq!(said.into_iter().collect::<Vec<_>>(), lines(3));
+    let twice = vec!["Mm.".to_owned(); 2];
+    let empty = vec!["Mm.".to_owned(), " ".to_owned()];
+    for (case, given, why) in [
+        ("one", lines(1), "2 to 16 different lines"),
+        ("same", twice, "2 to 16 different lines"),
+        ("empty", empty, "1 to 900 bytes"),
+        ("many", lines(17), "2 to 16 different lines"),
     ] {
-        let skill = repo_skill_with(&dir.path().join(case), "head-pat", from, &to);
-        let error = load(&skill).unwrap_err();
+        let error = with(case, &given).unwrap_err();
         assert!(error.contains(why), "{case}: {error}");
     }
 }
@@ -544,14 +441,9 @@ fn every_skill_folder_says_its_kind_and_version() {
             "company-lean",
             "company-look",
             "faq",
-            "feelings",
-            "head-pat",
-            "head-pat-wiggle",
-            "laugh-glance",
             "light-out",
             "light-scenes",
             "move",
-            "music-sway",
             "not-feeling-well",
             "point-light",
             "pose",
@@ -559,15 +451,9 @@ fn every_skill_folder_says_its_kind_and_version() {
             "prepare-unplug",
             "room-humidity",
             "room-temperature",
-            "seen-celebrate",
-            "seen-drink",
-            "seen-eat",
-            "seen-tired",
             "sit-back",
             "smoky-air",
-            "startle",
-            "watch-you-leave",
-            "welcome-back"
+            "startle"
         ]
     );
     assert_eq!(
@@ -9305,76 +9191,66 @@ fn exact_words_reach_the_voice_unchanged_at_their_priority() {
     assert!(done.contains("light given back"), "{done}");
 }
 
-/// #5999: the skills' word-for-word lines (Smoky air's and each of Head
-/// pat's; Dusty air's is worded by the voice since #9608) reach the voice as its exact words (`exact: true`), which
+/// #5999: the skills' word-for-word lines (Smoky air's; Dusty air's is worded by the voice since #9608) reach the voice as its exact words (`exact: true`), which
 /// the voice takes as a line said as written, never a chat turn the model
 /// may decline or reword; and each is one of the voice's fixed lines, so it
 /// is said in the owner's language and kept in the thread as the lamp's.
 #[test]
 fn the_skills_word_for_word_lines_reach_the_voice_as_exact_fixed_lines() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
-    let (mut exact_asks, mut fixed_lines) = (0, 0);
-    for name in ["smoky-air", "head-pat"] {
-        let file: toml::Table =
-            toml::from_str(&fs::read_to_string(root.join(name).join("skill.toml")).unwrap())
-                .unwrap();
-        let say = file["do"]
-            .as_array()
-            .unwrap()
+    let name = "smoky-air";
+    let file: toml::Table =
+        toml::from_str(&fs::read_to_string(root.join(name).join("skill.toml")).unwrap()).unwrap();
+    let say = file["do"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find_map(|step| step.get("say"))
+        .and_then(toml::Value::as_table)
+        .unwrap_or_else(|| panic!("{name} says a table"))
+        .clone();
+    let lines: Vec<String> = match &say["text"] {
+        toml::Value::String(line) => vec![line.clone()],
+        toml::Value::Array(lines) => lines
             .iter()
-            .find_map(|step| step.get("say"))
-            .and_then(toml::Value::as_table)
-            .unwrap_or_else(|| panic!("{name} says a table"))
-            .clone();
-        let lines: Vec<String> = match &say["text"] {
-            toml::Value::String(line) => vec![line.clone()],
-            toml::Value::Array(lines) => lines
-                .iter()
-                .map(|line| line.as_str().unwrap().to_owned())
-                .collect(),
-            other => panic!("{name}: {other:?}"),
-        };
-        let quoted: Vec<String> = lines.iter().map(|line| format!("'''{line}'''")).collect();
-        let mut table = match quoted.as_slice() {
-            [one] => format!("text = {one}"),
-            many => format!("text = [{}]", many.join(", ")),
-        };
-        if let Some(priority) = say.get("priority").and_then(toml::Value::as_integer) {
-            table.push_str(&format!(", priority = {priority}"));
-        }
-        if let Some(expires) = say.get("expires").and_then(toml::Value::as_str) {
-            table.push_str(&format!(", expires = \"{expires}\""));
-        }
-        let skill = format!(
-            "[trigger]\ntopic = \"humans/faces/tracked\"\nwhen = \"appears\"\n[ask]\npolicy = \"hello\"\n\
-             [[do]]\nsay = {{ {table} }}\n"
-        );
-        let seen = the_program_with(
-            &skill,
-            true,
-            &[r#"{"event":"begun","at_us":5}"#, r#"{"outcome":"spoken"}"#],
-            3,
-            1,
-            4,
-        );
-        let wire = seen
-            .asked
-            .unwrap_or_else(|| panic!("{name}: nothing asked"));
-        let asked: serde_json::Value = serde_json::from_str(&wire).unwrap();
-        let text = asked["text"].as_str().unwrap_or_default();
-        assert!(lines.iter().any(|line| line == text), "{name}: {asked}");
-        assert!(asked.get("note").is_none(), "{name}: {asked}");
-        // Smoke and a hand on its head can't stand in a row behind other skills' lines.
-        assert_eq!(asked["priority"], 8, "{name}: {asked}");
-        if asked["exact"] == true {
-            exact_asks += 1;
-        }
-        fixed_lines += lines
-            .iter()
-            .filter(|line| pai_voice::language::is_fixed(line))
-            .count();
+            .map(|line| line.as_str().unwrap().to_owned())
+            .collect(),
+        other => panic!("{name}: {other:?}"),
+    };
+    let quoted: Vec<String> = lines.iter().map(|line| format!("'''{line}'''")).collect();
+    let mut table = match quoted.as_slice() {
+        [one] => format!("text = {one}"),
+        many => format!("text = [{}]", many.join(", ")),
+    };
+    if let Some(priority) = say.get("priority").and_then(toml::Value::as_integer) {
+        table.push_str(&format!(", priority = {priority}"));
     }
-    assert_eq!((exact_asks, fixed_lines), (2, 8));
+    if let Some(expires) = say.get("expires").and_then(toml::Value::as_str) {
+        table.push_str(&format!(", expires = \"{expires}\""));
+    }
+    let skill = format!(
+        "[trigger]\ntopic = \"humans/faces/tracked\"\nwhen = \"appears\"\n[ask]\npolicy = \"hello\"\n\
+         [[do]]\nsay = {{ {table} }}\n"
+    );
+    let seen = the_program_with(
+        &skill,
+        true,
+        &[r#"{"event":"begun","at_us":5}"#, r#"{"outcome":"spoken"}"#],
+        3,
+        1,
+        4,
+    );
+    let wire = seen
+        .asked
+        .unwrap_or_else(|| panic!("{name}: nothing asked"));
+    let asked: serde_json::Value = serde_json::from_str(&wire).unwrap();
+    let text = asked["text"].as_str().unwrap_or_default();
+    assert!(lines.iter().any(|line| line == text), "{name}: {asked}");
+    assert!(asked.get("note").is_none(), "{name}: {asked}");
+    // Smoke can't stand in a row behind other skills' lines.
+    assert_eq!(asked["priority"], 8, "{name}: {asked}");
+    assert_eq!(asked["exact"], true, "{name}: {asked}");
+    assert!(lines.iter().all(|line| pai_voice::language::is_fixed(line)));
 }
 
 /// A nudge started by a stuffy room, as the nudges' limits are tested with
@@ -12842,41 +12718,6 @@ fn a_history_is_told_to_the_call_from_room_presence_and_held_to_its_rules() {
     }
 }
 
-/// The peer read on #2022: with the Policy asked, Watch you leave's run is
-/// made only if the trigger's newest message still chooses a side when the
-/// answer comes; one from the middle meanwhile makes nothing.
-#[test]
-fn watch_you_leave_asked_of_the_policy_goes_ahead_only_while_a_side_is_chosen() {
-    let left = br#"{"sitting_s":900,"side":"left"}"#;
-    let middle = br#"{"sitting_s":900}"#;
-    for (between, made) in [(None, true), (Some(middle), false)] {
-        let mut engine = Engine::new(vec![load(&skills_root().join("watch-you-leave")).unwrap()]);
-        // 10:00, outside its quiet hours.
-        engine.clock(0, 0, 600 * 60_000);
-        engine.observe("voice/state", 1, br#"{"state":"resting"}"#, None);
-        let asked = engine.observe("room/stood_up", 2, left, Some(5_000));
-        assert_eq!(asked.len(), 1);
-        if let Some(message) = between {
-            engine.observe("room/stood_up", 3, message, Some(5_000));
-        }
-        let moved: Option<Vec<String>> = engine.still(&asked[0], 4).map(|calls| {
-            calls
-                .iter()
-                .map(|call| match call {
-                    Call::Move(clip) => clip.name.clone(),
-                    other => format!("{other:?}"),
-                })
-                .collect()
-        });
-        assert_eq!(
-            moved,
-            made.then(|| vec!["watch-left".to_owned()]),
-            "a middle message in between: {}",
-            between.is_some()
-        );
-    }
-}
-
 /// #1669, Jarvis on #1920: a dotted `rise` field and a dotted `each` list
 /// and `key` read inside objects, as a trigger's field does; an empty step
 /// is refused at load.
@@ -15174,82 +15015,6 @@ fn a_when_over_its_bound_is_left_out() {
     let stop = load(&folder).unwrap().stop.unwrap();
     assert_eq!(stop.tool, "wellbeing_nudges");
     assert_eq!(stop.when, None);
-}
-
-/// Music sway's trigger is `lively` (#6893): at level 1 its recorded cases
-/// pass as written; at level 5 its cooldown is 6 minutes and it keeps no
-/// rearm, so a second piece 7 minutes on sways again and 20 minutes of one
-/// playlist sway at 0:20, 6:20, 12:20 and 18:20. Those level-5 cases fail at
-/// level 1, which keeps the 30 minutes and the rearm.
-#[test]
-fn music_sway_follows_the_energy_level_and_level_one_is_as_written() {
-    use base64::Engine as _;
-    let skill = skills_root().join("music-sway");
-    let written = run_tests_at(&skill, 1).unwrap();
-    assert_eq!(written, run_tests(&skill).unwrap());
-    assert!(written.0 >= 14, "{written:?}");
-    let dir = tempfile::tempdir().unwrap();
-    let lively = dir.path().join("music-sway");
-    copy(&skill, &lively);
-    let second = lively.join("tests/a-second-piece-within-half-an-hour-gets-nothing/expect.toml");
-    let expect = fs::read_to_string(&second).unwrap();
-    fs::write(
-        &second,
-        format!("{expect}\n[[expect]]\nat = \"440s\"\nwithin = \"1s\"\ncall = \"body.move\"\nargs = {{ move = \"sway\" }}\n"),
-    )
-    .unwrap();
-    // One playlist, 20 minutes at 0.85, the voice resting.
-    let case = lively.join("tests/twenty-minutes-of-one-playlist");
-    fs::create_dir_all(&case).unwrap();
-    let from = skill.join("tests/a-second-piece-within-half-an-hour-gets-nothing");
-    fs::copy(
-        from.join("voice_state.jsonl"),
-        case.join("voice_state.jsonl"),
-    )
-    .unwrap();
-    let recorded = fs::read_to_string(from.join("ears_classes.jsonl")).unwrap();
-    let mut lines = vec![recorded.lines().next().unwrap().to_owned()];
-    for seq in 1..=2_400u64 {
-        let at_us = (seq - 1) * 500_000 + 1;
-        let payload = serde_json::json!({
-            "status": "scored",
-            "model_id": "yamnet-qai-v0.59.0",
-            "window": {"start_us": at_us.saturating_sub(966_000), "end_us": at_us, "completed_us": at_us + 3_000, "capture_epoch": 1},
-            "scores": {"speech": 0.1, "music": 0.85, "laughter": 0.0},
-            "own_voice": "unknown",
-        });
-        lines.push(
-            serde_json::json!({
-                "header": {"topic": "ears/classes", "kind": "latest", "enc": "json", "type": "pai_msgs/SoundClasses", "source": "ears", "boot": "5e1f0a7c3b9d2e41", "seq": seq, "at_us": at_us, "at_unix_ms": 1_792_400_000_000u64 + at_us / 1_000, "expires_ms": 1500},
-                "payload_b64": base64::engine::general_purpose::STANDARD.encode(payload.to_string()),
-            })
-            .to_string(),
-        );
-    }
-    fs::write(case.join("ears_classes.jsonl"), lines.join("\n") + "\n").unwrap();
-    let sways: String = ["20s", "380s", "740s", "1100s"]
-        .iter()
-        .map(|at| format!("[[expect]]\nat = \"{at}\"\nwithin = \"1s\"\ncall = \"body.move\"\nargs = {{ move = \"sway\" }}\n\n"))
-        .collect();
-    fs::write(
-        case.join("expect.toml"),
-        format!("clock = \"10:00\"\n\n{sways}"),
-    )
-    .unwrap();
-    assert_eq!(
-        run_tests_at(&lively, 5).unwrap(),
-        (written.0 + 1, written.1)
-    );
-    let why = run_tests_at(&lively, 1).unwrap_err();
-    assert!(why.contains("a-second-piece-within-half-an-hour"), "{why}");
-    fs::remove_file(second).unwrap();
-    fs::remove_dir_all(lively.join("tests/a-second-piece-within-half-an-hour-gets-nothing"))
-        .unwrap();
-    let why = run_tests_at(&lively, 1).unwrap_err();
-    assert!(
-        why.contains("twenty-minutes-of-one-playlist") && why.contains("made 1 calls, 4 expected"),
-        "{why}"
-    );
 }
 
 #[test]

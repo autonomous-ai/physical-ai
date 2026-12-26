@@ -3606,7 +3606,7 @@ fn a_skill_the_skills_install_put_on_from_a_package_goes_and_the_lamps_own_stays
     let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
     let skills = root.path("skills");
     fs::create_dir_all(&skills).unwrap();
-    copy(&repository.join("head-pat"), &skills.join("head-pat"));
+    copy(&repository.join("startle"), &skills.join("startle"));
     copy(
         &repository.join("desk-tutor"),
         &root.path("tutor/desk-tutor"),
@@ -3619,7 +3619,7 @@ fn a_skill_the_skills_install_put_on_from_a_package_goes_and_the_lamps_own_stays
     let removed = reset::remove_installed_skills(&skills).unwrap();
     assert_eq!(removed, [skills.join("desk-tutor")]);
     assert!(!skills.join("desk-tutor").exists());
-    assert!(pai_skills::load(&skills.join("head-pat")).is_ok());
+    assert!(pai_skills::load(&skills.join("startle")).is_ok());
 }
 
 /// Hermes's and OpenClaw's real layouts on lamp-c0a4 (Hermes 0.22.2,

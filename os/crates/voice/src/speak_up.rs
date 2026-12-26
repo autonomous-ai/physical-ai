@@ -1,10 +1,9 @@
 //! The lamp's own written notes for a look and an ask again, and whether
 //! someone is at the lamp.
 //!
-//! The lamp's hello to someone who comes back to the desk is the Welcome
-//! back skill's alone (`skills/welcome-back`, said through the say
-//! service): the voice's own hello, built here once, is gone (#2825), so
-//! one arrival can never get two. What stays here is [`Presence`]: the eyes
+//! The lamp's hello to someone who comes back to the desk is the thinking's
+//! alone: the voice's own hello, built here once, is gone (#2825), so one
+//! arrival can never get two. What stays here is [`Presence`]: the eyes
 //! say the near face's size on `eyes/near` after each look that finds one
 //! (#10152: once a file the eyes kept), and from it the voice knows someone is at the lamp, for a reminder
 //! or news that waits for a person, and how familiar the eyes say that person
@@ -159,11 +158,11 @@ mod tests {
 
     const S: u64 = 1_000_000;
 
-    /// #2825: the hello on an arrival is Welcome back's alone. Fails if the
+    /// #2825: the hello on an arrival is the thinking's alone. Fails if the
     /// voice grows a hello of its own again, which could speak to the same
-    /// arrival as the skill, or if the skill stops greeting.
+    /// arrival.
     #[test]
-    fn only_welcome_back_says_hello_on_an_arrival() {
+    fn the_voice_has_no_hello_of_its_own_on_an_arrival() {
         let crate_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
         // Built from pieces, so this test's own text is not what it finds.
         let own_hello = [
@@ -193,22 +192,6 @@ mod tests {
             }
         }
         assert!(read > 100, "the voice's sources were read: {read}");
-        // And the skill greets: a face appearing after five minutes away,
-        // the Policy asked, said through the voice by a note.
-        let skill =
-            std::fs::read_to_string(crate_dir.join("../../../skills/welcome-back/skill.toml"))
-                .unwrap();
-        for line in [
-            "topic = \"humans/faces/tracked\"",
-            "when = \"appears\"",
-            "absent_for = \"5m\"",
-            "cooldown = \"20m\"",
-            "who = true",
-            "policy = \"hello\"",
-            "say = ",
-        ] {
-            assert!(skill.contains(line), "welcome-back lacks {line}");
-        }
     }
 
     #[test]

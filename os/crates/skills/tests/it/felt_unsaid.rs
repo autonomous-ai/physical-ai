@@ -13,7 +13,7 @@ const S: u64 = 1_000_000;
 const MIDNIGHT: u64 = 1_767_225_600_000; // 2026-01-01 UTC.
 
 fn feelings_dir() -> std::path::PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills/feelings")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/skills/feelings")
 }
 
 /// A skill named `felt-test` of `toml` (its `[permissions]` added), in `dir`.
