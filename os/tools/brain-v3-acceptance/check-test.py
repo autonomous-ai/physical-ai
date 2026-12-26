@@ -3561,6 +3561,20 @@ def made_timers_whole_test():
         r.files = {"cases.json": json.dumps({"cases": [case]}),
                    "asked.jsonl": stream_asked([{"scene_us": int(54.5 * S), "body": {"messages": [{"role": "user", "content": told_due}]}}])}
         return r.world(100.0).run("made-timers-whole", "--cases", "{dir}/cases.json", "--asked", "{dir}/asked.jsonl")
+    def second_timer(second_ids):
+        # Two asked for, then both cancelled. No ringing can look right even if one was lost.
+        r = Recording().world(4.0)
+        first = dict(item(1_000, 46_000), id=1)
+        both = [first] + [dict(item(9_000, 59_000, "tea"), id=i) for i in second_ids]
+        for at, items in ((14., [first]), (22., both), (23., both), (32., [])):
+            r.add(at, "schedule/next", {"items":items})
+        cases = [{"case":text, "text":text, "told":f"Your {text} timer is done", "times":0, "set_s":s}
+                 for text, s in (("eggs", 45), ("tea", 50))]
+        r.files = {"cases.json":json.dumps({"cases":cases})}
+        return r.world(100.).run("made-timers-whole", "--cases", "{dir}/cases.json")
+    expect("two requested then cancelled", second_timer([2]), 0, "CASE ok tea: gone, and never told")
+    expect("second request lost even though neither rang", second_timer([]), 1, "CASE bad tea: never set")
+    expect("second request set twice even though neither rang", second_timer([2, 3]), 1, "CASE bad tea: one request set 2")
     expect("made-timers-whole: told once at its time passes", run({}), 0, "CASE ok eggs: told once, 1.0 s after its time")
     expect("made-timers-whole: never told is bad", run({}, told=()), 1, "told 0 time(s), not 1")
     expect("made-timers-whole: told twice is bad", run({}, told=(55.0, 70.0)), 1, "told 2 time(s), not 1")

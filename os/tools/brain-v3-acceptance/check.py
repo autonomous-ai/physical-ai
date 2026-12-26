@@ -5615,6 +5615,13 @@ def never_begun_again(messages, case):
 TIMER_TOLD_WITHIN_US = 10_000_000
 
 
+def count_timer_ids(kept, wrong):
+    """Each request in these scenes has a distinct label. Snapshots of one id are still one timer."""
+    ids = {item["id"] for _, item in kept if "id" in item}
+    if len(ids) > 1:
+        wrong.append(f"one request set {len(ids)} different timers")
+
+
 def scene_made_timers(messages, report, args, requests):
     """Each timer asked for is kept with its own length, and told once by its name: not early, and within ten seconds of its time or of the
     pause after it. One that was called off is gone, and is never told."""
@@ -5627,6 +5634,7 @@ def scene_made_timers(messages, report, args, requests):
         if not kept:
             one_case(report, name, [f"never set; told {len(told)} time(s)"], "")
             continue
+        count_timer_ids(kept, wrong)
         first, item = kept[0]
         length = (item.get("due_unix_ms", 0) - item.get("set_unix_ms", 0)) / 1000
         if abs(length - case["seconds"]) > 1:
@@ -5898,6 +5906,7 @@ def scene_made_timers_whole(messages, report, args, requests):
         if not kept:
             one_case(report, case["case"], [f"never set; told {len(told)} time(s)"], "")
             continue
+        count_timer_ids(kept, wrong)
         (seen, was), (_, last) = kept[0], kept[-1]
         since_us = seen.at_us - was["set_unix_ms"] * 1000
         due_us = last["due_unix_ms"] * 1000 + since_us
