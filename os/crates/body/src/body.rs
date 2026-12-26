@@ -10753,7 +10753,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             // V1's recordings are drawn over a standing lamp. Lower down the arm is folded back
             // already, and one that throws it further back would tip the lamp (`laugh` at 30% of the
             // stand, 25.5 mm): it plays with as much of its arm as the lamp takes there, its head whole.
-            // Any other move, a look or one that was sent, plays as it is or is refused.
+            // Any other move, a look or one that somebody drew, plays as it is or is refused.
             let cut = crate::v1_moves::is_recording(clip)
                 .then(|| cog::arm_share(clip, limits.clip_ceiling(), TICK, under, cog::CLIP_MM));
             arm_share = cut.map_or(1.0, |(share, _)| share);
