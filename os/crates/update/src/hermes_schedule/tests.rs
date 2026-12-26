@@ -384,7 +384,7 @@ fn the_privacy_reading_lost_stops_it_at_once() {
         slide: SlideState::Closed,
     };
     for (lost, words) in [
-        (Lease::Gone, "gone or older than 3000 ms"),
+        (Lease::Gone, "gone or older than 1500 ms"),
         (unknown.clone(), "no longer knows the slide"),
         (read("b"), "another of its boots"),
     ] {

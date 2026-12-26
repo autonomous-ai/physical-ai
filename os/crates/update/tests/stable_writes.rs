@@ -1051,6 +1051,17 @@ const EDITED: &[(&str, &str, &str)] = &[
          # its tracking worse (55 -> 71 degrees). Each servo still runs at the lower of 150 and its own EEPROM cap (#7946). Before:\n\
          # --speed 300, Tuning::SPEED_CAP then (24 Oct; energy level 1, Tuning::ENERGY_SPEED_CAP is 800 for the levels above): ",
     ),
+    // The room's microphone opens by the gate's word, no longer by the voice's (contract 0.294).
+    (
+        "product/pai-ears.service",
+        "After=sound.target local-fs.target pai-voice.service\n",
+        "After=sound.target local-fs.target pai-gate.service\n",
+    ),
+    (
+        "product/pai-ears.service",
+        "Voice leases the microphones from it and Ears captures only under that lease.",
+        "and Ears captures only while pai-gate says that the senses are open (gate/senses).",
+    ),
 ];
 
 // `text` with each `(old, new)` made, each `old` found exactly once.

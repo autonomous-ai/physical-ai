@@ -8365,7 +8365,7 @@ tính từ lần thử đó, không trả lại gì và không thử lại sau 3
 lần sau theo bộ hẹn giờ của chính nó, không bao giờ ngay khi nắp mở; nhật ký
 ghi `SKILL's line went unheard behind the privacy slide or a mute: let pass,
 its cooldown spent, not tried again`. Nắp được đọc như `drops_kept` của các
-phản ứng seen-* (`gate/senses` mới nhất trong 3 s: đóng trừ khi
+phản ứng seen-* (`gate/senses` mới nhất trong 1,5 s: đóng trừ khi
 `open`, không có thì coi là đóng). Một câu không ai nghe vì lý do khác
 (giọng nói đang bận) vẫn được báo `Engine::unsaid` như trước và thử lại sau
 30 s (kiểm thử
@@ -8707,7 +8707,7 @@ pai-skills khi đó không đăng ký chủ đề nào: chương trình đọc `
 mới nhất trên bus như các watch, và báo cho kỹ năng `open` của nó dưới tên
 `permitted` (`closed_for_skills`: đóng trừ khi `open` là true, nên chế độ tắt
 mic bằng phần mềm và trạng thái vật lý chưa rõ cũng tính là đóng; không có
-giá trị nào trong 3 s cũng là đóng, nghiêng về im lặng) và chỉ báo cho kỹ năng khi nó đổi (`Engine::privacy`); khi một tin của chủ đề
+giá trị nào trong 1,5 s cũng là đóng, nghiêng về im lặng) và chỉ báo cho kỹ năng khi nó đổi (`Engine::privacy`); khi một tin của chủ đề
 đó không thỏa, mọi cơ hội mà trigger của kỹ năng đang giữ cho `wait` bị bỏ
 ngay, ghi một lần vào nhật ký, và một `rise` quên các lần đọc trước đó; một
 cơ hội bị nó giữ lại thì bị bỏ, không bao giờ được giữ. Hai điều pai-skills thêm cho chúng

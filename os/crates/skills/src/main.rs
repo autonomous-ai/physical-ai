@@ -1027,6 +1027,11 @@ fn said_lately<T: serde::de::DeserializeOwned>(bus: &Bus, topic: &str) -> Option
     said_within(bus, topic, 3_000)
 }
 
+/// The gate's word on the senses, while it is good ([`GateSenses::LASTS`]).
+fn senses_now(bus: &Bus) -> Option<GateSenses> {
+    said_within(bus, GateSenses::TOPIC, GateSenses::LASTS.as_millis() as u64)
+}
+
 /// The same, said within `most_ms`.
 fn said_within<T: serde::de::DeserializeOwned>(bus: &Bus, topic: &str, most_ms: u64) -> Option<T> {
     let message = bus.latest(topic).ok()??;
@@ -1727,7 +1732,7 @@ fn serve(
             // nothing given back, never tried again (#9053).
             let begun = runs.told_begun(&skill);
             if begun == Some(false) {
-                let lease = said_lately::<GateSenses>(&runner.bus, GateSenses::TOPIC);
+                let lease = senses_now(&runner.bus);
                 if lets_pass(&mut engine, &skill, lease.as_ref()) {
                     eprintln!(
                         "pai-skills: {skill}'s line went unheard behind the privacy slide or a mute: let pass, its cooldown spent, not tried again"
@@ -3873,8 +3878,7 @@ fn privacy_now(watching: &mut Watching, runner: &Runner) -> Outs {
 /// 3 s (none said then: `None`): the bus's newest `gate/senses`, read
 /// when wanted, never subscribed.
 fn privacy_closed(bus: &Bus) -> Option<bool> {
-    said_lately::<GateSenses>(bus, GateSenses::TOPIC)
-        .map(|senses| senses.slide() == pai_msgs::SlideState::Closed)
+    senses_now(bus).map(|senses| senses.slide() == pai_msgs::SlideState::Closed)
 }
 
 /// Whether the skills that read the privacy switch (`drops_kept`, #7668)
@@ -3904,7 +3908,7 @@ fn privacy_to_skills(engine: &mut Engine, runs: &mut Runs, out: &mut Publisher, 
     }
     // Not said within 3 s: closed for the skills, erring toward silence
     // (Heron's P3 1 on #7668); the watches keep their own reading.
-    let lease = said_lately::<GateSenses>(&runner.bus, GateSenses::TOPIC);
+    let lease = senses_now(&runner.bus);
     let closed = closed_for_skills(lease.as_ref());
     let made = engine.privacy(closed, clock::now_us());
     dispatch(made, runs, out, runner);
@@ -8904,8 +8908,7 @@ impl pai_skills::service_read::Room for LampRoom {
         let private = pai_skills::routine::kept_asleep(&self.bus)
             .map(str::to_owned)
             .or_else(|| {
-                let open = said_lately::<GateSenses>(&self.bus, GateSenses::TOPIC)
-                    .is_some_and(|senses| senses.open);
+                let open = senses_now(&self.bus).is_some_and(|senses| senses.open);
                 (!open).then(|| "the microphones are not known open".to_owned())
             });
         let paused = self
