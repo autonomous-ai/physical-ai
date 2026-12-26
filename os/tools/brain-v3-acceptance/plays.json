@@ -3,7 +3,7 @@
   "build": "94033303113c3cfff00dc486e6b2764bd9b4939d",
   "row": "Return with news",
   "scene": "return-news",
-  "machines": 3,
+  "machines": 1,
   "plays_each": 1,
-  "first_seed": 1
+  "first_seed": 4
 }
