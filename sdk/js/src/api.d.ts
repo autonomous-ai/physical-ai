@@ -432,6 +432,8 @@ export declare const topics: {
   readonly onboarding_pending: Topic<"onboarding/pending", unknown>;
   /** No longer sent: nothing on the robot says it any more, and nothing replaces it. */
   readonly peek_monitor: Topic<"peek/monitor", unknown>;
+  /** No longer sent: read tasks/status for the tasks under way; think_slow tells its own steps to on_step. */
+  readonly tasks_step: Topic<"tasks/step", unknown>;
   /** No longer sent: read world/events and take the events of kind arrived. */
   readonly voice_arrival: Topic<"voice/arrival", unknown>;
   /** No longer sent: nothing on the robot sends it, and nothing replaces it. */
