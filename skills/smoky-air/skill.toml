@@ -30,8 +30,8 @@ gap = "10s"                             # one missed reading (every 5 s) does no
 rearm = { below = 150, for = "10m" }    # once a spell; again only after 10 minutes under 150
 cooldown = "30m"
 # No [quiet]: smoke at night matters most (the first builder's decision,
-# #1684 12:56). It speaks once at its normal volume and does not wake a
-# sleeping lamp: the say service is not there while the voice is muted
+# #1684 12:56). It speaks once at its normal volume, on a lamp put to sleep
+# too (contract 0.367), and not on one muted or with its slide closed
 # (docs/skills.md, "A say's priority, the voice's turns, and sleep").
 
 [ask]

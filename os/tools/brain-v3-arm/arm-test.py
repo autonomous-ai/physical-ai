@@ -332,6 +332,10 @@ def start(name):
     os.makedirs(os.path.join(lamp, "proc", name), exist_ok=True)
     os.symlink(os.path.realpath(program), os.path.join(lamp, "proc", name, "exe"))
     open(flag(name), "w").write(os.path.relpath(program, lamp))
+    # A's program can't read what B's wrote: it keeps that whole beside, and begins empty.
+    kept = os.path.join(lamp, "stores", name, "store.db")
+    if os.path.relpath(program, lamp).startswith("opt/") and os.path.exists(kept) and "newer" in open(kept).read():
+        os.rename(kept, kept + ".newer-5-1766700000")
 def held(unit):
     for l in unit.splitlines():
         if l.startswith("ConditionPathExists=") and not os.path.exists(l.split("=", 1)[1]):
@@ -361,6 +365,10 @@ elif verb in ("stop", "start", "restart"):
         if verb != "stop":
             start(name)
     sys.exit(1 if bad else 0)
+elif verb == "daemon-reload" and os.path.exists(os.path.join(lamp, "a-reload-starts-the-target")):
+    for name in sorted(os.listdir(os.path.join(etc, "pai.target.wants"))):
+        if text(short(name)) is not None and not os.path.exists(flag(short(name))):
+            start(short(name))
 elif verb == "is-failed":
     sys.exit(0 if os.path.exists(os.path.join(lamp, "refuse-" + names[0])) else 1)
 elif verb == "is-active":
@@ -461,7 +469,7 @@ class OnTheLamp(unittest.TestCase):
         for name, value in (("SHOWN", self.at("shown")), ("RUNS", self.at("runs")), ("A", self.at("opt")),
                             ("ETC", self.at("etc")), ("U", self.at("run")), ("EARLIER", self.at("earlier")), ("MARK", self.at("mark")),
                             ("SKILLS", self.at("skills")), ("SDK", self.at("sdk-python")), ("KEPT", self.at("kept")),
-                            ("PLACED", '"%s"' % self.at("state.json")), ("PROC", self.at("proc")), ("START_WAIT", "2"),
+                            ("PLACED", '"%s"' % self.at("state.json")), ("PROC", self.at("proc")), ("STORES", self.at("stores")), ("START_WAIT", "2"),
                             ("MUTE", '"%s"' % mute)):
             lines = [l for l in text.split("\n") if l.startswith(name + "=")]
             self.assertEqual(len(lines), 1, name)
@@ -517,6 +525,37 @@ class OnTheLamp(unittest.TestCase):
         self.good("back")
         self.good("on", take=("pai-body",))
         self.assertEqual(self.running()["pai-body"], "B pai-body")
+
+    def test_a_body_that_was_off_stays_off_whatever_starts_the_lamps_target(self):
+        """`main`'s body stands up by itself, and pai-setup-done.path starts the target at every reload (Pipeline, 26 Dec)."""
+        self.a_has("pai-body", start=False)
+        self.put("a-reload-starts-the-target", "")
+        self.assertIn("pai-body: it was off, so it is held off", self.good("on").stdout)
+        self.assertNotIn("pai-body", self.running())
+        self.good("back")
+        self.assertNotIn("pai-body", self.running())
+        # Asked for it goes on, by the build's own unit, and off again with it.
+        self.good("on", take=("pai-body",))
+        self.assertEqual(self.running()["pai-body"], "B pai-body")
+        self.good("back")
+        self.assertNotIn("pai-body", self.running())
+        self.assertEqual(os.listdir(self.at("run")), ["pai-body.service"])
+        # As it said to have it again.
+        os.remove(self.at("run/pai-body.service"))
+        self.systemctl("daemon-reload")
+        self.assertEqual(self.running()["pai-body"], "opt/body/current/pai-body")
+
+    def test_a_condition_on_a_file_of_the_builds_is_asked_of_that_file(self):
+        """A new part starts only once its model is there, and the lamp's own disk doesn't have it (pai-same-voice)."""
+        name = "/opt/pai/hear/current/turn.onnx"
+        self.f.unit("pai-hear", (UNIT % ("h", "hear", "pai-hear")).replace(
+            "[Service]", "ConditionPathExists=%s\nConditionPathIsDirectory=/opt/pai/apps\n[Service]" % name, 1))
+        self.good("on")
+        self.assertEqual(self.running()["pai-hear"], "B pai-hear")
+        placed = self.read("run/pai-hear.service")
+        self.assertIn("ConditionPathExists=%s/opt/hear/current/turn.onnx\n" % arm.SHOWN, placed)
+        self.assertIn("ConditionPathIsDirectory=/opt/pai/apps\n", placed)
+        self.assertIn("ExecStart=/opt/pai/hear/current/pai-hear", placed)
 
     def test_whatever_else_is_in_the_lamps_folder_is_still_there_for_bs_programs(self):
         """A part that stays the lamp's, a file of nobody's, and the Store apps, which each program is shown live."""
@@ -767,6 +806,23 @@ class OnTheLamp(unittest.TestCase):
         self.good("on")
         self.systemctl("restart", "pai-policy")
         self.assertNotIn("pai-policy", self.running())
+
+    def test_back_fails_and_names_what_the_lamps_programs_could_not_read(self):
+        """An alarm of a kind the older pai-schedule doesn't know: it sets every alarm aside (Reviewer 4, 26 Dec 2026)."""
+        self.put("stores/pai-world/store.db.newer-2-1", "from an update long ago")
+        self.put("stores/pai-policy/store.db", "any build's")
+        self.put("stores/pai-world/store.db", "any build's")
+        self.good("on")
+        self.assertEqual(self.good("back").stderr, "")
+        self.good("on")
+        self.put("stores/pai-world/store.db", "a newer build's")
+        done = self.run_script("back")
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("can't read what B wrote here", done.stderr)
+        self.assertIn(self.at("stores/pai-world/store.db.newer-5-1766700000") + "\n", done.stderr)
+        self.assertNotIn("store.db.newer-2-1\n", done.stderr)
+        self.assertNotIn("A is back", done.stdout)
+        self.assertEqual(os.listdir(self.at("run")), [])
 
     def test_back_fails_and_names_a_program_that_does_not_start_again(self):
         for name in ("pai-policy", "pai-world"):  # one stopped, one of the build's
