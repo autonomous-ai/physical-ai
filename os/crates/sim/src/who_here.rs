@@ -94,7 +94,9 @@ impl Recognition {
             .mode(0o700)
             .create(&folder)
             .map_err(|error| format!("{}: {error}", folder.display()))?;
-        let people = People::open(folder.join("people.json")).map_err(|e| e.to_string())?;
+        let people = People::open(folder.join("people.json"))
+            .map_err(|e| e.to_string())?
+            .with_stable_ids(true);
         let bus = Bus::new(bus_root).map_err(|error| format!("{}: {error}", bus_root.display()))?;
         let bind = |service, type_name| {
             Server::bind_private(&bus, service, type_name, "eyes", &[Writer::same_user()])

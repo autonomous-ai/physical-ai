@@ -153,11 +153,15 @@ jobs:
           include-hidden-files: true
           retention-days: 7
 
+      - name: Virtual recognition with the actual speaker-bound request
+        working-directory: os
+        run: cargo test --locked -p pai-sim --lib who_here::tests
+
   scenes:
     name: brain v3 — the stream's flows on the virtual lamp (${{ matrix.part }} of 3)
     needs: build
     # No build, no scenes: a table of blanks would read as a pass.
-    if: needs.build.outputs.built == 'yes'
+    if: needs.build.outputs.built == 'yes' && github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 80
     # Not blocking, as the build job above.
