@@ -208,7 +208,8 @@ impl Asks {
     }
 
     /// A person's stop ends each light held for a while but the ones a person or their computer
-    /// asked for: those are theirs, as their own light is (the PM, 10:45 25 Dec on #12831).
+    /// asked for: those are theirs, as their own light is (the PM, 10:45 25 Dec on #12831). One that stays for as
+    /// long as they are there stays through it too: a stop ends what goes on, and a light that stands there doesn't.
     fn stops(&mut self) {
         for _ in 0..MOST_AT_ONCE {
             let Ok(Some(message)) = self.stops.recv(Duration::ZERO) else {
@@ -220,7 +221,8 @@ impl Asks {
             let requests = &mut self.requests;
             self.for_a_while.retain(|held| {
                 let source = &held.request.claim.source;
-                let stays = held.said_us.is_some() || source.starts_with(SDK);
+                let stands = held.until == Some(Until::Nobody);
+                let stays = stands || held.said_us.is_some() || source.starts_with(SDK);
                 if let Some(id) = held.request.id.as_deref().filter(|_| !stays) {
                     requests.stop(id);
                 }
@@ -607,6 +609,8 @@ mod tests {
         /// For whoever is there, or while nobody is: whether somebody is there at each second and whether its eyes
         /// see but the dark, by the world, which may say nothing.
         Until(Until, fn(u64) -> Option<(bool, Option<bool>)>),
+        /// For as long as they are there, and they say or press a stop.
+        StopWhileThere(StopBy, u64),
         /// For while nobody is there, and somebody asks for their own light from where they aren't seen.
         OwnUnseen(u64),
     }
@@ -684,6 +688,7 @@ mod tests {
             },
             until: match then {
                 Then::Until(until, _) => Some(until),
+                Then::StopWhileThere(..) => Some(Until::Nobody),
                 Then::OwnUnseen(..) => Some(Until::Someone),
                 _ => None,
             },
@@ -694,6 +699,7 @@ mod tests {
             let says = match then {
                 Then::Until(_, says) => says(at),
                 Then::OwnUnseen(..) => Some((false, None)),
+                Then::StopWhileThere(..) => Some((true, Some(false))),
                 _ => None,
             };
             if let Some((someone, dark)) = says {
@@ -712,7 +718,7 @@ mod tests {
                     let own = Light::new(true, "pink", 2).unwrap();
                     app.publish_json(at * S, &own).unwrap();
                 }
-                Then::Stop(by, stop_s, ..) if stop_s == at => {
+                Then::Stop(by, stop_s, ..) | Then::StopWhileThere(by, stop_s) if stop_s == at => {
                     let stop = GateStop {
                         id: "l-2".into(),
                         by,
@@ -729,7 +735,10 @@ mod tests {
                 last = at;
             }
             // The light they live by, for as long as the ring shows it, and only one that stays while they do.
-            let stays = matches!(then, Then::Until(Until::Nobody, _));
+            let stays = matches!(
+                then,
+                Then::Until(Until::Nobody, _) | Then::StopWhileThere(..)
+            );
             let lives_by = (shows && stays && at >= shown_s).then(|| light.clone());
             assert_eq!(asks.lives_by(at * S), lives_by, "{name} at {at}");
         }
@@ -910,6 +919,11 @@ mod tests {
             let then = Then::Stop(said, 10, light_s, source);
             let (last, _) = a_while(&format!("theirs{n}"), 70, 2, then);
             assert_eq!(last, 71);
+        }
+        // The evening's light only stands there: a stop of what the lamp says doesn't make the room bright.
+        for (name, by) in [("evening", said), ("evening2", press)] {
+            let (last, ends) = a_while(name, 70, 2, Then::StopWhileThere(by, 10));
+            assert_eq!((last, ends[0].outcome), (71, Went::Did), "{name}");
         }
     }
 

@@ -223,7 +223,8 @@ claim}`, and answers its asker with what comes back
   world that is silent for its 3 s or can't tell ends it too, so no light stays out on somebody the lamp doesn't see.
   `off` goes out over 30 s, as something falling asleep does.
   `nobody`: it stays until `here` says that nobody is there and the eyes see enough to say so. In the dark, with the
-  camera shut or the world silent it stays, so none grows bright on somebody who fell asleep. While it shows, a step,
+  camera shut or the world silent it stays, so none grows bright on somebody who fell asleep. A person's stop leaves
+  it too. While it shows, a step,
   a level or a colour they ask for goes from it and not from their own light under it.
   One asked for too late never shows (`dropped`). It counts nothing itself: whether a light is for them, and when, is
   the thinking's.
