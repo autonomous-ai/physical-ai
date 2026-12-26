@@ -1,5 +1,6 @@
 //! The mind on the bus: what it reads (`world/state`, `memory/recall`), and where its decisions go
 //! (`mind/decision`). No topic carries a word of the person's, or of the answer.
+use crate::acts::Listed;
 use crate::remembered::{Asked, Found, Remembered};
 use crate::{DECISION_TOPIC, Decision, Decisions};
 use crate::{Senses, WORLD_TOPIC};
@@ -25,8 +26,6 @@ pub const MEMORY: Writer = Writer::new("pai-memory.service", "pai-memory");
 pub const AHEAD_TOPIC: &str = "memory/ahead";
 /// The count `pai-skills` last said (`skills/changed`, contract 0.115), with its run.
 type SkillsMark = Option<(String, u64)>;
-/// What is told of `pai-skills`' list: the skills the agent does by their page, and those a person can turn off.
-type Listed = (Vec<crate::tasks::Paged>, Vec<String>);
 /// Each skill's brief as `pai-skills` answered it, kept until the skills change. With no count
 /// heard nothing would say so, and none is kept.
 #[derive(Default)]
@@ -848,7 +847,7 @@ impl BusSenses {
         let Some(reply) = asked else {
             return Listed::default();
         };
-        let listed = (crate::tasks::paged(&reply), crate::acts::turnable(&reply));
+        let listed = Listed::of(&reply);
         *kept = (mark, listed);
         kept.1.clone()
     }
@@ -1526,12 +1525,8 @@ impl Senses for BusSenses {
     }
 
     /// Asked anew only once the skills have changed, so a line waits for it once.
-    fn paged(&self) -> Vec<crate::tasks::Paged> {
-        self.listed().0
-    }
-
-    fn turnable(&self) -> Vec<String> {
-        self.listed().1
+    fn skills_listed(&self) -> Listed {
+        self.listed()
     }
 
     fn recall(&self, line: &str, words: &str) -> Vec<String> {

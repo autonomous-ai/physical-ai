@@ -772,14 +772,10 @@ pub trait Senses: Send + Sync + 'static {
     fn brief(&self, _skill: &str) -> Option<String> {
         None
     }
-    /// The skills the agent does by their page (`skills/brief`, contract 0.200): none by default,
-    /// or while `pai-skills` doesn't answer.
-    fn paged(&self) -> Vec<tasks::Paged> {
-        Vec::new()
-    }
-    /// The skills a person can turn off or on (contract 0.296), from the same list.
-    fn turnable(&self) -> Vec<String> {
-        Vec::new()
+    /// The skills the agent does by their page (contract 0.200) and those a person can turn off or
+    /// on (0.296), from one `skills/brief`: none by default, or while `pai-skills` doesn't answer.
+    fn skills_listed(&self) -> acts::Listed {
+        acts::Listed::default()
     }
     /// What a web search finds for `query` (`web_search`, [`search`]), as the model is told it,
     /// or why it found nothing: pai-cloud's search on the lamp; none by default.
@@ -2876,10 +2872,9 @@ impl Mind {
             .unwrap_or_default()
     }
 
-    /// Both from the one list of skills, read once.
-    async fn skills_listed(&self) -> (Vec<tasks::Paged>, Vec<String>) {
+    async fn skills_listed(&self) -> acts::Listed {
         let senses = self.senses.clone();
-        tokio::task::spawn_blocking(move || (senses.paged(), senses.turnable()))
+        tokio::task::spawn_blocking(move || senses.skills_listed())
             .await
             .unwrap_or_default()
     }

@@ -395,33 +395,52 @@ pub fn skill_functions(catalog: &Value, settings: &[Value]) -> Vec<SkillFunction
         .collect()
 }
 
-/// The skills a person can turn off or on, by their names, from a `skills/brief` answer with `all`: never one that is
-/// part of the robot itself.
-pub fn turnable(reply: &Value) -> Vec<String> {
-    let listed: Vec<pai_msgs::SkillListed> =
-        serde_json::from_value(reply["skills"].clone()).unwrap_or_default();
-    (listed.into_iter().filter(|listed| listed.turned.is_some()))
-        .map(|listed| listed.skill)
-        .collect()
+/// The skills as one `skills/brief` answer with `all` lists them, for a line.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Listed {
+    /// Those an agent does by their page.
+    pub paged: Vec<crate::tasks::Paged>,
+    /// Those a person can turn off or on, each with what it does: never one that is part of the robot itself.
+    pub turnable: Vec<(String, String)>,
 }
 
-/// [`TURN_SKILLS`], over the skills there are; none with none. How each stands is told by the answer, so the function
-/// reads the same whatever is off. Asked only whether one was on, a model that had to say off or on turned it on.
-pub fn turn_skills(names: &[String]) -> Option<Value> {
-    (!names.is_empty()).then(|| {
+impl Listed {
+    pub fn of(reply: &Value) -> Self {
+        let listed: Vec<pai_msgs::SkillListed> =
+            serde_json::from_value(reply["skills"].clone()).unwrap_or_default();
+        Self {
+            paged: crate::tasks::paged(reply),
+            turnable: (listed.into_iter().filter(|listed| listed.turned.is_some()))
+                .map(|listed| (listed.skill, listed.does))
+                .collect(),
+        }
+    }
+}
+
+/// [`TURN_SKILLS`], over the skills there are; none with none. What each does is told, as a name alone may say
+/// nothing. How each stands is told by the answer, so the function reads the same whatever is off. Asked only whether
+/// one was on, a model that had to say off or on turned it on.
+pub fn turn_skills(skills: &[(String, String)]) -> Option<Value> {
+    (!skills.is_empty()).then(|| {
+        let names: Vec<&str> = skills.iter().map(|(name, _)| name.as_str()).collect();
+        let each: String = (skills.iter())
+            .map(|(name, does)| format!("\n- {name}: {does}"))
+            .collect();
         function(
             TURN_SKILLS,
-            "Your skills, and whether each is on: what you do by yourself, such as reminding them to drink water, \
-             telling them how to sit or stretch, saying hello or giving the morning's agenda. Asked to stop one, or \
-             to do it again, turn it off or on here: \"Stop reminding me to drink water\" is this, when they set no \
-             such reminder themselves. Asked whether one is on, leave `to` out: then nothing changes, and you are \
-             told.",
+            &format!(
+                "Your skills, and whether each is on: what you do by yourself, such as reminding them to drink \
+                 water, telling them how to sit or stretch, saying hello or giving the morning's agenda. Asked to \
+                 stop one, or to do it again, turn it off or on here: \"Stop reminding me to drink water\" is this, \
+                 when they set no such reminder themselves. Saying okay without this changes nothing: you would do \
+                 it again the next time. Asked whether one is on, leave `to` out: then nothing changes, and you are \
+                 told. What each does:{each}"
+            ),
             json!({"type": "object", "properties": {
                 "skills": {"type": "array", "items": {"type": "string", "enum": names},
                     "description": "the ones they mean; all that fit when they mean a kind"},
                 "to": {"type": "string", "enum": pai_msgs::SkillTurn::WORDS,
-                    "description": "only when they want it changed; off_until_tomorrow for \"not today\" or \"leave \
-                                    me alone for now\""},
+                    "description": "only when they want it changed; off_until_tomorrow for \"not today\""},
             }, "required": ["skills"]}),
         )
     })

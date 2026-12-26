@@ -5671,14 +5671,14 @@ async fn a_skill_that_is_a_page_starts_on_the_asking() {
         fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
             Vec::new()
         }
-        fn paged(&self) -> Vec<crate::tasks::Paged> {
+        fn skills_listed(&self) -> acts::Listed {
             let reply = json!({"skills": [
                 {"skill": "find", "does": "Looks for a thing in the room.", "page": true},
                 {"skill": "posture", "does": "Says which part to ease."}]});
             if self.0 {
-                crate::tasks::paged(&reply)
+                acts::Listed::of(&reply)
             } else {
-                Vec::new()
+                acts::Listed::default()
             }
         }
     }
@@ -5764,15 +5764,27 @@ async fn a_skill_is_turned_off_for_the_person_who_says_so() {
         fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
             Vec::new()
         }
-        fn turnable(&self) -> Vec<String> {
-            acts::turnable(&json!({"skills": [
+        fn skills_listed(&self) -> acts::Listed {
+            acts::Listed::of(&json!({"skills": [
                 {"skill": "sip-of-water", "does": "Offers a sip.", "turned": "on"},
                 {"skill": "sit-back", "does": "Asks them to sit back.", "turned": "off"},
                 {"skill": "startle", "does": "Starts at a loud sound."}]}))
         }
     }
-    assert_eq!(Skilled.turnable(), ["sip-of-water", "sit-back"]);
+    let turnable = Skilled.skills_listed().turnable;
+    let names: Vec<&str> = turnable.iter().map(|(name, _)| name.as_str()).collect();
+    assert_eq!(names, ["sip-of-water", "sit-back"]);
     assert_eq!(acts::turn_skills(&[]), None);
+    // A name alone may say nothing: what each does is told beside it, whether it is on or off.
+    let tool = acts::turn_skills(&turnable).unwrap();
+    let told = tool["function"]["description"].as_str().unwrap();
+    assert!(
+        told.ends_with(
+            "What each does:\n- sip-of-water: Offers a sip.\n- sit-back: Asks them to sit back."
+        ),
+        "{told}"
+    );
+    assert!(!told.contains("startle"));
     let asked = [
         json!({"skills": ["sip-of-water"], "to": "off"}),
         json!({"skills": ["sip-of-water"]}),
