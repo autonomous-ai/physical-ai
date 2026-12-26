@@ -56,6 +56,9 @@ pub fn judged(clips: &[Clip]) -> Vec<Value> {
         .collect()
 }
 
+/// When a block was heard, and whether it was taken for the lamp's own.
+type Whose = (Instant, Option<bool>);
+
 /// What the run needs of the lamp it plays on.
 pub struct Lamp<'a> {
     pub told: &'a Told,
@@ -65,6 +68,9 @@ pub struct Lamp<'a> {
     pub room: &'a Mutex<VecDeque<Vec<u8>>>,
     /// What the speaker played, when it was read and how long it is in microseconds.
     pub sound: Arc<Mutex<Vec<(Instant, u64)>>>,
+    /// The microphone's blocks with sound in them, after the canceller: when, and whether each was taken for the
+    /// lamp's own.
+    pub whose: Arc<Mutex<Vec<Whose>>>,
     /// Says `name/heard`.
     pub named: &'a mut dyn FnMut() -> io::Result<()>,
     /// The file that names the pads touched now.
@@ -109,6 +115,14 @@ impl Lamp<'_> {
             }
         }
     }
+}
+
+/// Whether there is something to hear in `bytes`: louder than -50 dBFS.
+pub fn audible(bytes: &[u8]) -> bool {
+    let samples = bytes.chunks_exact(2);
+    let square = |two: &[u8]| (f64::from(i16::from_le_bytes([two[0], two[1]])) / 32_768.0).powi(2);
+    let long = samples.len().max(1) as f64;
+    samples.map(square).sum::<f64>() / long > 1e-5
 }
 
 /// The longest time without sound that began since `from` and was followed by more, and when it began.
@@ -205,8 +219,13 @@ pub fn play(lamp: &mut Lamp, clips: &[Clip], seed: u64, part: (usize, usize)) ->
         };
         count += 1;
         wrong += usize::from(!right);
+        let whose = lamp.whose.lock().unwrap();
+        let taken = |own| {
+            let over = whose.iter().filter(|(at, _)| (over_it..done).contains(at));
+            over.filter(|(_, of)| *of == own).count()
+        };
         println!(
-            "{} {:3} {kind:8} story {} why {} by {}, silent after {:?} ms, longest silence {} ms, then answered {answered}, asked the mind {} more, sound {sound_ms} of the story's {story_ms} ms, said for {} ms",
+            "{} {:3} {kind:8} story {} why {} by {}, silent after {:?} ms, longest silence {} ms, then answered {answered}, asked the mind {} more, sound {sound_ms} of the story's {story_ms} ms, said for {} ms, heard as theirs {} blocks, as its own {}, not known {}",
             if right { "ok   " } else { "WRONG" },
             number + 1,
             first["outcome"],
@@ -216,6 +235,9 @@ pub fn play(lamp: &mut Lamp, clips: &[Clip], seed: u64, part: (usize, usize)) ->
             gap.map_or(0, |(_, long)| long.as_millis()),
             asked_so_far(lamp.mind) - asked,
             (done - over_it).as_millis(),
+            taken(Some(false)),
+            taken(Some(true)),
+            taken(None),
         );
     }
     println!("{count} stories spoken over, {wrong} went wrong");

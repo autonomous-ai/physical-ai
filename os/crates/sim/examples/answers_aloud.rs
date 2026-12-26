@@ -634,6 +634,21 @@ fn main() -> io::Result<()> {
         }
     });
 
+    // Whose sound `pai-sound` takes each block of the microphone for, where there is something to hear.
+    let whose = Arc::new(Mutex::new(Vec::new()));
+    let kept = whose.clone();
+    let mut heard_by = bus.subscribe("mic2/audio", "answers_aloud")?;
+    thread::spawn(move || {
+        loop {
+            if let Ok(Some(message)) = heard_by.recv(Duration::from_millis(100))
+                && let Ok((header, bytes)) = pai_msgs::MicrophoneSound::split(&message.payload)
+                && story::audible(bytes)
+            {
+                kept.lock().unwrap().push((Instant::now(), header.own));
+            }
+        }
+    });
+
     // How many of the programs just started are the voice.
     let voices = if in_its_place {
         let settings = launch.key_home.join("second.json").display().to_string();
@@ -752,6 +767,7 @@ fn main() -> io::Result<()> {
                 words: &words,
                 room: &room.said,
                 sound,
+                whose,
                 named: &mut || {
                     let said = name.publish_json(pai_ipc::monotonic_us(), &heard);
                     said.map(drop).map_err(io::Error::other)
