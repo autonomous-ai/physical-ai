@@ -411,6 +411,8 @@ impl MicOut {
 /// whether an answer is played (`crate::attention`).
 pub struct NameIn {
     heard: pai_bus::Subscriber,
+    /// Whether the name counts from its first sign, or once it has been said.
+    rising: bool,
     looked_at_us: Option<u64>,
 }
 
@@ -424,8 +426,7 @@ impl NameIn {
         Self::on_topic(root, pai_msgs::NameHeard::TOPIC)
     }
 
-    /// The same for `topic`: `name/heard`, each hearing when it is over, or
-    /// `name/rising`, its first sign as the name is said (#782).
+    /// The same for `topic`: `name/heard`, or a stop word's.
     pub fn on_topic(root: &Path, topic: &str) -> io::Result<Self> {
         Self::on_topic_as(root, topic, SOURCE)
     }
@@ -440,6 +441,7 @@ impl NameIn {
         };
         Ok(Self {
             heard: Bus::new(root)?.subscribe_typed(topic, name, kind)?,
+            rising: false,
             looked_at_us: None,
         })
     }
@@ -448,6 +450,12 @@ impl NameIn {
     /// that cannot is said once and the voice goes on without.
     pub fn from_environment() -> Option<Self> {
         Self::from_environment_on(pai_msgs::NameHeard::TOPIC)
+    }
+
+    /// The name from its first sign on, while it is still being said (#782).
+    pub fn rising(mut self) -> Self {
+        self.rising = true;
+        self
     }
 
     /// The same for `topic`.
@@ -497,13 +505,18 @@ impl NameIn {
             // age as the name's.
             let heard = message
                 .parse::<pai_msgs::NameHeard>()
-                .map(|heard| (heard.score, heard.ago_ms))
+                .map(|heard| {
+                    // Every hearing is told, with how sure it is (contract 0.342).
+                    let its_name =
+                        heard.rising == self.rising && heard.score >= crate::called::LEAST_SCORE;
+                    its_name.then_some((heard.score, heard.ago_ms))
+                })
                 .or_else(|_| {
                     message
                         .parse::<pai_msgs::StopHeard>()
-                        .map(|heard| (heard.score, heard.ago_ms))
+                        .map(|heard| Some((heard.score, heard.ago_ms)))
                 });
-            if let Ok((score, ago_ms)) = heard {
+            if let Ok(Some((score, ago_ms))) = heard {
                 let began = now_us.saturating_sub(u64::from(ago_ms) * 1_000);
                 if newest.is_none_or(|(before, _)| began >= before) {
                     newest = Some((began, score));
@@ -2820,7 +2833,12 @@ mod tests {
         let mut says = bus
             .publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), "name")
             .unwrap();
-        let heard = |score, ago_ms| NameHeard { score, ago_ms };
+        let heard = |score, ago_ms| NameHeard {
+            hearing: 0,
+            score,
+            ago_ms,
+            rising: false,
+        };
         says.publish_json(1, &heard(0.95, 400)).unwrap();
         let since = std::time::Instant::now();
         let mut now = 9_000_000;

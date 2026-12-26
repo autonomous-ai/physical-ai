@@ -102,13 +102,9 @@ pub fn name(bin: &Path, bus_root: &Path, folder: &Path) -> Launch {
             "--microphone",
             "mic1",
             "--least",
-            "0.9",
+            "0.5",
             "--step-ms",
             "10",
-            "--near",
-            "0.5",
-            "--nearing",
-            "0.85",
             "--bus-root",
             &bus_root.display().to_string(),
         ]
@@ -335,12 +331,7 @@ mod tests {
             .unwrap();
         assert!(!line.contains("--wake"));
         assert!(!launch.args.iter().any(|arg| arg == "--wake"));
-        for pair in [
-            "--least 0.9",
-            "--step-ms 10",
-            "--near 0.5",
-            "--nearing 0.85",
-        ] {
+        for pair in ["--least 0.5", "--step-ms 10"] {
             assert!(line.contains(pair), "{pair}");
             let (flag, value) = pair.split_once(' ').unwrap();
             let at = launch.args.iter().position(|arg| arg == flag).unwrap();

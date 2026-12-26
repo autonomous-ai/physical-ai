@@ -230,6 +230,8 @@ pub struct Call {
     lines: VecDeque<Line>,
     /// Each hearing of the name: when it began, and its score.
     hearings: VecDeque<(u64, f32)>,
+    /// Which hearing the newest is of ([`NameHeard::hearing`]).
+    hearing: u64,
     /// When each tap that calls was let go.
     taps: VecDeque<u64>,
     /// Where the lamp's words last ended, played to their end or cut, by the voice's own clock.
@@ -698,13 +700,21 @@ impl Call {
         });
     }
 
-    /// The lamp's name heard (`name/heard`), or nearly (`name/near`), begun at
-    /// `began_us`.
-    pub fn heard(&mut self, score: f32, began_us: u64) {
+    /// Something like the lamp's name heard (`name/heard`): how sure `pai-name` is of the sound at
+    /// `at_us`, of which `hearing`. One hearing is told again as it gets surer. It
+    /// is dated from when it began, and once it is surely the name, from when it became that.
+    pub fn heard(&mut self, score: f32, at_us: u64, hearing: u64) {
         if !score.is_finite() {
             return;
         }
-        self.hearings.push_back((began_us, score.clamp(0.0, 1.0)));
+        let score = score.clamp(0.0, 1.0);
+        let goes_on = hearing != 0 && std::mem::replace(&mut self.hearing, hearing) == hearing;
+        match self.hearings.back_mut() {
+            Some((_, was)) if goes_on && (*was >= LEAST_SCORE || score < LEAST_SCORE) => {
+                *was = was.max(score);
+            }
+            _ => self.hearings.push_back((at_us, score)),
+        }
         while self.hearings.len() > HEARINGS_KEPT {
             self.hearings.pop_front();
         }

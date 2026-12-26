@@ -40,9 +40,6 @@ pub enum Input {
     Familiar,
     Presence,
     /// The first sign of the lamp's name, while it is still being said.
-    NameRising,
-    /// `name/nearing`: something like the name, from its first sign (contract 0.259).
-    NameNearing,
     NameHeard,
     /// The slide, and a press that says stop.
     Controls,
@@ -158,13 +155,11 @@ pub enum Input {
 }
 
 impl Input {
-    pub const ALL: [Input; 66] = [
+    pub const ALL: [Input; 64] = [
         Input::Faces,
         Input::Bodies,
         Input::Familiar,
         Input::Presence,
-        Input::NameNearing,
-        Input::NameRising,
         Input::NameHeard,
         Input::Controls,
         Input::Press,
@@ -310,8 +305,6 @@ impl Input {
             Input::Pat => (HeadPet::TOPIC, HeadPet::TYPE),
             Input::Familiar => (HumanFamiliar::TOPIC, HumanFamiliar::TYPE),
             Input::Presence => (RoomPresence::TOPIC, RoomPresence::TYPE),
-            Input::NameRising => (NameHeard::RISING_TOPIC, NameHeard::TYPE),
-            Input::NameNearing => (NameHeard::NEARING_TOPIC, NameHeard::TYPE),
             Input::NameHeard => (NameHeard::TOPIC, NameHeard::TYPE),
             Input::VoiceState => (VoiceState::TOPIC, VoiceState::TYPE),
             Input::Said => (Speech::TOPICS[1], Speech::TYPE),
@@ -427,12 +420,6 @@ pub fn feed(
                 world.signals.controls(&v, at);
             }
         }),
-        Input::NameRising => message
-            .parse::<NameHeard>()
-            .map(|v| world.signals.name(&v, false, at)),
-        Input::NameNearing => message
-            .parse::<NameHeard>()
-            .map(|v| world.signals.nearly_name(&v, at)),
         Input::Familiar => message
             .parse::<HumanFamiliar>()
             .map(|v| world.familiar(&v, at)),
@@ -440,8 +427,7 @@ pub fn feed(
             .parse::<RoomPresence>()
             .map(|v| world.presence(&v, at)),
         Input::NameHeard => message.parse::<NameHeard>().map(|v| {
-            world.signals.name(&v, true, at);
-            world.name_heard(at);
+            world.signals.name(&v, at);
         }),
         Input::VoiceState => message
             .parse::<VoiceState>()
