@@ -63,6 +63,12 @@ def compare(request, group, edits):
             if not d.startswith(old):
                 raise ValueError(f"Need the pre-change 7-p description for {name}")
             tools[name]["description"] = new + d[len(old):]
+    if group == "reminders":
+        old, new = edits["posture"]
+        skill = tools["turn_skills"]
+        if skill["description"].count(old) != 1:
+            raise ValueError("Need the pre-change sit-back description")
+        skill["description"] = skill["description"].replace(old, new)
     return changed
 
 
