@@ -1086,6 +1086,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         // On a scene's clock pai-sim says `controls/state` itself: the real pai-controls keeps the host's (controls.rs).
         if let Some(clock) = scene {
             let bus = voice_bus.clone();
+            pai_sim::units::standing_in("pai-controls.service", "pai");
             threads.push(spawn_named("scene controls", move || {
                 if let Err(error) = pai_sim::controls::on_a_scene(&bus, &clock) {
                     eprintln!("pai-sim: controls/state on the scene's clock ended: {error}");

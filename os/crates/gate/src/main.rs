@@ -109,13 +109,16 @@ impl Reading {
     }
 }
 
-/// Who may ask: `named`, and off a lamp, where no kernel or no unit names a
-/// caller (a Mac, the virtual lamp's container), this process's own user, as
-/// `act/ask` takes its own.
+/// Off a lamp no kernel or no unit names who speaks: a Mac, the virtual lamp's container.
+fn off_a_lamp() -> bool {
+    let container = std::env::var("LAMPOS_CONTAINER").as_deref() == Ok("1");
+    service::GUESSES_SAME_USER_CALLERS || container
+}
+
+/// Who may ask: `named`, and [`off_a_lamp`] this process's own user, as `act/ask` takes its own.
 fn callers(named: &[Writer]) -> Vec<Writer> {
     let mut callers = named.to_vec();
-    let container = std::env::var("LAMPOS_CONTAINER").as_deref() == Ok("1");
-    if service::GUESSES_SAME_USER_CALLERS || container {
+    if off_a_lamp() {
         callers.push(Writer::same_user());
     }
     callers
@@ -158,7 +161,13 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
     let stop = Arc::new(AtomicBool::new(false));
     signal_hook::flag::register(signal_hook::consts::SIGTERM, Arc::clone(&stop))?;
     signal_hook::flag::register(signal_hook::consts::SIGINT, Arc::clone(&stop))?;
-    let mut controls = bus.subscribe_typed(ControlsState::TOPIC, NAME, ControlsState::TYPE)?;
+    // The slide opens every sense: taken from the services that run `pai-controls` alone.
+    let (topic, of) = (ControlsState::TOPIC, ControlsState::TYPE);
+    let mut controls = if off_a_lamp() {
+        bus.subscribe_typed(topic, NAME, of)?
+    } else {
+        bus.subscribe_from(topic, NAME, of, ControlsState::WRITERS)?
+    };
     // A stop said acts on every motor: taken from `pai-call` alone.
     let mut verdicts = bus.subscribe_from(
         CallVerdict::TOPIC,
