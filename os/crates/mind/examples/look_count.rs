@@ -61,6 +61,9 @@ impl Senses for Eyes {
         }
         Some(world)
     }
+    fn area(&self) -> Option<String> {
+        std::env::var("PAI_LOOK_AREA").ok()
+    }
     fn recall(&self, _: &str, _: &str) -> Vec<String> {
         Vec::new()
     }
