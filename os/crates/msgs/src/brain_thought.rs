@@ -673,6 +673,29 @@ pub struct TalkState {
     /// The newest forget that all the answer was told from knows of (contract 0.238).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub forgot_us: Option<u64>,
+    /// What it looks up on the web for somebody, by the line that asked it, the oldest first (contract
+    /// 0.315): from the look's start until what came is told, or let go of. "Let me look" is an answer
+    /// that is over; this isn't.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub looking: Vec<TalkLook>,
+}
+
+/// A look on the web that the talk owes somebody the end of.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TalkLook {
+    pub line: String,
+    /// Since when, on the host's monotonic clock. Another look for the same line goes on from the first.
+    pub since_us: u64,
+}
+
+impl TalkLook {
+    pub(crate) fn check(&self) -> Result<(), Invalid> {
+        check_id("looking.line", &self.line)?;
+        if self.since_us == 0 {
+            return invalid("it looks something up since 0".into());
+        }
+        Ok(())
+    }
 }
 
 impl TalkState {
@@ -694,6 +717,14 @@ impl TalkState {
             .lasting(Self::LASTS)
     }
 
+    /// The answer goes, as it may hold what was forgotten. What is looked up has no words.
+    pub fn forget(&mut self) {
+        *self = Self {
+            looking: std::mem::take(&mut self.looking),
+            ..Self::default()
+        };
+    }
+
     /// More of the answer, as far as there is room.
     pub fn says(&mut self, text: &str) {
         let room = Self::SAID_MOST.saturating_sub(self.said.len());
@@ -707,6 +738,7 @@ impl TalkState {
         if self.said.len() > Self::SAID_MOST {
             return invalid(format!("said is over {} bytes", Self::SAID_MOST));
         }
+        self.looking.iter().try_for_each(TalkLook::check)?;
         match &self.answers {
             Some(line) => check_id("answers", line),
             None if self.at_it || !self.said.is_empty() => invalid("it answers no line".into()),

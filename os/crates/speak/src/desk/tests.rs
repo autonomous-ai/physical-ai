@@ -339,7 +339,6 @@ fn verdict(line: &str, open: bool) -> CallVerdict {
         waited_ms: 0,
         at_us: S,
         kind: None,
-        unsure: false,
         settled: true,
         over: Vec::new(),
         stop_sound: false,
@@ -424,6 +423,172 @@ fn an_answer_lets_whoever_goes_on_finish() {
     assert_eq!(room.steps(3), ["a: begun"]);
 }
 
+/// The mind's own answer to `l-1`: its cause is what the mind decided, and the line is named beside it.
+fn minds(id: &str) -> Ask {
+    let line = json!({"text": "", "by": "lamp", "source": "reply", "answers": "l-1"});
+    Ask {
+        cause: Some("d-1".to_owned()),
+        line: Some(serde_json::from_value(line).unwrap()),
+        ..ask(id)
+    }
+}
+
+#[test]
+fn the_minds_answer_begins_in_a_pause_of_the_line_it_answers() {
+    let mut room = Room::new();
+    room.desk.talks(of_line("l-1", TurnState::Pausing, None));
+    room.desk.ask(minds("a"), line("t-a")).unwrap();
+    assert_eq!(room.steps(3), ["a: begun"]);
+}
+
+fn early(line: &str) -> CallVerdict {
+    CallVerdict {
+        settled: false,
+        ..verdict(line, true)
+    }
+}
+
+/// From the end of a line that called the lamp until the first sound of its answer it thinks, without a gap, also
+/// while the words are read, judged and made into sound.
+#[test]
+fn it_thinks_from_the_end_of_a_line_for_it_until_its_answer_is_heard() {
+    let mut room = Room::new();
+    // Nobody knows yet whom it is for: people who talk to each other are listened to by nobody.
+    room.desk.talks(of_line("l-1", TurnState::Speaking, None));
+    assert_eq!(room.desk.state(), Voice::Resting);
+    room.desk.judged(&early("l-1"));
+    assert_eq!(room.desk.state(), Voice::Listening);
+    for words in [None, Some(true)] {
+        room.desk.talks(of_line("l-1", TurnState::Ended, words));
+        assert_eq!(room.desk.state(), Voice::Thinking);
+    }
+    room.desk.judged(&verdict("l-1", true));
+    assert_eq!(room.desk.state(), Voice::Thinking);
+    room.desk.ask(minds("a"), line("t-a")).unwrap();
+    assert_eq!(room.desk.state(), Voice::Thinking);
+    room.steps(3);
+    assert_eq!(room.desk.state(), Voice::Speaking);
+    // Its second reading, told once more, begins nothing again.
+    room.desk.judged(&CallVerdict {
+        again: Some(serde_json::from_value(json!("had")).unwrap()),
+        ..verdict("l-1", true)
+    });
+    room.steps(100);
+    assert_eq!(room.desk.state(), Voice::Resting);
+}
+
+/// Somebody calls it over its own words: they are silent, and it listens. An answer that sounds in a pause of its
+/// line is speaking.
+#[test]
+fn it_listens_to_whoever_calls_it_over_its_words() {
+    let mut room = Room::new();
+    room.desk.ask(answer("a"), line("t-a")).unwrap();
+    room.steps(4);
+    room.desk.talks(of_line("l-2", TurnState::Speaking, None));
+    assert_eq!(room.desk.state(), Voice::Speaking);
+    room.desk.judged(&early("l-2"));
+    assert_eq!(room.desk.state(), Voice::Listening);
+
+    let mut room = Room::new();
+    room.desk.talks(of_line("l-1", TurnState::Pausing, None));
+    room.desk.judged(&early("l-1"));
+    assert_eq!(room.desk.state(), Voice::Listening);
+    room.desk.ask(minds("a"), line("t-a")).unwrap();
+    room.steps(3);
+    assert_eq!(room.desk.state(), Voice::Speaking);
+}
+
+/// What it says meanwhile isn't the answer: it thinks on once that is said.
+#[test]
+fn a_word_in_between_is_no_answer() {
+    let mut room = Room::new();
+    room.desk.judged(&verdict("l-1", true));
+    room.desk.ask(ask("one-moment"), line("t-0")).unwrap();
+    room.steps(3);
+    assert_eq!(room.desk.state(), Voice::Speaking);
+    room.steps(100);
+    assert_eq!(room.desk.state(), Voice::Thinking);
+}
+
+#[test]
+fn it_thinks_no_longer_once_no_answer_comes() {
+    let decision = |said: bool, line: &str, also: &[&str]| -> MindDecision {
+        serde_json::from_value(json!({"id": "d-1", "cause": "line", "cause_id": line,
+            "also": also, "said": said}))
+        .unwrap()
+    };
+    type End = fn(&mut Room);
+    let ends: [(&str, End); 7] = [
+        ("the mind has nothing to say", |room| {
+            let nothing = piece("t-a", 1, "", Some(AnswerEnd::Whole));
+            room.desk.ask(minds("a"), nothing).unwrap();
+            room.steps(1);
+        }),
+        ("its answer is taken back", |room| {
+            room.desk.ask(minds("a"), line("t-a")).unwrap();
+            assert!(room.desk.cancel("a"));
+            room.steps(1);
+        }),
+        ("its answer is refused", |room| {
+            room.desk.hold(Some(GateHold {
+                scopes: vec!["all".to_owned()],
+                why: None,
+            }));
+            assert!(room.desk.ask(minds("a"), line("t-a")).is_err());
+        }),
+        ("the mind is gone", |room| room.desk.mind_gone()),
+        ("it wasn't for the lamp", |room| {
+            room.desk.judged(&verdict("l-1", false));
+        }),
+        ("it was a stop", |room| {
+            room.desk.judged(&CallVerdict {
+                kind: Some(CallKind::Stop),
+                ..verdict("l-1", true)
+            });
+        }),
+        ("somebody asks something else", |room| {
+            room.desk.judged(&verdict("l-2", true));
+            room.desk.judged(&verdict("l-2", false));
+        }),
+    ];
+    for (why, ends) in ends {
+        let mut room = Room::new();
+        room.desk.judged(&verdict("l-1", true));
+        assert_eq!(room.desk.state(), Voice::Thinking, "{why}");
+        ends(&mut room);
+        assert_eq!(room.desk.state(), Voice::Resting, "{why}");
+    }
+    // What the mind did without a word; and of words, or another line's silence, it is no end.
+    for (decision, is) in [
+        (decision(false, "l-1", &[]), Voice::Resting),
+        (decision(false, "l-2", &["l-1"]), Voice::Resting),
+        (decision(false, "l-0", &[]), Voice::Thinking),
+        (decision(true, "l-1", &[]), Voice::Thinking),
+    ] {
+        let mut room = Room::new();
+        room.desk.judged(&verdict("l-1", true));
+        room.desk.decided(&decision);
+        assert_eq!(room.desk.state(), is, "{decision:?}");
+    }
+    // The mind began to answer, and its words were refused on their way here: it says so of the same decision.
+    let mut room = Room::new();
+    room.desk.judged(&verdict("l-1", true));
+    for (said, is) in [(true, Voice::Thinking), (false, Voice::Resting)] {
+        room.desk.decided(&decision(said, "l-1", &[]));
+        assert_eq!(room.desk.state(), is);
+    }
+    // A line it heard half of before the hearing went; one that was heard out still gets its answer.
+    for (heard, is) in [
+        (early("l-1"), Voice::Resting),
+        (verdict("l-1", true), Voice::Thinking),
+    ] {
+        let mut room = Room::new();
+        room.desk.judged(&heard);
+        room.desk.talks(None);
+        assert_eq!(room.desk.state(), is);
+    }
+}
+
 /// With no hearing or no mind there, nobody will say what a line was: the lamp isn't silent for good.
 #[test]
 fn it_goes_on_where_nobody_can_say_what_was_said() {
@@ -470,6 +635,31 @@ fn a_maybe_stop_holds_its_words_and_doesnt_end_them() {
         // One that holds the motors alone is none of its words'.
         room.desk.hold(Some(hold("move")));
         assert_eq!(room.steps(100), ["a: begun", "a: Did - - 8"]);
+    }
+}
+
+/// "Wait" over a story ends its words, as with the old voice: they don't go on by themselves, and the mind is told how far
+/// they were heard. So does a sound like it that nobody could read, whose line has no words. What was asked since goes on.
+#[test]
+fn a_wait_ends_the_words_it_was_said_over() {
+    for (words, waited_ms, ends) in [(true, 0, true), (false, 0, true), (false, 1, false)] {
+        let mut room = Room::new();
+        room.desk.ask(ask("a"), line("t-a")).unwrap();
+        room.steps(4);
+        room.desk.talks(of_line("l-2", TurnState::Speaking, None));
+        room.desk
+            .talks(of_line("l-2", TurnState::Ended, Some(words)));
+        room.desk.judged(&CallVerdict {
+            kind: Some(CallKind::Pause),
+            waited_ms,
+            ..verdict("l-2", false)
+        });
+        let end = if ends {
+            "a: Cut user_interrupted person 0"
+        } else {
+            "a: Did - - 8"
+        };
+        assert_eq!(room.steps(100), ["a: begun", end]);
     }
 }
 
