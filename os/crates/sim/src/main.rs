@@ -859,7 +859,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         let volume_bus = bus.clone();
         threads.push(spawn_named("volume", move || {
             let on = std::sync::atomic::AtomicBool::new(false);
-            if let Err(error) = voice::serve_volume(&volume_bus, &on) {
+            if let Err(error) = voice::serve_volume(&volume_bus, &voice_bus, &on) {
                 eprintln!("pai-sim: the volume ended: {error}");
             }
         }));

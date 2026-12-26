@@ -970,17 +970,27 @@ impl Mixer for Control {
 
 /// Serves the voice's volume (`pai_volume::service`, the lamp's own) on `bus` until `stop`, over a control
 /// of the simulator's: `volume/call`, `speaker/volume` and each change's outcome.
-pub fn serve_volume(bus: &Bus, stop: &std::sync::atomic::AtomicBool) -> std::io::Result<()> {
-    volume_on(pai_volume::service::bind(bus)?, bus, stop)
+/// The call and level stay on the host clock. Its end shares the voice's publisher and its clock.
+pub fn serve_volume(
+    bus: &Bus,
+    outcomes: &Bus,
+    stop: &std::sync::atomic::AtomicBool,
+) -> std::io::Result<()> {
+    volume_on(pai_volume::service::bind(bus)?, bus, outcomes, stop)
 }
 
 /// [`serve_volume`], asked on `server`.
 fn volume_on(
     mut server: pai_bus::service::Server,
     bus: &Bus,
+    outcomes: &Bus,
     stop: &std::sync::atomic::AtomicBool,
 ) -> std::io::Result<()> {
-    pai_ipc::robot_outcome::start(bus, pai_msgs::Actor::Voice, "voice")?;
+    if outcomes.this_boot() == Some(crate::scene::BOOT_ID) {
+        pai_ipc::robot_outcome::start_on_bus_clock(outcomes, pai_msgs::Actor::Voice, "voice")?;
+    } else {
+        pai_ipc::robot_outcome::start(outcomes, pai_msgs::Actor::Voice, "voice")?;
+    }
     let speaker = pai_volume::service::Speaker {
         sound: Some(Volume::new(Control(50), 100)),
         owed: None,
@@ -1720,7 +1730,17 @@ mod tests {
             act,
         )
         .unwrap();
-        let serving = thread::spawn(move || volume_on(server, &served, &stopped));
+        let clock =
+            crate::scene::Clock::create(&dir.join("scene-clock"), 5_000_000, 1_000).unwrap();
+        let outcomes = clock.bus(bus.root()).unwrap();
+        let mut ended = outcomes
+            .subscribe_typed(
+                pai_msgs::RobotOutcome::TOPIC,
+                "volume_test",
+                pai_msgs::RobotOutcome::TYPE,
+            )
+            .unwrap();
+        let serving = thread::spawn(move || volume_on(server, &served, &outcomes, &stopped));
         let mut said = || -> Option<(u8, bool)> {
             told.recv(Duration::from_secs(5)).unwrap().map(|m| {
                 let said: SpeakerVolume = serde_json::from_slice(&m.payload).unwrap();
@@ -1735,13 +1755,24 @@ mod tests {
             "volume_test",
         )
         .unwrap();
+        let args = json!({"op":"call","name":"set_setting","args":{"name":"volume","value":"quieter"},"id":"a1","cause":"l1"});
+        let answer = volume.call("a1", &args, Duration::from_secs(5)).unwrap();
+        assert_eq!(answer["result"]["value"], 30);
+        assert_eq!(said(), Some((30, false)));
+        let message = ended.recv(Duration::from_secs(5)).unwrap().unwrap();
+        let end = message.parse::<pai_msgs::RobotOutcome>().unwrap();
+        assert_eq!(message.header.clock.as_deref(), Some(crate::scene::BOOT_ID));
+        assert_eq!((message.header.at_us, end.at_us), (5_000_000, 5_000_000));
+        assert_eq!(end.ask, "a1");
+        assert_eq!(end.what, "set_setting.volume");
+        assert_eq!(end.outcome, pai_msgs::Went::Did);
         let mut call = |name: &str, args: Value| {
             let ask = json!({"op": "call", "name": name, "args": args});
             let answer = volume.call(name, &ask, Duration::from_secs(5)).unwrap();
             answer["result"]["level"]["volume"].clone()
         };
-        assert_eq!(call("volume_step", json!({"step": "down"})), 30);
-        assert_eq!(said(), Some((30, false)));
+        assert_eq!(call("volume_step", json!({"step": "down"})), 10);
+        assert_eq!(said(), Some((10, false)));
         assert_eq!(call("volume_muted", json!({"muted": true})), 0);
         assert_eq!(said(), Some((0, true)));
         assert_eq!(call("volume_level", json!({})), 0);
