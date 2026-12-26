@@ -206,7 +206,8 @@ fn a_day_that_could_not_be_told_at_midnight_is_told_at_the_next_look() {
     lamp.tell(NOW);
     let next = NOW + DAY_MS;
     // A page that can't be read, for the first look alone.
-    let page = lamp.dir.join("memory/pages/days/2026-12-23.md");
+    let days = lamp.dir.join("memory").join(crate::pages::DIR).join("days");
+    let page = days.join("2026-12-23.md");
     fs::create_dir(&page).unwrap();
     assert!(lamp.told.to_tell(&lamp.pages, next));
     let told = lamp.told.tell(&lamp.pages, &mut lamp.store, next);
