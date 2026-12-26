@@ -609,7 +609,8 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
                                     takes the place of; left out when it takes nobody's place"},
                 FOR_EVERYBODY: {"type": "boolean",
                     "description": "true when it is about you or the room, whoever is there or nobody; \
-                                    left out when it is about how you are with them"},
+                                    left out when it is about how you are with them, or names \
+                                    something of theirs"},
             }, "required": ["text"]}),
         ),
         function(
@@ -1001,10 +1002,13 @@ pub fn act(
             // "For an hour" tells nobody when that is: whoever reads the wish reads its end with it.
             let ends = until.and(call.args[UNTIL].as_str()).map(str::trim);
             let person = call.args[SPEAKER].as_str();
-            let person = person.filter(|_| call.args[FOR_EVERYBODY] != true);
             let line = |words: &str| {
                 let text = ends.map_or(words.to_owned(), |ends| format!("{words} (until {ends})"));
-                Ok(Keep::of(person, at_unix_ms, &text)?.until(until))
+                let keep = Keep::of(person, at_unix_ms, &text)?.until(until);
+                Ok(match call.args[FOR_EVERYBODY] == true {
+                    true => keep.for_everybody(),
+                    false => keep,
+                })
             };
             let keep = match line(words) {
                 Ok(keep) if keep.fits() => keep,

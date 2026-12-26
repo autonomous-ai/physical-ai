@@ -16174,6 +16174,7 @@ async fn a_wish_for_everybody_is_kept_as_the_rooms() {
             serde_json::from_value(stage.asked()[0].2.clone()).unwrap();
         assert_eq!(keep.check(), Ok(()));
         assert_eq!(keep.person.as_deref(), (!all).then_some(ANA));
+        assert_eq!(keep.asked_by.as_deref(), all.then_some(ANA));
     }
 }
 

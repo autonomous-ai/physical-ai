@@ -6,11 +6,13 @@
 //! The list is a fact about the person, for the model to go by. No program reads a sense out of
 //! an entry, and nothing is kept back or made because of one.
 //!
-//! - **Kept:** `memory/remember` `{op: "asked", at_unix_ms, text, person?, until_unix_ms?}` gives `{ok, id}`.
+//! - **Kept:** `memory/remember` `{op: "asked", at_unix_ms, text, person?, asked_by?, until_unix_ms?}` gives
+//!   `{ok, id}`.
 //! - **For a time:** "for an hour" is kept with when it ends (`until_unix_ms`). Once the clock is past
 //!   it, it is no longer told to anybody: nothing ends as it passes, and nobody has to judge it.
 //! - **For everybody:** a wish that holds whoever is there ("keep your light on when we go out") is
 //!   kept with no `person`, so it is the room's and told to all, as whoever keeps it understood it.
+//!   Who asked it (`asked_by`) is told to nobody: a forget of that person takes it along.
 //! - **Taken back:** `memory/forget` `{op: "asked_back", id, person?}` gives `{ok, removed}`, 0 when
 //!   that person asked nothing under that id.
 //!
@@ -103,6 +105,9 @@ pub struct Keep {
     pub text: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub person: Option<String>,
+    /// Of one that is the room's, who asked it, where that is known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asked_by: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub until_unix_ms: Option<u64>,
 }
@@ -122,8 +127,18 @@ impl Keep {
             at_unix_ms,
             text: line,
             person: person.map(str::to_owned),
+            asked_by: None,
             until_unix_ms: None,
         })
+    }
+
+    /// The same, for everybody: the room's, whoever's it was before, who is kept as the one who asked it.
+    pub fn for_everybody(self) -> Self {
+        Self {
+            asked_by: self.person,
+            person: None,
+            ..self
+        }
     }
 
     /// The same, ending at `unix_ms`.
@@ -162,7 +177,11 @@ impl Keep {
         if !self.fits() {
             return crate::invalid("text: more than memory holds".into());
         }
-        check_person(self.person.as_deref())
+        if self.person.is_some() && self.asked_by.is_some() {
+            return crate::invalid("asked_by: only of one that is the room's".into());
+        }
+        check_person(self.person.as_deref())?;
+        check_person(self.asked_by.as_deref())
     }
 }
 
@@ -223,6 +242,19 @@ mod tests {
             assert!(TakeBack::of(Some(person), 1).check().is_err());
         }
         assert!(TakeBack::of(Some(PERSON), 1).check().is_ok());
+        let all = Keep::of(Some(PERSON), 7, "Keep the light on.")
+            .unwrap()
+            .for_everybody();
+        assert_eq!(
+            (all.person.as_deref(), all.asked_by.as_deref()),
+            (None, Some(PERSON))
+        );
+        assert!(all.check().is_ok());
+        let both = Keep {
+            person: Some(PERSON.into()),
+            ..all
+        };
+        assert!(both.check().is_err());
         assert!(TakeBack::of(None, 0).check().is_err());
     }
 

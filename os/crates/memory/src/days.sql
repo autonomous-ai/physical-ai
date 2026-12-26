@@ -96,7 +96,8 @@ CREATE TABLE IF NOT EXISTS follow_up_offers (
 -- #2849 (the first builder's yes, 23 Oct 09:37; the voice's
 -- the room speaker): who said a room line, the id of the one known
 -- person whose face was seen saying it; no row when nobody was. Only for the
--- room's (`everyone`) exchanges and kept things. A person's id is read
+-- room's (`everyone`) exchanges and kept things, and the wishes for everybody
+-- (`r-everyone`). A person's id is read
 -- only by `forget_said`, never told. The one other value, `guest` (#8639,
 -- the voice's PAI_MEMORY_GUEST_MARKED), is told: `said_by` in recall,
 -- search and kept, `guest_ids` in the room's session snapshot; a guest's

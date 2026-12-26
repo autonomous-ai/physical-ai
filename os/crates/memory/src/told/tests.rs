@@ -451,6 +451,43 @@ fn of_an_answer_the_thinking_has_the_one_person_alone() {
     assert_eq!((alone.today, alone.week), Default::default());
 }
 
+/// "Forget everything about me" takes along what they asked for everybody, and nobody else's, also in the
+/// same words. Who asked one is told to nobody.
+#[test]
+fn a_persons_forget_takes_what_they_asked_for_everybody() {
+    use pai_msgs::memory_asked::Keep;
+    const OTHER: &str = "p-fedcba9876543210";
+    let mut lamp = Lamp::new("everybodys");
+    let wish = |lamp: &mut Lamp, who, text| {
+        let keep = Keep::of(who, NOW, text).unwrap().for_everybody();
+        lamp.ask(crate::asked::keep(&serde_json::to_value(keep).unwrap()).unwrap());
+    };
+    let page = |lamp: &mut Lamp| crate::asked::page(&mut lamp.store, None, NOW).unwrap().text;
+    let forget = |lamp: &mut Lamp, who: &str| {
+        lamp.ask(json!({"op": "forget_person", "person": who, "said": true}))
+    };
+    wish(&mut lamp, Some(PERSON), "Keep the light on.");
+    wish(&mut lamp, Some(OTHER), "Keep the light on.");
+    wish(&mut lamp, Some(PERSON), "Never whistle.");
+    let told = page(&mut lamp);
+    assert_eq!(told.matches("somebody here: ").count(), 3, "{told}");
+    assert!(!told.contains("p-"), "{told}");
+
+    assert_eq!(forget(&mut lamp, PERSON)["unseen"], false);
+    let told = page(&mut lamp);
+    assert_eq!(told.matches("Keep the light on.").count(), 1, "{told}");
+    assert!(!told.contains("Never whistle."), "{told}");
+
+    // One nobody was seen asking stays, and the forget says that something does.
+    wish(&mut lamp, None, "No music at night.");
+    assert_eq!(forget(&mut lamp, OTHER)["unseen"], true);
+    let told = page(&mut lamp);
+    assert!(
+        told.contains("No music at night.") && !told.contains("light"),
+        "{told}"
+    );
+}
+
 /// A wish kept for everybody is told on the page for the thinking, whoever asked it, until it is taken
 /// back or ends: "keep your light on" among them, which `memory/rules` says nothing of. So is what the
 /// voice before Brain v3 kept, without its mark.

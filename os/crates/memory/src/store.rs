@@ -79,6 +79,9 @@ impl Person {
         ))
     }
 
+    /// The room's own list of what was asked of the lamp ([`Self::rules`]).
+    pub const EVERYONES_RULES: &'static str = "r-everyone";
+
     /// Whether `id` is a scope of [`Self::rules`]: what was asked of the lamp, not what was said to it.
     pub fn is_rules(id: &str) -> bool {
         id.starts_with("r-")
