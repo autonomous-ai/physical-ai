@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Which model and which agent it runs on: `itself.json` asked of a real model, with nothing to build.
+"""Which model and which agent it runs on, asked of a real model, with nothing to build.
 
-    LAMP_SENSOR_RELAY_BASE=… LAMP_SENSOR_RELAY_KEY=… MODEL=… [RUNS=2] python3 -B itself.py OUT.jsonl
+    LAMP_SENSOR_RELAY_BASE=… LAMP_SENSOR_RELAY_KEY=… MODEL=… [RUNS=2] python3 -B itself.py OUT.jsonl QUESTIONS.json
 
 `itself_request.json` holds the request `pai-mind` really sends (its text and its functions, recorded by `look_count`
-against a stand-in), what `status` tells it of `settings`, and the function's text as it was before it spoke of a model.
-Each question is asked with the new text, and each that isn't about itself with the old one too. When the model calls
-`status` it is given what the lamp would give it, and asked on. Any other call ends the question and stands in `calls`.
+against a stand-in), what `status` tells it, and the page about itself and the function as they were before. Every
+question is asked both ways. When the model calls `status` it is given what the lamp would give it, and asked on. Any
+other call ends the question and stands in `calls`.
 
-It prints a line for each question, and counts how often `settings` was read and the two names were said. Whether an
-answer is right, a person reads: it can say another model's name to deny it.
+It prints a line for each question, and counts how often it looked and the two names were said. Whether an answer is
+right, a person reads: it can say another model's name to deny it.
 """
 import json
 import os
@@ -46,9 +46,13 @@ def one(kept, words, before):
     body.update(model=os.environ["MODEL"], stream=False)
     body["messages"].append({"role": "user", "content": words})
     if before:
+        now, then = kept["before"]["page"]
+        assert now in body["messages"][0]["content"]
+        body["messages"][0]["content"] = body["messages"][0]["content"].replace(now, then)
         for tool in body["tools"]:
             if tool["function"]["name"] == "status":
-                tool["function"]["description"] = kept["status_before"]
+                tool["function"] = kept["before"]["status"]
+    tells = {"settings": kept["settings_before"]} if before else {"yourself": kept["yourself"]}
     said, called, began = [], [], time.monotonic()
     for _ in range(ROUNDS):
         text, calls = ask(body)
@@ -59,20 +63,20 @@ def one(kept, words, before):
             break
         body["messages"].append({"role": "assistant", "content": text or None, "tool_calls": calls})
         for call in calls:
-            told = kept["settings"] if of(call) == "settings" else json.dumps(AWAY)
+            told = tells.get(of(call), json.dumps(AWAY))
             body["messages"].append({"role": "tool", "tool_call_id": call["id"], "content": told})
     return {"said": " ".join(filter(None, said)), "calls": called, "seconds": round(time.monotonic() - began, 1)}
 
 
 def main():
     kept = json.loads((HERE / "itself_request.json").read_text())
-    told = json.loads(kept["settings"])
+    told = json.loads(kept["yourself"])
     model, agent = told["language_model"].split("-")[0], told["agent_on_you"]
     rows = []
     with open(sys.argv[1], "w") as out:
         for run in range(int(os.environ.get("RUNS", "2"))):
-            for question in json.loads((HERE / "itself.json").read_text()):
-                for before in (False, True) if question["kind"] in ("none", "everyday") else (False,):
+            for question in json.loads(pathlib.Path(sys.argv[2]).read_text()):
+                for before in (False, True):
                     row = {"run": run, "text": "before" if before else "new", **question}
                     try:
                         row.update(one(kept, question["ask"], before))
@@ -81,12 +85,12 @@ def main():
                     rows.append(row)
                     print(json.dumps(row, ensure_ascii=False), file=out, flush=True)
                     print(f"{row['kind']:8} {row['text']:6} {row['ask']}\n    {row.get('calls')} {row.get('said', row.get('failed'))}")
-    print("\n| kind | text | asked | read `settings` | said the model | said the agent | failed |\n|---|---|---:|---:|---:|---:|---:|")
+    print("\n| kind | text | asked | looked | said the model | said the agent | failed |\n|---|---|---:|---:|---:|---:|---:|")
     for kind, text in dict.fromkeys((row["kind"], row["text"]) for row in rows):
         of_it = [row for row in rows if (row["kind"], row["text"]) == (kind, text)]
         came = [row for row in of_it if "failed" not in row]
         says = lambda name: sum(name in row["said"].lower() for row in came)
-        read = sum("status settings" in row["calls"] for row in came)
+        read = sum(f"status {'settings' if text == 'before' else 'yourself'}" in row["calls"] for row in came)
         print(f"| {kind} | {text} | {len(of_it)} | {read} | {says(model)} | {says(agent)} | {len(of_it) - len(came)} |")
 
 
