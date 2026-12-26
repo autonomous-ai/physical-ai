@@ -506,7 +506,7 @@ fn on_a_scene_clock_an_asked_runs_outcome_is_the_scenes_and_the_ask_the_hosts() 
 }
 
 /// The Dec 22 design (piece 12): the stream picks when a skill runs. In the program a
-/// skill whose trigger holds starts nothing: its run is offered; `skills/run` runs it, with
+/// skill whose trigger holds starts nothing, and nothing is kept: `skills/run` runs it, with
 /// `args.on` naming which of its steps for a skill with several.
 #[test]
 fn a_skill_runs_only_when_asked_and_its_step_by_name() {
@@ -553,7 +553,7 @@ fn a_skill_runs_only_when_asked_and_its_step_by_name() {
     let _running = Running(command.spawn().unwrap());
     thread::sleep(Duration::from_millis(500));
 
-    // Its trigger holds: its run is offered (told asked), and nothing runs.
+    // Its trigger holds: that is told, and nothing runs.
     let mut state = bus
         .publisher_declared(VoiceState::TOPIC, &VoiceState::declaration(), "voice")
         .unwrap();
@@ -571,7 +571,7 @@ fn a_skill_runs_only_when_asked_and_its_step_by_name() {
             if let Ok(Some(message)) = events.recv(Duration::from_millis(50)) {
                 let event: Value = serde_json::from_slice(&message.payload).unwrap();
                 if event["skill"] == "two-steps" {
-                    // Its trigger's run is offered, never answered or run by itself.
+                    // Its trigger's run is told, never answered or run by itself.
                     assert!(
                         event["stage"] == "triggered" || event["stage"] == "asked",
                         "run by its trigger: {event}"
@@ -581,7 +581,7 @@ fn a_skill_runs_only_when_asked_and_its_step_by_name() {
             }
         }
     }
-    assert!(said, "its trigger's run was never offered");
+    assert!(said, "its trigger was never told");
     while let Some(message) = outcomes.recv(Duration::from_millis(200)).unwrap() {
         let outcome: Value = serde_json::from_slice(&message.payload).unwrap();
         assert_ne!(outcome["who"], "skills", "an act by its trigger: {outcome}");
@@ -1051,4 +1051,103 @@ fn a_persons_ask_starts_a_skills_work_and_the_lamps_own_never_does() {
     assert_eq!(persons["accepted"], true, "{persons}");
     let note = persons["next"].as_str().expect("what to say");
     assert!(note.contains("think it over"), "{note}");
+}
+
+/// The lamp may read its owner the day's calendar at a moment it picks itself (contract 0.326); the
+/// check that they are there, alone, is the read's own. A person's ask for one isn't answered here. One
+/// with its own time (contract 0.358) runs at it, and one without can't be run as if it had.
+#[test]
+fn a_skill_that_reads_a_linked_service_runs_when_the_lamp_picks_it() {
+    let dir = tempfile::Builder::new()
+        .prefix("rd")
+        .tempdir_in("/tmp")
+        .unwrap();
+    let root = dir.path();
+    let skill = root.join("skills/morning-agenda");
+    let shipped = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills/morning-agenda");
+    copy(&shipped, &skill);
+    let timed = root.join("skills/agenda-at-eight");
+    copy(&shipped, &timed);
+    let page = fs::read_to_string(shipped.join("SKILL.md")).unwrap();
+    let page = page.replace("name: morning-agenda", "name: agenda-at-eight");
+    fs::write(timed.join("SKILL.md"), page).unwrap();
+    fs::write(
+        timed.join("skill.toml"),
+        "kind = \"installable\"\nversion = \"1.0.0\"\n[permissions]\nspeak = true\n\
+         services = { google_calendar = \"read\" }\n\
+         [schedule]\nkind = \"daily\"\ntime = \"08:00\"\n\
+         [[do]]\nread = { service = \"google_calendar\", what = \"events\", day = \"today\" }\n",
+    )
+    .unwrap();
+    // A time can authorize the run, never a write to a linked service.
+    let mail = root.join("skills/mail-at-eight");
+    fs::create_dir_all(&mail).unwrap();
+    fs::write(
+        mail.join("SKILL.md"),
+        "---\nname: mail-at-eight\ndescription: Send a test message.\n---\n",
+    )
+    .unwrap();
+    fs::write(mail.join("skill.toml"), r#"kind = "installable"
+version = "1.0.0"
+[permissions]
+services = { gmail = "write" }
+[schedule]
+kind = "days"
+time = "08:00"
+days = ["monday", "friday"]
+[[do]]
+write = { service = "gmail", action = "send_mail", to = ["test@example.test"], subject = "Test", text = "Test" }
+"#).unwrap();
+    let bus = Bus::new(root.join("bus")).unwrap();
+    let mut command = Command::new(env!("CARGO_BIN_EXE_pai-skills"));
+    command
+        .env("LAMPOS_CONTAINER", "1")
+        .env("PAI_SKILL_WRITES", "on")
+        .env("PAI_SKILL_READS", "on")
+        .args([
+            "--boot-id".as_ref(),
+            "impulses-test".as_ref(),
+            "--dir".as_ref(),
+            root.join("skills").as_os_str(),
+            "--state-dir".as_ref(),
+            root.as_os_str(),
+            "--bus-root".as_ref(),
+            root.join("bus").as_os_str(),
+            "--actions-socket".as_ref(),
+            root.join("actions.sock").as_os_str(),
+            "--say-socket".as_ref(),
+            root.join("say.sock").as_os_str(),
+        ]);
+    let _running = Running(command.spawn().unwrap());
+    wait_until_started(&bus);
+    let deadline = Instant::now() + Duration::from_secs(60);
+    let ask = |id: &str, priority: &str, skill: &str, args: Value| loop {
+        let body = json!({"id": id, "cause": "step-1-fits", "skill": skill, "impulse": null,
+            "claim": {"source": "policy", "priority": priority,
+                      "clock_id": pai_bus::kernel_boot_id().unwrap_or("host"),
+                      "until_us": pai_bus::monotonic_us() + 10_000_000},
+            "args": args});
+        let answer: Result<Value, _> =
+            pai_bus::service::Client::new_private(&bus, "skills/run", "pai_msgs/SkillsRun", "test")
+                .and_then(|mut client| client.call(id, &body, Duration::from_secs(3)));
+        match answer {
+            Ok(answer) if answer["why"] != "busy" => break answer,
+            other => assert!(Instant::now() < deadline, "{other:?}"),
+        }
+        thread::sleep(Duration::from_millis(100));
+    };
+    let its_time = || json!({"at_its_time": true});
+    for (id, skill, args) in [
+        ("r-1", "morning-agenda", json!({})),
+        ("r-2", "morning-agenda", its_time()),
+        ("r-3", "agenda-at-eight", json!({})),
+        ("r-write", "mail-at-eight", its_time()),
+    ] {
+        let persons = ask(id, "person", skill, args);
+        assert_eq!(persons["why"], "needs_owner", "{id}: {persons}");
+    }
+    let own = ask("r-4", "skill", "morning-agenda", json!({}));
+    assert_eq!(own["accepted"], true, "{own}");
+    let at_eight = ask("r-5", "person", "agenda-at-eight", its_time());
+    assert_eq!(at_eight["accepted"], true, "{at_eight}");
 }

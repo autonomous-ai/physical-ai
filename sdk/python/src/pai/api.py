@@ -280,7 +280,7 @@ class topics:
     room_stood_up = Topic("room/stood_up")
     """Someone at the desk stood up and left (#1678): `sitting_s`, the sitting they left, and `side` (`left` or `right`, the side of the picture they were last seen at; added 2026-10-20, optional, left ou…"""
     schedule_due = Topic("schedule/due")
-    """Counts and, only while enabled and ready, the oldest pending occurrence's identity and timing; no reminder text"""
+    """Counts and, while enabled and ready, the identity and timing of the first pending speech and the first pending skill."""
     seen_opt_in = Topic("seen/opt_in")
     """Whether the owner's opt-in to seen activity stands as `pai-seen` holds it (#6543, seen.md): `on`, yes or no, with no name, time or word; no fresh value is no."""
     selftest_speaker = Topic("selftest/speaker")

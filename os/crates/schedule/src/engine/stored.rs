@@ -144,6 +144,17 @@ enum SavedRepeat {
         zone: String,
         date: String,
     },
+    Weekdays {
+        time: String,
+        zone: String,
+        date: String,
+    },
+    Days {
+        days: Vec<Weekday>,
+        time: String,
+        zone: String,
+        date: String,
+    },
     Weekly {
         weekday: Weekday,
         time: String,
@@ -173,6 +184,18 @@ impl From<SavedDeadline> for Deadline {
             }),
             repeat: saved.repeat.map(|repeat| match repeat {
                 SavedRepeat::Daily { time, zone, date } => Repeat::Daily { time, zone, date },
+                SavedRepeat::Days {
+                    days,
+                    time,
+                    zone,
+                    date,
+                } => Repeat::Days {
+                    days,
+                    time,
+                    zone,
+                    date,
+                },
+                SavedRepeat::Weekdays { time, zone, date } => Repeat::Weekdays { time, zone, date },
                 SavedRepeat::Weekly {
                     weekday,
                     time,
@@ -255,6 +278,19 @@ mod tests {
         let repeats = [
             {
                 let (time, zone, date) = parts();
+                Repeat::Weekdays { time, zone, date }
+            },
+            {
+                let (time, zone, date) = parts();
+                Repeat::Days {
+                    days: vec![W::Monday, W::Friday],
+                    time,
+                    zone,
+                    date,
+                }
+            },
+            {
+                let (time, zone, date) = parts();
                 Repeat::Daily { time, zone, date }
             },
             {
@@ -280,7 +316,11 @@ mod tests {
         ];
         for value in &repeats {
             match value {
-                Repeat::Daily { .. } | Repeat::Weekly { .. } | Repeat::Every { .. } => {}
+                Repeat::Weekdays { .. }
+                | Repeat::Days { .. }
+                | Repeat::Daily { .. }
+                | Repeat::Weekly { .. }
+                | Repeat::Every { .. } => {}
             }
         }
         // What this build reads them as, too.
@@ -290,7 +330,11 @@ mod tests {
             date: String::new(),
         };
         match saved {
-            SavedRepeat::Daily { .. } | SavedRepeat::Weekly { .. } | SavedRepeat::Every { .. } => {}
+            SavedRepeat::Weekdays { .. }
+            | SavedRepeat::Days { .. }
+            | SavedRepeat::Daily { .. }
+            | SavedRepeat::Weekly { .. }
+            | SavedRepeat::Every { .. } => {}
         }
         let weekdays: Vec<_> = weekdays
             .iter()
@@ -319,8 +363,8 @@ mod tests {
         assert_eq!(
             (SCHEMA, vocabulary.as_str()),
             (
-                2,
-                "repeat: daily weekly every; weekday: monday tuesday wednesday thursday friday saturday sunday"
+                5,
+                "repeat: weekdays days daily weekly every; weekday: monday tuesday wednesday thursday friday saturday sunday"
             ),
             "a new stored value needs a `schema` bump (see SCHEMA): raise it, then write this line again"
         );

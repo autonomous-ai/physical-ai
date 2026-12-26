@@ -1287,7 +1287,7 @@ pub fn unseen(world: &Value) -> Option<String> {
 /// (0.179); how the lamp breathes and what it feels in numbers, as its feeling is told in words, with
 /// the line (0.175); and what [`now_note`] says in words, whose times are a clock's count. Taken out
 /// before the cut, so that they push nothing else out of it.
-const NOT_TOLD: [&str; 26] = [
+const NOT_TOLD: [&str; 27] = [
     "/signals",
     // Told in words, with its times ([`lately`]), as these two are, which have a part of it.
     "/happened",
@@ -1301,6 +1301,8 @@ const NOT_TOLD: [&str; 26] = [
     "/self/timers",
     // Told in words, and what it is about to whoever asked for it alone ([`work`]).
     "/self/tasks",
+    // Told in words ([`now::Now::air`]).
+    "/air/since_us",
     // Told in words ([`now::Now::meeting`]).
     "/self/meeting",
     "/self/sign_in",
@@ -3320,6 +3322,31 @@ impl Mind {
             let (Some(skill), Some(task)) = (given("skill"), given("task")) else {
                 return (None, serde_json::json!({"ok": false, "why": "no_task"}));
             };
+            if let Some(when) = call.args.get("when").cloned() {
+                let pages = self.skills_listed().await.paged;
+                if !pages
+                    .iter()
+                    .any(|page| page.skill == skill && !page.camera_waits)
+                {
+                    return (
+                        None,
+                        serde_json::json!({"ok":false,"why":"skill_unavailable"}),
+                    );
+                }
+                let actors = self.actors.clone();
+                let result = blocking(move || {
+                    tasks::schedule_skill(actors.as_ref(), &ask, &skill, &task, when)
+                })
+                .await;
+                let (setting, told) = match result {
+                    Ok(told) => ("accepted".to_owned(), told),
+                    Err(why) => (
+                        tasks::short_code(&why),
+                        serde_json::json!({"ok":false,"why":tasks::short_code(&why)}),
+                    ),
+                };
+                return (Some(Act::new("schedule", "set_skill", Some(setting))), told);
+            }
             let started = blocking(move || tasks.skill(&ask, &skill, &task)).await;
             ("run", started.map(|()| None))
         } else {
