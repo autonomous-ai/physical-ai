@@ -587,7 +587,7 @@ pub trait Room {
     /// [`SAY_WHY_EVERY`]. The default keeps nothing.
     fn waits(&mut self, _why: &str) {}
     /// Says `text` as exact words as the answer to the conversation that
-    /// asked the run (`pai_voice::made_run::answers_now`), with no gate of
+    /// asked the run, with no gate of
     /// a read's: Ok once it began, or whenever it may have (its outcome
     /// lost: the say socket timed out or closed with the line queued), so it
     /// is never said twice; Err only when the voice surely never played it
@@ -683,7 +683,7 @@ pub const NOT_JUST_YOU: &str = "I'll tell you when it's just you.";
 pub enum Asker {
     /// Its owner, asked by voice now: in the private room
     /// (`PAI_PRIVATE_ROOM`) whoever asked; outside it the owner the voice
-    /// heard (the person scope naming them, `pai_voice::made_run`).
+    /// heard (the person scope naming them).
     Owner,
     /// Asked by voice now by anyone else: a guest, or nobody named.
     Another,
