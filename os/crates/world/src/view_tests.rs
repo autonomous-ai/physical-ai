@@ -6498,7 +6498,7 @@ fn who_is_only_heard_is_there_no_longer_because_another_stays() {
 }
 
 /// How long somebody had their head down stays known once they look up: a glance up in between ends
-/// nothing, a longer look up does, and the next sitting begins with none of it (contract 0.378).
+/// nothing, a longer look up does, and the next sitting begins with none of it (contract 0.379).
 #[test]
 fn how_long_a_head_was_down_is_known_once_it_is_up() {
     let mut run = Replay::new();
