@@ -733,9 +733,9 @@ impl Drop for RealWorld {
 /// all that the lamp does because of it if it `answers`: each topic and message, in its order.
 async fn all_a_program_gets(line: Value, answers: bool, real: bool) -> Vec<(String, Value)> {
     use pai_msgs::{
-        ActNow, ActProgress, ActRequest, ActTurn, HearingLine, HearingTurn, MindDecision, MindTurn,
-        RobotOutcome, SaidLine, SpeakerPlay, SpeakerPlayed, Speech, VoiceNow, VoicePhrase,
-        VoiceState, WorldEvent, WorldState,
+        ActNow, ActProgress, ActRequest, ActTurn, GateHold, HearingLine, HearingTurn, MindDecision,
+        MindTurn, RobotOutcome, SaidLine, SpeakerPlay, SpeakerPlayed, Speech, VoiceNow,
+        VoicePhrase, VoiceState, WorldEvent, WorldState,
     };
     let lamp = Lamp::start(|_, _| {}).await;
     let mut parts = std::collections::BTreeMap::new();
@@ -766,6 +766,7 @@ async fn all_a_program_gets(line: Value, answers: bool, real: bool) -> Vec<(Stri
         (ActProgress::TOPIC, ActProgress::declaration(), "act"),
         (ActNow::TOPIC, ActNow::declaration(), "act"),
         (RobotOutcome::TOPIC, RobotOutcome::declaration(), "act"),
+        (GateHold::TOPIC, GateHold::declaration(), "gate"),
     ] {
         if real && part == pai_world::PUBLISHER {
             continue;
@@ -810,12 +811,19 @@ async fn all_a_program_gets(line: Value, answers: bool, real: bool) -> Vec<(Stri
     // These two are said once a second, and at once on a change.
     say(VoiceNow::TOPIC, json!({"at_us": 1}));
     say(ActNow::TOPIC, idle());
+    let mut hold = json!({"scopes": []});
+    say(GateHold::TOPIC, hold.clone());
     say(HearingTurn::TOPIC, turn("speaking"));
     let mut over = turn("ended");
     over["words"] = heard.get("words").is_some().into();
     say(HearingTurn::TOPIC, over.clone());
     say("hear2/turn", over);
     say(HearingLine::TOPIC, heard);
+    // The lamp may be told to wait: said at once, and from then on.
+    if has_words {
+        hold["told_to_wait"] = json!({"line": "l1", "since_us": 3});
+        say(GateHold::TOPIC, hold.clone());
+    }
     let faced = json!({"kind": "faced_line", "at_us": 3, "ref": "l1"});
     say(WorldEvent::TOPIC, faced);
     say(WorldState::TOPIC, picture(3, false));
@@ -890,6 +898,7 @@ async fn all_a_program_gets(line: Value, answers: bool, real: bool) -> Vec<(Stri
     let answered = says.len();
     says.push((VoiceNow::TOPIC, json!({"at_us": 10})));
     says.push((ActNow::TOPIC, idle()));
+    says.push((GateHold::TOPIC, hold));
     // One after the other, by a clock of their own: a slow computer moves none past its second.
     let began_us = pai_bus::monotonic_us();
     for (at, (topic, message)) in says.into_iter().enumerate() {

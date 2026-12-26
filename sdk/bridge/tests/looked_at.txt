@@ -56,8 +56,9 @@ ears/classes:
 ears/level: level_db floor_db own_voice
 expression/body: lease offsets hold
 expression/state: stamp enabled turn request behaviours missing warnings body light asleep mood
-gate/hold: scopes why word_us
+gate/hold: scopes why word_us told_to_wait
 hearing/heard: until_us line
+relay/near: read_us chat speech listening
 light/command: on colour level
 light/drawn: on colour level
 light/outranked: source by
