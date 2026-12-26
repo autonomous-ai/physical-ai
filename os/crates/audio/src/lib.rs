@@ -32,6 +32,7 @@ pub mod qualification;
 pub mod replay;
 #[cfg(unix)]
 pub mod soft_pcm;
+pub mod speaker_check;
 pub mod steady;
 #[cfg(unix)]
 pub mod testing;
