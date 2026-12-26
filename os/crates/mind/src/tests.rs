@@ -1738,9 +1738,12 @@ async fn a_slow_memory_is_not_waited_for_past_its_time() {
 #[test]
 fn the_talkers_voice_is_a_character_with_example_moments_not_rules() {
     let speaking = PERSONA.strip_prefix(CHARACTER).unwrap();
-    assert!(speaking.contains("You talk like a curious kid: short, warm, everyday words"));
+    // How it talks is the character's own word, and stands there alone.
+    assert!(
+        CHARACTER.contains("short and plain, the way a curious kid talks: \"Is that coffee?\"")
+    );
+    assert!(!speaking.contains("curious kid") && !speaking.contains("Is that coffee?"));
     assert!(speaking.contains("How you sound, in a few moments:"));
-    assert!(speaking.contains("You: \"Is that coffee?\""));
     // Called and asked nothing, it says so little; 82 of 131 such answers told the hour or "you're
     // still up" (26 Dec).
     assert!(
@@ -1775,7 +1778,7 @@ fn the_talkers_voice_is_a_character_with_example_moments_not_rules() {
 fn the_talker_is_the_streams_one_character_without_the_streams_form() {
     assert!(CHARACTER.starts_with("You are Lamp: "));
     // What it is made of comes next, told once, so that it needn't guess when somebody asks.
-    assert!(PERSONA.starts_with(&format!("{CHARACTER}\n{BODY}\nYou answer ")));
+    assert!(PERSONA.starts_with(&format!("{CHARACTER}\n{BODY}\nWhat you say is heard")));
     let speaking = PERSONA.strip_prefix(CHARACTER).unwrap();
     assert!(!speaking.contains("You are "), "no second character");
     for form in ["record", "step", "actions", "label"] {
