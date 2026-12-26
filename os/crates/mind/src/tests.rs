@@ -1955,7 +1955,7 @@ fn an_old_answer_is_told_only_where_the_lamp_thinks_back() {
     assert_eq!(
         bus_door::recalled_lines(&reply, None, ForTheLine),
         [
-            "earlier, they said: can you feel my hand",
+            "earlier, they said: can you feel my hand (recall has what you answered)",
             "kept (number 3): has a cat"
         ]
     );

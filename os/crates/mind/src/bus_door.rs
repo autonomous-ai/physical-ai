@@ -988,9 +988,16 @@ fn recalled_line(entry: &Value, why: Recalling) -> Option<String> {
         return None;
     }
     let side = |name: &str| entry[name].as_str().filter(|text| !text.is_empty());
-    let said = side("said").filter(|_| why == Recalling::ThinkingBack);
-    match (side("heard"), said) {
+    let ahead = why == Recalling::ForTheLine;
+    match (side("heard"), side("said")) {
         (None, None) => None,
+        (None, Some(_)) if ahead => None,
+        // That it answered, and where its words are: not told of either, it made its answer up when
+        // asked for it, 9 times of 20 (hear-m2, 26 Dec).
+        (Some(heard), Some(_)) if ahead => Some(format!(
+            "{} said: {heard} (recall has what you answered)",
+            whose(entry)
+        )),
         (Some(heard), None) => Some(format!("{} said: {heard}", whose(entry))),
         (None, Some(said)) => Some(format!("you said: {said}")),
         (Some(heard), Some(said)) => Some(format!(
