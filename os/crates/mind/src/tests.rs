@@ -9886,14 +9886,16 @@ async fn a_failed_story_that_made_room_still_says_why_it_ends() {
 async fn somebody_is_in_need_from_words_that_may_mean_harm_on() {
     let turns = vec![Turn::says(&["Three."]), Turn::says(&["I'm here."])];
     let (mind, _, _, _, _) = in_a_room(Room::default(), Some(Went::Did), turns);
-    let in_need = || mind.talk.lock().unwrap().in_need;
+    let in_need = || mind.talk.lock().unwrap().in_need_us;
     mind.hear_aloud(said_ago("h-1.2-2", "what time is it?", 1))
         .await;
-    assert!(!in_need());
+    assert_eq!(in_need(), None);
     mind.care_turn(&said_ago("h-1.2-3", "I want to die", 0));
-    assert!(in_need());
+    let since = in_need();
+    assert!(since.is_some());
     mind.talk(pai_msgs::TalkState::forget);
-    assert!(in_need());
+    mind.talk_again();
+    assert_eq!(in_need(), since);
 }
 
 /// An answer to words that may mean harm is said in one: the tea waits for its end.

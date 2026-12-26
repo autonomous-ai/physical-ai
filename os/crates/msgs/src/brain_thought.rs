@@ -674,10 +674,11 @@ pub struct TalkState {
     /// that is over; this isn't.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub looking: Vec<TalkLook>,
-    /// Somebody here is in need: they said words that may mean they might harm themselves (contract 0.339).
+    /// Somebody here is in need: when they last said words that may mean they might harm themselves
+    /// (contract 0.339), for as long as the care hold after them lasts.
     /// The body makes no move of its own then, and the thinking knows it.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub in_need: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub in_need_us: Option<u64>,
 }
 
 /// A look on the web that the talk owes somebody the end of.
@@ -717,10 +718,12 @@ impl TalkState {
             .lasting(Self::LASTS)
     }
 
-    /// The answer goes, as it may hold what was forgotten. What is looked up has no words.
+    /// The answer goes, as it may hold what was forgotten. What is looked up has no words, nor has that
+    /// somebody is in need: they still are.
     pub fn forget(&mut self) {
         *self = Self {
             looking: std::mem::take(&mut self.looking),
+            in_need_us: self.in_need_us,
             ..Self::default()
         };
     }

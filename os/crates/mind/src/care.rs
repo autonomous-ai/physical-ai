@@ -125,7 +125,7 @@ impl Mind {
             self.keep_hard(line);
         }
         // The body keeps still from now on.
-        self.talk(|_| ());
+        self.talk(|talk| talk.in_need_us = Some(line.said_us().max(1)));
     }
 
     /// The line with a place to turn, and who says it: the voice's word, or with no voice the

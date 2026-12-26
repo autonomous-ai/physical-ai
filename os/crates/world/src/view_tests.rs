@@ -420,20 +420,22 @@ fn the_motors_are_told_beside_what_they_read_when_it_stood_up() {
 fn that_somebody_is_in_need_is_told_while_the_talk_says_so() {
     let mut run = Replay::new();
     let s = 1_000 * MS;
-    let says = |run: &mut Replay, at: u64, in_need: bool| {
+    let says = |run: &mut Replay, at: u64, in_need_us: Option<u64>| {
         run.feed(
             Input::Talk,
             "mind",
             at,
-            json!({"at_us": at, "in_need": in_need}),
+            json!({"at_us": at, "in_need_us": in_need_us}),
         );
     };
-    let told = |run: &mut Replay, at: u64| run.world.view(at, false).signals.unwrap().in_need;
+    let told = |run: &mut Replay, at: u64| {
+        run.world.view(at, false).signals.unwrap().in_need_us == Some(5)
+    };
     assert!(!told(&mut run, T0));
-    says(&mut run, T0, true);
+    says(&mut run, T0, Some(5));
     assert!(told(&mut run, T0) && told(&mut run, T0 + 3 * s));
     assert!(!told(&mut run, T0 + 3 * s + MS), "the mind is gone");
-    says(&mut run, T0 + 4 * s, true);
+    says(&mut run, T0 + 4 * s, Some(5));
     let bytes = serde_json::to_vec(&run.world.view(T0 + 4 * s, false)).unwrap();
     let left = pai_msgs::WorldView::for_skills("world/state", &bytes);
     assert!(
@@ -441,7 +443,7 @@ fn that_somebody_is_in_need_is_told_while_the_talk_says_so() {
             .unwrap()
             .contains("in_need")
     );
-    says(&mut run, T0 + 5 * s, false);
+    says(&mut run, T0 + 5 * s, None);
     assert!(!told(&mut run, T0 + 5 * s));
 }
 
