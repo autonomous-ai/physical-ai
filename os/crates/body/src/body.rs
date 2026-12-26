@@ -11220,7 +11220,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             Some(_) if blind => {}
             // Told to stop, it stops: it comes to rest as a pause does, and goes home a little later.
             Some(ease) if told_to_stop && asked_now.just_stopped => {
-                let (at, from, speed) = *halted.get_or_insert((now, gesture_now, gesture_moved));
+                // The last pose was written one step ago. Starting at now would
+                // repeat that pose for a tick at full speed before slowing down.
+                let (at, from, speed) =
+                    *halted.get_or_insert((now.saturating_sub(TICK), gesture_now, gesture_moved));
                 gesture_now = held_at(now.saturating_sub(at), from, speed).0;
                 // A pause already keeps the arm inside the move's reach below. Keep a stop
                 // there too, so the way home starts at the pose the arm could actually take.
