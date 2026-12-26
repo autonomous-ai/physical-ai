@@ -3,6 +3,7 @@ skills/glow.rs GLOW_HOLDS_MS	plumbing	How long one ask of a run's light holds. I
 skills/lib.rs PAGE_KEYS	plumbing	The keys of the file format that a skill with page = true may have; any other key belongs to a skill the lamp runs itself
 skills/lib.rs retired::RETIRED	plumbing	The names of former core skills whose folders an update leaves on a lamp, so that pai-skills passes over them. An old list, moved into a function of its own; night-sleep is new in it. A skill installed under one of the names still runs.
 skills/main.rs first_told::LINES_KEPT	plumbing	the ids of finished lines, so that one read a second time is told to a skill once; it bounds memory, and more lines than this are never being read at once
+skills/moment.rs , at most once in {}	plumbing	Words for what a skill's own file says (`cooldown`), told to the thinking; the length is the file's.
 skills/moment.rs at most {most} people are in view	plumbing	Words for what a skill's own file says (`faces_at_most`), told to the thinking; the number is the file's.
 skills/opened.rs AFTER_AN_ERROR	plumbing	the pause before the bus is tried again after an error
 skills/opened.rs ANSWER_WITHIN	plumbing	how long the asker's reply waits for the main loop, as for skills/run; then it is told busy
