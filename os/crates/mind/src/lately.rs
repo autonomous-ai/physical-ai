@@ -97,8 +97,9 @@ impl Mind {
     /// What the lamp has done lately, the newest last: how long ago, whose words asked for it, what it was done to, what
     /// that was and what it is since, and how it ended. As the last exchange's calls and "you did light.red" among what
     /// was said, "put your light back how it was" and "a bit more" had nothing to go by: 11 of 18 such lines were
-    /// answered rightly, with this in place of both 66 of 72 (Qwen, 27 Dec). It is what was before that does it: without
-    /// it, 27 of 54.
+    /// answered rightly, with this 67 of 72, and of forty others 67 and 72 of 80 (Qwen, 27 Dec). It is what was before
+    /// that does it: without it, 27 of 54. The calls of the last exchange stay beside it ([`Mind::as_talk`]): with the
+    /// list alone 66 of 80, a deed done twice and one promised and not done among them.
     ///
     /// Somebody else's, one done for words of need, and one between the two of them are told by their kind alone, as an
     /// act nobody asked for is. Empty for none.
@@ -596,6 +597,7 @@ fn deed_in_words(deed: &Deed, theirs: bool, end: Option<&HappenedAct>) -> String
     // What was forgotten is told to nobody, not by its words either.
     let forgot = [crate::acts::FORGET, crate::acts::FORGET_ME].contains(&deed.call.name.as_str());
     let thing = field("thing").filter(|_| !forgot);
+    let named = thing.is_some();
     let mut told = match thing {
         _ if forgot => format!("{asked}: {}", deed.call.name),
         Some(thing) => format!("{asked}: {thing}"),
@@ -611,8 +613,9 @@ fn deed_in_words(deed: &Deed, theirs: bool, end: Option<&HappenedAct>) -> String
         _ if forgot => {}
         (Some(was), Some(now)) => told.push_str(&format!(", {was} -> {now}")),
         (Some(was), None) => told.push_str(&format!(", it was {was}")),
-        (None, Some(now)) => told.push_str(&format!(", now {now}")),
-        (None, None) => {}
+        // Without a thing it is a word to the model on work just begun, of that moment alone.
+        (None, Some(now)) if named => told.push_str(&format!(", now {now}")),
+        (None, _) => {}
     }
     let why = |why: Option<&str>| why.map_or_else(String::new, |why| format!(" ({why})"));
     let state = result["state"].as_str();
@@ -728,7 +731,10 @@ mod tests {
                 "done, and nothing changed: it was so already",
             ),
             (json!({"ok": false, "why": "held"}), "not done (held)"),
-            (json!({"ok": true, "state": "started"}), "started"),
+            (
+                json!({"ok": true, "state": "started", "now": "It goes on."}),
+                "started",
+            ),
             (
                 json!({"ok": true, "result": {"next": "ask which"}}),
                 "not done yet",
