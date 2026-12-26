@@ -7147,6 +7147,7 @@ Fields of `CallVerdict` (`crates/msgs/src/brain_v3.rs`):
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
+| `name_confirmed` | boolean (may be absent) | — | The judge confirmed the address in the words of this line (0.376). |
 | `line` | string (may be absent) | — | The line's id, as `hearing/turn` carries it. |
 | `called` | object, see [`Called`](#type-called) | — | — |
 | `score` | number (may be absent) | 0 to 1 | The best hearing of the name in the line's window, 0 to 1, at the bar or not: a near miss shows, for the detector's tuning. |
@@ -7163,6 +7164,7 @@ Example values (made up from the type, not from a lamp):
 
 ```json
 {
+  "name_confirmed": true,
   "line": "example",
   "called": {
     "open": true,
@@ -8166,7 +8168,7 @@ Who asks for an act on `ActRequest`: the lamp's own minds, which `pai-act` ranks
 | `skill` | A step of a skill's run, its `cause` the run's id (stage 1, seam 1). |
 | `gate` | A person's stop, from the reflexes (`pai-gate`). |
 | `agent` | An agent, or a script it runs, doing the work `ActRequest::task` (0.188). |
-| `part` | A part of the lamp that has something of its own to say: set-up, of a new Wi-Fi (0.307). |
+| `part` | A part of the lamp that has something of its own to say: set-up, of a new Wi-Fi (0.307); the eyes' promise and the app's page (0.325). |
 
 <a id="type-actheld"></a>
 
