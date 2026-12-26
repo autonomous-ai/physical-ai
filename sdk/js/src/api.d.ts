@@ -669,7 +669,7 @@ export type ButtonControlState = { name: string; pressed: boolean; armed: boolea
 /** The decoded look the ring holds now (`camera/decoded`), from the ring's holder (`pai-eyes` until step 11, then `pai-eyes-capture`) to the vision programs (faces, speaking, gaze, who, hands, bodies,… */
 export type CameraDecoded = { gen: number; frame: number; look: number; at_us: number; at_unix_ms: number; width: number; height: number; filled: number; closed: boolean };
 
-/** Whether the camera may be open: the voice's grant to the eyes (`voice/camera_permit`, #10152; until then the datagrams on the eyes' `permit.sock`). */
+/** Whether the camera may be open, as the voice says it (`voice/camera_permit`, #10152). */
 export type CameraPermit = { allowed: boolean };
 
 /** How a call failed. */

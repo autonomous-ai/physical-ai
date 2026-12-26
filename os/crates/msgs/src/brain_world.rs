@@ -773,6 +773,52 @@ pub enum WorldEventKind {
 }
 
 impl WorldEventKind {
+    /// How a change is told to a model, in `pai-world`'s own words (`news`, contract 0.90) and in the
+    /// talk's list of what happened: never a word a person said. Nothing for the lamp's own doing, and
+    /// for what the rest of the picture says better (where a line is, how long since anyone spoke).
+    pub fn in_words(self) -> Option<&'static str> {
+        Some(match self {
+            Self::Arrived => "someone arrived",
+            Self::Left => "everyone left",
+            Self::Touch => "you were touched",
+            Self::HandOn => "a hand took hold of you",
+            Self::HandOff => "the hand let go",
+            Self::FaceCame => "a face came into view",
+            Self::FaceGone => "a face went out of view",
+            Self::Known => "you recognised someone",
+            Self::Facing => "someone turned to you",
+            Self::FacingAway => "someone turned away",
+            Self::Near => "someone came close",
+            Self::MovedBack => "someone moved back",
+            Self::Laughed => "someone laughed",
+            Self::HandRaised => "someone raised a hand",
+            Self::SuddenSound => "there was a sudden sound",
+            Self::Called => "someone said your name",
+            Self::Conversation => "a talk with you began",
+            Self::ConversationOver => "the talk with you ended",
+            Self::RoomQuiet => "the room went quiet",
+            Self::RoomBusy => "the room got busy",
+            Self::Air => "the air changed",
+            Self::TaskEnded => "a task ended",
+            Self::Muted => "you were muted",
+            Self::Unmuted => "you were unmuted",
+            Self::SlideShut => "your microphone was shut",
+            Self::SlideOpen => "your microphone was opened",
+            Self::QuietHours => "quiet hours began",
+            Self::QuietHoursOver => "quiet hours ended",
+            Self::Outcome
+            | Self::TaskBegan
+            | Self::Paused
+            | Self::Talking
+            | Self::TalkingOver
+            | Self::FacedLine
+            | Self::Heard
+            | Self::Judged
+            | Self::Said
+            | Self::Health => return None,
+        })
+    }
+
     /// The lamp's own doing, not news from the room: the end of one of its
     /// acts, or a task it began. A thought begun at once on one could act
     /// again and never stop: it is for the next moment. A task's end is
@@ -894,10 +940,6 @@ pub struct GateSenses {
     pub why: Option<String>,
 }
 
-/// Republished each second, each good for three.
-const GATE_EVERY: Duration = Duration::from_secs(1);
-const GATE_LASTS: Duration = Duration::from_secs(3);
-
 impl GateSenses {
     pub const TYPE: &str = "pai_msgs/GateSenses";
     pub const VERSION: u32 = 1;
@@ -905,7 +947,14 @@ impl GateSenses {
     /// A value older than this means nothing: a sense that hears no fresh
     /// `gate/senses` takes nothing in (contract, "A sense with no gate takes
     /// nothing in").
-    pub const LASTS: Duration = GATE_LASTS;
+    /// The one bound for every reader: a camera, a picture that leaves the
+    /// lamp, a microphone. Two words in a row may be lost within it.
+    pub const LASTS: Duration = Duration::from_millis(1_500);
+    /// Said again this often while nothing changes, and at once on a change.
+    pub const EVERY: Duration = Duration::from_millis(500);
+    /// `why` as the gate is stopped on purpose: nobody reads the slide or a
+    /// person's mute from then on.
+    pub const STOPPING: &str = "gate_stopping";
     /// The one unit a sense takes it from: `pai-gate.service`, run as `pai`
     /// (`deploy/product/pai-gate.service`). Any other part, root in another
     /// unit and a login shell are refused, so nothing but the gate can open
@@ -914,8 +963,8 @@ impl GateSenses {
 
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
-            .every(GATE_EVERY)
-            .lasting(GATE_LASTS)
+            .every(Self::EVERY)
+            .lasting(Self::LASTS)
     }
 
     pub fn check(&self) -> Result<(), Invalid> {
@@ -1280,6 +1329,10 @@ impl GateHold {
     pub const TYPE: &str = "pai_msgs/GateHold";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "gate/hold";
+    /// Said again this often, and at once on a change.
+    pub const EVERY: Duration = Duration::from_secs(1);
+    /// A hold older than this holds nothing.
+    pub const LASTS: Duration = Duration::from_secs(3);
     pub const SCOPES_MOST: usize = 16;
     /// `why` while it holds `move` because the lamp may have been told to
     /// stop (contract 0.67): the stop model heard "stop" or "wait" and the
@@ -1288,8 +1341,8 @@ impl GateHold {
 
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
-            .every(GATE_EVERY)
-            .lasting(GATE_LASTS)
+            .every(Self::EVERY)
+            .lasting(Self::LASTS)
     }
 
     pub fn check(&self) -> Result<(), Invalid> {
