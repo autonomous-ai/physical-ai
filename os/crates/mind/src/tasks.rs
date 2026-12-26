@@ -620,6 +620,15 @@ impl ActTasks {
         }
     }
 
+    /// Both the first answer and a later look leave a listed failure
+    /// to the work report. Keep the ask in case its writer goes away.
+    fn reply_to(&self, request: &TasksRequest, until: Instant) -> Option<Began> {
+        match self.outcomes.began(&request.id, request.at_us, until) {
+            Some(Began::Not(_)) if self.outcomes.reporting(&request.id, &self.bus) => None,
+            reply => reply,
+        }
+    }
+
     /// Asks for work: whether anybody was there to take it.
     fn send(&self, request: &TasksRequest) -> std::io::Result<bool> {
         request.check().map_err(std::io::Error::other)?;
@@ -764,7 +773,7 @@ impl Tasks for ActTasks {
                     return Err("bad_request".to_owned());
                 }
             }
-            match self.outcomes.began(&ask.id, request.at_us, until) {
+            match self.reply_to(&request, until) {
                 Some(Began::Begun(on)) => return Ok(Start::Begun(on)),
                 Some(Began::Not(why)) => return Err(why),
                 // Under the same number: work that did begin is not begun a second time.
@@ -796,17 +805,9 @@ impl Tasks for ActTasks {
             if request.at_us <= forgot_us || self.outcomes.past_queue(&request.id) {
                 return false;
             }
-            match self
-                .outcomes
-                .began(&request.id, request.at_us, Instant::now())
-            {
+            match self.reply_to(request, Instant::now()) {
                 Some(Began::Begun(_)) => return false,
                 Some(Began::Not(why)) => {
-                    // Its queued job can still be owed by the work reader.
-                    // Keep the ask until that report arrives or its writer goes.
-                    if self.outcomes.reporting(&request.id, &self.bus) {
-                        return true;
-                    }
                     refused.push((request.clone(), why));
                     return false;
                 }

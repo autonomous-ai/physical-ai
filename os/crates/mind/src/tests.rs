@@ -8512,10 +8512,16 @@ fn work_is_asked_for_once_and_known_to_have_begun_or_not() {
 #[test]
 fn a_queued_failure_has_one_teller_in_either_order() {
     use pai_msgs::{RobotOutcome, TaskWork, TasksProgress, TasksRequest};
-    for (end_first, gone) in [(true, false), (false, false), (true, true)] {
+    for (early, end_first, gone) in [
+        (true, true, false),
+        (true, true, true),
+        (false, true, false),
+        (false, false, false),
+        (false, true, true),
+    ] {
         let root = bus_root();
         let bus = pai_bus::Bus::new(root.path()).unwrap();
-        let _reader = bus
+        let mut reader = bus
             .subscribe_typed(
                 TasksRequest::TOPIC,
                 TasksRequest::READER,
@@ -8538,7 +8544,20 @@ fn a_queued_failure_has_one_teller_in_either_order() {
                 until_us: 9,
             },
         };
-        assert_eq!(act.start(&ask, None, "Find the file"), Ok(Start::Asked));
+        let start = {
+            let act = act.clone();
+            let ask = ask.clone();
+            move || act.start(&ask, None, "Find the file")
+        };
+        let starting = if early {
+            let starting = std::thread::spawn(start);
+            let request = reader.recv(Duration::from_secs(3)).unwrap().unwrap();
+            assert_eq!(request.parse::<TasksRequest>().unwrap().id, ask.id);
+            Some(starting)
+        } else {
+            assert_eq!(start(), Ok(Start::Asked));
+            None
+        };
         let mind = Mind::with_tasks(
             Scripted::new(vec![]),
             Arc::new(Given {
@@ -8574,6 +8593,9 @@ fn a_queued_failure_has_one_teller_in_either_order() {
         report(&work);
         if end_first {
             fail();
+            if let Some(starting) = starting {
+                assert_eq!(starting.join().unwrap(), Ok(Start::Asked));
+            }
             assert!(mind.owed.lock().unwrap().is_empty());
         }
         if gone {
