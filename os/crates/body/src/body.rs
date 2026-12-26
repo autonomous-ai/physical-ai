@@ -822,26 +822,24 @@ fn note_turn(
     goal.abs_diff(position) + net <= goal.abs_diff(then)
 }
 
-/// What is left of a joint's `load` once what turning costs it is taken off: something other than its own motion.
-/// Read `now` and, two steps before, `then`. By how fast it really turned, not how fast it was asked to, so a hand that
-/// slows it leaves more over, not less; and only toward its `goal`: turned away from it, it is a hand that turns it.
-fn left_over(
-    load: u16,
-    goal: u16,
-    (now, position): (Duration, u16),
-    (then, earlier): (Duration, u16),
-) -> u16 {
+type TurnRead = (Duration, u16);
+
+/// How fast the joint actually turned toward its goal. Moving away
+/// from it costs the motor nothing.
+fn turning_speed(goal: u16, (now, position): TurnRead, (then, earlier): TurnRead) -> f32 {
     let turned = if goal < position || (goal == position && position < earlier) {
         earlier.saturating_sub(position)
     } else {
         position.saturating_sub(earlier)
     };
     // A step that came late turned it farther, not faster.
-    let speed = f32::from(turned) / now.saturating_sub(then).max(TICK).as_secs_f32();
-    load.saturating_sub((speed * TURNING_COST) as u16)
+    f32::from(turned) / now.saturating_sub(then).max(TICK).as_secs_f32()
 }
 
-type TurnRead = (Duration, u16);
+/// How much of the measured load the turn does not explain.
+fn left_over(load: u16, speed: f32) -> u16 {
+    load.saturating_sub((speed * TURNING_COST) as u16)
+}
 
 /// The same reading for both ways a hand can stop a move. Take out the
 /// cost of turning once per sample. Keep the raw readings for the arm
@@ -851,18 +849,22 @@ fn contact_samples(
     written: [u16; 3],
     read_at: Duration,
     turned_from: &mut [Option<[TurnRead; 2]>; 3],
-) -> [Sample; 5] {
+    travel: &mut crate::travel::Travel,
+) -> ([Sample; 5], [bool; 3]) {
+    let mut slowed = [false; 3];
     for (index, joint) in COMMANDED.into_iter().enumerate() {
         let is = &mut samples[joint.index()];
         let read = (read_at, is.position);
         let [one, two] = turned_from[index].unwrap_or([read; 2]);
         turned_from[index] = Some([read, one]);
+        let speed = turning_speed(written[index], read, two);
+        slowed[index] = travel.slowed(index, speed);
         // Pitch lifts the head on the way up. On the way down its weight does the work.
         if joint != Joint::WristPitch || written[index] < is.position {
-            is.load = left_over(is.load, written[index], read, two);
+            is.load = left_over(is.load, speed);
         }
     }
-    samples
+    (samples, slowed)
 }
 
 /// The window a head or base goal must be inside for a joint whose servo
@@ -6165,6 +6167,7 @@ fn blocked_move(
     stalls: &[Stall; 5],
     samples: &[Sample; 5],
     bounds: [u16; 3],
+    slowed: [bool; 3],
     travel: &crate::travel::Travel,
 ) -> Option<usize> {
     crate::travel::ORDER
@@ -6177,6 +6180,9 @@ fn blocked_move(
             // step. Only a joint already on its way can be stopped short.
             stall.steps >= u16::from(CONTACT_STEPS)
                 && travel.followed(i, read.position)
+                // A head or base just breaking loose can be heavily
+                // loaded and still speeding up. A hand slows the turn.
+                && slowed.get(i).copied().unwrap_or(true)
                 && read.load > bounds.get(i).copied().unwrap_or(LEAD_HAND_LOAD)
         })
 }
@@ -13078,7 +13084,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 }
             }
         }
-        let hand_samples = contact_samples(samples, written, read_at, &mut turned_from);
+        let (hand_samples, slowed) =
+            contact_samples(samples, written, read_at, &mut turned_from, &mut travel);
         // The extra allowance for a fast gesture is for joints still
         // following it. A stalled joint under contact load blocks the
         // whole move, even when the arm is what drives the head.
@@ -13088,7 +13095,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             && !slumped
             && playing_by.0 != Priority::Safety
             && let Some((clip, _)) = playing
-            && let Some(index) = blocked_move(&stalls, &hand_samples, limits.load, &travel)
+            && let Some(index) = blocked_move(&stalls, &hand_samples, limits.load, slowed, &travel)
         {
             stopped_pushing[crate::travel::ORDER[index].index()] = true;
             stalled_hand = STALL_HAND_STEPS;

@@ -41,6 +41,8 @@ pub(crate) struct Travel {
     /// Previous request before lead or hold corrections.
     last: [f32; JOINTS],
     last_goal: Option<[u16; JOINTS]>,
+    /// Fastest turn toward this goal since the joint started this way.
+    peak_speed: [f32; JOINTS],
     /// Where the joint was when its move turned to this side of it.
     pursuit: [Option<(std::cmp::Ordering, u16)>; JOINTS],
 }
@@ -89,10 +91,12 @@ impl Travel {
                 && sent[index].abs_diff(read[index]) <= STALL_SLACK;
             if stood {
                 self.pursuit[index] = None;
+                self.peak_speed[index] = 0.0;
             } else if !side.is_eq()
                 && self.pursuit[index].is_none_or(|(was, _)| was != side && toward)
             {
                 self.pursuit[index] = Some((side, read[index]));
+                self.peak_speed[index] = 0.0;
             }
             self.last[index] = laid[index];
             self.asked[index] = widened(self.asked[index], laid[index]);
@@ -104,6 +108,14 @@ impl Travel {
             }
         }
         self.last_goal = Some(sent);
+    }
+
+    /// Compare with this stretch of travel only. A rest or reversal
+    /// starts a new turn, whose first steps can carry the highest load.
+    pub(crate) fn slowed(&mut self, index: usize, speed: f32) -> bool {
+        let peak = &mut self.peak_speed[index];
+        *peak = peak.max(speed);
+        speed < *peak
     }
 
     /// Has this joint broken loose on this move? Neither a moving goal

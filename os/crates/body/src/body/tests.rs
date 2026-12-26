@@ -12294,18 +12294,22 @@ fn a_quick_roll_only_blocks_the_move_when_the_load_is_not_its_turn() {
         read[1] += turned;
         samples[ROLL].position = read[1];
         travel.step(sent.map(|s| f32::from(s - 2_000)), sent, read, [2_000.0; 5]);
-        let contact = contact_samples(
+        let (contact, slowed) = contact_samples(
             samples,
             [sent[0], sent[1], sent[2]],
             TICK * tick,
             &mut history,
+            &mut travel,
         );
         stalls[1].step(sent[1], samples[ROLL], sent[1], Some(sent[1]));
         // Close enough to look stalled, still turning under its own power.
         if tick == 4 {
-            assert_eq!(blocked_move(&stalls, &samples, bounds, &travel), Some(1));
+            assert_eq!(
+                blocked_move(&stalls, &samples, bounds, slowed, &travel),
+                Some(1)
+            );
         }
-        blocked_move(&stalls, &contact, bounds, &travel)
+        blocked_move(&stalls, &contact, bounds, slowed, &travel)
     };
     assert_eq!(step(0, 0, 0), None);
     assert_eq!(step(1, 20, 0), None);
@@ -12316,12 +12320,56 @@ fn a_quick_roll_only_blocks_the_move_when_the_load_is_not_its_turn() {
     assert_eq!(step(6, 120, 26), Some(1));
 }
 
+/// The first few counts can fit the stall slack even when the roll
+/// is gaining speed. The morning recordings on #12964 had five such
+/// false stops. The same load must still count when the roll slows.
+#[test]
+fn a_roll_breaking_loose_has_not_been_stopped() {
+    let mut travel = crate::travel::Travel::default();
+    let mut stalls = [Stall::default(); 5];
+    let mut history = [None; 3];
+    let mut samples = [Sample::default(); 5];
+    let bounds = gesture_limits().load;
+    samples[ROLL].load = bounds[1] + 60;
+    for (tick, turned) in [0, 0, 3, 6, 9, 9, 9].into_iter().enumerate() {
+        let mut sent = [2_000; 5];
+        sent[1] += [0, 3, 20, 40, 60, 80, 100][tick];
+        let mut read = [2_000; 5];
+        read[1] += turned;
+        samples[ROLL].position = read[1];
+        travel.step(sent.map(|s| f32::from(s - 2_000)), sent, read, [2_000.0; 5]);
+        let (contact, slowed) = contact_samples(
+            samples,
+            [sent[0], sent[1], sent[2]],
+            TICK * tick as u32,
+            &mut history,
+            &mut travel,
+        );
+        stalls[1].step(sent[1], samples[ROLL], sent[1], Some(sent[1]));
+        if tick == 4 {
+            assert_eq!(
+                blocked_move(&stalls, &contact, bounds, [true; 3], &travel),
+                Some(1)
+            );
+        }
+        assert_eq!(
+            blocked_move(&stalls, &contact, bounds, slowed, &travel),
+            (tick >= 5).then_some(1),
+            "step {tick}"
+        );
+    }
+}
+
 /// The same way in a step that came late is a slower turn, and a hand's turn costs the motor nothing.
 #[test]
 fn what_turning_costs_goes_by_the_real_time_and_toward_the_goal() {
     let ms = Duration::from_millis;
-    let left =
-        |goal: u16, took: u64| left_over(300, goal, (ms(100 + took), 2_024), (ms(100), 2_000));
+    let left = |goal: u16, took: u64| {
+        left_over(
+            300,
+            turning_speed(goal, (ms(100 + took), 2_024), (ms(100), 2_000)),
+        )
+    };
     assert_eq!(left(2_200, 40), 150);
     assert_eq!(left(2_200, 80), 225);
     assert_eq!(left(1_900, 40), 300);

@@ -4541,8 +4541,9 @@ that does not move for half a second keeps its stop.
 lamp ends an ordinary gesture if a joint has moved with it, then stalls
 for the contact interval above its hand load. For the head and base,
 both the gesture and the ordinary hand check use the load left after
-the joint's own turning (`left_over`). A motor can build up that
-much load before it starts moving. When the gesture turns back and
+the joint's own turning (`left_over`). The head or base must also have
+slowed on this stretch of the move. A motor can build up that much
+load as it starts, even while it is still gaining speed. When the gesture turns back and
 its goal crosses the joint, the body measures travel toward it afresh.
 It does the same after the joint rests within the stall slack of a fixed
 goal, even if the move goes on in the same direction.
