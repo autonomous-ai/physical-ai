@@ -2702,6 +2702,18 @@ async fn a_setting_is_asked_for_by_its_name_and_a_value_it_takes() {
         let set = Some(format!("{name}.{value}"));
         assert_eq!(decision.acts, [Act::new("actions", "set_setting", set)]);
     }
+    // A name isn't a code: the decision is told without it, and not lost whole.
+    let voices = pai_msgs::SETTINGS.iter().find(|one| one.name == "voice");
+    let voice = voices.expect("the voices").words[0];
+    for (name, value) in [("voice", voice), ("work_goes_to", "codex on office")] {
+        let (mind, _, _, stage) = acting(turns(name, value), lamp());
+        let (decision, _) = hear(&mind, line("l-1", "use that one")).await;
+        assert_eq!(stage.asked()[0].2["action"]["args"]["value"], value);
+        let [act] = &decision.acts[..] else {
+            panic!("{decision:?}");
+        };
+        assert_eq!(act.setting.as_deref(), Some(name));
+    }
     // Only the person can turn the reports on: asked for, it is told so and asked of nobody.
     for (value, why) in [("on", acts::IN_THE_APP), ("maybe", "unknown_setting")] {
         let (mind, model, _, stage) = acting(turns("usage_reports", value), lamp());

@@ -991,7 +991,14 @@ pub fn act(
                         false => "unknown_setting",
                     });
                 };
-                Some(format!("{}.{value}", setting.name))
+                // A voice's or a computer's own name is no code, and one in the decision's record had
+                // the whole decision refused: nobody ever heard that it answered.
+                let set = format!("{}.{value}", setting.name);
+                Some(if pai_msgs::is_code(&set) {
+                    set
+                } else {
+                    setting.name.to_owned()
+                })
             } else {
                 closed(&call.args)
             };
