@@ -229,6 +229,7 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
                 Ok(hand) => {
                     if message.header.source == BODY {
                         posture.hand(hand.pushed, now());
+                        posture.wanted(hand.wanted, now());
                     }
                     true
                 }
