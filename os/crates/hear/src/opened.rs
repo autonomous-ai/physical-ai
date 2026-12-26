@@ -65,7 +65,9 @@ impl Door {
                 let until = until.min(request.deadline);
                 self.waits = Some(Waits { request, until });
             }
-            Err(_) => self.tells(request, Err("invalid".into())),
+            Err(_) => {
+                self.tells(request, Err("invalid".into()));
+            }
         }
     }
 
@@ -75,23 +77,17 @@ impl Door {
         }
     }
 
-    /// Whether a computer opened the line that begins now.
-    pub fn opened(&self) -> bool {
-        self.waits.is_some()
+    /// Whether a computer opened `line`, which begins now. It is told first: one that is gone opened nothing.
+    pub fn opens(&mut self, line: &str) -> bool {
+        self.waits
+            .take()
+            .is_some_and(|waits| self.tells(waits.request, Ok(serde_json::json!({"line": line}))))
     }
 
-    /// It is `line`.
-    pub fn is(&mut self, line: &str) {
-        if let Some(waits) = self.waits.take() {
-            self.tells(waits.request, Ok(serde_json::json!({"line": line})));
-        }
-    }
-
-    /// Whoever asked may be gone by now. The lamp hears on.
-    fn tells(&mut self, request: Request, answer: Result<serde_json::Value, String>) {
-        if let Err(error) = self.asks.reply(request, answer) {
-            said(&error);
-        }
+    /// Whether the answer got there. Whoever asked may be gone by now, and the lamp hears on.
+    fn tells(&mut self, request: Request, answer: Result<serde_json::Value, String>) -> bool {
+        let told = self.asks.reply(request, answer);
+        told.inspect_err(said).is_ok()
     }
 }
 

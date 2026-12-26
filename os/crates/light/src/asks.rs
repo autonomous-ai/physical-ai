@@ -985,6 +985,7 @@ mod tests {
             let hold = GateHold {
                 scopes: why.map(|_| "move".to_owned()).into_iter().collect(),
                 why: why.map(str::to_owned),
+                word_us: None,
             };
             gate.publish_json(at_us, &hold).unwrap();
         };

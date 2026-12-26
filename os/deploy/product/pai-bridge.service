@@ -6,7 +6,7 @@ PartOf=pai.target
 ConditionPathExists=/var/lib/pai-setup/done
 After=local-fs.target network-online.target pai-eyes.service pai-tasks.service
 # After the parts whose runtime folders it hides (below), so each folder is there to hide when it starts.
-After=pai-control.service pai-npu.service pai-peek.service pai-services.service
+After=pai-control.service pai-npu.service pai-services.service
 StartLimitIntervalSec=600
 StartLimitBurst=5
 
@@ -32,12 +32,12 @@ ExecCondition=/opt/pai/setup/current/pai-setup kit check
 #  (a) it reads camera/image only while the kit is on: the Connect SDK switch this unit's condition reads, checked
 #      before anything else, so off reads and sends nothing (feeds test
 #      with_the_kit_off_no_frame_is_opened_or_sent_until_it_is_on);
-#  (b) it honours the privacy slide as pai-control does: voice/privacy saying private, never heard, or its lease a second
+#  (b) it honours the privacy slide as pai-control does: gate/senses saying shut, never heard, or 1.5 s
 #      old, reads and sends nothing (feeds test an_unheard_closed_or_stale_slide_opens_and_sends_nothing);
-#  (c) the lamp is not muted (voice/mute), whatever muted it, in place of the ring's mark since the PM's c7962976286,
+#  (c) the lamp is not muted (gate/muted), whatever muted it, in place of the ring's mark since the PM's c7962976286,
 #      item 4; no mute heard for 3 s is muted (feeds test
 #      a_muted_lamp_opens_and_sends_nothing_whatever_muted_it_and_unmuted_frames_flow).
-#  Both words are taken only from pai-voice.service, as the kernel names each message's sender.
+#  Both words are taken only from pai-gate.service, as the kernel names each message's sender.
 # Each deployed program in a user, mount and PID namespace of its own, with its own /proc listing only its own
 # processes (util-linux's unshare, as the lamp's agents are started); one that can't be put in them doesn't start.
 ExecStart=/opt/pai/bridge/current/pai-bridge --app-namespaces
@@ -80,10 +80,10 @@ InaccessiblePaths=-/var/lib/pai-thought
 InaccessiblePaths=-/var/lib/pai-speak
 # The lamp's agents: their homes and their gateways' keys.
 InaccessiblePaths=-/var/lib/pai-openclaw -/var/lib/pai-hermes -/var/lib/pai-hermes-gateway -/var/lib/pai-agents
-# Private runtime folders: pai-control's and the Store apps' door, the NPU's, peek's, seen's, the mind's, the linked services',
+# Private runtime folders: pai-control's and the Store apps' door, the NPU's, seen's, the mind's, the linked services',
 # the voice's, waking's and the records'; attachments, the eyes' kept sitting, the camera
 # helper's door, the app's skill-making door, and the servo port's and camera's locks.
-InaccessiblePaths=-/run/pai-control -/run/pai-apps -/run/pai-npu -/run/pai-peek -/run/pai-phonon -/run/pai-seen
+InaccessiblePaths=-/run/pai-control -/run/pai-apps -/run/pai-npu -/run/pai-phonon -/run/pai-seen
 InaccessiblePaths=-/run/pai-mind -/run/pai-services -/run/pai-voice -/run/pai-waking -/run/pai-records
 InaccessiblePaths=-/run/pai-attachments -/run/pai-eyes-kept -/run/pai-eyes-camera
 InaccessiblePaths=-/run/pai-app-make -/run/pai-locks -/run/pai-controls

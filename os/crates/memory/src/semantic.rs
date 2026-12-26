@@ -79,12 +79,15 @@ pub trait Semantic: Send {
         self.find(db, person, query, k, exchanges).map(Some)
     }
     /// [`Self::find`] in each of `scopes`, for one question: a backend that
-    /// reads it on the lamp reads it once.
+    /// reads it on the lamp reads it once. With `days`, the first and the last,
+    /// the closest of those days: of the closest of all time, a day long ago
+    /// may have none. A backend that can't tell a day finds as without.
     fn find_in(
         &mut self,
         db: &Connection,
         scopes: &[&Person],
         query: &str,
+        _days: Option<(&str, &str)>,
         k: usize,
     ) -> Result<Vec<Vec<(u64, f32)>>> {
         (scopes.iter())
@@ -263,11 +266,12 @@ impl Days {
         &mut self,
         scopes: &[&Person],
         query: &str,
+        days: Option<(&str, &str)>,
         limit: usize,
     ) -> Vec<Vec<u64>> {
         let found = (self.semantic.as_mut())
             .filter(|_| scopes.iter().all(|scope| findable(scope)))
-            .and_then(|backend| backend.find_in(&self.db, scopes, query, limit).ok());
+            .and_then(|backend| backend.find_in(&self.db, scopes, query, days, limit).ok());
         found.map_or_else(
             || vec![Vec::new(); scopes.len()],
             |found| {
@@ -1894,6 +1898,44 @@ mod tests {
 
     const SAM: &str = "p-00000000000000aa";
     const MIA: &str = "p-00000000000000bb";
+
+    /// A day is asked for its own closest lines: as many lines as the ask takes
+    /// are closer, and none of them is of that day.
+    #[test]
+    fn a_day_is_found_by_meaning_among_its_own_lines() {
+        const DAY: u64 = 86_400_000;
+        let (mut store, dir) = open("a-day-by-meaning");
+        for (heard, at) in [
+            ("the crab salad was lovely", NOW - 2 * DAY),
+            ("I like crab for dinner", NOW - 2 * DAY + 1),
+            ("somebody made a meal", NOW - DAY),
+            ("the car is blue", NOW - DAY + 1),
+        ] {
+            let ask = json!({"op": "append", "at_unix_ms": at, "heard": heard, "said": "Okay."});
+            assert_eq!(op(&mut store, ask)["ok"], true);
+        }
+        on_with_exchanges(&mut store);
+        caught_up(&mut store);
+        let mut find = |day: Option<&str>| -> Vec<String> {
+            let mut ask = json!({"op": "recall", "query": "which dish", "fused": true,
+                "with_room": true, "limit": 2, "max_bytes": 32768, "recall_v2": true});
+            if let Some(day) = day {
+                ask["day_from"] = json!(day);
+                ask["day_to"] = json!(day);
+            }
+            let found = op(&mut store, ask);
+            let entries = found["entries"].as_array().unwrap();
+            let heard = |entry: &serde_json::Value| entry["heard"].as_str().unwrap().to_owned();
+            entries.iter().map(heard).collect()
+        };
+        assert_eq!(
+            find(None),
+            ["the crab salad was lovely", "I like crab for dinner"]
+        );
+        assert_eq!(find(Some("2026-10-12")), ["somebody made a meal"]);
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
 
     /// Contract 0.239: what words find is there at once, whatever the model takes, and asking for
     /// it begins the question's meaning: the ask that follows waits for that one and makes no other.

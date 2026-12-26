@@ -42,7 +42,7 @@ A skill's trigger starts nothing by itself. The run is kept as an offer, and the
 | `gate/hold` | kept | `pai-gate` |
 | `gate/muted` | kept | `pai-gate` |
 | `gate/senses` | kept | `pai-gate`, `pai-hear` |
-| `hearing/line` | event | `pai-mind`, `pai-voice` |
+| `hearing/line` | event | `pai-hear`, `pai-mind`, `pai-voice` |
 | `humans/faces/tracked` | – | `pai-eyes` |
 | `light/outranked` | – | `pai-light` |
 | `light/reached` | – | `pai-voice` |
@@ -77,10 +77,10 @@ A skill's trigger starts nothing by itself. The run is kept as an offer, and the
 | `mind/moment` (the design's; not seen in the code) | – | `pai-mind`; by the design, not seen in the code: `pai-world` |
 | `robot/outcome` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-seen`, `pai-setup`, `pai-thought`, `pai-world` |
 | `skills/changed` | kept | `pai-mind`, `pai-thought` |
-| `skills/events` | – | `pai-mind`, `pai-peek`, `pai-stop` |
+| `skills/events` | – | `pai-mind`, `pai-stop` |
 | `skills/holds` | – | `pai-voice` |
 | `skills/impulses` | kept | `pai-mind`, `pai-world` |
-| `skills/tasks` | – | `pai-peek` |
+| `skills/tasks` | – | no program |
 | `skills/tools` | – | `pai-voice` |
 
 ## Asks

@@ -2062,15 +2062,13 @@ mod tests {
         turns.publish_json(3 * s, &held).unwrap();
         look(&mut out, 4 * s, &mut last);
         assert_eq!(last.map(|now| now.someone), Some(false), "{last:?}");
-        // Sent by a computer, or typed: said to it, and by nobody in the room.
-        for why in ["computer", "typed"] {
-            let sent = verdict(json!({"open": true, "why": why}));
-            turns.publish_json(4 * s, &sent).unwrap();
-            look(&mut out, 4 * s + s / 2, &mut last);
-            assert_eq!(last.map(|now| now.someone), Some(false), "{why}: {last:?}");
-        }
-        // Said to the lamp: someone, by voice.
-        let answered = verdict(json!({"open": true, "why": "for_me"}));
+        // Typed: said to it, and by nobody in the room.
+        let typed = verdict(json!({"open": true, "why": "typed"}));
+        turns.publish_json(4 * s, &typed).unwrap();
+        look(&mut out, 4 * s + s / 2, &mut last);
+        assert_eq!(last.map(|now| now.someone), Some(false), "{last:?}");
+        // Said to the lamp: someone, by voice. In a turn a computer opened, too: a person said it.
+        let answered = verdict(json!({"open": true, "why": "computer"}));
         turns.publish_json(5 * s, &answered).unwrap();
         look(&mut out, 6 * s, &mut last);
         let by_voice = Some(RoomPresence {

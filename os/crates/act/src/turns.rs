@@ -2494,6 +2494,13 @@ impl Whose {
         let (skill, by) = match request.from {
             ActFrom::Skill => (source.strip_prefix("skill:")?, None),
             ActFrom::Part => (source.strip_prefix("part:")?, None),
+            // Its own name, as a program's line always had; one that gives none is the bridge's, and
+            // so is one with the name of a computer's lines, which would be told as a computer's.
+            ActFrom::Program => {
+                let name = source.strip_prefix("program:");
+                let own = name.filter(|name| *name != "control");
+                (own.unwrap_or("bridge"), None)
+            }
             ActFrom::Computer => (
                 "control",
                 Some(source.strip_prefix("control:").unwrap_or(source)),
@@ -2600,8 +2607,8 @@ fn drawn_move(request: &ActRequest) -> Option<&DrawnMove> {
 
 /// Whether an agent, a skill or a computer's program asks it, in work a person may have asked for.
 fn of_a_program(request: &ActRequest) -> bool {
-    use ActFrom::{Agent, Computer, Skill};
-    matches!(request.from, Agent | Computer | Skill)
+    use ActFrom::{Agent, Computer, Program, Skill};
+    matches!(request.from, Agent | Computer | Program | Skill)
 }
 
 /// A remark the lamp makes by itself, asked for by nobody.
@@ -2612,15 +2619,18 @@ fn own_remark(request: &ActRequest) -> bool {
         && !a_line(request)
 }
 
-/// What a skill, a part of the lamp or a computer has to say by itself, a reminder or a warning: it is owed
-/// ([`ActFor::Owed`]), as the voice weighs it.
+/// What a skill, a part of the lamp, a computer or a program has to say by itself, a reminder or a warning: it waits
+/// its turn. It is owed ([`ActFor::Owed`]), as the voice weighs it, but a program's, which nobody has weighed.
 fn a_line(request: &ActRequest) -> bool {
     has_its_words(request.from) && request.action.kind == ActionKind::Talk && !by_a_person(request)
 }
 
 /// Whether what `from` has to say comes with its words, or as a recording: `pai-mind` words nothing of it.
 pub(crate) fn has_its_words(from: ActFrom) -> bool {
-    matches!(from, ActFrom::Skill | ActFrom::Part | ActFrom::Computer)
+    matches!(
+        from,
+        ActFrom::Skill | ActFrom::Part | ActFrom::Computer | ActFrom::Program
+    )
 }
 
 /// When a talk begins at the latest, as its asker said.
@@ -2668,7 +2678,7 @@ pub(crate) fn held(request: &ActRequest, gate: &Gate) -> Option<&'static str> {
     // anything has said that the quiet is over.
     let act = if by_a_person(request) || request.answers_a_call() {
         ActFor::Person
-    } else if a_line(request) {
+    } else if a_line(request) && request.from != ActFrom::Program {
         ActFor::Owed
     } else {
         ActFor::Own
@@ -2746,6 +2756,7 @@ mod tests {
             hold: Some(GateHold {
                 scopes: vec![],
                 why: None,
+                word_us: None,
             }),
             world_holds: vec![],
             head_leased: false,
@@ -2904,6 +2915,7 @@ mod tests {
             hold: Some(GateHold {
                 scopes: vec!["all".into()],
                 why: Some("stop".into()),
+                word_us: None,
             }),
             world_holds: vec!["all".into()],
             ..open()
@@ -3470,6 +3482,7 @@ mod tests {
             hold: Some(GateHold {
                 scopes: vec!["speak".into()],
                 why: None,
+                word_us: None,
             }),
             ..open()
         };
@@ -3555,6 +3568,7 @@ mod tests {
             hold: Some(GateHold {
                 scopes: vec!["move".into()],
                 why: Some("asleep".into()),
+                word_us: None,
             }),
             ..open()
         };
@@ -4456,6 +4470,74 @@ mod tests {
         ));
     }
 
+    /// Nobody weighed a program's line before it was asked, so what holds the lamp's own words holds it: as it is asked,
+    /// and as its turn comes. A skill's, weighed with its run, is owed.
+    #[test]
+    fn a_hold_keeps_a_programs_line() {
+        let line = |id: &str, from: &str| {
+            let mut line = req(id, id, from, "talk", "say");
+            let source = (ActRequest::SOURCE.to_owned(), json!(format!("{from}:x")));
+            line.action.args.extend([source]);
+            line
+        };
+        let holds = |scope: &str| GateHold {
+            scopes: vec![scope.to_owned()],
+            why: None,
+        };
+        for (scope, kept) in [
+            ("own", true),
+            ("speak", true),
+            ("all", true),
+            ("move", false),
+            ("light", false),
+        ] {
+            let by_gate = Gate {
+                hold: Some(holds(scope)),
+                ..open()
+            };
+            let by_world = Gate {
+                world_holds: vec![scope.to_owned()],
+                ..open()
+            };
+            for (gate, why) in [(&by_gate, "held"), (&by_world, "world_holds")] {
+                let why = kept.then_some(why);
+                let asked = line("k1", "program");
+                assert_eq!(held(&asked, gate), why, "{scope}");
+                assert_eq!(held(&line("s1", "skill"), gate), None, "{scope}");
+                let taken = Turns::new().request(&asked, gate, &judged, 3);
+                assert_eq!(taken == Taken::Passed(why.unwrap_or("")), kept, "{scope}");
+
+                let mut turns = Turns::new();
+                turns.answering(Some(("line-2", 2)));
+                assert_eq!(turns.request(&asked, &open(), &judged, 3), Taken::Waits);
+                turns.answering(None);
+                let done = turns.poll(gate, &judged, 9);
+                let [(Some(_), taken)] = &done[..] else {
+                    panic!("{scope}: {done:?}")
+                };
+                assert_eq!(*taken == Taken::Passed(why.unwrap_or("")), kept, "{scope}");
+            }
+        }
+    }
+
+    /// A program's line is told by the program's own name, and never as a paired computer's.
+    #[test]
+    fn a_programs_line_has_its_own_name() {
+        let named = |source: &str| {
+            let mut line = req("k1", "k1", "program", "talk", "say");
+            let source = (ActRequest::SOURCE.to_owned(), json!(source));
+            line.action.args.extend([source]);
+            Whose::of(&line).map(|whose| (whose.skill, whose.by))
+        };
+        for (source, skill) in [
+            ("program:sitting-nudge", "sitting-nudge"),
+            ("program:bridge", "bridge"),
+            ("program:control", "bridge"),
+        ] {
+            assert_eq!(named(source), Some((skill.to_owned(), None)), "{source}");
+        }
+    }
+
     /// The answer to a called line waits out the lamp's own remark, where it was refused and the
     /// person got no answer (hear-m2's 11:10 on #12464). It goes before a newer remark, and a stop
     /// ends it.
@@ -4627,6 +4709,7 @@ mod tests {
             hold: Some(GateHold {
                 scopes: vec!["own".into()],
                 why: Some("asleep".into()),
+                word_us: None,
             }),
             ..open()
         };
@@ -4673,6 +4756,7 @@ mod tests {
             hold: Some(GateHold {
                 scopes: vec!["all".into()],
                 why: Some("stop".into()),
+                word_us: None,
             }),
             world_holds: vec!["all".into()],
             ..open()
@@ -4774,6 +4858,7 @@ mod tests {
                 hold: Some(GateHold {
                     scopes: vec![scope.into()],
                     why: Some("asleep".into()),
+                    word_us: None,
                 }),
                 ..open()
             };
@@ -4793,6 +4878,7 @@ mod tests {
             hold: Some(GateHold {
                 scopes: vec!["move".into()],
                 why: Some("asleep".into()),
+                word_us: None,
             }),
             ..open()
         };
@@ -4831,6 +4917,7 @@ mod tests {
             hold: Some(GateHold {
                 scopes: vec!["own".into()],
                 why: Some("asleep".into()),
+                word_us: None,
             }),
             ..open()
         };
@@ -4865,6 +4952,7 @@ mod tests {
             hold: Some(GateHold {
                 scopes: vec![scope.into()],
                 why: Some("asleep".into()),
+                word_us: None,
             }),
             ..open()
         };
@@ -5414,6 +5502,7 @@ mod tests {
             hold: Some(GateHold {
                 scopes: vec!["all".into()],
                 why: Some("stop".into()),
+                word_us: None,
             }),
             world_holds: vec!["all".into()],
             ..open()
@@ -5468,6 +5557,7 @@ mod tests {
             hold: Some(GateHold {
                 scopes: vec!["all".into()],
                 why: Some("stop".into()),
+                word_us: None,
             }),
             ..open()
         };
@@ -5910,6 +6000,7 @@ mod tests {
             hold: Some(GateHold {
                 scopes: vec!["own".into()],
                 why: Some("asleep".into()),
+                word_us: None,
             }),
             ..open()
         };

@@ -26,10 +26,11 @@
 //! - A stop word `pai-stop` hears over something to stop (`stop/heard`,
 //!   contract 0.308) may be a "wait", or neither: `gate/hold` holds `move` and
 //!   `speak` (why `maybe_stop`) at once, until `pai-mind` says what it was, by
-//!   the line's words or by the model that is asked about them, for
-//!   [`GateStop::HOLDS`] at most. So the lamp is still already if it was one,
-//!   and doesn't begin a remark of its own over it. With no mind there to say
-//!   it, it was a stop: the first second of a stop waits for no judgment.
+//!   the line's words or by the model that is asked about them, however long
+//!   that takes (`stop/settled`, contract 0.338). So the lamp is still already
+//!   if it was one, and doesn't begin a remark of its own over it. With no mind
+//!   there to say it, it was a stop: the first second of a stop waits for no
+//!   judgment.
 //!
 //! The senses open only on a reading that says open, so the gate never says
 //! open where today's voice would stay muted (contract 0.2). A lamp built
@@ -42,8 +43,8 @@
 //! voice asks it on `gate/mute`, the voice's own record is what it reads.
 use pai_msgs::{
     CallKind, CallVerdict, ControlIntent, ControlsState, GateAskStopRequest, GateHold, GateScope,
-    GateSenses, GateStop, StopBy, StopHeard, TouchEvent, TouchIntent, TouchSource, Voice,
-    VoiceState,
+    GateSenses, GateStop, StopBy, StopHeard, StopSettled, TouchEvent, TouchIntent, TouchSource,
+    Voice, VoiceState,
 };
 
 pub mod mute;
@@ -110,8 +111,8 @@ pub struct Gate {
     /// The newest stop said's id ([`said_id`]): its verdict read again is
     /// no second stop, whatever came between.
     stopped_line: Option<String>,
-    /// When a word was heard that may be a stop, until its line's words tell.
-    maybe_us: Option<u64>,
+    /// The newest word heard that may be a stop ([`StopHeard::word_us`]), until it is known what it was.
+    word_us: Option<u64>,
 }
 
 impl Gate {
@@ -157,14 +158,9 @@ impl Gate {
     /// on `act/request`. The verdict is kept on the bus, so one read at start,
     /// or read again, is never a second stop.
     ///
-    /// One that says what a stop word was (`stop_sound`) ends the hold for it.
-    ///
     /// A `settled` stop (contract 0.114) repeats one said before it, which may
     /// have had no line's id yet: it is no second stop.
     pub fn verdict(&mut self, verdict: &CallVerdict, now_us: u64) -> Option<GateStop> {
-        if verdict.stop_sound || verdict.kind == Some(CallKind::Stop) {
-            self.maybe_us = None;
-        }
         if verdict.kind != Some(CallKind::Stop)
             || verdict.settled
             || now_us.saturating_sub(verdict.at_us) >= GateStop::FRESH.as_micros() as u64
@@ -214,26 +210,29 @@ impl Gate {
         self.voice = Some((state.state, now_us));
     }
 
-    /// A stop word heard (`stop/heard`) at `now_us`: over something to stop, the
-    /// lamp is held for it.
-    pub fn heard(&mut self, heard: &StopHeard, now_us: u64) {
+    /// A stop word heard (`stop/heard`): over something to stop, the lamp is held for it.
+    pub fn heard(&mut self, heard: &StopHeard) {
         if !heard.over.is_nothing() {
-            self.maybe_us = Some(now_us);
+            self.word_us = self.word_us.max(Some(heard.word_us));
         }
     }
 
-    /// Whether the lamp is held for a word that may be a stop.
-    fn maybe(&self, now_us: u64) -> Option<u64> {
-        self.maybe_us
-            .filter(|at_us| now_us.saturating_sub(*at_us) < GateStop::HOLDS.as_micros() as u64)
+    /// What this gate last said before it began again (`gate/hold`): a word it held for, it holds for still.
+    pub fn held_before(&mut self, hold: &GateHold) {
+        self.word_us = self.word_us.max(hold.word_us);
+    }
+
+    /// `pai-mind` knows what the words were (`stop/settled`): the lamp is let go once that has reached the
+    /// newest. A stop among them was said as one.
+    pub fn settled(&mut self, settled: &StopSettled) {
+        self.word_us = self.word_us.filter(|word_us| *word_us > settled.until_us);
     }
 
     /// `pai-mind` is not there, and nobody else can say that a word heard was no
     /// stop: it was one, to be asked on `act/request`.
     pub fn unjudged(&mut self, now_us: u64) -> Option<GateStop> {
-        let at_us = self.maybe(now_us)?;
-        self.maybe_us = None;
-        Some(self.stopped(format!("heard-{at_us}"), StopBy::Said, at_us, now_us))
+        let word_us = self.word_us.take()?;
+        Some(self.stopped(format!("heard-{word_us}"), StopBy::Said, word_us, now_us))
     }
 
     fn stopped(&mut self, id: String, by: StopBy, said_us: u64, now_us: u64) -> GateStop {
@@ -341,7 +340,7 @@ impl Gate {
     }
 
     /// `gate/hold` at `now_us`: `all` for [`GateStop::HOLDS`] after a stop, and
-    /// `move` while a hearing may be one.
+    /// `move` and `speak` while a word heard may be one.
     pub fn hold(&self, now_us: u64) -> GateHold {
         if let Some(stop) = &self.stop
             && now_us.saturating_sub(stop.said()) < GateStop::HOLDS.as_micros() as u64
@@ -349,15 +348,15 @@ impl Gate {
             return GateHold {
                 scopes: vec![GateScope::All.as_str().to_owned()],
                 why: Some(GateStop::WHY.to_owned()),
+                word_us: None,
             };
         }
-        let (mut scopes, mut why) = (Vec::new(), None);
-        if self.maybe(now_us).is_some() {
-            scopes
-                .extend([GateScope::Move, GateScope::Speak].map(|scope| scope.as_str().to_owned()));
-            why = Some(GateHold::MAYBE_STOP.to_owned());
+        let held = [GateScope::Move, GateScope::Speak].map(|scope| scope.as_str().to_owned());
+        GateHold {
+            scopes: self.word_us.map(|_| held.to_vec()).unwrap_or_default(),
+            why: self.word_us.map(|_| GateHold::MAYBE_STOP.to_owned()),
+            word_us: self.word_us,
         }
-        GateHold { scopes, why }
     }
 }
 
