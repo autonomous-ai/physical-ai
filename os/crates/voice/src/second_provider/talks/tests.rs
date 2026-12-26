@@ -57,6 +57,7 @@ async fn a_talk_is_said_as_it_is_written_whichever_of_the_two_comes_first() {
             id: "m1".into(),
             at: 5,
             voice: None,
+            holds: false,
         };
         let marked = TalkPiece {
             marks: vec![mark.clone()],

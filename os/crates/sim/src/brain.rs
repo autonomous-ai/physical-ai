@@ -1053,6 +1053,7 @@ pub(crate) fn marks_of_trimmed(answer: &Answer) -> Vec<WordMark> {
         id: mark.id.clone(),
         at: mark.at.saturating_sub(before),
         voice: None,
+        holds: mark.holds,
     };
     answer.marks.iter().map(less).collect()
 }
@@ -1297,6 +1298,7 @@ mod tests {
             id: id.to_owned(),
             at,
             voice: None,
+            holds: false,
         };
         let answer = Answer {
             words: " Ha! Okay.".to_owned(),
