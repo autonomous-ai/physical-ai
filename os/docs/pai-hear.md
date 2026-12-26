@@ -92,6 +92,7 @@ Then the line is open since before the call and grows quiet for nobody, so no pa
 1. **`name/heard` in an open line, too late to be its opening:** somebody was speaking already. From the name on Nova hears
    along on a connection of its own ([since_name.rs](../crates/hear/src/since_name.rs)) and says when each word was spoken.
 2. **The mind is asked whose words they are** (`hearing/line` with `since_name`), one question at a time, with more words each time.
+   With them goes whether another voice speaks by now than the one that called (`another_voice`), once `pai-same-voice` could tell.
 3. **Once it says where the caller's words end** (`call/pause` with `theirs`), the line is cut there
    ([called_beside.rs](../crates/hear/src/ear/called_beside.rs)): what came before, the caller's, and what goes on beside them.
 4. **What goes on** is told as `goes_on` until it ends. An answer doesn't wait for it. While the lamp itself sounds, hearing nothing

@@ -971,7 +971,7 @@ async fn beside_a_radio_the_voice_is_told_which_words_are_the_callers() {
         lamp.room();
         let until_us = monotonic_us();
         let line = json!({"line": "l-1", "final": false, "called": {"open": false}, "start_us": until_us - 9_000_000,
-            "words": words, "until_us": until_us, "since_name": true});
+            "words": words, "until_us": until_us, "since_name": true, "another_voice": said.is_empty()});
         lamp.lines.publish_json(monotonic_us(), &line).unwrap();
         let by = Instant::now() + Duration::from_secs(10);
         let answer: CallPause = loop {
@@ -999,6 +999,11 @@ async fn beside_a_radio_the_voice_is_told_which_words_are_the_callers() {
         asked[0].messages[1]["content"],
         "By the sound, another voice goes on after theirs.\n\
          Heard: \"line. Hey Lamp, who wrote Hamlet? for a third day\""
+    );
+    // Nobody heard that of the next one, so it isn't told.
+    assert_eq!(
+        asked[1].messages[1]["content"],
+        "Heard: \"line. Hey Lamp, who wrote Hamlet? for a third day\""
     );
 }
 

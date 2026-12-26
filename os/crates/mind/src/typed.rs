@@ -87,6 +87,7 @@ fn line_of(words: String, at_us: u64) -> HearingLine {
     let harm = pai_care::said_harm(&words);
     HearingLine {
         since_name: false,
+        another_voice: false,
         line: format!("typed-{}-{at_us:x}", std::process::id()),
         r#final: true,
         called: Called {

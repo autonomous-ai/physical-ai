@@ -14,6 +14,29 @@ struct WithRadio {
     judge: Option<Subscriber>,
 }
 
+/// Tells the voices of this test apart, by the sound in the middle of what it is asked about.
+fn knows_the_voices(bus: &Bus) {
+    let caller = Caller {
+        pid: 1,
+        uid: 0,
+        unit: Some("pai-hear.service".into()),
+    };
+    let allowed = &[Writer::new("pai-hear.service", "root")];
+    let (service, of) = (WhoseVoice::SERVICE, WhoseVoice::TYPE);
+    let knows = Server::bind_private_for_test(bus, service, of, "test", allowed, caller);
+    let mut knows = knows.unwrap();
+    thread::spawn(move || {
+        while let Ok(request) = knows.recv(Duration::from_millis(20)) {
+            let Some(mut request) = request else { continue };
+            let sound = request.attachment(1 << 20).unwrap().unwrap();
+            let voice = serde_json::json!({"voice": sound[sound.len() / 2]});
+            if knows.reply(request, Ok(voice)).is_err() {
+                return;
+            }
+        }
+    });
+}
+
 /// How many of each word, in their order: "news 8 call 6".
 fn count(line: &HearingLine) -> String {
     let mut told: Vec<(&str, usize)> = Vec::new();
@@ -201,6 +224,24 @@ fn who_called_the_lamp_has_finished_though_a_radio_talks_on() {
     while with.asked().line != goes_on.line {}
 }
 
+/// That somebody else speaks by now is told once it was heard, and not while the caller's words are all there is.
+#[test]
+fn another_voice_after_the_callers_is_told_once_it_is_heard() {
+    let mut with = WithRadio::new("beside-voices");
+    knows_the_voices(&with.bus);
+    with.speaks(RADIO, 4_000);
+    with.calls(CALLER, 4_000);
+    loop {
+        let asked = with.asked();
+        let words = asked.words.as_deref().unwrap();
+        if asked.another_voice {
+            assert!(words.ends_with("news"), "{words}");
+            break;
+        }
+        with.says(&asked, Finished::No, None);
+    }
+}
+
 /// While they may not have finished, or nobody could say, the line stays as it is, and the mind is asked again as more is said.
 #[test]
 fn while_they_speak_on_the_mind_is_asked_again_with_more_words() {
@@ -227,6 +268,7 @@ fn while_they_speak_on_the_mind_is_asked_again_with_more_words() {
 #[test]
 fn a_name_in_the_middle_of_ones_own_words_cuts_nothing() {
     let mut with = WithRadio::new("beside-own");
+    knows_the_voices(&with.bus);
     with.speaks(CALLER, 4_000);
     with.calls(CALLER, 2_000);
     let mut over = None;
@@ -236,6 +278,7 @@ fn a_name_in_the_middle_of_ones_own_words_cuts_nothing() {
         while let Some(message) = with.room.lines.recv(Duration::ZERO).unwrap() {
             let line: HearingLine = message.parse().unwrap();
             if line.since_name {
+                assert!(!line.another_voice, "it is one voice");
                 assert_eq!(with.reads(&line), Finished::No);
             } else if line.until_us.is_some() {
                 with.says(&line, Finished::Yes, None);

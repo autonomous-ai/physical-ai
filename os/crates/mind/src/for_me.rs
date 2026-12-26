@@ -479,20 +479,26 @@ pub async fn finished(
 }
 
 /// Which of `words`, all that was heard since the lamp's name was said while somebody else spoke on, are the caller's: from
-/// the first up to, not with, the second number. None while no others' follow, or they haven't finished.
+/// the first up to, not with, the second number. None while no others' follow, or they haven't finished. `another_voice`: by
+/// the sound somebody else than the caller speaks by now. It is told only where it was heard: with it the model found the
+/// caller's last word in 34 of 48 rows, without it in 20, and told so of one voice alone it cut 4 of 62 short (hear-m2 on
+/// #12964, 26 Dec).
 pub async fn whose_words(
     model: &dyn Model,
     words: &[&str],
+    another_voice: bool,
 ) -> Result<Option<(u16, u16)>, NoAnswer> {
     #[derive(Deserialize)]
     struct Answer {
         theirs: String,
         finished: bool,
     }
-    let heard = format!(
-        "By the sound, another voice goes on after theirs.\nHeard: \"{}\"",
-        words.join(" ")
-    );
+    let sound = if another_voice {
+        "By the sound, another voice goes on after theirs.\n"
+    } else {
+        ""
+    };
+    let heard = format!("{sound}Heard: \"{}\"", words.join(" "));
     let ask = Ask::line(WHOSE_WORDS.trim_end(), &heard, Vec::new());
     let mut pieces = model.ask(ask);
     let mut text = String::new();
@@ -620,12 +626,16 @@ mod tests {
             ("Hey Lamp, who wrote Macbeth?", Err("other words")),
             ("", Err("other words")),
         ] {
-            let model = Scripted::new(vec![Turn::says(&[&said(copied, true)])]);
-            let answer = whose_words(&*model, &words).await;
-            let theirs = theirs.map_err(|why: &str| NoAnswer(why.into()));
-            assert_eq!(answer, theirs, "{copied}");
-            let asked = model.asked();
-            assert_eq!(asked[0].messages[0]["content"], WHOSE_WORDS.trim_end());
+            for another_voice in [true, false] {
+                let model = Scripted::new(vec![Turn::says(&[&said(copied, true)])]);
+                let answer = whose_words(&*model, &words, another_voice).await;
+                let theirs = theirs.map_err(|why: &str| NoAnswer(why.into()));
+                assert_eq!(answer, theirs, "{copied}");
+                let asked = model.asked();
+                assert_eq!(asked[0].messages[0]["content"], WHOSE_WORDS.trim_end());
+                let told = asked[0].messages[1]["content"].to_string();
+                assert_eq!(told.contains("another voice goes on"), another_voice);
+            }
         }
         // They stopped in the middle of it, while others talk; or it isn't the answer that was asked for.
         let midway = said("Hey Lamp, who wrote Hamlet?", false);
@@ -641,10 +651,10 @@ mod tests {
         ] {
             let model = Scripted::new(vec![Turn::says(&[text])]);
             let theirs = theirs.map_err(|why: &str| NoAnswer(why.into()));
-            assert_eq!(whose_words(&*model, &words).await, theirs, "{text}");
+            assert_eq!(whose_words(&*model, &words, true).await, theirs, "{text}");
         }
         let cut = Scripted::new(vec![Turn::says(&["Hey Lamp,"]).ending(End::Failed)]);
-        assert!(whose_words(&*cut, &words).await.is_err());
+        assert!(whose_words(&*cut, &words, true).await.is_err());
     }
 
     const S: u64 = 1_000_000;

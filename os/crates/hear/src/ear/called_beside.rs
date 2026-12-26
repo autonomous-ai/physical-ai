@@ -4,8 +4,37 @@
 //! The mind reads which of them are the caller's (`call/pause`), and the line is cut where they were said: what came before is a
 //! line of its own, the caller's is over, and the rest belongs to a voice that goes on beside them (contract 0.331).
 use super::{Ear, monotonic_us};
-use crate::{reading::Sound, words::Word};
-use pai_msgs::{CallPause, NameHeard};
+use crate::{
+    reading::Sound,
+    somebody::{self, Of},
+    words::Word,
+};
+use pai_msgs::{CallPause, NameHeard, WhoseVoice};
+
+/// Whose voice called the lamp and whose speaks since, as passing numbers (`voices/whose`): that two are plainly another's
+/// is told to the mind beside the words, and decides nothing here.
+#[derive(Default)]
+pub(super) struct Voices {
+    /// Where the call begins in the line's sound, in samples.
+    from: usize,
+    asked: bool,
+    caller: Option<u64>,
+    now: Option<u64>,
+}
+
+impl Voices {
+    pub(super) fn told(&mut self, of: Of, voice: Option<u64>) {
+        match of {
+            Of::Caller => self.caller = voice,
+            Of::Now => self.now = voice,
+            Of::Line => {}
+        }
+    }
+
+    fn another(&self) -> bool {
+        (self.caller.zip(self.now)).is_some_and(|(caller, now)| caller != now)
+    }
+}
 
 /// What the mind is asked about.
 pub(super) struct Asked {
@@ -46,12 +75,45 @@ impl Ear {
     fn hears_since(&mut self, from_us: u64) {
         (self.called, self.asked_whose) = (true, None);
         let samples = from_us.saturating_sub(self.began_us) * 16 / 1_000;
+        let from = usize::try_from(samples).unwrap_or(usize::MAX);
+        self.voices = Voices {
+            from,
+            ..Voices::default()
+        };
         self.give(Sound::Beside {
-            from: usize::try_from(samples).unwrap_or(usize::MAX),
+            from,
             service: (self.services.talk.as_ref())
                 .unwrap_or(&self.services.live)
                 .clone(),
         });
+    }
+
+    /// Asks whose voice called, by the first of their words, and from then on whose the newest sound is. Not of sound the
+    /// lamp itself is in.
+    fn asks_who_speaks(&mut self) {
+        const PIECE: usize = WhoseVoice::ASKED_SAMPLES;
+        let sound = self.turn.sound();
+        let (of, from) = if self.voices.asked {
+            (Of::Now, sound.len().saturating_sub(PIECE))
+        } else {
+            (Of::Caller, self.voices.from)
+        };
+        // Nothing of the first piece is in the newest.
+        let after = of == Of::Caller || from >= self.voices.from.saturating_add(PIECE);
+        let piece = sound.get(from..).and_then(|sound| sound.get(..PIECE));
+        let from_us = self.began_us + (from as u64).saturating_mul(1_000) / 16;
+        let alone = !self.plain.lamp_sounded_since(from_us);
+        if let Some(piece) = piece.filter(|_| after && alone)
+            && let Some(line) = self.lines.open()
+        {
+            self.whose.ask(somebody::Asked {
+                line: line.to_owned(),
+                of,
+                since_us: from_us,
+                sound: piece.to_vec(),
+            });
+            self.voices.asked = true;
+        }
     }
 
     fn at_us(&self, seconds: f64) -> u64 {
@@ -65,6 +127,7 @@ impl Ear {
             self.cut(&words, 0, words.len());
             return;
         }
+        self.asks_who_speaks();
         let judges = self.judges();
         let waits = (self.asked_whose.as_ref())
             .is_some_and(|asked| asked.judges.iter().any(|judge| judges.contains(judge)));
@@ -72,7 +135,8 @@ impl Ear {
         if waits || judges.is_empty() {
             return;
         }
-        if let Some(line) = self.lines.since_name(until_us, &said(&words)) {
+        let another = self.voices.another();
+        if let Some(line) = self.lines.since_name(until_us, &said(&words), another) {
             self.say_line(&line);
             self.asked_whose = Some(Asked {
                 until_us,

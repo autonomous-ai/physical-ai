@@ -929,6 +929,7 @@ pub fn heard_line(
 ) -> HearingLine {
     HearingLine {
         since_name: false,
+        another_voice: false,
         line,
         r#final: true,
         called,

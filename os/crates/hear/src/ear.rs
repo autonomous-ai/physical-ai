@@ -10,7 +10,7 @@ use crate::{
     opened::Door,
     plain::Plain,
     reading::{self, Ahead, LAST_WORDS, Sound, Told},
-    somebody::{Asked, Asker},
+    somebody::{Asked, Asker, Of},
     stream::{Service, Stream},
     turn::{BLOCK, BLOCK_US, Beside, Step, Turn},
     whole::Whole,
@@ -98,7 +98,7 @@ enum Heard {
     /// How sure the ears are that a person speaks in it, up to its pause since then.
     Sure(u64, u8),
     /// Whose voice it is.
-    Voice(u64),
+    Voice(Of, Option<u64>),
     /// What stands in the sound a stop word was heard in, and why it couldn't be read.
     Word(HearingWord, Option<String>),
 }
@@ -151,6 +151,8 @@ struct Ear {
     /// The lamp was called in the open line while somebody else spoke, and whose words the mind is asked about.
     called: bool,
     asked_whose: Option<called_beside::Asked>,
+    /// By their sound, who called and who speaks since.
+    voices: called_beside::Voices,
     bus: Bus,
     topics: Topics,
     tells: mpsc::UnboundedSender<(String, Heard)>,
@@ -427,6 +429,7 @@ impl Ear {
             if !self.plain.lamp_sounded_since(self.began_us) {
                 self.whose.ask(Asked {
                     line: line.to_owned(),
+                    of: Of::Line,
                     since_us: 0,
                     sound: sound[..sound.len().min(WhoseVoice::ASKED_SAMPLES)].to_vec(),
                 });
@@ -439,6 +442,7 @@ impl Ear {
         if let Some(line) = self.lines.open() {
             self.somebody.ask(Asked {
                 line: line.to_owned(),
+                of: Of::Line,
                 since_us,
                 sound: self.turn.sound().to_vec(),
             });
@@ -542,7 +546,16 @@ impl Ear {
                     }
                 }
                 Heard::Sure(since_us, sure) => self.lines.sure(&line, since_us, sure),
-                Heard::Voice(voice) => self.lines.voice(&line, voice),
+                Heard::Voice(Of::Line, voice) => {
+                    if let Some(voice) = voice {
+                        self.lines.voice(&line, voice);
+                    }
+                }
+                Heard::Voice(of, voice) => {
+                    if self.lines.open() == Some(line.as_str()) {
+                        self.voices.told(of, voice);
+                    }
+                }
                 Heard::Word(word, why) => self.word_read(&line, &word, why),
                 Heard::Again(read, why) => {
                     self.readings.retain(|reading| reading.line != line);
@@ -764,8 +777,8 @@ pub fn serve(
     };
     let whose = {
         let tells = tells.clone();
-        Asker::of_whose(bus, LAST_WORDS, move |line, voice| {
-            let _ = tells.send((line, Heard::Voice(voice)));
+        Asker::of_whose(bus, LAST_WORDS, move |line, of, voice| {
+            let _ = tells.send((line, Heard::Voice(of, voice)));
         })?
     };
     let says_word =
@@ -802,6 +815,7 @@ pub fn serve(
         whose_asked: false,
         called: false,
         asked_whose: None,
+        voices: called_beside::Voices::default(),
         bus: bus.clone(),
         topics,
         tells,

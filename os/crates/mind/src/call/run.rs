@@ -274,6 +274,7 @@ fn as_said(word: &HearingWord) -> HearingLine {
         words: word.words.clone(),
         until_us: None,
         since_name: false,
+        another_voice: false,
         person_sure: None,
         sound: None,
         opened: None,
@@ -399,15 +400,21 @@ impl Asking {
         let (Some(until_us), Some(words)) = (line.until_us, line.words.clone()) else {
             return false;
         };
+        let another_voice = line.another_voice;
         let (model, line, told) = (Arc::clone(&self.model), line.line.clone(), told.clone());
         self.runtime.spawn(async move {
             let began = Instant::now();
             let words: Vec<&str> = words.split_whitespace().collect();
-            let said = for_me::whose_words(&*model, &words).await;
+            let said = for_me::whose_words(&*model, &words, another_voice).await;
             // How many words, never which.
             eprintln!(
-                "pai-call: line {line}, {} words since the name beside others: {} (asked, {} ms)",
+                "pai-call: line {line}, {} words since the name beside others{}: {} (asked, {} ms)",
                 words.len(),
+                if another_voice {
+                    ", another voice by now"
+                } else {
+                    ""
+                },
                 match &said {
                     Ok(Some((from, to))) => format!("{} are theirs", to - from),
                     Ok(None) => "they may go on".to_owned(),
@@ -808,7 +815,7 @@ pub fn serve(
                     until_us,
                     said,
                 } => {
-                    in_reach = said.is_ok();
+                    // It says nothing of the next pause, somebody else's perhaps.
                     let now_us = clock_now();
                     let said = whose(line, until_us, said, now_us);
                     let _ = pauses.publish_json(now_us, &said);

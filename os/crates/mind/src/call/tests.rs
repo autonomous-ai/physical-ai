@@ -506,6 +506,7 @@ fn waits(line: &str) -> Vec<(String, bool, Option<CallKind>)> {
 fn final_line(line: &str, words: &str, start_us: u64) -> HearingLine {
     HearingLine {
         since_name: false,
+        another_voice: false,
         line: line.into(),
         r#final: true,
         called: Called {
@@ -567,6 +568,7 @@ fn a_stop_belongs_to_the_line_first_said_with_its_words() {
         call.voice(Voice::Listening, 100 * S + 500 * MS);
         let line = HearingLine {
             since_name: false,
+            another_voice: false,
             line: "l-1".into(),
             r#final: true,
             called: Called {
@@ -1404,6 +1406,7 @@ fn a_typed_line_is_called_at_once() {
         let mut call = Call::new();
         let line = HearingLine {
             since_name: false,
+            another_voice: false,
             line: "l-typed-1".into(),
             r#final: true,
             called: Called {
@@ -1710,6 +1713,7 @@ fn words_since_the_name_call_no_line_that_was_open_before_it() {
         r#final: false,
         until_us: Some(107 * S),
         since_name: true,
+        another_voice: false,
         person_sure: None,
         sound: None,
         opened: Some(OpenedBy::Person),

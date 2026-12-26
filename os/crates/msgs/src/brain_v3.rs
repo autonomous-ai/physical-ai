@@ -1017,6 +1017,10 @@ pub struct HearingLine {
     /// `words` are what was heard from the name on until that moment, whoever said it. [`CallPause::theirs`] answers it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub since_name: bool,
+    /// With `since_name`: by its sound the voice that speaks there is another than the one that called the lamp
+    /// (`voices/whose`). Absent when it is the same, and when nobody can tell.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub another_voice: bool,
     /// How it sounded: with the final line, and at a pause (`until_us`), so far (contract 0.332).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sound: Option<HeardSound>,
@@ -1179,6 +1183,9 @@ impl HearingLine {
         }
         if self.since_name && self.until_us.is_none() {
             return invalid("since_name is of the words until until_us".into());
+        }
+        if self.another_voice && !self.since_name {
+            return invalid("another_voice is of the words since_name".into());
         }
         if (self.person_sure)
             .is_some_and(|sure| sure > 100 || !(self.r#final || self.until_us.is_some()))

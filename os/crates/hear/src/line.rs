@@ -41,6 +41,7 @@ impl Told {
     fn line(&self) -> HearingLine {
         HearingLine {
             since_name: false,
+            another_voice: false,
             line: self.line.clone(),
             r#final: false,
             called: Called {
@@ -197,12 +198,19 @@ impl Lines {
     }
 
     /// What was heard in the open line from the lamp's name on until `until_us`, whoever said it.
-    pub fn since_name(&self, until_us: u64, words: &str) -> Option<HearingLine> {
+    /// `another_voice`: whoever speaks there is plainly somebody else than who called.
+    pub fn since_name(
+        &self,
+        until_us: u64,
+        words: &str,
+        another_voice: bool,
+    ) -> Option<HearingLine> {
         let told = self.open.as_ref()?;
         Some(HearingLine {
             words: Some(kept(words)?),
             until_us: Some(until_us),
             since_name: true,
+            another_voice,
             ..told.line()
         })
     }
