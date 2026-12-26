@@ -3740,6 +3740,11 @@ fn the_talk_stops_work_and_says_who_asks_and_starts_none_here() {
         (json!({"stop": 7}), true),
         (json!({"stop": 7, "person": ana}), true),
         (json!({"sign_in": "start", "person": ana}), true),
+        // What they said to an agent's question (contract 0.312).
+        (
+            json!({"answer": {"task": 7, "word": 5, "yes": true, "words": "Yes."}}),
+            true,
+        ),
         (json!({"person": ana}), false),
         (json!({"stop": false}), false),
         (json!({"stop": 0}), false),

@@ -7,6 +7,37 @@ use pai_msgs::consent::{
 use std::cell::RefCell;
 use std::path::PathBuf;
 
+#[test]
+fn pace_is_kept_before_answering_and_leaves_the_voice_alone() {
+    let files = Files::new("pace");
+    let language = files.0.join("language");
+    let voice = files.0.join("voice");
+    std::fs::write(&voice, "Brian\n").unwrap();
+    let path = files.0.join(pai_msgs::SPEECH_SPEED_FILE);
+    let ask = |value| {
+        answered(
+            &json!({"line":"l-1","name":"speech_speed","value":value}),
+            &|_, word| pace(&language, None, word),
+        )
+    };
+    for (word, changed) in [
+        ("slow", true),
+        ("slow", false),
+        ("fast", true),
+        ("normal", true),
+    ] {
+        let reply = ask(word).unwrap();
+        assert_eq!(reply["value"], word);
+        assert_eq!(reply["changed"], changed);
+        assert_eq!(std::fs::read_to_string(&path).unwrap().trim(), word);
+    }
+    assert!(ask("0.1").is_err());
+    assert!(pace(&language, Some("Phonon"), "slow").is_err());
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "normal\n");
+    assert_eq!(std::fs::read_to_string(&voice).unwrap(), "Brian\n");
+    assert!(pace(&voice.join("language"), None, "slow").is_err());
+}
+
 /// A consent folder of its own, and the file an old setup kept in it.
 struct Files(PathBuf);
 impl Files {
@@ -267,6 +298,7 @@ fn an_ask_is_kept_as_asked_and_answered_with_what_came_of_it() {
         ("watching_desk", "off"),
         ("language", "es"),
         ("voice", "Brian"),
+        ("speech_speed", "slow"),
     ] {
         let ask = json!({"line": "l-1", "name": name, "value": value});
         let kept = json!({"value": value, "changed": true});
