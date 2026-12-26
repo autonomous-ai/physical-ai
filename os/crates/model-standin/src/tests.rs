@@ -188,6 +188,41 @@ fn turns_are_used_once_in_order_unless_again_and_a_role_must_match() {
     assert!(standin.unused().is_empty());
 }
 
+/// The thinking asks anew whether a skill fits as soon as the moment changes, and lets the question before go: the
+/// answer it never heard isn't spent (made-skills was red for that, 27 Dec). Heard whole, it is.
+#[test]
+fn a_whole_turn_is_not_spent_on_a_caller_that_went_away() {
+    let standin = Standin::start(script(
+        r#"{"turns": [{"when": "eyes", "whole": true, "first_ms": 150, "every_ms": 1, "say": "rest-your-eyes: they burn"},
+            {"again": true, "first_ms": 1, "say": "none"}]}"#,
+    ))
+    .unwrap();
+    let body = user("my eyes burn", true).to_string();
+    let mut leaves = TcpStream::connect(standin.address()).unwrap();
+    let request = format!(
+        "POST /v1/chat/completions HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer {}\r\nContent-Length: {}\r\n\r\n{body}",
+        standin.token(),
+        body.len()
+    );
+    leaves.write_all(request.as_bytes()).unwrap();
+    while standin.asked().is_empty() {
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    drop(leaves);
+    let ask = || {
+        let body = user("my eyes burn", true);
+        post(
+            &standin,
+            "/v1/chat/completions",
+            Some(standin.token()),
+            &body,
+        )
+        .1
+    };
+    assert!(ask().contains("rest-your-eyes"));
+    assert!(ask().contains("none"));
+}
+
 #[test]
 fn text_in_parts_is_read_and_a_whole_answer_carries_its_calls() {
     let standin = Standin::start(script(
