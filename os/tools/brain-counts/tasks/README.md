@@ -18,3 +18,11 @@ starts nothing. No scene plays it: the virtual lamp has a stand-in for it. No mo
 A job is right when Harness was asked to start it once, `tasks/progress` said that it began and how it ended, with the
 agent's own answer, and that word was owed to whoever asked until it was told, and not after. It ends with a `ROW` line
 for the page, and with 1 when a job was wrong.
+
+# A job on the person's computer, with real models
+
+`on_a_computer.py` counts what the first half of the way makes of twenty lines: find a file, open a page, draft a mail.
+Does the talk give the job to an agent, once, and to the right one? And does the agent with the mail skill save a draft
+where it used to send? It needs the relay's address, its key and the two models, as its first lines say. Its second way,
+`told`, adds what nothing says to the talk today: the robot's own agent works on the robot, where none of their files or
+windows are. Nothing here starts an agent or reaches a computer or an account.
