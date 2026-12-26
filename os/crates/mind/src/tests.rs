@@ -16916,3 +16916,62 @@ async fn the_lamps_own_job_is_told_when_it_was_for_and_who_is_there() {
         assert!(mind.asked_before("l-1").is_none());
     }
 }
+
+/// Muted before a word of it came, it is put off, and the model is asked again once the lamp is open:
+/// under a line of its own, since one that a mute ended counts as answered. Only then is it let go.
+#[tokio::test]
+async fn muted_as_it_begins_the_lamps_own_job_is_done_once_it_is_open() {
+    let slow = Turn::says(&["Eight o'clock: ", "a film."]).every(Duration::from_millis(400));
+    let model = Scripted::new(vec![slow, Turn::says(&["A film is on."])]);
+    let stage = Stage {
+        says_end: Some(Went::Did),
+        ..Stage::default()
+    };
+    let has = schedule_has("look up what's on at eight");
+    let stage = Arc::new(stage.answering(acts::SCHEDULE_CALL, Ok(has)));
+    let room = Arc::new(Room::default());
+    let mind = Mind::new(
+        model.clone(),
+        room.clone(),
+        Arc::new(Kept::default()),
+        stage.clone(),
+    );
+    let on = tokio::runtime::Handle::current();
+    let acks = || {
+        let asked = stage.asked();
+        asked
+            .iter()
+            .filter(|(_, _, body)| body["op"] == "ack")
+            .count()
+    };
+    let line = || {
+        mind.doing
+            .lock()
+            .unwrap()
+            .as_ref()
+            .unwrap()
+            .line()
+            .to_owned()
+    };
+    mind.due_yours(&yours_due(1), &on);
+    let first = line();
+    while model.asked().is_empty() {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    // Muted, and open again.
+    for open in [true, false, true] {
+        room.judged.keep_senses(&senses(open));
+    }
+    for _ in 0..300 {
+        mind.due_yours(&yours_due(1), &on);
+        if acks() > 0 {
+            break;
+        }
+        assert!(model.asked().len() < 3);
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert_eq!((model.asked().len(), acks()), (2, 1));
+    assert_ne!(line(), first);
+    let said = stage.said.lock().unwrap().clone();
+    assert_eq!(said.last().unwrap().1, "A film is on.");
+}

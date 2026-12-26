@@ -123,9 +123,10 @@ impl How {
 pub(crate) struct Doing {
     /// The occurrence: its store, number and delivery.
     of: String,
-    /// Memory's id of who asked, there or not.
-    person: Option<String>,
-    line: Line,
+    /// What `pai-schedule` has of it.
+    got: Value,
+    /// The id of the line it is done as, once it is begun.
+    line: String,
     stands: How,
 }
 
@@ -161,7 +162,7 @@ fn face_of(person: Option<&str>, world: &Value) -> Option<String> {
 #[cfg(test)]
 impl Doing {
     pub(crate) fn line(&self) -> &str {
-        &self.line.line
+        &self.line
     }
 }
 
@@ -209,35 +210,29 @@ impl Mind {
             return;
         };
         let of = occurrence(store, notice);
-        let kept = self.doing.lock().ok().and_then(|doing| {
-            let one = doing.as_ref().filter(|one| one.of == of)?;
-            Some((one.line.clone(), one.stands.clone()))
-        });
-        let (line, stands) = match kept {
-            Some(kept) => kept,
-            None => {
-                let Ok(got) = self.schedule(&json!({"op": "get", "id": notice.id})) else {
-                    return;
-                };
-                let line = self.line_of(&of, &got);
-                let stands = How(Arc::new(Mutex::new(Stands::ToDo)));
-                if let Ok(mut doing) = self.doing.lock() {
-                    *doing = Some(Doing {
-                        of,
-                        person: got["person"].as_str().map(str::to_owned),
-                        line: line.clone(),
-                        stands: stands.clone(),
-                    });
-                }
-                (line, stands)
+        let known = |doing: &Option<Doing>| doing.as_ref().is_some_and(|one| one.of == of);
+        if !self.doing.lock().is_ok_and(|doing| known(&doing)) {
+            let Ok(got) = self.schedule(&json!({"op": "get", "id": notice.id})) else {
+                return;
+            };
+            if let Ok(mut doing) = self.doing.lock() {
+                *doing = Some(Doing {
+                    of: of.clone(),
+                    got,
+                    line: String::new(),
+                    stands: How(Arc::new(Mutex::new(Stands::ToDo))),
+                });
             }
-        };
-        match stands.now() {
+        }
+        let now = self.doing.lock().ok().and_then(|doing| {
+            let one = doing.as_ref()?;
+            Some((one.stands.now(), one.line.clone()))
+        });
+        match now {
             // What it looked up is told in a turn of its own, and until then it isn't done.
-            Stands::Over if !self.looks_for(&line.line) => self.had(due, notice, &line.line),
-            Stands::ToDo if self.senses.open() && !self.somebody_speaks() => {
-                stands.is(Stands::Begun);
-                self.do_it(line, stands, on);
+            Some((Stands::Over, line)) if !self.looks_for(&line) => self.had(due, notice, &line),
+            Some((Stands::ToDo, _)) if self.senses.open() && !self.somebody_speaks() => {
+                self.do_it(on);
             }
             _ => {}
         }
@@ -246,8 +241,8 @@ impl Mind {
     /// Memory's id of who asked for what the lamp does itself as `line`, though they may not be there.
     pub(crate) fn asked_before(&self, line: &str) -> Option<String> {
         let doing = self.doing.lock().ok()?;
-        let one = doing.as_ref().filter(|one| one.line.line == line)?;
-        one.person.clone()
+        let one = doing.as_ref().filter(|one| one.line == line)?;
+        one.got["person"].as_str().map(str::to_owned)
     }
 
     /// Whether somebody speaks, or something is being said or worded.
@@ -286,12 +281,24 @@ impl Mind {
         }
     }
 
-    fn do_it(self: &Arc<Self>, line: Line, stands: How, on: &Handle) {
-        let mind = self.clone();
-        let line = Line {
-            start_us: clock::now_us(),
-            ..line
+    /// Begins it, as a line made only now: the time in it is this one's, and each try is a line of its own,
+    /// since one that a mute ended counts as answered.
+    fn do_it(self: &Arc<Self>, on: &Handle) {
+        let begun = self.doing.lock().ok().and_then(|mut doing| {
+            let one = doing.as_mut()?;
+            one.stands.is(Stands::Begun);
+            Some((one.of.clone(), one.got.clone(), one.stands.clone()))
+        });
+        let Some((of, got, stands)) = begun else {
+            return;
         };
+        let line = self.line_of(&of, &got);
+        if let Ok(mut doing) = self.doing.lock()
+            && let Some(one) = doing.as_mut()
+        {
+            one.line.clone_from(&line.line);
+        }
+        let mind = self.clone();
         on.spawn(async move {
             let began_us = line.start_us;
             // None: answered with a newer line of theirs, or ended by their stop.
