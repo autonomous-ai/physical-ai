@@ -61,7 +61,7 @@ over a settled one (`pai-gate`, `pai-mind`, the voice's cut); who asks whether a
 line was called takes it (`pai-voice`, `pai-act`, `pai-tasks`). A line the model
 is asked about gets an early verdict, not called and with no `kind`, once its
 words are read, so the voice doesn't hold its turn; a line that asked for a stop or a
-pause gets none. It is settled by the model's answer, or at once when it can't be asked. It also says two facts for the model that
+pause gets none. It is settled by the model's answer (one for somebody else as soon as anybody speaks, or is asked about once more: rule 3), or at once when it can't be asked. It also says two facts for the model that
 answers the line (contract 0.122): `over`, what the lamp was at as the line was
 said (`words`, `move`, both, or absent), and `stop_sound`, that `pai-stop` heard
 what may be a stop in it or just before it; and `ended_us`, when the line ended.
@@ -103,6 +103,16 @@ A line is called, in this order:
    said before, with the lamp's own words, so "And tomorrow?" after an answer is known for what it is, and what the lamp itself was saying as the line was heard (contract 0.356). How long ago the lamp
    spoke calls nothing by itself. No rule of this program's weighs the answer. **So a line it takes
    wrongly as the lamp's is answered.** `pai-mind` starts its answer on the settled verdict.
+
+**With `--judge talk`, one for somebody else is asked about once more if nobody answers it.** Without it nothing waits: the
+stream's model alone says yes to nearly every line that nobody answered. Whoever isn't sure that they were meant waits a
+moment, and answers if nobody else does. So a line the model took for a person's, or for the phone, itself, a pet or a
+radio is not settled yet. As soon as anybody says a word, the lamp too, it is, as not called. When nobody has for 3.4 s, the time in
+which nine in ten questions of a real talk are answered (`among-themselves/people.py`), the same question is asked with one
+fact more: "Nobody has answered it, for 3 s." The model's word on that is the last. An answer to
+somebody else doesn't wait for such a line: the voice and the talk are told on `call/pause` that it was for others, also when
+that is known only after its end. A line whose sound was like "stop" isn't looked at so: the lamp stands still until it is
+settled. The lamp's own remarks wait, and so does its look at whoever spoke, up to 3.4 s and one more question. The journal says "nobody had answered it: asked again".
 
 **No answer is not a no.** With no key, no network, an error or a word it wasn't offered, nobody knows
 whom the line was said to: it isn't called, and the journal says so ("no answer", or "nobody could be asked"). The
@@ -266,6 +276,14 @@ answer beside "done" and "go on waiting" (`at_a_longer_pause.md`): it is time to
 "done" does, and the talk answers the words there are ("Who wrote what?"), so nobody who trails off, or whose last word
 speech to text lost, stands before a silent lamp. The second is kept: a line over with the
 same words is settled by it. With no model in reach it says `not_known`, and the sound decides.
+
+## While they still speak
+
+A line nothing has called yet is asked about as its words come (`hearing/line` with words and no `until_us`): one question at
+a time, always with the newest words, whom it was said to (`for_me.md`). The talk's model answers it, not the judge: asked on
+part of a line, the judge took 20 of 28 lines between people for the lamp's, and the talk's model none or one. A yes is said
+once, as `seems_for_it` on `call/verdict` (contract [0.399](contract/0.399.md)), and no more is asked. It calls nothing: the
+light alone goes by it, until the line is settled. A no, or no answer, isn't said. With no talk there, nobody is asked.
 
 ## A typed line
 

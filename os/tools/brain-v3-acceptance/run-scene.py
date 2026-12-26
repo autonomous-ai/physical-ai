@@ -68,6 +68,8 @@ REMINDER_ASKED = os.path.join(SCENE_FILES, "reminder-asked.model.json")
 YOURS_LATER = os.path.join(SCENE_FILES, "yours-later.model.json")
 ASKED_WHILE_WRITING = os.path.join(SCENE_FILES, "asked-while-writing.model.json")
 TOLD_TO_SLEEP = os.path.join(SCENE_FILES, "told-to-sleep.model.json")
+SEE_SAYS = os.path.join(SCENE_FILES, "see-says.model.json")
+SEE_UNWATCHED = os.path.join(SCENE_FILES, "see-unwatched.model.json")
 SLIDE_LOOK = os.path.join(SCENE_FILES, "slide-look.model.json")
 SLIDE_JOB = os.path.join(SCENE_FILES, "slide-job.model.json")
 ASLEEP_CALLED_OFF = os.path.join(SCENE_FILES, "asleep-called-off.model.json")
@@ -447,6 +449,8 @@ SCENES = {
                              run=(*LOOP, "--mind-script", SLEEPS_AND_RINGS)),
     "story-due": dict(file="story-due.scene", at="10:00", speed=1, run=(*LOOP, "--mind-script", STORY_DUE)),
     "slide-waits": dict(file="slide-waits.scene", at="10:00", speed=1, run=(*LOOP, "--mind-script", SLIDE_WAITS)),
+    "see-says": dict(file="see-says.scene", at="10:00", speed=1, run=("--brain", "--mind-script", SEE_SAYS)),
+    "see-unwatched": dict(file="see-unwatched.scene", at="10:00", speed=1, run=("--brain", "--settings", "--mind-script", SEE_UNWATCHED)),
     "slide-look": dict(file="slide-look.scene", at="10:00", speed=1, run=("--brain", "--mind-script", SLIDE_LOOK)),
     "slide-job": dict(file="slide-job.scene", at="10:00", speed=1,
                       run=("--brain", "--tasks", "--tasks-for", "15", "--mind-script", SLIDE_JOB)),
@@ -543,6 +547,19 @@ def child_environment(release_dir):
     return environment
 
 
+def in_session(leader):
+    """Every program that runs in the session `leader` began, itself too."""
+    found = []
+    for line in subprocess.run(["ps", "-A", "-o", "pid=", "-o", "stat="], capture_output=True, text=True, check=True).stdout.splitlines():
+        pid, stat = line.split()[:2]
+        try:
+            if not stat.startswith("Z") and os.getsid(int(pid)) == leader:
+                found.append(int(pid))
+        except (ProcessLookupError, PermissionError):
+            pass
+    return found
+
+
 class Pids:
     """The pids of what this run started, kept in a file of the run's folder; only these are stopped."""
 
@@ -567,10 +584,22 @@ class Pids:
                 process.kill()
                 process.wait()
 
-    def cut(self, name):
-        """As the power going: it and all it started end at once, with no word to any of them. Each was started in a session of its own."""
+    def cut(self, name, wait=10.0):
+        """As the power going: it and all it started end at once, with no word to any of them, and none is left when this returns. It was
+        started in a session of its own, and `pai-sim` gives each program a group of its own in it: ended by its group alone, the old lamp's
+        programs went on beside the new lamp for up to a second, and it was told of somebody who wasn't there (26 Dec, 9 plays of 30)."""
         process = self.running.pop(name)
-        os.killpg(process.pid, signal.SIGKILL)
+        until = time.monotonic() + wait
+        while its := in_session(process.pid):
+            if time.monotonic() > until:
+                raise Failed("a program outlived the power")
+            for pid in its:
+                try:
+                    os.kill(pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+            process.poll()
+            time.sleep(0.01)
         process.wait()
 
     def stop_all(self):

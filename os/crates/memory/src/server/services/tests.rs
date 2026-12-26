@@ -2436,3 +2436,198 @@ fn learn_has_the_days_that_are_over_written_down_and_nothing_twice() {
     stop.stop();
     worker.join().unwrap();
 }
+
+/// The talk's two requests over a real local bus. Repeated synthetic lines
+/// keep the seeded vectors reproducible. Only query inference is timed.
+/// Use the pinned model and tokenizer from deploy/product/models.json.
+#[test]
+#[ignore = "local timing with the product's semantic model"]
+fn time_spoken_recall_over_bus() {
+    use crate::semantic::local::{Local, Model};
+    use sha2::{Digest, Sha256};
+    use std::sync::mpsc;
+    use std::time::Instant;
+
+    struct Timed(Days, mpsc::Sender<u128>);
+    impl crate::server::Memory for Timed {
+        fn answer(&mut self, line: &[u8], now: u64) -> crate::protocol::Answer {
+            let start = Instant::now();
+            let answer = crate::days_protocol::answer(&mut self.0, line, now);
+            self.1.send(start.elapsed().as_micros()).unwrap();
+            answer
+        }
+    }
+    let _turn = one_store_at_a_time();
+    let root = PathBuf::from(format!("/tmp/lmr96-{}", std::process::id()));
+    fs::create_dir(&root).unwrap();
+    let scratch = Scratch(root);
+    let bus = Bus::new(scratch.0.join("b")).unwrap();
+    let mut server = Server::bind(&scratch.0.join("m")).unwrap();
+    server
+        .bind_with(|op| {
+            let (name, ty, allowed) = op.descriptor();
+            let caller = Caller {
+                pid: std::process::id(),
+                uid: 0,
+                unit: Some(MIND.unit.into()),
+            };
+            service::Server::bind_private_for_test(
+                &bus,
+                name,
+                ty,
+                "memory",
+                &rooted(allowed),
+                caller,
+            )
+        })
+        .unwrap();
+    let dir = PathBuf::from(pai_env::var("PAI_MEMORY_SEMANTIC_MODEL").unwrap());
+    let pins: Value =
+        serde_json::from_str(include_str!("../../../../../deploy/product/models.json")).unwrap();
+    let digest = |file: &str| {
+        pins["models"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|pin| pin["path"] == format!("/opt/pai/memory/models/semantic/{file}"))
+            .unwrap()["sha256"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    let model = Model::open(&dir, &digest("model.onnx"), &digest("tokenizer.json")).unwrap();
+    let phrases = [
+        "I put the violin beside the blue suitcase in the attic",
+        "Please check my calendar for a meeting after lunch",
+        "Do you remember who I met for coffee in the garden?",
+        "I take the train at seven when I visit my sister",
+        "The bread is in the oven and the timer is on",
+        "Tell me when the light on my desk turns red",
+        "Can you find the notebook from my morning meeting?",
+        "I left the umbrella by the door at work",
+        "There are two bags on the floor near my window",
+        "Where did we leave the invitation to the party?",
+        "My jacket needs a button and the coat needs mending",
+        "I need a ticket for my trip to the coast",
+    ];
+    let vectors: Vec<Vec<u8>> = phrases
+        .iter()
+        .map(|p| {
+            model
+                .embed(p)
+                .unwrap()
+                .into_iter()
+                .flat_map(f32::to_le_bytes)
+                .collect()
+        })
+        .collect();
+    let (record, store_time) = mpsc::channel();
+    let (report, model_time) = mpsc::channel();
+    let mut store = Days::open(
+        Options {
+            dir: scratch.0.join("store"),
+            keep_days: 30,
+            local: LocalTime::Offset(0),
+        },
+        NOW,
+    )
+    .unwrap();
+    store
+        .enable_semantic(Box::new(
+            Local::new(
+                "fixture",
+                Box::new(move |text| {
+                    let started = Instant::now();
+                    let result = model.embed(text);
+                    report.send(started.elapsed().as_micros()).unwrap();
+                    result
+                }),
+            )
+            .with_exchanges(true),
+        ))
+        .unwrap();
+    store.enable_recall_fused();
+    store.enable_correction_pull();
+    let tx = store.db.transaction().unwrap();
+    for person in ["everyone", PERSON] {
+        tx.execute("INSERT OR IGNORE INTO people(person) VALUES(?1)", [person])
+            .unwrap();
+    }
+    {
+        let mut entry = tx.prepare("INSERT INTO entries(person,id,kind,at_unix_ms,day,heard,said,text,used_unix_ms,active) VALUES(?1,?2,'exchange',?3,'2026-10-13',?4,'All right.','',?3,1)").unwrap();
+        let mut search = tx
+            .prepare("INSERT INTO search(rowid,body) VALUES(?1,?2)")
+            .unwrap();
+        let mut speaker = tx
+            .prepare("INSERT INTO speakers(rid,speaker) VALUES(?1,?2)")
+            .unwrap();
+        let mut vector = tx
+            .prepare("INSERT INTO semantic_vectors(rid,model,vector) VALUES(?1,'fixture',?2)")
+            .unwrap();
+        for i in 0..9600 {
+            let room = i < 9000;
+            let id = if room { i + 1 } else { i - 8999 };
+            let at = NOW - (9600 - i) as u64 * 6000;
+            let k = i % phrases.len();
+            entry
+                .execute(rusqlite::params![
+                    if room { "everyone" } else { PERSON },
+                    id,
+                    at,
+                    phrases[k]
+                ])
+                .unwrap();
+            let rid = tx.last_insert_rowid();
+            search.execute(rusqlite::params![rid, phrases[k]]).unwrap();
+            vector.execute(rusqlite::params![rid, vectors[k]]).unwrap();
+            if room && i % 3 == 0 {
+                speaker.execute(rusqlite::params![rid, PERSON]).unwrap();
+            }
+        }
+    }
+    tx.commit().unwrap();
+    let stop = server.stopper();
+    let worker = thread::spawn(move || {
+        server
+            .run(&mut Timed(store, record), &mut || NOW, &mut |_| {})
+            .unwrap()
+    });
+    let mut recall = client(&bus, Operation::Recall);
+    let mut serial = 0;
+    for (case, query) in [
+        ("topic", "Where did I put the violin?"),
+        (
+            "wide",
+            "Tell me about my meeting and the ticket for the train to work",
+        ),
+        ("miss", "Does anyone own a telescope?"),
+    ] {
+        let mut replies = [None, None];
+        for run in 0..11 {
+            for (phase, words) in [true, false].into_iter().enumerate() {
+                let body = json!({"op":"recall","person":PERSON,"query":query,"with_room":true,
+                   "fused":true,"words_first":words,"limit":200,"max_bytes":32768,
+                   "recall_v2":true,"stem":true,"told_first":true});
+                serial += 1;
+                let id = format!("q{serial}");
+                let start = Instant::now();
+                let answer = recall.call(&id, &body, Duration::from_secs(30)).unwrap();
+                let us = start.elapsed().as_micros();
+                let store = store_time.recv_timeout(WAIT).unwrap();
+                let embed = if words {
+                    0
+                } else {
+                    model_time.recv_timeout(WAIT).unwrap()
+                };
+                assert_eq!(answer["ok"], true);
+                let count = answer["entries"].as_array().unwrap().len();
+                assert_eq!(count, if words && case == "miss" { 0 } else { 200 });
+                let hash = format!("{:x}", Sha256::digest(answer.to_string().as_bytes()));
+                assert_eq!(replies[phase].get_or_insert_with(|| hash.clone()), &hash);
+                eprintln!("BUS96 {case} {run} {phase} {count} {us} {store} {embed} {hash}");
+            }
+        }
+    }
+    stop.stop();
+    worker.join().unwrap();
+}

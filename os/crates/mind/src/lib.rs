@@ -240,10 +240,7 @@ impl Line {
 
     /// Whether an answer to `other` is told the same of how it was called ([`Self::why`]).
     fn called_as(&self, other: &Self) -> bool {
-        self.why == other.why
-            || self.worded()
-                && self.is_note() == other.is_note()
-                && name_note(self) == name_note(other)
+        self.why == other.why || self.worded() && self.is_note() == other.is_note()
     }
 
     /// Whether words of it came.
@@ -358,15 +355,10 @@ fn all_said(
             continue;
         }
         text.push_str(&format!(
-            "({ago} s ago, {who}, not answered yet:) {}{}{}{}\n",
+            "({ago} s ago, {who}, not answered yet:) {}{}{}\n",
             earlier.words.replace(['\n', '\r'], " "),
             if earlier.early {
                 " (as first heard: some words may be wrong or missing)"
-            } else {
-                ""
-            },
-            if misnamed(earlier.called.why, &earlier.words) {
-                MISNAMED
             } else {
                 ""
             },
@@ -555,46 +547,6 @@ fn person_with(n: Option<u64>, world: Option<&Value>) -> Option<String> {
     pai_msgs::known::is_person_id(person).then(|| person.to_owned())
 }
 
-/// Beside an earlier line that [`misnamed`] is true of.
-const MISNAMED: &str = " (they called you by your name, which was written down wrong)";
-
-/// Whether the lamp's name was heard in a line whose `words` don't have it: its sound was known
-/// (`why`), and speech to text wrote it as another word, or left it out.
-fn misnamed(why: Option<pai_msgs::CalledWhy>, words: &str) -> bool {
-    why == Some(pai_msgs::CalledWhy::Name) && !call::names_the_lamp(words)
-}
-
-/// What the model is told of a line said to the lamp when its words don't have its name. Told nothing
-/// of it, it asked about the word: "you called me Halen again, is that me?" (the test lamp, 25 Dec).
-/// A line taken as said to it by its words alone may have the name in it too: "Hey Lamp" was written
-/// as another word 35 of 37 times (26 Dec). There it isn't sure, and is told so, as the judge is
-/// ([`for_me`]). That the word was written wrong is not enough: it is told that they never said it.
-/// This stands with the line being answered alone; beside an earlier one only the sure one does
-/// ([`MISNAMED`]), as told of each ordinary line it took their words for its name.
-fn name_note(line: &Line) -> &'static str {
-    use pai_msgs::CalledWhy::{ForMe, Name};
-    match line.why {
-        Some(Name | ForMe) if call::names_the_lamp(&line.words) => "",
-        Some(Name) => {
-            "\n\nThey called you by your name as they began this line: you know the sound of it. \
-             It was written down wrong, so its words have another word there, or none. If the line \
-             is only such a word, they said \"Lamp\" and nothing more: they are calling you and \
-             want to hear that you're there. They never said the word that was written, so they'd \
-             be puzzled to be asked about it. Where you asked about such a word before, the \
-             writing was wrong, not they."
-        }
-        Some(ForMe) => {
-            "\n\nThis line was said to you, and your name isn't in its words. If it is only a \
-             name, a place or another short word that asks nothing, then most likely they said \
-             \"Lamp\" and it was written down wrong. They are calling you and want to hear that \
-             you're there. They never said the word that was written, so they'd be puzzled to be \
-             asked about it. Where you asked about such a word before, the writing was wrong, not \
-             they. If it says more, it means what it says, and a name in it is whoever they mean."
-        }
-        _ => "",
-    }
-}
-
 /// What the model is told of a line whose words are early ones (contract 0.133); nothing for any
 /// other.
 fn early_note(line: &Line) -> &'static str {
@@ -735,8 +687,6 @@ pub struct Own {
     pub as_is: bool,
     /// The line and the ask it was said for, as the voice names them.
     pub of: Vec<String>,
-    /// The lamp was called by its name in it, and `text` has another word there, or none.
-    pub misnamed: bool,
     /// Of one cut short: the words it never got to say ([`held::parts`]).
     pub unheard: String,
 }
@@ -768,8 +718,6 @@ struct LineKept {
     id: String,
     words: String,
     by: Sayer,
-    /// As [`Own::misnamed`].
-    misnamed: bool,
     /// As [`Line::care`].
     care: bool,
     at_us: u64,
@@ -956,8 +904,9 @@ pub trait Senses: Send + Sync + 'static {
         None
     }
     /// The camera's newest picture ([`see`]), taken at `since_us` or later on the host's monotonic
-    /// clock (0: whenever), or why there is none: none by default. Blocking.
-    fn see(&self, _since_us: u64) -> Result<see::Seen, &'static str> {
+    /// clock (0: whenever), or why there is none: none by default. `they_asked`: a person's own words
+    /// ask for it now, which is their yes to this one also while the lamp doesn't watch. Blocking.
+    fn see(&self, _since_us: u64, _they_asked: bool) -> Result<see::Seen, &'static str> {
         Err(see::why::AWAY)
     }
     /// What is set up of one of [`status::OF`], as the model is told it ([`status`]): away by
@@ -1313,6 +1262,8 @@ and what you can do instead.\n",
 - They ask what time it is. You: \"Ten past twelve.\"\n\
 - They ask what you told them about something. You call recall with its words, and then you tell them \
 what you said.\n\
+- They ask what they wanted you to remember yesterday. You call recall with that day alone, and then you \
+tell them all of it.\n\
 - They ask what a ticket costs, and what you know of it is from another day. You call web_search: it \
 may have changed.\n\
 - They ask what it's like outside, and your look on the web brought nothing. You: \"Can't tell from \
@@ -1550,7 +1501,8 @@ pub fn prompt_remembering(
 
 /// What is on and off now of what the lamp does by itself, by the names `set_setting` takes. Told
 /// nothing, the talker took "stop watching my desk" for talk and said that it had stopped, and "send
-/// the reports again" for a stop (the main test lamp, 25 Dec).
+/// the reports again" for a stop (the main test lamp, 25 Dec). While it doesn't watch it is also told what is
+/// still so of a look they ask for: what else it is told then says that its eyes are shut.
 pub fn set_note(set: &[(&str, bool)]) -> String {
     if set.is_empty() {
         return String::new();
@@ -1558,11 +1510,15 @@ pub fn set_note(set: &[(&str, bool)]) -> String {
     let each: Vec<String> = (set.iter())
         .map(|(name, on)| format!("{name} is {}", if *on { "on" } else { "off" }))
         .collect();
-    format!(
+    let mut note = format!(
         "\n\nYour settings now: {}. Only {} changes one.",
         each.join(", "),
         acts::SET_SETTING
-    )
+    );
+    if set.contains(&(pai_msgs::WATCHING_DESK, false)) {
+        note.push_str(see::UNWATCHED);
+    }
+    note
 }
 
 /// What the talker is told when the stream has said nothing of what it sees. Told nothing, it made
@@ -2115,7 +2071,6 @@ impl Mind {
                     id: earlier.line.clone(),
                     words: earlier.words.clone(),
                     by: Sayer::seen(earlier.face.as_deref(), world.as_ref()),
-                    misnamed: misnamed(earlier.called.why, &earlier.words),
                     care: care.turn,
                     at_us: clock::now_us(),
                 });
@@ -2124,7 +2079,6 @@ impl Mind {
                 id: line.line.clone(),
                 words: line.words.clone(),
                 by: by.clone(),
-                misnamed: misnamed(line.why, &line.words),
                 care: line.care,
                 at_us: clock::now_us(),
             });
@@ -2470,6 +2424,7 @@ impl Mind {
                     (ask.messages).push(serde_json::json!({"role": "assistant", "content": said}));
                 }
                 ask.messages.push(written_note(&written, &ask.tools));
+                self.whole_so_far(answer, told).await;
                 answer.after_acts = true;
                 continue;
             }
@@ -2490,6 +2445,7 @@ impl Mind {
                     return quiet::CUT;
                 }
             }
+            self.whole_so_far(answer, told).await;
             let results = self
                 .act(turn, line, (&settings, &apps), (&calls, &asked), answer)
                 .await;
@@ -2734,6 +2690,16 @@ impl Mind {
     /// Whether a line after `turn`'s took back what was asked before it ([`repair::takes_back`]).
     fn taken_back(&self, turn: u64) -> bool {
         self.said_no.load(Ordering::SeqCst) > turn
+    }
+
+    /// What a round said, from the byte `told` of the answer, is whole, and the next words come only after
+    /// what it called and another round. The voice begins a sentence at the space after it, so without one
+    /// "Let me look." was heard with what it saw, 1.3 s late (the test lamp, 26 Dec). With the talk cut
+    /// meanwhile nothing goes, and what those words promised is asked all the same.
+    async fn whole_so_far(&self, answer: &mut Answer, told: usize) {
+        if answer.stopped.is_none() && !answer.spaced && !answer.text[told..].trim().is_empty() {
+            self.send(answer, " ".to_owned()).await;
+        }
     }
 
     /// The model's words sent on, each mark among them kept until the words it stands before.
@@ -4242,7 +4208,6 @@ impl Mind {
                 cut: false,
                 as_is: !just.whole,
                 of: vec![just.line.clone()],
-                misnamed: false,
                 unheard: String::new(),
             }));
         }
@@ -4261,7 +4226,6 @@ impl Mind {
                         cut: false,
                         as_is: false,
                         of: vec![kept.id.clone()],
-                        misnamed: kept.misnamed,
                         unheard: String::new(),
                     })
                     .filter(|line| line.ago < OWN_KEEPS),
@@ -4329,7 +4293,8 @@ impl Mind {
     ) -> Value {
         let senses = self.senses.clone();
         let since_us = there.map_or(0, |(_, since_us)| since_us);
-        let seen = tokio::task::spawn_blocking(move || senses.see(since_us)).await;
+        let they_asked = !line.is_note() && !self.at_its_time(&line.line);
+        let seen = tokio::task::spawn_blocking(move || senses.see(since_us, they_asked)).await;
         let (told, bytes) = match seen {
             Ok(Ok(seen)) => {
                 let world = self.world().await;

@@ -3478,6 +3478,18 @@ async fn who_has_just_left_the_desk_and_how_the_air_is_are_told_to_the_skill_que
             air(json!({"feel": "stuffy", "dust":"not_elevated"})),
             "Stuffiness from CO₂: stuffy.\nFine dust is not elevated.\n",
         ),
+        (
+            air(json!({"feel": "fresh", "dust":"not_elevated"})),
+            "Stuffiness from CO₂: not stuffy.\nFine dust is not elevated.\n",
+        ),
+        (
+            air(json!({"feel": "unknown", "dust":"not_elevated"})),
+            "Fine dust is not elevated.\n",
+        ),
+        (
+            air(json!({"feel": "stuffy", "dust":"dusty"})),
+            "Stuffiness from CO₂: stuffy.\nThe air is dusty.\n",
+        ),
         (unknown, ""),
     ] {
         let water = skill("sip-of-water", "A hint to drink.", &[], false);
@@ -4439,11 +4451,12 @@ async fn the_newest_picture_alone_goes_large() {
 #[test]
 fn the_picture_is_asked_small() {
     use crate::glimpse::LONGEST;
-    use pai_msgs::camera_glimpse::{self, LEAST_SIDE, longest_asked};
-    assert_eq!(longest_asked(&json!({ "longest": LONGEST })), Some(LONGEST));
+    use pai_msgs::camera_glimpse::{self, LEAST_SIDE, asked};
+    let longest = |body: serde_json::Value| asked(&body).map(|ask| ask.longest);
+    assert_eq!(longest(json!({ "longest": LONGEST })), Some(LONGEST));
     assert!((LEAST_SIDE..camera_glimpse::LONGEST).contains(&LONGEST));
     let newest = crate::glimpse::NEWEST;
-    assert_eq!(longest_asked(&json!({ "longest": newest })), Some(newest));
+    assert_eq!(longest(json!({ "longest": newest })), Some(newest));
 }
 
 /// The camera's answers as the stream takes them: a picture only with a good `Glimpse` and a
@@ -7428,5 +7441,53 @@ async fn a_name_confirmed_in_the_first_words_is_none_in_others() {
                 "{first_read}, {judged}: {told}"
             );
         }
+    }
+}
+
+#[tokio::test]
+async fn eyes_shut_replaces_an_old_focus_and_even_a_recent_picture() {
+    let first = RECORD.replace("actions:", "attending: thing, the mug\nactions:");
+    let model = Scripted::new(vec![Turn::says(&[&first]), Turn::says(&[RECORD])]);
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    stream.poll(1_000_000, &awake(), Fresh::default());
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    let world = json!({"signals":{"eyes_shut":{"why":"desk","since_us":1_000_001}}});
+    let view = crate::stream::view(Some(&world), Some(true));
+    let mut asked = called("What colour is my mouse?");
+    asked.frames.push(Frame {
+        at_us: 1_000_000,
+        jpeg: b"old".to_vec(),
+        changed_pct: None,
+        large: None,
+    });
+    stream.poll(2_000_000, &view, asked);
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    assert!(stream.eyes(2_000_000).unwrap().contains("the mug"));
+    let asks = model.asked();
+    let last = &asks.last().unwrap();
+    assert!(last.words.contains("You stopped watching their desk"));
+    assert!(last.words.contains("You can't open them yourself"));
+    assert!(
+        last.words
+            .contains("your voice takes that one picture and answers")
+    );
+    assert!(!last.words.contains("Your eyes: on"));
+    assert!(last.messages.last().unwrap()["content"].is_string());
+}
+
+#[tokio::test]
+async fn eyes_shut_by_the_gate_never_offers_the_talk_a_picture() {
+    for reason in ["slide", "mute", "desk"] {
+        let model = Scripted::new(vec![Turn::says(&[RECORD])]);
+        let mut stream = Stream::new(model.clone(), "opening".into());
+        let world = json!({"signals":{"eyes_shut":{"why":reason}}});
+        let mut view = crate::stream::view(Some(&world), Some(true));
+        // The direct gate reader can hear the close before the world does.
+        view.closed = true;
+        stream.poll(2_000_000, &view, Fresh::default());
+        tokio::task::yield_now().await;
+        let asks = model.asked();
+        assert_eq!(asks.len(), 1);
+        assert!(!asks[0].words.contains("takes that one picture"));
     }
 }

@@ -99,6 +99,31 @@ synthetic history, run `cargo test -p pai-memory --lib time_room_recall -- --ign
 from `os/`. This measures the memory protocol including JSON, without the bus
 or an embedding model.
 
+When looking for corrections, memory reads the words of each candidate
+once, before comparing it to earlier lines. This does not change which
+later exchanges can qualify, how many are pulled or their order. The
+parsed words last only through this lookup.
+
+For the same pair over the local bus with the product model, set
+`PAI_MEMORY_SEMANTIC_MODEL` to a directory containing `model.onnx` and
+`tokenizer.json` matching the pins in `deploy/product/models.json`.
+From `os/` run
+
+```sh
+cargo test --release --locked -p pai-memory --lib time_spoken_recall_over_bus -- --ignored --nocapture
+```
+
+The test seeds 9,000 room exchanges and 600 personal ones from twelve
+repeated synthetic sentences. It uses a real local client and server in
+one process, with the caller's service identity supplied by the test.
+Each `BUS96` row gives the query group, repetition (0 is the first),
+phase (0 for words, 1 for the fused reply), result count, round trip,
+time in the store, model time and reply digest. All times are microseconds.
+The model starts with the first request and its duration is reported on
+the second. It can overlap the first lookup. Subtracting store time from
+the round trip gives bus and service overhead, including JSON handling.
+Startup and loading the history are outside the measurement.
+
 ### The owner's name
 
 A person's name passes between programs only as a private service (the PM's

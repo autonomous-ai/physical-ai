@@ -304,7 +304,6 @@ mod tests {
             cut: false,
             as_is: false,
             of: Vec::new(),
-            misnamed: false,
             unheard: String::new(),
         };
         assert_eq!(

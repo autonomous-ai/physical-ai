@@ -2393,6 +2393,14 @@ impl Days {
             later.len(),
             started.elapsed().as_millis()
         );
+        // Compare the same pairs in scan order without parsing each
+        // later sentence once per hit. Keep the original scan bound.
+        let later: Vec<_> = later
+            .into_iter()
+            .filter_map(|(id, at, heard)| {
+                search::Correction::read(&heard).map(|change| (id, at, change))
+            })
+            .collect();
         if later.is_empty() {
             return Ok(false);
         }
@@ -2410,12 +2418,13 @@ impl Days {
             .into_iter()
             .enumerate()
             .map(|(rank, (at, line, words))| {
+                let topics = search::topic_words(words);
                 let ids = later
                     .iter()
-                    .filter(|(id, later_at, heard)| {
+                    .filter(|(id, later_at, change)| {
                         *later_at > at
                             && *later_at <= at.saturating_add(PULL_WITHIN_MS)
-                            && search::follows_up(words, heard)
+                            && change.follows(&topics)
                             && match found.get(id) {
                                 Some(&below) => below > rank && moved.insert(*id),
                                 None => taken.insert(*id),

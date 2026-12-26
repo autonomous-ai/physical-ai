@@ -57,6 +57,7 @@ SCENES += ("reminder-asked", "asked-while-writing")
 SCENES += ("made-asleep", "made-timers-whole")
 SCENES += ("yours-later",)
 SCENES += ("act-sounds", "act-sounds-talk", "act-sounds-stop")
+SCENES += ("see-says", "see-unwatched")
 SCENES += ("come-back", "made-returns", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "skill-yes")
 SCENES += ("memory-put-right", "words-of-harm", "forget-everything", "unplug-asks")
 SCENES += ("asked-from-then-on",)
@@ -2973,6 +2974,40 @@ def scene_slide_look(messages, report, args, requests):
     report.check(not before, "cut-stays-cut", "neither question it cut was answered" if not before else f"answered all the same ({ns(before)})")
     after = [m for m in said if m.n > last[0]]
     report.check(len(after) == 1, "looks-again", f"after it opened for good one answer: {len(after)}; {where}")
+
+
+def scene_see_says(messages, report, args, requests):
+    """They are told that it looks, once and before the picture's answer: in the call's `say`, or in what the model wrote beside
+    the call and then not in both. Each question has one picture. Stopped while it looks, it tells nothing it saw. How early the
+    first words sound isn't seen here: the virtual lamp's voice says an answer once it is whole."""
+    said = " ".join(m.payload["text"].lower() for m in on(messages, "voice/line") if m.payload.get("by") == "lamp" and m.payload.get("text"))
+    for name, first, answer in (("says-it-looks", "let me look", "green plant"), ("says-its-own", "your desk", "red cup")):
+        times = said.count(first), said.count(answer)
+        report.check(times == (1, 1) and said.index(first) < said.index(answer), name,
+                     f"\"{first}\" {times[0]} time(s), then \"{answer}\" {times[1]} (wanted one of each, in that order)")
+    both = said.count("one moment")
+    report.check(not both, "not-both", f"the call's words {both} time(s) beside its own (wanted none)")
+    report.check("yellow" not in said, "stops-looking", "what it saw after their stop wasn't told" if "yellow" not in said else "it told what it saw after their stop")
+    pictured = [r for r in requests or [] if has_picture(r)]
+    report.check(len(pictured) == 3, "one-picture-each", f"{len(pictured)} ask(s) of the model with a picture for 3 questions")
+
+
+def scene_see_unwatched(messages, report, args, requests):
+    """Asked not to watch, it still looks once when they ask what only a picture tells, and the wish stays as it was. With the
+    camera shut it has no picture, whoever asks."""
+    said = [m for m in on(messages, "voice/line") if m.payload.get("by") == "lamp" and m.payload.get("text")]
+    heard = lambda words: [m for m in said if words in m.payload["text"].lower()]
+    yes = [(m.n, (m.payload.get("seen_activity") or {}).get("allowed")) for m in on(messages, "consent/state")]
+    off = next((i for i, (_, allowed) in enumerate(yes) if allowed is False), None)
+    report.check(off is not None and not any(allowed for _, allowed in yes[off:]), "stays-off",
+                 "it watched until they asked it not to, and not since" if off is not None else "never told off")
+    answer = heard("mouse is black")
+    first = off is not None and len(answer) == 1 and answer[0].n > yes[off][0]
+    report.check(first, "looks-when-asked", f"what it saw was told {len(answer)} time(s) after the wish ({ns(answer)})")
+    shut = heard("eyes are shut")
+    report.check(len(shut) == 1, "shut-is-shut", f"with the camera shut it said so {len(shut)} time(s)")
+    pictured = [r for r in requests or [] if has_picture(r)]
+    report.check(len(pictured) == 1, "one-picture", f"{len(pictured)} ask(s) of the model with a picture, for the one question that could have one")
 
 
 def scene_slide_job(messages, report, args, requests):

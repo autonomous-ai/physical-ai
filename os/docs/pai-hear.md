@@ -175,6 +175,12 @@ Today the voice brings the better words on `mind/hear`, with `again` or `none_he
   whether they have finished. If they go on, that reading is let go and the next pause begins another. Once it is there
   and they still pause, the open line comes again with it, for the same `until_us` ([contract 0.361](contract/0.361.md)),
   so that an answer is begun on the words that count.
+- **A sure opening name** belongs to the recording, including the whole reread. A line that already says
+  Lamp stands. Otherwise the same reader of opening addresses as in the judge replaces just the name.
+  When the whole greeting was written as one word, the word needs its own punctuation and agreement
+  from the recording. Either the next word starts after the sound of the name, or, for untimed Parakeet,
+  Nova hears that same next word first from there. A later match never cuts words off a request.
+  No answer waits for that reading. A name beside somebody else's voice still takes the separate path above.
 - **A sound like the name** (`name/heard`, however unsure) begins the second reading at the line's pause too. It calls
   nothing and is told to nobody: it is there without waiting if something calls the line.
 - **Called in the middle of a pause** (the first words have to say it, as the name wasn't sure by its sound), the line is

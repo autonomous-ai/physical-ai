@@ -272,6 +272,8 @@ pub(crate) struct Grown {
     doing_since: Option<(DoingNow, u64)>,
     /// The seen-activity yes, as the voice last said it, and when.
     seen_activity: Option<(u64, bool)>,
+    /// A kept no, as distinct from a missing or unreadable preference.
+    desk_off: Option<pai_msgs::EyesShut>,
     focus: Option<(u64, FocusSeen)>,
     /// When a laugh was last heard.
     laughed_at: Option<u64>,
@@ -1295,6 +1297,13 @@ impl World {
     /// drops what the person is doing at once.
     pub fn consent(&mut self, consents: &ConsentState, at_us: u64) {
         let allowed = consents.allowed(consent::SEEN_ACTIVITY);
+        // A no already kept at startup may be weeks old.
+        self.grown.desk_off = consents.seen_activity.no.then(|| {
+            self.desk_off(at_us).unwrap_or_else(|| pai_msgs::EyesShut {
+                why: pai_msgs::EyesShutBy::Desk,
+                since_us: self.seen_activity(at_us).then_some(at_us),
+            })
+        });
         self.grown.seen_activity = Some((at_us, allowed));
         if !allowed {
             self.drop_doing();
@@ -1333,6 +1342,13 @@ impl World {
         self.grown
             .seen_activity
             .is_some_and(|(at, allowed)| allowed && now_us.saturating_sub(at) <= CONSENT_US)
+    }
+
+    fn desk_off(&self, now_us: u64) -> Option<pai_msgs::EyesShut> {
+        let (at, _) = self.grown.seen_activity?;
+        self.grown
+            .desk_off
+            .filter(|_| now_us.saturating_sub(at) <= CONSENT_US)
     }
 
     fn drop_doing(&mut self) {
@@ -1560,6 +1576,8 @@ impl World {
     /// The moment for the programs that act, its open line with who the eyes see saying it.
     fn signals_at(&self, now_us: u64, begun_us: u64) -> WorldSignals {
         let mut signals = self.signals.at(now_us, begun_us);
+        // With the slide or mute lifted, a continuing desk preference still holds.
+        signals.eyes_shut = signals.eyes_shut.or_else(|| self.desk_off(now_us));
         if let Some(line) = signals.line.as_mut()
             && let Some(SaidBy::Face { face, who, .. }) = self.mouths.said_by(&line.line)
         {

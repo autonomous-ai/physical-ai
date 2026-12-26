@@ -3011,6 +3011,39 @@ async fn a_persons_line_is_told_which_settings_are_on() {
     }
 }
 
+/// Not watching, it is told that it may still look when they ask; watching, there is nothing to tell. And
+/// the picture they ask for with their own words is asked of the eyes as theirs.
+#[tokio::test]
+async fn a_person_who_asks_has_a_picture_while_it_does_not_watch() {
+    struct Unwatched(std::sync::Mutex<Vec<bool>>);
+    impl Senses for Unwatched {
+        fn world(&self) -> Option<Value> {
+            Some(standing())
+        }
+        fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
+            Vec::new()
+        }
+        fn set_now(&self) -> Vec<(&'static str, bool)> {
+            vec![(pai_msgs::WATCHING_DESK, false)]
+        }
+        fn see(&self, _: u64, they_asked: bool) -> Result<see::Seen, &'static str> {
+            self.0.lock().unwrap().push(they_asked);
+            Err(see::why::NONE)
+        }
+    }
+    let model = Scripted::new(vec![
+        Turn::says(&[""]).calling(see::NAME, json!({"say": "Let me look."})),
+        Turn::says(&["I can't see it."]),
+    ]);
+    let senses = Arc::new(Unwatched(std::sync::Mutex::default()));
+    let kept = Arc::new(Kept::default());
+    let mind = Mind::new(model.clone(), senses.clone(), kept, Stage::none());
+    hear(&mind, line("l-1", "is my mouse black or white?")).await;
+    assert!(model.asked()[0].system.contains(see::UNWATCHED));
+    assert_eq!(*senses.0.lock().unwrap(), [true]);
+    assert!(!set_note(&[(pai_msgs::WATCHING_DESK, true)]).contains(see::UNWATCHED));
+}
+
 /// Each setting is told as its own program says it, and none that no program says.
 #[test]
 fn on_the_bus_the_mind_reads_which_settings_are_on() {
@@ -3065,7 +3098,7 @@ async fn words_before_acts_that_all_did_are_the_whole_answer_in_one_call() {
         stage,
     );
     let (decision, out) = hear(&mind, line("l-24", "a bit quieter")).await;
-    assert_eq!(out, ["Sure, a little quieter."]);
+    assert_eq!(out, ["Sure, a little quieter.", " "]);
     assert_eq!(model.asked().len(), 1, "one call: nothing was left to word");
     assert_eq!(
         decision.acts,
@@ -3115,7 +3148,7 @@ async fn words_before_an_act_that_did_not_do_it_are_followed_by_a_second_call() 
         );
         let (_, out) = hear(&mind, line("l-25", "a bit quieter")).await;
         // The words after the acts are spaced from those before them.
-        assert_eq!(out, ["Sure.", " Hm."], "{name}");
+        assert_eq!(out, ["Sure.", " ", "Hm."], "{name}");
         assert_eq!(model.asked().len(), 2, "{name}: worded in a second call");
     }
 }
@@ -3354,8 +3387,8 @@ fn the_installed_skills_are_read_from_their_own_folder_alone() {
 #[tokio::test]
 async fn words_before_a_motion_under_way_are_not_said_again() {
     for (went, heard, calls) in [
-        (None, vec!["Like this!"], 1),
-        (Some(Went::Failed), vec!["Like this!", " Hm."], 2),
+        (None, vec!["Like this!", " "], 1),
+        (Some(Went::Failed), vec!["Like this!", " ", "Hm."], 2),
     ] {
         let mut stage = Stage::default().answering(BODY_MOVE, Ok(json!({"accepted": true})));
         if let Some(went) = went {
@@ -3417,7 +3450,6 @@ impl Senses for Aware {
             cut: false,
             as_is: false,
             of: Vec::new(),
-            misnamed: false,
             unheard: String::new(),
         }]
     }
@@ -4358,7 +4390,7 @@ async fn each_round_may_call_until_one_calls_nothing() {
         Turn::says(&["All done."]),
     ]);
     let (decision, out) = hear(&mind, line("l-26", "quieter, then louder")).await;
-    assert_eq!(out, ["Let me see.", " All done."]);
+    assert_eq!(out, ["Let me see.", " ", "All done."]);
     let ids: Vec<String> = stage.asked().into_iter().map(|asked| asked.1).collect();
     let id = |n: usize| format!("{}-a{n}", decision.id);
     assert_eq!(ids, [id(2), id(3)]);
@@ -4414,7 +4446,7 @@ async fn what_a_later_round_did_is_told_though_words_went_before() {
         Turn::says(&["Quieter now."]),
     ]);
     let (_, out) = hear(&mind, line("l-29", "quieter if it is late")).await;
-    assert_eq!(out, ["Let me see.", " Quieter now."]);
+    assert_eq!(out, ["Let me see.", " ", "Quieter now."]);
     assert_eq!(model.asked().len(), 3);
 }
 
@@ -6293,6 +6325,8 @@ async fn the_lamps_own_job_is_told_when_it_was_for_and_who_is_there() {
         let line = mind.doing.lock().unwrap()[0].line().to_owned();
         assert_eq!(mind.asked_before(&line).as_deref(), Some(ana));
         assert!(mind.asked_before("l-1").is_none());
+        // Nobody says it now, so it is no yes to a picture while they don't want to be watched.
+        assert!(mind.at_its_time(&line) && !mind.at_its_time("l-1"));
     }
 }
 
@@ -7434,7 +7468,6 @@ async fn a_computer_is_signed_in_and_no_record_has_its_code_or_account() {
                 cut: false,
                 as_is: false,
                 of: vec!["l-4".to_owned(), "l-3".to_owned()],
-                misnamed: false,
                 unheard: String::new(),
             })
             .into_iter()
@@ -7750,7 +7783,6 @@ async fn a_face_from_a_photo_is_kept_with_their_own_yes_to_the_question_alone() 
         cut: false,
         as_is: false,
         of: vec![of.into()],
-        misnamed: false,
         unheard: String::new(),
     };
     let asked = vec![said("d-7-s1", ask)];
@@ -7849,7 +7881,6 @@ async fn words_of_harm_are_answered_at_once_whatever_was_asked() {
         cut: false,
         as_is: false,
         of: vec!["d-7-s1".into()],
-        misnamed: false,
         unheard: String::new(),
     };
     let senses = Arc::new(AtThePhoto {
@@ -9499,6 +9530,7 @@ fn judged_as(line: &str, kind: pai_msgs::CallKind) -> pai_msgs::CallVerdict {
         stop_sound: false,
         ended_us: None,
         name_confirmed: false,
+        seems_for_it: false,
         again: None,
     }
 }
@@ -9534,6 +9566,7 @@ fn a_pause_on_the_bus_reaches_the_mind() {
         stop_sound: false,
         ended_us: None,
         name_confirmed: false,
+        seems_for_it: false,
         again: None,
     };
     call.publish_json(pai_bus::monotonic_us(), &verdict)
@@ -10366,7 +10399,7 @@ impl Senses for Eyed {
     fn recall(&self, line: &str, words: &str) -> Vec<String> {
         self.0.recall(line, words)
     }
-    fn see(&self, since_us: u64) -> Result<see::Seen, &'static str> {
+    fn see(&self, since_us: u64, _: bool) -> Result<see::Seen, &'static str> {
         self.2.store(since_us, Ordering::SeqCst);
         let glimpse = pai_msgs::camera_glimpse::Glimpse {
             width: 640,
@@ -10457,6 +10490,9 @@ async fn the_talk_says_that_it_looks() {
         assert!(said.starts_with(heard), "{said}");
         assert!(said.ends_with("It's by the plant."), "{said}");
         assert_eq!(said.contains("Let me look."), written.is_empty(), "{said}");
+        // Whole for the voice before the picture is taken: it begins a sentence at the space after it.
+        let before = out.len() - 1;
+        assert!(out[..before].concat().ends_with(". "), "{out:?}");
         assert_eq!(model.asked()[1].messages[2]["content"], heard);
     }
 }
@@ -11159,9 +11195,12 @@ fn a_picture_is_asked_of_the_eyes_and_a_refusal_says_why() {
     )
     .unwrap();
     let senses = Arc::new(bus_door::BusSenses::new(bus));
+    // Each ask says whether a person asks for it now.
     for picture in [true, false] {
         let asking = Arc::clone(&senses);
-        let asked = std::thread::spawn(move || asking.see(7).map(|seen| (seen.glimpse, seen.jpeg)));
+        let asked = std::thread::spawn(move || {
+            asking.see(7, picture).map(|seen| (seen.glimpse, seen.jpeg))
+        });
         if picture {
             // One from before it was wanted is not taken: the next is asked.
             let early = eyes.recv(Duration::from_secs(5)).unwrap().unwrap();
@@ -11170,7 +11209,8 @@ fn a_picture_is_asked_of_the_eyes_and_a_refusal_says_why() {
                 .unwrap();
         }
         let request = eyes.recv(Duration::from_secs(5)).unwrap().unwrap();
-        assert_eq!(request.body, json!({"longest": see::LONGEST}));
+        let body = json!({"longest": see::LONGEST, "they_asked": picture});
+        assert_eq!(request.body, body);
         let said = json!({"width": 640, "height": 480, "at_us": 7, "at_unix_ms": 8});
         if picture {
             let jpeg = Some(b"jpeg".as_slice());
@@ -12634,7 +12674,7 @@ impl Senses for Room {
     fn time(&self) -> Option<String> {
         self.time.clone()
     }
-    fn see(&self, _: u64) -> Result<see::Seen, &'static str> {
+    fn see(&self, _: u64, _: bool) -> Result<see::Seen, &'static str> {
         self.looks.fetch_add(1, Ordering::SeqCst);
         Err(see::why::NONE)
     }
@@ -12674,7 +12714,6 @@ impl Senses for Room {
             cut: false,
             as_is: false,
             of: Vec::new(),
-            misnamed: false,
             unheard: String::new(),
         };
         self.quiet_now.then_some(said).into_iter().collect()
@@ -16648,7 +16687,6 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
             cut: false,
             as_is: false,
             of: vec![format!("t-{s}")],
-            misnamed: false,
             unheard: String::new(),
         };
         let mut lines = vec![own(240, "What's your name?", false)];
@@ -16998,35 +17036,33 @@ async fn a_short_answer_starts_without_waiting_for_a_name() {
     }
 }
 
-/// Without confirmation, the words stay intact and the talk still gets the original note.
+/// Talk gets the hearing's words without a second guess about the name, now or in history.
 #[tokio::test]
 async fn a_missing_name_leaves_the_request_intact() {
     use pai_msgs::CalledWhy::{ForMe, Name, Touch, Typed};
-    let sure = Some("you know the sound of it. It was written down wrong");
-    let maybe = Some("most likely they said \"Lamp\" and it was written down wrong");
-    for (words, why, told) in [
-        ("Hey Lamp, what time is it?", Name, None),
-        ("What time is it?", Name, sure),
-        ("Louder.", Name, sure),
-        ("Yes.", Name, sure),
-        ("Hey, no, the other one.", Name, sure),
-        ("Hey Helen.", Name, sure),
-        ("Hey Halen, what time is it?", Name, sure),
-        ("Lamp, what time is it?", Name, None),
-        ("So, hey Lamp, what time is it?", Name, None),
-        ("Hey, hey Lamp, what time is it?", Name, None),
-        ("What time is it, Lamp?", Name, None),
-        ("Helen.", ForMe, maybe),
-        ("Hey, ma'am.", ForMe, maybe),
-        ("Hi, Anna.", ForMe, maybe),
-        ("Hey, no, the other one.", ForMe, maybe),
-        ("Hey, louder!", ForMe, maybe),
-        ("Hello there!", ForMe, maybe),
-        ("Hey, play.", ForMe, maybe),
-        ("What's the weather tomorrow?", ForMe, maybe),
-        ("Hey Lamp, what time is it?", ForMe, None),
-        ("Helen.", Touch, None),
-        ("Helen.", Typed, None),
+    for (words, why) in [
+        ("Hey Lamp, what time is it?", Name),
+        ("What time is it?", Name),
+        ("Louder.", Name),
+        ("Yes.", Name),
+        ("Hey, no, the other one.", Name),
+        ("Hey Helen.", Name),
+        ("Hey Halen, what time is it?", Name),
+        ("Lamp, what time is it?", Name),
+        ("So, hey Lamp, what time is it?", Name),
+        ("Hey, hey Lamp, what time is it?", Name),
+        ("What time is it, Lamp?", Name),
+        ("Helen.", ForMe),
+        ("Hey, ma'am.", ForMe),
+        ("Hi, Anna.", ForMe),
+        ("Hey, no, the other one.", ForMe),
+        ("Hey, louder!", ForMe),
+        ("Hello there!", ForMe),
+        ("Hey, play.", ForMe),
+        ("What's the weather tomorrow?", ForMe),
+        ("Hey Lamp, what time is it?", ForMe),
+        ("Helen.", Touch),
+        ("Helen.", Typed),
     ] {
         let turns = vec![Turn::says(&["Ten past four."]), Turn::says(&["A Friday."])];
         let (mind, model, _) = lamp(turns);
@@ -17038,12 +17074,9 @@ async fn a_missing_name_leaves_the_request_intact() {
         hear(&mind, line("l-2", "Hey Lamp, what day is it?")).await;
         let asked = model.asked();
         assert_eq!(asked[0].words, words, "the words stay as they were heard");
-        for note in [sure, maybe] {
-            let so = asked[0].system.contains(note.unwrap());
-            assert_eq!(so, told == note, "{words}: {}", asked[0].system);
+        for call in &asked {
+            assert!(!call.system.contains("written down wrong"), "{words}");
         }
-        let before = format!("{words}\" (they called you by your name");
-        assert_eq!(asked[1].system.contains(&before), told == sure, "{words}");
     }
 }
 
@@ -17071,11 +17104,9 @@ async fn a_line_with_an_earlier_one_answers_both() {
     let (decision, _) = hear(&mind, line).await;
     let asked = model.asked();
     assert_eq!(asked.len(), 1);
-    let told = format!(
-        " s ago, someone, not answered yet:) what's the weather? (as first heard: some words \
-                may be wrong or missing){MISNAMED}\n(now, someone:) when does Lan come?"
-    );
-    assert!(asked[0].words.ends_with(&told), "{}", asked[0].words);
+    let told = " s ago, someone, not answered yet:) what's the weather? (as first heard: some words \
+                may be wrong or missing)\n(now, someone:) when does Lan come?";
+    assert!(asked[0].words.ends_with(told), "{}", asked[0].words);
     assert!(!asked[0].system.contains("what's the weather?"));
     assert!(!asked[0].system.contains("The words of this line"));
     assert_eq!(decision.cause_id, "l-2");
@@ -17720,15 +17751,14 @@ async fn a_talk_begun_before_the_line_was_over_is_its_answer() {
 
 /// Begun as said to it by the words, and its name is known to have been heard only as the line is over
 /// (12 of 101 answers of a morning on the test lamp, 26 Dec, each asked twice). With the name in its
-/// words the model is told nothing of either, and what was begun is the answer. Without it, it is told
-/// that they said its name for sure, and is asked anew. So it is when a called line has no words.
+/// words or without, the model sees the same prompt. A call without words still needs its reason.
 #[tokio::test]
 async fn a_talk_begun_before_the_name_was_heard_is_the_answer_when_it_is_told_the_same() {
     use pai_msgs::CalledWhy::{ForMe, Name, Touch};
     for (words, at_the_pause, over, asks) in [
         ("Hey Lamp, where are my keys?", ForMe, Name, 1),
         ("Hey Lamp, where are my keys?", Name, ForMe, 1),
-        ("Where are my keys?", ForMe, Name, 2),
+        ("Where are my keys?", ForMe, Name, 1),
         ("Where are my keys?", Name, Name, 1),
         ("", Touch, Name, 2),
     ] {
@@ -17777,7 +17807,7 @@ fn what_a_line_is_told_otherwise_has_its_own_name() {
     assert_eq!(of(&|line| line.words = "Where are my keys.".into()), None);
     assert_eq!(of(&|line| line.was = was(&[], false, Some(7))), None);
     type Change<'a> = &'a dyn Fn(&mut Line);
-    let changes: [(&str, Change); 10] = [
+    let changes: [(&str, Change); 9] = [
         ("other_words", &|line| {
             line.words = "where are my cups".into();
         }),
@@ -17788,12 +17818,10 @@ fn what_a_line_is_told_otherwise_has_its_own_name() {
         ("words_as_first_heard", &|line| line.early = true),
         ("care", &|line| line.care = true),
         ("another_line", &|line| line.line = "h-1.2-4".into()),
-        ("called_otherwise", &|line| {
-            line.why = Some(pai_msgs::CalledWhy::Name);
-        }),
         // A program's note is nobody's ask, though it is told nothing of how it was called either.
         ("called_otherwise", &|line| {
             line.why = Some(pai_msgs::CalledWhy::Computer);
+            line.note = true;
         }),
     ];
     for (what, change) in changes {
@@ -17971,7 +17999,6 @@ async fn a_begun_talk_stays_when_only_the_oldest_line_fell_out() {
                 words: "in the kitchen".to_owned(),
                 by: Sayer::default(),
                 care: false,
-                misnamed: false,
                 at_us: crate::clock::now_us(),
             });
         }
@@ -19214,7 +19241,6 @@ async fn a_yes_after_something_else_the_lamp_said_forgets_nothing() {
             cut: words.is_empty(),
             as_is: false,
             of: vec![of.into()],
-            misnamed: false,
             unheard: String::new(),
         });
         hear(&mind, line("l-1", "Yes.")).await;
@@ -19394,7 +19420,6 @@ async fn a_yes_to_half_of_it_forgets_nothing_and_they_are_asked_again() {
         cut: false,
         as_is: false,
         of: vec![of.into()],
-        misnamed: false,
         unheard: String::new(),
     };
     let line = |n: &str, words: &str| Line {
@@ -20225,7 +20250,6 @@ async fn removing_a_page_takes_the_owners_second_answer_for_that_page_only() {
                 cut: false,
                 as_is: false,
                 of: vec!["t-9".into()],
-                misnamed: false,
                 unheard: String::new(),
             });
         }
@@ -20305,7 +20329,6 @@ impl Senses for Two {
             cut: false,
             as_is: false,
             of: vec![of],
-            misnamed: false,
             unheard: String::new(),
         };
         let (mail, off) = if self.1 { (20, 5) } else { (5, 20) };
@@ -20681,4 +20704,43 @@ async fn a_wish_is_taken_while_an_answer_waits_for_its_moment() {
         assert!(decision.said, "quiet: {:?}", decision.quiet);
     })
     .await;
+}
+
+#[test]
+fn eyes_shut_is_told_once_in_words_instead_of_an_old_light_reading() {
+    for (why, cause) in [
+        (
+            "desk",
+            "You stopped watching their desk 2 min ago at their request.",
+        ),
+        (
+            "slide",
+            "Your eyes have been shut for 2 min. The privacy slide is closed.",
+        ),
+        ("mute", "Your eyes have been shut for 2 min. You are muted."),
+    ] {
+        let world = json!({
+            "at_ms": 121_000,
+            "signals":{"eyes_shut":{"why":why, "since_us":1_000_000}},
+            "seen":{"light":{"dark":true}}
+        });
+        let text = prompt(&library::todays(), Some(&world), None, &[]);
+        assert_eq!(text.matches(cause).count(), 1);
+        assert!(!text.contains("Before your eyes"));
+        assert!(!text.contains("eyes_shut"));
+    }
+}
+
+#[test]
+fn eyes_shut_at_start_has_no_invented_duration() {
+    for why in ["desk", "slide", "mute"] {
+        let world = json!({"at_ms":300_000, "signals":{"eyes_shut":{"why":why}}});
+        let told = now_note(&world);
+        assert!(
+            told.contains("their request") || told.contains("eyes are shut"),
+            "{told}"
+        );
+        assert!(!told.contains("ago") && !told.contains("5 min"), "{told}");
+        assert!(!told.contains("takes that one picture"));
+    }
 }
