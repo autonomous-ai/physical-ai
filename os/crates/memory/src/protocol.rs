@@ -121,8 +121,7 @@ pub enum Request {
         /// The Days store's (#1693, the voice's `PAI_MEMORY_EVENTS`): the
         /// day the kept thing is about, `YYYY-MM-DD`, kept in `event_days`
         /// when it is from the local day of `at_unix_ms` to 60 days after
-        /// it, else dropped and the thing kept undated. It is followed up
-        /// once after that day (`follow_up` with `events`). The legacy store
+        /// it, else dropped and the thing kept undated. The legacy store
         /// ignores it.
         #[serde(default)]
         on: Option<String>,
