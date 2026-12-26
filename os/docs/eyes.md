@@ -2901,7 +2901,7 @@ gives the model their answer, and with a refusal the words for what to ask.
   `{"remember":"Jim","one_face":true,"of":{"face":"f3","from_us":N,"to_us":M}}`,
   `of` being the passing id of the face that said the line, and from when to
   when it did (contract 0.351). The eyes go by the print they read of it in
-  that time, as a voice or its mouth began, never by the id or the place: with another there instead nothing is
+  that time, as the voice began, never by the id or the place: with another there instead nothing is
   kept, `{"error":"not_them"}`, and when nobody can tell who said it the eyes are
   asked nothing. Prints already someone's under
   another name are refused with `{"error":"known_as","known_as":"A"}`
