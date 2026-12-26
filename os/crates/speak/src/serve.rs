@@ -155,7 +155,11 @@ pub struct Serve {
     hold_until: Option<u64>,
     /// Until when the gate's word that the senses are shut is good.
     shut_until: Option<u64>,
+    /// A person shut them. That stands until a gate says otherwise: one that stops, or is gone, hasn't lifted it.
+    muted: bool,
     turn_until: Option<u64>,
+    /// The line somebody is saying, or said last.
+    line: Option<String>,
     /// The voice that couldn't say the last answer, though it was to be its first.
     passed: Option<(Provider, Fault)>,
 }
@@ -210,7 +214,9 @@ impl Serve {
             bus: bus.clone(),
             hold_until: None,
             shut_until: None,
+            muted: false,
             turn_until: None,
+            line: None,
             passed: None,
             recordings: Vec::new(),
             kept: None,
@@ -554,24 +560,37 @@ impl Serve {
         }
         for message in waiting(&mut self.doors.senses) {
             if let Ok(senses) = message.parse::<GateSenses>() {
-                self.shut_until = (!senses.open).then(|| lasts(GateSenses::LASTS));
+                // A gate that stops says nothing of a mute, neither yes nor no.
+                if senses.why.as_deref() != Some(GateSenses::STOPPING) {
+                    self.shut_until = (!senses.open).then(|| lasts(GateSenses::LASTS));
+                    self.muted = senses.shut_by_a_person();
+                }
             }
         }
         self.shut_until.take_if(|by| *by <= monotonic_us());
-        if self.shut_until.is_some() {
-            self.desk.shut();
+        if self.muted || self.shut_until.is_some() {
+            self.desk.shut(self.muted);
         }
     }
 
     /// Who talks, and to whom. A turn that nobody renews is over, and nobody hears where no hearing is.
     fn hears(&mut self) {
+        let mut begins = false;
         for message in waiting(&mut self.doors.turns) {
             let turn = message.parse::<HearingTurn>().ok();
             if let Some(turn) = turn.filter(|turn| turn.check().is_ok()) {
                 let open = turn.state != TurnState::Ended;
                 self.turn_until = open.then(|| lasts(HearingTurn::LASTS));
+                if open && self.line.as_ref() != Some(&turn.line) {
+                    self.line = Some(turn.line.clone());
+                    begins = true;
+                }
                 self.desk.talks(Some(turn));
             }
+        }
+        // Somebody begins to speak: the lamp may have something to say right after.
+        if begins && let Some(first) = self.voices().first().cloned() {
+            self.on.spawn(async move { first.ready().await });
         }
         let lapsed = self
             .turn_until

@@ -1458,6 +1458,7 @@ async fn a_line_is_answered_as_the_model_writes_from_the_moment_and_memory() {
             says: vec![],
             quiet: None,
             withheld: None,
+            over: None,
         }
     );
     assert_eq!(kept.all(), std::slice::from_ref(&decision));
@@ -4209,6 +4210,7 @@ fn the_decision_is_the_contracts_and_passes_its_checks() {
         says: vec![],
         quiet: None,
         withheld: None,
+        over: None,
     };
     let said = bus_door::contract(&decision).unwrap();
     said.check().unwrap();
@@ -4963,6 +4965,7 @@ async fn a_moment_says_the_hello_through_the_voice_and_takes_it_at_its_first_wor
             says: vec![format!("{}-s1", decision.id)],
             quiet: None,
             withheld: None,
+            over: None,
         }]
     );
     bus_door::contract(&decision).unwrap().check().unwrap();
@@ -10118,7 +10121,7 @@ fn a_story_with(
 /// rest is said after it, once, with the move that goes with it.
 #[tokio::test]
 async fn a_story_makes_room_at_the_end_of_a_sentence_and_goes_on_after() {
-    let ((mind, model, room, stage, _), first, _) = a_story_with_the_tea_ready(true);
+    let ((mind, model, room, stage, kept), first, _) = a_story_with_the_tea_ready(true);
     let tea = async {
         while stage.unsaid.lock().unwrap().is_empty() {
             tokio::time::sleep(Duration::from_millis(5)).await;
@@ -10126,11 +10129,18 @@ async fn a_story_makes_room_at_the_end_of_a_sentence_and_goes_on_after() {
         // While the tea is told, no more of the story is asked for.
         tokio::time::sleep(Duration::from_millis(400)).await;
         assert_eq!(stage.said.lock().unwrap().len(), 1);
+        let over = kept.all().iter().any(|decision| decision.over.is_some());
+        assert!(!over, "the rest of it is to come");
         room.beside.store(false, Ordering::SeqCst);
     };
     let story = mind.hear_aloud(said_ago("h-1.2-3", "tell me a long story", 2));
     let (heard, ()) = tokio::join!(story, tea);
     assert!(heard.expect("answered").decision.said);
+    // Told as over once, by its last decision: after the rest was said, not after the first part.
+    let told = kept.all();
+    let over: Vec<_> = told.iter().map(|decision| decision.over).collect();
+    assert_eq!(over, [None, Some(pai_msgs::AnswerOver::Whole)], "{told:?}");
+    assert_eq!(told[0].id, told[1].id);
     assert_eq!(model.asked().len(), 1, "the rest is not written again");
     let said = stage.said.lock().unwrap().clone();
     assert_eq!(said.len(), 2, "{said:?}");
@@ -11443,6 +11453,7 @@ async fn a_stop_found_in_a_line_ends_what_was_asked_before_it_and_not_its_own_an
     assert_eq!(stage.said.lock().unwrap()[0].1, "On the shelf.");
     mind.published(None).await;
     let told: Vec<_> = (kept.all().into_iter())
+        .filter(|one| one.over.is_none())
         .map(|one| (one.cause_id, one.quiet))
         .collect();
     let let_go = ("h-1.2-5".to_owned(), Some("stopped".to_owned()));
@@ -11672,7 +11683,8 @@ async fn a_line_overtaken_by_a_newer_one_has_one_decision() {
     let of = |line: &str| {
         let lines =
             |one: &&Decision| one.cause_id == line || one.also.iter().any(|also| also == line);
-        told.iter().filter(lines).filter(|one| one.said).count()
+        let begun = |one: &&Decision| one.said && one.over.is_none();
+        told.iter().filter(lines).filter(begun).count()
     };
     assert_eq!((of("h-1.2-3"), of("h-1.2-4")), (1, 1), "{told:?}");
     assert!(told.iter().all(|one| one.quiet.is_none()), "{told:?}");

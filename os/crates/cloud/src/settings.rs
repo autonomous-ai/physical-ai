@@ -379,6 +379,9 @@ pub const PREVIEW_MOST: usize = 200;
 /// Why a preview that couldn't begin in time failed.
 pub const PREVIEW_BUSY: &str = "the lamp is busy; try again in a moment";
 
+/// Why one wasn't said while nobody's words are.
+pub const PREVIEW_SHUT: &str = "the lamp is muted";
+
 /// Words to be heard once in a voice, or in the lamp's own.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Preview {
@@ -432,6 +435,8 @@ pub fn preview_result(ended: &Ended) -> Result<Option<Value>, String> {
     match (ended.outcome, ended.why.as_deref()) {
         (Ended::SPOKEN, _) => Ok(None),
         ("expired", _) | ("refused", Some("busy" | "expired" | "late")) => Err(PREVIEW_BUSY.into()),
+        // Muted, or the slide is closed: before it was asked, or before it was over.
+        ("refused" | "dropped", Some("shut")) => Err(PREVIEW_SHUT.into()),
         ("refused", why) => Err(format!("not played: {}", why.unwrap_or_default())),
         ("dropped", _) if ended.begun => Err("not played whole".into()),
         ("dropped", _) => Err("not played".into()),
@@ -3575,7 +3580,12 @@ mod tests {
             ("spoken", Ok(None)),
             ("late", Err(PREVIEW_BUSY.to_owned())),
             ("refused:busy", Err(PREVIEW_BUSY.to_owned())),
-            ("refused:shut", Err("not played: shut".to_owned())),
+            (
+                "refused:not_allowed",
+                Err("not played: not_allowed".to_owned()),
+            ),
+            ("refused:shut", Err(PREVIEW_SHUT.to_owned())),
+            ("shut", Err(PREVIEW_SHUT.to_owned())),
             ("not_made", Err("not played".to_owned())),
         ];
         let mut how = ends.clone().into_iter().map(|(how, _)| how);

@@ -183,6 +183,20 @@ jobs:
       - name: clippy (every crate and target, warnings as errors)
         working-directory: os
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      # The reference's pages are made from pai-msgs, two tables in os/docs and the bridge. No other run
+      # says that one is behind its sources (the PM, 26 Dec). After clippy, which has fetched the crates it builds with.
+      - name: Python 3.12 for the reference's pages
+        id: reference-python
+        if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/first/brain-v3' || github.base_ref == 'first/brain-v3'
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          update-environment: false
+      - name: the SDK's reference is what the sources say (gen.py --check)
+        if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/first/brain-v3' || github.base_ref == 'first/brain-v3'
+        env:
+          REFERENCE_PYTHON: ${{ steps.reference-python.outputs.python-path }}
+        run: '"$REFERENCE_PYTHON" -B sdk/reference/gen.py --check'
       # #11774: the virtual lamp names its parts by pai-sim's table, in
       # pai-bus's `sim-paths` builds alone. No lamp build may turn it on; the
       # self-test shows a build that does is caught.

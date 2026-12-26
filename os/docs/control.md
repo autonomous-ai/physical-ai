@@ -134,8 +134,8 @@ pai-control reads each topic on its own thread. A state topic's message that say
 | `notes.set`, `notes.get`, `notes.delete`, `notes.list` | a note of the computer's own, kept, read, dropped or listed ("Notes" below) | the state folder's `notes/` | `notes` |
 | `sound.upload`, `sound.list`, `sound.remove` | a clip of the computer's own, kept, listed or deleted ("Sounds" below) | the state folder's `sounds/` | `speak` | no |
 | `volume` | one of `to` (0–100), `step` (`up`, `down`) or `mute` (`true`, `false`) | `act/ask` on the bus (`--bus-root`), its answers taken only from pai-act's unit: `volume_to`, `volume_step` or `volume_muted`, which `pai-voice` does ([volume.md](volume.md)), so the person's own volume within its ceiling; the reply is the level it left, `{level, muted}` | `volume` (or `speak`) | no |
-| `turn.start` | `prompt` (optional) | `say.sock` `{turn: "start"}`, with its prompt as `text` ("Turns and listening") | `speak`, `hear` | no |
-| `turn.end` | | `say.sock` `{turn: "end", id}`, the id of this computer's own turn | `speak` | no |
+| `turn.start` | `prompt` (optional) | its prompt as a `say`, by `pai-act`; then `hearing/open` of `pai-hear` ("Turns and listening") | `speak`, `hear` | no |
+| `turn.end` | | `hearing/open` taken back while it waits; then `act/ask`, a `withdraw` of its own line | `speak` | no |
 | `agent.task` | `text` | pai-tasks: its `status` and `targets` read on the bus's private `tasks/status` and `tasks/targets` (#10152; on `request.sock` without a bus), then the task prepared and confirmed on its app socket, on the lamp's own agent ("A task for the lamp's agent") | `agent` | no |
 | `listen.set` | `on` | the gate's `gate/mute`, as the computers' own mute | `hear` | no |
 | `stop` | | ends the client's own actions now (not its mute): gives its light back, ends its hand follow, and cancels each `say` of its own still waiting or playing (a `withdraw` on `act/ask` under the say's own id; a waiting one is let go and a playing one is cut, that line alone), its `done` then `dropped`, "dropped: stopped by its asker". Never another computer's say, the person's turn or the voice's own words | none | no |
@@ -805,8 +805,8 @@ folded, may wait up to that long for its first motion to begin.
 | `no_hello` | an op before `hello` on this connection |
 | `no_grant` | the client lacks the grant; `why` names it, and for `camera` and `microphone` adds "(only the owner can add it: with a new pairing code that names it, or by changing the grants of this computer)" (`session::not_granted`) |
 | `no_lease`, `lease_lost` | the action needs a lease the client doesn't hold |
-| `busy` | another client holds the part, or this one by another lease; a `turn.end` with no turn of this computer's, "not this computer's turn" |
-| `refused` | the body's own check, with its why: "centre of gravity 27 mm > 22 mm", "pitch past its window"; the voice's, for `turn.end` and `listen.set`, and "the voice here doesn't take turns from a computer" or "…doesn't take a computer's mute" from a voice older than them; for `agent.task`, "This lamp's agent isn't OpenClaw or Hermes, so it can't take a computer's task yet.", or pai-tasks' own words (its agent not ready, say) |
+| `busy` | another client holds the part, or this one by another lease; a `turn.start` while another computer has a turn, "another computer's turn"; a `turn.end` with no turn of this computer's, "not this computer's turn" |
+| `refused` | the body's own check, with its why: "centre of gravity 27 mm > 22 mm", "pitch past its window"; `pai-act`'s, for `turn.end`; the gate's, for `listen.set`, "the lamp didn't take this computer's mute"; for `agent.task`, "This lamp's agent isn't OpenClaw or Hermes, so it can't take a computer's task yet.", or pai-tasks' own words (its agent not ready, say) |
 | `quiet_hours` | a skill run's `say`, `sound` and `turn.start` in the lamp's quiet hours, the owner's setting from the app, off by default (#7625; see "Limits and quiet hours") |
 | `private`, `paused`, `asleep` | reserved: no request is refused with them today. These states reach a client another way: its leases are lost with that `why` (a `lease` event), `lamp.changed`'s `lamp_state` says them, and a `say` the voice's privacy gate doesn't speak ends with a `done` of `how: "dropped"` and the voice's why. A gesture or move the body drops while private or asleep is not told |
 | `rate` | over a rate below; `retry_ms` says when |
@@ -909,9 +909,8 @@ through its own gates.
 
 ## Turns and listening
 
-The door serves these three ops (`crates/control/src/parts.rs`), and the
-voice takes them on its say socket ([speaking-first.md](speaking-first.md),
-"A turn for pai-control" and "A computer's mute for pai-control").
+The door serves these three ops (`crates/control/src/parts.rs`): a turn with
+`pai-hear` (`hearing/open`) and the mind, a mute with `pai-gate`.
 `control.schema.json` names them, with their replies' `turn`, `started` and
 `mute`; the SDKs call them as `start_turn`, `end_turn` and `set_listening`
 (Python) and `startTurn`, `endTurn` and `setListening` (JavaScript), and
@@ -923,30 +922,23 @@ listening. The person wins over each, as "Who wins" says.
 
 | op | what the lamp does |
 |---|---|
-| `turn.start` | Opens a turn as a tap on the head does: the next line the person starts within the ordinary 20 s reply window is answered as spoken to the lamp. With `prompt`, the lamp says it first, and the reply window starts when it ends. The lamp shows its normal listening cue, and the journal names the computer. `done`: `finished` when the person spoke and the lamp answered; `cut_short`, "the person is talking", when the lamp's answer to a line of the person's own begins to sound while the window is open; or `dropped` with why (`nobody spoke`, `muted`, `busy`, `refused: …`, and for a turn not yet answered when the same computer opened a newer one, `dropped: a newer turn of its computer's`). The same computer may open a new turn while its own earlier turn's conversation goes on: the new turn continues it, with a new id, in place of the earlier one. |
-| `turn.end` | Ends a turn this computer started with `turn.start`, and the conversation that grew from it, as the button's stop does: the answer playing, what waits to be said, and the open window. It closes the conversation too, as the person's own stop does: the next room line needs the lamp's name, a turn or a tap. Never the person's own conversation, another computer's turn or the lamp's own words: the conversation outranks a computer ("Who wins"), so any other is refused `busy`, "not this computer's turn". The person's own follow-ups within the turn's conversation count as the turn's own, so `turn.end` can end them and a later `after` start continues over them, until the conversation goes quiet. |
+| `turn.start` | The next line somebody begins within 20 s is answered as spoken to the lamp, with no name and no hand. With `prompt`, the lamp says it first, and the 20 s start when it ends. A sound with no words in it, a cough, takes no turn: the next line does. `done`: `finished` when the person spoke and the lamp answered; `cut_short` when its answer was ended before its end, with why; or `dropped` with why (`dropped: nobody spoke`, `dropped: the lamp is muted`, `refused: …` of the prompt, and `dropped: a newer turn of its computer's` for one that still waits when the same computer opens another). |
+| `turn.end` | Ends this computer's own turn, and nothing else. While nobody has spoken, whoever speaks next speaks for themselves again. Once somebody has, all that their line asked for ends: the answer playing, what waits to be said, its moves and its light. What anybody else asked for goes on, a dance too. With no turn of this computer's going on it is refused `busy`, "not this computer's turn". What the person says after the answer is a line of their own, which `turn.end` doesn't reach. |
 | `listen.set` | `false`: this computer's mute, `muted_by: control`, shown on the ring the way the person's mute is shown, so nobody thinks the lamp listens when it doesn't, and journaled with the computer. `true`: lifts only this computer's own mute, never another computer's, nor the person's switch, button or sleep mute. While two computers hold one, the lamp listens again only when both are lifted. A computer's mute ends when its connection does, or when it is revoked, so a computer gone can't leave the lamp deaf; the person's hand on the head lifts it too, as it lifts the restart guard's. |
 
 - **The person wins.** The privacy switch, the button, sleep and "stop" are
-  checked before any of these. The person's mute ends the whole
-  conversation, a computer's turn with it. A person already talking with
-  the lamp wins too: when the lamp's answer to their line begins to sound
-  while a computer's window is open, the computer's turn ends at once
-  (`cut_short`, "the person is talking") and their conversation goes on.
-- **When `turn.start` is refused:** while the lamp is muted, by anyone;
-  while the person's own conversation goes on, or another computer's turn;
-  and while the lamp speaks its own words. It is never queued behind them.
-  The same computer's own turn going on, and the conversation it grew,
-  refuse nothing: its new turn continues that conversation (lamp-75c9,
-  3 Nov 19:27: a computer's next turn was refused by its own turn's
-  conversation). A person's answer in hand still refuses it. With or without a
-  `prompt`, it meets the same quiet-hours and night gates as a `say`.
-- **A computer gone before its turn opens gets no cue.** When its last
-  connection closes or it is revoked while a `turn.start` still waits (for
-  listening to be ready, the model service, the speaker), the door shuts
-  that start's say-socket connection and the voice drops it
-  (`dropped`, "its asker went away"): no listening cue and no reply window.
-  A turn already open is left to its `turn.end` and the person.
+  as they always are: a mute ends a turn that waits, and a "stop" ends its
+  answer. A line somebody had already begun when the turn was asked for stays
+  theirs, and is judged as any other; the one after it is the turn's. Either
+  way they are answered, so a person talking with the lamp refuses no turn
+  (contract 0.316).
+- **When `turn.start` is refused:** `busy`, "another computer's turn", while
+  another computer has one. Its `prompt` meets the same quiet-hours and night
+  gates as a `say`; when it isn't said, no line is opened, and the `done`
+  says why.
+- **A computer gone before anybody speaks opens nothing.** When its last
+  connection closes or it is revoked, its ask is taken back. A line already
+  opened is answered to its end, or to the person's "stop".
 - **No microphone the person closed is opened.** `listen.set true` can't
   open the switch or a sleep. (The app's `mic.set` may end a sleep, the
   owner's own control, #9036, but never opens the switch.)
@@ -954,13 +946,10 @@ listening. The person wins over each, as "Who wins" says.
   computer learns what it learns today: its own phrases (`phrase.heard`),
   the name (`name.heard`) and the `done`. The 16-phrase and
   6-changes-a-minute caps stay, as `hear`'s privacy bound.
-- **No touch is faked.** The ops go to the voice over its say socket, as
-  new request kinds beside `say`, under the same gates. A voice that
-  doesn't know them refuses them, and the door answers `refused`, "the
-  voice here doesn't take turns from a computer". `listen.set` goes to the gate, and one it
-  didn't take is `refused`, "the lamp didn't take this computer's mute". A `turn.start` has been
-  answered by then, so its `done` says it: `dropped`, "refused: the voice
-  here doesn't take turns from a computer".
+- **No touch is faked.** The line says that a computer opened it
+  (`hearing/line`'s `opened: computer`), and the mind takes it as called.
+  `listen.set` goes to the gate, and one it didn't take is `refused`, "the
+  lamp didn't take this computer's mute".
 
 **On the wire, as built:**
 
@@ -972,37 +961,35 @@ listening. The person wins over each, as "Who wins" says.
 ```
 
 - **`turn.start`** from a skill's run is held to `say`'s quiet hours, with
-  or without a `prompt`. It needs no lease, and another computer's `voice` lease doesn't
-  stop it, as it doesn't stop a `say`. It goes to the voice as
-  `{"skill":"control","turn":"start","expires_in_ms":30000}`, the prompt as
-  `text`. The reply is `{"to":"voice"}` once it is handed on; then `done`:
-  `finished` on the voice's `spoken`, else `dropped` with the voice's word
-  and why (`dropped: nobody spoke`, `refused: the lamp is muted`,
-  `expired`, or the voice not reached). The turn's id from the voice's
-  `begun` is kept for that computer, with the request that started it,
-  past its outcome, since the voice holds the conversation a turn grew
-  until it is quiet and may still end it by that id. It is replaced only
-  when a newer turn's `begun` comes, and forgotten once a `turn.end` used
-  it (ended, or the voice's "not this computer's turn"). While one is kept,
-  the next start names it as `"after":N`
-  (`{"skill":"control","turn":"start","expires_in_ms":30000,"after":7}`),
-  so the voice knows the turn going on is this computer's own; a start
-  refused or dropped before its `begun` leaves the earlier id, so a
-  `turn.end` still ends that conversation.
-- **`turn.end`** sends `{"skill":"control","turn":"end","id":N}` with the id
-  of this computer's latest begun turn. With no turn of its own it is
-  refused `busy`, "not this computer's turn", and the voice isn't asked;
-  with no id kept and a start asked that the voice hasn't begun yet,
-  `busy`, "this computer's turn has not begun yet". The
-  reply waits for the voice: `{"turn":"ended","started":18}` (the
-  `turn.start` it ended) on `ended`; the voice's "not this computer's turn"
-  is the same `busy`; anything else is `refused` with the voice's why. The
-  start's `done` follows: `dropped: ended by the computer` if nothing of
-  its answer had sounded, or `cut_short`, "ended by this computer", if the
-  end cut an answer that had begun, so a developer can tell it from one
-  heard whole. The end closes the conversation: what was said in the turn
-  no longer counts as a conversation going on, so the next room line needs
-  the lamp's name, a new turn or a tap to be answered.
+  or without a `prompt`. It needs no lease, and another computer's `voice`
+  lease doesn't stop it, as it doesn't stop a `say`. The reply is
+  `{"to":"voice"}` once it is handed on; then its `done`. The door follows it
+  by the id of the line that was opened (`control/src/turns.rs`):
+
+  | Step | Where |
+  |---|---|
+  | the prompt is said to its end | `act/ask`, `robot/outcome` |
+  | the next line is opened, and somebody begins it | `hearing/open {for_ms}`, answered `{line}` |
+  | that line is over; with no words in it the next one is opened, in what is left of the 20 s | `hearing/line` |
+  | it is answered, or not and why | `mind/decision`, by the line's id, told before the first words |
+  | the last of its words are over, however many parts it is said in | `mind/decision` again, with `over` (contract 0.359) |
+  | why an answer was cut | `robot/outcome` of the voice, by the decision's id |
+
+  A "stop", a "wait" and a line let go by a mute get no answer, and a decision
+  with nothing said and why: the `done` is `dropped` with that why. An earlier
+  turn's ask that still waits is taken back as a newer one starts, also when
+  the newer one never comes to ask, its prompt refused.
+
+  When `pai-hear` or `pai-mind` is gone in the middle of it, the `done` says
+  that. Nothing is waited for by a clock but the 20 s.
+- **`turn.end`** asks `hearing/open {for_ms: 0}` while the turn waits, and
+  after that `act/ask` a `withdraw` of its line, `asked_by` the same line
+  (contract 0.335). The reply is `{"turn":"ended","started":18}`, the
+  `turn.start` it ended. The start's `done` follows: `dropped: ended by this
+  computer` if nobody had spoken yet, or `cut_short`, "ended by this
+  computer", once somebody had. It is told as `pai-act` has taken the line
+  back, and another computer may have its turn then. Somebody who began to
+  speak in the same moment is heard, and their line taken back.
 - **`listen.set false`** asks `pai-gate`, which keeps the lamp's mute, to hold
   the computers' one (`gate/mute`, `by: "computer"`): `{"mute":"held"}` once
   the gate has it. Asked again while held: the same, nothing new; asked while
@@ -1018,10 +1005,10 @@ listening. The person wins over each, as "Who wins" says.
 - **A hand on the head, a press of the button,** or the app's `mic.set` lifts it. The door
   tells the computer with a `done` naming the `listen.set` that held it:
   `{"ev":"done","re":20,"how":"cut_short","why":"lifted at the lamp"}`.
-- **Replies that wait on the voice** (`turn.end`), and on the gate (`listen.set`), are
+- **Replies that wait** (`turn.end` on the hearing or `pai-act`, `listen.set` on the gate) are
   waited for off the door's lock and sent on the asking connection only,
   and the journal gives each a second line, "answered ok" or the refusal's
-  code. A command's own line says "handed to the voice, by say.sock".
+  code. A command's own line says where it was handed, "handed to the gate, by gate/mute" for a mute.
 
 ## A task for the lamp's agent
 
@@ -1131,7 +1118,7 @@ a second on itself (`crates/control/src/journal.rs`).
 
 ```
 pai-control: c_3f9a (lab-mac): light (red, level 4, pulse, for_ms 5000): ok, to the ring, by act/ask, 0.2 ms
-pai-control: c_3f9a (lab-mac): say (28 characters, tag 3c1e07a9): ok, to the voice, by say.sock, 0.3 ms
+pai-control: c_3f9a (lab-mac): say (28 characters, tag 3c1e07a9): ok, to the voice, by act/ask, 0.3 ms
 pai-control: c_3f9a (lab-mac): gesture (nod): refused: no_grant, 0.0 ms
 pai-control: c_3f9a (lab-mac): lease l_9 lost (hand)
 pai-control: c_3f9a (lab-mac): event phrase.heard sent
@@ -1144,9 +1131,10 @@ A connection that says hello journals one line when it closes: the events it had
 - `light` goes to the ring, by `act/ask`.
 - `gesture` and `move` go to the body, by `act/ask`.
 - `express` goes to both.
-- `say`, `turn.start` and `turn.end` go to the voice, by
-  `say.sock`, and `listen.set` to the gate. A `turn.end` or `listen.set` whose reply waits is
-  "handed to" it, and a second line, "answered ok" or
+- `say` and the prompt of a `turn.start` go to `pai-act`, by `act/ask`, and
+  the turn itself to `pai-hear`, by `hearing/open`; `listen.set` goes to the
+  gate, by `gate/mute`. A `turn.end` or `listen.set` whose reply waits is
+  "handed to the hearing or pai-act", or "handed to the gate, by gate/mute", and a second line, "answered ok" or
   "answered refused: busy", says how it ended.
 - `look` goes to the body, by `lease.sock`, once it is routed; until then
   it's refused, and a refusal names no place.

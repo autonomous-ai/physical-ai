@@ -923,7 +923,8 @@ fn run(args: Args) -> Result<(), String> {
                 if let Ok(decision) = message.parse::<MindDecision>()
                     && decision.check().is_ok()
                 {
-                    fresh.model_answered |= decision.model_answered();
+                    // Told again as its words are over, the model gave it long before.
+                    fresh.model_answered |= decision.model_answered() && decision.over.is_none();
                     secret_told(decision, &mut secrets);
                 }
             }

@@ -445,7 +445,7 @@ fn a_voice_that_never_answers_does_not_hold_the_reset() {
     .unwrap();
     let voice = pai_setup::wifi_change::SayService {
         bus: Some(bus),
-        recordings: "/opt/pai/voice/notices".into(),
+        recordings: "/opt/pai/speak/notices".into(),
         language: String::new(),
     };
     let mut lines = Vec::new();
