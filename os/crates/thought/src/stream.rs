@@ -3038,10 +3038,14 @@ impl Stream {
             } else {
                 format!(" at {when}")
             };
+            let response = if view.world["signals"]["eyes_shut"].is_object() {
+                "You haven't heard anyone speak since. You can't see whether anyone has stirred."
+            } else {
+                "In all that time you haven't seen anyone stir or heard anyone speak."
+            };
             moment.push_str(&format!(
                 "\nThey asked you to wake them{when}. Their wake-up call has sounded once, {}. You haven't called again. \
-                In all that time you haven't seen anyone stir or heard anyone speak. \
-                If they still need waking, you can call again with this action:\n- talk: wake_again\n",
+                {response} If they still need waking, you can call again with this action:\n- talk: wake_again\n",
                 ago(now_us - at)
             ));
         }
