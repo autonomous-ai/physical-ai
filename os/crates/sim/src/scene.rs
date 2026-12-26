@@ -108,6 +108,7 @@ use crate::stimuli;
 use pai_bus::service::{Client, Request, Server};
 use pai_bus::{Bus, Publisher, Subscriber, Writer};
 use pai_eyes::known_now::{KnownNow, Of, Waiters};
+use pai_ipc::speak;
 use pai_msgs::known::KnownAnswer;
 use pai_msgs::{
     ActAskReply, ActProgress, ActRequest, ActStatus, Activity, BodyLimits, CallKind, EyesNear,
@@ -1976,22 +1977,27 @@ fn updater(asked: Option<&str>, began: u64) -> Value {
     json!({"running": null, "now": now, "last": null, "round": round})
 }
 
-/// Asks `pai-act` as the updater does (`pai_ipc::speak`), on the host's clock, by which every ask is taken: a line of
-/// its own words, or `back`, the line it takes back. The play waits for no answer: whether it was refused comes back.
+/// Asks `pai-act` as the updater does, by the updater's own way ([`speak::Line`]), on the host's clock, by which every
+/// ask is taken: a line of its own words, or `back`, the line it takes back. The play waits for no answer: whether it
+/// was refused comes back.
 fn ask_act(bus: &Bus, id: String, back: Option<&str>) -> std::sync::mpsc::Receiver<bool> {
-    let words = pai_msgs::update_line::UPDATING_NOW;
-    let now_us = pai_ipc::monotonic_us();
-    let mut args = json!({ActRequest::SOURCE: "part:update"});
-    if back.is_none() {
-        args[ActRequest::BEGINS_BY] = json!(now_us + 2 * UPDATE_MOMENT_US);
-        args[ActRequest::PRIORITY] = json!("safety");
-    }
-    let mut ask = json!({"id": id, "at_us": now_us, "cause": null, "from": "part",
-        "action": {"kind": if back.is_some() { "withdraw" } else { "talk" }, "what": back.unwrap_or("say"),
-            "args": args}});
-    if back.is_none() {
-        ask["piece"] = json!({"talk": id, "n": 1, "text": words, "ended": "whole"});
-    }
+    let ask = match back {
+        Some(line) => {
+            json!({"id": id, "at_us": pai_ipc::monotonic_us(), "cause": null, "from": "part",
+            "action": {"kind": "withdraw", "what": line, "args": {ActRequest::SOURCE: "part:update"}}})
+        }
+        None => {
+            let line = speak::Line {
+                part: "update",
+                says: speak::Says::Words(pai_msgs::update_line::UPDATING_NOW),
+                waits: Duration::from_micros(2 * UPDATE_MOMENT_US),
+                first: true,
+                only_if_here: true,
+                voice: None,
+            };
+            json!(line.asked(&id).expect("the updater's line is a right ask"))
+        }
+    };
     let (tell, refused) = std::sync::mpsc::channel();
     let root = bus.root().to_owned();
     std::thread::spawn(move || {
@@ -2348,7 +2354,7 @@ mod tests {
             panic!("one line and its end: {asked:?}");
         };
         assert_eq!(line.source(), Some("part:update"));
-        assert!(line.goes_first());
+        assert!(line.goes_first() && line.only_if_here());
         assert_eq!(
             line.piece.as_ref().unwrap().text,
             pai_msgs::update_line::UPDATING_NOW

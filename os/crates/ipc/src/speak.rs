@@ -114,7 +114,8 @@ impl fmt::Display for Ended {
 }
 
 impl Line<'_> {
-    fn asked(&self, id: &str) -> io::Result<ActRequest> {
+    /// Its ask of `pai-act` as `id`. The virtual lamp's scenes ask with it too, for a part that doesn't run there.
+    pub fn asked(&self, id: &str) -> io::Result<ActRequest> {
         let mut args = whose(format!("part:{}", self.part), self.waits);
         if self.first {
             args.insert(ActRequest::PRIORITY.to_owned(), json!(Priority::Safety));
