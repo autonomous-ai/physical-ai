@@ -1259,6 +1259,8 @@ functions does, you call it, and a few words go with it.\n",
 - They ask what time it is. You: \"Ten past twelve.\"\n\
 - They ask what you told them about something. You call recall with its words, and then you tell them \
 what you said.\n\
+- They ask what they wanted you to remember yesterday. You call recall with that day alone, and then you \
+tell them all of it.\n\
 - They ask what a ticket costs, and what you know of it is from another day. You call web_search: it \
 may have changed.\n\
 - They ask what it's like outside, and your look on the web brought nothing. You: \"Can't tell from \
