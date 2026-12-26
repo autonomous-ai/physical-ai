@@ -15833,6 +15833,7 @@ impl Senses for Remembers {
                 id: 1,
                 text: text.into(),
                 until_unix_ms: None,
+                everybody: false,
             }]
         };
         self.of.lock().unwrap().push(person.map(str::to_owned));
@@ -16157,11 +16158,11 @@ async fn what_they_ask_from_now_on_is_kept_as_theirs() {
 #[tokio::test]
 async fn a_wish_for_everybody_is_kept_as_the_rooms() {
     for (field, all) in [
-        (json!(true), true),
-        (json!(false), false),
+        (json!("everybody"), true),
+        (json!("them"), false),
         (json!(null), false),
     ] {
-        let args = json!({"text": "Keep the light on.", "for_everybody": field});
+        let args = json!({"text": "Keep the light on.", "for_whom": field});
         let (mind, _, _, stage) = remembering(
             vec![
                 Turn::says(&[]).calling(acts::FROM_NOW_ON, args),
@@ -16173,6 +16174,7 @@ async fn a_wish_for_everybody_is_kept_as_the_rooms() {
         let keep: pai_msgs::memory_asked::Keep =
             serde_json::from_value(stage.asked()[0].2.clone()).unwrap();
         assert_eq!(keep.check(), Ok(()));
+        assert_eq!(keep.everybody, all);
         assert_eq!(keep.person.as_deref(), (!all).then_some(ANA));
         assert_eq!(keep.asked_by.as_deref(), all.then_some(ANA));
     }

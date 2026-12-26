@@ -77,9 +77,9 @@ def ask(model, body):
 
 
 def field():
-    """What `from_now_on` says of `for_everybody` in this checkout."""
+    """What `from_now_on` says of `for_whom` in this checkout."""
     source = (ROOT / "os/crates/mind/src/acts.rs").read_text()
-    found = re.search(r'FOR_EVERYBODY: \{"type": "boolean",\s*"description": "((?:[^"\\]|\\.)*)"', source, re.S).group(1)
+    found = re.search(r'FOR_WHOM: \{"type": "string", "enum": \["them", EVERYBODY\],\s*"description": "((?:[^"\\]|\\.)*)"', source, re.S).group(1)
     return re.sub(r"\\\n\s*", "", found)
 
 
@@ -90,15 +90,16 @@ def talk(line):
         if tool["function"]["name"] == "from_now_on":
             told = tool["function"]["parameters"]["properties"]
             told.pop("light_stays_on", None)
-            told["for_everybody"] = {"type": "boolean", "description": field()}
+            told["for_whom"] = {"type": "string", "enum": ["them", "everybody"], "description": field()}
+            tool["function"]["parameters"]["required"] = ["text", "for_whom"]
     body["messages"].append({"role": "user", "content": line})
     said, calls, seconds = ask("TALK", body)
     kept = [json.loads(call["function"]["arguments"] or "{}") for call in calls if call["function"]["name"] == "from_now_on"]
-    return {"kept": bool(kept), "everybody": any(one.get("for_everybody") is True for one in kept),
+    return {"kept": bool(kept), "everybody": any(one.get("for_whom") == "everybody" for one in kept),
             "calls": [f"{call['function']['name']} {call['function']['arguments']}" for call in calls], "said": said, "seconds": seconds}
 
 
-def fits(wish, minutes):
+def fits(wish, minutes, light):
     skills = []
     for page in sorted((ROOT / "skills").glob("*/SKILL.md")):
         when = re.search(r"^when: (.*)$", page.read_text(), re.M)
@@ -106,7 +107,7 @@ def fits(wish, minutes):
             skills.append(f"- {page.parent.name}: {when.group(1)}")
     opening = (ROOT / "os/deploy/robots/lamp/thought/fits.md").read_text().strip().replace("SKILLS", "\n".join(skills))
     asked = re.search(r'pub const TOLD: &str = "((?:[^"\\]|\\.)*)"', (ROOT / "os/crates/msgs/src/memory_asked.rs").read_text(), re.S).group(1)
-    opening += "\n\n" + re.sub(r"\\\n\s*", "", asked) + f"\n- somebody here: {wish}"
+    opening += "\n\n" + re.sub(r"\\\n\s*", "", asked) + f"\n- {'everybody' if light else 'somebody here'}: {wish}"
     moment = (f"Now:\nIt is 14:{10 + minutes} on Saturday.\nYou see no face now. The last one you saw was {minutes} min ago. "
               f"Someone last spoke here {minutes + 6} min ago.\nYour light now: warm at level 3, the person's own light, since 2 h ago.\n"
               "The air has been fine for 3 h.\n")
@@ -120,7 +121,7 @@ def main():
     for run in range(int(os.environ.get("RUNS", "3"))):
         for kind, wishes in (("light", LIGHT), ("other", OTHER), ("private", PRIVATE)):
             for line, kept in wishes:
-                asks = [("talk", line, lambda: talk(line))] + [("fits", kept, lambda minutes=minutes: fits(kept, minutes)) for minutes in (12, 25) if kept]
+                asks = [("talk", line, lambda: talk(line))] + [("fits", kept, lambda minutes=minutes: fits(kept, minutes, kind == "light")) for minutes in (12, 25) if kept]
                 for half, words, play in asks:
                     row = {"run": run, "half": half, "kind": kind, "words": words}
                     try:

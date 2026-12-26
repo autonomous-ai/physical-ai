@@ -449,7 +449,7 @@ comes, whatever the hour.
 
 **"Keep the light on."** Said to the lamp ("keep the light on", "don't turn
 your light off when I leave"), it is kept by the talk's `from_now_on` as a
-wish for everybody (`for_everybody`), whoever says it, since the light is one
+wish for everybody (`for_whom`), whoever says it, since the light is one
 thing everyone at the lamp shares and it goes out only when nobody is there
 (the first builder, 19 Oct). It stands under "What they asked of you", which
 the thinking reads as it weighs whether `light-out` fits the moment, and the

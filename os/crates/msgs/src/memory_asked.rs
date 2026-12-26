@@ -6,12 +6,13 @@
 //! The list is a fact about the person, for the model to go by. No program reads a sense out of
 //! an entry, and nothing is kept back or made because of one.
 //!
-//! - **Kept:** `memory/remember` `{op: "asked", at_unix_ms, text, person?, asked_by?, until_unix_ms?}` gives
+//! - **Kept:** `memory/remember` `{op: "asked", at_unix_ms, text, person?, everybody?, asked_by?, until_unix_ms?}` gives
 //!   `{ok, id}`.
 //! - **For a time:** "for an hour" is kept with when it ends (`until_unix_ms`). Once the clock is past
 //!   it, it is no longer told to anybody: nothing ends as it passes, and nobody has to judge it.
 //! - **For everybody:** a wish that holds whoever is there ("keep your light on when we go out") is
-//!   kept with no `person`, so it is the room's and told to all, as whoever keeps it understood it.
+//!   kept with `everybody` and no `person`, so it is the room's and told to all, as whoever keeps it
+//!   understood it. It is told apart from one of somebody the lamp couldn't tell.
 //!   Who asked it (`asked_by`) is told to nobody: a forget of that person takes it along.
 //! - **Taken back:** `memory/forget` `{op: "asked_back", id, person?}` gives `{ok, removed}`, 0 when
 //!   that person asked nothing under that id.
@@ -51,10 +52,17 @@ pub struct Asked {
     /// When it ends, where they said for how long.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub until_unix_ms: Option<u64>,
+    /// Whether it holds whoever is there, and when nobody is ([`Keep::for_everybody`]).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub everybody: bool,
 }
 
 /// What stands in front of a kept one that ends, before the digits of its time.
 const UNTIL: &str = "[until ";
+/// What stands in front of one for everybody, after its end.
+const EVERYBODY: &str = "[everybody] ";
+/// The same in front of one for the light, as it was kept until 26 Dec.
+const LIGHT: &str = "[unprompted light never] ";
 /// Where the marks end and the words begin, in front of words that begin with a bracket themselves:
 /// so none of them is read as a mark. A direction mark, which [`crate::memory_note::one_line`] takes
 /// out of every wish: so it is in none, whenever that was kept.
@@ -79,6 +87,8 @@ impl Asked {
         {
             (until_unix_ms, text) = (Some(until), words);
         }
+        let everybody = text.starts_with(EVERYBODY) || text.starts_with(LIGHT);
+        text = text.strip_prefix(EVERYBODY).unwrap_or(text);
         for mark in ["[quiet] ", "[quiet_mornings] "] {
             text = text.strip_prefix(mark).unwrap_or(text);
         }
@@ -92,6 +102,7 @@ impl Asked {
             id,
             text: text.strip_prefix(WORDS).unwrap_or(text).to_owned(),
             until_unix_ms,
+            everybody,
         }
     }
 }
@@ -105,7 +116,10 @@ pub struct Keep {
     pub text: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub person: Option<String>,
-    /// Of one that is the room's, who asked it, where that is known.
+    /// Whether it holds whoever is there: the room's then, with no `person`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub everybody: bool,
+    /// Of one for everybody, who asked it, where that is known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub asked_by: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -127,6 +141,7 @@ impl Keep {
             at_unix_ms,
             text: line,
             person: person.map(str::to_owned),
+            everybody: false,
             asked_by: None,
             until_unix_ms: None,
         })
@@ -135,6 +150,7 @@ impl Keep {
     /// The same, for everybody: the room's, whoever's it was before, who is kept as the one who asked it.
     pub fn for_everybody(self) -> Self {
         Self {
+            everybody: true,
             asked_by: self.person,
             person: None,
             ..self
@@ -163,7 +179,12 @@ impl Keep {
         } else {
             String::new()
         };
-        format!("{}{words}{}", until.unwrap_or_default(), self.text)
+        let everybody = if self.everybody { EVERYBODY } else { "" };
+        format!(
+            "{}{everybody}{words}{}",
+            until.unwrap_or_default(),
+            self.text
+        )
     }
 
     /// Its own sense: this op, a line as a note's is, and one of memory's ids or none.
@@ -177,8 +198,11 @@ impl Keep {
         if !self.fits() {
             return crate::invalid("text: more than memory holds".into());
         }
-        if self.person.is_some() && self.asked_by.is_some() {
-            return crate::invalid("asked_by: only of one that is the room's".into());
+        if self.everybody && self.person.is_some() {
+            return crate::invalid("person: none, of one for everybody".into());
+        }
+        if self.asked_by.is_some() && !self.everybody {
+            return crate::invalid("asked_by: only of one for everybody".into());
         }
         check_person(self.person.as_deref())?;
         check_person(self.asked_by.as_deref())
@@ -286,6 +310,7 @@ mod tests {
             "[unprompted light never] Keep the example.",
             "[until 1] A label.",
             "[until 1] [unprompted light never] Both.",
+            "[everybody] Said as a word.",
             "[quiet] Say this word first.",
             "[quiet_mornings] And this.",
             "[Avoid these] [quiet] In the middle.",
@@ -294,13 +319,19 @@ mod tests {
             "[",
             "Say [quiet] now and then.",
         ] {
-            for until in [None, Some(9_000)] {
+            for (until, all) in [
+                (None, false),
+                (Some(9_000), false),
+                (None, true),
+                (Some(9_000), true),
+            ] {
                 let wish = Keep::of(None, 100, text).unwrap().until(until);
+                let wish = if all { wish.for_everybody() } else { wish };
                 assert!(wish.check().is_ok());
                 let asked = Asked::of_kept(1, &wish.kept());
-                let read = (asked.text.as_str(), asked.until_unix_ms);
+                let read = (asked.text.as_str(), asked.until_unix_ms, asked.everybody);
                 let words = text.trim_start_matches(WORDS);
-                assert_eq!(read, (words, until), "{}", wish.kept());
+                assert_eq!(read, (words, until, all), "{}", wish.kept());
             }
         }
     }
@@ -319,12 +350,12 @@ mod tests {
         ] {
             assert_eq!(Keep::of(None, 7, text).unwrap().text, text);
             // The second is how one for the light was kept until 26 Dec.
-            for light in ["", "[unprompted light never] "] {
+            for light in ["", LIGHT] {
                 for until in [None, Some(9_000)] {
                     let end = until.map_or(String::new(), |until| format!("{UNTIL}{until}] "));
                     let asked = Asked::of_kept(1, &format!("{end}{light}{text}"));
-                    let read = (asked.text.as_str(), asked.until_unix_ms);
-                    assert_eq!(read, (text, until));
+                    let read = (asked.text.as_str(), asked.until_unix_ms, asked.everybody);
+                    assert_eq!(read, (text, until, light == LIGHT));
                 }
             }
         }
@@ -355,6 +386,7 @@ mod tests {
                     id: 3,
                     text: told.into(),
                     until_unix_ms: None,
+                    everybody: false,
                 }
             );
         }

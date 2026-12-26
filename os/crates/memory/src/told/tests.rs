@@ -470,7 +470,7 @@ fn a_persons_forget_takes_what_they_asked_for_everybody() {
     wish(&mut lamp, Some(OTHER), "Keep the light on.");
     wish(&mut lamp, Some(PERSON), "Never whistle.");
     let told = page(&mut lamp);
-    assert_eq!(told.matches("somebody here: ").count(), 3, "{told}");
+    assert_eq!(told.matches("everybody: ").count(), 3, "{told}");
     assert!(!told.contains("p-"), "{told}");
 
     assert_eq!(forget(&mut lamp, PERSON)["unseen"], false);
@@ -498,7 +498,11 @@ fn a_wish_for_everybody_is_on_the_thinkings_page_for_as_long_as_it_holds() {
     let page = |lamp: &mut Lamp, at| crate::asked::page(&mut lamp.store, None, at).unwrap().text;
     let wish = |lamp: &mut Lamp, person, until| -> u64 {
         let keep = Keep::of(person, NOW, "Keep the light on.").unwrap();
-        let keep = serde_json::to_value(keep.until(until)).unwrap();
+        let keep = match person {
+            Some(_) => keep.until(until),
+            None => keep.until(until).for_everybody(),
+        };
+        let keep = serde_json::to_value(keep).unwrap();
         let kept = lamp.ask(crate::asked::keep(&keep).unwrap());
         kept["id"].as_u64().unwrap()
     };
@@ -507,7 +511,7 @@ fn a_wish_for_everybody_is_on_the_thinkings_page_for_as_long_as_it_holds() {
     assert_eq!(page(&mut lamp, NOW), "");
 
     let id = wish(&mut lamp, None, None);
-    assert!(page(&mut lamp, NOW).contains("somebody here: Keep the light on."));
+    assert!(page(&mut lamp, NOW).contains("everybody: Keep the light on."));
     lamp.tell(NOW);
     let said: Rules = serde_json::from_value(lamp.said(Rules::TOPIC).unwrap().1).unwrap();
     assert_eq!((said.rules, said.keep_light_on), (1, false));
@@ -528,5 +532,5 @@ fn a_wish_for_everybody_is_on_the_thinkings_page_for_as_long_as_it_holds() {
         json!({"op": "remember", "person": "r-everyone", "at_unix_ms": NOW,
         "text": "[unprompted light never] Leave the light on."}),
     );
-    assert!(page(&mut lamp, end).contains("somebody here: Leave the light on."));
+    assert!(page(&mut lamp, end).contains("everybody: Leave the light on."));
 }

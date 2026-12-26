@@ -114,9 +114,11 @@ pub const NOT_ANY_MORE: &str = "not_any_more";
 /// Beside its number, the ask of memory that number stands for
 /// ([`crate::remembered::Remembered::takes_back`]): the mind writes it, null for no such number.
 pub(crate) const TAKES: &str = "takes";
-/// Whether a [`FROM_NOW_ON`] holds whoever is there, and so is the room's: the model's to say. The
+/// Whether a [`FROM_NOW_ON`] is for the one who asks or holds whoever is there, and so is the room's: the
+/// model's to say, each time. The
 /// thinking is told the room's and its owner's, so one of a guest's own reaches the guest alone.
-const FOR_EVERYBODY: &str = "for_everybody";
+const FOR_WHOM: &str = "for_whom";
+const EVERYBODY: &str = "everybody";
 /// Why nothing was kept: memory would hold it without its end.
 const TOO_LONG: &str = "too_long";
 /// Why a [`FORGET`] did nothing: memory had nothing of it.
@@ -607,11 +609,12 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
                 "number": {"type": "integer",
                     "description": "the number, under \"What they asked of you\", of the one this \
                                     takes the place of; left out when it takes nobody's place"},
-                FOR_EVERYBODY: {"type": "boolean",
-                    "description": "true when it is about you or the room, whoever is there or nobody; \
-                                    left out when it is about how you are with them, or names \
-                                    something of theirs"},
-            }, "required": ["text"]}),
+                FOR_WHOM: {"type": "string", "enum": ["them", EVERYBODY],
+                    "description": "everybody: it is about what you do by yourself, like your light, \
+                                    your sounds or how you stand, so it holds whoever is there, and \
+                                    when nobody is. them: it is about how you are with them, or it \
+                                    names something of theirs"},
+            }, "required": ["text", FOR_WHOM]}),
         ),
         function(
             NOT_ANY_MORE,
@@ -1005,7 +1008,7 @@ pub fn act(
             let line = |words: &str| {
                 let text = ends.map_or(words.to_owned(), |ends| format!("{words} (until {ends})"));
                 let keep = Keep::of(person, at_unix_ms, &text)?.until(until);
-                Ok(match call.args[FOR_EVERYBODY] == true {
+                Ok(match call.args[FOR_WHOM] == EVERYBODY {
                     true => keep.for_everybody(),
                     false => keep,
                 })

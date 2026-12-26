@@ -106,7 +106,10 @@ pub fn page(
         .into_iter()
         .map(|one| ("the person you live with", one));
     let rooms = kept(store, None, now_unix_ms)?;
-    let rooms = rooms.into_iter().map(|one| ("somebody here", one));
+    let rooms = rooms.into_iter().map(|one| match one.1.everybody {
+        true => ("everybody", one),
+        false => ("somebody here", one),
+    });
     let (mut text, mut timed) = (String::new(), Vec::new());
     for (by, (at_unix_ms, one)) in theirs.chain(rooms) {
         let line = Timed {

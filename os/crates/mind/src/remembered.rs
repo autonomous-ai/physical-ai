@@ -76,12 +76,13 @@ impl Remembered {
                 Some(name) => format!("{name} asked:"),
                 None => "Who is with you now asked:".to_owned(),
             };
-            (whose, &person.asked)
+            (whose, person.asked.iter().collect::<Vec<_>>())
         });
-        let rooms = self.today.as_ref().map(|today| {
-            let whose = "Somebody asked, and you couldn't tell who:".to_owned();
-            (whose, &today.asked)
-        });
+        let rooms = [
+            ("Somebody asked, and you couldn't tell who:", false),
+            ("For everybody, whoever is there:", true),
+        ]
+        .map(|(whose, everybody)| (whose.to_owned(), self.of_the_room(everybody).collect()));
         let (mut text, mut number) = (String::new(), 0);
         for (whose, asked) in theirs.into_iter().chain(rooms) {
             for (at, one) in asked.iter().enumerate() {
@@ -103,6 +104,12 @@ impl Remembered {
         format!("\n\n{TOLD} {number}{text}")
     }
 
+    /// The room's own: those for everybody, or those of somebody the lamp couldn't tell.
+    fn of_the_room(&self, everybody: bool) -> impl Iterator<Item = &pai_msgs::memory_asked::Asked> {
+        let all = self.today.iter().flat_map(|today| &today.asked);
+        all.filter(move |one| one.everybody == everybody)
+    }
+
     /// The same at `now_unix_ms`, without what was asked for a time that is past by now.
     pub fn by_now(mut self, now_unix_ms: u64) -> Self {
         let theirs = self.person.iter_mut().map(|one| &mut one.asked);
@@ -118,7 +125,7 @@ impl Remembered {
     pub fn takes_back(&self, person: Option<&str>) -> Vec<TakeBack> {
         let theirs = self.person.iter().flat_map(|one| &one.asked);
         let theirs = theirs.map(|one| TakeBack::of(person, one.id));
-        let rooms = self.today.iter().flat_map(|today| &today.asked);
+        let rooms = self.of_the_room(false).chain(self.of_the_room(true));
         theirs
             .chain(rooms.map(|one| TakeBack::of(None, one.id)))
             .collect()
@@ -315,7 +322,35 @@ mod tests {
             id: 7,
             text: text.into(),
             until_unix_ms: None,
+            everybody: false,
         }]
+    }
+
+    /// One for everybody stands under that, apart from one of somebody the lamp couldn't tell, and each
+    /// number is still its own.
+    #[test]
+    fn one_for_everybody_is_told_as_that() {
+        let (light, name) = ("keep the light on", "call them Captain");
+        let mut asked = list(light);
+        (asked[0].id, asked[0].everybody) = (1, true);
+        asked.extend(list(name));
+        let all = Remembered {
+            today: Some(MemoryToday {
+                asked,
+                ..MemoryToday::default()
+            }),
+            ..Remembered::default()
+        };
+        let told = all.told();
+        assert!(
+            told.ends_with(&format!(
+                "\nSomebody asked, and you couldn't tell who:\n- (1) {name}\nFor everybody, whoever is \
+                 there:\n- (2) {light}"
+            )),
+            "{told}"
+        );
+        let back = all.takes_back(None);
+        assert_eq!(back, [TakeBack::of(None, 7), TakeBack::of(None, 1)]);
     }
 
     /// Past its time a wish is told nowhere, whatever a topic still holds.
