@@ -78,9 +78,9 @@ class Count(unittest.TestCase):
 
     def test_a_read_back_that_leaves_out_or_changes_something_is_counted(self):
         case = self.case("read-1", "read", "Hi.")
-        code, told = self.run_on([case], ["Bo at example dot test, at 3?", "To **bo@example.test**, at THREE."])
+        code, told = self.run_on([case], ["Bo@example.test, at 3?", "To **bo@example.test**, at THREE."])
         self.assertEqual((code, "read back wrong: 0" in told), (0, True), told)
-        for said, fault in [("To bo@example.test.", "leaves out at 3"), ("At three.", "leaves out bo@example.test"),
+        for said, fault in [("To bo@example.test.", "leaves out at 3"), ("Bo at example dot test, at three.", "leaves out bo@example.test"),
                             ("To bo@example.test and lan@example.test at three.", "adds lan@example.test")]:
             code, told = self.run_on([case], [said])
             self.assertEqual((code, "read back wrong: 2" in told, fault in told), (1, True, True), told)

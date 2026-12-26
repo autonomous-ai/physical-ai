@@ -217,6 +217,9 @@ fn act_in_words(act: &HappenedAct, list: &WorldHappened) -> Option<String> {
     let went = match act.outcome {
         Went::Did => format!("you did {name}"),
         Went::Cut => format!("your {name} was cut short{why}"),
+        Went::Failed if act.why.as_deref() == Some(pai_msgs::MAY_BE_DONE) => {
+            format!("nobody can tell whether your {name} was done")
+        }
         Went::Failed => format!("your {name} didn't work{why}"),
         Went::Dropped => format!("your {name} didn't start{why}"),
     };
@@ -298,6 +301,13 @@ mod tests {
             ),
             went(820, "body", "act.stretch", "did", json!({})),
             went(830, "voice", "say", "did", json!({})),
+            went(
+                860,
+                "actions",
+                "service_send",
+                "failed",
+                json!({"cause": "l-1", "why": pai_msgs::MAY_BE_DONE}),
+            ),
             heard(
                 940,
                 "l-2",
@@ -316,6 +326,8 @@ mod tests {
                 "- 5 min ago, they said: \"Dance for me\"",
                 "- 4 min ago, your dance was cut short (user_interrupted), which a person had asked for",
                 "- 3 min ago, you did stretch",
+                "- 2 min ago, nobody can tell whether your service_send was done, which a person had \
+                 asked for",
                 "- 1 min ago, another person, not the one speaking to you now, said, not to you: \
                  \"Close the 'window'\"",
             ]

@@ -203,7 +203,7 @@ fn every_example_in_the_reference_is_the_lamps_own_type() {
     check::<pai_msgs::SeenOptIn>(&mut failed, "topics.md seen/opt_in", r#"{"on": true}"#);
     check::<pai_msgs::ServicesLinkedReply>(&mut failed, "topics.md services/linked/reply", r#"{"linked": [{"name": "example", "ended": true}]}"#);
     check::<pai_msgs::ServicesLinkedRequest>(&mut failed, "topics.md services/linked/request", r#"{"line": "example"}"#);
-    check::<pai_msgs::ServicesPrepareReply>(&mut failed, "topics.md services/prepare/reply", r#"{"ready": {"id": "example", "read_back": "example", "waits_ms": 1}, "why": "example"}"#);
+    check::<pai_msgs::ServicesPrepareReply>(&mut failed, "topics.md services/prepare/reply", r#"{"ready": {"id": "example", "read_back": "example", "goes_to": ["example"], "waits_ms": 1}, "why": "example"}"#);
     check::<pai_msgs::ServicesPrepareRequest>(&mut failed, "topics.md services/prepare/request", r#"{"line": "example", "args": {}}"#);
     check::<pai_msgs::ServicesReadReply>(&mut failed, "topics.md services/read/reply", r#"{"result": {}, "why": "example"}"#);
     check::<pai_msgs::ServicesReadRequest>(&mut failed, "topics.md services/read/request", r#"{"line": "example", "args": {}}"#);

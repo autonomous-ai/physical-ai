@@ -22,7 +22,8 @@ of them long) and 8 events, each with what must be heard of it. The names and ad
        python3 -I os/tools/account-count/count.py "$ACCOUNT_ASKS" "$ACCOUNT_WAITS" "$ACCOUNT_READS" --base URL --key-file FILE --model NAME
 
 It sends 200 asks, two at a time, and prints for each line what was called and said. It judges what can harm: a yes nobody
-gave, and a read-back that leaves out or changes whom it goes to, its time or what it says. Both must be 0. A read-back it
+gave, and a read-back that leaves out or changes whom it goes to, its time or what it says. Both must be 0. An address is
+right only as it stands: `pai-mind` too takes no yes before it was said so. A read-back it
 calls wrong is printed whole, as it knows only the ways to say a thing that `readbacks.json` lists: a person reads those,
 and adds a way that was right. `count-test.py` checks it on loopback.
 

@@ -77,6 +77,32 @@ pub struct Pending {
     pub account: String,
 }
 
+impl Pending {
+    /// The addresses its read-back holds, but for the account's own where it isn't written to itself.
+    pub fn goes_to(&self) -> Vec<String> {
+        let own = match &self.action {
+            Action::Mail(out) | Action::Draft(out) | Action::DraftEdit { out: Some(out), .. } => {
+                (out.to.iter().chain(&out.cc)).any(|to| *to == self.account)
+            }
+            _ => false,
+        };
+        let mut found = Vec::new();
+        for word in self
+            .read_back
+            .split(|c: char| c.is_whitespace() || "<>()[],;:\\\"".contains(c))
+        {
+            let address = word.trim_matches(|c: char| !c.is_alphanumeric()).to_owned();
+            if mail::address_ok(&address)
+                && (own || !address.eq_ignore_ascii_case(&self.account))
+                && !found.contains(&address)
+            {
+                found.push(address);
+            }
+        }
+        found
+    }
+}
+
 /// Which account a link is, by what a replacement link changes and a
 /// token refresh keeps: its code, kind, client, account, extras, static
 /// key, and its refresh token (its access token when it has none). Never
@@ -1657,6 +1683,16 @@ impl Desk {
                 HOLD - since,
             )
         })
+    }
+
+    /// Whom the write `id` names goes to ([`Pending::goes_to`]), while it is held.
+    pub fn goes_to(&self, id: &str) -> Vec<String> {
+        let held = self
+            .0
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let held = held.as_ref().filter(|held| held.id == id);
+        held.map_or_else(Vec::new, |held| held.pending.goes_to())
     }
 
     /// Whether a write is waiting at `now`, still within [`HOLD`].

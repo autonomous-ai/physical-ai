@@ -48,6 +48,9 @@ pub struct Prepared {
     pub id: String,
     /// All of what will be done, to be read to them.
     pub read_back: String,
+    /// The addresses in it, each as it stands there, but for the account's own: a yes is a yes to those.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub goes_to: Vec<String>,
     /// How long it waits from now.
     pub waits_ms: u64,
 }

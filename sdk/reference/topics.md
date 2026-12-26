@@ -6692,7 +6692,7 @@ Topics no group above takes.
 | [`services/linked/reply`](#topic-services-linked-reply) | `pai_msgs/ServicesLinkedReply` | event | as it happens | not seen on the lamp read | `{linked: [{name, ended?}]}` from `pai-services`: each service once, by the name a person says, `ended` when it has to be linked again. |
 | [`services/linked/request`](#topic-services-linked-request) | `pai_msgs/ServicesLinkedRequest` | event | as it happens | not seen on the lamp read | A person asked which of their accounts are linked (contract 0.191): `pai-mind` asks, and `pai-control` for an agent with the line its work was asked for in (0.207), `{line}` |
 | [`services/offered`](#topic-services-offered) | `pai_msgs/ServicesOffered` | latest | as it happens | not seen on the lamp read | The function that reads the accounts linked now (contract 0.273): `{read?, write?}` from `pai-services`, each `{description, parameters}`; `write` makes a change in one ready (0.280). |
-| [`services/prepare/reply`](#topic-services-prepare-reply) | `pai_msgs/ServicesPrepareReply` | event | as it happens | not seen on the lamp read | `{ready: {id, read_back, waits_ms}}`, what waits for their yes, or `{why}`, in words a person can be told. |
+| [`services/prepare/reply`](#topic-services-prepare-reply) | `pai_msgs/ServicesPrepareReply` | event | as it happens | not seen on the lamp read | `{ready: {id, read_back, goes_to?, waits_ms}}`, what waits for their yes, or `{why}`, in words a person can be told. |
 | [`services/prepare/request`](#topic-services-prepare-request) | `pai_msgs/ServicesPrepareRequest` | event | as it happens | not seen on the lamp read | A change in a linked account to make ready, asked by `pai-mind` for a person's line (contract 0.280): `{line, args}`. |
 | [`services/read/reply`](#topic-services-read-reply) | `pai_msgs/ServicesReadReply` | event | as it happens | not seen on the lamp read | `{result}`, what the account holds, or `{why}`, why nothing was read, in words a person can be told. |
 | [`services/read/request`](#topic-services-read-request) | `pai_msgs/ServicesReadRequest` | event | as it happens | not seen on the lamp read | One read in a linked account, asked by `pai-mind` for a person's line: `{line, args}`, `args` as that function takes them |
@@ -8133,7 +8133,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/ServicesPrepareReply` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
-`{ready: {id, read_back, waits_ms}}`, what waits for their yes, or `{why}`, in words a person can be told. One of the two
+`{ready: {id, read_back, goes_to?, waits_ms}}`, what waits for their yes, or `{why}`, in words a person can be told. One of the two
 
 Fields of `ServicesPrepareReply` (`crates/msgs/src/services_write.rs`):
 
@@ -8149,6 +8149,9 @@ Example values (made up from the type, not from a lamp):
   "ready": {
     "id": "example",
     "read_back": "example",
+    "goes_to": [
+      "example"
+    ],
     "waits_ms": 1
   },
   "why": "example"
@@ -9430,6 +9433,7 @@ What waits for the person's yes.
 |---|---|---|---|
 | `id` | string | — | Its id, which the yes names. |
 | `read_back` | string | — | All of what will be done, to be read to them. |
+| `goes_to` | list of string (may be absent) | — | The addresses in it, each as it stands there, but for the account's own: a yes is a yes to those. |
 | `waits_ms` | integer | ms | How long it waits from now. |
 
 <a id="type-privacyswitch"></a>

@@ -1341,6 +1341,11 @@ impl<H: Http, M: Mail> Services<H, M> {
         self.desk.peek(id, Instant::now())
     }
 
+    /// The addresses the change `id` goes to.
+    pub(crate) fn goes_to(&self, id: &str) -> Vec<String> {
+        self.desk.goes_to(id)
+    }
+
     fn connected(&self) -> Value {
         let connected: Vec<Value> = (self.links().into_iter())
             .map(|linked| {

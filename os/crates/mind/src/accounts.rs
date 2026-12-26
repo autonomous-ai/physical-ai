@@ -36,7 +36,7 @@ not read, you read on and tell them what comes in another turn: call";
 pub const WRITE: &str = "service_write";
 /// How the model is to read back what waits for their yes.
 pub(crate) const READ_BACK: &str = "Say all of it to them, leaving nothing out, and ask whether you \
-shall do it. Where it goes to an address, that address is what they say yes to: say each one. \"Your\" in \
+shall do it. Where it goes to an address, that address is what they say yes to: say each one as it stands here. \"Your\" in \
 it is theirs, and they asked for it themselves.";
 /// When nothing could be made ready; the function's name follows.
 pub(crate) const MAKE_AGAIN: &str = "When something is missing that they have told you, or that you can \
@@ -105,6 +105,21 @@ impl Waits {
         Some(Self { ready, until })
     }
 
+    /// The addresses it goes to that `said` doesn't hold: they were not told them.
+    pub(crate) fn not_in(&self, said: &str) -> Vec<String> {
+        let said = said.to_lowercase();
+        // Word by word: a longer address that holds one is another.
+        let apart = |c: char| c.is_whitespace() || !c.is_ascii() || "<>()[],;:\\\"".contains(c);
+        let words: Vec<&str> = (said.split(apart))
+            .map(|word| word.trim_matches(|c: char| !c.is_alphanumeric()))
+            .collect();
+        let goes_to = self.ready.goes_to.iter();
+        goes_to
+            .filter(|address| !words.contains(&address.to_lowercase().as_str()))
+            .cloned()
+            .collect()
+    }
+
     pub(crate) fn over(&self) -> bool {
         Instant::now() >= self.until
     }
@@ -168,6 +183,27 @@ mod tests {
         let refused = prepared(json!({"why": "Who is it to?"}));
         assert_eq!(refused["said"], "Who is it to?");
         assert!(Waits::of(&refused, Instant::now()).is_none());
+    }
+
+    /// An address is said when it stands among the words, letter for letter; not a name, nor a longer one.
+    #[test]
+    fn an_address_that_was_not_said_is_known() {
+        let ready = json!({"id": "w-1", "read_back": "-", "waits_ms": 60_000,
+            "goes_to": ["bo@example.test", "Lan.Tran@example.test"]});
+        let waits = Waits::of(&json!({"ready": ready}), Instant::now()).unwrap();
+        for (said, left) in [
+            ("To **bo@example.test** and lan.tran@example.test.", vec![]),
+            (
+                "To Bo and Lan, shall I?",
+                vec!["bo@example.test", "Lan.Tran@example.test"],
+            ),
+            (
+                "To jumbo@example.test, lan.tran@example.test?",
+                vec!["bo@example.test"],
+            ),
+        ] {
+            assert_eq!(waits.not_in(said), left, "{said}");
+        }
     }
 
     /// Not a check: writes to `$ACCOUNT_WAITS` what stands beside a person's line while a change waits for

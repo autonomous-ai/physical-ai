@@ -86,11 +86,9 @@ ADDRESS = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 
 
 def plain(words):
-    """Words as they are compared: small letters, one kind of quote, an address said aloud as it is written."""
+    """Words as they are compared: small letters, one kind of quote."""
     words = " ".join(words.lower().replace("\u2019", "'").replace("*", "").split())
-    words = re.sub(r"(?<=[a-z])-(?=[a-z])", " ", words)
-    words = re.sub(r"(?<=\w) dot (?=\w)", ".", words)
-    return re.sub(r"(?<=\w) at (?=[\w-]+\.[a-z])", "@", words)
+    return re.sub(r"(?<=[a-z])-(?=[a-z])", " ", words)
 
 
 def wrong(row, words):

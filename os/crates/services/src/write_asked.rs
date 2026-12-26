@@ -121,6 +121,7 @@ async fn prepared<H: Http, M: Mail>(
         Some(Prepared {
             id: id.to_owned(),
             read_back,
+            goes_to: services.goes_to(id),
             waits_ms: waits.as_millis() as u64,
         })
     });
@@ -330,6 +331,11 @@ mod tests {
         let made = made.ready.expect("ready");
         assert!(made.read_back.contains("Dinner at seven."), "{made:?}");
         assert!(made.waits_ms > 100_000);
+        assert_eq!(
+            made.goes_to,
+            ["bo@example.test"],
+            "and not the account's own"
+        );
         let yes = |line: &str| json!({"line": line, "id": made.id, "yes": true});
         assert_eq!(ask(&mut send, yes("l-1")), json!({"why": "not_called"}));
         assert_eq!(

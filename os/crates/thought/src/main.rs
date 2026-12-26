@@ -354,8 +354,11 @@ fn outcome_told(outcome: &RobotOutcome, run: &str, now_us: u64, fresh: &mut Fres
         return;
     }
     let mut went = named(&outcome.outcome);
-    if let Some(why) = &outcome.why {
-        went.push_str(&format!(", {why}"));
+    match outcome.why.as_deref() {
+        // Neither done nor failed: nobody knows.
+        Some(pai_msgs::MAY_BE_DONE) => went = "nobody can tell whether it was done".into(),
+        Some(why) => went.push_str(&format!(", {why}")),
+        None => {}
     }
     if let Some(by) = &outcome.by {
         went.push_str(&format!(", by {by}"));
@@ -1510,6 +1513,13 @@ mod tests {
                 "failed",
                 Some("no_answer"),
             ),
+            ended(
+                "l-1",
+                "actions",
+                "service_send",
+                "failed",
+                Some(pai_msgs::MAY_BE_DONE),
+            ),
         ] {
             outcome_told(&outcome, "run", 9, &mut fresh);
         }
@@ -1527,6 +1537,7 @@ mod tests {
                 ("dance", "cut, stop, your ask"),
                 ("say", "dropped, not_said, your ask"),
                 ("set_timer", "failed, no_answer"),
+                ("service_send", "nobody can tell whether it was done"),
             ]
         );
         // None is among those that start a step.

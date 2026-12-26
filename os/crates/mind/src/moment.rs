@@ -1166,7 +1166,8 @@ impl Mind {
             whole = false;
         }
         if to == SaidFor::Due {
-            self.found_read_out(&ids, whole && calls.is_empty());
+            let whole = whole && calls.is_empty();
+            self.found_read_out(&ids, whole.then_some(sent.as_str()));
         }
         self.look_again(&ids, again, &calls, &sent);
         if whole && let Some(mark) = &feeling {

@@ -362,7 +362,7 @@ writes it, and every reader takes it from nobody else
 | `ServicesReadRequest` | `services/read/request` (private service `services/read`) | event | none / none | One read in a linked account, asked by `pai-mind` for a person's line: `{line, args}`, `args` as that function takes them |
 | `ServicesReadReply` | `services/read/reply` | event | none / none | `{result}`, what the account holds, or `{why}`, why nothing was read, in words a person can be told. One of the two |
 | `ServicesPrepareRequest` | `services/prepare/request` (private service `services/prepare`) | event | none / none | A change in a linked account to make ready, asked by `pai-mind` for a person's line (contract [0.280](contract/0.280.md)): `{line, args}`. It changes nothing |
-| `ServicesPrepareReply` | `services/prepare/reply` | event | none / none | `{ready: {id, read_back, waits_ms}}`, what waits for their yes, or `{why}`, in words a person can be told. One of the two |
+| `ServicesPrepareReply` | `services/prepare/reply` | event | none / none | `{ready: {id, read_back, goes_to?, waits_ms}}`, what waits for their yes, or `{why}`, in words a person can be told. One of the two |
 | `ServicesSendRequest` | `services/send/request` (private service `services/send`) | event | none / none | Their answer to what was read back, by `pai-act` alone: `{line, id, yes}` |
 | `ServicesSendReply` | `services/send/reply` | event | none / none | `{result}`, what was done, or `{why, unsure?}`. One of the two; `unsure`: it was handed over, and may be done |
 
