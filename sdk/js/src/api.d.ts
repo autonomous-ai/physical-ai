@@ -237,12 +237,8 @@ export declare const topics: {
   readonly mind_moment_reply: Topic<"mind/moment/reply", MindMomentReply>;
   /** The ask `mind/moment` (stem `pai_msgs/MindMoment`), from `pai-choice`: 1 to 32 `impulses` by id, `opening`, `deadline_ms`, and a step's `talk` (`MindTalk`: `id`, `what` 1 to 480 bytes, a step's own… */
   readonly mind_moment_request: Topic<"mind/moment/request", MindMomentRequest>;
-  /** Something like the lamp's name was heard in what its microphone hears (contract 0.328): `score`, how sure `pai-name` is, from 0 to 1, how many milliseconds before this was sent it began, and `risin`… */
+  /** Something like the lamp's name was heard in what its microphone hears (contract 0.342): `hearing`, which one it is, `score`, how sure `pai-name` is, from 0 to 1, how many milliseconds before this w… */
   readonly name_heard: Topic<"name/heard", NameHeard>;
-  /** Something like the lamp's name was heard in what its microphone hears (`name/heard`): "Hey Lamp" or "Lamp ơi", as a sound, by a part that listens for nothing else, and how sure that part is. */
-  readonly name_near: Topic<"name/near", NameHeard>;
-  /** Something like the lamp's name was heard in what its microphone hears (`name/heard`): "Hey Lamp" or "Lamp ơi", as a sound, by a part that listens for nothing else, and how sure that part is. */
-  readonly name_rising: Topic<"name/rising", NameHeard>;
   /** Actions session, persisted revision and up to eight source-owned light/volume ceilings */
   readonly output_caps: Topic<"output/caps", OutputCaps>;
   /** Whether pai-peek runs in monitor mode (`on`), said by pai-peek every 5 s while it runs (on once its words socket listens; off at start in any other mode and when it stops), read by the voice and pa… */
@@ -1066,7 +1062,7 @@ export type MuteReason = "sleep";
 export type MutedBy = "sleep" | "button" | "restart_guard" | "unreadable";
 
 /** Something like the lamp's name was heard in what its microphone hears (`name/heard`): "Hey Lamp" or "Lamp ơi", as a sound, by a part that listens for nothing else, and how sure that part is. */
-export type NameHeard = { score: number; ago_ms: number; rising?: boolean };
+export type NameHeard = { hearing?: number; score: number; ago_ms: number; rising?: boolean };
 
 /** Why the lamp has no answer from the cloud. */
 export type NoAnswer = "timeout" | "away" | "unlisted" | "busy" | "cancelled";

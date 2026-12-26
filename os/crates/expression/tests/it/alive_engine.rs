@@ -235,6 +235,7 @@ impl Lamp {
         self.send(Input::Name {
             stamp,
             value: NameHeard {
+                hearing: 0,
                 score: 0.97,
                 ago_ms: 400,
                 rising: false,
@@ -248,6 +249,7 @@ impl Lamp {
         Input::Name {
             stamp,
             value: NameHeard {
+                hearing: 0,
                 score: 0.97,
                 ago_ms,
                 rising: false,

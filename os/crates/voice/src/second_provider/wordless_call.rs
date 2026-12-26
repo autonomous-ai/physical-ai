@@ -201,6 +201,7 @@ mod tests {
 
     fn heard(score: f32) -> pai_msgs::NameHeard {
         pai_msgs::NameHeard {
+            hearing: 0,
             score,
             ago_ms: 0,
             rising: false,

@@ -120,6 +120,10 @@ pub struct SaidAt<T> {
 /// how sure `pai-name` is of it so far. Whether it is a call is `pai-mind`'s to say.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NameSaid {
+    /// Which hearing, the same while it is told again ([`crate::NameHeard::hearing`]).
+    #[serde(default)]
+    pub hearing: u64,
+    /// When the sound was that it is so sure of.
     pub began_us: u64,
     /// When it was told last.
     pub at_us: u64,

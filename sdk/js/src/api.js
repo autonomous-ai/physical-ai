@@ -242,12 +242,8 @@ export const topics = Object.freeze({
   mind_moment_reply: new Topic("mind/moment/reply"),
   /** The ask `mind/moment` (stem `pai_msgs/MindMoment`), from `pai-choice`: 1 to 32 `impulses` by id, `opening`, `deadline_ms`, and a step's `talk` (`MindTalk`: `id`, `what` 1 to 480 bytes, a step's own… */
   mind_moment_request: new Topic("mind/moment/request"),
-  /** Something like the lamp's name was heard in what its microphone hears (contract 0.328): `score`, how sure `pai-name` is, from 0 to 1, how many milliseconds before this was sent it began, and `risin`… */
+  /** Something like the lamp's name was heard in what its microphone hears (contract 0.342): `hearing`, which one it is, `score`, how sure `pai-name` is, from 0 to 1, how many milliseconds before this w… */
   name_heard: new Topic("name/heard"),
-  /** Something like the lamp's name was heard in what its microphone hears (`name/heard`): "Hey Lamp" or "Lamp ơi", as a sound, by a part that listens for nothing else, and how sure that part is. */
-  name_near: new Topic("name/near"),
-  /** Something like the lamp's name was heard in what its microphone hears (`name/heard`): "Hey Lamp" or "Lamp ơi", as a sound, by a part that listens for nothing else, and how sure that part is. */
-  name_rising: new Topic("name/rising"),
   /** Actions session, persisted revision and up to eight source-owned light/volume ceilings */
   output_caps: new Topic("output/caps"),
   /** Whether pai-peek runs in monitor mode (`on`), said by pai-peek every 5 s while it runs (on once its words socket listens; off at start in any other mode and when it stops), read by the voice and pa… */

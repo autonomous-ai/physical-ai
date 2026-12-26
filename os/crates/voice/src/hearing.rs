@@ -1656,7 +1656,7 @@ pub fn run(
                         }
                     }
                     NameHeard::TOPIC => {
-                        // Every hearing is told, with how sure it is (contract 0.328).
+                        // Every hearing is told, with how sure it is (contract 0.342).
                         let name = message.parse::<NameHeard>().ok().filter(|name| {
                             !name.rising && name.score >= crate::called::LEAST_SCORE
                         });

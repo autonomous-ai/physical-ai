@@ -490,7 +490,11 @@ pub fn serve(
             match message.parse::<NameHeard>() {
                 Ok(heard) if heard.check().is_ok() => {
                     let ago_us = u64::from(heard.ago_ms) * 1_000;
-                    call.heard(heard.score, clock_now().saturating_sub(ago_us));
+                    call.heard(
+                        heard.score,
+                        clock_now().saturating_sub(ago_us),
+                        heard.hearing,
+                    );
                     true
                 }
                 _ => false,

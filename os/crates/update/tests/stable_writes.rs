@@ -229,7 +229,7 @@ const CHANGED: &[(&str, &str, &str)] = &[
          # root:pai and pai-skills reads it. With CAP_DAC_OVERRIDE it reads nothing more than before.\n\
          SupplementaryGroups=pai\n",
     ),
-    // #12964: every hearing of the name is told with how sure it is, on one topic (contract 0.328).
+    // #12964: every hearing of the name is told with how sure it is, on one topic (contract 0.342).
     (
         "product/pai-name.service",
         " --least 0.9 --step-ms 10 --near 0.5 ",

@@ -60,10 +60,14 @@ end it with 1 before it listens to anything.
 it reached 0.9 for "Hey Lamp," on lamp-4ace on 15 October. That is too late for whoever only needs
 to know that the name is being said: the head that turns, the light that lifts. So a hearing is told
 at once, with `rising` and the score so far, and again each time the score is higher than told; and
-once more without `rising` when it is over, with the highest. `Hearings::rising` in `said.rs`; the
-program's test is `a_hearing_is_told_as_it_gets_surer_and_once_when_it_is_over`.
+once more without `rising` when it is over, with the highest. `hearing` is the same on each of them.
 
-**How sure is sure enough** is each reader's own ([contract 0.328](contract/0.328.md)). `pai-name` has no
+**One hearing is one peak** (`Telling` in `said.rs`). It is over once the scores have stayed nearer to
+the least that is told than to its best for 0.32 s (`SAME_CALL`). What comes sooner belongs to it: a
+dip inside "Hey Lamp" makes no second call, and a weak sound just before the name hides nothing, as
+what is surer is told at once.
+
+**How sure is sure enough** is each reader's own ([contract 0.342](contract/0.342.md)). `pai-name` has no
 bar for what is a name: `--least` only keeps a quiet room's runs of scores to itself.
 
 **Under its bars (#3923).** A line that starts with "Lamp" is sometimes

@@ -29,8 +29,8 @@ pub struct WorldIn {
     /// The newest of each that happened, by its own time or identity.
     look: Option<u64>,
     name: Option<u64>,
-    /// The hearing still going on was surely the name already.
-    called: bool,
+    /// The hearing that was surely the name last.
+    called: Option<u64>,
     sudden: Option<u64>,
     press: Option<(String, u64)>,
     touch: Option<(String, u64)>,
@@ -52,9 +52,8 @@ impl WorldIn {
     /// Whether `name` is the moment a hearing is surely the lamp's name: once for each, though it is
     /// told again as it gets surer and when it is over.
     fn is_called(&mut self, name: &NameSaid) -> bool {
-        let (was, sure) = (self.called, name.sure_percent >= WAKES_AT);
-        self.called = name.rising && (was || sure);
-        sure && !was
+        let whole = name.hearing == 0;
+        name.sure_percent >= WAKES_AT && (whole || another(&mut self.called, name.hearing))
     }
 
     /// The inputs new in `view`, stamped as it was, what goes on in it, and
@@ -108,6 +107,7 @@ impl WorldIn {
             inputs.push(Input::Name {
                 stamp: stamp(),
                 value: NameHeard {
+                    hearing: name.hearing,
                     score: f32::from(name.sure_percent) / 100.0,
                     ago_ms: u32::try_from(ago_ms).unwrap_or(u32::MAX),
                     rising: false,

@@ -54,7 +54,7 @@ It keeps no sound: a fraction of a second, then only numbers.
 - **On a lamp:** `os/deploy/product/pai-name.service`
 - **Tests:** beside the code and in `os/crates/name/tests`
 - **Run them,** from `os/`: `cargo test --locked -p pai-name`
-- **Scenes that check a topic it writes:** `act-turns`
+- **Scenes that check a topic it writes:** none
 
 <!-- /facts -->
 

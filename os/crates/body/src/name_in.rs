@@ -1,7 +1,7 @@
 //! The lamp called, for a body that turns to a call
 //! (`body::Limits::look_at_name`): a line `pai-mind` says was for it (`call/verdict`),
 //! which is the one that knows. The first sign of its name turns the head by `pai-attention`
-//! (contract 0.328). Looked at once a step
+//! (contract 0.342). Looked at once a step
 //! and never waited for: the body's loop reads and writes the servos every
 //! 20 ms and either is a few bytes, a few times a minute at most.
 

@@ -2284,16 +2284,19 @@ impl BoardState {
 /// "Hey Lamp" or "Lamp ơi", as a sound, by a part that listens for
 /// nothing else, and how sure that part is. It is a sign that the lamp was called and never proof:
 /// a name like the lamp's sets it off, and a call can be missed. Who reads it decides how sure is
-/// sure enough for what it does (contract 0.328).
+/// sure enough for what it does (contract 0.342).
 ///
 /// One hearing is told from its first sign, while the word is still being said, again each time
 /// the listener is surer, and once more when it is over, with the surest it was.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct NameHeard {
+    /// Which hearing: when its first sign was told, in microseconds since the host started, the same
+    /// on each message of it. 0 from a writer before 0.342, which says each hearing once.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub hearing: u64,
     /// How sure the listener is, from 0 to 1: the highest it reached so far.
     pub score: f32,
-    /// How long before this was sent the name began to be heard, in
-    /// milliseconds.
+    /// How long before this was sent the sound was that it is so sure of, in milliseconds.
     pub ago_ms: u32,
     /// It is still being said, and may get surer. Absent on the hearing's last word.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -5169,6 +5172,7 @@ mod tests {
     #[test]
     fn the_name_heard_is_a_score_and_how_long_ago_it_began() {
         let heard = NameHeard {
+            hearing: 0,
             score: 0.75,
             ago_ms: 640,
             rising: false,
@@ -5187,10 +5191,12 @@ mod tests {
         assert_eq!(declaration_of(NameHeard::TOPIC), Some(declared));
         // Still being said: on the same topic, before its last word.
         let first = NameHeard {
+            hearing: 7,
             rising: true,
             ..heard
         };
-        round_trip(&first, "{\"score\":0.75,\"ago_ms\":640,\"rising\":true}");
+        let text = "{\"hearing\":7,\"score\":0.75,\"ago_ms\":640,\"rising\":true}";
+        round_trip(&first, text);
     }
 
     #[test]

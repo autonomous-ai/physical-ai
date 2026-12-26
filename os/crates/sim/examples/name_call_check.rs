@@ -31,6 +31,7 @@ fn main() -> std::io::Result<()> {
         call.publish_json(
             at_us,
             &NameHeard {
+                hearing: 0,
                 score: 0.97,
                 ago_ms: 300,
                 rising: false,

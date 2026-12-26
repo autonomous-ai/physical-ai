@@ -26,8 +26,9 @@ const BLOCK: usize = 320;
 const GAP: usize = 3 * 16_000;
 /// Told no later than this after the block that has the model sure of it.
 const AT_ONCE_US: u64 = 200_000;
-/// As the lamp's unit runs it (`deploy/product/pai-name.service`).
-const LEAST: f32 = 0.5;
+/// Where `pai-mind` takes a hearing for the name by itself. What is one at that bar is worked out by
+/// [`Hearings`], which the program doesn't use.
+const SURE: f32 = 0.9;
 const STEP_MS: usize = 10;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -77,22 +78,28 @@ fn beside(doing: While, at: usize) -> f64 {
     }
 }
 
-/// The blocks at which the model first hears something like a name in `sound`.
-fn found(models: &Path, model: &Path, sound: &[i16]) -> Vec<usize> {
+/// The blocks at which the model is first sure of a name in `sound`. A clip has one name: what is found
+/// again within a second is the same word. With each, the surest it was of it.
+fn found(models: &Path, model: &Path, sound: &[i16]) -> Vec<(usize, f32)> {
     let hearer = Hearer::load_with_name(models, Some(model))
         .and_then(|hearer| hearer.with_step_ms(STEP_MS))
         .and_then(|hearer| hearer.with_lead(LEAD))
         .unwrap();
-    let (mut hearer, mut hearings) = (Quiet::new(hearer), Hearings::new(LEAST));
+    let (mut hearer, mut hearings) = (Quiet::new(hearer), Hearings::new(SURE));
     let began = Instant::now();
-    let mut found = Vec::new();
+    let mut found: Vec<(usize, f32)> = Vec::new();
     for (at, block) in sound.chunks(BLOCK).enumerate() {
         let now = began + Duration::from_millis(20 * at as u64);
         for score in hearer.hear(block).unwrap().scores {
-            let open = hearings.is_open();
             hearings.score(score.name, now);
-            if hearings.rising(now).is_some() && !open {
-                found.push(at);
+            let another = found.last().is_none_or(|(last, _)| at - last > 50);
+            if hearings.rising(now).is_some() && another {
+                found.push((at, 0.0));
+            }
+            if let Some((began, best)) = found.last_mut()
+                && at - *began <= 50
+            {
+                *best = best.max(score.name);
             }
         }
         hearings.tick(now);
@@ -166,20 +173,25 @@ fn count(
     // machine that sends late is no lateness of the program's.
     let (start, start_us) = (Instant::now(), monotonic_us());
     let (mut signs, mut told, mut sent) = (Vec::new(), Vec::new(), Vec::new());
-    // Told again as it gets surer: only its first sign counts here.
-    let mut open = false;
+    // Told from its first weak sign, and again as it gets surer: here from where it is sure.
+    let (mut sure, mut surest) = (false, Vec::new());
     for (at, block) in sound.chunks(BLOCK).enumerate() {
         while let Some(wait) = Duration::from_millis(20 * at as u64).checked_sub(start.elapsed()) {
             let Some(message) = heard.recv(wait).unwrap() else {
                 continue;
             };
-            let rising = message.parse::<NameHeard>().unwrap().rising;
-            match (rising, open) {
-                (true, false) => signs.push(message.header.at_us),
-                (true, true) => {}
-                (false, _) => told.push(message.header.at_us),
+            let name = message.parse::<NameHeard>().unwrap();
+            let was = sure;
+            sure = name.score >= SURE;
+            match (sure, name.rising) {
+                (true, true) if !was => signs.push(message.header.at_us),
+                (true, false) => {
+                    told.push(message.header.at_us);
+                    surest.push((message.header.at_us, name.score));
+                }
+                _ => {}
             }
-            open = rising;
+            sure &= name.rising;
         }
         if speaks {
             // An answer for each clip, whose one sentence begins with it.
@@ -241,9 +253,17 @@ fn count(
         let own = |at: &u64| format!("its own name told at {:.2} s", since(*at));
         return (finds.len(), signs.iter().map(own).collect(), took);
     }
-    for (n, find) in finds.iter().enumerate() {
+    for (n, (find, best)) in finds.iter().enumerate() {
         let due = sent[*find];
-        let next = finds.get(n + 1).map_or(u64::MAX, |&next| sent[next]);
+        let next = finds.get(n + 1).map_or(u64::MAX, |&(next, _)| sent[next]);
+        let its = surest.iter().filter(|(at, _)| (due..next).contains(at));
+        let said = its.map(|&(_, score)| score).fold(0.0, f32::max);
+        if said + 0.001 < *best {
+            wrong.push(format!(
+                "the name at {:.2} s: told {said}, was {best}",
+                since(due)
+            ));
+        }
         let of_it = |told: &mut Vec<u64>| {
             let is = |&at: &u64| at + 20_000 >= due && at + 20_000 < next && at < due + 3_000_000;
             let of_it: Vec<u64> = told.iter().copied().filter(|at| is(at)).collect();

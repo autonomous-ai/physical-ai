@@ -506,7 +506,7 @@ impl NameIn {
             let heard = message
                 .parse::<pai_msgs::NameHeard>()
                 .map(|heard| {
-                    // Every hearing is told, with how sure it is (contract 0.328).
+                    // Every hearing is told, with how sure it is (contract 0.342).
                     let its_name =
                         heard.rising == self.rising && heard.score >= crate::called::LEAST_SCORE;
                     its_name.then_some((heard.score, heard.ago_ms))
@@ -2834,6 +2834,7 @@ mod tests {
             .publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), "name")
             .unwrap();
         let heard = |score, ago_ms| NameHeard {
+            hearing: 0,
             score,
             ago_ms,
             rising: false,

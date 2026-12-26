@@ -7,7 +7,7 @@ use pai_name::{
     hear::Hearer,
     own,
     quiet::{self, Loudness, Quiet},
-    said::{GAP, Hearings},
+    said::{GAP, Hearings, Telling},
 };
 use std::{
     io::{self, Write},
@@ -234,12 +234,14 @@ fn run(arguments: &Arguments) -> io::Result<()> {
         },
         bus.root().display(),
     ));
-    let mut hearings = Hearings::new(arguments.least);
+    let mut telling = Telling::new(arguments.least);
     // Whatever the switches are: a missed call shows how near it came.
     let mut under_bars = UnderBars::new(arguments.least);
     if let Some(line) = under_bars.off() {
         log(&line);
     }
+    // The hearing being told: when its first sign was.
+    let mut hearing: Option<u64> = None;
     let mut counted = Counted::default();
     let (mut total_heard, mut total_steps) = (0u64, 0u64);
     let mut source = Source::default();
@@ -308,7 +310,7 @@ fn run(arguments: &Arguments) -> io::Result<()> {
                     if follows != Follows::On {
                         counted.lost += u64::from(lost);
                         hearer.forget();
-                        news.extend(hearings.cut(made));
+                        telling.cut(made, &mut news);
                         if let Some(line) = under_bars.cut(made) {
                             log(&line);
                         }
@@ -338,11 +340,10 @@ fn run(arguments: &Arguments) -> io::Result<()> {
                                 // sound that much older.
                                 let of = sound_at(made, newest - step + u64::from(score.late));
                                 let judged = score.name;
-                                news.extend(hearings.score_of(judged, of, made));
+                                telling.score_of(judged, of, made, &mut news);
                                 if let Some(line) = under_bars.score(judged, made) {
                                     log(&line);
                                 }
-                                news.extend(hearings.rising(made));
                             }
                         }
                         Err(why) => {
@@ -355,12 +356,17 @@ fn run(arguments: &Arguments) -> io::Result<()> {
                 _ => counted.lost += 1,
             }
         }
-        news.extend(hearings.tick(made));
+        telling.tick(made, &mut news);
         if let Some(line) = under_bars.tick(made) {
             log(&line);
         }
         for name in news {
-            let name = older(name, behind);
+            let mut name = older(name, behind);
+            hearing = hearing.or(Some(at_us(now)));
+            name.hearing = hearing.unwrap_or_default();
+            if !name.rising {
+                hearing = None;
+            }
             let own = its_own(&name);
             if !own {
                 let _ = heard.publish_json(at_us(now), &name);
@@ -762,34 +768,6 @@ mod tests {
         }
     }
 
-    /// One word is told from its first sign, each time it is surer, and once when it is over, however
-    /// sure it became: whether that is sure enough is its readers' to say (contract 0.328).
-    #[test]
-    fn a_hearing_is_told_as_it_gets_surer_and_once_when_it_is_over() {
-        let start = Instant::now();
-        let mut hearings = Hearings::new(DEFAULT_LEAST);
-        let mut told = Vec::new();
-        for (step, score) in [0.1, 0.55, 0.62, 0.58, 0.87, 0.93, 0.9, 0.2]
-            .into_iter()
-            .enumerate()
-        {
-            let at = start + Duration::from_millis(80 * step as u64);
-            told.extend(hearings.score(score, at));
-            told.extend(hearings.rising(at));
-        }
-        let told: Vec<_> = told.iter().map(|t| (t.score, t.ago_ms, t.rising)).collect();
-        assert_eq!(
-            told,
-            [
-                (0.55, 0, true),
-                (0.62, 80, true),
-                (0.87, 240, true),
-                (0.93, 320, true),
-                (0.93, 480, false),
-            ]
-        );
-    }
-
     #[test]
     fn the_least_told_is_a_score_and_the_old_bars_are_gone() {
         let least = |text: &str| of(text).map(|read| read.unwrap().least);
@@ -1108,6 +1086,7 @@ mod tests {
         let waited = behind_by(10_000_000, 7_600_000);
         assert_eq!(waited, Duration::from_millis(2_400));
         let heard = NameHeard {
+            hearing: 0,
             score: 0.92,
             ago_ms: 80,
             rising: false,
