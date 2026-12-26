@@ -4630,6 +4630,22 @@ async fn what_a_later_round_did_is_told_though_words_went_before() {
     assert_eq!(model.asked().len(), 3);
 }
 
+/// All that one round asks is done: with four of five timers cancelled, the words before the calls
+/// had said that all were gone, and the answer ended there.
+#[tokio::test]
+async fn every_act_of_a_round_is_asked() {
+    let mut all = Turn::says(&["All gone."]);
+    for n in 0..7 {
+        let asked = [quieter_asked, louder_asked][n % 2]();
+        all = all.calling("set_setting", asked);
+    }
+    let (mind, model, _, stage) = stepping(vec![all]);
+    let (_, out) = hear(&mind, line("l-34", "quieter, louder, and on like that")).await;
+    assert_eq!(out, ["All gone.", " "]);
+    assert_eq!(stage.asked().len(), 7);
+    assert_eq!(model.asked().len(), 1);
+}
+
 /// One that never stops calling is ended, and whoever asked is told that there is no answer.
 #[tokio::test]
 async fn a_model_that_never_stops_calling_is_ended() {
