@@ -17,9 +17,10 @@ const SOMEONE_GONE: &str = "someone, whose face has gone out of view since, said
 
 /// Told right behind the lamp's last words when they were a question. The moments it is taught by
 /// have the same rule in general (`marks::note`). With that alone, two answers in a row asked in 68
-/// of 90 chances; with this too, in 29 (26 Dec, #12992).
+/// of 90 chances; with this too, in 29 (26 Dec, #12992). It is about small talk alone: what they want done
+/// may need a question first, and a function's reply asks for one.
 pub(crate) const ASKED: &str = "Your last words were a question, and now they have spoken. This time \
-you ask nothing: you say what you think of it.";
+you don't keep the talk going by asking: you say what you think of it.";
 
 /// For whom the list is told, and from what.
 #[derive(Clone, Copy, Debug, Default)]
@@ -29,8 +30,8 @@ pub struct Told<'a> {
     pub world: Option<&'a Value>,
     /// The lines being answered, which the model is given by themselves.
     pub answering: &'a [&'a str],
-    /// Whether a person has just spoken, and nothing hard: only then is it told [`ASKED`]. Somebody
-    /// who may be hurt is asked what has to be known.
+    /// Whether a person has just spoken, nothing hard, and to no question that something waits for: only
+    /// then is it told [`ASKED`]. Somebody who may be hurt is asked what has to be known.
     pub spoke: bool,
     /// What was before this was forgotten, though the world may not know of it yet.
     pub forgot_us: u64,
@@ -162,11 +163,12 @@ fn own_line(line: &Own, told: &Told<'_>) -> String {
         return line.text.clone();
     }
     let words = quoted(&line.text);
-    if is_question(line) {
-        return format!("you asked: \"{words}\"");
-    }
     if !line.theirs {
-        return crate::held::you_said(&words, &quoted(&line.unheard), line.cut);
+        let said = crate::held::you_said(&words, &quoted(&line.unheard), line.cut);
+        return match is_question(line) {
+            true => said.replacen("you said: ", "you asked: ", 1),
+            false => said,
+        };
     }
     format!("{}: \"{words}\"", they_said(&line.by, told))
 }

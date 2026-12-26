@@ -854,7 +854,8 @@ impl Mind {
             true => String::new(),
             false => self.hard_note(&now, world),
         };
-        let spoke = !line.is_note() && !line.care && hard.is_empty();
+        // What their words may be to a question that something waits for is told below.
+        let spoke = !line.is_note() && !line.care && hard.is_empty() && left.questions.is_empty();
         system.push_str(&self.lately(&own, &now, world, &answering, spoke));
         system.push_str(&aware_note(read.aware.as_deref().unwrap_or(SEES_NOTHING)));
         system.push_str(who_note(&line.line, line.face.as_deref(), line.why, world));
