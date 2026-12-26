@@ -3370,6 +3370,18 @@ async fn who_has_just_left_the_desk_and_how_the_air_is_are_told_to_the_skill_que
             air(json!({"feel": "very_stuffy"})),
             "The air is very stuffy.\n",
         ),
+        (
+            air(json!({"feel": "fresh", "dust":"dusty"})),
+            "The air is not stuffy.\nThe air is dusty.\n",
+        ),
+        (
+            air(json!({"feel": "unknown", "dust":"dusty"})),
+            "The air is dusty.\n",
+        ),
+        (
+            air(json!({"feel": "stuffy", "dust":"not_elevated"})),
+            "The air is stuffy.\nFine dust is not elevated.\n",
+        ),
         (unknown, ""),
     ] {
         let water = skill("sip-of-water", "A hint to drink.", &[], false);
@@ -3387,6 +3399,36 @@ async fn who_has_just_left_the_desk_and_how_the_air_is_are_told_to_the_skill_que
             "" => assert!(!asked.contains("The air"), "{asked}"),
             told => assert!(asked.contains(told), "{asked}"),
         }
+    }
+}
+
+#[tokio::test]
+async fn the_dust_band_changes_the_skill_question_but_each_new_number_does_not() {
+    let dust = skill("dusty-air", "A word about dust.", &[], false);
+    let (model, mut stream) = Picks::stream(&[], &[dust]);
+    for (n, (band, reading, asks)) in [
+        ("not_elevated", 20, 1),
+        ("dusty", 40, 2),
+        ("dusty", 45, 2),
+        ("not_elevated", 20, 3),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let world = json!({"air":{"feel":"fresh", "dust":band, "pm2_5_ug_m3":reading}});
+        let view = View {
+            now: pai_mind::now::Now::of(&world),
+            world,
+            ..awake()
+        };
+        picked(
+            &mut stream,
+            60_000_000 + n as u64 * 1_000_000,
+            &view,
+            Fresh::default(),
+        )
+        .await;
+        assert_eq!(model.asked().len(), asks, "step {n}: {:?}", model.asked());
     }
 }
 

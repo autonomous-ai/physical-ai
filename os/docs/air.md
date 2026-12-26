@@ -211,24 +211,23 @@ Tests:
 the voice's loop
 `the_stuffy_air_skills_line_said_whole_is_told_to_the_provider_worker`.
 
-The PM figures are read by two skills (#1684, `docs/skills.md`). Smoky air
+The PM readings inform two skills (#1684, `docs/skills.md`). Smoky air
 (`skills/smoky-air`), installed but off until measured
 (`install::PRODUCT_SKILLS_OFF`), says one exact line when PM2.5 jumps by
 100 µg/m³ within three minutes to 150 or more. Dusty air
-(`skills/dusty-air`), available separately since #10603 with V1's numbers
-(the lead: V1's 35 µg/m³, the US EPA's edge of "Unhealthy for Sensitive
-Groups", not tuned to an office's readings), says one short line of its
-own words when PM2.5 has been over 35 for five minutes; again only after
-five minutes under 30, never at night or during a talk. Neither is a smoke alarm: the sensor has no VOC,
+(`skills/dusty-air`) is available separately. Its `when` sentence asks
+the thinking to pick a useful moment for somebody at the desk. The world
+passes on the sensor's word for dust independently of CO2. A dust reading
+alone starts no speech and there is no dust timer or shared pause.
+Neither is a smoke alarm: the sensor has no VOC,
 gas or carbon monoxide reading, and (as #1684's design reads Sensirion's
 datasheet, not yet confirmed) it counts no particle under about 0.3 µm,
 which fresh flame makes.
 
 Their words never say fire, alarm or smoke alarm: Smoky air's line is
 "The air reads like smoke. If something's burning, please check it.", and
-Dusty air's note asks for one short, casual sentence that the air has
-turned dusty, with no numbers and no window advice, saying it can't tell
-where the dust comes from. Neither has a `[stop]`, so a passing "stop"
+Dusty air asks for one short sentence about the fine dust at the desk.
+Neither has a `[stop]`, so a passing "stop"
 said to the lamp cannot snooze them (#1837's P3). Smoky air's numbers are
 provisional: four of its cases (kettle steam, toast, a candle blown
 out, a match) are placeholders, to be replaced by the real recording
@@ -269,10 +268,10 @@ through both shipped skills in virtual time. With the present numbers:
 
 | Trace | Smoky air | Dusty air |
 |---|---|---|
-| Smoke: 12 µg/m³ up to 480 within a minute, 5 minutes there | Speaks once, 230 s in | Speaks once, 485 s in, 5 minutes after 35 (#9608) |
-| Dust: up to 180 over 20 minutes, 65 minutes there | Nothing | Speaks once, 645 s in, 5 minutes after 35 |
-| A cooking spike: up to 300 in 90 s, a minute there, down in 2 | **Speaks once, 255 s in**, as its design allows for a pan | Nothing: over 35 for 250 s, under its 5 minutes |
-| A slow rise: 20 up to 200 over 90 minutes | Nothing | Speaks once, 1,055 s in, 5 minutes after 35 |
+| Smoke: 12 µg/m³ up to 480 within a minute, 5 minutes there | Speaks once, 230 s in | No sensor trigger |
+| Dust: up to 180 over 20 minutes, 65 minutes there | Nothing | No sensor trigger |
+| A cooking spike: up to 300 in 90 s, a minute there, down in 2 | **Speaks once, 255 s in**, as its design allows for a pan | No sensor trigger |
+| A slow rise: 20 up to 200 over 90 minutes | Nothing | No sensor trigger |
 
 The cooking spike is over 150 for 165 s, and Smoky air's rule tells a spike
 from smoke only by its being over 150 for under 30 s. Its numbers stay as
@@ -314,8 +313,7 @@ nothing):
   app's air readout (pai-cloud's `environment.status`, #9608,
   [cloud.md](cloud.md)) shows its figures. Its CO2 is "not known", so
   Stuffy air neither starts nor ends a spell on it. If Smoky air runs, the
-  lamp says its line aloud once; on the smoke Dusty air says its own once
-  too, 485 s in.
+  lamp says its line aloud once. A replay alone never schedules Dusty air.
 
 Not run on a lamp yet: it was checked on a Mac against the real
 `pai-skills` and `pai-bus`, with stand-ins for systemd, the journal and
