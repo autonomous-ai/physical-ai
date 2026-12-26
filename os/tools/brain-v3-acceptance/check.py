@@ -65,6 +65,7 @@ SCENES += ("thought-hello-waits",)
 SCENES += ("made-touches", "made-slide", "made-company", "made-beside")
 SCENES += ("made-skills", "made-moments")
 SCENES += ("thought-gave-way",)
+SCENES += ("seam-tap-stop",)
 # Scenes whose checks are written but whose scene word the virtual lamp lacks yet. Checked here (check-test reads them),
 # not played: run-scene has no row for them until the word lands.
 WAITING = (# The speech split's rows that need `touch`, `type` and `stt … down`, which come with Builder 2b's PRs.
@@ -5086,6 +5087,33 @@ def scene_seam_answer_waits(messages, report, args, requests):
     report.check(late_ms is not None and late_ms <= ANSWER_MS, "answer-spoken",
                  "nothing was spoken after the remark: he got no answer" if late_ms is None
                  else f"the answer began {late_ms:.0f} ms after the remark ended")
+
+
+def scene_seam_tap_stop(messages, report, args, requests):
+    """A tap calls the next line exactly when the gate asked no stop for that hand. Three of the hands stop nothing, one does; what
+    each did is read off the recording, not taken from the scene."""
+    taps = [m for m in on(messages, "controls/touch") if m.payload.get("gesture") == "tap"]
+    stops = [m.payload.get("said_us") for m in on(messages, ) if m.payload.get("by") == "touch"]
+    lines = [m for m in heard_lines(messages) if "for lunch" in m.payload["text"].lower()]
+    voice = on(messages, "voice/state")
+    speaks = lambda at_us: ([m.payload.get("state") for m in voice if m.at_us <= at_us] or [None])[-1] == "speaking"
+    kinds = []
+    for tap in taps:
+        began, gone = tap.payload["began_us"], tap.payload["released_us"]
+        stopped = any(began <= (said or 0) <= gone for said in stops)
+        kinds.append("stopped" if stopped else "last word" if speaks(began) else "begins" if speaks(gone) else "quiet")
+        line = next((m for m in lines if m.at_us > gone), None)
+        if not need(report, [line] if line else [], "line-after", "a line after the tap"):
+            return
+        ids = {m.payload.get("line") for m in on(messages, "hearing/line") if abs(m.at_us - line.at_us) <= 1_000_000}
+        touched = any((m.payload.get("called") or {}).get("why") == "touch" for m in on(messages, "call/verdict") if m.payload.get("line") in ids)
+        at = (tap.at_us - taps[0].at_us) / 1e6
+        report.check(touched != stopped, "calls" if not stopped else "stops-alone", f"the tap {at:.0f} s after the first " +
+                     (("stopped its words and called nothing" if not touched else "stopped its words and called the next line too") if stopped
+                      else "stopped nothing and called the next line" if touched else "stopped nothing, and the next line wasn't called by it"))
+    for kind, name in (("last word", "case-last-word"), ("stopped", "case-stop")):
+        report.check(kind in kinds, name, f"the hands, one after another: {', '.join(kinds)}" if kind in kinds
+                     else f"none of the hands ({', '.join(kinds)}): the scene's timing, not the lamp")
 
 
 def scene_seam_stop_waits(messages, report, args, requests):
