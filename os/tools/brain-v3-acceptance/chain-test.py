@@ -43,13 +43,16 @@ STOP = [
     (8, "voice/state", "speak", {"state": "speaking"}),
     (10, "stop/heard", "stop", {"score": .95}),
     (10, "gate/hold", "gate", {"scopes": ["move", "speak"], "why": "maybe_stop"}),
+    (10.2, "hearing/heard", "hear", {"until_us": 10 * S}),
+    (10.4, "stop/settled", "mind", {"until_us": 10 * S}),
+    (10.5, "gate/hold", "gate", {"scopes": ["all"], "why": "stop"}),
     end(10.1, "speak", "d2-s1", "stopped", by="person", cause="d2"),
     (10.1, "voice/state", "speak", {"state": "resting"}),
     world(10.3, "d2-s1"),
     world(30, "d2-s1"),
 ]
 # A hand on the head while it speaks: the same as a "stop" but for how it came.
-TAP = [m for m in STOP if m[1] not in ("stop/heard", "gate/hold")] + [
+TAP = [m for m in STOP if m[1] not in ("stop/heard", "gate/hold", "hearing/heard", "stop/settled")] + [
     (10.05, "controls/touch", "controls", {"source": "head", "gesture": "touch", "contact_id": 7, "began_us": 10 * S}),
     (10.3, "controls/touch", "controls", {"source": "head", "gesture": "tap", "contact_id": 7, "began_us": 10 * S}),
     (10.06, "act/request", "gate", {"id": "touch-1", "from": "gate", "action": {"kind": "stop", "what": "touch"}}),
@@ -179,6 +182,12 @@ class Chain(unittest.TestCase):
         self.breaks(1, stopped(without(STOP, "gate/hold") + [(1, "gate/hold", "gate", {"scopes": []})]), "the gate holds the lamp still")
         nobody = [(at, topic, by, {key: value for key, value in body.items() if key != "by"}) for at, topic, by, body in STOP]
         self.breaks(1, stopped(nobody), "the cut words have one end, by a person")
+        # How its hold ends: by what is known, never by a clock.
+        settled = "what the word was is settled, and its hold ends by that alone"
+        self.breaks(1, stopped(but(STOP, "hearing/heard", until_us=9 * S)), "the ears tell that they are past the word")
+        self.breaks(1, stopped(but(STOP, "stop/settled", until_us=9 * S)), settled)
+        self.breaks(1, stopped(STOP + [(10.3, "gate/hold", "gate", {"scopes": []})]), settled)
+        self.breaks(1, stopped([(12, *m[1:]) if m[1] == "gate/hold" and m[3]["why"] == "stop" else m for m in STOP]), settled)
         self.breaks(1, stopped(STOP + [end(12, "body", "m1", "started", "move", cause="t1")]), "no move goes on or begins")
         self.breaks(1, stopped(STOP + [(13, "voice/state", "speak", {"state": "speaking"})]), "nothing is said again until somebody speaks")
 
@@ -316,7 +325,10 @@ class Chain(unittest.TestCase):
         first = "its name is heard, by the sound"
         name = lambda **said: called(but(CALL, "name/heard", **said))
         self.assertEqual([name(score=score)[0][0] for score in (0.95, 0.5)], [chain.RIGHT, chain.WRONG])
-        self.breaks(4, name(rising=True), first)
+        self.breaks(4, name(score=0.5, rising=True), first)
+        self.breaks(4, name(score=0.93, rising=True))
+        self.breaks(4, name(score=0.95, is_the_name=False), first)
+        self.breaks(4, name(score=0.85, is_the_name=True))
         # Nearly its name is its name when the words say so too, and the verdict tells that it was taken so.
         named = but(CALL, "call/verdict", called={"open": True, "why": "name"})
         for messages, right in ((but(named, "name/heard", score=0.85), True), (but(but(named, "call/verdict", called={"open": True, "why": "for_me"}), "name/heard", score=0.85), False)):
@@ -378,6 +390,63 @@ class Chain(unittest.TestCase):
         # The words were over at 9.2 s, and the answer came at 14.9 s.
         slow = [(m[0] + 2.9 if m[0] >= 11.5 and m[1] != "world/state" else m[0], *m[1:]) for m in CALL]
         self.assertEqual(self.broken(self.judged([m for m in slow if m[1] != "world/state"] + [world(17, "d1-s1")], (7, 9.2, "Hey Lamp, what day is it?", True)), 4), ["it begins within 4 s"])
+
+    def test_each_line_has_one_end_and_one_speaker(self):
+        turn = lambda *states: [(t, "hearing/turn", "hear", {"line": "l1", "state": state, "since_us": int(t * S), **more}) for t, state, more in states]
+        rest = without(CALL, "hearing/turn")
+        whole = turn((9, "speaking", {}), (11, "pausing", {}), (11.2, "ended", {}), (11.3, "ended", {"words": True}))
+        self.assertEqual(self.broken(self.judged(rest + whole, self.ASKED), 20), [])
+        self.assertEqual(self.broken(self.judged(rest + whole + turn((12, "resumed", {})), self.ASKED), 20), ["it begins once, and nothing comes of it after its end"])
+        self.assertEqual(self.broken(self.judged(rest + whole[:2], self.ASKED), 20), ["it ends"])
+        # A radio that never stops: two questions in one line.
+        self.assertEqual(self.broken(self.judged(rest + turn((9, "speaking", {}), (17, "ended", {"words": True})), self.ASKED, (14, 16, "hey lamp and tomorrow", True)), 20),
+                         ["not only after somebody has said the next thing"])
+        self.assertEqual(self.broken(self.judged(rest + turn((9, "speaking", {}), (9.8, "ended", {"words": True})), self.ASKED), 20), ["not in the middle of what somebody says"])
+        self.assertEqual(self.broken(self.judged(rest + turn((9, "speaking", {}), (11.2, "ended", {"words": False})), self.ASKED), 20), ["its words come if it had any, and only then"])
+
+    def test_the_slide_is_a_sleep(self):
+        senses = lambda t, why=None: (t, "gate/senses", "gate", {"open": why is None, "why": why})
+        muted = lambda t, asleep=False, chosen=False: (t, "gate/muted", "gate", {"muted": asleep or chosen, "reason": "sleep" if asleep else None})
+        rows = [senses(1), muted(1), muted(9), senses(10, "slide"), muted(10.1, True), muted(15, True), senses(20), muted(20.1), muted(21),
+                (2, "hearing/turn", "hear", {"line": "l1", "state": "speaking"}), (2, "mind/decision", "mind", {"id": "d1", "cause": "line", "said": True})]
+        judged = lambda rows: self.broken(self.judged(rows, self.ASKED), 21)
+        self.assertEqual(judged(rows), [])
+        self.assertEqual(judged([r for r in rows if r[0] not in (10.1, 15)]), ["closed: it is asleep within a second"])
+        self.assertEqual(judged(rows + [(13, "hearing/turn", "hear", {"line": "l2", "state": "speaking"})]), ["closed: nothing new is heard"])
+        self.assertEqual(judged(rows + [(13, "mind/decision", "mind", {"id": "d2", "cause": "line", "said": True})]), ["closed: no line is answered"])
+        self.assertEqual(judged([r for r in rows if r[0] < 20] + [senses(20), muted(20.1, True), muted(21, True)]), ["opened: awake within a second, but for a person's own mute"])
+        self.assertEqual(judged(rows + [muted(12), muted(12.1, True)]), ["asleep and awake once each, not to and fro"])
+        own = [muted(1, chosen=True), muted(9, chosen=True)]
+        self.assertEqual(judged(own + [r for r in rows if r[1] != "gate/muted" or 9 < r[0] < 20] + [muted(20.1, chosen=True)]), [])
+        self.assertEqual(judged(own + [r for r in rows if r[1] != "gate/muted" or r[0] > 9]), ["opened: awake within a second, but for a person's own mute"])
+
+    def test_a_wish_stands_on_the_page_once(self):
+        asked = lambda *texts: [(3, "memory/today", "memory", {"asked": [{"id": n, "text": t} for n, t in enumerate(texts)]})]
+        case = {"from": 5 * S, "id": "an answer"}
+        last = lambda rows: chain.follow(18, bus(rows), case)[-1]
+        self.assertEqual(last(asked("Speak softly after nine.", "Call me Bo."))[0], chain.RIGHT)
+        self.assertEqual(last(asked("Speak softly after nine.", "speak softly after nine"))[1], "the same wish twice")
+
+    def test_after_the_minds_no_no_talk_is_open(self):
+        world = lambda t, is_open: (t, "world/state", "lamp_world", {"to_me": {"conversation_open": is_open}})
+        rows = [world(7, False), (9, "hearing/turn", "hear", {"line": "l3", "state": "speaking"}), (9.4, "name/heard", "name", {"score": 0.95}), world(9.6, True),
+                (10, "hearing/line", "hear", {"line": "l3", "final": True, "words": "you just say hey lamp"}),
+                (10.2, "call/verdict", "call", {"line": "l3", "called": {"open": False}, "settled": True})]
+        case = {"line": "l3", "from": 10 * S, "until": 30 * S, "id": "a line"}
+        last = lambda rows: chain.follow(5, bus(rows), case)[-1]
+        self.assertEqual(last(rows + [world(11, True)])[-1], "a talk is open after the no")
+        self.assertEqual(last(rows + [world(11, False)])[-1], "")
+        self.assertEqual(last(but(rows, "world/state", to_me={"conversation_open": True}) + [world(11, True)])[-1], "a talk was open before it")
+
+    def test_a_line_read_again_is_one_line(self):
+        first = but(CALL, "hearing/line", words="Hey Lamp, what may is hid?", again="coming")
+        again = lambda how, **more: [(11.4, "hearing/line", "hear", {"line": "l1", "final": True, "again": how, **more})]
+        better = again("better", words="Hey Lamp, what day is it?")
+        self.assertEqual(self.broken(self.judged(first + better + better, self.ASKED), 4), [])
+        self.assertEqual(self.broken(self.judged(first + again("not_read", words="Hey Lamp, what may is hid?"), self.ASKED), 4), ["the line is heard once, with the right words"])
+        # Read whole, a sound had no words: nobody's line.
+        noise = [(20, "hearing/line", "hear", {"line": "l9", "final": True, "words": "you", "again": "coming"}), (20.4, "hearing/line", "hear", {"line": "l9", "final": True, "again": "none"})]
+        self.assertEqual(self.broken(self.judged(CALL + noise, self.ASKED), 4), [])
 
     def test_a_call_it_missed_is_in_the_table_and_breaks_once(self):
         unheard = [m for m in CALL if m[1] in ("name/heard", "act/request", "act/progress") and "d1" not in str(m[3])] + [m for m in CALL if m[1] == "world/state"]
