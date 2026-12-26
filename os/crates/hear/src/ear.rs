@@ -9,17 +9,18 @@ use crate::{
     line::{Lines, Read},
     opened::Door,
     plain::Plain,
-    reading::{self, Ahead, LAST_WORDS, Sound, Told},
+    reading::{self, LAST_WORDS, Live, Sound, Told},
     somebody::{Asked, Asker},
     stream::{Service, Stream},
     turn::{BLOCK, BLOCK_US, Beside, Step, Turn},
     whole::Whole,
     word::OverVoice,
 };
+use futures_util::future::BoxFuture;
 use pai_bus::{Bus, Publisher, Subscriber, Writer, monotonic_us};
 use pai_msgs::{
     Audio, CallPause, CallVerdict, Diagnostic, Finished, GateSenses, HeardBy, HearingHeard,
-    HearingLine, HearingTurn, HearingWord, Level, MicrophoneSound, OpenLine, OpenedBy,
+    HearingLine, HearingTurn, HearingWord, Level, MicrophoneSound, NameHeard, OpenLine, OpenedBy,
     SetupLanguage, SpeakerPlayed, StopHeard, WhoseVoice,
 };
 use std::{
@@ -69,6 +70,8 @@ pub struct Services {
     pub door: Door,
     pub live: Service,
     pub by: HeardBy,
+    /// The better reader, live, for a line that may be a call. None when it is the one that hears every line.
+    pub better: Option<Service>,
     pub whole: Service,
 }
 
@@ -89,7 +92,9 @@ fn from(bus: &Bus, topic: &str, of: &str, writers: &'static [Writer]) -> io::Res
 enum Heard {
     First(Told),
     /// The line's sound, after its first words.
-    Sound(Vec<i16>, Ahead),
+    Sound(Vec<i16>),
+    /// What the better reader has of it.
+    Better(Told),
     Again(Read, Option<String>),
     /// How sure the ears are that a person speaks in it, up to its pause since then.
     Sure(u64, u8),
@@ -103,6 +108,25 @@ enum Heard {
 struct Reading {
     line: String,
     task: AbortHandle,
+}
+
+/// The better reader at one line, beside the first. It decides nothing: until the mind calls the line, what it has is
+/// told to nobody, and if nobody calls it, it is let go.
+struct Better {
+    line: String,
+    task: AbortHandle,
+    /// Where the line's sound goes, while it is open.
+    sound: Option<mpsc::UnboundedSender<Sound>>,
+    /// Their words by the pause they are in, until those are told.
+    paused: Option<(u64, String)>,
+    /// How its reading of the whole line went.
+    read: Option<Read>,
+}
+
+impl Drop for Better {
+    fn drop(&mut self) {
+        self.task.abort();
+    }
 }
 
 struct Ear {
@@ -120,12 +144,21 @@ struct Ear {
     words: Vec<u64>,
     says_word: Publisher,
     lines: Lines,
-    /// When the newest line's sound begins.
+    /// When the newest line's sound begins, and when its first speech.
     began_us: u64,
+    spoke_us: u64,
     /// The connection the next line takes, opened before it begins.
     next: Option<JoinHandle<Option<Stream>>>,
     /// Where the open line's sound goes.
     sound: Option<mpsc::UnboundedSender<Sound>>,
+    /// All of the open line that its reader was given, and since when they pause and had spoken: for a better reader that
+    /// begins now.
+    said: Vec<i16>,
+    pauses: Option<Sound>,
+    /// Which hearing of the name was the newest, and when it began, for the line that begins next.
+    hearing: u64,
+    named_us: Option<u64>,
+    better: Vec<Better>,
     readings: Vec<Reading>,
     /// Read, and waiting for its sound, which comes with it.
     over: Vec<HearingLine>,
@@ -162,6 +195,8 @@ struct Counts {
     /// Lines a word heard over the lamp\'s voice began.
     words: u64,
     unread: u64,
+    /// The better reader listened from the lamp's name on.
+    named: u64,
     again: u64,
     lost: u64,
 }
@@ -199,6 +234,9 @@ impl Ear {
         log(&format!("lines are heard in {language}"));
         self.services.live.language.clone_from(language);
         self.services.whole.language.clone_from(language);
+        if let Some(better) = &mut self.services.better {
+            better.language.clone_from(language);
+        }
         self.whole = Whole::new(&self.services.whole)?;
         // The one that is open already was told the language before.
         if let Some(next) = self.next.take() {
@@ -216,14 +254,38 @@ impl Ear {
         }
     }
 
-    fn give(&self, sound: Sound) {
+    /// To each reader of the open line.
+    fn give(&mut self, sound: Sound) {
+        let over = matches!(sound, Sound::Over { .. });
+        if self.services.better.is_some() {
+            match &sound {
+                Sound::Heard(samples) => self.said.extend_from_slice(samples),
+                Sound::Pause { .. } => self.pauses = Some(sound.clone()),
+                Sound::Speaks | Sound::Over { .. } => self.pauses = None,
+            }
+        }
+        for better in &mut self.better {
+            if let Some(to) = &better.sound {
+                let _ = to.send(sound.clone());
+            }
+            if over {
+                better.sound = None;
+            }
+            if !matches!(sound, Sound::Heard(_)) {
+                better.paused = None;
+            }
+        }
         if let Some(to) = &self.sound {
             // Its reading ends only once the line is over.
             let _ = to.send(sound);
         }
+        if over {
+            self.sound = None;
+            self.said = Vec::new();
+        }
     }
 
-    fn give_heard(&self, sound: Option<Vec<i16>>) {
+    fn give_heard(&mut self, sound: Option<Vec<i16>>) {
         if let Some(sound) = sound.filter(|sound| !sound.is_empty()) {
             self.give(Sound::Heard(sound));
         }
@@ -252,6 +314,13 @@ impl Ear {
                 self.counts.plain += u64::from(plain.is_some());
                 (self.began_us, self.whose_asked) = (at_us, false);
                 self.began(spoke_us, plain.unwrap_or(sound));
+                if self
+                    .named_us
+                    .take()
+                    .is_some_and(|named_us| self.names(named_us))
+                {
+                    self.begins_better(true);
+                }
             }
             Step::Pauses { since_us } => {
                 let missing = self.plain.spoke(since_us);
@@ -262,14 +331,8 @@ impl Ear {
                 if !self.judges().is_empty() {
                     self.turn.ask(since_us);
                 }
-                let first = self.services.by == HeardBy::Parakeet;
-                let called = first && self.lines.open().is_some_and(|line| self.again.comes(line));
                 let spoke = self.turn.spoke();
-                self.give(Sound::Pause {
-                    since_us,
-                    spoke,
-                    called,
-                });
+                self.give(Sound::Pause { since_us, spoke });
             }
             Step::Resumed => {
                 self.asked = None;
@@ -284,11 +347,98 @@ impl Ear {
                 self.plain.over();
                 let spoke = self.turn.spoke();
                 self.give(Sound::Over { spoke });
-                self.sound = None;
                 if let Some(turn) = self.lines.ended(spoke_us, monotonic_us()) {
                     self.say_turn(&turn);
                 }
             }
+        }
+    }
+
+    /// Whether the name, begun to be heard at `named_us`, opens the open line.
+    fn names(&self, named_us: u64) -> bool {
+        self.lines.open().is_some() && NameHeard::opens(named_us, self.spoke_us)
+    }
+
+    /// Something like the lamp's name was heard from `named_us` on, however unsure. That is no call, but the better reader
+    /// begins to listen: if the mind makes one of it, that one's words needn't be begun then.
+    fn named(&mut self, hearing: u64, named_us: u64) {
+        // One hearing is told again as it gets surer.
+        if hearing != 0 && std::mem::replace(&mut self.hearing, hearing) == hearing {
+            return;
+        }
+        if self.names(named_us) {
+            self.begins_better(true);
+        } else {
+            self.named_us = Some(named_us);
+        }
+    }
+
+    /// The better reader begins at the open line, unless it is there: `live` from its name on. By a verdict alone much may
+    /// have been said, and it takes sound live hardly faster than it is spoken: then it reads the line whole at a pause.
+    fn begins_better(&mut self, live: bool) {
+        let (Some(service), Some(line)) = (&self.services.better, self.lines.open()) else {
+            return;
+        };
+        if self.better.iter().any(|better| better.line == line) {
+            return;
+        }
+        self.counts.named += u64::from(live);
+        let line = line.to_owned();
+        let (to, sounds) = mpsc::unbounded_channel();
+        let _ = to.send(Sound::Heard(self.said.clone()));
+        if let Some(pause) = &self.pauses {
+            let _ = to.send(pause.clone());
+        }
+        let service = service.clone();
+        let opening: Option<BoxFuture<'static, _>> =
+            live.then(|| Box::pin(open(service)) as BoxFuture<'static, _>);
+        let (whole, tells, of) = (self.whole.clone(), self.tells.clone(), line.clone());
+        let task = self.runtime.spawn(async move {
+            let tell = |told| {
+                let _ = tells.send((of.clone(), Heard::Better(told)));
+            };
+            reading::read(Live::Better(opening), &whole, sounds, tell).await;
+        });
+        self.better.push(Better {
+            line,
+            task: task.abort_handle(),
+            sound: Some(to),
+            paused: None,
+            read: None,
+        });
+    }
+
+    fn better_told(&mut self, line: &str, told: Told) {
+        let Some(better) = self.better.iter_mut().find(|better| better.line == line) else {
+            return;
+        };
+        match told {
+            Told::Grew(_) | Told::Paused(_, None) => {}
+            Told::Paused(until_us, Some(words)) => {
+                better.paused = Some((until_us, words));
+                self.tells_better();
+            }
+            Told::Broke(why) => log(&format!("line {line}, the better reader: {why}")),
+            Told::Read(read) | Told::Whole(read) => {
+                if let Some(line) = self.again.read(line, read.clone()) {
+                    self.say_line(&line);
+                } else {
+                    better.read = Some(read);
+                }
+            }
+        }
+    }
+
+    /// The better words at the pause they are in, if the line is called by now.
+    fn tells_better(&mut self) {
+        let Some(line) = self.lines.open().filter(|line| self.again.comes(line)) else {
+            return;
+        };
+        let better = self.better.iter_mut().find(|better| better.line == line);
+        if let Some((until_us, words)) = better.and_then(|better| better.paused.take())
+            && let Some(line) = self.lines.better(until_us, &words)
+        {
+            self.say_line(&line);
         }
     }
 
@@ -388,6 +538,7 @@ impl Ear {
 
     fn began(&mut self, spoke_us: u64, sound: Vec<i16>) {
         self.counts.lines += 1;
+        self.spoke_us = spoke_us;
         let opened = if self.services.door.opens(&self.lines.next()) {
             OpenedBy::Computer
         } else {
@@ -416,8 +567,8 @@ impl Ear {
             let tell = |told| {
                 let _ = tells.send((line.clone(), Heard::First(told)));
             };
-            if let Some((sound, ahead)) = reading::read(live, &whole, sounds, tell).await {
-                let _ = tells.send((line, Heard::Sound(sound, ahead)));
+            if let Some(sound) = reading::read(Live::First(live), &whole, sounds, tell).await {
+                let _ = tells.send((line, Heard::Sound(sound)));
             }
         });
         self.readings.push(Reading {
@@ -443,20 +594,14 @@ impl Ear {
                         self.asks(until_us, words.as_deref());
                     }
                 }
-                Heard::First(Told::Better(until_us, words)) => {
-                    if self.lines.open() == Some(line.as_str())
-                        && let Some(line) = self.lines.better(until_us, &words)
-                    {
-                        self.say_line(&line);
-                    }
-                }
                 Heard::First(Told::Broke(why)) => log(&format!("line {line}: {why}")),
                 Heard::First(Told::Read(read)) => self.first(&line, read),
                 Heard::First(Told::Whole(read)) => {
                     self.lines.read_by(&line, HeardBy::Nova);
                     self.first(&line, read);
                 }
-                Heard::Sound(sound, ahead) => {
+                Heard::Better(told) => self.better_told(&line, told),
+                Heard::Sound(sound) => {
                     self.readings.retain(|reading| reading.line != line);
                     if let Some(at) = self.over.iter().position(|over| over.line == line) {
                         let line = self.over.swap_remove(at);
@@ -464,7 +609,7 @@ impl Ear {
                         if coming.sound.is_empty() {
                             self.say_line(&coming.line);
                         } else {
-                            self.read_again(coming, ahead);
+                            self.read_again(coming);
                         }
                     }
                 }
@@ -482,6 +627,13 @@ impl Ear {
                 }
             }
         }
+        // One whose line nobody waits for any more is let go.
+        let waits = |line: &str| {
+            self.lines.waits(line)
+                || self.over.iter().any(|over| over.line == line)
+                || self.again.waits(line)
+        };
+        self.better.retain(|better| waits(&better.line));
     }
 
     /// Up to where it has listened. A line is told of until its last message is out, so nobody takes a word in it for one
@@ -565,20 +717,34 @@ impl Ear {
         let waits = self.lines.waits(&verdict.line)
             || self.over.iter().any(|over| over.line == verdict.line);
         if let Some(coming) = self.again.judged(verdict, waits) {
-            self.read_again(coming, Ahead::new());
+            self.read_again(coming);
+        }
+        if verdict.called.open && self.lines.open() == Some(verdict.line.as_str()) {
+            self.begins_better(false);
+            self.tells_better();
         }
     }
 
-    /// Says that a line is being read again, and has it read whole, unless that began `ahead`, at its last pause.
-    fn read_again(&mut self, Coming { line, sound }: Coming, mut ahead: Ahead) {
+    /// Says that a line is being read again, and has it read whole, unless the better reader was at it already.
+    fn read_again(&mut self, Coming { line, sound }: Coming) {
         self.counts.again += 1;
         self.say_line(&line);
+        let better = self
+            .better
+            .iter_mut()
+            .find(|better| better.line == line.line);
+        if let Some(better) = better {
+            // It says so once it is through, if it isn't yet.
+            if let Some(read) = better.read.take()
+                && let Some(line) = self.again.read(&line.line, read)
+            {
+                self.say_line(&line);
+            }
+            return;
+        }
         let (id, whole, tells) = (line.line.clone(), self.whole.clone(), self.tells.clone());
         let task = self.runtime.spawn(async move {
-            let (read, why) = match ahead.join_next().await {
-                Some(Ok((read, why))) if read != Read::Failed => (read, why),
-                _ => reading::whole_read(&whole, &sound).await,
-            };
+            let (read, why) = reading::whole_read(&whole, &sound).await;
             let _ = tells.send((id, Heard::Again(read, why)));
         });
         self.readings.push(Reading {
@@ -590,6 +756,8 @@ impl Ear {
     /// The senses shut: no sound is kept, and none goes out any more.
     fn shut(&mut self) {
         self.sound = None;
+        self.better.clear();
+        (self.said, self.pauses, self.named_us) = (Vec::new(), None, None);
         self.somebody.forget();
         self.whose.forget();
         if let Some(next) = self.next.take() {
@@ -621,7 +789,6 @@ impl Ear {
             self.plain.over();
             let spoke = self.turn.spoke();
             self.give(Sound::Over { spoke });
-            self.sound = None;
             if let Some(turn) = self.lines.ended(spoke_us, monotonic_us()) {
                 self.say_turn(&turn);
             }
@@ -667,6 +834,7 @@ pub fn serve(
     let mut played = from(bus, SpeakerPlayed::TOPIC, SpeakerPlayed::TYPE, writers)?;
     // Kept, and said by programs that end once they have: nobody there to check.
     let mut language = bus.subscribe_typed(SetupLanguage::TOPIC, NAME, SetupLanguage::TYPE)?;
+    let mut names = bus.subscribe_typed(NameHeard::TOPIC, NAME, NameHeard::TYPE)?;
     let whole = Whole::new(&services.whole)?;
     let (tells, told) = mpsc::unbounded_channel();
     let somebody = {
@@ -700,8 +868,14 @@ pub fn serve(
         says_word,
         lines: Lines::new(run),
         began_us: 0,
+        spoke_us: 0,
         next: None,
         sound: None,
+        said: Vec::new(),
+        pauses: None,
+        hearing: 0,
+        named_us: None,
+        better: Vec::new(),
         readings: Vec::new(),
         over: Vec::new(),
         again: Again::default(),
@@ -832,6 +1006,15 @@ pub fn serve(
                 _ => ear.counts.lost += 1,
             }
         }
+        while let Some(message) = names.recv(Duration::ZERO)? {
+            if let Ok(name) = message.parse::<NameHeard>()
+                && name.check().is_ok()
+                && open
+            {
+                let ago_us = u64::from(name.ago_ms) * 1_000;
+                ear.named(name.hearing, message.header.at_us.saturating_sub(ago_us));
+            }
+        }
         while let Some(message) = over_voice.recv(Duration::ZERO)? {
             if let Ok((header, samples)) = Audio::split(&message.payload)
                 && open
@@ -894,6 +1077,7 @@ pub fn serve(
                 .with("from_mic1", ear.counts.plain)
                 .with("by_a_word", ear.counts.words)
                 .with("unread", ear.counts.unread)
+                .with("from_its_name", ear.counts.named)
                 .with("read_again", ear.counts.again)
                 .with("sound_lost", ear.counts.lost);
             let _ = health.publish_json(monotonic_us(), &how);

@@ -54,21 +54,25 @@ fn language_of(asked: &str) -> String {
 }
 
 /// Speech to text that hears each piece as "words", and as "plain words" when all its speech is the plain microphone's.
+/// The better reader hears "live words", each time all it has had.
 async fn hearing(listener: TcpListener, opened: mpsc::UnboundedSender<String>) {
     while let Ok((socket, _)) = listener.accept().await {
         let opened = opened.clone();
         tokio::spawn(async move {
-            let mut language = String::new();
+            let (mut language, mut better) = (String::new(), false);
             // The refusal it never gives is the library's own type.
             #[allow(clippy::result_large_err)]
             let asked = |request: &Request, answer: Response| {
                 language = language_of(&request.uri().to_string());
+                better = request.uri().path() == "/better";
                 Ok(answer)
             };
             let Ok(mut socket) = tokio_tungstenite::accept_hdr_async(socket, asked).await else {
                 return;
             };
-            let _ = opened.send(language);
+            if !better {
+                let _ = opened.send(language);
+            }
             let (mut samples, mut from) = (0_u32, 0.0);
             let mut speech = Vec::new();
             while let Some(Ok(frame)) = socket.next().await {
@@ -84,6 +88,7 @@ async fn hearing(listener: TcpListener, opened: mpsc::UnboundedSender<String>) {
                         // With the 300 ms before it and the pause after it, a knock is shorter.
                         let plain = speech.iter().all(|byte| *byte == FROM_MIC1);
                         let words = match (to - from > 0.6, plain) {
+                            (true, _) if better => "live words",
                             (true, true) => "plain words",
                             (true, false) => "words",
                             _ => "",
@@ -151,6 +156,7 @@ struct Room {
     softly: bool,
     /// When the next sound is heard, for a test that goes by it: sent faster than it is said, it would all be now.
     clock: Option<u64>,
+    names: Publisher,
     verdicts: Publisher,
     pauses: Publisher,
     lines: Subscriber,
@@ -213,6 +219,7 @@ impl Room {
             door: Door::new(door.unwrap()),
             live: service(format!("ws://{at}/listen")),
             by: HeardBy::Parakeet,
+            better: Some(service(format!("ws://{at}/better"))),
             whole: service(format!("http://{read_at}/listen")),
         };
         let stop = Arc::new(AtomicBool::new(false));
@@ -249,6 +256,7 @@ impl Room {
             plain: None,
             softly: false,
             clock: None,
+            names: says(NameHeard::TOPIC, NameHeard::declaration()),
             verdicts: says(CallVerdict::TOPIC, CallVerdict::declaration()),
             pauses: says(CallPause::TOPIC, CallPause::declaration()),
             root,
@@ -367,6 +375,28 @@ impl Room {
                 }
             }
         }
+    }
+
+    /// Something like its name is heard now, and `pai-name` is so sure of it.
+    fn named(&mut self, hearing: u64, score: f32) {
+        let name = NameHeard {
+            hearing,
+            score,
+            ago_ms: 100,
+            rising: true,
+        };
+        self.names.publish_json(monotonic_us(), &name).unwrap();
+    }
+
+    /// All that is said of lines until nothing is for 0.3 s.
+    fn all_lines(&mut self) -> Vec<HearingLine> {
+        let mut all = Vec::new();
+        while let Some(message) = self.lines.recv(Duration::from_millis(300)).unwrap() {
+            let line: HearingLine = message.parse().unwrap();
+            assert_eq!(line.check(), Ok(()));
+            all.push(line);
+        }
+        all
     }
 
     /// The mind calls `line`.
@@ -561,6 +591,93 @@ fn a_line_called_already_is_read_again_from_its_pause_on() {
         (Some(ReadAgain::Better), Some("better words and more"))
     );
     assert!(room.asked.try_recv().is_err(), "read a third time");
+}
+
+/// The name is heard, and nobody is sure of it. The better reader listens from then on, so it has its words at the pause
+/// where the line is called, and at the end; nothing is sent whole.
+#[test]
+fn from_the_name_on_the_better_reader_listens_too() {
+    // Heard in the line, or a moment before anybody is sure that somebody speaks.
+    for before in [false, true] {
+        let mut room = Room::new(if before { "name-0" } else { "name-1" });
+        room.senses(true);
+        if before {
+            room.named(7, 0.52);
+        }
+        room.hears(500, true);
+        let line = room.line().unwrap().line;
+        room.named(7, 0.55);
+        room.hears(500, true);
+        room.hears(300, false);
+        let lines = room.all_lines();
+        assert!(
+            lines.iter().all(|line| line.again.is_none()),
+            "nobody called it yet: {lines:?}"
+        );
+        let called = serde_json::json!({"line": line, "called": {"open": true, "why": "name"}, "waited_ms": 1,
+            "at_us": monotonic_us(), "settled": false});
+        room.verdicts.publish_json(monotonic_us(), &called).unwrap();
+        let better = room.line().expect("the better words at the pause");
+        assert_eq!(
+            (better.again, better.words.as_deref()),
+            (Some(ReadAgain::Better), Some("live words"))
+        );
+        assert!(better.until_us.is_some() && !better.r#final);
+        assert_eq!(better.sound.unwrap().heard_by, Some(HeardBy::Nova));
+        assert!(room.all_lines().is_empty(), "told once");
+        room.hears(1_000, false);
+        assert_eq!(room.over().again, Some(ReadAgain::Coming));
+        let better = room.over();
+        assert_eq!(
+            (better.again, better.words.as_deref()),
+            (Some(ReadAgain::Better), Some("live words"))
+        );
+        assert!(room.asked.try_recv().is_err(), "it was sent whole");
+    }
+}
+
+/// A television says something like the name. What the better reader has of it is told to nobody. When the line is called
+/// after all once it is over, its words are there.
+#[test]
+fn a_name_nobody_answers_to_brings_no_better_words() {
+    let mut room = Room::new("no-name");
+    room.senses(true);
+    room.hears(500, true);
+    room.line().unwrap();
+    room.named(7, 0.55);
+    room.hears(500, true);
+    room.hears(700, false);
+    let lines = room.all_lines();
+    assert!(lines.iter().all(|line| line.again.is_none()), "{lines:?}");
+    let last = lines.last().unwrap();
+    assert!(last.r#final);
+    assert_eq!(last.words.as_deref(), Some("words"));
+    room.called(&last.line);
+    assert_eq!(room.over().again, Some(ReadAgain::Coming));
+    assert_eq!(room.over().words.as_deref(), Some("live words"));
+    assert!(room.asked.try_recv().is_err(), "it was sent whole");
+}
+
+/// The senses shut while the better reader listens: nothing it has is told, though the mind calls the line then.
+#[test]
+fn a_mute_ends_the_better_reader_too() {
+    let mut room = Room::new("name-mute");
+    room.senses(true);
+    room.hears(500, true);
+    let line = room.line().unwrap().line;
+    room.named(7, 0.55);
+    room.hears(500, true);
+    room.hears(300, false);
+    room.senses(false);
+    assert_eq!(room.over().words, None);
+    room.called(&line);
+    let lines = room.all_lines();
+    assert!(
+        lines
+            .iter()
+            .all(|line| line.words.as_deref() != Some("live words")),
+        "{lines:?}"
+    );
 }
 
 /// The old voice hears for the lamp: the mind reads its lines and is asked nothing of this one's, which nobody but

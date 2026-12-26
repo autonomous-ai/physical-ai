@@ -84,6 +84,7 @@ fn run(args: &Args) -> io::Result<()> {
     let services = Services {
         live: set.live,
         by: set.by,
+        better: set.better,
         whole: set.whole,
         door: Door::bind(&bus)?,
     };
