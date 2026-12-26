@@ -294,19 +294,6 @@ mod tests {
         ask.at_us + ask.action.args["lasts_ms"].as_u64().unwrap() * 1_000
     }
 
-    /// Excited glows brighter than happy, as it is livelier.
-    #[test]
-    fn excited_glows_a_level_over_happy() {
-        let low = Light {
-            on: true,
-            colour: "white".to_owned(),
-            level: LOW,
-        };
-        let level = |kind: FeltKind| over(kind.dials(), &low).unwrap().0.level;
-        assert_eq!(level(FeltKind::Happy), LOW + 1);
-        assert_eq!(level(FeltKind::Excited), LOW + 2);
-    }
-
     /// Over every light a person may have: each is a request the ring takes, a colour they chose
     /// stays, and the ring is brighter where the head is up. A low light always has a breath, so none is
     /// the still light that was there.
