@@ -8,13 +8,15 @@ use pai_bus::sim_units::{TABLE_FILE, Table};
 use pai_mind::acts::{Actors, SaidFor, Service};
 use pai_mind::bus_door::BusSenses;
 use pai_mind::model::ChatModel;
+use pai_mind::moment::quiet;
 use pai_mind::{Decision, Decisions, Line, Mind, Own, Sayer, Senses, search};
 use pai_msgs::{ActAskReply, ActRequest, MindTalk, RobotOutcome, WordMark};
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
 use std::error::Error;
 use std::io::Write;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
@@ -28,6 +30,9 @@ const SETTLED: Duration = Duration::from_millis(300);
 /// The proxy takes 30 searches a minute from a lamp. Asked faster, it refused 6 of 113 (26 Dec), and
 /// the answers were counted as wrong.
 const A_LOOK: Duration = Duration::from_millis(2_100);
+
+/// How each ask of the voice ended, as the voice tells it: the mind waits for it before the next.
+type Ends = Arc<Mutex<BTreeMap<String, Option<String>>>>;
 
 /// What one question came to.
 #[derive(Default)]
@@ -91,6 +96,7 @@ impl Senses for Eyes {
 
 struct Hands {
     seen: Arc<Seen>,
+    ends: Ends,
     began: Instant,
     turns: mpsc::UnboundedSender<ActRequest>,
 }
@@ -119,10 +125,15 @@ impl Actors for Hands {
     ) -> Result<String, String> {
         let at = self.began.elapsed().as_secs_f64();
         self.seen.said.lock().unwrap().push((at, text.to_owned()));
+        self.ends.lock().unwrap().insert(id.to_owned(), None);
         Ok(id.to_owned())
     }
-    fn outcome(&self, _: &str, _: Instant) -> Option<RobotOutcome> {
-        None
+    fn outcome(&self, ask: &str, _: Instant) -> Option<RobotOutcome> {
+        let why = self.ends.lock().unwrap().get(ask)?.clone();
+        let went = if why.is_none() { "did" } else { "dropped" };
+        let end = json!({"ask": ask, "who": "voice", "what": "talk", "at_us": 1, "took_ms": 1,
+            "outcome": went, "why": why});
+        serde_json::from_value(end).ok()
     }
 }
 
@@ -142,6 +153,7 @@ async fn asked(
 ) -> Value {
     let (seen, began) = (Arc::new(Seen::default()), Instant::now());
     let (turns, mut turn) = mpsc::unbounded_channel();
+    let ends = Ends::default();
     let mind = Mind::new(
         Arc::new(model.clone()),
         Arc::new(Eyes {
@@ -152,6 +164,7 @@ async fn asked(
         Arc::new(Nowhere),
         Arc::new(Hands {
             seen: seen.clone(),
+            ends: ends.clone(),
             began,
             turns,
         }),
@@ -180,7 +193,8 @@ async fn asked(
     let (heard, ()) = tokio::join!(mind.hear(line, out), gather);
     *seen.meanwhile.lock().unwrap() =
         meanwhile.map(|(text, cut)| (Instant::now(), text.to_owned(), cut));
-    let (mut told, mut quiet) = (0, Vec::new());
+    let (mut told, mut quiets) = (0, Vec::new());
+    let mut had = Vec::new();
     let telling = async {
         loop {
             tokio::time::sleep(SETTLED).await;
@@ -190,27 +204,41 @@ async fn asked(
             let Some(request) = turn.recv().await else {
                 return;
             };
+            // Asked for a few times a second until its end is told.
+            if had.contains(&request.id) {
+                continue;
+            }
             let talk = json!({"id": request.id, "what": request.action.what});
             let talk: MindTalk = serde_json::from_value(talk).expect("a talk");
             let by = Instant::now() + TALK_WITHIN;
             let ended = mind.talk_by(mind.talk_of(&talk), by, |_| {}).await;
-            quiet.push(ended.quiet);
-            told += 1;
+            had.push(request.id.clone());
+            told += usize::from(ended.quiet.as_deref() != Some(quiet::SUPERSEDED));
+            ends.lock().unwrap().insert(request.id, ended.quiet.clone());
+            quiets.push(ended.quiet);
         }
     };
+    // The lamp's own loop, which asks for the turn a few times a second.
+    let stop = Arc::new(AtomicBool::new(false));
+    let (on, its_bus, its_mind) = (stop.clone(), bus.clone(), mind.clone());
+    let asks = std::thread::spawn(move || pai_mind::owed::serve(&its_bus, &its_mind, &on));
     let over = tokio::time::timeout(MOST, telling).await.is_ok();
+    stop.store(true, Ordering::SeqCst);
+    if let Ok(Err(error)) = asks.join() {
+        eprintln!("look_count: schedule/due: {error}");
+    }
     let said: Vec<Value> = (seen.said.lock().unwrap().iter())
         .map(|(at, text)| json!({"at_s": at, "text": text}))
         .collect();
     let looks = seen.looks.lock().unwrap().clone();
     json!({"n": n, "asked": words, "at": pai_mind::clock::wall_ms(), "over": over, "ended": heard.ended,
-        "said": said, "looks": looks, "turns_quiet": quiet})
+        "said": said, "looks": looks, "turns_quiet": quiets})
 }
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Box<dyn Error>> {
     let mut given = std::env::args().skip(1);
-    let mut named = std::collections::BTreeMap::new();
+    let mut named = BTreeMap::new();
     while let (Some(name), Some(value)) = (given.next(), given.next()) {
         named.insert(name, PathBuf::from(value));
     }
