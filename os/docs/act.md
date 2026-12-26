@@ -511,7 +511,10 @@ them into the parts' names. That is translation, not meaning:
   with spaces or not ("look down"). `look` is `look_at_face`, a `glance` goes
   `look_left` then `look_right` at level 1, the small look, and `turn away` is `look_down`. `look` and
   `lean` go toward the person, so another aim after them ("look away", "lean
-  back") is passed over as `unknown_move`. The body's own curious moves (`peek`, `tilt`,
+  back") is passed over as `unknown_move`. The thinking asks this way only for the body's own words
+  (`BodyMoveRequest::is_own`): how the lamp stands and sits, and where it looks. Any other move it writes
+  is asked for as the `act` of that name in the library, and so is a move left from a talk nobody could
+  hear. The body's own curious moves (`peek`, `tilt`,
   `perk_up`, `bob`, #12592; since 24 Dec the models aren't told of `perk_up`,
   which the body mostly can't make from where it stands) go by their names the same way, and `args.level`
   from 1 to 5 goes with any move as `body/move`'s `level`. So does `shift`

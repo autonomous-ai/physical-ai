@@ -702,6 +702,22 @@ impl BodyMoveRequest {
         Self::FELT[5],
         Self::FELT[6],
     ];
+    /// Whether `name` is the body's own word: how it stands and sits, its looks, and its head's small
+    /// turns. They go by where the lamp stands and who is there, which no file can hold. Every other
+    /// move is an act of the library (`act/library`), asked for by its name there.
+    pub fn is_own(name: &str) -> bool {
+        [
+            Self::STAND,
+            Self::FOLD,
+            Self::SHIFT,
+            "glance",
+            "turn away",
+            "look",
+        ]
+        .contains(&name)
+            || (Self::NAMED.contains(&name)
+                && (name.starts_with("look_") || name.starts_with("aim_")))
+    }
     /// What a surprise, a fright, shyness, a deep sadness, a great surprise, a great joy and a terror each do by themselves (contract 0.164), drawn for one
     /// feeling each and asked by `pai-expression`. No model is offered them: it names the
     /// feeling. The stream reads by these names how the lamp's own act ended, and one it writes is played.
