@@ -819,7 +819,7 @@ pub enum ActFrom {
     /// An agent, or a script it runs, doing the work [`ActRequest::task`] (0.188).
     Agent,
     /// A part of the lamp that has something of its own to say: set-up, of a new Wi-Fi (0.307); the eyes' promise and
-    /// the app's page (0.326).
+    /// the app's page (0.325).
     Part,
 }
 

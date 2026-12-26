@@ -7516,6 +7516,7 @@ Fields of `MindDecision` (`crates/msgs/src/brain_v3.rs`):
 | `says` | list of string (may be absent) | — | The `voice/say` asks that carry the words of a moment or a talk, in order: it is over when each has ended (contract 0.115). |
 | `quiet` | string (may be absent) | — | Why it stayed quiet, as a short code: never with `said`. |
 | `withheld` | one of `care`, `forgot`, `sign_in` (may be absent) | — | Its own words may be in no record, and why: it was given a sign-in's code or account to say (contract 0.235). |
+| `over` | one of `whole`, `cut` (may be absent) | — | Its answer to a line is over, and how: told again with this once the last of its words were said (contract 0.359). |
 
 Example values (made up from the type, not from a lamp):
 
@@ -7539,7 +7540,8 @@ Example values (made up from the type, not from a lamp):
     "example"
   ],
   "quiet": "example",
-  "withheld": "care"
+  "withheld": "care",
+  "over": "whole"
 }
 ```
 

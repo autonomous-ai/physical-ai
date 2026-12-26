@@ -260,9 +260,10 @@ pub fn went(op: &Op) -> &'static str {
         Op::Volume { .. } => "the speaker, by act/ask",
         Op::Gesture { .. } | Op::Move { .. } => "the body, by act/ask",
         Op::Express { .. } => "the body and the ring, by act/ask",
-        Op::Say { .. } | Op::Sound { .. } | Op::TurnStart { .. } | Op::TurnEnd {} => {
-            "the voice, by say.sock"
-        }
+        Op::Say { .. } | Op::Sound { .. } => "the voice, by act/ask",
+        Op::TurnStart { .. } => "the hearing, by hearing/open",
+        // Its ask while it waits, or then what its own line asked for.
+        Op::TurnEnd {} => "the hearing or pai-act",
         Op::ListenSet { .. } => "the gate, by gate/mute",
         Op::SoundUpload { .. } | Op::SoundList {} | Op::SoundRemove { .. } => {
             "the lamp's clips folder"
