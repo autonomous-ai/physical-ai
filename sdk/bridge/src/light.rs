@@ -6,7 +6,7 @@
 //! And the lasting light a program publishes on `light/command` ([`Lasting`]): asked there too, as
 //! `light {light}`, where `pai-light` says which light the ring shows.
 use crate::services::{LINE_WITHIN, Sockets, actions_has};
-use pai_bus::Bus;
+use pai_bus::{Bus, Message};
 use pai_ipc::act_ask::{self, NotDone};
 use pai_msgs::{ActFrom, Light, LightShow};
 use serde_json::{Value, json};
@@ -14,8 +14,9 @@ use std::{
     io,
     path::{Path, PathBuf},
     sync::{Arc, Mutex, MutexGuard, PoisonError},
-    time::Duration,
+    time::{Duration, Instant},
 };
+use tokio::sync::watch;
 
 /// The bridge's name as it asks for the light.
 const SOURCE: &str = "bridge";
@@ -70,6 +71,13 @@ fn to(name: &str, args: &Value) -> Result<String, &'static str> {
     let nothing = args.is_null() || args.as_object().is_some_and(serde_json::Map::is_empty);
     let word = name.strip_prefix("light_").filter(|_| nothing);
     word.map(str::to_owned).ok_or("I can't do that.")
+}
+
+/// Whether `request`, of `actions/call` or its socket, calls one of the seven.
+pub(crate) fn called(request: &serde_json::Map<String, Value>) -> bool {
+    let line = request.get("line").and_then(|line| line.get("name"));
+    let name = request.get("name").or(line).and_then(Value::as_str);
+    name.is_some_and(|name| FUNCTIONS.iter().any(|(known, _)| *known == name))
 }
 
 /// Whether the lamp has a light to ask for: its ring's owner has said what it shows.
@@ -143,6 +151,8 @@ pub(crate) fn listed(root: &Path) -> Vec<Value> {
 /// The longest an ask for the lasting light is waited for: the ring shows it within 0.6 s, or the
 /// light says that it could not confirm it.
 const LASTING_WITHIN: Duration = Duration::from_secs(2);
+/// How long the ring has to show a light written on its topic: `pai-light`'s own `CONFIRM_WAIT`.
+const SHOWN_WITHIN: Duration = Duration::from_millis(600);
 
 /// How a program hears that its light was not taken, and why.
 pub(crate) type Tell = Box<dyn FnOnce(&str) + Send>;
@@ -153,29 +163,48 @@ pub(crate) type Tell = Box<dyn FnOnce(&str) + Send>;
 /// loses steps, never order. What waits as its connection ends is still asked: a program gives the
 /// light back as it goes.
 #[derive(Clone, Default)]
-pub(crate) struct Lasting(Arc<Mutex<Waiting>>);
+pub(crate) struct Lasting(Arc<Lane>);
+
+#[derive(Default)]
+struct Lane {
+    waiting: Mutex<Waiting>,
+    /// Up to which one taken all are asked, or gave way to a newer one.
+    asked: watch::Sender<u64>,
+}
 
 #[derive(Default)]
 struct Waiting {
     newest: Option<(Light, Tell)>,
     asking: bool,
+    /// How many were taken.
+    taken: u64,
 }
 
 impl Lasting {
     fn locked(&self) -> MutexGuard<'_, Waiting> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        (self.0.waiting.lock()).unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Waits until all that was taken before now is asked: one of the seven functions, called after
+    /// a light was published, changes the light after it too.
+    pub(crate) async fn asked(&self) {
+        let taken = self.locked().taken;
+        let _ = (self.0.asked.subscribe())
+            .wait_for(|asked| *asked >= taken)
+            .await;
     }
 
     /// Takes one message of `light/command`, for the lamp on the bus at `root`; `tell` hears a no.
     /// False on an older lamp, whose ring reads the topic itself: it goes on the bus as it came.
     pub(crate) fn take(&self, root: &Path, value: &Value, tell: Tell) -> Result<bool, String> {
-        if settles(root).is_none() {
+        if !settles(root) {
             return Ok(false);
         }
         let light: Light = serde_json::from_value(value.clone()).map_err(|why| why.to_string())?;
         light.check().map_err(|why| why.0)?;
         let mut waiting = self.locked();
         waiting.newest = Some((light, tell));
+        waiting.taken += 1;
         if !std::mem::replace(&mut waiting.asking, true) {
             tokio::spawn(self.clone().asking(root.to_path_buf()));
         }
@@ -184,13 +213,13 @@ impl Lasting {
 
     async fn asking(self, root: PathBuf) {
         loop {
-            let (light, tell) = {
+            let ((light, tell), taken) = {
                 let mut waiting = self.locked();
                 let Some(next) = waiting.newest.take() else {
                     waiting.asking = false;
                     return;
                 };
-                next
+                (next, waiting.taken)
             };
             let at = root.clone();
             let no = tokio::task::spawn_blocking(move || lasting(&at, &light).err())
@@ -200,16 +229,16 @@ impl Lasting {
                 eprintln!("pai-bridge: a program's {}: {why}", Light::TOPICS[0]);
                 tell(&why);
             }
+            self.0.asked.send_replace(taken);
         }
     }
 }
 
-/// Whether `pai-light` has said on the bus at `root` which light the ring shows, and if so whether
-/// it still does. An older lamp has none.
-fn settles(root: &Path) -> Option<bool> {
-    let bus = Bus::new(root).ok()?;
-    let said = bus.latest(LightShow::TOPIC).ok()??;
-    Some(!said.header.expired_by(&bus.now()))
+/// Whether `pai-light` has said on the bus at `root` which light the ring shows. An older lamp has none.
+fn settles(root: &Path) -> bool {
+    Bus::new(root)
+        .and_then(|bus| bus.latest(LightShow::TOPIC))
+        .is_ok_and(|said| said.is_some())
 }
 
 /// `light` asked of `pai-act` as the person's own light, whole; why not, in words.
@@ -225,12 +254,12 @@ fn lasting(root: &Path, light: &Light) -> Result<(), String> {
     );
     match asked {
         Ok(_) => Ok(()),
-        // A `pai-act` from before it took this ask, or neither of the two there: an older version
-        // put back on a lamp that has not started anew, where the topic holds the newer one's word.
-        Err(NotDone::NotAsked(why))
-            if why == "not_allowed" || why == "not_there" && settles(root) != Some(true) =>
-        {
-            on_the_bus(root, light).map_err(|why| format!("refused: {why}"))
+        // A `pai-act` from before it took this ask, or none now: the topic, as on an older lamp.
+        Err(NotDone::NotAsked(why)) if ["not_allowed", "not_there"].contains(&why.as_str()) => {
+            match on_the_bus(root, light) {
+                Ok(true) => Ok(()),
+                _ => Err(format!("refused: {why}")),
+            }
         }
         // The light's own words: a no, or that it could not confirm it.
         Err(NotDone::Said(why)) => Err(why),
@@ -239,17 +268,32 @@ fn lasting(root: &Path, light: &Light) -> Result<(), String> {
     }
 }
 
-fn on_the_bus(root: &Path, light: &Light) -> io::Result<()> {
-    Bus::new(root)?
-        .publisher_declared(Light::TOPICS[0], &Light::declaration(), crate::feeds::NAME)?
-        .publish_json(pai_bus::monotonic_us(), light)
-        .map(|_| ())
+/// `light` written on its topic; whether the ring then showed it, as `pai-light` waits for it.
+fn on_the_bus(root: &Path, light: &Light) -> io::Result<bool> {
+    let bus = Bus::new(root)?;
+    let mut state = bus.subscribe_typed(Light::TOPICS[1], crate::feeds::NAME, Light::TYPE)?;
+    bus.publisher_declared(Light::TOPICS[0], &Light::declaration(), crate::feeds::NAME)?
+        .publish_json(pai_bus::monotonic_us(), light)?;
+    let until = Instant::now() + SHOWN_WITHIN;
+    while let Some(left) = until.checked_duration_since(Instant::now()) {
+        let kept = bus.latest(Light::TOPICS[1])?;
+        let shows = |said: &Message| {
+            !said.header.expired_by(&bus.now())
+                && said.parse::<Light>().is_ok_and(|now| now == *light)
+        };
+        if kept.as_ref().is_some_and(shows) {
+            return Ok(true);
+        }
+        state.recv(left.min(Duration::from_millis(50)))?;
+    }
+    Ok(false)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use pai_ipc::private_call::fake_server;
+    use std::sync::mpsc;
 
     /// A root with a light said, and the sockets of a lamp whose `pai-actions` lists `tools`.
     fn lamp(tools: &str, lit: bool) -> (std::path::PathBuf, Sockets) {
@@ -357,13 +401,12 @@ mod tests {
         let _ = std::fs::remove_dir_all(root);
     }
 
-    /// `pai-light`'s word of what the ring shows, on the bus at `root`, good for `lasts`.
-    fn light_shows(root: &Path, lasts: Duration) {
+    /// `pai-light`'s word of what the ring shows, on the bus at `root`.
+    fn light_shows(root: &Path) {
         let bus = Bus::new(root).unwrap();
         let mut show = bus
             .publisher_declared(LightShow::TOPIC, &LightShow::declaration(), "light")
             .unwrap();
-        show.expires_after(Some(lasts));
         show.publish_json(pai_bus::monotonic_us(), &json!({}))
             .unwrap();
     }
@@ -372,7 +415,7 @@ mod tests {
     /// the program was told. The stand-in answers with `answers`, each after a tenth of a second.
     fn publish(lights: &[Value], answers: Vec<Value>) -> (Vec<Value>, Vec<String>) {
         let (root, _) = lamp("{}", false);
-        light_shows(&root, Duration::from_secs(3));
+        light_shows(&root);
         let count = answers.len();
         let mut answers = answers.into_iter();
         let act = fake_server(
@@ -446,10 +489,34 @@ mod tests {
         }
     }
 
+    /// A ring that shows what the topic says, until `stop` is dropped.
+    fn ring(root: &Path) -> (mpsc::Sender<()>, std::thread::JoinHandle<()>) {
+        let bus = Bus::new(root).unwrap();
+        let mut asked = bus.subscribe(Light::TOPICS[0], "ring").unwrap();
+        let mut state = bus
+            .publisher_declared(Light::TOPICS[1], &Light::declaration(), "ring")
+            .unwrap();
+        let (stop, stopped) = mpsc::channel::<()>();
+        let shows = std::thread::spawn(move || {
+            while stopped.try_recv() == Err(mpsc::TryRecvError::Empty) {
+                if let Some(light) = asked.recv(Duration::from_millis(10)).unwrap() {
+                    let light = light.json().unwrap();
+                    state.publish_json(pai_bus::monotonic_us(), &light).unwrap();
+                }
+            }
+        });
+        (stop, shows)
+    }
+
+    /// With a `pai-act` that doesn't take the ask yet, or none, the light is the topic's as on an
+    /// older lamp; where the ring doesn't show it then, the program is told.
     #[test]
-    fn a_pai_act_that_does_not_take_it_yet_leaves_it_to_the_topic() {
+    fn without_a_pai_act_that_takes_it_the_light_is_the_topics_and_a_dark_ring_is_told() {
         let (root, _) = lamp("{}", false);
-        light_shows(&root, Duration::from_secs(3));
+        let blue = Light::new(true, "blue", 3).unwrap();
+        assert_eq!(lasting(&root, &blue), Err("refused: not_there".into()));
+        let (stop, shows) = ring(&root);
+        assert_eq!(lasting(&root, &blue), Ok(()));
         let act = fake_server(
             &root,
             (pai_msgs::ActAskReply::SERVICE, pai_msgs::ActAskReply::STEM),
@@ -457,39 +524,80 @@ mod tests {
             1,
             |_| Some(json!({"turn": "refused", "why": "not_allowed"})),
         );
-        let blue = Light::new(true, "blue", 3).unwrap();
-        assert_eq!(lasting(&root, &blue), Ok(()));
+        let off = Light::new(false, "blue", 3).unwrap();
+        assert_eq!(lasting(&root, &off), Ok(()));
         act.join().unwrap();
-        let kept = Bus::new(&root).unwrap().latest(Light::TOPICS[0]).unwrap();
-        assert_eq!(kept.unwrap().json().unwrap(), json!(blue));
+        drop(stop);
+        shows.join().unwrap();
         std::fs::remove_dir_all(root).unwrap();
     }
 
-    /// An older lamp has no `pai-light`; one with an older version put back has only its last word.
     #[test]
-    fn on_an_older_lamp_the_light_is_the_topics() {
-        let light = json!({"on": true, "colour": "blue", "level": 3});
+    fn an_older_lamps_light_goes_on_as_it_came() {
         let (root, _) = lamp("{}", false);
         let unheard = || Box::new(|why: &str| assert_eq!(why, "")) as Tell;
-        assert_eq!(Lasting::default().take(&root, &light, unheard()), Ok(false));
-        light_shows(&root, Duration::from_millis(1));
-        while settles(&root) == Some(true) {
-            std::thread::sleep(Duration::from_millis(20));
-        }
-        let blue = serde_json::from_value(light.clone()).unwrap();
-        assert_eq!(lasting(&root, &blue), Ok(()));
-        let bus = Bus::new(&root).unwrap();
-        let kept = bus.latest(Light::TOPICS[0]).unwrap().unwrap();
-        assert_eq!(kept.json().unwrap(), light);
-        // With `pai-light` there and `pai-act` not, it is no older lamp: a no, in words.
-        light_shows(&root, Duration::from_secs(3));
-        assert_eq!(lasting(&root, &blue), Err("refused: not_there".into()));
+        let blue = json!({"on": true, "colour": "blue", "level": 3});
+        assert_eq!(Lasting::default().take(&root, &blue, unheard()), Ok(false));
+        light_shows(&root);
         let no_light = json!({"on": true, "colour": "mauve", "level": 3});
-        assert!(
-            Lasting::default()
-                .take(&root, &no_light, unheard())
-                .is_err()
-        );
+        let taken = Lasting::default().take(&root, &no_light, unheard());
+        assert!(taken.is_err());
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    /// Two published, then a call: the call waits for the newer of the two, and not for one that
+    /// is published after it.
+    #[test]
+    fn a_call_after_a_light_waits_for_it() {
+        let (root, _) = lamp("{}", false);
+        light_shows(&root);
+        let act = fake_server(
+            &root,
+            (pai_msgs::ActAskReply::SERVICE, pai_msgs::ActAskReply::STEM),
+            "pai-act.service",
+            3,
+            |_| {
+                std::thread::sleep(Duration::from_millis(100));
+                Some(json!({"turn": "given", "result": {}}))
+            },
+        );
+        run(async {
+            let lasting = Lasting::default();
+            lasting.asked().await;
+            let light = |level: u8| json!({"on": true, "colour": "blue", "level": level});
+            let tell = || Box::new(|why: &str| assert_eq!(why, "")) as Tell;
+            assert_eq!(lasting.take(&root, &light(1), tell()), Ok(true));
+            tokio::time::sleep(Duration::from_millis(20)).await;
+            assert_eq!(lasting.take(&root, &light(2), tell()), Ok(true));
+            let waits = tokio::spawn({
+                let lasting = lasting.clone();
+                async move { lasting.asked().await }
+            });
+            while *lasting.0.asked.borrow() < 1 {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+            assert!(!waits.is_finished(), "the newer one is still to be asked");
+            assert_eq!(*lasting.0.asked.borrow(), 1);
+            tokio::time::sleep(Duration::from_millis(20)).await;
+            assert_eq!(lasting.take(&root, &light(3), tell()), Ok(true));
+            waits.await.unwrap();
+            assert_eq!(*lasting.0.asked.borrow(), 2, "not for the third");
+            while lasting.locked().asking {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        });
+        assert_eq!(act.join().unwrap().len(), 3);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_call_of_the_seven_is_known_by_its_name_on_both_ways() {
+        let called = |request: Value| called(request.as_object().unwrap());
+        assert!(called(json!({"name": "light_on"})));
+        assert!(called(
+            json!({"path": "call.sock", "line": {"op": "call", "name": "light_off"}})
+        ));
+        assert!(!called(json!({"name": "volume_up"})));
+        assert!(!called(json!({})));
     }
 }
