@@ -110,7 +110,6 @@ impl Moves {
             .find(|gesture| Some(gesture.name) != self.played);
         let gesture = *other.or(near.first())?;
         self.played = Some(gesture.name);
-        let look = pai_body::clips::look(gesture.name, None).is_some();
         let made = [("size", gesture.size), ("speed", gesture.speed)];
         let made = made.into_iter().filter(|(_, by)| *by != 1.0);
         Some(ActRequest {
@@ -120,11 +119,7 @@ impl Moves {
             asked_by: None,
             from: ActFrom::Expression,
             action: StepAction {
-                kind: if look {
-                    ActionKind::Body
-                } else {
-                    ActionKind::Act
-                },
+                kind: ActionKind::Act,
                 what: gesture.name.to_owned(),
                 args: made.map(|(arg, by)| (arg.to_owned(), by.into())).collect(),
                 answers: None,
@@ -261,26 +256,6 @@ mod tests {
             })
             .collect();
         assert!(played.windows(2).all(|two| two[0] != two[1]), "{played:?}");
-    }
-
-    /// The moves the body has itself are far enough to be seen; the drawn acts' files are measured in
-    /// `sdk/python/tests/test_acts.py`.
-    #[test]
-    fn the_bodys_own_moves_for_a_feeling_can_be_seen() {
-        let least = crate::feeling::SEEN.to_degrees() as f32;
-        let own = crate::gesture::names().filter_map(|name| {
-            pai_body::clips::look(name, None).or_else(|| pai_body::felt_moves::played(name))
-        });
-        let mut seen = Vec::new();
-        for clip in own {
-            let counts = clip.frames.iter().flatten().map(|to| to.unsigned_abs());
-            let degrees = f32::from(counts.max().unwrap()) * 360.0 / 4_096.0;
-            assert!(degrees > least, "{}: {degrees:.1} degrees", clip.name);
-            seen.push(clip.name);
-        }
-        for name in ["recoil", "shrink", "hide"] {
-            assert!(seen.contains(&name), "{name} of {seen:?}");
-        }
     }
 
     /// Begun while the lamp speaks or is held, it waits for the head; begun before this program

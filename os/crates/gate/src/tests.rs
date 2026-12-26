@@ -432,7 +432,7 @@ fn a_stop_heard_before_any_line_is_one_stop_by_its_time() {
 #[test]
 fn only_a_fresh_verdict_of_kind_stop_stops() {
     let mut gate = read_unmuted();
-    for kind in [None, Some(CallKind::Start), Some(CallKind::Pause)] {
+    for kind in [None, Some(CallKind::Start)] {
         assert_eq!(
             gate.verdict(&judged("line-1", kind, 10 * S), 10 * S),
             None,
@@ -450,65 +450,123 @@ fn only_a_fresh_verdict_of_kind_stop_stops() {
     assert_eq!(held(&gate, 10 * S + FRESH_US), (vec![], None));
 }
 
-/// What `pai-stop` hears, over `words` and a `move`.
-fn word(words: bool, r#move: bool) -> StopHeard {
+/// "Wait" ends what runs, once, and nothing is held for it: the gate says that the lamp was told to wait
+/// until somebody speaks to it (contract 0.346). A line said to somebody else changes
+/// nothing, and neither does one that ended before it.
+#[test]
+fn a_wait_ends_what_runs_and_is_known_until_somebody_speaks_to_the_lamp() {
+    let wait = Some(CallKind::Pause);
+    let told = |gate: &Gate| gate.hold(30 * S).told_to_wait.map(|told| told.since_us);
+    let mut gate = read_unmuted();
+    let verdict = CallVerdict {
+        ended_us: Some(9 * S),
+        ..judged("line-2", wait, 10 * S)
+    };
+    let asked = gate.verdict(&verdict, 10 * S).unwrap();
+    assert_eq!(asked.check(), Ok(()));
+    assert_eq!(
+        (asked.id.as_str(), asked.by, asked.said()),
+        ("wait-line-2", StopBy::Wait, 9 * S)
+    );
+    assert_eq!(GateStop::of(&asked.asks()), Some(asked));
+    assert_eq!(held(&gate, 10 * S), (vec![], None));
+    assert_eq!(gate.verdict(&verdict, 10 * S), None, "once");
+    let settled = |line: &str, open: bool, ended_us| CallVerdict {
+        called: Called { open, why: None },
+        settled: true,
+        ended_us: Some(ended_us),
+        ..judged(line, None, ended_us + S)
+    };
+    let own = CallVerdict {
+        kind: wait,
+        ..settled("line-2", false, 9 * S)
+    };
+    for verdict in [
+        own,
+        settled("line-1", true, 8 * S),
+        settled("line-3", false, 20 * S),
+    ] {
+        assert_eq!(gate.verdict(&verdict, verdict.at_us), None);
+        assert_eq!(told(&gate), Some(9 * S), "{verdict:?}");
+    }
+    // A gate that begins again knows it from its own last word.
+    let mut again = read_unmuted();
+    again.held_before(&gate.hold(30 * S));
+    assert_eq!(told(&again), Some(9 * S));
+    let next = settled("line-5", true, 22 * S);
+    gate.verdict(&next, next.at_us);
+    assert_eq!(told(&gate), None);
+    // "Wait... no, stop": the stop after it, in the same line, is one of its own.
+    gate.verdict(&judged("line-6", wait, 40 * S), 40 * S);
+    let stop = gate.verdict(&judged("line-6", Some(CallKind::Stop), 41 * S), 41 * S);
+    assert_eq!(
+        stop.map(|stop| (stop.id, stop.by)),
+        Some(("line-6".into(), StopBy::Said))
+    );
+    assert_eq!(told(&gate), None);
+}
+
+/// What `pai-stop` hears at `word_us`, over `words` and a `move`.
+fn word(word_us: u64, words: bool, r#move: bool) -> StopHeard {
     StopHeard {
         score: 0.93,
         ago_ms: 0,
+        word_us,
         word: None,
         over: pai_msgs::StopOver { words, r#move },
     }
 }
 
-/// A verdict that says what the word heard in `line` was.
-fn told(line: &str, kind: Option<CallKind>, at_us: u64) -> CallVerdict {
-    CallVerdict {
-        stop_sound: true,
-        ..judged(line, kind, at_us)
-    }
+/// `pai-mind` knows what each word up to `until_us` was.
+fn known(until_us: u64) -> StopSettled {
+    StopSettled { until_us }
 }
 
-/// A stop word heard over something to stop (contract 0.308): the lamp's
-/// moves and words are held at once, no stop is said, and what the mind makes of the line's words ends
-/// it: "stop" as a stop, "wait" or anything else at once, no words by itself.
+/// A stop word heard over something to stop (contracts 0.308 and 0.338): the lamp's moves and words are
+/// held at once, no stop is said, and they stay held, however long it takes, until the mind knows what
+/// that very word was. A stop among them is said as one.
 #[test]
-fn a_word_that_may_be_a_stop_holds_the_body_until_the_words_tell() {
+fn a_word_that_may_be_a_stop_holds_the_lamp_until_it_is_known_what_it_was() {
     let body = (
         vec!["move".to_owned(), "speak".to_owned()],
         Some("maybe_stop".to_owned()),
     );
-    let heard = || {
-        let mut gate = read_unmuted();
-        gate.heard(&word(false, true), 10 * S);
-        assert_eq!(held(&gate, 10 * S), body);
-        gate
-    };
-    // No words: for as long as a stop holds.
-    let gate = heard();
-    assert_eq!(held(&gate, 10 * S + HOLDS_US - 1), body);
-    assert_eq!(held(&gate, 10 * S + HOLDS_US), (vec![], None));
-    // "Wait", or anything else: lifted at once. A line with no such word in it
-    // lifts nothing, nor one the model is still being asked about.
-    for kind in [None, Some(CallKind::Pause), Some(CallKind::Start)] {
-        let mut gate = heard();
-        let other = judged("line-1", None, 10 * S + 200_000);
-        assert_eq!(gate.verdict(&other, 10 * S + 200_000), None);
-        assert_eq!(held(&gate, 10 * S + 200_000), body);
-        assert_eq!(gate.verdict(&told("line-2", kind, 11 * S), 11 * S), None);
-        assert_eq!(held(&gate, 11 * S), (vec![], None), "{kind:?}");
+    let mut gate = read_unmuted();
+    gate.heard(&word(10 * S, false, true));
+    for at_us in [10 * S, 13 * S, 40 * S] {
+        assert_eq!(held(&gate, at_us), body);
     }
-    // "Stop": a stop.
-    let mut gate = heard();
-    let stop = told("line-1", Some(CallKind::Stop), 11 * S);
-    assert!(gate.verdict(&stop, 11 * S).is_some());
+    assert_eq!(gate.hold(40 * S).word_us, Some(10 * S));
+    // Of a word before it nothing follows, nor of any verdict.
+    gate.settled(&known(10 * S - 1));
+    assert_eq!(gate.verdict(&judged("line-1", None, 40 * S), 40 * S), None);
+    assert_eq!(held(&gate, 40 * S), body);
+    // A second word while the first is judged: only when that is known too.
+    gate.heard(&word(41 * S, true, false));
+    gate.settled(&known(10 * S));
+    assert_eq!(held(&gate, 42 * S), body);
+    gate.settled(&known(41 * S));
+    assert_eq!(held(&gate, 42 * S), (vec![], None));
+    // One lost is no loss: it is said again, and further.
+    gate.heard(&word(50 * S, true, false));
+    gate.settled(&known(60 * S));
+    assert_eq!(held(&gate, 50 * S), (vec![], None));
+    // "Stop": said as one, and what was held for it is over with it.
+    gate.heard(&word(70 * S, false, true));
+    gate.settled(&known(70 * S));
+    let stop = judged("line-2", Some(CallKind::Stop), 71 * S);
+    assert!(gate.verdict(&stop, 71 * S).is_some());
     let all = (vec!["all".to_owned()], Some("stop".to_owned()));
-    assert_eq!(held(&gate, 11 * S), all);
-    assert_eq!(held(&gate, 11 * S + HOLDS_US - 1), all);
+    assert_eq!(held(&gate, 71 * S), all);
+    assert_eq!(held(&gate, 71 * S + HOLDS_US), (vec![], None));
     // Over its words alone the body is held too; over nothing it is a word of a talk.
-    for (over, holds) in [(word(true, false), true), (word(false, false), false)] {
+    for (over, holds) in [
+        (word(80 * S, true, false), true),
+        (word(80 * S, false, false), false),
+    ] {
         let mut gate = read_unmuted();
-        gate.heard(&over, 20 * S);
-        assert_eq!(!held(&gate, 20 * S).0.is_empty(), holds, "{over:?}");
+        gate.heard(&over);
+        assert_eq!(!held(&gate, 80 * S).0.is_empty(), holds, "{over:?}");
     }
 }
 
@@ -518,18 +576,31 @@ fn a_word_that_may_be_a_stop_holds_the_body_until_the_words_tell() {
 fn a_word_nobody_can_judge_is_a_stop() {
     let mut gate = read_unmuted();
     assert_eq!(gate.unjudged(9 * S), None);
-    gate.heard(&word(false, true), 10 * S);
+    gate.heard(&word(10 * S, false, true));
     let stop = gate.unjudged(10 * S + 20_000).unwrap();
     assert_eq!((stop.by, stop.said()), (StopBy::Said, 10 * S));
     assert!(stop.check().is_ok());
     assert_eq!(held(&gate, 10 * S + 20_000).0, vec!["all".to_owned()]);
     assert_eq!(gate.unjudged(10 * S + 40_000), None);
-    // One the mind had judged, or whose hold was over, is none.
-    gate.heard(&word(true, false), 20 * S);
-    gate.verdict(&told("line-1", None, 21 * S), 21 * S);
+    // One the mind knew is none.
+    gate.heard(&word(20 * S, true, false));
+    gate.settled(&known(20 * S));
     assert_eq!(gate.unjudged(21 * S), None);
-    gate.heard(&word(true, false), 30 * S);
-    assert_eq!(gate.unjudged(30 * S + HOLDS_US), None);
+}
+
+/// The gate itself begins again while it holds: its own `gate/hold` says for which word, and it holds on
+/// for that one.
+#[test]
+fn a_gate_begun_again_holds_on_for_the_same_word() {
+    let mut before = read_unmuted();
+    before.heard(&word(10 * S, true, false));
+    let said = before.hold(10 * S);
+    assert_eq!(said.check(), Ok(()));
+    let mut again = read_unmuted();
+    again.held_before(&said);
+    assert_eq!(again.hold(11 * S), said);
+    again.settled(&known(10 * S));
+    assert_eq!(held(&again, 11 * S), (vec![], None));
 }
 
 #[test]
@@ -620,6 +691,34 @@ fn a_stop_a_model_finds_in_the_words_is_said_once_at_the_lines_time() {
     assert!(gate.controls(&pressed(2, true), 20 * S).is_some());
     assert_eq!(gate.ask_stop(&asked("line-2", 18 * S), 21 * S), None);
     assert!(gate.ask_stop(&asked("line-3", 22 * S), 23 * S).is_some());
+}
+
+/// "Stop", something new asked for, and "stop" again, all within the three seconds after the first: the
+/// second is a word nobody knows yet, and is said as one. So is a "wait" said there.
+#[test]
+fn what_is_said_right_after_a_stop_is_not_hidden_by_it() {
+    let mut gate = read_unmuted();
+    let stop = judged("line-1", Some(CallKind::Stop), 10 * S);
+    assert!(gate.verdict(&stop, 10 * S).is_some());
+    gate.heard(&word(12 * S, true, false));
+    let hold = gate.hold(12 * S);
+    assert_eq!(hold.check(), Ok(()));
+    assert_eq!(hold.scopes, ["all"]);
+    assert_eq!(hold.why.as_deref(), Some(GateHold::MAYBE_STOP));
+    assert_eq!(hold.word_us, Some(12 * S));
+    // It was none: what is left is the first one's.
+    gate.settled(&known(12 * S));
+    let all = (vec!["all".to_owned()], Some("stop".to_owned()));
+    assert_eq!(held(&gate, 12 * S), all);
+    // The first one's three seconds are over, and the word isn't known yet.
+    gate.heard(&word(12 * S + 1, true, false));
+    assert_eq!(held(&gate, 10 * S + HOLDS_US).0, ["move", "speak"]);
+    gate.settled(&known(13 * S));
+
+    let wait = judged("line-2", Some(CallKind::Pause), 12 * S);
+    assert!(gate.verdict(&wait, 12 * S).is_some());
+    let told = gate.hold(12 * S).told_to_wait.unwrap();
+    assert_eq!((told.line.as_str(), told.since_us), ("line-2", 12 * S));
 }
 
 /// A stop heard in a line still open is as old as its verdict, not as the line's start: a line open for

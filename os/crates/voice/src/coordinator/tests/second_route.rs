@@ -1709,6 +1709,8 @@ fn a_word_that_stops_a_kept_answer_is_a_line_of_its_own() {
                 let hold = pai_msgs::GateHold {
                     scopes: vec!["move".into()],
                     why: Some(pai_msgs::GateHold::MAYBE_STOP.into()),
+                    word_us: None,
+                    told_to_wait: None,
                 };
                 gate.publish_json(at_us, &hold).unwrap();
                 return;

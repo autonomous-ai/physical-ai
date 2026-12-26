@@ -191,6 +191,7 @@ async fn asked(
         line: format!("count-{n}"),
         words: words.to_owned(),
         why: None,
+        note: false,
         who: None,
         face: Some("t-1".into()),
         start_us: pai_mind::clock::now_us(),
