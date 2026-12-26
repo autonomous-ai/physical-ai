@@ -4970,6 +4970,7 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         said: false,
         acts: Vec::new(),
         spaced: true,
+        written: Vec::new(),
         after_acts: false,
         told: 0,
         id: "d-1".into(),
@@ -15820,26 +15821,178 @@ async fn a_feeling_goes_on_into_the_rest_of_its_own_line() {
     assert_eq!(moves.collect::<Vec<_>>(), ["delight", "happy"]);
 }
 
-/// The talk's own functions are what tells a call written as words: it goes to nobody's ear, in whatever pieces it comes.
+/// Once an app has answered, even a written call gets another round for the answer alone.
+/// No function is offered again, and even a structured call in that round cannot reach the app.
 #[tokio::test]
-async fn a_call_the_talk_writes_as_words_is_not_said() {
-    let says = [
-        "[feel calm] Okay. [recall words: Mira came by on Satur",
-        "day, and I don't tell the others that she was here with the cake",
-        "] It stays with me.",
-    ];
+async fn a_written_call_after_an_app_does_not_swallow_its_answer() {
+    use crate::app_phrases::{APP_HELP, tests as phrases};
+    for help in [false, true] {
+        let mut apps = app_tools::tests::played(Ok(json!({"saved": "three days a week"})));
+        (apps.phrases, apps.helps) = (vec![phrases::lessons()], vec![phrases::lessons_help()]);
+        let stage = Stage {
+            apps: Some(apps),
+            ..Stage::default()
+        };
+        let (call, question, reply) = if help {
+            (
+                Turn::says(&[]).calling(APP_HELP, json!({"app":"english-lessons"})),
+                "How does the English lesson work?",
+                "You get ten questions.",
+            )
+        } else {
+            (
+                Turn::says(&[]).calling("gym_coach_set_plan", json!({"days":3})),
+                "I want to train three days a week",
+                "Three days a week it is.",
+            )
+        };
+        let written = Turn::says(&["[gym_coach_", "set_plan days=7] Every day now."]);
+        let (mind, model, _, stage) = acting(
+            vec![
+                call,
+                if help {
+                    written.calling("gym_coach_set_plan", json!({"days":7}))
+                } else {
+                    written
+                },
+                Turn::says(&[reply]),
+            ],
+            stage,
+        );
+        let (_, out) = hear(&mind, line("l-1", question)).await;
+        assert_eq!(out.concat().trim(), reply);
+        let asked = model.asked();
+        assert_eq!(asked.len(), 3);
+        assert!(asked[1].tools.is_empty() && asked[2].tools.is_empty());
+        let note = asked[2].messages.last().unwrap()["content"]
+            .as_str()
+            .unwrap();
+        assert!(
+            note.contains("no functions") && !note.contains("Call the function"),
+            "{note}"
+        );
+        assert!(!asked[2].words.contains("Every day now."));
+        let calls = stage.apps.as_ref().unwrap().asked.lock().unwrap();
+        assert_eq!(calls.len(), usize::from(!help));
+    }
+}
+
+/// A setting can be written by its own name. A reminder is offered by Schedule.
+/// Neither spelling is a function call and neither lets a false promise through.
+#[tokio::test]
+async fn a_written_call_counts_for_the_settings_and_schedule() {
+    for words in [
+        "[volume louder]",
+        "[watching_desk on]",
+        "[set_reminder tomorrow]",
+        "[light green seconds=60]",
+    ] {
+        let stage = Stage {
+            settings: acts::settings(),
+            ..Stage::default()
+        };
+        let (mind, model, _, _) = acting(
+            vec![
+                Turn::says(&[words, " All done."]),
+                Turn::says(&["I didn't do that."]),
+            ],
+            stage,
+        );
+        let (_, out) = hear(&mind, line("l-1", "Please change it.")).await;
+        assert_eq!(out.concat().trim(), "I didn't do that.", "{words}");
+        let asked = model.asked();
+        assert_eq!(asked.len(), 2);
+        assert!(asked[1].words.contains(words));
+        assert!(asked[1].words.contains("nothing was called"));
+        assert!(!asked[1].tools.is_empty());
+    }
+}
+
+/// A call written as words is said to nobody, in whatever pieces it comes, and nor is what the model wrote after it: that
+/// tells of a deed nobody did. The model is told so in the same answer, and calls.
+#[tokio::test]
+async fn a_call_the_talk_writes_as_words_is_told_back_to_it() {
+    for (says, before) in [
+        (
+            &[
+                "[feel calm] [the_time place: Asia/To",
+                "kyo] There, it's noon. Better?",
+            ][..],
+            "",
+        ),
+        (
+            &[
+                "Okay. [the_time place: Asia/Tokyo, and I don't tell the ",
+                "others that she was here with the cake on Saturday",
+            ][..],
+            "Okay.",
+        ),
+    ] {
+        let stage = Arc::new(Stage {
+            says_end: Some(Went::Did),
+            ..Stage::default()
+        });
+        let model = Scripted::new(vec![
+            Turn::says(says),
+            Turn::says(&[]).calling("the_time", json!({"place": "Asia/Tokyo"})),
+            Turn::says(&["It's late there."]),
+        ]);
+        let mind = bare(&model, &stage);
+        mind.hear_aloud(line("l-1", "What time is it in Tokyo?"))
+            .await
+            .unwrap();
+        let asked = model.asked();
+        assert_eq!(asked.len(), 3, "{says:?}");
+        assert!(asked[0].tools.iter().any(|name| name == "the_time"));
+        let told = asked[1].messages.last().unwrap()["content"]
+            .as_str()
+            .unwrap();
+        assert!(
+            told.contains("[the_time place: Asia/Tokyo") && told.contains("nothing was called")
+        );
+        // What they heard stands before it, and nothing they didn't.
+        let own: Vec<_> = (asked[1].messages.iter())
+            .filter(|message| message["role"] == "assistant")
+            .map(|message| message["content"].as_str().unwrap())
+            .collect();
+        assert_eq!(own.concat(), before);
+        let said: Vec<_> = stage
+            .said
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|said| said.1.clone())
+            .collect();
+        let whole = format!("{before} It's late there.");
+        assert_eq!(said.concat().trim(), whole.trim(), "{says:?}");
+    }
+}
+
+/// One it calls and one it writes: the first is done, and it is told of the other beside what came of it.
+#[tokio::test]
+async fn a_call_written_beside_a_real_one_is_told_back_too() {
     let stage = Arc::new(Stage {
         says_end: Some(Went::Did),
         ..Stage::default()
     });
-    let model = Scripted::new(vec![Turn::says(&says)]);
+    let model = Scripted::new(vec![
+        Turn::says(&["Sure. [recall words: cake] Done."])
+            .calling("the_time", json!({"place": "Asia/Tokyo"})),
+        Turn::says(&["It's late there, and I didn't look for the cake."]),
+    ]);
     let mind = bare(&model, &stage);
-    mind.hear_aloud(line("l-1", "Don't tell them about Mira"))
-        .await
-        .unwrap();
-    assert!(model.asked()[0].tools.iter().any(|name| name == "recall"));
-    let said = stage.said.lock().unwrap()[0].1.clone();
-    assert_eq!(said.trim(), "Okay. It stays with me.");
+    mind.hear_aloud(line(
+        "l-1",
+        "What time is it in Tokyo, and what of the cake?",
+    ))
+    .await
+    .unwrap();
+    let asked = model.asked();
+    let roles: Vec<_> = (asked[1].messages.iter().rev().take(3))
+        .map(|message| message["role"].as_str().unwrap())
+        .collect();
+    assert_eq!(roles, ["user", "tool", "assistant"]);
+    assert!(asked[1].words.contains("[recall words: cake]"));
 }
 
 fn word_mark(id: &str, at: u32) -> pai_msgs::WordMark {
