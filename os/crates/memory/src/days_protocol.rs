@@ -515,89 +515,6 @@ enum Extra {
         #[serde(default)]
         person: Who,
     },
-    /// The voice's `PAI_SERVICE_RECORDS` (connector records, PR 1a): one
-    /// service record put, new or updated in place
-    /// (`Days::service_record_put`). A known person's only.
-    ServiceRecord {
-        #[serde(default)]
-        person: Who,
-        key: String,
-        service: String,
-        action: String,
-        status: String,
-        #[serde(default)]
-        reason: String,
-        #[serde(default)]
-        detail: Option<Value>,
-        #[serde(default)]
-        result_id: String,
-        asked_unix_ms: u64,
-        changed_unix_ms: u64,
-        #[serde(default)]
-        links: Vec<String>,
-        #[serde(default)]
-        replaced_by: String,
-        /// The linked-service memory plan, slice 1: each optional, so a
-        /// voice that sends none of them puts a `voice` record as before
-        /// (`service_records::RecordIn`).
-        #[serde(default)]
-        source_kind: Option<String>,
-        #[serde(default)]
-        source_ref: Option<Value>,
-        #[serde(default)]
-        summary: Option<String>,
-        #[serde(default)]
-        deed_unix_ms: Option<u64>,
-    },
-    /// An agent's record with no person. Memory finds the owner from the task
-    /// row the voice wrote (`Days::linked_record_put`). Every field is
-    /// required, `source_kind` and `summary` among them; a blank summary
-    /// is refused `empty`.
-    LinkedRecord {
-        source_kind: String,
-        task: String,
-        run: String,
-        n: u32,
-        action: String,
-        status: String,
-        deed_unix_ms: u64,
-        summary: String,
-        source_ref: Value,
-    },
-    /// `PAI_SERVICE_RECORDS`: a known person's records, the latest change
-    /// first (`Days::service_records`); with `about` (the voice's
-    /// `PAI_SERVICE_RECORDS_TOLD`, a recall's words), those its words
-    /// match, the best first, whatever their age
-    /// (`Days::service_records_about`).
-    ServiceRecords {
-        #[serde(default)]
-        person: Who,
-        #[serde(default)]
-        limit: Option<u64>,
-        #[serde(default)]
-        about: Option<String>,
-        /// With `about`: at most this many linked records among the
-        /// `limit` (the voice's `PAI_SERVICE_RECORDS_LINKED_TOLD`). An
-        /// older build refuses the field.
-        #[serde(default)]
-        linked_most: Option<u64>,
-        /// The one record of this key, or none (the voice's
-        /// `record_source`, `PAI_SERVICE_RECORDS_SOURCE`); `about` and
-        /// `limit` are not read with it. An older build refuses the field.
-        #[serde(default)]
-        key: Option<String>,
-    },
-    /// `PAI_SERVICE_RECORDS`: the records about a forget's key words
-    /// removed (`Days::service_records_forget`).
-    ServiceRecordsForget {
-        #[serde(default)]
-        person: Who,
-        #[serde(default)]
-        about: Vec<Vec<String>>,
-        /// Every row of `person`, whatever `about` says.
-        #[serde(default)]
-        all: bool,
-    },
     /// The next page of the exchanges a forget removed that its answer had
     /// no room for (#7771, `"exchanges_more":true`), by the
     /// `exchanges_token` that answer gave: a token not kept is refused
@@ -651,35 +568,6 @@ enum Extra {
         about: Vec<Vec<String>>,
         #[serde(default)]
         speaker: Option<String>,
-    },
-    /// The voice's `PAI_SERVICE_CONTACTS` (connector records, PR 1c): a
-    /// known person's mail contact saved, new or replacing the address
-    /// kept for that name (`Days::service_contact_put`).
-    ServiceContact {
-        #[serde(default)]
-        person: Who,
-        name: String,
-        address: String,
-        at_unix_ms: u64,
-    },
-    /// `PAI_SERVICE_CONTACTS`: a known person's contacts, or the one of
-    /// `name` (`Days::service_contacts`).
-    ServiceContacts {
-        #[serde(default)]
-        person: Who,
-        #[serde(default)]
-        name: Option<String>,
-    },
-    /// `PAI_SERVICE_CONTACTS`: the contacts about a forget's key words
-    /// removed (`Days::service_contacts_forget`).
-    ServiceContactsForget {
-        #[serde(default)]
-        person: Who,
-        #[serde(default)]
-        about: Vec<Vec<String>>,
-        /// Every row of `person`, whatever `about` says.
-        #[serde(default)]
-        all: bool,
     },
     /// #2176 (5a): the room's entries become someone known's (`Days::adopt`).
     Adopt {
@@ -1956,114 +1844,6 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             store.forget_mark(&one(person)?)?;
             json!({"ok":true})
         }
-        Extra::ServiceRecord {
-            person,
-            key,
-            service,
-            action,
-            status,
-            reason,
-            detail,
-            result_id,
-            asked_unix_ms,
-            changed_unix_ms,
-            links,
-            replaced_by,
-            source_kind,
-            source_ref,
-            summary,
-            deed_unix_ms,
-        } => {
-            let kept = store.service_record_put(
-                &one(person)?,
-                &crate::service_records::RecordIn {
-                    key,
-                    service,
-                    action,
-                    status,
-                    reason,
-                    detail,
-                    result_id,
-                    asked_unix_ms,
-                    changed_unix_ms,
-                    links,
-                    replaced_by,
-                    source_kind,
-                    source_ref,
-                    summary,
-                    deed_unix_ms,
-                },
-            )?;
-            json!({"ok":true,"status":kept})
-        }
-        Extra::LinkedRecord {
-            source_kind,
-            task,
-            run,
-            n,
-            action,
-            status,
-            deed_unix_ms,
-            summary,
-            source_ref,
-        } => {
-            let (key, kept) = store.linked_record_put(
-                &crate::service_records::LinkedIn {
-                    source_kind,
-                    task,
-                    run,
-                    n,
-                    action,
-                    status,
-                    deed_unix_ms,
-                    summary,
-                    source_ref,
-                },
-                now,
-            )?;
-            json!({"ok":true,"status":kept,"key":key})
-        }
-        Extra::ServiceRecords {
-            person,
-            limit,
-            about,
-            linked_most,
-            key,
-        } => {
-            let limit = limit.unwrap_or(crate::service_records::LIST_MOST as u64) as usize;
-            let linked_most = linked_most.map(|most| usize::try_from(most).unwrap_or(usize::MAX));
-            let records = match (key, about) {
-                (Some(key), _) => store.service_record_keyed(&one(person)?, &key)?,
-                (None, about) => match about {
-                    Some(about) => {
-                        store.service_records_about(&one(person)?, &about, limit, linked_most)?
-                    }
-                    None => store.service_records(&one(person)?, limit)?,
-                },
-            };
-            json!({"ok":true,"records":records})
-        }
-        Extra::ServiceContact {
-            person,
-            name,
-            address,
-            at_unix_ms,
-        } => {
-            let kept = store.service_contact_put(&one(person)?, &name, &address, at_unix_ms)?;
-            json!({"ok":true,"kept":kept})
-        }
-        Extra::ServiceContacts { person, name } => {
-            json!({"ok":true,"contacts":store.service_contacts(&one(person)?, name.as_deref())?})
-        }
-        Extra::ServiceContactsForget { person, about, all } => {
-            let person = one(person)?;
-            if all {
-                json!({"ok":true,"removed":store.service_contacts_forget_all(&person)?})
-            } else {
-                let forgot = store.service_contacts_forget(&person, &about)?;
-                json!({"ok":true,"removed":forgot.removed,"records":forgot.records,"addresses":forgot.addresses})
-            }
-        }
         Extra::ForgotExchanges { token } => {
             let (page, more) = token
                 .and_then(|token| store.forgot_page(&token, MOST_PAGED_EXCHANGES))
@@ -2106,15 +1886,6 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
         Extra::ForgetAbout { about, speaker } => {
             let asker = speaker.as_deref().and_then(Person::new);
             json!({"ok":true,"removed":store.room_forget_about(&about, asker.as_ref())?})
-        }
-        Extra::ServiceRecordsForget { person, about, all } => {
-            let person = one(person)?;
-            let removed = if all {
-                store.service_records_forget_all(&person)?
-            } else {
-                store.service_records_forget(&person, &about)?
-            };
-            json!({"ok":true,"removed":removed})
         }
         Extra::Adopt { person, to, ids } => {
             let to = one(Who::Id(to))?;
@@ -2281,13 +2052,6 @@ pub fn answer(store: &mut Days, line: &[u8], now: u64) -> protocol::Answer {
             "role_end",
             "role_set_session",
             "role_end_session",
-            "service_record",
-            "service_records",
-            "service_records_forget",
-            "linked_record",
-            "service_contact",
-            "service_contacts",
-            "service_contacts_forget",
             "exchanges_forget",
             "forget_about",
             pai_msgs::app_fact::REMEMBER_OP,
