@@ -13,7 +13,7 @@ use pai_bus::{
     service::{GUESSES_SAME_USER_CALLERS, Request, Server},
 };
 use pai_ipc::settled::Outcome;
-use pai_msgs::{Actor, Light, LightPattern, Priority, RobotOutcome, Went, is_code, is_id};
+use pai_msgs::{Actor, Effect, Light, LightPattern, Priority, RobotOutcome, Went, is_code, is_id};
 use std::{
     io,
     os::fd::{AsFd, BorrowedFd},
@@ -60,7 +60,7 @@ struct Waiting {
     request: Request,
     began_us: u64,
     wanted: Light,
-    said: String,
+    then: Outcome,
 }
 
 pub struct Calls {
@@ -167,7 +167,7 @@ impl Calls {
         }
         if let Some(waiting) = self.waiting.take() {
             let outcome = if self.shown().as_ref() == Some(&waiting.wanted) {
-                Outcome::Done(waiting.said)
+                waiting.then
             } else if since(waiting.began_us, now_us) >= CONFIRM_WAIT {
                 Outcome::Failed(jobs::UNCONFIRMED.into())
             } else {
@@ -215,7 +215,7 @@ impl Calls {
             return false;
         }
         match job {
-            Job::Ask { light, said } => {
+            Job::Ask { light, then } => {
                 if self.wanted.publish_json(now_us, &light).is_err() {
                     let failed = Outcome::Failed("I could not ask for my light to change.".into());
                     self.answer(request, &failed, now_us, now_us);
@@ -225,7 +225,7 @@ impl Calls {
                     request,
                     began_us: now_us,
                     wanted: light,
-                    said,
+                    then,
                 });
                 true
             }
@@ -338,10 +338,11 @@ impl Calls {
             .flatten()
             .map(|asked| asked.to);
         let (id, cause) = self.names(&request, began_us);
-        let (went, why) = match (&to, outcome) {
-            (None, _) => (Went::Dropped, Some("unknown_operation")),
-            (_, Outcome::Failed(_)) => (Went::Failed, Some("uncertain")),
-            _ => (Went::Did, None),
+        let (went, why, effect) = match (&to, outcome) {
+            (None, _) => (Went::Dropped, Some("unknown_operation"), None),
+            (_, Outcome::Failed(_)) => (Went::Failed, Some("uncertain"), None),
+            (_, Outcome::Already(_)) => (Went::Did, None, Some(Effect::Already)),
+            _ => (Went::Did, None, Some(Effect::Changed)),
         };
         let told = self.outcomes.publish(now_us, |at_us| RobotOutcome {
             ask: id,
@@ -350,6 +351,7 @@ impl Calls {
             what: RobotOutcome::act(jobs::LIGHT, to.as_deref())
                 .unwrap_or_else(|| jobs::LIGHT.to_owned()),
             outcome: went,
+            effect,
             why: why.filter(|why| is_code(why)).map(str::to_owned),
             by: None,
             by_ask: None,
