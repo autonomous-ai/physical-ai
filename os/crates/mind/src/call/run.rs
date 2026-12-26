@@ -309,8 +309,9 @@ pub(super) fn said_from(line: &HearingLine, now_us: u64) -> (u64, u64) {
 pub struct Asking {
     pub model: Arc<dyn Model>,
     /// The talk's model, when that one is asked whom a line was said to, in the words counted for it
-    /// ([`for_me::YOURS_FIRST`]). `model` is asked all else, and this too where the sound was like a stop: there the
-    /// question has more words, counted on that one.
+    /// ([`for_me::YOURS_FIRST`]). `model` is asked all else: once more when nobody has answered the line
+    /// ([`for_me::NOBODY_ANSWERED`]), and this too where the sound was like a stop, as the question has more words
+    /// there, counted on that one.
     pub talks: Option<Arc<dyn Model>>,
     pub runtime: tokio::runtime::Handle,
     /// Who answers the line if it was for the lamp: begins beside the question ([`Mind::begin`]).
@@ -356,6 +357,7 @@ impl Asking {
         let until_us = line.until_us;
         let (model, line, told) = (Arc::clone(&self.model), line.line.clone(), told.clone());
         let (judge, question) = match &self.talks {
+            Some(_) if again => (Arc::clone(&model), for_me::NOBODY_ANSWERED),
             Some(talks) if !heard.sounds.stop => (Arc::clone(talks), for_me::YOURS_FIRST),
             _ => (Arc::clone(&model), for_me::QUESTION),
         };

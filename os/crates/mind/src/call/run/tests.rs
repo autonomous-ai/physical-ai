@@ -40,13 +40,14 @@ impl Lamp {
         model: Option<Arc<dyn Model>>,
         talker: Option<Arc<dyn Model>>,
     ) -> Self {
-        Self::looking_for_answers(name, model, talker, None)
+        Self::looking_for_answers(name, model, None, talker, None)
     }
 
     /// The same, which asks once more of a line for somebody else that nobody has answered `within` this.
     fn looking_for_answers(
         name: &str,
         model: Option<Arc<dyn Model>>,
+        talks: Option<Arc<dyn Model>>,
         talker: Option<Arc<dyn Model>>,
         within: Option<Duration>,
     ) -> Self {
@@ -71,7 +72,7 @@ impl Lamp {
         });
         let asking = model.map(|model| Asking {
             model,
-            talks: None,
+            talks,
             runtime: tokio::runtime::Handle::current(),
             talk: mind.clone(),
             answered_within: within,
@@ -225,7 +226,7 @@ async fn a_line_nobody_answers_is_asked_about_once_more_and_told_so() {
         Turn::says(&["person"]),
     ]);
     let within = Some(Duration::from_millis(1_500));
-    let mut lamp = Lamp::looking_for_answers("answered", Some(model.clone()), None, within);
+    let mut lamp = Lamp::looking_for_answers("answered", Some(model.clone()), None, None, within);
     lamp.room();
     lamp.says("l-1", "Can it fly?");
     assert_eq!(lamp.settled("l-1").await.called.why, Some(CalledWhy::ForMe));
@@ -251,6 +252,29 @@ async fn a_line_nobody_answers_is_asked_about_once_more_and_told_so() {
         (last("Did you feed the cat?"), last("This morning.")),
         (1, 2)
     );
+}
+
+/// With `--judge talk` the talk's model says first whom a line was for, and the stream's once nobody has answered it.
+#[tokio::test]
+async fn the_streams_model_is_asked_once_nobody_answered_what_the_talks_let_go() {
+    let model = Scripted::new(vec![Turn::says(&["lamp"])]);
+    let talks = Scripted::new(vec![Turn::says(&["person"]), Turn::says(&["lamp"])]);
+    let within = Some(Duration::from_millis(200));
+    let (streams, first) = (
+        Some(model.clone() as Arc<dyn Model>),
+        Some(talks.clone() as Arc<dyn Model>),
+    );
+    let mut lamp = Lamp::looking_for_answers("two-judges", streams, first, None, within);
+    lamp.room();
+    lamp.says("l-1", "Can it fly?");
+    assert_eq!(lamp.settled("l-1").await.called.why, Some(CalledWhy::ForMe));
+    lamp.says("l-2", "And swim?");
+    assert_eq!(lamp.settled("l-2").await.called.why, Some(CalledWhy::ForMe));
+    let (streams, first) = (model.asked(), talks.asked());
+    assert_eq!((streams.len(), first.len()), (1, 2));
+    assert!(streams[0].words.contains("Nobody has answered it"));
+    assert_eq!(streams[0].system, crate::for_me::NOBODY_ANSWERED.trim_end());
+    assert_eq!(first[0].system, crate::for_me::YOURS_FIRST.trim_end());
 }
 
 /// Only the judge sees the ambiguous transcript. The same spelling can address

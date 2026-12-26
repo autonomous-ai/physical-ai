@@ -483,8 +483,9 @@ likelier, a person or a noise such as its own motors, and it may answer `nobody`
 motors for itself in place of 20, and a person's same words 20 of 20 as before (core-loop-m2, 26 Dec). Voices are told as "voice A" and "voice B",
 never by an id or a name. A line it took for somebody else's that nobody has answered is asked about once more, with that
 fact behind it ("Nobody has answered it, for 3 s."; [call.md](call.md), rule 3). With `--judge talk` in the unit the talk's
-model is asked it instead, in the words of `for_me_yours.md`; the stream's is asked the rest, and this too where the sound
-was like "stop".
+model is asked first, in the words of `for_me_yours.md`, and the stream's once nobody has answered (`for_me_again.md`): the
+one falls out of a talk that goes on, the other talks its way into others'. The stream's is asked the rest, and this too
+where the sound was like "stop".
 
 `Heard::of` fills it from the line and `world/state`: all that `happened` still tells was said before
 the line. A line of self-harm (`care`) and the answer to it are told too, as the stream is told

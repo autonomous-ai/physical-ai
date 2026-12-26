@@ -23,6 +23,11 @@ pub const QUESTION: &str = include_str!("for_me.md");
 /// ([`super::call::run::Asking::talks`]). In the words above it let go of lines right after the lamp's own, 16 of 24;
 /// in these of none (Quiet 2's words, Bench M2 (b)'s count, #12992, 26 Dec).
 pub const YOURS_FIRST: &str = include_str!("for_me_yours.md");
+/// The same question to the stream's model, once nobody has answered a line that the talk's took for somebody else's.
+/// The one falls out of a talk that goes on, the other talks its way into others'. One after the other, with what is
+/// new between them, they lost 2 and 5 of 64 lines and took 20 and 21 of 150; the stream's alone 6 and 51 (Quiet 2's
+/// words, core-loop-m2's `twice.py`, #12992, 26 Dec).
+pub const NOBODY_ANSWERED: &str = include_str!("for_me_again.md");
 /// What it says instead once the ears have said how sure they are that a person spoke: asked who somebody spoke to, the
 /// model named one for 20 of 20 noises of the lamp's motors, whatever it was told of the sound; asked so, for 4
 /// (core-loop-m2's words and count on #12964, 26 Dec). With nothing from the ears it is asked as ever.
@@ -770,7 +775,7 @@ mod tests {
     /// Both wordings have the sentences that change once the ears have said how sure they are.
     #[test]
     fn either_question_can_say_that_nobody_spoke() {
-        for question in [QUESTION, YOURS_FIRST] {
+        for question in [QUESTION, YOURS_FIRST, NOBODY_ANSWERED] {
             for (as_ever, _) in OR_NOBODY {
                 assert_eq!(question.matches(as_ever).count(), 1, "{as_ever}");
             }
@@ -1099,6 +1104,7 @@ mod tests {
             sounds: Sounds::default(),
             person_sure: None,
             saying: None,
+            unanswered: None,
         };
         assert_eq!(
             told(&heard),
