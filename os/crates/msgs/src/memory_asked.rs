@@ -367,6 +367,7 @@ mod tests {
                     id: 3,
                     text: told.into(),
                     until_unix_ms: None,
+                    between_us: false,
                 }
             );
         }
