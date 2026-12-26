@@ -81,7 +81,7 @@ Each layer is made of small programs with one job each. If the one that sees cra
 
 Your own program is one more small program. It listens to topics and asks for services, just like the ones we wrote.
 
-This is the design we're building towards. [The architecture page](ARCHITECTURE.md) shows all of it in one drawing, with a colour for how well each part works today.
+This is the design we're building towards. [The architecture page](ARCHITECTURE.md) shows all of it in one drawing.
 
 <a id="1-set-up"></a>
 
