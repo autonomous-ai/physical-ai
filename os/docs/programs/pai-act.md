@@ -43,7 +43,7 @@ Turns. The lamp's own minds say what they want done; `pai-act` gives each device
 | `setup/voice` | – | `pai-setup` |
 | `tasks/progress` | kept | `pai-tasks` |
 | `voice/line` | – | `pai-voice` |
-| `voice/now` | – | `pai-voice` |
+| `voice/now` | – | `pai-speak`, `pai-voice` |
 | `voice/phrase` | event | `pai-voice` |
 | `world/state` | kept | `pai-world` |
 

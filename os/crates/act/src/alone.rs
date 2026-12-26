@@ -5,7 +5,9 @@
 //! nobody judges to whom a line was said either. So it is for the lamp only by what others heard: the
 //! mind's verdict from before it went, the lamp's name in it, a hand or a paired computer that opened it.
 
-use pai_msgs::{CallKind, CallVerdict, Claim, HearingLine, OpenedBy, TURN_LOST, Went, trouble};
+use pai_msgs::{
+    CallKind, CallVerdict, Claim, HearingLine, NameHeard, OpenedBy, TURN_LOST, Went, trouble,
+};
 
 /// What is said to a line.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -44,7 +46,10 @@ enum How {
 #[derive(Debug)]
 struct Line {
     id: String,
+    start_us: u64,
     came_us: u64,
+    /// The mind said whom it was for.
+    judged: bool,
     ours: bool,
     harm: bool,
     how: How,
@@ -55,16 +60,19 @@ struct Line {
 #[derive(Debug, Default)]
 pub struct Alone {
     line: Option<Line>,
-    /// The lamp's name was heard since the line before was over.
-    named: bool,
+    /// When the lamp's name began to be heard last, if that opened no line yet.
+    name: Option<u64>,
     /// Words of harm whose line with a place to turn wasn't heard whole, though another line came since.
     owed: Option<Line>,
 }
 
 impl Alone {
-    /// The lamp's name was heard.
-    pub fn named(&mut self) {
-        self.named = true;
+    /// The lamp's name was heard, begun at `began_us`: in the newest line, or before the next.
+    pub fn named(&mut self, began_us: u64) {
+        match self.line.as_mut() {
+            Some(line) if line.has_no_name() && line.opened_by(began_us) => line.ours = true,
+            _ => self.name = Some(began_us),
+        }
     }
 
     /// A line is over. One said again, for its second reading, is the same line.
@@ -80,14 +88,20 @@ impl Alone {
             heard.opened,
             Some(OpenedBy::Touch | OpenedBy::Computer | OpenedBy::Typed)
         );
-        let line = Line {
+        let mut line = Line {
             id: heard.line.clone(),
+            start_us: heard.start_us,
             came_us: now_us,
-            ours: std::mem::take(&mut self.named) || by_hand || heard.harm,
+            judged: false,
+            ours: by_hand || heard.harm,
             harm: heard.harm,
             how: How::Waits { broke: false },
             told: 0,
         };
+        if self.name.is_some_and(|began_us| line.opened_by(began_us)) {
+            self.name = None;
+            line.ours = true;
+        }
         let before = self.line.replace(line);
         self.owed = before.filter(|line| line.harm && line.how != How::Over);
     }
@@ -98,6 +112,7 @@ impl Alone {
             && let Some(line) = self.of(&verdict.line)
         {
             let quiet = matches!(verdict.kind, Some(CallKind::Stop | CallKind::Pause));
+            line.judged = true;
             line.ours = line.harm || verdict.called.open && !quiet;
         }
     }
@@ -202,6 +217,16 @@ impl Alone {
 }
 
 impl Line {
+    /// Whether it may still turn out to be the lamp's: a name heard now is the next line's otherwise.
+    fn has_no_name(&self) -> bool {
+        !self.judged && !self.ours && self.how != How::Over
+    }
+
+    /// Whether a name begun at `began_us` opened it: not one begun once it was over.
+    fn opened_by(&self, began_us: u64) -> bool {
+        NameHeard::opens(began_us, self.start_us) && began_us <= self.came_us
+    }
+
     /// Somebody waits for an answer to it. Not to one older than any ask may stand.
     fn waits(&self, now_us: u64) -> bool {
         self.ours
@@ -218,7 +243,7 @@ mod tests {
 
     fn line(id: &str, more: serde_json::Value) -> HearingLine {
         let mut said = json!({"line": id, "final": true, "called": {"open": false},
-            "start_us": 1, "words": "what time is it"});
+            "start_us": NOW - 500_000, "words": "what time is it"});
         said.as_object_mut()
             .unwrap()
             .extend(more.as_object().unwrap().clone());
@@ -234,9 +259,10 @@ mod tests {
     #[test]
     fn only_a_line_for_the_lamp_is_answered_and_once() {
         let mut alone = Alone::default();
-        alone.heard(&line("a", json!({})), NOW);
+        let before = json!({"start_us": NOW - 900_000});
+        alone.heard(&line("a", before), NOW - 700_000);
         assert_eq!(alone.due(|_| true, None, NOW), None, "nobody called it");
-        alone.named();
+        alone.named(NOW - 600_000);
         alone.heard(&line("b", json!({})), NOW);
         alone.heard(&line("b", json!({"again": "better"})), NOW);
         let due = |alone: &mut Alone, online| alone.due(|_| true, online, NOW);
@@ -257,10 +283,35 @@ mod tests {
         assert_eq!(due(&mut alone, None), None);
     }
 
+    /// A name belongs to the line it was said in, by when each was said and not by which came first here:
+    /// one that nobody followed with a line isn't the next line's, however much later that comes.
+    #[test]
+    fn a_name_counts_for_its_own_line_only() {
+        let due = |alone: &mut Alone, now_us| alone.due(|_| true, None, now_us).is_some();
+        let mut alone = Alone::default();
+        alone.heard(&line("a", json!({})), NOW);
+        assert!(!due(&mut alone, NOW));
+        alone.named(NOW - 400_000);
+        assert!(due(&mut alone, NOW), "told after the line it is in");
+        // The next one began after that line was over, and nothing was said with it.
+        alone.over("a");
+        alone.named(NOW + 100_000);
+        assert!(!due(&mut alone, NOW));
+        let later = NOW + 3_600_000_000;
+        alone.heard(&line("b", json!({"start_us": later})), later);
+        assert!(!due(&mut alone, later), "an hour later");
+        // The mind had judged that one before it went.
+        let not_ours = json!({"line": "b", "called": {"open": false}, "waited_ms": 0, "at_us": 1,
+            "settled": true});
+        alone.judged(&serde_json::from_value(not_ours).unwrap());
+        alone.named(later);
+        assert!(!due(&mut alone, later));
+    }
+
     #[test]
     fn an_answer_whose_writer_went_is_ended_and_the_person_told() {
         let mut alone = Alone::default();
-        alone.named();
+        alone.named(NOW - 600_000);
         alone.heard(&line("a", json!({})), NOW);
         alone.answers("a", "talk", false);
         assert_eq!(alone.due(|_| true, None, NOW), None, "all of it is written");
@@ -273,7 +324,7 @@ mod tests {
             says("a", Words::Line(TURN_LOST))
         );
         // One the mind decided on before it went needs nothing.
-        alone.named();
+        alone.named(NOW - 600_000);
         alone.heard(&line("b", json!({})), NOW);
         alone.over("b");
         assert_eq!(alone.due(|_| false, None, NOW), None);

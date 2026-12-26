@@ -441,7 +441,9 @@ struct AtAPause {
 
 impl Model for AtAPause {
     fn ask(&self, ask: crate::model::Ask) -> tokio::sync::mpsc::Receiver<crate::model::Piece> {
-        let of_the_pause = ask.messages[0]["content"] == crate::for_me::AT_A_PAUSE.trim_end();
+        use crate::for_me::{AT_A_LONGER_PAUSE, AT_A_PAUSE};
+        let asks = |question: &str| ask.messages[0]["content"] == question.trim_end();
+        let of_the_pause = asks(AT_A_PAUSE) || asks(AT_A_LONGER_PAUSE);
         let model = if of_the_pause {
             &self.finished
         } else {
@@ -493,6 +495,34 @@ async fn at_a_pause_the_voice_is_told_whether_they_have_finished() {
     lamp.says("l-1", "What time is it?");
     assert!(lamp.settled("l-1").await.called.open);
     assert_eq!((to_whom.asked().len(), finished.asked().len()), (1, 1));
+}
+
+/// They stop in the middle, and nothing more comes: once the model says that it is time to say something, the line ends
+/// there and the talk answers the words there are.
+#[tokio::test]
+async fn one_who_stays_silent_in_the_middle_is_answered_at_last() {
+    let finished = ["middle", "wait", "ask"].map(|word| Turn::says(&[word]));
+    let finished = Scripted::new(finished.to_vec());
+    let model = Arc::new(AtAPause {
+        to_whom: Scripted::new(vec![Turn::says(&["lamp"])]),
+        finished: finished.clone(),
+    });
+    let mut lamp = Lamp::new("pause-silent", Some(model));
+    let mut pauses = lamp.bus.subscribe(CallPause::TOPIC, "test").unwrap();
+    let (until_us, first) = paused(&mut lamp, &mut pauses).await;
+    let mut said = vec![first];
+    let by = Instant::now() + Duration::from_secs(10);
+    while said.last().unwrap().finished != Finished::Yes {
+        assert!(Instant::now() < by, "{said:?}");
+        while let Some(message) = pauses.recv(Duration::from_millis(1)).unwrap() {
+            said.push(message.parse().unwrap());
+        }
+        tokio::time::sleep(Duration::from_millis(2)).await;
+    }
+    assert!(said.iter().all(|said| said.until_us == until_us));
+    let said: Vec<Finished> = said.iter().map(|said| said.finished).collect();
+    assert_eq!(said, [Finished::No, Finished::No, Finished::Yes]);
+    assert_eq!(finished.asked().len(), 3);
 }
 
 /// With no model to ask, the voice is told at once that nobody knows.

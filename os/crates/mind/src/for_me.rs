@@ -20,6 +20,9 @@ pub const QUESTION: &str = include_str!("for_me.md");
 
 /// The question at a pause.
 pub const AT_A_PAUSE: &str = include_str!("at_a_pause.md");
+/// Asked instead once the model has said that they hadn't finished and it stayed silent: whether to go on waiting, or to
+/// say something now (core-loop-m2's words and count, #12964, 26 Dec).
+pub const AT_A_LONGER_PAUSE: &str = include_str!("at_a_longer_pause.md");
 
 /// What stands for words of the lamp's that the list doesn't tell.
 const UNTOLD: &str = "(your words aren't told here)";
@@ -324,8 +327,9 @@ pub async fn ask(model: &dyn Model, heard: &Heard) -> Result<To, NoAnswer> {
     To::of(&word).ok_or_else(|| NoAnswer("another word".into()))
 }
 
-/// Asks, of a line whose speaker has said nothing for `quiet`, whether they have finished. `waited`:
-/// how long it had been each time the model said that they hadn't.
+/// Asks, of a line whose speaker has said nothing for `quiet`, whether to answer it now: they have finished, or have
+/// been silent for so long in the middle of it that the lamp says something. Which of the two, the talk sees by the words.
+/// `waited`: how long it had been each time the model said that they hadn't finished.
 pub async fn finished(
     model: &dyn Model,
     heard: &Heard,
@@ -333,10 +337,15 @@ pub async fn finished(
     quiet: Duration,
 ) -> Result<bool, NoAnswer> {
     let told = told_at_a_pause(heard, waited, quiet);
-    let ask = Ask::line(AT_A_PAUSE.trim_end(), &told, Vec::new());
+    let (question, yes, no) = if waited.is_empty() {
+        (AT_A_PAUSE, &["done"][..], "middle")
+    } else {
+        (AT_A_LONGER_PAUSE, &["done", "ask"][..], "wait")
+    };
+    let ask = Ask::line(question.trim_end(), &told, Vec::new());
     match one_word(model, ask).await?.to_ascii_lowercase().as_str() {
-        "done" => Ok(true),
-        "middle" => Ok(false),
+        word if yes.contains(&word) => Ok(true),
+        word if word == no => Ok(false),
         _ => Err(NoAnswer("another word".into())),
     }
 }
@@ -668,22 +677,30 @@ mod tests {
 
     #[tokio::test]
     async fn at_a_pause_it_is_asked_whether_they_have_finished_and_told_the_quiet() {
-        for (pieces, answer) in [
-            (&["done"][..], Ok(true)),
-            (&["Mid", "dle."][..], Ok(false)),
-            (&["lamp"][..], Err("another word")),
-            (&[][..], Err("nothing written")),
+        let ms = Duration::from_millis;
+        let silence = "\nThen silence. After 0.4 s you said middle, and it stayed silent. \
+            That is 1.1 s of silence now.";
+        let (first, then) = (&[][..], &[ms(400)][..]);
+        for (waited, pieces, answer) in [
+            (first, &["done"][..], Ok(true)),
+            (first, &["Mid", "dle."][..], Ok(false)),
+            (first, &["ask"][..], Err("another word")),
+            (first, &[][..], Err("nothing written")),
+            (then, &["done"][..], Ok(true)),
+            (then, &["Ask", "."][..], Ok(true)),
+            (then, &["wait"][..], Ok(false)),
+            (then, &["lamp"][..], Err("another word")),
         ] {
             let model = Scripted::new(vec![Turn::says(pieces)]);
-            let ms = Duration::from_millis;
-            assert_eq!(told_at_a_pause(&logo(), &[], ms(400)), told(&logo()));
-            let said = finished(&*model, &logo(), &[ms(400)], ms(1_100)).await;
+            let said = finished(&*model, &logo(), waited, ms(1_100)).await;
             let answer = answer.map_err(|why: &str| NoAnswer(why.into()));
             assert_eq!(said, answer, "{pieces:?}");
             let asked = &model.asked()[0];
-            assert_eq!(asked.system, AT_A_PAUSE.trim_end());
-            let silence = "\nThen silence. After 0.4 s you said middle, and it stayed silent. \
-                That is 1.1 s of silence now.";
+            let (question, silence) = match waited {
+                [] => (AT_A_PAUSE, ""),
+                _ => (AT_A_LONGER_PAUSE, silence),
+            };
+            assert_eq!(asked.system, question.trim_end());
             assert_eq!(asked.words, told(&logo()) + silence);
             assert!(asked.tools.is_empty());
         }

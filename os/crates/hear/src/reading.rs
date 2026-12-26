@@ -275,6 +275,7 @@ mod tests {
     async fn line(live: Option<Stream>, whole: &Whole) -> Vec<Told> {
         let (says, sounds) = mpsc::unbounded_channel();
         let (tells, mut told) = mpsc::unbounded_channel();
+        let mut all = Vec::new();
         let speaks = async {
             for part in 0..2 {
                 if part == 1 {
@@ -289,7 +290,10 @@ mod tests {
                         called: false,
                     })
                     .unwrap();
-                    tokio::time::sleep(Duration::from_millis(50)).await;
+                    // They go on once the words by the pause are told.
+                    while !matches!(all.last(), Some(Told::Paused(..))) {
+                        all.push(told.recv().await.unwrap());
+                    }
                 }
             }
             says.send(Sound::Over).unwrap();
@@ -297,7 +301,6 @@ mod tests {
         let reads = read(live, whole, sounds, |one| tells.send(one).unwrap());
         tokio::join!(speaks, reads);
         drop(tells);
-        let mut all = Vec::new();
         while let Some(one) = told.recv().await {
             all.push(one);
         }

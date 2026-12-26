@@ -800,14 +800,13 @@ impl Act {
     }
 
     /// Answers who calls a lamp with no mind ([`alone`]). `pai-voice` does it by itself while it runs, as
-    /// only it says `voice/now`.
+    /// only it says `voice/care`.
     fn speak_alone(&mut self, gate: &turns::Gate, now_us: u64) {
-        let old_voice = self.voice_at > 0 && now_us.saturating_sub(self.voice_at) <= STALE_US;
-        if old_voice || !self.alone.waits(now_us) {
-            return;
-        }
-        let minds = self.bus.publishers(pai_msgs::MindDecision::TOPIC);
-        if minds.map_or(true, |minds| !minds.is_empty()) {
+        let there = |topic| self.bus.publishers(topic).map_or(true, |by| !by.is_empty());
+        if !self.alone.waits(now_us)
+            || there(pai_msgs::VoiceCare::TOPIC)
+            || there(pai_msgs::MindDecision::TOPIC)
+        {
             return;
         }
         let kept = |topic: &str| {
@@ -1453,19 +1452,18 @@ impl Act {
                 Err(error) => (self.note)(format!("body/now not read: {error}")),
             }
         }
-        // The lines are taken before the names: a name is said before its line is over, so one there in
-        // the same turn is never read after it.
-        let mut lines = Vec::new();
-        while let Ok(Some(message)) = self.heard.recv(Duration::ZERO) {
-            lines.extend(message.parse::<pai_msgs::HearingLine>().ok());
-        }
         while let Ok(Some(message)) = self.names.recv(Duration::ZERO) {
-            if message.parse::<pai_msgs::NameHeard>().is_ok() {
-                self.alone.named();
+            if let Ok(name) = message.parse::<pai_msgs::NameHeard>() {
+                let ago_us = u64::from(name.ago_ms) * 1_000;
+                self.alone.named(now_us.saturating_sub(ago_us));
             }
         }
-        for line in lines.iter().filter(|line| line.check().is_ok()) {
-            self.alone.heard(line, now_us);
+        while let Ok(Some(message)) = self.heard.recv(Duration::ZERO) {
+            if let Ok(line) = message.parse::<pai_msgs::HearingLine>()
+                && line.check().is_ok()
+            {
+                self.alone.heard(&line, now_us);
+            }
         }
         while let Ok(Some(message)) = self.verdicts.recv(Duration::ZERO) {
             if let Some(verdict) = judged(&message) {
@@ -2940,7 +2938,7 @@ mod tests {
     /// `pai-voice`, which tells it itself, nothing is said here.
     #[test]
     fn who_calls_a_lamp_with_no_mind_is_told() {
-        use pai_msgs::{HearingLine, MindDecision, NameHeard, VoiceNow, trouble};
+        use pai_msgs::{HearingLine, MindDecision, NameHeard, VoiceCare, VoiceNow, trouble};
         let root = std::path::PathBuf::from(format!("/tmp/pact-alone-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
@@ -2964,10 +2962,10 @@ mod tests {
         };
         let mut names = out(NameHeard::TOPIC, &NameHeard::declaration(), "name");
         let mut lines = out(HearingLine::TOPIC, &HearingLine::declaration(), "hear");
-        let mut old = out(VoiceNow::TOPIC, &VoiceNow::declaration(), "voice");
+        let mut new = out(VoiceNow::TOPIC, &VoiceNow::declaration(), "speak");
         // A stop's hold is waited out.
-        act.alone.named();
         let now = pai_ipc::monotonic_us();
+        act.alone.named(now);
         let line =
             json!({"line": "h-0", "final": true, "called": {"open": false}, "start_us": now});
         act.alone.heard(&serde_json::from_value(line).unwrap(), now);
@@ -3010,6 +3008,9 @@ mod tests {
             }
             None
         };
+        // `pai-speak` says whose line it answers, and is no old voice.
+        let now = json!({"at_us": pai_ipc::monotonic_us()});
+        new.publish_json(pai_ipc::monotonic_us(), &now).unwrap();
         let told = said("h-1", true, json!({})).expect("told");
         assert_eq!(told["text"], trouble::SLOW);
         assert_eq!(
@@ -3022,8 +3023,8 @@ mod tests {
         let harm = said("h-3", false, json!({"harm": true, "care": true})).expect("told");
         assert_eq!(harm["text"], json!(pai_care::line_here("en")));
         // The old voice is there.
-        let now = json!({"at_us": pai_ipc::monotonic_us()});
-        old.publish_json(pai_ipc::monotonic_us(), &now).unwrap();
+        let mut old = out(VoiceCare::TOPIC, &VoiceCare::declaration(), "voice");
+        old.alive().unwrap();
         assert_eq!(said("h-4", true, json!({})), None);
         let _ = std::fs::remove_dir_all(&root);
         // A mind is there.
@@ -3033,7 +3034,7 @@ mod tests {
         let mind = bus.publisher_declared(MindDecision::TOPIC, &declared, "mind");
         let _mind = mind.unwrap();
         let now = pai_ipc::monotonic_us();
-        act.alone.named();
+        act.alone.named(now);
         let line =
             json!({"line": "h-5", "final": true, "called": {"open": false}, "start_us": now});
         act.alone.heard(&serde_json::from_value(line).unwrap(), now);
@@ -3555,7 +3556,7 @@ mod tests {
         let mut mind = Some(bus.publisher_declared(topic, &declared, "mind").unwrap());
         let now = pai_ipc::monotonic_us();
         let line = json!({"line": "l1", "final": true, "called": {"open": true}, "start_us": now});
-        act.alone.named();
+        act.alone.named(now);
         act.alone.heard(&serde_json::from_value(line).unwrap(), now);
         let ask_bus = bus.clone();
         let asker = thread::spawn(move || {

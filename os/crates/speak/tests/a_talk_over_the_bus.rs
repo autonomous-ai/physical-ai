@@ -8,8 +8,8 @@ use pai_bus::{
 };
 use pai_msgs::{
     ActRequest, CallVerdict, Diagnostic, GateHold, GateStop, HearingTurn, LineSource, MindDecision,
-    PlayedEnd, RobotOutcome, SaidLine, SpeakerPlay, SpeakerPlayed, StopBy, TurnState, Voice,
-    VoicePhrase, VoiceState,
+    RobotOutcome, SaidLine, SpeakerPlay, SpeakerPlayed, StopBy, TurnState, Voice, VoiceNow,
+    VoicePhrase, VoiceSaying, VoiceState,
 };
 use pai_speak::{
     keep::Keep,
@@ -111,55 +111,28 @@ fn speaker(bus: &Bus, over: Arc<AtomicBool>) -> (Heard, thread::JoinHandle<()>) 
         .unwrap();
     let heard = Heard::default();
     let out = heard.clone();
+    // pai-sound's own player, with a card that takes 20 ms at a time.
     let on = thread::spawn(move || {
-        let (mut of, mut have, mut at, mut whole) = (None::<String>, Vec::<i16>::new(), 0, false);
+        let (mut player, mut block) = (pai_sound::player::Player::default(), [0; 480]);
         let mut next = Instant::now();
         while !over.load(Ordering::Relaxed) {
-            let mut end = None;
             while let Some(message) = play.recv(Duration::ZERO).unwrap() {
                 let (header, sound) = SpeakerPlay::split(&message.payload).unwrap();
-                if header.from == 0 && of != header.of {
-                    (of, at, whole) = (header.of.clone(), 0, false);
-                    have.clear();
-                }
-                if of != header.of {
-                    continue;
-                }
-                if header.drop {
-                    end = Some(PlayedEnd::Dropped);
-                } else if header.from as usize == have.len() {
-                    have.extend(
-                        sound
-                            .chunks(2)
-                            .map(|two| i16::from_le_bytes([two[0], two[1]])),
-                    );
-                    whole = header.last;
-                }
+                let samples = sound.chunks_exact(2);
+                let samples = samples.map(|two| i16::from_le_bytes([two[0], two[1]]));
+                player.take(header, samples.collect());
             }
-            let from = at;
-            if end.is_none() {
-                at = (at + 480).min(have.len());
-                end = (whole && at == have.len()).then_some(PlayedEnd::Whole);
-            }
-            if of.is_some() && (at > from || end.is_some()) {
+            player.fill(&mut block);
+            {
                 let mut heard = out.lock().unwrap();
-                heard.extend(&have[from..at]);
+                heard.extend(block.iter().filter(|sample| **sample != 0));
                 heard.dedup();
-                let now = monotonic_us();
-                let told = SpeakerPlayed {
-                    of: of.clone(),
-                    from: from as u64,
-                    to: at as u64,
-                    start_us: now,
-                    end_us: now + (at - from) as u64 * 1_000_000 / 24_000,
-                    level: 0.1,
-                    ended: end,
-                };
+            }
+            let now = monotonic_us();
+            player.given(block.len(), now);
+            for told in player.sounded(0, now) {
                 told.check().unwrap();
                 played.publish_json(now, &told).unwrap();
-                if end.is_some() {
-                    of = None;
-                }
             }
             next += Duration::from_millis(20);
             thread::sleep(next.saturating_duration_since(Instant::now()));
@@ -176,10 +149,17 @@ struct Lamp {
     lines: Subscriber,
     states: Subscriber,
     phrases: Subscriber,
+    sayings: Subscriber,
     over: Arc<AtomicBool>,
     /// What the program says of itself.
     is: Arc<Mutex<Diagnostic>>,
-    parts: Vec<thread::JoinHandle<()>>,
+    services: Vec<String>,
+    /// Where it keeps the sound of its own lines, if it does.
+    folder: Option<std::path::PathBuf>,
+    killed: Arc<AtomicBool>,
+    /// The program itself, and the speaker.
+    speak: Option<thread::JoinHandle<()>>,
+    sound: Option<thread::JoinHandle<()>>,
     _dir: tempfile::TempDir,
 }
 
@@ -201,35 +181,53 @@ impl Lamp {
         let bus = Bus::new(dir.path()).unwrap();
         let over = Arc::<AtomicBool>::default();
         let (heard, sound) = speaker(&bus, over.clone());
-        let (root, stopping) = (dir.path().to_owned(), over.clone());
         let is = Arc::new(Mutex::new(Diagnostic::ok(NAME)));
-        let told = is.clone();
-        let (ready, is_ready) = std::sync::mpsc::channel();
-        let speak = thread::spawn(move || {
-            let mut serve = serve(&root, services);
-            if let Some(folder) = folder {
-                serve = serve.keeping(Keep::at(folder), own_lines);
-            }
-            ready.send(()).unwrap();
-            while !stopping.load(Ordering::Relaxed) {
-                serve.step().unwrap();
-                *told.lock().unwrap() = serve.is();
-            }
-        });
-        is_ready.recv().unwrap();
-        Self {
+        let mut lamp = Self {
             client: Client::asking_private(&bus, SAY, "pai_msgs/Say", "act").unwrap(),
             outcomes: bus.subscribe(RobotOutcome::TOPIC, "test").unwrap(),
             lines: bus.subscribe(SaidLine::TOPIC, "test").unwrap(),
             states: bus.subscribe(VoiceState::TOPIC, "test").unwrap(),
             phrases: bus.subscribe(VoicePhrase::TOPIC, "test").unwrap(),
+            sayings: bus.subscribe(VoiceSaying::TOPIC, "test").unwrap(),
             bus,
             heard,
             over,
             is,
-            parts: vec![sound, speak],
+            services,
+            folder,
+            killed: Arc::default(),
+            speak: None,
+            sound: Some(sound),
             _dir: dir,
-        }
+        };
+        lamp.starts();
+        lamp
+    }
+
+    fn starts(&mut self) {
+        let (root, services) = (self.bus.root().to_owned(), self.services.clone());
+        let (killed, told) = (Arc::<AtomicBool>::default(), self.is.clone());
+        self.killed = killed.clone();
+        let folder = self.folder.clone();
+        let (ready, is_ready) = std::sync::mpsc::channel();
+        self.speak = Some(thread::spawn(move || {
+            let mut serve = serve(&root, services);
+            if let Some(folder) = folder {
+                serve = serve.keeping(Keep::at(folder), own_lines);
+            }
+            ready.send(()).unwrap();
+            while !killed.load(Ordering::Relaxed) {
+                serve.step().unwrap();
+                *told.lock().unwrap() = serve.is();
+            }
+        }));
+        is_ready.recv().unwrap();
+    }
+
+    /// It is gone in the middle of whatever it does, and says no word of it.
+    fn dies(&mut self) {
+        self.killed.store(true, Ordering::Relaxed);
+        let _ = self.speak.take().map(thread::JoinHandle::join);
     }
 
     fn goal(&mut self, id: &str, body: Value) -> Result<String, String> {
@@ -259,10 +257,9 @@ impl Lamp {
 
 impl Drop for Lamp {
     fn drop(&mut self) {
+        self.dies();
         self.over.store(true, Ordering::Relaxed);
-        for part in self.parts.drain(..) {
-            let _ = part.join();
-        }
+        let _ = self.sound.take().map(thread::JoinHandle::join);
     }
 }
 
@@ -283,6 +280,7 @@ fn serve(root: &Path, services: Vec<String>) -> Serve {
         hold: typed(GateHold::TOPIC, GateHold::TYPE),
         turns: typed(HearingTurn::TOPIC, HearingTurn::TYPE),
         verdicts: typed(CallVerdict::TOPIC, CallVerdict::TYPE),
+        decisions: typed(MindDecision::TOPIC, MindDecision::TYPE),
     };
     let of = |base_url: &String| Setting {
         provider: Provider::ElevenLabs,
@@ -366,6 +364,18 @@ fn a_talk_is_heard_and_ends_once() {
         phrases.push(phrase.mark);
     }
     assert_eq!(phrases, [Some("m-1".to_owned()), None]);
+    // What it says and where, each piece whole by its end.
+    let mut words = String::new();
+    while let Some(message) = lamp.sayings.recv(Duration::ZERO).unwrap() {
+        let saying: VoiceSaying = message.parse().unwrap();
+        saying.check().unwrap();
+        assert_eq!(saying.of, "c-1");
+        if saying.to.is_some() {
+            assert_eq!(saying.at as usize, words.chars().count());
+            words.push_str(&saying.words);
+        }
+    }
+    assert_eq!(words, "Hello. I am here.");
     // Its words, as they ended, and that it spoke.
     let line = lamp.line().unwrap();
     assert_eq!((line.text.as_str(), line.cut), ("Hello. I am here.", false));
@@ -627,7 +637,7 @@ fn who_calls_a_lamp_with_no_mind_and_no_service_hears_it_speak() {
     status.store(0, Ordering::Relaxed);
     let (bus, over) = (lamp.bus.clone(), lamp.over.clone());
     let (ready, is_ready) = std::sync::mpsc::channel();
-    lamp.parts.push(thread::spawn(move || {
+    let acts = thread::spawn(move || {
         let mut act =
             pai_act::Act::open(&bus, Box::new(|note| println!("pai-act: {note}"))).unwrap();
         // The gate is open, and holds nothing.
@@ -645,7 +655,7 @@ fn who_calls_a_lamp_with_no_mind_and_no_service_hears_it_speak() {
             let _ = ready.send(());
             thread::sleep(Duration::from_millis(5));
         }
-    }));
+    });
     let bus = lamp.bus.clone();
     let mut names = bus
         .publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), "name")
@@ -672,4 +682,106 @@ fn who_calls_a_lamp_with_no_mind_and_no_service_hears_it_speak() {
         assert_eq!(lamp.line().unwrap().text, words);
         lamp.heard.lock().unwrap().clear();
     }
+    lamp.over.store(true, Ordering::Relaxed);
+    acts.join().unwrap();
+}
+
+/// While an answer isn't over it says whose line that answers, again and again: without it the mind
+/// takes an answer longer than its turn for lost, and takes it back in the middle.
+#[test]
+fn it_says_which_line_it_answers_until_the_answer_is_over() {
+    let mut lamp = Lamp::new();
+    let mut now = lamp.bus.subscribe(VoiceNow::TOPIC, "test").unwrap();
+    let line = json!({"answers_line": "l-1"});
+    lamp.goal("c-1", talk(1, "Hello. I", line)).unwrap();
+    let from = Instant::now();
+    let mut said = Vec::new();
+    while from.elapsed() < Duration::from_millis(2_500) {
+        if let Some(message) = now.recv(Duration::from_millis(50)).unwrap() {
+            said.push(message.parse::<VoiceNow>().unwrap());
+        }
+    }
+    let answers = said
+        .iter()
+        .filter(|now| now.answers.as_deref() == Some("l-1"));
+    assert!(answers.count() >= 2, "{said:?}");
+    lamp.goal("c-2", talk(2, " am here.", json!({"ended": "whole"})))
+        .unwrap();
+    assert_eq!(lamp.outcome().outcome, pai_msgs::Went::Did);
+    let mut last = None;
+    while let Some(message) = now.recv(Duration::from_millis(300)).unwrap() {
+        last = Some(message.parse::<VoiceNow>().unwrap().answers);
+        if last == Some(None) {
+            break;
+        }
+    }
+    assert_eq!(last, Some(None));
+}
+
+/// A line is said to the lamp, the mind thinks, and its answer is heard: whoever listens is told of it
+/// at once, and again and again. A mind that ends takes the thought with it.
+#[test]
+fn it_says_that_it_thinks_until_its_answer_is_heard() {
+    let verdict: CallVerdict = serde_json::from_value(json!({"line": "l-1",
+        "called": {"open": true, "why": "name"}, "waited_ms": 0, "at_us": 1, "settled": true}))
+    .unwrap();
+    for answered in [true, false] {
+        let mut lamp = Lamp::new();
+        let bus = lamp.bus.clone();
+        let mut states = bus.subscribe(VoiceState::TOPIC, "test").unwrap();
+        let mut verdicts = bus
+            .publisher_declared(CallVerdict::TOPIC, &CallVerdict::declaration(), "mind")
+            .unwrap();
+        let mut mind = bus
+            .publisher_declared(MindDecision::TOPIC, &MindDecision::declaration(), "mind")
+            .unwrap();
+        mind.alive().unwrap();
+        thread::sleep(Duration::from_millis(1_100));
+        let mut until = |is: Voice, most: Duration| -> usize {
+            let from = Instant::now();
+            let mut thought = 0;
+            while from.elapsed() < most {
+                let Some(message) = states.recv(Duration::from_millis(20)).unwrap() else {
+                    continue;
+                };
+                let now = message.parse::<VoiceState>().unwrap().state;
+                if now == is {
+                    return thought;
+                }
+                thought += usize::from(now == Voice::Thinking);
+            }
+            panic!("never {is:?}");
+        };
+        verdicts.publish_json(monotonic_us(), &verdict).unwrap();
+        until(Voice::Thinking, Duration::from_millis(200));
+        thread::sleep(Duration::from_millis(1_500));
+        if answered {
+            let whole = json!({"ended": "whole", "answers_line": "l-1"});
+            lamp.goal("c-1", talk(1, "Hello.", whole)).unwrap();
+            assert!(until(Voice::Speaking, Duration::from_secs(3)) > 0);
+        } else {
+            drop(mind);
+        }
+        until(Voice::Resting, Duration::from_secs(5));
+    }
+}
+
+/// It dies in the middle of a sentence, and speaks again once it has started: the rest that never
+/// came holds up nothing.
+#[test]
+fn after_it_died_in_the_middle_it_is_heard_again() {
+    let mut lamp = Lamp::new();
+    lamp.goal("c-1", talk(1, "Hello. I", json!({}))).unwrap();
+    lamp.soon(|heard| heard.contains(&2));
+    lamp.dies();
+    lamp.starts();
+    lamp.heard.lock().unwrap().clear();
+    let again = json!({"talk": "t-2", "ended": "whole"});
+    lamp.goal("c-2", talk(1, "Hi.", again)).unwrap();
+    let end = lamp.outcome();
+    assert_eq!(
+        (end.ask.as_str(), end.outcome),
+        ("c-2", pai_msgs::Went::Did)
+    );
+    assert!(!lamp.heard.lock().unwrap().is_empty());
 }
