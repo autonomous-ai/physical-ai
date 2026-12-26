@@ -1,12 +1,4 @@
-/    /// Whether a person set it to sound at its time ([`Self::RINGS`]).
-    pub fn rings(&self) -> bool {
-        self.from == ActFrom::Talk
-            && self.action.kind == ActionKind::Talk
-            && self.asked_by.is_some()
-            && self.action.args.get(Self::RINGS) == Some(&serde_json::Value::Bool(true))
-    }
-
-/! The stream (`thought/step`, `docs/brain-v3-contract.md` 0.33): one
+//! The stream (`thought/step`, `docs/brain-v3-contract.md` 0.33): one
 //! message for each step of `pai-thought`'s one continuing conversation with
 //! the model. A step answers ten questions in short text and ends in a set
 //! of actions, which `pai-choice` carries out.
@@ -1032,6 +1024,14 @@ impl ActRequest {
         self.from == ActFrom::Expression
             && self.action.kind == ActionKind::Light
             && self.cause.as_deref() == Some(Self::CALLED)
+    }
+
+    /// Whether a person set it to sound at its time ([`Self::RINGS`]).
+    pub fn rings(&self) -> bool {
+        self.from == ActFrom::Talk
+            && self.action.kind == ActionKind::Talk
+            && self.asked_by.is_some()
+            && self.action.args.get(Self::RINGS) == Some(&serde_json::Value::Bool(true))
     }
 
     pub fn declaration() -> Declaration {
