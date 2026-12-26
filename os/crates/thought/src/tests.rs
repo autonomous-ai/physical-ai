@@ -3102,7 +3102,8 @@ async fn a_skill_that_fits_is_asked_for_once_and_told_with_what_became_of_it() {
 #[tokio::test]
 async fn what_was_said_since_it_was_asked_takes_a_pick_back() {
     let water = skill("sip-of-water", "A hint to drink.", &[], false);
-    let (model, mut stream) = Picks::stream(&["sip-of-water", "none"], &[water.clone()]);
+    let (model, mut stream) =
+        Picks::stream(&["sip-of-water", "none"], std::slice::from_ref(&water));
     let view = awake();
     // Asked, and before its answer is read the line is there.
     let _ = stream.poll(60_000_000, &view, Fresh::default());
