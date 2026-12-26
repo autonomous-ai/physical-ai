@@ -558,7 +558,7 @@ impl Door {
             what: WHAT.into(),
             at_us: self.bus.now().monotonic_us,
         };
-        self.outcomes.holds().takes(held, deadline).unwrap_or(true)
+        self.outcomes.holds().takes(held, deadline)
     }
 
     /// Says no to `goal` and tells that end when it is an ask, as `pai-voice` does (contract 0.336). A

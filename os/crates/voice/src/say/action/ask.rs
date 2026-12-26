@@ -469,10 +469,7 @@ impl Teller {
             what: WHAT.into(),
             at_us: pai_ipc::monotonic_us().max(1),
         };
-        holds.takes(held, deadline).unwrap_or_else(|error| {
-            eprintln!("pai-voice: an ask is not on the list: {error}");
-            true
-        })
+        holds.takes(held, deadline)
     }
 
     fn hand(&self, told: Told) {

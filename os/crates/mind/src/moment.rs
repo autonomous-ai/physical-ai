@@ -1474,10 +1474,7 @@ fn serve_with(
                 what: "talk".to_owned(),
                 at_us: pai_bus::monotonic_us(),
             };
-            let in_time = holds.takes(ask, request.deadline).unwrap_or_else(|error| {
-                eprintln!("pai-mind: a talk is not on the list: {error}");
-                true
-            });
+            let in_time = holds.takes(ask, request.deadline);
             (Worded(holds.clone(), id), in_time)
         });
         if held.as_ref().is_some_and(|(_, in_time)| !in_time) {

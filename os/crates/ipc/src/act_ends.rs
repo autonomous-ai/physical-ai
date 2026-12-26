@@ -25,8 +25,11 @@ pub struct Holds(Arc<Mutex<Kept>>);
 
 struct Kept {
     bus: Bus,
+    topic: String,
     out: Publisher,
+    /// What the part has. It is right also when it couldn't be written: the next change writes it whole.
     now: ActHolds,
+    unwritten: bool,
     /// The ends the last one of this part had written and may not have told.
     untold: Vec<ActProgress>,
 }
@@ -56,9 +59,11 @@ impl Holds {
         let out = bus.publisher_declared(&ActHolds::topic(part), &ActHolds::declaration(), part)?;
         let mut kept = Kept {
             bus: bus.clone(),
+            topic: ActHolds::topic(part),
             out,
             untold: now.telling.clone(),
             now,
+            unwritten: true,
         };
         // From here on whoever asks knows that this part keeps one.
         kept.said()?;
@@ -76,9 +81,22 @@ impl Holds {
         self.change(|list| list.asks.clear())
     }
 
-    /// `ask` is this part's from here on. Said before the yes. False when `deadline`, until which its
-    /// asker waits for one, has passed meanwhile: the asker may have looked before it stood here.
-    pub fn takes(&self, ask: ActHeldAsk, deadline: Instant) -> io::Result<bool> {
+    /// `ask` is this part's from here on. Said before the yes. False when nothing of it may be done, and
+    /// it is to be ended: `deadline`, until which its asker waits for the yes, has passed meanwhile (the
+    /// asker may have looked before it stood here), or it couldn't be written down.
+    pub fn takes(&self, ask: ActHeldAsk, deadline: Instant) -> bool {
+        self.keeps(ask) && Instant::now() < deadline
+    }
+
+    /// The same, for an ask nobody waits for a yes to.
+    pub fn keeps(&self, ask: ActHeldAsk) -> bool {
+        let id = ask.id.clone();
+        self.add(ask)
+            .inspect_err(|error| eprintln!("act/holds: {id} is refused, not written down: {error}"))
+            .is_ok()
+    }
+
+    fn add(&self, ask: ActHeldAsk) -> io::Result<()> {
         ask.check()
             .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error.0))?;
         // One that is asked again, or renewed, is the same ask.
@@ -86,8 +104,14 @@ impl Holds {
             if !list.has(&ask.id) {
                 list.asks.push(ask);
             }
-        })?;
-        Ok(Instant::now() < deadline)
+        })
+    }
+
+    /// Whether this part, or the last one of it, wrote down how `id` ended. By what is in memory: no file
+    /// is read, so there is no doubt in it.
+    pub fn knows_the_end_of(&self, id: &str) -> bool {
+        let kept = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        kept.now.end_of(id).is_some() || kept.now.telling.iter().any(|end| end.id == id)
     }
 
     /// `id` is this part's no more, and its end is somebody else's to tell.
@@ -106,18 +130,30 @@ impl Holds {
         let mut kept = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         let mut now = kept.now.clone();
         change(&mut now);
-        if now == kept.now {
+        if now == kept.now && !kept.unwritten {
             return Ok(());
         }
-        let was = std::mem::replace(&mut kept.now, now);
-        kept.said().inspect_err(|_| kept.now = was)
+        kept.now = now;
+        kept.said()
     }
 }
 
 impl Kept {
     fn said(&mut self) -> io::Result<()> {
         let at_us = self.bus.now().monotonic_us;
-        self.out.publish_json(at_us, &self.now).map(drop)
+        let sent = self.out.publish_json(at_us, &self.now).map(drop);
+        // Whether it is kept is read back: a publisher says a failed save once, and a failure to reach a
+        // reader is one too.
+        self.unwritten = self
+            .bus
+            .latest(&self.topic)
+            .ok()
+            .flatten()
+            .is_none_or(|kept| kept.parse::<ActHolds>().ok().as_ref() != Some(&self.now));
+        match self.unwritten {
+            true => sent.and(Err(io::Error::other("the list was not kept"))),
+            false => Ok(()),
+        }
     }
 }
 
@@ -168,6 +204,8 @@ pub struct ActEnds {
     outcome: Publisher,
     progress: Publisher,
     holds: Holds,
+    /// The ends that didn't go out, told before the next one.
+    owed: Vec<ActProgress>,
 }
 
 impl ActEnds {
@@ -188,10 +226,10 @@ impl ActEnds {
                 source,
             )?,
             holds,
+            owed: Vec::new(),
         };
-        for end in ends.holds.untold() {
-            ends.publish(end.at_us, &end)?;
-        }
+        ends.owed = ends.holds.untold();
+        ends.pay()?;
         for ask in left {
             ends.left(bus, &ask)?;
         }
@@ -249,8 +287,24 @@ impl ActEnds {
     ) -> io::Result<()> {
         let act = ActProgress::of(end).ok_or(io::ErrorKind::InvalidInput)?;
         let progress = ActProgress { task, ..act };
-        let written = self.holds.change(|list| list.ends(progress.clone()));
-        self.publish(at_us, &progress).and(written)
+        // Told also when it can't be written now: whoever waits for it would wait on. This part still
+        // knows it, and tries again once it is told, and with every change after.
+        let _ = self.holds.change(|list| list.ends(progress.clone()));
+        let paid = self.pay();
+        let told = self.publish(at_us, &progress);
+        if told.is_err() {
+            self.owed.push(progress);
+        }
+        told.and(paid).and(self.holds.change(|_| {}))
+    }
+
+    /// Tells what didn't go out before, each as it stands.
+    fn pay(&mut self) -> io::Result<()> {
+        while let Some(end) = self.owed.first().cloned() {
+            self.publish(end.at_us, &end)?;
+            self.owed.remove(0);
+        }
+        Ok(())
     }
 
     /// One topic that can't be written keeps nothing from the other.
@@ -258,8 +312,11 @@ impl ActEnds {
         let end = act.end().ok_or(io::ErrorKind::InvalidInput)?;
         let old = self.outcome.publish_json(at_us, &end).map(drop);
         let told = old.and(self.progress.publish_json(at_us, act).map(drop));
-        // After it is out: who finds it among the ends could have heard it.
-        told.and(self.holds.change(|list| list.told(&act.id)))
+        told?;
+        // After it is out: who finds it among the ends could have heard it. Out is out, also when this
+        // can't be written now.
+        let _ = self.holds.change(|list| list.told(&act.id));
+        Ok(())
     }
 }
 
@@ -367,7 +424,7 @@ mod tests {
         assert_eq!(held(&bus, "body").unwrap(), None, "no list yet");
         let mut ends = ActEnds::on(&bus, "body").unwrap();
         for id in ["a-1", "a-2", "a-3"] {
-            assert!(ends.holds().takes(ask(id), soon()).unwrap());
+            assert!(ends.holds().takes(ask(id), soon()));
         }
         let had = |bus: &Bus| -> Vec<String> {
             let had = held(bus, "body").unwrap().unwrap();
@@ -401,7 +458,7 @@ mod tests {
         let (_, first) = Holds::on(&bus, "body").unwrap();
         assert!(first.is_empty());
         let (holds, _) = Holds::on(&bus, "body").unwrap();
-        assert!(holds.takes(ask("a-4"), soon()).unwrap());
+        assert!(holds.takes(ask("a-4"), soon()));
         drop(holds);
         let (_list, left) = Holds::on(&bus, "body").unwrap();
         assert_eq!(left, [ask("a-4")]);
@@ -446,8 +503,8 @@ mod tests {
             let mut heard = bus.subscribe(ActProgress::TOPIC, "test").unwrap();
             let mut ends = ActEnds::on(&bus, "body").unwrap();
             let at = |id: &str| find(&bus, &["body"], id);
-            assert!(ends.holds().takes(ask("a-1"), soon()).unwrap());
-            assert!(ends.holds().takes(ask("a-2"), soon()).unwrap());
+            assert!(ends.holds().takes(ask("a-1"), soon()));
+            assert!(ends.holds().takes(ask("a-2"), soon()));
             let its = did("a-1");
             match stops {
                 "before it is written" => {}
@@ -495,7 +552,7 @@ mod tests {
         assert_eq!(at("open"), Where::NoList);
         let mut ends = ActEnds::on(&bus, "speak").unwrap();
         assert_eq!(at("open"), Where::Nobody);
-        assert!(ends.holds().takes(ask("open"), soon()).unwrap());
+        assert!(ends.holds().takes(ask("open"), soon()));
         for n in 0..=ActHolds::ENDS_KEPT {
             ends.tell(90, &did(&format!("e-{n}")).end().unwrap())
                 .unwrap();
@@ -512,6 +569,40 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
+    /// The list can't be written for a while: nothing is taken meanwhile, also the second time, when the
+    /// publisher says nothing about it any more. What ended meanwhile is written with the next change
+    /// (Rooms A's cases).
+    #[test]
+    fn what_cant_be_written_down_is_not_taken() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let root = std::env::temp_dir().join(format!("act-full-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let bus = Bus::new(&root).unwrap();
+        let mut ends = ActEnds::on(&bus, "body").unwrap();
+        assert!(ends.holds().takes(ask("open"), soon()));
+        let folder = root.join(ActHolds::topic("body"));
+        let may = |mode| {
+            std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(mode)).unwrap();
+        };
+        may(0o500);
+        for id in ["a-1", "a-2", "a-3"] {
+            assert!(!ends.holds().takes(ask(id), soon()), "{id}");
+            assert_eq!(find(&bus, &["body"], id), Where::Nobody, "{id}");
+        }
+        assert!(ends.tell(90, &did("open").end().unwrap()).is_err());
+        may(0o700);
+        for id in ["a-1", "a-2", "a-3"] {
+            let mut no = did(id).end().unwrap();
+            (no.outcome, no.why) = (Went::Dropped, Some("busy".into()));
+            ends.tell(91, &no).unwrap();
+        }
+        let left = held(&bus, "body").unwrap().unwrap();
+        assert_eq!((left.asks, left.telling), (Vec::new(), Vec::new()));
+        let open = find(&bus, &["body"], "open");
+        assert_eq!(open, Where::Ended(Box::new(did("open"))));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
     /// One whose asker no longer waits is known as such only once it stands on the list: the asker may
     /// have looked before.
     #[test]
@@ -519,11 +610,11 @@ mod tests {
         let root = std::env::temp_dir().join(format!("act-late-{}", std::process::id()));
         let bus = Bus::new(&root).unwrap();
         let ends = ActEnds::on(&bus, "body").unwrap();
-        assert!(!ends.holds().takes(ask("late"), Instant::now()).unwrap());
+        assert!(!ends.holds().takes(ask("late"), Instant::now()));
         assert!(held(&bus, "body").unwrap().unwrap().has("late"));
         let mut unnamed = ask("a-9");
         unnamed.what = "Nod now".into();
-        assert!(ends.holds().takes(unnamed, soon()).is_err());
+        assert!(!ends.holds().takes(unnamed, soon()));
         let _ = std::fs::remove_dir_all(&root);
     }
 }

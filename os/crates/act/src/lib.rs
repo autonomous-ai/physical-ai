@@ -666,7 +666,7 @@ impl Act {
     pub fn poll(&mut self, now_us: u64) {
         for (ended, went) in self.left.take().iter().flat_map(Ended::left) {
             // The last one's own list knows better, if it came to write that end.
-            if let Where::Ended(_) = act_ends::find(&self.lists, &[BUS_NAME], &ended.ask) {
+            if self.ended.holds().knows_the_end_of(&ended.ask) {
                 continue;
             }
             (self.note)(format!(
@@ -3089,7 +3089,7 @@ mod tests {
         for held in [true, false] {
             if held {
                 let soon = std::time::Instant::now() + Duration::from_secs(9);
-                assert!(holds.takes(has("m1", pai_msgs::Actor::Body), soon).unwrap());
+                assert!(holds.takes(has("m1", pai_msgs::Actor::Body), soon));
             } else {
                 holds.over("m1").unwrap();
             }
@@ -4907,7 +4907,7 @@ mod tests {
         // One the voice never ended: not while a voice has it, at once when none does.
         let soon = std::time::Instant::now() + Duration::from_secs(9);
         let its = has("d-5-s1", pai_msgs::Actor::Voice);
-        assert!(voice.holds().takes(its, soon).unwrap());
+        assert!(voice.holds().takes(its, soon));
         act.talks.asked();
         (act.talks).answered(talk("10-0"), talks::Words::Asked("d-5-s1".to_owned()));
         let decided = json!({"id": "d-5", "cause": "moment", "cause_id": "10-0", "said": true,

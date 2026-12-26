@@ -516,8 +516,8 @@ impl Bridge {
         }
     }
 
-    /// `ask` is this part's from here on, until its end is told. Whether its asker still waits.
-    fn takes(&self, ask: &RunAsk, deadline: Instant) -> bool {
+    /// `ask` is this part's from here on, until its end is told. False when it couldn't be written down.
+    fn keeps(&self, ask: &RunAsk) -> bool {
         let Some(outcomes) = self.outcomes.as_ref().filter(|_| pai_msgs::is_id(&ask.id)) else {
             return true;
         };
@@ -528,10 +528,7 @@ impl Bridge {
             what: "run".to_owned(),
             at_us: ask.began_us.max(1),
         };
-        (outcomes.holds().takes(held, deadline)).unwrap_or_else(|error| {
-            eprintln!("pai-tasks: an ask is not on the list: {error}");
-            true
-        })
+        outcomes.holds().keeps(held)
     }
 
     fn goal(&mut self, owner: &SyncSender<Work>, goal: action::Goal) -> io::Result<()> {
@@ -541,7 +538,7 @@ impl Bridge {
             began_us: pai_bus::monotonic_us(),
             task: None,
         };
-        if !self.takes(&ask, goal.deadline) {
+        if !self.keeps(&ask) || Instant::now() >= goal.deadline {
             tell(&mut self.outcomes, &ask, Went::Dropped, Some("too_late"));
             return self.run.refuse(goal, "too_late");
         }
@@ -647,7 +644,9 @@ impl Bridge {
             task: None,
         };
         // Nobody waits for a yes to it.
-        self.takes(&ask, Instant::now());
+        if !self.keeps(&ask) {
+            return tell(&mut self.outcomes, &ask, Went::Dropped, Some("busy"));
+        }
         let sent = may.and_then(|()| {
             if !self.watch {
                 return Err("watch_disabled");

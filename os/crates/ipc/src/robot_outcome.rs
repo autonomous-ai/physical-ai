@@ -247,10 +247,7 @@ pub fn holds(what: &str, ask: Option<&str>, cause: Option<&str>, deadline: Insta
             .to_owned(),
         at_us: (teller.clock)().max(1),
     };
-    teller.holds.takes(held, deadline).unwrap_or_else(|error| {
-        eprintln!("robot/outcome: an ask is not on the list: {error}");
-        true
-    })
+    teller.holds.takes(held, deadline)
 }
 
 /// One act under way. Ended once with [`Act::end`]; an act dropped without

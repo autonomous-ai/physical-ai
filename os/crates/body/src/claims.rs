@@ -867,10 +867,7 @@ impl Outcomes {
             what: named(name),
             at_us: self.scene.as_ref().map_or(now, |scene| scene.now().0),
         };
-        (self.ends.holds().takes(held, deadline)).unwrap_or_else(|error| {
-            eprintln!("pai-body: a move is not on the list: {error}");
-            true
-        })
+        self.ends.holds().takes(held, deadline)
     }
 
     /// The move of `active`, which began to play at `since`: told once for each ask.

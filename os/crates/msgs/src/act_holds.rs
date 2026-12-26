@@ -63,14 +63,15 @@ impl ActHolds {
         self.telling.push(end);
     }
 
-    /// The end of `id` is told.
+    /// The end of `id` is told. The first one of an ask counts.
     pub fn told(&mut self, id: &str) {
         let Some(at) = self.telling.iter().position(|end| end.id == id) else {
             return;
         };
         let end = self.telling.remove(at);
-        self.ended.retain(|told| told.id != id);
-        self.ended.push(end);
+        if self.end_of(id).is_none() {
+            self.ended.push(end);
+        }
         let over = self.ended.len().saturating_sub(Self::ENDS_KEPT);
         self.ended.drain(..over);
     }

@@ -2414,11 +2414,7 @@ impl ImpulseSide {
             what: "run".into(),
             at_us: clock::stamp_us().max(1),
         };
-        let taken = self.outcomes.holds().takes(held, ask.deadline);
-        taken.unwrap_or_else(|error| {
-            eprintln!("pai-skills: a run is not on the list: {error}");
-            true
-        })
+        self.outcomes.holds().takes(held, ask.deadline)
     }
 
     /// A `skills/run` ask refused (`answer` not `accepted`), told at once:

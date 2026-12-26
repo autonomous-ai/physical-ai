@@ -933,7 +933,7 @@ mod tests {
                 let its = a_move(&asked);
                 let move_id = its.id.clone();
                 let holds = body.as_ref().unwrap().holds();
-                assert!(holds.takes(its, asked.deadline).unwrap());
+                assert!(holds.takes(its, asked.deadline));
                 if says_yes {
                     door.reply(asked, Ok(json!({"accepted": true}))).unwrap();
                 }
@@ -990,7 +990,7 @@ mod tests {
             }
             .outcome(Went::Did, "", 5);
             if how != Body::NeverHadIt {
-                assert!(body.holds().takes(its, asked.deadline).unwrap());
+                assert!(body.holds().takes(its, asked.deadline));
             }
             if how == Body::DidItBeforeTheLook {
                 body.tell(5, &did).unwrap();
@@ -1012,7 +1012,7 @@ mod tests {
             assert_eq!(ends[0].0, went, "{how:?}");
             assert!(lamp.act.turns.now().head.now.is_none(), "{how:?}");
             // One that is taken past its time says so, and isn't done.
-            assert!(!body.holds().takes(a_move(&asked), asked.deadline).unwrap());
+            assert!(!body.holds().takes(a_move(&asked), asked.deadline));
         }
     }
 
