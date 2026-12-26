@@ -23,10 +23,10 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq libasound2-dev libclang-dev
       - name: Hearing and the talk
-        run: cargo test --locked -p pai-hear -p pai-mind --no-fail-fast -- --test-threads=3
+        run: cargo test --locked -p pai-hear -p pai-mind -p pai-msgs --no-fail-fast -- --test-threads=3
       - name: Formatting
         if: success() || failure()
-        run: cargo fmt --check -p pai-hear -p pai-mind
+        run: cargo fmt --check -p pai-hear -p pai-mind -p pai-msgs
       - name: Lints
         if: success() || failure()
-        run: cargo clippy --locked -p pai-hear -p pai-mind --all-targets --message-format=short -- -D warnings
+        run: cargo clippy --locked -p pai-hear -p pai-mind -p pai-msgs --all-targets --message-format=short -- -D warnings
