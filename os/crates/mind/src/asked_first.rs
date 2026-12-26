@@ -454,6 +454,8 @@ struct Wait {
 #[derive(Default)]
 struct Open {
     now: Option<Wait>,
+    /// Somebody else is here without the one it waits for ([`Waits::look`]).
+    without_them: bool,
     /// How often all was let go: a question begun before that finds nothing any more.
     let_go: u64,
 }
@@ -471,17 +473,31 @@ impl Waits {
         (self.open.lock()).is_ok_and(|open| open.now.is_some())
     }
 
-    /// What it waits for. Not told while somebody else is known to be here without the one it waits for:
-    /// it isn't their turn, and what the first one asked for is theirs to tell.
-    pub fn now(&self, world: impl FnOnce() -> Option<Value>) -> Option<pai_msgs::TalkWait> {
-        let wait = self.open.lock().ok()?.now.clone()?;
-        let world = world();
-        let people = world.as_ref().and_then(|world| world["people"].as_array());
+    /// What it waits for, as it is told.
+    pub fn now(&self) -> Option<pai_msgs::TalkWait> {
+        let open = self.open.lock().ok()?;
+        let told = open.now.as_ref().filter(|_| !open.without_them);
+        told.map(|wait| wait.told.clone())
+    }
+
+    /// Who is here now. With nobody here to do their part it is let go. While somebody else is known to be
+    /// here without the one it waits for, it isn't told: it isn't their turn, and what the first one
+    /// asked for is theirs to tell.
+    pub fn look(&self, world: Option<&Value>) {
+        if world.is_some_and(|world| world["here"]["someone"] == false) {
+            self.let_go();
+        }
+        let Ok(mut open) = self.open.lock() else {
+            return;
+        };
+        let Some(wait) = &open.now else {
+            return;
+        };
+        let people = world.and_then(|world| world["people"].as_array());
         let same: Vec<Option<bool>> = (people.into_iter().flatten())
-            .map(|one| wait.from.is(&Sayer::in_view(one), world.as_ref()))
+            .map(|one| wait.from.is(&Sayer::in_view(one), world))
             .collect();
-        let another_alone = same.contains(&Some(false)) && !same.contains(&Some(true));
-        (!another_alone).then_some(wait.told)
+        open.without_them = same.contains(&Some(false)) && !same.contains(&Some(true));
     }
 
     /// It waits for nobody any more: they have gone, something was forgotten, or somebody is in need.
@@ -511,6 +527,8 @@ impl Waits {
             if let Ok(mut open) = self.open.lock()
                 && Some(open.let_go) == let_go
             {
+                // Whoever was answered was here.
+                open.without_them = false;
                 open.now = now;
             }
         }
@@ -619,7 +637,7 @@ mod tests {
             let (they, lamp) = (they.to_owned(), lamp.to_owned());
             (waits.clone()).answered(model.clone(), Sayer::default(), they, lamp)
         };
-        let now = || waits.now(|| None);
+        let now = || waits.now();
         said("Think of an animal.", "Got one!").await;
         let first = now().unwrap();
         assert_eq!(first.what, "their first guess");
@@ -661,7 +679,10 @@ mod tests {
         (waits.clone())
             .answered(model, from, "Think of a number.".into(), "Got one!".into())
             .await;
-        let told = |people: Value| waits.now(|| Some(json!({"people": people}))).is_some();
+        let told = |people: Value| {
+            waits.look(Some(&json!({"people": people})));
+            waits.now().is_some()
+        };
         assert!(told(json!([one(1, Some(ana))])));
         assert!(
             !told(json!([one(2, Some(ben))])),
@@ -670,6 +691,8 @@ mod tests {
         assert!(told(json!([one(2, Some(ben)), one(3, Some(ana))])), "both");
         assert!(told(json!([one(4, None)])), "nobody can tell");
         assert!(told(json!([])));
+        waits.look(Some(&json!({"here": {"someone": false}, "people": []})));
+        assert!(!waits.waits(), "nobody is here");
     }
 
     fn own(ago: u64, text: &str, of: &str) -> crate::Own {

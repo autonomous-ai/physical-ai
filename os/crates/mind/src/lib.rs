@@ -1847,14 +1847,13 @@ impl Mind {
 
     /// What the talk says back to the world, once `change` is made to it.
     fn talk(&self, change: impl FnOnce(&mut pai_msgs::TalkState)) {
-        let waits_for = self.waits_for.now(|| self.senses.world());
         if let Ok(mut talk) = self.talk.lock() {
             let state = &mut *talk;
             change(state);
             if !self.place.holds(std::time::Instant::now()) {
                 state.in_need_us = None;
             }
-            state.waits_for = waits_for;
+            state.waits_for = self.waits_for.now();
             state.at_us = clock::now_us().max(1);
             // Sent under the lock, so an older word never comes after a newer one.
             if let Ok(publishing) = self.publishing.lock() {
@@ -1906,10 +1905,8 @@ impl Mind {
     /// forgotten.
     pub fn talk_again(&self) {
         let forgot_us = self.senses.forgot_us();
-        // Nobody is here to do their part.
-        let nobody = |world: Value| world["here"]["someone"] == false;
-        if self.waits_for.waits() && self.senses.world().is_some_and(nobody) {
-            self.waits_for.let_go();
+        if self.waits_for.waits() {
+            self.waits_for.look(self.senses.world().as_ref());
         }
         let told_us = (self.talk.lock()).map_or(0, |talk| talk.forgot_us.unwrap_or(0));
         if told_us < forgot_us {
@@ -2261,7 +2258,7 @@ impl Mind {
             && !(answer.forgot || answer.names_it || answer.telling.sign_in().is_some())
         {
             let from = Sayer {
-                person: answer.person.clone(),
+                person: self.still_known(&answer),
                 ..Sayer::seen(line.face.as_deref(), world.as_ref())
             };
             let (they, lamp) = (line.all_words(), answer.text.clone());
