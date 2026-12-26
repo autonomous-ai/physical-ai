@@ -167,6 +167,8 @@ pub struct Asked {
     pub words: String,
     /// Memory's id of who speaks, when the lamp knows: theirs are found beside the room's.
     pub person: Option<String>,
+    /// Whether it is somebody's line, which is answered with [`RECALL`] at hand; else a moment.
+    pub of_a_line: bool,
     /// The first and the last day, `YYYY-MM-DD`.
     pub days: Option<(String, String)>,
 }
@@ -218,6 +220,7 @@ pub fn asked_for(line: &str, person: Option<String>, args: &Value) -> Result<Ask
         line: line.to_owned(),
         words,
         person,
+        of_a_line: true,
         days,
     })
 }

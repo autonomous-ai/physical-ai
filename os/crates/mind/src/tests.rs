@@ -1946,7 +1946,7 @@ fn what_is_recalled_stands_under_its_day_told_once_with_the_days_around_it() {
 /// It has it once it thinks back. What people told it, and what was kept, is there each time.
 #[test]
 fn an_old_answer_is_told_only_where_the_lamp_thinks_back() {
-    use bus_door::Recalling::{ForTheLine, ThinkingBack};
+    use bus_door::Recalling::{ForAMoment, ForTheLine, ThinkingBack};
     let reply = json!({"entries": [
         {"kind": "exchange", "id": 1, "heard": "can you feel my hand", "said": "Yes, on my head."},
         {"kind": "exchange", "id": 2, "said": "Looking that up."},
@@ -1954,6 +1954,14 @@ fn an_old_answer_is_told_only_where_the_lamp_thinks_back() {
     ]});
     assert_eq!(
         bus_door::recalled_lines(&reply, None, ForTheLine),
+        [
+            "earlier, they said: can you feel my hand (recall has what you answered)",
+            "kept (number 3): has a cat"
+        ]
+    );
+    // A moment's words are written with no function to think back by.
+    assert_eq!(
+        bus_door::recalled_lines(&reply, None, ForAMoment),
         [
             "earlier, they said: can you feel my hand",
             "kept (number 3): has a cat"

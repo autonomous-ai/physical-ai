@@ -372,13 +372,12 @@ mod tests {
             told["entries"][0]["found"], "On Fridays until nine. It costs ten.",
             "two things looked up for one line"
         );
-        let gone = ask(
-            &mut store,
-            json!({"op":"exchanges_forget","about":[["nine"]]}),
-        );
-        assert_eq!(gone["ok"], true, "{gone}");
-        let told = ask(&mut store, json!({"op":"recall","query":"museum"}));
-        assert_eq!(told["entries"], json!([]), "{told}");
+        let gone = ask(&mut store, json!({"op":"forget_about","about":[["nine"]]}));
+        assert_eq!(gone["removed"], 1, "{gone}");
+        for words in ["museum", "nine"] {
+            let told = ask(&mut store, json!({"op":"recall","query":words}));
+            assert_eq!(told["entries"], json!([]), "{words}: {told}");
+        }
         drop(store);
         std::fs::remove_dir_all(&dir).unwrap();
     }

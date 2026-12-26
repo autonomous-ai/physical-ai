@@ -94,6 +94,8 @@ pub(crate) struct Looked {
     /// Since when it waits for a line under way.
     waits_since: Option<Instant>,
     next: Next,
+    /// What the turn that tells it gave to the voice so far, without its marks.
+    said: String,
     /// What the lamp had said since the question, as the model that wrote [`Next::Say`] was told.
     knew: Vec<String>,
     /// Who was in view then ([`in_view`]).
@@ -154,18 +156,19 @@ impl Looked {
     }
 
     /// What they heard of all that was found for their line, once its last turn ended so (`end`).
-    fn told_them(&self, end: &RobotOutcome, acts: &Arc<pai_msgs::ActLibrary>) -> String {
-        let heard = end.outcome == Went::Did || end.heard.is_some_and(|heard| heard > 0);
-        let last = match &self.next {
-            Next::Say(words) if heard => Some((self.found.as_ref(), words.as_str())),
-            _ => None,
+    fn told_them(&self, end: &RobotOutcome) -> String {
+        // Cut short, it is told as far as they heard it.
+        let heard = match (end.outcome, end.heard) {
+            (Went::Did, _) => self.said.as_str(),
+            (_, Some(heard)) => crate::held::split(&self.said, heard).0,
+            _ => "",
         };
         let before = self.asked.before.iter();
-        let told: Vec<String> = before
+        let told: Vec<&str> = before
             .map(|look| (Some(&look.found), look.said.as_str()))
-            .chain(last)
+            .chain([(self.found.as_ref(), heard)])
             .filter(|(found, _)| found.is_some_and(|found| found["ok"] == true))
-            .map(|(_, said)| crate::marks::split(said, acts).0)
+            .map(|(_, said)| said.trim())
             .filter(|said| !said.is_empty())
             .collect();
         told.join(" ")
@@ -346,6 +349,7 @@ impl Mind {
                 told_in: None,
                 waits_since: None,
                 next: Next::Lost,
+                said: String::new(),
                 knew: Vec::new(),
                 before_whom: Vec::new(),
             });
@@ -370,6 +374,7 @@ impl Mind {
             told_in,
             waits_since: None,
             next: Next::Word,
+            said: String::new(),
             knew: Vec::new(),
             before_whom: Vec::new(),
         };
@@ -462,6 +467,15 @@ impl Mind {
                 looked.retain(|one| !one.tells_one_of(ids));
             }
             self.look(asked.clone(), query);
+        }
+    }
+
+    /// What the turn `ids` has given to the voice until now, if it tells what was looked up.
+    pub(crate) fn found_said(&self, ids: &[String], sent: &str) {
+        if let Ok(mut looked) = self.looked.lock()
+            && let Some(one) = looked.iter_mut().find(|one| one.tells_one_of(ids))
+        {
+            sent.clone_into(&mut one.said);
         }
     }
 
@@ -580,7 +594,7 @@ impl Mind {
                     && one.ended(&end)
                 {
                     if let Some(line) = one.asked.written.get() {
-                        told.push((*line, one.told_them(&end, &self.senses.acts())));
+                        told.push((*line, one.told_them(&end)));
                     }
                     return false;
                 }
@@ -1040,21 +1054,22 @@ mod tests {
         assert!(mind.looked.lock().unwrap().is_empty());
     }
 
-    /// What they heard of it goes to memory, into the line it was asked in, without its marks. Not
+    /// What they heard of it goes to memory, into the line it was asked in, without its marks, also
+    /// where the model still wrote when the voice took its first words. Not
     /// what nobody heard, nor that nothing was found.
     #[tokio::test]
     async fn what_they_heard_of_it_goes_into_the_line_it_was_asked_in() {
         let nothing = || json!({"ok": false, "why": search::why::NOTHING_FOUND});
         for (came, outcome, heard, kept) in [
-            (rain(), "did", None, true),
-            (rain(), "cut", Some(9), true),
-            (rain(), "dropped", None, false),
-            (nothing(), "did", None, false),
+            (rain(), "did", None, "It rains until six. Then it is dry."),
+            (rain(), "cut", Some(12), "It rains until"),
+            (rain(), "dropped", None, ""),
+            (nothing(), "did", None, ""),
         ] {
             let (room, web, mind, _) = lamp(vec![
                 looks(),
                 Turn::says(&["Let me look."]),
-                Turn::says(&["[nod] It rains until six."]),
+                Turn::says(&["[nod] It rains until six.", " Then it is dry."]),
             ]);
             asked(&mind).await;
             for _ in 0..500 {
@@ -1073,8 +1088,12 @@ mod tests {
             assert_eq!(line["op"], "append");
             assert_eq!(line["said"], "Let me look.");
             let told = json!({"op": "found", "id": 7, "at_unix_ms": line["at_unix_ms"],
-                "text": "It rains until six."});
-            let told = if kept { vec![told] } else { Vec::new() };
+                "text": kept});
+            let told = if kept.is_empty() {
+                Vec::new()
+            } else {
+                vec![told]
+            };
             assert_eq!(found, told, "{outcome} {heard:?}");
         }
     }

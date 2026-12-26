@@ -3932,12 +3932,19 @@ impl Mind {
         status::told(answer)
     }
 
-    async fn recall(&self, line: &str, words: &str, person: Option<String>) -> remembered::Found {
+    async fn recall(
+        &self,
+        line: &str,
+        words: &str,
+        person: Option<String>,
+        of_a_line: bool,
+    ) -> remembered::Found {
         let senses = self.senses.clone();
         let asked = remembered::Asked {
             line: line.to_owned(),
             words: words.to_owned(),
             person,
+            of_a_line,
             days: None,
         };
         let so_far = Arc::new(std::sync::Mutex::new(remembered::Found::default()));

@@ -644,7 +644,10 @@ impl Mind {
             self.time(),
             self.last_lines(&[]),
             self.briefed(&taken),
-            self.remembered_and(person.clone(), self.recall(&id, &words, person.clone())),
+            self.remembered_and(
+                person.clone(),
+                self.recall(&id, &words, person.clone(), false)
+            ),
             self.learned(person)
         );
         let cause = json!({"cause": "moment", "cause_id": cause_id});
@@ -864,7 +867,10 @@ impl Mind {
         let (time, (own, since, did), (remembered, recalled), learned, had) = tokio::join!(
             self.time(),
             own,
-            self.remembered_and(person.clone(), self.recall(&id, &talk.what, person.clone())),
+            self.remembered_and(
+                person.clone(),
+                self.recall(&id, &talk.what, person.clone(), false)
+            ),
             self.learned(person),
             had
         );
@@ -1252,6 +1258,7 @@ impl Mind {
             if whole && calls.is_empty() {
                 self.found_words(&ids, &written);
             }
+            self.found_said(&ids, &sent);
         }
         // A line begun while what is due was worded goes first too, and these words are kept.
         if self.owed_waits(&ids) || self.found_waits(&ids).await {
@@ -1333,6 +1340,7 @@ impl Mind {
                 if matches!(to, SaidFor::Due { .. }) {
                     let all = format!("{written} {}", rest.join(" "));
                     self.owed_words(&ids, whole.then_some(all.as_str()), &sent);
+                    self.found_said(&ids, &sent);
                 }
                 feeling = last.or(feeling);
                 self.ask_marked_say(id, 2, &marked, worded, &mut acts);

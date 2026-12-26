@@ -932,11 +932,13 @@ pub fn lent<C, R>(
 /// Why something is recalled.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Recalling {
-    /// By itself, beside a line or a moment: what people told the lamp, and what it looked up for
+    /// By itself, beside a line: what people told the lamp, and what it looked up for
     /// them. Not what it answered: with
     /// that in every question, 29 of 36 everyday answers were word for word an old one, and of 30
     /// look-ups 4 were promised and not made, as an old answer had promised it (the PM, 26 Dec).
     ForTheLine,
+    /// The same beside a moment, whose words are written with no [`crate::remembered::RECALL`].
+    ForAMoment,
     /// The lamp thinks back ([`crate::remembered::RECALL`]): what it answered too.
     ThinkingBack,
 }
@@ -989,19 +991,25 @@ fn recalled_line(entry: &Value, why: Recalling) -> Option<String> {
         return None;
     }
     let side = |name: &str| entry[name].as_str().filter(|text| !text.is_empty());
-    let said = side("said").filter(|_| why == Recalling::ThinkingBack);
-    let found =
-        side("found").map(|found| format!(" (you looked it up then and told them: {found})"));
-    let line = match (side("heard"), said) {
-        (None, None) => None,
-        (Some(heard), None) => Some(format!("{} said: {heard}", whose(entry))),
-        (None, Some(said)) => Some(format!("you said: {said}")),
-        (Some(heard), Some(said)) => Some(format!(
-            "{} said: {heard} (you answered then: {said})",
-            whose(entry)
-        )),
+    let back = why == Recalling::ThinkingBack;
+    let line = match (side("heard"), side("said")) {
+        (Some(heard), _) => format!("{} said: {heard}", whose(entry)),
+        (None, Some(said)) if back => return Some(format!("you said: {said}")),
+        _ => return None,
     };
-    line.map(|line| line + &found.unwrap_or_default())
+    let found = side("found");
+    let answered = match side("said") {
+        Some(said) if back => format!(" (you answered then: {said})"),
+        // That it answered, and where its words are: without it the last ferry was thought back to
+        // and not looked up, 5 times of 7. Beside a find it made the lamp look up less (hear-m2,
+        // 26 Dec).
+        Some(_) if why == Recalling::ForTheLine && found.is_none() => {
+            " (recall has what you answered)".to_owned()
+        }
+        _ => String::new(),
+    };
+    let found = found.map(|found| format!(" (you looked it up then and told them: {found})"));
+    Some(line + &answered + &found.unwrap_or_default())
 }
 
 /// A kept entry's number, which a correction names it by.
@@ -1536,9 +1544,13 @@ impl Senses for BusSenses {
             let now = zone_now.as_ref().map(|(zone, now_ms)| (zone, *now_ms));
             ahead = reply.map_or_else(|_| Vec::new(), |reply| ahead_lines(&reply, now));
         }
+        let why = match asked.of_a_line {
+            true => Recalling::ForTheLine,
+            false => Recalling::ForAMoment,
+        };
         // Refused, away or late: answered without it.
         let mut found = self
-            .found_for(asked, Recalling::ForTheLine, RECALL_LIMIT, so_far)
+            .found_for(asked, why, RECALL_LIMIT, so_far)
             .unwrap_or_default();
         found.lines.splice(0..0, ahead);
         found
