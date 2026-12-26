@@ -82,6 +82,10 @@ async fn what_is_said_over_an_answer_is_a_line_and_no_sound_is_lost_or_told_twic
     turn(&mut engine).await;
     let heard = script.samples_each.lock().unwrap()[1].load(Ordering::SeqCst);
     assert_eq!(heard, 20 * pai_audio::CAPTURE_SAMPLES);
+    // What waited goes to it at once: block by block, some seconds of it fill the
+    // connection's queue, and the line is lost before it begins.
+    let sends = script.sends_each.lock().unwrap()[1].load(Ordering::SeqCst);
+    assert_eq!(sends, 11);
     let told = lines.lock().unwrap().clone();
     assert_eq!(told[3..], [(next, "and trains will not run".to_owned())]);
 }

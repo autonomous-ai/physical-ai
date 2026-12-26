@@ -36,6 +36,8 @@ struct Script {
     later_queues_full: Arc<AtomicBool>,
     /// The samples each stream took, in the order they were asked for.
     samples_each: Mutex<Vec<Arc<AtomicUsize>>>,
+    /// How often each was given some: a real one queues that many.
+    sends_each: Mutex<Vec<Arc<AtomicUsize>>>,
     heard: Mutex<VecDeque<net::Result<String>>>,
     samples_heard: Arc<AtomicUsize>,
     chats: Mutex<VecDeque<Vec<net::Result<ChatEvent>>>>,
@@ -150,6 +152,7 @@ struct ScriptListener {
     listened_every: Option<Duration>,
     full: Option<Arc<AtomicBool>>,
     own: Arc<AtomicUsize>,
+    sends: Arc<AtomicUsize>,
 }
 impl Listener for ScriptListener {
     fn said(&mut self) -> Option<mpsc::UnboundedReceiver<String>> {
@@ -200,6 +203,7 @@ impl Listener for ScriptListener {
             return Err(net::Error::Protocol("the stream's queue is full"));
         }
         self.own.fetch_add(samples.len(), Ordering::SeqCst);
+        self.sends.fetch_add(1, Ordering::SeqCst);
         let sent = self.sent.fetch_add(samples.len(), Ordering::Relaxed) + samples.len();
         if self.drops_after.is_some_and(|after| sent > after) {
             return Err(net::Error::Transport("speech-to-text stream"));
@@ -334,6 +338,8 @@ impl Services for Script {
         let after = self.listen_after.lock().unwrap().pop_front().flatten();
         let own = Arc::new(AtomicUsize::new(0));
         self.samples_each.lock().unwrap().push(own.clone());
+        let sends = Arc::new(AtomicUsize::new(0));
+        self.sends_each.lock().unwrap().push(sends.clone());
         let result = match &self.listen_error {
             Some(error) => Err(error.clone()),
             // A listener kept for a line the script never plays hears none.
@@ -370,6 +376,7 @@ impl Services for Script {
                 listened: Mutex::default(),
                 full: (earlier > 0).then(|| self.later_queues_full.clone()),
                 own,
+                sends,
             }) as Box<dyn Listener>),
         };
         Box::pin(async move {

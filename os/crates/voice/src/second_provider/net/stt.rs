@@ -35,6 +35,8 @@ const FINISH: Duration = Duration::from_secs(15);
 pub const FINALIZE: Duration = Duration::from_secs(1);
 /// At most 10 s of 20 ms frames held: a longer quiet is sent after all.
 const MOST_HELD: usize = 500;
+/// 20 ms: the frames the services take their sound in. More given at once is cut into these.
+const FRAME_BYTES: usize = 640;
 /// About 6 s of 20 ms frames waiting to be written.
 const QUEUE: usize = 300;
 const MAX_MESSAGE: usize = 1 << 20;
@@ -1295,9 +1297,14 @@ where
             frame = queued.recv(), if finalize_by.is_none() && !closing => {
                 match frame {
                     Some(Outgoing::Audio(bytes)) => {
-                        let Some(blocks) = held.block(bytes) else {
+                        let frames = bytes.chunks(FRAME_BYTES);
+                        let blocks: Vec<_> = frames
+                            .filter_map(|frame| held.block(frame.to_vec()))
+                            .flatten()
+                            .collect();
+                        if blocks.is_empty() {
                             continue;
-                        };
+                        }
                         for bytes in blocks {
                             if flushed.is_some() {
                                 let level = level(&bytes);
@@ -2436,6 +2443,39 @@ mod tests {
         let took = began.elapsed();
         server.abort();
         (words, at_end.unwrap(), took)
+    }
+
+    /// Sound given all at once, as the sound a line begins with is, goes in the messages it would have gone in as
+    /// it was heard: of one long message Parakeet keeps the first 0.12 s, and says nothing (hear-m2, #12964).
+    #[tokio::test]
+    async fn sound_given_at_once_goes_in_messages_the_service_takes_whole() {
+        use tokio_tungstenite::{WebSocketStream, tungstenite::protocol::Role};
+        let (near, far) = tokio::io::duplex(1 << 16);
+        let server = tokio::spawn(async move {
+            let mut socket = WebSocketStream::from_raw_socket(far, Role::Server, None).await;
+            let mut messages = Vec::new();
+            while let Some(Ok(message)) = socket.next().await {
+                match message {
+                    Message::Binary(bytes) => messages.push(bytes),
+                    Message::Text(text) if text.contains("CloseStream") => break,
+                    _ => {}
+                }
+            }
+            messages
+        });
+        let stream =
+            SttStream::on(WebSocketStream::from_raw_socket(near, Role::Client, None).await);
+        let given: Vec<i16> = (0..128_005).map(|n| (n % 3_000) as i16).collect();
+        stream.send(&given).unwrap();
+        let _ = stream.finish_told(false).await;
+        let messages = server.await.unwrap();
+        assert!(messages.iter().all(|bytes| bytes.len() <= FRAME_BYTES));
+        let came: Vec<i16> = messages
+            .concat()
+            .chunks_exact(2)
+            .map(|two| i16::from_le_bytes([two[0], two[1]]))
+            .collect();
+        assert!(came == given, "{} of {}", came.len(), given.len());
     }
 
     /// 20 ms blocks as `runs`, with a `Finalize` asked for mid-line after
