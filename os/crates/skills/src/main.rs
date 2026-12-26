@@ -884,13 +884,7 @@ thread_local! {
 /// Tell `dids`, each as this actor's own `robot/outcome` (Brain v3, piece 1;
 /// `did::robot_outcome_of`), unless the impulse side told the run's outcome
 /// already ([`RUN_TOLD`]).
-fn did_told(dids: Vec<LampDid>) {
-    did_told_why(dids, None);
-}
-
-/// [`did_told`], each outcome with `why` and `by` (a run the gate held),
-/// unless the impulse side told the run's outcome already ([`RUN_TOLD`]).
-fn did_told_why(dids: Vec<LampDid>, why_by: Option<(&str, &str)>) {
+fn did_told(dids: Vec<LampDid>, refusal: Option<(&str, Option<&str>)>) {
     #[cfg(test)]
     TOLD_DIDS.with(|told| told.borrow_mut().extend(dids.iter().cloned()));
     if RUN_TOLD.with(std::cell::Cell::get) {
@@ -898,7 +892,13 @@ fn did_told_why(dids: Vec<LampDid>, why_by: Option<(&str, &str)>) {
     }
     for did in &dids {
         let (what, went) = pai_skills::did::robot_outcome_of(did);
-        let (why, by) = why_by.unzip();
+        // The trigger can contain private facts. Only the reason code goes out.
+        let (why, by) = if went == Went::Dropped {
+            let (code, by) = refusal.unwrap_or(("refused", None));
+            (Some(code), by)
+        } else {
+            (None, None)
+        };
         pai_ipc::robot_outcome::begin_at(&what, None, None, did.at_us).end(went, why, by);
     }
 }
@@ -923,35 +923,19 @@ fn publish_events(run: &mut pai_skills::Run, out: &mut Publisher) {
 /// ask is ended there, `dropped`, so it isn't left open and is told once;
 /// never an ask already open, which is a run under way's (the mind's, say,
 /// while the skill's own trigger fires) and is told when that run ends.
-fn did_refused(skill: &str, made: bool, calls: &[Call], held: Option<&str>) {
-    let ended = impulse_direct_not_made(skill, "refused", None);
+fn did_refused(skill: &str, made: bool, calls: &[Call], held: Option<&str>, why: &'static str) {
+    let by = (why == pai_skills::gate::HELD).then_some(pai_skills::gate::BY);
+    let ended = impulse_direct_not_made(skill, why, by);
     DID.with(|did| {
         let did = did.borrow_mut();
         if !did.on {
             return;
         }
-        let at = clock::stamp_us();
-        let told = did.teller.refused(skill, made, calls, held, at);
+        let told = did
+            .teller
+            .refused(skill, made, calls, held, clock::stamp_us());
         RUN_TOLD.with(|flag| flag.set(ended));
-        did_told(told);
-        RUN_TOLD.with(|flag| flag.set(false));
-    });
-}
-
-/// A run of `skill` with `calls` is held by the gate (Brain v3): refused,
-/// and each outcome `dropped` with `by` the gate.
-fn did_held(skill: &str, made: bool, calls: &[Call], held: Option<&str>) {
-    // One of the four direct acts: told there, under its own id, once.
-    let ended = impulse_direct_not_made(skill, pai_skills::gate::HELD, Some(pai_skills::gate::BY));
-    DID.with(|did| {
-        let did = did.borrow_mut();
-        if !did.on {
-            return;
-        }
-        let at = pai_ipc::monotonic_us();
-        let told = did.teller.refused(skill, made, calls, held, at);
-        RUN_TOLD.with(|flag| flag.set(ended));
-        did_told_why(told, Some((pai_skills::gate::HELD, pai_skills::gate::BY)));
+        did_told(told, Some((why, by)));
         RUN_TOLD.with(|flag| flag.set(false));
     });
 }
@@ -967,16 +951,30 @@ fn did_begun(skill: &str, made: bool, calls: &[Call], held: Option<&str>) {
 }
 
 /// `skill`'s run ended with `last` as the engine's words on it: whether it did what it is for.
-fn did_ended(skill: &str, last: &str) -> bool {
+fn did_ended(skill: &str, last: &str, went: &RunWent) -> bool {
     DID.with(|did| {
         let mut did = did.borrow_mut();
         if !did.on {
             return false;
         }
         let at = clock::stamp_us();
-        let told = did.teller.ended(skill, last, at);
+        let mut told = did.teller.ended(skill, last, at);
+        // A read may have waited for its gate without ever starting. Its
+        // journal describes that wait, but the run itself knows the refusal.
+        let refusal = went
+            .cut
+            .as_ref()
+            .filter(|cut| !went.begun && cut.went == Went::Dropped);
+        if refusal.is_some() {
+            for did in &mut told {
+                did.outcome = pai_msgs::DidOutcome::Refused;
+            }
+        }
         let did_it = pai_skills::did::did_it(&told);
-        did_told(told);
+        did_told(
+            told,
+            refusal.map(|cut| (cut.why.as_str(), cut.by.as_deref())),
+        );
         did_it
     })
 }
@@ -990,12 +988,12 @@ fn did_ended(skill: &str, last: &str) -> bool {
 /// Whether it did what its skill is for ([`pai_skills::did::did_it`]).
 fn publish_finished(
     out: &mut Publisher,
-    mut event: SkillEvent,
+    RunOver { mut event, went }: RunOver,
     hiding: &RefCell<HashSet<String>>,
 ) -> bool {
     let mut did_it = false;
     if event.stage == SkillStage::Done {
-        did_it = did_ended(&event.skill, &event.why);
+        did_it = did_ended(&event.skill, &event.why, &went);
         if hiding.borrow_mut().remove(&event.skill) {
             eprintln!("pai-skills: skill:{}: done: {}", event.skill, event.why);
             event.why = pai_skills::HIDDEN_DONE.into();
@@ -1735,7 +1733,7 @@ fn serve(
             let ended_unsaid = pai_skills::ended_unsaid(&event.why);
             // Told on `robot/outcome` there: its dids aren't told again.
             RUN_TOLD.with(|flag| flag.set(ended));
-            let did_it = publish_finished(&mut out, event, &runner.hiding);
+            let did_it = publish_finished(&mut out, RunOver { event, went }, &runner.hiding);
             RUN_TOLD.with(|flag| flag.set(false));
             if did_it && let Err(error) = engine.did(&skill, clock::wall_ms()) {
                 eprintln!("pai-skills: when {skill} was last done isn't kept: {error}");
@@ -3766,6 +3764,7 @@ fn start_or_queue(
             runner.made.borrow().contains(&run.skill),
             &calls,
             run.held.as_deref(),
+            "queue_full",
         );
         publish(
             out,
@@ -4389,7 +4388,13 @@ fn start(
     let made_here = runner.made.borrow().contains(&skill);
     // Brain v3: a run of the lamp's that `gate/hold` holds is not started.
     if !let_go && pai_skills::gate::keeps(ActFor::Own, &skill, &calls) {
-        did_held(&skill, made_here, &calls, held.as_deref());
+        did_refused(
+            &skill,
+            made_here,
+            &calls,
+            held.as_deref(),
+            pai_skills::gate::HELD,
+        );
         publish(
             out,
             SkillEvent {
@@ -4402,7 +4407,7 @@ fn start(
         return made_rx;
     }
     if !busy.insert(skill.clone()) {
-        did_refused(&skill, made_here, &calls, held.as_deref());
+        did_refused(&skill, made_here, &calls, held.as_deref(), "under_way");
         publish(
             out,
             SkillEvent {
@@ -4417,11 +4422,11 @@ fn start(
     // A run that is only tasks the lamp would not hand over now makes
     // nothing, and says so, rather than "goes on on its own".
     if let Some(why) = tasks_refused(&skill, &calls, &runner.tasks.borrow()) {
-        did_refused(&skill, made_here, &calls, held.as_deref());
+        did_refused(&skill, made_here, &calls, held.as_deref(), "task_not_run");
         let _ = runner.finished.send(RunOver::of(
             skill,
             format!("not made: {why}"),
-            RunWent::not_made("refused"),
+            RunWent::not_made("task_not_run"),
         ));
         return made_rx;
     }
@@ -13039,6 +13044,28 @@ mod tests {
         IMPULSES.with(|slot| *slot.borrow_mut() = None);
     }
 
+    #[test]
+    fn an_unasked_read_stopped_at_its_gate_never_counts_as_spoken() {
+        DID.with(|did| did.borrow_mut().on = true);
+        let file: pai_skills::service_read::ReadFile =
+            serde_json::from_value(json!({"service": "gmail", "what": "recent"})).unwrap();
+        let calls = [Call::ServiceRead(Box::new(file.step(None).unwrap()))];
+        did_begun("news", true, &calls, Some("room/air"));
+        assert!(!did_ended(
+            "news",
+            "skipped: not alone",
+            &RunWent::not_made("not_alone")
+        ));
+        let told = TOLD_DIDS.with(|dids| dids.take());
+        assert_eq!(told.len(), 1);
+        assert_eq!(told[0].outcome, pai_msgs::DidOutcome::Refused);
+        assert_eq!(pai_skills::did::robot_outcome_of(&told[0]).0, "say.made");
+        // The same gate can open on a later run.
+        did_begun("news", true, &calls, None);
+        assert!(did_ended("news", "read 1", &RunWent::default()));
+        DID.with(|did| did.borrow_mut().on = false);
+    }
+
     /// A run refused at its start ends only a direct act's pending ask:
     /// an ask already open (the mind's `skills/run`, its run under way while
     /// the skill's own trigger fires) stays open, to be told once by its own
@@ -13069,19 +13096,19 @@ mod tests {
             );
             *slot.borrow_mut() = Some(side);
         });
-        let mut outcomes = bus.subscribe("robot/outcome", "test").unwrap();
-        // The mind's run of small-wave is under way; its trigger fires: refused.
-        did_refused("small-wave", false, &[], None);
+        let mut progress = bus.subscribe(ActProgress::TOPIC, "test").unwrap();
+        // The mind's run of small-wave is under way. Its trigger fires.
+        did_refused("small-wave", false, &[], None, "under_way");
         // Light out's trigger made a run, refused at its start.
-        did_refused("light-out", false, &[], None);
-        let mut told = Vec::new();
-        while let Some(message) = outcomes.recv(Duration::from_millis(300)).unwrap() {
-            told.push(serde_json::from_slice::<serde_json::Value>(&message.payload).unwrap());
-        }
-        assert_eq!(told.len(), 1, "{told:?}");
-        assert_eq!(told[0]["ask"], "light-out-t-1");
-        assert_eq!(told[0]["outcome"], "dropped");
-        assert_eq!(told[0]["why"], "refused");
+        did_refused("light-out", false, &[], None, "under_way");
+        let message = progress.recv(Duration::from_secs(2)).unwrap().unwrap();
+        let act: ActProgress = serde_json::from_slice(&message.payload).unwrap();
+        act.check().unwrap();
+        assert_eq!(act.id, "light-out-t-1");
+        assert_eq!(act.end().unwrap().outcome, Went::Dropped);
+        assert_eq!(act.why.as_deref(), Some("under_way"));
+        assert_eq!(act.by, None);
+        assert!(progress.recv(Duration::from_millis(300)).unwrap().is_none());
         IMPULSES.with(|slot| {
             let slot = slot.borrow();
             let side = slot.as_ref().unwrap();
@@ -13205,9 +13232,9 @@ mod tests {
         // A run is told when it ends: wait for its Done and publish it as
         // the program's loop does.
         let ended = |out: &mut Publisher| loop {
-            let event = done.recv_timeout(Duration::from_secs(5)).unwrap().event;
-            let last = event.stage == SkillStage::Done;
-            publish_finished(out, event, &runner.hiding);
+            let over = done.recv_timeout(Duration::from_secs(5)).unwrap();
+            let last = over.event.stage == SkillStage::Done;
+            publish_finished(out, over, &runner.hiding);
             if last {
                 break;
             }
@@ -14397,16 +14424,12 @@ mod tests {
                 &self.runner,
             );
             let whole = loop {
-                let event = self
-                    .done
-                    .recv_timeout(Duration::from_secs(60))
-                    .unwrap()
-                    .event;
-                if event.stage == SkillStage::Done {
-                    break event;
+                let over = self.done.recv_timeout(Duration::from_secs(60)).unwrap();
+                if over.event.stage == SkillStage::Done {
+                    break over;
                 }
             };
-            let why = whole.why.clone();
+            let why = whole.event.why.clone();
             publish_finished(&mut self.out, whole, &self.runner.hiding);
             assert!(self.runner.hiding.borrow().is_empty());
             let said = loop {
