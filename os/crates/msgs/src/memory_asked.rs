@@ -49,9 +49,10 @@ const UNTIL: &str = "[until ";
 /// What stands in front of one that keeps the light on: the mark of the voice before Brain v3, so
 /// what it kept holds on.
 const LIGHT: &str = "[unprompted light never] ";
-/// Where the marks end and the words begin: in front of words that begin with a bracket themselves,
-/// so none of them is read as a mark.
-const WORDS: &str = "[words] ";
+/// Where the marks end and the words begin, in front of words that begin with a bracket themselves:
+/// so none of them is read as a mark. A direction mark, which [`crate::memory_note::one_line`] takes
+/// out of every wish: so it is in none, whenever that was kept.
+const WORDS: char = '\u{200e}';
 
 impl Asked {
     /// Whether it still holds at `now_unix_ms`: one with no end of its own does until it is taken back.
@@ -68,11 +69,7 @@ impl Asked {
 
     /// The same, and whether it keeps the light on.
     pub fn read(id: u64, text: &str) -> (Self, bool) {
-        // Marks stand before the words only: nothing of the words is read as one.
-        let (mut text, words) = match marks_end(text) {
-            Some((marks, words)) => (marks, Some(words)),
-            None => (text, None),
-        };
+        let mut text = text;
         let mut until_unix_ms = None;
         if let Some((digits, words)) = text
             .strip_prefix(UNTIL)
@@ -93,24 +90,11 @@ impl Asked {
         }
         let asked = Self {
             id,
-            text: words.unwrap_or(text).to_owned(),
+            text: text.strip_prefix(WORDS).unwrap_or(text).to_owned(),
             until_unix_ms,
         };
         (asked, light)
     }
-}
-
-/// What stands before [`WORDS`] in a kept one and the words after it: none when it isn't there, as in
-/// front of words that begin with no bracket. Only marks may stand before it, or it is one of the words.
-fn marks_end(kept: &str) -> Option<(&str, &str)> {
-    let mut at = 0;
-    while let Some(rest) = kept.get(at..).filter(|rest| rest.starts_with('[')) {
-        if let Some(words) = rest.strip_prefix(WORDS) {
-            return Some((&kept[..at], words));
-        }
-        at += rest.find("] ")? + "] ".len();
-    }
-    None
 }
 
 /// The ask that keeps one.
@@ -177,9 +161,9 @@ impl Keep {
         let until = self.until_unix_ms.map(|until| format!("{UNTIL}{until}] "));
         let light = if self.light_stays_on { LIGHT } else { "" };
         let words = if self.text.starts_with('[') {
-            WORDS
+            WORDS.to_string()
         } else {
-            ""
+            String::new()
         };
         format!("{}{light}{words}{}", until.unwrap_or_default(), self.text)
     }
@@ -311,12 +295,11 @@ mod tests {
             "[until 1] [unprompted light never] Both.",
             "[quiet] Say this word first.",
             "[quiet_mornings] And this.",
-            "[words] A label.",
-            "[words] [words] [quiet] Twice.",
-            "[a note] [words] In the middle.",
+            "[Avoid these] [quiet] In the middle.",
+            "\u{200e}[quiet] It never has the mark that says where words begin.",
             "[unprompted",
             "[",
-            "Say [words] now and then.",
+            "Say [quiet] now and then.",
         ] {
             for light in [false, true] {
                 for until in [None, Some(9_000)] {
@@ -324,7 +307,32 @@ mod tests {
                     assert!(wish.check().is_ok());
                     let (asked, stays) = Asked::read(1, &wish.kept());
                     let read = (asked.text.as_str(), asked.until_unix_ms, stays);
-                    assert_eq!(read, (text, until, light), "{}", wish.kept());
+                    let words = text.trim_start_matches(WORDS);
+                    assert_eq!(read, (words, until, light), "{}", wish.kept());
+                }
+            }
+        }
+    }
+
+    /// What was kept before there was a mark for where the words begin is read as it was then: its line
+    /// was the marks and the words as they are, and those have no such mark.
+    #[test]
+    fn a_wish_kept_before_reads_as_it_did() {
+        for text in [
+            "[Avoid these] [words] Sing after midnight.",
+            "[words] [Keep this] A label.",
+            "[Keep this] A label.",
+            "[] Nothing in it.",
+            "[words]",
+            "Say [words] now and then.",
+        ] {
+            assert_eq!(Keep::of(None, 7, text).unwrap().text, text);
+            for light in ["", LIGHT] {
+                for until in [None, Some(9_000)] {
+                    let end = until.map_or(String::new(), |until| format!("{UNTIL}{until}] "));
+                    let (asked, stays) = Asked::read(1, &format!("{end}{light}{text}"));
+                    let read = (asked.text.as_str(), asked.until_unix_ms, stays);
+                    assert_eq!(read, (text, until, !light.is_empty()));
                 }
             }
         }

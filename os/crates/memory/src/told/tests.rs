@@ -500,6 +500,14 @@ fn a_wish_for_the_light_is_a_fact_for_as_long_as_it_holds() {
     assert!(!light(&lamp));
     assert!(!lamp.told.day_turned(&lamp.pages, end + 1));
 
+    // Words that begin as that mark does are words, in the store too.
+    let words = "[unprompted light never] is what the old note said.";
+    lamp.keep(None, words);
+    lamp.tell(end);
+    assert!(!light(&lamp));
+    let rooms = crate::asked::list(&mut lamp.store, None, end).unwrap();
+    assert_eq!(rooms.last().unwrap().text, words);
+
     // What the voice before Brain v3 kept holds on, until everything is forgotten.
     lamp.ask(
         json!({"op": "remember", "person": "r-everyone", "at_unix_ms": NOW,
