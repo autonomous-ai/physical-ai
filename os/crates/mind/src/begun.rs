@@ -13,7 +13,7 @@ use crate::remembered::{Found, Remembered};
 use crate::{
     Answer, LINES_KEPT, Line, Mind, Own, READS, SEES_NOTHING, app_tools, aware_note, care, clock,
     earlier_note, early_note, learned_note, name_note, over_note, person_of, prompt_remembering,
-    repair, rules, search, set_note, sign_in, status, tasks, timed, timers, who_note, work,
+    repair, rules, set_note, sign_in, status, tasks, timed, timers, who_note, work,
 };
 use serde_json::Value;
 use std::sync::Arc;
@@ -33,6 +33,7 @@ struct Read {
     settings: Vec<Value>,
     skills: Vec<SkillFunction>,
     paged: Vec<tasks::Paged>,
+    search: Value,
     running: Vec<pai_msgs::AppsTools>,
     aware: Option<String>,
     own: Vec<Own>,
@@ -290,7 +291,8 @@ impl Mind {
                     self.settings(),
                     self.skills(),
                     self.apps_running(),
-                    self.paged()
+                    self.paged(),
+                    self.search_tool()
                 )
             }),
             timed(self.aware()),
@@ -299,7 +301,7 @@ impl Mind {
         );
         let took = [world.1, time.1, recalled.1, offered.1, aware.1, own.1];
         // Only the lamp's own settings reach the model, and only they may be asked (R11, R12).
-        let (offered, catalog, running, paged) = offered.0;
+        let (offered, catalog, running, paged, search) = offered.0;
         let settings = rules::settings(&offered);
         Read {
             world: world.0,
@@ -312,6 +314,7 @@ impl Mind {
             settings,
             running,
             paged,
+            search,
             aware: aware.0,
             own: own.0,
             learned,
@@ -491,7 +494,7 @@ impl Mind {
         }
         // What the lamp can't know itself (the weather, the news) is looked up through pai-cloud's
         // search, and told in a turn of its own (`looked`): never an agent's task.
-        tools.push(search::tool());
+        tools.push(read.search);
         tools.push(status::tool());
         tools.push(crate::remembered::tool());
         tools.push(crate::time::tool());
