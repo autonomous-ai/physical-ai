@@ -48,8 +48,14 @@ def read(answers, groups):
 def moments(frames, fps, how):
     """Which picture of the clip each of a burst's frames is. `lamp`: 1.2 s apart, the act in the middle of the burst and the
     person still before and after it. `whole`: spread over the clip, as if the act went on for the whole burst. `dense`: the lamp's
-    same ten seconds with three times the pictures, 0.4 s apart: no lamp's yet."""
+    same ten seconds with three times the pictures, 0.4 s apart: no lamp's yet. `goes-on`: 1.2 s apart, and the act goes on through
+    all of them, as at a meal: the clip forth and back."""
     first, last = min(CUT_IN, frames - 1), frames - 1
+    if how == "goes-on":
+        def there_and_back(step):
+            step %= max(2 * (last - first), 1)
+            return first + min(step, 2 * (last - first) - step)
+        return [there_and_back(round(i * SPACING_S * fps)) for i in range(FRAMES)]
     many, apart = (FRAMES * 3, SPACING_S / 3) if how == "dense" else (FRAMES, SPACING_S)
     if how == "whole":
         return [round(first + (last - first) * i / (FRAMES - 1)) for i in range(FRAMES)]
@@ -190,7 +196,7 @@ def main():
     parser.add_argument("out", nargs="?", type=pathlib.Path)
     parser.add_argument("--clips", type=pathlib.Path, default=HERE / "clips.json")
     parser.add_argument("--part", default="1/1")
-    parser.add_argument("--how", nargs="+", choices=("lamp", "whole", "dense"), default=["lamp", "whole"])
+    parser.add_argument("--how", nargs="+", choices=("lamp", "whole", "dense", "goes-on"), default=["lamp", "whole"])
     parser.add_argument("--does", nargs="+", default=["drinking", "eating", "celebrating", "nothing"])
     parser.add_argument("--folder", type=pathlib.Path, default=pathlib.Path("clips"), help="the clips are kept here, out of the repo: people are in them")
     args = parser.parse_args()

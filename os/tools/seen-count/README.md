@@ -14,6 +14,8 @@ Push a branch named `NAME/seen-count-WHAT`, and `.github/workflows/lampos-seen-c
 
 - `dense` (asked for by `--how dense`): the lamp's same ten seconds with a picture every 0.4 s, 24 of them. No lamp does that yet: it is counted to see what it would bring.
 
+- `goes-on` (asked for by `--how goes-on`): 1.2 s apart as the lamp does, with the act going on through all eight pictures, as at a meal. The clip is played forth and back for that.
+
 **`summed`** in the table is no lamp's: it is what the same answers would give, had each kind the sum of its labels. The model spreads one bite over "tasting food", "dining" and "eating chips", and the service tells only a label that has 0.3 by itself.
 
 **The clips** (`clips.json`): 30 of somebody drinking, 30 eating, 20 clapping, and 20 where none of it happens (talking, smiling, smoking). They are HMDB51's (Kuehne and others, 2011; CC BY 4.0), 2 to 5 s each, one person with the upper body in view. Each was looked at, and one that didn't show its word was left out before anything was counted. Only the address and checksum are kept here: people are in them. UniFormerV2's weights were trained on Kinetics-400, which is another set.

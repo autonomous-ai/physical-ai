@@ -43,6 +43,7 @@ class Count(unittest.TestCase):
         self.assertEqual(len([one for one in at if 4 < one < 89]), 2)
         self.assertEqual(count.moments(90, 30, "whole")[::7], [4, 89])
         self.assertEqual(count.moments(2, 30, "lamp"), [1] * 8)
+        self.assertEqual(count.moments(90, 30, "goes-on"), [4, 40, 76, 66, 30, 14, 50, 86])
         dense = count.moments(90, 30, "dense")
         self.assertEqual((len(dense), dense[11], dense[12]), (24, 40, 52))
 
