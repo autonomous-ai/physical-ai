@@ -1112,6 +1112,18 @@ pub fn serve(
             {
                 mind.begin(talk, &asking.runtime);
             }
+            if pause.finished {
+                let quiet = Duration::from_micros(now_us.saturating_sub(until_us));
+                let said = call.finished(&line.line, until_us, quiet, Finished::Yes, now_us);
+                if let Some(said) = said {
+                    eprintln!(
+                        "pai-call: line {}: no new word, finished as before",
+                        line.line
+                    );
+                    let _ = pauses.publish_json(now_us, &said);
+                }
+                continue;
+            }
             let asked = asks(&|asking| asking.ask_if_finished(bus, &pause, now_us, &told));
             // The voice waits for what is said of a pause. A model that gave no answer the last time
             // is asked all the same, and what it says still counts.
