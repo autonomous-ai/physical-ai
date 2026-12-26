@@ -5416,8 +5416,9 @@ fn the_opening_tells_each_tool_by_the_lists_name_and_with_its_words() {
         let tool = RobotTool::named(name).unwrap();
         assert!(tool.inputs(ToolCaller::Thinking).is_some(), "{name}");
     }
-    // The list's `start_task` is two kinds here: no tool's name goes inside another tool.
-    assert!(told("skill").is_some() && told("task").is_some());
+    // Ordinary steps start work by task. Talk handles direct requests,
+    // and the moment picker has its own list.
+    assert!(told("task").is_some() && told("skill").is_none());
     assert!(told("body").is_none() && told("search").is_none() && told("start_task").is_none());
     let words = |tool: &str, input: &str| -> Vec<String> {
         let inputs = RobotTool::named(tool).unwrap().inputs(ToolCaller::Thinking);
