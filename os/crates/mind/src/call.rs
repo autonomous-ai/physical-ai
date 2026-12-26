@@ -40,8 +40,8 @@
 mod asked;
 pub mod run;
 mod saying;
-pub use asked::opens_with;
-pub(crate) use asked::{address, addressed};
+pub(crate) use asked::address;
+pub use asked::{addressed, opens_with};
 
 use crate::{aloud::same_words, for_me::Sounds};
 use pai_msgs::{
