@@ -2217,15 +2217,17 @@ impl Stream {
             .collect();
         let persons_light =
             (view.now.light.clone()).filter(|light| light.whose == pai_msgs::LightOwner::Person);
-        let desk = view.now.desk.clone().map(|mut desk| {
+        let desk = view.now.desk.map(|mut desk| {
             desk.posture = None;
             if let Some(work) = desk.seen_more.as_mut().and_then(|more| more.work.as_mut()) {
                 (work.last_us, work.for_s) = (now_us, 0);
             }
             desk
         });
-        let eyes =
-            (view.now.eyes.clone()).filter(|eyes| eyes.since_us.is_none_or(|at| at < now_us));
+        let eyes = view
+            .now
+            .eyes
+            .filter(|eyes| eyes.since_us.is_none_or(|at| at < now_us));
         let now = pai_mind::now::Now {
             desk,
             eyes,
