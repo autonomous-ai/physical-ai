@@ -1189,19 +1189,14 @@ pub fn act(
                     return (None, too_long(words, holds));
                 }
             };
-            let kept = actors.ask(MEMORY_REMEMBER, ask, &json!(keep));
-            // Asked in the words it already has, the new one is the old one, and stays.
-            let same = |old: &TakeBack| kept.as_ref().is_ok_and(|kept| kept["id"] == old.id);
-            let old = serde_json::from_value::<TakeBack>(call.args[TAKES].clone());
-            let stays = old.as_ref().is_ok_and(same);
-            let mut result = told(kept);
-            // The one it takes the place of goes once the new one is there, so a failure loses neither.
-            // A number that isn't on the list ([`TAKES`]) takes nobody's place.
-            if result["ok"] == true && !call.args["number"].is_null() && !stays {
-                let goes = |old| told(actors.ask(MEMORY_FORGET, &format!("{ask}-n"), &json!(old)));
-                if !old.is_ok_and(|old| goes(old)["ok"] == true) {
-                    result["the_old_one"] = "still_holds".into();
-                }
+            // The one it takes the place of goes in memory's one write with it. A number that isn't on the
+            // list ([`TAKES`]) takes nobody's place.
+            let named = !call.args["number"].is_null();
+            let old = serde_json::from_value::<TakeBack>(call.args[TAKES].clone()).ok();
+            let keep = keep.in_place_of(old.filter(|_| named));
+            let mut result = told(actors.ask(MEMORY_REMEMBER, ask, &json!(keep)));
+            if result["ok"] == true && named && keep.takes.is_none() {
+                result["the_old_one"] = "still_holds".into();
             }
             (None, result)
         }
