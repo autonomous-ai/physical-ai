@@ -661,6 +661,12 @@ const EDITED: &[(&str, &str, &str)] = &[
         " -/var/lib/pai/light -/var/lib/pai-peek\n",
         " -/var/lib/pai/light\n",
     ),
+    // What the person says to the last word of an agent that ended goes to that agent (docs/switches.md, #12992).
+    (
+        "product/pai-tasks.service",
+        " --close-told --reply-named",
+        " --close-told --answer-ended --reply-named",
+    ),
     // The room's plain microphone for pai-hear (docs/pai-hear.md, 26 Dec).
     (
         "product/pai-ears.service",

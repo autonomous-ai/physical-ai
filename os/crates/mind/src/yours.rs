@@ -326,6 +326,7 @@ impl Mind {
             care: false,
             was: None,
             early: false,
+            voice: None,
             note: false,
         }
     }

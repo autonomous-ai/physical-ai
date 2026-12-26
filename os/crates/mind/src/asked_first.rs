@@ -137,6 +137,16 @@ impl Asked {
         }
     }
 
+    /// The same, asked at `at_us` or after.
+    pub fn from_us(self, at_us: u64) -> Self {
+        let first_us = at_us;
+        Self {
+            at_us,
+            first_us,
+            ..self
+        }
+    }
+
     /// The call that waits for their yes, if one does.
     pub fn call(&self) -> Option<&Call> {
         match &self.of {

@@ -105,6 +105,11 @@ impl Asks {
         Ok(json!({"id": id, "word": word, "answered": true}))
     }
 
+    /// Whether question `word` of work `id` is one of these.
+    pub fn has(&self, id: u64, word: u64) -> bool {
+        self.one(id, word).is_some()
+    }
+
     /// They heard question `word`: whether there is such a one.
     pub fn told(&mut self, id: u64, word: u64) -> bool {
         let asked = self.0.get_mut(&id).filter(|asked| asked.word == word);
