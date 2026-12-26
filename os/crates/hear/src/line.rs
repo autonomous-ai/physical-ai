@@ -35,6 +35,8 @@ struct Told {
     state: TurnState,
     since_us: u64,
     words: Option<String>,
+    /// Read up to the pause they are in, and no word is in it.
+    wordless: bool,
     by: HeardBy,
     /// How sure the ears are that a person speaks in it, up to where they last spoke.
     person_sure: Option<u8>,
@@ -98,6 +100,12 @@ impl Told {
             request: None,
             words,
         }
+    }
+
+    /// The same while it is open: whether it has words, as far as that is known.
+    fn open_turn(&self) -> HearingTurn {
+        let words = self.words.is_some();
+        self.turn((words || self.wordless).then_some(words))
     }
 
     /// How it sounded, up to their last speech at `spoke_us`.
@@ -183,6 +191,7 @@ impl Lines {
             state: TurnState::Speaking,
             since_us: spoke_us,
             words: None,
+            wordless: false,
             by,
             person_sure: None,
             voice: None,
@@ -269,7 +278,7 @@ impl Lines {
 
     /// The open line's turn, as it is said again while it lasts.
     pub fn turn(&self) -> Option<HearingTurn> {
-        self.open.as_ref().map(|told| told.turn(None))
+        self.open.as_ref().map(Told::open_turn)
     }
 
     /// The open line's settled words so far. The line, when they grew.
@@ -334,8 +343,18 @@ impl Lines {
             told.person_sure = None;
             TurnState::Resumed
         };
-        told.since_us = since_us;
-        Some(told.turn(None))
+        (told.since_us, told.wordless) = (since_us, false);
+        Some(told.open_turn())
+    }
+
+    /// Read up to the pause since `until_us`, and it has no words: the turn that says so, while they still pause since then.
+    pub fn wordless(&mut self, until_us: u64) -> Option<HearingTurn> {
+        let told = self.open.as_mut()?;
+        if told.state != TurnState::Pausing || told.since_us != until_us || told.words.is_some() {
+            return None;
+        }
+        told.wordless = true;
+        Some(told.open_turn())
     }
 
     /// The open line is over, its last speech at `spoke_us`. It waits for its words ([`Lines::read`]).
@@ -463,6 +482,8 @@ mod tests {
 
         let turn = lines.pauses(true, 1_900_000).unwrap();
         assert_eq!((turn.state, turn.since_us), (TurnState::Pausing, 1_900_000));
+        assert_eq!(turn.words, Some(true));
+        assert_eq!(lines.wordless(1_900_000), None);
         assert_eq!(lines.turn(), Some(turn));
         let turn = lines.pauses(false, 2_300_000).unwrap();
         assert_eq!(turn.state, TurnState::Resumed);
@@ -485,6 +506,24 @@ mod tests {
         assert_eq!(turn.words, Some(true));
         // Once only.
         assert_eq!(lines.read("run-line-1", read), None);
+    }
+
+    /// A sound nobody could read a word in says so at its pause, and only of what came before it.
+    #[test]
+    fn a_line_with_no_word_by_its_pause_says_so() {
+        let mut lines = Lines::new("run".into());
+        lines.began(1_000_000, HeardBy::Nova, OpenedBy::Person);
+        assert_eq!(lines.wordless(1_000_000), None);
+        assert_eq!(lines.pauses(true, 1_900_000).unwrap().words, None);
+        assert_eq!(lines.wordless(1_800_000), None, "an earlier pause");
+        let turn = lines.wordless(1_900_000).unwrap();
+        turn.check().unwrap();
+        assert_eq!((turn.state, turn.words), (TurnState::Pausing, Some(false)));
+        assert_eq!(lines.turn(), Some(turn));
+        assert_eq!(lines.pauses(false, 2_300_000).unwrap().words, None);
+        lines.grew("Stop.").unwrap();
+        assert_eq!(lines.turn().unwrap().words, Some(true));
+        assert_eq!(lines.ended(3_000_000, 3_400_000).unwrap().words, None);
     }
 
     #[test]
