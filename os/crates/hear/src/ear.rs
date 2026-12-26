@@ -537,9 +537,18 @@ impl Ear {
                         self.since_name(words);
                     }
                 }
-                Heard::First(Told::Paused(until_us, words)) => {
+                Heard::First(Told::Paused(until_us, read)) => {
                     if self.lines.open() == Some(line.as_str()) {
-                        self.asks(until_us, words.as_deref());
+                        let words = match &read {
+                            Read::Words(words) => Some(words.as_str()),
+                            _ => None,
+                        };
+                        if read == Read::Nothing
+                            && let Some(turn) = self.lines.wordless(until_us)
+                        {
+                            self.say_turn(&turn);
+                        }
+                        self.asks(until_us, words);
                     }
                 }
                 Heard::First(Told::Better(until_us, words)) => {

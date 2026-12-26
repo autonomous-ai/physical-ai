@@ -61,8 +61,9 @@ pub enum Told {
     Grew(String),
     /// Every word since the lamp's name with its time, those too that may still change.
     SinceName(Vec<Word>),
-    /// All that was said by the pause since then; none when there are no words, or speech to text didn't tell in time.
-    Paused(u64, Option<String>),
+    /// How the reading of all that was said by the pause since then went: no words in it, and none told in time, are two
+    /// things.
+    Paused(u64, Read),
     /// What a called line's second reading, begun at the pause since then, has of it, while they still pause. It goes with
     /// the line too, once that is over ([`Ahead`]).
     Better(u64, String),
@@ -174,10 +175,11 @@ pub async fn read(
         if let Some((since_us, rest)) = pause {
             let here = live.is_some() && rest.is == Is::Here;
             if live.is_none() || rest.is != Is::Asked || rest.by <= Instant::now() {
-                let said = words
-                    .settled()
-                    .filter(|_| here)
-                    .map(|text| write(text, &words, &after));
+                let said = match words.settled() {
+                    _ if !here => Read::Failed,
+                    Some(text) => Read::Words(write(text, &words, &after)),
+                    None => Read::Nothing,
+                };
                 told(Told::Paused(since_us, said));
                 (pause, said_all) = (None, here);
             }
@@ -540,6 +542,10 @@ mod tests {
         );
     }
 
+    fn paused(said: &str) -> Told {
+        Told::Paused(7, Read::Words(said.into()))
+    }
+
     /// A line of two seconds of speech with a pause after the first, each heard with 200 ms of quiet after it.
     async fn line(live: impl Into<Live>, whole: &Whole) -> Vec<Told> {
         let (says, sounds) = mpsc::unbounded_channel();
@@ -591,7 +597,7 @@ mod tests {
             line(Some(live), &whole).await,
             [
                 Told::Grew("Hey Lamp, call".into()),
-                Told::Paused(7, Some("Hey Lamp, call".into())),
+                paused("Hey Lamp, call"),
                 words("Hey Lamp, call Lynn at home.")
             ]
         );
@@ -605,7 +611,7 @@ mod tests {
             line(Some(live), &whole).await,
             [
                 Told::Grew("Hey Lamp,".into()),
-                Told::Paused(7, Some("Hey Lamp,".into())),
+                paused("Hey Lamp,"),
                 words("Hey Lamp, what time is it?")
             ]
         );
@@ -629,7 +635,7 @@ mod tests {
                 line(live, &whole).await,
                 [
                     Told::Grew("Hey, mom.".into()),
-                    Told::Paused(7, Some("Hey, mom.".into())),
+                    paused("Hey, mom."),
                     words(last)
                 ]
             );
@@ -654,7 +660,7 @@ mod tests {
         .unwrap();
         let reads = read(live, &whole, sounds, |one| tells.send(one).unwrap());
         let ends = async {
-            while !matches!(told.recv().await, Some(Told::Paused(7, Some(_)))) {}
+            while !matches!(told.recv().await, Some(Told::Paused(7, Read::Words(_)))) {}
             says.send(Sound::Over { spoke: 1.0 }).unwrap();
             told.recv().await
         };
@@ -693,7 +699,7 @@ mod tests {
             tells.send(one).unwrap()
         });
         let ends = async {
-            while !matches!(told.recv().await, Some(Told::Paused(7, Some(_)))) {}
+            while !matches!(told.recv().await, Some(Told::Paused(7, Read::Words(_)))) {}
             says.send(Sound::Heard(vec![0; 6_400])).unwrap();
             says.send(Sound::Over { spoke: 1.0 }).unwrap();
             told.recv().await
@@ -772,7 +778,7 @@ mod tests {
             let told = line(Some(live(answers, Then::Hangs).await), &whole).await;
             // Not the second each of the two asks may take.
             assert!(began.elapsed() < LAST_WORDS * 2, "{:?}", began.elapsed());
-            let paused = Told::Paused(7, at_the_pause.map(str::to_owned));
+            let paused = at_the_pause.map_or(Told::Paused(7, Read::Failed), paused);
             assert!(told.contains(&paused), "{told:?}");
             assert_eq!(told.last(), Some(&last));
         }
@@ -784,7 +790,7 @@ mod tests {
         let live = live(&["", ""], Then::Stays).await;
         assert_eq!(
             line(Some(live), &whole).await,
-            [Told::Paused(7, None), Told::Read(Read::Nothing)]
+            [Told::Paused(7, Read::Nothing), Told::Read(Read::Nothing)]
         );
     }
 
@@ -805,7 +811,7 @@ mod tests {
         }
         let told = line(None, &whole).await;
         assert!(
-            matches!(&told[..], [Told::Broke(_), Told::Paused(7, None), Told::Whole(Read::Words(last))] if last == all)
+            matches!(&told[..], [Told::Broke(_), Told::Paused(7, Read::Failed), Told::Whole(Read::Words(last))] if last == all)
         );
     }
 
