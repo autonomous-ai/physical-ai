@@ -726,6 +726,7 @@ mod tests {
             forgot_us: forgot_s * S,
             private_room: true,
             now_us: 1_000 * S,
+            deeds_apart: false,
         };
         note(own, &told)
     }
@@ -1226,6 +1227,7 @@ mod tests {
             forgot_us: 0,
             private_room: true,
             now_us: begun + 1_579 * S,
+            deeds_apart: false,
         };
         let note = note(&[], &told);
         let known: Vec<&str> = (note.lines())
