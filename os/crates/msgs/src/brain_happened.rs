@@ -97,6 +97,10 @@ pub struct HappenedLine {
     /// doubt. Never a name, and never a guess from who is in view.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub person: Option<String>,
+    /// The eyes looked, and nobody in view said it: none was there, or nobody's lips fit it (contract
+    /// 0.373). Absent, `face` did, or it can't be told.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unseen: bool,
     /// Someone was turned to the lamp as it was said.
     pub faced: bool,
     /// Whether it was for the lamp, when `pai-mind` had settled it by then. Absent, it comes later
@@ -275,6 +279,9 @@ impl Happened {
                 .is_some_and(|person| line.face.is_none() || !crate::known::is_person_id(person))
             {
                 return invalid("heard.person is memory's id for the face that said it".into());
+            }
+            if line.unseen && line.face.is_some() {
+                return invalid("heard.unseen is a line's that no face in view said".into());
             }
             if line.words.as_ref().is_some_and(|words| {
                 words.trim().is_empty() || words.len() > HearingLine::WORDS_MOST
