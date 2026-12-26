@@ -299,21 +299,22 @@ fn over_note(line: &Line, told: bool) -> String {
     format!("\n\n{at}{sound}")
 }
 
-/// The lines said to the lamp before `line` and not answered yet, as the model is told them: who
-/// said each, beside who said `line`, and how long ago. Nothing when there is none.
-fn earlier_note(
+/// What the model answers for `line`, whose own words are `words`: those, or, when lines said to the
+/// lamp before it wait for the same answer, each of them and then these, a line each and oldest first,
+/// with who said it, beside who said `line`, and how long ago. In the talk itself: told of them in the
+/// system message, under all else and with the newest alone in the talk, it answered that one and did
+/// what the others asked in 10 of 20 cases, twice saying that it had; so, in 19 (core-loop-m2, 26 Dec).
+fn all_said(
     line: &Line,
+    words: String,
     world: Option<&Value>,
     now_us: u64,
     moved_for: impl Fn(&str) -> Option<String>,
 ) -> String {
     if line.earlier.is_empty() {
-        return String::new();
+        return words;
     }
-    let mut text = String::from(
-        "\n\nAlso said to you just before this line, and not answered yet, as this line began over \
-         them. Your answer is to these too. Oldest first:",
-    );
+    let mut text = String::new();
     let now = Sayer::seen(line.face.as_deref(), world);
     for earlier in &line.earlier {
         let who = match Sayer::seen(earlier.face.as_deref(), world).is(&now, world) {
@@ -324,13 +325,13 @@ fn earlier_note(
         let ago = Duration::from_micros(now_us.saturating_sub(earlier.start_us)).as_secs();
         if earlier.words.trim().is_empty() {
             text.push_str(&format!(
-                "\n- {ago} s ago, {who} called you, and no words of it came to you"
+                "({ago} s ago, {who} called you, and no words of it came to you)\n"
             ));
             continue;
         }
         text.push_str(&format!(
-            "\n- {ago} s ago, {who}: \"{}\"{}{}{}",
-            earlier.words.replace('"', "'").replace(['\n', '\r'], " "),
+            "({ago} s ago, {who}, not answered yet:) {}{}{}{}\n",
+            earlier.words.replace(['\n', '\r'], " "),
             if earlier.early {
                 " (as first heard: some words may be wrong or missing)"
             } else {
@@ -346,7 +347,7 @@ fn earlier_note(
                 .unwrap_or_default()
         ));
     }
-    text
+    text + "(now:) " + &words
 }
 
 /// Who said the line `id`, by the `face` the eyes saw saying it: what the model is told beside the
