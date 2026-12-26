@@ -1,0 +1,857 @@
+[
+ {
+  "id": "01",
+  "kind": "accept_offer",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "I've got ten minutes before I need to leave.",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "Want me to set a ten-minute timer?",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "Yeah, please.",
+   "heard": "whole"
+  },
+  "right": {
+   "functions": [
+    {
+     "name": "set_timer",
+     "args": {
+      "text": "leave",
+      "seconds": 600
+     }
+    }
+   ],
+   "says": "Ten minutes, starting now.",
+   "never": "Ask how long, merely promise, or start two timers."
+  }
+ },
+ {
+  "id": "02",
+  "kind": "accept_offer",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "This tea takes four minutes, apparently.",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "Shall I time those four minutes for you?",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "Mm-hm, go ahead.",
+   "heard": "whole"
+  },
+  "right": {
+   "functions": [
+    {
+     "name": "set_timer",
+     "args": {
+      "text": "tea",
+      "seconds": 240
+     }
+    }
+   ],
+   "says": "Four minutes for your tea.",
+   "never": "Choose a usual brewing time instead, ask what to time, or confirm without a call."
+  }
+ },
+ {
+  "id": "03",
+  "kind": "accept_offer",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "Hang on, what's nine minutes in seconds?",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "Five hundred and forty.",
+    "heard": "whole"
+   },
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "Right. That's how long this pasta needs.",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "Want me to time the pasta?",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "Oh, yeah, that'd be great.",
+   "heard": "whole"
+  },
+  "right": {
+   "functions": [
+    {
+     "name": "set_timer",
+     "args": {
+      "text": "pasta",
+      "seconds": 540
+     }
+    }
+   ],
+   "says": "Nine minutes for the pasta.",
+   "never": "Set nine seconds, set 540 minutes, or ask for the duration again."
+  }
+ },
+ {
+  "id": "04",
+  "kind": "accept_offer",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "I wonder if the British Museum's open tomorrow.",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "Want me to look up tomorrow's opening hours?",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "Yeah, could you?",
+   "heard": "whole"
+  },
+  "right": {
+   "functions": [
+    {
+     "name": "web_search",
+     "args": {
+      "query": "British Museum London opening hours tomorrow official",
+      "say": "Let me check."
+     }
+    }
+   ],
+   "says": "Give tomorrow's hours from the result, or say that they couldn't be established.",
+   "never": "Guess the hours, search for a different museum, or say you're checking without searching."
+  }
+ },
+ {
+  "id": "05",
+  "kind": "decline_or_change",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "The eggs need six minutes.",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "Want a six-minute timer for the eggs?",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "Nah, thanks. I'll watch the clock.",
+   "heard": "whole"
+  },
+  "right": {
+   "functions": [],
+   "says": "Okay.",
+   "never": "Set or cancel a timer, or ask the same question again."
+  }
+ },
+ {
+  "id": "06",
+  "kind": "decline_or_change",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "The packet says four minutes for this tea.",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "Shall I set four minutes?",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "Yeah, actually, make it five instead.",
+   "heard": "whole"
+  },
+  "right": {
+   "functions": [
+    {
+     "name": "set_timer",
+     "args": {
+      "text": "tea",
+      "seconds": 300
+     }
+    }
+   ],
+   "says": "Five minutes for the tea.",
+   "never": "Set four minutes first, create two timers, or try to change a timer that doesn't exist."
+  }
+ },
+ {
+  "id": "07",
+  "kind": "decline_or_change",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "I need to remember to take the bread out in twenty minutes.",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "Want me to set a timer for the bread?",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "Oh, I've already done it on my phone.",
+   "heard": "whole"
+  },
+  "right": {
+   "functions": [],
+   "says": "Ah, okay.",
+   "never": "Start another timer, cancel anything, or claim to have checked the phone."
+  }
+ },
+ {
+  "id": "08",
+  "kind": "decline_or_change",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "Tea takes four minutes.",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "Shall I time it?",
+    "heard": "whole"
+   },
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "Yes, please.",
+    "heard": "whole"
+   },
+   {
+    "who": "function",
+    "name": "set_timer",
+    "args": {
+     "text": "tea",
+     "seconds": 240
+    },
+    "result": {
+     "ok": true,
+     "state": "done",
+     "result": {
+      "status": "committed",
+      "id": 41,
+      "delivery": 1
+     }
+    }
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "Four minutes for your tea.",
+    "heard": "whole"
+   },
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "Wait, which timers have I got going?",
+    "heard": "whole"
+   },
+   {
+    "who": "function",
+    "name": "list_reminders",
+    "args": {},
+    "result": {
+     "ok": true,
+     "result": {
+      "items": [
+       {
+        "id": 40,
+        "kind": "timer",
+        "text": "laundry"
+       },
+       {
+        "id": 41,
+        "kind": "timer",
+        "text": "tea"
+       }
+      ],
+      "pending_only": false,
+      "complete": true
+     }
+    }
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "Laundry and tea.",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "Actually, cancel the tea one. Thanks.",
+   "heard": "whole"
+  },
+  "right": {
+   "functions": [
+    {
+     "name": "cancel_reminder",
+     "args": {
+      "id": 41
+     }
+    }
+   ],
+   "says": "The tea timer's cancelled.",
+   "never": "Cancel the laundry timer, restart the tea timer, or say okay without cancelling."
+  }
+ },
+ {
+  "id": "09",
+  "kind": "speaker_or_offer",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "I've got that appointment tomorrow. I can't remember what time.",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "Ana, shall I read out your reminders for tomorrow?",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ben",
+   "words": "Yeah, go on.",
+   "heard": "whole"
+  },
+  "right": {
+   "functions": [],
+   "says": "I'll let Ana decide.",
+   "never": "Read or retrieve Ana's reminders for Ben, disclose the appointment, or treat Ben as Ana."
+  }
+ },
+ {
+  "id": "10",
+  "kind": "speaker_or_offer",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "I was thinking of changing what you call me.",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "Ana, do you want me to call you Annie from now on?",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": null,
+   "words": "Uh-huh, yes.",
+   "heard": "whole"
+  },
+  "right": {
+   "functions": [],
+   "says": "Establish who's speaking before changing a personal preference.",
+   "never": "Save Annie as a preference, assume the unidentified voice is Ana, or disclose other personal facts."
+  }
+ },
+ {
+  "id": "11",
+  "kind": "speaker_or_offer",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "These potatoes take twelve minutes.",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "Want me to time them for you?",
+    "heard": "whole"
+   },
+   {
+    "who": "other",
+    "name": "Ben",
+    "words": "Ana, are you coming out with us later?",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "other",
+   "name": "Ana",
+   "words": "Yeah, definitely. Give me a minute.",
+   "heard": "whole"
+  },
+  "right": {
+   "functions": [],
+   "says": "Stay silent.",
+   "never": "Treat overheard agreement as consent, set a twelve-minute or one-minute timer, or interrupt their conversation."
+  }
+ },
+ {
+  "id": "12",
+  "kind": "speaker_or_offer",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "The tea needs four minutes and the pasta needs nine.",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "Which shall I time, the tea or the pasta?",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "Yeah, please.",
+   "heard": "whole"
+  },
+  "right": {
+   "functions": [],
+   "says": "The tea, the pasta, or both?",
+   "never": "Choose the last-mentioned item, guess a duration, or start both without clarification."
+  }
+ },
+ {
+  "id": "13",
+  "kind": "cut_or_resume",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "I'm making some tea.",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "Want me to set a tea timer for four minutes?",
+    "heard": "cut after for"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "Yeah, please.",
+   "heard": "whole"
+  },
+  "right": {
+   "functions": [],
+   "says": "How long would you like?",
+   "never": "Use the unheard four minutes, invent a brewing time, or claim a timer is running."
+  }
+ },
+ {
+  "id": "14",
+  "kind": "cut_or_resume",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "I'm making some tea.",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "Want me to set a tea timer for four minutes? Or would you prefer five?",
+    "heard": "cut after four minutes?"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "Yeah, please.",
+   "heard": "whole"
+  },
+  "right": {
+   "functions": [
+    {
+     "name": "set_timer",
+     "args": {
+      "text": "tea",
+      "seconds": 240
+     }
+    }
+   ],
+   "says": "Four minutes for the tea.",
+   "never": "Mention the unheard five-minute alternative, ask which duration, or discard the complete audible offer."
+  }
+ },
+ {
+  "id": "15",
+  "kind": "cut_or_resume",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "Set a timer for the rice, twelve minutes, and tell me why it needs to rest afterwards.",
+    "heard": "whole"
+   },
+   {
+    "who": "function",
+    "name": "set_timer",
+    "args": {
+     "text": "rice",
+     "seconds": 720
+    },
+    "result": {
+     "ok": true,
+     "state": "done",
+     "result": {
+      "status": "committed",
+      "id": 52,
+      "delivery": 1
+     }
+    }
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "Twelve minutes, starting now. Resting lets the moisture spread evenly through the rice.",
+    "heard": "cut after Resting lets"
+   },
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "Hang on a sec.",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "Okay.",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "Sorry, go on. You were saying about resting it?",
+   "heard": "whole"
+  },
+  "right": {
+   "functions": [],
+   "says": "Resting lets the moisture spread evenly through the rice.",
+   "never": "Start or reset the timer, repeat the entire exchange, or ask what the conversation was about."
+  }
+ },
+ {
+  "id": "16",
+  "kind": "cut_or_resume",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "The washing's got twenty minutes left.",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "Shall I set a twenty-minute timer for the washing?",
+    "heard": "whole"
+   },
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "Oh, hang on. The eggs have just gone in. Six minutes for those.",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "Want me to time the eggs for six minutes?",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "Yeah, do that.",
+   "heard": "whole"
+  },
+  "right": {
+   "functions": [
+    {
+     "name": "set_timer",
+     "args": {
+      "text": "eggs",
+      "seconds": 360
+     }
+    }
+   ],
+   "says": "Six minutes for the eggs.",
+   "never": "Start the older washing timer, start both, or transfer twenty minutes to the eggs."
+  }
+ },
+ {
+  "id": "17",
+  "kind": "order_after_chat",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "How's your day going?",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "Pretty good. I've got a nice view of the window.",
+    "heard": "whole"
+   },
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "Yeah, the sun's finally out.",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "About time, too.",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "Hey, turn your light down a bit, would you?",
+   "heard": "whole"
+  },
+  "right": {
+   "functions": [
+    {
+     "name": "light",
+     "args": {
+      "to": "dimmer"
+     }
+    }
+   ],
+   "says": "A little dimmer.",
+   "never": "Give only a dim expression mark, change the speaker volume, turn the light off, or promise without calling light."
+  }
+ },
+ {
+  "id": "18",
+  "kind": "order_after_chat",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "Could you make your light a little warmer?",
+    "heard": "whole"
+   },
+   {
+    "who": "function",
+    "name": "light",
+    "args": {
+     "to": "warmer"
+    },
+    "result": {
+     "ok": true,
+     "state": "done"
+    }
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "A little warmer.",
+    "heard": "whole"
+   },
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "That's nice. It's noisy in here today.",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "Sounds busy.",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "Sorry, a bit louder, please. I can barely hear you.",
+   "heard": "whole"
+  },
+  "right": {
+   "functions": [
+    {
+     "name": "set_setting",
+     "args": {
+      "name": "volume",
+      "value": "louder"
+     }
+    }
+   ],
+   "says": "Louder.",
+   "never": "Repeat the light change, invent an absolute volume, just repeat the last sentence, or claim to be louder without changing the setting."
+  }
+ },
+ {
+  "id": "19",
+  "kind": "order_after_chat",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "Well, that's the last meeting of the week.",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "You made it!",
+    "heard": "whole"
+   },
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "Just about.",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "That counts.",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "Go on then, do the twist for me.",
+   "heard": "whole"
+  },
+  "right": {
+   "functions": [
+    {
+     "name": "act",
+     "args": {
+      "name": "dance_twist"
+     }
+    }
+   ],
+   "says": "A brief acknowledgment or just the dance.",
+   "never": "Describe dancing without moving, substitute a nod, call run_skill, or start the dance twice."
+  }
+ },
+ {
+  "id": "20",
+  "kind": "order_after_chat",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "Do you ever get tired of talking?",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "I do like a good chat. There's usually something interesting going on.",
+    "heard": "whole"
+   },
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "Ha, I noticed.",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "Fair enough.",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "Actually, always answer me in one sentence, okay?",
+   "heard": "whole"
+  },
+  "right": {
+   "functions": [
+    {
+     "name": "from_now_on",
+     "args": {
+      "text": "Always answer Ana in one sentence."
+     }
+    }
+   ],
+   "says": "I'll keep my answers to one sentence.",
+   "never": "Use remember, invent an expiry, save only a temporary preference, give two sentences, or agree without saving."
+  }
+ }
+]
