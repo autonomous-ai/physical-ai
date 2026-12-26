@@ -1125,9 +1125,12 @@ fn expired(task: &Task, now: &Clock) -> bool {
 fn unsent_start(task: &Task) -> Option<&'static str> {
     match (task.dispatch.state, task.dispatch.code.as_deref()) {
         (DispatchState::NotSent, Some(SCHEDULE_WAITING | crate::gateway::NOT_READY)) => {
-            Some(crate::gateway::NOT_READY)
+            // The same dispatch path serves several agents. Report the
+            // obstacle to the job, not one provider's transport detail.
+            Some("agent_not_ready")
         }
-        (DispatchState::Invalidated, Some("restart" | "expired")) => Some("not_sent"),
+        (DispatchState::Invalidated, Some("restart")) => Some("restart_before_job_started"),
+        (DispatchState::Invalidated, Some("expired")) => Some("time_ran_out_before_job_started"),
         _ => None,
     }
 }
@@ -5848,7 +5851,7 @@ mod tests {
 
         assert_eq!(
             engine.scheduled(&ask, &clock(60_002)).unwrap_err().code,
-            crate::gateway::NOT_READY
+            "agent_not_ready"
         );
         let retry = engine.scheduled(&ask, &clock(60_003)).unwrap();
         let next = engine
@@ -5946,7 +5949,14 @@ mod tests {
             }
             let result = recovered.scheduled(&ask, &clock(4));
             if matches!(phase, DispatchState::Queued | DispatchState::NotSent) {
-                assert!(result.is_err());
+                assert_eq!(
+                    result.unwrap_err().code,
+                    if phase == DispatchState::Queued {
+                        "restart_before_job_started"
+                    } else {
+                        "agent_not_ready"
+                    }
+                );
                 assert_eq!(
                     recovered.scheduled(&ask, &clock(5)).unwrap()["starting"],
                     true

@@ -229,10 +229,12 @@ pub(crate) fn asked(begins: &str, what: &str, at_us: u64) -> ActRequest {
 fn plain(item: &Value) -> String {
     let text = item["text"].as_str().unwrap_or_default().trim();
     if item["missed"] == true {
-        return format!(
-            "I missed {} while I was off.",
-            item["asked"].as_str().unwrap_or("a scheduled skill")
-        );
+        let skill = item["asked"].as_str().unwrap_or("a scheduled skill");
+        return if item["text"].is_string() {
+            format!("I couldn't start {skill} in time.")
+        } else {
+            format!("I missed {skill} while I was off.")
+        };
     }
     if item["kind"] == WORK {
         let stands = item["stands"].as_str().unwrap_or_default();
@@ -1719,6 +1721,14 @@ mod tests {
     fn ana_there(room: &Room) {
         room.no_call.store(true, Ordering::SeqCst);
         *room.world.lock().unwrap() = json!({"people": [{"person": ANA}], "voices_recent": 0});
+    }
+
+    #[test]
+    fn scheduled_skill_refusal_is_not_a_power_loss() {
+        let mut item = json!({"missed":true,"asked":"agenda","text":"agent_not_ready"});
+        assert_eq!(plain(&item), "I couldn't start agenda in time.");
+        item["text"] = Value::Null;
+        assert_eq!(plain(&item), "I missed agenda while I was off.");
     }
 
     #[tokio::test]
