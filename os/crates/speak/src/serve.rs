@@ -43,6 +43,14 @@ const CALLERS: &[Writer] = &[
     Writer::new("pai-seen.service", "pai"),
     Writer::new("pai-mind.service", "pai"),
     Writer::new("pai-act.service", "pai"),
+    // People's programs, by their door.
+    Writer::new("pai-bridge.service", "pai"),
+    // Setup's lines: a changed Wi-Fi, the hotspot, the pinhole, the wipe and the shutdown.
+    Writer::new("pai-setup-wifi@.service", "root"),
+    Writer::new("pai-setup-recover.service", "root"),
+    Writer::new("pai-setup-reset.service", "root"),
+    Writer::new("pai-setup-wipe.service", "root"),
+    Writer::new("lamp-setup-shutdown.service", "root"),
 ];
 /// Between two looks at the sound that comes, while something is said.
 const STEP: Duration = Duration::from_millis(10);
