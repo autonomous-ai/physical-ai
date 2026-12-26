@@ -5,7 +5,7 @@
 //! ended it. No clock of its own: whoever holds it says what time it is.
 use crate::talk::{How, Refused, Talk};
 use pai_msgs::{
-    ActFor, CallKind, CallVerdict, GateHold, GateStop, HearingTurn, LineSource, Output, SaidLine,
+    ActFor, CallVerdict, GateHold, GateStop, HearingTurn, LineSource, Output, SaidLine,
     SpeakerPlayed, StopBy, TalkPiece, TurnState, VoiceSaying, Went,
 };
 
@@ -191,6 +191,8 @@ impl Desk {
         let why = match stop.by {
             StopBy::Said => "stopped",
             StopBy::Touch => "touched",
+            // They may want the rest: `pai-mind` keeps it.
+            StopBy::Wait => "user_interrupted",
         };
         for saying in &mut self.asks {
             if saying.ask.asked_us <= stop.said() {
@@ -246,17 +248,6 @@ impl Desk {
             return;
         }
         self.settled(&verdict.line, verdict.called.open);
-        if verdict.kind == Some(CallKind::Pause) {
-            // "Wait" ends what was being said as they began, also where its line was let go before:
-            // of a sound nobody could read, `hearing/turn` says that it had no words.
-            let began_us =
-                (verdict.at_us).saturating_sub(u64::from(verdict.waited_ms).saturating_mul(1_000));
-            for saying in &mut self.asks {
-                if saying.ask.asked_us <= began_us && saying.words.way.under_way() {
-                    saying.end("user_interrupted", Some(PERSON.to_owned()));
-                }
-            }
-        }
     }
 
     /// Whether a mind is there to say it.

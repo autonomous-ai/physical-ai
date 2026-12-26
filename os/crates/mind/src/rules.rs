@@ -96,6 +96,7 @@ pub fn hold(world: Option<&Value>) -> GateHold {
         scopes: held(world),
         why,
         word_us: None,
+        told_to_wait: None,
     }
 }
 

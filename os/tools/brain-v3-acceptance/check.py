@@ -6262,6 +6262,7 @@ def scene_first_joke(messages, report, args, requests):
 
 
 HOLD_AT_US = 500_000        # the hold comes with the hearing (PM 13:16: "at once")
+WAIT_KNOWN_US = 3_000_000  # a "wait", or the words after it, is in `world/state` this soon: its line settled, then said
 HOLD_LIFTS_US = 1_000_000   # its words lift it at once
 HOLD_ALONE_US = 1_500_000   # with nobody speaking, it lifts once the ears have decided so, 0.3 s behind the sound
 
@@ -6335,8 +6336,8 @@ def body_obeys(messages, report, held, lifted):
 
 
 def scene_first_hold_wait(messages, report, args, requests):
-    """The hold, then "wait": held at once on the wordless hearing, lifted at the wait (the talker's pause holds the rest),
-    quiet until "go on", then on again."""
+    """The hold, then "wait": held at once on the wordless hearing, lifted at the wait, which ends what runs and is known to
+    the lamp until somebody speaks to it (contract 0.341): quiet until "go on", then on again."""
     found = unnamed_hearing(messages, report)
     lines = heard_lines(messages)
     waits = [m for m in lines if re.fullmatch(r"\W*wait\W*", m.payload["text"].lower())]
@@ -6349,10 +6350,21 @@ def scene_first_hold_wait(messages, report, args, requests):
         report.check(lifted is not None and lifted.at_us - waits[0].at_us <= HOLD_LIFTS_US, "wait-lifts",
                      f"move no longer held {max(0, lifted.at_us - waits[0].at_us) / 1000:.0f} ms after the wait" if lifted
                      else "move still held after the wait")
+    at = waits[0].at_us
+    asked = [m for m in on(messages, STOPS) if at - HOLD_AT_US <= m.at_us <= at + 1_000_000 and m.payload.get("by") == "wait"]
+    report.check(len(asked) == 1, "wait-ends-it", "the gate asks once that what runs ends" if len(asked) == 1
+                 else f"the gate asked {len(asked)} times that what runs ends, within 1 s of the wait")
     states = on(messages, "voice/state")
     go = [m for m in lines if m.at_us > waits[0].at_us and re.search(r"\bgo on\b", m.payload["text"].lower())]
     if not need(report, go, "the-go-on", "a heard \"go on\" after it"):
         return
+    knows = [(m.at_us, "told_to_wait" in (m.payload.get("signals") or {})) for m in on(messages, "world/state")]
+    meanwhile = [known for when, known in knows if at + WAIT_KNOWN_US <= when < go[0].at_us]
+    report.check(bool(meanwhile) and all(meanwhile), "wait-is-known", "`world/state` says so until somebody speaks" if meanwhile and all(meanwhile)
+                 else f"{meanwhile.count(False)} of {len(meanwhile)} `world/state` between the two say nothing of it")
+    after = [known for when, known in knows if when >= go[0].at_us + WAIT_KNOWN_US]
+    report.check(bool(after) and not any(after), "wait-is-over", "`world/state` says it no more after the go on" if after and not any(after)
+                 else f"{after.count(True)} of {len(after)} `world/state` after the go on say so still")
     spoke = [m for m in states if heard.at_us + STOP_WITHIN_US < m.at_us < go[0].at_us and m.payload.get("state") == "speaking"]
     report.check(not spoke, "holds", "quiet from the sound to the go on" if not spoke else f"speaking at {ns(spoke)}")
     again = [m for m in states if m.n > go[0].n and m.at_us <= go[0].at_us + GO_ON_WITHIN_US * args.speed
@@ -6373,7 +6385,7 @@ def scene_first_hold_stop(messages, report, args, requests):
     if held:
         held_until(messages, report, held, stops[0])
     at = stops[0].at_us
-    gated = [m for m in on(messages, STOPS) if at - HOLD_AT_US <= m.at_us <= at + 1_000_000]
+    gated = [m for m in on(messages, STOPS) if at - HOLD_AT_US <= m.at_us <= at + 1_000_000 and m.payload.get("by") == "said"]
     report.check(bool(gated), "gate-stop", f"a person's stop {(gated[0].at_us - at) / 1000:.0f} ms after the stop"
                  if gated else "no person's stop within 1 s of the stop")
     states = on(messages, "voice/state")
@@ -6391,7 +6403,7 @@ def scene_first_hold_new_wish(messages, report, args, requests):
     if not need(report, stops, "the-stop", "a heard \"stop\"") or not need(report, wishes, "the-wish", "a wish after it"):
         return
     at, wish = stops[0].at_us, wishes[0].at_us
-    gated = [m for m in on(messages, STOPS) if at - HOLD_AT_US <= m.at_us <= at + 1_000_000]
+    gated = [m for m in on(messages, STOPS) if at - HOLD_AT_US <= m.at_us <= at + 1_000_000 and m.payload.get("by") == "said"]
     if not need(report, gated, "gate-stop", "a person's stop within 1 s of it"):
         return
     free = next((m for m in on(messages, "gate/hold") if m.at_us > gated[0].at_us and "all" not in (m.payload.get("scopes") or [])), None)

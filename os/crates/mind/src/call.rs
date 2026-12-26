@@ -764,7 +764,7 @@ impl Call {
         let known = self.lines.iter().find(|known| known.id == line);
         let ended_us = known
             .and_then(|known| known.ended_us)
-            .filter(|_| kind == CallKind::Stop);
+            .filter(|_| kind != CallKind::Start);
         self.more.push(CallVerdict {
             line,
             called: Called {
