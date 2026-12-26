@@ -40,6 +40,7 @@ use std::{
 
 #[path = "answers_aloud/story.rs"]
 mod story;
+#[path = "answers_aloud/turns.rs"]
 mod turns;
 
 const EACH: usize = 40;
