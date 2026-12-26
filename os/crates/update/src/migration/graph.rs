@@ -10,7 +10,6 @@ use super::{
     transaction::{self, publish},
 };
 use crate::{install, manifest, records, regular_file, unit::activation, world::Systemd};
-pub(crate) use dropins::image_dropin;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,

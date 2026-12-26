@@ -313,7 +313,10 @@ mod tests {
                 "pai-voice",
                 include_str!("../../../crates/voice/pai-voice.service"),
             ),
-            ("pai-speak", include_str!("../../speak/pai-speak.service")),
+            (
+                "pai-speak",
+                include_str!("../../../deploy/product/pai-speak.service"),
+            ),
             (
                 "pai-world",
                 include_str!("../../../deploy/product/pai-world.service"),
