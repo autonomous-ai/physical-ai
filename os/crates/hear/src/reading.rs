@@ -43,6 +43,9 @@ pub enum Told {
     Grew(String),
     /// All that was said by the pause since then; none when there are no words, or speech to text didn't tell in time.
     Paused(u64, Option<String>),
+    /// What a called line's second reading, begun at the pause since then, has of it, while they still pause. It goes with
+    /// the line too, once that is over ([`Ahead`]).
+    Better(u64, String),
     /// The line is over and this is how its reading went. The last.
     Read(Read),
     /// As [`Told::Read`], of a line that was read whole in one request.
@@ -108,6 +111,8 @@ pub async fn read(
 ) -> Option<(Vec<i16>, Ahead)> {
     let (mut sound, mut words) = (Vec::new(), Words::default());
     let mut ahead = Ahead::new();
+    // Since when they paused as that began, until it is told.
+    let mut ahead_of = None;
     if live.is_none() {
         told(Told::Broke("no live connection as it began".into()));
     }
@@ -135,7 +140,7 @@ pub async fn read(
                     Some(Sound::Over { spoke }) => break spoke,
                     Some(Sound::Speaks) => {
                         (pause, said_all) = (None, false);
-                        ahead = Ahead::new();
+                        (ahead, ahead_of) = (Ahead::new(), None);
                         true
                     }
                     Some(Sound::Pause {
@@ -146,6 +151,7 @@ pub async fn read(
                         if called {
                             let (whole, sound) = (whole.clone(), sound.clone());
                             ahead.spawn(async move { whole_read(&whole, &sound).await });
+                            ahead_of = Some(since_us);
                         }
                         let rest = live.as_mut().map(|live| Rest::ask(live, &words, spoke));
                         let taken = rest.is_none_or(|rest| rest.is_some());
@@ -168,6 +174,16 @@ pub async fn read(
                     live = None;
                     told(Told::Broke("speech to text takes no more sound".into()));
                 }
+            }
+            Some(read) = ahead.join_next(), if ahead_of.is_some() => {
+                if let Ok(read) = read {
+                    if let (Some(since_us), Read::Words(words)) = (ahead_of, &read.0) {
+                        told(Told::Better(since_us, words.clone()));
+                    }
+                    // Here for the line, should it be over in this pause.
+                    ahead.spawn(std::future::ready(read));
+                }
+                ahead_of = None;
             }
             said = next(&mut live) => match said {
                 Ok(heard) => {
@@ -429,6 +445,45 @@ mod tests {
         };
         let (last, _) = tokio::join!(ends, reads);
         assert_eq!(last, Some(words("Hey Lamp.")));
+    }
+
+    /// A line called already is read whole from its pause on: told there, and it goes with the line when that is over in the
+    /// pause. When they go on, what was read of half a line is let go.
+    #[tokio::test]
+    async fn a_called_lines_better_words_are_told_at_its_pause() {
+        for goes_on in [false, true] {
+            let whole = whole("200 OK", "Hey Lamp, what's this?").await;
+            let live = live(&["Hey Lamp what is", "not asked for"], Then::Stays).await;
+            let (says, sounds) = mpsc::unbounded_channel();
+            let (tells, mut told) = mpsc::unbounded_channel();
+            says.send(Sound::Heard(vec![9; 16_000])).unwrap();
+            says.send(Sound::Heard(vec![0; 3_200])).unwrap();
+            says.send(Sound::Pause {
+                since_us: 7,
+                spoke: 1.0,
+                called: true,
+            })
+            .unwrap();
+            let reads = read(Some(live), &whole, sounds, |one| tells.send(one).unwrap());
+            let speaks = async move {
+                let better = loop {
+                    if let Some(Told::Better(since_us, words)) = told.recv().await {
+                        break (since_us, words);
+                    }
+                };
+                if goes_on {
+                    says.send(Sound::Speaks).unwrap();
+                }
+                says.send(Sound::Over { spoke: 1.0 }).unwrap();
+                better
+            };
+            let (better, read) = tokio::join!(speaks, reads);
+            assert_eq!(better, (7, "Hey Lamp, what's this?".to_owned()));
+            let (_, mut ahead) = read.expect("the line's sound");
+            let ahead = ahead.join_next().await.map(|read| read.unwrap().0);
+            let words = Read::Words("Hey Lamp, what's this?".into());
+            assert_eq!(ahead, (!goes_on).then_some(words));
+        }
     }
 
     /// It hadn't heard all of it when it was asked: "Hey" for "Hey Lamp." (hear-m2, 24 Dec). Asked again, it has. One

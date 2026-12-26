@@ -443,6 +443,13 @@ impl Ear {
                         self.asks(until_us, words.as_deref());
                     }
                 }
+                Heard::First(Told::Better(until_us, words)) => {
+                    if self.lines.open() == Some(line.as_str())
+                        && let Some(line) = self.lines.better(until_us, &words)
+                    {
+                        self.say_line(&line);
+                    }
+                }
                 Heard::First(Told::Broke(why)) => log(&format!("line {line}: {why}")),
                 Heard::First(Told::Read(read)) => self.first(&line, read),
                 Heard::First(Told::Whole(read)) => {

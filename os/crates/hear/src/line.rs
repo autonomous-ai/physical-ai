@@ -5,7 +5,7 @@
 //! **Each line stands for itself.** One that is over waits here for its words while the next is already open, and the
 //! next is never kept waiting for them.
 use pai_msgs::{
-    Called, HeardBy, HeardSound, HearingLine, HearingTurn, OpenLine, OpenedBy, TurnState,
+    Called, HeardBy, HeardSound, HearingLine, HearingTurn, OpenLine, OpenedBy, ReadAgain, TurnState,
 };
 
 /// How the reading of a whole line went.
@@ -206,6 +206,27 @@ impl Lines {
             until_us: Some(until_us),
             person_sure: told.person_sure,
             sound: Some(told.sound(until_us)),
+            ..told.line()
+        })
+    }
+
+    /// The same, read again by the better reader. What it grew by stays the first reader's: this is told once more, whole,
+    /// when the line is over.
+    pub fn better(&self, until_us: u64, words: &str) -> Option<HearingLine> {
+        let told = self.open.as_ref()?;
+        if told.state != TurnState::Pausing || told.since_us != until_us {
+            return None;
+        }
+        let sound = HeardSound {
+            heard_by: Some(HeardBy::Nova),
+            ..told.sound(until_us)
+        };
+        Some(HearingLine {
+            until_us: Some(until_us),
+            person_sure: told.person_sure,
+            words: Some(kept(words)?),
+            sound: Some(sound),
+            again: Some(ReadAgain::Better),
             ..told.line()
         })
     }

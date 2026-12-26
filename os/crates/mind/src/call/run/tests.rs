@@ -336,6 +336,22 @@ async fn a_stop_word_over_its_story_is_asked_about_with_what_it_was_saying() {
     );
 }
 
+/// The better words at a pause aren't how the line's second reading went: more may be said, and it is over later.
+#[test]
+fn better_words_at_a_pause_end_no_line() {
+    let mut line = json!({"line": "l-1", "final": false, "called": {"open": false, "why": null}, "who": null,
+        "start_us": 1_000, "words": "Hey Lamp, what's this?", "until_us": 2_000, "again": "better"});
+    let read = |line: &serde_json::Value| {
+        let line: HearingLine = serde_json::from_value(line.clone()).unwrap();
+        assert_eq!(line.check(), Ok(()));
+        aloud::how_it_went(&line).map(|went| went.words)
+    };
+    assert_eq!(read(&line), None);
+    line["final"] = true.into();
+    line["until_us"] = serde_json::Value::Null;
+    assert_eq!(read(&line).as_deref(), Some("Hey Lamp, what's this?"));
+}
+
 /// Until `stop/settled` says that every word up to `until_us` is known.
 async fn until(known: &mut Subscriber, until_us: u64) {
     let by = Instant::now() + Duration::from_secs(5);

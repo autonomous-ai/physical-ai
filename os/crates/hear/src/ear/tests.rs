@@ -533,10 +533,26 @@ fn a_line_called_already_is_read_again_from_its_pause_on() {
         second > first + 32_000,
         "all of the line: {first}, {second}"
     );
+    // Told at the pause it was read from, once, for the same moment as the first words there.
+    let (mut paused, mut better) = (Vec::new(), Vec::new());
     while let Some(message) = room.lines.recv(Duration::from_millis(200)).unwrap() {
         let line: HearingLine = message.parse().unwrap();
+        assert_eq!(line.check(), Ok(()));
         assert!(!line.r#final, "it isn't over yet");
+        match line.again {
+            None => paused.extend(line.until_us),
+            Some(again) => {
+                assert_eq!(again, ReadAgain::Better);
+                assert_eq!(line.sound.as_ref().unwrap().heard_by, Some(HeardBy::Nova));
+                better.push((line.until_us.unwrap(), line.words.unwrap()));
+            }
+        }
     }
+    let (last_us, words) = better.last().expect("the better words at the pause");
+    assert_eq!(words, "better words and more");
+    assert!(better.len() <= 2, "each reading once");
+    // With nobody there to ask, the first words aren't told at a pause: these are.
+    assert!(paused.is_empty() || paused.last() == Some(last_us));
     room.hears(1_000, false);
     assert_eq!(room.over().again, Some(ReadAgain::Coming));
     let better = room.over();
