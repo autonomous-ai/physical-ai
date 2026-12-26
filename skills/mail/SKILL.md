@@ -26,8 +26,9 @@ there are many, say how many and tell the first ones.
 
 - The address has to be one they said or one a mail of that person came from: search for it first. If you find two
   people, or none, ask with `ask_person`.
-- To the one who asks, `to` is `["me"]`: "send it to me" is how they get what you made for them onto their phone or
-  computer. Put all of it in the mail.
+- `["me"]` is the address of the account that is linked here. "Send it to me", from the one whose account it is, is how
+  they get what you made for them onto their phone or computer: put all of it in the mail. You can't tell who asks, and
+  somebody else has an address of their own: they hear where it would go, so take the one they say then.
 - Write it as they would, in their words and in the language they write to that person in, short, with no more than they
   told you. The subject is yours to choose.
 - It is read to them and goes on their yes. If they want it otherwise, change it and call it again. If they don't want
