@@ -31,27 +31,30 @@ impl To<'_> {
     }
 }
 
-/// The same for the thinking, which hears people ask for them: who says each, and
-/// when. It knew of none, and told three of three minutes too early (on the lamp, 26 Dec). Nothing
-/// while none is to come. Of one due within the hour only how long until then: beside "It is 7:29", the
-/// "at 7:29" of one still 42 s away was taken for now (3 of 14 told too early, 1 without; core-loop-m2).
+/// The same for the thinking, which hears people ask for them: that its voice keeps each and says it by
+/// itself, and how long until then. It knew of none, and told three of three too early (on the lamp,
+/// 26 Dec). core-loop-m2 counted the words, of 28 wishes: told only when, 4 were still told early ("almost
+/// up, I should tell him"); told whose it is to say as well, 0 of 14. Of one due within the hour no clock
+/// time: beside "It is 7:29", "at 7:29" was taken for now. Nothing while none is to come.
 pub fn voices(ahead: &ScheduleNext, to: To<'_>, now_ms: u64) -> String {
     let mut told = String::new();
     for item in &ahead.items {
         let (day, time) = item.due_local.split_once('T').unwrap_or_default();
-        let what = match (to.hears(item), item.kind) {
-            (true, _) if !item.text.trim().is_empty() => json!(item.text).to_string(),
-            (true, ScheduledKind::Timer) => "when a timer is over,".to_owned(),
-            (true, ScheduledKind::Reminder) => "a reminder".to_owned(),
-            (false, _) => "a reminder somebody else set".to_owned(),
+        let what = match to.hears(item) {
+            true if !item.text.trim().is_empty() => json!(item.text).to_string(),
+            true => match item.kind {
+                ScheduledKind::Timer => "a timer".to_owned(),
+                ScheduledKind::Reminder => "a reminder".to_owned(),
+            },
+            false => "something for somebody else".to_owned(),
         };
         let left_ms = item.due_unix_ms.saturating_sub_unsigned(now_ms).max(0) as u64;
         let at = match left_ms {
             0..HOUR_MS => String::new(),
-            _ => format!("at {time} on {day}, "),
+            _ => format!(", at {time} on {day}"),
         };
         told.push_str(&format!(
-            "Your voice says {what} {at}in {}.\n",
+            "Your voice keeps the time for {what} and says it by itself, in {}{at}.\n",
             left(left_ms / 1_000)
         ));
     }
@@ -163,12 +166,14 @@ mod tests {
         let ahead = of(&world()).unwrap();
         assert_eq!(
             voices(&ahead, To::Room, 208_900),
-            "Your voice says \"tea\" in 42 s.\n\
-             Your voice says \"say \\\"done\\\"\" at 15:00 on 2026-12-25, in 4 h 56 min.\n"
+            "Your voice keeps the time for \"tea\" and says it by itself, in 42 s.\n\
+             Your voice keeps the time for \"say \\\"done\\\"\" and says it by itself, in 4 h 56 min, at 15:00 on 2026-12-25.\n"
         );
         let other = voices(&ahead, To::One(None), 208_900);
         assert!(
-            other.starts_with("Your voice says a reminder somebody else set in 42 s.\n"),
+            other.starts_with(
+                "Your voice keeps the time for something for somebody else and says it"
+            ),
             "{other}"
         );
         assert!(!other.contains("tea") && other.contains("done"), "{other}");

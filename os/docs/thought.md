@@ -724,8 +724,8 @@ blue?". It has said so far: "Blue light scatters"`. What to do about it is the m
 **What its own voice still owes** (`signals.looking`, 0.315, `stream::Owed`): a look-up goes on after the answer that said "let me
 look". `Your voice is answering "will it rain in London tomorrow?": it has been looking it up for 3 s, and tells them itself what it
 finds.` The same of work a person gave the agent, until they were told what came of it (`tasks/progress`). And each timer and
-reminder (`self.timers`, `pai_mind::timers::voices`): `Your voice says "stretch" in 42 s.` Only one due later than in an hour has its
-clock time too: beside "It is 7:29", "at 7:29" was taken for now. Without these it answered the question itself, and told a
+reminder (`self.timers`, `pai_mind::timers::voices`): `Your voice keeps the time for "stretch" and says it by itself, in 42 s.` Only
+one due later than in an hour has its clock time too: beside "It is 7:29", "at 7:29" was taken for now. Without these it answered the question itself, and told a
 reminder as soon as it guessed that the time was over.
 
 ## `thought/step`
