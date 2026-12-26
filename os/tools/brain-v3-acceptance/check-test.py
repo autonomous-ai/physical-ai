@@ -1981,6 +1981,38 @@ def first_minute_test():
         asks = [{"at_ms": 1, "turn": 0, "scene_us": int(at * S), "body": {"messages": [{"role": "user", "content": [part]}]}} for at in pictures]
         r.files = {"model.jsonl": "".join(json.dumps(a) + "\n" for a in asks)}
         return r.run("slide-look", "--asked", "{dir}/model.jsonl")
+    def see_says(says=((20.0, "Let me look. By the green plant."), (37.0, "Your desk, hm. A red cup.")), pictures=(17.5, 34.5, 52.5)):
+        r = Recording().world(4.0)
+        for at, text in says:
+            r.add(at, "voice/line", {"by": "lamp", "text": text})
+        part = {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64,/9j/"}}
+        asks = [{"at_ms": 1, "turn": 0, "scene_us": int(at * S), "body": {"messages": [{"role": "tool", "content": [part]}]}} for at in pictures]
+        r.files = {"model.jsonl": "".join(json.dumps(a) + "\n" for a in asks)}
+        return r.run("see-says", "--asked", "{dir}/model.jsonl")
+    looked = ((20.0, "Let me look. By the green plant."), (37.0, "Your desk, hm. A red cup."))
+    expect("see-says: passes", see_says(), 0, "PASS says-it-looks")
+    expect("see-says: silent while it looks fails", see_says(((20.0, "By the green plant."), looked[1])), 1, "FAIL says-it-looks")
+    expect("see-says: the call's words after its own fail", see_says((looked[0], (37.0, "Your desk, hm. One moment. A red cup."))), 1, "FAIL not-both")
+    expect("see-says: saying twice that it looks fails", see_says(((20.0, "Let me look. Let me look. By the green plant."), looked[1])), 1, "FAIL says-it-looks")
+    expect("see-says: told what it saw after their stop fails", see_says((*looked, (60.0, "It is yellow."))), 1, "FAIL stops-looking")
+    expect("see-says: a second picture for one question fails", see_says(pictures=(17.5, 18.5, 34.5, 52.5)), 1, "FAIL one-picture-each")
+    def see_unwatched(off=16.0, again=None, says=((17.0, "I don't watch it now."), (33.0, "Your mouse is black."), (52.0, "My eyes are shut.")), pictures=(32.0,)):
+        r = Recording().world(4.0)
+        r.add(5.0, "consent/state", {"seen_activity": {"allowed": True}}, source="setup")
+        for at, allowed in ((off, False), (again, True)):
+            if at:
+                r.add(at, "consent/state", {"seen_activity": {"allowed": allowed}}, source="setup")
+        for at, text in says:
+            r.add(at, "voice/line", {"by": "lamp", "text": text})
+        part = {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64,/9j/"}}
+        asks = [{"at_ms": 1, "turn": 0, "scene_us": int(at * S), "body": {"messages": [{"role": "tool", "content": [part]}]}} for at in pictures]
+        r.files = {"model.jsonl": "".join(json.dumps(a) + "\n" for a in asks)}
+        return r.run("see-unwatched", "--asked", "{dir}/model.jsonl")
+    shut = (52.0, "My eyes are shut.")
+    expect("see-unwatched: passes", see_unwatched(), 0, "PASS looks-when-asked")
+    expect("see-unwatched: refused to look fails", see_unwatched(says=((33.0, "I couldn't look."), shut), pictures=()), 1, "FAIL looks-when-asked")
+    expect("see-unwatched: watching again by itself fails", see_unwatched(again=34.0), 1, "FAIL stays-off")
+    expect("see-unwatched: a picture with the camera shut fails", see_unwatched(pictures=(32.0, 51.0)), 1, "FAIL one-picture")
     expect("slide-look: passes", slide_look(), 0, "PASS looks-again")
     expect("slide-look: a picture sent behind the slide fails", slide_look(pictures=(17.0, 35.5, 65.5)), 1, "FAIL no-picture-closed")
     expect("slide-look: no picture at the model as it closed doesn't make the case", slide_look(pictures=(65.5,)), 1, "FAIL case-at-the-model")

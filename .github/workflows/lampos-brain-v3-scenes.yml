@@ -667,6 +667,14 @@ jobs:
         if: matrix.part == 1 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py slide-look --root "$HOME/.p" --no-build
         continue-on-error: true
+      - name: "it says that it looks before it has seen anything, once, and a stop while it looks ends it"
+        if: matrix.part == 1 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py see-says --root "$HOME/.p" --no-build
+        continue-on-error: true
+      - name: "asked not to watch, it still looks once when they ask it to, and not behind a shut slide"
+        if: matrix.part == 1 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py see-unwatched --root "$HOME/.p" --no-build
+        continue-on-error: true
       - name: "a reminder due while someone talks waits for their pause, and is said once"
         if: matrix.part == 1 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py reminder --root "$HOME/.p" --no-build

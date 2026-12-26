@@ -904,8 +904,9 @@ pub trait Senses: Send + Sync + 'static {
         None
     }
     /// The camera's newest picture ([`see`]), taken at `since_us` or later on the host's monotonic
-    /// clock (0: whenever), or why there is none: none by default. Blocking.
-    fn see(&self, _since_us: u64) -> Result<see::Seen, &'static str> {
+    /// clock (0: whenever), or why there is none: none by default. `they_asked`: a person's own words
+    /// ask for it now, which is their yes to this one also while the lamp doesn't watch. Blocking.
+    fn see(&self, _since_us: u64, _they_asked: bool) -> Result<see::Seen, &'static str> {
         Err(see::why::AWAY)
     }
     /// What is set up of one of [`status::OF`], as the model is told it ([`status`]): away by
@@ -1500,7 +1501,8 @@ pub fn prompt_remembering(
 
 /// What is on and off now of what the lamp does by itself, by the names `set_setting` takes. Told
 /// nothing, the talker took "stop watching my desk" for talk and said that it had stopped, and "send
-/// the reports again" for a stop (the main test lamp, 25 Dec).
+/// the reports again" for a stop (the main test lamp, 25 Dec). While it doesn't watch it is also told what is
+/// still so of a look they ask for: what else it is told then says that its eyes are shut.
 pub fn set_note(set: &[(&str, bool)]) -> String {
     if set.is_empty() {
         return String::new();
@@ -1508,11 +1510,15 @@ pub fn set_note(set: &[(&str, bool)]) -> String {
     let each: Vec<String> = (set.iter())
         .map(|(name, on)| format!("{name} is {}", if *on { "on" } else { "off" }))
         .collect();
-    format!(
+    let mut note = format!(
         "\n\nYour settings now: {}. Only {} changes one.",
         each.join(", "),
         acts::SET_SETTING
-    )
+    );
+    if set.contains(&(pai_msgs::WATCHING_DESK, false)) {
+        note.push_str(see::UNWATCHED);
+    }
+    note
 }
 
 /// What the talker is told when the stream has said nothing of what it sees. Told nothing, it made
@@ -4287,7 +4293,8 @@ impl Mind {
     ) -> Value {
         let senses = self.senses.clone();
         let since_us = there.map_or(0, |(_, since_us)| since_us);
-        let seen = tokio::task::spawn_blocking(move || senses.see(since_us)).await;
+        let they_asked = !line.is_note() && !self.at_its_time(&line.line);
+        let seen = tokio::task::spawn_blocking(move || senses.see(since_us, they_asked)).await;
         let (told, bytes) = match seen {
             Ok(Ok(seen)) => {
                 let world = self.world().await;
