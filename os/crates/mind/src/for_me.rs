@@ -70,7 +70,7 @@ pub enum Who {
 pub struct Before {
     /// The world's event number. A line's age changes between pause and final.
     pub event: u64,
-    /// A settled call on this heard line. Silence and a reply prove nothing by themselves.
+    /// A settled call worth showing beside these words. Silence alone proves nothing.
     pub called: Option<Called>,
     pub ago_s: u64,
     pub who: Who,
@@ -240,36 +240,52 @@ impl Heard {
         let judgments: HashMap<_, _> = entries()
             .filter_map(|entry| Some((entry.r#ref.as_deref()?, entry.judged?)))
             .collect();
-        let before = entries().filter_map(|entry| {
-            let (who, words) = match (&entry.heard, &entry.said) {
-                (Some(heard), _) if entry.r#ref.as_ref() != Some(&line.line) => {
-                    let voice = heard.sound.and_then(|sound| sound.voice);
-                    let who = who_said(heard.face.as_deref(), voice, world);
-                    (who, heard.words.clone()?)
-                }
-                // The voice's own line of care is in the list without its words.
-                (_, Some(said)) if said.text.is_empty() => (Who::Lamp, UNTOLD.to_owned()),
-                (_, Some(said)) => (Who::Lamp, said.text.clone()),
-                _ => return None,
-            };
-            let ago_s = (over_us - entry.at_us) / 1_000_000;
-            let called = entry.heard.as_ref().and_then(|heard| {
-                entry
-                    .r#ref
-                    .as_deref()
-                    .and_then(|id| judgments.get(id).copied())
-                    .or(heard.called)
-            });
-            Some(Before {
-                event: entry.n,
-                called,
-                ago_s,
-                who,
-                words,
-            })
-        });
         let voice = line.sound.and_then(|sound| sound.voice);
         let who = who_said(line.face.as_deref(), voice, world);
+        let mut before = Vec::new();
+        let mut next_voice = voice;
+        let mut next_who = who.clone();
+        // Look back from the present speaker. A closed turn can also mean
+        // "stop" or "wait", or a call we missed. Tell only what followed it.
+        for entry in entries().rev() {
+            let (speaker, words, called) = match (&entry.heard, &entry.said) {
+                (Some(heard), _) if entry.r#ref.as_ref() != Some(&line.line) => {
+                    let previous = heard.sound.and_then(|sound| sound.voice);
+                    let speaker = who_said(heard.face.as_deref(), previous, world);
+                    let changed = previous.zip(next_voice).is_some_and(|(a, b)| a != b)
+                        && speaker != next_who;
+                    next_voice = previous;
+                    next_who = speaker.clone();
+                    let Some(words) = &heard.words else { continue };
+                    let called = entry
+                        .r#ref
+                        .as_deref()
+                        .and_then(|id| judgments.get(id).copied())
+                        .or(heard.called)
+                        .filter(|call| call.open || changed);
+                    (speaker, words.clone(), called)
+                }
+                (_, Some(said)) => {
+                    next_voice = None;
+                    // The voice's own line of care is in the list without its words.
+                    let words = if said.text.is_empty() {
+                        UNTOLD
+                    } else {
+                        &said.text
+                    };
+                    (Who::Lamp, words.to_owned(), None)
+                }
+                _ => continue,
+            };
+            before.push(Before {
+                event: entry.n,
+                called,
+                ago_s: (over_us - entry.at_us) / 1_000_000,
+                who: speaker,
+                words,
+            });
+        }
+        before.reverse();
         let turned = || {
             // Of the face seen saying this very line: a voice alone can be another's, much alike.
             line.face.as_ref()?;
@@ -310,7 +326,7 @@ impl Heard {
                 (_, Some(look)) => View::Faces(look.it.faces.faces.len()),
                 _ => View::NotKnown,
             },
-            before: before.collect(),
+            before,
             who,
             sounds: Sounds::default(),
             person_sure: line.person_sure,
@@ -458,7 +474,7 @@ fn prior_call(called: Called) -> &'static str {
         Some(CalledWhy::Computer) => " (A computer opened this turn.)",
         Some(CalledWhy::Typed) => " (Someone typed this to you.)",
         Some(CalledWhy::Window) => " (This followed your words.)",
-        None if !called.open => " (You left this alone.)",
+        None if !called.open => " (Another voice spoke next.)",
         None => "",
     }
 }
@@ -1011,12 +1027,14 @@ mod tests {
         let first = world(look(0), entries.clone());
         let heard = Heard::of(&line(None), 102 * S, &first).unwrap();
         let text = told(&heard);
-        assert!(text.contains("voice A said: \"Anna?\" (You left this alone.)"));
+        assert!(text.contains("voice A said: \"Anna?\" (Another voice spoke next.)"));
         assert!(text.contains("voice B said: \"Yes?\"\n"));
         assert!(text.contains("somebody said: \"Hello.\" (You took this to be for you.)"));
-        assert_eq!(text.matches("You left this alone.").count(), 1);
+        assert_eq!(text.matches("Another voice spoke next.").count(), 1);
         assert!(!text.contains("You heard your name."));
-        assert!(!told_at_a_pause(&heard, &[], Duration::ZERO).contains("You left this alone."));
+        assert!(
+            !told_at_a_pause(&heard, &[], Duration::ZERO).contains("Another voice spoke next.")
+        );
         // An earlier decision arrived between this pause and the final line.
         entries[5]["at_us"] = (101 * S).into();
         let last = world(look(0), entries);
@@ -1027,6 +1045,41 @@ mod tests {
             told_at_a_pause(&heard, &[], Duration::ZERO),
             told_at_a_pause(&now, &[], Duration::ZERO)
         );
+    }
+
+    #[test]
+    fn stopping_or_waiting_is_never_reported_as_ignoring_a_call() {
+        let said = serde_json::json!({"kind":"said","at_us":81*S,"ref":"l-1",
+            "said":{"text":"Which one?","by":"lamp","answers":"l-1"}});
+        let unknown = serde_json::json!({"kind":"heard","at_us":82*S,"ref":"l-2",
+            "heard":{"words":"Yes?","faced":false}});
+        for (previous, current, between, changed) in [
+            (Some(7), Some(7), None, false),
+            (None, Some(8), None, false),
+            (Some(7), None, None, false),
+            (Some(7), Some(8), Some(said), false),
+            (Some(7), Some(8), Some(unknown), false),
+            (Some(7), Some(8), None, true),
+        ] {
+            for words in ["Stop.", "Wait."] {
+                let mut entries = vec![serde_json::json!({"kind":"heard","at_us":80*S,"ref":"l-1",
+                    "heard":{"words":words,"faced":false,"sound":{"for_ms":600,"voice":previous},
+                    "called":{"open":false}}})];
+                entries.extend(between.clone());
+                let room = world(look(0), entries.into());
+                let mut now = line(None);
+                now.sound =
+                    serde_json::from_value(serde_json::json!({"for_ms":900,"voice":current}))
+                        .unwrap();
+                let text = told(&Heard::of(&now, 102 * S, &room).unwrap());
+                assert!(!text.contains("left this alone"));
+                assert_eq!(
+                    text.contains("Another voice spoke next."),
+                    changed,
+                    "{text}"
+                );
+            }
+        }
     }
 
     #[test]
