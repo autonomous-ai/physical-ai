@@ -57,6 +57,8 @@ mod service_call;
 mod services_linked;
 pub mod status;
 pub mod timer_tool;
+/// What the lamp says when it has no answer to give.
+pub mod trouble;
 pub use service_call::{ServiceCall, ServiceResult};
 pub use services_linked::*;
 
@@ -3490,23 +3492,24 @@ impl VoiceMute {
     }
 }
 
-/// What the people at the lamp asked it about speaking up, as typed facts
-/// for the policy (`memory/rules`, `docs/memory-days.md`, "Rules"). The
-/// voice says it when a session opens for someone and when one of their
-/// rules is kept or forgotten; it is kept until the next. Only booleans
-/// and a count: never the words of a rule.
+/// What the people at the lamp asked of it from then on, as facts for its
+/// skills, which read no words (`memory/rules`, contract 0.263). Memory says
+/// it at its start and whenever a wish is kept, taken back, forgotten or
+/// ends; it is kept until the next. Only booleans and a count: never the
+/// words of a wish. In `quiet`, `quiet_mornings`, `hello` and `news` a
+/// `false` or a null means "not known", not that nobody asked: a wish about
+/// speaking up is told to the talk and the stream in its words, and to no
+/// program.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Rules {
-    /// Whose rules, beside the room's: the memory's person id (`p-` and
-    /// 16 hex digits) of the known person at the lamp, or `everyone` when
-    /// nobody was known.
+    /// Whose: `everyone`, as these are the room's.
     pub person: String,
     /// Asked never to speak first, unprompted.
     pub quiet: bool,
     /// Asked not to speak first, unprompted, in the mornings (before noon,
     /// the lamp's local time).
     pub quiet_mornings: bool,
-    /// How many rules, of every kind, the room's and theirs.
+    /// How many of the room's wishes hold, of every kind.
     pub rules: u32,
     /// The greeting on arrival (#883), from rules about it. Absent from a
     /// message of before #813's typed rules: nothing held.
@@ -3517,7 +3520,7 @@ pub struct Rules {
     pub news: Unprompted,
     /// Asked to keep the light on (#1677): the light does not go out when
     /// nobody is there. The room's, whoever asked. Absent from an older
-    /// voice's message: not asked. Written only when true, so a message
+    /// message: not asked. Written only when true, so a message
     /// that holds nothing about the light is as before.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub keep_light_on: bool,

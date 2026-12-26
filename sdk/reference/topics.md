@@ -4156,7 +4156,7 @@ Deciding, remembering and working: the policy, the world, tasks, skills, apps, t
 | [`memory/forgot`](#topic-memory-forgot) | `pai_msgs/MemoryForgot` | event | as it happens | none in 4 s | Memory has forgotten everything it kept under a person, asked by the app or by voice: the person's id only, or none for every person (memory.md). |
 | [`memory/forgot_one`](#topic-memory-forgot_one) | `pai_msgs/MemoryForgotOne` | event | as it happens | not seen on the lamp read | Memory was asked to forget one thing (`forget_about`) and is done, found or not (contract 0.108): `{}`, never what it was about. |
 | [`memory/pages`](#topic-memory-pages) | `pai_msgs/MemoryPages` | latest | at least every 1 s | not seen on the lamp read | How often each of memory's pages was written since memory started (contract 0.115): `run`, `pages` (`person`, `yesterday`, `today`, `place`, `self`, `learned`, `moments`, and `asked`, what was aske… |
-| [`memory/rules`](#topic-memory-rules) | `pai_msgs/Rules` | latest | as it happens | 1 in 4 s | What the people at the lamp asked it about speaking first, as typed facts for the policy (#813, memory.md): `person` (the memory's id `p-<hex>` of the known person, or `everyone`), `quiet` (asked n… |
+| [`memory/rules`](#topic-memory-rules) | `pai_msgs/Rules` | latest | as it happens | 1 in 4 s | What the people at the lamp asked of it from then on, as facts for its skills, which read no words (contract 0.263): `keep_light_on` (#1677), that the light stays on while nobody is there, whoever… |
 | [`memory/today`](#topic-memory-today) | `pai_msgs/MemoryToday` | latest | as it happens | not seen on the lamp read | Today's page and what the room asked of the lamp (contract 0.150): `day` (`YYYY-MM-DD`), `text`, at most 8 KiB, its newest lines when longer, `asked`, each `{id, text}`, and `forgot`, the newest fo… |
 | [`memory/week`](#topic-memory-week) | `pai_msgs/MemoryWeek` | latest | as it happens | not seen on the lamp read | The lamp's own pages of the seven days before today that have one (contract 0.150): `days`, each `{day, text}`, oldest first, at most 8 KiB together, and `forgot`, the newest forget's mark. |
 | [`messages/out`](#topic-messages-out) | `pai_msgs/MessageOut` | event | each good for 600 s | none in 4 s | A short text the lamp sends unasked, for the person's phone: `from` (`skill:<name>`) and `text`, one line of at most 280 bytes; guard mode's news (messages.md, "Unasked texts"). |
@@ -4894,16 +4894,16 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/Rules` v1 · **Kind** latest · **Rate** as it happens · **Seen** 1 in 4 s
 
-What the people at the lamp asked it about speaking first, as typed facts for the policy (#813, memory.md): `person` (the memory's id `p-<hex>` of the known person, or `everyone`), `quiet` (asked never to speak first, unprompted), `quiet_mornings` (asked not to speak first in the mornings, before noon local time, or never), `rules`, how many rules of every kind the room's and theirs hold, and `hello` / `news` (`Unprompted`: `never`, `not_before_minute`, `not_from_minute`, local minute of the day, `not_while_talking`; absent in an older message, nothing held), the greeting's and the unasked news's limits, every typed rule merged, the strictest winning; and `keep_light_on` (#1677), the room's rule to keep the light on, whoever asked (written only when true; absent, as in an older message: not asked). Said by the voice with `PAI_MEMORY_RULES=on` at each session open and each rule kept or forgotten; kept until the next. Never a rule's words
+What the people at the lamp asked of it from then on, as facts for its skills, which read no words (contract 0.263): `keep_light_on` (#1677), that the light stays on while nobody is there, whoever asked (written only when true; absent: not asked), and `rules`, how many of the room's wishes hold. `person` is always `everyone`. In `quiet`, `quiet_mornings`, `hello` and `news` (`Unprompted`), which stay for released programs, `false` or null means "not known", not that nobody asked: what was asked about speaking up is told to the talk and the stream in its words, and to no program. Said by `pai-memory` at its start and whenever a wish is kept, taken back, forgotten or ends; kept until the next. Never a wish's words
 
 Fields of `Rules` (`crates/msgs/src/lib.rs`):
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
-| `person` | string | — | Whose rules, beside the room's: the memory's person id (`p-` and 16 hex digits) of the known person at the lamp, or `everyone` when nobody was known. |
+| `person` | string | — | Whose: `everyone`, as these are the room's. |
 | `quiet` | boolean | — | Asked never to speak first, unprompted. |
 | `quiet_mornings` | boolean | — | Asked not to speak first, unprompted, in the mornings (before noon, the lamp's local time). |
-| `rules` | integer | — | How many rules, of every kind, the room's and theirs. |
+| `rules` | integer | — | How many of the room's wishes hold, of every kind. |
 | `hello` | object, see [`Unprompted`](#type-unprompted) (may be absent) | — | The greeting on arrival (#883), from rules about it. |
 | `news` | object, see [`Unprompted`](#type-unprompted) (may be absent) | — | News the lamp brings unasked: progress and results of work (#765). |
 | `keep_light_on` | boolean (may be absent) | — | Asked to keep the light on (#1677): the light does not go out when nobody is there. |
@@ -7069,9 +7069,9 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/AgentStep` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
-One step of an agent's job, said once done by whoever did it (contract 0.340): `what` (`handed`, `doing`, `asked_leave`, `skill_start`, `skill_call`, `model_call`, `stopped`, `ended`), `engine` (`openclaw`, `hermes`, `codex`, `claude`, `harness` for an agent on a computer, or by the caller's unit `tasks`, `other`; absent where it can't be told, as at a model's call), `agent` (the job's id at its agent, absent likewise), `name` (by `what`: what the job is for, the tool, why it was stopped, the way to the model; at most 40 bytes of `A-Za-z0-9_.:-`, left out when anything else), `outcome` (a code), `bytes_in`, `bytes_out`, `ms` (an end's: since the hand-over), `at_unix_ms`. Never a word handed over or answered, a tool's arguments or result, or the command that asked for leave. Said by `pai-tasks serve`, `pai-skills` and `pai-cloud`, read by Robot Monitor. No skill may read it (`pai-skills` `NEVER_READ`)
+One step of an agent's job, said once done by whoever did it (contract 0.340): `what` (`handed`, `doing`, `asked_leave`, `skill_start`, `skill_call`, `model_call`, `stopped`, `ended`), `engine` (`openclaw`, `hermes`, `codex`, `claude`, `harness` for an agent on a computer, or by the caller's unit `tasks`, `other`; absent where it can't be told, as at a model's call), `agent` (the job's id at its agent, absent likewise), `task` and `store_id` (the work it belongs to, as `tasks/status` names it: both or neither; absent for a job that is no task), `name` (by `what`: what the job is for, the tool, why it was stopped, the way to the model; at most 40 bytes of `A-Za-z0-9_.:-`, left out when anything else), `outcome` (a code), `bytes_in`, `bytes_out`, `ms` (an end's: since the hand-over), `at_unix_ms`. Never a word handed over or answered, a tool's arguments or result, or the command that asked for leave. Said by `pai-tasks serve`, `pai-skills` and `pai-cloud`, read by Robot Monitor. No skill may read it (`pai-skills` `NEVER_READ`)
 
-- **Published by:** `pai-tasks serve`, `pai-skills` and `pai-cloud`, always (contract 0.340): one step of an agent's job, said once it is done by whoever did it: the words handed over, a tool or a phase it went on to, a question for leave, a skill started or called, a model asked, a stop, its end. Which job, a name, how it went, milliseconds and bytes; never a word, a tool's arguments or its result (tasks.md). Off the job's path: a step tries a 64-step queue (`pai_ipc::receipts`), and a full queue or a slow bus drops the step, never the job. No skill may read it (`pai-skills` `NEVER_READ`)
+- **Published by:** `pai-tasks serve`, `pai-skills` and `pai-cloud`, always (contract 0.340): one step of an agent's job, said once it is done by whoever did it: the words handed over, a tool or a phase it went on to, a question for leave, a skill started or called, a model asked, a stop, its end. Which job and which task, a name, how it went, milliseconds and bytes; never a word, a tool's arguments or its result (tasks.md). Off the job's path: a step tries a 64-step queue (`pai_ipc::receipts`), and a full queue or a slow bus drops the step, never the job. No skill may read it (`pai-skills` `NEVER_READ`)
 - **Listened to by:** Robot Monitor: "What its agents did, and where the seconds went"
 
 Fields of `AgentStep` (`crates/msgs/src/agent_step.rs`):
@@ -7081,6 +7081,8 @@ Fields of `AgentStep` (`crates/msgs/src/agent_step.rs`):
 | `what` | one of `handed`, `doing`, `asked_leave`, `skill_start`, `skill_call`, `model_call`, `stopped`, `ended` | — | — |
 | `engine` | string (may be absent) | — | Which agent, as `tasks/status` names it (`openclaw`, `hermes`, `codex`, `claude`), `harness` for one on a computer. |
 | `agent` | string (may be absent) | — | The job's id at its agent. |
+| `task` | integer (may be absent) | — | The work it belongs to, by its number and its store as `tasks/status` names them: both or neither. |
+| `store_id` | string (may be absent) | — | — |
 | `name` | string (may be absent) | — | The step's name, by its `what`. |
 | `outcome` | string | — | How it went, a code. |
 | `bytes_in` | integer | — | Bytes handed over. |
@@ -7095,6 +7097,8 @@ Example values (made up from the type, not from a lamp):
   "what": "handed",
   "engine": "example",
   "agent": "example",
+  "task": 1,
+  "store_id": "example",
   "name": "example",
   "outcome": "example",
   "bytes_in": 1,

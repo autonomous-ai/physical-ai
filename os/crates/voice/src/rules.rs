@@ -15,9 +15,8 @@
 //!   never returns a rule, and a rule is never told to anyone else.
 //! - **Told to each new session** ([`note`]): the room's, and the known
 //!   person's after them: every rule, at most six a scope ([`admit`]).
-//! - **A typed fact for the policy** ([`facts`], `pai_msgs::Rules` on
-//!   `memory/rules`): whether someone asked the lamp not to speak first,
-//!   at all or in the mornings. Never the words of a rule.
+//! - **The typed fact** (`pai_msgs::Rules` on `memory/rules`) is
+//!   `pai-memory`'s to say, from the same store.
 //!
 //! No word of a rule is ever logged.
 
@@ -26,11 +25,7 @@
 use pai_gemini::{Tool, ToolCall};
 use serde_json::{Value, json};
 use std::{
-    path::{Path, PathBuf},
-    sync::{
-        Condvar, Mutex, OnceLock,
-        mpsc::{Receiver, SyncSender, sync_channel},
-    },
+    sync::OnceLock,
     time::{Duration, Instant},
 };
 
@@ -60,7 +55,6 @@ const QUIET_MORNINGS: &str = "[quiet_mornings] ";
 const TYPED: &str = "[unprompted ";
 
 static ON: OnceLock<bool> = OnceLock::new();
-static BUS: OnceLock<PathBuf> = OnceLock::new();
 
 pub fn from_environment() -> bool {
     pai_env::var(ENVIRONMENT).ok().as_deref() == Some("on")
@@ -97,15 +91,6 @@ pub(crate) fn switch(on: bool) {
 
 pub fn on() -> bool {
     ON.get() == Some(&true) || on_for_test()
-}
-
-/// Where the typed fact is published: the bus's root, when the voice has a
-/// bus. Without it the rules still work; the policy is not told. With the
-/// bus, the room's rules are read from the memory on `memory` and said at
-/// once (#1747): one call, so the start's fact is never left out.
-pub fn bus_on(root: &Path, memory: &Path) {
-    let _ = BUS.set(root.to_owned());
-    crate::remember::tell_rules_at_start(memory.to_owned());
 }
 
 pub fn tools() -> Vec<Tool> {
@@ -456,20 +441,6 @@ fn limits(mark: &str) -> (pai_msgs::Unprompted, bool, bool, bool) {
     )
 }
 
-/// Every limit of both, the strictest winning: the latest `not_before`,
-/// the earliest `not_from`.
-fn strictest(a: pai_msgs::Unprompted, b: pai_msgs::Unprompted) -> pai_msgs::Unprompted {
-    pai_msgs::Unprompted {
-        never: a.never || b.never,
-        not_before_minute: a.not_before_minute.max(b.not_before_minute),
-        not_from_minute: match (a.not_from_minute, b.not_from_minute) {
-            (Some(a), Some(b)) => Some(a.min(b)),
-            (a, b) => a.or(b),
-        },
-        not_while_talking: a.not_while_talking || b.not_while_talking,
-    }
-}
-
 /// What the model is told for a number not given or not one of theirs:
 /// nothing was removed.
 fn which() -> Value {
@@ -778,26 +749,6 @@ pub fn note(room: &[Rule], theirs: Option<&[Rule]>) -> String {
     note
 }
 
-/// The typed fact for the policy: the room's rules and theirs together.
-pub fn facts(person: Option<&str>, room: &[Rule], theirs: &[Rule]) -> pai_msgs::Rules {
-    let all = || room.iter().chain(theirs);
-    pai_msgs::Rules {
-        person: person.unwrap_or("everyone").to_owned(),
-        quiet: all().any(|rule| rule.quiet),
-        quiet_mornings: all().any(|rule| rule.quiet || rule.quiet_mornings),
-        rules: u32::try_from(all().count()).unwrap_or(u32::MAX),
-        hello: all()
-            .map(|rule| rule.hello)
-            .fold(Default::default(), strictest),
-        news: all()
-            .map(|rule| rule.news)
-            .fold(Default::default(), strictest),
-        // The room's (#1677): the light is one thing everyone at the lamp
-        // shares, and it goes out only when nobody is there.
-        keep_light_on: room.iter().any(|rule| rule.keep_light_on),
-    }
-}
-
 /// Whether `call` keeps a rule about the light: kept in the room's scope,
 /// whoever says it (#1677, the first builder on 19 Oct).
 pub fn keeps_light(call: &ToolCall) -> bool {
@@ -813,142 +764,9 @@ pub fn forgets_light(call: &ToolCall) -> bool {
         && call.args.get("about").and_then(Value::as_str) == Some("light")
 }
 
-/// Say the fact on `memory/rules`, kept until the next, from a thread of its
-/// own: the bus's file work never holds up a session's note or a call.
-/// Coalescing: only the newest fact waits, and an older one not yet said is
-/// replaced. A bus that cannot be used is said once and changes nothing
-/// else.
-pub fn publish(facts: &pai_msgs::Rules) {
-    // A test's own switch ([`set_on_for_test`]) never says anything on the
-    // process's one bus, which another test may be reading.
-    if on_for_test() {
-        return;
-    }
-    let Some(root) = BUS.get() else { return };
-    SAID.store(true, std::sync::atomic::Ordering::Release);
-    // Held only to put or take one fact, never across the bus's work: a
-    // newer fact must not be dropped because the publisher is taking one.
-    match WAITING.lock() {
-        Ok(mut waiting) => *waiting = Some(facts.clone()),
-        Err(_) => return,
-    }
-    let wake = WAKE.get_or_init(|| {
-        let (wake, woken) = sync_channel::<()>(1);
-        let root = root.clone();
-        let spawned = std::thread::Builder::new()
-            .name("pai-voice-rules-bus".into())
-            .spawn(move || publisher(&root, &woken));
-        if spawned.is_err() {
-            eprintln!("pai-voice provider: no thread for the rules' bus; they are not published");
-        }
-        wake
-    });
-    let _ = wake.try_send(());
-}
-
-/// Whether any fact has been given to the publisher since this process
-/// started.
-static SAID: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
-/// Whether a fact has been said since the start.
-pub fn said() -> bool {
-    SAID.load(std::sync::atomic::Ordering::Acquire)
-}
-
-/// The room's fact read at the voice's start (#1747): said only if no
-/// session or rule has said one first, so a newer fact with a known
-/// person's limits is never replaced by the room's alone.
-pub fn publish_first(facts: &pai_msgs::Rules) {
-    if on_for_test() {
-        return;
-    }
-    if !said() {
-        publish(facts);
-    }
-}
-
-/// The newest fact not yet said, and the publisher thread's wake-up.
-static WAITING: Mutex<Option<pai_msgs::Rules>> = Mutex::new(None);
-static WAKE: OnceLock<SyncSender<()>> = OnceLock::new();
-
-fn publisher(root: &Path, woken: &Receiver<()>) {
-    let mut out: Option<pai_bus::Publisher> = None;
-    let mut said = false;
-    while woken.recv().is_ok() {
-        let Some(facts) = WAITING.lock().ok().and_then(|mut waiting| waiting.take()) else {
-            continue;
-        };
-        // A test holds this to stand for a bus whose file work hangs.
-        #[cfg(test)]
-        let _stalled = tests::STALL.lock();
-        if out.is_none() {
-            out = pai_bus::Bus::new(root)
-                .and_then(|bus| {
-                    bus.publisher_declared(
-                        pai_msgs::Rules::TOPIC,
-                        &pai_msgs::Rules::declaration(),
-                        crate::bus_out::SOURCE,
-                    )
-                })
-                .map_err(|error| {
-                    if !std::mem::replace(&mut said, true) {
-                        eprintln!(
-                            "pai-voice provider: rules are not published on the bus: {error}"
-                        );
-                    }
-                })
-                .ok();
-        }
-        if let Some(publisher) = out.as_mut() {
-            crate::bus_out::loud(publisher.publish_json(0, &facts), publisher.topic());
-        }
-        let (count, changed) = &HANDLED;
-        if let Ok(mut count) = count.lock() {
-            *count += 1;
-            changed.notify_all();
-        }
-    }
-}
-
-/// How many facts the publisher thread has handled, published or not: what
-/// a test waits on instead of the clock.
-static HANDLED: (Mutex<u64>, Condvar) = (Mutex::new(0), Condvar::new());
-
-#[cfg(test)]
-fn handled() -> u64 {
-    *HANDLED.0.lock().unwrap()
-}
-
-/// Wait until the publisher thread has handled a fact after `seen`. The
-/// timeout only guards against a hung test; it decides nothing.
-#[cfg(test)]
-fn wait_handled(seen: u64) {
-    let (count, changed) = &HANDLED;
-    let (count, timeout) = changed
-        .wait_timeout_while(count.lock().unwrap(), Duration::from_secs(60), |count| {
-            *count <= seen
-        })
-        .unwrap();
-    assert!(
-        !timeout.timed_out(),
-        "the publisher handled nothing: {count}"
-    );
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// The voice's route says the rules' fact on the bus (#5409): it
-    /// started the memory but never `bus_on`, so `memory/rules` stayed empty
-    /// and pai-policy's `--rules` held nothing.
-    #[test]
-    fn the_second_route_says_the_rules_on_the_bus() {
-        assert!(
-            include_str!("second_provider/worker.rs")
-                .contains("crate::rules::bus_on(root, socket)")
-        );
-    }
 
     fn call(name: &str, args: Value) -> ToolCall {
         ToolCall {
@@ -1022,15 +840,11 @@ mod tests {
                 "{args}"
             );
         }
-        // Read back: the room's rule sets the fact; the same rule among a
-        // person's (kept before this) does not, and greeting rules don't.
+        // Read back: about the light, and greeting rules aren't.
         let light = rule(4, "[unprompted light never] Keep the light on.");
         assert!(light.keep_light_on);
         assert_eq!(light.text, "Keep the light on.");
         assert!(!rule(5, "[unprompted greeting never] Don't greet me.").keep_light_on);
-        assert!(facts(Some("p-1"), std::slice::from_ref(&light), &[]).keep_light_on);
-        assert!(facts(None, std::slice::from_ref(&light), &[]).keep_light_on);
-        assert!(!facts(Some("p-1"), &[], std::slice::from_ref(&light)).keep_light_on);
         // Taken back with about: light and no number; a number is as ever.
         assert!(forgets_light(&call(FORGET_RULE, json!({"about":"light"}))));
         assert!(!forgets_light(&call(
@@ -1075,23 +889,8 @@ mod tests {
     fn the_mark_becomes_the_typed_fact_and_never_reaches_the_model() {
         let morning = rule(1, "[quiet_mornings] Do not speak first in the morning.");
         assert_eq!(morning.text, "Do not speak first in the morning.");
-        let name = rule(2, "Call them Minh.");
-        let fact = facts(Some("p-1"), &[name], &[morning]);
-        assert_eq!(
-            fact,
-            pai_msgs::Rules {
-                person: "p-1".into(),
-                quiet: false,
-                quiet_mornings: true,
-                rules: 2,
-                hello: Default::default(),
-                news: Default::default(),
-                keep_light_on: false,
-            }
-        );
-        let never = rule(3, "[quiet] Never speak first.");
-        let fact = facts(None, &[never], &[]);
-        assert!(fact.quiet && fact.quiet_mornings && fact.person == "everyone");
+        assert!(morning.quiet_mornings && !morning.quiet);
+        assert!(rule(3, "[quiet] Never speak first.").quiet);
         let (listed, changed) = answer_for(
             LIST_RULES,
             &json!({"ok":true,"entries":[{"id":1,"at_unix_ms":1,"text":"[quiet_mornings] Do not speak first in the morning."}]}),
@@ -1132,41 +931,25 @@ mod tests {
         assert_eq!(greet.text, "Do not greet them before nine.");
         assert_eq!(late.text, "Nothing unasked after ten at night.");
         assert!(late.quiet_mornings);
-        let fact = facts(Some("p-1"), &[late], &[greet, call_news]);
-        assert_eq!(
-            fact.hello,
-            pai_msgs::Unprompted {
-                not_before_minute: Some(540),
-                not_from_minute: Some(1320),
-                ..Default::default()
-            }
-        );
-        assert_eq!(
-            fact.news,
-            pai_msgs::Unprompted {
-                not_from_minute: Some(1320),
-                not_while_talking: true,
-                ..Default::default()
-            }
-        );
-        // The strictest of two windows; a word a newer voice wrote is left out.
-        let earlier = rule(
-            4,
-            "[unprompted greeting not_from=1260 louder] Quiet from nine at night.",
-        );
-        assert_eq!(
-            facts(
-                None,
-                &[earlier],
-                &[rule(5, "[unprompted greeting never] Never greet.")]
-            )
-            .hello,
-            pai_msgs::Unprompted {
-                never: true,
-                not_from_minute: Some(1260),
-                ..Default::default()
-            }
-        );
+        let none = pai_msgs::Unprompted::default();
+        let nine = pai_msgs::Unprompted {
+            not_before_minute: Some(540),
+            ..none
+        };
+        assert_eq!((greet.hello, greet.news), (nine, none));
+        let calls = pai_msgs::Unprompted {
+            not_while_talking: true,
+            ..none
+        };
+        assert_eq!((call_news.hello, call_news.news), (none, calls));
+        let ten = pai_msgs::Unprompted {
+            not_from_minute: Some(1320),
+            ..none
+        };
+        assert_eq!((late.hello, late.news), (ten, ten));
+        // A word a newer voice wrote is left out.
+        let louder = "[unprompted greeting not_from=1260 louder] Quiet from nine at night.";
+        assert_eq!(rule(4, louder).hello.not_from_minute, Some(1260));
         // A rule with no limit is told to sessions and enforces nothing.
         // Explicit false or null is no limit, as before.
         let unset = keep(
@@ -1175,8 +958,8 @@ mod tests {
         assert_eq!(unset.unwrap()["text"], "Call them Minh.");
         let plain = keep(json!({"rule":"Call them Minh.","about":"greeting"})).unwrap();
         assert_eq!(plain["text"], "Call them Minh.");
-        let fact = facts(None, &[rule(6, "Call them Minh.")], &[]);
-        assert_eq!((fact.hello, fact.news), Default::default());
+        let plain = rule(6, "Call them Minh.");
+        assert_eq!((plain.hello, plain.news), Default::default());
         // A limit that cannot be read is refused, never kept half-typed.
         for bad in [
             json!({"rule":"r","not_before":"09:00"}),
@@ -1440,101 +1223,6 @@ mod tests {
         assert!(told.contains("- Answer in short sentences.\n"), "{told}");
         assert!(told.contains("- (9) Do not call them sir.\n"), "{told}");
         assert!(note(&room, None).contains("- (4) Answer in short sentences.\n"));
-    }
-
-    /// What the publisher thread waits on while a test stands for a bus
-    /// whose file work hangs (a declaration FIFO nobody writes, on the lamp).
-    pub(super) static STALL: Mutex<()> = Mutex::new(());
-
-    /// The only test that names a bus: [`BUS`] is set once per process.
-    /// A bus that hangs does not hold up a session's note; once it moves the
-    /// fact is kept there. Nothing here waits on the clock but a hang guard.
-    #[test]
-    fn the_fact_is_kept_on_the_bus_and_a_stalled_bus_never_holds_up_a_session() {
-        use std::{
-            io::{BufRead, BufReader, Write},
-            os::unix::net::UnixListener,
-        };
-        let root = PathBuf::from(format!("/tmp/lvr-rules-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        std::fs::create_dir_all(&root).unwrap();
-        // A memory with one room rule and no session note, answering every
-        // request: a failed open is closed by the client in the background.
-        let socket = root.join("m.sock");
-        let listener = UnixListener::bind(&socket).unwrap();
-        std::thread::spawn(move || {
-            for stream in listener.incoming() {
-                let Ok(mut stream) = stream else { continue };
-                let mut line = String::new();
-                BufReader::new(stream.try_clone().unwrap())
-                    .read_line(&mut line)
-                    .ok();
-                let answer = if line.contains("\"kept\"") {
-                    json!({"ok":true,"entries":[{"id":1,"at_unix_ms":1,"text":"[quiet] Never speak first."}]})
-                } else {
-                    json!({"ok":false,"error":"storage"})
-                };
-                let _ = stream.write_all(format!("{answer}\n").as_bytes());
-            }
-        });
-        // The bus taken with the memory: the room's rules are said with no
-        // session at all (#1747), as after a reboot before anyone speaks.
-        bus_on(&root, &socket);
-        let bus = pai_bus::Bus::new(&root).unwrap();
-        let at_start = facts(None, &[rule(1, "[quiet] Never speak first.")], &[]);
-        let mut said_at_start = None;
-        for _ in 0..500 {
-            said_at_start = bus
-                .latest(pai_msgs::Rules::TOPIC)
-                .ok()
-                .flatten()
-                .and_then(|message| message.parse::<pai_msgs::Rules>().ok());
-            if said_at_start.is_some() {
-                break;
-            }
-            // A hang guard only: the start's thread publishes once.
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        assert_eq!(said_at_start, Some(at_start));
-        let client = crate::remember::DaysClient::new(socket).unwrap();
-        let stalled = STALL.lock().unwrap();
-        let before = handled();
-        let started = Instant::now();
-        let note = client.told_for_session(1, None, true);
-        let took = started.elapsed();
-        assert!(note.contains("- (1) Never speak first.\n"), "{note}");
-        assert!(took < Duration::from_millis(300), "{took:?}");
-        // The publisher is still held: nothing it was given is done.
-        assert_eq!(handled(), before);
-        drop(stalled);
-        let fact = facts(
-            Some("p-1"),
-            &[],
-            &[rule(
-                1,
-                "[quiet_mornings] Do not speak first in the morning.",
-            )],
-        );
-        // Each try waits for the publisher to handle a fact, not for the
-        // clock; another test's fact can be the one handled, so a few tries.
-        let mut kept = None;
-        for _ in 0..20 {
-            let seen = handled();
-            publish(&fact);
-            wait_handled(seen);
-            kept = bus
-                .latest(pai_msgs::Rules::TOPIC)
-                .ok()
-                .flatten()
-                .and_then(|message| message.parse::<pai_msgs::Rules>().ok());
-            if kept.as_ref() == Some(&fact) {
-                break;
-            }
-        }
-        assert_eq!(kept, Some(fact));
-        drop(client);
-        // The client's background closes may still be writing beside it.
-        let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]

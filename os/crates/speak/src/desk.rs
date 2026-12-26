@@ -299,10 +299,20 @@ impl Desk {
                 self.no_longer_owed(|line| line == verdict.line);
             }
         }
-        if verdict.settled {
-            // A "wait" is said to the lamp too, though nobody answers it.
-            let wait = verdict.kind == Some(CallKind::Pause);
-            self.settled(&verdict.line, verdict.called.open || wait);
+        if !verdict.settled {
+            return;
+        }
+        self.settled(&verdict.line, verdict.called.open);
+        if verdict.kind == Some(CallKind::Pause) {
+            // "Wait" ends what was being said as they began, also where its line was let go before:
+            // of a sound nobody could read, `hearing/turn` says that it had no words.
+            let began_us =
+                (verdict.at_us).saturating_sub(u64::from(verdict.waited_ms).saturating_mul(1_000));
+            for saying in &mut self.asks {
+                if saying.ask.asked_us <= began_us && saying.words.way.under_way() {
+                    saying.end("user_interrupted", Some(PERSON.to_owned()));
+                }
+            }
         }
     }
 

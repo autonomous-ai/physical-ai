@@ -661,7 +661,7 @@ fn a_maybe_stop_holds_its_words_and_doesnt_end_them() {
 }
 
 /// "Wait" over a story ends its words, as with the old voice: they don't go on by themselves, and the mind is told how far
-/// they were heard.
+/// they were heard. So does a sound like it that nobody could read, whose line has no words. What was asked since goes on.
 #[test]
 fn a_wait_ends_the_words_it_was_said_over() {
     let mut room = Room::new();

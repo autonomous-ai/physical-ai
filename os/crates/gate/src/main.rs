@@ -245,6 +245,13 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
             gate.muted(pai_gate::Mute::Open);
         }
     }
+    // Begun again with the slide closed: asleep still, by its own last word, until the controls are heard.
+    let last = bus.latest(VoiceMute::GATE_TOPIC).ok().flatten();
+    if !standing.now().muted
+        && last.is_some_and(|last| last.parse::<VoiceMute>().is_ok_and(|said| said.asleep()))
+    {
+        gate.slide_was_closed();
+    }
     let mut counts = Counts::default();
     let mut said: Option<(GateSenses, GateHold, Option<VoiceMute>, u64)> = None;
     // When the senses were last said, and how often as they are, shut.
@@ -364,20 +371,16 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
                 }
             }
         }
-        // The slide opened ends a sleep: kept before the senses open, as any lift is.
-        if gate.opened()
-            && let Some(dir) = state.as_deref()
-            && let Some(next) = standing.now().opened(wall_ms())
+        // Before the slide is known an unmuted lamp isn't said to be awake: it may be asleep by it.
+        let closed = gate.slide_closed();
+        if closed == Some(true)
+            && let Some(next) = standing.now().slide_closes(wall_ms())
         {
-            match standing.take(dir, next) {
-                Ok(_) => eprintln!("pai-gate: the slide was opened: the sleep is over"),
-                Err(error) => eprintln!("pai-gate: still asleep, the lift can't be kept: {error}"),
-            }
+            eprintln!("pai-gate: the slide is closed: the sleep ends as it opens");
+            standing.becomes(next);
             gate.muted(standing.now().mute());
             muting = standing.now().clone();
         }
-        // Before the slide is known an unmuted lamp isn't said to be awake: it may be asleep by it.
-        let closed = gate.slide_closed();
         let muted = (closed.is_some() || muting.muted).then(|| muting.says(closed == Some(true)));
         let now = clock_now();
         let senses = gate.senses(now);
@@ -464,7 +467,7 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
                         muting = standing.now().clone();
                         match taken {
                             Ok(kept) => serde_json::to_value(GateMuteReply {
-                                muted: standing.now().muted,
+                                muted: muting.says(gate.slide_closed() == Some(true)).muted,
                                 kept,
                             })
                             .map_err(|error| error.to_string()),

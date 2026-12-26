@@ -47,32 +47,17 @@ const SECTION_BYTES: &str = "section bytes: ";
 /// unplugging you" (#4595): `app`, `plug`, or `none` with
 /// `prepare_to_unplug` offered.
 const UNPLUG: &str = "unplug: ";
-/// Each declared function's parameters, by name and their bytes as the
-/// link counts them (#8002: with the make flow's switches on, the product's
-/// `make_skill` came to 4,174 bytes and the link left it out).
-const PARAMETER_BYTES: &str = "parameter bytes: ";
 /// `pai-services`' tools folder in the catalogs' folder: on a lamp it is
 /// `pai_voice::services::FOLDER`, and the product's `PAI_SERVICES=on`
 /// tells its three functions (#7433: without it this run counted three
 /// fewer than a lamp's voice tells).
 const SERVICES: &str = "services";
 
-/// The lamp's own functions a product lamp's chat request offers now, on the
-/// product's route (`PAI_VOICE_ROUTE=second`, bound
-/// `pai_voice::second_provider::MAX_TOOLS`): the voice's own 22 (among them
-/// `make_skill` and `change_skill`, seen activity's two, pai-services'
-/// three and a person's role's two), the
-/// actions part's 18 (`move_reminder` among them) and the skills' 1: `use_skill`, which reaches every
-/// skill's function (`PAI_USE_SKILL=on` since #2826): 41, within the bound
-/// of 64. The voice's five for its settings went last (the language, the
-/// voice, sleep and the two for reports: `pai-act` does them since contract
-/// 0.167), and before them its four about a person's own face (0.202);
-/// its two for the sign-in with contract 0.235, and the two for a photo's face with 0.268.
-/// However many skills
-/// are installed, the skills' stay 1. The test prints this split. A change
-/// to it is a change to what every session is told: say in its pull
-/// request what is left out past the bound, if anything.
-const PRODUCT_FUNCTIONS: usize = 41;
+/// The product chat route offers 31 voice functions, seven actions and
+/// one `use_skill` for all installed skills. Contract 0.298 moved skill
+/// creation to the agent and retired the old voice's make and change tools.
+/// Keep the total pinned as well as checking the provider's bound.
+const PRODUCT_FUNCTIONS: usize = 39;
 
 /// Every `Environment=` of a voice unit's `[Service]`.
 fn voice_environment(unit: &str) -> Vec<(String, String)> {
@@ -120,15 +105,6 @@ fn the_product_voice_s_functions_in_a_process_of_their_own() {
         pai_voice::remember::start(socket.clone(), None);
     }
     let declared = pai_voice::tools::declared(&settings);
-    for tool in &declared {
-        if let Some(parameters) = &tool.parameters {
-            println!(
-                "{PARAMETER_BYTES}{} {}",
-                tool.name,
-                parameters.to_string().len()
-            );
-        }
-    }
     // A Live session's (a per-lamp drop-in): what Live's link takes.
     let (kept, refused) = pai_voice::tools::admitted(declared);
     for tool in kept {
@@ -208,7 +184,6 @@ struct Product {
     cut: Vec<String>,
     section_bytes: Vec<String>,
     unplug: Vec<String>,
-    parameter_bytes: Vec<String>,
 }
 
 fn product_with(extra: &[(&str, &str)]) -> Product {
@@ -306,30 +281,7 @@ fn product_with(extra: &[(&str, &str)]) -> Product {
         cut: found(CUT),
         section_bytes: found(SECTION_BYTES),
         unplug: found(UNPLUG),
-        parameter_bytes: found(PARAMETER_BYTES),
     }
-}
-
-/// #8002: with the product voice unit's environment (the make flow's five
-/// switches on), `make_skill`'s parameters stay within
-/// `pai_voice::make_skill_local::PRODUCT_MOST_PARAMETERS_BYTES`, short of
-/// the link's 4,096 by the room a later parameter needs.
-#[test]
-fn a_product_lamp_s_make_skill_parameters_leave_room_within_the_link() {
-    let Product {
-        parameter_bytes, ..
-    } = product_with(&[]);
-    let named = format!("{} ", pai_voice::made_skill::MAKE);
-    let bytes: usize = parameter_bytes
-        .iter()
-        .find_map(|line| line.strip_prefix(&named))
-        .unwrap_or_else(|| panic!("no make_skill: {parameter_bytes:?}"))
-        .parse()
-        .unwrap();
-    assert!(
-        bytes <= pai_voice::make_skill_local::PRODUCT_MOST_PARAMETERS_BYTES,
-        "{bytes}"
-    );
 }
 
 /// Every function the actions part and the product skills offer reaches a
@@ -483,11 +435,8 @@ fn a_product_chat_request_offers_the_core_skills_at_the_bound() {
 /// By the owner's rule (on #2614) a core skill's function is never the one
 /// cut at a route's bound, and by the first builder's on #2644 neither are
 /// the actions part's: the chat request leaves none of them out, and a Live
-/// session's link refuses `recall` (since the memory profile, #9933),
-/// `remember` (`PAI_NEXT_WEEKDAY_NEXT_WEEK`, #9674) and `make_skill`
-/// (`PAI_MAKE_STANDING_TOLD`, #10046) alone, each with the product unit's
-/// whole environment. Since #2826 the skills' are reached through
-/// `use_skill`, which is a core name in both and never the one cut.
+/// session's link refuses only `recall` and `remember`. Since #2826 the
+/// skills are reached through `use_skill`, a core name on both routes.
 #[test]
 fn a_core_skill_stays_at_the_bound() {
     let Product {
@@ -525,65 +474,29 @@ fn a_core_skill_stays_at_the_bound() {
     }
 
     assert!(left_out.is_empty(), "left out by the link: {left_out:?}");
-    // On a Live drop-in (not the product's route, #8785) Live's link refuses
-    // recall, remember and make_skill: with the product's memory profile
-    // recall's description is 1,056 bytes (`PAI_MEMORY_HITS_TOLD`'s
-    // opening, `remember::recall_tool`, beside the span and `history`),
-    // remember's 1,097 (`PAI_NEXT_WEEKDAY_NEXT_WEEK`'s
-    // `remember::on::NEXT_WEEK_DESCRIBED`, after `on::DESCRIBED`) and
-    // make_skill's 2,772 (with #10680's calm-down and timed-light make
-    // text, and its watch-mark text in `STANDING_TOLD`: a mark that may
-    // have lost its spoken scale checked against the live price, 475
-    // bytes). Restoring skill questions (#10529) removes the 93-byte
-    // immediate-action instruction and adds 23 bytes to explain script
-    // consent. The full unit environment includes `PAI_MAKE_STANDING_TOLD`
-    // (#10046), which the Live provider worker never receives. See
-    // `a_standing_ask_told_make_skill_is_past_live_alone`.
-    // All three exceed Live's 1,024-byte limit. The product's
-    // route holds its own 16,384 (`second_provider::MOST_DESCRIPTION_BYTES`)
-    // and leaves none out (above), so a Live session has three fewer than
-    // its bound. Said here so a change on Live is seen.
+    // Only the two memory descriptions exceed Live's 1,024-byte limit.
+    // Both fit the product chat route's larger allowance.
     assert_eq!(
         live_refused,
         [
             format!("{} (1097 bytes described)", pai_voice::remember::REMEMBER),
             format!("{} (1056 bytes described)", pai_voice::remember::RECALL),
-            format!("{} (2772 bytes described)", pai_voice::made_skill::MAKE),
         ],
     );
-    assert_eq!(declared.len(), pai_gemini::MAX_TOOLS - 3, "{declared:?}");
+    assert_eq!(declared.len(), pai_gemini::MAX_TOOLS - 2, "{declared:?}");
+    for retired in [
+        pai_voice::made_skill::MAKE,
+        pai_voice::made_change::FUNCTION,
+    ] {
+        assert!(
+            !chat.iter().chain(&declared).any(|name| name == retired),
+            "{retired} returned to the old voice"
+        );
+    }
     assert!(
         declared
             .iter()
             .any(|told| told == pai_voice::use_skill::NAME),
         "{declared:?}"
     );
-}
-
-/// #10046: `PAI_MAKE_STANDING_TOLD` (on in the product) tells `make_skill`
-/// a standing ask past Live's 1,024 bytes. With the product unit's whole
-/// environment, as for recall, Live's link refuses it and never declares
-/// it: counted as Live-refused, not a product failure (the provider worker,
-/// which declares a Live session, never gets the switch). The product's route keeps it
-/// within its own description bound (16,384, `MOST_DESCRIPTION_BYTES`),
-/// never left out.
-#[test]
-fn a_standing_ask_told_make_skill_is_past_live_alone() {
-    let Product {
-        declared,
-        left_out,
-        live_refused,
-        chat,
-        ..
-    } = product_with(&[]);
-    let make = pai_voice::made_skill::MAKE;
-    assert!(
-        live_refused
-            .iter()
-            .any(|why| why.starts_with(&format!("{make} ("))),
-        "{live_refused:?}"
-    );
-    assert!(!declared.iter().any(|told| told == make), "{declared:?}");
-    assert!(chat.iter().any(|told| told == make), "{chat:?}");
-    assert!(left_out.is_empty(), "left out by the route: {left_out:?}");
 }

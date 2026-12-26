@@ -12,7 +12,7 @@ Turns. The lamp's own minds say what they want done; `pai-act` gives each device
 ## What it never does
 
 - It does not decide to move or speak, or what it means. That is `pai-thought`, and `pai-mind` for what a person asked.
-- It does not write or say the words. `pai-mind` writes them, `pai-voice` says them.
+- It does not write or say the words. `pai-mind` writes them, `pai-voice` says them. Only while no mind is there it has one of the lamp's fixed lines said to who called.
 - It does not judge whether a line was for the lamp, or was a stop. That is `pai-mind`. The holds and the stop itself come from `pai-gate`; `pai-act` obeys them.
 - It does not drive a motor or draw a light. That is `pai-body` and `pai-light`.
 
@@ -30,10 +30,13 @@ Turns. The lamp's own minds say what they want done; `pai-act` gives each device
 | `call/verdict` | kept | `pai-hear`, `pai-mind` |
 | `gate/hold` | kept | `pai-gate` |
 | `gate/senses` | kept | `pai-gate`, `pai-hear` |
+| `hearing/line` | event | `pai-mind`, `pai-voice` |
 | `light/show` | kept | `pai-light` |
 | `light/state` | – | – |
 | `mind/decision` | event | `pai-mind` |
+| `name/heard` | – | `pai-name` |
 | `reports/state` | – | `pai-cloud` |
+| `robot/online` | – | – |
 | `robot/outcome` | event | `pai-actions`, `pai-body`, `pai-light`, `pai-schedule`, `pai-skills`, `pai-sound`, `pai-speak`, `pai-tasks`, `pai-voice`, `pai-world` |
 | `room/presence` | – | `pai-eyes` |
 | `setup/language` | – | `pai-setup` |

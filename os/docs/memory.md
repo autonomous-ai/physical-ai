@@ -48,7 +48,7 @@ notifications. Callers that still use sockets need no changes.
 | `memory/recall` | `pai_msgs/Recall` | pai-voice.service as root | A private `recall` request, or `{"ahead": ...}` (below) |
 | `memory/remember` | same | pai-mind.service as pai (Brain v3) | A `remember` (the default), or an `append` of a line it answered: `{op: append, at_unix_ms, heard, said, person?}`. Or `{op: whose, speaker, lines: [[id, at_unix_ms]]}`: whose earlier lines of the room's were, once the eyes know the face (0.239). Each with `speaker?`, memory's id of whoever said it when their face is known (contract 0.239). Or an `asked`, below |
 | `memory/remember` | same | pai-mind.service as pai (contract 0.239) | A correction: `{op: remember, at_unix_ms, text, replaces, shown, speaker?}`. `replaces` is the `id` a `with_room` recall gave a kept thing, `shown` those the answer was given. The text takes its place in whosever scope it is. Refused `not_shown`, `unknown`, `not_kept` or `inactive`, and then nothing is written |
-| `memory/remember` | same | pai-mind.service as pai | `{op: asked, at_unix_ms, text, person?, until_unix_ms?}`: what that person asked of the lamp from then on ("never tell me the weather", "be a pirate"), the room's with no `person`; one line of at most 280 characters, never cut (`pai_msgs::memory_asked`). Kept in the scope the voice's rules are in (`r-<hex>`), so what people asked before is on the same list, its marks left out. Never in a recall. Gone with a forget of the person |
+| `memory/remember` | same | pai-mind.service as pai | `{op: asked, at_unix_ms, text, person?, until_unix_ms?, light_stays_on?}`: what that person asked of the lamp from then on ("never tell me the weather", "be a pirate"), the room's with no `person`; one line of at most 280 characters, and of 300 bytes with its marks, never cut (`pai_msgs::memory_asked`). Kept in the scope the voice's rules are in (`r-<hex>`), so what people asked before is on the same list, its marks left out. `light_stays_on`: the light is not to go out while nobody is there; the room's, so with no `person`, and said on `memory/rules` (contract 0.263). Never in a recall. Gone with a forget of the person |
 | `memory/recall` | same | pai-mind.service as pai (Brain v3) | The same |
 | `memory/recall` | same | pai-mind.service as pai (contract 0.239) | With `with_room: true`: the lines of `person` and the room's in one list by time, the room's alone with no `person`; never another person's own. At most 200 lines and 32 KiB of words, and no more than one message of the bus takes; `more` says that there was more. With `fused: true` they are found by meaning, words and names together (`semantic.rs`); `words_first: true` beside it gives what words and names find at once, and begins the question's meaning for the ask that follows. `id` is the line's number in the whole store, as each person's ids are counted from 1 by themselves. `speaker` is `this` (the `person` asked for), `other` (another one memory knows, with their `name` when the eyes have one, or the owner's), or absent (nobody knows, or a guest); never an id |
 | `memory/forget` | `pai_msgs/Forget` | pai-voice.service as root | `forget`, `forget_last`, `forget_all`, `forget_person` or `forget_said` |
@@ -5331,21 +5331,10 @@ facts stay `remember`.
   nothing more until a fresh one, since the provider's context still holds
   the rule. Limit: a room rule told in a known person's session is in the
   room's scope, so it is not linked from their exchanges, as for room facts.
-- **The policy's typed fact.** At each session open, and after each rule
-  kept or forgotten, the voice publishes `pai_msgs::Rules` on the bus's
-  kept topic `memory/rules` ([msgs.md](msgs.md)): the person id, `quiet`
-  (asked never to speak first), `quiet_mornings` (asked not to speak first
-  in the mornings, or never), the count of rules, and `hello` and `news`
-  (`pai_msgs::Unprompted`: `never`, `not_before_minute`,
-  `not_from_minute`, `not_while_talking`), every typed rule of the room's
-  and theirs merged, the strictest winning: the latest `not_before`, the
-  earliest `not_from`. `quiet` and `quiet_mornings` are not copied into
-  them; they stand for both kinds. Never a rule's words.
-  It is said from a thread of its own, newest fact only, so a bus that
-  hangs never holds up a session's note or a call. The policy reads it
-  with `latest`, and obeys it with `pai-policy --rules`: progress news
-  with `--progress`, the hello on arrival with `--hello`, and a skill's
-  asks with `--gate` ([policy.md](policy.md#a-persons-rules-about-speaking-first-813)).
+- **The typed fact** on `memory/rules` ([msgs.md](msgs.md)) is
+  `pai-memory`'s own (contract [0.263](contract/0.263.md)): `keep_light_on`
+  and how many of the room's wishes hold, at its start and whenever one is
+  kept, taken back, forgotten or ends. Never a wish's words.
 - The exchange in which a rule was kept, forgotten or listed stays out of
   the journal, like `remember` and `forget`.
 
@@ -5363,8 +5352,7 @@ while an answer from before the rule and another person's stay, nothing
 journalled after the forget in that worker, and a fresh worker journalling
 again; and the store refusing another person's rule IDs.
 Known limits: whether the model calls `keep_rule` for a spoken correction
-is not shown on the host; `memory/rules` holds the person of the last
-session opened or rule changed, not whoever is at the lamp now; a `forget_all`
+is not shown on the host; a `forget_all`
 for one person must also name their `r-` scope (no caller sends one today).
 
 ### Played on the lamp

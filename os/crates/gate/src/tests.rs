@@ -74,8 +74,10 @@ fn a_closed_slide_shuts_the_senses_and_opening_it_opens_them() {
     let mut gate = read_unmuted();
     gate.controls(&controls(Some(switch(Some(true))), false), S);
     assert_eq!(shut_why(&gate, S).as_deref(), Some("slide"));
-    gate.controls(&controls(Some(switch(Some(false))), false), 2 * S);
-    assert_eq!(shut_why(&gate, 2 * S), None);
+    for at_us in [2 * S, 2 * S + OPEN_STEADY_US] {
+        gate.controls(&controls(Some(switch(Some(false))), false), at_us);
+    }
+    assert_eq!(shut_why(&gate, 2 * S + OPEN_STEADY_US), None);
 }
 
 #[test]
@@ -790,35 +792,52 @@ fn a_closed_slide_is_a_sleep_and_never_takes_the_place_of_a_plain_mute() {
             "{record:?}"
         );
     }
-    // Opened, a sleep is over, whoever asked for it; nothing else is lifted.
+    // A sleep is the slide's from then on, and ends with it; nothing else is lifted.
     assert_eq!(
-        sleep.opened(2).map(|record| record.mute()),
+        sleep.slide_closes(2).map(|record| record.mute()),
         Some(Mute::Open)
     );
     assert!(
         [&open, &plain, &computers]
             .iter()
-            .all(|record| record.opened(2).is_none())
+            .all(|record| record.slide_closes(2).is_none())
     );
 }
 
-/// Only a slide that was read closed is opened: not one first read open, nor one that couldn't be read
-/// and is open as before. While it can't be read, it is as it was.
+/// The slide as it is known: closed at once, open once it has read so for [`OPEN_STEADY_US`]. What can't
+/// be read leaves it as it was, and a lamp with none wired has none closed.
 #[test]
-fn a_slide_is_opened_once_and_only_from_closed() {
+fn a_slide_closes_at_once_and_opens_once_it_is_steady() {
     let mut gate = read_unmuted();
     assert_eq!(gate.slide_closed(), None);
-    let mut read = |level: Option<bool>| {
-        gate.controls(&controls(Some(switch(level)), false), S);
-        (gate.slide_closed(), gate.opened())
-    };
-    assert_eq!(read(Some(false)), (Some(false), false));
-    assert_eq!(read(None), (Some(false), false));
-    assert_eq!(read(Some(false)), (Some(false), false));
-    assert_eq!(read(Some(true)), (Some(true), false));
-    assert_eq!(read(None), (Some(true), false));
-    assert_eq!(read(Some(false)), (Some(false), true));
-    assert_eq!(read(Some(false)), (Some(false), false));
+    let read = |level: Option<bool>| controls(Some(switch(level)), false);
+    let (open, closed, lost) = (read(Some(false)), read(Some(true)), read(None));
+    let ms = |ms: u64| S + ms * 1_000;
+    for (state, at_us, known) in [
+        (&lost, ms(0), None),
+        (&open, ms(20), Some(false)),
+        (&closed, ms(40), Some(true)),
+        (&open, ms(60), Some(true)),
+        (&open, ms(100), Some(true)),
+        // It bounced: from the beginning again.
+        (&closed, ms(110), Some(true)),
+        (&open, ms(130), Some(true)),
+        (&open, ms(180), Some(true)),
+        (&open, ms(190), Some(false)),
+        (&closed, ms(200), Some(true)),
+        // Opened while it couldn't be read.
+        (&lost, ms(220), Some(true)),
+        (&open, ms(240), Some(true)),
+        (&open, ms(300), Some(false)),
+        (&closed, ms(320), Some(true)),
+        (&controls(None, true), ms(340), Some(false)),
+    ] {
+        gate.controls(state, at_us);
+        assert_eq!(gate.slide_closed(), known, "at {at_us}");
+        // Never open to the senses and asleep, nor the other way round.
+        let senses = gate.senses(at_us);
+        assert_eq!(senses.open, known == Some(false), "at {at_us}: {senses:?}");
+    }
 }
 
 /// A tap on the head, its hand there from `began_us`.
