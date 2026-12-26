@@ -258,7 +258,7 @@ impl Owed {
             ),
             OwedFrom::AgentSaid => {
                 "your agent has something for them, and your voice tells them itself as soon as they \
-                 are there"
+                 are there, and says hello to them with it"
                     .to_owned()
             }
             OwedFrom::TheirAnswer => {
@@ -280,6 +280,11 @@ fn heard_as(state: &Value, line: &str) -> (String, bool) {
     (words.unwrap_or_default().trim().to_owned(), care)
 }
 
+/// A timer or a reminder is due, and nobody has heard it yet: whoever is back hears it with the voice's own
+/// hello (contract 0.310), so the thinking leaves both to it.
+const DUE: &str = "A timer or a reminder is due: your voice tells them itself as soon as they are there, \
+and says hello to them with it.\n";
+
 /// What its voice keeps for people, and says at its time ([`pai_mind::timers`]), at `wall_ms`:
 /// `private` is a private room, where everybody may hear everything.
 pub fn timers_told(world: &Value, private: bool, wall_ms: u64) -> String {
@@ -288,7 +293,11 @@ pub fn timers_told(world: &Value, private: bool, wall_ms: u64) -> String {
         true => To::Room,
         false => To::One(None),
     };
-    of(world).map_or_else(String::new, |ahead| voices(&ahead, to, wall_ms))
+    let mut told = of(world).map_or_else(String::new, |ahead| voices(&ahead, to, wall_ms));
+    if world["signals"]["due"].is_object() {
+        told.push_str(DUE);
+    }
+    told
 }
 
 /// The lamp as the newest `world/state`, the sleep rule and `robot/online` have it.
