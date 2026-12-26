@@ -764,7 +764,7 @@ class Chain(unittest.TestCase):
         self.breaks(2, follow(rows[:-1]), "one end for every ask")
         self.assertEqual(len(chain.cases_of(bus(rows + [world(30)]), None, 0)[2]), 1)
         # A second pat right after the one that stopped it: it keeps still, as it was told to. Held for less, it still answers.
-        held = lambda *scopes: follow([(9.4, "gate/hold", "gate", {"scopes": list(scopes), "why": "stop"})] + rows[:2])
+        held = lambda *scopes: follow([(9.4, "gate/hold", "gate", {"scopes": list(scopes), "why": "stop"})] + rows[:2] + [(at + 9, *more) for at, *more in rows[2:]])
         self.assertEqual({how for how, _ in held("all")[2:]}, {chain.NOTHING})
         self.assertEqual({how for how, _ in held()[2:]}, {chain.WRONG})
 
