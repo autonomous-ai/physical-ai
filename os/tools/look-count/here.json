@@ -28,5 +28,11 @@
   {"kind": "no place", "ask": "How long do I boil a soft egg?"},
   {"kind": "no place", "ask": "When does the next Avatar film come out?"},
   {"kind": "no place", "ask": "What did Apple announce last?"},
-  {"kind": "no place", "ask": "How many people live on Earth now?"}
+  {"kind": "no place", "ask": "How many people live on Earth now?"},
+  {"kind": "elsewhere", "ask": "Is it raining in District 7?"},
+  {"kind": "elsewhere", "ask": "Are there any good bakeries in Da Lat?"},
+  {"kind": "this room", "ask": "Is it cold in here?"},
+  {"kind": "this room", "ask": "Is it too dark in here to read?"},
+  {"kind": "this country", "ask": "How much is the newest iPhone?"},
+  {"kind": "this country", "ask": "What does a litre of petrol cost today?"}
 ]
