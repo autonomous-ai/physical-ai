@@ -140,6 +140,8 @@ pub struct Serve {
     /// Until when the gate's word that the senses are shut is good.
     shut_until: Option<u64>,
     turn_until: Option<u64>,
+    /// The line somebody is saying, or said last.
+    line: Option<String>,
     /// The voice that couldn't say the last answer, though it was to be its first.
     passed: Option<(Provider, Fault)>,
 }
@@ -195,6 +197,7 @@ impl Serve {
             hold_until: None,
             shut_until: None,
             turn_until: None,
+            line: None,
             passed: None,
             recordings: Vec::new(),
             begun: false,
@@ -509,13 +512,22 @@ impl Serve {
 
     /// Who talks, and to whom. A turn that nobody renews is over, and nobody hears where no hearing is.
     fn hears(&mut self) {
+        let mut begins = false;
         for message in waiting(&mut self.doors.turns) {
             let turn = message.parse::<HearingTurn>().ok();
             if let Some(turn) = turn.filter(|turn| turn.check().is_ok()) {
                 let open = turn.state != TurnState::Ended;
                 self.turn_until = open.then(|| lasts(HearingTurn::LASTS));
+                if open && self.line.as_ref() != Some(&turn.line) {
+                    self.line = Some(turn.line.clone());
+                    begins = true;
+                }
                 self.desk.talks(Some(turn));
             }
+        }
+        // Somebody begins to speak: the lamp may have something to say right after.
+        if begins && let Some(first) = self.voices().first().cloned() {
+            self.on.spawn(async move { first.ready().await });
         }
         let lapsed = self
             .turn_until
