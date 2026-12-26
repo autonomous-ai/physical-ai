@@ -2246,7 +2246,7 @@ mod product_counter_regression {
             .iter()
             .filter(|f| {
                 f.function == "new"
-                    && f.method == "subscribe"
+                    && matches!(f.method.as_str(), "subscribe" | "subscribe_typed")
                     && f.role == Role::Subscriber
                     && f.expression.contains("format!")
             })
