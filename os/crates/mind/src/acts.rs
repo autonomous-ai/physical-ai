@@ -8,6 +8,7 @@
 //!   list to be read, `run_skill` itself is offered.
 //! - `remember`: something the person asked the lamp to keep, `memory/remember` to `pai-memory`.
 //! - `forget`: one thing the person asked the lamp to forget, `memory/forget` to `pai-memory`.
+//! - `forget_everything`: all of it, once they said yes ([`crate::forget_me`]).
 //! - `from_now_on`, `not_any_more`: what a person asks of the lamp from then on, and one of it taken
 //!   back (`pai_msgs::memory_asked`, contract 0.263), to `pai-memory`.
 //! - `set_pose`: the person's stand (stand up tall, back to normal, lower, sit), the Pose skill's
@@ -219,6 +220,8 @@ pub const GATE_ASK_STOP: Service = Service {
     stem: pai_msgs::GateAskStopRequest::STEM,
     private: true,
 };
+/// Everything about them forgotten (contract 0.297).
+pub use crate::forget_me::{FORGET_ME, FORGET_SESSIONS};
 /// One of the lamp's settings changed (contract 0.167).
 pub use pai_msgs::SET_SETTING;
 /// A skill turned off or on (contract 0.296).
@@ -230,6 +233,7 @@ pub use pai_msgs::{FORGET_FACE, KEEP_PHOTO_FACE, REMEMBER_FACE};
 pub fn is_a_persons(name: &str) -> bool {
     [
         FORGET,
+        FORGET_ME,
         FROM_NOW_ON,
         NOT_ANY_MORE,
         CORRECT,
@@ -313,6 +317,10 @@ pub trait Actors: Send + Sync + 'static {
     /// A move or a light the talker marked in its words, asked of `pai-act` (`act/request`), which
     /// says how it went on `robot/outcome`.
     fn request(&self, _request: &pai_msgs::ActRequest) {}
+    /// One thing the lamp was set up with, changed: `pai-setup change`'s one line. Nowhere by default.
+    fn set_up(&self, _change: &Value) -> Result<(), String> {
+        Err("not_there".to_owned())
+    }
     /// Words the voice took too late to count: stopped before they are said.
     fn unsay(&self, _call_id: &str, _goal: &str) {}
     /// A line and what was said to it, journalled in memory (`memory/remember`'s `append`), or
@@ -357,6 +365,9 @@ const COVERED_SKILLS: &[&str] = &["move", POSE_SKILL];
 pub struct SkillFunction {
     pub declared: Value,
     pub skill: String,
+    /// What the person says yes to before it runs, as it goes on from "You asked somebody"
+    /// ([`crate::asked_first`]).
+    pub asks_first: Option<String>,
 }
 
 /// The installed skills' own functions, from `pai-skills`' `tools.json` (`tools`, and `skills`,
@@ -399,9 +410,16 @@ pub fn skill_functions(catalog: &Value, settings: &[Value]) -> Vec<SkillFunction
                 Value::Object(given) => Value::Object(given.clone()),
                 _ => json!({"type": "object", "properties": {}}),
             };
+            let asks_first = catalog[ASKS_FIRST][name].as_str().map(str::to_owned);
+            let mut declared =
+                function(name, tool["description"].as_str().unwrap_or(""), parameters);
+            if asks_first.is_some() {
+                declared = crate::asked_first::declared(declared);
+            }
             (!covered).then(|| SkillFunction {
-                declared: function(name, tool["description"].as_str().unwrap_or(""), parameters),
+                declared,
                 skill: skill.to_owned(),
+                asks_first,
             })
         })
         .take(MOST_SKILLS)
@@ -460,17 +478,48 @@ pub fn turn_skills(skills: &[(String, String)]) -> Option<Value> {
 }
 
 /// A call of an installed skill's function as the act it is, `run_skill`; any other as it came.
-pub fn as_run(call: Call, skills: &[SkillFunction]) -> Call {
+pub fn as_run(mut call: Call, skills: &[SkillFunction]) -> Call {
+    // A yes is the person's ([`with_their_yes`]), never the model's own word.
+    if let Some(args) = call.args.as_object_mut() {
+        args.remove(pai_msgs::SkillsRunRequest::SAID_YES);
+        if let Some(args) = args.get_mut("args").and_then(Value::as_object_mut) {
+            args.remove(pai_msgs::SkillsRunRequest::SAID_YES);
+        }
+    }
     match skills
         .iter()
         .find(|skill| skill.declared["function"]["name"] == call.name.as_str())
     {
-        Some(found) => Call {
-            args: json!({"skill": found.skill, "args": call.args}),
-            name: "run_skill".to_owned(),
-            ..call
-        },
+        Some(found) => {
+            let mut args = json!({"skill": found.skill, "args": call.args});
+            if let Some(whether) = &found.asks_first {
+                args[ASKS_FIRST] = json!({"function": call.name, "whether": whether});
+                args["yes"] = call.args["yes"].clone();
+            }
+            Call {
+                args,
+                name: "run_skill".to_owned(),
+                ..call
+            }
+        }
         None => call,
+    }
+}
+
+/// What a skill's function asks first, in `tools.json` by the function's name and in the act it is made
+/// ([`as_run`]).
+pub const ASKS_FIRST: &str = "asks_first";
+
+/// The run of a skill that asks first, once they said yes: the yes goes with it to `pai-skills`.
+pub fn with_their_yes(call: &Call) -> Call {
+    let mut args = call.args["args"].clone();
+    if let Some(args) = args.as_object_mut() {
+        args.remove("yes");
+        args.insert(pai_msgs::SkillsRunRequest::SAID_YES.to_owned(), true.into());
+    }
+    Call {
+        args: json!({"skill": call.args["skill"], "args": args}),
+        ..call.clone()
     }
 }
 
@@ -647,6 +696,7 @@ fn fixed(name: &str) -> bool {
             | NOT_ANY_MORE
             | CORRECT
             | FORGET
+            | FORGET_ME
             | SET_POSE
             | STOP
     )
@@ -1058,7 +1108,7 @@ fn servers(service: Service) -> &'static [Writer] {
         pai_schedule::client::SERVER
     } else if service == GATE_ASK_STOP {
         GATE
-    } else if service == WORK_TOLD {
+    } else if service == WORK_TOLD || service == FORGET_SESSIONS {
         pai_msgs::TasksProgress::WRITERS
     } else {
         MEMORY
@@ -1171,6 +1221,9 @@ impl BusActors {
             ),
             "gate/ask_stop" => private(bus, "gate/ask_stop", GATE_ASK_STOP.stem, service),
             "tasks/work_told" => private(bus, "tasks/work_told", WORK_TOLD.stem, service),
+            "tasks/forget_sessions" => {
+                private(bus, "tasks/forget_sessions", FORGET_SESSIONS.stem, service)
+            }
             _ => Err(io::ErrorKind::InvalidInput.into()),
         }
     }
@@ -1186,6 +1239,30 @@ fn private(bus: &Bus, name: &str, stem: &str, service: Service) -> io::Result<Cl
 #[cfg(not(target_os = "linux"))]
 fn private(bus: &Bus, name: &str, stem: &str, _service: Service) -> io::Result<Client> {
     Client::new_private(bus, name, stem, crate::bus_door::SOURCE)
+}
+
+/// `pai-setup change`'s socket, for the group the mind is in
+/// (`deploy/product/pai-setup-change.socket`). The helper takes one line of the mind's and no other:
+/// the person's town, gone (`pai_setup::change::mind_asker_may`).
+const SET_UP: &str = "/run/pai-setup-change/change.sock";
+
+/// One line to the helper at `socket`, and its one answer.
+pub(crate) fn set_up_at(socket: &Path, change: &Value) -> Result<(), String> {
+    use std::io::{BufRead, BufReader, Read, Write};
+    let asked = || -> io::Result<Value> {
+        let mut stream = std::os::unix::net::UnixStream::connect(socket)?;
+        stream.set_read_timeout(Some(ASK_LIMIT))?;
+        stream.set_write_timeout(Some(ASK_LIMIT))?;
+        writeln!(stream, "{change}")?;
+        let mut answer = String::new();
+        BufReader::new(stream.take(4_096)).read_line(&mut answer)?;
+        Ok(serde_json::from_str(&answer)?)
+    };
+    match asked() {
+        Ok(answer) if answer["done"].is_object() => Ok(()),
+        Ok(_) => Err("refused".to_owned()),
+        Err(error) => Err(code(&error)),
+    }
 }
 
 /// A bus error as a short code for the model.
@@ -1229,6 +1306,10 @@ impl Actors for BusActors {
         client
             .call(call_id, body, within)
             .map_err(|error| code(&error))
+    }
+
+    fn set_up(&self, change: &Value) -> Result<(), String> {
+        set_up_at(Path::new(SET_UP), change)
     }
 
     fn act(&self, request: &ActRequest) -> Result<ActAskReply, String> {

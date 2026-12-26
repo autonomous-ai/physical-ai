@@ -1,6 +1,7 @@
 {
   "model": "lamp-talk",
   "turns": [
+    {"when": "they said:", "again": true, "first_ms": 200, "say": "yes"},
     {"when": "ask if i may remember this face", "first_ms": 400, "every_ms": 20, "say": "Somebody gave me a photo of you, as Lan. Shall I remember you?"},
     {"when": "turn the light on", "first_ms": 400, "every_ms": 20, "say": "Here you go."},
     {"when": "good morning.", "first_ms": 400, "every_ms": 20, "say": "Good morning. Somebody gave me a photo of you, as Lan. Shall I remember you?"},

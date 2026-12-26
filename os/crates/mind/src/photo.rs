@@ -7,8 +7,11 @@
 //! - They were asked once they have **heard** it: when the lamp's words end, the model judges by one question
 //!   of its own whether the words they heard ask it ([`ASKED`]). Then the eyes are told. Words cut before the
 //!   question leave them unasked: the eyes let a face go whose person was asked and left without an answer.
+//! - **Their yes** is theirs, and to that question: it was the last thing they heard from the lamp, and the
+//!   model says by itself that it was asked and that they said yes to it ([`crate::asked_first::is_yes`]).
+//!   Else nothing is kept, and the lamp asks. A no needs none of it: letting a face go harms nobody.
 use crate::model::{Ask, Model};
-use crate::{Mind, Own, acts};
+use crate::{Answer, Line, Mind, Own, Yes, acts, asked_first};
 use pai_msgs::{PhotoAsk, RobotOutcome};
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -22,16 +25,29 @@ about other things too. Would someone who heard only those words know that they 
 may remember them, or keep their face? Telling them of the photo doesn't ask them yet. Answer with one word: \
 yes or no.";
 
-/// Whether somebody in view came from a photo and hasn't said whether they may be kept: whether they were
-/// asked, and how long they have been here.
-fn in_view(world: Option<&Value>) -> Option<(PhotoAsk, Duration)> {
+/// What they are asked, as it goes on from "You asked somebody" ([`asked_first::Asked::whether`]).
+const WHETHER: &str = "whether you may remember their face, which somebody gave you from a photo";
+
+/// Somebody in view who came from a photo and hasn't said whether they may be kept.
+struct FromPhoto {
+    asked: PhotoAsk,
+    /// How long they have been here.
+    here: Duration,
+    /// The number of their face.
+    face_n: Option<u64>,
+    /// Nobody else is in view.
+    alone: bool,
+}
+
+fn in_view(world: Option<&Value>) -> Option<FromPhoto> {
     let people = world?["people"].as_array()?;
     people.iter().find_map(|one| {
-        let asked = serde_json::from_value(one["photo"].clone()).ok()?;
-        Some((
-            asked,
-            Duration::from_secs(one["here_s"].as_u64().unwrap_or(0) + 1),
-        ))
+        Some(FromPhoto {
+            asked: serde_json::from_value(one["photo"].clone()).ok()?,
+            here: Duration::from_secs(one["here_s"].as_u64().unwrap_or(0) + 1),
+            face_n: one["face"]["n"].as_u64(),
+            alone: people.len() == 1,
+        })
     })
 }
 
@@ -56,18 +72,26 @@ fn told(name: &str, asked: PhotoAsk) -> String {
     )
 }
 
-/// What the lamp said to somebody who came `here` ago, since anybody said anything to it, as far as it was
-/// heard: the asks it was said for, and its words. Of a line cut short with nobody to tell how much was
-/// heard, none was.
-fn heard_last(own: &[Own], here: Duration) -> (Vec<String>, String) {
-    let mut last: Vec<&Own> = (own.iter().rev())
-        .take_while(|line| !line.theirs && line.ago <= here)
-        .filter(|line| line.lamps() && !(line.cut && line.unheard.is_empty()))
+/// The last talk of the lamp's that somebody who came `here` ago heard, as far as they did, but for what
+/// it says to the lines `answering`. Empty when nobody can tell how much of it was heard.
+fn last_heard(own: &[Own], here: Duration, answering: &[&str]) -> String {
+    let none_heard = |one: &Own| one.text.trim().is_empty();
+    let of_this = |one: &Own| one.of.iter().any(|of| answering.contains(&of.as_str()));
+    let mut talks = (own.iter().rev())
+        .filter(|one| one.lamps() && !none_heard(one) && !of_this(one))
+        .peekable();
+    let Some(last) = talks.peek().copied() else {
+        return String::new();
+    };
+    let mut talk: Vec<&Own> = talks
+        .take_while(|one| std::ptr::eq(*one, last) || one.of.iter().any(|of| last.of.contains(of)))
         .collect();
-    last.reverse();
-    let words: Vec<&str> = last.iter().map(|line| line.text.trim()).collect();
-    let of = last.iter().flat_map(|line| line.of.clone()).collect();
-    (of, words.join(" ").trim().replace('"', "'"))
+    if (talk.iter()).any(|one| one.ago > here || (one.cut && one.unheard.is_empty())) {
+        return String::new();
+    }
+    talk.reverse();
+    let words: Vec<&str> = talk.iter().map(|one| one.text.trim()).collect();
+    words.join(" ").replace('"', "'")
 }
 
 /// Whether somebody who heard `words` was asked. With no clear yes they weren't.
@@ -110,24 +134,79 @@ impl Mind {
         (said["photo_here"].as_str()).map_or_else(String::new, |name| told(name, asked))
     }
 
+    /// Whether the person from the photo said yes in `line` to being remembered. Else what the model is
+    /// told in place of it.
+    pub(crate) async fn photo_yes(&self, line: &Line, turn: u64, answer: &Answer) -> (Yes, Value) {
+        let senses = Arc::clone(&self.senses);
+        let read = tokio::task::spawn_blocking(move || (senses.world(), senses.own_lines()));
+        let (world, own) = read.await.unwrap_or_default();
+        // With nobody such there, `pai-act` says so.
+        let Some(one) = in_view(world.as_ref()) else {
+            return (Yes::Said, Value::Null);
+        };
+        let theirs = |by: &crate::Sayer| match by.face {
+            Some(_) => by.face_n.is_some() && by.face_n == one.face_n,
+            // Nobody saw who said it: with one person there it was them.
+            None => one.alone,
+        };
+        let words: Vec<String> = crate::by_speaker(line, world.as_ref())
+            .into_iter()
+            .filter(|(by, _)| theirs(by))
+            .map(|(_, words)| words)
+            .collect();
+        if words.is_empty() {
+            return (Yes::AskFirst, not_theirs());
+        }
+        let answering: Vec<&str> = (line.earlier.iter().map(|one| one.line.as_str()))
+            .chain([line.line.as_str()])
+            .collect();
+        let question = last_heard(&own, one.here, &answering);
+        let ask_first = || (Yes::AskFirst, asked_first::ask_first(WHETHER));
+        if question.is_empty() {
+            return ask_first();
+        }
+        let asked = asked_first::Asked {
+            function: acts::KEEP_PHOTO_FACE.to_owned(),
+            whether: WHETHER.to_owned(),
+            person: None,
+            line: line.line.clone(),
+            at_us: 0,
+            said: true,
+            question,
+        };
+        let said = words.join("\n");
+        let (asks, yes) = tokio::join!(
+            asks_it(&*self.model, &asked.question),
+            asked_first::is_yes(&*self.model, &asked, &said)
+        );
+        if !(asks && yes) {
+            return ask_first();
+        }
+        match self.nothing_since(turn, answer) {
+            true => (Yes::Said, Value::Null),
+            false => (Yes::Cut, acts::not_taken(crate::rules::why::CUT)),
+        }
+    }
+
     /// The lamp's words `ask` are over: if they ask somebody whose face came from a photo whether it may
     /// remember them, and that was heard, the eyes are told that they were asked. `judged` is what was
     /// looked at last, and isn't again.
-    pub(crate) async fn photo_heard(&self, ask: &str, judged: &mut (Vec<String>, String)) {
+    pub(crate) async fn photo_heard(&self, ask: &str, judged: &mut String) {
         let senses = Arc::clone(&self.senses);
         let read = tokio::task::spawn_blocking(move || (senses.world(), senses.own_lines()));
         let Ok((world, own)) = read.await else {
             return;
         };
-        let Some((PhotoAsk::ToAsk, here)) = in_view(world.as_ref()) else {
+        let one = in_view(world.as_ref()).filter(|one| one.asked == PhotoAsk::ToAsk);
+        let Some(one) = one else {
             return;
         };
-        let heard = heard_last(&own, here);
-        if heard.1.is_empty() || heard == *judged {
+        let heard = last_heard(&own, one.here, &[]);
+        if heard.is_empty() || heard == *judged {
             return;
         }
         *judged = heard;
-        if !asks_it(&*self.model, &judged.1).await {
+        if !asks_it(&*self.model, judged).await {
             return;
         }
         let (actors, id) = (Arc::clone(&self.actors), format!("{ask}-photo-asked"));
@@ -150,6 +229,13 @@ impl Mind {
     }
 }
 
+/// What the model is told when it wasn't the person from the photo who said it, by all the lamp knows.
+fn not_theirs() -> Value {
+    json!({"ok": false, "why": "not_theirs",
+        "next": "Nothing is kept. Only the person from the photo can say that, and you can't tell that it was \
+                 them. Ask them to look at you and tell you themselves."})
+}
+
 /// Reads `robot/outcome` until `stop`, and has `mind` look at each end of the lamp's words.
 pub fn serve(
     bus: &pai_bus::Bus,
@@ -159,7 +245,7 @@ pub fn serve(
 ) -> std::io::Result<()> {
     const READ_EVERY: Duration = Duration::from_millis(500);
     let mut ends = crate::outcomes::subscribe(bus)?;
-    let mut judged = Default::default();
+    let mut judged = String::new();
     // The newest end, looked at once more when all is read: its words may be told after it.
     let mut newest = None;
     while !stop.load(Ordering::SeqCst) {

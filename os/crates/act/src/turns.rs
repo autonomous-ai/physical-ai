@@ -2021,7 +2021,13 @@ impl Turns {
                 id,
                 cause,
                 skill: what.to_owned(),
-                args: Value::Object(action.args.clone().into_iter().collect()),
+                // A yes is a person's, and the talk alone hears it (contract 0.320).
+                args: (action.args.clone().into_iter())
+                    .filter(|(name, _)| {
+                        name != pai_msgs::SkillsRunRequest::SAID_YES
+                            || request.from == ActFrom::Talk && by_a_person(request)
+                    })
+                    .collect(),
                 priority,
                 said_us: line_us,
             }),
@@ -3181,6 +3187,35 @@ mod tests {
         );
         assert!(turns.stop(200, 1_200).is_empty());
         assert_eq!(turns.now(), ActNow::default());
+    }
+
+    /// A person's yes to what a skill asks first (contract 0.320) goes on from the talk, for a line of
+    /// theirs, and from nobody else.
+    #[test]
+    fn a_yes_goes_on_to_a_skill_from_the_talk_alone() {
+        for (from, line, passes) in [
+            ("talk", Some("line-1"), true),
+            ("talk", None, false),
+            ("thought", None, false),
+            ("app", Some("line-1"), false),
+            ("computer", Some("line-1"), false),
+            ("skill", Some("line-1"), false),
+        ] {
+            let mut act = req("a1", "line-1", from, "skill", "prepare-unplug");
+            act.asked_by = line.map(str::to_owned);
+            for name in [pai_msgs::SkillsRunRequest::SAID_YES, "on"] {
+                act.action.args.insert(name.into(), json!(true));
+            }
+            let taken = Turns::new().request(&act, &open(), &judged, 10);
+            let Ask::Skill { args, .. } = given(&taken) else {
+                panic!("{from}: {taken:?}");
+            };
+            let sent = match passes {
+                true => json!({"said_yes": true, "on": true}),
+                false => json!({"on": true}),
+            };
+            assert_eq!(*args, sent, "{from} {line:?}");
+        }
     }
 
     /// "Stand up tall" while a dance someone asked for still runs: `pai-skills` runs both, so the

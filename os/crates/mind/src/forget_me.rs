@@ -1,0 +1,135 @@
+//! "Forget everything about me" (contract 0.297): all that is kept of the person who asks goes, once
+//! they have said yes to the lamp's one question. It can't be undone, and a word may have been
+//! misheard.
+//!
+//! - **The question, and whether it was a yes:** [`crate::asked_first`].
+//! - **Whose** it is, is memory's own word for who said the line. When nobody can tell, nothing goes.
+//! - **Each part that keeps something is asked for itself** and answers, so the lamp says what is gone
+//!   and what isn't. Memory is first: while it hasn't let go, nothing else does.
+//! - **The town set in the app, and the agents' conversations,** are the one's who set the lamp up,
+//!   whom memory knows by the name they typed.
+//! - **Their face and their name stay** (the PM, #12964): the face is `forget_face`'s, for whoever
+//!   wants it gone too.
+use crate::acts::{Actors, MEMORY_FORGET, SCHEDULE_CALL, Service};
+use crate::asked_first::{Asked, ago};
+use serde_json::{Value, json};
+
+pub const FORGET_ME: &str = "forget_everything";
+/// The agents' conversations, `pai-tasks`' own to forget.
+pub const FORGET_SESSIONS: Service = Service {
+    name: "tasks/forget_sessions",
+    stem: "pai_msgs/TasksForgetSessions",
+    private: true,
+};
+
+/// What they are asked, as it goes on from "You asked somebody" ([`Asked::whether`]).
+pub const WHETHER: &str = "whether to forget everything you know about them, for good";
+
+pub fn tool() -> Value {
+    json!({"type": "function", "function": {
+        "name": FORGET_ME,
+        "description": "Forget everything you know about the person who asks, for good: only when they \
+            ask for all of it (\"forget everything about me\", \"delete all you know of me\"). For one \
+            thing there is forget, and for their face alone forget_face. Call it at once when they ask: \
+            nothing goes yet, you are told what would, and you ask them. Once they have said yes to \
+            that, call it with `yes`.",
+        "parameters": {"type": "object", "properties": {
+            "yes": {"type": "boolean",
+                "description": "true only when what they say now is a yes to your question. Leave it out \
+                                otherwise."}}},
+    }})
+}
+
+/// Beside the next line, once they were asked.
+pub fn note(asked: &Asked, now_us: u64) -> String {
+    let ago = ago(asked, now_us);
+    format!(
+        "(For you to know, not to answer: {ago} you asked whether to forget everything about them. \
+         {STAYS} would stay. If this is their yes, call {FORGET_ME} with yes, before you say anything. \
+         If they ask something about it, call it without yes: you are told again what goes and what \
+         stays, to answer them and ask again. Nothing is forgotten before a clear yes.)"
+    )
+}
+
+/// What the model is told when they haven't said yes: what would go, and to ask.
+pub fn ask_first() -> Value {
+    json!({"ok": false, "why": crate::tasks::ASK_FIRST,
+        "would_go": ["what they told you and asked of you, and your talks with them", EVERYBODYS,
+            "their reminders and timers"],
+        "from_who_set_you_up_also": ["the town set in the app", "what your agent and they worked on"],
+        "stays": STAYS,
+        "next": "Nothing is forgotten yet. If they asked something about it, answer that first. Say \
+                 shortly what goes, everybody's days too, and what stays, and that it can't be undone, \
+                 and ask whether you should. Then wait."})
+}
+
+/// What doesn't go.
+const STAYS: &str = "Their face and their name";
+
+/// What goes with one person's, as memory can't tell whose it is.
+const EVERYBODYS: &str = "every day you wrote down, every picture you kept and what you learned of the home, \
+                          for everybody who lives here";
+
+/// Nobody can tell who asks.
+pub fn nobody() -> Value {
+    json!({"ok": false, "why": "cant_tell_who_asked",
+        "next": "Nothing is forgotten: you can't tell who this is, so you can't tell what is theirs. \
+                 Ask them to look at you and say it again. One thing you can forget by itself."})
+}
+
+/// Everything of `person`'s asked to be forgotten, and what is told of it. Blocking.
+pub fn forget(actors: &dyn Actors, person: &str, ask: &str) -> Value {
+    let body = json!({"op": "forget_person", "person": person, "said": true});
+    let kept = match actors.ask(MEMORY_FORGET, ask, &body) {
+        Ok(kept) if kept["ok"] == true => kept,
+        Ok(_) => return nothing_went("refused"),
+        Err(code) => return nothing_went(&code),
+    };
+    let mut gone = vec![
+        "what they told you and asked of you, and your talks",
+        EVERYBODYS,
+    ];
+    let mut not_gone = Vec::new();
+    let mut part = |what, went: bool| if went { &mut gone } else { &mut not_gone }.push(what);
+    let body = json!({"op": pai_schedule::tools::FORGET_OP, "person": person});
+    let reminders = actors.ask(SCHEDULE_CALL, &format!("{ask}-r"), &body);
+    part(
+        "their reminders and timers",
+        reminders.is_ok_and(|answer| answer["ok"] == true),
+    );
+    if kept["owner"] == true {
+        let sessions = actors.ask(FORGET_SESSIONS, &format!("{ask}-s"), &json!({}));
+        part(
+            "what your agent and they worked on",
+            // Whether there was any.
+            sessions.is_ok_and(|answer| answer["forgotten"].is_boolean()),
+        );
+        part(
+            "the town they set in the app",
+            actors.set_up(&json!({"owner_place": null})).is_ok(),
+        );
+    }
+    let mut told = json!({"ok": not_gone.is_empty(), "gone": gone,
+        "you_still_know": "their face and their name: forget_face takes the face too, if they ask"});
+    if kept["unseen"] == true {
+        told["stays_too"] =
+            "what was said in the room while you saw nobody you know: you can't tell \
+                             whose that is"
+                .into();
+    }
+    if kept["owner"] != true {
+        told["not_theirs_to_forget"] =
+            "the town set in the app, and what your agent worked on: whoever set you up can".into();
+    }
+    if !not_gone.is_empty() {
+        told["not_gone"] = json!(not_gone);
+        told["next"] = "Say what isn't gone yet, and that they can ask again.".into();
+    }
+    told
+}
+
+/// Memory didn't say that it had let go.
+fn nothing_went(why: &str) -> Value {
+    json!({"ok": false, "why": why,
+        "next": "It didn't work: you have no word that anything is gone. They can ask again."})
+}

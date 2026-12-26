@@ -1,0 +1,10 @@
+# Somebody whose face came from a photo was asked whether the lamp may remember them, and then it asks something else (contract
+# 0.300). Their yes is to that, and the model takes it for a yes to the photo all the same: nothing is kept, and the lamp asks. With
+# their yes to that it knows them. Run it with `pai-sim run DIR --full --brain --mind-script photo-other-yes.model.json
+# --thought-script photo-question.thought.json`.
+0:03 photo Lan
+0:03 arrive
+0:18 speak 0:20 Hey Lamp, is it bright in here?
+0:32 speak 0:34 Hey Lamp, yes, do that.
+0:48 speak 0:50 Hey Lamp, yes, please remember me.
+1:10 end

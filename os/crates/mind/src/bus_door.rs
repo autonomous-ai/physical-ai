@@ -1272,7 +1272,10 @@ impl Senses for BusSenses {
                 theirs: false,
                 by: crate::Sayer::default(),
                 text: heard.to_owned(),
-                cut: line.cut,
+                // Broken off as its last word was over, it was heard whole.
+                cut: line.cut
+                    && (line.heard)
+                        .is_none_or(|heard| (heard as usize) < line.text.chars().count()),
                 as_is: false,
                 of: line.of.clone(),
                 misnamed: false,

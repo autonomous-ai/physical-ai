@@ -172,8 +172,6 @@ pub const UNPLUG_TIMEOUT: &str = "I'm still plugged in, so I'm getting back up."
 pub const UNPLUG_CHECK: &str = "I can't get up by myself; I need to be checked.";
 pub const UNPLUG_NOT_OFF: &str =
     "I couldn't turn myself off just now, so please don't unplug me yet.";
-pub const UNPLUG_ASK_OFF: &str =
-    "My arm is folded. Shall I turn myself off now? Say yes, and I will.";
 pub const UNPLUG_UPDATING: &str = "I'm in the middle of an update, so I can't turn myself off yet. I'll get back up; ask me again once it's done.";
 
 /// What the lamp says when the owner's Update now (#7517) finds someone
@@ -536,33 +534,6 @@ const FIXED_LINES: &[(&str, [&str; 7])] = &[
             "Está bien, lo conservo.",
         ],
     ),
-    // The first stand's ask and its "here I go", sent to the say service as
-    // text (Fourth's finding on #4710). In another language than English it
-    // asks for the touch alone, never the spoken yes.
-    (
-        pai_body::first_stand::ASK_TOUCH_ONLY,
-        [
-            "Mình muốn vươn vai lần đầu tiên. Khi nào bạn sẵn sàng thì đặt tay lên đầu mình nhé.",
-            "はじめて体を伸ばしてみたいな。準備ができたら、頭に手をのせてね。",
-            "我想第一次伸个懒腰。你准备好了，就把手放在我头上吧。",
-            "처음으로 몸을 좀 풀어 보고 싶어요. 준비되면 제 머리에 손을 살짝 올려 주세요.",
-            "J'aimerais m'étirer pour la première fois. Posez la main sur ma tête quand vous le souhaitez.",
-            "Jeg vil gerne strække mig for første gang. Læg din hånd på mit hoved, når du er klar.",
-            "Me gustaría estirarme por primera vez. Pon tu mano sobre mi cabeza cuando quieras.",
-        ],
-    ),
-    (
-        pai_body::first_stand::GOING,
-        [
-            "Được rồi, mình bắt đầu đây.",
-            "よし、いくよ。",
-            "好，我开始啦。",
-            "좋아요, 시작할게요.",
-            "Bon, c'est parti.",
-            "Okay, så er det nu.",
-            "Bueno, allá voy.",
-        ],
-    ),
     // A seated lamp's one line, sent by pai-body as exact words (#7281).
     (
         pai_body::seat_say::RESTS,
@@ -660,18 +631,6 @@ const FIXED_LINES: &[(&str, [&str; 7])] = &[
             "Je n'ai pas pu m'éteindre tout à l'heure, alors ne me débranchez pas encore, s'il vous plaît.",
             "Jeg kunne ikke slukke mig selv lige nu, så tag ikke stikket ud endnu.",
             "No pude apagarme hace un momento, así que todavía no me desenchufes, por favor.",
-        ],
-    ),
-    (
-        UNPLUG_ASK_OFF,
-        [
-            "Mình gập tay xong rồi. Mình tự tắt luôn nhé? Bạn nói “có” là mình tắt.",
-            "アームをたたんだよ。このまま電源を切ろうか？「はい」って言ってくれたら切るね。",
-            "我的手臂已经收好了。要我现在关机吗？说“好”，我就关。",
-            "팔을 접었어요. 지금 전원을 끌까요? '네'라고 하시면 끌게요.",
-            "Mon bras est replié. Je m'éteins maintenant ? Dites oui, et je le fais.",
-            "Min arm er foldet sammen. Skal jeg slukke mig selv nu? Sig ja, så gør jeg det.",
-            "Ya doblé mi brazo. ¿Me apago ahora? Di que sí y lo hago.",
         ],
     ),
     (
@@ -1341,7 +1300,6 @@ mod tests {
     #[test]
     fn only_a_fixed_line_is_kept_as_said() {
         assert!(is_fixed(UNPLUG_STAY));
-        assert!(is_fixed(UNPLUG_ASK_OFF));
         // The skills' own words (#5999).
         assert!(is_fixed(
             "The air reads like smoke. If something's burning, please check it."
@@ -1429,32 +1387,6 @@ mod tests {
             Language::Vietnamese.fixed(pai_msgs::SLEEP_LINE),
             Some("Mình ngủ đây. Chạm vào đầu mình để đánh thức nhé.")
         );
-        // The first stand's ask and "here I go" (#4710).
-        assert_eq!(
-            fixed_in(Some(Language::Korean), pai_body::first_stand::GOING),
-            "좋아요, 시작할게요."
-        );
-        assert_eq!(
-            fixed_in(None, pai_body::first_stand::ASK_TOUCH_ONLY),
-            pai_body::first_stand::ASK_TOUCH_ONLY
-        );
-    }
-
-    /// The first stand reads the voice's language file, and takes a language
-    /// as not English exactly where the voice does.
-    #[test]
-    fn the_first_stand_reads_the_language_as_the_voice_does() {
-        use pai_body::first_stand::{LANGUAGE_FILE, speaks_other_than_english};
-        assert_eq!(LANGUAGE_FILE, FILE_ENVIRONMENT);
-        for text in [
-            "", "en", "vi", "ja\n", "zh", " ko ", "fr", "da\n", "es", "de", "JA",
-        ] {
-            assert_eq!(
-                speaks_other_than_english(Some(text)),
-                matches!(Language::parse(text), Ok(Some(_))),
-                "{text:?}"
-            );
-        }
     }
 
     #[test]
