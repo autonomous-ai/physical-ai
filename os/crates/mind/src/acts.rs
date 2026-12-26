@@ -680,18 +680,22 @@ fn until_of(args: &Value) -> Result<Option<u64>, &'static str> {
 /// Whether a call is harmless when it is asked twice, unlike a timer or a note: a move, a height,
 /// a stop, a sleep, a look at what is there or a read of what is known.
 pub fn is_harmless_twice(name: &str) -> bool {
-    matches!(
-        name,
-        ACT | LOOK
-            | SET_POSE
-            | STOP
-            | GO_TO_SLEEP
-            | crate::see::NAME
-            | crate::remembered::RECALL
-            | crate::time::THERE
-            | crate::status::NAME
-            | pai_msgs::timer_tool::LIST
-    )
+    is_a_move(name)
+        || matches!(
+            name,
+            STOP | GO_TO_SLEEP
+                | crate::see::NAME
+                | crate::remembered::RECALL
+                | crate::time::THERE
+                | crate::status::NAME
+                | pai_msgs::timer_tool::LIST
+        )
+}
+
+/// Whether a call moves the body, where everybody sees it: an act by its name, a dance among them, a
+/// height, a turn of the head.
+pub fn is_a_move(name: &str) -> bool {
+    matches!(name, ACT | LOOK | SET_POSE)
 }
 
 /// A name the contract takes: lowercase letters, digits, `_`, `-`, `.` and `:`, 1 to 64.

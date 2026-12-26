@@ -663,7 +663,9 @@ impl Mind {
             false => self.hard_note(&now, world),
         };
         system.push_str(&hard);
-        system.push_str(&earlier_note(line, world, clock::now_us()));
+        system.push_str(&earlier_note(line, world, clock::now_us(), |line| {
+            self.held.moved_for(line)
+        }));
         let told = left
             .held
             .as_ref()
