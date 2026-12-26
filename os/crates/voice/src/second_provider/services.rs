@@ -3559,7 +3559,10 @@ pub(crate) mod tests {
             } else {
                 &[]
             };
-            let expected: Vec<&str> = ["Lamp"].into_iter().chain(stop.iter().copied()).collect();
+            let expected: Vec<&str> = ["Lamp", "Hey Lamp"]
+                .into_iter()
+                .chain(stop.iter().copied())
+                .collect();
             assert_eq!(terms, expected, "switch {on}: {seen:?}");
         }
     }
