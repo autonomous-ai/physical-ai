@@ -846,9 +846,7 @@ pub(crate) mod tests {
                 },
             )
             .unwrap();
-            let mut outcomes = bus
-                .publisher_declared(RobotOutcome::TOPIC, &RobotOutcome::declaration(), "act")
-                .unwrap();
+            let mut ends = pai_ipc::act_ends::ActEnds::on(&bus, "act").unwrap();
             let mut now = bus
                 .publisher_declared(ActNow::TOPIC, &ActNow::declaration(), "act")
                 .unwrap();
@@ -865,9 +863,7 @@ pub(crate) mod tests {
                         "who": "body", "what": "move", "outcome": how.0, "why": how.1,
                         "at_us": pai_bus::monotonic_us(), "took_ms": 1}))
                     .unwrap();
-                    outcomes
-                        .publish_json(pai_bus::monotonic_us(), &end)
-                        .unwrap();
+                    ends.tell(end.at_us, &end).unwrap();
                 };
                 // Acts that left `act/now`, whose part tells their end later.
                 let mut late: Vec<(Instant, ActRequest, Option<&str>)> = Vec::new();

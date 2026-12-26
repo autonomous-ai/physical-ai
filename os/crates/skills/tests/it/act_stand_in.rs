@@ -1,7 +1,8 @@
 //! `pai-act` for this crate's tests: it answers `act/ask`, keeps every ask, and passes a light on
 //! `light/request` as `pai-act` does, for a test's ring to take. A move or an act it says done at once, or
 //! as a test says.
-use pai_bus::{Bus, Publisher, Writer, caller::Caller, service::Server};
+use pai_bus::{Bus, Writer, caller::Caller, service::Server};
+use pai_ipc::act_ends::ActEnds;
 use pai_msgs::{
     ActAskReply, ActRequest, ActionKind, Actor, Claim, Light, LightRequest, Priority, RobotOutcome,
     Went,
@@ -29,7 +30,7 @@ pub struct ActStandIn {
     refuses: Arc<Mutex<Option<String>>>,
     /// How a move ends as soon as it is asked; none, once [`ActStandIn::end`] says.
     ends: Arc<Mutex<Option<End>>>,
-    outcomes: Arc<Mutex<Publisher>>,
+    outcomes: Arc<Mutex<ActEnds>>,
     over: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
 }
@@ -53,9 +54,7 @@ impl ActStandIn {
         let mut lights = bus
             .publisher_declared(LightRequest::TOPIC, &LightRequest::declaration(), "act")
             .unwrap();
-        let outcomes = bus
-            .publisher_declared(RobotOutcome::TOPIC, &RobotOutcome::declaration(), "act")
-            .unwrap();
+        let outcomes = ActEnds::on(bus, "act").unwrap();
         let outcomes = Arc::new(Mutex::new(outcomes));
         let ends = Arc::new(Mutex::new(Some((Went::Did, None))));
         let (asked, refuses, over) = (Arc::default(), Arc::default(), Arc::default());
@@ -186,7 +185,7 @@ impl Drop for ActStandIn {
 }
 
 /// The one end of `ask`, as the body's or an act's.
-pub fn tell(outcomes: &Mutex<Publisher>, ask: &ActRequest, (outcome, why): End) {
+pub fn tell(outcomes: &Mutex<ActEnds>, ask: &ActRequest, (outcome, why): End) {
     let verb = if ask.action.kind == ActionKind::Act {
         "act"
     } else {
@@ -208,7 +207,7 @@ pub fn tell(outcomes: &Mutex<Publisher>, ask: &ActRequest, (outcome, why): End) 
         heard: None,
     };
     let mut outcomes = outcomes.lock().unwrap();
-    outcomes.publish_json(told.at_us, &told).unwrap();
+    outcomes.tell(told.at_us, &told).unwrap();
 }
 
 fn light(ask: &ActRequest) -> LightRequest {
