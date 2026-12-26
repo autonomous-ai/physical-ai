@@ -385,7 +385,7 @@ fn added_digest(name: &str) -> Option<&'static str> {
         // The programs in the old voice's place (#12964): the sound card, the words out of it, the words
         // into it, and the stop word.
         "product/pai-sound.service" => {
-            Some("0a7db5b3f5303fee90ebd3bbf77cf9618133d379d8d0541ec30385990fe5930d")
+            Some("ded8a8a9af5e04451375d49adfa7c3fc5a51930e950aa6e451b4c89ae630e2c7")
         }
         "product/pai-hear.service" => {
             Some("558c74bb6cbfd9207d1f052f34e3dc6d077595986907a5ce6919d4c201e95afa")

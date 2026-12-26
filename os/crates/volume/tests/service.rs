@@ -1278,3 +1278,32 @@ fn the_volume_as_a_setting_is_told_as_it_is_now() {
     }
     assert_eq!(set("volume", "40")["result"]["already"], true);
 }
+
+/// The bedtime skill asks once. A mixer that rises again must come back under
+/// the ceiling without the person having to ask for a change.
+#[test]
+fn the_night_ceiling_holds_without_another_volume_call() {
+    for observe in [false, true] {
+        let (running, _) = Running::outputs(observe, true, false, 80, false);
+        let reply = running.private(json!({
+            "op":"caps_put","cap":restriction("one", WALL, Some(35), Some(24))
+        }));
+        assert_eq!(reply["volume"]["confirmed"], true);
+        let level = || running.control.level.load(Ordering::Acquire);
+        assert_eq!(level(), 35);
+        running.control.level.store(80, Ordering::Release);
+        for second in 1..=3 {
+            running.clock.store(second * 1_000_000, Ordering::Release);
+            // A skill reconciles with caps_get. It doesn't ask for the level or put its cap again.
+            for _ in 0..2 {
+                let reply = running.private(json!({"op":"caps_get"}));
+                assert_eq!(reply["snapshot"]["effective"]["volume_raw_max"], 35);
+            }
+        }
+        assert_eq!(level(), if observe { 35 } else { 80 });
+        assert_eq!(
+            running.control.writes.load(Ordering::Acquire),
+            if observe { 2 } else { 1 }
+        );
+    }
+}
