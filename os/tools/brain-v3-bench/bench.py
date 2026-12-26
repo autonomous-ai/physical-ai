@@ -30,6 +30,13 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SIDE_SCRIPT = os.path.join(HERE, "lamp_side.py")
+ENDS_SCRIPT = os.path.join(HERE, "..", "act_ends.py")
+
+
+def side_code():
+    """What a lamp is sent: how an act ends, and the script that reads it."""
+    with open(ENDS_SCRIPT) as ends, open(SIDE_SCRIPT) as side:
+        return ends.read() + "\n" + side.read()
 NAP = (1225, 1330)  # the lamp's nap hour, by the Mac's clock: no played lines
 SETTLE_S = 90  # after a switch, before the first line
 QUIET_FOR_S = 1.5  # the lamp is done when it has spoken and then been quiet this long
@@ -107,8 +114,7 @@ class Lamp:
         return p.returncode, p.stdout, p.stderr
 
     def side(self, *args, timeout=300):
-        with open(SIDE_SCRIPT) as f:
-            code = f.read()
+        code = side_code()
         cmd = "sudo -n python3 -I - " + " ".join(shlex.quote(a) for a in args)
         rc, out, err = self.sh(cmd, timeout=timeout, input_text=code)
         if rc != 0:
@@ -138,8 +144,10 @@ def the_design():
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     out = mod.design()
+    links = mod.links_to_judge(out)
     return {"contract": out["source"]["contract_version"], "commit": out["source"]["commit"][:10],
-            "programs": sorted(out["programs"]), "links": mod.links_to_judge(out)}
+            # Also a program that only stands at the end of a link: the lamp half knows a sender by this list.
+            "programs": sorted({*out["programs"], *(end for link in links for end in link[1:3])}), "links": links}
 
 
 def tz_minutes(z):

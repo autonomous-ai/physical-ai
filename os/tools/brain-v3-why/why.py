@@ -10,7 +10,7 @@ each step:
     choice    pai-policy's verdict on the impulse, and why (policy/decisions)
     mind      pai-mind's decision (mind/decision)
     ask       the ask to an actor, from its outcome: when the actor began it
-    outcome   how it went (robot/outcome)
+    outcome   how it went (its end on act/progress, or on robot/outcome in an older recording)
 
     why.py RECORDING ID      the chain of ID: an impulse's, a line's, a mind
                              decision's or an outcome's ask id
@@ -29,10 +29,14 @@ header has none. Exit 0 when the id is found, 1 when it is not, 2 on wrong use.
 import argparse
 import base64
 import json
+import os
 import sys
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+import act_ends  # noqa: E402
+
 IMPULSE_TOPICS = ("skills/impulses", "mood/impulses")
-TOPICS = IMPULSE_TOPICS + ("hearing/line", "policy/decisions", "mind/decision", "robot/outcome")
+TOPICS = IMPULSE_TOPICS + ("hearing/line", "policy/decisions", "mind/decision", act_ends.ENDS, act_ends.PROGRESS)
 FOLLOW_MOST = 8  # how many links back an id is followed to its root
 
 
@@ -66,6 +70,8 @@ def read(lines):
             continue
         at = header.get("at_us") or row.get("recv_us") or 0
         messages.append(Message(row.get("n") or 0, at, header["topic"], payload))
+    for place, end in act_ends.ends_beside([(m.topic, m.payload) for m in messages]):
+        messages.append(Message(messages[place].n, messages[place].at_us, act_ends.ENDS, end))
     messages.sort(key=lambda m: (m.at_us, m.n))
     return messages, unreadable
 

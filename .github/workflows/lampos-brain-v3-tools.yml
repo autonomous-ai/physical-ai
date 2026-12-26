@@ -11,6 +11,8 @@ on:
     branches: ['main']
     paths:
       - 'os/tools/brain-v3-*/**'
+      - 'os/tools/act_ends.py'
+      - 'os/tools/act-ends-test.py'
       - 'monitor/**'
       - 'os/tools/program-pages/**'
       - 'os/tools/living-score/**'
@@ -64,6 +66,8 @@ jobs:
         run: python3 -B -I os/tools/living-score/score-test.py
       - name: the living lamp's idle counts, on made-up recordings
         run: python3 -B -I os/tools/living-score/idle-test.py
+      - name: how an act ended, for the tools that read a recording
+        run: python3 -B -I os/tools/act-ends-test.py
       - name: the why tool
         run: python3 -B -I os/tools/brain-v3-why/why-test.py
       - name: the B arm's switch script

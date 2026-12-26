@@ -29,11 +29,17 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SIDE = os.path.join(HERE, "watch_side.py")
+ENDS = os.path.join(HERE, "..", "act_ends.py")
+
+
+def side_code():
+    """What a lamp is sent: how an act ends, and the script that reads it."""
+    with open(ENDS) as ends, open(SIDE) as side_script:
+        return ends.read() + "\n" + side_script.read()
 
 
 def side(ssh, pai_bus, seconds):
-    with open(SIDE) as f:
-        code = f.read()
+    code = side_code()
     cmd = "sudo -n python3 -I - count %s %d" % (shlex.quote(pai_bus), seconds)
     p = subprocess.run(shlex.split(ssh) + [cmd], input=code, capture_output=True, text=True, timeout=seconds + 120)
     if p.returncode != 0:
@@ -65,7 +71,7 @@ def post(w, lamp=""):
         "- **A step's whole time:** median %s, 90th %s, longest %s (%s steps). Refused %d, failed %d, cut %d, not published %d." % (
             millis(ms.get("p50")), millis(ms.get("p90")), millis(ms.get("max")), ms.get("n") or 0, w.get("refused", 0), w.get("failed", 0),
             w.get("cut", 0), w.get("not_published", 0)),
-        "- **Acts ended (robot/outcome):** %s." % cells(w.get("outcomes")),
+        "- **Acts ended (act/progress):** %s." % cells(w.get("outcomes")),
         "- **The body's moves that played, by name:** %s. Busiest minute: %d." % (
             cells(w.get("body_moves")), w.get("body_busiest_minute", 0)),
     ]

@@ -30,6 +30,9 @@ import re
 import struct
 import sys
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+import act_ends  # noqa: E402
+
 SCENES = ("line", "posture", "reminder", "reminder-stalled", "company-unanswered", "company-answered",
           "task", "task-write", "task-plan", "task-stop", "task-stop-late", "task-two", "task-fails", "task-long",
           "thought-step", "thought-hey", "thought-cancel", "thought-busy", "thought-nonstop", "thought-summary", "thought-talk",
@@ -173,6 +176,10 @@ def read(path):
             messages.append(Message(row.get("n"), at, topic, payload, row.get("gap", 0), header.get("clock"),
                                     header.get("source"), header.get("seq"), header.get("boot"), row.get("recv_us"),
                                     header.get("at_unix_ms")))
+    # An end told on `act/progress` alone (contract 0.336) stands where the checks look for it.
+    for place, end in act_ends.ends_beside([(m.topic, m.payload) for m in messages]):
+        m = messages[place]
+        messages.append(Message(m.n, m.at_us, act_ends.ENDS, end, m.gap, m.clock, m.source, m.seq, m.boot, m.recv_us, m.unix_ms))
     messages.sort(key=lambda m: (m.at_us, m.n or 0))
     return messages
 

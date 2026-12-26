@@ -26,6 +26,10 @@ import subprocess
 import sys
 import time
 
+if "ends_beside" not in globals():  # on a lamp it stands in front of this script (`side_code`)
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+    from act_ends import ends_beside
+
 HOME = "/var/lib/pai-bench"
 VOICE, ACTIONS, SKILLS = "pai-voice.service", "pai-actions.service", "pai-skills.service"
 NAME = "pai-name.service"
@@ -69,7 +73,7 @@ CARRY_SAY_MS = 45000
 REMINDER_ACTS = {"set_reminder", "set_timer"}
 # The topics whose payloads the verdicts read. Of every other topic only who sent on it is kept, so a
 # pass's recording (about 0.3 MB a second on lamp-dbda) is not all held in the lamp's memory.
-READ_TOPICS = {"body/posture", "hearing/line", "light/state", "mind/decision", "robot/outcome", "schedule/due",
+READ_TOPICS = {"body/posture", "hearing/line", "light/state", "mind/decision", "robot/outcome", "act/progress", "schedule/due",
                "skills/impulses", "voice/heard", "voice/said"}
 # record-all stops for good at its size limit, 64 MiB unless told: lamp-dbda reached that in 212 s, before a
 # live pass's look and task. So the limit follows the round's length, well over that rate, within the disk.
@@ -139,6 +143,9 @@ def read_recording(lines):
         if topic == "voice/said" and isinstance(payload, dict):
             payload["_by"] = source  # the bus name that said it: which program, never words
         out.messages.append((ms, topic, payload))
+    # An end told on act/progress alone (contract 0.336).
+    for place, end in ends_beside([(topic, payload) for _, topic, payload in out.messages]):
+        out.messages.append((out.messages[place][0], "robot/outcome", end))
     out.messages.sort(key=lambda m: m[0])
     return out
 
