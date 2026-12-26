@@ -295,6 +295,8 @@ pub struct MicOut {
 struct SoundOut {
     to: Publisher,
     held: Vec<u8>,
+    /// Whose what is held is, when all of it is the same one's.
+    own: Option<bool>,
     sequence: u64,
 }
 
@@ -303,23 +305,30 @@ impl SoundOut {
         Self {
             to,
             held: Vec::with_capacity(AUDIO_BLOCK_BYTES * 2),
+            own: None,
             sequence: 0,
         }
     }
 
     /// Nothing waits for a listener, and a bus that fails costs the sound
-    /// of that message and nothing else. Whether a message was made.
-    fn block(&mut self, samples: &[i16], now_us: u64) -> bool {
+    /// of that message and nothing else. Whether a message was made. `own`:
+    /// whether what is in it is the lamp's own sound, none when nobody knows.
+    fn block(&mut self, samples: &[i16], own: Option<bool>, now_us: u64) -> bool {
+        self.own = own.filter(|_| self.held.is_empty() || self.own == own);
         for sample in samples {
             self.held.extend_from_slice(&sample.to_le_bytes());
         }
         let mut made = false;
         while self.held.len() >= AUDIO_BLOCK_BYTES {
-            let header = pai_msgs::Audio {
+            let audio = pai_msgs::Audio {
                 sample_rate: 16_000,
                 channels: 1,
                 sample_format: pai_msgs::Audio::S16LE.into(),
                 sequence: self.sequence,
+            };
+            let header = pai_msgs::MicrophoneSound {
+                audio,
+                own: self.own,
             };
             self.sequence += 1;
             if let Ok(payload) = header.block(&self.held[..AUDIO_BLOCK_BYTES]) {
@@ -372,12 +381,14 @@ impl MicOut {
     }
 
     /// One block the voice was given, 10 ms of it, and the same block with a
-    /// person over the lamp's voice kept. Every second block makes a message.
-    pub fn block(&mut self, samples: &[i16], over_voice: &[i16], now_us: u64) {
+    /// person over the lamp's voice kept, of which `own` says whether it is the
+    /// lamp's. Every second block makes a message.
+    pub fn block(&mut self, samples: &[i16], over_voice: &[i16], own: Option<bool>, now_us: u64) {
         if let Some(out) = self.over_voice.as_mut() {
-            out.block(over_voice, now_us);
+            out.block(over_voice, own, now_us);
         }
-        if self.audio.block(samples, now_us) {
+        // Whose it is goes with the sound `pai-stop` hears alone: who reads this one hears it as before.
+        if self.audio.block(samples, None, now_us) {
             self.alive_at_us = now_us;
         }
     }
@@ -3027,7 +3038,7 @@ mod tests {
 
     #[test]
     fn what_the_microphone_hears_goes_out_twenty_milliseconds_to_a_message() {
-        use pai_msgs::Audio;
+        use pai_msgs::{Audio, MicrophoneSound};
         let (bus, root) = bus("mic");
         let mut hears = bus
             .subscribe_typed("mic2/audio", "test", Audio::TYPE)
@@ -3045,7 +3056,9 @@ mod tests {
         for block in 0..5i16 {
             let samples: Vec<i16> = (0..160).map(|n| block * 1_000 + n - 80).collect();
             let louder: Vec<i16> = samples.iter().map(|sample| sample + 5_000).collect();
-            out.block(&samples, &louder, 10_000 * u64::from(block as u16));
+            // The first message is the lamp's own, the second nobody can say of.
+            let own = Some(block < 3);
+            out.block(&samples, &louder, own, 10_000 * u64::from(block as u16));
         }
         for expected in 0..2u64 {
             let message = hears.recv(WAIT).unwrap().expect("a message");
@@ -3065,8 +3078,11 @@ mod tests {
             // The other sound beside it: the same count, the same moment.
             let other = over_voice.recv(WAIT).unwrap().expect("the other sound");
             assert_eq!(other.header.at_us, message.header.at_us);
-            let (beside, louder) = Audio::split(&other.payload).unwrap();
-            assert_eq!(beside, header);
+            let (beside, louder) = MicrophoneSound::split(&other.payload).unwrap();
+            assert_eq!(beside.audio, header);
+            assert_eq!(beside.own, (expected == 0).then_some(true));
+            let (plain, _) = MicrophoneSound::split(&message.payload).unwrap();
+            assert_eq!(plain.own, None);
             for (one, two) in samples.chunks_exact(2).zip(louder.chunks_exact(2)) {
                 let [one, two] = [one, two].map(|two| i16::from_le_bytes([two[0], two[1]]));
                 assert_eq!(two, one + 5_000);
@@ -3081,14 +3097,14 @@ mod tests {
             );
         }
         assert!(hears.recv(Duration::from_millis(50)).unwrap().is_none());
-        out.block(&[7; 160], &[9; 160], 60_000);
+        out.block(&[7; 160], &[9; 160], None, 60_000);
         let third = hears.recv(WAIT).unwrap().expect("the third");
         assert_eq!(Audio::split(&third.payload).unwrap().0.sequence, 2);
         // A microphone the bus has no topic for is refused, and with the
         // bus gone nothing fails.
         assert!(MicOut::on(&bus, "mic3").is_err());
         std::fs::remove_dir_all(root).unwrap();
-        out.block(&[0; 320], &[0; 320], 80_000);
+        out.block(&[0; 320], &[0; 320], None, 80_000);
         out.tick(2_000_000);
     }
 

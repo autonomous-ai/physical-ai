@@ -142,7 +142,7 @@ impl Service {
             return;
         }
         let why = why.into();
-        eprintln!("pai-voice: requested audio unavailable until restart: {why}");
+        eprintln!("pai-volume: requested audio unavailable until restart: {why}");
         self.failed = Some(why);
         self.state.volume_raw = None;
         self.state.muted = self.logical_muted;
