@@ -1091,6 +1091,8 @@ pub struct Turn {
     pub calls: Vec<Call>,
     pub every: Duration,
     pub end: End,
+    /// It answers the ask that shows the model what its words left undone ([`crate::undone`]).
+    pub undone: bool,
 }
 
 impl Turn {
@@ -1101,7 +1103,13 @@ impl Turn {
             calls: Vec::new(),
             every: Duration::ZERO,
             end: End::Done,
+            undone: false,
         }
+    }
+    /// For the ask that shows it what its words left undone.
+    pub fn undone(mut self) -> Self {
+        self.undone = true;
+        self
     }
     pub fn every(mut self, every: Duration) -> Self {
         self.every = every;
@@ -1159,6 +1167,15 @@ impl Scripted {
 
 impl Model for Scripted {
     fn ask(&self, ask: Ask) -> mpsc::Receiver<Piece> {
+        // Whether its words left anything undone ([`crate::undone`]): nothing, unless the script's next turn is for that.
+        let undone = crate::undone::is_shown(&ask);
+        let next_is =
+            (self.turns.lock()).is_ok_and(|turns| turns.front().is_some_and(|t| t.undone));
+        if undone && !next_is {
+            let (tx, rx) = mpsc::channel(1);
+            let _ = tx.try_send(Piece::Done);
+            return rx;
+        }
         let text = |role: &str, last: bool| {
             let mut found = ask.messages.iter().filter(|m| m["role"] == role);
             let message = if last {
