@@ -71,7 +71,8 @@ jobs:
           MACHINE: ${{ matrix.machine }}
         run: |
           # For this branch alone: hands on the pads, in the computer's own time.
-          python3 -B -I os/tools/touch-plays/row.py play "$HOME/.p/h$MACHINE" --bin os/target/release --seed "$MACHINE" | tee "$HOME/.p/h$MACHINE.txt"
+          parts=(quiet asked talking sleep pushed)
+          python3 -B -I os/tools/touch-plays/row.py play "$HOME/.p/h$MACHINE" --bin os/target/release --part "${parts[MACHINE % 5]}" --seed "$MACHINE" | tee "$HOME/.p/h$MACHINE.txt"
       - name: keep the logs and the recordings
         if: always()
         uses: actions/upload-artifact@v4

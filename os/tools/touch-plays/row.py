@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A hand on the virtual lamp, from the pads to what is told, said and done: row.py play FOLDER --bin BIN [--seed S] | row.py judge FOLDER...
+"""A hand on the virtual lamp, from the pads to what is told, said and done: row.py play FOLDER --bin BIN --part PART [--seed S] | row.py judge FOLDER...
 
 `play` starts `pai-sim run FOLDER --brain --pads` in the computer's own time. The real pai-controls reads the pads and the
 button from `FOLDER/pads`; pai-world, pai-gate, pai-expression, pai-act, pai-body and both minds run. The minds' models are
@@ -109,10 +109,7 @@ class Lamp:
         time.sleep(then)
 
 
-def play(lamp):
-    c = lamp.case
-    lamp.sim("people", "1", lamp.folder)
-    time.sleep(2)
+def quiet(lamp, c):
     begun = time.time() * 1000
     c("nobody touches it", 25, at=begun)
     at, off = lamp.tap(); c("a tap", at=at, off=off)
@@ -121,17 +118,20 @@ def play(lamp):
         lamp.lay(0.15, "head-2"); time.sleep(0.35)
     c("ten taps in five seconds", at=at, off=time.time() * 1000)
     at, off = lamp.pat(); c("a pat", at=at, off=off)
-    at, off = lamp.lay(2.2, *HEAD[:2]); c("a hand rests", at=at, off=off)
-    at = lamp.pads(*HEAD[:2]); time.sleep(0.4); lamp.pads(*HEAD); time.sleep(1.2); lamp.pads(*HEAD[2:]); time.sleep(0.3)
+    at, off = lamp.lay(1.6, *HEAD[:2]); c("a hand rests", at=at, off=off)
+    at = lamp.pads(*HEAD[:2]); time.sleep(0.4); lamp.pads(*HEAD); time.sleep(0.8); lamp.pads(*HEAD[2:]); time.sleep(0.3)
     c("two hands", at=at, off=lamp.pads())
     at, off = lamp.lay(0.2, "primary"); c("the button", at=at, off=off)
+
+
+def asked(lamp, c):
+    lamp.lay(0.2, "primary"); time.sleep(4)
     asked = lamp.ask("Hey Lamp, where did I touch you?"); c("asked where, after the button", 5, at=asked, words="where did i touch")
     lamp.tap(); time.sleep(4)
     asked = lamp.ask("Hey Lamp, where did I touch you now?"); c("asked where, after a tap", 5, at=asked, words="touch you now")
     asked = lamp.ask("Hey Lamp, can you feel my hand?"); c("asked with nobody there", 5, at=asked, words="feel my hand")
-    at = lamp.pads(*HEAD[:2]); time.sleep(0.8); asked = lamp.ask("Hey Lamp, is my hand there?"); time.sleep(1.2)
+    at = lamp.pads(*HEAD[:2]); time.sleep(0.8); asked = lamp.ask("Hey Lamp, is my hand there?"); time.sleep(0.7)
     c("asked with a hand there", 5, at=asked, off=lamp.pads(), words="is my hand there")
-    lamp.pat(1.2); lamp.running  # it is known for a pat before the question
     at = time.time() * 1000
     until, n, asked = time.monotonic() + 3.0, 0, None
     while time.monotonic() < until:
@@ -140,22 +140,34 @@ def play(lamp):
             asked = time.time() * 1000
             subprocess.Popen([os.path.join(lamp.programs, "pai-sim"), "hear", "Hey Lamp, do you like that?", lamp.folder], env=lamp.env)
     c("asked while patted", 5, at=asked, off=lamp.pads(), words="do you like that")
+
+
+def talking(lamp, c):
     for name, hand in (("a tap over its words", lamp.tap), ("a pat over its words", lambda: lamp.pat(1.5)),
                        ("a hand rests over its words", lambda: lamp.lay(2.0, *HEAD[:2])), ("the button over its words", lambda: lamp.lay(0.2, "primary"))):
         lamp.ask("Hey Lamp, tell me a story.")
         time.sleep(5)
         at, off = hand()
         c(name, 7, at=at, off=off)
+
+
+def sleep(lamp, c):
     at, off = lamp.lay(3.6, *HEAD[:2]); c("a hand puts it to sleep", 9, at=at, off=off)
     at, off = lamp.tap(); c("a tap wakes it", 9, at=at, off=off)
     lamp.lay(3.6, *HEAD[:2]); time.sleep(9)
     at, off = lamp.lay(4.8, *HEAD[:2]); c("a hand that stays wakes it", 9, at=at, off=off)
     at, off = lamp.lay(2.6, "primary"); c("the button puts it to sleep", 9, at=at, off=off)
     at, off = lamp.lay(0.2, "primary"); c("the button wakes it", 9, at=at, off=off)
+
+
+def pushed(lamp, c):
     at = time.time() * 1000; lamp.sim("push", lamp.folder); c("pushed at rest", 7, at=at)
     lamp.ask("Hey Lamp, do the 529 dance."); time.sleep(7)
     at = time.time() * 1000; lamp.sim("push", lamp.folder); c("a hand in a dance's way", 9, at=at)
     time.sleep(3); at = lamp.ask("Hey Lamp, do the 529 dance again."); c("a dance with nobody in its way", 40, at=at)
+
+
+PARTS = {part.__name__: part for part in (quiet, asked, talking, sleep, pushed)}
 
 
 def load(folder):
@@ -208,10 +220,10 @@ def judge(folder):
         want(world, "the world said nothing")
         quiet = name in ("a tap", "ten taps in five seconds", "a pat", "a hand rests", "two hands", "the button")
         if name == "nobody touches it":
-            want(not said, f"told {said}"); want(set(heads) == {False}, f"hand told {set(map(str, heads))}")
+            want(not said, f"told {said}"); want(True not in heads and False in heads, "a hand told")
             want(not stops and not named("hm") and not asleep, "it did something")
         if quiet:
-            want(not stops, "a stop with nothing to stop"); want(not asleep, "it fell asleep")
+            want(len(stops) == (name == "the button"), f"{len(stops)} stops"); want(not asleep, "it fell asleep")
             want(said if name != "the button" else True, "the pads told nothing")
             want(world and touch[-1].get("source") == ("primary" if name == "the button" else "head"), f"last touch {touch[-1:]}")
         if name == "a tap":
@@ -271,12 +283,15 @@ def main():
     parser.add_argument("folder", nargs="+")
     parser.add_argument("--bin")
     parser.add_argument("--seed", default="1")
+    parser.add_argument("--part", choices=PARTS, help="of the cases; each about a minute, within what one recording holds")
     args = parser.parse_args()
     if args.do == "play":
         lamp = Lamp(os.path.abspath(args.folder[0]), os.path.abspath(args.bin), args.seed)
         try:
             lamp.start()
-            play(lamp)
+            lamp.sim("people", "1", lamp.folder)
+            time.sleep(2)
+            PARTS[args.part](lamp, lamp.case)
         finally:
             lamp.stop()
     right = {}
