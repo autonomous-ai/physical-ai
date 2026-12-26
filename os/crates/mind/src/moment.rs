@@ -929,7 +929,10 @@ impl Mind {
         let mut pieces = match plain {
             Some(words) => written_already(words),
             None => {
-                let tools = again.iter().map(|_| crate::search::tool()).collect();
+                let tools = match again {
+                    Some(_) => vec![self.search_tool().await],
+                    None => Vec::new(),
+                };
                 telling.ask(self.model.as_ref(), Ask::line(&system, &ask, tools))
             }
         };
