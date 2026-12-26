@@ -3563,7 +3563,7 @@ fn the_talker_is_told_what_the_lamp_said_and_when_until_a_forget() {
     let mut hear = (bus.publisher_declared(pai_msgs::HearingLine::TOPIC, &heard, "voice")).unwrap();
     for (n, ago_s) in [(1, 200), (2, 0)] {
         let line = json!({"line": format!("h-1.2-{n}"), "final": true, "start_us": n,
-            "called": {"open": true}, "words": format!("heard {n}")});
+            "called": {"open": false}, "words": format!("heard {n}")});
         let at_us = crate::clock::now_us().saturating_sub(ago_s * 1_000_000);
         hear.publish_json(at_us, &line).unwrap();
     }
@@ -15009,6 +15009,7 @@ async fn a_remark_of_its_own_is_asked_for_in_the_language_spoken_here() {
         Turn::says(&["Chào bạn."]),
         Turn::says(&["[quiet]"]),
         Turn::says(&["[quiet]"]),
+        Turn::says(&["[quiet]"]),
     ];
     let lamp = OnABus::new(says_all(), turns).await;
     let mut out = (lamp.bus)
@@ -15023,8 +15024,13 @@ async fn a_remark_of_its_own_is_asked_for_in_the_language_spoken_here() {
         let talk = lamp.mind.talk_of(&talk.unwrap());
         let before = lamp.model.asked().len();
         lamp.mind.talk_by(talk, by, |_| {}).await;
-        assert_eq!(lamp.model.asked().len(), before + 1, "{id}");
-        lamp.model.asked().last().unwrap().words.clone()
+        // Beside its wording it is judged against what the lamp said before ([`crate::asked_before`]).
+        let same = include_str!("same_again.md").trim_end();
+        let asked = lamp.model.asked();
+        let mut worded = asked[before..].iter().filter(|ask| ask.system != same);
+        let told = worded.next().unwrap().words.clone();
+        assert!(worded.next().is_none(), "{id}");
+        told
     };
     let told = ask("s-7-1", None).await;
     let set = "\nSay it in Vietnamese, the language you are set to.\n";
