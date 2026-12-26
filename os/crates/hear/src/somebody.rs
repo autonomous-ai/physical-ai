@@ -1,7 +1,9 @@
-//! Whether somebody speaks at all: `pai-ears` has the model that knows a person from a motor, and is asked of each
-//! line's sound (`ears/somebody`, contract 0.306). What it says goes with the line and changes nothing here.
-use pai_bus::{Bus, service::Client};
-use pai_msgs::Somebody;
+//! What other programs know of a line's sound: whether a person speaks in it, as `pai-ears` has the model that knows one
+//! from a motor (`ears/somebody`, contract 0.306), and whose voice it is among those heard lately, by `pai-same-voice`
+//! (`voices/whose`, contract 0.332). What they say goes with the line and changes nothing here.
+use pai_bus::{Bus, Writer, service::Client};
+use pai_msgs::{Somebody, WhoseVoice};
+use serde::de::DeserializeOwned;
 use std::{
     io,
     sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError},
@@ -9,7 +11,7 @@ use std::{
     time::Duration,
 };
 
-/// A line so far, up to its pause since `since_us`, and its sound from the cleaned microphone.
+/// A line, up to its pause since `since_us` where it is about that, and its sound from the cleaned microphone.
 pub struct Asked {
     pub line: String,
     pub since_us: u64,
@@ -32,20 +34,62 @@ fn open(shared: &Shared) -> MutexGuard<'_, Waits> {
 /// Asks on a thread of its own, so that nothing waits for it. Dropped, it asks no more.
 pub struct Asker(Shared);
 
+/// A private service that is handed sound.
+struct Service {
+    name: &'static str,
+    of: &'static str,
+    server: &'static [Writer],
+}
+
 impl Asker {
-    /// `told` gets each answer there is: the line, since when it paused, and how sure they are, in hundredths. An answer
-    /// is of no use after `within`: the line has its words by then.
-    pub fn new(
+    /// Asks the ears. `told` gets each answer there is: the line, since when it paused, and how sure they are that a person
+    /// speaks, in hundredths. An answer is of no use after `within`: the line has its words by then.
+    pub fn of_somebody(
         bus: &Bus,
         within: Duration,
         told: impl Fn(String, u64, u8) + Send + 'static,
     ) -> io::Result<Self> {
-        let (service, of) = (Somebody::SERVICE, Somebody::TYPE);
+        let service = Service {
+            name: Somebody::SERVICE,
+            of: Somebody::TYPE,
+            server: Somebody::SERVER,
+        };
+        Self::new(bus, service, within, move |asked, somebody: Somebody| {
+            if let Some(sure) = somebody.sure.filter(|_| somebody.check().is_ok()) {
+                told(asked.line, asked.since_us, (sure * 100.0).round() as u8);
+            }
+        })
+    }
+
+    /// Asks whose voice it is. `told` gets the line and the voice's number.
+    pub fn of_whose(
+        bus: &Bus,
+        within: Duration,
+        told: impl Fn(String, u64) + Send + 'static,
+    ) -> io::Result<Self> {
+        let service = Service {
+            name: WhoseVoice::SERVICE,
+            of: WhoseVoice::TYPE,
+            server: WhoseVoice::SERVER,
+        };
+        Self::new(bus, service, within, move |asked, whose: WhoseVoice| {
+            if let Some(voice) = whose.voice {
+                told(asked.line, voice);
+            }
+        })
+    }
+
+    fn new<T: DeserializeOwned>(
+        bus: &Bus,
+        Service { name, of, server }: Service,
+        within: Duration,
+        told: impl Fn(Asked, T) + Send + 'static,
+    ) -> io::Result<Self> {
         // Off Linux no kernel names a server, and a test is no service.
-        let mut ears = if cfg!(all(target_os = "linux", not(test))) {
-            Client::new_private_from(bus, service, of, crate::ear::NAME, Somebody::SERVER)?
+        let mut asks = if cfg!(all(target_os = "linux", not(test))) {
+            Client::new_private_from(bus, name, of, crate::ear::NAME, server)?
         } else {
-            Client::new_private(bus, service, of, crate::ear::NAME)?
+            Client::new_private(bus, name, of, crate::ear::NAME)?
         };
         let shared = Shared::default();
         let waits = Arc::clone(&shared);
@@ -56,14 +100,12 @@ impl Asker {
                 let id = format!("{}-{count}", asked.line);
                 let sound: Vec<u8> = asked.sound.iter().flat_map(|s| s.to_le_bytes()).collect();
                 let answer =
-                    ears.call_attached(&id, &serde_json::json!({}), Some(&sound), 0, within);
+                    asks.call_attached(&id, &serde_json::json!({}), Some(&sound), 0, within);
                 // Nobody there, or too late: the line goes without.
                 if let Ok((answer, _)) = answer
-                    && let Ok(somebody) = serde_json::from_value::<Somebody>(answer)
-                    && somebody.check().is_ok()
-                    && let Some(sure) = somebody.sure
+                    && let Ok(answer) = serde_json::from_value(answer)
                 {
-                    told(asked.line, asked.since_us, (sure * 100.0).round() as u8);
+                    told(asked, answer);
                 }
             }
         });
@@ -123,7 +165,7 @@ mod tests {
         let (service, of) = (Somebody::SERVICE, Somebody::TYPE);
         let ears = Server::bind_private_for_test(&bus, service, of, "test", allowed, caller);
         let mut ears = ears.unwrap();
-        let asker = Asker::new(&bus, Duration::from_secs(20), |_, _, _| ()).unwrap();
+        let asker = Asker::of_somebody(&bus, Duration::from_secs(20), |_, _, _| ()).unwrap();
         let ask = |line: &str, samples: usize| {
             let (line, sound) = (line.to_owned(), vec![1; samples]);
             asker.ask(Asked {

@@ -748,6 +748,8 @@ fn it_is_silent_only_while_somebody_can_say_why() {
     let hold = GateHold {
         scopes: vec!["own".to_owned()],
         why: Some("quiet_hours".to_owned()),
+        word_us: None,
+        told_to_wait: None,
     };
     gate.publish_json(monotonic_us(), &hold).unwrap();
     let own = || {
@@ -800,6 +802,25 @@ fn the_lamps_own_lines_are_heard_with_no_voice_to_make_them() {
     asked["talk"] = json!("t-3");
     lamp.goal("c-back", asked).unwrap();
     assert_eq!(lamp.outcome().outcome, Went::Did);
+}
+
+/// A voice that died tells no end of what it had. The next one says that it is there before anything
+/// is asked of it, so whoever waits for that end knows (`pai-act`).
+#[test]
+fn one_that_starts_again_says_so_before_its_first_ask() {
+    let mut lamp = Lamp::new();
+    let mut now = lamp.bus.subscribe(VoiceNow::TOPIC, "test").unwrap();
+    let mut boot = || {
+        let said = now.recv(Duration::from_secs(3)).unwrap();
+        said.expect("it says that it is there").header.boot
+    };
+    let first = boot();
+    assert_eq!(boot(), first, "the same voice");
+    lamp.dies();
+    while now.recv(Duration::ZERO).unwrap().is_some() {}
+    lamp.starts();
+    let said = now.recv(Duration::ZERO).unwrap();
+    assert_ne!(said.expect("before its first step").header.boot, first);
 }
 
 /// While an answer isn't over it says whose line that answers, again and again: without it the mind

@@ -80,10 +80,27 @@ pub fn told(library: &ActLibrary) -> Option<String> {
     (!lines.is_empty()).then(|| lines.join("\n"))
 }
 
-/// The names every body plays today, as a library, for the tests that aren't about the list.
+/// The acts there are today, as a library, for the tests that aren't about the list.
 #[cfg(test)]
 pub(crate) fn todays() -> Arc<ActLibrary> {
-    of(&pai_msgs::BodyMoveRequest::NAMED.map(|name| (name, "one of your moves")))
+    let acts = concat!(env!("CARGO_MANIFEST_DIR"), "/../../acts/acts");
+    let files = std::fs::read_dir(acts).unwrap();
+    let mut names: Vec<String> = files
+        .filter_map(|file| {
+            Some(
+                file.unwrap()
+                    .file_name()
+                    .to_str()?
+                    .strip_suffix(".py")?
+                    .into(),
+            )
+        })
+        .collect();
+    names.sort();
+    let acts: Vec<(&str, &str)> = (names.iter())
+        .map(|name| (name.as_str(), "one of your moves"))
+        .collect();
+    of(&acts)
 }
 
 #[cfg(test)]

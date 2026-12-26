@@ -80,6 +80,13 @@ pub fn fail(args: &[String]) -> bool {
     args.iter().any(|arg| arg == "--tasks-fail")
 }
 
+/// What each task's agent answers as it ends: the words of `--tasks-answer FILE`.
+pub fn answer_of(args: &[String]) -> io::Result<Option<String>> {
+    let at = args.iter().position(|arg| arg == "--tasks-answer");
+    let file = at.and_then(|at| args.get(at + 1));
+    file.map(std::fs::read_to_string).transpose()
+}
+
 /// Whether `pai-sim run` was told the REAL pai-tasks runs beside it (`--tasks-outside`, the container: tools/virtual-lamp/entrypoint.sh starts it on
 /// `DIR/tasks/{request,app,voice}.sock`): no stand-in then, but pai-control is given the same `--tasks-dir`.
 pub fn outside(args: &[String]) -> bool {
@@ -103,6 +110,8 @@ struct Store {
     stop_after: Duration,
     /// Each task ends as one its agent couldn't do.
     fails: bool,
+    /// What each task's agent answers as it ends.
+    answer: Option<String>,
     /// The agent on [`OFFICE`] that new work goes to, when a person chose it.
     office_agent: Option<String>,
     /// `tasks/progress`, and the bus whose clock its times are on.
@@ -155,6 +164,8 @@ struct Work {
     ask: Option<String>,
     lasts: Duration,
     fails: bool,
+    /// What its agent answers as it ends, whole.
+    answer: Option<String>,
     /// [`GOING`], [`STOPPED`], [`ENDED`] or [`FAILED`], set once.
     stands: Arc<AtomicU8>,
     /// Whoever asked for it was told that it ended (contract 0.261).
@@ -180,6 +191,12 @@ impl Work {
             && !self.heard.load(Ordering::Acquire)
     }
 
+    /// Its agent's answer, whole, once it ended by itself.
+    fn answered(&self) -> Option<&str> {
+        let ended = [ENDED, FAILED].contains(&self.stands.load(Ordering::Acquire));
+        self.answer.as_deref().map(str::trim).filter(|_| ended)
+    }
+
     /// Itself as `tasks/progress` tells it.
     fn told(&self, id: u64) -> TaskWork {
         TaskWork {
@@ -197,7 +214,7 @@ impl Work {
             skill: self.skill.clone(),
             person: self.person.clone(),
             goal: Some(self.text.chars().take(80).collect()),
-            note: None,
+            note: self.answered().and_then(TaskWork::shown),
             why: None,
             untold: self.owed().then_some(LAST_WORD),
         }
@@ -229,6 +246,7 @@ pub fn serve(
     lasts: Duration,
     stop_after: Duration,
     fails: bool,
+    answers: Option<String>,
 ) -> io::Result<()> {
     std::fs::create_dir_all(folder)?;
     let listen = |name: &str| -> io::Result<UnixListener> {
@@ -263,6 +281,7 @@ pub fn serve(
         lasts,
         stop_after,
         fails,
+        answer: answers,
         progress: Some((progress, outcomes.clone())),
         ..Store::default()
     }));
@@ -333,6 +352,7 @@ impl Doors {
             ("get_task", &[ACT][..], false),
             ("stop", &[ACT][..], true),
             ("work_told", &[MIND][..], true),
+            ("read", &[MIND][..], true),
         ] {
             let camel = |part: &str| format!("{}{}", part[..1].to_ascii_uppercase(), &part[1..]);
             let type_name = format!(
@@ -452,7 +472,8 @@ fn reply(
             | "stop"
             | "remote_default"
             | "remote_default_clear"
-            | "work_told",
+            | "work_told"
+            | "read",
         ) if !on_app => refused("untrusted", "This operation requires pai-control's route."),
         Some("remote_default") => match request["agent"].as_str() {
             _ if request["computer"] != OFFICE => {
@@ -511,6 +532,7 @@ fn reply(
                         ask: named("ask"),
                         lasts: store.lasts,
                         fails: store.fails,
+                        answer: store.answer.clone(),
                         stands: Arc::default(),
                         heard: Arc::default(),
                     };
@@ -524,6 +546,14 @@ fn reply(
                     "stale_confirmation",
                     "The exact prepared task needs a fresh spoken confirmation.",
                 ),
+            }
+        }
+        Some("read") => {
+            let work = request["id"].as_u64().and_then(|id| store.started.get(&id));
+            match work.filter(|_| request["store_id"] == STORE) {
+                Some(work) => json!({"ok": true, "id": request["id"], "goal": work.text,
+                    "note": work.answered()}),
+                None => refused("not_found", "There is no such task."),
             }
         }
         Some("work_told") => {
@@ -768,6 +798,24 @@ mod tests {
             assert_eq!(newest()[id as usize - 1].untold, owed);
             store.started.get_mut(&(ended - 1)).unwrap().stands = Arc::default();
         }
+        // Its agent's answer: its beginning there, and the whole of it read.
+        let all = "a train, ".repeat(50);
+        let answers = Some(all.clone());
+        store
+            .lock()
+            .unwrap()
+            .started
+            .get_mut(&ended)
+            .unwrap()
+            .answer = answers;
+        store.lock().unwrap().tell_work();
+        assert!(newest()[2].goes_on());
+        let whole = json!({"op": "read", "store_id": STORE, "id": ended});
+        assert_eq!(
+            reply(&whole, true, &store, |_, _| {})["note"],
+            json!(all.trim())
+        );
+        assert_eq!(reply(&whole, false, &store, |_, _| {})["ok"], false);
         let told = json!({"op": "work_told", "store_id": STORE, "id": ended, "word": LAST_WORD});
         assert_eq!(reply(&told, true, &store, |_, _| {})["told"], true);
         assert_eq!(newest()[2].untold, None);
@@ -819,6 +867,7 @@ mod tests {
             ask: None,
             lasts: LASTS,
             fails: false,
+            answer: None,
             stands: Arc::default(),
             heard: Arc::default(),
         };

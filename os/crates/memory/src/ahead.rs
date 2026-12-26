@@ -429,20 +429,44 @@ pub fn watch(
     thread::Builder::new()
         .name("memory-ahead".to_owned())
         .spawn(move || {
+            let state = || {
+                let latest = world.latest(WORLD).ok().flatten();
+                latest
+                    .filter(|message| !message.expired)
+                    .and_then(|message| message.json().ok())
+            };
             // Who is at `slot` now: the one person in view and known there,
             // as the eyes know them.
             let speaker = |slot: PersonSlot| {
-                let known_alone = world
-                    .latest(WORLD)
-                    .ok()
-                    .flatten()
-                    .filter(|message| !message.expired)
-                    .and_then(|message| message.json().ok())
-                    .is_some_and(|state| alone_and_known(&state, slot));
+                let known_alone = state().is_some_and(|state| alone_and_known(&state, slot));
                 known_alone.then(|| known_here(&eyes)).flatten()
             };
-            run(heard, out, &socket, &kept, &stop, &clock, &speaker)
+            // The hearing can't know who says a line: `pai-world` does.
+            let seen = |line: HearingLine| match state() {
+                Some(state) => line.as_seen_in(&state),
+                None => line,
+            };
+            run(
+                heard,
+                out,
+                &socket,
+                &kept,
+                &stop,
+                &clock,
+                Ask {
+                    seen: &seen,
+                    speaker: &speaker,
+                },
+            )
         })
+}
+
+/// What the watcher asks the world view and the eyes.
+struct Ask<'a> {
+    /// The line with who the eyes saw saying it.
+    seen: &'a dyn Fn(HearingLine) -> HearingLine,
+    /// Memory's id for the person at a slot now.
+    speaker: &'a dyn Fn(PersonSlot) -> Option<String>,
 }
 
 fn run(
@@ -452,7 +476,7 @@ fn run(
     kept: &Shared,
     stop: &AtomicBool,
     clock: &Clock,
-    speaker: &dyn Fn(PersonSlot) -> Option<String>,
+    ask: Ask<'_>,
 ) {
     let mut lines = Lines::default();
     let mut said: Option<(MemoryAhead, u64)> = None;
@@ -462,14 +486,14 @@ fn run(
         while let Ok(Some(message)) = heard.recv(Duration::ZERO) {
             any = true;
             if let Ok(newest) = message.parse::<HearingLine>()
-                && let Some(change) = lines.heard(&newest)
+                && let Some(change) = lines.heard(&(ask.seen)(newest))
             {
                 opened = Some(change);
             }
         }
         let now = clock.now_us();
         if let Some((line, slot)) = opened {
-            let placed = slot.and_then(|slot| speaker(slot).map(|who| (slot, who)));
+            let placed = slot.and_then(|slot| (ask.speaker)(slot).map(|who| (slot, who)));
             let who = kept.lock().ok().and_then(|mut kept| {
                 kept.open(
                     &line,
@@ -490,7 +514,7 @@ fn run(
             // Still them? Asked outside the lock: the eyes may take a moment.
             let slot = kept.lock().ok().and_then(|kept| kept.to_confirm(now));
             let dropped = slot.is_some_and(|slot| {
-                let who_now = speaker(slot);
+                let who_now = (ask.speaker)(slot);
                 kept.lock()
                     .is_ok_and(|mut kept| kept.confirm(who_now.as_deref(), clock.now_us()))
             });
