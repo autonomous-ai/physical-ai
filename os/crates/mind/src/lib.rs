@@ -2350,7 +2350,8 @@ impl Mind {
                 let brought = result["ok"] == true;
                 answer.pictured |= brought && call.name == see::NAME;
                 answer.ask_first |= brought
-                    && [see::NAME, remembered::RECALL, work::READ].contains(&call.name.as_str());
+                    && [see::NAME, remembered::RECALL, work::READ].contains(&call.name.as_str())
+                    || !result[acts::CLOSEST].is_null();
             }
             let mut pictures = std::mem::take(&mut answer.pictures);
             for (call, result) in calls.iter().zip(results) {
@@ -3011,6 +3012,17 @@ impl Mind {
                         self.let_go_of_hard();
                         answer.forgot |= result["ok"] == true;
                         answer.names_it = true;
+                        if result["ok"] == true || result["why"] == acts::NOTHING_FOUND {
+                            let words = acts::forget_words(&calls[at].args["words"]).join(" ");
+                            let words = serde_json::json!({ "words": words });
+                            let person = self.who_said(answer).await;
+                            let mut left = self
+                                .think_back(line, person, &words, &mut answer.kept)
+                                .await;
+                            if left["ok"] == true {
+                                result[acts::CLOSEST] = left["found"].take();
+                            }
+                        }
                     }
                     answer.heeded |= acts::is_a_wish(&calls[at].name) && result["ok"] == true;
                     answer.acts.extend(act);
