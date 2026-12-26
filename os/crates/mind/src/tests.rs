@@ -1811,6 +1811,28 @@ fn a_recalled_line_says_whose_it_is_when_memory_knows() {
     }
 }
 
+/// With no id to compare, an earlier speaker might be the one asking.
+#[test]
+fn a_known_source_can_still_be_the_unidentified_asker() {
+    let reply = json!({"entries": [
+        {"kind":"exchange","speaker":"other","name":"Sam","heard":"I like long walks."},
+        {"kind":"kept","speaker":"other","id":7,"text":"Likes long walks."},
+        {"kind":"exchange","heard":"Hello."}
+    ]});
+    let found = bus_door::found_for_speaker(&reply, None, false);
+    assert_eq!(
+        found.lines,
+        [
+            "earlier, a known speaker (Sam) said: I like long walks.",
+            "kept (number 7), from a known speaker: Likes long walks.",
+            "earlier, an unidentified speaker said: Hello.",
+        ]
+    );
+    let known = bus_door::found_for_speaker(&reply, None, true);
+    assert!(known.lines[0].contains("somebody else (Sam)"));
+    assert_eq!(found.kept, known.kept);
+}
+
 /// The same words and name can come from different people. A display name
 /// cannot replace the relationship to the speaker or turn a guess into a match.
 #[test]

@@ -944,11 +944,16 @@ pub fn lent<C, R>(
 /// the model was given (Bench M2, 25 Dec). Each says whose it is when memory does (`speaker`).
 /// The lamp's own side is told as what it answered then: told as a plain "said", an old "I don't
 /// know that yet" was said again with the answer in the line beside it (24 Dec).
+/// This form is for a recall scoped to an identified person.
 pub fn recalled_lines(reply: &Value, now: Option<(&LocalTime, u64)>) -> Vec<String> {
+    lines_for(reply, now, true)
+}
+
+fn lines_for(reply: &Value, now: Option<(&LocalTime, u64)>, identified: bool) -> Vec<String> {
     let mut lines: Vec<String> = Vec::new();
     let mut under = None;
     for entry in reply["entries"].as_array().into_iter().flatten() {
-        let Some(line) = recalled_line(entry) else {
+        let Some(line) = recalled_line(entry, identified) else {
             continue;
         };
         let day = now
@@ -965,13 +970,13 @@ pub fn recalled_lines(reply: &Value, now: Option<(&LocalTime, u64)>) -> Vec<Stri
     lines
 }
 
-fn recalled_line(entry: &Value) -> Option<String> {
+fn recalled_line(entry: &Value, identified: bool) -> Option<String> {
     if entry["kind"] == "kept" {
         let text = entry["text"].as_str()?;
         return Some(format!(
             "kept{}, from {}: {text}",
             number(entry),
-            whose(entry)
+            whose(entry, identified)
         ));
     }
     if entry["kind"] != "exchange" {
@@ -980,11 +985,11 @@ fn recalled_line(entry: &Value) -> Option<String> {
     let side = |name: &str| entry[name].as_str().filter(|text| !text.is_empty());
     match (side("heard"), side("said")) {
         (None, None) => None,
-        (Some(heard), None) => Some(format!("{} said: {heard}", whose(entry))),
+        (Some(heard), None) => Some(format!("{} said: {heard}", whose(entry, identified))),
         (None, Some(said)) => Some(format!("you said: {said}")),
         (Some(heard), Some(said)) => Some(format!(
             "{} said: {heard} (you answered then: {said})",
-            whose(entry)
+            whose(entry, identified)
         )),
     }
 }
@@ -997,9 +1002,19 @@ fn number(entry: &Value) -> String {
 
 /// Memory's answer to a recall: its lines, and the kept ones among them by number.
 pub fn found(reply: &Value, now: Option<(&LocalTime, u64)>) -> Found {
+    found_for_speaker(reply, now, true)
+}
+
+/// With no current id, memory still labels every identified source in the
+/// room as "other". That source and the one asking might be the same person.
+pub(crate) fn found_for_speaker(
+    reply: &Value,
+    now: Option<(&LocalTime, u64)>,
+    identified: bool,
+) -> Found {
     let entries = reply["entries"].as_array().into_iter().flatten();
     Found {
-        lines: recalled_lines(reply, now),
+        lines: lines_for(reply, now, identified),
         kept: entries
             .filter(|entry| entry["kind"] == "kept")
             .filter_map(|entry| Some((entry["id"].as_u64()?, entry["text"].as_str()?.to_owned())))
@@ -1049,13 +1064,20 @@ pub fn learned_lines(reply: &Value) -> Vec<String> {
 
 /// Preserve both facts memory supplies. A name alone drops the distinction
 /// between the person asking and the source of an older first-person statement.
-fn whose(entry: &Value) -> std::borrow::Cow<'_, str> {
+fn whose(entry: &Value, identified: bool) -> std::borrow::Cow<'_, str> {
     match entry["speaker"].as_str() {
         Some("this") => "the person here now".into(),
-        Some("other") => match entry["name"].as_str() {
-            Some(name) => format!("somebody else ({name})").into(),
-            None => "somebody else".into(),
-        },
+        Some("other") => {
+            let source = if identified {
+                "somebody else"
+            } else {
+                "a known speaker"
+            };
+            match entry["name"].as_str() {
+                Some(name) => format!("{source} ({name})").into(),
+                None => source.into(),
+            }
+        }
         _ => "an unidentified speaker".into(),
     }
 }
@@ -1575,7 +1597,7 @@ impl BusSenses {
         let zone_now = crate::time::zone_now();
         let now = zone_now.as_ref().map(|(zone, now_ms)| (zone, *now_ms));
         if let Some(by_words) = &by_words {
-            so_far(found(by_words, now));
+            so_far(found_for_speaker(by_words, now, asked.person.is_some()));
         }
         let reply = match (told(&ask, within.saturating_sub(began.elapsed())), by_words) {
             (Ok(reply), Some(by_words)) if reply["ok"] == false => by_words,
@@ -1589,7 +1611,7 @@ impl BusSenses {
                 _ => why::AWAY,
             });
         }
-        Ok(found(&reply, now))
+        Ok(found_for_speaker(&reply, now, asked.person.is_some()))
     }
 }
 
