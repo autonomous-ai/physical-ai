@@ -111,7 +111,7 @@ pub const FROM_NOW_ON: &str = "from_now_on";
 /// When one of those ends, where they said for how long: a day and time by the lamp's clock.
 const UNTIL: &str = "until";
 /// Whether one of those is something of theirs that stays between the two of them.
-const BETWEEN_US: &str = "between_us";
+pub(crate) const BETWEEN_US: &str = "between_us";
 /// Takes one of those back, by its number among those told ([`TAKES`]).
 pub const NOT_ANY_MORE: &str = "not_any_more";
 /// Beside its number, the ask of memory that number stands for

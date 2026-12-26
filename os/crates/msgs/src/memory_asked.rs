@@ -58,6 +58,10 @@ pub struct Asked {
     /// When it ends, where they said for how long.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub until_unix_ms: Option<u64>,
+    /// Whether it is about something of theirs that stays between the two of them: so is the one that
+    /// takes its place.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub between_us: bool,
 }
 
 /// What stands in front of a kept one that ends, before the digits of its time.
@@ -90,7 +94,8 @@ impl Asked {
         {
             (until_unix_ms, text) = (Some(until), words);
         }
-        text = text.strip_prefix(BETWEEN_US).unwrap_or(text);
+        let secret = text.strip_prefix(BETWEEN_US);
+        text = secret.unwrap_or(text);
         for mark in ["[quiet] ", "[quiet_mornings] "] {
             text = text.strip_prefix(mark).unwrap_or(text);
         }
@@ -104,6 +109,7 @@ impl Asked {
             id,
             text: text.strip_prefix(WORDS).unwrap_or(text).to_owned(),
             until_unix_ms,
+            between_us: secret.is_some(),
         }
     }
 
@@ -111,11 +117,7 @@ impl Asked {
     /// that there is one ([`TO_ITSELF`]).
     pub fn for_others(id: u64, text: &str) -> Self {
         let asked = Self::of_kept(id, text);
-        let words = match text.strip_prefix(UNTIL) {
-            Some(_) => text.split_once("] ").map_or(text, |(_, words)| words),
-            None => text,
-        };
-        if words.starts_with(BETWEEN_US) {
+        if asked.between_us {
             return Self {
                 text: TO_ITSELF.to_owned(),
                 ..asked
@@ -397,6 +399,7 @@ mod tests {
                 let kept = wish.between_us(true).kept();
                 let theirs = Asked::of_kept(4, &kept);
                 assert_eq!((theirs.text.as_str(), theirs.until_unix_ms), (text, until));
+                assert!(theirs.between_us && !Asked::of_kept(4, &open).between_us);
                 let others = Asked::for_others(4, &kept);
                 assert_eq!((others.id, others.until_unix_ms), (4, until));
                 assert_eq!(others.text, TO_ITSELF);
