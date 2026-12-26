@@ -213,7 +213,7 @@ pub fn permit(message: &pai_bus::Message) -> bool {
         .is_ok_and(|senses| senses.check().is_ok() && senses.open)
 }
 
-/// Whether the gate lets the camera be open now, as the real eyes take it: an open within the last 3 s.
+/// Whether the gate lets the camera be open now, as the real eyes take it: an open within the last 1.5 s.
 pub fn permitted(now: SystemTime) -> bool {
     let at = PERMITTED_AT_MS.load(Ordering::Relaxed);
     at != 0 && u128::from(unix_ms(now).saturating_sub(at)) < GateSenses::LASTS.as_millis()
@@ -494,7 +494,7 @@ mod tests {
         assert!(permitted(SystemTime::now()));
         assert!(
             !permitted(SystemTime::now() + GateSenses::LASTS),
-            "no yes for 3 s: the eyes close"
+            "no yes for 1.5 s: the eyes close"
         );
         PERMITTED_AT_MS.store(0, Ordering::Relaxed);
         assert!(!permitted(SystemTime::now()), "a no shuts it at once");

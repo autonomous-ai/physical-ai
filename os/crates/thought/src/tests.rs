@@ -3750,21 +3750,32 @@ fn the_cameras_permission_holds_only_while_the_gate_says_open() {
         publisher_restarted: false,
         expired: false,
     };
+    let clock = pai_bus::Now {
+        unix_ms: 1,
+        monotonic_us: 1_200_001,
+        boot_id: Some("this-boot"),
+    };
     let at = Instant::now();
     let mut permit = Permit::default();
     assert!(!permit.open(at));
     let open = word(json!({"open": true}));
-    permit.said(&open, at);
+    permit.said(&open, &clock, at);
     assert!(permit.open(at + GateSenses::LASTS / 2));
     assert!(!permit.open(at + GateSenses::LASTS));
     for shut in [
         json!({"open": false, "why": "slide"}),
         json!({"allowed": true}),
     ] {
-        permit.said(&open, at);
-        permit.said(&word(shut.clone()), at);
+        permit.said(&open, &clock, at);
+        permit.said(&word(shut.clone()), &clock, at);
         assert!(!permit.open(at), "{shut}");
     }
+    // One that waited 1.2 s to be read is good for the 0.3 s it has left, not for its life again.
+    let mut late = word(json!({"open": true}));
+    late.header.clock = Some("this-boot".into());
+    permit.said(&late, &clock, at);
+    assert!(permit.open(at + Duration::from_millis(200)));
+    assert!(!permit.open(at + Duration::from_millis(400)));
 }
 
 /// A new picture is told beside what the stream last said it saw, and a moment with one never

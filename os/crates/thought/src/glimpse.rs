@@ -188,13 +188,20 @@ pub struct Permit {
 }
 
 impl Permit {
-    /// One word of the gate's: an open holds for `GateSenses::LASTS`. A shut ends it, and so
-    /// does a word that can't be read.
-    pub fn said(&mut self, word: &pai_bus::Message, now: Instant) {
+    /// One word of the gate's, read at `now`: an open holds for `GateSenses::LASTS` from when it
+    /// was said, by its stamp on `clock`, not from its reading. A shut ends it, and so does a
+    /// word that can't be read.
+    pub fn said(&mut self, word: &pai_bus::Message, clock: &pai_bus::Now<'_>, now: Instant) {
+        let waited = match word.header.stamp_clock(clock) {
+            pai_bus::StampClock::Monotonic => {
+                Duration::from_micros(clock.monotonic_us.saturating_sub(word.header.at_us))
+            }
+            _ => Duration::ZERO,
+        };
         let open = word
             .parse::<pai_msgs::GateSenses>()
             .is_ok_and(|senses| senses.check().is_ok() && senses.open);
-        self.until = open.then(|| now + pai_msgs::GateSenses::LASTS);
+        self.until = open.then(|| now + pai_msgs::GateSenses::LASTS.saturating_sub(waited));
     }
 
     pub fn open(&self, now: Instant) -> bool {
