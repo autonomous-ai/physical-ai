@@ -739,11 +739,11 @@ impl Mind {
                 let whose = known.map_or(asked_first::Whose::Anybody, |id| {
                     asked_first::Whose::Person(id.to_owned())
                 });
-                Some(Asked::of_work(
-                    work.id,
-                    work.asks.filter(|_| theirs)?,
-                    whose,
-                ))
+                // A question's number is when it was asked. The last word of work that ended has one of
+                // its own, and is from after the work was asked for.
+                let since_us = work.waits_with().unwrap_or(work.line_us);
+                let word = work.asks.filter(|_| theirs)?;
+                Some(Asked::of_work(work.id, word, whose).from_us(since_us))
             })
         });
         asks.collect()

@@ -981,6 +981,37 @@ fn ours_there(task: &Task) -> bool {
         && task.closable
         && !task.dispatch.agent_id.as_ref().is_some_and(cloud)
 }
+/// How long an answer to the last word of ended work on a computer still goes to its agent, once
+/// that was told (#12992): an agent may end its turn with "Shall I delete them?".
+const ANSWER_MS: u64 = 120_000;
+/// How much longer that agent is kept open, for an answer on its way to it.
+const ANSWER_GOES_MS: u64 = 60_000;
+
+/// How long ago the last word of `task` was told, if it was in this boot.
+fn told_ago(task: &Task, now: &Clock) -> Option<u64> {
+    let newest = task.observations.last()?;
+    let spoken = || newest.speech.as_ref().and_then(|s| s.finished.as_ref());
+    let told = newest.told.as_ref().or_else(spoken)?;
+    (told.boot_id == now.boot_id).then(|| now.monotonic_ms.saturating_sub(told.monotonic_ms))
+}
+
+/// The number of the last word of `task` while an answer to it still reaches its agent: work of the
+/// lamp's own on a computer whose agent ended its turn, not told yet or not long ago.
+fn answerable(task: &Task, now: &Clock) -> Option<u64> {
+    let newest = task.observations.last()?;
+    let open = ours_there(task)
+        && task.dispatch.state == DispatchState::Accepted
+        && !task.taken_up
+        && task.close.is_none()
+        && task.stop.is_none()
+        && newest.data.state == "idle"
+        && settled(&newest.data)
+        && newest.observed.boot_id == now.boot_id
+        && (newest.told.is_none() && newest.speech.is_none()
+            || told_ago(task, now).is_some_and(|ago| ago <= ANSWER_MS));
+    open.then_some(newest.id)
+}
+
 /// Whether `task` is over: settled, and not on a question, whose agent waits, at work.
 fn over(task: &Task) -> bool {
     let settled = |seen: &Observed| settled(&seen.data) && seen.data.state != "needs-input";
@@ -1734,6 +1765,9 @@ pub struct Engine<P: Persistence> {
     /// `serve --close-told` (#1390): only a task made while it is on is
     /// marked `closable`, so turning it on later closes no older task.
     close_told: bool,
+    /// `serve --answer-ended` (#12992): the last word of ended work on a computer can be answered
+    /// for [`ANSWER_MS`], and its agent is kept open that long.
+    answer_ended: bool,
     /// #7600: a task giving its session to a
     /// joining one is kept while its answer is untold ([`untold_on_join`]).
     keep_untold: bool,
@@ -1935,6 +1969,12 @@ impl<P: Persistence> Engine<P> {
     /// (`serve --close-told`).
     pub fn close_told(&mut self, on: bool) {
         self.close_told = on;
+    }
+
+    /// Whether what they say to the last word of ended work on a computer goes to its agent
+    /// (`serve --answer-ended`).
+    pub fn answers_ended(&mut self, on: bool) {
+        self.answer_ended = on;
     }
 
     /// Whether a task giving its session to a joining one is kept while its
@@ -2155,6 +2195,7 @@ impl<P: Persistence> Engine<P> {
             last_handover: None,
             writing: None,
             close_told: false,
+            answer_ended: false,
             keep_untold: false,
             hermes_on_lamp: false,
             starting: false,
@@ -3342,6 +3383,58 @@ impl<P: Persistence> Engine<P> {
         Ok(next.tasks.last_mut().expect("just put in"))
     }
 
+    /// What the person said, in a line that ended at `line_us`, to `word`, the last word of ended work
+    /// `id` on a computer: work of its own, typed to that same agent. Taken once.
+    pub(crate) fn answer_ended(
+        &mut self,
+        (id, word): (u64, u64),
+        words: &str,
+        line_us: u64,
+        now: &Clock,
+    ) -> Result<Value, Error> {
+        self.tick(now)?;
+        let not_asked = || err("not_asked", "No such question waits for an answer.");
+        let request_id = format!("answer-{id}-{word}");
+        let known = |task: &Task| task.prepare_request_id == request_id;
+        if self.state.tasks.iter().any(known) {
+            return Err(err("answered_already", "That question had its answer."));
+        }
+        let before = (self.state.tasks.iter().find(|task| task.id == id)).ok_or_else(not_asked)?;
+        if !self.answer_ended || answerable(before, now) != Some(word) {
+            return Err(not_asked());
+        }
+        let newest = before.observations.last().ok_or_else(not_asked)?;
+        if line_us / 1000 < newest.observed.monotonic_ms {
+            return Err(err("asked_since", "That line is from before the question."));
+        }
+        let of = before.asked.as_ref().ok_or_else(not_asked)?;
+        let mut asked = asked_by(Some(line_us), &of.cause, &of.person, Some(&request_id))?;
+        asked.on.clone_from(&of.on);
+        asked.tell = of.tell;
+        let agent = before.dispatch.agent_id.clone().ok_or_else(not_asked)?;
+        let (alias, person) = (before.target_alias.clone(), before.person.clone());
+        let engine = before.launch.target.engine.bus_name();
+        let new = New {
+            request_id: &request_id,
+            text: words,
+            target: &alias,
+            session: Some(&agent),
+            engine: Some(&engine),
+            no_news: false,
+            person: person.as_deref(),
+        };
+        let mut next = self.state.clone();
+        let at = next_audit(&mut next, now)?;
+        let task = self.add(&mut next, &new, now, &at)?;
+        task.dispatch.state = DispatchState::Queued;
+        task.dispatch.confirmed = Some(at);
+        task.asked = Some(asked);
+        // It may tell of work that gave way to this.
+        next.last_receipt = None;
+        self.save(next)?;
+        self.reply(json!({"id": id, "word": word, "answered": true}))
+    }
+
     /// A read's reply with this store's identity, as every reply has it.
     pub fn identified(&self, body: Value) -> Result<Value, Error> {
         self.reply(body)
@@ -3839,6 +3932,19 @@ impl<P: Persistence> Engine<P> {
         } else {
             outcome
         };
+        // An answer to an agent the lamp started ([`Self::answer_ended`]): still the lamp's to stop
+        // and close. A session of the person's own never is.
+        let answered = find(&next, task_id).ok().and_then(|index| {
+            let task = &next.tasks[index];
+            let agent = task.launch.session.clone()?;
+            let ours = |one: &Task| {
+                one.id != task_id
+                    && one.dispatch.agent_id.as_ref() == Some(&agent)
+                    && ours_there(one)
+            };
+            (task.prepare_request_id.starts_with("answer-") && next.tasks.iter().any(ours))
+                .then_some(agent)
+        });
         // A follow-up the router typed into a session an earlier, spent task
         // of the lamp's had: that task gives the session to this one, so the
         // store keeps one task a session and this one watches and tells it.
@@ -3917,10 +4023,10 @@ impl<P: Persistence> Engine<P> {
                 session,
             } if agent_id(&id) => {
                 task.dispatch.state = DispatchState::Accepted;
+                task.closable &= answered.as_ref() == Some(&id);
                 task.dispatch.agent_id = Some(id);
                 task.dispatch.joined = session;
                 task.dispatch.joined_on = joined_on;
-                task.closable = false;
             }
             LaunchOutcome::Pending { creation_id: id } if creation_id(&id) => {
                 task.dispatch.state = DispatchState::Pending;
@@ -4295,7 +4401,8 @@ impl<P: Persistence> Engine<P> {
                     .filter(|_| status == WorkStatus::Failed && end.is_none()),
             },
             untold,
-            asks: None,
+            asks: answerable(task, now)
+                .filter(|_| self.answer_ended && theirs && status == WorkStatus::Done),
             tell: asked.tell,
         })
     }
@@ -4544,7 +4651,14 @@ impl<P: Persistence> Engine<P> {
     /// ([`close_due`]), its close recorded before it is handed on. The
     /// returned job is permission for one `harness close`.
     pub fn begin_close(&mut self, now: &Clock) -> Result<Option<CloseJob>, Error> {
-        self.begin_closing(|task| close_due(task, now), false, now)
+        // Their answer to its last word may still come.
+        let answered = self.answer_ended;
+        let kept = |task: &Task| {
+            answered
+                && ours_there(task)
+                && told_ago(task, now).is_some_and(|ago| ago <= ANSWER_MS + ANSWER_GOES_MS)
+        };
+        self.begin_closing(|task| close_due(task, now) && !kept(task), false, now)
     }
 
     /// One close of the first task that is `due`, recorded: of finished work, or a person's `stop`.
@@ -8760,6 +8874,97 @@ mod tests {
         assert_eq!(engine.state.tasks.len(), 1);
         assert_eq!(engine.state.tasks[0].id, second);
         assert!(engine.state.check().is_ok());
+    }
+
+    /// An agent on a computer ends its turn with a question (#12992): what they say to that goes to that
+    /// same agent as work of its own, once, and it is still the lamp's to stop and close.
+    #[test]
+    fn an_answer_to_the_last_word_goes_to_the_same_agent() {
+        let asks = |engine: &Engine<Memory>, at: u64| {
+            let now = engine.progress(&clock(at), &BTreeSet::new(), None);
+            (now.tasks.iter()).find_map(|work| work.asks.map(|word| (work.id, word)))
+        };
+        let ended = |on: bool| {
+            let (mut engine, _) = opened();
+            engine.answers_ended(on);
+            let start = Request::Start {
+                guard: guard(&engine, "start"),
+                skill: None,
+                on: None,
+                words: "Tidy up my downloads.".into(),
+                cause: Some("line-1".into()),
+                line_us: Some(1),
+                person: None,
+                tell: false,
+            };
+            engine.set_remote_default(Some(RemoteDefault {
+                computer: "desk".into(),
+                agent: EngineKind::Codex,
+            }));
+            let id = engine.handle(&start, &clock(0), true).unwrap()["id"].as_u64();
+            let id = id.unwrap();
+            engine.begin_launch(&clock(1)).unwrap().unwrap();
+            let agent_id = AGENT.to_owned();
+            engine
+                .finish_launch(id, LaunchOutcome::Created { agent_id }, &clock(1))
+                .unwrap();
+            let word = observe(&mut engine, id, "May I delete 2 files?", 10);
+            (engine, id, word)
+        };
+        // Off, nothing is asked and nothing taken.
+        let (mut engine, id, word) = ended(false);
+        assert_eq!(asks(&engine, 11), None);
+        let answered = engine.answer_ended((id, word), "Yes.", 20_000, &clock(21));
+        assert_eq!(answered.unwrap_err().code, "not_asked");
+
+        let (mut engine, id, word) = ended(true);
+        assert_eq!(asks(&engine, 11), Some((id, word)));
+        let told = Request::Told {
+            guard: guard(&engine, "told"),
+            id,
+            observation_id: word,
+        };
+        engine.handle(&told, &clock(12), true).unwrap();
+        // Told, it is kept open for the answer, and closed after that.
+        assert_eq!(asks(&engine, 12 + ANSWER_MS), Some((id, word)));
+        assert_eq!(asks(&engine, 13 + ANSWER_MS), None);
+        assert!(engine.begin_close(&clock(13)).unwrap().is_none());
+        let mut answer = |word: u64, line_ms: u64| {
+            let said = engine.answer_ended((id, word), "Yes, do.", line_ms * 1000, &clock(21));
+            said.map_err(|error| error.code)
+        };
+        assert_eq!(answer(word, 9), Err("asked_since"));
+        assert_eq!(answer(word + 1, 20), Err("not_asked"));
+        assert_eq!(answer(word, 20).unwrap()["answered"], true);
+        assert_eq!(answer(word, 20), Err("answered_already"));
+        let job = engine.begin_launch(&clock(22)).unwrap().unwrap();
+        assert_eq!(job.launch.prompt, "Yes, do.");
+        assert_eq!(job.launch.session.as_deref(), Some(AGENT));
+        let joined = LaunchOutcome::Joined {
+            agent_id: AGENT.into(),
+            session: None,
+        };
+        engine
+            .finish_launch(job.task_id, joined, &clock(23))
+            .unwrap();
+        // One work for the agent, and the lamp's own still.
+        let [task] = engine.state.tasks.as_slice() else {
+            panic!("{:?}", engine.state.tasks);
+        };
+        assert!(task.id == job.task_id && ours_there(task));
+        assert!(engine.state.check().is_ok());
+        // Its own last word can be answered in its turn, and with nothing said it is closed.
+        let word = observe(&mut engine, job.task_id, "Deleted.", 30);
+        assert_eq!(asks(&engine, 31), Some((job.task_id, word)));
+        let told = Request::Told {
+            guard: guard(&engine, "told"),
+            id: job.task_id,
+            observation_id: word,
+        };
+        engine.handle(&told, &clock(32), true).unwrap();
+        let late = 33 + ANSWER_MS + ANSWER_GOES_MS;
+        assert!(engine.begin_close(&clock(late - 1)).unwrap().is_none());
+        assert!(engine.begin_close(&clock(late)).unwrap().is_some());
     }
 
     /// #1390: the harness this lamp started is closed once its answer is told,

@@ -251,6 +251,9 @@ pub struct Config {
     /// read just before finds it idle on that turn (`serve --close-told`,
     /// #1390). Off unless set.
     pub close_told: bool,
+    /// What the person says to the last word of ended work on a computer goes to its agent, which is
+    /// kept open a while for it (`serve --answer-ended`).
+    pub answer_ended: bool,
     /// The task targets were written for a newer build, with this
     /// `version` ([`read_targets_or_newer`]): the part runs with hand-overs
     /// off and says so, rather than stopping and saying nothing (#1505).
@@ -3572,6 +3575,22 @@ fn owner<C: Clock>(
                     };
                     requests = requests.saturating_add(1);
                     let _ = work.response.try_send(answer);
+                } else if let Request::AnswerAsk {
+                    id,
+                    word,
+                    words,
+                    line_us,
+                    ..
+                } = &work.request
+                    && work.route == Route::Voice
+                    && !person_asks.has(*id, *word)
+                {
+                    // The last word of work that ended, whose agent can still be answered.
+                    moved = true;
+                    let answer =
+                        engine.answer_ended((*id, *word), words, *line_us, &clock.sample()?);
+                    requests = requests.saturating_add(1);
+                    let _ = work.response.try_send(answer);
                 } else if let Some(said) = asked_of_person(&mut person_asks, &work, || {
                     Ok(engine.progress(&clock.sample()?, &stop_asked, forgotten.as_ref()))
                 })? {
@@ -6685,6 +6704,7 @@ fn serve_with_port<C: Clock, A: Adapter>(
     )
     .map_err(io::Error::other)?;
     engine.close_told(config.close_told);
+    engine.answers_ended(config.answer_ended);
     // #7600, as `serve` opened it.
     engine.keep_untold(crate::one_session::LAMP.get().is_some());
     engine.hermes_on_lamp(
@@ -8358,6 +8378,7 @@ mod tests {
             progress: false,
             push_wait: false,
             close_told: false,
+            answer_ended: false,
             targets_newer: None,
             set_up_later: None,
             sign_in_by_code: false,
