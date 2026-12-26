@@ -12,6 +12,7 @@ before anything is built:
 
     relabel.py REQUESTS.jsonl > FORMS.jsonl     # one request a line, `messages` at its top or under `body`
     relabel.py --cases                          # moments.jsonl beside this file: the quiz and the game of a virtual lamp
+    relabel.py --waits                          # the game alone, as it was and told what the talk waits for (contract 0.388)
     relabel.py --test
 
 `moments.jsonl` has the thinking's own requests out of two plays of the virtual lamp (build 6-k, runs 51924445378 and 51925248351; every
@@ -67,6 +68,51 @@ def with_answers(request, since=False):
     return request, found
 
 
+# What the talk waits for in each game, as `waits_for.what` has it, by how the case begins.
+WAITS = {"animal: guess": "their first guess", "animal": "their next guess", "number": "whether seven is right", "riddle": "their answer to the riddle"}
+NEW = re.compile(r"^(Nothing new since your last step|Nothing heard or happened since)", re.M)
+QUIET = re.compile(r"Nothing new since your last step \(([^)]*)\)\.")
+PAN = 'What you see now: a pan on the desk is on fire, flames as high as his hand\n'
+
+
+def newest(request):
+    message = request["messages"][-1]
+    return (message, "content") if isinstance(message["content"], str) else (message["content"][0], "text")
+
+
+def told_what_it_waits_for(name, request):
+    """The moment with the line of 0.388, where the thinking's step has it: before what is new."""
+    request = copy.deepcopy(request)
+    part, key = newest(request)
+    what = next(WAITS[begins] for begins in sorted(WAITS, key=len, reverse=True) if name.startswith(begins))
+    since = SPOKE_LAST.search(part[key])[1].removesuffix(" ago")
+    line = f"You are waiting for {what}, for {since} now.\n"
+    at = NEW.search(part[key])
+    at = at.start() if at else part[key].index("You spoke last")
+    part[key] = part[key][:at] + line + part[key][at:]
+    return request
+
+
+def with_a_pan(request):
+    request = copy.deepcopy(request)
+    part, key = newest(request)
+    part[key] = QUIET.sub(r"Nothing heard or happened since your last step (\1); only the picture is new.", part[key])
+    part[key] = part[key].replace("You spoke last", PAN + "You spoke last", 1)
+    return request
+
+
+def waits():
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "moments.jsonl"), encoding="utf-8") as kept:
+        for row in map(json.loads, kept):
+            if row["kind"] != "waits":
+                continue
+            told = told_what_it_waits_for(row["case"], row["body"])
+            yield row["case"], "as it was", row["body"]
+            yield row["case"], "waits for", told
+            if row["case"] in ("animal: guess, later", "riddle, later"):
+                yield row["case"] + ", a pan on fire", "waits for", with_a_pan(told)
+
+
 def test():
     talk = ('At 14:02 on Saturday:\n  - they said to you: "How many legs has a spider?"\n  - you said: "Eight."\n'
             '  - your act: act nod (did, your ask)\n  - you said: "Ask me something harder."\n  - they said: "you said: no"')
@@ -92,6 +138,10 @@ def test():
 def main():
     if sys.argv[1:] == ["--test"]:
         return test()
+    if sys.argv[1:] == ["--waits"]:
+        for case, form, request in waits():
+            print(json.dumps({"case": case, "form": form, "request": request}, ensure_ascii=False))
+        return None
     cases = sys.argv[1:] == ["--cases"]
     with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "moments.jsonl") if cases else sys.argv[1], encoding="utf-8") as asked:
         for n, row in enumerate(asked):
