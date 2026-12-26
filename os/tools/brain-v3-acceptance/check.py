@@ -46,7 +46,7 @@ SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", 
            "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "setting-not-kept", "power-gone", "made-timers", "made-mutes", "made-settings", "made-settings-more", "made-wishes", "made-new-lamp", "made-stops", "made-forgets", "made-reminders", "made-forgets-more",
            "made-timers-restarted", "made-timers-steps", "made-forgets-restarted", "made-forgets-nothing", "made-gate", "made-arrivals",
            "seam-need-focus", "seam-looks-line", "idle-sitting", "idle-feeling", "idle-shift", "repeat-focus", "repeat-quiet", "repeat-long", "mind-arrives", "mind-bang", "mind-both-know", "mind-quiet-talk", "seam-one-judge", "seam-stand-fold", "seam-offer-yes", "seam-asked-stop",
-           "living-heard", "cut-by-sound", "cut-then-go-on", "skill-dance", "skill-dance-stop", "skill-dance-mind-gone", "skill-start", "skill-start-stop", "skill-look", "act-dance", "act-dance-called", "act-dance-stop", "act-nod-called", "act-asks-doing", "act-two-marks", "answer-noise", "act-added",
+           "living-heard", "cut-by-sound", "cut-then-go-on", "skill-dance", "skill-dance-stop", "skill-dance-mind-gone", "skill-start", "skill-start-stop", "skill-look", "act-dance", "act-dance-called", "act-dance-stop", "act-dance-wait", "act-nod-called", "act-asks-doing", "act-two-marks", "answer-noise", "act-added",
            "first-hold-silent", "first-hold-wait", "first-hold-stop", "first-hold-new-wish",
            "split-hey", "split-reply", "split-unnamed", "split-room", "split-long", "split-two", "split-stop",
            "split-conversation", "new-lamp", "new-lamp-restarted", "settings")
@@ -4131,24 +4131,43 @@ def scene_act_sounds_stop(messages, report, args, requests):
     report.check(not late, "nothing-after", "no sound of it was heard after" if not late else f"sounded after his stop: {', '.join(late)}")
 
 
-def scene_act_dance_stop(messages, report, args, requests):
+def scene_act_dance_stop(messages, report, args, requests, word="stop"):
     """A person's stop ends the act whole within 1 s: its move, its light and its file, and nothing of it comes after."""
     act = act_run(messages, report, "dance_529")
-    stops = [m for m in heard_lines(messages) if re.search(r"\bstop\b", m.payload["text"].lower())]
-    if not act or not need(report, stops, "the-stop", "a heard \"stop\""):
+    stops = [m for m in heard_lines(messages) if re.search(rf"\b{word}\b", m.payload["text"].lower())]
+    if not act or not need(report, stops, f"the-{word}", f"a heard \"{word}\""):
         return
     ident, ask, end, moves = act
     stop, by = stops[0], stops[0].recv_us + STOP_WITHIN_US * args.speed
     # The stop's own step may be the one it ends on; an act that ended by itself is no case.
     dancing = ask.recv_us < stop.recv_us <= end.recv_us
-    if not report.check(dancing, "case-dancing", "it was dancing when he said stop" if dancing
-                        else "the act was over, or not begun, when he said stop: the scene's case never came"):
+    if not report.check(dancing, "case-dancing", f"it was dancing when he said {word}" if dancing
+                        else f"the act was over, or not begun, when he said {word}: the scene's case never came"):
         return
-    report.check(end.payload.get("outcome") == "cut" and end.recv_us <= by, "act-stopped-within-1s", f"the act ended {end.payload.get('outcome')}, {(end.recv_us - stop.recv_us) / 1000:.0f} ms after his stop")
+    report.check(end.payload.get("outcome") == "cut" and end.recv_us <= by, "act-stopped-within-1s", f"the act ended {end.payload.get('outcome')}, {(end.recv_us - stop.recv_us) / 1000:.0f} ms after his {word}")
     late = [f"{m.payload.get('what')} {m.payload.get('outcome')}" for m in moves if m.recv_us > by and m.payload.get("outcome") in ("did", "cut")]
     # `light/show` is on the host's clock: placed by when the recorder took it.
     late += [f"light {json.dumps(light)}" for m, light in act_lights(messages, ident) if m.recv_us > stop.recv_us + STOP_WITHIN_US]
-    report.check(not late, "nothing-after", "nothing of the act came after" if not late else f"after his stop: {', '.join(late)}")
+    report.check(not late, "nothing-after", "nothing of the act came after" if not late else f"after his {word}: {', '.join(late)}")
+
+
+def scene_act_dance_wait(messages, report, args, requests):
+    """A person's "wait" ends the act as a stop does, and the lamp knows that it was told to wait, with nothing held for it
+    (contract 0.341)."""
+    scene_act_dance_stop(messages, report, args, requests, word="wait")
+    waits = [m for m in heard_lines(messages) if re.search(r"\bwait\b", m.payload["text"].lower())]
+    if not waits:
+        return
+    asked = [m for m in on(messages, STOPS) if m.n > waits[0].n]
+    report.check([m.payload.get("by") for m in asked] == ["wait"], "wait-asked-once",
+                 f"the gate asked: {', '.join(str(m.payload.get('by')) for m in asked) or 'nothing'}")
+    by = waits[0].at_us + WAIT_KNOWN_US
+    holds = [m for m in on(messages, "gate/hold") if m.at_us >= by]
+    held = [m for m in holds if m.payload.get("scopes")]
+    report.check(bool(holds) and not held, "nothing-held", "nothing is held for it" if holds and not held else f"{len(held)} of {len(holds)} `gate/hold` hold something")
+    knows = ["told_to_wait" in (m.payload.get("signals") or {}) for m in on(messages, "world/state") if m.at_us >= by]
+    report.check(bool(knows) and all(knows), "wait-is-known", "`world/state` says so to the end" if knows and all(knows)
+                 else f"{knows.count(False)} of {len(knows)} `world/state` after it say nothing of it")
 
 
 LETS_GO_US = (8_000_000, 20_000_000)     # let go of, the head waits as after talk, then goes back: judged once it has

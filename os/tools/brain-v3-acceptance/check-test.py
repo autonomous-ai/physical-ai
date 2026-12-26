@@ -2118,7 +2118,8 @@ def skill_start_test():
 
 
 def act_dance_test():
-    def run(stop=False, listed=True, asked=True, ends=("did",), moves=((14, 19, "did"), (19, 25, "did"), (25, 26, "did")), lights=(14, 15, 16), looks=None):
+    def run(stop=False, listed=True, asked=True, ends=("did",), moves=((14, 19, "did"), (19, 25, "did"), (25, 26, "did")), lights=(14, 15, 16), looks=None,
+            waits=False, gate=True, held=False, known=True):
         r = Recording().world(4.0)
         r.add(1.0, "act/library", {"acts": [{"name": "dance_529", "line": "The 529 shake."}] if listed else []})
         r.add(12.0, "voice/heard", {"text": "Hey Lamp, do the 529 dance.", "finished": True})
@@ -2127,7 +2128,14 @@ def act_dance_test():
         for i, at in enumerate(lights):
             r.add(at, "light/show", {"request": {"id": "a1-light", "cause": "a1", "light": {"on": True, "colour": ("red", "green")[i % 2]}}})
         if stop:
-            r.add(19.0, "voice/heard", {"text": "Hey Lamp, stop.", "finished": True})
+            r.add(19.0, "voice/heard", {"text": "Hey Lamp, wait." if waits else "Hey Lamp, stop.", "finished": True})
+        if waits:
+            if gate:
+                r.stop(19.1, "wait-l2", by="wait")
+            told = {"signals": {"told_to_wait": {"line": "l2", "since_us": 19 * S}}} if known else {}
+            r.add(23.0, "gate/hold", {"scopes": ["all"] if held else [], "why": "stop" if held else None})
+            r.add(24.0, "world/state", {"people": [], **facts("settled"), **told})
+            at_the_end = {"people": [], **facts("settled"), **told}
         for i, (start, end, how) in enumerate(moves):
             r.outcome(end, f"a1-{i}", "a1", who="body", what="drawn", outcome=how, took_ms=int((end - start) * 1000))
         for i, how in enumerate(ends):
@@ -2138,6 +2146,8 @@ def act_dance_test():
             r.add(13.0, "act/turns", {"id": "a1", "cause": "l1", "from": "talk", "kind": "act", "turn": "waits"})
             r.add(13.1, "act/turns", {"id": "a1", "cause": "l1", "from": "talk", "kind": "act", "turn": "follows" if moves else "passed"})
             r.add(14.0, "body/now", {"ask": "a1-0", "reflex": None, "other": False})
+        if waits:
+            return r.add(45.0, "world/state", at_the_end).run("act-dance-wait")
         return r.world(45.0).run("act-dance-stop" if stop else "act-dance-called" if looks else "act-dance")
     def doing(first="dance_529 (body, for 6 s, a person asked for it)", second=None, asked=20.2, again=38.2, end=27.1, how="did"):
         r = Recording().world(4.0).add(1.0, "act/library", {"acts": [{"name": "dance_529", "line": "The 529 shake."}]})
@@ -2196,6 +2206,12 @@ def act_dance_test():
     expect("act-dance-stop: a move 3 s on fails", run(**{**cut, "moves": ((14, 19.4, "cut"), (19.4, 22, "did"))}), 1, "FAIL nothing-after")
     expect("act-dance-stop: a light 3 s on fails", run(**{**cut, "lights": (14, 15, 22)}), 1, "FAIL nothing-after")
     expect("act-dance-stop: danced to its end fails", run(**{**cut, "ends": ("did",)}), 1, "FAIL act-stopped-within-1s")
+    wait = {**cut, "waits": True}
+    expect("act-dance-wait: ends as with a stop, known, nothing held, passes", run(**wait), 0, "PASS wait-is-known")
+    expect("act-dance-wait: danced to its end fails", run(**{**wait, "ends": ("did",)}), 1, "FAIL act-stopped-within-1s")
+    expect("act-dance-wait: never asked by the gate fails", run(**wait, gate=False), 1, "FAIL wait-asked-once")
+    expect("act-dance-wait: something held for it fails", run(**wait, held=True), 1, "FAIL nothing-held")
+    expect("act-dance-wait: the world not knowing fails", run(**wait, known=False), 1, "FAIL wait-is-known")
     expect("act-dance-stop: over before he said it is no case", run(**{**cut, "moves": ((14, 17, "did"),)}), 1, "FAIL case-dancing")
 
 
