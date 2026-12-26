@@ -2714,17 +2714,17 @@ fn said_by(line: &str, world: &Value) -> Option<String> {
     pai_msgs::known::is_person_id(person).then(|| person.to_owned())
 }
 
-/// The eyes' passing id of the face that said the heard line `line`, as it was then, and when the line
-/// had been said, by `world/state` (contract 0.351). None when nobody can tell. Never the id it has by
-/// now: ids are joined by place, and whose face it is the eyes tell by its print.
-fn face_that_said(line: &str, world: &Value) -> Option<(String, u64)> {
+/// The eyes' passing id of the face that said the heard line `line`, as it was then, and from when to
+/// when it did, by `world/state` (contract 0.351). None when nobody can tell. Never the id it has by now:
+/// ids are joined by place, and whose face it is the eyes tell by the print they read as it spoke.
+fn face_that_said(line: &str, world: &Value) -> Option<(String, [u64; 2])> {
     let entries = world["happened"]["entries"].as_array()?;
-    let heard =
+    let entry =
         (entries.iter().rev()).find(|entry| entry["ref"] == line && entry["heard"].is_object())?;
-    Some((
-        heard["heard"]["face"].as_str()?.to_owned(),
-        heard["at_us"].as_u64()?,
-    ))
+    let (heard, from_us) = (&entry["heard"], entry["since_us"].as_u64()?);
+    let for_us = heard["sound"]["for_ms"].as_u64()?.saturating_mul(1_000);
+    let to_us = from_us.saturating_add(for_us);
+    Some((heard["face"].as_str()?.to_owned(), [from_us, to_us]))
 }
 
 /// The switch the voice and `pai-skills` read too (`docs/switches.md`).
@@ -3749,13 +3749,16 @@ mod tests {
         // Whose face said it, by the id it had then.
         let world = json!({"people": [{"face": {"n": 1, "ids": ["f2", "f7"]}}, {"face": {"n": 2, "ids": ["f3"]}}],
             "happened": {"n": 2, "entries": [
-                {"n": 1, "at_us": 5, "kind": "heard", "ref": "l1", "heard": {"words": "one", "face": "f2"}},
-                {"n": 2, "at_us": 6, "kind": "heard", "ref": "l2", "heard": {"words": "two", "face": "f1"}},
-                {"n": 3, "at_us": 7, "kind": "heard", "ref": "l3", "heard": {"words": "yes"}}]}});
+                {"n": 1, "since_us": 5_000, "kind": "heard", "ref": "l1", "heard": {"words": "one", "face": "f2", "sound": {"for_ms": 2}}},
+                {"n": 2, "since_us": 9_000, "kind": "heard", "ref": "l2", "heard": {"words": "two", "face": "f1", "sound": {"for_ms": 3}}},
+                {"n": 3, "since_us": 9_000, "kind": "heard", "ref": "l3", "heard": {"words": "yes"}}]}});
         let face = |line| face_that_said(line, &world);
         assert_eq!(
             (face("l1"), face("l2")),
-            (Some(("f2".into(), 5)), Some(("f1".into(), 6)))
+            (
+                Some(("f2".into(), [5_000, 7_000])),
+                Some(("f1".into(), [9_000, 12_000]))
+            )
         );
         assert_eq!((face("l3"), face("l4")), (None, None));
         let by = turns::AskedBy {
