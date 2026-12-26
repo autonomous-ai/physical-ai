@@ -1,0 +1,36 @@
+name: Name 2b and unanswered lines before and after on 7-t3
+on:
+  push:
+    branches: [customize/name-2b-pair]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        head: [7d27dcac59dfe19901525b8548bfa8900912c667, 1f96862f344973a79255fd087141deca611291e3]
+    timeout-minutes: 36
+    defaults:
+      run:
+        working-directory: os
+    env:
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_PROFILE_TEST_DEBUG: 0
+      CARGO_TERM_COLOR: never
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ matrix.head }}
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libasound2-dev libclang-dev
+      - name: Call, word and answer tests
+        run: cargo test --locked -p pai-mind --lib -- call::tests call::asked call::saying the_call_within a_talk_begun_before_the_name a_better_reading_beside what_a_line_is_told_otherwise --test-threads=2
+      - name: Over the bus
+        run: cargo test --locked -p pai-mind --lib -- call::run --skip a_line_nobody_answers_is_asked_about_once_more_and_told_so --test-threads=2
+      - name: Same unanswered line on each head
+        if: success() || failure()
+        run: cargo test --locked -p pai-mind --lib a_line_nobody_answers_is_asked_about_once_more_and_told_so -- --test-threads=1
