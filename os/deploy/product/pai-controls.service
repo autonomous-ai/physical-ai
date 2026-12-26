@@ -14,8 +14,8 @@ PartOf=pai.target
 ConditionPathExists=/var/lib/pai-setup/done
 # Not after the voice: the voice is after Controls (pai-voice.service), so at a shutdown or reboot it stops
 # first and never sees the privacy switch go unreadable as a fault (#3697).
-StartLimitIntervalSec=600
-StartLimitBurst=5
+# Started again for as long as it takes (docs/keeper.md, "Restart limits"): the slide can't be read while it is gone, so the gate stays shut.
+StartLimitIntervalSec=0
 
 [Service]
 Type=simple
