@@ -589,7 +589,17 @@ pub(crate) const PUT_ASIDE: &str = "put_aside";
 
 /// Whether `name` has something kept in a person's words.
 pub(crate) fn keeps(name: &str) -> bool {
-    ["remember", CORRECT].contains(&name) || is_a_wish(name)
+    keeps_fact(name) || is_a_wish(name)
+}
+
+/// A fact someone asks to keep or correct, as distinct from how the lamp should act.
+pub(crate) fn keeps_fact(name: &str) -> bool {
+    matches!(name, "remember" | CORRECT)
+}
+
+/// Whose fact it is and whose face said it are different things.
+fn room_fact() -> Value {
+    json!({"type": "boolean", "description": "True for a shared household fact for everyone, such as when the plants need water. A fact about a person is personal by default and needs a recognized speaker."})
 }
 
 /// Whether `name` keeps, or takes back, what a person asks of the lamp from then on.
@@ -644,7 +654,7 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
         function(
             "remember",
             "Keep something the person asked you to remember, in their words.",
-            json!({"type": "object", "properties": {"text": {"type": "string"}},
+            json!({"type": "object", "properties": {"text": {"type": "string"}, "for_room": room_fact()},
                    "required": ["text"]}),
         ),
         function(
@@ -688,6 +698,7 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
              (put_aside). If that was about something else, keep that one again with remember.",
             json!({"type": "object", "properties": {
                 "text": {"type": "string", "description": "what is right, as one whole sentence"},
+                "for_room": room_fact(),
                 "number": {"type": "integer", "description": "the number of the kept thing it \
                     corrects, when what you were told gives one"}},
                 "required": ["text"]}),

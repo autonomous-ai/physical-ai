@@ -4154,12 +4154,15 @@ async fn what_no_actor_could_take_is_refused_before_any_ask() {
                     json!({"skill": "dance", "args": {"note": "a long free text"}}),
                 )
                 .calling("set_setting", quieter_asked())
-                .calling("remember", json!({"text": "I take my coffee black"})),
+                .calling(
+                    "remember",
+                    json!({"text": "The fern needs water", "for_room": true}),
+                ),
             Turn::says(&[]),
         ],
         stage,
     );
-    let (decision, out) = hear(&mind, line("l-22", "remember my coffee")).await;
+    let (decision, out) = hear(&mind, line("l-22", "remember the fern needs water")).await;
     assert!(out.is_empty());
     // Which acts there are is `pai-act`'s to say. Of the rest only memory was asked; a thing
     // remembered is words, and no actor's act.
@@ -4168,7 +4171,8 @@ async fn what_no_actor_could_take_is_refused_before_any_ask() {
     assert_eq!(asked[0].2["action"]["what"], "fly");
     assert_eq!(asked[1].0, "memory/remember");
     assert_eq!(asked[1].2["op"], "remember");
-    assert_eq!(asked[1].2["text"], "I take my coffee black");
+    assert_eq!(asked[1].2["text"], "The fern needs water");
+    assert!(asked[1].2.get("for_room").is_none());
     let told: Vec<String> = model.asked()[1]
         .messages
         .iter()
@@ -17333,6 +17337,65 @@ async fn what_it_remembers_stands_first_and_is_of_whoever_speaks() {
     }
 }
 
+/// A speaker id written by the model proves nothing. An unidentified person's
+/// request is not an instruction to leave a fact for everyone in the room.
+#[test]
+fn a_personal_keep_without_a_speaker_is_not_the_rooms() {
+    for name in ["remember", crate::remembered::CORRECT] {
+        for face in ["8", "9"] {
+            let args = json!({"text":"I take my coffee black", "speaker":ANA, "number":4});
+            let (mind, model, _, stage) = remembering(
+                vec![
+                    Turn::says(&[]).calling(name, args),
+                    Turn::says(&["I couldn't tell who said it."]),
+                ],
+                Stage::default().answering(acts::MEMORY_REMEMBER, Ok(json!({"ok":true}))),
+            );
+            // A runtime dropped here drains the journal's blocking writes before we look.
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .unwrap();
+            runtime.block_on(hear(&mind, from(face, "Remember I take my coffee black.")));
+            drop(runtime);
+            assert!(stage.asked().is_empty(), "{name}, {face}");
+            let prompt = model.asked();
+            let reply = &prompt[1].messages.last().unwrap()["content"];
+            let reply: Value = serde_json::from_str(reply.as_str().unwrap()).unwrap();
+            assert_eq!(reply["why"], "speaker_unknown");
+            assert_eq!(reply["ok"], false);
+            assert!(stage.journalled.lock().unwrap().is_empty());
+        }
+    }
+}
+
+/// A household fact has an explicit audience. A model-supplied speaker is
+/// still not an identity, even for a shared note.
+#[tokio::test]
+async fn a_shared_fact_needs_no_guessed_speaker() {
+    for name in ["remember", crate::remembered::CORRECT] {
+        let args =
+            json!({"text":"The fern needs water on Tuesdays.", "for_room":true, "speaker":ANA});
+        let (mind, _, _, stage) = remembering(
+            vec![
+                Turn::says(&[]).calling(name, args),
+                Turn::says(&["Tuesdays, then."]),
+            ],
+            Stage::default().answering(acts::MEMORY_REMEMBER, Ok(json!({"ok":true}))),
+        );
+        hear(
+            &mind,
+            from("8", "For everyone, the fern needs water on Tuesdays."),
+        )
+        .await;
+        let asked = stage.asked();
+        assert_eq!(asked.len(), 1);
+        assert_eq!(asked[0].2["op"], "remember");
+        assert!(asked[0].2.get("speaker").is_none());
+        assert!(asked[0].2.get("for_room").is_none());
+    }
+}
+
 /// They say something and walk off while the lamp answers: what they said, what it thinks back to
 /// and what it puts right are theirs all the same (Reviewer 4 on `01a1938c73`).
 #[tokio::test]
@@ -17377,6 +17440,12 @@ async fn who_said_it_stays_who_said_it_when_they_leave_during_the_answer() {
         let then = (!forgets).then_some(ANA);
         assert_eq!(asked[0].person.as_deref(), Some(ANA));
         assert_eq!(asked[1].person.as_deref(), then);
+        if forgets {
+            // An identity lost to a forget cannot become a shared correction.
+            assert!(stage.asked().is_empty());
+            assert!(stage.journalled.lock().unwrap().is_empty());
+            continue;
+        }
         assert_eq!(stage.asked()[0].2["speaker"].as_str(), then);
         let until = std::time::Instant::now() + Duration::from_secs(5);
         while stage.journalled.lock().unwrap().is_empty() {

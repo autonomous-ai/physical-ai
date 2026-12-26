@@ -3228,6 +3228,17 @@ impl Mind {
                 call.clone(),
             );
             let call = self.kept_for(call, answer).await;
+            // Without a speaker, memory would keep this for everyone. The exchange
+            // would put the same words there a second way, through the journal.
+            if acts::keeps_fact(&call.name)
+                && call.args[acts::SPEAKER].as_str().is_none()
+                && call.args["for_room"] != true
+            {
+                answer.names_it = true;
+                results.push(serde_json::json!({"ok": false, "why": "speaker_unknown",
+                    "error": "Nothing was kept or changed. You couldn't tell who said it. They can say it again where you can see their face."}));
+                continue;
+            }
             let done = tokio::task::spawn_blocking(move || {
                 acts::act(actors.as_ref(), &settings, &call, &ask, &cause)
             })
@@ -4427,8 +4438,8 @@ struct Answer {
     /// A running program took its line in this round ([`app_phrases::START_APP`]): it answers, and
     /// only what else the line asked is told here.
     handed_on: bool,
-    /// This line asked memory to forget something, whatever memory answered. Kept, the line itself
-    /// would be something of it: asked again, memory would forget that and the lamp say it was done.
+    /// This line names something asked to be forgotten or refused for lack of a speaker.
+    /// The exchange itself would put those words into room memory.
     names_it: bool,
     /// Its rows of the day's record.
     telling: record::Telling,
