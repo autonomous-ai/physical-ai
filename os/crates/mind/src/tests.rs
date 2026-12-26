@@ -13510,15 +13510,16 @@ async fn a_talk_begun_beside_the_question_waits_for_the_yes_and_is_the_answer() 
 }
 
 /// The second reading writes the same words another way: the talk begun by the first is the answer.
-/// Other words, or the same as a question, are asked anew.
+/// Of other words, or the same as a question, the model is asked whether they ask the same, and beside
+/// it the line is asked anew.
 #[tokio::test]
 async fn a_second_reading_of_the_same_words_keeps_the_talk_begun() {
     for (read, asks) in [
         ("Wheres my keys", 1),
-        ("Where's my keys?", 2),
-        ("Where's my tea", 2),
+        ("Where's my keys?", 3),
+        ("Where's my tea", 3),
     ] {
-        let turns = (0..2).map(|_| Turn::says(&["On the shelf."])).collect();
+        let turns = (0..3).map(|_| Turn::says(&["On the shelf."])).collect();
         let (mind, model, ..) = in_a_room(Room::default(), Some(Went::Did), turns);
         let keys = said_ago("h-1.2-3", "where's my keys.", 1);
         mind.begin(keys.clone(), &tokio::runtime::Handle::current());
@@ -13534,6 +13535,61 @@ async fn a_second_reading_of_the_same_words_keeps_the_talk_begun() {
         mind.hear_aloud(line).await.expect("answered");
         assert_eq!(model.asked().len(), asks);
     }
+}
+
+/// The better reading has other words. One that asks the same (its name was misheard) is answered by
+/// what was begun, by the model's clear yes alone: with a no, another word, no answer, or a yes later
+/// than the new answer's first words, the new answer is said. Whichever it is, only one is.
+#[tokio::test]
+async fn a_better_reading_that_asks_the_same_keeps_the_talk_begun() {
+    let slow = |turn: Turn| turn.every(Duration::from_millis(400));
+    let word = |word: &str| Turn::says(&[word]);
+    for (what, asked_the_same, anew, said) in [
+        ("yes", word("Yes."), slow(word("New.")), "Old."),
+        ("no", word("no"), word("New."), "New."),
+        ("no word of the two", word("Maybe"), word("New."), "New."),
+        (
+            "no answer",
+            word("").ending(crate::model::End::Failed),
+            word("New."),
+            "New.",
+        ),
+        ("a late yes", slow(word("yes")), word("New."), "New."),
+    ] {
+        let turns = vec![word("Old."), asked_the_same, anew];
+        let (mind, model, _, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
+        let mut keys = said_ago("h-1.2-3", "Haley, where are my keys?", 1);
+        mind.begin(keys.clone(), &tokio::runtime::Handle::current());
+        asked_times(&model, 1).await;
+        keys.words = "Hey Lamp, where are my keys?".into();
+        mind.hear_aloud(keys).await.expect("answered");
+        let heard: Vec<String> = (stage.said.lock().unwrap().iter())
+            .map(|said| said.1.clone())
+            .collect();
+        assert_eq!(heard, [said], "{what}");
+        let asked = &model.asked()[1];
+        assert_eq!(
+            asked.words,
+            "First: \"Haley, where are my keys?\"\nThen: \"Hey Lamp, where are my keys?\"",
+            "{what}"
+        );
+        assert!(asked.tools.is_empty(), "{what}");
+    }
+}
+
+/// Words alone are asked about: with other words and something else changed, it is asked anew at once.
+#[tokio::test]
+async fn a_better_reading_beside_another_change_is_asked_anew_with_no_question() {
+    let turns = vec![Turn::says(&["Old."]), Turn::says(&["New."])];
+    let (mind, model, _, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
+    let mut keys = said_ago("h-1.2-3", "Haley, where are my keys?", 1);
+    mind.begin(keys.clone(), &tokio::runtime::Handle::current());
+    asked_times(&model, 1).await;
+    keys.words = "Hey Lamp, where are my keys?".into();
+    keys.care = true;
+    mind.hear_aloud(keys).await.expect("answered");
+    assert_eq!(model.asked().len(), 2);
+    assert_eq!(stage.said.lock().unwrap()[0].1, "New.");
 }
 
 /// Begun at a pause, before anybody knew that the line ends there: when it ended is no new thing to

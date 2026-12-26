@@ -120,6 +120,13 @@ fn whose(line: &Line, world: Option<&Value>) -> Whose {
     (person_of(line, world), told)
 }
 
+/// One face in view, and memory's id of whom it knows by it.
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct InView {
+    face: Option<u64>,
+    known: Option<String>,
+}
+
 /// What the model was told of the room, as the world keeps it and not in words: a light has a "since"
 /// and a timer an hour it is due, so that time alone changes nothing here. How far up the lamp is on its
 /// way, its own small moves, which way they look and what its eyes noticed last change all the time, and
@@ -133,7 +140,7 @@ struct Room {
     sign_in: Option<pai_msgs::TaskSignIn>,
     set: Vec<(&'static str, bool)>,
     /// How many are in view, and which faces these are, with memory's id of those it knows.
-    people: (Option<u64>, Vec<(Option<u64>, Option<String>)>),
+    people: (Option<u64>, Vec<InView>),
     /// Up, or on its way there; folded, or on its way there.
     up: Option<bool>,
     /// What it does because a person asked: who carries it out, and what.
@@ -151,7 +158,10 @@ impl Room {
         let mut faces: Vec<_> = (faces.into_iter().flatten())
             .map(|person| {
                 let known = person["person"].as_str().map(str::to_owned);
-                (person["face"]["n"].as_u64(), known)
+                InView {
+                    face: person["face"]["n"].as_u64(),
+                    known,
+                }
             })
             .collect();
         faces.sort();
@@ -208,6 +218,33 @@ impl Room {
         .into_iter()
         .find_map(|(what, changed)| changed.then_some(what))
     }
+}
+
+/// Whether an answer begun for a line's words as first heard answers its better reading too. By its
+/// letters 90 of 136 were thrown away, 50 of them for nothing but the lamp's name misheard (the test
+/// lamp, 26 Dec; #12964).
+const SAME_ASK: &str = "Somebody said one thing to a small lamp called Lamp, and it was written down twice by ear, \
+first roughly and then better. Do both say the same request, so that whoever answers the \
+first has answered the second too? How they called the lamp at the beginning is often \
+misheard and doesn't matter. A different number, name, day, place, thing, colour or wish \
+does, and so does a word that turns the sense round. Answer with one word: yes or no.";
+
+/// `came`, and then what `rest` still brings.
+fn after(came: Option<Piece>, mut rest: mpsc::Receiver<Piece>) -> mpsc::Receiver<Piece> {
+    let (out, pieces) = mpsc::channel(rest.max_capacity());
+    tokio::spawn(async move {
+        let mut next = came;
+        while let Some(piece) = next {
+            if out.send(piece).await.is_err() {
+                return;
+            }
+            next = tokio::select! {
+                piece = rest.recv() => piece,
+                () = out.closed() => return,
+            };
+        }
+    });
+    pieces
 }
 
 /// A first ask already with the model.
@@ -298,6 +335,28 @@ impl Mind {
         }
     }
 
+    /// Whether `line` is the same request in the better reading as in `before`, the words its answer was
+    /// begun for ([`SAME_ASK`]). Without a clear yes it isn't.
+    async fn same_ask(&self, line: &Line, before: &str) -> bool {
+        let quoted = |words: &str| words.trim().replace('"', "'");
+        let asked = format!(
+            "First: \"{}\"\nThen: \"{}\"",
+            quoted(before),
+            quoted(&line.words)
+        );
+        let ask = Ask::line(SAME_ASK, &asked, Vec::new());
+        match crate::for_me::one_word(&*self.model, ask).await {
+            Ok(word) => word.eq_ignore_ascii_case("yes"),
+            Err(why) => {
+                eprintln!(
+                    "pai-mind: line {}: whether it asks the same isn't known: {}",
+                    line.line, why.0
+                );
+                false
+            }
+        }
+    }
+
     fn take_begun(&self, line: &str) -> Option<Beginning> {
         let mut begun = self.begun.lock().ok()?;
         let at = begun.iter().position(|begun| begun.line.line == line)?;
@@ -344,9 +403,14 @@ impl Mind {
         let (own, world) = tokio::join!(self.last_lines(&answering), self.world());
         let left = self.take_left(line, answer);
         let care = self.care_for(line);
+        // Its words were heard once more since, and better.
+        let as_heard_now = Line {
+            words: line.words.clone(),
+            ..begun.line.clone()
+        };
         let changed = if begun.forgot_us != self.senses.forgot_us() {
             Some("a_forget")
-        } else if let Some(what) = begun.line.told_otherwise(line) {
+        } else if let Some(what) = as_heard_now.told_otherwise(line) {
             Some(what)
         } else if begun.whose != whose(line, world.as_ref()) {
             Some("who_said_it")
@@ -362,6 +426,31 @@ impl Mind {
             thrown_away(&line.line, why);
             let read = self.read_for(line).await;
             return (self.first(line, read, &left, &care), None);
+        }
+        if !crate::aloud::same_words(&begun.line.words, &line.words) {
+            // Asked anew at once, and beside it whether that is needed: nobody waits for the question.
+            let same = self.same_ask(line, &begun.line.words);
+            let anew = async {
+                let read = self.read_for(line).await;
+                let first = self.first(line, read, &left, &care);
+                let mut pieces = self.model.ask(first.ask.clone());
+                let came = pieces.recv().await;
+                (first, came, pieces)
+            };
+            tokio::pin!(same, anew);
+            let (same, anew_came) = tokio::select! {
+                biased;
+                same = &mut same => (same, None),
+                came = &mut anew => (false, Some(came)),
+            };
+            if !same {
+                let (first, came, rest) = match anew_came {
+                    Some(came) => came,
+                    None => anew.await,
+                };
+                thrown_away(&line.line, "other_words");
+                return (first, Some(after(came, rest)));
+            }
         }
         eprintln!(
             "pai-mind: line {}: its talk was begun beside the question, {} ms ago",
