@@ -64,7 +64,7 @@
 //!   dropped.
 //! - `touch`: a hand laid on the lamp's head and, a look later, let go, as the controls say a tap (`controls/touch`, its
 //!   `touch` and then its `tap`). The hand held there (`controls/touch_state`) is not played.
-//! - `pat UNTIL`: a hand laid there strokes to and fro until then (`controls/pet`).
+//! - `pat UNTIL`: a hand laid there strokes to and fro until then (`controls/pet`, with the pads' `controls/touch_state` all scene long).
 //! - `does drink`, `does eat`, `does yawn`, `does stretch`, `does celebrate`: the eyes see them do it at the desk, once
 //!   (`humans/doing`, `humans/doing_more`). Said again every 30 s while they sit, as `pai-seen` does.
 //! - `camera open`, `camera shut`: the privacy slide opened or closed, which the gate goes by (`gate/senses`), and with it
@@ -124,7 +124,7 @@ use pai_msgs::{
     HumanDoing, HumanDoingMore, JointLimits, JointState, LipsRead, MusicStyle, MutedBy, NameHeard,
     OwnVoiceEvidence, RobotOutcome, RoomActivity, RoomPresence, SoundClasses, SoundScores,
     SoundWindow, Speaking, SpeakingFrom, SpeakingState, Speech, StoodUp, StopHeard, SuddenSound,
-    TouchEvent, UpdateRound, UpdateStatus, Voice, VoiceState, Went,
+    TouchEvent, TouchState, UpdateRound, UpdateStatus, Voice, VoiceState, Went,
 };
 use serde_json::{Value, json};
 use std::fs;
@@ -974,6 +974,8 @@ struct Out {
     touch: Option<Publisher>,
     /// `controls/pet`, only for a scene with a `pat`.
     pet: Option<Publisher>,
+    /// `controls/touch_state`, for the same scene: the head's pads, free or under that hand.
+    pads: Option<Publisher>,
     /// `humans/doing` and `humans/doing_more`, only for a scene with a `does`.
     doing: Option<(Publisher, Publisher)>,
     /// The camera, only for a scene with a `camera` word.
@@ -1105,6 +1107,7 @@ impl Out {
             sudden: None,
             touch: None,
             pet: None,
+            pads: None,
             doing: None,
             camera: None,
             name: stamped(bus.publisher_declared(
@@ -1494,6 +1497,11 @@ pub fn play_with(
         out.pet = Some(stamped(bus.publisher_declared(
             HeadPet::TOPIC,
             &HeadPet::declaration(),
+            "controls",
+        ))?);
+        out.pads = Some(stamped(bus.publisher_declared(
+            TouchState::TOPIC,
+            &TouchState::declaration(),
             "controls",
         ))?);
     }
@@ -2033,6 +2041,10 @@ pub fn play_with(
             if ended {
                 patting = None;
             }
+        }
+        if let Some(pads) = &mut out.pads {
+            let hand = patting.map(|(contact, began_us, _)| (contact, began_us));
+            pads.publish_json(now_us, &stimuli::pads(hand, played.looks, now_us))?;
         }
         if let (Some(sat_us), Some((doing, more))) = (person.sat_us, &mut out.doing)
             && doing_said

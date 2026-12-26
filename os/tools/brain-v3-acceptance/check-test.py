@@ -3364,7 +3364,7 @@ def made_skills_test():
 
 def made_moments_test():
     def run(told=True, act="sway", after_s=1.0, ended="did", who="thought"):
-        r = Recording().world(4.0).add(19.0, "controls/pet", {"contact_id": 1, "ended": False})
+        r = Recording().world(4.0).add(17.0, "controls/pet", {"contact_id": 1, "ended": False}).add(19.0, "controls/pet", {"contact_id": 1, "ended": True})
         r.add(19.5, "act/request", {"id": "s-1-0", "from": "thought", "action": {"kind": "act", "what": "happy_wiggle"}})
         r.add(21.0, "robot/outcome", {"who": "body", "what": "act", "ask": "s-1-0", "outcome": "did"})
         if told:

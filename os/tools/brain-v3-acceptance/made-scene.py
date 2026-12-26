@@ -1042,14 +1042,14 @@ def skills(draw):
 
 # What happens at the desk, the words that make it in the scene, the fact as `pai-thought` tells it, and what the script answers it with. Each had a
 # skill with a trigger of its own once; now the thinking answers them (`check.py`'s MOMENTS has where each is told on the bus).
-MOMENTS = {"pat": ("pat", 3.0, '"patted":true', "act: happy_wiggle"), "laugh": ("laugh", 2.0, ": laughed", "act: lean"),
+MOMENTS = {"pat": ("pat", 3.0, "The hand on your head let go", "act: happy_wiggle"), "laugh": ("laugh", 2.0, ": laughed", "act: lean"),
            "music": ("music", 20.0, '"music_playing_s":', "act: sway"), "drink": ("does drink", None, "drink ", "act: nod"),
            "eat": ("does eat", None, "eat ", "act: acknowledge"), "yawn": ("does yawn", None, "yawn ", "act: yawn"),
            "stretch": ("does stretch", None, "stretch ", "act: stretching"), "celebrate": ("does celebrate", None, "celebrate ", "act: delight")}
 
 
 def moments(draw):
-    """Eleven moments, one after another in any order: a pat, a laugh, music, what the eyes see them do, that they leave and that they are back. The
+    """Eleven moments, one after another in any order: a pat that ends, a laugh, music, what the eyes see them do, that they leave and that they are back. The
     script answers each as soon as it is told of it, so what is shown is that the fact arrives and that the act is played."""
     # Quiet, so that nothing but the moment starts a step with news.
     names, events, cases = list(MOMENTS), [(4, "arrive"), (7, "sit"), (9, "look away")], []

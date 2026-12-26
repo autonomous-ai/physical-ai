@@ -6333,7 +6333,8 @@ def scene_made_skills(messages, report, args, requests):
 def moment_told(name, m):
     p = m.payload
     if name == "pat":
-        return m.topic == "controls/pet"
+        # Its answer is for when the hand has gone: under it an act would push the head against it.
+        return m.topic == "controls/pet" and p.get("ended") is True
     if name in ("drink", "eat", "yawn", "stretch", "celebrate"):
         field = {"drink": "drank_seen", "eat": "ate_seen"}.get(name, f"{name}_seen")
         return m.topic == "humans/doing_more" and (p.get(field) or 0) > 0
