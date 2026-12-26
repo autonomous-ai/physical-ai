@@ -18269,7 +18269,7 @@ impl Senses for Remembers {
                 id: 1,
                 text: text.into(),
                 until_unix_ms: None,
-                between_us: text == pai_msgs::memory_asked::TO_ITSELF,
+                secret: text == pai_msgs::memory_asked::TO_ITSELF,
             }]
         };
         self.of.lock().unwrap().push(person.map(str::to_owned));
@@ -18689,7 +18689,7 @@ async fn a_secret_is_kept_as_one() {
         let keep: pai_msgs::memory_asked::Keep =
             serde_json::from_value(stage.asked()[0].2.clone()).unwrap();
         assert_eq!(keep.check(), Ok(()));
-        assert_eq!(keep.between_us, kept);
+        assert_eq!(keep.secret, kept);
     }
 }
 

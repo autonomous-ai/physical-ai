@@ -143,10 +143,10 @@ impl Remembered {
     /// With each, whether it is between the two of them.
     pub fn takes_back(&self, person: Option<&str>) -> Vec<(TakeBack, bool)> {
         let theirs = self.person.iter().flat_map(|one| &one.asked);
-        let theirs = theirs.map(|one| (TakeBack::of(person, one.id), one.between_us));
+        let theirs = theirs.map(|one| (TakeBack::of(person, one.id), one.secret));
         let rooms = self.today.iter().flat_map(|today| &today.asked);
         theirs
-            .chain(rooms.map(|one| (TakeBack::of(None, one.id), one.between_us)))
+            .chain(rooms.map(|one| (TakeBack::of(None, one.id), one.secret)))
             .collect()
     }
 }
@@ -344,7 +344,7 @@ mod tests {
             id: 7,
             text: text.into(),
             until_unix_ms: None,
-            between_us: false,
+            secret: false,
         }]
     }
 
@@ -356,7 +356,7 @@ mod tests {
             id: 8,
             text: "say nothing until noon".into(),
             until_unix_ms: Some(500),
-            between_us: false,
+            secret: false,
         });
         let all = Remembered {
             today: Some(MemoryToday {

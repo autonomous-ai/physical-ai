@@ -5,10 +5,10 @@
 //!
 //! The list is a fact about the person, for the model to go by. No program reads a sense out of
 //! an entry, and nothing is kept back or made because of one. Only whose ears it is for is told
-//! apart, and that the talk says as it is kept (`between_us`).
+//! apart, and that the talk says as it is kept (`secret`).
 //!
-//! - **Kept:** `memory/remember` `{op: "asked", at_unix_ms, text, person?, until_unix_ms?, between_us?}` gives `{ok, id}`.
-//! - **Between the two of them:** with `between_us` the words are told in that person's own talk and on
+//! - **Kept:** `memory/remember` `{op: "asked", at_unix_ms, text, person?, until_unix_ms?, secret?}` gives `{ok, id}`.
+//! - **Between the two of them:** with `secret` the words are told in that person's own talk and on
 //!   the owner's own lines alone. Wherever somebody else could be told them, the room's list among
 //!   those, stands only that somebody asked it to keep something to itself ([`Asked::for_others`]).
 //! - **For a time:** "for an hour" is kept with when it ends (`until_unix_ms`). Once the clock is past
@@ -61,7 +61,7 @@ pub struct Asked {
     /// Whether it is about something of theirs that stays between the two of them: so is the one that
     /// takes its place.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub between_us: bool,
+    pub secret: bool,
 }
 
 /// What stands in front of a kept one that ends, before the digits of its time.
@@ -109,7 +109,7 @@ impl Asked {
             id,
             text: text.strip_prefix(WORDS).unwrap_or(text).to_owned(),
             until_unix_ms,
-            between_us: secret.is_some(),
+            secret: secret.is_some(),
         }
     }
 
@@ -117,7 +117,7 @@ impl Asked {
     /// that there is one ([`TO_ITSELF`]).
     pub fn for_others(id: u64, text: &str) -> Self {
         let asked = Self::of_kept(id, text);
-        if asked.between_us {
+        if asked.secret {
             return Self {
                 text: TO_ITSELF.to_owned(),
                 ..asked
@@ -140,7 +140,7 @@ pub struct Keep {
     pub until_unix_ms: Option<u64>,
     /// Whether it is about something of theirs that is to stay between the two of them.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub between_us: bool,
+    pub secret: bool,
 }
 
 impl Keep {
@@ -159,13 +159,13 @@ impl Keep {
             text: line,
             person: person.map(str::to_owned),
             until_unix_ms: None,
-            between_us: false,
+            secret: false,
         })
     }
 
     /// The same, told to nobody else.
-    pub fn between_us(self, between_us: bool) -> Self {
-        Self { between_us, ..self }
+    pub fn secret(self, secret: bool) -> Self {
+        Self { secret, ..self }
     }
 
     /// The same, ending at `unix_ms`.
@@ -190,7 +190,7 @@ impl Keep {
         } else {
             String::new()
         };
-        let between = if self.between_us { BETWEEN_US } else { "" };
+        let between = if self.secret { BETWEEN_US } else { "" };
         format!("{}{between}{words}{}", until.unwrap_or_default(), self.text)
     }
 
@@ -367,7 +367,7 @@ mod tests {
                     id: 3,
                     text: told.into(),
                     until_unix_ms: None,
-                    between_us: false,
+                    secret: false,
                 }
             );
         }
@@ -397,10 +397,10 @@ mod tests {
                 let wish = Keep::of(None, 100, text).unwrap().until(until);
                 let open = wish.kept();
                 assert_eq!(Asked::for_others(4, &open), Asked::of_kept(4, &open));
-                let kept = wish.between_us(true).kept();
+                let kept = wish.secret(true).kept();
                 let theirs = Asked::of_kept(4, &kept);
                 assert_eq!((theirs.text.as_str(), theirs.until_unix_ms), (text, until));
-                assert!(theirs.between_us && !Asked::of_kept(4, &open).between_us);
+                assert!(theirs.secret && !Asked::of_kept(4, &open).secret);
                 let others = Asked::for_others(4, &kept);
                 assert_eq!((others.id, others.until_unix_ms), (4, until));
                 assert_eq!(others.text, TO_ITSELF);

@@ -513,7 +513,7 @@ fn what_was_asked_of_the_lamp_is_kept_for_that_person_until_they_take_it_back() 
     // What is between the lamp and whoever asked it: whole for them, and on no list that others are told.
     for person in [Some(PERSON), None] {
         let secret = Keep::of(person, NOW, "Leave out the party.").unwrap();
-        let secret = serde_json::to_value(secret.between_us(true)).unwrap();
+        let secret = serde_json::to_value(secret.secret(true)).unwrap();
         ask(&mut store, Operation::Remember, secret);
     }
     let hidden = pai_msgs::memory_asked::TO_ITSELF;

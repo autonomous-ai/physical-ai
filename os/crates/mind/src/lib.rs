@@ -3449,7 +3449,7 @@ impl Mind {
             let takes = takes.and_then(|at| answer.wishes.get(usize::try_from(at).ok()?));
             call.args[acts::TAKES] = serde_json::json!(takes.map(|(back, _)| back));
             // What takes a secret's place is that secret still: they open it by taking it back.
-            if takes.is_some_and(|(_, between_us)| *between_us) {
+            if takes.is_some_and(|(_, secret)| *secret) {
                 call.args[acts::BETWEEN_US] = true.into();
             }
         } else {

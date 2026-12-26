@@ -1072,7 +1072,7 @@ pub fn act(
             let line = |words: &str| {
                 let text = ends.map_or(words.to_owned(), |ends| format!("{words} (until {ends})"));
                 let keep = Keep::of(person, at_unix_ms, &text)?.until(until);
-                Ok(keep.between_us(call.args[BETWEEN_US] == true))
+                Ok(keep.secret(call.args[BETWEEN_US] == true))
             };
             let keep = match line(words) {
                 Ok(keep) if keep.fits() => keep,
