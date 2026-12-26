@@ -61,3 +61,5 @@ msgs/status.rs OF	plumbing	the names of the parts the function reads; the model 
 msgs/tasks.rs TASK_WORK_MOST_CHARS	plumbing	How long the words of one piece of work may be on tasks/progress and in the world, sixteen of them at most; a longer one says that it is cut, and the whole answer is in tasks/read
 msgs/tasks.rs TaskWork::BEFORE_THIS_START	plumbing	the `line_us` of work from before the lamp's start, whose clock is gone
 msgs/tasks.rs TaskWork::NEVER_BEGAN	plumbing	the number `untold` has for work that never began and so has no last word
+msgs/trouble.rs LANGUAGES	plumbing	the languages the lamp speaks, naming the columns of LINES; never matched against a person's words
+msgs/trouble.rs LINES	plumbing	the lamp's own words for when no model can word anything, in each language it speaks: said, never matched; they were pai-voice's

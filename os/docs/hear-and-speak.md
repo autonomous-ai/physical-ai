@@ -85,7 +85,8 @@ language), said once, as an answer to the line:
 them itself, in the lamp's voice and language, while nothing is said: as it starts, and whenever a voice has just said
 something whole, if one is missing. An ask that comes ends the making. A part whose sound is kept in the voice that
 speaks now sounds at once, with nobody asked. One kept in an older voice is used only when no voice can make it. A lamp
-that has never reached its voice's service has none of them, and stays silent.
+that has never reached its voice's service has none of them, and stays silent. A factory reset removes
+them, as the voice may be a person's own.
 
 While `pai-voice` runs it says all this itself, as before, and neither of the two does.
 

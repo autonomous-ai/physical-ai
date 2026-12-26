@@ -3512,6 +3512,104 @@ mod tests {
         }
     }
 
+    /// A mind that goes in the middle of its answer leaves the voice waiting for the rest: the talk is ended,
+    /// and then the person is told that the answer was lost.
+    #[test]
+    fn an_answer_whose_mind_went_is_ended_at_the_voice_and_told() {
+        use pai_bus::action;
+        use pai_msgs::RobotOutcome;
+        use std::time::Instant;
+        let root = std::path::PathBuf::from(format!("/tmp/act-went-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let caller = |unit: &str| pai_bus::caller::Caller {
+            pid: 1,
+            uid: 0,
+            unit: Some(unit.into()),
+        };
+        let door = Server::bind_private_for_test(
+            &bus,
+            ActAskReply::SERVICE,
+            ActAskReply::STEM,
+            BUS_NAME,
+            &[pai_bus::Writer::new("pai-mind.service", "root")],
+            caller("pai-mind.service"),
+        )
+        .unwrap();
+        let mut voice = action::Server::bind_private_for_test(
+            &bus,
+            pai_msgs::SAY_ACTION,
+            pai_msgs::SAY_TYPE,
+            "voice",
+            &[pai_bus::Writer::new("pai-act.service", "root")],
+            caller("pai-act.service"),
+        )
+        .unwrap();
+        let mut act = Act::open_with(&bus, &bus, door, Box::new(|_| ())).unwrap();
+        let mut ends = bus
+            .publisher_declared(RobotOutcome::TOPIC, &RobotOutcome::declaration(), "voice")
+            .unwrap();
+        let declared = pai_msgs::MindDecision::declaration();
+        let topic = pai_msgs::MindDecision::TOPIC;
+        let mut mind = Some(bus.publisher_declared(topic, &declared, "mind").unwrap());
+        let now = pai_ipc::monotonic_us();
+        let line = json!({"line": "l1", "final": true, "called": {"open": true}, "start_us": now});
+        act.alone.named();
+        act.alone.heard(&serde_json::from_value(line).unwrap(), now);
+        let ask_bus = bus.clone();
+        let asker = thread::spawn(move || {
+            let mut client =
+                Client::new_private(&ask_bus, ActAskReply::SERVICE, ActAskReply::STEM, "mind")
+                    .unwrap();
+            let half = json!({"id": "p1", "at_us": now, "from": "talk",
+                "piece": {"talk": "t1", "n": 1, "text": "It is three and"},
+                "action": {"kind": "talk", "what": "answer", "answers": "l1",
+                    "args": {"start_before_us": now + 20_000_000}}});
+            client.call("p1", &half, Duration::from_secs(15)).unwrap();
+        });
+        let (mut said, mut ended) = (Vec::new(), None);
+        let from = Instant::now();
+        while said.len() < 2 {
+            assert!(
+                from.elapsed() < Duration::from_secs(20),
+                "{said:?} {ended:?}"
+            );
+            let now = pai_ipc::monotonic_us();
+            (act.senses_at, act.hold_at) = (Some((now, true)), Some((now, Vec::new())));
+            act.poll(now);
+            if let Some(mind) = &mut mind {
+                mind.alive().unwrap();
+            }
+            if let Some(goal) = voice.recv_goal(Duration::from_millis(5)).unwrap() {
+                said.push(goal.body["text"].as_str().unwrap().to_owned());
+                voice.accept(goal).unwrap();
+                // Nothing is ended while the mind is there, and it is now gone.
+                assert!(
+                    voice
+                        .recv_cancel(Duration::from_millis(200))
+                        .unwrap()
+                        .is_none()
+                );
+                mind = None;
+            }
+            if let Some(cancel) = voice.recv_cancel(Duration::ZERO).unwrap() {
+                let cut = json!({"outcome": "cut"});
+                voice
+                    .finish(&cancel.goal_id, action::Outcome::Cancelled, &cut)
+                    .unwrap();
+                ended = Some(cancel.goal_id);
+                let end = json!({"ask": "p1", "who": "voice", "what": "t1", "outcome": "cut",
+                    "why": "cancelled", "took_ms": 900, "heard": 11, "at_us": pai_ipc::monotonic_us()});
+                ends.publish_json(pai_ipc::monotonic_us(), &end).unwrap();
+            }
+        }
+        assert!(ended.is_some());
+        assert_eq!(said, ["It is three and", pai_msgs::TURN_LOST]);
+        asker.join().unwrap();
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
     /// A talk said as it is written, against a voice of the test's own: its first piece is the whole
     /// talk's ask, with the line, the cause and a claim; each later one goes on as it came, and one
     /// asked again is the voice's to say once. Its asker stops it by that ask's id, and after its end
