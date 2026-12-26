@@ -6381,6 +6381,7 @@ Fields of `RobotOutcome` (`crates/msgs/src/brain_v3.rs`):
 | `what` | string | — | The act, by name (`is_act_name`, contract 0.10): the verb, then after a dot what it acted on where it names one (`say`, `say.<skill>`, `move.nod`, `set_reminder`). |
 | `outcome` | one of `did`, `dropped`, `failed`, `cut` | — | — |
 | `effect` | one of `changed`, `already`, `partly`, `nothing` (may be absent) | — | Of one that was done: what it changed. |
+| `changes` | list of object, see [`Change`](#type-change) (may be absent) | — | Each thing it was about, before and after, where its part says so. |
 | `why` | string (may be absent) | — | Why, as a short code. |
 | `by` | string (may be absent) | — | Who cut or outranked it: the claim's source (a part's name, or a skill's as `skill:<name>`). |
 | `by_ask` | string (may be absent) | — | Which ask of that one's (stage 1, seam 1): the ask that took this one's place, or that held it so that this one was dropped. |
@@ -6400,6 +6401,14 @@ Example values (made up from the type, not from a lamp):
   "what": "example",
   "outcome": "did",
   "effect": "changed",
+  "changes": [
+    {
+      "thing": "example",
+      "was": "Number",
+      "now": "Number",
+      "kept": true
+    }
+  ],
   "why": "example",
   "by": "example",
   "by_ask": "example",
@@ -6905,6 +6914,7 @@ Fields of `ActProgress` (`crates/msgs/src/act_progress.rs`):
 | `task` | integer (may be absent) | — | The work it was for, by `pai-tasks`' number, where its teller knows it. |
 | `heard` | integer (may be absent) | — | Of speech: how many of its characters were played to their end, spaces left out. |
 | `effect` | one of `changed`, `already`, `partly`, `nothing` (may be absent) | — | Of one that was done: what it changed (0.420). |
+| `changes` | list of object, see [`Change`](#type-change) (may be absent) | — | Each thing it was about, before and after, where its part says so. |
 | `why` | string (may be absent) | — | — |
 | `by` | string (may be absent) | — | Who ended it, or had the turn. |
 | `by_ask` | string (may be absent) | — | Which ask of theirs. |
@@ -6927,6 +6937,14 @@ Example values (made up from the type, not from a lamp):
   "task": 1,
   "heard": 1,
   "effect": "changed",
+  "changes": [
+    {
+      "thing": "example",
+      "was": "Number",
+      "now": "Number",
+      "kept": true
+    }
+  ],
   "why": "example",
   "by": "example",
   "by_ask": "example",
@@ -8684,6 +8702,19 @@ Whether a line was meant for the lamp, and why.
 |---|---|---|---|
 | `open` | boolean | — | — |
 | `why` | one of `name`, `window`, `touch`, `computer`, `for_me`, `typed` (may be absent) | — | Given exactly when `open`. |
+
+<a id="type-change"></a>
+
+### `Change`
+
+One thing an act was about, as it was before and as it is after (contract 0.420): by it "put it back how it was" has something to go back to, whoever changed it.
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `thing` | string | — | — |
+| `was` | one of `Number`, `Words` | — | — |
+| `now` | one of `Number`, `Words` | — | — |
+| `kept` | boolean (may be absent) | — | Whether it holds after a restart, where its part says so. |
 
 <a id="type-claim"></a>
 

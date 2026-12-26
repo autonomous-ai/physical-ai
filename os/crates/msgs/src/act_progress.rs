@@ -3,7 +3,9 @@
 //! waits, and the end of one it never gave on. It takes the place of `robot/outcome`, whose readers
 //! move to it one by one; until then each end is told on both, made here from the one, so the two can't
 //! come to differ.
-use crate::{Actor, Declaration, Effect, Invalid, Kind, OutcomeFrom, RobotOutcome, Undone, Went};
+use crate::{
+    Actor, Change, Declaration, Effect, Invalid, Kind, OutcomeFrom, RobotOutcome, Undone, Went,
+};
 use serde::{Deserialize, Serialize};
 
 /// How an act stands.
@@ -93,6 +95,10 @@ pub struct ActProgress {
     /// Of one that was done: what it changed (0.420). Absent when its part doesn't say.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub effect: Option<Effect>,
+    /// Each thing it was about, before and after, where its part says so. Of one that failed too: a switch that
+    /// couldn't be saved has moved all the same.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub changes: Vec<Change>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why: Option<String>,
     /// Who ended it, or had the turn.
@@ -163,6 +169,7 @@ impl ActProgress {
             task: None,
             heard: None,
             effect: None,
+            changes: Vec::new(),
             why: None,
             by: None,
             by_ask: None,
@@ -197,6 +204,7 @@ impl ActProgress {
             what: self.what.clone(),
             outcome,
             effect: self.effect,
+            changes: self.changes.clone(),
             why: self.why.clone(),
             by: self.by.clone(),
             by_ask: self.by_ask.clone(),
@@ -227,6 +235,7 @@ impl ActProgress {
             task: None,
             heard: end.heard,
             effect: end.effect,
+            changes: end.changes.clone(),
             why: end.why.clone(),
             by: end.by.clone(),
             by_ask: end.by_ask.clone(),
@@ -271,6 +280,7 @@ impl ActProgress {
             what: self.what.clone(),
             outcome,
             effect: self.effect,
+            changes: self.changes.clone(),
             why: self.why.clone(),
             by: self.by.clone(),
             by_ask: self.by_ask.clone(),

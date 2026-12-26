@@ -389,6 +389,38 @@ fn an_outcome_is_the_contracts_one_event_for_every_actor() {
         assert!(cut.check().is_err(), "{name}");
         assert!(ActProgress::of(&cut).unwrap().check().is_err(), "{name}");
     }
+    // What it was about, before and after, one of a reply or several, by a number or by words.
+    let volume = json!({"thing": "your volume", "was": 60, "now": 50});
+    let switch = json!({"thing": "sit-back skill", "was": "on", "now": "off", "kept": false});
+    let one = Change::of_reply(&volume);
+    let both = Change::of_reply(&json!({"skills": {}, "changes": [volume, switch]}));
+    assert_eq!((one.len(), both.len()), (1, 2));
+    assert_eq!(
+        serde_json::to_value(&both).unwrap(),
+        json!([volume, switch])
+    );
+    assert_eq!(
+        Change::in_words(&both).unwrap(),
+        "your volume: 60 -> 50; sit-back skill: on -> off, until you start again"
+    );
+    assert!(Change::of_reply(&json!({"value": 3, "was": 2})).is_empty());
+    for outcome in [Went::Did, Went::Failed] {
+        let end = RobotOutcome {
+            outcome,
+            why: (outcome == Went::Failed).then(|| "not_saved".into()),
+            by: None,
+            effect: None,
+            changes: both.clone(),
+            ..read.clone()
+        };
+        assert_eq!(end.check(), Ok(()));
+        let told = ActProgress::of(&end).unwrap();
+        assert_eq!(told.end().unwrap().changes, both);
+        assert_eq!(HappenedAct::from(&end).changes, both);
+        let mut nameless = end;
+        nameless.changes[0].thing.clear();
+        assert!(nameless.check().is_err());
+    }
     let already = json!({"already": true});
     assert_eq!(Effect::of_reply(&already), Some(Effect::Already));
     assert_eq!(Effect::of_reply(&json!({"value": 3})), None);

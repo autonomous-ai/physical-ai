@@ -5109,8 +5109,8 @@ def main():
     expect("asked-while-writing: silent to the end fails", asked_again(()), 1, "FAIL second-answered")
     expect("asked-while-writing: the third unanswered fails", asked_again(("l1", "l2")), 1, "FAIL third-answered")
     expect("asked-while-writing: two lines alone aren't the case", asked_again(lines=2), 1, "FAIL lines")
-    def lowest(effect="already", put_right="Ah, that's as dim as I go.", then="changed", more=""):
-        r = Recording().world(0.0)
+    def lowest(effect="already", put_right="Ah, that's as dim as I go.", then="changed", more="", was="warm at level 1 of 5", kept=True):
+        r, listed, now = Recording().world(0.0), [], "white at level 3 of 5"
         turns = (("light as low as you can", "light.1", "changed", "As low as it goes."),
                  ("turn your light down a little", "light.dimmer", effect, f"There, a bit dimmer. {put_right}"),
                  ("now a bit brighter", "light.brighter", then, f"There, a bit brighter. {more}"))
@@ -5118,13 +5118,20 @@ def main():
             at = 12.0 + 14 * k
             r.add(at, "voice/heard", {"text": f"Hey Lamp, {words}.", "finished": True}, source="voice")
             end = {"id": f"m{k}-a1", "status": "done", "kind": "light", "what": what, "at_us": int((at + 1) * S), "took_ms": 5}
+            before, now = (was if k == 2 else now), f"warm at level {1 + (k == 2)} of 5"
+            end["changes"] = [{"thing": "your light", "was": before, "now": now}]
             r.add(at + 1, "act/progress", dict(end, effect=ended) if ended else end, source="light")
+            listed.append({"n": k + 1, "kind": "outcome", "at_us": end["at_us"], "ref": end["id"],
+                           "went": {"who": "light", "what": what, "outcome": "did", **({"changes": end["changes"]} if kept else {})}})
             r.add(at + 3, "voice/line", {"by": "lamp", "source": "reply", "text": say, "answers": f"l{k}"})
+        r.add(53.0, "world/state", {"people": [], "happened": {"n": 3, "entries": listed}}, source=check.WORLD)
         return r.world(54.0).run("light-at-its-lowest")
     expect("light-at-its-lowest: said so and put right passes", lowest(), 0, "PASS put-right")
     expect("light-at-its-lowest: ended as any step fails", lowest(effect=None), 1, "FAIL end-says-so")
     expect("light-at-its-lowest: its words left as they were fails", lowest(put_right=""), 1, "FAIL put-right")
     expect("light-at-its-lowest: a real step told as none fails", lowest(then="already"), 1, "FAIL a-step-is-a-step")
+    expect("light-at-its-lowest: a step from another light than it was fails", lowest(was="white at level 3 of 5"), 1, "FAIL before-and-after")
+    expect("light-at-its-lowest: before and after lost on the way to the list fails", lowest(kept=False), 1, "FAIL kept-in-the-list")
     expect("light-at-its-lowest: a real step said twice fails", lowest(more="Okay."), 1, "FAIL no-more-words")
     expect("reminder-asked: still pending fails", asked_as_due(done=False), 1, "FAIL done-in-the-schedule")
 

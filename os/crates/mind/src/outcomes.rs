@@ -516,6 +516,7 @@ mod tests {
             what: "nod".into(),
             outcome: went,
             effect: None,
+            changes: Vec::new(),
             why: why.map(Into::into),
             by: None,
             by_ask: None,

@@ -14,7 +14,7 @@
 //! Only closed names and short codes go out: the act's name as the actor's
 //! fixed vocabulary has it, and a reason code, never a caller's words.
 use pai_bus::{Bus, monotonic_us};
-use pai_msgs::{Actor, Effect, RobotOutcome, Went, is_code, is_id, is_name};
+use pai_msgs::{Actor, Change, Effect, RobotOutcome, Went, is_code, is_id, is_name};
 use std::{
     io,
     sync::{
@@ -259,6 +259,7 @@ pub struct Act {
     what: String,
     began_us: u64,
     effect: Option<Effect>,
+    changes: Vec<Change>,
 }
 
 /// An act begins: `what` by its fixed name, `ask` the ask's id when the
@@ -293,6 +294,7 @@ pub fn begin_at(what: &str, ask: Option<&str>, cause: Option<&str>, began_us: u6
         },
         began_us,
         effect: None,
+        changes: Vec::new(),
     }
 }
 
@@ -305,6 +307,11 @@ impl Act {
     /// What it changed, for the end of one that was done (contract 0.420).
     pub fn with_effect(self, effect: Option<Effect>) -> Self {
         Self { effect, ..self }
+    }
+
+    /// What it was about, before and after, for its end: only what everybody may know.
+    pub fn with_changes(self, changes: Vec<Change>) -> Self {
+        Self { changes, ..self }
     }
 
     /// Ends the act: `went`, with `why` (a short code; given for a failure)
@@ -325,6 +332,7 @@ impl Act {
             what: self.what,
             outcome: went,
             effect: self.effect.filter(|_| went == Went::Did),
+            changes: self.changes,
             why,
             by: by
                 .filter(|by| went != Went::Did && is_code(by))
@@ -367,6 +375,7 @@ mod tests {
             what: "set_timer".into(),
             outcome: Went::Did,
             effect: None,
+            changes: Vec::new(),
             why: None,
             by: None,
             by_ask: None,

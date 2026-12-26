@@ -176,6 +176,7 @@ impl Door {
             what: "run".to_owned(),
             outcome: went,
             effect: None,
+            changes: Vec::new(),
             why: why.filter(|why| pai_msgs::is_code(why)).map(str::to_owned),
             by: None,
             by_ask: None,

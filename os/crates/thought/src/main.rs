@@ -451,6 +451,9 @@ fn outcome_told(outcome: &RobotOutcome, run: &str, now_us: u64, fresh: &mut Fres
     if let Some(effect) = outcome.effect.and_then(pai_msgs::Effect::in_words) {
         went.push_str(&format!(", {effect}"));
     }
+    if let Some(changes) = pai_msgs::Change::in_words(&outcome.changes) {
+        went.push_str(&format!(" ({changes})"));
+    }
     if let Some(why) = &outcome.why {
         went.push_str(&format!(", {why}"));
     }

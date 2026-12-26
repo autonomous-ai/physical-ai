@@ -219,6 +219,7 @@ fn tell(out: &mut Option<ActEnds>, ask: &RunAsk, went: Went, why: Option<&str>) 
         what: "run".to_owned(),
         outcome: went,
         effect: None,
+        changes: Vec::new(),
         why,
         by: None,
         by_ask: None,

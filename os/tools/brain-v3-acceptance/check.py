@@ -1232,7 +1232,8 @@ def scene_asked_while_writing(messages, report, args, requests):
 
 def scene_light_at_its_lowest(messages, report, args, requests):
     """A light at its lowest, asked to go lower after "There, a bit dimmer." was said: its end says that nothing changed, and the lamp
-    puts its words right. The step up that follows changes it, and nothing more is said."""
+    puts its words right. The step up that follows changes it, and nothing more is said. Each end tells the light before and
+    after, each from where the one before it left it, in the list of what happened too."""
     heard = heard_lines(messages)
     if not need(report, heard[2:], "lines", "the person's three lines"):
         return
@@ -1247,6 +1248,13 @@ def scene_light_at_its_lowest(messages, report, args, requests):
     report.check("a bit dimmer" in said[1] and "as dim as i go" in said[1], "put-right", f"said: {said[1] or 'nothing'}")
     report.check(effects[2] == ["changed"], "a-step-is-a-step", f"the light a step up ended done, effect: {effects[2] or 'no end'}")
     report.check("a bit brighter" in said[2] and "as dim" not in said[2] and "okay" not in said[2], "no-more-words", f"said: {said[2] or 'nothing'}")
+    steps = [[(c.get("was"), c.get("now")) for c in m.payload.get("changes") or [] if c.get("thing") == "your light"] for m in ends]
+    whole = len(steps) == 3 and all(len(step) == 1 for step in steps)
+    follow = whole and steps[0][0][1] == steps[1][0][0] == steps[1][0][1] == steps[2][0][0] != steps[2][0][1]
+    report.check(follow, "before-and-after", f"the light at each end, before and after: {steps}")
+    listed = {e.get("ref"): (e.get("went") or {}).get("changes") for m in on(messages, "world/state") for e in (m.payload.get("happened") or {}).get("entries") or []}
+    lost = [m.payload["id"] for m in ends if listed.get(m.payload["id"]) != m.payload.get("changes")]
+    report.check(not lost, "kept-in-the-list", f"ends whose before and after isn't in what happened: {lost or 'none'}")
 
 
 def own_impulses(messages, skill):

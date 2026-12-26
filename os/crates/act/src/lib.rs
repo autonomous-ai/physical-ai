@@ -147,6 +147,8 @@ struct Replied {
     ends: Option<Went>,
     /// The part said no itself, so it tells the end.
     told: bool,
+    /// What it was about, before and after ([`Replied::telling`]).
+    changes: Vec<pai_msgs::Change>,
     /// Its answer didn't come, and its part's list has how it ended.
     known: Option<Box<ActProgress>>,
     /// Its answer didn't come, and the list couldn't be read: looked at again.
@@ -158,6 +160,16 @@ impl Replied {
     fn effect(&self) -> Option<pai_msgs::Effect> {
         let done = self.ends == Some(Went::Did);
         (self.result.as_ref().filter(|_| done)).and_then(pai_msgs::Effect::of_reply)
+    }
+
+    /// Of a setting or a skill's switch: what its part says it was and is goes on the end told here, which
+    /// everybody reads. Of anything else asked here it stays in the reply to who asked.
+    fn telling(self) -> Self {
+        let changes = (self.result.as_ref()).map(pai_msgs::Change::of_reply);
+        Self {
+            changes: changes.unwrap_or_default(),
+            ..self
+        }
     }
 
     fn taken() -> Self {
@@ -329,6 +341,7 @@ impl Ended {
             what: self.what,
             outcome: went,
             effect: None,
+            changes: Vec::new(),
             // What was done has no reason to give.
             why: (!why.is_empty()).then(|| why.to_owned()),
             by: None,
@@ -1906,6 +1919,7 @@ impl Act {
             if let (Some(work), Some(went), false) = (work, replied.ends, told) {
                 let end = pai_msgs::RobotOutcome {
                     effect: replied.effect(),
+                    changes: replied.changes.clone(),
                     ..work.outcome(went, &replied.why, now_us)
                 };
                 self.tell_end(&end, now_us);
@@ -2925,13 +2939,15 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
                     );
                 }
                 if name == pai_msgs::TURN_SKILLS {
-                    return settings::turn_skills(bus, &mut clients.kept.skills, &id, &given);
+                    return settings::turn_skills(bus, &mut clients.kept.skills, &id, &given)
+                        .telling();
                 }
                 let line = settings::Line {
                     id: cause.as_deref(),
                     person,
                 };
-                return settings::set(bus, clients.kept, clients.tasks, &id, line, &given);
+                return settings::set(bus, clients.kept, clients.tasks, &id, line, &given)
+                    .telling();
             }
             let mut claim = claim(priority);
             if let Some(source) = source {
@@ -5853,6 +5869,7 @@ mod tests {
             what: "say".to_owned(),
             outcome: Went::Did,
             effect: None,
+            changes: Vec::new(),
             why: None,
             by: None,
             by_ask: None,
@@ -5929,6 +5946,7 @@ mod tests {
             what: "say.mind".to_owned(),
             outcome,
             effect: None,
+            changes: Vec::new(),
             why: by.map(|_| "stop".to_owned()),
             by: by.map(str::to_owned),
             by_ask: None,

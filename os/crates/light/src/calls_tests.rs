@@ -137,6 +137,15 @@ fn done_is_answered_once_the_ring_shows_it_and_the_loop_never_waits() {
     assert_eq!(told["result"]["say"], "Done.");
     assert_eq!(told["result"]["light"], json!(light("blue", 2)));
     let end = rig.end();
+    // What it was and is stands on the end, and in the reply alike.
+    let [change] = &end.changes[..] else {
+        panic!("{:?}", end.changes)
+    };
+    assert_eq!(
+        json!(change),
+        json!({"thing": "your light", "was": "warm at level 2 of 5", "now": "blue at level 2 of 5"})
+    );
+    assert_eq!(Change::of_reply(&told["result"]), end.changes);
     assert_eq!(
         (
             end.ask.as_str(),

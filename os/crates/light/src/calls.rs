@@ -13,7 +13,9 @@ use pai_bus::{
     service::{GUESSES_SAME_USER_CALLERS, Request, Server},
 };
 use pai_ipc::settled::Outcome;
-use pai_msgs::{Actor, Effect, Light, LightPattern, Priority, RobotOutcome, Went, is_code, is_id};
+use pai_msgs::{
+    Actor, Change, Effect, Light, LightPattern, Priority, RobotOutcome, State, Went, is_code, is_id,
+};
 use std::{
     io,
     os::fd::{AsFd, BorrowedFd},
@@ -61,6 +63,8 @@ struct Waiting {
     began_us: u64,
     wanted: Light,
     then: Outcome,
+    /// The light before it, in words.
+    was: Option<String>,
 }
 
 pub struct Calls {
@@ -174,7 +178,9 @@ impl Calls {
                 self.waiting = Some(waiting);
                 return false;
             };
-            self.answer(waiting.request, &outcome, waiting.began_us, now_us);
+            let now = waiting.wanted.in_words();
+            let change = waiting.was.map(|was| of_light(was, now));
+            self.answer(waiting.request, &outcome, change, waiting.began_us, now_us);
         }
         let request = match self.server.recv(Duration::ZERO) {
             Ok(Some(request)) => request,
@@ -190,24 +196,26 @@ impl Calls {
         }
         if !self.takes(&request, now_us) {
             let failed = Outcome::Failed("This comes too late.".into());
-            self.answer(request, &failed, now_us, now_us);
+            self.answer(request, &failed, None, now_us, now_us);
             return false;
         }
         if request.body["name"] != jobs::LIGHT {
             let failed = Outcome::Failed("I can't do that.".into());
-            self.answer(request, &failed, now_us, now_us);
+            self.answer(request, &failed, None, now_us, now_us);
             return false;
         }
         let args = &request.body["args"];
         if !args[jobs::WHOLE].is_null() && request.body["claim"]["source"] != PREVIEW {
             let failed = Outcome::Failed(jobs::NO_SUCH.into());
-            self.answer(request, &failed, now_us, now_us);
+            self.answer(request, &failed, None, now_us, now_us);
             return false;
         }
         let shown = self.shown();
         let covered = lives_by.is_some() || self.covered();
         let from = lives_by.filter(|_| shown.is_some() && jobs::goes_from_what_shows(args));
-        let job = jobs::job(args, from.or(shown), covered);
+        let base = from.or(shown);
+        let was = base.as_ref().map(|base| self.as_it_shows(base));
+        let job = jobs::job(args, base, covered);
         if let (Job::Ask { light, .. }, Some(asked)) = (&job, jobs::asked(args))
             && let Some(seconds) = asked.seconds
         {
@@ -218,7 +226,7 @@ impl Calls {
             Job::Ask { light, then } => {
                 if self.wanted.publish_json(now_us, &light).is_err() {
                     let failed = Outcome::Failed("I could not ask for my light to change.".into());
-                    self.answer(request, &failed, now_us, now_us);
+                    self.answer(request, &failed, None, now_us, now_us);
                     return false;
                 }
                 self.waiting = Some(Waiting {
@@ -226,11 +234,13 @@ impl Calls {
                     began_us: now_us,
                     wanted: light,
                     then,
+                    was,
                 });
                 true
             }
             Job::Over(outcome) => {
-                self.answer(request, &outcome, now_us, now_us);
+                let change = was.map(|was| of_light(was.clone(), was));
+                self.answer(request, &outcome, change, now_us, now_us);
                 false
             }
         }
@@ -251,7 +261,7 @@ impl Calls {
             // Off, which moves in no way.
             Some(None) => {
                 let failed = Outcome::Failed(jobs::NO_SUCH.into());
-                self.answer(request, &failed, now_us, now_us);
+                self.answer(request, &failed, None, now_us, now_us);
                 return;
             }
         };
@@ -323,16 +333,35 @@ impl Calls {
     /// counts whatever its age: during a turn the ring draws the turn's faces
     /// and says nothing of its light.
     fn covered(&self) -> bool {
+        self.shown().is_some_and(|shown| self.covers(&shown))
+    }
+
+    fn covers(&self, light: &Light) -> bool {
         let drawn = self.bus.latest(DRAWN).ok().flatten();
-        match (drawn.as_ref().and_then(light_in), self.shown()) {
-            (Some(drawn), Some(shown)) => drawn != shown,
-            _ => false,
-        }
+        (drawn.as_ref().and_then(light_in)).is_some_and(|drawn| drawn != *light)
+    }
+
+    /// `light` in words, and that another shows over it, if one does: asked for again it is no new light, and
+    /// they see one all the same.
+    fn as_it_shows(&self, light: &Light) -> String {
+        let over = if self.covers(light) {
+            ", with another light shown over it"
+        } else {
+            ""
+        };
+        format!("{}{over}", light.in_words())
     }
 
     /// The answer to `request`, and the act's one end on `robot/outcome` under
-    /// the asker's id and cause.
-    fn answer(&mut self, request: Request, outcome: &Outcome, began_us: u64, now_us: u64) {
+    /// the asker's id and cause. `change`: the light before and after, told where it was done.
+    fn answer(
+        &mut self,
+        request: Request,
+        outcome: &Outcome,
+        change: Option<Change>,
+        began_us: u64,
+        now_us: u64,
+    ) {
         let to = (request.body["name"] == jobs::LIGHT)
             .then(|| jobs::asked(&request.body["args"]))
             .flatten()
@@ -344,6 +373,7 @@ impl Calls {
             (_, Outcome::Already(_)) => (Went::Did, None, Some(Effect::Already)),
             _ => (Went::Did, None, Some(Effect::Changed)),
         };
+        let change = change.filter(|_| went == Went::Did);
         let told = self.outcomes.publish(now_us, |at_us| RobotOutcome {
             ask: id,
             cause,
@@ -352,6 +382,7 @@ impl Calls {
                 .unwrap_or_else(|| jobs::LIGHT.to_owned()),
             outcome: went,
             effect,
+            changes: change.clone().into_iter().collect(),
             why: why.filter(|why| is_code(why)).map(str::to_owned),
             by: None,
             by_ask: None,
@@ -367,6 +398,11 @@ impl Calls {
         // The few words after it go by what was asked: "Brighter.", or "Done.".
         let mut line = outcome.line_for(&format!("light_{}", to.unwrap_or_default()));
         self.with_light(&mut line);
+        if let (Some(change), Some(result)) = (change, line["result"].as_object_mut())
+            && let serde_json::Value::Object(change) = serde_json::json!(change)
+        {
+            result.extend(change);
+        }
         self.reply(request, line);
     }
 
@@ -385,6 +421,15 @@ impl Calls {
         if let Err(error) = self.server.reply(request, Ok(line)) {
             eprintln!("pai-light: {SERVICE}: an answer was not sent: {error}");
         }
+    }
+}
+
+fn of_light(was: String, now: String) -> Change {
+    Change {
+        thing: "your light".to_owned(),
+        was: State::Words(was),
+        now: State::Words(now),
+        kept: None,
     }
 }
 

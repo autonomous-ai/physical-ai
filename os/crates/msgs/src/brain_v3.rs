@@ -496,6 +496,73 @@ impl Effect {
     }
 }
 
+/// One thing an act was about, as it was before and as it is after (contract 0.420): by it "put it back how it
+/// was" has something to go back to, whoever changed it. In the part's own words for its own state, as a model
+/// reads them: "your light", from "white at level 3 of 5" to "red at level 3 of 5".
+///
+/// Everybody reads an end, so only what everybody may know is on it. What is private, a timer's label or a wish,
+/// a part says in its reply to who asked, in the same words.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Change {
+    pub thing: String,
+    pub was: State,
+    pub now: State,
+    /// Whether it holds after a restart, where its part says so.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kept: Option<bool>,
+}
+
+/// How a thing is: a number where it has one, or words.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum State {
+    Number(i64),
+    Words(String),
+}
+
+impl std::fmt::Display for State {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Number(number) => number.fmt(f),
+            Self::Words(words) => f.write_str(words),
+        }
+    }
+}
+
+impl Change {
+    /// What a part's reply says of them: its `changes`, one for each thing, or its own `thing`, `was` and `now`.
+    pub fn of_reply(result: &serde_json::Value) -> Vec<Self> {
+        let one = || Self::deserialize(result).map(|one| vec![one]);
+        Vec::deserialize(&result["changes"])
+            .or_else(|_| one())
+            .unwrap_or_default()
+    }
+
+    /// `changes` behind an act, for a model: "your light: white at level 3 of 5 -> red at level 3 of 5".
+    pub fn in_words(changes: &[Self]) -> Option<String> {
+        let said: Vec<String> = (changes.iter())
+            .map(|one| {
+                let gone = (one.kept == Some(false)).then_some(", until you start again");
+                let gone = gone.unwrap_or_default();
+                if one.was == one.now {
+                    format!("{}: {} as before{gone}", one.thing, one.now)
+                } else {
+                    format!("{}: {} -> {}{gone}", one.thing, one.was, one.now)
+                }
+            })
+            .collect();
+        (!said.is_empty()).then(|| said.join("; "))
+    }
+
+    fn check(&self) -> Result<(), Invalid> {
+        let empty = |state: &State| matches!(state, State::Words(words) if words.trim().is_empty());
+        if self.thing.trim().is_empty() || empty(&self.was) || empty(&self.now) {
+            return invalid("a change names its thing, how it was and how it is".into());
+        }
+        Ok(())
+    }
+}
+
 /// How one act went (`robot/outcome`): an actor that takes an ask ends it
 /// with exactly one of these, whose `ask` is that ask's id. Every program
 /// reads the same end on `act/progress` ([`crate::ActProgress`], 0.336).
@@ -517,6 +584,10 @@ pub struct RobotOutcome {
     /// Of one that was done: what it changed. Absent when its part doesn't say.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub effect: Option<Effect>,
+    /// Each thing it was about, before and after, where its part says so. Of one that failed too: a switch that
+    /// couldn't be saved has moved all the same.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub changes: Vec<Change>,
     /// Why, as a short code. Always given for `failed`.
     #[serde(default)]
     pub why: Option<String>,
@@ -686,6 +757,7 @@ impl RobotOutcome {
             return invalid("a failed act says why".into());
         }
         self.undone.iter().try_for_each(Undone::check)?;
+        self.changes.iter().try_for_each(Change::check)?;
         if self.at_us == 0 {
             return invalid("at_us is 0".into());
         }

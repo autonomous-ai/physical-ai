@@ -50,19 +50,35 @@ pub fn told_as(name: &str, args: &Value) -> String {
 }
 
 /// [`call`]'s answer to such a change, told as a setting's: the volume now, and `already` when it
-/// was that `before`, else what it `was`, so that it can be put back where it was.
+/// was that `before`; and what it was and is ([`change`]), so that it can be put back where it was.
 pub fn as_setting(reply: Value, before: Option<u8>) -> Value {
     if reply["ok"] != true {
         return reply;
     }
     let now = &reply["result"]["level"]["volume"];
     let mut result = json!({"name": pai_msgs::VOLUME, "value": now});
-    match before {
-        Some(before) if *now == before => result["already"] = json!(true),
-        Some(before) => result["was"] = json!(before),
-        None => {}
+    if let Some(before) = before {
+        if *now == before {
+            result["already"] = json!(true);
+        }
+        if let (Value::Object(result), Some(Value::Object(change))) = (
+            &mut result,
+            now.as_u64().map(|now| json!(change(before, now as u8))),
+        ) {
+            result.extend(change);
+        }
     }
     json!({"ok": true, "result": result})
+}
+
+/// The volume before and after, 0 to 100, as its act's end tells it.
+pub fn change(was: u8, now: u8) -> pai_msgs::Change {
+    pai_msgs::Change {
+        thing: "your volume".to_owned(),
+        was: pai_msgs::State::Number(was.into()),
+        now: pai_msgs::State::Number(now.into()),
+        kept: None,
+    }
 }
 
 /// The functions the talker's model is told of.
