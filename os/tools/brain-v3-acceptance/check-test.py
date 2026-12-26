@@ -3063,6 +3063,43 @@ def made_touches_test():
     expect("made-touches: a hand not told shows nothing", run(told=False), 1, "0 hands told")
 
 
+def made_slide_test():
+    def run(how="quiet", asleep=20.2, awake=26.3, says=None, speaks=None, chosen=False, kept=True, again=None, played=True, quiet=20.4):
+        r = Recording().world(4.0)
+        slide = lambda t, shut: r.add(t, "controls/state", {"privacy": {"muted": shut}})
+        mute = lambda t, asleep, muted=False: r.add(t, "gate/muted", {"muted": asleep or muted, "reason": "sleep" if asleep else None})
+        slide(10.0, False)
+        if how == "over its words":
+            r.add(18.0, "voice/state", {"state": "speaking"})
+            r.add(quiet, "voice/state", {"state": "resting"})
+        if played:
+            slide(20.0, True)
+            slide(26.0, False)
+        for t in range(12, 38):
+            shut = asleep <= t < awake or t == again
+            mute(t + 0.01, shut and not chosen, chosen and (t < 26 or kept))
+        if speaks:
+            r.add(speaks, "voice/state", {"state": "speaking"})
+        if says:
+            r.add(says, "voice/line", {"text": "The sea.", "by": "lamp"})
+        r.files = {"cases.json": json.dumps({"cases": [{"how": how, "times": 1}]})}
+        return r.world(40.0).run("made-slide", "--cases", "{dir}/cases.json")
+    expect("made-slide: asleep, quiet and awake passes", run(), 0, "CASE ok slide-1: quiet")
+    expect("made-slide: over its words passes", run("over its words"), 0, "CASE ok slide-1: over its words")
+    expect("made-slide: talking on is bad", run("over its words", quiet=22.0), 1, "over its words: it talked on")
+    expect("made-slide: a closing that wasn't played is no count", run(played=False), 1, "0 closings")
+    expect("made-slide: awake while closed is bad", run(asleep=30.0, awake=30.0), 1, "quiet: not asleep a second after it was closed")
+    expect("made-slide: awake too early is bad", run(awake=24.0), 1, "quiet: awake again while closed")
+    expect("made-slide: asleep though open is bad", run(awake=33.0), 1, "quiet: not awake a second and a half after it was opened")
+    expect("made-slide: asleep again is bad", run(again=31), 1, "quiet: asleep again, still open")
+    expect("made-slide: speaking while closed is bad", run(speaks=23.0), 1, "quiet: it spoke while closed")
+    expect("made-slide: an old answer as it opens is bad", run("asked", says=28.0), 1, "asked: 1 line(s) of its own as it opened")
+    expect("made-slide: asked as it opens passes", run("asked as it opens", says=29.0), 0, "CASE ok slide-1: asked as it opens")
+    expect("made-slide: asked as it opens and no answer is bad", run("asked as it opens"), 1, "the line said as it opened got no answer")
+    expect("made-slide: the button's mute stays", run("muted before", chosen=True), 0, "CASE ok slide-1: muted before")
+    expect("made-slide: the button's mute gone is bad", run("muted before", chosen=True, kept=False), 1, "muted before: the button's mute was gone")
+
+
 def made_stops_test():
     def run(how="word", quiet=20.3, again=None, speaking=True, on_at=27.5, heard=True):
         r = Recording().world(4.0)
@@ -4095,6 +4132,7 @@ def main():
     made_new_lamp_test()
     made_stops_test()
     made_touches_test()
+    made_slide_test()
     made_forgets_test()
     made_arrivals_test()
     made_returns_test()

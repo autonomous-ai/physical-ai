@@ -868,7 +868,10 @@ def slide(bus, case):
     asleep = lambda m: m.body.get("reason") == "sleep"
     told = bus.on("gate/muted", a, min(z, a + S))
     before = [m for m in bus.on("gate/muted", a - 5 * S, a - S // 2)]
-    steps = [by_whom([m for m in told if asleep(m)][:1], "gate/muted") if any(map(asleep, told)) else (WRONG, "not asleep")]
+    # A mute chosen on the button stays one, closed and opened.
+    chosen = before and before[-1].body.get("muted") and not asleep(before[-1])
+    shut = [m for m in told if asleep(m) or chosen and m.body.get("muted")]
+    steps = [by_whom(shut[:1], "gate/muted") if shut else (WRONG, "not asleep")]
     # What was open as it closed is over by then, and its last word comes a moment later.
     new = [line for line, turns in bus.lines.items() if a + S // 2 < turns[0].at_us < z]
     steps.append((WRONG, f"{len(new)} line(s)") if new else (RIGHT, ""))
@@ -877,7 +880,6 @@ def slide(bus, case):
     if not case["opened"]:
         return steps + [(NOTHING, "it wasn't opened")] * 2
     after = bus.on("gate/muted", z, z + S)
-    chosen = before and before[-1].body.get("muted") and not asleep(before[-1])
     if chosen:
         steps.append((RIGHT, "") if after and after[-1].body.get("muted") else (WRONG, "the person's own mute is gone"))
     else:

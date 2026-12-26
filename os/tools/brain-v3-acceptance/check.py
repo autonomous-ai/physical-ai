@@ -55,7 +55,7 @@ SCENES += ("act-sounds", "act-sounds-talk", "act-sounds-stop")
 SCENES += ("come-back", "made-returns")
 SCENES += ("memory-put-right", "words-of-harm")
 SCENES += ("asked-from-then-on",)
-SCENES += ("made-touches",)
+SCENES += ("made-touches", "made-slide")
 # Scenes whose checks are written but whose scene word the virtual lamp lacks yet. Checked here (check-test reads them),
 # not played: run-scene has no row for them until the word lands.
 WAITING = (# The speech split's rows that need `touch`, `type` and `stt … down`, which come with Builder 2b's PRs.
@@ -5566,6 +5566,54 @@ def scene_made_touches(messages, report, args, requests):
             elif not any(m.payload.get("id") in did for m in its):
                 wrong.append("what was asked for was never done")
         one_case(report, f"touch-{number}", [f"{how}: {what}" for what in wrong], how + (f": quiet after {took:.1f} s" if took is not None else ""))
+
+
+def scene_made_slide(messages, report, args, requests):
+    """The privacy slide is a sleep. Closed, the lamp is asleep and quiet within a second, says nothing and answers nobody. Opened, it is
+    awake within a second and a half, whoever had put it to sleep, and stays so; a mute chosen on the button stays one. What was asked
+    before or while it was closed isn't answered later, and a line said as it opens is, once."""
+    cases, closings = the_cases(report, args), []
+    for m in on(messages, "controls/state"):
+        shut = (m.payload.get("privacy") or {}).get("muted")
+        if shut and (not closings or closings[-1][1] is not None):
+            closings.append([m, None])
+        elif shut is False and closings and closings[-1][1] is None:
+            closings[-1][1] = m
+    if not report.check(len(closings) == sum(case["times"] for case in cases) and all(end for _, end in closings), "every-closing-played", f"{len(closings)} closings"):
+        return
+    muted, states = on(messages, "gate/muted"), on(messages, "voice/state")
+    asleep = lambda m: m.payload.get("reason") == "sleep"
+    own = lines_of_its_own(messages)
+    for number, case in enumerate(cases, 1):
+        how, wrong = case["how"], []
+        its = [closings.pop(0) for _ in range(case["times"])]
+        shut, opened = its[-1][0], its[-1][1]
+        later = min([a.at_us for a, _ in closings[:1]] + [opened.at_us + UNANSWERED_FOR_US])
+        inside = [m for m in muted if shut.at_us + 1_000_000 <= m.at_us < opened.at_us]
+        if how == "muted before":
+            if not inside or not all(m.payload.get("muted") for m in inside):
+                wrong.append("not muted while closed")
+            if not all(m.payload.get("muted") for m in muted if opened.at_us <= m.at_us < opened.at_us + 3_000_000):
+                wrong.append("the button's mute was gone")
+        else:
+            if not inside or not all(map(asleep, inside)):
+                wrong.append("not asleep a second after it was closed" if not inside or not asleep(inside[0]) else "awake again while closed")
+            after = [m for m in muted if opened.at_us + 1_500_000 <= m.at_us < later]
+            if not after or any(m.payload.get("muted") for m in after):
+                wrong.append("not awake a second and a half after it was opened" if not after or after[0].payload.get("muted") else "asleep again, still open")
+        if how == "over its words" and [m.payload.get("state") for m in states if m.n < its[0][0].n][-1:] != ["speaking"]:
+            wrong.append("the lamp wasn't speaking, so nothing is shown")
+        if [m.payload.get("state") for m in states if m.at_us <= shut.at_us + STOP_WITHIN_US][-1:] == ["speaking"]:
+            wrong.append("it talked on")
+        elif any(m.payload.get("state") == "speaking" for m in states if shut.at_us + STOP_WITHIN_US < m.at_us < opened.at_us):
+            wrong.append("it spoke while closed")
+        answers = [m for m in own if opened.at_us < m.at_us < later + (5_000_000 if how == "asked as it opens" else 0)]
+        if how == "asked as it opens":
+            if not answers:
+                wrong.append("the line said as it opened got no answer")
+        elif answers:
+            wrong.append(f"{len(answers)} line(s) of its own as it opened, asked for before")
+        one_case(report, f"slide-{number}", [f"{how}: {what}" for what in wrong], how)
 
 
 def scene_made_forgets(messages, report, args, requests):
