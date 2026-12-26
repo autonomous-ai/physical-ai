@@ -11,8 +11,8 @@
 # cooking-spike.jsonl (8 minutes), ONE A SLOT: once Smoky air has spoken it says nothing for 30 minutes whatever
 # comes, so a second trace in the same slot would show nothing. dust.jsonl (96 minutes) and slow-rise.jsonl (97.5
 # minutes) are refused: they are test-only, since their 96 and 90 minutes cannot be shortened without changing the
-# trace (`cargo test -p pai-skills air_traces` replays all four in virtual time). Dusty air is on in the product
-# since #9608, with V1's numbers: a dusty-air found on is left on.
+# trace (`cargo test -p pai-skills air_traces` replays all four in virtual time). Dusty air has no timed trigger.
+# A choice by the thinking is separate from a replayed sensor trigger.
 #
 # The live sensor. pai-air says the room's own air/state every 5 s, and a replay beside it would not show the
 # trace: the two interleave, each real reading enters the 3 minutes Smoky air's rise looks back over, and any
@@ -104,18 +104,7 @@ rearm = { below = 150, for = "10m" }
 cooldown = "30m"
 EOF
       ;;
-    dusty-air)
-      cat <<'EOF'
-topic = "air/state"
-field = "pm2_5"
-above = 35
-for = "5m"
-gap = "1m"
-rearm = { below = 30, for = "5m" }
-cooldown = "30m"
-wait = "10m"
-EOF
-      ;;
+    dusty-air) : ;;  # No trigger. An old timed copy would give a different verdict.
   esac
 }
 # A skill.toml's [trigger] table, its comments and blank lines left out.
@@ -530,7 +519,7 @@ put_back
     case $NAME:$skill in
       smoke:smoky-air) expect=230 ;;
       cooking-spike:smoky-air) expect=255 ;;
-      smoke:dusty-air) expect=485 ;;
+      smoke:dusty-air) expect=none ;;
       cooking-spike:dusty-air) expect=none ;;
       *) expect=unknown ;;
     esac

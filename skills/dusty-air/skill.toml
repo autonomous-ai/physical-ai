@@ -1,52 +1,12 @@
-# Dusty air (#1684; V1's numbers and wording since #9608, the lead: V1's
-# PM2.5 line of 35 ug/m3, the US EPA's edge of "Unhealthy for Sensitive
-# Groups", not tuned to an office's own readings): the air at the desk
-# dusty for five minutes. One short line, worded by the voice, as Stuffy
-# air's is. Written to pai-skills' schema (docs/skills.md, "The schema, as
-# pai-skills reads it").
 needs = ["air", "voice"]
 kind = "installable"
-version = "1.0.0"
+version = "1.1.0"
 
-# What it may read and use, and nothing more: the air, the voice's state,
-# and one line. No light, no move.
 [permissions]
-topics = ["air/state", "voice/state"]
 speak = true
-
-[trigger]
-topic = "air/state"
-field = "pm2_5"
-above = 35                # V1's line for "dusty" (its environment comfort rule, `pm2_5_ug_m3` above 35)
-for = "5m"                # held 5 minutes, as V1's: a passing puff does nothing
-gap = "1m"                # one reading under the line does not end the spell
-rearm = { below = 30, for = "5m" }      # once a spell; again only after 5 minutes under 30 (V1's hysteresis of 5)
-cooldown = "30m"          # V1's 30-minute spacing between its air lines
-wait = "10m"              # talking when the five minutes come: it speaks once the talk ends, within ten minutes
-
-[[while]]                 # the lamp itself has not spoken for 30 s: not on top of its own last words
-topic = "voice/state"
-field = "state"
-not_equals = "speaking"
-for = "30s"
-
-[[while]]                 # never while someone is talking to the lamp
-topic = "voice/state"
-field = "state"
-equals = "resting"
-for = "5s"
-
-[quiet]                   # never at night, by the lamp's local time
-from = "22:00"
-to = "08:00"
-
-[apart]                   # V1's one 30-minute spacing shared by all its air lines (#9608)
-group = "air"
-for = "30m"
 
 [ask]
 policy = "nudge"
 
 [[do]]
-# Held while a person talks with the lamp: good for the same ten minutes as `wait`.
-say = { note = "The air at the desk has turned dusty. Say so in one short, casual sentence, with at most one practical suggestion, such as running an air purifier if there is one; no numbers, units or sensor names. You can't tell where the dust comes from.", expires = "10m" }
+say = { note = "Let them know in one short sentence that the air at the desk is dusty." }

@@ -757,23 +757,31 @@ fn of_the_desk(view: &View, now_us: u64) -> String {
     text
 }
 
-/// How the air feels, and for how long, once it was heard to turn. Nothing while the sensor can't say.
+/// The two bands are independent. Only the CO2 band has a measured duration.
+/// Keep the facts stable between band changes as this also tells us when to ask.
 fn how_the_air_is(air: &pai_msgs::WorldAir, now_us: u64) -> String {
-    use pai_msgs::AirFeel;
+    use pai_msgs::{AirDust, AirFeel};
     let feel = match air.feel {
-        AirFeel::Fresh => "fresh",
-        AirFeel::Fine => "fine",
-        AirFeel::Stuffy => "stuffy",
-        AirFeel::VeryStuffy => "very stuffy",
-        AirFeel::Unknown => return String::new(),
+        AirFeel::Fresh => Some("not stuffy"),
+        AirFeel::Fine => Some("fine by CO2"),
+        AirFeel::Stuffy => Some("stuffy"),
+        AirFeel::VeryStuffy => Some("very stuffy"),
+        AirFeel::Unknown => None,
     };
-    match air.since_us {
-        Some(since) => format!(
+    let mut text = match (feel, air.since_us) {
+        (Some(feel), Some(since)) => format!(
             "The air has been {feel} for {}.\n",
             pai_mind::now::for_how_long(now_us.saturating_sub(since))
         ),
-        None => format!("The air is {feel}.\n"),
+        (Some(feel), None) => format!("The air is {feel}.\n"),
+        (None, _) => String::new(),
+    };
+    match air.dust {
+        Some(AirDust::Dusty) => text.push_str("The air is dusty.\n"),
+        Some(AirDust::NotElevated) => text.push_str("Fine dust is not elevated.\n"),
+        None => {}
     }
+    text
 }
 
 /// A part of the lamp that has failed or stopped answering, as `world/state`'s `self.health` names it;
