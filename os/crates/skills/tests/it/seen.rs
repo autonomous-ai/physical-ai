@@ -4,7 +4,7 @@
 //! 3 minutes after it was seen), sleeps or with the privacy slide closed, whose closing drops a
 //! kept rise at once; and nothing without the owner's yes to its `seen_more`.
 use crate::skills::seen_more_yes;
-use pai_skills::{Call, Engine, Permissions, Run, Skill, SkillKind, load, tools_file};
+use pai_skills::{Call, Engine, Run, Skill, SkillKind, load};
 use std::path::{Path, PathBuf};
 
 const SEEN: [&str; 1] = ["seen-drink"];
