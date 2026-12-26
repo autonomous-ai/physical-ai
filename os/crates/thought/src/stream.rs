@@ -2831,13 +2831,7 @@ impl Stream {
             ..view.now.clone()
         };
         format!(
-            "{people:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{}{}{}{}{}",
-            (
-                &view.world["someone_talking"],
-                &view.world["talking_to"],
-                &view.world["conversation_open"],
-                view.world["signals"]["due"].is_object()
-            ),
+            "{people:?}\n{:?}\n{:?}\n{:?}\n{}{}{}{}{}",
             nobody.then_some(now_us),
             view.due,
             view.asked,

@@ -7653,9 +7653,11 @@ async fn the_skill_question_has_the_filtered_room_and_actual_elapsed_time() {
     assert!(!text.contains("hidden-picture") && !text.contains("hidden-id"));
     picked(&mut stream, 114_000_000, &view(&world), Fresh::default()).await;
     assert_eq!(model.asked().len(), 1);
+    // The lamp's own reply can open the conversation. It is evidence for
+    // the next question, never a reason to ask a second time by itself.
     world["conversation_open"] = json!(false);
     picked(&mut stream, 115_000_000, &view(&world), Fresh::default()).await;
-    assert_eq!(model.asked().len(), 2);
+    assert_eq!(model.asked().len(), 1);
     world["signals"]["eyes_shut"] = json!({"why":"desk","since_us":115_000_001});
     picked(&mut stream, 116_000_000, &view(&world), Fresh::default()).await;
     assert!(!model.asked().last().unwrap().contains("notebook"));
