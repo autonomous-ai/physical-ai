@@ -5754,3 +5754,246 @@ async fn the_come_back_counts_requests() {
     let out = json!({"cases": cases, "talks": talks});
     std::fs::write(file("COUNT_OUT"), serde_json::to_vec_pretty(&out).unwrap()).unwrap();
 }
+
+/// A step that keeps a hello for when they turn to it, and lifts its head now.
+const KEEPS_A_HELLO: &str = "seeing: somebody at the door, turned aside\nlistening: nothing\n\
+    actions:\n- when they turn to me: say hello\n- act: perk up";
+
+/// A talk for when they turn is read as one, whatever its label's case, and takes none of the
+/// step's moves: they are made now.
+#[test]
+fn a_talk_for_when_they_turn_waits_and_leaves_the_move_to_its_step() {
+    for label in [
+        "when they turn to me",
+        "When they turn",
+        "when_they_turn_to_me",
+    ] {
+        let record = record::parse(&format!(
+            "seeing: a desk\nactions:\n- {label}: say hello\n- act: perk up"
+        ))
+        .unwrap();
+        assert!(record.actions[0].waits_for_a_turn(), "{label}");
+        let packed = record::packaged(record, true);
+        assert_eq!(packed.actions.len(), 2, "{label}: {packed:?}");
+        assert!(!packed.actions[0].args.contains_key("moves"), "{packed:?}");
+    }
+    let both =
+        "seeing: a desk\nactions:\n- when they turn: say hello\n- talk: it rains\n- act: bob";
+    let packed = record::packaged(record::parse(both).unwrap(), true);
+    assert_eq!(packed.actions.len(), 2, "{packed:?}");
+    assert!(packed.actions[1].args.contains_key("moves"), "{packed:?}");
+}
+
+/// A stream that has kept a hello for one who hasn't turned to it yet, and what that step said.
+async fn keeping(view: &View) -> (std::sync::Arc<Scripted>, Stream, Vec<Out>) {
+    let mut turns = vec![Turn::says(&[KEEPS_A_HELLO])];
+    turns.extend((0..4).map(|_| Turn::says(&[RECORD])));
+    let model = Scripted::new(turns);
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    stream.poll(1_000_000, view, Fresh::default());
+    let out = until_said(&mut stream, 2_000_000, view).await;
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    (model, stream, out)
+}
+
+const KEPT_TOLD: &str = "You keep this to say when they turn to you: \"say hello\".\n";
+
+fn said(out: &[Out]) -> Vec<&pai_msgs::ActRequest> {
+    out.iter()
+        .filter_map(|out| match out {
+            Out::Say(act) => Some(&**act),
+            _ => None,
+        })
+        .collect()
+}
+
+/// What it keeps is asked of nobody and told to it at every step, until they turn to it; then its
+/// voice has it, once.
+#[tokio::test]
+async fn what_it_keeps_is_said_the_moment_they_turn() {
+    let view = awake();
+    {
+        let fresh = Fresh {
+            turned: true,
+            ..Fresh::default()
+        };
+        let (model, mut stream, out) = keeping(&awake()).await;
+        let [Out::Step(step, _)] = out.as_slice() else {
+            panic!("{out:?}");
+        };
+        let asked = crate::stream::act_requests(step, 2_000_000);
+        assert!(
+            asked.iter().all(|ask| ask.action.kind != Kind::Talk),
+            "{asked:?}"
+        );
+        assert_eq!(asked.len(), 1, "{asked:?}");
+        let told = model.asked().last().unwrap().words.clone();
+        assert!(told.contains(KEPT_TOLD), "{told}");
+
+        // A face that sweeps past, not told as a turn, isn't one.
+        let swept = View {
+            faced: true,
+            ..awake()
+        };
+        let out = stream.poll(2_400_000, &swept, Fresh::default());
+        assert!(said(&out).is_empty(), "{out:?}");
+        let mut out = stream.poll(2_500_000, &view, fresh);
+        out.extend(until_said(&mut stream, 2_600_000, &view).await);
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        out.extend(until_said(&mut stream, 2_700_000, &view).await);
+        let acts = said(&out);
+        let [act] = acts.as_slice() else {
+            panic!("{out:?}");
+        };
+        act.check().unwrap();
+        assert_eq!((act.id.as_str(), act.at_us), ("1-0", 2_500_000));
+        assert_eq!(act.action.what, "say hello");
+        // What was said since it chose this is told its voice, and nothing says to wait.
+        assert_eq!(act.action.args["chosen_us"], 1_000_000);
+        assert!(!act.action.args.contains_key("when"), "{act:?}");
+        let told = model.asked().last().unwrap().words.clone();
+        assert!(!told.contains(KEPT_TOLD), "{told}");
+    }
+}
+
+/// Turned to it already, they have it at once.
+#[tokio::test]
+async fn what_it_keeps_for_one_turned_to_it_is_said_at_once() {
+    let turned = View {
+        faced: true,
+        ..awake()
+    };
+    let (model, _, out) = keeping(&turned).await;
+    assert!(
+        matches!(out.as_slice(), [Out::Step(..), Out::Say(_)]),
+        "{out:?}"
+    );
+    let told = model.asked().last().unwrap().words.clone();
+    assert!(!told.contains(KEPT_TOLD), "{told}");
+    assert!(
+        told.contains("your talk: say hello (asked, not said yet)"),
+        "{told}"
+    );
+}
+
+/// They go without turning to it: it is let go, it knows, and the next to turn doesn't have it. So
+/// after sleep and after a forget, with nothing told.
+#[tokio::test]
+async fn what_it_keeps_is_gone_when_they_leave_or_it_forgets() {
+    let turned = || Fresh {
+        turned: true,
+        ..Fresh::default()
+    };
+    for how in ["left", "asleep", "forgot"] {
+        let (model, mut stream, _) = keeping(&awake()).await;
+        match how {
+            "left" => {
+                // No face to see, their back turned: they haven't left.
+                let back = View {
+                    people: 0,
+                    ..awake()
+                };
+                stream.poll(2_400_000, &back, Fresh::default());
+                assert!(stream.keeps_to_say());
+                let gone = View {
+                    nobody_here: true,
+                    ..back
+                };
+                stream.poll(2_500_000, &gone, Fresh::default());
+                tokio::time::sleep(Duration::from_millis(20)).await;
+                stream.poll(2_600_000, &gone, Fresh::default());
+            }
+            "asleep" => drop(stream.poll(2_500_000, &View::default(), Fresh::default())),
+            _ => drop(stream.afresh("opening".into())),
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        let mut out = stream.poll(3_000_000, &awake(), turned());
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        out.extend(stream.poll(3_100_000, &awake(), turned()));
+        assert!(said(&out).is_empty(), "{how}: {out:?}");
+        let told = all_told(&stream, &model);
+        assert!(!told.contains(KEPT_TOLD), "{how}: {told}");
+        let let_go = "talk say hello (let go, they went without turning to you)";
+        assert_eq!(told.contains(let_go), how == "left", "{how}: {told}");
+    }
+}
+
+/// What it chose is over once a word went between them, whoever said it, and at a person's stop or
+/// mute; they may turn to the lamp with it. What it chose after such a thing stays.
+#[tokio::test]
+async fn a_word_a_stop_or_a_mute_ends_what_it_keeps() {
+    use crate::stream::Said;
+    let after = |at_us, why| {
+        let mut fresh = Fresh::default();
+        fresh.is_over(at_us, why);
+        fresh
+    };
+    let line = |kind: Option<&str>| {
+        let mut verdict = json!({
+            "line": "line-3", "called": {"open": true, "why": "name"}, "waited_ms": 900,
+            "at_us": 2_500_000, "ended_us": 1_900_000, "settled": true,
+        });
+        if let Some(kind) = kind {
+            verdict["kind"] = json!(kind);
+        }
+        let mut fresh = Fresh::default();
+        fresh.judged(serde_json::from_value(verdict).unwrap());
+        fresh
+    };
+    let said_one = |at_us| Fresh {
+        said: vec![Said {
+            at_us,
+            text: "It's five o'clock.".into(),
+            cut: false,
+            own: false,
+        }],
+        ..Fresh::default()
+    };
+    for (fresh, why) in [
+        (after(1_900_000, "they stopped you"), "they stopped you"),
+        (after(2_400_000, "they muted you"), "they muted you"),
+        (line(Some("stop")), "they stopped you"),
+        (line(None), "they spoke to you"),
+        (said_one(2_400_000), "you have spoken since"),
+        (after(900_000, "they stopped you"), ""),
+        (said_one(900_000), ""),
+    ] {
+        let stays = why.is_empty();
+        let (model, mut stream, _) = keeping(&awake()).await;
+        let with_it = Fresh {
+            turned: !stays,
+            ..fresh.clone()
+        };
+        let out = stream.poll(2_500_000, &awake(), with_it);
+        assert!(said(&out).is_empty(), "{fresh:?}: {out:?}");
+        assert_eq!(stream.keeps_to_say(), stays, "{fresh:?}");
+        let turned = Fresh {
+            turned: true,
+            ..Fresh::default()
+        };
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        let mut out = stream.poll(3_000_000, &awake(), turned);
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        out.extend(stream.poll(3_100_000, &awake(), Fresh::default()));
+        assert_eq!(said(&out).len(), usize::from(stays), "{fresh:?}");
+        if !stays {
+            let let_go = format!("talk say hello (let go, {why})");
+            let told = all_told(&stream, &model);
+            assert!(told.contains(&let_go), "{let_go}: {told}");
+        }
+    }
+}
+
+/// Whether somebody is turned to the lamp is the world's own count.
+#[test]
+fn the_view_says_whether_somebody_is_turned_to_the_lamp() {
+    let faced = |facing: u8| {
+        let here = json!({"someone": facing > 0});
+        let world = json!({"people_in_view": 2, "facing_lamp": facing, "here": here});
+        let view = crate::stream::view(Some(&world), Some(true));
+        assert_eq!(view.nobody_here, facing == 0);
+        view.faced
+    };
+    assert!(!faced(0) && faced(1));
+    assert!(!crate::stream::view(Some(&json!({})), Some(true)).nobody_here);
+}
