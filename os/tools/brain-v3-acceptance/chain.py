@@ -697,9 +697,13 @@ def goes_still(bus, at, until):
     steps.append((WRONG, "one began") if began else (WRONG, "one went on") if running else (RIGHT, ""))
     # A line is told when it is over: what counts is when its sound began.
     again = bus.on("voice/state", at + S, still, lambda b: b.get("state") == "speaking")
-    # What it owes somebody is told all the same: a timer that is due, by a turn given since.
-    owed = [t.at_us for i, turns in bus.turns.items() if str(i).startswith("due-") for t in turns if t.body.get("turn") == "given" and at <= t.at_us <= still]
-    again = [m for m in again if not any(when <= m.at_us for when in owed)]
+    # What it owes somebody is told all the same: a timer that is due, by a turn given since, from there to the end of its own words.
+    for ask, turns in bus.turns.items():
+        given = [t.at_us for t in turns if str(ask).startswith("due-") and t.body.get("turn") == "given" and at <= t.at_us <= still]
+        if given:
+            says = {i for m in bus.of["mind/decision"] if m.body.get("cause_id") == ask for i in m.body.get("says") or []}
+            over = max([m.at_us for i in says for m in bus.ends[i]], default=next((m.at_us for m in again if m.at_us >= given[0]), given[0]))
+            again = [m for m in again if not given[0] <= m.at_us <= over]
     steps.append((WRONG, "it speaks again") if again and rests else (RIGHT, "") if speaking else (NOTHING, "it wasn't speaking"))
     steps.append(world_knows(bus, sorted({m.body["id"] for m in cut}), at) if cut else (NOTHING, "it wasn't speaking") if not speaking else (WRONG, "nothing to know"))
     return steps

@@ -215,7 +215,11 @@ class Chain(unittest.TestCase):
         self.breaks(1, stopped(STOP + [end(12, "body", "m1", "started", "move", cause="t1")]), "no move goes on or begins")
         self.breaks(1, stopped(STOP + [(13, "voice/state", "speak", {"state": "speaking"})]), "nothing is said again until somebody speaks")
         due = (12.9, "act/turns", "act", {"id": "due-1-7-1-0", "cause": "due", "from": "schedule", "kind": "talk", "turn": "given"})
-        self.breaks(1, stopped(STOP + [due, (13, "voice/state", "speak", {"state": "speaking"})]))
+        told = [due, (13, "voice/state", "speak", {"state": "speaking"}),
+                (13, "mind/decision", "mind", {"id": "d7", "cause": "moment", "cause_id": "due-1-7-1-0", "said": True, "says": ["d7-s1"]}), end(14, "speak", "d7-s1", cause="d7")]
+        self.breaks(1, stopped(STOP + told))
+        # Its own words alone: what it says after them is said again.
+        self.breaks(1, stopped(STOP + told + [(14.5, "voice/state", "speak", {"state": "speaking"})]), "nothing is said again until somebody speaks")
         self.breaks(1, stopped(STOP + [(13.5, *due[1:]), (13, "voice/state", "speak", {"state": "speaking"})]), "nothing is said again until somebody speaks")
 
     def test_a_stop_in_words_is_a_stop_and_no_question(self):
