@@ -37,11 +37,11 @@ From the hardware: touch pads, button, slide.
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `controls/gesture` | – | `pai-voice`, `pai-world` |
+| `controls/gesture` | – | `pai-world` |
 | `controls/pet` | – | `pai-skills`, `pai-world` |
-| `controls/state` | – | `pai-body`, `pai-gate`, `pai-selftest`, `pai-skills`, `pai-voice`, `pai-world` |
-| `controls/touch` | – | `pai-gate`, `pai-mind`, `pai-setup`, `pai-voice`, `pai-world` |
-| `controls/touch_state` | – | `pai-body`, `pai-selftest`, `pai-voice`, `pai-world` |
+| `controls/state` | – | `pai-body`, `pai-gate`, `pai-selftest`, `pai-skills`, `pai-world` |
+| `controls/touch` | – | `pai-gate`, `pai-mind`, `pai-setup`, `pai-world` |
+| `controls/touch_state` | – | `pai-body`, `pai-selftest`, `pai-world` |
 | `robot/shutdown_request` | – | `pai-setup` |
 
 ## Asks

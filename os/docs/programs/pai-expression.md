@@ -30,22 +30,22 @@ It plans the lamp's small body language, every 20 ms. It asks for head offsets o
 | `expression/rest_request` | – | `pai-skills` |
 | `gate/senses` | kept | `pai-gate`, `pai-hear` |
 | `speaker/played` | – | `pai-hear`, `pai-sound` |
-| `voice/playout` | – | `pai-voice` |
-| `voice/progress` | kept | `pai-voice` |
+| `voice/playout` | – | by the design, not seen in the code: `pai-voice` |
+| `voice/progress` | kept | by the design, not seen in the code: `pai-voice` |
 | `voice/say` (the design's; not seen in the code) | – | by the design, not seen in the code: `pai-gate` |
-| `voice/sound` | – | `pai-voice` |
-| `voice/state` | – | `pai-speak`, `pai-voice` |
-| `voice/timing` | – | `pai-voice` |
+| `voice/sound` | – | – |
+| `voice/state` | – | `pai-speak`; by the design, not seen in the code: `pai-voice` |
+| `voice/timing` | – | – |
 | `world/state` | kept | `pai-world` |
 
 ## What it writes
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `act/request` | event | `pai-act`, `pai-body`, `pai-light`, `pai-mind`, `pai-skills`, `pai-speak`, `pai-thought`, `pai-voice` |
+| `act/request` | event | `pai-act`, `pai-body`, `pai-light`, `pai-mind`, `pai-skills`, `pai-speak`, `pai-thought`; by the design, not seen in the code: `pai-voice` |
 | `expression/body` | – | `pai-body`, `pai-selftest` |
 | `expression/rest_state` | – | `pai-skills` |
-| `expression/state` | kept | `pai-seen`, `pai-skills`, `pai-voice`, `pai-world` |
+| `expression/state` | kept | `pai-seen`, `pai-skills`, `pai-world` |
 | `expression/unplug_state` | – | `pai-skills` |
 
 ## Asks

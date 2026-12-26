@@ -4123,65 +4123,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "pai-voice"
-version = "0.1.0"
-dependencies = [
- "base64 0.22.1",
- "flate2",
- "futures-util",
- "gpiocdev",
- "hound",
- "hyper-util",
- "log",
- "nix 0.29.0",
- "pai-audio",
- "pai-body",
- "pai-bus",
- "pai-camera",
- "pai-care",
- "pai-controls",
- "pai-ears",
- "pai-env",
- "pai-expression",
- "pai-eyes",
- "pai-gemini",
- "pai-ipc",
- "pai-local-time",
- "pai-memory",
- "pai-mind",
- "pai-msgs",
- "pai-near-call",
- "pai-ring",
- "pai-ring-loop",
- "pai-robot-file",
- "pai-schedule",
- "pai-services",
- "pai-tasks",
- "pai-turn-end-wire",
- "pai-turn-owner",
- "pai-voice-processes",
- "pai-volume",
- "reqwest",
- "rtrb",
- "rustix",
- "rustls",
- "serde",
- "serde_json",
- "sha2",
- "signal-hook",
- "sonora-agc2",
- "sonora-simd",
- "thread-priority",
- "tokio",
- "tokio-tungstenite",
- "toml",
- "tower-layer",
- "tower-service",
- "unicode-normalization",
- "webpki-roots 1.0.9",
-]
-
-[[package]]
 name = "pai-voice-processes"
 version = "0.1.0"
 

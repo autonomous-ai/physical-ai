@@ -23,7 +23,7 @@ Turns. The lamp's own minds say what they want done; `pai-act` gives each device
 | Topic | Kind | Written by |
 |---|---|---|
 | `act/now` | – | – |
-| `act/progress` | event | `pai-body`, `pai-light`, `pai-schedule`, `pai-skills`, `pai-sound`, `pai-speak`, `pai-tasks`, `pai-voice` |
+| `act/progress` | event | `pai-body`, `pai-light`, `pai-schedule`, `pai-skills`, `pai-sound`, `pai-speak`, `pai-tasks`; by the design, not seen in the code: `pai-voice` |
 | `act/request` | event | `pai-attention`, `pai-expression`, `pai-gate`, `pai-mind`, `pai-thought` |
 | `body/lease` | kept | `pai-body` |
 | `body/now` | – | `pai-body` |
@@ -32,7 +32,7 @@ Turns. The lamp's own minds say what they want done; `pai-act` gives each device
 | `call/verdict` | kept | `pai-hear`, `pai-mind` |
 | `gate/hold` | kept | `pai-gate` |
 | `gate/senses` | kept | `pai-gate`, `pai-hear` |
-| `hearing/line` | event | `pai-hear`, `pai-mind`, `pai-voice` |
+| `hearing/line` | event | `pai-hear`, `pai-mind`; by the design, not seen in the code: `pai-voice` |
 | `light/show` | kept | `pai-light` |
 | `light/state` | – | – |
 | `mind/decision` | event | `pai-mind` |
@@ -42,16 +42,16 @@ Turns. The lamp's own minds say what they want done; `pai-act` gives each device
 | `setup/language` | – | `pai-setup` |
 | `setup/voice` | – | `pai-setup` |
 | `tasks/progress` | kept | `pai-tasks` |
-| `voice/line` | – | `pai-speak`, `pai-voice` |
-| `voice/now` | – | `pai-speak`, `pai-voice` |
-| `voice/phrase` | event | `pai-speak`, `pai-voice` |
+| `voice/line` | – | `pai-speak`; by the design, not seen in the code: `pai-voice` |
+| `voice/now` | – | `pai-speak`; by the design, not seen in the code: `pai-voice` |
+| `voice/phrase` | event | `pai-speak`; by the design, not seen in the code: `pai-voice` |
 | `world/state` | kept | `pai-world` |
 
 ## What it writes
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `act/library` | – | `pai-control`, `pai-expression`, `pai-mind`, `pai-voice` |
+| `act/library` | – | `pai-control`, `pai-expression`, `pai-mind` |
 | `act/now` | – | `pai-body`, `pai-cloud`, `pai-control`, `pai-expression`, `pai-mind`, `pai-skills`, `pai-stop`, `pai-thought` |
 | `act/progress` | event | `pai-cloud`, `pai-control`, `pai-mind`, `pai-seen`, `pai-setup`, `pai-skills`, `pai-thought`, `pai-world` |
 | `act/turns` | event | `pai-world` |

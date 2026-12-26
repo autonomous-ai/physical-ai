@@ -27,7 +27,7 @@ One focus: which face the lamp attends to, and why (`called`, `heard`, `speaking
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `act/request` | event | `pai-act`, `pai-body`, `pai-light`, `pai-mind`, `pai-skills`, `pai-speak`, `pai-thought`, `pai-voice` |
+| `act/request` | event | `pai-act`, `pai-body`, `pai-light`, `pai-mind`, `pai-skills`, `pai-speak`, `pai-thought`; by the design, not seen in the code: `pai-voice` |
 | `attention/focus` | kept | `pai-world` |
 | `body/gaze_command` | kept | `pai-body` |
 

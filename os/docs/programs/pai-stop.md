@@ -27,20 +27,20 @@ It can't tell "stop" from "wait": one score covers all three, so `word` is left 
 | `body/lease` | kept | `pai-body` |
 | `body/now` | – | `pai-body` |
 | `body/posture` | kept | `pai-posture` |
-| `mic2/over_voice` | – | `pai-sound`, `pai-voice` |
+| `mic2/over_voice` | – | `pai-sound`; by the design, not seen in the code: `pai-voice` |
 | `skills/events` | – | `pai-skills` |
-| `voice/line` | – | `pai-speak`, `pai-voice` |
-| `voice/playout` | – | `pai-voice` |
-| `voice/said` | – | `pai-voice` |
+| `voice/line` | – | `pai-speak`; by the design, not seen in the code: `pai-voice` |
+| `voice/playout` | – | by the design, not seen in the code: `pai-voice` |
+| `voice/said` | – | by the design, not seen in the code: `pai-voice` |
 | `voice/saying` | event | `pai-speak` |
-| `voice/sentence` | event | `pai-voice` |
-| `voice/state` | – | `pai-speak`, `pai-voice` |
+| `voice/sentence` | event | by the design, not seen in the code: `pai-voice` |
+| `voice/state` | – | `pai-speak`; by the design, not seen in the code: `pai-voice` |
 
 ## What it writes
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `stop/heard` | event | `pai-gate`, `pai-hear`, `pai-mind`, `pai-voice`, `pai-world` |
+| `stop/heard` | event | `pai-gate`, `pai-hear`, `pai-mind`, `pai-world` |
 
 ## Its code and tests
 

@@ -33,19 +33,19 @@ It keeps no sound: a fraction of a second, then only numbers.
 
 | Topic | Kind | Written by |
 |---|---|---|
-| `mic2/audio` | – | `pai-sound`, `pai-voice` |
+| `mic2/audio` | – | `pai-sound`; by the design, not seen in the code: `pai-voice` |
 | `speaker/played` | – | `pai-hear`, `pai-sound` |
-| `voice/line` | – | `pai-speak`, `pai-voice` |
-| `voice/playout` | – | `pai-voice` |
-| `voice/said` | – | `pai-voice` |
+| `voice/line` | – | `pai-speak`; by the design, not seen in the code: `pai-voice` |
+| `voice/playout` | – | by the design, not seen in the code: `pai-voice` |
+| `voice/said` | – | by the design, not seen in the code: `pai-voice` |
 | `voice/saying` | event | `pai-speak` |
-| `voice/sentence` | event | `pai-voice` |
+| `voice/sentence` | event | by the design, not seen in the code: `pai-voice` |
 
 ## What it writes
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `name/heard` | – | `pai-act`, `pai-hear`, `pai-mind`, `pai-voice`, `pai-world`; by the design, not seen in the code: `pai-body` |
+| `name/heard` | – | `pai-act`, `pai-hear`, `pai-mind`, `pai-world`; by the design, not seen in the code: `pai-body`, `pai-voice` |
 | `name/rising` (the design's; not seen in the code) | – | by the design, not seen in the code: `pai-voice`, `pai-world` |
 
 ## Its code and tests

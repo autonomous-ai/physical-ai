@@ -38,13 +38,13 @@
 | `eyes/near` | – | `pai-eyes` |
 | `gate/hold` | kept | `pai-gate` |
 | `gate/muted` | kept | `pai-gate` |
-| `hearing/line` | event | `pai-hear`, `pai-mind`, `pai-voice` |
+| `hearing/line` | event | `pai-hear`, `pai-mind`; by the design, not seen in the code: `pai-voice` |
 | `name/heard` (the design's; not seen in the code) | – | `pai-name` |
 | `robot/pause` | – | – |
 | `robot/selftest` | – | `pai-selftest` |
-| `voice/care` | – | `pai-voice` |
-| `voice/line` | – | `pai-speak`, `pai-voice` |
-| `voice/state` | – | `pai-speak`, `pai-voice` |
+| `voice/care` | – | by the design, not seen in the code: `pai-voice` |
+| `voice/line` | – | `pai-speak`; by the design, not seen in the code: `pai-voice` |
+| `voice/state` | – | `pai-speak`; by the design, not seen in the code: `pai-voice` |
 | `world/state` | kept | `pai-world` |
 
 From the hardware: the servos' own readings.
@@ -58,10 +58,10 @@ From the hardware: the servos' own readings.
 | `body/hand` | – | `pai-controls`, `pai-posture`, `pai-selftest`, `pai-skills`, `pai-world` |
 | `body/joint_states` | – | `pai-control`, `pai-expression`, `pai-eyes`, `pai-posture`, `pai-selftest`, `pai-setup` |
 | `body/lease` | kept | `pai-act`, `pai-mind`, `pai-stop` |
-| `body/limits` | – | `pai-posture`, `pai-skills`, `pai-voice` |
+| `body/limits` | – | `pai-posture`, `pai-skills` |
 | `body/motors` | – | `pai-world` |
 | `body/now` | – | `pai-act`, `pai-stop`, `pai-world` |
-| `body/unplug_state` | – | `pai-expression`, `pai-skills`, `pai-voice` |
+| `body/unplug_state` | – | `pai-expression`, `pai-skills` |
 
 To the hardware: the servos.
 
@@ -73,7 +73,7 @@ To the hardware: the servos.
 
 | It asks | Answered by |
 |---|---|
-| `voice/say` (the design's; not seen in the code) | `pai-voice` |
+| `voice/say` (the design's; not seen in the code) | by the design, not seen in the code: `pai-voice` |
 
 ## Its code and tests
 

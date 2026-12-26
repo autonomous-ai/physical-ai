@@ -27,7 +27,7 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 | Topic | Kind | Written by |
 |---|---|---|
 | `account/state` | – | `pai-cloud` |
-| `act/progress` | event | `pai-act`, `pai-body`, `pai-light`, `pai-schedule`, `pai-skills`, `pai-sound`, `pai-speak`, `pai-tasks`, `pai-voice` |
+| `act/progress` | event | `pai-act`, `pai-body`, `pai-light`, `pai-schedule`, `pai-skills`, `pai-sound`, `pai-speak`, `pai-tasks`; by the design, not seen in the code: `pai-voice` |
 | `act/turns` | event | `pai-act` |
 | `air/state` | – | `pai-air` |
 | `attention/focus` | kept | `pai-attention` |
@@ -50,8 +50,8 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 | `gate/hold` | kept | `pai-gate` |
 | `gate/muted` | kept | `pai-gate` |
 | `gate/senses` | kept | `pai-gate`, `pai-hear` |
-| `hearing/line` | event | `pai-hear`, `pai-mind`, `pai-voice` |
-| `hearing/turn` | kept | `pai-voice` |
+| `hearing/line` | event | `pai-hear`, `pai-mind`; by the design, not seen in the code: `pai-voice` |
+| `hearing/turn` | kept | by the design, not seen in the code: `pai-voice` |
 | `humans/bodies/tracked` | – | `pai-eyes` |
 | `humans/doing` | – | `pai-seen` |
 | `humans/doing_more` | – | `pai-seen` |
@@ -87,11 +87,11 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 | `tasks/progress` | kept | `pai-tasks` |
 | `tasks/sign_in` | kept | `pai-tasks` |
 | `tasks/status` | – | `pai-tasks` |
-| `voice/line` | – | `pai-speak`, `pai-voice` |
-| `voice/now` | – | `pai-speak`, `pai-voice` |
-| `voice/playout` | – | `pai-voice` |
+| `voice/line` | – | `pai-speak`; by the design, not seen in the code: `pai-voice` |
+| `voice/now` | – | `pai-speak`; by the design, not seen in the code: `pai-voice` |
+| `voice/playout` | – | by the design, not seen in the code: `pai-voice` |
 | `voice/say` (the design's; not seen in the code) | – | by the design, not seen in the code: `pai-gate` |
-| `voice/state` | – | `pai-speak`, `pai-voice` |
+| `voice/state` | – | `pai-speak`; by the design, not seen in the code: `pai-voice` |
 
 ## What it writes
 

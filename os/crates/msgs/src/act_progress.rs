@@ -118,7 +118,6 @@ impl ActProgress {
     pub const WRITERS: &[pai_bus::Writer] = &[
         pai_bus::Writer::new("pai-body.service", "pai"),
         pai_bus::Writer::new("pai-light.service", "pai"),
-        pai_bus::Writer::new("pai-voice.service", "root"),
         pai_bus::Writer::new("pai-speak.service", "pai"),
         // The volume is a setting it does itself.
         pai_bus::Writer::new("pai-sound.service", "pai"),

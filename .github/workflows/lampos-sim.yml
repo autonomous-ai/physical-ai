@@ -31,7 +31,9 @@ on:
       - 'os/crates/control/**'
       - 'os/crates/skills/**'
       - 'os/crates/audio/**'
-      - 'os/crates/voice/**'
+      - 'os/crates/hear/**'
+      - 'os/crates/sound/**'
+      - 'os/crates/speak/**'
       - 'os/crates/ring-loop/**'
       - 'os/crates/tasks/script-helper/**'
       - 'os/tools/sim-control/**'
@@ -61,7 +63,9 @@ on:
       - 'os/crates/control/**'
       - 'os/crates/skills/**'
       - 'os/crates/audio/**'
-      - 'os/crates/voice/**'
+      - 'os/crates/hear/**'
+      - 'os/crates/sound/**'
+      - 'os/crates/speak/**'
       - 'os/crates/ring-loop/**'
       - 'os/crates/tasks/script-helper/**'
       - 'os/tools/sim-control/**'
@@ -217,148 +221,17 @@ jobs:
       - name: lamp-audio's lib tests
         working-directory: os
         run: cargo test --locked -p pai-audio --lib
-      # lamp-voice under macOS's cfg (step 3, C2: the capture and speaker workers, with `bus:` devices, build off
-      # Linux; the ALSA arms are cfg(linux)): clippy, and the lib tests of the two modules C2 made portable.
-      - name: clippy for lamp-voice under macOS's cfg
+      # The three programs that hear and speak are in the Mac bundle (lampos-sim-bundle.yml).
+      - name: clippy for pai-sound, pai-hear and pai-speak under macOS's cfg
         working-directory: os
-        run: cargo clippy --locked -p pai-voice --all-targets -- -D warnings
-      - name: lamp-voice's bus speaker and worker tests
+        run: cargo clippy --locked -p pai-sound -p pai-hear -p pai-speak --all-targets -- -D warnings
+      - name: their lib tests
         working-directory: os
-        run: |
-          cargo test --locked -p pai-voice --lib bus_speaker::
-          cargo test --locked -p pai-voice --lib bus_capture::
-          cargo test --locked -p pai-voice --lib audio_workers::
-          cargo test --locked -p pai-voice --lib peer_stop::
-          cargo test --locked -p pai-voice --lib process::ring_startup_tests::
-          cargo test --locked -p pai-voice --lib transport::tests::a_receive_from_a_peer_that_has_gone
-      # The chunk test is ignored on a Mac (its worker ended early once on this runner, reason unknown). This
-      # step runs it anyway, and never blocks: a failure prints why the worker ended (the test's join), so a
-      # runner fault can be told from a fault in the speaker loop. Read it, then decide; C5b follow-up.
-      - name: lamp-voice's speaker chunk test, ignored on a Mac (reads only)
-        continue-on-error: true
-        working-directory: os
-        run: |
-          cargo test --locked -p pai-voice --lib speaker_chunk_tests:: -- --ignored --nocapture
+        run: cargo test --locked -p pai-sound -p pai-hear -p pai-speak --lib
       - name: lamp-sim's tests
         working-directory: os
         run: |
           cargo test --locked -p pai-sim
-      # lamp-voice on a Mac (step 3, C5a): `directed-fixture` is the one voice entry a Mac has, and off Linux it takes
-      # NO host sound: the microphone must be `silent` (zeros, no bus, no card) and the speaker `bus:speaker1`; any
-      # other microphone or speaker is refused by name before a worker, a folder or a signal handler exists. This
-      # step proves exactly that, four ways, with no lamp and no sockets. It does NOT prove a start: run 4 of the
-      # first attempt reached `listening_ready` on a Mac and then ended on a reference fault (C5b).
-      - name: lamp-voice's directed-fixture takes no host sound on a Mac
-        working-directory: os
-        run: |
-          cargo build --locked -p pai-voice
-          root=$(mktemp -d /tmp/lcs.XXXXXX)
-          trap 'rm -rf "$root"' EXIT
-          zeros=0000000000000000000000000000000000000000000000000000000000000000
-          for flags in "--microphone-device bus:mic1 --speaker-device bus:speaker1" "--speaker-device bus:speaker1" "--microphone-device silent" "--microphone-device silent --speaker-device default"; do
-            # shellcheck disable=SC2086
-            if target/debug/pai-voice directed-fixture "$root/reply.wav" "$zeros" 3 "$root/refused" --diagnostics $flags > "$root/refused.out" 2> "$root/refused.err"; then
-              echo "a host sound was not refused: $flags"; cat "$root/refused.err"; exit 1
-            fi
-            grep -q "off Linux, directed-fixture takes only" "$root/refused.err" || { echo "wrong refusal for: $flags"; cat "$root/refused.err"; exit 1; }
-            [ ! -e "$root/refused" ] || { echo "a refused run made its output folder: $flags"; exit 1; }
-            echo "refused: $flags: $(cat "$root/refused.err")"
-          done
-      # lamp-voice STARTS on a Mac (step 3, C5b): the C5a step above proves the refusals; this one runs the start the
-      # first attempt's run 4 made: lamp-sim --controls (the bus and lamp-controls' no-slide state), then
-      # `directed-fixture` with the silent microphone and `bus:speaker1`, the real privacy gate
-      # (`PAI_PRIVACY_CONTROLS=no-slide`) and the software mute's record. It passes on `listening_ready` AND exit 0.
-      # Run 4 reached `listening_ready` and then ended on a reference fault (F1: on a macOS runner the speaker's
-      # 2 ms sleep came back after ~10 ms, so one block a pass could not keep its queue, #7443); a software queue is
-      # now written two blocks ahead and up to two a pass (#7434), and the start works. With F4 (#7486: the bus's
-      # clock id on a Mac is `kern.bootsessionuuid`, one read for the bus and Controls) the privacy gate judges the
-      # Controls state by CLOCK_MONOTONIC, not the wall clock a slow runner outran. 18 Nov (#7657 made it block): it
-      # still ends "privacy switch unreadable: physical privacy closed or lost freshness" on a slow runner, after
-      # `listening_ready`, because lamp-controls' loop didn't run for 134 ms, past the privacy reading's 50 ms
-      # (lamp-voice at 1069d04a6 and train 1034, 11:4x). #7675: The gap ride (#2602) rides a stall under a second, but only in a `serve` run
-      # (`GapRide::new(.. && lifetime.continuous())`); this step's directed-fixture run is finite, so the ride is inert
-      # here: run 44292874929 (18 Nov 12:05Z) ended the same way, with no `privacy_gap` row. It stays non-blocking until the
-      # sim's loop keeps its 50 ms or the step runs the voice as a service.
-      # If it fails it prints what the fault was (the journal's `reference_fault` row with every timestamp turned into an age before
-      # the fault). Cleanup (F3): only the pids this step started; the sim's children (lamp-controls) outlive
-      # `kill` by about a second and still write, so wait for the sim, poll up to 5 s for its sockets to go, and retry
-      # the `rm -rf`; the step's exit is the voice's result, never the `rm`'s.
-      - name: lamp-voice starts on a Mac with no host sound and the no-slide gate
-        continue-on-error: true # until a runner's stall can't end the privacy reading (#7657, 18 Nov)
-        working-directory: os
-        run: |
-          cargo build --locked -p pai-voice -p pai-controls
-          # Under $HOME/.lampsim, as the whole-lamp step puts its folder: lamp-body refuses a lock folder under /tmp
-          # on macOS (mode 1777, writable by others), and the runner's home is short enough for a socket's path.
-          mkdir -p -m 700 "$HOME/.lampsim"
-          root="$HOME/.lampsim/c5-$$"; mkdir -p -m 700 "$root" "$root/priv"
-          sim=""; voice=""
-          cleanup() {
-            status=$?
-            trap - EXIT
-            if [ -n "$voice" ]; then kill "$voice" 2>/dev/null || true; fi
-            if [ -n "$sim" ]; then
-              kill "$sim" 2>/dev/null || true; wait "$sim" 2>/dev/null || true
-              # The sim's children may still hold sockets in its folder: wait for them to go, 5 s at most.
-              for i in $(seq 1 50); do
-                [ -z "$(find "$root/sim" -name '*.sock' 2>/dev/null | head -n 1)" ] && break
-                sleep 0.1
-              done
-            fi
-            for i in 1 2 3 4 5; do
-              rm -rf "$root" 2>/dev/null && break
-              sleep 1
-            done
-            [ ! -e "$root" ] || echo "could not remove $root (left for the runner; the step's result is the voice's)"
-            exit "$status"
-          }
-          trap cleanup EXIT
-          python3 - "$root/reply.wav" <<'PY'
-          import math, struct, sys, wave
-          w = wave.open(sys.argv[1], "wb"); w.setnchannels(1); w.setsampwidth(2); w.setframerate(24000)
-          w.writeframes(b"".join(struct.pack("<h", int(3000 * math.sin(i * 0.05))) for i in range(24000))); w.close()
-          PY
-          sha=$(shasum -a 256 "$root/reply.wav" | cut -d' ' -f1)
-          PAI_SIM_SPEAKER=silent target/debug/pai-sim run "$root/sim" --bin-dir target/debug --controls --listen 127.0.0.1:7798 > "$root/sim.log" 2>&1 &
-          sim=$!
-          for i in $(seq 1 60); do grep -q 'pai-sim: up on' "$root/sim.log" && break; sleep 0.5; done
-          grep -q 'pai-sim: up on' "$root/sim.log" || { cat "$root/sim.log"; exit 1; }
-          sleep 3
-          # No PAI_BUS=on: with the bus on the fixture provider's argv gets the bus's flags, which its worker's one
-          # fixture form refuses ("invalid camera context arguments", run 3).
-          PAI_BUS_ROOT="$root/sim/bus" PAI_PRIVACY_CONTROLS=no-slide \
-            target/debug/pai-voice directed-fixture "$root/reply.wav" "$sha" 8 "$root/out" --diagnostics \
-            --microphone-device silent --speaker-device bus:speaker1 --controls-mute "$root/priv/mute" \
-            > "$root/voice.out" 2> "$root/voice.err" &
-          voice=$!
-          for i in $(seq 1 120); do kill -0 "$voice" 2>/dev/null || break; sleep 0.5; done
-          if kill -0 "$voice" 2>/dev/null; then echo "the voice did not end in 60 s"; kill "$voice"; fi
-          code=0; wait "$voice" || code=$?; voice=""
-          cat "$root/voice.out"; cat "$root/voice.err"
-          if [ "$code" != 0 ] || ! grep -q '"status":"listening_ready"' "$root/voice.out"; then
-            echo "exit $code; the sim said:"; tail -n 30 "$root/sim.log"
-            grep -o '"kind":"[a-z_]*"' "$root/out/events.jsonl" 2>/dev/null | sort | uniq -c | sort -rn | head -20
-            # F1: the fault's own row, each timestamp as an age (ms) before the fault's at_us; None stays None.
-            python3 - "$root/out/events.jsonl" <<'PY'
-          import json, sys
-          try:
-              rows = [json.loads(line) for line in open(sys.argv[1]) if line.strip()]
-          except OSError as error:
-              print("no events.jsonl:", error); sys.exit(0)
-          for row in rows:
-              if row.get("kind") == "fault":
-                  print("fault row:", json.dumps(row))
-              if row.get("kind") != "reference_fault":
-                  continue
-              fault = row["details"]; timing = fault["timing"]; at = fault["at_us"]
-              ages = {k: (None if v is None else round((at - v) / 1000, 1)) for k, v in timing.items() if k.endswith("_at_us")}
-              print("reference_fault from the", row.get("worker"), "worker:", fault["reason"], "at_us", at)
-              print("  ages in ms before the fault:", json.dumps(ages, sort_keys=True))
-              print("  the rest:", json.dumps({k: v for k, v in timing.items() if not k.endswith("_at_us")}, sort_keys=True))
-              print("  the row:", json.dumps(row))
-          PY
-            exit 1
-          fi
       # The whole lamp on macOS, the real lamp-body on lamp-sim's pty (ten's portable body, #6965; the bus's
       # buffers, #6933): up within 30 s, the body read its servos and may stand, and still up 20 s later
       # with no body restart. No tour yet (the SDKs are not installed in this job).

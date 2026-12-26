@@ -24,7 +24,7 @@ A skill's trigger starts nothing by itself. The stream (`pai-thought`) asks its 
 | Topic | Kind | Written by |
 |---|---|---|
 | `act/now` | – | `pai-act` |
-| `act/progress` | event | `pai-act`, `pai-body`, `pai-light`, `pai-schedule`, `pai-sound`, `pai-speak`, `pai-tasks`, `pai-voice` |
+| `act/progress` | event | `pai-act`, `pai-body`, `pai-light`, `pai-schedule`, `pai-sound`, `pai-speak`, `pai-tasks`; by the design, not seen in the code: `pai-voice` |
 | `act/request` | event | `pai-attention`, `pai-expression`, `pai-gate`, `pai-mind`, `pai-thought` |
 | `body/hand` | – | `pai-body` |
 | `body/limits` | – | `pai-body` |
@@ -42,10 +42,10 @@ A skill's trigger starts nothing by itself. The stream (`pai-thought`) asks its 
 | `gate/hold` | kept | `pai-gate` |
 | `gate/muted` | kept | `pai-gate` |
 | `gate/senses` | kept | `pai-gate`, `pai-hear` |
-| `hearing/line` | event | `pai-hear`, `pai-mind`, `pai-voice` |
+| `hearing/line` | event | `pai-hear`, `pai-mind`; by the design, not seen in the code: `pai-voice` |
 | `humans/faces/tracked` | – | `pai-eyes` |
 | `light/outranked` | – | `pai-light` |
-| `light/reached` | – | `pai-voice` |
+| `light/reached` | – | by the design, not seen in the code: `pai-voice` |
 | `light/state` | – | – |
 | `mind/decision` | event | `pai-mind` |
 | `ring/unplug_state` | – | – |
@@ -59,9 +59,9 @@ A skill's trigger starts nothing by itself. The stream (`pai-thought`) asks its 
 | `skills/folder` | – | – |
 | `skills/holds` | – | – |
 | `skills/push_kept` | – | `pai-control` |
-| `voice/heard` | – | `pai-voice` |
+| `voice/heard` | – | – |
 | `voice/say` (the design's; not seen in the code) | – | by the design, not seen in the code: `pai-gate` |
-| `voice/state` | – | `pai-speak`, `pai-voice` |
+| `voice/state` | – | `pai-speak`; by the design, not seen in the code: `pai-voice` |
 | `world/events` (not yet) | event | `pai-world` |
 | `world/state` | kept | `pai-world` |
 
@@ -78,17 +78,17 @@ A skill's trigger starts nothing by itself. The stream (`pai-thought`) asks its 
 | `mind/moment` (the design's; not seen in the code) | – | `pai-mind`; by the design, not seen in the code: `pai-world` |
 | `skills/changed` | kept | `pai-mind`, `pai-schedule`, `pai-thought` |
 | `skills/events` | – | `pai-mind`, `pai-stop` |
-| `skills/holds` | – | `pai-voice` |
+| `skills/holds` | – | no program |
 | `skills/impulses` | kept | `pai-mind`, `pai-world` |
 | `skills/tasks` | – | no program |
-| `skills/tools` | – | `pai-voice` |
+| `skills/tools` | – | no program |
 
 ## Asks
 
 | It answers | Asked by |
 |---|---|
 | `skills/brief` | `pai-mind`, `pai-schedule`, `pai-thought` |
-| `skills/call` | `pai-voice` |
+| `skills/call` | by the design, not seen in the code: `pai-voice` |
 | `skills/catalog` | `pai-cloud` |
 | `skills/open` | `pai-tasks` |
 | `skills/run` | `pai-act` |
@@ -103,7 +103,7 @@ A skill's trigger starts nothing by itself. The stream (`pai-thought`) asks its 
 | `eyes/who` | `pai-eyes` |
 | `memory/person` | `pai-memory` |
 | `schedule/call` | `pai-schedule` |
-| `voice/say` (the design's; not seen in the code) | `pai-voice` |
+| `voice/say` (the design's; not seen in the code) | by the design, not seen in the code: `pai-voice` |
 | `volume/call` | – |
 
 ## Its code and tests

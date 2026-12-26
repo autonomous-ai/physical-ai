@@ -36,10 +36,10 @@ one picture for one ask, is.
 | `gate/senses` | kept | `pai-gate`, `pai-hear` |
 | `humans/bodies/tracked` | – | – |
 | `humans/hands/wanted` | – | `pai-control` |
-| `mic2/audio` | – | `pai-sound`, `pai-voice` |
+| `mic2/audio` | – | `pai-sound`; by the design, not seen in the code: `pai-voice` |
 | `seen/opt_in` | – | `pai-seen` |
 | `update/status` | – | – |
-| `voice/state` | – | `pai-speak`, `pai-voice` |
+| `voice/state` | – | `pai-speak`; by the design, not seen in the code: `pai-voice` |
 | `world/state` | kept | `pai-world` |
 
 From the hardware: the camera.
@@ -51,14 +51,14 @@ From the hardware: the camera.
 | `camera/decoded` (the design's; not seen in the code) | kept | by the design, not seen in the code: `pai-thought` |
 | `camera/image` | – | `pai-control`, `pai-npu`, `pai-seen` |
 | `eyes/light` | – | `pai-world` |
-| `eyes/near` | – | `pai-body`, `pai-voice` |
+| `eyes/near` | – | `pai-body` |
 | `humans/bodies/tracked` | – | `pai-world` |
 | `humans/doing_now` | – | `pai-world` |
-| `humans/faces/tracked` | – | `pai-seen`, `pai-selftest`, `pai-skills`, `pai-voice`, `pai-world` |
-| `humans/familiar` | – | `pai-voice`, `pai-world` |
+| `humans/faces/tracked` | – | `pai-seen`, `pai-selftest`, `pai-skills`, `pai-world`; by the design, not seen in the code: `pai-voice` |
+| `humans/familiar` | – | `pai-world` |
 | `humans/gestures` | – | `pai-world` |
 | `humans/hands/tracked` | – | no program |
-| `room/activity` | – | `pai-seen`, `pai-skills`, `pai-voice`, `pai-world` |
+| `room/activity` | – | `pai-seen`, `pai-skills`, `pai-world` |
 | `room/presence` | – | `pai-seen`, `pai-skills`, `pai-world` |
 | `room/stood_up` | – | `pai-seen`, `pai-skills`, `pai-world` |
 
@@ -71,7 +71,7 @@ From the hardware: the camera.
 | `camera/ring` (the design's; not seen in the code) | by the design, not seen in the code: `pai-thought` |
 | `eyes/known` | no program |
 | `eyes/photo` | no program |
-| `eyes/who` | `pai-act`, `pai-skills`, `pai-voice`; by the design, not seen in the code: `pai-cloud`; not yet: `pai-memory`, `pai-mind` |
+| `eyes/who` | `pai-act`, `pai-skills`; by the design, not seen in the code: `pai-cloud`, `pai-voice`; not yet: `pai-memory`, `pai-mind` |
 
 | It asks | Answered by |
 |---|---|
