@@ -483,7 +483,16 @@ class Chain(unittest.TestCase):
         self.assertEqual(self.broken(self.judged(STOP, said), 1), [])
         # Nobody said it, and it cut its words.
         table = self.judged(STOP, (2, 3, "Nice weather today.", False))
-        self.assertEqual(table[1][0][1][0], (chain.WRONG, "nobody said it"))
+        self.assertEqual((table[1], self.broken(table, 22)), ([], ["no stop is asked for it", "the lamp is let go again", "its words go on, to their end"]))
+        # Nobody said it, it was held for a moment, and its words went on.
+        none = [m for m in STOP if m[0] < 10.45 and m[1] != "act/progress" and m[1] != "voice/state"] + [
+            end(8, "speak", "d2-s1", "started", cause="d2"), (10.45, "gate/hold", "gate", {"scopes": []}), end(14, "speak", "d2-s1", "done", cause="d2"), (1, "act/request", "gate", {})]
+        weather = (2, 3, "Nice weather today.", False)
+        self.assertEqual(self.broken(self.judged(none, weather), 22), [])
+        self.assertEqual(self.broken(self.judged(but(none, "gate/hold", so=lambda b: not b["scopes"], scopes=["speak"]), weather), 22), ["the lamp is let go again"])
+        self.assertEqual(self.broken(self.judged(without(none, "stop/settled") + [(1, "stop/settled", "mind", {"until_us": S})], weather), 22), ["it is settled, as none"])
+        held = [m for m in none if m[0] != 14] + [end(12, "speak", "d2-s1", "stopped", why="held", cause="d2")]
+        self.assertEqual(self.broken(self.judged(held, weather), 22), ["its words go on, to their end"])
         # Said and never heard.
         deaf = self.judged([m for m in STOP if m[1] not in ("stop/heard", "gate/hold") and m[0] != 10.1] + [(1, "stop/heard", "stop", {}), (1, "gate/hold", "gate", {})],
                            (1, 1.2, "Stop.", True), said)
