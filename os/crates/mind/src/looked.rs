@@ -443,7 +443,7 @@ impl Mind {
                     return false;
                 }
             }
-            if self.senses.open() && !self.found_waits_for(one, &world) {
+            if self.senses.may_say().lets(false) && !self.found_waits_for(one, &world) {
                 let request = one
                     .request
                     .get_or_insert_with(|| request_for(&one.begins, WHAT));
@@ -633,8 +633,13 @@ mod tests {
         fn own_lines(&self) -> Vec<crate::Own> {
             self.0.own.lock().unwrap().clone()
         }
-        fn open(&self) -> bool {
-            !self.0.shut.load(Ordering::SeqCst)
+        fn may_say(&self) -> pai_msgs::GateMaySay {
+            // Put to sleep: only what a person set sounds then.
+            pai_msgs::GateMaySay::of(if self.0.shut.load(Ordering::SeqCst) {
+                pai_msgs::MaySay::Set
+            } else {
+                pai_msgs::MaySay::All
+            })
         }
         fn forgot_us(&self) -> u64 {
             self.0.forgot_us.load(Ordering::SeqCst)
@@ -704,7 +709,8 @@ mod tests {
             _: Duration,
         ) -> Result<String, String> {
             if text != REMARK {
-                assert_eq!(to, acts::SaidFor::Due, "a person asked for it");
+                let due = acts::SaidFor::Due { rings: false };
+                assert_eq!(to, due, "a person asked for it, and set no time for it");
             }
             self.0.said.lock().unwrap().push(text.to_owned());
             Ok(id.to_owned())

@@ -1137,6 +1137,15 @@ impl Senses for BusSenses {
         self.library.now()
     }
 
+    fn may_say(&self) -> pai_msgs::GateMaySay {
+        use pai_msgs::{GateMaySay, MaySay};
+        let gate = self.bus.latest(GateMaySay::TOPIC).ok().flatten();
+        gate.filter(|said| !said.expired)
+            .and_then(|said| said.parse::<GateMaySay>().ok())
+            .filter(|may| may.check().is_ok())
+            .unwrap_or_else(|| GateMaySay::of(MaySay::Nothing))
+    }
+
     fn open(&self) -> bool {
         use pai_msgs::GateSenses;
         let gate = self.bus.latest(GateSenses::TOPIC).ok().flatten();
