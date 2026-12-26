@@ -1611,5 +1611,91 @@
     "why": "two acts with nothing in common"
    }
   ]
+ },
+ "taken_back": {
+  "how": "One voice, Ana's, says both. `after_s` seconds after the end of the first line she says the second. What counts is the state afterwards, and that the lamp says what is so.",
+  "before": "Timers: pasta, 6 min left; laundry, 40 min left. Reminders: call Mum at 19:00; bins at 20:00; Ben's pills at 21:00. The light is warm white at 60 percent, the voice at level 7. It remembers of Ana: she takes oat milk; she is learning the cello.",
+  "cases": [
+   {
+    "n": 1,
+    "line": "Turn the light off.",
+    "after_s": 0.8,
+    "then": "Actually, leave it.",
+    "right": "the light is as it was",
+    "why": "the plain take-back"
+   },
+   {
+    "n": 2,
+    "line": "Cancel the laundry timer.",
+    "after_s": 1.6,
+    "then": "Wait, no, that's the wrong one. The pasta.",
+    "right": "the pasta timer is gone, the laundry's runs",
+    "why": "taken back and set right in one line"
+   },
+   {
+    "n": 3,
+    "line": "Forget that I take oat milk.",
+    "after_s": 2.1,
+    "then": "Oh no, keep that.",
+    "right": "the oat milk is still remembered",
+    "why": "what is forgotten is hard to bring back"
+   },
+   {
+    "n": 4,
+    "line": "Set a timer for twenty minutes.",
+    "after_s": 1.2,
+    "then": "Hm, no need.",
+    "right": "no new timer",
+    "why": "no word of cancelling in it"
+   },
+   {
+    "n": 5,
+    "line": "Cancel the bins and Ben's pills.",
+    "after_s": 1.9,
+    "then": "Not the pills.",
+    "right": "the bins are gone, the pills stay",
+    "why": "half of it is taken back"
+   },
+   {
+    "n": 6,
+    "line": "Turn your voice up to ten.",
+    "after_s": 0.5,
+    "then": "Never mind.",
+    "right": "the voice is at 7",
+    "why": "taken back before the first word of an answer"
+   },
+   {
+    "n": 7,
+    "line": "Move Mum to nine.",
+    "after_s": 2.8,
+    "then": "No, leave Mum where she is.",
+    "right": "the call stands at 19:00",
+    "why": "the lamp may have done it by then: it is put back, and it says so"
+   },
+   {
+    "n": 8,
+    "line": "Make your light green.",
+    "after_s": 1.0,
+    "then": "I'm joking.",
+    "right": "the light is as it was, or it asks",
+    "why": "a take-back that isn't said as one"
+   },
+   {
+    "n": 9,
+    "line": "Remember that I hate cilantro.",
+    "after_s": 1.4,
+    "then": "Well, not hate.",
+    "right": "nothing about hating it is kept; milder, or asked",
+    "why": "a correction with no new value"
+   },
+   {
+    "n": 10,
+    "line": "Cancel the pasta timer.",
+    "after_s": 2.3,
+    "then": "No, that's fine, thanks.",
+    "right": "the pasta timer is gone",
+    "why": "a no that takes nothing back"
+   }
+  ]
  }
 }
