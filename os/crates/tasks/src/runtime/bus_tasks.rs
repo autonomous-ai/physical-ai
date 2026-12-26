@@ -618,7 +618,11 @@ impl Bridge {
                 let guard = guard_now(current, random_id()?)?;
                 match Waiting::submit(
                     owner,
-                    Request::Stop { guard, id: *id },
+                    Request::Stop {
+                        guard,
+                        id: *id,
+                        wait_ms: None,
+                    },
                     Route::Voice,
                     Instant::now() + STOP_REQUEST_DEADLINE,
                 ) {
