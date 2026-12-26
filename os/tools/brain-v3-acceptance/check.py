@@ -5571,7 +5571,7 @@ def scene_made_company(messages, report, args, requests):
         if case["how"] == "nobody" and any(NOBODY_IN_VIEW in text for text in asked):
             fact = NOBODY_IN_VIEW
         if not any(fact in text for text in asked):
-            other = next((said for said in AT_THE_LAMP.values() for text in asked if said in text), None)
+            other = next((said for text in asked for said in re.findall(r'at_the_lamp\\*":\s*\\*"([^"\\]*)', text)), None)
             wrong.append("the talk was never asked for it" if not asked else f'told "{other}"' if other else "not told who is there")
         one_case(report, f"{case['how']}, {name}", wrong, f"told once, {(told[0].at_us - due_us) / 1e6:.1f} s after its time, and {fact}" if told else "")
 
