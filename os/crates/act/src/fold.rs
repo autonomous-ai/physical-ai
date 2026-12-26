@@ -47,6 +47,7 @@ pub fn ask(why: &str, now_us: u64) -> ActRequest {
             answers: None,
         },
         when: None,
+        withheld: None,
         forgot_us: None,
         drawn: None,
         work: None,
@@ -114,11 +115,9 @@ mod tests {
         }))
         .unwrap();
         let mind = MindState {
-            at_us: 2,
             thinking: why.is_none(),
             why: why.map(str::to_owned),
-            since_us: 1,
-            attends: None,
+            ..MindState::gone(2)
         };
         let view = pai_msgs::WorldView {
             signals: Some(pai_msgs::WorldSignals {

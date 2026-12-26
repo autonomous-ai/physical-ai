@@ -6,7 +6,6 @@ use crate::{Senses, WORLD_TOPIC};
 use pai_bus::service::{Client, Writer};
 use pai_bus::{Bus, Publisher};
 use pai_local_time::LocalTime;
-use pai_msgs::memory_record::Withheld;
 use serde_json::{Value, json};
 use std::collections::VecDeque;
 use std::io;
@@ -114,7 +113,6 @@ pub struct BusSenses {
     /// `act/library`, the newest.
     library: crate::library::Library,
     verdicts: Arc<Mutex<Verdicts>>,
-    steps: Arc<Mutex<Steps>>,
     /// `call/verdict`'s last pause or stop, read by a thread of its own as they come: there is
     /// one for every line heard, far more than reach the mind.
     judged: Arc<crate::held::Calls>,
@@ -607,35 +605,6 @@ impl Reads for Care {
     }
 }
 
-/// `thought/step`, and what the newest steps said.
-struct Steps {
-    told: Option<pai_bus::Subscriber>,
-    /// The newest that said what it is aware of.
-    newest: Option<pai_msgs::ThoughtStep>,
-    /// The newest the stream marked `withheld` (contract 0.124): when, and why.
-    withheld: Option<(u64, Withheld)>,
-}
-
-impl Reads for Steps {
-    fn read(&mut self) {
-        let Some(told) = &mut self.told else { return };
-        while let Ok(Some(message)) = told.recv(Duration::ZERO) {
-            // Held to the contract's checks, as every step a reader takes.
-            let step = message.parse::<pai_msgs::ThoughtStep>().ok();
-            let Some(step) = step.filter(|step| step.check().is_ok()) else {
-                continue;
-            };
-            // Also a step with nothing to be aware of: the talk it asks comes after it.
-            if let Some(why) = step.withheld {
-                self.withheld = Some((step.at_us, why));
-            }
-            if crate::awareness(&step, step.at_us).is_some() {
-                self.newest = Some(step);
-            }
-        }
-    }
-}
-
 /// `voice/turn`, and its newest verdicts by request, newest last.
 struct Verdicts {
     told: Option<pai_bus::Subscriber>,
@@ -742,35 +711,6 @@ fn subscribe_forgets_one(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
     bus.subscribe_typed(MemoryForgotOne::TOPIC, "mind", MemoryForgotOne::TYPE)
 }
 
-/// Whether a step that began at `at_us` is still current at `now_us`, both on the mind's own
-/// clock ([`crate::clock`]): younger than [`AWARE_FRESH`]. One stamped ahead of now counts as current.
-pub fn fresh(at_us: u64, now_us: u64) -> bool {
-    u128::from(now_us.saturating_sub(at_us)) < AWARE_FRESH.as_micros()
-}
-
-/// `thought/step`, from its one writer (`pai-thought.service`), checked by the kernel on a lamp.
-#[cfg(all(target_os = "linux", not(test)))]
-fn subscribe_steps(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
-    use pai_msgs::ThoughtStep;
-    bus.subscribe_from(
-        ThoughtStep::TOPIC,
-        "mind",
-        ThoughtStep::TYPE,
-        ThoughtStep::WRITERS,
-    )
-}
-
-/// Off Linux no kernel names a writer: typed only, as the mind's other topics there.
-#[cfg(not(all(target_os = "linux", not(test))))]
-fn subscribe_steps(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
-    use pai_msgs::ThoughtStep;
-    bus.subscribe_typed(ThoughtStep::TOPIC, "mind", ThoughtStep::TYPE)
-}
-
-/// How long the stream's newest awareness stays current: steps come every 5 to 15 s while the
-/// lamp is awake, and none while it sleeps, so an older one is no longer the moment.
-pub const AWARE_FRESH: Duration = Duration::from_secs(60);
-
 /// The voice's verdicts kept, newest last.
 const VERDICTS_KEPT: usize = 16;
 
@@ -778,26 +718,6 @@ impl BusSenses {
     /// Topics on `bus`, and asks on the same bus.
     pub fn new(bus: Bus) -> Self {
         Self::reading(bus.clone(), bus)
-    }
-
-    /// These senses reading the stream's steps from `steps`: the tests' seam, as a test names a
-    /// step's sender through `Bus::subscribe_from_naming` (no kernel names a test's process).
-    #[cfg(test)]
-    pub(crate) fn with_steps(self, steps: pai_bus::Subscriber) -> Self {
-        Self {
-            steps: Self::stepping(Some(steps)),
-            ..self
-        }
-    }
-
-    fn stepping(told: Option<pai_bus::Subscriber>) -> Arc<Mutex<Steps>> {
-        let steps = Arc::new(Mutex::new(Steps {
-            told,
-            newest: None,
-            withheld: None,
-        }));
-        keep_reading(&steps, "mind-steps");
-        steps
     }
 
     fn caring(told: Option<pai_bus::Subscriber>) -> Arc<Mutex<Care>> {
@@ -810,7 +730,8 @@ impl BusSenses {
         care
     }
 
-    /// As [`Self::with_steps`], for `voice/care`.
+    /// These senses reading `voice/care` from `told`: the tests' seam, as a test names its sender
+    /// through `Bus::subscribe_from_naming` (no kernel names a test's process).
     #[cfg(test)]
     pub(crate) fn with_care(self, told: pai_bus::Subscriber) -> Self {
         Self {
@@ -831,8 +752,6 @@ impl BusSenses {
                 pai_msgs::VoiceTurn::TYPE,
             )
             .ok();
-        // Subscribed from the start too: a step is an event, which keeps no value to read later.
-        let steps = subscribe_steps(&bus).ok();
         let judged = Arc::new(crate::held::Calls::default());
         match subscribe_calls(&bus, "mind_pause") {
             Ok(verdicts) => keep_calls(verdicts, Arc::clone(&judged)),
@@ -892,7 +811,6 @@ impl BusSenses {
             skills_mark: keep_skills_mark(&asks),
             library,
             verdicts,
-            steps: Self::stepping(steps),
             judged,
             asks,
         }
@@ -1422,31 +1340,6 @@ impl Senses for BusSenses {
         })
     }
 
-    fn step_withheld(&self) -> Option<(u64, Withheld)> {
-        self.steps.lock().ok().and_then(|steps| steps.withheld)
-    }
-
-    fn aware(&self) -> Option<String> {
-        let newest = {
-            let mut steps = self.steps.lock().ok()?;
-            steps.read();
-            steps.newest.clone()
-        };
-        // Aged by the step's own time, not by when it was read (Reviewer 4 on #12365). On this
-        // process's clock, as the stream stamps it: the host's on a lamp, the scene's on the
-        // virtual lamp, where the host's told every step as 25 s old (24 Dec).
-        let now = crate::clock::now_us();
-        // One told from what didn't know of the last forget may have what was forgotten in mind.
-        let forgot_us = self.said.lock().map_or(0, |mut said| {
-            said.read();
-            said.forgot_us
-        });
-        newest
-            .as_ref()
-            .filter(|step| step.forgot_us.unwrap_or(0) >= forgot_us && fresh(step.at_us, now))
-            .and_then(|step| crate::awareness(step, now))
-    }
-
     fn impulses(&self) -> Vec<pai_msgs::Impulse> {
         // The skills' kept set, in date.
         let now = crate::clock::now_us();
@@ -1783,21 +1676,27 @@ pub fn contract(decision: &Decision) -> Result<pai_msgs::MindDecision, String> {
     })
 }
 
-/// `mind/decision` on the bus.
+/// `mind/decision` and `talk/state` on the bus.
 pub struct BusDecisions {
     publisher: Mutex<Publisher>,
+    /// `talk/state`.
+    talk: Mutex<Publisher>,
 }
 
 impl BusDecisions {
     pub fn new(bus: &Bus) -> io::Result<Self> {
         let declaration = pai_msgs::MindDecision::declaration();
         let mut publisher = bus.publisher_declared(DECISION_TOPIC, &declaration, SOURCE)?;
+        let said = pai_msgs::TalkState::declaration();
+        let mut talk = bus.publisher_declared(pai_msgs::TalkState::TOPIC, &said, SOURCE)?;
         if crate::clock::other() {
             // Its stamps are that clock's, so a reader on it judges them by it.
             publisher.stamp_monotonic_clock();
+            talk.stamp_monotonic_clock();
         }
         Ok(Self {
             publisher: Mutex::new(publisher),
+            talk: Mutex::new(talk),
         })
     }
 
@@ -1817,6 +1716,18 @@ impl BusDecisions {
 }
 
 impl Decisions for BusDecisions {
+    fn talk(&self, talk: &pai_msgs::TalkState) {
+        let said = talk.check().map_err(|error| error.to_string());
+        let said = said.and_then(|()| {
+            let mut out = self.talk.lock().map_err(|error| error.to_string())?;
+            out.publish_json(talk.at_us, talk)
+                .map_err(|error| error.to_string())
+        });
+        if let Err(why) = said {
+            eprintln!("pai-mind: {} not said: {why}", pai_msgs::TalkState::TOPIC);
+        }
+    }
+
     fn publish(&self, decision: &Decision) {
         // Held to the contract's own type and checks before it goes out.
         let checked = contract(decision).and_then(|said| {
