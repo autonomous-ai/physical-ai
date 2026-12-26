@@ -720,6 +720,16 @@ enum What {
     },
 }
 
+/// The id of the newest look-up in `past` with these words that found something.
+fn found_by(past: &std::collections::VecDeque<Happening>, words: &str) -> Option<String> {
+    past.iter().rev().find_map(|past| match &past.what {
+        What::Found(found) if found.came.is_ok() && found.ask.words.trim() == words.trim() => {
+            Some(found.ask.id.clone())
+        }
+        _ => None,
+    })
+}
+
 /// What one line of a moment or of the history tells, and when it was.
 struct Line {
     at_us: u64,
@@ -3421,6 +3431,14 @@ impl Stream {
                                 return true;
                             }
                             action.args.remove(pai_msgs::MindTalk::RANG_US);
+                            // By its words the model names a look-up, by its id the voice finds it. One
+                            // that found nothing, or that nobody made, has no pages to tell.
+                            let looked_up = pai_msgs::MindTalk::LOOKED_UP;
+                            let named = action.args.remove(looked_up);
+                            let named = named.as_ref().and_then(Value::as_str);
+                            if let Some(id) = named.and_then(|words| found_by(&self.past, words)) {
+                                action.args.insert(looked_up.into(), json!(id));
+                            }
                             if action.what != pai_msgs::MindTalk::WAKE_AGAIN {
                                 return true;
                             }

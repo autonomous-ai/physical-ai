@@ -908,6 +908,11 @@ pub trait Senses: Send + Sync + 'static {
     fn web_search(&self, _query: &str) -> Result<Value, &'static str> {
         Err(search::why::UNAVAILABLE)
     }
+    /// What the thinking's look-up of this id found (`thought/found`): `{query, found_s_ago, results}`. None when it was
+    /// forgotten since, or `pai-thought` doesn't answer, and by default. Blocking.
+    fn thinking_found(&self, _id: &str) -> Option<Value> {
+        None
+    }
     /// The area a person set in the app for where the lamp stands (`setup/place`): none by default,
     /// or once they cleared it.
     fn area(&self) -> Option<String> {

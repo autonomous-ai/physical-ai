@@ -201,6 +201,8 @@ pub struct Talk {
     pub rang_us: Option<u64>,
     /// The line that step was about, not known to be the lamp's then ([`pai_msgs::MindTalk::HEARD`]).
     pub heard: Option<String>,
+    /// The look-up of the thinking's own that it tells of ([`pai_msgs::MindTalk::LOOKED_UP`]).
+    pub looked_up: Option<String>,
 }
 
 impl Talk {
@@ -298,16 +300,21 @@ words and ask if you should."
 /// model began the same story again in 1 of 48; with the answer told alone, in 24 (core-loop-m2 on
 /// #12464, 24 Dec). `since`: what the lamp said that its stream didn't know as it chose this, for
 /// its own remark: it didn't do it already ([`DID_IT`]), but a remark may no longer fit after it.
-/// `spoken`: the language of a remark of its own ([`spoken_in`]).
+/// `spoken`: the language of a remark of its own ([`spoken_in`]). `found`: what the look-up it tells of
+/// came to, told as the talk's own finds are and not by the thought's words for it.
 pub fn talk_ask(
     talk: &Talk,
+    found: Option<&Value>,
     can: bool,
     saying: bool,
     since: &Since,
     spoken: Option<&str>,
 ) -> String {
     let since = (since.as_ref()).filter(|_| talk.answers.is_none() && !saying);
-    let mut text = format!("{TALK_ASK} {}", what_to_say(talk, can));
+    let mut text = match found {
+        Some(found) => crate::looked::of_its_own(found),
+        None => format!("{TALK_ASK} {}", what_to_say(talk, can)),
+    };
     text.push_str(&talk.with);
     text.push_str(&its_work(talk, can));
     if let Some((ago, words)) = since {
@@ -416,6 +423,9 @@ impl Mind {
                 .and_then(Value::as_u64),
             chosen_us: (talk.args.get(pai_msgs::MindTalk::CHOSEN_US)).and_then(Value::as_u64),
             heard: (talk.args.get(pai_msgs::MindTalk::HEARD))
+                .and_then(Value::as_str)
+                .map(str::to_owned),
+            looked_up: (talk.args.get(pai_msgs::MindTalk::LOOKED_UP))
                 .and_then(Value::as_str)
                 .map(str::to_owned),
             answers: talk.answers.as_ref().map(|line| Answers {
@@ -775,6 +785,7 @@ impl Mind {
     /// they are being written, or none came of it.
     pub(crate) async fn word_ahead(&self, begins: &str) -> bool {
         let talk = Talk {
+            looked_up: None,
             id: format!("{begins}ahead"),
             what: crate::looked::WHAT.to_owned(),
             answers: None,
@@ -981,7 +992,13 @@ impl Mind {
             let did = known && self.did_it(&talk, &since, until).await;
             (own, since, did)
         };
-        let (time, (own, since, did), (remembered, recalled), learned, had) = tokio::join!(
+        // The pages it tells of are the thinking's to give; without them its own words are told.
+        let found = async {
+            let (senses, id) = (self.senses.clone(), talk.looked_up.clone()?);
+            let found = tokio::task::spawn_blocking(move || senses.thinking_found(&id)).await;
+            found.ok().flatten()
+        };
+        let (time, (own, since, did), (remembered, recalled), learned, had, found) = tokio::join!(
             self.time(),
             own,
             self.remembered_and(
@@ -989,7 +1006,8 @@ impl Mind {
                 self.recall(&id, &talk.what, person.clone(), false)
             ),
             self.learned(person),
-            had
+            had,
+            found
         );
         if had == Ok(true) || did {
             let kept = Taken {
@@ -1124,7 +1142,14 @@ impl Mind {
             ask: match &owed {
                 Some(Owed::Ask(ask)) => ask.clone(),
                 _ => {
-                    let mut ask = talk_ask(&talk, can, !saying.is_empty(), &since, Some(&spoken));
+                    let mut ask = talk_ask(
+                        &talk,
+                        found.as_ref(),
+                        can,
+                        !saying.is_empty(),
+                        &since,
+                        Some(&spoken),
+                    );
                     if own_words && self.somebody_in_need() {
                         ask.push_str(ONLY_A_WARNING);
                     }
