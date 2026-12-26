@@ -5230,6 +5230,7 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         lookup_started: false,
         handed_on: false,
         wishes: Vec::new(),
+        work_read: None,
         names_it: false,
         telling: crate::record::Telling::default(),
         pictures: Default::default(),
@@ -8615,6 +8616,158 @@ async fn a_question_blocking_the_next_job_reaches_the_talk_on_its_first_reply() 
     );
 }
 
+#[tokio::test]
+async fn a_promise_to_do_work_is_corrected_when_the_second_look_only_asked() {
+    for start in [Start::Asked, Start::Blocked(9)] {
+        let handed = Handed::with_start(Ok(()), start.clone());
+        let script = vec![
+            Turn::says(&["My agent is writing it."]),
+            Turn::says(&[])
+                .calling(START_TASK, json!({"task":"make a shopping list"}))
+                .undone(),
+            Turn::says(&["I only asked."]),
+        ];
+        let (mind, model, _) = tasked(script, &handed);
+        let (_, out) = hear(&mind, said_by("l-20", "Make a shopping list", Some(1))).await;
+        assert_eq!(handed.asks().len(), 1);
+        assert!(out.concat().contains("I only asked."), "{out:?}");
+        let told = model.asked()[2].messages.last().unwrap().clone();
+        let result: Value = serde_json::from_str(told["content"].as_str().unwrap()).unwrap();
+        assert_eq!(result["state"], "asked");
+        if let Start::Blocked(id) = start {
+            assert_eq!(result["waiting_for_answer_on_task"], id);
+        }
+    }
+}
+
+#[test]
+fn work_recovers_a_refusal_when_its_live_end_was_missed() {
+    use pai_msgs::ActHolds;
+    use std::time::Instant;
+    let kept = crate::outcomes::Kept::default();
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let mut out = bus
+        .publisher_declared(&ActHolds::topic("tasks"), &ActHolds::declaration(), "tasks")
+        .unwrap();
+    let mut list = ActHolds::default();
+    list.ends(serde_json::from_value(json!({"id":"ask-1","status":"stopped","kind":"work","what":"run","why":"busy","began":false,"at_us":5,"took_ms":0})).unwrap());
+    list.told("ask-1");
+    out.publish_json(6, &list).unwrap();
+    assert_eq!(kept.reply_to("ask-2", 1, Instant::now(), &bus), None);
+    assert_eq!(
+        kept.reply_to("ask-1", 1, Instant::now(), &bus),
+        Some(crate::outcomes::Began::Not("busy".to_owned()))
+    );
+}
+
+#[test]
+fn work_can_be_read_from_the_start_listener_unless_the_store_is_ambiguous() {
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let starts = Arc::new(crate::outcomes::Kept::default());
+    let tasks = tasks::ActTasks::new(bus, starts.clone());
+    let senses = Given {
+        world: Some(standing()),
+        recalled: vec![],
+        recall_wait: Duration::ZERO,
+    };
+    let mind = Mind::with_tasks(
+        Scripted::new(vec![]),
+        Arc::new(senses),
+        Arc::new(Kept::default()),
+        Stage::none(),
+        Arc::new(tasks),
+    );
+    let mut report: pai_msgs::TasksProgress = serde_json::from_value(json!({
+        "store_id": "0a1b2c3d".repeat(4), "tasks": [{"id": 12, "status": "done", "line_us": 5,
+            "person": ANA, "goal": "trains to Hue", "note": "x".repeat(299)+"…"}]}))
+    .unwrap();
+    starts.works(report.clone());
+    let offered = mind.report_for(&report.tasks).unwrap();
+    assert_eq!(offered.store_id, report.store_id);
+    report.store_id = "aa".repeat(16);
+    mind.work(&report);
+    assert!(mind.report_for(&report.tasks).is_none());
+    assert_ne!(offered.store_id, report.store_id);
+}
+
+#[tokio::test]
+async fn unconfirmed_work_is_visible_without_a_second_start() {
+    use pai_msgs::TasksRequest;
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let mut requests = bus
+        .subscribe_typed(
+            TasksRequest::TOPIC,
+            TasksRequest::READER,
+            TasksRequest::TYPE,
+        )
+        .unwrap();
+    let tasks = tasks::ActTasks::new(bus, Arc::new(crate::outcomes::Kept::default()));
+    let mut script = handing("my private list").to_vec();
+    script.extend(handing("my private list"));
+    let model = Scripted::new(script);
+    let mut world = standing();
+    world["self"]["tasks"] = json!([]);
+    let senses = Given {
+        world: Some(world),
+        recalled: vec![],
+        recall_wait: Duration::ZERO,
+    };
+    let mind = Mind::with_tasks(
+        model.clone(),
+        Arc::new(senses),
+        Arc::new(Kept::default()),
+        Stage::none(),
+        Arc::new(tasks),
+    );
+    hear(&mind, said_by("l-80", "Make my list", None)).await;
+    let (said, _) = hear(&mind, said_by("l-81", "How far is it?", None)).await;
+    let prompt = model.asked()[2].messages[0]["content"].to_string();
+    assert!(prompt.contains("hasn't said yet that it began"), "{prompt}");
+    assert!(!prompt.contains("No work has been handed over"));
+    assert!(!prompt.contains("my private list"));
+    assert_eq!(said.acts, [task("run", tasks::UNCONFIRMED)]);
+    assert!(requests.recv(Duration::from_millis(50)).unwrap().is_some());
+    assert!(requests.recv(Duration::from_millis(50)).unwrap().is_none());
+}
+
+/// A fast result can be the first report of a job. Its status reaches the
+/// talk without any claim that the agent is still at work.
+#[tokio::test]
+async fn the_handoff_says_what_the_first_report_already_knows() {
+    use crate::outcomes::Report;
+    use pai_msgs::WorkStatus;
+    for (status, why, state) in [
+        (WorkStatus::Failed, Some("folder_missing"), "failed"),
+        (WorkStatus::Failed, None, "failed"),
+        (WorkStatus::Unsure, None, "unsure"),
+        (WorkStatus::Done, None, "done"),
+        (WorkStatus::Stopped, None, "stopped"),
+    ] {
+        let report = Report {
+            status,
+            why: why.map(str::to_owned),
+            owed: true,
+        };
+        let handed = Handed::with_start(Ok(()), Start::Reported(report));
+        let call = || Turn::says(&[]).calling(START_TASK, json!({"task":"write a plan"}));
+        let (mind, model, _) = tasked(vec![call(), Turn::says(&["Okay."])], &handed);
+        let (decision, _) = hear(&mind, said_by("l-21", "Write a plan", Some(1))).await;
+        assert_eq!(decision.acts, [task("run", state)]);
+        let asks = model.asked();
+        let result = &asks[1].messages.last().unwrap()["content"];
+        let result: Value = serde_json::from_str(result.as_str().unwrap()).unwrap();
+        assert_eq!(result["state"], state);
+        assert_eq!(result["why"].as_str(), why);
+        assert_eq!(result["begun"].as_bool(), why.map(|_| false));
+        assert_eq!(result["reported_separately"], true);
+        assert_ne!(result["ok"], true);
+        assert!(result["now"].is_null());
+    }
+}
+
 /// A job is announced once. Said as it is handed over, those words were the answer, and the model isn't asked again;
 /// with nothing said, or when nobody took the work, it is.
 #[tokio::test]
@@ -9113,7 +9266,14 @@ fn a_queued_failure_has_one_teller_in_either_order() {
         if end_first {
             fail();
             if let Some(starting) = starting {
-                assert_eq!(starting.join().unwrap(), Ok(Start::Asked));
+                assert_eq!(
+                    starting.join().unwrap(),
+                    Ok(Start::Reported(crate::outcomes::Report {
+                        status: pai_msgs::WorkStatus::Failed,
+                        why: None,
+                        owed: true,
+                    }))
+                );
             }
             assert!(mind.owed.lock().unwrap().is_empty());
         }
@@ -9223,7 +9383,12 @@ async fn work_like_what_is_going_is_started_only_beside_it() {
         let started = handed.asks().iter().any(|(verb, ..)| *verb == "start");
         assert_eq!(started, starts, "{one}");
         if !starts {
-            assert_eq!(said.acts, [task("run", tasks::UNDER_WAY)]);
+            let reason = if one["waits_for"] == "turn" {
+                tasks::UNCONFIRMED
+            } else {
+                tasks::UNDER_WAY
+            };
+            assert_eq!(said.acts, [task("run", reason)]);
             let told = model.asked()[1].messages.last().unwrap()["content"].to_string();
             assert!(told.contains("(number 7), asked for"), "{told}");
             assert!(
@@ -16459,6 +16624,54 @@ async fn what_its_words_left_undone_is_done_behind_them() {
         assert_eq!(shown[1]["content"], undone::NOTHING);
         let remembers = |ask: &&(&str, String, Value)| ask.0 == "memory/remember";
         assert_eq!(stage.asked().iter().filter(remembers).count(), kept);
+    }
+}
+
+/// A look back sends the work after the person has heard the promise.
+/// A slow agent leaves the start open. A refusal still needs to be told.
+#[tokio::test]
+async fn a_slow_agent_does_not_repeat_the_handoff_on_a_look_back() {
+    let first = "I'll ask my agent to write it.";
+    for (reply, start, correction) in [
+        (Ok(()), Start::Asked, None),
+        (
+            Ok(()),
+            Start::Taken {
+                asked_us: 10,
+                taken_us: 11,
+            },
+            None,
+        ),
+        (
+            Err("no_agent_there".to_owned()),
+            Start::Asked,
+            Some("No agent is available."),
+        ),
+    ] {
+        let handed = Handed::with_start(reply, start);
+        let script = vec![
+            Turn::says(&[first]),
+            Turn::says(&["nothing"])
+                .calling(START_TASK, json!({"task":"write a plan"}))
+                .undone(),
+            match correction {
+                Some(words) => Turn::says(&[words]),
+                None => Turn::says(&["I'll ask ", "my agent ", "to write it!"]),
+            },
+        ];
+        let (mind, model, _) = tasked(script, &handed);
+        let (_, out) = hear(&mind, said_by("l-21", "Write a plan", Some(1))).await;
+        let words = out.concat();
+        assert_eq!(handed.asks().len(), 1);
+        assert_eq!(model.asked().len(), 3);
+        let expected = match correction {
+            Some(why) => format!("{first} {why}"),
+            None => first.to_owned(),
+        };
+        assert_eq!(
+            words.split_whitespace().collect::<Vec<_>>().join(" "),
+            expected
+        );
     }
 }
 

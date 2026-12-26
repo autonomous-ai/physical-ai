@@ -7,7 +7,7 @@
 //!   going, the model is given them and asks which.
 use crate::asked_first::Reply;
 use crate::bus_door::SOURCE;
-use crate::outcomes::Began;
+use crate::outcomes::{Began, Report};
 use pai_bus::Bus;
 use pai_bus::service::Writer;
 use pai_msgs::{ActAskReply, ActFrom, ActRequest, Claim, TasksRequest};
@@ -26,11 +26,13 @@ pub const WORK_BEGUN: &str = "Your agent is doing it now. You are told when it i
 pub const WORK_ASKED: &str = "Your agent has been asked, and hasn't said yet that it began. Once it \
                               has, it is among the work you are told of; if it can't, you are told \
                               that too.";
+/// Nothing new was started while an earlier request is unconfirmed.
+pub const UNCONFIRMED: &str = "start_unconfirmed";
 /// Why nothing was started: such work is going already. The model is given it.
 pub const UNDER_WAY: &str = "already_under_way";
 /// What the talk is told then. Whether they want it a second time, or mean other work, is the
 /// model's to say, and it says it by asking again ([`BESIDE`]).
-pub const WORK_UNDER_WAY: &str = "Nothing new was started: this is going already. If it is what they \
+pub const WORK_UNDER_WAY: &str = "Nothing new was started. Here is the earlier request. If it is what they \
                                   mean, tell them how it stands. If they want it once more, or this \
                                   is other work, call again with `beside` true.";
 /// The argument by which work is started beside what is going.
@@ -579,6 +581,8 @@ pub enum Start {
     Asked,
     /// The service has recorded the request, but no start is confirmed.
     Taken { asked_us: u64, taken_us: u64 },
+    /// The report or end reached the talk before the first reply.
+    Reported(Report),
     /// A question on this job has to be answered before the next can begin.
     Blocked(u64),
 }
@@ -589,6 +593,11 @@ pub trait Tasks: Send + Sync + 'static {
     /// The work, in the person's words (private: only on the ask), started under the ask's id: a
     /// `skill`, or with none any other.
     fn start(&self, ask: &TaskAsk, skill: Option<&str>, task: &str) -> Result<Start, String>;
+    /// The last report from the reader that answers starts.
+    fn progress(&self) -> Option<Arc<pai_msgs::TasksProgress>> {
+        None
+    }
+
     /// The asks that came to [`Start::Asked`] and of which `pai-tasks` has said nothing yet.
     fn unanswered(&self) -> Vec<TasksRequest> {
         Vec::new()
@@ -738,6 +747,10 @@ fn by(ask: &TaskAsk) -> Value {
 }
 
 impl Tasks for ActTasks {
+    fn progress(&self) -> Option<Arc<pai_msgs::TasksProgress>> {
+        self.outcomes.progress()
+    }
+
     fn change_skill(&self, ask: &TaskAsk, what: &str, work: &str) -> Result<Value, String> {
         use std::io::{BufRead, BufReader, Read, Write};
         use std::os::unix::net::UnixStream;
@@ -830,14 +843,24 @@ impl Tasks for ActTasks {
                     return true;
                 }
                 one.in_call = false;
-                matches!(reply, None | Some(Began::Blocked(_)))
+                matches!(
+                    reply,
+                    None | Some(Began::Blocked(_) | Began::AwaitingFailure)
+                )
             });
             drop(pending);
             match reply {
                 Some(Began::Begun(on)) => return Ok(Start::Begun(on)),
                 Some(Began::Not(why)) => return Err(why),
-                // Its failure is news of its own: here it is only no beginning.
-                Some(Began::Never) => return Ok(Start::Asked),
+                Some(Began::Reported(report)) => return Ok(Start::Reported(report)),
+                // Keep following the request until the report arrives or its publisher leaves.
+                Some(Began::AwaitingFailure) => {
+                    return Ok(Start::Reported(Report {
+                        status: pai_msgs::WorkStatus::Failed,
+                        why: None,
+                        owed: true,
+                    }));
+                }
                 // Under the same number: work that did begin is not begun a second time.
                 Some(Began::Lost) => {}
                 Some(Began::Blocked(id)) => return Ok(Start::Blocked(id)),
@@ -886,7 +909,7 @@ impl Tasks for ActTasks {
                 .outcomes
                 .reply_to(&request.id, request.at_us, Instant::now(), &self.bus)
             {
-                Some(Began::Begun(_) | Began::Never) => return false,
+                Some(Began::Begun(_) | Began::Reported(_)) => return false,
                 Some(Began::Not(why)) => {
                     refused.push((request.clone(), why));
                     return false;
@@ -902,7 +925,7 @@ impl Tasks for ActTasks {
                         *request = again;
                     }
                 }
-                None | Some(Began::Blocked(_)) => {}
+                None | Some(Began::Blocked(_) | Began::AwaitingFailure) => {}
             }
             true
         });
