@@ -15091,6 +15091,7 @@ mod tests {
             mail.clone(),
             back,
             load("skills/posture"),
+            load("skills/music-sway"),
         ]));
         let of = |name: &str| listed.iter().find(|one| one.skill == name).unwrap();
         assert_eq!(of("morning-mail").when, when);

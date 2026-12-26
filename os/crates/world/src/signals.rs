@@ -322,11 +322,12 @@ impl Signals {
             .map_or(began(seen.for_s), |was| was.since_us);
         let down = seen.state == Activity::HeadDown;
         if down {
-            // A glance up ends it no more than a look away ends the sitting.
+            // A glance up ends it no more than a look away ends the sitting: counted to when it went
+            // down again, as the eyes may be quiet for a while since.
             let gap_us = u64::from(RoomActivity::SITTING_GAP_S) * 1_000_000;
             let goes_on = self
                 .down
-                .filter(|(_, until)| at_us.saturating_sub(*until) <= gap_us);
+                .filter(|(_, until)| since_us.saturating_sub(*until) <= gap_us);
             self.down = Some((goes_on.map_or(since_us, |(since, _)| since), at_us));
         }
         let this_sitting = |since: u64| sitting_since_us.is_some_and(|sat| since >= sat);
