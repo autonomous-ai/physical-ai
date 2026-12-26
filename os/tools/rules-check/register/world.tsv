@@ -1,6 +1,7 @@
 world/happened.rs LINES_KEPT	plumbing	a bound on memory: the lines known by id, with no words
 world/here.rs HELD_US	plumbing	`RoomPresence::SOMEONE_WITHIN_S` in microseconds: a voice holds somebody as long as a face does, as it did in pai-eyes
 world/lib.rs PENDING_MOST	plumbing	a bound on memory: lines whose verdict hasn't come
+world/sounds.rs WINDOWS_KEPT	plumbing	how many of the ears' windows are kept to find the ones a sudden sound lies in, twice as many as can hold one
 world/speaker.rs AHEAD	signal	how much better one face's lips must fit a line than another's to be the ones that said it: under it nobody is named; counted on 654 lines of two people in view
 world/speaker.rs DID_NOT	signal	the eyes' own bar (SPAN_ASD_VETO) for lips that don't fit the sound: under it for everybody in view, somebody unseen said the line
 world/speaker.rs KEPT_US	plumbing	a bound on memory, as in speaking_faces.rs: looks older than any line

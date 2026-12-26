@@ -14,6 +14,7 @@ msgs/brain_act.rs ActNow::LASTS	plumbing	how long a message is good for once its
 msgs/brain_asks.rs BodyMoveRequest::FELT	plumbing	The names of the moves drawn for a feeling, as NAMED names the rest: the list a model is told leaves them out, since it names the feeling itself.
 msgs/brain_asks.rs BodyMoveRequest::WORDS	plumbing	The words a step may ask the body for in its own way, moved here from pai-act, which reads them: a look by such a word is a move of the body, not an act that can be stopped.
 msgs/brain_asks.rs TalkPiece::MOST_BYTES	plumbing	The size limit of one piece on the bus, as any voice/say's; a longer text goes in more pieces
+msgs/brain_happened.rs SoundGuess::MOST	plumbing	the most names told of one sound, so that a message and a model's line stay short; which come first is the sound model's own order
 msgs/brain_happened.rs WorldHappened::ENTRIES_MOST	plumbing	a bound on the message's size: past it the oldest entry goes
 msgs/brain_happened.rs WorldHappened::WORDS_MOST	plumbing	a bound on the message's size, in bytes of words: past it the oldest entry goes
 msgs/brain_thought.rs ActRequest::FILE_MOST	plumbing	a bound on the message's size, in bytes of a recording's path
