@@ -1688,6 +1688,7 @@ impl Call {
                 let offset = (i128::from(at) - i128::from(line.start_us)) / 1_000;
                 Some((i64::try_from(offset).ok()?, score))
             }),
+            over_words: known.is_some_and(|line| line.over_words),
             stop: known.is_some_and(|line| line.sound_open || line.reconsider.is_some()),
         }
     }
