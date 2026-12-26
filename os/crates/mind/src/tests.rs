@@ -3395,16 +3395,15 @@ fn a_line_heard_to_its_last_letter_is_not_cut() {
         let mut voice = bus
             .publisher_declared(SaidLine::TOPIC, &SaidLine::declaration(), "voice")
             .unwrap();
-        let mut ends = bus
-            .publisher_declared(RobotOutcome::TOPIC, &RobotOutcome::declaration(), "voice")
-            .unwrap();
+        let mut ends = pai_ipc::act_ends::ActEnds::on(&bus, "voice").unwrap();
         let line = json!({"text": "One day. Then a whale came.", "by": "lamp", "source": "reply",
             "cut": true, "ask": "d-1-s1"});
         voice.publish_json(crate::clock::now_us(), &line).unwrap();
         let end = json!({"ask": "d-1-s1", "cause": "d-1", "who": "voice", "what": "say",
             "outcome": "cut", "why": "cancelled", "by": "pai-act", "at_us": 1, "took_ms": 900,
             "heard": heard});
-        ends.publish_json(crate::clock::now_us(), &end).unwrap();
+        let end: RobotOutcome = serde_json::from_value(end).unwrap();
+        ends.tell(crate::clock::now_us(), &end).unwrap();
         let own = senses.own_lines();
         assert_eq!((own.len(), own[0].cut), (1, cut), "{own:?}");
     }
@@ -3517,9 +3516,7 @@ fn a_question_broken_off_as_its_last_word_ends_was_heard_last() {
         let mut voice = bus
             .publisher_declared(SaidLine::TOPIC, &SaidLine::declaration(), "voice")
             .unwrap();
-        let mut ends = bus
-            .publisher_declared(RobotOutcome::TOPIC, &RobotOutcome::declaration(), "voice")
-            .unwrap();
+        let mut ends = pai_ipc::act_ends::ActEnds::on(&bus, "voice").unwrap();
         for (ask, text, heard) in lines {
             let line =
                 json!({"text": text, "by": "lamp", "source": "reply", "cut": true, "ask": ask});
@@ -3528,7 +3525,8 @@ fn a_question_broken_off_as_its_last_word_ends_was_heard_last() {
             let end = json!({"ask": ask, "cause": "d-1", "who": "voice", "what": "say",
                 "outcome": "cut", "why": "cancelled", "by": "pai-act", "at_us": 1, "took_ms": 900,
                 "heard": heard});
-            ends.publish_json(crate::clock::now_us(), &end).unwrap();
+            let end: RobotOutcome = serde_json::from_value(end).unwrap();
+            ends.tell(crate::clock::now_us(), &end).unwrap();
         }
         asked_first::heard_last(&senses.own_lines(), Duration::from_secs(60))
     };
