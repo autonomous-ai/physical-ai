@@ -1,6 +1,6 @@
 //! What the speaker played, beside what the microphone heard: one block of the one for each block of the other, so
 //! that the canceller can take it out. The two devices have clocks of their own; `pai_audio::drift` follows the
-//! difference, as it does in the old voice, whose numbers these are (`tests/as_today.rs`).
+//! difference, as it did in the old voice, whose numbers these are (`tests/as_it_was.rs`).
 use pai_audio::{
     CAPTURE_RATE, CAPTURE_SAMPLES, EchoProcessor, RENDER_RATE, RENDER_SAMPLES, Result,
     drift::{CAPACITY_FRAMES, Controller, Resampler, TARGET_FRAMES},
