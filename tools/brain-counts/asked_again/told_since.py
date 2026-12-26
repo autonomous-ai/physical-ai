@@ -46,15 +46,16 @@ def happen(text, since, news, people):
     return f"{head}The picture: {picture}\n{rest}"
 
 
-for one in json.load(open(pathlib.Path(__file__).parent / "real.json")):
-    at = one["at"]
-    if at not in KEPT:
-        continue
-    for case, kind, since, news, people in CASES:
-        for variant in ("as it was", "kept"):
-            body = copy.deepcopy(one["body"])
-            messages = body["messages"]
-            if variant == "kept":
-                kept(at, messages)
-            messages[-1]["content"] = happen(messages[-1]["content"], since, news, people)
-            print(json.dumps({"at": at, "case": case, "kind": kind, "variant": variant, "body": body}, ensure_ascii=False))
+if __name__ == "__main__":
+    for one in json.load(open(pathlib.Path(__file__).parent / "real.json")):
+        at = one["at"]
+        if at not in KEPT:
+            continue
+        for case, kind, since, news, people in CASES:
+            for variant in ("as it was", "kept"):
+                body = copy.deepcopy(one["body"])
+                messages = body["messages"]
+                if variant == "kept":
+                    kept(at, messages)
+                messages[-1]["content"] = happen(messages[-1]["content"], since, news, people)
+                print(json.dumps({"at": at, "case": case, "kind": kind, "variant": variant, "body": body}, ensure_ascii=False))
