@@ -2435,7 +2435,9 @@ impl Mind {
     fn ask_marked(&self, answer: &mut Answer, at: u32, worded: bool) {
         let mut waiting = std::mem::take(&mut answer.waiting);
         let acts = answer.marks.acts();
-        if let Some(mark) = marks::at_word(&mut waiting, acts, worded, &mut answer.held) {
+        let mut made = None;
+        if let Some((mark, act)) = marks::at_word(&mut waiting, acts, worded, &mut answer.held) {
+            made = act;
             let heard = mark.heard(answer.feels + 1, at, answer.feels == 0);
             answer.feeling = Some(mark);
             if worded
@@ -2495,6 +2497,8 @@ impl Mind {
                 answer.acts.extend(mark.act());
             }
         }
+        // The feeling's own move has begun as any act has: the first mark that names it is that one.
+        answer.begun.extend(made);
     }
 
     /// One piece of text to the door. Before the first words, the decision is said: pai-world

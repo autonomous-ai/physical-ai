@@ -49,13 +49,14 @@ pub enum Marked {
 
 /// One gesture per word for the feeling that begins there, unless the model supplied
 /// its own. Return the feeling itself for when the line is complete. `held` is the one the lamp
-/// feels: every reply names its feeling, so one that goes on moves nothing again.
+/// feels: every reply names its feeling, so one that goes on moves nothing again. With it the act that
+/// the feeling makes here, if any.
 pub fn at_word<'a>(
     marks: impl IntoIterator<Item = &'a mut Marked>,
     acts: &ActLibrary,
     worded: bool,
     held: &mut Option<FeltKind>,
-) -> Option<Marked> {
+) -> Option<(Marked, Option<String>)> {
     let mut last = None;
     let mut moving = false;
     for mark in marks {
@@ -68,30 +69,43 @@ pub fn at_word<'a>(
     let mark = last?;
     let feeling = mark.clone();
     let now = feeling.felt();
+    let mut made = None;
     if worded
         && !moving
         && now != *held
         && let Some(gesture) = mark.gesture(acts)
     {
+        if let Marked::Act(name) = &gesture {
+            made = Some(name.clone());
+        }
         *mark = gesture;
     }
     *held = now;
-    Some(feeling)
+    Some((feeling, made))
 }
 
-/// A self-started line arrives a clause at a time, with offsets in characters.
+/// A self-started line arrives a clause at a time, with offsets in characters. The first mark after a
+/// feeling that names the act the feeling has just made is that act: "[feel sad] Oh. [droop] That
+/// stings" droops once.
 pub fn at_words(
     words: &str,
-    marks: &mut [(Marked, usize)],
+    marks: &mut Vec<(Marked, usize)>,
     acts: &ActLibrary,
     held: &mut Option<FeltKind>,
 ) -> Option<Marked> {
     let end = words.trim_end().chars().count();
-    let mut feeling = None;
+    let (mut feeling, mut made) = (None, Vec::new());
     for group in marks.chunk_by_mut(|a, b| a.1 == b.1) {
-        let worded = group[0].1 < end;
-        if let Some(mark) = at_word(group.iter_mut().map(|(mark, _)| mark), acts, worded, held) {
+        let at = group[0].1;
+        let here = group.iter_mut().map(|(mark, _)| mark);
+        if let Some((mark, act)) = at_word(here, acts, at < end, held) {
             feeling = Some(mark);
+            made.extend(act.map(|act| (Marked::Act(act), at)));
+        }
+    }
+    for (act, since) in made {
+        if let Some(again) = (marks.iter()).position(|(mark, at)| *mark == act && *at > since) {
+            marks.remove(again);
         }
     }
     feeling
