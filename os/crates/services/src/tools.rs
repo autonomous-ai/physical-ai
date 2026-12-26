@@ -296,10 +296,8 @@ pub fn read_of(linked: &[&str]) -> Option<OfferedFunction> {
     }
     Some(OfferedFunction {
         description: format!(
-            "Read in the accounts they linked to you: their mail, their calendar, their files and \
-             work. What somebody wrote to them and when an appointment of theirs is stand there, and \
-             not in front of you or among the reminders you keep. What comes a little later you tell \
-             them then. What each has, \
+            "Read in the accounts they linked to you, when they ask about their mail, calendar, \
+             files or work there. What comes a little later you tell them then. What each has, \
              with the arguments each takes: {told}."
         ),
         parameters,

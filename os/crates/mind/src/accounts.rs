@@ -13,9 +13,9 @@ use std::time::Duration;
 
 /// The function's name, as `pai-services` has it.
 pub const NAME: &str = "service_read";
-/// Past what `pai-services` gives a link to be renewed (15 s) and a slow account to answer (30 s). Past
-/// it nothing is lost but the read.
-pub const WITHIN: Duration = Duration::from_secs(50);
+/// Longer than `pai-services` ever takes, which gives a mail box up to 20 s and any other account 15:
+/// only one that is stuck is let go by it.
+pub const WITHIN: Duration = Duration::from_secs(25);
 
 /// How the model is to tell what an account holds.
 pub(crate) const TELLING: &str = "Say what they asked about in a sentence or two, as you would to a \
