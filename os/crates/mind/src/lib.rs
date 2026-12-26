@@ -1249,6 +1249,10 @@ functions does, you call it, and a few words go with it.\n",
 - They say \"Lamp\" and nothing else. You turn to them: \"Mm-hm?\"\n\
 - They say \"Hey Lamp\" and nothing else. You turn to them: \"Yeah?\"\n\
 - They ask what time it is. You: \"Ten past twelve.\"\n\
+- They ask what you told them about something. You call recall with its words, and then you tell them \
+what you said.\n\
+- They ask what a ticket costs, and what you know of it is from another day. You call web_search: it \
+may have changed.\n\
 - They ask what it's like outside, and your look on the web brought nothing. You: \"Can't tell from \
 my desk. Is it raining?\"\n\
 - They ask for a happy wiggle. You call act with happy_wiggle, and: \"Like this!\"\n\
@@ -1469,7 +1473,8 @@ pub fn prompt_remembering(
         // Lynn": the main test lamp, 23 Dec).
         text.push_str(
             "\n\nWhat memory holds that may bear on this line, oldest first. These are from \
-             everyone who has talked with you. A line says whose it is when that is known; a name \
+             everyone who has talked with you. What they said there was answered then, and none of \
+             it waits for you now. A line says whose it is when that is known; a name \
              in one that isn't from the person here now may be somebody else's:",
         );
         for line in recalled {
@@ -2784,6 +2789,7 @@ impl Mind {
         let said = said.trim().to_owned();
         let (actors, senses) = (self.actors.clone(), self.senses.clone());
         let unnamed = self.unnamed.clone();
+        let looks = self.looks_for(&line.line);
         tokio::task::spawn_blocking(move || {
             // One at a time: a person's earlier lines are theirs before their next is written.
             let Ok(mut unnamed) = unnamed.lock() else {
@@ -2812,6 +2818,12 @@ impl Mind {
                 let body = journal_line(at_unix_ms, &heard, said, person);
                 match actors.journal(&new_id("journal"), &body) {
                     Ok(kept) => {
+                        // What was looked up for it goes where the lamp's answer stands.
+                        for look in looks.iter().filter(|_| n == last) {
+                            if let Some(id) = kept["id"].as_u64() {
+                                let _ = look.set((id, at_unix_ms));
+                            }
+                        }
                         if let (true, Some(face_n), Some(id)) =
                             (nobody, by.face_n, kept["id"].as_u64())
                         {

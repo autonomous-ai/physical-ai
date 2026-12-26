@@ -156,7 +156,8 @@ impl Operation {
             }
             // The mind's two writes, on the one write service: a thing kept
             // (`remember`, the default) or a line it answered (`append`),
-            // with who said it once the eyes know them (`whose`).
+            // with who said it once the eyes know them (`whose`) and what was
+            // looked up for it once that is told (`found`).
             Self::Remember if unit == Some(MIND.unit) => match op {
                 // In place of a kept thing, by the number a recall gave it (0.239).
                 None | Some("remember") if object.contains_key("replaces") => {
@@ -166,7 +167,7 @@ impl Operation {
                 None | Some("remember") => {
                     object.insert("op".into(), "keep".into());
                 }
-                Some("append" | "whose") => {}
+                Some("append" | "whose" | "found") => {}
                 Some(_) => return Err(denied()),
             },
             // `pai-learn`'s two reads of the store: the talk after the last

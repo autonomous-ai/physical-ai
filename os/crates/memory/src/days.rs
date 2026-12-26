@@ -178,6 +178,7 @@ impl Record {
                 at_unix_ms: self.at_unix_ms,
                 heard: self.heard.clone(),
                 said: self.said.clone(),
+                found: self.text.clone(),
             })),
             "kept" => Some(Entry::Kept(Kept {
                 id: self.id,
@@ -2699,7 +2700,7 @@ impl Days {
     /// oldest first ([`Self::exchanges_forget`]).
     fn exchanges_about(&self, person: &Person, subjects: &[Vec<String>]) -> Result<Vec<u64>> {
         let mut statement = self.db.prepare(
-            "SELECT id,heard,said FROM entries WHERE person=?1 AND kind='exchange' ORDER BY id",
+            "SELECT id,heard,said||' '||text FROM entries WHERE person=?1 AND kind='exchange' ORDER BY id",
         )?;
         Ok(statement
             .query_map([person.as_str()], |r| {

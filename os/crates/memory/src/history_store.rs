@@ -14,8 +14,9 @@
 //! What a known person says stands with the room's lines, with who said it,
 //! so it is on both lists. Lines go by their number in the whole store.
 use crate::days::{Days, Result};
-use crate::store::Person;
-use rusqlite::params;
+use crate::search;
+use crate::store::{self, Person};
+use rusqlite::{OptionalExtension, params};
 use serde_json::{Value, json};
 
 /// The request that tells the epoch and each scope's last id.
@@ -121,6 +122,37 @@ impl Days {
         }
         tx.commit()?;
         Ok(theirs)
+    }
+}
+
+impl Days {
+    /// What the lamp looked up for the room's line `id` of the time `at` and told them, beside what
+    /// it answered at once: a line that is gone, or whose time is another's, gets nothing. Whether
+    /// it did.
+    pub fn found(&mut self, id: u64, at: u64, text: &str) -> Result<bool> {
+        let tx = self.db.transaction()?;
+        let line = tx
+            .query_row(
+                "SELECT rid,heard,said,text FROM entries WHERE person=?1 AND id=?2 AND at_unix_ms=?3 AND kind='exchange'",
+                params![Person::EVERYONE, id, at],
+                |r| Ok((r.get::<_, u64>(0)?, [r.get(1)?, r.get(2)?, r.get(3)?])),
+            )
+            .optional()?;
+        let Some((rid, [heard, said, before])): Option<(u64, [String; 3])> = line else {
+            return Ok(false);
+        };
+        // Two things may be looked up for one line.
+        let text = store::tidy(&format!("{before} {text}"), store::SAID_BYTES);
+        tx.execute(
+            "UPDATE entries SET text=?2 WHERE rid=?1",
+            params![rid, text],
+        )?;
+        tx.execute(
+            "UPDATE search SET body=?2 WHERE rowid=?1",
+            params![rid, search::text(&format!("{heard} {said} {text}"))],
+        )?;
+        tx.commit()?;
+        Ok(true)
     }
 }
 
@@ -304,6 +336,49 @@ mod tests {
         assert_eq!(gone["ok"], true, "{gone}");
         let room = ask(&mut store, json!({"op":"said_after","after":0}));
         assert_eq!(room["exchanges"].as_array().unwrap().len(), 2, "{room}");
+        drop(store);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// What was looked up for a line stands with it, is found by its own words, and goes with it.
+    #[test]
+    fn what_was_found_stands_with_the_line_it_was_asked_in() {
+        let dir = dir("found");
+        let mut store = open(&dir);
+        let line = json!({"op":"append","at_unix_ms":NOON,"heard":"is the museum open?","said":"One moment."});
+        ask(&mut store, line);
+        let mut found = |id: u64, at: u64| {
+            let text = "On Fridays until nine.";
+            ask(
+                &mut store,
+                json!({"op":"found","id":id,"at_unix_ms":at,"text":text}),
+            )["found"]
+                .clone()
+        };
+        assert_eq!(found(1, NOON), true);
+        assert_eq!(found(1, NOON + 1), false, "another line's time");
+        assert_eq!(found(2, NOON), false, "no such line");
+        for words in ["museum", "nine"] {
+            let told = ask(&mut store, json!({"op":"recall","query":words}));
+            let entries = told["entries"].as_array().unwrap();
+            assert_eq!(entries.len(), 1, "{words}: {told}");
+            assert_eq!(entries[0]["said"], "One moment.");
+            assert_eq!(entries[0]["found"], "On Fridays until nine.");
+        }
+        let more = json!({"op":"found","id":1,"at_unix_ms":NOON,"text":"It costs ten."});
+        assert_eq!(ask(&mut store, more)["found"], true);
+        let told = ask(&mut store, json!({"op":"recall","query":"museum"}));
+        assert_eq!(
+            told["entries"][0]["found"], "On Fridays until nine. It costs ten.",
+            "two things looked up for one line"
+        );
+        let gone = ask(
+            &mut store,
+            json!({"op":"exchanges_forget","about":[["nine"]]}),
+        );
+        assert_eq!(gone["ok"], true, "{gone}");
+        let told = ask(&mut store, json!({"op":"recall","query":"museum"}));
+        assert_eq!(told["entries"], json!([]), "{told}");
         drop(store);
         std::fs::remove_dir_all(&dir).unwrap();
     }

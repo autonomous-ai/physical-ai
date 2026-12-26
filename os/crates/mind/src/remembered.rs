@@ -193,8 +193,8 @@ pub fn tool() -> Value {
     json!({"type": "function", "function": {
         "name": RECALL,
         "description": "Think back, when what someone asks about isn't in what you were told here: \
-            what they said, what you did together, how a day was. Give the words it would have been \
-            said in, the days, or both.",
+            what they said, what you answered, what you did together, how a day was. Give the words \
+            it would have been said in, the days, or both.",
         "parameters": {"type": "object", "properties": {
             "words": {"type": "string"},
             "from": {"type": "string", "description": "the first day, YYYY-MM-DD"},
