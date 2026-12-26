@@ -7820,9 +7820,8 @@ fn tasks_refused(skill: &str, calls: &[Call], tasks: &Tasks) -> Option<String> {
 /// A skill's `do.task` that came due (#6305, [`pai_skills::task`]),
 /// handed over on a thread of its own ([`pai_skills::task::hand`]): only
 /// with the switch on and the owner's yes for its folder as it is now and
-/// its grants, one at a time a skill, within the day's bounds; with no yes,
-/// the voice is asked to say the read-back and ask for it (`task_yes`,
-/// [`pai_skills::task::ask_yes`]). The journal says what became of it,
+/// its grants, one at a time per skill, within the day's bounds.
+/// The journal says what became of it,
 /// never the task's words. What its agent found, when pai-tasks' answer
 /// carries it (any run whose runner keeps it, as exact words,
 /// [`pai_skills::task::told`]), is said in `room`: as soon as it ended,
@@ -7840,8 +7839,7 @@ fn hand_task(skill: &str, step: pai_skills::task::TaskStep, tasks: &Tasks, mut r
     // Its quiet lifted and its not-ready line only with
     // `PAI_TOLD_WHEN_ASKED` (#7180), as before; its failure answered in
     // the asking conversation only with `PAI_SKILL_TASK_SURE` (#7363).
-    // Asked aloud just now: its yes asked as the lamp's next line (#8414).
-    let (asked_at, ask) = pai_skills::task::take_yes_ask(skill);
+    let asked_at = pai_skills::task::take_asked_by_voice(skill);
     let owners = pai_skills::task::take_asked_by_owner(skill);
     // Started for the voice's named call (#8475): taken here, on the main
     // loop, before any other run of the skill can begin.
@@ -7862,9 +7860,6 @@ fn hand_task(skill: &str, step: pai_skills::task::TaskStep, tasks: &Tasks, mut r
             socket: socket.as_deref(),
             asked_aloud,
         };
-        // The yes asked aloud: the voice builds the read-back itself from
-        // the skill on the lamp; this asks only for it, by the skill's name.
-        let say_yes = || say(&say_socket, "say", &skill, ask.clone(), &[], || {});
         // A failed run's told line, and whether pai-tasks said `busy`, so
         // it waits its turn (`pai_skills::task_sure`).
         let found = std::cell::Cell::new(None);
@@ -7960,16 +7955,7 @@ fn hand_task(skill: &str, step: pai_skills::task::TaskStep, tasks: &Tasks, mut r
             stopped.set(false);
             ran.set(None);
             tried.once(|| {
-                pai_skills::task::hand(
-                    &skill,
-                    &step,
-                    &folder,
-                    &grants,
-                    place,
-                    unix_ms(),
-                    send,
-                    say_yes,
-                )
+                pai_skills::task::hand(&skill, &step, &folder, &grants, place, unix_ms(), send)
             })
         };
         let said = pai_skills::task_sure::hand_in_turn(
@@ -8068,9 +8054,7 @@ fn hand_task(skill: &str, step: pai_skills::task::TaskStep, tasks: &Tasks, mut r
 /// socket line to pai-control) and starts the fence (`unshare`, mounts,
 /// `python3`). No agent, no Harness, no network.
 fn hand_run(skill: &str, step: pai_skills::task::TaskStep, tasks: &Tasks) {
-    // Asked aloud just now, the yes is asked as the lamp's next line
-    // (#8414); a trigger's or a schedule's waits for the quiet as before.
-    let (asked_at, ask) = pai_skills::task::take_yes_ask(skill);
+    let asked_at = pai_skills::task::take_asked_by_voice(skill);
     let by_words = asked_at.is_some();
     let _ = pai_skills::task::take_asked_by_owner(skill);
     // Started for the voice's named call (#8475), taken on the main loop.
@@ -8091,7 +8075,6 @@ fn hand_run(skill: &str, step: pai_skills::task::TaskStep, tasks: &Tasks) {
             socket: socket.as_deref(),
             asked_aloud,
         };
-        let say_yes = || say(&say_socket, "say", &skill, ask.clone(), &[], || {});
         let outcome = std::cell::Cell::new(None);
         let send = |socket: &Path, line: &str| {
             // Asked stopped while it waited for its yes (SubDarren's P2 on
@@ -8116,16 +8099,8 @@ fn hand_run(skill: &str, step: pai_skills::task::TaskStep, tasks: &Tasks) {
             outcome.set(Some(pai_skills::task::run_outcome(&skill, &sent, by_words)));
             sent
         };
-        let handed = pai_skills::task::hand(
-            &skill,
-            &step,
-            &folder,
-            &grants,
-            place,
-            unix_ms(),
-            send,
-            say_yes,
-        );
+        let handed =
+            pai_skills::task::hand(&skill, &step, &folder, &grants, place, unix_ms(), send);
         eprintln!(
             "pai-skills: skill:{skill}: {} ({} ms)",
             handed.replacen("do.task", "do.run", 1),

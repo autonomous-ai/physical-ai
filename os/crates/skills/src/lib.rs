@@ -1349,7 +1349,7 @@ pub struct Frame {
 }
 
 /// The say service's priority for a skill's own words when its say names
-/// none: the voice's normal one (`crate::lines::NORMAL_PRIORITY`).
+/// none: the normal priority.
 pub const SAY_PRIORITY: u8 = 5;
 /// The highest priority a skill's say may ask (#1684): 8, a due reminder's,
 /// which the voice says after a second of quiet. 9 is the voice's own.
@@ -6350,7 +6350,7 @@ fn manifest(
 }
 
 /// Whether `path` is a sound the voice will play, by the voice's own check
-/// (`crate::lines::read_sound`: a regular file, not a link, of 16-bit
+/// (`crate::wav::read_sound_bytes`: a regular file, not a link, of 16-bit
 /// mono PCM at 24 kHz, at most 3 s, no 10 ms louder than -30 dBFS RMS and
 /// no peak past -12 dBFS), so that the two never differ.
 pub fn check_sound(path: &Path) -> Result<(), String> {

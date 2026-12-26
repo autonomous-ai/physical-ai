@@ -91,7 +91,6 @@ pub fn accepts(text: &str, services: bool) -> bool {
         };
         return crate::installed::asks_on()
             && !asks.is_empty()
-            && asks.len() <= 8
             && crate::checked_asks(&asks, true, false).is_ok();
     }
     true
