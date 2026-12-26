@@ -141,7 +141,7 @@ To the hardware: the speaker.
 | It asks | Answered by |
 |---|---|
 | `eyes/who` | `pai-eyes` |
-| `memory/recall` (the design's; not seen in the code) | `pai-memory` |
+| `memory/recall` | `pai-memory` |
 | `mind/hear` | `pai-mind` |
 | `schedule/call` | `pai-schedule` |
 | `search/ask` | `pai-search` |
