@@ -5088,7 +5088,7 @@ mod tests {
     }
 
     /// A dance a person asked for cuts the lamp's own move, and nothing of the lamp's own cuts the
-    /// dance: only a call by name does. It is sent as the person's, with the line it answers, which
+    /// dance. Even the turn to a caller waits. It is sent as the person's, with the line it answers, which
     /// is how each part knows it; the lamp's own move and light never are.
     #[test]
     fn what_a_person_asked_for_goes_before_the_lamps_own() {
@@ -5121,11 +5121,12 @@ mod tests {
             );
         }
         let taken = turns.request(&turn_to("a2", Some("called")), &open(), no, 30);
-        assert_eq!(priority(&taken), Priority::Conversation);
-        assert!(
-            matches!(given(&taken), Ask::Move { instead: Some(Some(dance)), .. } if dance == "d1"),
-            "the body is told the look takes the dance's place, which its claim alone wouldn't: {taken:?}"
-        );
+        assert_eq!(taken, Taken::Follows);
+        assert!(turns.has_head("d1"));
+        assert!(matches!(
+            turns.outcome("d1", &Went::Did, &open(), 35),
+            Some(Ask::Move { id, priority: Priority::Conversation, .. }) if id == "a2"
+        ));
         let mut warm = req("d2", "l1", "thought", "light", "warm");
         warm.asked_by = Some("line-7".into());
         assert_eq!(
