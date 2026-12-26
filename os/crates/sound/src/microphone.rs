@@ -8,8 +8,6 @@ use pai_audio::{
     CAPTURE_RATE, CAPTURE_SAMPLES, CaptureBlock, EchoProcessor, Result,
     capture::CaptureConfig,
     device::{CaptureDevice, ConfigureError, DeviceState},
-    duplex::{Heard, Hearing},
-    evidence::EchoEvidence,
 };
 use pai_bus::monotonic_us;
 use std::{
@@ -53,7 +51,7 @@ pub struct Block {
     pub sound: CaptureBlock,
     /// The same, with a person who talks over the lamp kept in it.
     pub over_voice: CaptureBlock,
-    /// Whether what is left in it is the lamp's own sound; none: not known.
+    /// Whether what is left in it is the lamp's own sound. None: not known, so nobody can say that a person spoke.
     pub own: Option<bool>,
     /// The sound before it is not the block before it: the microphone was closed, or lost some.
     pub begins: bool,
@@ -69,19 +67,6 @@ pub struct Counts {
     pub begun: AtomicU64,
     /// Blocks that went on as they were heard, as nobody knew what the speaker played.
     pub uncancelled: AtomicU64,
-}
-
-/// Whose the sound left in a block is, if somebody hears speech in it: by the same reading of the canceller's evidence
-/// that tells the old voice. That the speaker has long been quiet, nobody can say who began to listen just now: the room
-/// may still ring with what was played before.
-pub fn own(evidence: &EchoEvidence) -> Option<bool> {
-    let hearing = Hearing::EVALUATED;
-    match hearing.heard(1.0, evidence) {
-        Heard::Own => Some(true),
-        Heard::Clear if evidence.blocks < u32::from(hearing.clear_after_blocks) => None,
-        Heard::Clear | Heard::Over => Some(false),
-        Heard::Still | Heard::Under | Heard::Unknown => None,
-    }
 }
 
 struct Microphone<D> {
@@ -228,7 +213,7 @@ pub fn run<D: CaptureDevice>(
                     at_us,
                     sound,
                     over_voice: echo.over_voice().copied().unwrap_or(sound),
-                    own: echo.evidence().as_ref().and_then(own),
+                    own: echo.whose(),
                     begins: false,
                 }
             }
@@ -238,7 +223,7 @@ pub fn run<D: CaptureDevice>(
                     at_us,
                     sound: raw,
                     over_voice: raw,
-                    own: None,
+                    own: reference.silent(at_us).then_some(false),
                     begins: false,
                 }
             }

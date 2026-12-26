@@ -365,13 +365,18 @@ pub(crate) struct Readings {
 /// `line` with the words its second reading brought. With none brought it keeps its first ones, but
 /// for a line only the stream took as for the lamp, by its words, when that reading found that there
 /// were none in its sound: it is no line, as by a first reading ([`line_of`]); one of a care turn is
-/// answered all the same. The same words in
+/// answered all the same. Its better words are judged as the first ones were ([`Mind::care_of`]), so
+/// the lamp's own line heard back is nobody's call for help. The same words in
 /// another spelling change nothing, so the talk begun for the line is its answer still.
-pub(crate) fn read_better(mut line: Line, read: MindHearRequest) -> Option<Line> {
+pub(crate) fn read_better(mind: &Mind, mut line: Line, read: MindHearRequest) -> Option<Line> {
     if read.none_heard && line.why == Some(CalledWhy::ForMe) && !line.care {
         return None;
     }
-    line.care |= read.care || pai_care::said_harm(&read.words);
+    let marked = pai_care::Heard {
+        harm: false,
+        turn: read.care,
+    };
+    line.care |= mind.care_of(&read.words, marked).turn;
     if !read.words.trim().is_empty() && !same_words(&line.words, &read.words) {
         line.words = read.words;
     }
@@ -609,7 +614,7 @@ impl Mind {
         if let Some(read) = early.and_then(|at| readings.early.remove(at)) {
             drop(readings);
             let id = line.line.clone();
-            let better = read_better(line, read);
+            let better = read_better(self, line, read);
             if better.is_none() {
                 self.had_no_words(&id);
             }
@@ -656,7 +661,7 @@ impl Mind {
         Some(match one.at_us > self.senses.forgot_us() {
             true => {
                 let id = read.line.clone();
-                read_better(one.line, read).map_or(Reread::NoLine(id), Reread::Answered)
+                read_better(self, one.line, read).map_or(Reread::NoLine(id), Reread::Answered)
             }
             false => Reread::Forgotten(one.line),
         })
@@ -774,6 +779,7 @@ impl Mind {
             id: &id,
             answers: &answers,
             called,
+            care: line.care,
             lines,
             marks: marks.clone(),
         };
@@ -912,98 +918,160 @@ impl Mind {
     /// too: `words` closes. `taken`: the lines that wait no more, as the voice took its first words.
     /// `place`: the line with a place to turn that it ends with, after the model's own words or in
     /// their place where it failed.
+    ///
+    /// Something a person asked for that waits for the voice meanwhile ("your tea is ready", in a
+    /// long story) is told as the sentence under way ends: the talk ends there, `pai-act` gives the
+    /// turn to what waits, and the rest is said after it as a talk of its own (contract 0.275).
     async fn say_talk(
         &self,
         talk: &Talk<'_>,
         on: impl Fn() -> bool,
-        mut words: mpsc::Receiver<String>,
+        words: mpsc::Receiver<String>,
         written: oneshot::Receiver<Written>,
         (taken, place): (&mut Vec<Waiting>, &mut Option<String>),
     ) -> Said {
+        let mut left = Left {
+            words,
+            open: true,
+            text: String::new(),
+            marks: Vec::new(),
+            before: 0,
+            written: Some(written),
+            end: None,
+            went_out: String::new(),
+        };
+        // What was heard of the parts before this one.
+        let (mut part, mut heard) = (1, 0);
+        loop {
+            let kept = (&mut *taken, &mut *place);
+            match self.say_part(talk, part, &on, &mut left, kept).await {
+                Part::GaveWay(more) => heard += more,
+                Part::Over(Said::Whole) => return Said::Whole,
+                Part::Over(Said::Cut(more)) => return Said::Cut(more.map(|more| heard + more)),
+                Part::Over(said) if part == 1 => return said,
+                Part::Over(Said::Nothing | Said::Unheard) => return Said::Cut(Some(heard)),
+            }
+            part += 1;
+        }
+    }
+
+    /// Says what is `left` of `talk` to say, its part `part`: to its end, or up to the end of a
+    /// sentence where it gives way.
+    async fn say_part(
+        &self,
+        talk: &Talk<'_>,
+        part: u32,
+        on: &impl Fn() -> bool,
+        left: &mut Left,
+        (taken, place): (&mut Vec<Waiting>, &mut Option<String>),
+    ) -> Part {
+        let id = match part {
+            1 => talk.id.to_owned(),
+            _ => format!("{}-p{part}", talk.id),
+        };
+        let first = crate::moment::say_id(&id, 1);
         // It waits out what the lamp says of its own, or its time to begin could pass behind a long
-        // remark.
-        let before = self.last_say.lock().ok().and_then(|last| last.clone());
-        let mut text = String::new();
-        let mut open = true;
-        if let Some(before) = before {
-            // What is written meanwhile is read, or the model would wait for the voice.
-            let by = Mutex::new(Some(before.over_by()));
-            let over = self.over(&before.ask, None, &by);
-            tokio::pin!(over);
+        // remark; and what the part before it gave way to.
+        {
+            let clear = async {
+                while part > 1 && self.asked_beside(talk.answers).await {
+                    tokio::time::sleep(LOOK_EVERY).await;
+                }
+                let before = self.last_say.lock().ok().and_then(|last| last.clone());
+                if let Some(before) = before {
+                    let by = Mutex::new(Some(before.over_by()));
+                    self.over(&before.ask, None, &by).await;
+                }
+            };
+            tokio::pin!(clear);
             loop {
                 tokio::select! {
-                    _ = &mut over => break,
-                    () = self.ended(&on) => return Said::Nothing,
-                    more = words.recv(), if open => match more {
-                        Some(more) => text.push_str(&more),
-                        None => open = false,
-                    },
+                    biased;
+                    () = &mut clear => break,
+                    () = self.ended(on) => return Part::Over(Said::Nothing),
+                    // What is written meanwhile is read, or the model would wait for the voice.
+                    () = left.more(), if left.open => {}
                 }
             }
         }
-        let first = crate::moment::say_id(talk.id, 1);
-        let mut written = Some(written);
-        let mut end = None;
+        // What goes with its phrases was let go as the part before it ended: asked again.
+        for (mark, request) in &mut left.marks {
+            if let Some(request) = request {
+                request.id = format!("{id}-{}", mark.id);
+                request.at_us = clock::now_us().max(1);
+                self.actors.request(request);
+            }
+        }
         // Until when it may still begin, once its last words are written.
         let by = Mutex::new(None);
         let over = self.over(&first, Some(talk.answers), &by);
-        tokio::pin!(over);
-        let (mut begun, mut n, mut chars) = (false, 0, 0);
-        let mut went_out = String::new();
+        let way = self.gives_way(talk);
+        tokio::pin!(over, way);
+        let (mut begun, mut n) = (false, 0);
         let mut begins_by = Instant::now();
+        // What the voice was given of it.
+        let (mut given, mut marks) = (String::new(), Vec::new());
         let went = loop {
-            while let Ok(more) = words.try_recv() {
-                text.push_str(&more);
+            while let Ok(more) = left.words.try_recv() {
+                left.text.push_str(&more);
             }
-            if text.is_empty() && open {
+            if left.text.is_empty() && left.open {
                 tokio::select! {
-                    went = &mut over, if begun => break went,
-                    () = self.ended(&on) => break None,
-                    more = words.recv() => match more {
-                        Some(more) => text.push_str(&more),
-                        None => open = false,
-                    },
+                    went = &mut over, if begun => break Ends::Went(went),
+                    () = self.ended(on) => break Ends::Off,
+                    at = &mut way, if begun => break Ends::GivesWay(at),
+                    () = left.more() => {}
                 }
                 continue;
             }
             // Its end goes with its last words, so it waits to be known.
-            if !open && let Some(written) = written.take() {
-                end = written.await.ok();
-                if end.as_ref().is_some_and(|end| end.end == AnswerEnd::Cut) {
-                    break None;
+            if !left.open
+                && let Some(written) = left.written.take()
+            {
+                left.end = written.await.ok();
+                if (left.end.as_ref()).is_some_and(|end| end.end == AnswerEnd::Cut) {
+                    break Ends::Off;
                 }
                 *place = self.place_owed();
                 if let Some(line) = place.as_deref()
-                    && !(went_out.clone() + &text).contains(line)
+                    && !(left.went_out.clone() + &left.text).contains(line)
                 {
-                    text.push(' ');
-                    text.push_str(line);
+                    left.text.push(' ');
+                    left.text.push_str(line);
                 }
                 if let Some(line) = place.as_deref() {
                     self.place_begins(line);
                 }
             }
             if !on() {
-                break None;
+                break Ends::Off;
             }
-            let rest = text.split_off(text.floor_char_boundary(TalkPiece::MOST_BYTES));
-            let last = !open && rest.is_empty();
+            let at = left.text.floor_char_boundary(TalkPiece::MOST_BYTES);
+            let rest = left.text.split_off(at);
+            let last = !left.open && rest.is_empty();
+            let text = std::mem::replace(&mut left.text, rest);
             n += 1;
-            chars += text.chars().count();
-            went_out.push_str(&text);
-            let ended = match end.as_ref().map_or(AnswerEnd::Failed, |end| end.end) {
-                _ if chars == 0 && !talk.called => AnswerEnd::Whole,
+            given.push_str(&text);
+            left.went_out.push_str(&text);
+            let ended = match left.end.as_ref().map_or(AnswerEnd::Failed, |end| end.end) {
+                _ if given.is_empty() && !talk.called => AnswerEnd::Whole,
                 ended => ended,
             };
-            let limit = end
+            // The part before it had the last words there were.
+            if part > 1 && last && given.trim().is_empty() && ended == AnswerEnd::Whole {
+                return Part::Over(Said::Whole);
+            }
+            let limit = left
+                .end
                 .as_ref()
                 .and_then(|end| end.limit)
                 .filter(|_| last && ended == AnswerEnd::Failed);
+            let new = left.take_marks(talk);
             let piece = TalkPiece {
-                talk: talk.id.to_owned(),
+                talk: id.clone(),
                 n,
-                text: std::mem::replace(&mut text, rest),
-                marks: talk.take_marks(),
+                text,
+                marks: new.iter().map(|(mark, _)| mark.clone()).collect(),
                 ended: last.then_some(ended),
                 why: limit.map(|_| TalkPiece::USAGE_LIMIT.to_owned()),
                 back_at: limit.flatten(),
@@ -1011,53 +1079,111 @@ impl Mind {
                 withheld: (self.untold([&talk.answers.to_owned()]))
                     .map(|_| pai_msgs::memory_record::Withheld::SignIn),
             };
+            marks.extend(new);
             match self.say_piece(talk, piece).await {
                 Ok(()) if n == 1 => {
                     begun = true;
                     // As its ask tells the voice: past it the voice says it never will.
                     begins_by =
                         Instant::now() + Duration::from_micros(crate::acts::ANSWER_START_WITHIN_US);
-                    *taken = self.answered(talk.lines);
+                    if part == 1 {
+                        *taken = self.answered(talk.lines);
+                    }
                 }
                 Ok(()) => {}
                 // Refused at its first piece, nobody heard any of it.
-                Err(_) if n == 1 => return Said::Unheard,
+                Err(_) if n == 1 => return Part::Over(Said::Unheard),
                 Err(_) => {
                     if let Ok(mut by) = by.lock() {
                         *by = Some(Instant::now());
                     }
-                    break (&mut over).await;
+                    break Ends::Went((&mut over).await);
                 }
             }
             if last {
                 if let Ok(mut by) = by.lock() {
                     *by = Some(begins_by);
                 }
-                break tokio::select! {
-                    went = &mut over => went,
-                    () = self.ended(&on) => None,
+                let mut room = true;
+                break loop {
+                    tokio::select! {
+                        went = &mut over => break Ends::Went(went),
+                        () = self.ended(on) => break Ends::Off,
+                        at = &mut way, if room => {
+                            // Its last sentence ends the talk by itself.
+                            room = !split_at(&given, at).1.trim().is_empty();
+                            if room {
+                                break Ends::GivesWay(at);
+                            }
+                        }
+                    }
                 };
             }
         };
         if !begun {
-            return Said::Nothing;
+            return Part::Over(Said::Nothing);
         }
-        // No more of it is written here, and the voice may still have words to say.
-        drop(words);
         let went = match went {
-            Some(went) => Some(went),
-            None => {
+            Ends::Went(Some(went)) => Some(went),
+            Ends::GivesWay(at) => {
+                self.take_back(&first).await;
+                let by = Instant::now() + crate::acts::ASK_LIMIT;
+                let went = self.how_it_went(&first, by).await;
+                // One the person cut in that same moment is theirs, and has no more to say.
+                let theirs = (self.actors.outcome(&first, Instant::now()))
+                    .is_some_and(|end| crate::repair::cut_by_the_person(&end));
+                if matches!(went, Some((Went::Cut, _))) && !theirs {
+                    return Part::GaveWay(left.go_on_from(&given, at, marks));
+                }
+                went
+            }
+            Ends::Went(None) | Ends::Off => {
+                // No more of it is written here, and the voice may still have words to say.
+                left.words.close();
                 self.take_back(&first).await;
                 self.how_it_went(&first, Instant::now() + crate::acts::ASK_LIMIT)
                     .await
             }
         };
-        match went {
+        left.words.close();
+        Part::Over(match went {
             Some((Went::Dropped, _)) => Said::Unheard,
-            _ if chars == 0 => Said::Nothing,
+            _ if given.is_empty() => Said::Nothing,
             Some((Went::Did, _)) => Said::Whole,
             Some((_, heard)) => Said::Cut(heard),
             None => Said::Cut(None),
+        })
+    }
+
+    /// Whether something a person asked for, and not in `line`, has the voice's turn or waits for it.
+    async fn asked_beside(&self, line: &str) -> bool {
+        let (senses, line) = (self.senses.clone(), line.to_owned());
+        tokio::task::spawn_blocking(move || senses.asked_beside(&line))
+            .await
+            .unwrap_or(false)
+    }
+
+    /// Returns as a sentence of `talk` ends while something else that a person asked for waits for the
+    /// voice: how many characters of the words said now there are up to there. Never for an answer to
+    /// words that may mean harm, nor while the line with a place to turn is to come at the end of this
+    /// one, whoever says it ([`Mind::place_told`]): what waits comes after that.
+    async fn gives_way(&self, talk: &Talk<'_>) -> u32 {
+        loop {
+            let (senses, line) = (self.senses.clone(), talk.answers.to_owned());
+            let ends = tokio::task::spawn_blocking(move || {
+                let its = senses.asked_beside(&line) && senses.answering_now() == Some(line);
+                its.then(|| senses.sentence_ends()).flatten()
+            });
+            match ends.await.ok().flatten() {
+                // It ends before the next look.
+                Some((at, left))
+                    if left <= LOOK_EVERY && !talk.care && !self.place_told().follows =>
+                {
+                    tokio::time::sleep(left).await;
+                    return at;
+                }
+                _ => tokio::time::sleep(LOOK_EVERY).await,
+            }
         }
     }
 
@@ -1085,6 +1211,7 @@ impl Mind {
             id: &id,
             answers: line,
             called: false,
+            care: false,
             lines: &[],
             marks: None,
         };
@@ -1105,7 +1232,7 @@ impl Mind {
     async fn say_piece(&self, talk: &Talk<'_>, piece: TalkPiece) -> Result<(), String> {
         let actors = self.actors.clone();
         let (cause, answers) = (talk.id.to_owned(), talk.answers.to_owned());
-        let call_id = crate::moment::say_id(talk.id, piece.n);
+        let call_id = crate::moment::say_id(&piece.talk, piece.n);
         let taken = tokio::task::spawn_blocking(move || {
             actors.say_piece(&call_id, &cause, &piece, &answers)
         })
@@ -1214,17 +1341,94 @@ struct Talk<'a> {
     answers: &'a str,
     /// Somebody called the lamp by that line, so they are told when it has no answer.
     called: bool,
+    /// The line may mean harm to themselves: its answer is said in one ([`Mind::gives_way`]).
+    care: bool,
     /// Every line it answers.
     lines: &'a [String],
     marks: Option<WordMarks>,
 }
 
-impl Talk<'_> {
-    /// The marks put since the piece before: each before the words it stands in.
-    fn take_marks(&self) -> Vec<pai_msgs::WordMark> {
-        let marks = self.marks.as_ref().and_then(|marks| marks.lock().ok());
-        marks.map_or_else(Vec::new, |mut marks| std::mem::take(&mut *marks))
+/// What is left to say of a talk: written and not given to the voice, or still being written.
+struct Left {
+    words: mpsc::Receiver<String>,
+    /// More may be written.
+    open: bool,
+    text: String,
+    /// The marks in `text` of a part that gave way.
+    marks: Vec<crate::Marked>,
+    /// The characters of the parts before this one.
+    before: u32,
+    /// How the writing ended, once it is known.
+    written: Option<oneshot::Receiver<Written>>,
+    end: Option<Written>,
+    /// The words the voice was given, those of the parts before this one with them: each once.
+    went_out: String,
+}
+
+impl Left {
+    /// The next of the words, as they are written.
+    async fn more(&mut self) {
+        match self.words.recv().await {
+            Some(more) => self.text.push_str(&more),
+            None => self.open = false,
+        }
     }
+
+    /// The marks put since the piece before, each before the words it stands in, counted over this
+    /// part's own words.
+    fn take_marks(&mut self, talk: &Talk<'_>) -> Vec<crate::Marked> {
+        let new = talk.marks.as_ref().and_then(|marks| marks.lock().ok());
+        let new = new.map_or_else(Vec::new, |mut marks| std::mem::take(&mut *marks));
+        let mut marks = std::mem::take(&mut self.marks);
+        marks.extend(new.into_iter().map(|(mut mark, request)| {
+            mark.at = mark.at.saturating_sub(self.before);
+            (mark, request)
+        }));
+        marks
+    }
+
+    /// The part `given` to the voice gave way after its first `at` characters: the rest of it, with
+    /// its `marks`, is to be said yet. How many characters of it were heard, spaces left out.
+    fn go_on_from(&mut self, given: &str, at: u32, marks: Vec<crate::Marked>) -> u32 {
+        let (said, rest) = split_at(given, at);
+        let next = rest.trim_start();
+        let cut = (given.chars().count() - next.chars().count()) as u32;
+        self.text.insert_str(0, next);
+        self.went_out
+            .truncate(self.went_out.len().saturating_sub(next.len()));
+        self.before += cut;
+        let still = marks.into_iter().filter(|(mark, _)| mark.at >= at);
+        self.marks = still
+            .map(|(mut mark, request)| {
+                mark.at = mark.at.saturating_sub(cut);
+                (mark, request)
+            })
+            .collect();
+        said.chars().filter(|c| !c.is_whitespace()).count() as u32
+    }
+}
+
+/// `words` where their first `at` characters end.
+fn split_at(words: &str, at: u32) -> (&str, &str) {
+    let end = words.char_indices().nth(at as usize);
+    words.split_at(end.map_or(words.len(), |(end, _)| end))
+}
+
+/// How a part of a talk ended.
+enum Part {
+    Over(Said),
+    /// Something a person asked for goes first. How much of it was heard, spaces left out.
+    GaveWay(u32),
+}
+
+/// What ends a part of a talk.
+enum Ends {
+    /// The voice, or none when its word was lost.
+    Went(Option<(Went, Option<u32>)>),
+    /// A newer line, or a stop.
+    Off,
+    /// The talk itself, after so many characters, for what waits.
+    GivesWay(u32),
 }
 
 /// How the ask `ask` went, by the world view's `self`: its last acts, or those that never began.

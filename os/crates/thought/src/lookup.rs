@@ -179,7 +179,8 @@ impl Lookups {
     pub fn start(bus: Bus, source: &'static str) -> Self {
         let mut client = None;
         Self::start_with(move |ask| {
-            let query = search::query_of(&json!({"query": ask.words})).unwrap_or_default();
+            let query = search::query_of(&json!({"query": ask.words})).map(|query| query.words);
+            let query = query.unwrap_or_default();
             asked_of(&bus, source, &mut client, &ask.id, &search::ask_of(&query))
                 .map_err(|error| failed(&error))
                 .and_then(|reply| pages(&reply))

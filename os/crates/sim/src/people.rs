@@ -255,12 +255,7 @@ mod tests {
                 .publisher_declared(VoiceState::TOPIC, &VoiceState::declaration(), "voice")
                 .unwrap();
             voice
-                .publish_json(
-                    pai_ipc::monotonic_us(),
-                    &VoiceState {
-                        state: Voice::Speaking,
-                    },
-                )
+                .publish_json(pai_ipc::monotonic_us(), &VoiceState::of(Voice::Speaking))
                 .unwrap();
         }
         people.say_presence().unwrap();

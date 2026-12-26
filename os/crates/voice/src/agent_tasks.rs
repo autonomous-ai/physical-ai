@@ -5605,7 +5605,7 @@ pub(crate) fn refused_early(code: &str, who: &str, place: &str) -> Option<String
     let (line, after) = match code {
         // "Not found", never "not installed": a computer whose shell was
         // slow to answer reads the same (openharness `engineProbe.ts`).
-        "engine_missing" => (
+        "agent_missing" => (
             format!("{who} wasn't found on {place}."),
             "It may need setting up there first.",
         ),
@@ -5620,7 +5620,7 @@ pub(crate) fn refused_early(code: &str, who: &str, place: &str) -> Option<String
                 "It can go once that computer is awake.",
             )
         }
-        "engine_not_signed_in" => (
+        "agent_not_signed_in" => (
             format!("{who} isn't signed in on {place}."),
             "It can go once they sign in there.",
         ),
@@ -10708,7 +10708,7 @@ pub(crate) mod tests {
         // (#5199): a plain line naming who and where, nothing read after.
         for (code, said) in [
             (
-                "engine_missing",
+                "agent_missing",
                 "Claude Code wasn't found on the office computer. Nothing was handed over. \
                  Say so plainly in a few words. It may need setting up there first.",
             ),
@@ -10718,7 +10718,7 @@ pub(crate) mod tests {
                  Say so plainly in a few words. It can go once that computer is awake.",
             ),
             (
-                "engine_not_signed_in",
+                "agent_not_signed_in",
                 "Claude Code isn't signed in on the office computer. Nothing was handed over. \
                  Say so plainly in a few words. It can go once they sign in there.",
             ),
@@ -14227,7 +14227,7 @@ pub(crate) mod tests {
     #[test]
     fn an_early_refusal_is_one_plain_line_a_code() {
         assert_eq!(
-            refused_early("engine_missing", "Codex", "the office computer").as_deref(),
+            refused_early("agent_missing", "Codex", "the office computer").as_deref(),
             Some(
                 "Codex wasn't found on the office computer. Nothing was handed over. \
                  Say so plainly in a few words. It may need setting up there first."
@@ -14241,7 +14241,7 @@ pub(crate) mod tests {
             )
         );
         assert_eq!(
-            refused_early("engine_not_signed_in", "Claude Code", "the office computer").as_deref(),
+            refused_early("agent_not_signed_in", "Claude Code", "the office computer").as_deref(),
             Some(
                 "Claude Code isn't signed in on the office computer. Nothing was handed over. \
                  Say so plainly in a few words. It can go once they sign in there."

@@ -4,8 +4,8 @@
 wanted: ``{"list": true}``, answered with
 ``{"acts": [{"name", "line", "digest", "open"?, "voice"?, "voice_only"?, "says"?}]}``, or ``{"act": NAME, "args"?}``.
 Then each thing the act asks is a line out, ``{"id", "action", "drawn"?, "with"?}``, an ``ActRequest``'s
-own fields without who asks: whose act it is, ``pai-act`` knows. How each ended is a line in,
-``{"id", "went", "why"?}``. The last line out is ``{"done": true}`` or ``{"failed": why, "id"?}``: ``id`` is
+own fields without who asks: whose act it is, ``pai-act`` knows. As the body begins a move of the act's, a line
+in says so, ``{"id", "begins": true}``, and how each thing asked ended is another, ``{"id", "went", "why"?}``. The last line out is ``{"done": true}`` or ``{"failed": why, "id"?}``: ``id`` is
 the ask the act could not go on without. The lines in closed is a stop: ``pai-act`` has taken back what was asked, and the script ends at once.
 
 A file in a later folder counts before one of the same name in an earlier folder.
@@ -135,6 +135,9 @@ async def play(library: Library, name: str, args: dict[str, Any], out: Lines, li
 def _ends(lines: BinaryIO, robot: Robot, loop: asyncio.AbstractEventLoop) -> None:
     for line in lines:
         said = json.loads(line)
+        if said.get("begins"):
+            loop.call_soon_threadsafe(robot.began, said["id"])
+            continue
         loop.call_soon_threadsafe(robot.ended, said["id"], End(said["went"], said.get("why")))
     os._exit(0)
 

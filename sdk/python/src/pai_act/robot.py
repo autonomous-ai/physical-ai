@@ -41,6 +41,7 @@ class Robot:
         self._send = send
         self._ids = itertools.count(1)
         self._going: dict[str, asyncio.Future[End]] = {}
+        self._begins: dict[str, asyncio.Future[float]] = {}
         self._body: asyncio.Task[None] | None = None
         self._voice: asyncio.Task[End] | None = None  # the sound asked last
         self._sounds: list[asyncio.Task[End]] = []
@@ -66,6 +67,13 @@ class Robot:
     def gesture(self, name: str, **args: Any) -> asyncio.Task[None]:
         """One of the body's own moves, by its name."""
         return self._next([{"action": {"kind": "body", "what": name, "args": args}}])
+
+    async def begins(self, move: asyncio.Task[None]) -> float | None:
+        """Until the body begins ``move``: the loop's own time then, for what goes by that move's clock. Another
+        thing the head does first may hold it up. None for a move that ended without beginning."""
+        begins = self._begins[move.get_name()]
+        await asyncio.wait({move, begins}, return_when=asyncio.FIRST_COMPLETED)
+        return begins.result() if begins.done() else None
 
     # ---- the light
     def light(
@@ -119,6 +127,7 @@ class Robot:
     def _next(self, asks: list[dict[str, Any]]) -> asyncio.Task[None]:
         """One body: what is asked while it moves comes after that."""
         asks = [{"id": str(next(self._ids))} | ask for ask in asks]
+        self._begins[asks[0]["id"]] = asyncio.get_running_loop().create_future()
         # Named by its first ask, for a light beside it.
         self._body = asyncio.create_task(self._in_turn(self._body, asks), name=asks[0]["id"])
         return self._body
@@ -137,6 +146,12 @@ class Robot:
             if end != "failed":
                 raise missed
             self._missed = missed  # tried, and not made: the act goes on
+
+    def began(self, ident: str) -> None:
+        """``pai-act`` says that the body plays the move asked as ``ident`` from now."""
+        begins = self._begins.get(ident)
+        if begins is not None and not begins.done():
+            begins.set_result(asyncio.get_running_loop().time())
 
     def ended(self, ident: str, end: End) -> None:
         """``pai-act`` says how the thing asked as ``ident`` ended."""

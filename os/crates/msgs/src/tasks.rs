@@ -368,6 +368,8 @@ pub enum WorkStatus {
     Started,
     Done,
     Failed,
+    /// It was handed over, and nobody can tell whether it began: it may be going on there.
+    Unsure,
     Stopped,
 }
 
@@ -419,7 +421,7 @@ pub struct TaskWork {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
     /// Why it failed before its agent had it, as the tasks part names it
-    /// (`folder_missing`, `engine_not_signed_in`): then there is no `note`.
+    /// (`folder_missing`, `busy`): then there is no `note`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why: Option<String>,
     /// The number of that word (or [`Self::NEVER_BEGAN`]) while whoever asked

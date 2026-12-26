@@ -427,18 +427,27 @@ mod tests {
         fs::create_dir(&config).unwrap();
         assert_eq!(here(), expected);
         fs::write(config.join("robot.toml"), []).unwrap();
-        let core = ["board", "actions", "memory", "schedule", "tasks"];
+        let core = [
+            "board",
+            "actions",
+            "memory",
+            "schedule",
+            "gate",
+            "world",
+            "call",
+            "thought",
+            "act",
+            "attention",
+            "learn",
+            "posture",
+            "tasks",
+        ];
         assert_eq!(here(), core);
         fs::create_dir(&markers).unwrap();
         assert_eq!(here(), core);
         fs::write(markers.join("voice"), []).unwrap();
-        assert_eq!(
-            here(),
-            [
-                "board", "sound", "hear", "speak", "stop", "name", "actions", "memory", "schedule",
-                "tasks"
-            ]
-        );
+        let with_voice = [&["board", "sound", "hear", "speak", "stop", "name"][..], &core[1..]].concat();
+        assert_eq!(here(), with_voice);
         for part in [
             "eyes",
             "body",
@@ -452,6 +461,39 @@ mod tests {
         }
         assert_eq!(here(), expected);
         fs::remove_dir_all(&config).unwrap();
+    }
+
+    /// systemd gives up on a unit with a limit until a reboot: none that the lamp is deaf, blind or
+    /// still without has one, and each is expected here, so that its silence is seen.
+    #[test]
+    fn a_program_the_lamp_cannot_do_without_is_expected_and_never_given_up_on() {
+        let product = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../deploy/product");
+        let read = |unit: &str| {
+            std::fs::read_to_string(product.join(format!("pai-{unit}.service"))).unwrap()
+        };
+        let health = read("health");
+        for unit in [
+            "gate",
+            "world",
+            "mind",
+            "thought",
+            "act",
+            "attention",
+            "expression",
+            "learn",
+            "posture",
+            "name",
+            "controls",
+            "ears",
+        ] {
+            let text = read(unit);
+            let has = |line: &str| text.lines().any(|had| had == line);
+            assert!(has("StartLimitIntervalSec=0"), "{unit}");
+            assert!(has("Restart=on-failure") || has("Restart=always"), "{unit}");
+            // The mind's own name on `diagnostics`.
+            let name = if unit == "mind" { "call" } else { unit };
+            assert!(health.contains(&format!(" --expect {name} ")), "{unit}");
+        }
     }
 
     #[test]

@@ -9,8 +9,8 @@ PartOf=pai.target
 # Not before setup has finished (#806). The target's own condition holds back none of its parts.
 ConditionPathExists=/var/lib/pai-setup/done
 After=local-fs.target pai-voice.service
-StartLimitIntervalSec=600
-StartLimitBurst=5
+# Started again for as long as it takes (docs/keeper.md, "Restart limits"): nobody knows who is here while it is gone.
+StartLimitIntervalSec=0
 
 [Service]
 Type=simple
@@ -23,7 +23,7 @@ Nice=10
 InaccessiblePaths=-/run/pai-eyes-image
 ExecStart=/opt/pai/world/current/pai-world --zone system --bus-root /run/pai-bus
 Restart=on-failure
-RestartSec=10s
+RestartSec=2s
 StandardInput=null
 StandardOutput=journal
 StandardError=journal

@@ -1,7 +1,8 @@
 //! Nightly pass B (the memory owner's extraction plan C, step B, 3 Nov): a
 //! model pass, run by the voice once a night for one known person, that
 //! fills Days with episodes, facts, profile lines, patterns, what is ahead
-//! and feelings, from that person's own records of one local day.
+//! and feelings, from that person's records of one local day: their own, and
+//! the lines the room keeps with their name beside them ([`THEIR_LINES`]).
 //!
 //! The kinds and their rules are Tiers' (`docs/memory-design.md`, "How
 //! memory changes", and `docs/memory-tiers.md` on `tiers/recall-adapter`):
@@ -106,6 +107,37 @@ const FADES: &str = "n.kind IN ('episode','feeling','pattern') AND e.active=1 AN
 /// ("thanks": `heard` set) meets the same hand-off and forget test: words
 /// heard never let a forgotten ask back in.
 const NIGHT_READS: &str = "((trim(heard)!='' AND category IS NOT 'agent_task') OR (category='agent_task' AND person LIKE 'p-%' AND rid IN (SELECT rid FROM agent_asks) AND rid NOT IN (SELECT a.rid FROM agent_asks a WHERE NOT EXISTS (SELECT 1 FROM entries h WHERE h.rid=a.handoff AND h.active=1 AND NOT EXISTS (SELECT 1 FROM nightly_forgets f WHERE f.person=h.person AND f.day=h.day AND h.at_unix_ms<=f.at_unix_ms+60000)))))";
+
+/// Whose each line is, as the night reads it: `who`, the row (`line`) and
+/// the `number` it has among theirs. A line kept as the person's own has its
+/// id. One the room keeps is theirs when its `speakers` row names them, and
+/// has the number [`number_lines`] gave it, none before its first pass. A
+/// line whose speaker nobody knew is nobody's, and a guest's is no person's.
+const THEIR_LINES: &str = "(SELECT person AS who,rid AS line,id AS number FROM entries UNION ALL SELECT s.speaker,s.rid,l.id FROM speakers s JOIN entries r ON r.rid=s.rid LEFT JOIN nightly_lines l ON l.rid=s.rid AND l.person=s.speaker WHERE r.person='everyone')";
+
+/// When the last forget that reaches a line of `who`'s was asked: theirs,
+/// or, for a line the room keeps, one asked of the room.
+const FORGOT_AT: &str = "(SELECT max(f.at_unix_ms) FROM nightly_forgets f WHERE f.person IN (who,entries.person) AND f.day=entries.day)";
+
+/// Gives each of the room's lines of `day` that `person` said a number among
+/// their own records, once: a job, a cite and how far a day was read
+/// (`nightly_read`) are by the numbers of one count, and the room's ids are
+/// another's.
+fn number_lines(tx: &Transaction<'_>, person: &Person, day: &str) -> Result<()> {
+    let new: Vec<i64> = tx
+        .prepare("SELECT s.rid FROM speakers s JOIN entries e ON e.rid=s.rid WHERE s.speaker=?1 AND e.person=?2 AND e.day=?3 AND e.kind IN ('exchange','kept') AND s.rid NOT IN (SELECT rid FROM nightly_lines) ORDER BY s.rid")?
+        .query_map(params![person.as_str(), Person::EVERYONE, day], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    for rid in new {
+        let id = next_id(tx, person)?;
+        tx.execute(
+            "INSERT INTO nightly_lines(rid,person,id) VALUES(?1,?2,?3)",
+            params![rid, person.as_str(), id],
+        )?;
+    }
+    Ok(())
+}
+
 /// Whether the `entries` row aliased `row` is the person's own agent task
 /// (#10672, the owner's ruling of 20 Dec), as a condition for a query: the
 /// news of a task they handed to their agent (`pai_msgs::known::AGENT_TASK`,
@@ -161,8 +193,8 @@ pub(crate) fn bad(message: &'static str) -> Error {
     Error::new("bad_request", message)
 }
 
-/// Only a known person's own scope has a nightly pass: never the room, a
-/// rules scope or an unknown speaker.
+/// Only a known person has a nightly pass, over what they said themselves:
+/// never the room as a whole, a rules scope or an unknown speaker.
 pub(crate) fn known(person: &Person) -> Result<()> {
     if pai_msgs::known::is_person_id(person.as_str()) {
         Ok(())
@@ -1162,10 +1194,12 @@ impl Days {
     /// ([`FORGET_TURN_MS`]), as `nightly_prepare` and
     /// `nightly_apply` read it. A topic forget matches kept things and
     /// observations only, so a line said and never kept had nothing to
-    /// match and stayed; this keeps the night from keeping it. Only a known
-    /// person's own scope has a night: any other scope marks nothing.
+    /// match and stayed; this keeps the night from keeping it. A person's
+    /// mark reaches every line of theirs, the room's too; one asked of the
+    /// room by nobody the lamp knows, every line the room keeps ([`FORGOT_AT`]). A
+    /// rules scope has no night and marks nothing.
     pub fn forget_mark(&mut self, person: &Person) -> Result<()> {
-        if !pai_msgs::known::is_person_id(person.as_str()) {
+        if !pai_msgs::known::is_person_id(person.as_str()) && person.as_str() != Person::EVERYONE {
             return Ok(());
         }
         let Some(today) = Day::at(self.now, &self.local) else {
@@ -1176,7 +1210,7 @@ impl Days {
         // after midnight, or weeks before a late pass, reaches the day the
         // words were said on (Thirteen's P2 on #5345).
         self.db.execute(
-            "INSERT INTO nightly_forgets(person,day,at_unix_ms) SELECT person,day,?3 FROM entries WHERE person=?1 AND kind='exchange' AND day<=?2 UNION SELECT ?1,?2,?3 WHERE true ON CONFLICT(person,day) DO UPDATE SET at_unix_ms=max(at_unix_ms,excluded.at_unix_ms)",
+            "INSERT INTO nightly_forgets(person,day,at_unix_ms) SELECT person,day,?3 FROM entries WHERE person=?1 AND kind='exchange' AND day<=?2 UNION SELECT s.speaker,e.day,?3 FROM speakers s JOIN entries e ON e.rid=s.rid WHERE s.speaker=?1 AND e.kind='exchange' AND e.day<=?2 UNION SELECT ?1,?2,?3 WHERE true ON CONFLICT(person,day) DO UPDATE SET at_unix_ms=max(at_unix_ms,excluded.at_unix_ms)",
             params![person.as_str(), today.to_string(), self.now],
         )?;
         Ok(())
@@ -1184,7 +1218,8 @@ impl Days {
 
     /// `nightly_pending` (#9396): every day before today, however long ago,
     /// with an exchange of a known person's that `nightly_prepare` would
-    /// give and no applied job has read (`nightly_read`), as (person, day,
+    /// give, their own or the room's that they said ([`THEIR_LINES`]), and
+    /// no applied job has read (`nightly_read`), as (person, day,
     /// the last id read of it, 0 for none), oldest day first, at most
     /// [`PENDING_MOST`]. Ids and days only, never words.
     ///
@@ -1196,7 +1231,7 @@ impl Days {
         };
         let rows = self
             .db
-            .prepare(&format!("SELECT e.person,e.day,coalesce((SELECT r.upto FROM nightly_read r WHERE r.person=e.person AND r.day=e.day),0) FROM entries e WHERE e.kind='exchange' AND e.active=1 AND {NIGHT_READS} AND e.person LIKE 'p-%' AND e.day<?1 AND e.at_unix_ms>coalesce((SELECT f.at_unix_ms+?2 FROM nightly_forgets f WHERE f.person=e.person AND f.day=e.day),-1) AND e.id>coalesce((SELECT r.upto FROM nightly_read r WHERE r.person=e.person AND r.day=e.day),(SELECT ?3 WHERE EXISTS (SELECT 1 FROM nightly_nights n WHERE n.person=e.person AND n.day=e.day) OR EXISTS (SELECT 1 FROM nightly_items i WHERE i.person=e.person AND i.night=e.day)),0) GROUP BY e.person,e.day ORDER BY e.day,e.person"))?
+            .prepare(&format!("SELECT who,day,coalesce((SELECT r.upto FROM nightly_read r WHERE r.person=who AND r.day=entries.day),0) FROM {THEIR_LINES} JOIN entries ON rid=line WHERE kind='exchange' AND active=1 AND {NIGHT_READS} AND who LIKE 'p-%' AND day<?1 AND at_unix_ms>coalesce({FORGOT_AT}+?2,-1) AND (number IS NULL OR number>coalesce((SELECT r.upto FROM nightly_read r WHERE r.person=who AND r.day=entries.day),(SELECT ?3 WHERE EXISTS (SELECT 1 FROM nightly_nights n WHERE n.person=who AND n.day=entries.day) OR EXISTS (SELECT 1 FROM nightly_items i WHERE i.person=who AND i.night=entries.day)),0)) GROUP BY who,day ORDER BY day,who"))?
             .query_map(
                 params![today.to_string(), FORGET_TURN_MS, i64::MAX],
                 |r| {
@@ -1215,7 +1250,8 @@ impl Days {
             .collect())
     }
 
-    /// A bounded input of `person`'s eligible records of the local `day`
+    /// A bounded input of `person`'s eligible records of the local `day`,
+    /// their own and the room's that they said ([`THEIR_LINES`]),
     /// after `after_id` (`nightly_prepare`), or `None` when there is none.
     /// With `settle` (#9682), `similar` gives the person's current facts,
     /// profile lines and kept things that the records' words find
@@ -1260,11 +1296,12 @@ impl Days {
         if state.is_none() && pending >= MAX_PENDING {
             return Err(Error::new("busy", "too many nightly jobs are pending"));
         }
+        number_lines(&tx, person, &day)?;
         let existing = existing(&tx, person, knowledge)?;
         let (lines, changes, adds) = allowance(&tx, person, &day)?;
         let generation = generation(&tx, person)?;
         let rows = tx
-            .prepare(&format!("SELECT id,at_unix_ms,kind,heard,said,text,coalesce(category,'')=?5,(SELECT json_group_array(json_object('asked',t.heard,'state',t.state)) FROM (SELECT h.heard,a.state FROM agent_asks a JOIN entries h ON h.rid=a.handoff WHERE a.rid=entries.rid ORDER BY a.rowid) t) FROM entries WHERE person=?1 AND day=?2 AND id>?3 AND active=1 AND ((kind='exchange' AND {NIGHT_READS} AND at_unix_ms>coalesce((SELECT f.at_unix_ms+?4 FROM nightly_forgets f WHERE f.person=?1 AND f.day=?2),-1)) OR (kind='kept' AND rid NOT IN (SELECT rid FROM app_facts))) ORDER BY id"))?
+            .prepare(&format!("SELECT number,at_unix_ms,kind,heard,said,text,coalesce(category,'')=?5,(SELECT json_group_array(json_object('asked',t.heard,'state',t.state)) FROM (SELECT h.heard,a.state FROM agent_asks a JOIN entries h ON h.rid=a.handoff WHERE a.rid=entries.rid ORDER BY a.rowid) t) FROM {THEIR_LINES} JOIN entries ON rid=line WHERE who=?1 AND day=?2 AND number>?3 AND active=1 AND ((kind='exchange' AND {NIGHT_READS} AND at_unix_ms>coalesce({FORGOT_AT}+?4,-1)) OR (kind='kept' AND rid NOT IN (SELECT rid FROM app_facts))) ORDER BY number"))?
             .query_map(params![person.as_str(), day, after_id, FORGET_TURN_MS, pai_msgs::known::AGENT_TASK], |r| {
                 let mut row = json!({"id":r.get::<_,u64>(0)?,"at_unix_ms":r.get::<_,u64>(1)?,"kind":r.get::<_,String>(2)?});
                 // An agent's task news (#10672, the PM's ruling of 16 Dec):
@@ -1377,7 +1414,7 @@ impl Days {
         // What the job gave, as it is now: a forget since leaves it out.
         let mut sources = BTreeMap::new();
         let query = format!(
-            "SELECT e.rid,e.kind,e.at_unix_ms,e.day,e.heard,e.said,e.text,n.kind,n.detail,(e.kind='kept' OR EXISTS (SELECT 1 FROM sources s JOIN entries p ON p.rid=s.parent WHERE s.child=e.rid AND p.kind='kept')),NOT EXISTS (SELECT 1 FROM speakers p WHERE p.rid=e.rid AND p.speaker!=?1),{} FROM entries e LEFT JOIN nightly_items n ON n.rid=e.rid WHERE e.person=?1 AND e.id=?2 AND e.active=1",
+            "SELECT e.rid,e.kind,e.at_unix_ms,e.day,e.heard,e.said,e.text,n.kind,n.detail,(e.kind='kept' OR EXISTS (SELECT 1 FROM sources s JOIN entries p ON p.rid=s.parent WHERE s.child=e.rid AND p.kind='kept')),NOT EXISTS (SELECT 1 FROM speakers p WHERE p.rid=e.rid AND p.speaker!=?1),{} FROM entries e LEFT JOIN nightly_items n ON n.rid=e.rid WHERE e.rid=coalesce((SELECT rid FROM entries WHERE person=?1 AND id=?2),(SELECT l.rid FROM nightly_lines l JOIN speakers s ON s.rid=l.rid AND s.speaker=l.person WHERE l.person=?1 AND l.id=?2)) AND e.active=1",
             task_columns("e")
         );
         for id in batch_ids.iter().chain(&existing_ids) {
@@ -1419,7 +1456,7 @@ impl Days {
                             // A news whose hand-off was forgotten since
                             // (#10672) is left out as a forgotten line is.
                             "exchange" => {
-                                !marked(&tx, person, &source.day, source.at)?
+                                !marked(&tx, person, source.rid)?
                                     && tx.query_row(
                                         &format!("SELECT EXISTS(SELECT 1 FROM entries WHERE rid=?1 AND {NIGHT_READS})"),
                                         [source.rid],
@@ -1437,7 +1474,7 @@ impl Days {
             }
         }
         let kept: Vec<String> = tx
-            .prepare("SELECT text FROM entries WHERE person=?1 AND active=1 AND kind IN ('kept','observation') AND coalesce(category,'')!='talk'")?
+            .prepare(&format!("SELECT text FROM {THEIR_LINES} JOIN entries ON rid=line WHERE who=?1 AND active=1 AND kind IN ('kept','observation') AND coalesce(category,'')!='talk'"))?
             .query_map([person.as_str()], |r| r.get(0))?
             .collect::<rusqlite::Result<_>>()?;
         tx.execute(
@@ -1927,15 +1964,25 @@ pub(crate) fn with_doomed(tx: &Transaction<'_>) -> Result<()> {
     }
 }
 
-/// Whether a line `person` said at `at` on `day` is passed over: a forget
-/// of theirs that day after it, or the forget's own turn
+/// Whether the line `rid` of `person`'s is passed over: a forget that
+/// reaches it ([`FORGOT_AT`]) came after it, or in its own turn
 /// ([`Days::forget_mark`], [`FORGET_TURN_MS`]).
-fn marked(tx: &rusqlite::Connection, person: &Person, day: &str, at: u64) -> Result<bool> {
+fn marked(tx: &rusqlite::Connection, person: &Person, rid: i64) -> Result<bool> {
     Ok(tx.query_row(
-        "SELECT EXISTS (SELECT 1 FROM nightly_forgets WHERE person=?1 AND day=?2 AND at_unix_ms+?4>=?3)",
-        params![person.as_str(), day, at, FORGET_TURN_MS],
+        &format!("SELECT coalesce({FORGOT_AT}+?3>=at_unix_ms,0) FROM (SELECT ?1 AS who) JOIN entries ON rid=?2"),
+        params![person.as_str(), rid, FORGET_TURN_MS],
         |r| r.get(0),
     )?)
+}
+
+/// `person` forgot everything of their own, and the room keeps lines they
+/// said: the night passes over those, as over any line before a forget.
+pub(crate) fn mark_said(tx: &Transaction<'_>, person: &Person, now: u64) -> Result<()> {
+    tx.execute(
+        "INSERT OR REPLACE INTO nightly_forgets(person,day,at_unix_ms) SELECT DISTINCT s.speaker,e.day,?2 FROM speakers s JOIN entries e ON e.rid=s.rid WHERE s.speaker=?1 AND e.kind='exchange'",
+        params![person.as_str(), now],
+    )?;
+    Ok(())
 }
 
 /// Expiry (`maintain`): an item whose end day is before `today`, or a
@@ -1969,9 +2016,10 @@ pub(crate) fn expire(tx: &Transaction<'_>, today: &str, now: u64) -> Result<()> 
     Ok(())
 }
 
-/// A person's pending nightly jobs, allowances and forget marks, on
-/// `forget_all` and `forget_person` (every person for `None`): their
-/// exchanges are all gone, so no mark is needed.
+/// A person's pending nightly jobs, allowances, line numbers and forget
+/// marks, on `forget_all` and `forget_person` (every person for `None`):
+/// their own exchanges are all gone, so no mark is needed for them
+/// ([`mark_said`] for what the room keeps of theirs).
 pub(crate) fn empty(tx: &Transaction<'_>, person: Option<&Person>) -> Result<()> {
     tx.execute(
         "DELETE FROM nightly_jobs WHERE ?1 IS NULL OR person=?1",
@@ -1983,6 +2031,10 @@ pub(crate) fn empty(tx: &Transaction<'_>, person: Option<&Person>) -> Result<()>
     )?;
     tx.execute(
         "DELETE FROM nightly_read WHERE ?1 IS NULL OR person=?1",
+        [person.map(Person::as_str)],
+    )?;
+    tx.execute(
+        "DELETE FROM nightly_lines WHERE ?1 IS NULL OR person=?1",
         [person.map(Person::as_str)],
     )?;
     tx.execute(
@@ -2659,6 +2711,325 @@ mod tests {
             NOW + 30,
         );
         assert_eq!(theirs["error"], "stale");
+    }
+
+    /// A line as Brain v3's mind keeps it: the room's, with who said it.
+    fn room_line(s: &mut Scratch, at: u64, heard: &str, speaker: Option<&str>) -> u64 {
+        let mut line = json!({"op":"append","at_unix_ms":at,"heard":heard,"said":"I see."});
+        if let Some(speaker) = speaker {
+            line["speaker"] = speaker.into();
+        }
+        s.ask(line, at)["id"].as_u64().unwrap()
+    }
+
+    /// Who has which day to read, and from where.
+    fn pending(s: &mut Scratch) -> Vec<(String, u64)> {
+        s.ask(json!({"op":"nightly_pending"}), NOW + DAY_MS)["pending"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|day| {
+                (
+                    day["person"].as_str().unwrap().into(),
+                    day["after_id"].as_u64().unwrap(),
+                )
+            })
+            .collect()
+    }
+
+    /// One fact of Mai's from the room's line `heard`, and the fact's id.
+    fn fact_of_the_room(s: &mut Scratch, heard_line: &str, claim: &str) -> u64 {
+        room_line(s, NOW, heard_line, Some(MAI));
+        let input = s.prepare(NOW, NOW + DAY_MS);
+        let id = input["input"]["records"][0]["id"].clone();
+        let got = s.apply(
+            &input["input"]["job"],
+            json!({"facts":[{"kind":"work","claim":claim,"cites":[id],"strength":"said"}]}),
+            false,
+            NOW + DAY_MS,
+        );
+        assert_eq!(got["accepted"]["fact"], 1, "{got}");
+        got["ids"][0].as_u64().unwrap()
+    }
+
+    /// The night reads a line by who said it, also one the room keeps
+    /// (Bench M2 on #12964: 0 days found in a month of 4,027 lines). One
+    /// nobody was known to say, and a guest's, are nobody's.
+    #[test]
+    fn the_night_reads_the_rooms_lines_by_who_said_them() {
+        let mut s = Scratch::new("said-by");
+        room_line(&mut s, NOW, "Somebody ate the cake.", None);
+        room_line(&mut s, NOW + 1, "I am only visiting.", Some("guest"));
+        assert_eq!(pending(&mut s), []);
+        let own = s.say(NOW + 2, "I play the cello.", "Nice.");
+        room_line(&mut s, NOW + 3, "I work at the city library.", Some(MAI));
+        room_line(&mut s, NOW + 4, "I love jazz.", Some(BINH));
+        room_line(&mut s, NOW + 5, "My sister is called Lan.", Some(MAI));
+        assert_eq!(pending(&mut s), [(MAI.into(), 0), (BINH.into(), 0)]);
+        let input = s.prepare(NOW, NOW + DAY_MS);
+        assert_eq!(
+            heard(&input),
+            [
+                "I play the cello.",
+                "I work at the city library.",
+                "My sister is called Lan."
+            ]
+        );
+        // The room's ids are another count: none may name two records.
+        let ids: Vec<u64> = input["input"]["records"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| r["id"].as_u64().unwrap())
+            .collect();
+        assert_eq!(ids[0], own);
+        assert!(ids[0] < ids[1] && ids[1] < ids[2], "{ids:?}");
+        // Asked again, the same job with the same numbers.
+        assert_eq!(s.prepare(NOW, NOW + DAY_MS), input);
+        let got = s.apply(
+            &input["input"]["job"],
+            json!({"facts":[
+                {"kind":"work","claim":"Works at the city library.","cites":[ids[1]],"strength":"said"},
+                {"kind":"person","claim":"Sister is called Lan.","cites":[ids[2]],"strength":"said"}]}),
+            false,
+            NOW + DAY_MS,
+        );
+        assert_eq!(got["accepted"]["fact"], 2, "{got}");
+        assert_eq!(pending(&mut s), [(BINH.into(), 0)]);
+        // A line named only after the day was read still waits.
+        let late = NOW + 6;
+        let id = room_line(&mut s, late, "I was born in Hue.", None);
+        s.ask(
+            json!({"op":"whose","speaker":MAI,"lines":[[id, late]]}),
+            NOW + DAY_MS,
+        );
+        assert_eq!(pending(&mut s), [(MAI.into(), ids[2]), (BINH.into(), 0)]);
+        let day = Day::at(NOW, &crate::store::LocalTime::Offset(0))
+            .unwrap()
+            .to_string();
+        let rest = s.ask(
+            json!({"op":"nightly_prepare","person":MAI,"day":day,"after_id":ids[2]}),
+            NOW + DAY_MS,
+        );
+        assert_eq!(heard(&rest), ["I was born in Hue."]);
+    }
+
+    /// From two lines the room keeps to the two pages the brain is told of a
+    /// person (`crate::told`): who they are, and their newest week.
+    #[test]
+    fn the_rooms_lines_reach_who_somebody_is_and_their_week() {
+        let mut s = Scratch::new("said-pages");
+        let then = NOW - 7 * DAY_MS;
+        room_line(&mut s, then, "I work at the city library.", Some(MAI));
+        room_line(&mut s, then + 1, "My sister is called Lan.", Some(MAI));
+        let input = s.prepare(then, NOW);
+        let id = |n: usize| input["input"]["records"][n]["id"].clone();
+        let got = s.apply(
+            &input["input"]["job"],
+            json!({"facts":[
+                {"kind":"work","claim":"Works at the city library.","cites":[id(0)],"strength":"said"},
+                {"kind":"person","claim":"Sister is called Lan.","cites":[id(1)],"strength":"said"}]}),
+            false,
+            NOW,
+        );
+        let who = "Works at the city library; her sister is called Lan.";
+        let summed = s.ask(json!({"op":"summary_prepare","person":MAI}), NOW);
+        s.ask(
+            json!({"op":"summary_apply","person":MAI,"job":summed["input"]["job"],
+                "proposal":{"summary":{"text":who,"cites":got["ids"]}}}),
+            NOW,
+        );
+        let monday = Day::at(then, &crate::store::LocalTime::Offset(0)).unwrap();
+        let week = (0..7)
+            .filter_map(|back| monday.before(back))
+            .map(|day| {
+                s.ask(
+                    json!({"op":"weekly_prepare","person":MAI,"week":day.to_string()}),
+                    NOW,
+                )
+            })
+            .find(|week| week["input"].is_object())
+            .unwrap();
+        s.ask(
+            json!({"op":"weekly_apply","person":MAI,"job":week["input"]["job"],
+                "proposal":{"chapter":{"text":who,"cites":got["ids"]}}}),
+            NOW,
+        );
+        let written = s.1.written_of(MAI).unwrap();
+        assert_eq!(written.summary, who);
+        assert_eq!(written.week.unwrap().text, who);
+        // The line that said so forgotten, neither page tells it.
+        s.ask(json!({"op":"forget_about","about":[["library"]]}), NOW);
+        let written = s.1.written_of(MAI).unwrap();
+        assert_eq!((written.summary.as_str(), written.week), ("", None));
+    }
+
+    /// What the night wrote on a person's pages from the room's lines goes
+    /// with them, whoever's forget took them.
+    #[test]
+    fn a_forget_of_the_rooms_lines_takes_what_the_night_made_of_them() {
+        let mut stayed = vec![];
+        for forget in [
+            json!({"op":"forget_about","about":[["library"]]}),
+            // The night's word for it, which the line hasn't.
+            json!({"op":"forget_about","about":[["librarian"]]}),
+            json!({"op":"forget","id":1}),
+            json!({"op":"forget_last"}),
+            json!({"op":"forget_all"}),
+            json!({"op":"forget_said","speaker":MAI}),
+        ] {
+            let mut s = Scratch::new("said-forget");
+            let fact = fact_of_the_room(
+                &mut s,
+                "I work at the city library.",
+                "Librarian at the city library.",
+            );
+            assert_eq!(s.active(fact), Some(true));
+            let got = s.ask(forget.clone(), NOW + 2 * DAY_MS);
+            if got["removed"] == json!(0) || s.active(fact).is_some() {
+                stayed.push(forget);
+            }
+        }
+        assert_eq!(stayed, Vec::<Value>::new());
+        // Another subject leaves it.
+        let mut s = Scratch::new("said-forget-other");
+        let fact = fact_of_the_room(&mut s, "I work at the library.", "Works at the library.");
+        s.ask(
+            json!({"op":"forget_about","about":[["party"]]}),
+            NOW + 2 * DAY_MS,
+        );
+        assert_eq!(s.active(fact), Some(true));
+        // A fact forgotten by its id takes the line that said so.
+        s.ask(
+            json!({"op":"forget","person":MAI,"id":fact}),
+            NOW + 2 * DAY_MS,
+        );
+        let left: u64 =
+            s.1.db
+                .query_row("SELECT count(*) FROM entries", [], |r| r.get(0))
+                .unwrap();
+        assert_eq!(left, 0);
+    }
+
+    /// A forget keeps the night off what was said before it, also in the
+    /// lines the room keeps: one asked of the room, one of the person's own,
+    /// and their forget everything, which leaves the room's lines.
+    #[test]
+    fn a_forget_keeps_the_night_off_the_rooms_earlier_lines() {
+        let mut read = vec![];
+        for (forget, own_left) in [
+            (json!({"op":"forget_about","about":[["party"]]}), true),
+            (json!({"op":"forget_mark","person":MAI}), false),
+            (json!({"op":"forget_all","person":MAI}), false),
+        ] {
+            let mut s = Scratch::new("said-mark");
+            room_line(&mut s, hour(13), "My sister moved to Hue.", Some(MAI));
+            s.say(hour(13), "I play the cello.", "Nice.");
+            s.ask(forget.clone(), hour(14));
+            // The turn that asked it, kept after it.
+            room_line(&mut s, hour(14) + 5_000, "Forget the party.", Some(MAI));
+            let input = s.prepare(NOW, NOW + DAY_MS);
+            let own: &[&str] = if own_left {
+                &["I play the cello."]
+            } else {
+                &[]
+            };
+            if heard(&input) != own {
+                read.push((forget.clone(), heard(&input)));
+            }
+            // Said after it: read.
+            room_line(&mut s, hour(15), "I start work on Monday.", Some(MAI));
+            let input = s.prepare(NOW, NOW + DAY_MS);
+            assert!(
+                heard(&input).contains(&"I start work on Monday.".to_string()),
+                "{forget} {input}"
+            );
+        }
+        assert_eq!(read, []);
+    }
+
+    /// Whose forget it was: the night passes over what the one who asked it
+    /// said, and still reads what others did; over everybody's when nobody
+    /// known asked. What has the words goes, whoever said it.
+    #[test]
+    fn a_forget_keeps_the_night_off_the_askers_lines_alone() {
+        const LAN: &str = "p-00000000000000b2";
+        let days = [NOW, NOW + DAY_MS];
+        for (speaker, theirs) in [
+            (json!(LAN), true),
+            (json!(MAI), false),
+            (json!("guest-1"), false),
+            (Value::Null, false),
+        ] {
+            let mut s = Scratch::new("said-asker");
+            for at in days {
+                room_line(&mut s, at, "My sister moved to Hue.", Some(MAI));
+                room_line(&mut s, at + 1, "The party is on Friday.", Some(MAI));
+                room_line(&mut s, at + 2, "We dance all night then.", Some(LAN));
+            }
+            let mut ask = json!({"op":"forget_about","about":[["party"]]});
+            if !speaker.is_null() {
+                ask["speaker"] = speaker.clone();
+            }
+            assert_eq!(s.ask(ask, NOW + 2 * DAY_MS)["removed"], 2, "{speaker}");
+            for at in days {
+                let mais: &[&str] = if theirs {
+                    &["My sister moved to Hue."]
+                } else {
+                    &[]
+                };
+                assert_eq!(heard(&s.prepare(at, NOW + 3 * DAY_MS)), mais, "{speaker}");
+                let day = Day::at(at, &crate::store::LocalTime::Offset(0)).unwrap();
+                let lans = s.ask(
+                    json!({"op":"nightly_prepare","person":LAN,"day":day.to_string()}),
+                    NOW + 3 * DAY_MS,
+                );
+                let read = speaker == json!(MAI);
+                assert_eq!(heard(&lans).len(), usize::from(read), "{speaker} {lans}");
+            }
+        }
+    }
+
+    /// A forget the memory refused forgot nothing, so the night still reads.
+    #[test]
+    fn a_refused_forget_marks_nothing() {
+        let mut s = Scratch::new("said-refused");
+        for n in 0..30 {
+            room_line(&mut s, NOW + n, "I love the party.", Some(MAI));
+        }
+        let got = s.ask(json!({"op":"forget_about","about":[["party"]]}), hour(20));
+        assert_eq!(got["error"], "too_much");
+        assert_eq!(pending(&mut s).len(), 1);
+    }
+
+    /// A person removed is on no line of the room's: nobody has it to read.
+    #[test]
+    fn a_person_removed_has_no_line_to_read() {
+        let mut s = Scratch::new("said-removed");
+        fact_of_the_room(&mut s, "I work at the library.", "Works at the library.");
+        s.ask(json!({"op":"forget_person","person":MAI}), NOW + DAY_MS);
+        assert_eq!(pending(&mut s), []);
+        let left: u64 = s
+            .1
+            .db
+            .query_row(
+                "SELECT (SELECT count(*) FROM nightly_lines)+(SELECT count(*) FROM nightly_items)+(SELECT count(*) FROM nightly_forgets)",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(left, 0);
+    }
+
+    /// A line the night has read that then becomes the person's own keeps
+    /// its number: it isn't read twice.
+    #[test]
+    fn a_line_adopted_after_the_night_stays_read() {
+        let mut s = Scratch::new("said-adopted");
+        fact_of_the_room(&mut s, "I work at the library.", "Works at the library.");
+        let mai = Person::new(MAI).unwrap();
+        s.1.adopt(&Person::everyone(), &mai, &[1]).unwrap();
+        assert_eq!(pending(&mut s), []);
     }
 
     #[test]
@@ -4178,11 +4549,15 @@ mod tests {
             tonight,
         );
         assert_eq!(heard(&theirs), ["My brother lives in Hanoi."]);
-        // The room and a rules scope mark nothing: Mai's three days are all.
+        // One asked of the room marks the room's lines, none of Mai's own.
         s.ask(json!({"op":"forget_mark"}), hour(17));
         let marks: u64 =
             s.1.db
-                .query_row("SELECT count(*) FROM nightly_forgets", [], |r| r.get(0))
+                .query_row(
+                    "SELECT count(*) FROM nightly_forgets WHERE person=?",
+                    [MAI],
+                    |r| r.get(0),
+                )
                 .unwrap();
         assert_eq!(marks, 3);
     }

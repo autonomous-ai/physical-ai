@@ -1776,6 +1776,11 @@ pub(crate) struct Marked<'a> {
 }
 
 impl Ticket {
+    /// Whether it answers no line that was heard (`voice/say`'s `answers_line`).
+    pub(crate) fn answers_nobody(&self) -> bool {
+        self.line.answers.is_none()
+    }
+
     /// A long exact line's feed, its pieces played as they come (#7892);
     /// none for any other say.
     pub(crate) fn pieces(&self) -> Option<Arc<crate::speaker_stream::Feed>> {
@@ -2523,6 +2528,18 @@ impl Says {
             act: None,
             for_person: false,
         };
+        (says, answered)
+    }
+
+    /// [`Self::exact_for_test`], as the answer to the heard line `answers`.
+    #[cfg(test)]
+    pub(crate) fn exact_answering_for_test(
+        skill: &str,
+        answers: Option<&str>,
+        samples: Vec<i16>,
+    ) -> (Self, mpsc::Receiver<Answer>) {
+        let (mut says, answered) = Self::exact_for_test(skill, samples);
+        says.waiting[0].request.line.answers = answers.map(Into::into);
         (says, answered)
     }
 

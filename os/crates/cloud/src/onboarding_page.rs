@@ -11,7 +11,7 @@
 //!   `how: "turn_blue"` for blue, else `"light"`), or a dance of the
 //!   library played to its end since (`robot/outcome`, `how: "dance"`). The lamp says [`TRY_COLOUR`]
 //!   with the colour set ([`COLOUR_NAMES`]), else [`TRY_DONE`], and the
-//!   page is done, once. A turn said to the lamp (`voice/turn`, answered)
+//!   page is done, once. A turn said to the lamp (`call/verdict`, open)
 //!   with no light change [`NUDGE_WAIT`] after it gets [`TRY_NUDGE`], once
 //!   a page, and never over a dance (`act/now`). Turns and outcomes are events,
 //!   of which the bus keeps no last value, so the page listens to them while it
@@ -34,7 +34,7 @@
 //! `onboarding.done`'s state folder, with
 //! `onboarding_page_supported: true` and [`VERSION`] in `system.info`. No
 //! words heard.
-use pai_msgs::{ActNow, Light, MindHearRequest, RobotOutcome, TurnVerdict, VoiceTurn, Went};
+use pai_msgs::{ActNow, CallVerdict, Light, MindHearRequest, RobotOutcome, Went};
 use serde_json::{Value, json};
 use std::collections::VecDeque;
 use std::sync::Mutex;
@@ -131,7 +131,7 @@ pub struct Seen<'a> {
     pub light: Option<&'a Light>,
     /// The last dance `robot/outcome` said played to its end.
     pub danced: Option<&'a Key>,
-    /// `voice/turn`'s last answered turn.
+    /// `call/verdict`'s last line for the lamp.
     pub turn: Option<&'a Key>,
     /// A dance plays now.
     pub dancing: bool,
@@ -163,7 +163,7 @@ impl Heard {
         }
         if self.turns.is_none() {
             self.turns = bus
-                .subscribe_typed(VoiceTurn::TOPIC, TURNS_NAME, VoiceTurn::TYPE)
+                .subscribe_typed(CallVerdict::TOPIC, TURNS_NAME, CallVerdict::TYPE)
                 .ok();
         }
     }
@@ -182,8 +182,8 @@ impl Heard {
         if let Some(turns) = self.turns.as_mut() {
             while let Ok(Some(message)) = turns.recv(Duration::ZERO) {
                 if message
-                    .parse::<VoiceTurn>()
-                    .is_ok_and(|turn| turn.verdict == TurnVerdict::Answered)
+                    .parse::<CallVerdict>()
+                    .is_ok_and(|verdict| verdict.settled && verdict.called.open)
                 {
                     self.turn = Some((message.header.boot.clone(), message.header.seq));
                 }
@@ -712,15 +712,11 @@ mod tests {
         pages.listen(Some(&bus));
         assert!(pages.due(Some(&warm), Some(&bus)).is_none());
 
-        bus.publisher_declared(VoiceTurn::TOPIC, &VoiceTurn::declaration(), "voice")
+        let verdict = json!({"line": "l-3", "called": {"open": true, "why": "for_me"}, "waited_ms": 0,
+            "at_us": 1, "settled": true});
+        bus.publisher_declared(CallVerdict::TOPIC, &CallVerdict::declaration(), "mind")
             .unwrap()
-            .publish_json(
-                1,
-                &VoiceTurn {
-                    request: 3,
-                    verdict: TurnVerdict::Answered,
-                },
-            )
+            .publish_json(1, &verdict)
             .unwrap();
         let mut ends = ends();
         let mut now = bus
@@ -756,7 +752,7 @@ mod tests {
         );
         // The page over, it listens no more.
         assert!(bus.subscribers(RobotOutcome::TOPIC).unwrap().is_empty());
-        assert!(bus.subscribers(VoiceTurn::TOPIC).unwrap().is_empty());
+        assert!(bus.subscribers(CallVerdict::TOPIC).unwrap().is_empty());
     }
 
     /// The library's dances are the acts whose own line calls them a dance.

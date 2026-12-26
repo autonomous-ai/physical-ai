@@ -400,7 +400,7 @@ export const topics = Object.freeze({
   voice_set_request: new Topic("voice/set/request"),
   /** Optional committed playout interval belonging to one matching audio generation */
   voice_sound: new Topic("voice/sound"),
-  /** Resting, listening, thinking or speaking */
+  /** Resting, listening, thinking or speaking, and `remark` while the words that sound answer nobody */
   voice_state: new Topic("voice/state"),
   /** A speech-to-text model opened or closed under the speech split, by `pai-voice`, for one line: `model` (`nova`, `parakeet`), `open`, `why` (`line`, `reread`), `request` (the voice's number for the l… */
   voice_stt: new Topic("voice/stt"),
