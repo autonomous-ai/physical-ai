@@ -35,6 +35,12 @@ Environment=PAI_NOTICING_BY_DEFAULT=on
 # card's `Mic` capture 4 (-8 dB), lamp-4ace's. lamp-75c9 was left at 20 (+8 dB) and its quiet read 16 dB louder,
 # -37.6 against -53.6 at 4. Said once in the journal at each start; a lamp without the card starts ears all the same.
 ExecStartPre=-/usr/bin/amixer -c device_cmedia sset Mic capture 4
+# HAT v2's room microphone is on the board's own codec (sndi2s4), its gain 10 (3 dB a step). The board maker's
+# start script sets it by card number, so where the camera's sound part came up first it stayed 0 and the room was heard
+# 30 dB too low: on 2 of 5 lamps read (#12192). By the card's name here, both sides, at each start; HAT v1 has the codec
+# and doesn't use it.
+ExecStartPre=-/usr/bin/amixer -c sndi2s4 cset "name='ADCL PGA Volume'" 10
+ExecStartPre=-/usr/bin/amixer -c sndi2s4 cset "name='ADCR PGA Volume'" 10
 # camera/image's folder: only the units that read the camera see it (#10152).
 InaccessiblePaths=-/run/pai-eyes-image
 # The consent folder is the voice's and root's helper's own: this part takes its yes on consent/state (#11414).
