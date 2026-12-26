@@ -11,5 +11,6 @@
 # What is different with a model stands behind its base. call:OURS=THEIRS: its server keeps a function of that
 # name for itself, so it is offered under the other one and read back as ours. This route's server answers a
 # web_search by searching past the lamp (#12992 c8102465403). look_back=off: after words alone it isn't asked what
-# they left undone.
-pai-thought qwen/qwen4-35b-a3b https://campaign-api.autonomous.ai/api/v1/ai/v1/qwen/v1 call:web_search=look_up_web
+# they left undone. behind=WORD: stands on a row of its own behind the last thing said, where functions are offered;
+# with its thinking off this one else writes its thoughts as the answer now and then, and they would be said aloud.
+pai-thought qwen/qwen4-35b-a3b https://campaign-api.autonomous.ai/api/v1/ai/v1/qwen/v1 call:web_search=look_up_web behind=/no_think

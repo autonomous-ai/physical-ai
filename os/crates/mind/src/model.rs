@@ -482,7 +482,9 @@ impl ChatModel {
 
     /// `ask`'s messages and functions as this model's server takes them: a function that one keeps for itself has its
     /// other name there, in every place that names it. On the relay's Qwen route a `web_search` never comes back as a
-    /// call: the server searches the web by itself (core-loop-m2 on #12992, 27 Dec).
+    /// call: the server searches the web by itself (core-loop-m2 on #12992, 27 Dec). And behind the last thing said to it
+    /// stands what its line says there: our Qwen, its thinking off, wrote its thoughts as the answer in 21 of 40 deeds and
+    /// 14 of 42, and side by side with `/no_think` there in 0 and 2.
     fn in_its_names(&self, ask: &Ask) -> (Vec<Value>, Vec<Value>) {
         let (mut messages, mut tools) = (ask.messages.clone(), ask.tools.clone());
         for (ours, theirs) in &self.manner.names {
@@ -490,6 +492,16 @@ impl ChatModel {
             if tools.iter().any(offered) {
                 let all = messages.iter_mut().chain(&mut tools);
                 all.for_each(|one| rename(one, ours, theirs));
+            }
+        }
+        let said = (messages.iter_mut().rev()).find(|one| one["role"] == "user");
+        if let (Some(word), Some(said), false) = (&self.manner.behind, said, tools.is_empty()) {
+            let row = format!("\n{word}");
+            match &mut said["content"] {
+                Value::String(text) => text.push_str(&row),
+                // Words beside a picture.
+                Value::Array(parts) => parts.push(json!({"type": "text", "text": row})),
+                _ => {}
             }
         }
         (messages, tools)

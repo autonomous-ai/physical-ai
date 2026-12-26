@@ -462,10 +462,11 @@ fn the_door_is_one_line_a_program_and_the_owners_line_wins() {
     );
     assert_eq!(lines["pai-mind"].base, None);
     assert_eq!(lines["pai-mind"].manner, door::Manner::default());
-    let line = "pai-thought m https://x.example/v1 look_back=off call:web_search=look_up_web";
+    let line = "pai-thought m https://x.example/v1 look_back=off call:web_search=look_up_web behind=/no_think";
     let line = &door::parse(line).unwrap()["pai-thought"];
     assert_eq!(line.base.as_deref(), Some("https://x.example/v1"));
     assert!(line.manner.no_look_back);
+    assert_eq!(line.manner.behind.as_deref(), Some("/no_think"));
     assert_eq!(line.manner.names["web_search"], "look_up_web");
     for bad in [
         "pai-thought",
@@ -473,6 +474,7 @@ fn the_door_is_one_line_a_program_and_the_owners_line_wins() {
         "thought m",
         "pai-thought m http://example.com/v1",
         "pai-thought m look_back=on",
+        "pai-thought m behind=",
         "pai-thought m call:Search=look",
         "pai-thought m call:a=b call:a=c",
         "pai-thought m look_back=off https://x.example/v1",

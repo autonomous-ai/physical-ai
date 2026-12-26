@@ -31,6 +31,9 @@ pub struct Manner {
     pub names: BTreeMap<String, String>,
     /// After words alone it isn't asked what they left undone ([`crate::undone`]; `look_back=off`).
     pub no_look_back: bool,
+    /// What stands on a row of its own behind the last thing said to it, where it is offered functions
+    /// (`behind=WORD`): how some models are told not to think.
+    pub behind: Option<String>,
 }
 
 impl Manner {
@@ -43,6 +46,9 @@ impl Manner {
         for word in words {
             match word.split_once('=') {
                 Some(("look_back", "off")) => manner.no_look_back = true,
+                Some(("behind", word)) if !word.is_empty() => {
+                    manner.behind = Some(word.to_owned());
+                }
                 Some((what, theirs)) if function(theirs) => {
                     let ours = what.strip_prefix("call:").filter(|ours| function(ours));
                     let ours = ours.ok_or_else(|| format!("{word:?}: nothing a line says"))?;

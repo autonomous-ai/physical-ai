@@ -514,3 +514,30 @@ fn who_answered_says_whether_it_looks_back() {
     assert!(!first.looks_back("next"));
     assert!(first.looks_back(""));
 }
+
+/// Its line's word stands on a row of its own behind the last thing said, beside a picture too, and only where functions are
+/// offered: the judge's questions stay as they are.
+#[test]
+fn what_stands_behind_the_last_thing_said() {
+    let manner = Manner {
+        behind: Some("/no_think".into()),
+        ..Manner::default()
+    };
+    let model = named("next", 1).in_the_manner(manner);
+    let tool = json!({"type": "function", "function": {"name": "see"}});
+    let mut ask = Ask::line("s", WORDS, vec![tool]);
+    (ask.messages).push(json!({"role": "assistant", "content": "Yes."}));
+    let content = |ask: &Ask, n: usize| model.body(ask)["messages"][n]["content"].clone();
+    assert_eq!(content(&ask, 1), format!("{WORDS}\n/no_think"));
+    assert_eq!(
+        (content(&ask, 0), content(&ask, 2)),
+        (json!("s"), json!("Yes."))
+    );
+    let picture = json!({"type": "image_url", "image_url": {"url": "data:"}});
+    (ask.messages).push(json!({"role": "user", "content": [picture]}));
+    let row = json!({"type": "text", "text": "\n/no_think"});
+    assert_eq!(content(&ask, 3), json!([picture, row]));
+    assert_eq!(content(&ask, 1), WORDS);
+    ask.tools.clear();
+    assert_eq!(content(&ask, 3), json!([picture]));
+}

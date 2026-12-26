@@ -477,7 +477,9 @@ never asked again. Nothing is counted or kept: the next question goes to the lam
 the usage limit (`usage_limit`), which the person is told. The judge asked on the talk's model (`--judge talk`) has the same
 one behind it, asked its own question. What is different with a model stands in its line of the door (`door::Manner`), and no
 code knows one by its name: `call:web_search=look_up_web`, since that route's server keeps `web_search` for itself and would
-search past `pai-search`, so the function has another name there and its call is read back as ours; and `look_back=off`, for
+search past `pai-search`, so the function has another name there and its call is read back as ours; `behind=/no_think`, a row behind the last
+thing said wherever functions are offered, since with its thinking off it else writes its thoughts as the answer now and then;
+and `look_back=off`, for
 a model that isn't asked what its words left undone. `mind/decision` names who answered in `models`, and the journal says each time one gave way.
 
 **The person's own model first** (`--own-keys`, the unit gives its credentials, copied
