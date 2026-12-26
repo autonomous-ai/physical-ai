@@ -398,6 +398,48 @@ export declare const topics: {
   readonly world_events: Topic<"world/events", WorldEvent>;
   /** One snapshot of the moment from pai-world (world.md, #9154): `people_in_view`, `known_in_view` (a count, never who, never more than `people_in_view`) and `facing_lamp`; `someone_talking`, `talking_`… */
   readonly world_state: Topic<"world/state", WorldState>;
+  /** No longer sent: add-ons do not run any more, and nothing replaces this. */
+  readonly addon_ask: Topic<"addon/ask", unknown>;
+  /** No longer sent: add-ons do not run any more, and nothing replaces this. */
+  readonly addon_decision: Topic<"addon/decision", unknown>;
+  /** No longer sent: add-ons do not run any more, and nothing replaces this. */
+  readonly addon_proposal: Topic<"addon/proposal", unknown>;
+  /** No longer sent: nothing replaces it yet, since a program cannot write into the robot's memory. */
+  readonly apps_remember: Topic<"apps/remember", unknown>;
+  /** No longer sent: it only answered apps/remember, which was always refused. */
+  readonly apps_remembered: Topic<"apps/remembered", unknown>;
+  /** No longer sent: read talking_to in world/state (lamp, each_other or unknown) to know whom the last words were for. */
+  readonly attention_addressed: Topic<"attention/addressed", unknown>;
+  /** No longer sent: read tasks/status, which holds the list of tasks and changes when one of them does. */
+  readonly brain_events: Topic<"brain/events", unknown>;
+  /** No longer sent: read light/drawn for the light the ring is showing. */
+  readonly expression_light: Topic<"expression/light", unknown>;
+  /** No longer sent: nothing replaces this receipt; world/state says in privacy whether the camera may see. */
+  readonly eyes_camera_closed: Topic<"eyes/camera_closed", unknown>;
+  /** No longer sent: a program cannot set quiet hours on this robot, the owner sets them in the app. */
+  readonly goals_set: Topic<"goals/set", unknown>;
+  /** No longer sent: read quiet_hours (true or false) in world/state; focus windows and the nudge limit are gone. */
+  readonly goals_state: Topic<"goals/state", unknown>;
+  /** Stays on the robot: no program gets it. */
+  readonly humans_seems: Topic<"humans/seems", unknown>;
+  /** No longer sent: a program cannot push the robot's mood any more. */
+  readonly mood_nudge: Topic<"mood/nudge", unknown>;
+  /** The mood, made by the bridge for programs released before: familiarity is always unknown, and awake and attention are no longer in it. */
+  readonly mood_state: Topic<"mood/state", unknown>;
+  /** No longer sent: read name/heard, which tells each hearing of the name with how sure it is. */
+  readonly name_near: Topic<"name/near", unknown>;
+  /** No longer sent: read name/heard, which tells each hearing of the name with how sure it is. */
+  readonly name_rising: Topic<"name/rising", unknown>;
+  /** No longer sent: no topic says whether the setup walk is under way. */
+  readonly onboarding_pending: Topic<"onboarding/pending", unknown>;
+  /** No longer sent: nothing on the robot says it any more, and nothing replaces it. */
+  readonly peek_monitor: Topic<"peek/monitor", unknown>;
+  /** No longer sent: read world/events and take the events of kind arrived. */
+  readonly voice_arrival: Topic<"voice/arrival", unknown>;
+  /** No longer sent: nothing on the robot sends it, and nothing replaces it. */
+  readonly voice_remarked: Topic<"voice/remarked", unknown>;
+  /** No longer sent: the voice's own counts are not told to programs. */
+  readonly voice_turn_accounting: Topic<"voice/turn_accounting", unknown>;
 };
 
 export declare const services: {

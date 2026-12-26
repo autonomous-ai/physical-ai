@@ -1,10 +1,10 @@
 //! What a part of the lamp has to say by itself, set-up of a new Wi-Fi: a line as it is written, or a recording. It asks
 //! `pai-act`, the one door to the lamp's voice, which has `pai-speak` say it once its turn comes. Its start comes on
 //! `act/progress` and its end on `robot/outcome`, under the ask's own id.
-use pai_bus::{Bus, service::Client};
+use pai_bus::{Bus, Subscriber, service::Client};
 use pai_msgs::{
-    ActAskReply, ActFrom, ActProgress, ActRequest, ActStatus, ActionKind, AnswerEnd, Priority,
-    RobotOutcome, StepAction, TalkPiece, Went,
+    ActAskReply, ActFrom, ActNow, ActProgress, ActRequest, ActStatus, ActionKind, AnswerEnd,
+    Priority, RobotOutcome, StepAction, TalkPiece, Went,
 };
 use serde_json::json;
 use std::{
@@ -230,6 +230,34 @@ pub fn ask_for_a_program(
     })
 }
 
+/// The `pai-act` that was asked, by its own `act/now`: one that ends, or starts anew, no longer has the line. Where
+/// none says `act/now`, nothing is known.
+struct There {
+    now: Subscriber,
+    asked: Option<(String, Instant)>,
+}
+
+impl There {
+    fn on(bus: &Bus, asker: &str) -> io::Result<Self> {
+        let mut now = bus.subscribe_typed(ActNow::TOPIC, asker, ActNow::TYPE)?;
+        let kept = now.latest()?.filter(|kept| !kept.expired);
+        let asked = kept.map(|kept| (kept.header.boot, Instant::now()));
+        Ok(Self { now, asked })
+    }
+
+    fn is_gone(&mut self) -> io::Result<bool> {
+        while let Some(said) = self.now.recv(Duration::ZERO)? {
+            let (whose, at) =
+                (self.asked).get_or_insert_with(|| (said.header.boot.clone(), Instant::now()));
+            if *whose != said.header.boot {
+                return Ok(true);
+            }
+            *at = Instant::now();
+        }
+        Ok((self.asked.as_ref()).is_some_and(|(_, at)| at.elapsed() > ActNow::LASTS))
+    }
+}
+
 fn said(
     bus: &Bus,
     asker: &str,
@@ -240,6 +268,7 @@ fn said(
     // Both are read from before the ask: neither can come unheard.
     let mut ends = bus.subscribe_typed(RobotOutcome::TOPIC, asker, RobotOutcome::TYPE)?;
     let mut goes = bus.subscribe_typed(ActProgress::TOPIC, asker, ActProgress::TYPE)?;
+    let mut there = There::on(bus, asker)?;
     let id = request.id.as_str();
     let within = ANSWERS_WITHIN.min(until.saturating_duration_since(Instant::now()));
     if within.is_zero() {
@@ -265,6 +294,12 @@ fn said(
                 (_, Some("late" | "expired")) => Ended::of(begun, "expired", None),
                 _ => Ended::of(begun, "dropped", end.why),
             });
+        }
+        if there.is_gone()? {
+            return Err(io::Error::new(
+                io::ErrorKind::NotConnected,
+                "pai-act went away with the line",
+            ));
         }
         match look(begun) {
             Look::Enough => return Ok(Ended::of(begun, Ended::NOT_YET, None)),
@@ -466,6 +501,54 @@ mod tests {
             said.join().unwrap()
         });
         assert_eq!(begun.unwrap(), Ended::of(true, Ended::NOT_YET, None));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn who_waits_for_a_line_is_told_when_pai_act_goes_away_with_it() {
+        let root = std::path::PathBuf::from(format!("/tmp/spg-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let _asks = fake_act(&bus, "pai-bridge.service", |_| "held");
+        let line = ProgramsLine {
+            program: "x",
+            words: "Hi.",
+            waits: Duration::from_secs(9),
+        };
+        let until = Instant::now() + Duration::from_secs(60);
+        let act = || {
+            bus.publisher_declared(ActNow::TOPIC, &ActNow::declaration(), "act")
+                .unwrap()
+        };
+        let says = |act: &mut pai_bus::Publisher| {
+            let idle = json!({"head": {"waiting": []}, "voice": {"waiting": []}, "skills": {"waiting": []}});
+            act.publish_json(crate::monotonic_us(), &idle).unwrap();
+        };
+        // It starts anew, and then it only ends.
+        for anew in [true, false] {
+            let mut first = act();
+            says(&mut first);
+            let asked = Instant::now();
+            let waited = std::thread::scope(|scope| {
+                let waits =
+                    scope.spawn(|| ask_for_a_program(&bus, "bridge", &line, until, &|| false));
+                for _ in 0..4 {
+                    std::thread::sleep(ActNow::EVERY / 4);
+                    says(&mut first);
+                }
+                assert!(!waits.is_finished(), "it is there");
+                drop(first);
+                if anew {
+                    says(&mut act());
+                }
+                waits.join().unwrap()
+            });
+            assert_eq!(waited.unwrap_err().kind(), io::ErrorKind::NotConnected);
+            assert!(
+                asked.elapsed() < ActNow::EVERY + ActNow::LASTS * 2,
+                "{anew}"
+            );
+        }
         let _ = std::fs::remove_dir_all(root);
     }
 }
