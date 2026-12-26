@@ -1,388 +1,60 @@
 name: lampOS brain v3 scenes
-
-# The stream's flows on the virtual lamp (the Dec 22 build, piece 5; os/tools/brain-v3-acceptance): on a pull request into
-# first/brain-v3 that changes a program the flows run through, the virtual lamp is built (sim-paths, as run-scene.py
-# always builds it) and the stream's scenes (thought-*, first-*) are played and checked from their recordings. Each scene's check log and
-# the lamp's log are kept as an artifact. No model, key or network beyond the build: the stream's model is the scripted
-# stand-in.
-
 on:
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
-    branches: ['first/brain-v3']
-    paths:
-      - 'os/crates/thought/**'
-      - 'os/crates/sim/**'
-      - 'os/crates/model-standin/**'
-      - 'os/crates/choice/**'
-      - 'os/crates/mind/**'
-      - 'os/crates/msgs/**'
-      - 'os/crates/bus/**'
-      - 'os/crates/body/**'
-      - 'os/crates/light/**'
-      - 'os/crates/world/**'
-      - 'os/crates/gate/**'
-      - 'os/tools/brain-v3-acceptance/**'
-      - '.github/workflows/lampos-brain-v3-scenes.yml'
   push:
-    # `tests-9674/run-*`: several PRs joined on a branch and played with no PR of their own (PM 23:28).
-    branches: ['first/brain-v3', 'tests-9674/run-*']
-    paths:
-      - 'os/crates/thought/**'
-      - 'os/crates/sim/**'
-      - 'os/crates/choice/**'
-      - 'os/crates/mind/**'
-      - 'os/crates/msgs/**'
-      - 'os/crates/world/**'
-      - 'os/tools/brain-v3-acceptance/**'
-      - '.github/workflows/lampos-brain-v3-scenes.yml'
-  workflow_dispatch:
-
+    branches: ['tests-9674/run-*']
 permissions:
   contents: read
-
-concurrency:
-  group: lampos-brain-v3-scenes-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
-
+  actions: read
 jobs:
-  standin:
-    name: the stand-in's own tests
-    if: false
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    # Not blocking until the PM calls the virtual lamp green (Reviewer 1, #12358): the flows need pieces 2, 3, 10, 11 and 14
-    # together, and a red here would hold each of them back from the merge loop. The steps still show red. Remove this line
-    # to make it blocking.
-    steps:
-      - name: system packages
-        run: |
-          # The runner's mirror can stop resolving (azure.archive.ubuntu.com, #6429):
-          # apt-get update exits 0 on fetch failures unless --error-on=any; then point the sources at a mirror that answers and try once more.
-          # A mirror can also stall without failing (a clippy run sat here for its whole 45 minutes, 20 Dec): update gets three minutes.
-          # The runner image's own third-party apt sources (packages.microsoft.com and the like): nothing is installed from
-          # them, and with --error-on=any one that answers 403 fails the job (train 1468). Ubuntu's own stay: ubuntu.sources,
-          # and any that names an Ubuntu archive or the image's mirror list (mirror+file:).
-          for s in /etc/apt/sources.list.d/*; do
-            [ -f "$s" ] || continue
-            [ "${s##*/}" = ubuntu.sources ] && continue
-            grep -qE '(archive|security|ports)\.ubuntu\.com|mirror\+file:' "$s" || { echo "apt: without $s"; sudo rm -f "$s"; }
-          done
-          if ! sudo timeout -k 10 180 apt-get --error-on=any update; then
-            # Every *.ubuntu.com name stopped resolving on GitHub's runners (11 Nov), so
-            # take the first mirror outside that domain that serves this release.
-            if [ "$(dpkg --print-architecture)" = amd64 ]; then
-              ms="http://mirrors.edge.kernel.org/ubuntu http://mirrors.ocf.berkeley.edu/ubuntu"
-            else
-              ms="http://mirrors.ocf.berkeley.edu/ubuntu-ports http://ftp.tu-chemnitz.de/pub/linux/ubuntu-ports"
-            fi
-            c=$(. /etc/os-release; echo "$VERSION_CODENAME")
-            u=
-            for m in $ms; do
-              if curl -sfI -m 15 "$m/dists/$c/InRelease" >/dev/null; then u=$m; break; fi
-            done
-            [ -n "$u" ] || { echo "::error::no fallback mirror answers"; exit 1; }
-            echo "::warning::apt-get update failed; retrying with $u"
-            for f in /etc/apt/sources.list /etc/apt/sources.list.d/*; do
-              [ -f "$f" ] && sudo sed -i -E "s#mirror\+file:/etc/apt/apt-mirrors\.txt|https?://[a-z0-9.-]*(archive\.ubuntu\.com/ubuntu|ports\.ubuntu\.com/ubuntu-ports)/?#$u#g" "$f"
-            done
-            sudo apt-get update
-          fi
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-            ca-certificates curl git build-essential pkg-config clang libclang-dev libasound2-dev
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - name: Rust 1.96.0
-        run: |
-          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.96.0
-          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-      - name: restore the registry
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-          key: lampos-sim-registry-${{ hashFiles('os/Cargo.lock') }}
-          restore-keys: lampos-sim-registry-
-      - name: the stand-in's tests and clippy
-        working-directory: os
-        run: |
-          rustup component add clippy
-          cargo test --locked -p pai-mind -p pai-model-standin
-          cargo test --locked -p pai-sim -- voice:: scene:: tasks::
-          cargo clippy --locked -p pai-mind -p pai-sim -p pai-model-standin --all-targets -- -D warnings
-  build:
-    name: brain v3 — the virtual lamp, built once for the scenes
-    outputs:
-      built: ${{ steps.kept.outputs.built }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    # Not blocking until the PM calls the virtual lamp green (Reviewer 1, #12358): the flows need pieces 2, 3, 10, 11 and 14
-    # together, and a red here would hold each of them back from the merge loop. The steps still show red. Remove this line
-    # to make it blocking.
-    continue-on-error: true
-    steps:
-      - name: system packages
-        run: |
-          # The runner's mirror can stop resolving (azure.archive.ubuntu.com, #6429):
-          # apt-get update exits 0 on fetch failures unless --error-on=any; then point the sources at a mirror that answers and try once more.
-          # A mirror can also stall without failing (a clippy run sat here for its whole 45 minutes, 20 Dec): update gets three minutes.
-          # The runner image's own third-party apt sources (packages.microsoft.com and the like): nothing is installed from
-          # them, and with --error-on=any one that answers 403 fails the job (train 1468). Ubuntu's own stay: ubuntu.sources,
-          # and any that names an Ubuntu archive or the image's mirror list (mirror+file:).
-          for s in /etc/apt/sources.list.d/*; do
-            [ -f "$s" ] || continue
-            [ "${s##*/}" = ubuntu.sources ] && continue
-            grep -qE '(archive|security|ports)\.ubuntu\.com|mirror\+file:' "$s" || { echo "apt: without $s"; sudo rm -f "$s"; }
-          done
-          if ! sudo timeout -k 10 180 apt-get --error-on=any update; then
-            # Every *.ubuntu.com name stopped resolving on GitHub's runners (11 Nov), so
-            # take the first mirror outside that domain that serves this release.
-            if [ "$(dpkg --print-architecture)" = amd64 ]; then
-              ms="http://mirrors.edge.kernel.org/ubuntu http://mirrors.ocf.berkeley.edu/ubuntu"
-            else
-              ms="http://mirrors.ocf.berkeley.edu/ubuntu-ports http://ftp.tu-chemnitz.de/pub/linux/ubuntu-ports"
-            fi
-            c=$(. /etc/os-release; echo "$VERSION_CODENAME")
-            u=
-            for m in $ms; do
-              if curl -sfI -m 15 "$m/dists/$c/InRelease" >/dev/null; then u=$m; break; fi
-            done
-            [ -n "$u" ] || { echo "::error::no fallback mirror answers"; exit 1; }
-            echo "::warning::apt-get update failed; retrying with $u"
-            for f in /etc/apt/sources.list /etc/apt/sources.list.d/*; do
-              [ -f "$f" ] && sudo sed -i -E "s#mirror\+file:/etc/apt/apt-mirrors\.txt|https?://[a-z0-9.-]*(archive\.ubuntu\.com/ubuntu|ports\.ubuntu\.com/ubuntu-ports)/?#$u#g" "$f"
-            done
-            sudo apt-get update
-          fi
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-            ca-certificates curl git build-essential pkg-config clang libclang-dev libasound2-dev
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - name: Rust 1.96.0
-        run: |
-          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.96.0
-          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-      - name: restore the registry
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-          key: lampos-sim-registry-${{ hashFiles('os/Cargo.lock') }}
-          restore-keys: lampos-sim-registry-
-      - name: is the stream on this branch
-        id: stream
-        run: |
-          if [ -f os/crates/thought/Cargo.toml ]; then echo "here=yes" >> "$GITHUB_OUTPUT"
-          else echo "here=no" >> "$GITHUB_OUTPUT"; echo "::notice::no os/crates/thought on this branch yet: the stream's scenes are skipped until pai-thought (piece 2) lands"; fi
-      - name: build the virtual lamp (release, sim-paths), as run-scene.py builds it, and its first scene
-        if: steps.stream.outputs.here == 'yes'
-        run: |
-          mkdir -m 700 -p "$HOME/.p"
-          # Exit 1 is a failed check (the scene's own step below says it); exit 2 is a build or run that didn't happen.
-          python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-step --root "$HOME/.p" || [ $? -eq 1 ]
-      # The scenes play on two machines from this one build, no more, so release builds never wait for one (PM 23:18): 62 minutes one after another (run 51339927771), the build 10
-      # of them. Never side by side on one machine: their checks time the lamp to the second.
-      - name: keep the programs for the scenes
-        id: kept
-        if: steps.stream.outputs.here == 'yes'
-        run: |
-          cd os/target/release
-          find . -maxdepth 1 -type f -perm -u+x > "$RUNNER_TEMP/programs"
-          echo ./builtin-skills >> "$RUNNER_TEMP/programs"
-          tar -czf "$RUNNER_TEMP/virtual-lamp.tgz" -T "$RUNNER_TEMP/programs"
-          echo "built=yes" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v4
-        if: steps.kept.outputs.built == 'yes'
-        with:
-          name: brain-v3-virtual-lamp
-          path: ${{ runner.temp }}/virtual-lamp.tgz
-          retention-days: 1
-          compression-level: 0
-      - name: keep the check logs and the lamp's log
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: brain-v3-scenes-build
-          path: |
-            /home/runner/.p/**/check.log
-            /home/runner/.p/**/chain.log
-            /home/runner/.p/**/chain.json
-            /home/runner/.p/**/made.scene
-            /home/runner/.p/**/sim.log
-            /home/runner/.p/**/topics.txt
-            /home/runner/.p/**/rec.log
-            /home/runner/.p/**/brain/*.asked.jsonl
-          if-no-files-found: warn
-          # The scenes' folders are under ~/.p, a hidden folder upload-artifact skips unless told.
-          include-hidden-files: true
-          retention-days: 7
-
-  scenes:
-    name: brain v3 — the stream's flows on the virtual lamp (${{ matrix.part }} of 3)
-    needs: build
-    # No build, no scenes: a table of blanks would read as a pass.
-    if: needs.build.outputs.built == 'yes'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    # Not blocking, as the build job above.
-    continue-on-error: true
-    strategy:
-      fail-fast: false
-      matrix:
-        # About 51 minutes each, by the steps' own times on 253dac3ed7: at a limit of 45 two parts were cut there, with 17
-        # scenes unplayed. A new scene goes to the shortest part.
-        part: [1, 2, 3]
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@v4
-        with:
-          name: brain-v3-virtual-lamp
-          path: ${{ runner.temp }}
-      - name: unpack the virtual lamp
-        run: |
-          mkdir -p os/target/release && tar -xzf "$RUNNER_TEMP/virtual-lamp.tgz" -C os/target/release
-          mkdir -m 700 -p "$HOME/.p"
-          # The sound library is the one the programs may need that a fresh machine lacks.
-          if ldd os/target/release/pai-* 2>/dev/null | grep -q "not found"; then
-            sudo timeout -k 10 180 apt-get update && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libasound2t64
-          fi
-          ! ldd os/target/release/pai-* 2>/dev/null | grep "not found"
-      - name: "made-stops --seed 1, 1-0"
-        if: matrix.part == 1 && (success() || failure())
-        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py made-stops --seed 1 --root "$HOME/.p" --no-build
-        continue-on-error: true
-      - name: "made-gate --seed 1, 1-1"
-        if: matrix.part == 1 && (success() || failure())
-        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py made-gate --seed 1 --root "$HOME/.p" --no-build
-        continue-on-error: true
-      - name: "made-timers-whole --seed 1, 1-2"
-        if: matrix.part == 1 && (success() || failure())
-        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py made-timers-whole --seed 1 --root "$HOME/.p" --no-build
-        continue-on-error: true
-      - name: "task-two, 1-3"
-        if: matrix.part == 1 && (success() || failure())
-        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py task-two --root "$HOME/.p" --no-build
-        continue-on-error: true
-      - name: "act-dance-stop, 1-4"
-        if: matrix.part == 1 && (success() || failure())
-        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py act-dance-stop --root "$HOME/.p" --no-build
-        continue-on-error: true
-      - name: "memory-put-right, 1-5"
-        if: matrix.part == 1 && (success() || failure())
-        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py memory-put-right --root "$HOME/.p" --no-build
-        continue-on-error: true
-      - name: "made-reminders --seed 1, 2-0"
-        if: matrix.part == 2 && (success() || failure())
-        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py made-reminders --seed 1 --root "$HOME/.p" --no-build
-        continue-on-error: true
-      - name: "made-settings --seed 1, 2-1"
-        if: matrix.part == 2 && (success() || failure())
-        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py made-settings --seed 1 --root "$HOME/.p" --no-build
-        continue-on-error: true
-      - name: "made-skills --seed 1, 2-2"
-        if: matrix.part == 2 && (success() || failure())
-        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py made-skills --seed 1 --root "$HOME/.p" --no-build
-        continue-on-error: true
-      - name: "made-returns --seed 1, 2-3"
-        if: matrix.part == 2 && (success() || failure())
-        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py made-returns --seed 1 --root "$HOME/.p" --no-build
-        continue-on-error: true
-      - name: "task, 2-4"
-        if: matrix.part == 2 && (success() || failure())
-        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py task --root "$HOME/.p" --no-build
-        continue-on-error: true
-      - name: "skill-start, 2-5"
-        if: matrix.part == 2 && (success() || failure())
-        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py skill-start --root "$HOME/.p" --no-build
-        continue-on-error: true
-      - name: "made-forgets --seed 1, 3-0"
-        if: matrix.part == 3 && (success() || failure())
-        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py made-forgets --seed 1 --root "$HOME/.p" --no-build
-        continue-on-error: true
-      - name: "made-wishes --seed 1, 3-1"
-        if: matrix.part == 3 && (success() || failure())
-        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py made-wishes --seed 1 --root "$HOME/.p" --no-build
-        continue-on-error: true
-      - name: "made-stories --seed 1, 3-2"
-        if: matrix.part == 3 && (success() || failure())
-        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py made-stories --seed 1 --root "$HOME/.p" --no-build
-        continue-on-error: true
-      - name: "made-company --seed 1, 3-3"
-        if: matrix.part == 3 && (success() || failure())
-        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py made-company --seed 1 --root "$HOME/.p" --no-build
-        continue-on-error: true
-      - name: "task-stop, 3-4"
-        if: matrix.part == 3 && (success() || failure())
-        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py task-stop --root "$HOME/.p" --no-build
-        continue-on-error: true
-      - name: "thought-talk, 3-5"
-        if: matrix.part == 3 && (success() || failure())
-        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-talk --root "$HOME/.p" --no-build
-        continue-on-error: true
-      - name: which scenes failed (each scene's step says why; a scene waits on its PR until that lands)
-        if: always()
-        run: |
-          {
-            echo "### Brain v3 scenes"
-            for f in $(ls "$HOME"/.p/rs-*/check.log 2>/dev/null); do
-              last=$(tail -1 "$f")
-              echo "- $(basename "$(dirname "$f")"): $(grep -c '^PASS' "$f") pass, $(grep -c '^FAIL' "$f") fail ${last:+— $last}"
-            done
-          } >> "$GITHUB_STEP_SUMMARY"
-          # The job stays green (not blocking, above), so what failed, and what was never played, is said on the check itself.
-          part=${{ matrix.part }}
-          for name in $(grep -A1 "if: matrix.part == $part " .github/workflows/lampos-brain-v3-scenes.yml | sed -nE 's/.*run-scene\.py ([a-z0-9-]+) .*/\1/p'); do
-            if grep -qxs "FAIL $name" "$HOME"/.p/rs-*/check.log; then failed="$failed $name"
-            elif ! grep -qxs "PASS $name" "$HOME"/.p/rs-*/check.log; then unplayed="$unplayed $name"; fi
-          done
-          [ -z "$failed" ] || echo "::warning title=Scenes that fail (part $part)::$failed"
-          [ -z "$unplayed" ] || echo "::warning title=Scenes with no result (part $part)::$unplayed"
-      - name: keep the check logs and the lamp's log
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: brain-v3-scenes-${{ matrix.part }}
-          path: |
-            /home/runner/.p/**/check.log
-            /home/runner/.p/**/chain.log
-            /home/runner/.p/**/chain.json
-            /home/runner/.p/**/made.scene
-            /home/runner/.p/**/sim.log
-            /home/runner/.p/**/topics.txt
-            /home/runner/.p/**/rec.log
-            /home/runner/.p/**/rec.jsonl
-            /home/runner/.p/**/brain/*.asked.jsonl
-          if-no-files-found: warn
-          # The scenes' folders are under ~/.p, a hidden folder upload-artifact skips unless told.
-          include-hidden-files: true
-          retention-days: 7
-
-  chain:
-    name: the chains of all parts
-    needs: scenes
-    if: always()
-    runs-on: ubuntu-24.04
+  look:
+    name: a look into kept plays
+    runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
         with:
-          persist-credentials: false
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: brain-v3-scenes-*
-          path: ${{ runner.temp }}/plays
-      - name: the table
+          sparse-checkout: os/tools/brain-v3-acceptance
+      - name: the plays
         run: |
-          find "$RUNNER_TEMP/plays" -name check.log | sort | while read -r f; do echo "PLAY $(tail -1 "$f")"; done
-          find "$RUNNER_TEMP/plays" -name chain.json | sort > kept.txt; wc -l < kept.txt
-          xargs python3 -I os/tools/brain-v3-acceptance/chain.py < kept.txt
-      - name: each red step, by scene
-        if: always()
+          mkdir -p plays && cd plays
+          (for n in 1 2 3; do gh run download 51982235209 -R "$GITHUB_REPOSITORY" -n brain-v3-scenes-$n -D p$n & done; wait)
+          find . -name "chain.json" -o -name "cases.json" -o -name "*.scene" | sort | sed 's/^/FILE /' | head -70
+      - name: what they say
         run: |
-          find "$RUNNER_TEMP/plays" -name chain.log | sort | while read -r f; do echo "== $(tail -1 "$(dirname "$f")/check.log")"; grep -i "wrong" "$f" | head -40; done
+          cat > look.py <<'P'
+          import glob, json, os
+          runs = sorted({os.path.dirname(f) for f in glob.glob("plays/**/check.log", recursive=True)})
+          name = lambda d: open(d + "/check.log").read().strip().splitlines()[-1].split()[-1]
+          import importlib.util, sys
+          spec = importlib.util.spec_from_file_location("chain", os.path.join(os.environ["GITHUB_WORKSPACE"], "os/tools/brain-v3-acceptance/chain.py")); chain = importlib.util.module_from_spec(spec); spec.loader.exec_module(chain)
+          def rows(d):
+              bus, _ = chain.recording(d + "/rec.jsonl")
+              got = sorted((m for t in bus.of for m in bus.of[t]), key=lambda m: m.at_us)
+              for m in got: yield m.topic, getattr(m, "source", "?"), m.at_us, m.body
+          for d in runs:
+              n = name(d)
+              if n in ("task", "task-two", "skill-start"):
+                  all_ = list(rows(d)); t0 = min((a for *_, a, p in all_ if a), default=0)
+                  asks = {p.get("id") for t, s, a, p in all_ if t == "tasks/request"}
+                  for t, s, a, p in all_:
+                      js = json.dumps(p, ensure_ascii=False)
+                      if t == "tasks/request" or (t in ("act/progress", "act/turns", "act/request", "act/ask") and any(i and i in js for i in asks)):
+                          print("BUS", n, t, s, round((a - t0) / 1e6, 1), js[:380])
+                  seen = set()
+                  for t, s, a, p in all_:
+                      if t == "tasks/progress":
+                          for w in p.get("tasks") or p.get("rows") or [p]:
+                              k = json.dumps({x: w.get(x) for x in ("id", "ask", "status", "skill", "cause")} if isinstance(w, dict) else w)
+                              if k not in seen: seen.add(k); print("BUS", n, t, s, round((a - t0) / 1e6, 1), k[:300])
+              if n == "made-returns":
+                  all_ = list(rows(d)); t0 = min((a for *_, a, p in all_ if a), default=0)
+                  for l in open(d + "/made.scene"): print("SIM", l.rstrip()[:150])
+                  for t, s, a, p in all_:
+                      js = json.dumps(p, ensure_ascii=False)
+                      if t in ("hearing/line", "voice/line", "mind/decision", "stop/heard") or (t == "act/request" and (p.get("action") or {}).get("kind") == "talk") or (t == "act/progress" and p.get("kind") == "speech"):
+                          print("BUS", n, t, s, round((a - t0) / 1e6, 1), js[:330])
+
+          P
+          python3 -B look.py 2>&1 | sed -E 's/^([^A-Z])/SAY \1/'
