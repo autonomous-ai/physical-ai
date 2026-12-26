@@ -52,10 +52,12 @@ const ALL: &[ToolCaller] = &ToolCaller::ALL;
 /// Only for a line a person said to the robot: words in a mail an agent reads must not become a setting or a memory
 /// forgotten.
 const ASKED: &[ToolCaller] = &[ToolCaller::Talk];
+/// For work alone: the skill says how, and what comes back is told by the talk as what the work found.
+const AGENT: &[ToolCaller] = &[ToolCaller::Agent];
 const MINDS: &[ToolCaller] = &[ToolCaller::Talk, ToolCaller::Thinking];
 
-/// The sixteen.
-pub const ROBOT_TOOLS: [RobotTool; 17] = [
+/// All of them.
+pub const ROBOT_TOOLS: [RobotTool; 20] = [
     RobotTool {
         name: "move",
         line: |caller| match caller {
@@ -392,6 +394,62 @@ pub const ROBOT_TOOLS: [RobotTool; 17] = [
         },
     },
     RobotTool {
+        name: "account",
+        line: |_| {
+            "Read in an account the person linked to the robot, such as their calendar. The skill you work by says \
+             which service, what to read there, and with what."
+        },
+        parts: &["pai-services"],
+        answers: ToolAnswers::Result,
+        callers: AGENT,
+        inputs: |_| {
+            object(
+                json!({
+                    "service": {"type": "string"},
+                    "what": {"type": "string"},
+                    "with": {"type": "object", "description": "What that read takes, by its names."},
+                }),
+                &["service", "what"],
+            )
+        },
+    },
+    RobotTool {
+        name: "account_change",
+        line: |_| {
+            "Send, make or change something in an account the person linked to the robot, such as a mail or an event \
+             in their calendar. The skill you work by says which service, what to do there, and with what. The person \
+             is asked first: they are told all of it and it is done only on their yes, so don't ask them yourself. It \
+             waits until they have answered, and gives you their words, whether those were a yes, and what was done. \
+             When they want it otherwise, call it again with what they want."
+        },
+        parts: &["pai-services", "pai-tasks"],
+        answers: ToolAnswers::Result,
+        callers: AGENT,
+        inputs: |_| {
+            object(
+                json!({
+                    "service": {"type": "string"},
+                    "what": {"type": "string"},
+                    "with": {"type": "object", "description": "What that takes, by its names."},
+                }),
+                &["service", "what", "with"],
+            )
+        },
+    },
+    RobotTool {
+        name: "ask_person",
+        line: |_| {
+            "Ask the person who gave you this work something only they can tell you: a choice, or their yes. Ask \
+             before you do what can't be undone, such as sending something, with all of it in the question, so that \
+             they know what they say yes to. Write it as the robot says it aloud to them. It waits until they have \
+             answered, however long that takes, and gives you their words and whether those were a yes."
+        },
+        parts: &["pai-tasks"],
+        answers: ToolAnswers::Result,
+        callers: AGENT,
+        inputs: |_| object(json!({"question": {"type": "string"}}), &["question"]),
+    },
+    RobotTool {
         name: "set_setting",
         line: |_| "Change one of your settings. Only when asked.",
         parts: &[
@@ -567,7 +625,9 @@ fn fits(given: &Value, schema: &Value, at: &str) -> Result<(), String> {
                 return Err(format!("{name} is missing"));
             }
         }
-        for (name, value) in fields {
+        // One with no properties named is another program's to check.
+        let named = schema["properties"].as_object();
+        for (name, value) in fields.iter().filter(|_| named.is_some()) {
             match schema["properties"].get(name) {
                 Some(inner) => fits(value, inner, name)?,
                 None => return Err(format!("there is no {name}")),
@@ -603,6 +663,9 @@ mod tests {
             "web_search",
             "timer",
             "status",
+            "account",
+            "account_change",
+            "ask_person",
         ];
         assert_eq!(of(ToolCaller::Agent), agent);
         let mut thinking = of(ToolCaller::Thinking);

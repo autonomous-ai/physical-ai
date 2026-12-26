@@ -195,8 +195,12 @@ fn every_example_in_the_reference_is_the_lamps_own_type() {
     check::<pai_msgs::MindMomentRequest>(&mut failed, "topics.md mind/moment/request", r#"{"impulses": ["example"], "opening": "away", "deadline_ms": 1, "talk": {"id": "example", "what": "example", "answers": "example", "args": {"example": {}}, "task": "example", "withheld": "care", "forgot_us": 1}}"#);
     check::<pai_msgs::PeekMonitor>(&mut failed, "topics.md peek/monitor", r#"{"on": true}"#);
     check::<pai_msgs::SeenOptIn>(&mut failed, "topics.md seen/opt_in", r#"{"on": true}"#);
+    check::<pai_msgs::ServicesChangeReply>(&mut failed, "topics.md services/change/reply", r#"{"would": {"read_back": "example", "account": "example", "goes_to": ["example"]}, "done": {}, "why": "example", "unsure": true}"#);
+    check::<pai_msgs::ServicesChangeRequest>(&mut failed, "topics.md services/change/request", r#"{"line": "example", "args": {}, "agreed": {"read_back": "example", "account": "example", "goes_to": ["example"]}}"#);
     check::<pai_msgs::ServicesLinkedReply>(&mut failed, "topics.md services/linked/reply", r#"{"linked": [{"name": "example", "ended": true}]}"#);
     check::<pai_msgs::ServicesLinkedRequest>(&mut failed, "topics.md services/linked/request", r#"{"line": "example"}"#);
+    check::<pai_msgs::ServicesReadReply>(&mut failed, "topics.md services/read/reply", r#"{"result": {}, "why": "example"}"#);
+    check::<pai_msgs::ServicesReadRequest>(&mut failed, "topics.md services/read/request", r#"{"line": "example", "args": {}, "lamps_own": true}"#);
     check::<pai_msgs::SetupLanguage>(&mut failed, "topics.md setup/language", r#"{"language": "example"}"#);
     check::<pai_msgs::SetupMeeting>(&mut failed, "topics.md setup/meeting", r#"{"began_ms": 1, "ended_ms": 1, "seen_ms": 1, "face_ms": 1, "petted_ms": 1, "called_ms": 1, "updating": true}"#);
     check::<pai_msgs::SetupVoice>(&mut failed, "topics.md setup/voice", r#"{"voice": "example", "own": "example"}"#);

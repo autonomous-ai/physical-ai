@@ -210,6 +210,31 @@ pub enum Request {
         id: u64,
         word: u64,
     },
+    /// The agent of work `id` asks whoever gave it that work, by `pai-control`
+    /// ([`crate::person_asks`], contract 0.312).
+    AskPerson {
+        id: u64,
+        question: String,
+        /// What of it they have to hear as it stands, such as the addresses a mail goes to
+        /// (contract 0.328).
+        #[serde(default)]
+        say: Vec<String>,
+    },
+    /// What became of its question `word`: their answer, or that it waits.
+    Asked {
+        id: u64,
+        word: u64,
+    },
+    /// What the person said to question `word` of work `id`, from the
+    /// action layer: their words, whether those were a yes, and when their
+    /// line ended on the bus's clock.
+    AnswerAsk {
+        id: u64,
+        word: u64,
+        words: String,
+        yes: bool,
+        line_us: u64,
+    },
     /// Start Harness's sign-in by a spoken code, or give back the one open
     /// (`serve --sign-in-by-code`, [`crate::sign_in`]): on the trusted
     /// route only, since the code it gives is said aloud by the voice.
@@ -341,6 +366,9 @@ impl Request {
                 | Self::AckSpeech { .. }
                 | Self::Told { .. }
                 | Self::WorkTold { .. }
+                | Self::AskPerson { .. }
+                | Self::Asked { .. }
+                | Self::AnswerAsk { .. }
                 | Self::SignInStart {}
                 | Self::SignInState {}
                 | Self::SignInTakeCode { .. }
@@ -403,6 +431,9 @@ impl Request {
             Self::AckSpeech { .. } => "ack_speech",
             Self::Told { .. } => "told",
             Self::WorkTold { .. } => "work_told",
+            Self::AskPerson { .. } => "ask_person",
+            Self::Asked { .. } => "asked",
+            Self::AnswerAsk { .. } => "answer_ask",
             Self::SignInStart {} => "sign_in_start",
             Self::SignInState {} => "sign_in_state",
             Self::SignInTakeCode { .. } => "sign_in_take_code",

@@ -263,6 +263,13 @@ pub const WORK_TOLD: Service = Service {
     stem: "pai_msgs/TasksWorkTold",
     private: true,
 };
+/// `pai-tasks`: the whole of what work said last, where `tasks/progress` has only its beginning
+/// (`crate::owed`, contract 0.312).
+pub const WORK_WORD: Service = Service {
+    name: "tasks/get_observation",
+    stem: "pai_msgs/TasksGetObservation",
+    private: true,
+};
 pub const MEMORY_REMEMBER: Service = Service {
     name: "memory/remember",
     stem: "pai_msgs/Remember",
@@ -367,6 +374,9 @@ const COVERED_SKILLS: &[&str] = &["move", POSE_SKILL];
 pub struct SkillFunction {
     pub declared: Value,
     pub skill: String,
+    /// What the person says yes to before it runs, as it goes on from "You asked somebody"
+    /// ([`crate::asked_first`]).
+    pub asks_first: Option<String>,
 }
 
 /// The installed skills' own functions, from `pai-skills`' `tools.json` (`tools`, and `skills`,
@@ -410,9 +420,16 @@ pub fn skill_functions(catalog: &Value, settings: &[Value]) -> Vec<SkillFunction
                 Value::Object(given) => Value::Object(given.clone()),
                 _ => json!({"type": "object", "properties": {}}),
             };
+            let asks_first = catalog[ASKS_FIRST][name].as_str().map(str::to_owned);
+            let mut declared =
+                function(name, tool["description"].as_str().unwrap_or(""), parameters);
+            if asks_first.is_some() {
+                declared = crate::asked_first::declared(declared);
+            }
             (!covered).then(|| SkillFunction {
-                declared: function(name, tool["description"].as_str().unwrap_or(""), parameters),
+                declared,
                 skill: skill.to_owned(),
+                asks_first,
             })
         })
         .take(MOST_SKILLS)
@@ -471,17 +488,46 @@ pub fn turn_skills(skills: &[(String, String)]) -> Option<Value> {
 }
 
 /// A call of an installed skill's function as the act it is, `run_skill`; any other as it came.
-pub fn as_run(call: Call, skills: &[SkillFunction]) -> Call {
+pub fn as_run(mut call: Call, skills: &[SkillFunction]) -> Call {
+    // A yes is the person's ([`with_their_yes`]), never the model's own word.
+    if let Some(args) = call.args.as_object_mut() {
+        args.remove(pai_msgs::SkillsRunRequest::SAID_YES);
+        if let Some(args) = args.get_mut("args").and_then(Value::as_object_mut) {
+            args.remove(pai_msgs::SkillsRunRequest::SAID_YES);
+        }
+    }
     match skills
         .iter()
         .find(|skill| skill.declared["function"]["name"] == call.name.as_str())
     {
-        Some(found) => Call {
-            args: json!({"skill": found.skill, "args": call.args}),
-            name: "run_skill".to_owned(),
-            ..call
-        },
+        Some(found) => {
+            let mut args = json!({"skill": found.skill, "args": call.args});
+            if let Some(whether) = &found.asks_first {
+                args[ASKS_FIRST] = json!({"function": call.name, "whether": whether});
+            }
+            Call {
+                args,
+                name: "run_skill".to_owned(),
+                ..call
+            }
+        }
         None => call,
+    }
+}
+
+/// What a skill's function asks first, in `tools.json` by the function's name and in the act it is made
+/// ([`as_run`]).
+pub const ASKS_FIRST: &str = "asks_first";
+
+/// The run of a skill that asks first, once they said yes: the yes goes with it to `pai-skills`.
+pub fn with_their_yes(call: &Call) -> Call {
+    let mut args = call.args["args"].clone();
+    if let Some(args) = args.as_object_mut() {
+        args.insert(pai_msgs::SkillsRunRequest::SAID_YES.to_owned(), true.into());
+    }
+    Call {
+        args: json!({"skill": call.args["skill"], "args": args}),
+        ..call.clone()
     }
 }
 
@@ -1078,7 +1124,7 @@ fn servers(service: Service) -> &'static [Writer] {
         pai_schedule::client::SERVER
     } else if service == GATE_ASK_STOP {
         GATE
-    } else if service == WORK_TOLD || service == FORGET_SESSIONS {
+    } else if [WORK_TOLD, WORK_WORD, FORGET_SESSIONS].contains(&service) {
         pai_msgs::TasksProgress::WRITERS
     } else {
         MEMORY
@@ -1184,6 +1230,9 @@ impl BusActors {
             "schedule/call" => private(bus, "schedule/call", SCHEDULE_CALL.stem, service),
             "gate/ask_stop" => private(bus, "gate/ask_stop", GATE_ASK_STOP.stem, service),
             "tasks/work_told" => private(bus, "tasks/work_told", WORK_TOLD.stem, service),
+            "tasks/get_observation" => {
+                private(bus, "tasks/get_observation", WORK_WORD.stem, service)
+            }
             "tasks/forget_sessions" => {
                 private(bus, "tasks/forget_sessions", FORGET_SESSIONS.stem, service)
             }

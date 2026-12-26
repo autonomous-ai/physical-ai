@@ -53,7 +53,7 @@ From the hardware: the camera.
 | `camera/decoded` (the design's; not seen in the code) | kept | by the design, not seen in the code: `pai-thought` |
 | `camera/image` | – | `pai-control`, `pai-npu`, `pai-seen` |
 | `eyes/light` | – | `pai-world` |
-| `eyes/near` | – | `pai-body`, `pai-voice` |
+| `eyes/near` | – | `pai-voice` |
 | `humans/bodies/tracked` | – | `pai-world` |
 | `humans/doing_now` | – | `pai-world` |
 | `humans/faces/tracked` | – | `pai-control`, `pai-peek`, `pai-seen`, `pai-selftest`, `pai-skills`, `pai-voice`, `pai-world` |

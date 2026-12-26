@@ -89,6 +89,40 @@ impl Drop for StopReply {
 /// a person's stop waits for its engine's confirmation
 /// ([`STOP_REQUEST_DEADLINE`]); every other op its usual
 /// [`REQUEST_DEADLINE`].
+/// What `work` asks of the questions agents have for the person: none when it is of none, and then
+/// the engine's.
+fn asked_of_person(
+    asks: &mut crate::person_asks::Asks,
+    work: &Work,
+    now: impl FnOnce() -> io::Result<TasksProgress>,
+) -> io::Result<Option<Result<Value, &'static str>>> {
+    // Whose question it is and whose answer, the route says (`bus_tasks`).
+    let trusted = work.route == Route::Voice;
+    Ok(match &work.request {
+        Request::AskPerson { .. } | Request::Asked { .. } | Request::AnswerAsk { .. }
+            if !trusted =>
+        {
+            Some(Err("untrusted"))
+        }
+        Request::AskPerson { id, question, say } => {
+            Some(asks.ask(&now()?, *id, (question, say), pai_bus::monotonic_us()))
+        }
+        Request::Asked { id, word } => Some(asks.state(*id, *word, pai_bus::monotonic_us())),
+        Request::AnswerAsk {
+            id,
+            word,
+            words,
+            yes,
+            line_us,
+        } => Some(asks.answer((*id, *word), (words, *yes), *line_us)),
+        Request::WorkTold { id, word, .. } if trusted => {
+            (asks.told(*id, *word)).then(|| Ok(json!({"id": id, "word": word, "told": true})))
+        }
+        Request::GetObservation { id, observation_id } => asks.whole(*id, *observation_id).map(Ok),
+        _ => None,
+    })
+}
+
 fn request_bound(request: &Request) -> Duration {
     if matches!(request, Request::Stop { .. }) {
         STOP_REQUEST_DEADLINE
@@ -2566,6 +2600,8 @@ fn owner<C: Clock>(
     let mut looks = Looks::new(session_lane);
     let mut work_said: Option<(TasksProgress, Instant)> = None;
     let began_us = pai_bus::monotonic_us();
+    // What agents at their work ask the person.
+    let mut person_asks = crate::person_asks::Asks::default();
     // The work a person stopped, by number: over from the ask, whatever its
     // engine still makes of it.
     let mut stop_asked: BTreeSet<u64> = BTreeSet::new();
@@ -3521,6 +3557,17 @@ fn owner<C: Clock>(
                     };
                     requests = requests.saturating_add(1);
                     let _ = work.response.try_send(answer);
+                } else if let Some(said) = asked_of_person(&mut person_asks, &work, || {
+                    Ok(engine.progress(&clock.sample()?, &stop_asked, forgotten.as_ref()))
+                })? {
+                    let answer = said
+                        .map_err(|code| EngineError {
+                            code,
+                            message: "The question to the person was not taken.",
+                        })
+                        .and_then(|body| engine.identified(body));
+                    requests = requests.saturating_add(1);
+                    let _ = work.response.try_send(answer);
                 } else if let Request::Session {
                     look,
                     target,
@@ -3690,6 +3737,7 @@ fn owner<C: Clock>(
         if let Some(out) = work_out.as_mut() {
             let mut now = engine.progress(&clock.sample()?, &stop_asked, forgotten.as_ref());
             now.since_us = Some(began_us);
+            person_asks.tell(&mut now, pai_bus::monotonic_us());
             // Said again as it stands: a reader that takes it from this part alone, and begins to listen
             // later, has it too.
             let said = work_said.as_ref();

@@ -80,7 +80,8 @@ on `robot/outcome` as a goal's is.
 
 pai-act (the action layer, the one writer of the parts' asks, for either half of the mind) may ask `tasks/status`, `tasks/prepare`,
 `tasks/run`, `tasks/tasks_now`, `tasks/get_task`, `tasks/stop`, `tasks/targets`, `tasks/remote_default` and `tasks/remote_default_clear` beside Voice, on Voice's route; not `tasks/cancel`. pai-mind may read
-`tasks/targets` and nothing else, for its `status`. The voice
+`tasks/targets`, for its `status`, and `tasks/get_observation`, the whole of what a
+person's work said last ([0.312](contract/0.312.md)). The voice
 holds the yes before a confirm. For pai-act, which carries what
 the stream asks too, and the stream steps on everything it hears and sees,
 pai-tasks checks it itself: its confirm is refused, `dropped` with the code,
@@ -8159,6 +8160,13 @@ used only to say it.
   back (`tasks/work_told`) once they heard it. Its harness is then
   [closed](#closing-a-finished-harness-1390-serve---close-told-on-in-the-product-unit).
   Who is told, and what a cut does, is in [0.261](contract/0.261.md).
+- **What an agent asks the person** (`ask_person`, contract [0.312](contract/0.312.md)).
+  `person_asks.rs` keeps the question, in memory: `tasks/ask_person` and
+  `tasks/asked` from `pai-control`, `tasks/answer_ask` from `pai-act`. On
+  `tasks/progress` the work then waits for the person, with the question as its
+  `note` and its number in `asks`, so it is told as above. After 25 minutes
+  with no answer it is `no_answer`: a run quiet for longer is taken for stuck.
+  What of it they have to hear as it stands comes in `say` ([0.328](contract/0.328.md)).
 - **Work typed in the app** is answered there. A thread of the voice
   (`crates/voice/src/task_news.rs`) reads `list`, `get_task` and
   `get_observation` every 10 s while such work is open, and gives what came of

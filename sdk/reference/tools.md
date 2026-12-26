@@ -20,6 +20,9 @@ One list, for the robot's talk, for its thinking and for an agent at work for it
 | [`timer`](#timer) | talk, thinking, agent | with what came of it |
 | [`start_task`](#start_task) | talk, thinking | as it begins |
 | [`status`](#status) | talk, thinking, agent | with what came of it |
+| [`account`](#account) | agent | with what came of it |
+| [`account_change`](#account_change) | agent | with what came of it |
+| [`ask_person`](#ask_person) | agent | with what came of it |
 | [`set_setting`](#set_setting) | talk | with what came of it |
 
 An agent is always answered at the end.
@@ -235,6 +238,34 @@ Done by `pai-services`, `pai-tasks`, `pai-control`, `pai-voice`.
 Look up what is set up and allowed on you: whether your camera is on and whose face you may read, your volume, voice and language, whether reports go out about you and who turned them off, their linked accounts, and which computers are on, signed in, and have agents that can work.
 
 - `of`: `accounts`, `computer`, `usage_reports`, `settings`. accounts: their linked accounts; computer: their computers and the agents on them; usage_reports: the reports about how you run, that go to your makers; settings: camera, faces, volume, voice, language.
+
+## `account`
+
+Done by `pai-services`.
+
+Read in an account the person linked to the robot, such as their calendar. The skill you work by says which service, what to read there, and with what.
+
+- `service`: string.
+- `what`: string.
+- `with` (may be left out): object. What that read takes, by its names.
+
+## `account_change`
+
+Done by `pai-services`, `pai-tasks`.
+
+Send, make or change something in an account the person linked to the robot, such as a mail or an event in their calendar. The skill you work by says which service, what to do there, and with what. The person is asked first: they are told all of it and it is done only on their yes, so don't ask them yourself. It waits until they have answered, and gives you their words, whether those were a yes, and what was done. When they want it otherwise, call it again with what they want.
+
+- `service`: string.
+- `what`: string.
+- `with`: object. What that takes, by its names.
+
+## `ask_person`
+
+Done by `pai-tasks`.
+
+Ask the person who gave you this work something only they can tell you: a choice, or their yes. Ask before you do what can't be undone, such as sending something, with all of it in the question, so that they know what they say yes to. Write it as the robot says it aloud to them. It waits until they have answered, however long that takes, and gives you their words and whether those were a yes.
+
+- `question`: string.
 
 ## `set_setting`
 

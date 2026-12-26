@@ -40,11 +40,16 @@ const ACT_OPS: &[&str] = &[
     "remote_default",
     "remote_default_clear",
 ];
-/// The talker, for a person's question about their computers: this read alone (contract 0.188).
+/// The talker: for a person's question about their computers (contract 0.188), and for the whole of
+/// what their work said last, before it tells them (contract 0.312).
 const MIND: &str = "pai-mind.service";
-const MIND_READS: &[&str] = &["targets"];
+const MIND_READS: &[&str] = &["targets", "get_observation"];
 /// And that somebody was told what came of their work, from the one who tells it.
 const MIND_TOLD: &str = "work_told";
+/// What an agent asks the person whose work it does, from the door its calls come by
+/// ([`crate::person_asks`]), and what they answered, from the action layer.
+const PERSON_ASK: &[&str] = &["ask_person", "asked"];
+const PERSON_ANSWER: &str = "answer_ask";
 /// And, once a person has asked it to forget everything about them, that the agents' conversations go
 /// too (contract 0.297).
 const MIND_FORGETS: &str = "forget_sessions";
@@ -269,6 +274,8 @@ fn route(request: &Request, unit: Option<&str>) -> Result<Route, &'static str> {
         Some(u) if UPDATE_CALLER_UNITS.contains(&u) && update_read_may(request) => {
             Ok(Route::UpdateRead)
         }
+        Some(CONTROL) if PERSON_ASK.contains(&request.name()) => Ok(Route::Voice),
+        Some(ACT) if request.name() == PERSON_ANSWER => Ok(Route::Voice),
         Some(CONTROL) if CONTROL_READS.contains(&request.name()) => Ok(Route::Public),
         Some(MIND) if MIND_READS.contains(&request.name()) => Ok(Route::Public),
         Some(MIND) if [MIND_TOLD, MIND_FORGETS].contains(&request.name()) => Ok(Route::Voice),
@@ -280,7 +287,10 @@ fn writers(op: &str) -> Vec<Writer> {
     if op == "answer" {
         return vec![Writer::new(SKILLS, "pai")];
     }
-    if SIGN_IN.contains(&op) {
+    if PERSON_ASK.contains(&op) {
+        return vec![Writer::new(CONTROL, "pai")];
+    }
+    if SIGN_IN.contains(&op) || op == PERSON_ANSWER {
         return vec![Writer::new(ACT, "pai")];
     }
     if op == MIND_TOLD {
@@ -369,7 +379,8 @@ impl Bridge {
             .iter()
             .chain(VOICE_OPS)
             .chain(SIGN_IN)
-            .chain(&[MIND_TOLD])
+            .chain(&[MIND_TOLD, PERSON_ANSWER])
+            .chain(PERSON_ASK)
             .chain(if app { APP } else { &[] })
             .chain(if port.is_some() { &["answer"][..] } else { &[] })
         {
@@ -861,10 +872,10 @@ mod tests {
     /// The talker reads the computers for a person's question, and has the agents' conversations
     /// forgotten when they ask to be. It asks nothing else.
     #[test]
-    fn the_talker_reads_the_computers_and_has_the_sessions_forgotten() {
+    fn the_talker_reads_the_computers_and_what_work_said_and_has_the_sessions_forgotten() {
         let mind = Writer::new(MIND, "pai");
         for op in READS.iter().chain(VOICE_OPS).chain(APP).chain(&["answer"]) {
-            let may = ["targets", MIND_FORGETS].contains(op);
+            let may = MIND_READS.contains(op) || *op == MIND_FORGETS;
             assert_eq!(writers(op).contains(&mind), may, "{op}");
         }
         assert_eq!(
@@ -918,6 +929,37 @@ mod tests {
                 assert!(route(&request, Some(unit)).is_err(), "{op} {unit}");
             }
             assert_eq!(writers(op), [Writer::new(ACT, "pai")]);
+        }
+        // The whole of what work said last is read by who tells it, and by nobody beside the voice.
+        let whole = json!({"id": 1, "observation_id": 2});
+        let whole = parse("get_observation", &whole).unwrap();
+        assert_eq!(route(&whole, Some(MIND)), Ok(Route::Public));
+        for unit in [CONTROL, ACT, SKILLS, APP_CALLER_UNIT] {
+            assert!(route(&whole, Some(unit)).is_err(), "{unit}");
+        }
+        // An agent's question comes by its door, and the person's answer by the action layer.
+        for (op, body, from) in [
+            (
+                "ask_person",
+                json!({"id": 1, "question": "Shall I send it?"}),
+                CONTROL,
+            ),
+            ("asked", json!({"id": 1, "word": 2}), CONTROL),
+            (
+                PERSON_ANSWER,
+                json!({"id": 1, "word": 2, "words": "Yes.", "yes": true, "line_us": 3}),
+                ACT,
+            ),
+        ] {
+            let request = parse(op, &body).unwrap();
+            for unit in [CONTROL, ACT, MIND, SKILLS, APP_CALLER_UNIT] {
+                assert_eq!(
+                    route(&request, Some(unit)).is_ok(),
+                    unit == from,
+                    "{op} {unit}"
+                );
+            }
+            assert_eq!(writers(op), [Writer::new(from, "pai")]);
         }
         // That they were told what came of their work is the mind's word alone.
         let told = json!({"store_id": "s", "id": 1, "word": 2});

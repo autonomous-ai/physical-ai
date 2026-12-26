@@ -80,9 +80,54 @@ impl Reply {
     }
 }
 
+/// Why a call came to nothing, in words, and whether the service may have done what it asked all the
+/// same: it was handed over, and no answer says so.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NotDone {
+    pub why: String,
+    pub unsure: bool,
+}
+
+impl NotDone {
+    pub fn unsure(why: impl Into<String>) -> Self {
+        let why = why.into();
+        Self { why, unsure: true }
+    }
+
+    /// A change's, as its asker is told it: `not` ("not sent") only for one that surely wasn't made.
+    pub fn told(self, not: &str, service: &str) -> Self {
+        let Self { why, unsure } = self;
+        let why = match unsure {
+            true => format!(
+                "nobody can tell whether it was done ({why}): look in {service} before it is done again"
+            ),
+            false => format!("{not}: {why}"),
+        };
+        Self { why, unsure }
+    }
+}
+
+impl From<String> for NotDone {
+    fn from(why: String) -> Self {
+        Self { why, unsure: false }
+    }
+}
+
+impl From<&str> for NotDone {
+    fn from(why: &str) -> Self {
+        why.to_owned().into()
+    }
+}
+
+impl From<NotDone> for String {
+    fn from(not: NotDone) -> Self {
+        not.why
+    }
+}
+
 /// What sends a call; a fake in tests.
 pub trait Http {
-    fn send(&self, call: Call) -> impl Future<Output = Result<Reply, String>>;
+    fn send(&self, call: Call) -> impl Future<Output = Result<Reply, NotDone>>;
 }
 
 /// A URL's host and path, if it is one a token may go with: `https`, a
@@ -150,7 +195,7 @@ pub fn scrub(text: &str, secret: &str) -> String {
 pub struct Https;
 
 impl Http for Https {
-    async fn send(&self, call: Call) -> Result<Reply, String> {
+    async fn send(&self, call: Call) -> Result<Reply, NotDone> {
         let client = reqwest::Client::builder()
             .tls_backend_preconfigured(tls()?)
             .https_only(true)
@@ -176,8 +221,11 @@ impl Http for Https {
         // reqwest's errors name the URL: dropped whole.
         let mut response = tokio::time::timeout(WITHIN, request.send())
             .await
-            .map_err(|_| "the service didn't answer in time".to_owned())?
-            .map_err(|_| "the service couldn't be reached".to_owned())?;
+            .map_err(|_| NotDone::unsure("the service didn't answer in time"))?
+            .map_err(|error| match error.is_connect() || error.is_builder() {
+                true => NotDone::from("the service couldn't be reached"),
+                false => NotDone::unsure("the service gave no answer"),
+            })?;
         let status = response.status().as_u16();
         let headers = KEPT_HEADERS
             .iter()
@@ -189,8 +237,8 @@ impl Http for Https {
         let mut body = Vec::new();
         while let Some(chunk) = tokio::time::timeout(WITHIN, response.chunk())
             .await
-            .map_err(|_| "the service didn't answer in time".to_owned())?
-            .map_err(|_| "the service's answer broke off".to_owned())?
+            .map_err(|_| NotDone::unsure("the service didn't answer in time"))?
+            .map_err(|_| NotDone::unsure("the service's answer broke off"))?
         {
             let room = most.saturating_sub(body.len());
             body.extend_from_slice(&chunk[..chunk.len().min(room)]);

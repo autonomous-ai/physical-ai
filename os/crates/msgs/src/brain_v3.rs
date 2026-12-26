@@ -1664,12 +1664,13 @@ pub struct MindAct {
 
 impl MindAct {
     /// The verbs of a tasks act: a `cancel` is a plain no to an offer.
-    pub const TASK_VERBS: [&str; 7] = [
+    pub const TASK_VERBS: [&str; 8] = [
         "prepare",
         "run",
         "stop",
         "cancel",
         "sign_in",
+        "answer",
         "make_skill",
         "remove_skill",
     ];

@@ -200,7 +200,7 @@ kế tiếp, và khi đó giọng nói không khai báo hàm nào của dịch v
 | `pai-cloud` (`crates/cloud/src/services.rs`) | `pai` | Nhận các kind của ứng dụng, lấy dữ liệu của một liên kết từ backend và chuyển tiếp; xoá khi đăng xuất |
 | `pai-voice` (`crates/voice/src/services.rs`) | root | Khai báo ba hàm cho mô hình và giữ cổng gửi |
 
-Trên bus `pai-services` trả lời đúng một việc, `services/linked`: những dịch vụ nào đã liên kết, chỉ bằng tên, do `pai-mind` hỏi cho câu của một người ([0.191](../contract/0.191.md)). Trong phòng riêng thì ai nói cũng được trả lời; ngoài ra thì không ai.
+Trên bus `pai-services` trả lời ba việc. `services/linked`: những dịch vụ nào đã liên kết, chỉ bằng tên, do `pai-mind` hỏi cho câu của một người ([0.191](../contract/0.191.md)). `services/read`: một lần đọc, với các giới hạn của một kỹ năng tự tạo (không có thư bảo mật, không có toàn văn), do `pai-control` hỏi cho agent của đèn, khi kỹ năng agent đang làm nêu tên dịch vụ đó trong file của chính nó ([0.311](../contract/0.311.md)). `events` của lịch nhận thêm `day`: `today`, `tomorrow` hoặc một ngày, theo giờ của đèn. `services/change`: một thay đổi, là một thư hay một sự kiện, cũng do `pai-control` hỏi, khi file đó ghi `"write"` ([0.328](../contract/0.328.md)). Lần đầu nó nói hết sẽ làm gì và chưa làm gì cả; được hỏi lại kèm đúng điều đó, sau khi người dùng đồng ý, nó mới làm, nếu vẫn đúng như vậy. Trong phòng riêng thì ai nói cũng được trả lời; ngoài ra thì không ai.
 
 `pai-services` có hai cửa dưới `/run/pai-services`
 (`RuntimeDirectory=`, `root:pai` 0750). Mỗi cửa nhận một dòng JSON và trả

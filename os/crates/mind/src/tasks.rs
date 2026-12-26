@@ -4,6 +4,7 @@
 //!   the yes, as for a skill ([`START_SKILL`]). The model is told that it has begun, or why it hasn't.
 //! - [`STOP_TASK`] stops work under way, by `act/ask` too, on the person's word alone. With several
 //!   going, the model is given them and asks which.
+use crate::asked_first::Reply;
 use crate::bus_door::SOURCE;
 use pai_bus::Bus;
 use pai_bus::service::Writer;
@@ -29,6 +30,46 @@ pub const SKILL_HAS: &str = "busy with it until it is over: a move of yours now 
                              light of yours hides its own";
 /// Work under way stopped, when the person asks.
 pub const STOP_TASK: &str = "stop_agent_task";
+
+/// What the talk is told of work whose question they have just answered with `reply`
+/// ([`crate::asked_first`]), once the agent has it. None for one that answers nothing.
+pub(crate) fn answered(reply: Reply) -> Option<&'static str> {
+    Some(match reply {
+        Reply::Yes => {
+            "they have just answered its question with a yes. Your agent has it and is doing it now: it \
+             isn't done yet, and you are told when it is"
+        }
+        Reply::No => {
+            "they have just answered its question with a no. Your agent has it and doesn't do it, and \
+             you are told when it is over"
+        }
+        Reply::Change => {
+            "they have just answered its question: they want it, but something about it different. Your \
+             agent has it and sees to that first: it isn't done yet, and you are told how it goes on"
+        }
+        Reply::Answer => {
+            "they have just answered its question. Your agent has it and goes on with it, and you are \
+             told when it is over"
+        }
+        Reply::Other => return None,
+    })
+}
+/// What the talk is told of a yes given before they had heard all it goes to: `missing`, addresses.
+pub(crate) fn not_all_heard(missing: &[String]) -> String {
+    format!(
+        "they said yes to its question, but they haven't heard yet all it goes to, so your agent waits \
+         and nothing is done. Tell them that it goes to {}, exactly as that is written here, and ask \
+         them again",
+        json!(missing)
+    )
+}
+/// What the talk is told when that didn't get to the agent.
+pub(crate) const NOT_BROUGHT: &str = "they have just answered its question, and your agent couldn't be \
+given that. Tell them";
+
+/// So they are when the question had its answer before: "Yes." and then "Send it.", or "No, wait."
+pub(crate) const ANSWERED_BEFORE: &str = "they had already answered its question: your agent has that \
+first answer, and not what they say now";
 
 /// Whether a function hands work on, or signs a computer in for it. In an answer that has seen a
 /// picture or thought back, none does: the model is told [`ASK_FIRST`], and their yes is a line of its
@@ -83,6 +124,14 @@ fn function(name: &str, description: &str, parameters: Value) -> Value {
 pub const MAKE_SKILL: &str = "make_skill";
 pub const REMOVE_SKILL: &str = "remove_skill";
 
+/// What they are asked before the personal skill `skill` goes, as it goes on from "You asked somebody"
+/// ([`crate::asked_first::Asked::whether`]).
+pub fn whether_to_remove(skill: &str) -> String {
+    format!(
+        "whether to delete the skill {skill} for good, which can't be undone (turning it off would keep it)"
+    )
+}
+
 pub fn changes_skill(name: &str) -> bool {
     matches!(name, MAKE_SKILL | REMOVE_SKILL)
 }
@@ -97,8 +146,8 @@ pub fn tools() -> Vec<Value> {
         ),
         function(
             REMOVE_SKILL,
-            "Remove a personal skill only when explicitly asked to delete it. If unsure which, ask. To turn a skill off use turn_skills instead.",
-            json!({"type":"object","properties":{"skill":{"type":"string","description":"Exact personal skill ID"},"yes":{"type":"boolean","description":"Only after the owner answered your removal question with a clear yes."}},"required":["skill"],"additionalProperties":false}),
+            "Remove a personal skill only when explicitly asked to delete it. Call it at once: nothing goes yet, you are told to ask them. If unsure which, ask. To turn a skill off use turn_skills instead.",
+            json!({"type":"object","properties":{"skill":{"type":"string","description":"Exact personal skill ID"}},"required":["skill"],"additionalProperties":false}),
         ),
         function(
             START_TASK,
@@ -261,6 +310,8 @@ pub trait Tasks: Send + Sync + 'static {
     /// The person's computer signed in ([`ActRequest::SIGN_IN`]): what `pai-tasks` says of it now, the
     /// code or the account with it, or a short code.
     fn sign_in(&self, ask: &TaskAsk, what: Value) -> Result<Value, String>;
+    /// What they said, `words`, to a question: `{task, word, yes}` ([`ActRequest::ANSWER`]).
+    fn answer(&self, ask: &TaskAsk, to: Value, words: &str) -> Result<(), String>;
 }
 
 /// The most bytes of a code the decision and the model are given, as a decision's setting holds.
@@ -461,6 +512,17 @@ impl Tasks for ActTasks {
         let reply = self.ask(ask, json!({"action": action}))?;
         match reply.turn.as_str() {
             "given" => reply.result.ok_or_else(|| "no_answer".to_owned()),
+            _ => Err(reply.why.unwrap_or_else(|| "refused".to_owned())),
+        }
+    }
+
+    fn answer(&self, ask: &TaskAsk, to: Value, words: &str) -> Result<(), String> {
+        let mut args = by(ask);
+        args[ActRequest::ANSWER] = to;
+        let action = json!({"kind": "task", "what": "answer", "args": args});
+        let reply = self.ask(ask, json!({"action": action, "work": words}))?;
+        match reply.turn.as_str() {
+            "given" => Ok(()),
             _ => Err(reply.why.unwrap_or_else(|| "refused".to_owned())),
         }
     }

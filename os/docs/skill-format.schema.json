@@ -863,33 +863,54 @@
           }
         },
         "services": {
-          "description": "The owner's linked services a read step may read, each as \"read\" (a skill never writes): every service with a fixed read: not the send-only gmail-app, the MCP services or Ahrefs. Read only with PAI_SKILL_READS=on.",
+          "description": "The owner's linked services a read step may read, each as \"read\"; one done by its page may have \"write\" too, and nothing goes before the person said yes: every service with a fixed read: not the send-only gmail-app, the MCP services or Ahrefs. Read only with PAI_SKILL_READS=on.",
           "type": "object",
           "additionalProperties": false,
           "properties": {
             "gmail": {
-              "const": "read"
+              "enum": [
+                "read",
+                "write"
+              ]
             },
             "google_calendar": {
-              "const": "read"
+              "enum": [
+                "read",
+                "write"
+              ]
             },
             "google_drive": {
               "const": "read"
             },
             "figma": {
-              "const": "read"
+              "enum": [
+                "read",
+                "write"
+              ]
             },
             "figma-api": {
-              "const": "read"
+              "enum": [
+                "read",
+                "write"
+              ]
             },
             "github": {
-              "const": "read"
+              "enum": [
+                "read",
+                "write"
+              ]
             },
             "linear": {
-              "const": "read"
+              "enum": [
+                "read",
+                "write"
+              ]
             },
             "asana": {
-              "const": "read"
+              "enum": [
+                "read",
+                "write"
+              ]
             },
             "facebook": {
               "const": "read"
@@ -1688,6 +1709,29 @@
         "dance_jazz"
       ],
       "description": "The body's clips a skill may name: control.schema.json's gestures."
+    }
+  },
+  "if": {
+    "required": [
+      "page"
+    ],
+    "properties": {
+      "page": {
+        "const": true
+      }
+    }
+  },
+  "else": {
+    "properties": {
+      "permissions": {
+        "properties": {
+          "services": {
+            "additionalProperties": {
+              "const": "read"
+            }
+          }
+        }
+      }
     }
   }
 }

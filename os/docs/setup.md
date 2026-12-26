@@ -1097,7 +1097,7 @@ publish. `pai-skills` reads it for the
 turn-off's spoken yes, which is heard in English words only, `pai-control`
 for the welcome's and the hello's `lamp.language`, and `pai-cloud` for
 `system.info`'s `host.language`. With no value each takes English, as it did
-when there was no file. The voice and the first stand still read the language
+when there was no file. The voice still reads the language
 file. Each moves to this topic in its
 own pull request (the PM's ruling on #10709).
 

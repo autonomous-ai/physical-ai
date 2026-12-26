@@ -75,6 +75,23 @@ pub struct Pending {
     /// nothing (Reviewer-two on #5982: a draft prepared as one account was
     /// saved into the next one linked).
     pub account: String,
+    /// Those Google mails when an event that is there already is changed or goes: its guests.
+    pub guests: Vec<String>,
+}
+
+impl Pending {
+    /// The addresses it is sent to: a mail's, those a new event invites, and the guests of one that is
+    /// changed or goes. A draft goes to nobody yet.
+    pub fn goes_to(&self) -> Vec<String> {
+        match &self.action {
+            _ if !self.guests.is_empty() => self.guests.clone(),
+            Action::Mail(out) => out.to.iter().chain(&out.cc).cloned().collect(),
+            Action::Http { body, .. } => (body["attendees"].as_array().into_iter().flatten())
+                .filter_map(|guest| guest["email"].as_str().map(str::to_owned))
+                .collect(),
+            _ => Vec::new(),
+        }
+    }
 }
 
 /// Which account a link is, by what a replacement link changes and a
@@ -369,6 +386,7 @@ pub fn prepare_mcp(
     }
     crate::mcp::write_allowed(service.code, name, &arguments)?;
     fits(Pending {
+        guests: Vec::new(),
         account: entry.account(),
         service: service.code,
         link: 0,
@@ -478,6 +496,30 @@ fn time<'a>(args: &'a Value, key: &str) -> Result<&'a str, String> {
     Ok(time)
 }
 
+/// `args` with an event's `start` and `end` as the calendar takes them, where they are given as a person
+/// says a time: `today 15:00`, `tomorrow 15:00` or `2026-12-27 15:00`, by the lamp's own clock. Any other
+/// stays as it is.
+pub fn times_here(args: &Value, clock: &Clock) -> Result<Value, String> {
+    let mut args = args.clone();
+    for key in ["start", "end"] {
+        let Some((day, at)) = text(&args, key).and_then(|time| time.split_once(' ')) else {
+            continue;
+        };
+        let Ok(at) = at.trim().parse::<jiff::civil::Time>() else {
+            continue;
+        };
+        let zone = (clock.zone.as_ref())
+            .ok_or("the robot doesn't know its time zone, so give the time with its UTC offset")?;
+        let local = reads::date_in(day, clock.now, zone)
+            .and_then(|date| date.to_datetime(at).to_zoned(zone.clone()).ok())
+            .ok_or_else(|| {
+                format!("{key} is a day and a time, like tomorrow 15:00 or 2026-12-27 15:00")
+            })?;
+        args[key] = json!(local.strftime("%Y-%m-%dT%H:%M:%S%:z").to_string());
+    }
+    Ok(args)
+}
+
 fn base(code: &str) -> Result<&'static str, String> {
     catalog::service(code)
         .and_then(|service| service.api)
@@ -493,6 +535,7 @@ fn http(
     read_back: String,
 ) -> Result<Pending, String> {
     Ok(Pending {
+        guests: Vec::new(),
         account: String::new(),
         service: code,
         link: 0,
@@ -546,6 +589,7 @@ fn prepare_unbounded(
         ("gmail" | "gmail-app", "send_mail") => {
             let (out, copy) = outgoing(args)?;
             Ok(Pending {
+                guests: Vec::new(),
                 account: String::new(),
                 service: code,
                 link: 0,
@@ -565,6 +609,7 @@ fn prepare_unbounded(
         ("gmail", "save_draft") if !entry.oauth() => {
             let (out, copy) = outgoing(args)?;
             Ok(Pending {
+                guests: Vec::new(),
                 account: String::new(),
                 service: code,
                 link: 0,
@@ -613,7 +658,7 @@ fn prepare_unbounded(
                 );
                 query.push(("sendUpdates", "all".to_owned()));
                 invited = format!(
-                    ", inviting {} (each gets an invitation by email)",
+                    " and send an invitation by email to {}",
                     attendees.join(", ")
                 );
             }
@@ -625,7 +670,7 @@ fn prepare_unbounded(
                 &query,
                 event,
                 format!(
-                    "Add an event to your Google Calendar ({calendar}): \"{name}\", from {}{invited}.{noted} Seen by whoever your calendar is shared with{}.",
+                    "Add an event to your Google Calendar ({calendar}){invited}: \"{name}\", from {}.{noted} Seen by whoever your calendar is shared with{}.",
                     clock.span(start, end),
                     if attendees.is_empty() {
                         ""
@@ -1029,6 +1074,7 @@ fn drive_create(action: &str, args: &Value, entry: &Entry) -> Result<Pending, St
         boundary = format!("lamp-{}", random_id());
     }
     Ok(Pending {
+        guests: Vec::new(),
         account: String::new(),
         service: "google_drive",
         link: 0,
@@ -1340,14 +1386,19 @@ pub fn prepare_edit(args: &Value, current: &Value, clock: &Clock) -> Result<Pend
         ),
         _ => String::new(),
     };
-    let guests: Vec<String> = current
-        .get("attendees")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
+    // They themselves, in their own calendar, and a room get no mail.
+    let own = calendar == "primary";
+    let mailed = |guest: &&Value| !(own && guest["self"] == true || guest["resource"] == true);
+    let guests: Vec<String> = (current["attendees"].as_array().into_iter().flatten())
+        .filter(mailed)
         .filter_map(|guest| given(guest, "/email"))
-        .take(RECIPIENTS_MOST)
         .collect();
+    if guests.len() > RECIPIENTS_MOST {
+        return Err(format!(
+            "that event has {} guests, and each would get a mail: with more than {RECIPIENTS_MOST} it is changed in the calendar itself",
+            guests.len()
+        ));
+    }
     let told = if guests.is_empty() {
         String::new()
     } else {
@@ -1355,6 +1406,7 @@ pub fn prepare_edit(args: &Value, current: &Value, clock: &Clock) -> Result<Pend
     };
     let segments = ["calendar", "v3", "calendars", calendar, "events", event];
     let query = [("sendUpdates", "all".to_owned())];
+    let told_too = |pending: Pending| Pending { guests, ..pending };
     if text(args, "action") == Some("delete_event") {
         return http(
             code,
@@ -1365,7 +1417,8 @@ pub fn prepare_edit(args: &Value, current: &Value, clock: &Clock) -> Result<Pend
             format!(
                 "Delete the event \"{name}\"{now} from your Google Calendar ({calendar}).{told} The lamp can't bring it back."
             ),
-        );
+        )
+        .map(told_too);
     }
     let mut patch = serde_json::Map::new();
     let mut changes = Vec::new();
@@ -1403,6 +1456,7 @@ pub fn prepare_edit(args: &Value, current: &Value, clock: &Clock) -> Result<Pend
             changes.join(", and ")
         ),
     )
+    .map(told_too)
 }
 
 /// Whether `args` change or delete a saved Gmail draft
@@ -1489,6 +1543,7 @@ pub fn prepare_draft_edit(
     };
     if text(args, "action") == Some("delete_draft") {
         return fits(Pending {
+            guests: Vec::new(),
             account: String::new(),
             service: "gmail",
             link: 0,
@@ -1529,6 +1584,7 @@ pub fn prepare_draft_edit(
     }
     let (out, copy) = outgoing(&new)?;
     fits(Pending {
+        guests: Vec::new(),
         account: String::new(),
         service: "gmail",
         link: 0,
@@ -1754,6 +1810,53 @@ mod tests {
     /// lamp-06c1's live clock on 17 Nov: 16:45 in Asia/Ho_Chi_Minh.
     fn at_0645() -> Clock {
         Clock::at(NOV_17, Some("Asia/Ho_Chi_Minh"))
+    }
+
+    /// An event's times as a person says them are the lamp's own, summer time and all; one with its
+    /// offset stays as it is, and no day is told what one is.
+    #[test]
+    fn an_events_time_is_taken_as_a_person_says_it() {
+        let here = |start: &str| {
+            let args = json!({"action": "create_event", "start": start, "end": start});
+            times_here(&args, &at_0645()).map(|args| args["start"].as_str().unwrap().to_owned())
+        };
+        for (said, taken) in [
+            ("today 18:00", "2026-11-17T18:00:00+07:00"),
+            ("tomorrow 9:30", "tomorrow 9:30"),
+            ("tomorrow 09:30", "2026-11-18T09:30:00+07:00"),
+            ("2026-12-04 15:00", "2026-12-04T15:00:00+07:00"),
+            ("2026-12-04T15:00:00+01:00", "2026-12-04T15:00:00+01:00"),
+        ] {
+            assert_eq!(here(said).unwrap(), taken);
+        }
+        assert!(here("Friday 15:00").unwrap_err().contains("tomorrow 15:00"));
+        let berlin = Clock::at(NOV_17, Some("Europe/Berlin"));
+        let args = json!({"start": "2026-07-01 15:00", "end": "2026-12-01 15:00"});
+        let args = times_here(&args, &berlin).unwrap();
+        assert_eq!(args["start"], "2026-07-01T15:00:00+02:00");
+        assert_eq!(args["end"], "2026-12-01T15:00:00+01:00");
+        let nowhere = Clock::at(NOV_17, None);
+        assert!(times_here(&json!({"start": "today 18:00"}), &nowhere).is_err());
+    }
+
+    /// Whom a yes has to have heard of: a mail's own addresses and a new event's guests, never one that
+    /// only stands in the text.
+    #[test]
+    fn what_is_sent_says_whom_it_goes_to() {
+        let entry = Entry {
+            user_email: "ana@example.test".into(),
+            ..Entry::default()
+        };
+        let to = |code: &str, args: Value| {
+            let pending = prepare_at(code, &args, &entry, &at_0645()).unwrap();
+            pending.goes_to()
+        };
+        let mail = json!({"action": "send_mail", "to": ["bo@example.test"], "cc": ["ana@example.test"],
+            "subject": "New address", "text": "Write to office@example.test from now on."});
+        assert_eq!(to("gmail", mail), ["bo@example.test", "ana@example.test"]);
+        let event = json!({"action": "create_event", "title": "Lunch", "attendees": ["lan@example.test"],
+            "start": "2026-11-18T12:00:00+07:00", "end": "2026-11-18T13:00:00+07:00"});
+        assert_eq!(to("google_calendar", event), ["lan@example.test"]);
     }
 
     /// lamp-06c1, 17 Nov, build 13753: five of five move and cancel
@@ -2104,6 +2207,24 @@ mod tests {
             told.read_back
                 .contains("Its guests, octavia@b.test, sam@b.test, are told by email.")
         );
+        // Google mails each of them, so a yes has to have heard of each. Not oneself, nor a room.
+        assert_eq!(told.goes_to(), ["octavia@b.test", "sam@b.test"]);
+        guests["attendees"][0]["self"] = json!(true);
+        let room = json!({"email": "room@b.test", "resource": true});
+        guests["attendees"].as_array_mut().unwrap().push(room);
+        let moved = json!({"action": "update_event", "event_id": "evnt1", "title": "Later"});
+        let told = prepare_edit(&moved, &guests, &at_0645()).unwrap();
+        assert_eq!(told.goes_to(), ["sam@b.test"]);
+        assert!(!told.read_back.contains("room@"), "{}", told.read_back);
+        // In another's calendar "self" is the one it is of.
+        let theirs =
+            json!({"action": "delete_event", "event_id": "evnt1", "calendar": "octavia@b.test"});
+        let told = prepare_edit(&theirs, &guests, &at_0645()).unwrap();
+        assert_eq!(told.goes_to(), ["octavia@b.test", "sam@b.test"]);
+        let many = (0..=RECIPIENTS_MOST).map(|n| json!({"email": format!("g{n}@b.test")}));
+        guests["attendees"] = many.collect();
+        let refused = prepare_edit(&moved, &guests, &at_0645()).unwrap_err();
+        assert!(refused.contains("21 guests"), "{refused}");
     }
 
     /// Refused before anything is held: no id or one that isn't, a move

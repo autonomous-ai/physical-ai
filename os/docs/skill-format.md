@@ -460,7 +460,7 @@ Format 1 also has, beyond the protocol's six:
 - `output_limits`: private light and volume ceilings;
 - `say = "quoted"`: an add-on's grant only, with `propose` naming `say`, for a proposed say's words;
 - `propose`: an add-on's acts;
-- `services`: a read step's linked service, as `"read"` ("Reading a linked service", above);
+- `services`: a read step's linked service, as `"read"` ("Reading a linked service", above); for a skill the agent does by its `page`, the accounts its work reads in, or with `"write"` changes too, each change once the person said yes to it (contracts [0.311](contract/0.311.md) and [0.328](contract/0.328.md));
 - `core`: `own_move`, `prepare_unplug` and `startle`, for core skills only.
 
 ### The gaps

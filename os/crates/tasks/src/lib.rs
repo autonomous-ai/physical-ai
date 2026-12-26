@@ -19,6 +19,7 @@ pub mod night_routines;
 pub mod now;
 pub mod one_session;
 pub mod openclaw_config;
+pub mod person_asks;
 pub mod progress;
 pub mod protocol;
 pub mod readiness;

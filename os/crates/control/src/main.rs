@@ -494,7 +494,7 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
     // `tool.call`, asked of the robot's own programs, only with a bus.
     let tools = bus
         .as_ref()
-        .map(pai_control::tools::Tools::new)
+        .map(|bus| pai_control::tools::Tools::new(bus, &state))
         .transpose()
         .map_err(|error| format!("the work on the bus: {error}"))?;
     // The `volume` op, asked on the bus's act/ask, only with a bus.

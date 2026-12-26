@@ -16,7 +16,7 @@
 //!
 //! Where work goes is set here too (`set_setting`'s `work_goes_to`).
 use crate::BUS_NAME;
-use crate::turns::{SignIn, Which};
+use crate::turns::{AnswerTo, SignIn, Which};
 use pai_bus::{Bus, Writer, action};
 use pai_msgs::{AgentState, Claim, GoesTo, OFFICE, OWN_TARGET, ROBOT};
 use serde::Deserialize;
@@ -297,6 +297,18 @@ impl Work {
             let call = format!("{}-l{looks}", ask.id);
             told = self.ask(until, &call, "sign_in_state", &json!({}))?;
         }
+        if let Some(told) = told.as_object_mut() {
+            told.remove("ok");
+        }
+        Ok(told)
+    }
+
+    /// What the person said to the question their work waits with (`ask_person`, contract 0.312).
+    pub fn answer(&self, ask: &TaskAsk, to: AnswerTo, words: &str) -> Result<Value, String> {
+        let line_us = ask.line_us.ok_or_else(|| "no_yes".to_owned())?;
+        let said = json!({"id": to.task, "word": to.word, "words": words, "yes": to.yes,
+            "line_us": line_us});
+        let mut told = self.ask(Instant::now() + TASK_LIMIT, &ask.id, "answer_ask", &said)?;
         if let Some(told) = told.as_object_mut() {
             told.remove("ok");
         }

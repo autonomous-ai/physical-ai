@@ -12,7 +12,7 @@
 pub const RESTS: &str = "I'm a bit warm, so I'll rest a little while.";
 /// Said as a seat begins that waits for a person.
 pub const WAITS: &str = "I need a rest. Hold my head a second when you'd like me up.";
-/// The voice's say service, as the first stand asks it (`first_stand`).
+/// The voice's say service.
 pub const SOCKET: &str = "/run/pai-say/say.sock";
 const SKILL: &str = "body_seat";
 const PRIORITY: u8 = 5;

@@ -11,14 +11,16 @@
 //! does, the act is `failed`, `away`.
 use crate::acts::{self, Acts, LOOK, SOURCE, new_id};
 use crate::protocol::{Error, ErrorCode};
+use crate::task_yes::{self, NOT_IN_SKILL};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use pai_body::bus_out::JOINTS;
 use pai_bus::{Bus, service::Calls};
 use pai_msgs::{
     ActAskReply, ActFrom, ActRequest, ActionKind, ConsentState, GateSenses, JointState,
-    ReportsState, RobotOutcome, RobotTool, ScheduleAsker, ScheduleCaller, ServicesLinkedReply,
-    ServicesLinkedRequest, SetupLanguage, SetupVoice, SpeakerVolume, TasksProgress, ToolCaller,
-    Went, WorkStatus,
+    ReportsState, RobotOutcome, RobotTool, ScheduleAsker, ScheduleCaller, ServicesChangeReply,
+    ServicesChangeRequest, ServicesLinkedReply, ServicesLinkedRequest, ServicesReadReply,
+    ServicesReadRequest, SetupLanguage, SetupVoice, SpeakerVolume, TasksProgress, ToolCaller, Went,
+    WorkStatus, WouldDo,
     camera_glimpse::{self, Glimpse},
     status, timer_tool,
 };
@@ -26,6 +28,7 @@ use serde_json::{Map, Value, json};
 use std::{
     collections::BTreeMap,
     io,
+    path::PathBuf,
     sync::{
         Arc, Mutex,
         atomic::{AtomicU64, Ordering},
@@ -52,6 +55,9 @@ const SEEN_SIDE: u32 = 800;
 /// How long the eyes have to make that picture: one that took longer is no
 /// picture of now.
 const SEE_WAIT: Duration = camera_glimpse::FRESH;
+/// `pai-tasks`' own for a question to the person, and for what became of it (contract 0.312).
+const ASK: (&str, &str) = ("tasks/ask_person", "pai_msgs/TasksAskPerson");
+const ASKED: (&str, &str) = ("tasks/asked", "pai_msgs/TasksAsked");
 /// Who says which work there is, and what is over (`tasks/progress`).
 const TASKS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-tasks.service", "pai")];
 /// One wait for the next word of the work, and how long a topic that can't be
@@ -60,6 +66,9 @@ const LISTEN: Duration = Duration::from_secs(1);
 /// How long `pai-tasks` and `pai-services` have to say what is set up, each
 /// from what it holds.
 const STATUS_WAIT: Duration = Duration::from_millis(1_500);
+/// How long `pai-services` has for a change: twice what it gives a link to be renewed (15 s) and an
+/// account to answer (30 s), as it looks at an event before it changes it.
+const CHANGE_WAIT: Duration = Duration::from_secs(90);
 /// What a tool call is told on a door given no bus.
 pub const OFF: &str = "this robot's tools are not here";
 
@@ -74,7 +83,18 @@ pub struct Tools {
     eyes: Calls,
     computers: Calls,
     accounts: Calls,
+    /// A read in one of them, for the skill that names it.
+    account: Calls,
+    /// A change in one, for the skill that may write there.
+    change: Calls,
     schedule: Calls,
+    /// A question for whoever gave the work, and what became of it.
+    ask: Calls,
+    asked: Calls,
+    /// Where the skills are, whose own files say which accounts they read.
+    skills: PathBuf,
+    /// Where the owner's yeses to skills are kept ([`task_yes`]).
+    state: PathBuf,
     /// The calls not over: what an agent's own `stop` ends.
     open: Arc<Mutex<Vec<Open>>>,
     /// The light each work asked for last, by its act's id: its call is over
@@ -84,12 +104,17 @@ pub struct Tools {
     work: Arc<Mutex<BTreeMap<u64, Work>>>,
 }
 
+#[derive(Clone)]
 struct Work {
     /// An agent that goes on after it has no more of the robot, its eyes
     /// included.
     over: bool,
+    /// It waits for the person to answer.
+    waits: bool,
     /// The line it was asked for in.
     line: Option<String>,
+    /// The skill it does, whose file says what it may read.
+    skill: Option<String>,
     /// Who asked for it, by memory's id: whose timers and reminders it hears,
     /// and who one it sets is kept as.
     person: Option<String>,
@@ -123,8 +148,8 @@ enum Ended {
 }
 
 impl Tools {
-    pub fn new(bus: &Bus) -> std::io::Result<Self> {
-        let tools = Self::with_calls(
+    pub fn new(bus: &Bus, state: &std::path::Path) -> std::io::Result<Self> {
+        let mut tools = Self::with_calls(
             Acts::new(bus),
             Calls::new_private_from(bus, SEARCH.0, SEARCH.1, SOURCE, SEARCH_SERVER),
             Calls::new_private_from(
@@ -141,15 +166,34 @@ impl Tools {
                 SOURCE,
                 TASKS,
             ),
-            Calls::new_private_from(
-                bus,
-                ServicesLinkedRequest::SERVICE,
-                ServicesLinkedRequest::STEM,
-                SOURCE,
-                ServicesLinkedReply::WRITERS,
-            ),
+            [
+                Calls::new_private_from(
+                    bus,
+                    ServicesLinkedRequest::SERVICE,
+                    ServicesLinkedRequest::STEM,
+                    SOURCE,
+                    ServicesLinkedReply::WRITERS,
+                ),
+                Calls::new_private_from(
+                    bus,
+                    ServicesReadRequest::SERVICE,
+                    ServicesReadRequest::STEM,
+                    SOURCE,
+                    ServicesReadReply::WRITERS,
+                ),
+                Calls::new_private_from(
+                    bus,
+                    ServicesChangeRequest::SERVICE,
+                    ServicesChangeRequest::STEM,
+                    SOURCE,
+                    ServicesChangeReply::WRITERS,
+                ),
+            ],
             Calls::new_private_from(bus, SCHEDULE.0, SCHEDULE.1, SOURCE, SCHEDULE_SERVER),
+            [ASK, ASKED]
+                .map(|(name, kind)| Calls::new_private_from(bus, name, kind, SOURCE, TASKS)),
         );
+        tools.state = state.to_owned();
         let mut work =
             bus.subscribe_from(TasksProgress::TOPIC, SOURCE, TasksProgress::TYPE, TASKS)?;
         let told = tools.clone();
@@ -178,9 +222,20 @@ impl Tools {
         if said.check().is_ok() {
             let work = said.tasks.iter().map(|work| {
                 let over = work.status != WorkStatus::Started;
+                let waits = work.waits_for.is_some();
                 let line = work.cause.clone();
                 let person = work.person.clone();
-                (work.id, Work { over, line, person })
+                let skill = work.skill.clone();
+                (
+                    work.id,
+                    Work {
+                        over,
+                        waits,
+                        line,
+                        skill,
+                        person,
+                    },
+                )
             });
             *self.work.lock().expect("work") = work.collect();
         }
@@ -198,16 +253,23 @@ impl Tools {
         search: Calls,
         eyes: Calls,
         computers: Calls,
-        accounts: Calls,
+        [accounts, account, change]: [Calls; 3],
         schedule: Calls,
+        [ask, asked]: [Calls; 2],
     ) -> Self {
         Self {
+            ask,
+            asked,
             acts,
             search,
             eyes,
             computers,
             accounts,
+            account,
+            change,
             schedule,
+            skills: task_yes::SKILLS.into(),
+            state: PathBuf::new(),
             open: Arc::default(),
             lit: Arc::default(),
             work: Arc::default(),
@@ -264,6 +326,9 @@ impl Tools {
             "see" => self.see(0),
             "look" => self.look(&call, args),
             "status" => self.status(task, args["of"].as_str().unwrap_or_default()),
+            "account" => self.account(task, args),
+            "account_change" => self.change_account(task, args),
+            "ask_person" => self.ask_person(task, args),
             "timer" => match timer {
                 Some((name, args)) => self.timer(task, name, args),
                 None => failed("away"),
@@ -385,6 +450,173 @@ impl Tools {
             told.remove("ok");
         }
         json!({"ok": true, "result": told})
+    }
+
+    /// The line work `task` was asked for in, once the skill it does names the account `service` in its
+    /// own file ([`task_yes::reaches_account`]), and for a change that it may write there. And whether that
+    /// skill is the lamp's own.
+    fn may_reach(
+        &self,
+        task: u64,
+        service: &str,
+        change: bool,
+    ) -> Result<(String, bool), &'static str> {
+        // Work is told before it is handed over: not heard of yet.
+        let work = self.work.lock().expect("work").get(&task).cloned();
+        let work = work.ok_or("away")?;
+        let skill = work.skill.ok_or(NOT_IN_SKILL)?;
+        let line = work.line.ok_or(ServicesLinkedReply::NOT_THE_OWNER)?;
+        let own = task_yes::reaches_account(&self.state, &self.skills, &skill, service, change)?;
+        Ok((line, own))
+    }
+
+    /// One read in an account the person linked, for a skill whose own file names it. What comes is the
+    /// account's data.
+    fn account(&self, task: u64, args: &Value) -> Value {
+        let service = args["service"].as_str().unwrap_or_default();
+        let (line, lamps_own) = match self.may_reach(task, service, false) {
+            Ok(may) => may,
+            Err(why) => return failed(why),
+        };
+        let mut read = args["with"].as_object().cloned().unwrap_or_default();
+        read.insert("service".to_owned(), json!(service));
+        read.insert("what".to_owned(), args["what"].clone());
+        let ask = ServicesReadRequest {
+            line,
+            args: json!(read),
+            lamps_own,
+        };
+        let said =
+            self.account
+                .call_attached(&new_id(), &json!(ask), None, 0, crate::services::WAIT);
+        let read = said
+            .ok()
+            .and_then(|(said, _)| serde_json::from_value::<ServicesReadReply>(said).ok())
+            .filter(|read| read.check().is_ok());
+        match read {
+            Some(ServicesReadReply {
+                result: Some(result),
+                ..
+            }) => json!({"ok": true, "result": result}),
+            Some(ServicesReadReply { why: Some(why), .. }) => failed(&why),
+            _ => failed("away"),
+        }
+    }
+
+    /// One change in such an account, a mail or an event, for a skill that may write there. It is made
+    /// ready, all of it is put to the person as the agent's question, and it is done once they said yes
+    /// to it, as it still is then (contract 0.328). The agent is told their words and what came of it.
+    fn change_account(&self, task: u64, args: &Value) -> Value {
+        let service = args["service"].as_str().unwrap_or_default();
+        let line = match self.may_reach(task, service, true) {
+            Ok((line, _)) => line,
+            Err(why) => return failed(why),
+        };
+        let mut change = args["with"].as_object().cloned().unwrap_or_default();
+        change.insert("service".to_owned(), json!(service));
+        change.insert("action".to_owned(), args["what"].clone());
+        let ask = |agreed: Option<WouldDo>| {
+            let ask = ServicesChangeRequest {
+                line: line.clone(),
+                args: json!(change),
+                agreed,
+            };
+            let said = self
+                .change
+                .call_attached(&new_id(), &json!(ask), None, 0, CHANGE_WAIT);
+            said.map(|(said, _)| {
+                let reply = serde_json::from_value::<ServicesChangeReply>(said).ok();
+                (reply.filter(|reply| reply.check().is_ok())).unwrap_or_default()
+            })
+        };
+        let would = match ask(None) {
+            Ok(ServicesChangeReply {
+                would: Some(would), ..
+            }) => would,
+            Ok(ServicesChangeReply { why: Some(why), .. }) => return failed(&why),
+            _ => return failed("away"),
+        };
+        let question = format!("Shall I do this? {}", would.read_back);
+        let answer = match self.answer_of(task, &question, &would.goes_to) {
+            Ok(answer) => answer,
+            Err(code) => return failed(&code),
+        };
+        let mut said = json!({"they_said": answer["words"], "yes": answer["yes"]});
+        if answer["yes"] != true {
+            return json!({"ok": true, "result": said});
+        }
+        // A stop said since is the newer word.
+        if self.is_over(task) {
+            return failed("stopped");
+        }
+        let mut not = match ask(Some(would)) {
+            Ok(ServicesChangeReply {
+                done: Some(done), ..
+            }) => {
+                said["done"] = done;
+                return json!({"ok": true, "result": said});
+            }
+            Ok(ServicesChangeReply { why: Some(why), .. }) => failed(&why),
+            // It may be done all the same.
+            Err(error) if error.kind() != io::ErrorKind::TimedOut => failed("away"),
+            _ => failed("uncertain"),
+        };
+        not["result"] = said;
+        not
+    }
+
+    /// A question for whoever gave the work, and their answer: waited for as an act's end is, for as
+    /// long as the question stands and the work goes on. `pai-tasks` has it asked, by `tasks/progress`.
+    fn ask_person(&self, task: u64, args: &Value) -> Value {
+        let question = args["question"].as_str().unwrap_or_default();
+        match self.answer_of(task, question, &[]) {
+            Ok(answer) => {
+                json!({"ok": true, "result": {"they_said": answer["words"], "yes": answer["yes"]}})
+            }
+            Err(code) => failed(&code),
+        }
+    }
+
+    /// What the person says to `question`, of which they have to hear `say` as it stands: their words
+    /// and whether those were a yes, or the short code of why there is no answer.
+    fn answer_of(&self, task: u64, question: &str, say: &[String]) -> Result<Value, String> {
+        let call = |calls: &Calls, ask: Value| {
+            let said = calls.call_attached(&new_id(), &ask, None, 0, STATUS_WAIT);
+            said.map(|(said, _)| said)
+                .map_err(|error| error.to_string())
+        };
+        let asked = json!({"id": task, "question": question, "say": say});
+        let word = match call(&self.ask, asked) {
+            Ok(said) => said["word"].clone(),
+            Err(why) if pai_msgs::is_code(&why) => return Err(why),
+            Err(_) => return Err("away".to_owned()),
+        };
+        loop {
+            std::thread::sleep(LOOK);
+            if self.is_over(task) {
+                return Err("stopped".to_owned());
+            }
+            let waits = |work: &Work| work.waits;
+            let work = self
+                .work
+                .lock()
+                .expect("work")
+                .get(&task)
+                .is_some_and(waits);
+            if work {
+                continue;
+            }
+            match call(&self.asked, json!({"id": task, "word": word})) {
+                Ok(mut said) if said["answer"].is_object() => return Ok(said["answer"].take()),
+                Ok(_) => {}
+                // Its last word on the question.
+                Err(code) if ["no_answer", "not_asked"].contains(&code.as_str()) => {
+                    return Err(code);
+                }
+                // It is busy or begins again: the question may still stand.
+                Err(_) => std::thread::sleep(LISTEN),
+            }
+        }
     }
 
     /// One of the schedule's functions, for the person who asked for the work:
@@ -815,7 +1047,7 @@ pub(crate) mod tests {
                 }),
             );
             let acts = Acts::with_calls(&bus, calls);
-            let tools = Tools::with_calls(
+            let mut tools = Tools::with_calls(
                 acts.clone(),
                 search_calls(&bus),
                 eyes_calls(&bus),
@@ -825,14 +1057,31 @@ pub(crate) mod tests {
                     status::COMPUTERS_TYPE,
                     "pai-tasks.service",
                 ),
-                calls_as_root(
-                    &bus,
-                    ServicesLinkedRequest::SERVICE,
-                    ServicesLinkedRequest::STEM,
-                    "pai-services.service",
-                ),
+                [
+                    calls_as_root(
+                        &bus,
+                        ServicesLinkedRequest::SERVICE,
+                        ServicesLinkedRequest::STEM,
+                        "pai-services.service",
+                    ),
+                    calls_as_root(
+                        &bus,
+                        ServicesReadRequest::SERVICE,
+                        ServicesReadRequest::STEM,
+                        "pai-services.service",
+                    ),
+                    calls_as_root(
+                        &bus,
+                        ServicesChangeRequest::SERVICE,
+                        ServicesChangeRequest::STEM,
+                        "pai-services.service",
+                    ),
+                ],
                 calls_as_root(&bus, SCHEDULE.0, SCHEDULE.1, "pai-schedule.service"),
+                [ASK, ASKED]
+                    .map(|(name, kind)| calls_as_root(&bus, name, kind, "pai-tasks.service")),
             );
+            tools.skills = dir.0.join("skills");
             let mut server = Server::bind_private_for_test(
                 &bus,
                 ActAskReply::SERVICE,
@@ -1464,6 +1713,230 @@ pub(crate) mod tests {
         assert!(!told.to_string().contains("Sam"));
         computers.join().unwrap();
         assert!(act.asked().is_empty(), "a read takes no turn");
+    }
+
+    /// An agent reads the accounts its skill's own file names, for the line its work was asked for in,
+    /// and no others.
+    #[test]
+    fn an_account_is_read_for_the_skill_that_names_it() {
+        let act = Act::new(Duration::ZERO, given, did);
+        let skills = act.dir.0.join("skills");
+        for (skill, services) in [("calendar", "google_calendar = \"read\""), ("act", "")] {
+            let folder = skills.join(skill);
+            std::fs::create_dir_all(&folder).unwrap();
+            let page = format!("---\nname: {skill}\ndescription: Someone asks.\n---\nDo it.\n");
+            std::fs::write(folder.join("SKILL.md"), page).unwrap();
+            let file = format!(
+                "page = true\nkind = \"core\"\n[permissions]\nservices = {{ {services} }}\n"
+            );
+            std::fs::write(folder.join("skill.toml"), file).unwrap();
+        }
+        let read = |task: u64, service: &str| {
+            let args = json!({"service": service, "what": "events", "with": {"day": "today", "service": "gmail"}});
+            act.call(Some(task), "account", &args)
+        };
+        assert_eq!(read(7, "google_calendar"), failed("away"), "not heard of");
+        let mut asked = work(&[
+            (7, "started"),
+            (8, "started"),
+            (9, "started"),
+            (10, "started"),
+        ]);
+        for (at, skill, line) in [
+            (0, Some("calendar"), Some("l-9")),
+            (1, Some("act"), Some("l-9")),
+            (2, None, Some("l-9")),
+            (3, Some("calendar"), None),
+        ] {
+            asked.tasks[at].skill = skill.map(str::to_owned);
+            asked.tasks[at].cause = line.map(str::to_owned);
+        }
+        act.tools.work(&asked);
+        assert_eq!(read(7, "gmail"), failed(NOT_IN_SKILL));
+        assert_eq!(read(8, "google_calendar"), failed(NOT_IN_SKILL));
+        assert_eq!(read(9, "google_calendar"), failed(NOT_IN_SKILL));
+        assert_eq!(read(10, "google_calendar"), failed("not_the_owner"));
+
+        let bus = Bus::new(&act.dir.0).unwrap();
+        let mut server = Server::bind_private_for_test(
+            &bus,
+            ServicesReadRequest::SERVICE,
+            ServicesReadRequest::STEM,
+            "test",
+            CONTROL,
+            named("pai-control.service"),
+        )
+        .unwrap();
+        let services = std::thread::spawn(move || {
+            let mut asked = Vec::new();
+            for answer in [
+                json!({"result": {"quoted": [1]}}),
+                json!({"why": "It isn't linked."}),
+            ] {
+                let call = server.recv(Duration::from_secs(5)).unwrap().unwrap();
+                asked.push(call.body.clone());
+                server.reply(call, Ok(answer)).unwrap();
+            }
+            asked
+        });
+        let came = json!({"ok": true, "result": {"quoted": [1]}});
+        assert_eq!(read(7, "google_calendar"), came);
+        assert_eq!(read(7, "google_calendar"), failed("It isn't linked."));
+        // The account that was judged is the one that is asked for.
+        let of = json!({"service": "google_calendar", "what": "events", "day": "today"});
+        assert_eq!(
+            services.join().unwrap(),
+            vec![json!({"line": "l-9", "args": of, "lamps_own": true}); 2]
+        );
+        assert!(act.asked().is_empty(), "a read takes no turn");
+    }
+
+    /// The agent's question waits until the person answered, and gives it their words and whether
+    /// those were a yes. One that can't be asked, or that nobody answered, says why.
+    #[test]
+    fn a_question_waits_for_the_persons_answer() {
+        let act = Act::new(Duration::ZERO, given, did);
+        act.tools.work(&work(&[(7, "started")]));
+        let bus = Bus::new(&act.dir.0).unwrap();
+        let mut servers = [ASK, ASKED].map(|(name, kind)| {
+            let caller = named("pai-control.service");
+            Server::bind_private_for_test(&bus, name, kind, "test", CONTROL, caller).unwrap()
+        });
+        let tasks = std::thread::spawn(move || {
+            let mut asked = Vec::new();
+            let yes =
+                json!({"id": 7, "word": 5, "answer": {"words": "Yes, send it.", "yes": true}});
+            for (of, says) in [
+                (0, Ok(json!({"id": 7, "word": 5}))),
+                (1, Ok(json!({"id": 7, "word": 5, "waits": true}))),
+                (1, Err("busy".to_owned())),
+                (1, Ok(yes)),
+                (0, Err("nobody_to_ask".to_owned())),
+                (0, Ok(json!({"id": 7, "word": 6}))),
+                (1, Err("no_answer".to_owned())),
+            ] {
+                let call = servers[of].recv(Duration::from_secs(5)).unwrap().unwrap();
+                asked.push(call.body.clone());
+                servers[of].reply(call, says).unwrap();
+            }
+            asked
+        });
+        let ask = || {
+            act.call(
+                Some(7),
+                "ask_person",
+                &json!({"question": "Shall I send it?"}),
+            )
+        };
+        let said = json!({"they_said": "Yes, send it.", "yes": true});
+        assert_eq!(ask(), json!({"ok": true, "result": said}));
+        assert_eq!(ask(), failed("nobody_to_ask"));
+        assert_eq!(ask(), failed("no_answer"));
+        let asked = tasks.join().unwrap();
+        assert_eq!(
+            asked[0],
+            json!({"id": 7, "question": "Shall I send it?", "say": []})
+        );
+        assert_eq!(asked[1], json!({"id": 7, "word": 5}));
+        assert!(
+            act.asked().is_empty(),
+            "a question takes no turn of its own"
+        );
+    }
+
+    /// A change is made once, as it was put to the person, and only on their yes: not on a no, not after
+    /// a stop, not by a skill that may only read, and one nobody can vouch for is told so.
+    #[test]
+    fn a_change_in_an_account_is_made_on_the_persons_yes() {
+        let act = Act::new(Duration::ZERO, given, did);
+        for (skill, how) in [("mail", "write"), ("reads", "read")] {
+            let folder = act.dir.0.join("skills").join(skill);
+            std::fs::create_dir_all(&folder).unwrap();
+            let page = format!("---\nname: {skill}\ndescription: Someone asks.\n---\nDo it.\n");
+            std::fs::write(folder.join("SKILL.md"), page).unwrap();
+            let file = format!(
+                "page = true\nkind = \"core\"\n[permissions]\nservices = {{ gmail = \"{how}\" }}\n"
+            );
+            std::fs::write(folder.join("skill.toml"), file).unwrap();
+        }
+        let of = |status: &str| {
+            let mut now = work(&[(7, status), (8, "started")]);
+            for (task, skill) in now.tasks.iter_mut().zip(["mail", "reads"]) {
+                (task.skill, task.cause) = (Some(skill.into()), Some("l-9".into()));
+            }
+            now
+        };
+        act.tools.work(&of("started"));
+        let bus = Bus::new(&act.dir.0).unwrap();
+        let change = (ServicesChangeRequest::SERVICE, ServicesChangeRequest::STEM);
+        let mut servers = [ASK, ASKED, change].map(|(name, kind)| {
+            let caller = named("pai-control.service");
+            Server::bind_private_for_test(&bus, name, kind, "test", CONTROL, caller).unwrap()
+        });
+        let would = json!({"read_back": "To ben@example.test: at ten.", "account": "Ana's",
+            "goes_to": ["ben@example.test"]});
+        let (tools, stopped) = (act.tools.clone(), of("stopped"));
+        let ready = json!({"would": would});
+        let others = std::thread::spawn(move || {
+            let answer =
+                |yes: bool| json!({"id": 7, "word": 5, "answer": {"words": "Hm.", "yes": yes}});
+            let word = json!({"id": 7, "word": 5});
+            let mut asked = Vec::new();
+            for (of, says) in [
+                // A no: nothing more is asked of the account.
+                (2, ready.clone()),
+                (0, word.clone()),
+                (1, answer(false)),
+                (2, ready.clone()),
+                (0, word.clone()),
+                (1, answer(true)),
+                (2, json!({"done": {"id": "m-1"}})),
+                // It may have gone.
+                (2, ready.clone()),
+                (0, word.clone()),
+                (1, answer(true)),
+                (2, json!({"why": "No answer came.", "unsure": true})),
+                (2, json!({"why": "It isn't linked."})),
+                // A stop that came with the yes.
+                (2, ready),
+                (0, word),
+                (1, answer(true)),
+            ] {
+                let call = servers[of].recv(Duration::from_secs(5)).unwrap().unwrap();
+                asked.push((of, call.body.clone()));
+                if asked.len() == 15 {
+                    tools.work(&stopped);
+                }
+                servers[of].reply(call, Ok(says)).unwrap();
+            }
+            asked
+        });
+        let args = json!({"service": "gmail", "what": "send_mail",
+            "with": {"to": ["ben@example.test"], "service": "google_drive"}});
+        let send = |task: u64| act.call(Some(task), "account_change", &args);
+        assert_eq!(send(8), failed(NOT_IN_SKILL));
+        let [no, yes] = [false, true].map(|yes| json!({"they_said": "Hm.", "yes": yes}));
+        assert_eq!(send(7), json!({"ok": true, "result": no}));
+        let mut done: Value = yes;
+        let unsure = done.clone();
+        done["done"] = json!({"id": "m-1"});
+        assert_eq!(send(7), json!({"ok": true, "result": done}));
+        let told = send(7);
+        assert_eq!((&told["ok"], &told["result"]), (&json!(false), &unsure));
+        assert!(told.to_string().contains("No answer came."), "{told}");
+        assert_eq!(send(7), failed("It isn't linked."));
+        assert_eq!(send(7), failed("stopped"));
+        let asked = others.join().unwrap();
+        // The account that was judged is the one asked for, and what is done is what was agreed to.
+        let args = json!({"service": "gmail", "action": "send_mail", "to": ["ben@example.test"]});
+        let first = json!({"line": "l-9", "args": args});
+        assert_eq!(asked[0].1, first);
+        assert_eq!(asked[1].1["say"], json!(["ben@example.test"]));
+        assert_eq!(asked[3].1, first);
+        assert_eq!(
+            asked[6].1,
+            json!({"line": "l-9", "args": args, "agreed": would})
+        );
     }
 
     #[test]
