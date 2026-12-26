@@ -242,6 +242,13 @@ impl Service {
         })
     }
 
+    /// What makes its sound what it is: not its address, and not its key.
+    pub fn sounds_as(&self) -> String {
+        let set = &self.setting;
+        let (voice, model) = (&set.voice, &set.model);
+        format!("{:?}\n{voice}\n{model}\n{}", set.provider, set.speed)
+    }
+
     pub fn provider(&self) -> Provider {
         self.setting.provider
     }

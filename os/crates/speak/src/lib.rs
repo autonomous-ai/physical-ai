@@ -3,6 +3,7 @@
 pub mod cut;
 pub mod desk;
 pub mod door;
+pub mod keep;
 mod phonon;
 pub mod recording;
 pub mod serve;

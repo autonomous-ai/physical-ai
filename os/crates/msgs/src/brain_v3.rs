@@ -332,6 +332,10 @@ pub struct BodyPosture {
     /// and moved isn't felt by the body as a hand, so it isn't said here.
     #[serde(default)]
     pub by_hand: bool,
+    /// It lies as it fell or was left, and waits for a hand to set it straight (`body/hand`'s `wanted`):
+    /// it neither stands nor moves until then. Its `stand` is `folded` meanwhile, its `share` 0.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub waits_for_hand: bool,
 }
 
 impl BodyPosture {
@@ -1182,13 +1186,6 @@ pub struct CallVerdict {
     /// What the line asked (contract 0.56): absent from a writer before it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<CallKind>,
-    /// With `kind` `pause` (contract 0.67): the stop model heard "stop" or
-    /// "wait" and couldn't say which. `pai-gate` holds the lamp's own moves
-    /// and words until the line is known for what it was: a stop, called, or
-    /// `settled`. A line that such a hearing opened has it on its first
-    /// verdict too.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub unsure: bool,
     /// What the line was, for good (contract 0.114): said once for every
     /// line, after `pai-mind` has read its words. One without it is an early
     /// sign from the sound.
@@ -1198,9 +1195,11 @@ pub struct CallVerdict {
     /// said, each at most once. Empty when it was still and silent.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub over: Vec<OverWhat>,
-    /// With `settled` (contract 0.122): `pai-stop` heard what may be a stop in
-    /// the line, or just before it began. A fact for the model that answers,
-    /// which judges by the words.
+    /// `pai-stop` heard what may be a stop in the line, or just before it
+    /// began (contract 0.122), and this verdict says what it was: `pai-gate`,
+    /// which holds its moves and words since, lets them go (contract 0.308).
+    /// One said while the model is asked about the line hasn't it. A fact for
+    /// the model that answers, too, which judges by the words.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub stop_sound: bool,
     /// With `settled`, or on a stop (contract 0.122): when the line ended, the
@@ -1257,10 +1256,10 @@ impl CallVerdict {
         if self.called.why == Some(CalledWhy::Computer) && !self.settled {
             return invalid("a computer's turn has a settled verdict alone".into());
         }
-        if self.settled && (self.line.is_empty() || self.unsure) {
-            return invalid("a settled verdict names its line, and is sure".into());
+        if self.settled && self.line.is_empty() {
+            return invalid("a settled verdict names its line".into());
         }
-        if !self.settled && (self.stop_sound || !self.over.is_empty()) {
+        if !self.settled && !self.over.is_empty() {
             return invalid("only a settled verdict says what the line was over".into());
         }
         if self.ended_us.is_some() && !self.settled && self.kind != Some(CallKind::Stop) {

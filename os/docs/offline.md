@@ -237,6 +237,8 @@ it showed "not set", and none has since.
   5 s grace), with `down_for_s`; unknown while no voice reports, and while
   it says `closed` (waiting with its microphones off, #1371). Once a
   second. No probe of its own and no new process. Off unless set.
+  With no `pai-voice` no part has such a link: then the idle probe's own
+  answer (`--reach-probe on`) is it, `from: reach`.
 
 ## The relay is not the internet
 

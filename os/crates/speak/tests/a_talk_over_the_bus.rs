@@ -12,6 +12,7 @@ use pai_msgs::{
     VoicePhrase, VoiceSaying, VoiceState,
 };
 use pai_speak::{
+    keep::Keep,
     serve::{Doors, NAME, SAY, Serve},
     service::{Provider, Setting},
 };
@@ -22,7 +23,7 @@ use std::{
     path::Path,
     sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU16, Ordering},
     },
     thread,
     time::{Duration, Instant},
@@ -65,6 +66,33 @@ fn refuses() -> String {
             let _ = stream.read(&mut got).unwrap();
             let head = "HTTP/1.1 401 no\r\ncontent-length: 0\r\nconnection: close\r\n\r\n";
             stream.write_all(head.as_bytes()).unwrap();
+        }
+    });
+    at
+}
+
+/// It answers with 100 ms of sound of the value 7, until it is told to answer with another status than
+/// 200, or with none at all (0).
+fn service_of(status: Arc<AtomicU16>) -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let at = format!("http://{}", listener.local_addr().unwrap());
+    thread::spawn(move || {
+        let mut unanswered = Vec::new();
+        for mut stream in listener.incoming().flatten() {
+            let mut got = [0; 4_096];
+            let _ = stream.read(&mut got).unwrap();
+            let status = status.load(Ordering::Relaxed);
+            if status == 0 {
+                unanswered.push(stream);
+                continue;
+            }
+            let sound = [7, 0].repeat(if status == 200 { 2_400 } else { 0 });
+            let head = format!(
+                "HTTP/1.1 {status} x\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
+                sound.len()
+            );
+            let _ = stream.write_all(head.as_bytes());
+            let _ = stream.write_all(&sound);
         }
     });
     at
@@ -126,6 +154,8 @@ struct Lamp {
     /// What the program says of itself.
     is: Arc<Mutex<Diagnostic>>,
     services: Vec<String>,
+    /// Where it keeps the sound of its own lines, if it does.
+    folder: Option<std::path::PathBuf>,
     killed: Arc<AtomicBool>,
     /// The program itself, and the speaker.
     speak: Option<thread::JoinHandle<()>>,
@@ -140,6 +170,11 @@ impl Lamp {
 
     /// Its voices' services, the first to speak first.
     fn speaking_at(services: Vec<String>) -> Self {
+        Self::keeping(services, None)
+    }
+
+    /// As [`Lamp::speaking_at`], with the sound of its own lines kept in a folder.
+    fn keeping(services: Vec<String>, folder: Option<std::path::PathBuf>) -> Self {
         // A socket's path is short, and a Mac's own folder for such files is not.
         let short = Some(std::env::temp_dir()).filter(|at| at.as_os_str().len() < 32);
         let dir = tempfile::tempdir_in(short.unwrap_or("/tmp".into())).unwrap();
@@ -159,6 +194,7 @@ impl Lamp {
             over,
             is,
             services,
+            folder,
             killed: Arc::default(),
             speak: None,
             sound: Some(sound),
@@ -172,9 +208,13 @@ impl Lamp {
         let (root, services) = (self.bus.root().to_owned(), self.services.clone());
         let (killed, told) = (Arc::<AtomicBool>::default(), self.is.clone());
         self.killed = killed.clone();
+        let folder = self.folder.clone();
         let (ready, is_ready) = std::sync::mpsc::channel();
         self.speak = Some(thread::spawn(move || {
             let mut serve = serve(&root, services);
+            if let Some(folder) = folder {
+                serve = serve.keeping(Keep::at(folder), own_lines);
+            }
             ready.send(()).unwrap();
             while !killed.load(Ordering::Relaxed) {
                 serve.step().unwrap();
@@ -253,6 +293,7 @@ fn serve(root: &Path, services: Vec<String>) -> Serve {
         hold: typed(GateHold::TOPIC, GateHold::TYPE),
         turns: typed(HearingTurn::TOPIC, HearingTurn::TYPE),
         verdicts: typed(CallVerdict::TOPIC, CallVerdict::TYPE),
+        decisions: typed(MindDecision::TOPIC, MindDecision::TYPE),
     };
     let of = |base_url: &String| Setting {
         provider: Provider::ElevenLabs,
@@ -266,6 +307,32 @@ fn serve(root: &Path, services: Vec<String>) -> Serve {
     Serve::on(&bus, doors, move || voices.clone())
         .unwrap()
         .playing(vec![root.to_owned()])
+}
+
+/// Waits until the sound of each part of them is in `folder`.
+fn all_kept(folder: &Path) {
+    let lines = own_lines();
+    let parts = lines.iter().flat_map(|line| pai_speak::keep::parts(line));
+    let parts = parts.collect::<std::collections::HashSet<_>>().len();
+    let began = Instant::now();
+    loop {
+        let files = std::fs::read_dir(folder).unwrap().flatten();
+        let sounds = files.filter(|file| file.path().extension().is_some_and(|of| of == "s16"));
+        if sounds.count() == parts {
+            return;
+        }
+        assert!(began.elapsed() < Duration::from_secs(60), "never kept");
+        thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// A kept line sounds before a service that says nothing is given up (4 s): it was never waited for.
+const BEFORE_A_SERVICE: Duration = Duration::from_secs(4);
+
+/// The lamp's own lines, for one in English.
+fn own_lines() -> Vec<String> {
+    let lines = pai_msgs::trouble::all("en").map(str::to_owned);
+    lines.chain([pai_care::line_here("en")]).collect()
 }
 
 fn talk(n: u32, text: &str, more: Value) -> Value {
@@ -539,6 +606,48 @@ fn it_is_silent_only_while_somebody_can_say_why() {
     lamp.goal("c-2", own()).unwrap();
 }
 
+/// Whatever becomes of the voice's service, the lamp's own lines are heard, also after a start with no
+/// service: refused, at its limit, with no answer, or gone. Any other words are told as not said, so that
+/// who asked can say one of these. Once the service is back, those are said again too.
+#[test]
+fn the_lamps_own_lines_are_heard_with_no_voice_to_make_them() {
+    use pai_msgs::Went;
+    let kept = tempfile::tempdir().unwrap();
+    let status = Arc::new(AtomicU16::new(200));
+    let at = service_of(status.clone());
+    let folder = Some(kept.path().to_owned());
+    let first = Lamp::keeping(vec![at.clone()], folder.clone());
+    // Nobody asked for anything: they are made as the lamp starts.
+    all_kept(kept.path());
+    drop(first);
+    let whole = || json!({"ended": "whole"});
+    let own = |nth: usize| own_lines()[nth].clone();
+    let mut lamp = Lamp::keeping(vec![at], folder);
+    for (nth, down) in [401, 429, 503, 0].into_iter().enumerate() {
+        status.store(down, Ordering::Relaxed);
+        let ask = format!("c-{down}");
+        let mut asked = talk(1, &own(nth), whole());
+        asked["talk"] = json!(ask);
+        let began = Instant::now();
+        lamp.goal(&ask, asked).unwrap();
+        lamp.soon(|heard| heard == [14]);
+        assert!(began.elapsed() < BEFORE_A_SERVICE, "{down}: at once");
+        let end = lamp.outcome();
+        assert_eq!((end.ask, end.outcome), (ask, Went::Did), "{down}");
+        lamp.heard.lock().unwrap().clear();
+    }
+    status.store(401, Ordering::Relaxed);
+    let mut asked = talk(1, "It is noon.", whole());
+    asked["talk"] = json!("t-2");
+    lamp.goal("c-other", asked.clone()).unwrap();
+    let end = lamp.outcome();
+    assert_eq!((end.outcome, end.heard), (Went::Failed, Some(0)));
+    status.store(200, Ordering::Relaxed);
+    asked["talk"] = json!("t-3");
+    lamp.goal("c-back", asked).unwrap();
+    assert_eq!(lamp.outcome().outcome, Went::Did);
+}
+
 /// While an answer isn't over it says whose line that answers, again and again: without it the mind
 /// takes an answer longer than its turn for lost, and takes it back in the middle.
 #[test]
@@ -575,6 +684,54 @@ fn it_says_which_line_it_answers_until_the_answer_is_over() {
         .unwrap();
     assert_eq!(lamp.outcome().outcome, pai_msgs::Went::Did);
     assert_eq!(lamp.remarks(), [true]);
+}
+
+/// A line is said to the lamp, the mind thinks, and its answer is heard: whoever listens is told of it
+/// at once, and again and again. A mind that ends takes the thought with it.
+#[test]
+fn it_says_that_it_thinks_until_its_answer_is_heard() {
+    let verdict: CallVerdict = serde_json::from_value(json!({"line": "l-1",
+        "called": {"open": true, "why": "name"}, "waited_ms": 0, "at_us": 1, "settled": true}))
+    .unwrap();
+    for answered in [true, false] {
+        let mut lamp = Lamp::new();
+        let bus = lamp.bus.clone();
+        let mut states = bus.subscribe(VoiceState::TOPIC, "test").unwrap();
+        let mut verdicts = bus
+            .publisher_declared(CallVerdict::TOPIC, &CallVerdict::declaration(), "mind")
+            .unwrap();
+        let mut mind = bus
+            .publisher_declared(MindDecision::TOPIC, &MindDecision::declaration(), "mind")
+            .unwrap();
+        mind.alive().unwrap();
+        thread::sleep(Duration::from_millis(1_100));
+        let mut until = |is: Voice, most: Duration| -> usize {
+            let from = Instant::now();
+            let mut thought = 0;
+            while from.elapsed() < most {
+                let Some(message) = states.recv(Duration::from_millis(20)).unwrap() else {
+                    continue;
+                };
+                let now = message.parse::<VoiceState>().unwrap().state;
+                if now == is {
+                    return thought;
+                }
+                thought += usize::from(now == Voice::Thinking);
+            }
+            panic!("never {is:?}");
+        };
+        verdicts.publish_json(monotonic_us(), &verdict).unwrap();
+        until(Voice::Thinking, Duration::from_millis(200));
+        thread::sleep(Duration::from_millis(1_500));
+        if answered {
+            let whole = json!({"ended": "whole", "answers_line": "l-1"});
+            lamp.goal("c-1", talk(1, "Hello.", whole)).unwrap();
+            assert!(until(Voice::Speaking, Duration::from_secs(3)) > 0);
+        } else {
+            drop(mind);
+        }
+        until(Voice::Resting, Duration::from_secs(5));
+    }
 }
 
 /// It dies in the middle of a sentence, and speaks again once it has started: the rest that never

@@ -10,8 +10,8 @@ use pai_bus::{Bus, Message, Subscriber, Writer, monotonic_us, service};
 use pai_gate::Gate;
 use pai_msgs::{
     ActRequest, CallVerdict, ControlsState, Diagnostic, GateAskStopReply, GateAskStopRequest,
-    GateHold, GateMuteReply, GateMuteRequest, GateSenses, GateStop, Level, TouchEvent, VoiceMute,
-    VoiceState,
+    GateHold, GateMuteReply, GateMuteRequest, GateSenses, GateStop, Level, StopHeard, TouchEvent,
+    VoiceMute, VoiceState,
 };
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -167,6 +167,9 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
         CallVerdict::TYPE,
         CallVerdict::WRITERS,
     )?;
+    // Held for at once, so from `pai-stop` alone.
+    let mut heard =
+        bus.subscribe_from(StopHeard::TOPIC, NAME, StopHeard::TYPE, StopHeard::WRITERS)?;
     // A hand on its head while it speaks means stop.
     let mut touches = bus.subscribe_typed(TouchEvent::TOPIC, NAME, TouchEvent::TYPE)?;
     let mut voices = bus.subscribe_typed(VoiceState::TOPIC, NAME, VoiceState::TYPE)?;
@@ -273,6 +276,15 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
                 _ => false,
             }
         });
+        any |= take(&mut heard, &mut counts, |message| {
+            match message.parse::<StopHeard>() {
+                Ok(word) if word.check().is_ok() => {
+                    gate.heard(&word, clock_now());
+                    true
+                }
+                _ => false,
+            }
+        });
         any |= take(&mut verdicts, &mut counts, |message| {
             match message.parse::<CallVerdict>() {
                 Ok(verdict) if verdict.check().is_ok() => {
@@ -283,6 +295,11 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
                 _ => false,
             }
         });
+        // Nobody says verdicts: the mind is starting again, or gone.
+        if verdicts.source_gone() {
+            let now = clock_now();
+            say_stop(gate.unjudged(now), now);
+        }
         while let Ok(Some(call)) = asks.recv(Duration::ZERO) {
             any = true;
             let now = clock_now();
