@@ -9,7 +9,7 @@ The hard stops: what the lamp must not do now, whatever any model wants. It can 
 - **`gate/hold`:** what the others must hold back. Everything for three seconds after a stop. Its moves and its own words, from the moment `pai-stop` hears what may be a stop until `pai-mind` says what it was.
 - **The record of a person's mute,** on disk, so it is still there after a restart. Today it follows `voice/mute`.
 
-The design also gives it `gate/mute` to answer and `voice/say` to ask; neither is in the code yet.
+The design also gives it `voice/say` to ask, which is not in the code yet.
 
 ## What it never does
 
@@ -45,7 +45,7 @@ The design also gives it `gate/mute` to answer and `voice/say` to ask; neither i
 | It answers | Asked by |
 |---|---|
 | `gate/ask_stop` | `pai-mind` |
-| `gate/mute` | by the design, not seen in the code: `pai-control`, `pai-controls` |
+| `gate/mute` | `pai-cloud`, `pai-control`, `pai-controls`, `pai-mind` |
 
 ## Its code and tests
 

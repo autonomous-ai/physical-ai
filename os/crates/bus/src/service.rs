@@ -1,6 +1,6 @@
 //! Short, deadline-bound calls on two declared event topics.
 //!
-//! Use the same nonempty call_id for retries of one write. The last 128
+//! A new call takes a new id ([`call_id`]); a retry of one write keeps its own. The last 128
 //! outcomes live in this server process, keyed by caller unit, uid and id.
 //! A restart or eviction ends that guarantee. Keep the Request for deferred
 //! work and pass it back to the same server. Poll the server via AsFd.
@@ -141,6 +141,27 @@ impl Protocol {
             answer,
         })
     }
+}
+
+/// An id for a new call of `caller`'s that no other call has, this start's or an earlier one's: a
+/// server gives an id it knows the answer it gave before. A retry of one write keeps its id.
+pub fn call_id(caller: &str) -> String {
+    use std::sync::{
+        OnceLock,
+        atomic::{AtomicU64, Ordering},
+    };
+    static STARTED: OnceLock<u128> = OnceLock::new();
+    static CALLS: AtomicU64 = AtomicU64::new(0);
+    let started = STARTED.get_or_init(|| {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |since| since.as_nanos())
+    });
+    format!(
+        "{caller}.{}.{started}.{}",
+        std::process::id(),
+        CALLS.fetch_add(1, Ordering::Relaxed)
+    )
 }
 
 /// How often [`Client::call_while`] reads whether its call is still wanted.

@@ -142,6 +142,14 @@ On the first run (Brain Mind, Mac 2, debug builds with `sim-paths`, `first/brain
 
 **It goes wrong: `task-fails`.** The agent can't do it (`--tasks-fail`). The run ends `failed`, once, before he asks (`run-failed`), `world/state` says none running (`news-settled`), and asked "how did it go?" the talk is told that it failed, never that it is done (`told-that-it-failed`).
 
+## Told to go to sleep: `told-to-sleep`
+
+"Hey Lamp, go to sleep." It says good night, and how to wake it, to the end (`good-night`). Only then `gate/muted` is muted for sleep (`sleeps-after`) and `gate/senses` shuts (`senses-shut`). A hand lifts it (`unmute`, asked of the gate as the button's; `a-hand-wakes-it`), and the next line is answered (`answers-again`). The model is scripted, so it says nothing of how often a real one takes a line for this.
+
+## The privacy slide: `slide-sleeps`
+
+A question answered, then the slide closed. `gate/muted` is muted for sleep (`asleep`), the senses stay shut all the while (`senses-shut`) `expression/state` is asleep (`settles`) and the body folds (`lies-down`). Opened again, it is awake before the next line (`awake-again`), stands (`gets-up`) and answers it (`answers-again`). Nobody touches it or tells it to wake.
+
 ## What the scenes need
 
 Read against `first/brain-v3` at `f17fc0daab` and the drafts open at 14:45. These are for the pieces named. The checker doesn't change for them.
