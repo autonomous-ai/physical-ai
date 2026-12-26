@@ -1749,7 +1749,8 @@ async fn a_line_whose_writer_is_gone_waits_for_no_second_reading() {
     answering.join().unwrap().unwrap();
 }
 
-/// Words let go of by a forget don't come back with the line's second reading.
+/// Words let go of by a forget don't come back with the line's second reading, and what it finds no words
+/// in is said by nobody.
 #[tokio::test]
 async fn a_second_reading_brings_no_words_back_that_were_forgotten() {
     let talker = Scripted::new(Vec::new());
@@ -1769,6 +1770,17 @@ async fn a_second_reading_brings_no_words_back_that_were_forgotten() {
     assert_eq!(words("l-1").as_deref(), Some("I am Helen."));
     lamp.reads("l-1", None, Some("none"));
     assert_eq!(words("l-1").as_deref(), Some("I am Helen."));
+    // Of a sound the first reader made words: said by nobody, and still there for who judges the line.
+    lamp.reads("l-3", Some("Thank you."), Some("coming"));
+    assert_eq!(words("l-3").as_deref(), Some("Thank you."));
+    lamp.reads("l-3", None, Some("none"));
+    assert_eq!(words("l-3"), None);
+    let kept = senses.heard_line("l-3").unwrap();
+    assert_eq!(kept.words.as_deref(), Some("Thank you."));
+    // A second reading that failed says nothing of them: they are all there is.
+    lamp.reads("l-4", Some("Good night."), Some("coming"));
+    lamp.reads("l-4", Some("Good night."), Some("not_read"));
+    assert_eq!(words("l-4").as_deref(), Some("Good night."));
     let line = json!({"line": "l-2", "final": true, "called": {"open": false}, "start_us": monotonic_us(),
         "words": "I am Peter.", "again": "coming", "sound": {"for_ms": 900, "heard_by": "parakeet"}});
     lamp.lines.publish_json(monotonic_us(), &line).unwrap();
