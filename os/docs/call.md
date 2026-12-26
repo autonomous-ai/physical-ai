@@ -273,7 +273,8 @@ and whom did they say it to (`for_me.md`; not of a line its name or a hand has c
 answer goes to the voice on `call/pause`: the line ends there, or stays open. Until it is there, `call/pause` says
 `asked`, at once and each half second, and the line waits for it. Of words said to nobody here "no" isn't said: how it sounded decides. After a "no" it is asked
 again while they stay quiet, and told how often it has waited and how long that has been. From then on it has a third
-answer beside "done" and "go on waiting" (`at_a_longer_pause.md`): it is time to say something. That ends the line as
+answer beside "done" and "go on waiting" (`at_a_longer_pause.md`): it is time to say something. The question says what a good listener knows: words that mean something as they stand are whole,
+and whoever looks for a word mostly finds it when they are left alone. That ends the line as
 "done" does, and the talk answers the words there are ("Who wrote what?"), so nobody who trails off, or whose last word
 speech to text lost, stands before a silent lamp. With `--judge talk` that second question goes to the talk's model: the one
 that took whole words for the middle of a sentence went on saying so, and the line stayed open for up to half a minute. A "done" is about

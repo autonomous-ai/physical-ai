@@ -2242,7 +2242,7 @@ fn that_they_have_finished_holds_for_the_words_it_was_said_of() {
         call.words(&first, 102 * S + 200 * MS);
         let asked = call.pauses_to_ask();
         assert_eq!((asked.len(), asked[0].finished), (1, false), "{what}");
-        for heard in &before {
+        if let Some(heard) = &before {
             call.words(heard, 102 * S + 400 * MS);
         }
         if done {
@@ -2250,7 +2250,7 @@ fn that_they_have_finished_holds_for_the_words_it_was_said_of() {
         }
         let told = call.finished("l-1", 102 * S, QUIET, Finished::Yes, 103 * S);
         assert_eq!(told.unwrap().finished, Finished::Yes, "{what}");
-        for heard in &after {
+        if let Some(heard) = &after {
             call.words(heard, 103 * S);
         }
         call.words(&then, 104 * S + 200 * MS);
