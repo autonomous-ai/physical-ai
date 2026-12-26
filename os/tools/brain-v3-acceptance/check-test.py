@@ -4950,7 +4950,7 @@ def main():
         r = line_scene()
         r.files = {"asked.jsonl": json.dumps(ask) + "\n" + json.dumps(asked) + "\n"}
         expect("line: " + name, r.run("line", "--asked", "{dir}/asked.jsonl"), code, want)
-    for name in ("waits_new.md", "waits_still.md"):
+    for name in ("waits_new.md", "waits_over.md", "waits_still.md"):
         with open(os.path.join(HERE, "..", "..", "crates", "mind", "src", name), encoding="utf-8") as prompt:
             after = {"body": {"messages": [{"role": "system", "content": prompt.read()},
                        {"role": "user", "content": 'They said: "Hey Lamp, what time is it?"'}]}}

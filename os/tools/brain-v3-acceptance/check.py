@@ -1049,10 +1049,10 @@ def aims_the_focus(messages, report, speed=1.0):
 
 
 def talk_requests(requests):
-    """The talk's own calls. A separate check after the turn quotes both sides of the conversation."""
+    """All but what the lamp asks after an answer, what it waits for from them now: that quotes both sides of the talk."""
     folder = os.path.join(os.path.dirname(__file__), "..", "..", "crates", "mind", "src")
     checks = set()
-    for name in ("waits_new.md", "waits_still.md"):
+    for name in ("waits_new.md", "waits_over.md", "waits_still.md"):
         with open(os.path.join(folder, name), encoding="utf-8") as prompt:
             checks.add(prompt.read().strip())
     for request in requests:
@@ -1086,7 +1086,7 @@ def answered_line(messages, report, text, requests):
         report.check(late_ms <= ANSWER_MS, "in-time", f"speech began {late_ms:.0f} ms after the line (at most {ANSWER_MS})")
     if requests is not None:
         # As the person's words: the next talk's ask tells of the line again, in what was said before it.
-        sent = [r for r in talk_requests(requests) if any(m.get("role") == "user" and line.payload["text"].lower() in request_text(m)
+        sent = [r for r in requests if any(m.get("role") == "user" and line.payload["text"].lower() in request_text(m)
                                            for m in r.get("body", r).get("messages") or [])]
         report.check(len(sent) == 1, "one-model-call", f"the scripted model was asked with the line {len(sent)} time(s)")
     return line, decisions, requests
@@ -7740,7 +7740,8 @@ def main(argv):
     report = Report()
     common(messages, report, args.speed)
     goes_fit_the_opening(messages, report)
-    globals()["scene_" + args.scene.replace("-", "_")](messages, report, args, asked(args.asked))
+    requests = asked(args.asked)
+    globals()["scene_" + args.scene.replace("-", "_")](messages, report, args, requests and list(talk_requests(requests)))
     print("FAIL" if report.failed else "PASS", args.scene)
     return 1 if report.failed else 0
 
