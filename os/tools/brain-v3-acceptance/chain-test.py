@@ -390,6 +390,30 @@ class Chain(unittest.TestCase):
         slow = [(m[0] + 2.9 if m[0] >= 11.5 and m[1] != "world/state" else m[0], *m[1:]) for m in CALL]
         self.assertEqual(self.broken(self.judged([m for m in slow if m[1] != "world/state"] + [world(17, "d1-s1")], (7, 9.2, "Hey Lamp, what day is it?", True)), 4), ["it begins within 4 s"])
 
+    def test_each_line_has_one_end_and_one_speaker(self):
+        turn = lambda *states: [(t, "hearing/turn", "hear", {"line": "l1", "state": state, "since_us": int(t * S), **more}) for t, state, more in states]
+        rest = without(CALL, "hearing/turn")
+        whole = turn((9, "speaking", {}), (11, "pausing", {}), (11.2, "ended", {}), (11.3, "ended", {"words": True}))
+        self.assertEqual(self.broken(self.judged(rest + whole, self.ASKED), 20), [])
+        self.assertEqual(self.broken(self.judged(rest + whole + turn((12, "resumed", {})), self.ASKED), 20), ["it begins once, and nothing comes of it after its end"])
+        self.assertEqual(self.broken(self.judged(rest + whole[:2], self.ASKED), 20), ["it ends"])
+        # A radio that never stops: two questions in one line.
+        self.assertEqual(self.broken(self.judged(rest + turn((9, "speaking", {}), (17, "ended", {"words": True})), self.ASKED, (14, 16, "hey lamp and tomorrow", True)), 20),
+                         ["not only after somebody has said the next thing"])
+        self.assertEqual(self.broken(self.judged(rest + turn((9, "speaking", {}), (9.8, "ended", {"words": True})), self.ASKED), 20), ["not in the middle of what somebody says"])
+        self.assertEqual(self.broken(self.judged(rest + turn((9, "speaking", {}), (11.2, "ended", {"words": False})), self.ASKED), 20), ["its words come if it had any, and only then"])
+
+    def test_after_the_minds_no_no_talk_is_open(self):
+        world = lambda t, is_open: (t, "world/state", "lamp_world", {"to_me": {"conversation_open": is_open}})
+        rows = [world(7, False), (9, "hearing/turn", "hear", {"line": "l3", "state": "speaking"}), (9.4, "name/heard", "name", {"score": 0.95}), world(9.6, True),
+                (10, "hearing/line", "hear", {"line": "l3", "final": True, "words": "you just say hey lamp"}),
+                (10.2, "call/verdict", "call", {"line": "l3", "called": {"open": False}, "settled": True})]
+        case = {"line": "l3", "from": 10 * S, "until": 30 * S, "id": "a line"}
+        last = lambda rows: chain.follow(5, bus(rows), case)[-1]
+        self.assertEqual(last(rows + [world(11, True)])[-1], "a talk is open after the no")
+        self.assertEqual(last(rows + [world(11, False)])[-1], "")
+        self.assertEqual(last(but(rows, "world/state", to_me={"conversation_open": True}) + [world(11, True)])[-1], "a talk was open before it")
+
     def test_a_line_read_again_is_one_line(self):
         first = but(CALL, "hearing/line", words="Hey Lamp, what may is hid?", again="coming")
         again = lambda how, **more: [(11.4, "hearing/line", "hear", {"line": "l1", "final": True, "again": how, **more})]
