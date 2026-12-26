@@ -23,7 +23,7 @@ work and a frame it cannot take is dropped and counted, never waited for; it sto
 90 minutes or 8 GB. For measuring vision (docs/vision-eval.md); a test flag: no unit
 lampOS deploys passes it (off unless given).
 The camera needs --usb unless robot.toml supplies [eyes] usb or driver = \"rpicam\".
-The latter runs rpicam-vid at 1280x720 without USB discovery or reset. The faces\nof each look are said on humans/faces/tracked, where pai-attention takes the head's aim from:\nthe eyes send the body nothing. --body-socket, which units from before that pass, is taken once\nand ignored. The camera is open only while the voice's yes keeps arriving on the bus's\nvoice/camera_permit (pai_msgs::CameraPermit, allowed), at least every 1.5 s; its no closes it at\nonce. Each is taken only from\npai-voice.service run as root, as the kernel names the sender (SCM_CREDENTIALS and its\ncgroup), never from the topic's kept file: any other sender's message is dropped, counted,\nand said once by its unit and uid. --permit-socket, which units from before #10152 pass, is\ntaken once and ignored: the eyes' permit socket is gone. Without\nPAI_BUS=on (camera/image, below) and PAI_EYES_NPU (below) no frame is written anywhere and none\nleaves this process. --sight-file and --sight-from-look, which units from before #10152 pass, are each taken once and ignored:\nthe eyes keep no sight file, and every reader takes the camera's frame from camera/image. With\nPAI_BUS=on the near face's height as a share of the picture's is said on eyes/near after\neach look that finds a face: no picture, only that number. With PAI_BUS=on the mean luma of each\nlook's picture is said on eyes/light, once a second while the camera is open and at once when it changes\nmuch: no picture, only that number. After a look that finds no face in a dark picture (mean luma under\n70), the next look is made from its picture lifted (to 110, at most 8 times), and so on while that finds\na face; one that finds none goes back to the plain picture. Still one detector run a look; a plain look's\nface always keeps the plain picture, and the journal says once a minute what the dark pictures came to. With\n--recogniser (the pinned SFace model) and --people, the eyes remember\na face when the voice service asks ({\"remember\":\"NAME\"} on the bus's eyes/who), forget it\n({\"forget\":\"NAME\"}), list the names ({\"list\":true}) and say whose face is at the\nlamp ({\"who\":true}). Each call there is taken only from the part that asks it, as the\nkernel names the caller (pai-voice.service as root; pai-cloud.service, pai-skills.service,\nand while Connect SDK is on pai-bridge.service, as pai; root in a login session), any other\nanswered {\"error\":\"authority\"}. Only the prints of people who asked are kept, in --people\n(mode 0600); no picture. The one known at the lamp, while they are there, is kept in this\nprocess's memory alone and answered to {\"known\":true} with its age (the voice's in full, the\nskills' the name and its id alone; {\"known_wait\":REV} on eyes/known is answered again at once\non each change, and at least every second), and {\"tellable_check\":[IDS]} answers only whether each is\nsomeone who said yes to being named in Who was here ({\"visits_yes\":\"NAME\"} on the bus,\ntaken only from the face at the lamp now; {\"visits_no\":\"NAME\"} takes it back); nothing of\nthem is written to a file. --known-file and --who-socket, from older units, are each taken once and ignored. While the owner's opt-in to\nseen activity stands, as pai-seen says on seen/opt_in (pai_msgs::SeenOptIn, taken only from pai-seen.service\nas pai, by each message's kernel-named sender; a yes lasts 3 s, a no stops it at once; off until a yes), each\nremembered person has one familiarity number, rising once a day they are seen and halving every 14 days,\nwith no date or time of a visit kept, and with PAI_BUS=on the level of the one at the\nlamp is said on humans/familiar, with no name. --visits, which units from before seen/opt_in pass, is taken\nonce and ignored. With --full-look the camera runs at that\nsize (camera/image's frame, take a look's picture; off unless given). No still is made for a look\n(#10152): --full-look-file and --full-look-movement, which units from before it pass,\nare taken once and ignored.\nWith --mouth-model (the pinned Face Mesh V2), the largest face's mouth is read each look\n(with --mouth-diagnostics on, the journal says how open, each look), and with PAI_EYES_SPEAKING=on that face's speaking reads it\n(off unless given).\nWith PAI_EYES_SPEAKING_HEARD=on (with PAI_BUS=on and PAI_EYES_SPEAKING=on), a face is read\nspeaking only while the voice hears a line, by the look-to-look score or the lips opening and\nshutting; with none heard a `yes` is `no` (off unless set; #9157).\nWith PAI_EYES_SPEECH_OWN=on too, the line is the eyes' own speech spans (Silero VAD on mic2/audio, the pinned\nmodel at /opt/pai/eyes/models/silero_vad_16k_op15.onnx or PAI_EYES_SPEECH_OWN_MODEL) or the voice's own\nspeech parts (voice/activity, each held 0.5 s), in place of hearing/line; without voice/activity, the spans\nalone; the sound is in memory only, at most 160 ms at a time (off unless set; #9157).\nWith PAI_EYES_SPEAKING_ASD=on too (with PAI_EYES_NPU's ,asd and PAI_EYES_SPEECH_OWN in force), while a line is heard each\nnear face's lips are read against the sound by Light-ASD a second at a time (the camera at 25 fps while it is on): its crops,\nkept in memory 2 s at most and none once the camera closes, to pai-npu's asd_visual, the sound's MFCCs to asd_audio, its head here (PAI_EYES_ASD_HEAD);\na face with half its frames over the bar reads speaking, else not; with no verdict, as without it (off unless set; #9157).\nThose MFCCs are the eyes' own, made from mic2/audio on the speech detector's thread while the camera is open and looks\nare made, in memory only.\n--seems and --seems-blendshapes, which units from before 24 December 2026 pass, are each taken once\nand ignored: the eyes do not read how a face seems.\nWith PAI_FACE_KNOWN_HOLD=on (with --recogniser), faces are remembered and recognised from the\nframe at its own size, and the one known is held through a miss for 4 s after their last\nmatch, unless an unknown face is near; the camera closed lets them go at once (off unless set; #4493). While held, the one known is kept as they were, renewed.\nWith PAI_FACE_KNOWN_ON_ID=on (with the hold), a print under 0.30 on the held face's own passing id,\nin every look since their match, holds them too, as no print would (off unless set; #7424).\nWith PAI_FACE_REFOUND=on (with --recogniser and PAI_EYES_SPEAKING), a near face whose passing id\nhas no print read for it yet is recognised at once, and again at most every 0.5 s while\nits alignment or print fails (off unless set; #4486). With both it and PAI_FACE_KNOWN_HOLD on, a new\npassing id that follows the held face's (the one lost id beside it) carries the hold once a\nprint of it passes 0.30 (unprinted, it lets go as any new id), and humans/faces/tracked says\nwhich id it follows (#4885).\nWith PAI_EYES_MOUTH_FULL_LOOK=on (with --full-look and --mouth-model), the mouths are cut\nfrom the frame at its own size and their eye distance counted in its pixels (off unless set; #1711).\nWith --recogniser and PAI_BUS=on, pai-cloud alone may send a JPEG in parts on the bus's\neyes/photo ({\"part\":{\"at\":N,\"of\":TOTAL,\"data\":BASE64}}, then {\"remember\":\"NAME\"}): it is held in\nmemory only, one at a time and at most 8 MiB, a half-sent one dropped after 10 s, and its one\nface is kept unconfirmed until its person says yes at the lamp, and deleted if not; no picture\nis kept. --photo-dir, which units from before #10152 pass, is taken once and ignored.\nWith --mouth-diagnostics on (off by default), one numeric journal record per look explains\nthe largest detection's speaking decision. Requires PAI_BUS=on and PAI_EYES_SPEAKING=on;\nnever enables inference and records no IDs, landmarks, images, sound or words.\nWith --camera-helper on (the camera's helper, #2892), after three opens in a row that did\nnot open, while seeing is permitted, the helper is asked, on a thread of its own, to re-authorize\nthe camera's USB device, then at most once a minute while they go on failing, and its answer\nis said in the journal (off unless given). It is asked on the bus's private call camera/reauthorize\n(pai_msgs::CameraReauthorize, #10152), its answer taken only from pai-eyes-camera-helper.service run as root\nand waited for 5 s at most; the helper's socket is gone, and a socket's path, which units from before\n#10152 pass, is taken once as on.\nWith PAI_BUS=on, while the camera is open its newest frame, as the camera made\nit (never decoded or encoded for this), replaces /run/pai-eyes-image/camera.jpg (0640: the group may read it)\nat most four times a second, written beside it and renamed over it, and each is said on camera/image\n(pai_msgs::ImageRef: the file's path, the frame's width and height, jpeg, and when it was captured);\nthe file is removed when the camera closes (off unless set; #9416).\nWith PAI_BUS=on, while the camera is open its newest frame is kept in this process's memory, under the\npermission's hold it was read under, for camera/glimpse (pai_msgs::camera_glimpse), a private call that only\npai-thought.service as root and pai-control.service as pai (for an agent that asks to see or look) may ask,\nas the kernel names the caller: each ask decodes that frame at a DCT scale,\nshrinks it to the longest side asked (640 unless it names 160 to 1280) and gives it as a JPEG attached to the\nreply, to that caller alone, never on a topic; a frame older than 2 s, or none, is refused \"no picture\". The frame\ngoes when the camera closes or its hold ends, and the journal says only how many were given, their time and size.\nWith PAI_EYES_CAMERA_IMAGE=on and PAI_BUS=on, while the camera is open its newest frame, as the camera made\nit (never decoded or encoded for this), replaces /run/pai-eyes-image/camera.jpg (0640: the group may read it)\nat most four times a second, written beside it and renamed over it, and each is said on camera/image\n(pai_msgs::ImageRef: the file's path, the frame's width and height, jpeg, and when it was captured);\nthe file is removed when the camera closes (off unless set; #9416).\nWith PAI_EYES_NPU=shadow, each look also sends its 320x256 picture to pai-npu on the bus's\nprivate call npu/look, attached as a sealed memory file, for YuNet on the NPU and keeps the CPU's faces, the journal saying\nevery 10 s how the two agreed; with PAI_EYES_NPU=on the NPU's faces are the look's, and the\nCPU's for any look the NPU fails, counted. With ,mesh after either (shadow,mesh or on,mesh), each\nmeshed face whose eyes are 12 px or more apart in the picture is meshed by pai-npu's mesh on\nthe same call too: compared every minute with the CPU's mesh in shadow, used in on with the\nCPU's for a face it fails; a face under that stays on the CPU. With ,print too (or ,print=shadow,\nits own mode), each recognition check's aligned face is printed by pai-npu's print (SFace) on the\nsame call: in shadow the CPU's print decides and every minute the journal says how the two\nagreed, naming nobody; in on the NPU's decides, the CPU's when it fails or a likeness it decides by\nis within 0.005 of a bar; a print that may be kept (remembering, or any while a face from a photo\nwaits for its yes) is always the CPU's (off unless set; #8964). With ,asd too (shadow or on\nfirst), pai-npu also answers Light-ASD's two encoders on the bus's npu/asd: the looks, meshes and prints are as\nwithout it, a look's op answered busy while an encoder runs made on the CPU, and only\nPAI_EYES_SPEAKING_ASD=on (above) asks the encoders (off unless set; #9157). With ,gaze too (it needs on and ,mesh;\nwithout ,gaze nothing of this runs), after each look has said its faces, a thread of its own\nhas the largest face meshed again by pai-npu's gaze_mesh (the mesh's model on its own budget), cut from the\nframe at its own size, and its patch read by pai-npu's gaze model: its gaze, voted over its last second, is its\nlooking on humans/faces/tracked from the next look (true at 16 degrees from the camera or less, false above; the\nangle 0.4 of the fused reader's and 0.6 of the mesh's); with no answer from the model, from the mesh alone; no mesh from the NPU, no gaze, never the CPU (#10529). With ,activity too (shadow or on\nfirst, with PAI_BUS=on), while a face is in view and the owner's seen-activity yes holds on consent/state\n(taken from pai-voice.service alone), the square 7 face heights wide around the tallest face in the look's picture\n(the middle square with none, or a face near enough to fill it) goes at most every 5.25 s, on a thread of its own, to pai-npu's activity op on the bus's\nprivate call npu/activity, attached (Perception Encoder Core B16); the mean of the last 4 embeddings, through a linear head, names what the\nperson at the desk is doing on humans/doing_now, or on_a_call while the one face in view reads speaking for 10 s of\nthe last 20 s and the voice says nothing; no answer, no read. Only those 4 embeddings are kept, in memory, dropped\nafter 30 s with no face or with the yes gone; the journal says only how many reads there were (off unless set;\n#10529). With PAI_EYES_MESH_SMALL_SKIP=on (with\nPAI_EYES_NPU's ,mesh), a face under 12 px between the eyes is not meshed on the look at all\ninstead of on the CPU, counted in the mesh's minute line: the speaking read judges meshed faces\nfrom 16 px (off unless set).\nWith PAI_EYES_NPU on or shadow, while a look finds a near face (or a computer wants a hand followed, humans/hands/wanted),\na 192 square around the face and up to two hands' 224 crops, cut from the look's frame, go to pai-npu's palm and hand on the\nbus's npu/look, attached (kept by neither side past the ask; no CPU path), and a raised hand is said on humans/gestures, and while a hand is\nwanted the hand on humans/hands/tracked: numbers only, never the picture.\n\npai-eyes camera-helper --usb VENDOR:PRODUCT[@TOPOLOGY] is that helper, run as root by its own unit\n(pai-eyes-camera-helper.service): it answers camera/reauthorize on the bus, taking an ask only from\npai-eyes.service run as pai, as the kernel names the caller (anyone else: not allowed, nothing\ndone). For each ask it checks the device at that port is that camera, or with no port finds the\none USB device with those ids on any port (none or two: refused), writes its authorized 0 then 1,\nas an unplug and a plug would, at most once a minute, answers, and reads nothing from the ask.\npai-eyes ask-camera-helper asks it once as the eyes do, for a check on a lamp: answered only when run\nin pai-eyes.service's cgroup as pai; the answer on standard output, its time on standard error.\n";
+The latter runs rpicam-vid at 1280x720 without USB discovery or reset. The faces\nof each look are said on humans/faces/tracked, where pai-attention takes the head's aim from:\nthe eyes send the body nothing. --body-socket, which units from before that pass, is taken once\nand ignored. The camera is open only while the voice's yes keeps arriving on the bus's\nvoice/camera_permit (pai_msgs::CameraPermit, allowed), at least every 1.5 s; its no closes it at\nonce. Each is taken only from\npai-voice.service run as root, as the kernel names the sender (SCM_CREDENTIALS and its\ncgroup), never from the topic's kept file: any other sender's message is dropped, counted,\nand said once by its unit and uid. --permit-socket, which units from before #10152 pass, is\ntaken once and ignored: the eyes' permit socket is gone. Without\nPAI_BUS=on (camera/image, below) and PAI_EYES_NPU (below) no frame is written anywhere and none\nleaves this process. --sight-file and --sight-from-look, which units from before #10152 pass, are each taken once and ignored:\nthe eyes keep no sight file, and every reader takes the camera's frame from camera/image. With\nPAI_BUS=on the near face's height as a share of the picture's is said on eyes/near after\neach look that finds a face: no picture, only that number. With PAI_BUS=on the mean luma of each\nlook's picture is said on eyes/light, once a second while the camera is open and at once when it changes\nmuch: no picture, only that number. After a look that finds no face in a dark picture (mean luma under\n70), the next look is made from its picture lifted (to 110, at most 8 times), and so on while that finds\na face; one that finds none goes back to the plain picture. Still one detector run a look; a plain look's\nface always keeps the plain picture, and the journal says once a minute what the dark pictures came to. With\n--recogniser (the pinned SFace model) and --people, the eyes remember\na face when the voice service asks ({\"remember\":\"NAME\"} on the bus's eyes/who), forget it\n({\"forget\":\"NAME\"}), list the names ({\"list\":true}) and say whose face is at the\nlamp ({\"who\":true}). Each call there is taken only from the part that asks it, as the\nkernel names the caller (pai-voice.service as root; pai-cloud.service, pai-skills.service,\nand while Connect SDK is on pai-bridge.service, as pai; root in a login session), any other\nanswered {\"error\":\"authority\"}. Only the prints of people who asked are kept, in --people\n(mode 0600); no picture. The one known at the lamp, while they are there, is kept in this\nprocess's memory alone and answered to {\"known\":true} with its age (the voice's in full, the\nskills' the name and its id alone; {\"known_wait\":REV} on eyes/known is answered again at once\non each change, and at least every second), and {\"tellable_check\":[IDS]} answers only whether each is\nsomeone who said yes to being named in Who was here ({\"visits_yes\":\"NAME\"} on the bus,\ntaken only from the face at the lamp now; {\"visits_no\":\"NAME\"} takes it back); nothing of\nthem is written to a file. --known-file and --who-socket, from older units, are each taken once and ignored. While the owner's opt-in to\nseen activity stands, as pai-seen says on seen/opt_in (pai_msgs::SeenOptIn, taken only from pai-seen.service\nas pai, by each message's kernel-named sender; a yes lasts 3 s, a no stops it at once; off until a yes), each\nremembered person has one familiarity number, rising once a day they are seen and halving every 14 days,\nwith no date or time of a visit kept, and with PAI_BUS=on the level of the one at the\nlamp is said on humans/familiar, with no name. --visits, which units from before seen/opt_in pass, is taken\nonce and ignored. With --full-look the camera runs at that\nsize (camera/image's frame, take a look's picture; off unless given). No still is made for a look\n(#10152): --full-look-file and --full-look-movement, which units from before it pass,\nare taken once and ignored.\nWith --mouth-model (the pinned Face Mesh V2), the largest face's mouth is read each look\n(with --mouth-diagnostics on, the journal says how open, each look), and with PAI_EYES_SPEAKING=on that face's speaking reads it\n(off unless given).\nWith PAI_EYES_SPEAKING_HEARD=on (with PAI_BUS=on and PAI_EYES_SPEAKING=on), a face is read\nspeaking only while the eyes hear a line, by the look-to-look score or the lips opening and\nshutting; with none heard a `yes` is `no` (off unless set; #9157).\nThe line is what the eyes hear for themselves with PAI_EYES_SPEECH_OWN=on: their own speech spans (Silero VAD on\nmic2/audio, the pinned model at /opt/pai/eyes/models/silero_vad_16k_op15.onnx or PAI_EYES_SPEECH_OWN_MODEL); without\nit a moving mouth is said as not known; the sound is in memory only, at most 160 ms at a time (off unless set; #9157).\nWith PAI_EYES_SPEAKING_ASD=on too (with PAI_EYES_NPU's ,asd and PAI_EYES_SPEECH_OWN in force), while a line is heard each\nnear face's lips are read against the sound by Light-ASD a second at a time (the camera at 25 fps while it is on): its crops,\nkept in memory 2 s at most and none once the camera closes, to pai-npu's asd_visual, the sound's MFCCs to asd_audio, its head here (PAI_EYES_ASD_HEAD);\na face with half its frames over the bar reads speaking, else not; with no verdict, as without it (off unless set; #9157).\nThose MFCCs are the eyes' own, made from mic2/audio on the speech detector's thread while the camera is open and looks\nare made, in memory only.\n--seems and --seems-blendshapes, which units from before 24 December 2026 pass, are each taken once\nand ignored: the eyes do not read how a face seems.\nWith PAI_FACE_KNOWN_HOLD=on (with --recogniser), faces are remembered and recognised from the\nframe at its own size, and the one known is held through a miss for 4 s after their last\nmatch, unless an unknown face is near; the camera closed lets them go at once (off unless set; #4493). While held, the one known is kept as they were, renewed.\nWith PAI_FACE_KNOWN_ON_ID=on (with the hold), a print under 0.30 on the held face's own passing id,\nin every look since their match, holds them too, as no print would (off unless set; #7424).\nWith PAI_FACE_REFOUND=on (with --recogniser and PAI_EYES_SPEAKING), a near face whose passing id\nhas no print read for it yet is recognised at once, and again at most every 0.5 s while\nits alignment or print fails (off unless set; #4486). With both it and PAI_FACE_KNOWN_HOLD on, a new\npassing id that follows the held face's (the one lost id beside it) carries the hold once a\nprint of it passes 0.30 (unprinted, it lets go as any new id), and humans/faces/tracked says\nwhich id it follows (#4885).\nWith PAI_EYES_MOUTH_FULL_LOOK=on (with --full-look and --mouth-model), the mouths are cut\nfrom the frame at its own size and their eye distance counted in its pixels (off unless set; #1711).\nWith --recogniser and PAI_BUS=on, pai-cloud alone may send a JPEG in parts on the bus's\neyes/photo ({\"part\":{\"at\":N,\"of\":TOTAL,\"data\":BASE64}}, then {\"remember\":\"NAME\"}): it is held in\nmemory only, one at a time and at most 8 MiB, a half-sent one dropped after 10 s, and its one\nface is kept unconfirmed until its person says yes at the lamp, and deleted if not; no picture\nis kept. --photo-dir, which units from before #10152 pass, is taken once and ignored.\nWith --mouth-diagnostics on (off by default), one numeric journal record per look explains\nthe largest detection's speaking decision. Requires PAI_BUS=on and PAI_EYES_SPEAKING=on;\nnever enables inference and records no IDs, landmarks, images, sound or words.\nWith --camera-helper on (the camera's helper, #2892), after three opens in a row that did\nnot open, while seeing is permitted, the helper is asked, on a thread of its own, to re-authorize\nthe camera's USB device, then at most once a minute while they go on failing, and its answer\nis said in the journal (off unless given). It is asked on the bus's private call camera/reauthorize\n(pai_msgs::CameraReauthorize, #10152), its answer taken only from pai-eyes-camera-helper.service run as root\nand waited for 5 s at most; the helper's socket is gone, and a socket's path, which units from before\n#10152 pass, is taken once as on.\nWith PAI_BUS=on, while the camera is open its newest frame, as the camera made\nit (never decoded or encoded for this), replaces /run/pai-eyes-image/camera.jpg (0640: the group may read it)\nat most four times a second, written beside it and renamed over it, and each is said on camera/image\n(pai_msgs::ImageRef: the file's path, the frame's width and height, jpeg, and when it was captured);\nthe file is removed when the camera closes (off unless set; #9416).\nWith PAI_BUS=on, while the camera is open its newest frame is kept in this process's memory, under the\npermission's hold it was read under, for camera/glimpse (pai_msgs::camera_glimpse), a private call that only\npai-thought.service as root and pai-control.service as pai (for an agent that asks to see or look) may ask,\nas the kernel names the caller: each ask decodes that frame at a DCT scale,\nshrinks it to the longest side asked (640 unless it names 160 to 1280) and gives it as a JPEG attached to the\nreply, to that caller alone, never on a topic; a frame older than 2 s, or none, is refused \"no picture\". The frame\ngoes when the camera closes or its hold ends, and the journal says only how many were given, their time and size.\nWith PAI_EYES_CAMERA_IMAGE=on and PAI_BUS=on, while the camera is open its newest frame, as the camera made\nit (never decoded or encoded for this), replaces /run/pai-eyes-image/camera.jpg (0640: the group may read it)\nat most four times a second, written beside it and renamed over it, and each is said on camera/image\n(pai_msgs::ImageRef: the file's path, the frame's width and height, jpeg, and when it was captured);\nthe file is removed when the camera closes (off unless set; #9416).\nWith PAI_EYES_NPU=shadow, each look also sends its 320x256 picture to pai-npu on the bus's\nprivate call npu/look, attached as a sealed memory file, for YuNet on the NPU and keeps the CPU's faces, the journal saying\nevery 10 s how the two agreed; with PAI_EYES_NPU=on the NPU's faces are the look's, and the\nCPU's for any look the NPU fails, counted. With ,mesh after either (shadow,mesh or on,mesh), each\nmeshed face whose eyes are 12 px or more apart in the picture is meshed by pai-npu's mesh on\nthe same call too: compared every minute with the CPU's mesh in shadow, used in on with the\nCPU's for a face it fails; a face under that stays on the CPU. With ,print too (or ,print=shadow,\nits own mode), each recognition check's aligned face is printed by pai-npu's print (SFace) on the\nsame call: in shadow the CPU's print decides and every minute the journal says how the two\nagreed, naming nobody; in on the NPU's decides, the CPU's when it fails or a likeness it decides by\nis within 0.005 of a bar; a print that may be kept (remembering, or any while a face from a photo\nwaits for its yes) is always the CPU's (off unless set; #8964). With ,asd too (shadow or on\nfirst), pai-npu also answers Light-ASD's two encoders on the bus's npu/asd: the looks, meshes and prints are as\nwithout it, a look's op answered busy while an encoder runs made on the CPU, and only\nPAI_EYES_SPEAKING_ASD=on (above) asks the encoders (off unless set; #9157). With ,gaze too (it needs on and ,mesh;\nwithout ,gaze nothing of this runs), after each look has said its faces, a thread of its own\nhas the largest face meshed again by pai-npu's gaze_mesh (the mesh's model on its own budget), cut from the\nframe at its own size, and its patch read by pai-npu's gaze model: its gaze, voted over its last second, is its\nlooking on humans/faces/tracked from the next look (true at 16 degrees from the camera or less, false above; the\nangle 0.4 of the fused reader's and 0.6 of the mesh's); with no answer from the model, from the mesh alone; no mesh from the NPU, no gaze, never the CPU (#10529). With ,activity too (shadow or on\nfirst, with PAI_BUS=on), while a face is in view and the owner's seen-activity yes holds on consent/state\n(taken from pai-voice.service alone), the square 7 face heights wide around the tallest face in the look's picture\n(the middle square with none, or a face near enough to fill it) goes at most every 5.25 s, on a thread of its own, to pai-npu's activity op on the bus's\nprivate call npu/activity, attached (Perception Encoder Core B16); the mean of the last 4 embeddings, through a linear head, names what the\nperson at the desk is doing on humans/doing_now, or on_a_call while the one face in view reads speaking for 10 s of\nthe last 20 s and the voice says nothing; no answer, no read. Only those 4 embeddings are kept, in memory, dropped\nafter 30 s with no face or with the yes gone; the journal says only how many reads there were (off unless set;\n#10529). With PAI_EYES_MESH_SMALL_SKIP=on (with\nPAI_EYES_NPU's ,mesh), a face under 12 px between the eyes is not meshed on the look at all\ninstead of on the CPU, counted in the mesh's minute line: the speaking read judges meshed faces\nfrom 16 px (off unless set).\nWith PAI_EYES_NPU on or shadow, while a look finds a near face (or a computer wants a hand followed, humans/hands/wanted),\na 192 square around the face and up to two hands' 224 crops, cut from the look's frame, go to pai-npu's palm and hand on the\nbus's npu/look, attached (kept by neither side past the ask; no CPU path), and a raised hand is said on humans/gestures, and while a hand is\nwanted the hand on humans/hands/tracked: numbers only, never the picture.\n\npai-eyes camera-helper --usb VENDOR:PRODUCT[@TOPOLOGY] is that helper, run as root by its own unit\n(pai-eyes-camera-helper.service): it answers camera/reauthorize on the bus, taking an ask only from\npai-eyes.service run as pai, as the kernel names the caller (anyone else: not allowed, nothing\ndone). For each ask it checks the device at that port is that camera, or with no port finds the\none USB device with those ids on any port (none or two: refused), writes its authorized 0 then 1,\nas an unplug and a plug would, at most once a minute, answers, and reads nothing from the ask.\npai-eyes ask-camera-helper asks it once as the eyes do, for a check on a lamp: answered only when run\nin pai-eyes.service's cgroup as pai; the answer on standard output, its time on standard error.\n";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct Usb {
@@ -1264,17 +1264,10 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             "pai-eyes: PAI_EYES_SPEAKING_HEARD=on needs PAI_BUS=on and PAI_EYES_SPEAKING=on: nothing changes"
         );
     }
-    let subscribe_heard = || -> Result<_, Box<dyn std::error::Error + Send + Sync>> {
-        Ok(pai_bus::Bus::from_environment()?.subscribe_typed(
-            pai_msgs::HearingLine::TOPIC,
-            "eyes_mouth",
-            pai_msgs::HearingLine::TYPE,
-        )?)
-    };
-    // With PAI_EYES_SPEECH_OWN=on too (#9157), the line gate is the eyes'
-    // own speech detector's spans on mic2/audio, in place of hearing/line. A
-    // model or a bus that cannot be had is said once and the switch is
-    // dropped: the gate reads hearing/line as without it.
+    // The line is what the eyes hear for themselves (PAI_EYES_SPEECH_OWN,
+    // #9157): their own speech detector's spans on mic2/audio, no other
+    // program's word. A model or a bus that cannot be had is said once, and
+    // the eyes are never listening (below).
     let own_asked = pai_eyes::own_speech::on(
         pai_env::var(pai_eyes::own_speech::ENVIRONMENT)
             .ok()
@@ -1282,16 +1275,10 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     );
     let own_speech = if own_asked && speaking_heard {
         let model = pai_eyes::own_speech::model_path();
-        // SPAN's voice line by its speech marks needs PAI_EYES_HEARD_ACTIVITY,
-        // as without the eyes' own detector.
-        let voice_line = pai_env::var(pai_eyes::mesh::HEARD_ACTIVITY_ENVIRONMENT)
-            .ok()
-            .as_deref()
-            == Some("on");
-        match pai_eyes::own_speech::start(&model, voice_line) {
+        match pai_eyes::own_speech::start(&model) {
             Ok(spans) => {
                 eprintln!(
-                    "pai-eyes: PAI_EYES_SPEECH_OWN=on: the speaking read's line is the eyes' own speech spans on {} (Silero VAD, {}) or the voice's own speech parts on voice/activity, in place of hearing/line",
+                    "pai-eyes: PAI_EYES_SPEECH_OWN=on: the speaking read's line is the eyes' own speech spans on {} (Silero VAD, {})",
                     pai_eyes::own_speech::TOPIC,
                     model.display()
                 );
@@ -1300,7 +1287,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             }
             Err(error) => {
                 eprintln!(
-                    "pai-eyes: PAI_EYES_SPEECH_OWN=on but its detector cannot start ({error}): hearing/line's line, as without it"
+                    "pai-eyes: PAI_EYES_SPEECH_OWN=on but its detector cannot start ({error})"
                 );
                 None
             }
@@ -1313,99 +1300,21 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         }
         None
     };
-    // With PAI_EYES_SPEAKING_HEARD alone, a bus that cannot be read is said
-    // once and the switch is dropped (`speaking_heard_lost`): the eyes start
-    // and read speaking as without it.
-    let mut speaking_heard_lost = false;
-    // With PAI_EYES_SPEECH_OWN in force the eyes' own spans are the line
-    // (own_speech::feed_heard), so hearing/line is not read.
-    let mut heard_lines = if own_speech.is_some() {
-        None
-    } else if speaking_heard {
-        match subscribe_heard() {
-            Ok(lines) => Some(lines),
-            Err(error) => {
-                eprintln!(
-                    "pai-eyes: PAI_EYES_SPEAKING_HEARD=on but hearing/line cannot be read ({error}): read as without it"
-                );
-                speaking_heard_lost = true;
-                None
-            }
-        }
-    } else {
-        None
-    };
-    // With PAI_EYES_HEARD_ACTIVITY=on too (development, #9157): the voice's
-    // own detector (`voice/activity`) opens the line while the words come,
-    // as the product voice says a line on hearing/line only once finished.
-    let mut activity_lines = if speaking_heard
-        && heard_lines.is_some()
-        && pai_env::var(pai_eyes::mesh::HEARD_ACTIVITY_ENVIRONMENT)
-            .ok()
-            .as_deref()
-            == Some("on")
-    {
-        let subscribe = || -> Result<_, Box<dyn std::error::Error + Send + Sync>> {
-            Ok(pai_bus::Bus::from_environment()?.subscribe_typed(
-                pai_msgs::PersonActivity::TOPIC,
-                "eyes_activity",
-                pai_msgs::PersonActivity::TYPE,
-            )?)
-        };
-        match subscribe() {
-            Ok(activity) => {
-                eprintln!(
-                    "pai-eyes: {}=on: a line is heard from the voice's own speech marks (voice/activity) too",
-                    pai_eyes::mesh::HEARD_ACTIVITY_ENVIRONMENT
-                );
-                Some(activity)
-            }
-            Err(error) => {
-                eprintln!(
-                    "pai-eyes: {}=on but voice/activity cannot be read ({error}): lines from hearing/line alone",
-                    pai_eyes::mesh::HEARD_ACTIVITY_ENVIRONMENT
-                );
-                None
-            }
-        }
-    } else {
-        None
-    };
-    let mut heard = pai_eyes::mesh::Heard::default();
+    // Eyes that cannot hear don't know whether a moving mouth speaks: said
+    // so on each face, never guessed.
+    if speaking_heard && own_speech.is_none() {
+        eprintln!(
+            "pai-eyes: PAI_EYES_SPEAKING_HEARD=on without PAI_EYES_SPEECH_OWN in force: the eyes cannot hear, so whether a moving mouth is speaking is said as not known"
+        );
+    }
     let span_asked = pai_env::var(pai_eyes::speaking::SPAN_ENVIRONMENT)
         .ok()
         .as_deref()
         == Some("on");
-    // SPAN's line: the eyes' own spans (PAI_EYES_SPEECH_OWN), else
-    // voice/activity's. With neither the switch is dropped (below), never
-    // `no` for every face.
-    let span_lost =
-        span_asked && !(speaking_heard && (activity_lines.is_some() || own_speech.is_some()));
-    let span_on = span_asked && !span_lost;
+    let span_on = span_asked && own_speech.is_some();
     if span_on {
-        // Its line as read here: the voice's speech marks (voice/activity),
-        // the eyes' own spans (PAI_EYES_SPEECH_OWN), or both joined.
-        let marks = format!(
-            "the voice's speech marks until {} ms past the last",
-            pai_eyes::mesh::SPAN_HOLD_US / 1_000
-        );
-        // With the eyes' own detector, the voice's marks come in through it
-        // (`own_speech::start`'s voice line) when PAI_EYES_HEARD_ACTIVITY is on;
-        // without it, through `activity_lines`.
-        let heard_activity = pai_env::var(pai_eyes::mesh::HEARD_ACTIVITY_ENVIRONMENT)
-            .ok()
-            .as_deref()
-            == Some("on");
-        let line = match (
-            own_speech.is_some(),
-            activity_lines.is_some() || heard_activity,
-        ) {
-            (true, true) => format!("{marks}, joined with the eyes' own spans"),
-            (true, false) => "the eyes' own spans; voice/activity is not read".to_owned(),
-            (false, _) => marks,
-        };
         eprintln!(
-            "pai-eyes: {}=on: while its line is open ({line}), the one near face is read speaking, vetoed when its Light-ASD reads since the line began average under {}; with two or more, PAI_EYES_SPEAKING_HEARD's reading; with none open, no",
+            "pai-eyes: {}=on: while a span of the eyes' own is open, the one near face is read speaking, vetoed when its Light-ASD reads since the line began average under {}; with two or more, PAI_EYES_SPEAKING_HEARD's reading; with none open, no",
             pai_eyes::speaking::SPAN_ENVIRONMENT,
             pai_eyes::speaking::SPAN_ASD_VETO
         );
@@ -1439,9 +1348,9 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             );
         }
     }
-    if span_lost {
+    if span_asked && !span_on {
         eprintln!(
-            "pai-eyes: {}=on needs PAI_EYES_SPEAKING_HEARD and a line to read, PAI_EYES_SPEECH_OWN in force or a readable PAI_EYES_HEARD_ACTIVITY: dropped, read as without it",
+            "pai-eyes: {}=on needs PAI_EYES_SPEAKING_HEARD and PAI_EYES_SPEECH_OWN in force: nothing changes",
             pai_eyes::speaking::SPAN_ENVIRONMENT
         );
     }
@@ -1708,14 +1617,6 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         && let Some(bus) = bus_out.as_mut()
     {
         bus.activity_by_face();
-    }
-    // PAI_EYES_SPEAKING_HEARD whose hearing/line could not be read: the
-    // speaking read goes on as without it, never `no` for want of a line.
-    if speaking_heard_lost && let Some(bus) = bus_out.as_mut() {
-        bus.drop_speaking_heard();
-    }
-    if span_lost && let Some(bus) = bus_out.as_mut() {
-        bus.drop_speaking_span();
     }
     let mouth_full_look = pai_env::var(pai_eyes::mesh::FULL_LOOK_ENVIRONMENT)
         .ok()
@@ -2854,10 +2755,11 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                         {
                             shelf.frame(&frame[..newest], latest_us, hold);
                         }
-                        // PAI_EYES_SPEAKING_ASD: every frame while a line
-                        // is heard, with one or two near faces, to the read;
-                        // never a wait (a frame it has no room for is dropped).
+                        // PAI_EYES_SPEAKING_ASD: every frame with one or two
+                        // near faces, to the read; never a wait (a frame it
+                        // has no room for is dropped).
                         if let Some(asd) = asd.as_ref()
+                            && let Some(own) = own_speech.as_ref()
                             && !asd_faces.is_empty()
                             && asd_faces.len() <= pai_eyes::asd::MOST_FACES
                         {
@@ -2866,39 +2768,24 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                             } else {
                                 pai_ipc::monotonic_us()
                             };
-                            // With SPAN, every frame of a near face, so a line's
-                            // first second has crops before it and the veto can
-                            // read it at once (a read without the voice's sound
-                            // asks pai-npu nothing).
-                            if span_on || heard.hears(at_us) {
-                                let fresh = std::mem::take(&mut asd_fresh);
-                                // The line this frame is in, as the looks'
-                                // SPAN reads it (`own_speech::feed_heard`): the
-                                // read decodes frames and reads seconds only
-                                // for one (`asd::Cropper::lazy`). Without SPAN
-                                // the frame comes only while a line is heard,
-                                // and every second is read, as before.
-                                let line = if span_on {
-                                    match own_speech.as_ref() {
-                                        Some(own) => own.span_at(at_us),
-                                        None => heard.span(at_us),
-                                    }
-                                } else {
-                                    Some(0)
-                                };
-                                let offered = asd.offer(pai_eyes::asd::Job {
-                                    at_us,
-                                    jpeg: frame[..newest].to_vec(),
-                                    faces: asd_faces.clone(),
-                                    look: fresh,
-                                    look_us: asd_look_us,
-                                    generation: asd.generation(),
-                                    line,
-                                });
-                                // A dropped frame's look goes with the next one.
-                                if !offered {
-                                    asd_fresh = fresh;
-                                }
+                            // Every frame of a near face, so a line's first
+                            // second has crops before it and the veto can read
+                            // it at once. `line` is the line this frame is in,
+                            // as the looks read it: the read decodes frames and
+                            // reads seconds only for one (`asd::Cropper::lazy`).
+                            let fresh = std::mem::take(&mut asd_fresh);
+                            let offered = asd.offer(pai_eyes::asd::Job {
+                                at_us,
+                                jpeg: frame[..newest].to_vec(),
+                                faces: asd_faces.clone(),
+                                look: fresh,
+                                look_us: asd_look_us,
+                                generation: asd.generation(),
+                                line: own.span_at(at_us),
+                            });
+                            // A dropped frame's look goes with the next one.
+                            if !offered {
+                                asd_fresh = fresh;
                             }
                         }
                     }
@@ -3253,53 +3140,12 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                         // its eyes, and how long the mesh took, for the journal and,
                         // with PAI_EYES_SPEAKING=on, for that face's `speaking`.
                         let now_us = pai_ipc::monotonic_us();
-                        if let Some(lines) = heard_lines.as_mut() {
-                            while let Ok(Some(message)) = lines.recv(Duration::ZERO) {
-                                // A voice that restarted lost its line's end.
-                                if message.publisher_restarted {
-                                    heard.clear();
-                                }
-                                // When the words were heard, by the voice's monotonic
-                                // clock, never later than now: lines that waited while
-                                // the camera was closed are as old as they are.
-                                if let Ok(line) = message.parse::<pai_msgs::HearingLine>()
-                                    && line.said_aloud().is_some()
-                                {
-                                    heard.words(
-                                        line.r#final,
-                                        None,
-                                        message.header.at_us.min(now_us),
-                                    );
-                                }
-                            }
-                            // No voice to finish the line.
-                            if lines.source_gone() {
-                                heard.clear();
-                            }
-                        }
-                        if let Some(activity) = activity_lines.as_mut() {
-                            while let Ok(Some(message)) = activity.recv(Duration::ZERO) {
-                                // A voice that restarted counts its requests from 0 again.
-                                if message.publisher_restarted {
-                                    heard.clear();
-                                }
-                                if let Ok(mark) = message.parse::<pai_msgs::PersonActivity>() {
-                                    heard.activity(
-                                        mark.speaking,
-                                        mark.request,
-                                        message.header.at_us.min(now_us),
-                                    );
-                                }
-                            }
-                        }
-                        // With PAI_EYES_SPEECH_OWN, the eyes' own spans at the
-                        // look's frame are the line; off, nothing changes.
-                        pai_eyes::own_speech::feed_heard(
-                            own_speech.as_ref(),
-                            &mut heard,
-                            if frame_us > 0 { frame_us } else { now_us },
-                            now_us,
-                        );
+                        // What the eyes' own ears heard as the look's frame
+                        // was taken.
+                        let taken_us = if frame_us > 0 { frame_us } else { now_us };
+                        let heard = (own_speech.as_ref())
+                            .map(|own| own.heard_at_look(taken_us, now_us))
+                            .unwrap_or_default();
                         let mut opens = vec![None; faces.len()];
                         // Only the largest face gets a mouth mesh.
                         let heights: Vec<f32> = faces.iter().map(|face| face.height).collect();
@@ -3363,8 +3209,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                         if let Some(bus) = bus_out.as_mut() {
                             let now = pai_ipc::monotonic_us();
                             bus.set_mesh_scale(mesh_scale);
-                            bus.set_line_heard(heard.speech(now_us));
-                            bus.set_span(heard.span(now_us));
+                            bus.set_heard(heard);
                             if let Some((moved, age_ms, aim)) = head_at_frame {
                                 bus.set_head_moved(moved, age_ms);
                                 bus.set_aim(aim);
