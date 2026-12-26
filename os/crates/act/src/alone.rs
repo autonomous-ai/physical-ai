@@ -55,6 +55,9 @@ struct Line {
     how: How,
     /// How often the line with a place to turn was begun here.
     told: u8,
+    /// The minds that were there as it came, or as one of them began its answer: each by its `boot`. None where
+    /// the bus couldn't say.
+    minds: Option<Vec<String>>,
 }
 
 #[derive(Debug, Default)]
@@ -64,9 +67,26 @@ pub struct Alone {
     name: Option<u64>,
     /// Words of harm whose line with a place to turn wasn't heard whole, though another line came since.
     owed: Option<Line>,
+    /// The minds that are there now, by their `boot`. One that has just gone may still be among them.
+    minds: Option<Vec<String>>,
+    /// The newest lines answered here: a mind that comes back to one of them would answer it twice.
+    mine: Vec<String>,
 }
 
+/// How many lines answered here are remembered.
+const MINE: usize = 8;
+
 impl Alone {
+    /// The minds that are there, by their `boot`: told before a line or an answer that comes.
+    pub fn there(&mut self, minds: Option<Vec<String>>) {
+        self.minds = minds;
+    }
+
+    /// Whether `line` has its answer from here.
+    pub fn answered(&self, line: &str) -> bool {
+        self.mine.iter().any(|mine| mine == line)
+    }
+
     /// The lamp's name was heard, begun at `began_us`: in the newest line, or before the next.
     pub fn named(&mut self, began_us: u64) {
         match self.line.as_mut() {
@@ -97,6 +117,7 @@ impl Alone {
             harm: heard.harm,
             how: How::Waits { broke: false },
             told: 0,
+            minds: self.minds.clone(),
         };
         if self.name.is_some_and(|began_us| line.opened_by(began_us)) {
             self.name = None;
@@ -128,8 +149,17 @@ impl Alone {
 
     /// The talk asked as `ask` answers `line`.
     pub fn answers(&mut self, line: &str, ask: &str, own: bool) {
+        let minds = self.minds.clone();
+        if own && !self.answered(line) {
+            self.mine.push(line.to_owned());
+            let over = self.mine.len().saturating_sub(MINE);
+            self.mine.drain(..over);
+        }
         if let Some(line) = self.of(line) {
             line.told += u8::from(own && line.harm);
+            if !own {
+                line.minds = minds;
+            }
             line.how = How::Answered {
                 ask: ask.to_owned(),
                 own,
@@ -180,16 +210,17 @@ impl Alone {
         all.into_iter().any(|line| line.waits(now_us))
     }
 
-    /// What there is to do with no mind there. `written`: all the words of a talk have come. `online`: the
-    /// internet can be reached.
+    /// What there is to do for a line whose mind isn't there: none is, or another has come in its place.
+    /// `written`: all the words of a talk have come. `online`: the internet can be reached.
     pub fn due(
         &mut self,
         written: impl Fn(&str) -> bool,
         online: Option<bool>,
         now_us: u64,
     ) -> Option<Do> {
+        let minds = self.minds.as_deref().unwrap_or_default();
         let lines = self.owed.iter_mut().chain(&mut self.line);
-        for line in lines.filter(|line| line.waits(now_us)) {
+        for line in lines.filter(|line| line.waits(now_us) && line.left_by(minds)) {
             match &mut line.how {
                 How::Waits { broke } => {
                     let words = match (line.harm, *broke, online) {
@@ -225,6 +256,13 @@ impl Line {
     /// Whether a name begun at `began_us` opened it: not one begun once it was over.
     fn opened_by(&self, began_us: u64) -> bool {
         NameHeard::opens(began_us, self.start_us) && began_us <= self.came_us
+    }
+
+    /// Whether the mind that had it is gone: none is there, or one that came after it. One runs at a time, and
+    /// a new one is never given what was said before it.
+    fn left_by(&self, minds: &[String]) -> bool {
+        let another = |had: &Vec<String>| minds.iter().any(|mind| !had.contains(mind));
+        minds.is_empty() || self.minds.as_ref().is_some_and(another)
     }
 
     /// Somebody waits for an answer to it. Not to one older than any ask may stand.

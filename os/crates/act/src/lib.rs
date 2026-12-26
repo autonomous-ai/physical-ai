@@ -810,13 +810,22 @@ impl Act {
         }
     }
 
+    /// Tells [`alone`] which minds are there. False when the bus can't say.
+    fn see_minds(&mut self) -> bool {
+        let minds = self.bus.publishers(pai_msgs::MindDecision::TOPIC).ok();
+        let known = minds.is_some();
+        self.alone
+            .there(minds.map(|minds| minds.into_iter().map(|mind| mind.boot).collect()));
+        known
+    }
+
     /// Answers who calls a lamp with no mind ([`alone`]). `pai-voice` does it by itself while it runs, as
     /// only it says `voice/care`.
     fn speak_alone(&mut self, gate: &turns::Gate, now_us: u64) {
-        let there = |topic| self.bus.publishers(topic).map_or(true, |by| !by.is_empty());
+        let old_voice = pai_msgs::VoiceCare::TOPIC;
         if !self.alone.waits(now_us)
-            || there(pai_msgs::VoiceCare::TOPIC)
-            || there(pai_msgs::MindDecision::TOPIC)
+            || !(self.bus.publishers(old_voice)).is_ok_and(|by| by.is_empty())
+            || !self.see_minds()
         {
             return;
         }
@@ -950,6 +959,12 @@ impl Act {
             // An answer that ends with no words is no act: it tells the voice that its line gets
             // none. It takes no turn, so a stop, which leaves many lines so, never holds it back.
             if let Some(line) = &request.action.answers {
+                // One answer to a line: the mind that came back to it is late.
+                if self.alone.answered(line) {
+                    self.reply(call, refused("answered"));
+                    return;
+                }
+                self.see_minds();
                 match piece.has_nothing() {
                     true => self.alone.over(line),
                     false => self.alone.answers(line, &request.id, false),
@@ -1545,6 +1560,9 @@ impl Act {
             if let Ok(line) = message.parse::<pai_msgs::HearingLine>()
                 && line.check().is_ok()
             {
+                if line.r#final {
+                    self.see_minds();
+                }
                 self.alone.heard(&line, now_us);
             }
         }
@@ -3809,6 +3827,185 @@ mod tests {
         assert_eq!(said, ["It is three and", pai_msgs::TURN_LOST]);
         asker.join().unwrap();
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Words of harm as one mind goes and the next is there within a second. The bus lists the one that went for up
+    /// to 3 s more, so nobody ever sees the lamp without a mind. However they fall, somebody answers, and once.
+    #[test]
+    fn a_line_between_two_minds_is_answered_once() {
+        use pai_bus::action;
+        use pai_msgs::{HearingLine, MindDecision, RobotOutcome};
+        use std::time::Instant;
+        /// What the mind says to the line, and which mind: as it asks, in ms after the line.
+        struct Says(&'static str, u64, bool);
+        let place = pai_care::line_here("en");
+        let (own, half) = ("I'm here with you.", "I'm here, and");
+        // What it is; when the first mind goes, and the next one shows itself; who answers; what is heard.
+        // The line comes at 300 ms.
+        type Case<'a> = (&'a str, u64, u64, Option<Says>, Vec<&'a str>);
+        let cases: Vec<Case> = vec![
+            ("between the two", 100, 1_000, None, vec![&place]),
+            (
+                "the first had it and never answered",
+                600,
+                900,
+                None,
+                vec![&place],
+            ),
+            (
+                "the first answered it",
+                1_200,
+                1_500,
+                Some(Says(own, 100, true)),
+                vec![own],
+            ),
+            (
+                "the first was in its answer",
+                700,
+                1_000,
+                Some(Says(half, 100, false)),
+                vec![half, &place],
+            ),
+            (
+                "the next had it too, and is late",
+                100,
+                600,
+                Some(Says(own, 700, true)),
+                vec![&place],
+            ),
+            (
+                "the next answers as it shows itself",
+                100,
+                250,
+                Some(Says(own, 100, true)),
+                vec![own],
+            ),
+            (
+                "the first stays, and is slow",
+                9_000,
+                9_000,
+                Some(Says(own, 1_500, true)),
+                vec![own],
+            ),
+        ];
+        for (n, (what, goes, comes, says, heard)) in cases.into_iter().enumerate() {
+            let root = std::path::PathBuf::from(format!("/tmp/act-two-{}-{n}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&root);
+            std::fs::create_dir_all(&root).unwrap();
+            let bus = Bus::new(&root).unwrap();
+            let caller = |unit: &str| pai_bus::caller::Caller {
+                pid: 1,
+                uid: 0,
+                unit: Some(unit.into()),
+            };
+            let door = Server::bind_private_for_test(
+                &bus,
+                ActAskReply::SERVICE,
+                ActAskReply::STEM,
+                BUS_NAME,
+                &[pai_bus::Writer::new("pai-mind.service", "root")],
+                caller("pai-mind.service"),
+            )
+            .unwrap();
+            let mut voice = action::Server::bind_private_for_test(
+                &bus,
+                pai_msgs::SAY_ACTION,
+                pai_msgs::SAY_TYPE,
+                "voice",
+                &[pai_bus::Writer::new("pai-act.service", "root")],
+                caller("pai-act.service"),
+            )
+            .unwrap();
+            let mut act = Act::open_with(&bus, &bus, door, Box::new(|_| ())).unwrap();
+            let mut ends = bus
+                .publisher_declared(RobotOutcome::TOPIC, &RobotOutcome::declaration(), "voice")
+                .unwrap();
+            let mut lines = bus
+                .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "hear")
+                .unwrap();
+            let shows = || {
+                let declared = MindDecision::declaration();
+                let mind = bus.publisher_declared(MindDecision::TOPIC, &declared, "mind");
+                mind.unwrap()
+            };
+            let (mut first, mut next) = (Some(shows()), None);
+            let (mut line, mut asked, mut said) = (None, None, Vec::new());
+            let from = Instant::now();
+            while from.elapsed() < Duration::from_millis(3_500) {
+                let at = from.elapsed().as_millis() as u64;
+                // As a program that ends: nobody takes its name off the list.
+                if at >= goes
+                    && let Some(gone) = first.take()
+                {
+                    std::mem::forget(gone);
+                }
+                if at >= comes && next.is_none() {
+                    next = Some(shows());
+                }
+                for mind in first.iter_mut().chain(&mut next) {
+                    mind.alive().unwrap();
+                }
+                let now = pai_ipc::monotonic_us();
+                if at >= 300 && line.is_none() {
+                    let harm = json!({"line": "l1", "final": true, "called": {"open": false},
+                        "harm": true, "care": true, "start_us": now, "words": "I want to die."});
+                    lines.publish_json(now, &harm).unwrap();
+                    line = Some(at);
+                }
+                if let Some(Says(words, after, whole)) = &says
+                    && line.is_some_and(|line| at >= line + after)
+                    && asked.is_none()
+                {
+                    let mut piece = json!({"talk": "t1", "n": 1, "text": words});
+                    if *whole {
+                        piece["ended"] = json!("whole");
+                    }
+                    let ask = json!({"id": "p1", "at_us": now, "from": "talk", "piece": piece,
+                        "action": {"kind": "talk", "what": "answer", "answers": "l1",
+                            "args": {"start_before_us": now + 20_000_000}}});
+                    let bus = bus.clone();
+                    asked = Some(thread::spawn(move || {
+                        let (name, stem) = (ActAskReply::SERVICE, ActAskReply::STEM);
+                        let mut client = Client::new_private(&bus, name, stem, "mind").unwrap();
+                        client.call("p1", &ask, Duration::from_secs(5)).unwrap()
+                    }));
+                }
+                (act.senses_at, act.hold_at) = (Some((now, true)), Some((now, Vec::new())));
+                act.poll(now);
+                let mut ended = |of: &str, how: &str, heard: usize| {
+                    let ask = if of == "t1" { "p1" } else { of };
+                    let end = json!({"ask": ask, "who": "voice", "what": of, "outcome": how,
+                        "took_ms": 1, "heard": heard, "at_us": pai_ipc::monotonic_us()});
+                    ends.publish_json(pai_ipc::monotonic_us(), &end).unwrap();
+                };
+                if let Some(goal) = voice.recv_goal(Duration::from_millis(5)).unwrap() {
+                    let text = goal.body["text"].as_str().unwrap().to_owned();
+                    let talk = goal.body["talk"].as_str().unwrap().to_owned();
+                    let whole = goal.body["ended"] == "whole";
+                    let id = voice.accept(goal).unwrap();
+                    if whole {
+                        let spoken = json!({"outcome": "spoken"});
+                        voice
+                            .finish(&id, action::Outcome::Succeeded, &spoken)
+                            .unwrap();
+                        ended(&talk, "did", text.len());
+                    }
+                    said.push(text);
+                }
+                if let Some(cancel) = voice.recv_cancel(Duration::ZERO).unwrap() {
+                    let cut = json!({"outcome": "cut"});
+                    voice
+                        .finish(&cancel.goal_id, action::Outcome::Cancelled, &cut)
+                        .unwrap();
+                    ended("t1", "cut", 5);
+                }
+            }
+            if let Some(asked) = asked {
+                eprintln!("{what}: the mind was told {}", asked.join().unwrap());
+            }
+            let _ = std::fs::remove_dir_all(&root);
+            assert_eq!(said, heard, "{what}");
+        }
     }
 
     /// A talk said as it is written, against a voice of the test's own: its first piece is the whole
