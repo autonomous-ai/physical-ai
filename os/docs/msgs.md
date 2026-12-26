@@ -675,8 +675,7 @@ list it meets. A skill sees `felt` only with the
 face-expressions yes (`Mood::for_skills`, beside `Faces::for_skills`).
 `humans/doing_now` has its own guard, as `robot/did` has
 (`crates/msgs/tests/doing_now_stays_home.rs`): only the crates it names (msgs,
-eyes, skills' never-read list, voice-eval's count of left-out topics and the
-update's pinned unit) and the reference's generator may name the topic or its
+eyes, skills' never-read list and the update's pinned unit) and the reference's generator may name the topic or its
 type.
 
 Levels are dBFS from -120 (digital silence) to 0; `check()` refuses
