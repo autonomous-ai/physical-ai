@@ -26,7 +26,7 @@ use crate::model::Call;
 use crate::remembered::CORRECT;
 use pai_bus::Bus;
 use pai_bus::service::Client;
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", test))]
 use pai_bus::service::Writer;
 use pai_msgs::memory_asked::{Keep, TakeBack, holds_of};
 use pai_msgs::memory_note::MOST_CHARS;
@@ -224,6 +224,14 @@ pub const CHECK_OWNER: Service = Service {
     stem: "pai_msgs/Recall",
     private: true,
 };
+/// What an installed skill needs its owner's yes for, and that yes or no ([`crate::skill_yes`]).
+pub const SKILL_YES: Service = Service {
+    name: pai_msgs::SKILL_YES,
+    stem: pai_msgs::SKILL_YES_TYPE,
+    private: true,
+};
+/// A skill's run, as a call of any skill's function is made ([`as_run`]).
+pub const RUN_SKILL: &str = "run_skill";
 pub const MEMORY_FORGET: Service = Service {
     name: "memory/forget",
     stem: "pai_msgs/Forget",
@@ -1219,8 +1227,8 @@ fn talk_request(id: &str, kind: ActionKind, what: &str) -> ActRequest {
 const EYES: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-eyes.service", "pai")];
 
 /// Who answers the private asks, as the kernel names each reply's sender (Linux).
-#[cfg(target_os = "linux")]
-fn servers(service: Service) -> &'static [Writer] {
+#[cfg(any(target_os = "linux", test))]
+pub(crate) fn servers(service: Service) -> &'static [Writer] {
     const MEMORY: &[Writer] = &[crate::bus_door::MEMORY];
     const ACT: &[Writer] = &[Writer::new("pai-act.service", "pai")];
     const GATE: &[Writer] = pai_msgs::GateStop::WRITERS;
@@ -1232,8 +1240,13 @@ fn servers(service: Service) -> &'static [Writer] {
         GATE
     } else if [WORK_TOLD, WORK_WORD, WORK_READ, FORGET_SESSIONS].contains(&service) {
         pai_msgs::TasksProgress::WRITERS
-    } else {
+    } else if service == SKILL_YES {
+        pai_msgs::SkillsWaiting::WRITERS
+    } else if [MEMORY_REMEMBER, CHECK_OWNER, MEMORY_FORGET].contains(&service) {
         MEMORY
+    } else {
+        // Nobody named: no reply is taken.
+        &[]
     }
 }
 
@@ -1342,6 +1355,7 @@ impl BusActors {
                 crate::bus_door::SOURCE,
                 EYES,
             ),
+            "control/skill_yes" => private(bus, "control/skill_yes", SKILL_YES.stem, service),
             "gate/ask_stop" => private(bus, "gate/ask_stop", GATE_ASK_STOP.stem, service),
             "gate/mute" => private(bus, "gate/mute", GATE_MUTE.stem, service),
             "tasks/work_told" => private(bus, "tasks/work_told", WORK_TOLD.stem, service),

@@ -111,7 +111,7 @@ impl Ear {
         let after = of == Of::Caller || from >= self.voices.from.saturating_add(length);
         let piece = sound.get(from..).and_then(|sound| sound.get(..length));
         let from_us = self.began_us + (from as u64).saturating_mul(1_000) / 16;
-        let alone = !self.plain.lamp_sounded_since(from_us);
+        let alone = self.lamp_us <= from_us;
         if let Some(piece) = piece.filter(|_| after && alone)
             && let Some(line) = self.lines.open()
         {
@@ -200,7 +200,6 @@ impl Ear {
         let Some(another) = self.turn.another(at_us) else {
             return false;
         };
-        self.plain.over();
         self.give(Sound::Another {
             spoke: another.spoke,
             words,

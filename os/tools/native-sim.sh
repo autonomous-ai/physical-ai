@@ -346,7 +346,7 @@ if [ -n "$full" ] && extra full "memory and the policy (about 13 MB)"; then
   set -- "$@" --full
 fi
 [ -t 0 ] || exec </dev/null # piped from curl: the lamp reads nothing of it
-# Talking: with a relay key, the lamp's real voice (its own download) and, in the background so it never delays the start, the agent.
+# Talking: with a relay key, or a developer's own keys for all three services, the lamp's real voice (its own download) and, in the background so it never delays the start, the agent.
 # A bundle with the forwarder has the agent; with no relay key pai-sim stands in.
 agent=
 voice=
@@ -354,10 +354,14 @@ if [ -x "$cache/bin/$name/lamp-forwarder" ]; then
   agent=--agent
   # voice-keys names which keys are set, never a value.
   have=$("$sim" voice-keys 2>/dev/null || true)
-  if printf '%s\n' "$have" | grep -q '^relay\.key: set'; then
-    if [ -n "$page$mic" ] && extra voice "the lamp's voice, which hears you and answers (about 23 MB)"; then
-      voice=--real-voice=second
-    fi
+  has() { printf '%s\n' "$have" | grep -q "^$1: set"; }
+  own=
+  if has 'own\.deepseek' && has 'own\.deepgram' && { has 'own\.elevenlabs' || has 'own\.openai'; }; then own=1; fi
+  if { [ -n "$own" ] || has 'relay\.key'; } && [ -n "$page$mic" ] \
+    && extra voice "the lamp's voice, which hears you and answers (about 23 MB)"; then
+    voice=--real-voice=second
+  fi
+  if has 'relay\.key'; then
     rm -f "$cache/agent.fetching"
     # Marked as coming only when it is not in yet.
     agent_in "$cache/bin/$name" || (
@@ -366,7 +370,7 @@ if [ -x "$cache/bin/$name/lamp-forwarder" ]; then
       rm -f "$cache/agent.fetching"
     ) >>"${log:-/dev/stderr}" 2>&1 &
     agent_in "$cache/bin/$name" || echo $! > "$cache/agent.fetching"
-  else
+  elif [ -z "$own" ]; then
     # Only a simulator that reads a .env (it says so in voice-keys) is told to use one: an older bundle's is told `keys set relay`.
     if printf '%s\n' "$have" | grep -q '^\.env:'; then
       how="put $relay_var=... in .env here, run this again"

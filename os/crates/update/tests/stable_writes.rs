@@ -661,15 +661,6 @@ const EDITED: &[(&str, &str, &str)] = &[
         " -/var/lib/pai/light -/var/lib/pai-peek\n",
         " -/var/lib/pai/light\n",
     ),
-    // The room's plain microphone for pai-hear (docs/pai-hear.md, 26 Dec).
-    (
-        "product/pai-ears.service",
-        "# mic1's capture level, pinned (#694, 21 Oct): --rise-db 30 and the quiet in docs/ears.md were measured at the C-Media\n",
-        "# mic1/audio on the bus for pai-hear (docs/pai-hear.md): a line said while the lamp is silent is read from it. As long as the\n\
-         # senses are open, as mic2/audio is, and never written down (the PM's yes on #12964, 26 Dec, 8078792052).\n\
-         Environment=PAI_BUS_AUDIO=on\n\
-         # mic1's capture level, pinned (#694, 21 Oct): --rise-db 30 and the quiet in docs/ears.md were measured at the C-Media\n",
-    ),
     // 0.174: two comments that named pai-actions for the volume and the recordings.
     (
         "product/pai-control.service",
