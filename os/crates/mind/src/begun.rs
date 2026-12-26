@@ -341,7 +341,7 @@ impl Mind {
         }
         let which = self.asked_which(line);
         let forget = self.asked_to_forget(line);
-        answer.may_forget = forget.as_ref().map(|asked| asked.person.clone());
+        answer.may_forget.clone_from(&forget);
         // Words that didn't come may be the answer to that: they can be said again.
         if !line.is_note() && line.worded() {
             if let Ok(mut asked) = self.which.lock() {

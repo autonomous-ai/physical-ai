@@ -6,13 +6,18 @@
 //!   ([`crate::tasks::AskedWhich`]): that line is the yes, or nothing is forgotten. It is theirs alone,
 //!   and stands only once it was said and any of it was
 //!   heard.
+//! - **Whether it was a yes** the model is asked once more by itself, with nothing else to do ([`YES`]):
+//!   with an answer to give and a function to choose besides, it took "Will you still know my name?"
+//!   for one.
 //! - **Whose** it is, is memory's own word for who said the line. When nobody can tell, nothing goes.
 //! - **Each part that keeps something is asked for itself** and answers, so the lamp says what is gone
 //!   and what isn't. Memory is first: while it hasn't let go, nothing else does.
-//! - **What was typed in at setup, and the agents' conversations,** are the one's who set the lamp up,
+//! - **The town set in the app, and the agents' conversations,** are the one's who set the lamp up,
 //!   whom memory knows by the name they typed.
-//! - **Their face stays,** and the name with it: that is `forget_face`'s, for whoever wants it gone too.
+//! - **Their face and their name stay** (the PM, #12964): the face is `forget_face`'s, for whoever
+//!   wants it gone too.
 use crate::acts::{Actors, MEMORY_FORGET, SCHEDULE_CALL, Service};
+use crate::model::{Ask, Model};
 use serde_json::{Value, json};
 use std::time::Duration;
 
@@ -34,6 +39,35 @@ pub struct Asked {
     pub at_us: u64,
     /// The lamp said something after it was told to ask: until then nobody was.
     pub said: bool,
+    /// The words it asked with.
+    pub question: String,
+}
+
+/// Whether they said yes, as the model is asked it. Beside its answer and its choice of a function it
+/// took a question or a doubt for a yes 5 times of 20, and by itself 0 of 60, with every one of 30
+/// yeses seen (core-loop-m2 on #12964, 26 Dec).
+const YES: &str = "You asked somebody whether to forget everything you know about them, for good. You are \
+given your question and what they said next. Did they say yes to it? Answer with one word: yes or no. A \
+question about it, a doubt or another subject isn't a yes.";
+
+/// Whether `words` are a yes to what they were `asked`. With no clear yes it is none.
+pub async fn is_yes(model: &dyn Model, asked: &Asked, words: &str) -> bool {
+    let quoted = |words: &str| words.trim().replace('"', "'");
+    let told = format!(
+        "You asked: \"{}\"\nThey said: \"{}\"",
+        quoted(&asked.question),
+        quoted(words)
+    );
+    match crate::for_me::one_word(model, Ask::line(YES, &told, Vec::new())).await {
+        Ok(word) => word.eq_ignore_ascii_case("yes"),
+        Err(why) => {
+            eprintln!(
+                "pai-mind: whether they said yes to being forgotten isn't known: {}",
+                why.0
+            );
+            false
+        }
+    }
 }
 
 pub fn tool() -> Value {
@@ -55,9 +89,10 @@ pub fn tool() -> Value {
 pub fn note(asked: &Asked, now_us: u64) -> String {
     let ago = crate::ago(Duration::from_micros(now_us.saturating_sub(asked.at_us)));
     format!(
-        "(For you to know, not to answer: {ago} you asked whether to forget everything about them. If \
-         this is their yes, call {FORGET_ME} with yes, before you say anything. If it isn't a clear yes, \
-         nothing is forgotten.)"
+        "(For you to know, not to answer: {ago} you asked whether to forget everything about them. \
+         {STAYS} would stay. If this is their yes, call {FORGET_ME} with yes, before you say anything. \
+         If they ask something about it, call it without yes: you are told again what goes and what \
+         stays, to answer them and ask again. Nothing is forgotten before a clear yes.)"
     )
 }
 
@@ -66,12 +101,15 @@ pub fn ask_first() -> Value {
     json!({"ok": false, "why": crate::tasks::ASK_FIRST,
         "would_go": ["what they told you and asked of you, and your talks with them", EVERYBODYS,
             "their reminders and timers"],
-        "from_who_set_you_up_also": ["the name typed in at setup, and the town set in the app",
-            "what your agent and they worked on"],
-        "stays": "their face, with their name",
-        "next": "Nothing is forgotten yet. Say shortly what goes, everybody's days too, and that it \
-                 can't be undone, and ask whether you should. Then wait."})
+        "from_who_set_you_up_also": ["the town set in the app", "what your agent and they worked on"],
+        "stays": STAYS,
+        "next": "Nothing is forgotten yet. If they asked something about it, answer that first. Say \
+                 shortly what goes, everybody's days too, and what stays, and that it can't be undone, \
+                 and ask whether you should. Then wait."})
 }
+
+/// What doesn't go.
+const STAYS: &str = "Their face and their name";
 
 /// What goes with one person's, as memory can't tell whose it is.
 const EVERYBODYS: &str = "every day you wrote down, every picture you kept and what you learned of the home, \
@@ -115,14 +153,15 @@ pub fn forget(actors: &dyn Actors, person: &str, ask: &str) -> Value {
             "the town they set in the app",
             actors.set_up(&json!({"owner_place": null})).is_ok(),
         );
-        // Memory knows by the name who set the lamp up: last, and once the rest is gone, so that
-        // asking again finishes it.
-        let rest = not_gone.is_empty();
-        let named = rest && actors.set_up(&json!({"person_name": ""})).is_ok();
-        if named { &mut gone } else { &mut not_gone }.push("the name typed in at setup");
     }
     let mut told = json!({"ok": not_gone.is_empty(), "gone": gone,
-        "you_still_know": "their face, and their name with it: forget_face takes that too, if they ask"});
+        "you_still_know": "their face and their name: forget_face takes the face too, if they ask"});
+    if kept["unseen"] == true {
+        told["stays_too"] =
+            "what was said in the room while you saw nobody you know: you can't tell \
+                             whose that is"
+                .into();
+    }
     if kept["owner"] != true {
         told["not_theirs_to_forget"] =
             "the town set in the app, and what your agent worked on: whoever set you up can".into();

@@ -1014,9 +1014,9 @@ app's is (the 8 codes; a name in `ELEVENLABS_VOICES`); any other line from
 it, two keys or the character included, gets the same refusal with nothing
 changed. The fourth is `pai-mind.service`, by its cgroup
 (`keys::MIND_CGROUP`), for the person's "forget everything about me" (contract
-[0.297](contract/0.297.md)): only exactly `{"person_name": ""}` or
-`{"owner_place": null}` is taken (`change::mind_asker_may`), so it can have
-either cleared and set neither. `PAI_SETTINGS_CHANGE` does not gate
+[0.297](contract/0.297.md)): only exactly `{"owner_place": null}` is taken
+(`change::mind_asker_may`), so it can have the town cleared and set none.
+`PAI_SETTINGS_CHANGE` does not gate
 the voice's asks, nor these. Neither restarts anything, so a person may change
 either as often as they like, here or in the app. (The restart for new
 character words doesn't count towards `pai-voice.service`'s 10 starts in

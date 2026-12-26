@@ -788,7 +788,7 @@ fn change(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std::erro
         writeln!(out, "{}", serde_json::json!({"refused": NOT_THE_CLOUD}))?;
         out.flush()?;
         eprintln!(
-            "pai-setup: change refused: {} may only have the person's name or town cleared",
+            "pai-setup: change refused: {} may only have the person's town cleared",
             pai_setup::keys::MIND_UNIT
         );
         return Ok(true);

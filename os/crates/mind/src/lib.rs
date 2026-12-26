@@ -1851,11 +1851,12 @@ impl Mind {
             *which = Some(asked);
         }
         // Whether to forget everything: so too.
-        if let Some(asked) = answer.to_forget.take()
+        if let Some(mut asked) = answer.to_forget.take()
             && ended == ended::WHOLE
             && asked.said
             && let Ok(mut to_forget) = self.to_forget.lock()
         {
+            asked.question.clone_from(&answer.text);
             *to_forget = Some(asked);
         }
         // Said by the mind's own asks, it is said only once the voice has: words nobody heard are no
@@ -2602,7 +2603,7 @@ impl Mind {
             }
             if call.name == acts::FORGET_ME {
                 let ask = answer.ask_id(at);
-                let (act, result) = self.forget_them(call, ask, answer).await;
+                let (act, result) = self.forget_them(line, call, ask, turn, answer).await;
                 answer.acts.extend(act);
                 results.push(result);
                 continue;
@@ -2738,20 +2739,32 @@ impl Mind {
     /// ([`forget_me`]).
     async fn forget_them(
         &self,
+        line: &Line,
         call: &Call,
         ask: String,
+        turn: u64,
         answer: &mut Answer,
     ) -> (Option<Act>, Value) {
         let Some(person) = self.who_said(answer).await else {
             return (None, forget_me::nobody());
         };
-        let asked = answer.may_forget.as_deref() == Some(person.as_str());
-        if call.args["yes"] != true || !asked {
+        let asked = (answer.may_forget.as_ref())
+            .filter(|asked| asked.person == person && call.args["yes"] == true);
+        let yes = match asked {
+            Some(asked) => forget_me::is_yes(&*self.model, asked, &line.all_words()).await,
+            None => false,
+        };
+        // It can't be undone: with anything said since the yes, it isn't done.
+        if yes && (answer.out.is_closed() || self.newest.load(Ordering::SeqCst) != turn) {
+            return (None, acts::not_taken(rules::why::CUT));
+        }
+        if !yes {
             answer.to_forget = Some(forget_me::Asked {
                 person,
                 line: answer.cause_id.clone(),
                 at_us: clock::now_us(),
                 said: false,
+                question: String::new(),
             });
             return (None, forget_me::ask_first());
         }
@@ -3325,7 +3338,7 @@ struct Answer {
     /// Who is asked in this answer whether everything about them is to be forgotten.
     to_forget: Option<forget_me::Asked>,
     /// Who was asked it before this line, which may be their yes.
-    may_forget: Option<String>,
+    may_forget: Option<forget_me::Asked>,
     /// Memory's id of who said its line, found as the line came: they may be out of view by the
     /// time it is kept. With the newest forget then: one since may have been of them.
     person: Option<(String, u64)>,
