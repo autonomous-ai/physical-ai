@@ -12261,7 +12261,7 @@ fn marks_told(stage: &Stage) -> Vec<pai_msgs::WordMark> {
 }
 
 /// A reply has one feeling, and the voice is told it where it begins and where it turns, in its own
-/// words (contract 0.330). Calm is the everyday voice: told only where it ends another.
+/// words (contract 0.337). Calm is the everyday voice: told only where it ends another.
 #[tokio::test]
 async fn the_voice_is_told_the_feeling_of_a_reply() {
     for (says, words, told) in [

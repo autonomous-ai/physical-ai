@@ -98,7 +98,7 @@ pub fn at_words(
 }
 
 /// What the voice is told of each feeling in `marks`, all in one ask of it: from the mark on, up to the
-/// next (contract 0.330). `goes_on` is one that began in an ask before this one, of the same reply. A
+/// next (contract 0.337). `goes_on` is one that began in an ask before this one, of the same reply. A
 /// feeling after the last word has nothing to be heard in.
 pub fn voices(words: &str, marks: &[(Marked, usize)], goes_on: Option<&Marked>) -> Vec<WordMark> {
     let end = words.trim_end().chars().count();
