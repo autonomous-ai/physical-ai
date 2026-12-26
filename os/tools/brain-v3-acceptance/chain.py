@@ -966,7 +966,9 @@ def senses(bus, case):
                 return WRONG, "none of it within a second" if not tells(after.body) else "another one after a second"
         return by_whom(worlds[-1:], "world/state") if worlds else (WRONG, "no world told")
 
-    ids = lambda said: tuple(sorted(str(face.get("id")) for face in (said or {}).get("faces") or []))
+    # What is under both bars is nobody, for the eyes and for the world (`pai_msgs::shows_someone`): it is rightly not in it.
+    somebody = lambda face: face.get("confidence", 1) >= 0.7 or face.get("ymax", 1) - face.get("ymin", 0) >= 0.1
+    ids = lambda said: tuple(sorted(str(face.get("id")) for face in (said or {}).get("faces") or [] if somebody(face)))
     steps = [flows("camera/image")]
     steps.append(arrives("humans/faces/tracked", ids, lambda w: ids((w.get("signals") or {}).get("faces"))))
     laughs = bus.on("ears/classes", a, z, lambda b: ((b.get("scores") or {}).get("laughter") or 0) >= 0.9 and b.get("own_voice") == "clear")

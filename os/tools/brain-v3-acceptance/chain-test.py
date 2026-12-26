@@ -287,6 +287,12 @@ class Chain(unittest.TestCase):
         world = lambda change: [change(m) if m[1] == "world/state" else m for m in rows]
         put = lambda m, **new: (*m[:3], {**m[3], **new})
         self.breaks(13, follow(world(lambda m: put(m, signals={"faces": face("f1")}))), "the faces in them are in the world, and those gone aren't")
+        # What the detector only took for a face is nobody, and rightly not in the world; a face as sure and as tall as one is.
+        beside = lambda sure, tall: [put(m, faces=m[3]["faces"] + [{"id": "blur1", "confidence": sure, "ymin": 0.3, "ymax": 0.3 + tall}])
+                                     if m[1] == "humans/faces/tracked" else m for m in rows]
+        self.breaks(13, follow(beside(0.62, 0.05)))
+        for sure, tall in ((0.9, 0.05), (0.62, 0.2)):
+            self.breaks(13, follow(beside(sure, tall)), "the faces in them are in the world, and those gone aren't")
         self.breaks(13, follow(world(lambda m: put(m, heard={}))), "a laugh is in the world")
         whole = "all of the air a person could ask for: dust, damp, warmth"
         self.breaks(13, follow(world(lambda m: put(m, air={}))), "the air is in the world", whole)
