@@ -64,6 +64,11 @@ def listen(mode, filename):
     threading.Thread(target=serve,daemon=True).start()
 listen("targets","request.sock")
 listen("write","skill-make.sock")
+# The disposable kit already has a listener for developer pushes. Leave
+# it running under its own name. The fixture uses the same package::asked
+# with this lamp's private made directory, never the product directory.
+if (lamp/"manage.sock").is_socket():
+    (lamp/"manage.sock").rename(lamp/"kit-manage.sock")
 listen("manage","manage.sock")
 listen("talk","make.sock")
 if len(sys.argv)>3:
