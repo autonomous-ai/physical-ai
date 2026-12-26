@@ -53,7 +53,7 @@ pub enum Marked {
 /// One gesture per word for the feeling that begins there, unless the model supplied
 /// its own. Return the feeling itself for when the line is complete. `held` is the one the lamp
 /// feels: every reply names its feeling, so one that goes on moves nothing again. With it the act that
-/// the feeling makes here, if any.
+/// the feeling makes here, if it makes it as its file draws it.
 pub fn at_word<'a>(
     marks: impl IntoIterator<Item = &'a mut Marked>,
     acts: &ActLibrary,
@@ -78,7 +78,11 @@ pub fn at_word<'a>(
         && now != *held
         && let Some(gesture) = mark.gesture(acts)
     {
-        if let Marked::Shown(_, name) = &gesture {
+        // Made smaller than its file draws it, it isn't the act a later mark names: `pai-act` gives
+        // that one its place.
+        if let Marked::Shown(_, name) = &gesture
+            && gesture.args().keys().eq([ActRequest::SHOWS])
+        {
             made = Some(name.clone());
         }
         *mark = gesture;
@@ -88,8 +92,8 @@ pub fn at_word<'a>(
 }
 
 /// A self-started line arrives a clause at a time, with offsets in characters. The first mark after a
-/// feeling that names the act the feeling has just made is that act: "[feel sad] Oh. [droop] That
-/// stings" droops once.
+/// feeling that names the act the feeling has just made is that act: "[feel shy] Me? [hide] Aw" hides
+/// once.
 pub fn at_words(
     words: &str,
     marks: &mut Vec<(Marked, usize)>,

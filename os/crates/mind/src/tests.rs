@@ -13348,16 +13348,21 @@ async fn a_feeling_that_goes_on_is_heard_and_makes_no_second_move() {
     }
 }
 
-/// "[feel sad] Oh. [droop] That stings." of a feeling that has just drooped: once. A mark of another act
-/// goes, and so does the same one a second time (core-loop-m2's round of the forty, 26 Dec).
+/// "[feel shy] Me? [hide] Aw." of a feeling that has just hidden: once. A mark of another act goes, and so
+/// does the same one a second time (core-loop-m2's round of the forty, 26 Dec). Where the feeling's move is
+/// smaller than the act, the act that was chosen is asked for too (Reviewer 4, 26 Dec).
 #[tokio::test]
 async fn the_move_of_a_feeling_named_again_in_its_reply_is_made_once() {
     for (says, moves) in [
-        ("[feel sad] Oh. [droop] That stings a bit.", vec!["droop"]),
-        ("[feel sad] Oh. [nod] I'm here.", vec!["droop", "nod"]),
+        ("[feel shy] Me? [hide] Aw, stop it.", vec!["hide"]),
+        ("[feel shy] Me? [nod] I'm here.", vec!["hide", "nod"]),
         (
-            "[feel sad] Oh. [droop] No. [nod] So. [droop] Well.",
-            vec!["droop", "nod", "droop"],
+            "[feel shy] Oh. [hide] No. [nod] So. [hide] Well.",
+            vec!["hide", "nod", "hide"],
+        ),
+        (
+            "[feel sad] Oh no. [droop] All of it?",
+            vec!["droop", "droop"],
         ),
     ] {
         let stage = Arc::new(Stage {
@@ -13376,7 +13381,8 @@ async fn the_move_of_a_feeling_named_again_in_its_reply_is_made_once() {
         mind.talk_by(mind.talk_of(&asked), by, |_| {}).await;
         for stage in [&stage, &own] {
             let asked = asked_of_act(stage).into_iter().map(|(what, _)| what);
-            let asked: Vec<_> = asked.filter(|what| what != "sad").collect();
+            let feelings = ["sad", "shy"];
+            let asked: Vec<_> = asked.filter(|w| !feelings.contains(&w.as_str())).collect();
             assert_eq!(asked, moves, "{says}");
         }
     }
@@ -13727,6 +13733,31 @@ async fn the_first_mark_of_an_act_just_called_is_that_act() {
         assert_eq!(model.asked().len(), 2);
         let asked: Vec<String> = asked_of_act(&stage).into_iter().map(|one| one.0).collect();
         assert_eq!(asked, left, "{called} {taken}");
+    }
+}
+
+/// "Show me how happy you are": the call made the delight, and the feeling its words begin with makes no
+/// second one (Reviewer 6, 26 Dec). Refused, the feeling makes its own.
+#[tokio::test]
+async fn an_act_just_called_is_the_move_of_the_feeling_in_its_words() {
+    for (reply, moves) in [
+        (Ok(json!({"accepted": true})), 0),
+        (Err("busy".to_owned()), 1),
+    ] {
+        let model = Scripted::new(vec![
+            Turn::says(&[]).calling(acts::ACT, json!({"name": "delight"})),
+            Turn::says(&["[feel happy] Like this!"]),
+        ]);
+        let stage = Stage {
+            says_end: Some(Went::Did),
+            ..Stage::default()
+        };
+        let stage = Arc::new(stage.answering(BODY_MOVE, reply));
+        let mind = bare(&model, &stage);
+        let heard = mind.hear_aloud(line("l-1", "Show me how happy you are"));
+        assert!(heard.await.unwrap().decision.said);
+        let asked = asked_of_act(&stage).into_iter();
+        assert_eq!(asked.filter(|(what, _)| what == "delight").count(), moves);
     }
 }
 

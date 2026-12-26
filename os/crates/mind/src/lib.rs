@@ -2458,7 +2458,9 @@ impl Mind {
             // The act this answer has just begun, named where its words speak of it: not asked
             // again, and its words are still said its way.
             let begun = match &mark {
-                marks::Marked::Act(name) => answer.begun.iter().position(|begun| begun == name),
+                marks::Marked::Act(name) | marks::Marked::Shown(_, name) => {
+                    answer.begun.iter().position(|begun| begun == name)
+                }
                 _ => None,
             };
             if let Some(begun) = begun {
