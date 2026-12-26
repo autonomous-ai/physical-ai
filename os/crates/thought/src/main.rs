@@ -892,6 +892,11 @@ fn run(args: Args) -> Result<(), String> {
     let mut glimpses = pai_thought::glimpse::Glimpses::start(args.bus_root.clone(), SOURCE);
     // What a step asks to know, on the host's clock as every ask is.
     let mut lookups = pai_thought::lookup::Lookups::start(asks.clone(), SOURCE);
+    // Not served, the voice words a find by the step's own words, as it words any other talk.
+    if let Err(error) = lookups.shelf.clone().serve(&asks, SOURCE) {
+        let service = pai_msgs::thought_found::SERVICE;
+        eprintln!("pai-thought: {service} can't be served: {error}");
+    }
     // Pictures go only while the camera may be open, as the gate says it to the eyes.
     let mut permits = pai_thought::glimpse::permits(&bus, SOURCE)
         .map_err(|error| format!("{}: {error}", pai_msgs::GateSenses::TOPIC))?;

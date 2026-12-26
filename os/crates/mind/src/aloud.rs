@@ -955,6 +955,7 @@ impl Mind {
             over,
         };
         let talk = Talk {
+            looked_up: None,
             id: &id,
             answers: &answers,
             called,
@@ -1552,6 +1553,7 @@ impl Mind {
     ) -> bool {
         let id = new_id("d");
         let talk = Talk {
+            looked_up: None,
             id: &id,
             answers: line,
             called: true,
@@ -1653,6 +1655,7 @@ impl Mind {
     async fn ends_with(&self, line: &str, ended: AnswerEnd) {
         let id = new_id("d");
         let talk = Talk {
+            looked_up: None,
             id: &id,
             answers: line,
             called: false,

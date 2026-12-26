@@ -3909,6 +3909,7 @@ async fn its_own_remark_is_worded_knowing_the_story_it_is_still_telling() {
     );
     for id in ["s-1-1", "s-2-1", "s-3-1"] {
         let talk = moment::Talk {
+            looked_up: None,
             id: id.into(),
             what: "tell him a story".into(),
             answers: None,
@@ -3951,6 +3952,7 @@ async fn what_the_thinking_may_not_keep_the_talk_does_not_either() {
         );
         assert_eq!(mind.withheld(), None);
         let talk = moment::Talk {
+            looked_up: None,
             id: "s-1-1".into(),
             what: "say you are here".into(),
             answers: None,
@@ -3965,6 +3967,55 @@ async fn what_the_thinking_may_not_keep_the_talk_does_not_either() {
         let by = std::time::Instant::now() + Duration::from_secs(3);
         mind.talk_by(talk, by, |_| {}).await;
         assert_eq!(mind.withheld(), Some(Withheld::Care));
+    }
+}
+
+/// A room whose thinking has looked the gold price up, and forgotten what else it looked up.
+struct LookedUp;
+
+impl Senses for LookedUp {
+    fn world(&self) -> Option<Value> {
+        Some(standing())
+    }
+    fn recall(&self, _: &str, _: &str) -> Vec<String> {
+        Vec::new()
+    }
+    fn thinking_found(&self, id: &str) -> Option<Value> {
+        (id == "s-1-0").then(|| {
+            json!({"query": "gold price", "results": [{"title": "Gold", "url": "https://g.invalid",
+                "text": "3,645 dollars.", "date": "2026-12-26"}]})
+        })
+    }
+}
+
+/// What the thinking looked up is told by its pages, as the talk tells a look-up of its own, and not by
+/// the thought's words for them (contract 0.423). With its pages gone the thought's words are told.
+#[tokio::test]
+async fn a_talk_about_the_thinkings_look_up_is_worded_from_its_pages() {
+    for (id, pages) in [("s-1-0", true), ("s-0-0", false)] {
+        let model = Scripted::new(vec![Turn::says(&["Gold is at 3,645, as of yesterday."])]);
+        let mind = Mind::new(
+            model.clone(),
+            Arc::new(LookedUp),
+            Arc::new(Kept::default()),
+            Arc::new(Stage::default()),
+        );
+        let args = json!({(pai_msgs::MindTalk::LOOKED_UP): id});
+        let talk = mind.talk_of(&pai_msgs::MindTalk {
+            id: "s-2-1".into(),
+            what: "tell him gold is 2,627 today".into(),
+            answers: None,
+            args: serde_json::from_value(args).unwrap(),
+            task: None,
+            withheld: None,
+            forgot_us: None,
+        });
+        let by = std::time::Instant::now() + Duration::from_secs(3);
+        assert!(mind.talk_by(talk, by, |_| {}).await.said);
+        let asked = &model.asked()[0].words;
+        assert_eq!(asked.contains("\"date\":\"2026-12-26\""), pages, "{asked}");
+        assert_eq!(asked.contains("2,627"), !pages, "{asked}");
+        assert!(asked.contains("write only [quiet]"), "{asked}");
     }
 }
 
@@ -4019,6 +4070,7 @@ async fn a_row_knows_no_more_of_a_forget_than_all_it_was_told_from() {
             None => drop(hear(&mind, line("l-1", "Are you there?")).await),
             Some(_) => {
                 let talk = moment::Talk {
+                    looked_up: None,
                     id: "s-1-1".into(),
                     what: "say you are here".into(),
                     answers: None,
@@ -12115,6 +12167,7 @@ async fn the_streams_talk_is_worded_in_one_call_with_its_awareness_and_said() {
         stage.clone(),
     );
     let talk = moment::Talk {
+        looked_up: None,
         id: "s-7-1".into(),
         what: "tell him the package came".into(),
         answers: None,
@@ -12282,6 +12335,7 @@ async fn a_talk_that_answers_a_line_reads_its_words_and_names_the_line() {
         stage.clone(),
     );
     let talk = moment::Talk {
+        looked_up: None,
         id: "s-9-2".into(),
         what: "tell her where the keys are".into(),
         answers: Some(moment::Answers {
@@ -12407,6 +12461,7 @@ async fn an_answer_with_no_turn_of_the_voices_gives_the_line_with_a_place_to_tur
         .expect("answered");
     for answers in [Some("h-1.2-4"), None] {
         let talk = moment::Talk {
+            looked_up: None,
             id: format!("s-7-{}", answers.is_some()),
             what: "say something".into(),
             answers: answers.map(|line| moment::Answers {
@@ -15751,8 +15806,15 @@ async fn a_talk_answering_a_line_takes_its_words_from_the_lines_heard() {
     let unheard = mind.talk_of(&talk("h-9.9-9"));
     assert_eq!(unheard.answers.as_ref().unwrap().words, "");
     assert!(
-        moment::talk_ask(&unheard, false, false, &None, Some("Say it in Danish."))
-            .ends_with("It answers what the person just said to you.")
+        moment::talk_ask(
+            &unheard,
+            None,
+            false,
+            false,
+            &None,
+            Some("Say it in Danish.")
+        )
+        .ends_with("It answers what the person just said to you.")
     );
 }
 
@@ -15790,7 +15852,7 @@ async fn a_talk_answering_a_line_the_mind_was_not_handed_has_its_words() {
             answers: Some(id.into()),
             args: Default::default(),
         });
-        moment::talk_ask(&talk, false, false, &None, None)
+        moment::talk_ask(&talk, None, false, false, &None, None)
     };
     assert!(ask("h-1.2-3").ends_with("just said to you: \"guess what\""));
     assert!(ask("h-1.2-4").ends_with("It answers what the person just said to you."));
@@ -15875,6 +15937,7 @@ async fn a_talk_answering_a_line_the_talker_heard_is_not_said_again() {
     hear(&mind, line("h-1.2-3", "what time is it?")).await;
     assert_eq!(model.asked().len(), 1);
     let talk = moment::Talk {
+        looked_up: None,
         id: "t-1.2-0".into(),
         what: "tell him the time".into(),
         answers: Some(moment::Answers {
@@ -15960,6 +16023,7 @@ async fn its_own_words_know_what_they_said_last() {
         let stage = Arc::new(Stage::default());
         let mind = Mind::new(model.clone(), senses, Arc::new(Kept::default()), stage);
         let talk = moment::Talk {
+            looked_up: None,
             id: "t-1.2-0".into(),
             what: "say hello to Ana".into(),
             answers: answers.then(|| moment::Answers {
@@ -15990,6 +16054,7 @@ async fn its_own_words_know_what_they_said_last() {
 #[tokio::test]
 async fn a_talk_answers_a_line_the_talker_was_left_silent_on() {
     let talk = || moment::Talk {
+        looked_up: None,
         task: None,
         withheld: None,
         forgot_us: None,
@@ -16025,6 +16090,7 @@ async fn a_talk_answers_a_line_the_talker_was_left_silent_on() {
         assert_eq!(stage.said.lock().unwrap().len(), 1, "{words:?}");
         // Answered now: another talk for the same line is no second answer.
         let more = moment::Talk {
+            looked_up: None,
             id: "t-1.2-1".into(),
             ..talk()
         };

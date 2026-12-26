@@ -454,7 +454,11 @@ it doesn't ask again blindly. It starts no step. How often it asks is the model'
 worth (8) still waiting, the next is told as not asked. **A search's words leave the house:** a step whose
 words may be kept nowhere (`withheld`, 0.121 and 0.124) sends none, and is told that they stay here. The
 journal says that it looked and how many things came, never the words. A forget and a wake let go of every
-search still waiting, which is never asked, and of every answer on its way. What it learns from one it writes in `learning` or keeps with a `note`, as anything else.
+search still waiting, which is never asked, and of every answer on its way. **To tell somebody** what it found, its
+`talk` names the look-up by its words, `{"looked_up": "gold price today"}` (contract 0.423): the talk goes out with the
+look-up's id in their place, and `pai-mind` reads the pages by it on `thought/found`, which this program answers, and
+words them as it words its own finds. So one place says what the web says, by the newest page's date. Words no look-up
+has, or one that found nothing, are left out of the talk, which goes as any other. What it learns from one it writes in `learning` or keeps with a `note`, as anything else.
 
 **Who asked for an act** (stage 1, seam 1): the model writes `(asked)` after an act a person asked it
 for (`record::ASKED`). **What a person says to the lamp is the talker's alone** (the product owner,

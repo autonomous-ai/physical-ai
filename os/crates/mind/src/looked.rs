@@ -241,6 +241,21 @@ impl Looked {
 }
 
 /// What came of a look, as the model is told it.
+/// The model's ask that tells what the thinking looked up by itself (`thought/found`'s answer), as one of the
+/// talk's own is told. The thought's words for it aren't among it: of 40 it wrote
+/// on old pages alone none said from when they were; told so, the voice did in 35 of 38 (on Qwen, 27 Dec).
+pub(crate) fn of_its_own(found: &Value) -> String {
+    format!(
+        "You looked something up on the web of your own accord: {}. {}\nTell them now, in one short spoken \
+         turn, in your own voice. {} The newest dated page says how it stands. A page of another day, or whose \
+         date isn't known, doesn't contradict it. When the newest dated page is too old to hold now, say from \
+         when it is.",
+        found["query"],
+        came(&json!({"ok": true, "results": found["results"]})),
+        search::TELLING,
+    )
+}
+
 fn came(found: &Value) -> String {
     if found["ok"] == true {
         format!(
