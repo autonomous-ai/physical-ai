@@ -4155,10 +4155,10 @@ Deciding, remembering and working: the policy, the world, tasks, skills, apps, t
 | [`apps/help`](#topic-apps-help) | `pai_msgs/AppHelps` | latest | at least every 10 s; each good for 30 s | 2 in 4 s | The help of every installed app with one, started or not (each manifest's `help`, by language key, `en` always there, at most 8 languages of at most 300 bytes, tidied to one line: no double quotes,… |
 | [`apps/installed`](#topic-apps-installed) | `pai_msgs/InstalledApps` | latest | at least every 10 s; each good for 30 s | not seen on the lamp read | Every installed app, started or not: its manifest name, its title tidied (1 to 40 characters) and, when its English `help` passes the Store's rules, a one-line summary of what it does (`app_install`… |
 | [`apps/said`](#topic-apps-said) | `pai_msgs/AppSaid` | event | as it happens | not seen on the lamp read | An installed app's exact `say` that played whole (`app`, `name` as `app_fact::said_name`, `words` tidied and cut at a word to at most 200 characters, `app_fact::said_words`); the voice's coordinato… |
-| [`apps/took`](#topic-apps-took) | `pai_msgs/AppTook` | event | as it happens | none in 4 s | The app took that line (`turn`, `app`): it answers it itself, and `pai-mind` says nothing to it; from pai-control (#7415 piece 6, 0.255) |
+| [`apps/took`](#topic-apps-took) | `pai_msgs/AppTook` | event | as it happens | none in 4 s | The app took that line (`turn`, `app`): it speaks for itself, and `pai-mind` says nothing more to it; from pai-control (#7415 piece 6, 0.303) |
 | [`apps/tools`](#topic-apps-tools) | `pai_msgs/AppTools` | latest | at least every 5 s; each good for 30 s | 2 in 4 s | The tools of the apps running now, each with a session open: the app's name, title, session start and its checked tools (at most 8, the Store's checks: name, plain-words description, schema subset,… |
-| [`apps/trigger`](#topic-apps-trigger) | `pai_msgs/AppTrigger` | event | as it happens | none in 4 s | The voice holds a final line that says an app's trigger: the request (`turn`), its `line` as `hearing/line` names it, the `app`, its `trigger`, the words heard and the time; the voice to pai-contro… |
-| [`apps/triggers`](#topic-apps-triggers) | `pai_msgs/AppTriggers` | latest | at least every 10 s; each good for 30 s | 2 in 4 s | The spoken triggers of the apps running now (each manifest's `triggers`, at most 8 an app); written by pai-control, read by the voice; local, no audio (#7415 piece 6, apps.md) |
+| [`apps/trigger`](#topic-apps-trigger) | `pai_msgs/AppTrigger` | event | as it happens | none in 4 s | A person's line handed to a running app by one of its triggers: `turn` is the start's own number, always higher than the one before, with its `line` as `hearing/line` names it, the `app`, its `trig`… |
+| [`apps/triggers`](#topic-apps-triggers) | `pai_msgs/AppTriggers` | latest | at least every 10 s; each good for 30 s | 2 in 4 s | The spoken triggers of the apps running now (each manifest's `triggers`, at most 8 an app); written by pai-control, read by `pai-mind`; local, no audio (#7415 piece 6, apps.md) |
 | [`attachments/arrived`](#topic-attachments-arrived) | `pai_msgs/AttachRef` | event | each good for 120 s | not seen on the lamp read | Where an attachment from the app is, never its bytes: `path` (`/run/pai-attachments/<id>` on a lamp), `id` (16 lowercase hex, its SHA-256's start), `kind` (`photo` or `text`), `mime` (`image/jpeg`;… |
 | [`chat/in`](#topic-chat-in) | `pai_msgs/ChatIn` | event | each good for 60 s | not seen on the lamp read | A text the person sent from the Autonomous app (messages.md): the `run_id` `pai-cloud` acked it with, the app's `session_id` if it gave one, the text, and `speak` (say the reply aloud too; off unle… |
 | [`chat/out`](#topic-chat-out) | `pai_msgs/ChatOut` | event | as it happens | not seen on the lamp read | A piece of the lamp's answer: the `run_id` it answers (none only for task news), the `session_id`, the `ChatPart` (`delta`, `final`, `error`, `task_news`) and its text |
@@ -4382,7 +4382,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/AppHelps` v1 · **Kind** latest · **Rate** at least every 10 s; each good for 30 s · **Seen** 2 in 4 s
 
-The help of every installed app with one, started or not (each manifest's `help`, by language key, `en` always there, at most 8 languages of at most 300 bytes, tidied to one line: no double quotes, markup or links; an app whose help holds a backslash, zero-width or bidi character is left out; at most 32 apps and 48,000 bytes); written by pai-control every 5 s, read by the voice for `app_help`; local, no audio (#7415, apps.md)
+The help of every installed app with one, started or not (each manifest's `help`, by language key, `en` always there, at most 8 languages of at most 300 bytes, tidied to one line: no double quotes, markup or links; an app whose help holds a backslash, zero-width or bidi character is left out; at most 32 apps and 48,000 bytes); written by pai-control every 5 s, read by `pai-mind` for `app_help`; local, no audio (#7415, apps.md)
 
 Fields of `AppHelps` (`crates/msgs/src/app_help.rs`):
 
@@ -4465,7 +4465,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/AppTook` v1 · **Kind** event · **Rate** as it happens · **Seen** none in 4 s
 
-The app took that line (`turn`, `app`): it answers it itself, and `pai-mind` says nothing to it; from pai-control (#7415 piece 6, 0.255)
+The app took that line (`turn`, `app`): it speaks for itself, and `pai-mind` says nothing more to it; from pai-control (#7415 piece 6, 0.303)
 
 Fields of `AppTook` (`crates/msgs/src/app_triggers.rs`):
 
@@ -4528,14 +4528,14 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/AppTrigger` v1 · **Kind** event · **Rate** as it happens · **Seen** none in 4 s
 
-The voice holds a final line that says an app's trigger: the request (`turn`), its `line` as `hearing/line` names it, the `app`, its `trigger`, the words heard and the time; the voice to pai-control, once per line, and read by `pai-mind` (#7415 piece 6, 0.255)
+A person's line handed to a running app by one of its triggers: `turn` is the start's own number, always higher than the one before, with its `line` as `hearing/line` names it, the `app`, its `trigger`, the same words again as `phrase`, and the time; from `pai-mind`, when what they said asks for it, to pai-control (#7415 piece 6, 0.303)
 
 Fields of `AppTrigger` (`crates/msgs/src/app_triggers.rs`):
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
 | `turn` | integer | — | — |
-| `line` | string (may be absent) | — | The line it was said in, as `hearing/line` names it. |
+| `line` | string (may be absent) | — | The line it was asked in, as `hearing/line` names it. |
 | `app` | string | — | — |
 | `trigger` | string | — | — |
 | `phrase` | string | — | — |
@@ -4560,7 +4560,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/AppTriggers` v1 · **Kind** latest · **Rate** at least every 10 s; each good for 30 s · **Seen** 2 in 4 s
 
-The spoken triggers of the apps running now (each manifest's `triggers`, at most 8 an app); written by pai-control, read by the voice; local, no audio (#7415 piece 6, apps.md)
+The spoken triggers of the apps running now (each manifest's `triggers`, at most 8 an app); written by pai-control, read by `pai-mind`; local, no audio (#7415 piece 6, apps.md)
 
 Fields of `AppTriggers` (`crates/msgs/src/app_triggers.rs`):
 
