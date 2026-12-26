@@ -494,7 +494,6 @@ pub fn as_run(mut call: Call, skills: &[SkillFunction]) -> Call {
             let mut args = json!({"skill": found.skill, "args": call.args});
             if let Some(whether) = &found.asks_first {
                 args[ASKS_FIRST] = json!({"function": call.name, "whether": whether});
-                args["yes"] = call.args["yes"].clone();
             }
             Call {
                 args,
@@ -514,7 +513,6 @@ pub const ASKS_FIRST: &str = "asks_first";
 pub fn with_their_yes(call: &Call) -> Call {
     let mut args = call.args["args"].clone();
     if let Some(args) = args.as_object_mut() {
-        args.remove("yes");
         args.insert(pai_msgs::SkillsRunRequest::SAID_YES.to_owned(), true.into());
     }
     Call {

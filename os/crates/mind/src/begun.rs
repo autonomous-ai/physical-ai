@@ -42,8 +42,6 @@ struct Read {
     aware: Option<String>,
     own: Vec<Own>,
     learned: Vec<String>,
-    /// Of somebody whose face came from a photo ([`crate::photo`]).
-    photo: String,
     took: [Duration; READS.len()],
 }
 
@@ -135,6 +133,8 @@ struct Begun {
     whose: Whose,
     first: First,
     pieces: mpsc::Receiver<Piece>,
+    /// Whether the line is their yes, asked beside it while a question waits for one.
+    reply: Option<mpsc::Receiver<Piece>>,
 }
 
 /// One on its way, or waiting for its line's verdict. Dropped, its call of the model ends.
@@ -196,6 +196,12 @@ impl Mind {
         let care = self.care_for(&line);
         let first = self.first(&line, read, &left, &care);
         let pieces = self.model.ask(first.ask.clone());
+        let theirs = left.first.as_ref();
+        let person = first.person.as_deref();
+        let words = theirs.and_then(|asked| asked.whose.words(&line, person, first.world.as_ref()));
+        let reply = theirs
+            .zip(words)
+            .and_then(|(asked, words)| self.whether_yes(asked, &words));
         Begun {
             line,
             at,
@@ -206,6 +212,7 @@ impl Mind {
             whose,
             first,
             pieces,
+            reply,
         }
     }
 
@@ -230,12 +237,16 @@ impl Mind {
     }
 
     /// The first ask of the model for `line`, and its pieces when it was begun beside the question
-    /// and nothing it was told has changed since.
+    /// and nothing it was told has changed since; so too whether the line is their yes.
     pub(crate) async fn first_of(
         &self,
         line: &Line,
         answer: &mut Answer,
-    ) -> (First, Option<mpsc::Receiver<Piece>>) {
+    ) -> (
+        First,
+        Option<mpsc::Receiver<Piece>>,
+        Option<mpsc::Receiver<Piece>>,
+    ) {
         let begun = match self.take_begun(&line.line) {
             Some(mut begun) => {
                 let done = (&mut begun.task).await;
@@ -247,7 +258,7 @@ impl Mind {
             let read = self.read_for(line).await;
             let left = self.take_left(line, answer);
             let care = self.care_for(line);
-            return (self.first(line, read, &left, &care), None);
+            return (self.first(line, read, &left, &care), None, None);
         };
         // Read again before what is left is taken: a forget read with them empties it.
         // The eyes may have known who it is only since: a pause can last.
@@ -271,14 +282,14 @@ impl Mind {
         if let Some(why) = changed {
             thrown_away(&line.line, why);
             let read = self.read_for(line).await;
-            return (self.first(line, read, &left, &care), None);
+            return (self.first(line, read, &left, &care), None, None);
         }
         eprintln!(
             "pai-mind: line {}: its talk was begun beside the question, {} ms ago",
             line.line,
             begun.at.elapsed().as_millis()
         );
-        (begun.first, Some(begun.pieces))
+        (begun.first, Some(begun.pieces), begun.reply)
     }
 
     /// All the talker reads before it asks its model about `line`.
@@ -288,7 +299,7 @@ impl Mind {
         let forgot_us = self.senses.forgot_us();
         let world = timed(self.world()).await;
         let person = person_of(line, world.0.as_ref());
-        let (time, (remembered, recalled), offered, own, learned, photo) = tokio::join!(
+        let (time, (remembered, recalled), offered, own, learned) = tokio::join!(
             timed(self.time()),
             self.remembered_and(
                 person.clone(),
@@ -305,8 +316,7 @@ impl Mind {
                 )
             }),
             timed(self.last_lines(&answering)),
-            self.learned(),
-            self.photo_note(&line.line, world.0.as_ref())
+            self.learned()
         );
         let took = [world.1, time.1, recalled.1, offered.1, own.1];
         // Only the lamp's own settings reach the model, and only they may be asked (R11, R12).
@@ -330,7 +340,6 @@ impl Mind {
             search,
             own: own.0,
             learned,
-            photo,
             took,
         }
     }
@@ -357,13 +366,11 @@ impl Mind {
         let first = self.was_asked_first(line);
         answer.was_asked.clone_from(&first);
         // Words that didn't come may be the answer to that: they can be said again.
-        if !line.is_note() && line.worded() {
-            if let Ok(mut asked) = self.which.lock() {
-                *asked = None;
-            }
-            if let Ok(mut asked) = self.asked_first.lock() {
-                *asked = None;
-            }
+        if !line.is_note()
+            && line.worded()
+            && let Ok(mut asked) = self.which.lock()
+        {
+            *asked = None;
         }
         Left {
             which,
@@ -409,14 +416,26 @@ impl Mind {
     /// What somebody was asked for their yes to before `line`, as [`Self::asked_which`]: none when
     /// nobody heard the question, or the lamp said something else since.
     fn was_asked_first(&self, line: &Line) -> Option<crate::asked_first::Asked> {
-        if line.is_note() {
+        // Words that didn't come may be the answer: they can be said again.
+        if line.is_note() || !line.worded() {
             return None;
         }
         let asked = self.asked_first.lock().ok()?.clone()?;
         let stands = asked.at_us > self.senses.forgot_us()
             && !self.held.nobody_heard(&asked.line)
-            && !asked.spoken_past(&self.senses.own_lines(), clock::now_us());
+            && asked.stands(&self.senses.own_lines(), clock::now_us());
         stands.then_some(asked)
+    }
+
+    /// Asks the model what `words` are to what somebody was `asked`, if anybody can say.
+    pub(crate) fn whether_yes(
+        &self,
+        asked: &crate::asked_first::Asked,
+        words: &str,
+    ) -> Option<mpsc::Receiver<Piece>> {
+        let own = self.senses.own_lines();
+        let judge = crate::asked_first::to_judge(asked, &own, words, clock::now_us());
+        judge.map(|judge| self.model.ask(judge))
     }
 
     /// How to answer words that may mean harm, and whether the line with a place to turn follows by
@@ -489,7 +508,7 @@ impl Mind {
         system.push_str(&learned_note(&read.learned));
         // A program's note answers nobody.
         if !line.is_note() {
-            system.push_str(&read.photo);
+            system.push_str(&crate::photo::note(world));
         }
         let answering: Vec<&str> = (line.earlier.iter())
             .map(|earlier| earlier.line.as_str())

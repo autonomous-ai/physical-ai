@@ -1,10 +1,10 @@
 # The same, but they talk over the lamp before it comes to its question, and leave: nobody was asked, so the eyes don't let the
-# face go. When they are back they say good morning, and the lamp asks in its answer (Reviewer 6 on #12964, 26 Dec). Run it with
+# face go. When they are back the lamp asks once more, whole (Reviewer 6 and Rooms A's 3 on #12964, 26 Dec). Run it with
 # `pai-sim run DIR --full --brain --mind-script photo-cut.model.json --thought-script photo-question.thought.json`.
 0:03 photo Lan
 0:03 arrive
 0:05.5 speak 0:07.5 Hey Lamp, turn the light on.
-0:14 leave
+0:08 leave
 0:40 arrive
 0:44 speak 0:46 Hey Lamp, good morning.
 1:00 speak 1:02 Hey Lamp, yes, please remember me.

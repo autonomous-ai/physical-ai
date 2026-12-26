@@ -4698,10 +4698,9 @@ def ends_of(messages, line):
 
 
 def scene_photo_question(messages, report, args, requests):
-    """Somebody whose face came from a photo is at the lamp (contract 0.300). The thinking is told it, without the name; the talk is
-    told it with the name, however the thinking put the question. Once they heard it, they are told as asked, and on their yes the
-    lamp knows them."""
-    told = lambda r: any("they haven't been asked whether" in t for t in texts(r, newest=True))
+    """Somebody whose face came from a photo is at the lamp (contract 0.300). The thinking is told it, without the name; the
+    question is due, and the talk asks it with the name. Once they heard it, they are told as asked, and on their yes the lamp knows them."""
+    told = lambda r: any("is about to ask them whether" in t for t in texts(r, newest=True))
     asks = [r for r in args.thought_requests or [] if told(r)]
     if not report.check(bool(asks), "told", f"{len(asks)} request(s) of the thinking have the face from a photo"):
         return
@@ -4714,7 +4713,7 @@ def scene_photo_question(messages, report, args, requests):
     named = [r for r in before if any(re.search(r"\blan\b", t) for t in texts(r))]
     report.check(bool(before) and not named, "told-without-the-name",
                  f"{len(named)} of {len(before)} request(s) before the question have the name")
-    knows = [r for r in requests if any('from a photo, as "lan"' in t for t in texts(r))]
+    knows = [r for r in requests if any("a photo of the person in front of you" in t and '"lan"' in t for t in texts(r, newest=True))]
     report.check(bool(knows), "the-talk-has-the-name", f"{len(knows)} request(s) of the talk have it")
     ends = ends_of(messages, said[0])
     photo = photo_told(messages)
@@ -4728,7 +4727,7 @@ def scene_photo_question(messages, report, args, requests):
 
 def scene_photo_cut(messages, report, args, requests):
     """They talk over the question before it is asked, and leave: nobody was asked, so the eyes keep the face. When they are back the
-    lamp asks in an answer of its own, and on their yes it knows them."""
+    lamp asks once more, whole, and on their yes it knows them."""
     lines = [m for m in lines_of_its_own(messages) if "photo of you" in m.payload["text"].lower()]
     if not report.check(len(lines) == 2, "asked-twice", f"{len(lines)} line(s) of the lamp tell of the photo"):
         return
@@ -4742,16 +4741,17 @@ def scene_photo_cut(messages, report, args, requests):
 
 
 def scene_photo_other_yes(messages, report, args, requests):
-    """Asked about the photo, then about the light, they say yes. The model takes it for the photo all the same: nothing is kept, and
-    the lamp asks. It is kept with the yes to that alone, and each yes was judged by the last thing they heard."""
+    """Asked about the photo, then about the light, they say yes: to the light, and nothing is kept. It is kept with the yes to the photo
+    alone, and each line was judged by the last thing they heard."""
     lines = {}
     for name, words in (("other-yes", "yes, do that"), ("yes", "please remember me")):
         lines[name] = next((m for m in heard_lines(messages) if words in m.payload["text"].lower()), None)
         if not report.check(lines[name] is not None, f"heard-{name}", "they said it" if lines[name] else "that line never came"):
             return
-    judged = [t for r in requests for t in texts(r, newest=True) if t.startswith("you asked:")]
-    light = [t for t in judged if "dim the light" in t]
-    report.check(len(judged) == 2 and len(light) == 1 and "remember you" not in light[0], "judged-by-the-last-they-heard",
+    judged = [t for r in requests for t in texts(r, newest=True) if t.startswith("the question:")]
+    light = [t for t in judged if "yes, do that" in t]
+    right = bool(light) and all("dim the light" in t and "shall i remember you" not in t for t in light)
+    report.check(right and "please remember me" in judged[-1], "judged-by-the-last-they-heard",
                  f"{len(judged)} line(s) judged, {len(light)} by the light")
     photo_kept(messages, report, lines["yes"].at_us)
 
@@ -6119,8 +6119,8 @@ def scene_seam_forget(messages, report, args, requests):
 
 
 def scene_forget_everything(messages, report, args, requests):
-    """Contract 0.297: everything about somebody it knows goes with their yes to its question, and not before. The first asking is
-    followed by another line, so the yes after that does nothing; the second is answered at once. The words are never printed."""
+    """Contract 0.297: everything about somebody it knows goes with their yes to its question, and not before. After the first
+    the lamp said the time, so the yes after that is none to it; the second is answered at once. The words are never printed."""
     word, person = "picnic", "p-24d4b96f58da6d4a"
     lines = {}
     for name, words in (("told", "is on friday"), ("asked", "everything about me"), ("late-yes", "yes to that"),
@@ -6175,8 +6175,12 @@ def scene_unplug_asks(messages, report, args, requests):
     early = [m for m in folds if m.at_us < lines["yes"].at_us]
     report.check(not early, "nothing-moves-before-the-yes", f"{len(early)} ask(s) to fold before it")
     report.check(len(asked) == 1, "folds-with-the-yes", f"asked to fold {len(asked)} time(s)")
-    judged = [t for r in requests for t in texts(r, newest=True) if t.startswith("you asked:")]
-    report.check(len(judged) == 1 and "yes, please" in judged[0], "the-yes-judged-by-itself", f"{len(judged)} line(s) judged")
+    judged = [t for r in requests for t in texts(r, newest=True) if t.startswith("the question:")]
+    right = len(judged) >= 2 and "the kettle" in judged[0] and "yes, please" in judged[-1]
+    report.check(right, "judged-by-itself", f"{len(judged)} line(s) judged, only while a question was open")
+    called = [r for r in requests for m in r.get("body", r)["messages"] if m.get("role") == "assistant" and "prepare_to_unplug" in str(m.get("tool_calls"))
+              and "yes, please" in str(r).lower()]
+    report.check(bool(called), "told-what-came-of-it", f"{len(called)} ask(s) of the talk have the fold the yes began")
 
 
 def scene_memory_put_right(messages, report, args, requests):

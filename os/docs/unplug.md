@@ -124,8 +124,8 @@ below). An ordinary bedtime request belongs to the bedtime skill.
    [0.320](contract/0.320.md)). `tools.json` says so (`asks_first`, from the
    skill's own `asks_first`), and `pai-mind` asks whether to fold up and turn
    off, in its own words and the person's language (`mind/src/asked_first.rs`).
-   Their next line is judged by the model alone, by one question; only a yes
-   sends the run, with `said_yes`, which `pai-act` passes on from the talk
+   What they say is judged by the model alone, by one question; with a yes the
+   mind sends the run itself, with `said_yes`, which `pai-act` passes on from the talk
    for a person's line and from nobody else. Without it Skills refuses the
    run (`no_yes`), whoever asks and by whichever door: nothing moves (#5774's
    P2: a TV's "I'm unplugging you" or "I'm unplugging the kettle" folded the

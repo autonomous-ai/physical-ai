@@ -2,10 +2,10 @@
   "model": "lamp-stream",
   "turns": [
     {
-      "when": "they haven't been asked whether",
+      "when": "is about to ask them whether",
       "first_ms": 800,
       "every_ms": 5,
-      "say": "seeing: somebody at the desk\nlistening: nothing\nthe people: somebody whose face came from a photo\nthe mood: curious\nawareness: they have not been asked\nthought: nothing\nhabits: nothing\naction selection: ask them\nlearning: nothing\nactions: \n- talk: ask if I may remember this face"
+      "say": "seeing: somebody at the desk\nlistening: nothing\nthe people: somebody whose face came from a photo\nthe mood: curious\nawareness: my voice asks them\nthought: nothing\nhabits: nothing\naction selection: nothing\nlearning: nothing\nactions: nothing"
     },
     {
       "again": true,

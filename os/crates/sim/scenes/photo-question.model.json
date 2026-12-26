@@ -1,12 +1,11 @@
 {
   "model": "lamp-talk",
   "turns": [
-    {"when": "they said:", "again": true, "first_ms": 200, "say": "yes"},
-    {"when": "ask if i may remember this face", "first_ms": 400, "every_ms": 20, "say": "Somebody gave me a photo of you, as Lan. Shall I remember you?"},
-    {"when": "yes, please remember me", "first_ms": 400, "calls": [{"name": "keep_photo_face", "arguments": {"keep": true}}]},
+    {"when": "what is due:", "again": true, "first_ms": 200, "say": "no"},
+    {"when": "somebody gave you a photo of the person", "again": true, "first_ms": 400, "every_ms": 20, "say": "Somebody gave me a photo of you, as Lan. Shall I remember you?"},
+    {"when": "they said next: \"hey lamp, yes, please remember me", "again": true, "first_ms": 300, "say": "yes"},
+    {"when": "yes, please remember me", "first_ms": 400, "every_ms": 20, "say": "I'll remember you."},
     {"role": "tool", "first_ms": 300, "say": "Nice to meet you, Lan."},
-    {"when": "shall i remember you?\"", "again": true, "first_ms": 200, "say": "yes"},
-    {"when": "they heard:", "again": true, "first_ms": 200, "say": "no"},
     {"again": true, "first_ms": 400, "every_ms": 20, "say": "Okay."}
   ]
 }

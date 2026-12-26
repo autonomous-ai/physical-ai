@@ -59,8 +59,8 @@ fn line(
     }
     match one.photo {
         Some(PhotoAsk::ToAsk) => text.push_str(
-            " Somebody added their face to you from a photo, and they haven't been asked whether you may \
-             remember them. Your voice knows the name it was added under.",
+            " Somebody added their face to you from a photo. Your voice, which knows the name it was added \
+             under, is about to ask them whether you may remember them.",
         ),
         Some(PhotoAsk::Asked) => text.push_str(
             " Somebody added their face to you from a photo. You asked whether you may remember them, \
@@ -167,7 +167,7 @@ mod tests {
         came["photo"] = json!("to_ask");
         let told = all(json!([came.clone(), person("f2", None, 60, None)]), false);
         assert!(told[0].starts_with("In view (f1): somebody; who it is isn't known just now, for 4 s. Somebody added their face"), "{told:?}");
-        assert!(told[0].contains("haven't been asked"), "{told:?}");
+        assert!(told[0].contains("is about to ask them"), "{told:?}");
         assert!(!told[1].contains("photo"), "{told:?}");
         came["photo"] = json!("asked");
         let told = all(json!([came]), false);
