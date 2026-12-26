@@ -318,7 +318,11 @@ fn lock_file(path: &Path, make: bool) -> io::Result<fs::File> {
 }
 
 fn held(folder: &Path, wait: Duration, make: bool) -> io::Result<Option<fs::File>> {
-    let lock = match lock_file(&folder.join(LOCK), make) {
+    hold_counts(&folder.join(LOCK), wait, make)
+}
+
+pub(crate) fn hold_counts(path: &Path, wait: Duration, make: bool) -> io::Result<Option<fs::File>> {
+    let lock = match lock_file(path, make) {
         Ok(lock) => lock,
         Err(error) if !make && error.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(error),
@@ -335,7 +339,7 @@ fn held(folder: &Path, wait: Duration, make: bool) -> io::Result<Option<fs::File
                     io::ErrorKind::WouldBlock,
                     format!(
                         "{}: held by another run for {} ms",
-                        folder.join(LOCK).display(),
+                        path.display(),
                         wait.as_millis()
                     ),
                 ));

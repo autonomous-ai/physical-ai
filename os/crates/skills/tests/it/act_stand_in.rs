@@ -134,7 +134,7 @@ impl ActStandIn {
                 };
                 if ask.action.kind == ActionKind::Withdraw {
                     if let Some(mut line) = said_now.lock().unwrap().remove(&ask.action.what) {
-                        let _ = writeln!(line, "{}", r#"{"cancel":true}"#);
+                        let _ = writeln!(line, r#"{{"cancel":true}}"#);
                     }
                     continue;
                 }
