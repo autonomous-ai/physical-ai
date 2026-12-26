@@ -978,7 +978,7 @@ fn between_us(result: &mut Value, call: &Call) {
 /// it was or how it stands now.
 pub(crate) fn unworded(result: &mut Value) {
     if let Some(result) = result.as_object_mut() {
-        for told in ["thing", WAS, "now"] {
+        for told in ["thing", WAS, "now", "changes"] {
             result.remove(told);
         }
     }

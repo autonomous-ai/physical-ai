@@ -140,9 +140,9 @@ impl Mind {
                 .find(|entry| entry.went.is_some() && entry.r#ref.as_ref() == Some(&deed.ask))
                 .and_then(|entry| entry.went.as_ref());
             let theirs = is_now(&deed.by, &told) == Some(true);
-            // To somebody who isn't known to have asked, another's wish, or what they had it keep or handed over, is
-            // told as done, and not what it was. The light and the voice are everybody's.
-            if !theirs && of_theirs_alone(&deed.call.name) {
+            // To somebody who isn't known to have asked, a deed is told as done, and not what it was, unless it is
+            // everybody's to see and hear.
+            if !theirs && !of_everybody(&deed.call.name, told.private_room) {
                 deed.call.args = json!({});
                 crate::acts::unworded(&mut deed.result);
                 if let Some(result) = deed.result.get_mut("result") {
@@ -643,9 +643,16 @@ fn act_in_words(act: &HappenedAct, list: &WorldHappened) -> Option<String> {
     })
 }
 
-/// Whether what a call of `name` was asked is theirs who asked it: their wishes, what they had it keep, their jobs.
-fn of_theirs_alone(name: &str) -> bool {
-    name == crate::tasks::START_TASK || crate::acts::keeps(name)
+/// Whether what a call of `name` did is everybody's to see and hear: the light, how it sounds and stands, its skills'
+/// switches. Any other may hold somebody's own words, a new one too. A timer's and a reminder's are told to all in a
+/// `private_room`, as in the list of them ([`crate::timers`]).
+fn of_everybody(name: &str, private_room: bool) -> bool {
+    use crate::acts::{ACT, GO_TO_SLEEP, LOOK, SET_POSE, STOP};
+    let seen = [ACT, GO_TO_SLEEP, LOOK, SET_POSE, STOP];
+    let set = ["light", pai_msgs::SET_SETTING, pai_msgs::TURN_SKILLS];
+    seen.contains(&name)
+        || set.contains(&name)
+        || private_room && pai_schedule::tools::is_tool(name)
 }
 
 /// One deed of an answer's, asked for by whoever speaks now (`theirs`) or by nobody knows whom, with its `end` once its
@@ -869,9 +876,18 @@ mod tests {
             told,
             "as somebody asked: bedtime-morning skill, on -> off; sit-back skill, off -> off, done"
         );
-        // Another's wish is told as done, the light's state to everybody.
-        assert!(of_theirs_alone("from_now_on") && of_theirs_alone("remember"));
-        assert!(of_theirs_alone(crate::tasks::START_TASK) && !of_theirs_alone("light"));
+        // Another's wish is told as done, and so is what nobody thought of here. The light's state is everybody's.
+        for theirs in [
+            "from_now_on",
+            "remember",
+            "forget",
+            crate::tasks::START_TASK,
+            "new_one",
+        ] {
+            assert!(!of_everybody(theirs, true), "{theirs}");
+        }
+        assert!(of_everybody("light", false) && of_everybody("turn_skills", false));
+        assert!(of_everybody("set_timer", true) && !of_everybody("set_timer", false));
         // What they asked to be rid of isn't kept in the list of it.
         let forgot = deed("forget", json!({"words": "my divorce"}), set);
         assert_eq!(
