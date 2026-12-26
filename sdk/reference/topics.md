@@ -8333,6 +8333,9 @@ Example values (made up from the type, not from a lamp):
     {
       "line": "example",
       "since_us": 1,
+      "what": [
+        "example"
+      ],
       "ask": "example"
     }
   ],
