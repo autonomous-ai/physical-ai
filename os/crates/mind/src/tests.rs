@@ -3146,6 +3146,16 @@ fn the_talker_is_told_what_the_lamp_said_and_when_until_a_forget() {
     let own = senses.own_lines();
     assert_eq!(parts(&own[2]), ("One day.".to_owned(), String::new()));
     assert_eq!(parts(&own[3]), cut);
+    // A line said in one piece is told whole as it begins; cut, nobody tells how much was heard.
+    let whole =
+        json!({"text": "Shall I remember you?", "by": "skill", "source": "exact", "ask": "d-2-s1"});
+    voice.publish_json(crate::clock::now_us(), &whole).unwrap();
+    assert!(!senses.own_lines()[4].cut);
+    let end = json!({"ask": "d-2-s1", "cause": "d-2", "who": "voice", "what": "say", "outcome": "cut",
+        "why": "user_interrupted", "by": "person", "at_us": 1, "took_ms": 557});
+    ends.publish_json(crate::clock::now_us(), &end).unwrap();
+    let own = &senses.own_lines()[4];
+    assert!(own.cut && own.unheard.is_empty(), "{own:?}");
     for n in 0..20 {
         let line = json!({"text": format!("line {n}"), "by": "lamp", "source": "reply"});
         voice.publish_json(crate::clock::now_us(), &line).unwrap();
@@ -6249,12 +6259,16 @@ async fn the_lamp_asks_by_itself_whether_to_sign_in() {
 struct FromAPhoto {
     photo: Option<&'static str>,
     said: &'static str,
+    /// It was cut, and nobody told how much of it was heard.
+    cut: bool,
+    /// How long they have been here.
+    here_s: u32,
 }
 
 impl Senses for FromAPhoto {
     fn world(&self) -> Option<Value> {
         let mut world = standing();
-        let mut one = json!({"track": "f1", "ids": ["f1"], "here_s": 9});
+        let mut one = json!({"track": "f1", "ids": ["f1"], "here_s": self.here_s});
         if let Some(photo) = self.photo {
             one["photo"] = photo.into();
         }
@@ -6280,7 +6294,10 @@ impl Senses for FromAPhoto {
             line(false, "Before."),
             line(true, "Hey Lamp."),
             line(false, "Hello."),
-            line(false, self.said),
+            Own {
+                cut: self.cut,
+                ..line(false, self.said)
+            },
         ]
     }
 }
@@ -6309,7 +6326,12 @@ async fn whatever_the_lamp_says_to_somebody_from_a_photo_it_knows_the_name_to_as
             Turn::says(&["Hello."]),
         ]);
         let stage = Arc::new(Stage::default().answering(acts::EYES_WHO, eyes.clone()));
-        let senses = Arc::new(FromAPhoto { photo, said: "Hm." });
+        let senses = Arc::new(FromAPhoto {
+            photo,
+            said: "Hm.",
+            cut: false,
+            here_s: 9,
+        });
         let mind = Mind::new(
             model.clone(),
             senses,
@@ -6350,14 +6372,22 @@ async fn somebody_from_a_photo_was_asked_only_once_they_heard_the_question() {
         let model = Scripted::new(judged.map(|word| Turn::says(&[word])).into_iter().collect());
         let eyes = Ok(json!({"photo_here": "Lan", "asked": true}));
         let stage = Arc::new(Stage::default().answering(acts::EYES_WHO, eyes));
-        let senses = Arc::new(FromAPhoto { photo, said });
+        let senses = Arc::new(FromAPhoto {
+            photo,
+            said,
+            cut: false,
+            here_s: 9,
+        });
         let mind = Mind::new(
             model.clone(),
             senses,
             Arc::new(Kept::default()),
             stage.clone(),
         );
-        mind.photo_heard("d-1-1").await;
+        let mut looked_at = Default::default();
+        mind.photo_heard("d-1-1", &mut looked_at).await;
+        // The same words are looked at once.
+        mind.photo_heard("d-1-1", &mut looked_at).await;
         let of_eyes: Vec<Value> = stage.asked().into_iter().map(|(_, _, body)| body).collect();
         let want = match marked {
             true => vec![json!({"photo_here": true}), json!({"photo_asked": "Lan"})],
@@ -6369,6 +6399,34 @@ async fn somebody_from_a_photo_was_asked_only_once_they_heard_the_question() {
             // What was said to them since they last spoke, and nothing before.
             let words = &model.asked()[0].words;
             assert!(words.contains(&format!("\"Hello. {said}\"")), "{words}");
+        }
+    }
+}
+
+/// Words cut with nobody to tell how much of them was heard ask nobody, and neither do words said before
+/// this person came: the model isn't even asked about them.
+#[tokio::test]
+async fn words_nobody_is_known_to_have_heard_ask_nobody_about_the_photo() {
+    let said = "Somebody gave me a photo of you, as Lan. Shall I remember you?";
+    for (cut, here_s, heard) in [
+        (true, 9, Some("\"Hello.\"")),
+        (false, 2, None),
+        (false, 4, Some("Shall I remember you?")),
+    ] {
+        let model = Scripted::new(vec![Turn::says(&["no"])]);
+        let senses = Arc::new(FromAPhoto {
+            photo: Some("to_ask"),
+            said,
+            cut,
+            here_s,
+        });
+        let kept = Arc::new(Kept::default());
+        let mind = Mind::new(model.clone(), senses, kept, Stage::none());
+        mind.photo_heard("d-1-1", &mut Default::default()).await;
+        let asked: Vec<String> = model.asked().iter().map(|ask| ask.words.clone()).collect();
+        assert_eq!(asked.len(), usize::from(heard.is_some()), "{cut} {here_s}");
+        if let Some(heard) = heard {
+            assert!(asked[0].contains(heard), "{asked:?}");
         }
     }
 }

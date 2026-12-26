@@ -22,13 +22,17 @@ about other things too. Would someone who heard only those words know that they 
 may remember them, or keep their face? Telling them of the photo doesn't ask them yet. Answer with one word: \
 yes or no.";
 
-/// Whether somebody in view came from a photo and hasn't said whether they may be kept, and whether they
-/// were asked.
-fn in_view(world: Option<&Value>) -> Option<PhotoAsk> {
+/// Whether somebody in view came from a photo and hasn't said whether they may be kept: whether they were
+/// asked, and how long they have been here.
+fn in_view(world: Option<&Value>) -> Option<(PhotoAsk, Duration)> {
     let people = world?["people"].as_array()?;
-    people
-        .iter()
-        .find_map(|one| serde_json::from_value(one["photo"].clone()).ok())
+    people.iter().find_map(|one| {
+        let asked = serde_json::from_value(one["photo"].clone()).ok()?;
+        Some((
+            asked,
+            Duration::from_secs(one["here_s"].as_u64().unwrap_or(0) + 1),
+        ))
+    })
 }
 
 /// What the talk is told of the person at the lamp, whose face was added as `name`.
@@ -52,15 +56,18 @@ fn told(name: &str, asked: PhotoAsk) -> String {
     )
 }
 
-/// What the lamp said since anybody said anything to it, as far as it was heard.
-fn heard_last(own: &[Own]) -> String {
-    let mut last: Vec<&str> = (own.iter().rev())
-        .take_while(|line| !line.theirs)
-        .filter(|line| line.lamps())
-        .map(|line| line.text.trim())
+/// What the lamp said to somebody who came `here` ago, since anybody said anything to it, as far as it was
+/// heard: the asks it was said for, and its words. Of a line cut short with nobody to tell how much was
+/// heard, none was.
+fn heard_last(own: &[Own], here: Duration) -> (Vec<String>, String) {
+    let mut last: Vec<&Own> = (own.iter().rev())
+        .take_while(|line| !line.theirs && line.ago <= here)
+        .filter(|line| line.lamps() && !(line.cut && line.unheard.is_empty()))
         .collect();
     last.reverse();
-    last.join(" ").replace('"', "'")
+    let words: Vec<&str> = last.iter().map(|line| line.text.trim()).collect();
+    let of = last.iter().flat_map(|line| line.of.clone()).collect();
+    (of, words.join(" ").trim().replace('"', "'"))
 }
 
 /// Whether somebody who heard `words` was asked. With no clear yes they weren't.
@@ -104,18 +111,23 @@ impl Mind {
     }
 
     /// The lamp's words `ask` are over: if they ask somebody whose face came from a photo whether it may
-    /// remember them, and that was heard, the eyes are told that they were asked.
-    pub(crate) async fn photo_heard(&self, ask: &str) {
+    /// remember them, and that was heard, the eyes are told that they were asked. `judged` is what was
+    /// looked at last, and isn't again.
+    pub(crate) async fn photo_heard(&self, ask: &str, judged: &mut (Vec<String>, String)) {
         let senses = Arc::clone(&self.senses);
         let read = tokio::task::spawn_blocking(move || (senses.world(), senses.own_lines()));
         let Ok((world, own)) = read.await else {
             return;
         };
-        if in_view(world.as_ref()) != Some(PhotoAsk::ToAsk) {
+        let Some((PhotoAsk::ToAsk, here)) = in_view(world.as_ref()) else {
+            return;
+        };
+        let heard = heard_last(&own, here);
+        if heard.1.is_empty() || heard == *judged {
             return;
         }
-        let words = heard_last(&own);
-        if words.is_empty() || !asks_it(&*self.model, &words).await {
+        *judged = heard;
+        if !asks_it(&*self.model, &judged.1).await {
             return;
         }
         let (actors, id) = (Arc::clone(&self.actors), format!("{ask}-photo-asked"));
@@ -147,6 +159,9 @@ pub fn serve(
 ) -> std::io::Result<()> {
     const READ_EVERY: Duration = Duration::from_millis(500);
     let mut ends = crate::outcomes::subscribe(bus)?;
+    let mut judged = Default::default();
+    // The newest end, looked at once more when all is read: its words may be told after it.
+    let mut newest = None;
     while !stop.load(Ordering::SeqCst) {
         match ends.recv(READ_EVERY) {
             Ok(Some(message)) => {
@@ -154,10 +169,15 @@ pub fn serve(
                 if let Some(end) =
                     end.filter(|end| end.check().is_ok() && end.who == pai_msgs::Actor::Voice)
                 {
-                    runtime.block_on(mind.photo_heard(&end.ask));
+                    runtime.block_on(mind.photo_heard(&end.ask, &mut judged));
+                    newest = Some(end.ask);
                 }
             }
-            Ok(None) => {}
+            Ok(None) => {
+                if let Some(ask) = newest.take() {
+                    runtime.block_on(mind.photo_heard(&ask, &mut judged));
+                }
+            }
             Err(error) => {
                 eprintln!("pai-mind: robot/outcome: {error}");
                 std::thread::sleep(READ_EVERY);

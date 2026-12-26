@@ -406,9 +406,9 @@ fn keep<T: Send + Sync + 'static>(
 struct SaidLately {
     lines: Option<pai_bus::Subscriber>,
     /// How each talk ended (`robot/outcome`), and of the newest [`crate::LINES_KEPT`] cut short, the
-    /// ask and how much of it was heard: told before the talk's line or after it.
+    /// ask and how much of it was heard, if anybody told: before the talk's line or after it.
     ends: Option<pai_bus::Subscriber>,
-    cut: VecDeque<(String, u32)>,
+    cut: VecDeque<(String, Option<u32>)>,
     /// Every line a person said, handed to the mind or not.
     heard: Option<pai_bus::Subscriber>,
     /// The newest [`crate::LINES_KEPT`] of those with words, and when each was told.
@@ -493,8 +493,10 @@ impl SaidLately {
         while let Some(Ok(Some(message))) = ends.as_mut().map(|on| on.recv(Duration::ZERO)) {
             let end = message.parse::<pai_msgs::RobotOutcome>().ok();
             if let Some(end) = end.filter(|end| end.check().is_ok())
-                && let Some(heard) = end.heard_when_cut()
+                && end.who == pai_msgs::Actor::Voice
+                && end.outcome == pai_msgs::Went::Cut
             {
+                let heard = end.heard_when_cut();
                 cut.push_back((end.ask, heard));
             }
         }
@@ -540,7 +542,8 @@ impl SaidLately {
         }
         for line in kept.iter_mut() {
             if let Some((_, heard)) = cut.iter().find(|(ask, _)| line.of.contains(ask)) {
-                line.heard = Some(*heard);
+                line.cut = true;
+                line.heard = *heard;
             }
         }
         // Read after the lines, so a line is never kept past a forget that came after it.
