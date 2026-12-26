@@ -1956,7 +1956,7 @@ pub struct MindDecision {
     pub also: Vec<String>,
     #[serde(default)]
     pub acts: Vec<MindAct>,
-    /// The models that answered, by name, each once (contract 0.420): more than one when the first gave
+    /// The models that answered, by name, each once (contract 0.422): more than one when the first gave
     /// no answer to one of its questions and the next was asked it. None when no model was asked.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub models: Vec<String>,

@@ -775,7 +775,7 @@ fn door_line(args: &Args) -> Result<(door::Line, String), String> {
         (None, Some(model)) => (
             door::Line {
                 model: model.clone(),
-                base: None,
+                ..Default::default()
             },
             "--model".to_owned(),
         ),

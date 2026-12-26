@@ -2442,7 +2442,11 @@ impl Mind {
                 return stopped;
             }
             let written = std::mem::take(&mut answer.written);
-            let looks = calls.is_empty() && written.is_empty() && looks_back(line, &ask, answer);
+            let by = answer.telling.by().last().unwrap_or_default();
+            let looks = calls.is_empty()
+                && written.is_empty()
+                && looks_back(line, &ask, answer)
+                && self.model.looks_back(&by);
             if looks {
                 self.whole_so_far(answer, told).await;
                 calls = self.left_undone(turn, ask.clone(), told, answer).await;

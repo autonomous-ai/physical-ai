@@ -160,7 +160,7 @@ người đồng ý ở câu sau) thuộc #11875, không nằm trong danh sách 
   `MindDecision` của hợp đồng, được kiểm tra trước khi phát. Chỉ tên và thiết lập đóng, không bao
   giờ có lời. Mọi câu nói với đèn đều có một quyết định, kể cả câu bảo dừng, câu bảo chờ và câu bị bỏ qua
   (`Mind::decides_nothing`, [0.349](../contract/0.349.md)). `models` ghi tên các mô hình đã trả lời, mỗi tên một lần
-  ([0.420](../contract/0.420.md)). Giọng nói nhìn vào đó trong lúc đợi câu trả lời:
+  ([0.422](../contract/0.422.md)). Giọng nói nhìn vào đó trong lúc đợi câu trả lời:
   khi bộ óc nó đã hỏi không còn chạy, hoặc đã khởi động lại, câu trả lời coi như thất bại và người đó được báo ngay.
 
 ## Một câu, từng bước

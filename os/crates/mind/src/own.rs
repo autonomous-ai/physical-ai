@@ -282,6 +282,11 @@ impl Model for OwnFirst {
         self.theirs().is_some()
     }
 
+    fn looks_back(&self, by: &str) -> bool {
+        let theirs = self.theirs().is_some_and(|(_, theirs)| theirs.name() == by);
+        theirs || self.lamps.looks_back(by)
+    }
+
     fn ask(&self, ask: Ask) -> mpsc::Receiver<Piece> {
         self.ask_telling(ask, Arc::new(|_: &str| {}))
     }

@@ -446,3 +446,49 @@ fn the_next_is_asked_at_the_same_temperature_and_in_its_own_way() {
     assert_eq!(next["reasoning_effort"], "none");
     assert_eq!(first["messages"], next["messages"]);
 }
+
+/// A function the server keeps for itself has its other name in all it is given, and ours again in the call it makes. Where
+/// it isn't offered nothing is changed.
+#[test]
+fn a_function_the_server_keeps_for_itself_has_another_name_there() {
+    let manner = Manner {
+        names: [("web_search".to_owned(), "look_up_web".to_owned())].into(),
+        ..Manner::default()
+    };
+    let model = named("next", 1).in_the_manner(manner);
+    let tool = |name: &str| json!({"type": "function", "function": {"name": name}});
+    let mut ask = Ask::line(
+        "You call web_search.",
+        WORDS,
+        vec![tool("web_search"), tool("see")],
+    );
+    (ask.messages).push(json!({"role": "assistant", "tool_calls": [tool("web_search")]}));
+    let body = model.body(&ask);
+    assert!(!body.to_string().contains("web_search"), "{body}");
+    assert_eq!(body["messages"][0]["content"], "You call look_up_web.");
+    assert_eq!(body["tools"], json!([tool("look_up_web"), tool("see")]));
+    let call = |name: &str| Call {
+        id: "c".into(),
+        name: name.into(),
+        args: json!({}),
+    };
+    let made = Piece::Calls(vec![call("see"), call("look_up_web")]);
+    let read = Piece::Calls(vec![call("see"), call("web_search")]);
+    assert_eq!(model.in_our_names(made), read);
+    let none = Ask::line("You call web_search.", WORDS, Vec::new());
+    let content = &model.body(&none)["messages"][0]["content"];
+    assert_eq!(content, "You call web_search.");
+}
+
+/// Whether a model is asked what its words left undone goes by who answered, not by who is asked first.
+#[test]
+fn who_answered_says_whether_it_looks_back() {
+    let quiet = Manner {
+        no_look_back: true,
+        ..Manner::default()
+    };
+    let first = named("first", 2).then(named("next", 1).in_the_manner(quiet));
+    assert!(first.looks_back("first"));
+    assert!(!first.looks_back("next"));
+    assert!(first.looks_back(""));
+}

@@ -1,6 +1,7 @@
 //! The fast model, called once a line: an OpenAI-compatible streamed chat ([`ChatModel`]), the
 //! one the voice's second route asks on a lamp, from the same settings file; or a script for
 //! tests ([`Scripted`]).
+use crate::door::Manner;
 use pai_ipc::near::{self, Near, RELAY_HOST};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
@@ -120,6 +121,11 @@ pub trait Model: Send + Sync + 'static {
     /// Whether that one is a person's own, by the key they gave.
     fn by_their_key(&self) -> bool {
         false
+    }
+
+    /// Whether the model called `by` is asked what its words left undone ([`Manner::no_look_back`]).
+    fn looks_back(&self, _by: &str) -> bool {
+        true
     }
 }
 
@@ -388,6 +394,8 @@ pub struct ChatModel {
     nearer: Arc<Mutex<Nearer>>,
     /// Another model behind this one ([`Self::then`]).
     next: Option<Arc<ChatModel>>,
+    /// What is different with it ([`Self::in_the_manner`]).
+    manner: Arc<Manner>,
 }
 
 fn tls() -> io::Result<rustls::ClientConfig> {
@@ -462,7 +470,42 @@ impl ChatModel {
             head_within: FIRST_WITHIN,
             nearer: Arc::default(),
             next: None,
+            manner: Arc::default(),
         })
+    }
+
+    /// Asked as its line in the door says.
+    pub fn in_the_manner(mut self, manner: Manner) -> Self {
+        self.manner = Arc::new(manner);
+        self
+    }
+
+    /// `ask`'s messages and functions as this model's server takes them: a function that one keeps for itself has its
+    /// other name there, in every place that names it. On the relay's Qwen route a `web_search` never comes back as a
+    /// call: the server searches the web by itself (core-loop-m2 on #12992, 27 Dec).
+    fn in_its_names(&self, ask: &Ask) -> (Vec<Value>, Vec<Value>) {
+        let (mut messages, mut tools) = (ask.messages.clone(), ask.tools.clone());
+        for (ours, theirs) in &self.manner.names {
+            let offered = |tool: &Value| tool["function"]["name"] == ours.as_str();
+            if tools.iter().any(offered) {
+                let all = messages.iter_mut().chain(&mut tools);
+                all.for_each(|one| rename(one, ours, theirs));
+            }
+        }
+        (messages, tools)
+    }
+
+    /// The calls it made, by our names.
+    fn in_our_names(&self, mut asked: Piece) -> Piece {
+        if let Piece::Calls(calls) = &mut asked {
+            for call in calls {
+                let mut names = self.manner.names.iter();
+                if let Some((ours, _)) = names.find(|(_, theirs)| **theirs == call.name) {
+                    call.name.clone_from(ours);
+                }
+            }
+        }
+        asked
     }
 
     /// `next` stands behind this one: a question this one gives no answer to is asked of it, at once and as it is
@@ -762,11 +805,22 @@ impl ChatModel {
         let mut body = self.route.extra.clone();
         body.insert("model".into(), json!(self.route.model));
         body.insert("stream".into(), json!(true));
-        body.insert("messages".into(), Value::Array(ask.messages.clone()));
-        if !ask.tools.is_empty() {
-            body.insert("tools".into(), Value::Array(ask.tools.clone()));
+        let (messages, tools) = self.in_its_names(ask);
+        body.insert("messages".into(), Value::Array(messages));
+        if !tools.is_empty() {
+            body.insert("tools".into(), Value::Array(tools));
         }
         Value::Object(body)
+    }
+}
+
+/// `ours` replaced by `theirs` in every text of `value`.
+fn rename(value: &mut Value, ours: &str, theirs: &str) {
+    match value {
+        Value::String(text) if text.contains(ours) => *text = text.replace(ours, theirs),
+        Value::Array(all) => all.iter_mut().for_each(|one| rename(one, ours, theirs)),
+        Value::Object(all) => all.values_mut().for_each(|one| rename(one, ours, theirs)),
+        _ => {}
     }
 }
 
@@ -982,6 +1036,13 @@ impl Model for ChatModel {
         self.route.model.clone()
     }
 
+    fn looks_back(&self, by: &str) -> bool {
+        if by == self.route.model {
+            return !self.manner.no_look_back;
+        }
+        self.next.as_ref().is_none_or(|next| next.looks_back(by))
+    }
+
     fn ask(&self, ask: Ask) -> mpsc::Receiver<Piece> {
         self.ask_telling(ask, Arc::new(|_: &str| {}))
     }
@@ -1096,7 +1157,7 @@ impl Model for ChatModel {
                                 let _ = tx.send(rest).await;
                             }
                             if let Some(asked) = calls.take() {
-                                let _ = tx.send(asked).await;
+                                let _ = tx.send(model.in_our_names(asked)).await;
                             }
                             let _ = tx.send(Piece::Done).await;
                             tell(tokens.take(), began_ms);
@@ -1137,7 +1198,7 @@ impl Model for ChatModel {
                     let _ = tx.send(rest).await;
                 }
                 if let Some(asked) = calls.take() {
-                    let _ = tx.send(asked).await;
+                    let _ = tx.send(model.in_our_names(asked)).await;
                 }
                 Piece::Done
             } else {
