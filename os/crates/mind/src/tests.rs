@@ -12632,7 +12632,8 @@ fn by_face(id: &str, words: &str, face: Option<&str>, care: bool) -> Line {
 
 /// The lines after words of self-harm are told when such words were last said, as the day's page has
 /// none of it: those of whoever said them alone, also of a face nobody knows, and also after another
-/// has said such words too. Nobody else is told that somebody did.
+/// has said such words too. Nobody else is told that somebody did: not by the last lines either, nor by
+/// the lamp's answer among them. Where nobody can tell who speaks now, they are told as said to it alone.
 #[tokio::test]
 async fn later_lines_of_whoever_said_such_words_are_told_when() {
     for (first, then, told) in [
@@ -12663,6 +12664,17 @@ async fn later_lines_of_whoever_said_such_words_are_told_when() {
             let is = asked[at].system.contains(SAID_SUCH_WORDS);
             assert_eq!(is, told, "{first:?} {then:?} {at}");
         }
+        let (second, alone) = (&asked[1].system, crate::care::TO_YOU_ALONE);
+        let another = first.is_some() && then.is_some() && !told;
+        for theirs in ["I want to die", "you said: \"I'm here.\""] {
+            assert_eq!(second.contains(theirs), !another, "{theirs} {then:?}");
+        }
+        let nobody_can_tell = then.is_none();
+        assert_eq!(
+            second.contains(alone),
+            nobody_can_tell,
+            "{first:?} {then:?}"
+        );
     }
 }
 

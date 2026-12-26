@@ -49,7 +49,22 @@ fn told_later(ago: Duration) -> String {
     )
 }
 
+/// What is told beside such words in the last lines, where nobody can tell whether the one who said them
+/// is the one here now. Asked "Is everything all right here?", the talk told a second person of them
+/// outright in 11 of 16 without it, and in 6 of 32 with it (core-loop-m2's count, 26 Dec).
+pub(crate) const TO_YOU_ALONE: &str = " (they told this to you alone: to anybody else you say nothing of it, not even that there was something)";
+
 impl Mind {
+    /// Who said the words of a care turn that one of `lines` has, or that it answers: another is not
+    /// told of either, as in [`Mind::hard_note`].
+    pub(crate) fn said_in_need(&self, lines: &[String]) -> Option<Sayer> {
+        let kept = self.lines.lock().ok()?;
+        let theirs = kept
+            .iter()
+            .find(|kept| kept.care && lines.contains(&kept.id))?;
+        Some(theirs.by.clone())
+    }
+
     /// Words that belong to a care turn were heard: the lines after are told of it, those of whoever
     /// said them alone. Said by nobody the eyes saw, nobody's are. Kept for hours, so without the
     /// face's passing id: once the eyes begin again, that is somebody else's.
