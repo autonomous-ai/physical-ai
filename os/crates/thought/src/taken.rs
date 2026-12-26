@@ -68,7 +68,7 @@ impl Taken {
 
     /// One line on those done since `sat_us`, when they sat down; none without any.
     pub(crate) fn told(&self, sat_us: u64, now_us: u64) -> Option<String> {
-        const NOTHING: &str = "they sat on as before and said nothing to it";
+        const NOTHING: &str = "nothing seen or heard of it yet";
         let mut told: Vec<(Vec<String>, Option<String>)> = Vec::new();
         for done in self.0.iter().filter(|done| done.at_us >= sat_us) {
             let ago = for_how_long(now_us.saturating_sub(done.at_us));
@@ -124,7 +124,7 @@ mod tests {
         assert_eq!(
             taken.told(10 * MIN, 60 * MIN).unwrap(),
             "What you did of these since they sat down, and what they did then: rest-your-eyes 40 min \
-             ago, posture 35 min ago: they sat on as before and said nothing to it; sip-of-water 20 min \
+             ago, posture 35 min ago: nothing seen or heard of it yet; sip-of-water 20 min \
              ago: they drank 2 min later; stand-up 5 min ago: they spoke to you 1 min later.\n"
         );
         taken.forget();

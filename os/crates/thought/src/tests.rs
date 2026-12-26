@@ -3598,7 +3598,7 @@ async fn how_a_skill_was_taken_is_told_to_the_skill_question() {
     let second = picked(&mut stream, 180_000_000, &at(None), did).await;
     let what = "What you did of these since they sat down, and what they did then: sip-of-water";
     let told = model.asked().pop().unwrap();
-    let so = format!("{what} 1 min ago: they sat on as before and said nothing to it.\n");
+    let so = format!("{what} 1 min ago: nothing seen or heard of it yet.\n");
     assert!(told.contains(&so), "{told}");
     let dropped = ended(second[0].ask(), 182_000_000, "dropped, on_a_call, your ask");
     picked(&mut stream, 360_000_000, &at(Some(122_000_000)), dropped).await;
