@@ -118,7 +118,7 @@ jobs:
           cargo build --release --locked -p pai-sim -p pai-body -p pai-control -p pai-skills -p lamp-bridge \
             -p pai-phonon -p pai-ears -p pai-name -p pai-tasks \
             -p pai-schedule -p pai-expression -p pai-controls -p pai-world -p pai-posture -p pai-gate -p pai-light -p pai-attention -p pai-mind -p pai-thought -p pai-act \
-            -p pai-memory --features pai-tasks/sim-paths,pai-bus/sim-paths
+            -p pai-sound -p pai-speak -p pai-hear -p pai-turn-end -p pai-memory --features pai-tasks/sim-paths,pai-bus/sim-paths
           cargo build --release --locked -p pai-cloud --example forwarder
           cargo build --release --locked -p pai-update --bin lamp-update
       - name: pack, then run the unpacked bundle with the kit
@@ -164,13 +164,13 @@ jobs:
           pattern: lamp-sim-*
           merge-multiple: true
           path: bundles
-      - name: stage five checked archives on the pinned draft only
+      - name: stage seven checked archives on the pinned draft only
         working-directory: bundles
         run: |
           set -euo pipefail
           [[ "$TAG" =~ ^physical-ai-sdk-[0-9]+[.][0-9]+[.][0-9]+(rc[0-9]+)?$ ]]
           files=()
-          for part in linux-x64 macos-arm64 mujoco full-linux-x64 full-macos-arm64; do
+          for part in linux-x64 macos-arm64 mujoco voice-linux-x64 voice-macos-arm64 full-linux-x64 full-macos-arm64; do
             file="lamp-sim-$part.tar.gz"
             test "$(sha256sum "$file")" = "$(cat "$file.sha256")"
             files+=("$file" "$file.sha256")
