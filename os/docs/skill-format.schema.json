@@ -1158,10 +1158,6 @@
           "description": "A later trigger of the same skill on the same topic, by name, whose chance this one's run takes: its cooldown begins then (#5207). Only with `once_per_day`.",
           "type": "string",
           "pattern": "^[a-z0-9_]{1,64}$"
-        },
-        "stands_in_for_group": {
-          "description": "This `follows` word stands in for the nudges of its skill's own `[budget]` group (#5620): while the word is still to come their due chances wait, and their cooldowns begin with the word; never a `warning`. Once a window closes without the word, the group is not held again until it runs. Only with `follows`, in a skill with a `[budget]` group.",
-          "type": "boolean"
         }
       }
     },

@@ -7468,8 +7468,8 @@ trong lần ngồi.
 - **Trigger nào.** Một trigger `present` có `for` ít nhất một phút
   (`holds::KEPT_FROM_US`), không có `each`, `rise`, đường rearm hay
   `once_per_day`, trong một kỹ năng không có trigger nào làm việc cùng
-  trigger khác (`follows`, `instead_of`, `yields_to`,
-  `stands_in_for_group`): các lời nhắc sức khỏe (A sip of water, Rest your
+  trigger khác (`follows`, `instead_of`,
+  `yields_to`): các lời nhắc sức khỏe (A sip of water, Rest your
   eyes, Stand up, Stretch break, Wind down, Comfort break) và tương tự.
 - **Giữ cả các giới hạn của lời nhắc.** Những gì cản một lời nhắc nằm
   trong bộ nhớ, nên cùng tệp giữ chúng bên cạnh các lần giữ (`limits`,
@@ -7517,9 +7517,7 @@ trong lần ngồi.
   trong ngày địa phương này cho `per_day` cũng được giữ, như ngày của một
   nhóm `[budget]` (#9053, kiểm thử
   `the_wellbeing_days_count_is_kept_across_a_restart`; chỗ trả lại cho một
-  câu không ai nghe thì không được giữ, như chỗ `give_back_unsaid`). Chỉ một từ `stands_in_for_group` (không kỹ năng đi kèm
-  nào còn dùng) còn
-  chờ, hay một lần đọc dịch vụ đã liên kết còn đang chạy hoặc đã thực hiện
+  câu không ai nghe thì không được giữ, như chỗ `give_back_unsaid`). Chỉ một lần đọc dịch vụ đã liên kết còn đang chạy hoặc đã thực hiện
   trong ngày địa phương này (một lần mỗi ngày, #5288), vẫn khiến lần giữ
   của kỹ năng không được ghi, vì chúng không được giữ; nó bắt đầu lại sau
   lần khởi động lại, như trước. Vậy một lần giữ được lấy lại không bao giờ
@@ -8402,8 +8400,8 @@ Kiểm thử
 nói), `[quiet]`, `[active]`, `[rest]`, `[budget]` và `[present.budget]`;
 `[[while]]` đèn không nói của chúng là 10 giây (trước là 30 giây). Thời gian
 không đổi: A meal check 11:30–13:30 và 18:30–20:30, ngồi 75 phút; Quiet
-focus 45 phút cúi đầu rồi lần ngẩng lên, `cooldown` 180 phút. Quiet focus
-không còn `stands_in_for_group`, nên lời của nó không còn giữ lại Rest your
+focus 45 phút cúi đầu rồi lần ngẩng lên, `cooldown` 180 phút. Lời của Quiet focus
+không còn giữ lại Rest your
 eyes hay Sip of water: lúc ngẩng lên, mỗi lời nhắc đến hạn đều có thể nói,
 cách nhau một giờ của nhóm (`[stop] apart`, #9053; trước đó là một phút). Không kỹ năng đi kèm nào còn giữ một nhóm `[budget]`
 "wellbeing".

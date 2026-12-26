@@ -546,7 +546,7 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // Contract 0.328: a skill done by its page may have `"write"` in an account.
         "sdk-python/lampos/skill-format.schema.json" => Some((
             "9b7da564b75e6745658111726aee6b801f0a8431f42104c1832a09591e13c5cd",
-            "3240d1894b373c3edb3d3ebe2f00b1498b13e8eefa36c5767670b4d1fd18b6ec",
+            "0a180ad974bfb52159853ac6707223ab7aad5fd84595ba295fcedca04e6d24fc",
         )),
         // #11079: FakeLamp's `app.took` answers `taken` as the lamp does (only for a turn
         // `trigger()` named, once).

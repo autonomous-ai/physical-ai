@@ -187,10 +187,15 @@ fn the_mind_is_given_a_skills_brief_from_its_manifest() {
     let root = dir.path();
     let skills = root.join("skills");
     let shipped = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
-    copy(&of_the_tests("seen-drink"), &skills.join("seen-drink"));
+    // A core skill by a name the lamp once shipped is passed over, so it goes by another here.
+    copy(&of_the_tests("seen-drink"), &skills.join("sees-a-drink"));
+    let page = fs::read_to_string(skills.join("sees-a-drink/SKILL.md")).unwrap();
+    let page = page.replace("name: seen-drink", "name: sees-a-drink");
+    fs::write(skills.join("sees-a-drink/SKILL.md"), page).unwrap();
     copy(&shipped.join("smoky-air"), &skills.join("smoky-air"));
     let manifest: toml::Value =
-        toml::from_str(&fs::read_to_string(skills.join("seen-drink/skill.toml")).unwrap()).unwrap();
+        toml::from_str(&fs::read_to_string(skills.join("sees-a-drink/skill.toml")).unwrap())
+            .unwrap();
     let written = manifest["brief"].as_str().unwrap().to_owned();
     assert!(
         pai_msgs::SkillsBriefReply {
@@ -256,7 +261,7 @@ fn the_mind_is_given_a_skills_brief_from_its_manifest() {
             other => break other,
         }
     };
-    let given = ask(&mut client, "b1", json!({"skill": "seen-drink"})).unwrap();
+    let given = ask(&mut client, "b1", json!({"skill": "sees-a-drink"})).unwrap();
     let reply: pai_msgs::SkillsBriefReply = serde_json::from_value(given).unwrap();
     assert_eq!(reply.brief.as_deref(), Some(written.as_str()));
     assert_eq!(reply.check(), Ok(()));
@@ -265,7 +270,7 @@ fn the_mind_is_given_a_skills_brief_from_its_manifest() {
     assert_eq!(none, json!({"brief": null}));
     // Not the contract's shape: refused.
     assert!(ask(&mut client, "b3", json!({"skill": "Not A Skill"})).is_err());
-    assert!(ask(&mut client, "b4", json!({"name": "seen-drink"})).is_err());
+    assert!(ask(&mut client, "b4", json!({"name": "sees-a-drink"})).is_err());
     // The stream's list for its opening (contract 0.36): every skill, what it does in one line, and its steps by name when it has several;
     // a list that names a skill is refused.
     let listed = ask(&mut client, "b5", json!({"skill": "", "all": true})).unwrap();
@@ -274,7 +279,7 @@ fn the_mind_is_given_a_skills_brief_from_its_manifest() {
     assert_eq!(list.brief, None);
     let mut names: Vec<&str> = list.skills.iter().map(|one| one.skill.as_str()).collect();
     names.sort_unstable();
-    assert_eq!(names, ["seen-drink", "smoky-air"], "{listed}");
+    assert_eq!(names, ["sees-a-drink", "smoky-air"], "{listed}");
     for one in &list.skills {
         assert!(!one.does.is_empty() && !one.does.contains('\n'), "{listed}");
         assert!(!one.asked, "neither has a function: {listed}");
@@ -288,14 +293,14 @@ fn the_mind_is_given_a_skills_brief_from_its_manifest() {
         "act",
     )
     .unwrap();
-    let off = json!({"skills": ["seen-drink"], "to": "off"});
+    let off = json!({"skills": ["sees-a-drink"], "to": "off"});
     let told = ask(&mut turner, "t1", off).unwrap();
-    assert_eq!(told["skills"], json!({"seen-drink": "off"}));
+    assert_eq!(told["skills"], json!({"sees-a-drink": "off"}));
     let listed = ask(&mut client, "b7", json!({"skill": "", "all": true})).unwrap();
     let list: pai_msgs::SkillsBriefReply = serde_json::from_value(listed.clone()).unwrap();
     for one in &list.skills {
         let stands = match one.skill.as_str() {
-            "seen-drink" => pai_msgs::SkillTurn::Off,
+            "sees-a-drink" => pai_msgs::SkillTurn::Off,
             _ => pai_msgs::SkillTurn::On,
         };
         assert_eq!(one.turned, Some(stands), "{listed}");
@@ -309,7 +314,7 @@ fn the_mind_is_given_a_skills_brief_from_its_manifest() {
         ask(
             &mut client,
             "b6",
-            json!({"skill": "seen-drink", "all": true})
+            json!({"skill": "sees-a-drink", "all": true})
         )
         .is_err()
     );

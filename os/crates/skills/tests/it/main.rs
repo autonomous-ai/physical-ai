@@ -33,7 +33,6 @@ mod seen;
 mod shared;
 mod skills;
 mod skills_call;
-mod stands_in;
 mod store;
 mod task_no_yes;
 mod the_world;

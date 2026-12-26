@@ -3804,7 +3804,7 @@ fn a_condition_changed_by_a_reload_begins_again() {
 fn a_folder_beginning_with_a_dot_is_passed_over() {
     let dir = tempfile::tempdir().unwrap();
     skill_with(dir.path(), ".draft", "not toml at all");
-    welcome_back_with(dir.path(), "needs", "needs");
+    copy(&of_the_tests("curtsy"), &dir.path().join("curtsy"));
     let (skills, errors) = load_all(dir.path());
     assert_eq!(skills.len(), 1);
     assert!(errors.is_empty(), "{errors:?}");
