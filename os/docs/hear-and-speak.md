@@ -29,7 +29,7 @@ It says what it is given, at once, stops when told, and tells what was heard.
 |---|---|
 | `speak/say` (it serves it; `pai-act`, `pai-mind`, `pai-body`, `pai-cloud`, `pai-control`, `pai-seen`, `pai-skills`, `pai-bridge` for people's programs, and setup's units ask) | The words: a line, or a talk in pieces as they are written, with marks; or a recording by its file, which needs no network |
 | `gate/hold`, scope `speak` or `all` | The gate says no: it ends its words and takes none |
-| `gate/senses` | The slide is shut or a person muted the lamp: it ends what it says, whoever's words they are, and begins nothing (`shut`) |
+| `gate/senses` | The senses are shut: it begins nothing (`shut`). When a person shut them, by the slide, a mute or "go to sleep", it also ends what it says, whoever's words they are, and stays silent until a gate says otherwise. Shut by a fault (`controls_gone`, `unknown`), what sounds goes to its end |
 | `act/request`, a stop, from `pai-gate` | Somebody said or pressed stop, or laid a hand on its head while it speaks: it ends its words |
 | `hearing/turn` | Somebody begins a line: the connection to its voice is opened, and from then on it is silent, until it is known what the line was. A line without words was nothing, and it goes on |
 | `call/verdict` | Whom that line was for. For the lamp: its words are over, and the mind answers; until that is heard it thinks. For somebody else: it goes on where it stopped |
@@ -248,7 +248,9 @@ the first build that has it. The state of 26 December, 14:30; what isn't here an
 | Who said a line (`who`, `face`, `faced`), so that nothing personal is kept while nobody is known | `world/a-talk-stays-open-6`, being built | no | World |
 | What people's own programs read: `voice/heard`, `voice/said`, `voice/mute`, `room/state`, the camera's picture | `blue/bridge-joined` `3532199b77` | no | the laptop team |
 | What people's own programs have it say | none yet | no | the laptop team |
-| The half hour after somebody said that they are in need: no greeting, no news, no words of a skill or a program that nobody asked for | the fact is 0.339; `pai-act`'s half none yet | no | Brain Loop |
+| The half hour after somebody said that they are in need: no greeting, no news, no words of a skill or a program that nobody asked for | `brain-loop/in-need-holds` `51dce3377c`, over 0.339 | no | Brain Loop |
+| "Forget everything about me" also takes the logs the lamp kept past a restart (`/var/lib/pai-journal`: setup's, the last two boots', a fault's last lines) | none yet | no | Stage |
+| Those logs end an hour after the first talk, by setup's own record; the last lines of a hearing, a mind or a voice that failed are kept | `hearing-dec-22/logs-without-the-old-voice` | no | Hearing |
 | A mute ends what sounds, whoever's words they are, and nothing begins; a microphone that can't hear is no writer | `hearing-dec-22/muted-before-it-sounds` `adc95e4b17` | no | Hearing |
 | The connection to its voice is open before the first words | `hearing-dec-22/voice-ready-early` `0bc56874e4` | no | Hearing |
 | How a feeling sounds, in its sentence | `hearing-dec-22/feeling-on-every-sentence` `200d0a4363` | no | Mood 2, Hearing |

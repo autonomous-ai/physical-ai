@@ -154,6 +154,8 @@ pub struct Serve {
     hold_until: Option<u64>,
     /// Until when the gate's word that the senses are shut is good.
     shut_until: Option<u64>,
+    /// A person shut them. That stands until a gate says otherwise: one that stops, or is gone, hasn't lifted it.
+    muted: bool,
     turn_until: Option<u64>,
     /// The line somebody is saying, or said last.
     line: Option<String>,
@@ -211,6 +213,7 @@ impl Serve {
             bus: bus.clone(),
             hold_until: None,
             shut_until: None,
+            muted: false,
             turn_until: None,
             line: None,
             passed: None,
@@ -517,14 +520,16 @@ impl Serve {
         }
         for message in waiting(&mut self.doors.senses) {
             if let Ok(senses) = message.parse::<GateSenses>() {
-                // A gate that begins anew is no person's mute: its words stop as its hold does.
-                let shut = !senses.open && senses.why.as_deref() != Some(GateSenses::STOPPING);
-                self.shut_until = shut.then(|| lasts(GateSenses::LASTS));
+                // A gate that stops says nothing of a mute, neither yes nor no.
+                if senses.why.as_deref() != Some(GateSenses::STOPPING) {
+                    self.shut_until = (!senses.open).then(|| lasts(GateSenses::LASTS));
+                    self.muted = senses.shut_by_a_person();
+                }
             }
         }
         self.shut_until.take_if(|by| *by <= monotonic_us());
-        if self.shut_until.is_some() {
-            self.desk.shut();
+        if self.muted || self.shut_until.is_some() {
+            self.desk.shut(self.muted);
         }
     }
 
