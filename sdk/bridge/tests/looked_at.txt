@@ -24,7 +24,7 @@ voice/decision: request kind tools task engine stage first_reply_ms host_request
 voice/exchange: request calls words_ms cue_ms chat_first_ms first_answer_audio_ms sent reply
 voice/heard: text finished locale request
 voice/line: text by source app request cut scope ask own answers
-voice/now: answers at_us owed
+voice/now: answers at_us owed silent heard
 voice/phrase: of mark at_us ended
 voice/playout: stamp session_id turn request start_us end_us level
 voice/progress: stamp session_id turn request state accepting_input event first_audio_us audio_generation held face offline hidden tapped accent
