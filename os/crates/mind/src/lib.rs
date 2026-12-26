@@ -301,7 +301,12 @@ fn over_note(line: &Line, told: bool) -> String {
 
 /// The lines said to the lamp before `line` and not answered yet, as the model is told them: who
 /// said each, beside who said `line`, and how long ago. Nothing when there is none.
-fn earlier_note(line: &Line, world: Option<&Value>, now_us: u64) -> String {
+fn earlier_note(
+    line: &Line,
+    world: Option<&Value>,
+    now_us: u64,
+    moved_for: impl Fn(&str) -> Option<String>,
+) -> String {
     if line.earlier.is_empty() {
         return String::new();
     }
@@ -324,7 +329,7 @@ fn earlier_note(line: &Line, world: Option<&Value>, now_us: u64) -> String {
             continue;
         }
         text.push_str(&format!(
-            "\n- {ago} s ago, {who}: \"{}\"{}{}",
+            "\n- {ago} s ago, {who}: \"{}\"{}{}{}",
             earlier.words.replace('"', "'").replace(['\n', '\r'], " "),
             if earlier.early {
                 " (as first heard: some words may be wrong or missing)"
@@ -335,7 +340,10 @@ fn earlier_note(line: &Line, world: Option<&Value>, now_us: u64) -> String {
                 MISNAMED
             } else {
                 ""
-            }
+            },
+            moved_for(&earlier.line)
+                .map(|moved| format!(" (you have moved for it already: {moved})"))
+                .unwrap_or_default()
         ));
     }
     text

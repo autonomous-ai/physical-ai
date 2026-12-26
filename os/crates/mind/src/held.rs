@@ -280,6 +280,13 @@ impl Held {
         })
     }
 
+    /// The moves asked for `line` and not refused, as the model wrote them. The line still wants its
+    /// answer, and without this a dance they have seen was danced once more for it.
+    pub fn moved_for(&self, line: &str) -> Option<String> {
+        let asked = self.asked.lock().ok()?;
+        moved(asked.iter().find(|asked| asked.line == line)?)
+    }
+
     /// The voice's `cut`, as the next line comes: an answer nobody heard promised them nothing.
     pub fn told_unheard(&self, cut: Option<&CutHeard>) {
         if let Some(cut) = cut.filter(|cut| cut.unheard)
@@ -550,14 +557,28 @@ What they say now may be about it, ask for the rest, or be about something new.)
     )
 }
 
+/// The moves `asked` for and not refused: nobody saw one that was.
+fn moved(asked: &Asked) -> Option<String> {
+    let moves = asked
+        .acts
+        .iter()
+        .filter(|called| crate::acts::is_a_move(called.name()) && called.not_done.is_none());
+    let moves: Vec<_> = moves.map(|called| called.act.as_str()).collect();
+    (!moves.is_empty()).then(|| moves.join("; "))
+}
+
 /// What the model is told of `asked`, a line whose answer the voice played nothing of: the acts
 /// asked for it, and its words, if any were written.
 fn unheard(asked: &Asked, worded: Option<&str>) -> String {
-    // What it only looked up or moved for it, it may ask again: the answer to that is gone.
+    // What it only looked up for it, it may ask again: the answer to that is gone. A move they saw.
+    let moved = moved(asked);
     let deeds = asked.acts.iter().filter(|called| called.is_a_deed());
     let (not_done, done): (Vec<_>, Vec<_>) = deeds.partition(|called| called.not_done.is_some());
     let mut told = format!("- \"{}\"", asked.words);
-    if not_done.is_empty() && done.is_empty() {
+    if let Some(moved) = &moved {
+        told.push_str(&format!(" You have moved for it already: {moved}."));
+    }
+    if not_done.is_empty() && done.is_empty() && moved.is_none() {
         told.push_str(" You have asked for nothing to be done for it.");
     }
     if !done.is_empty() {
@@ -701,12 +722,24 @@ mod tests {
         };
         held.answering("l-1", "What do I have to do today?", 10);
         held.acted("l-1", "c-1", "list_reminders {}".to_owned());
-        held.acted("l-1", "c-2", "set_pose {\"pose\":\"curious\"}".to_owned());
-        assert!(!held.has_acted("l-1"));
+        assert_eq!(held.moved_for("l-1"), None);
         let note = held.unheard(&cut, None).expect("told");
         assert!(note.contains("What do I have to do today?"), "{note}");
         assert!(note.contains("asked for nothing"), "{note}");
         assert!(!note.contains("done twice"), "{note}");
+        // A move they saw is told, and lets no line go. One that was refused nobody saw.
+        let dance = "act {\"name\":\"dance_529\"}";
+        held.acted("l-1", "c-2", dance.to_owned());
+        held.acted("l-1", "c-4", "look {\"at\":\"left\"}".to_owned());
+        held.not_done("l-1", "c-4", "waiting_for_a_hand", None);
+        assert!(!held.has_acted("l-1"));
+        assert_eq!(held.moved_for("l-1").as_deref(), Some(dance));
+        let note = held.unheard(&cut, None).expect("told");
+        assert!(
+            note.contains("moved for it already: act {\"name\":\"dance_529\"}.")
+                && !note.contains("asked for nothing"),
+            "{note}"
+        );
         held.acted("l-1", "c-3", "set_timer {\"minutes\":10}".to_owned());
         assert!(held.has_acted("l-1"));
         let note = held.unheard(&cut, None).expect("told");

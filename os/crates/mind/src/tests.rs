@@ -10889,13 +10889,14 @@ async fn two_lines_taken_together_get_one_answer_to_both() {
 }
 
 /// A question whose answer had no word yet as a short sound came for a line: 5.4 s in the making, in its
-/// third round with the model (the main test lamp, 26 Dec 14:31). Looked something up for it or done it,
-/// the next answer knows of it.
+/// third round with the model (the main test lamp, 26 Dec 14:31). Looked something up for it, moved or
+/// done it, the next answer knows of it.
 #[tokio::test]
 async fn a_question_whose_answer_had_not_begun_is_told_with_the_next_line() {
     let timer = json!({"label": "tea", "seconds": 60});
     for (name, args, done) in [
         ("list_reminders", json!({}), false),
+        ("act", json!({"name": "happy_wiggle"}), false),
         ("set_timer", timer, true),
     ] {
         let stage = Stage {
@@ -10930,6 +10931,8 @@ async fn a_question_whose_answer_had_not_begun_is_told_with_the_next_line() {
         let told = format!("{}{}", last.system, last.words);
         assert!(told.contains("what's up for me today?"), "{name}: {told}");
         assert_eq!(told.contains("done twice"), done, "{name}: {told}");
+        let moved = told.contains("moved for it already: act {\"name\":\"happy_wiggle\"}");
+        assert_eq!(moved, name == "act", "{name}: {told}");
     }
 }
 
@@ -12186,7 +12189,7 @@ fn a_call_with_no_words_beside_a_newer_line_is_told_as_one() {
         early: false,
         face: None,
     }];
-    let told = earlier_note(&newer, None, 3_000_001);
+    let told = earlier_note(&newer, None, 3_000_001, |_| None);
     assert!(
         told.ends_with("3 s ago, someone called you, and no words of it came to you"),
         "{told}"
