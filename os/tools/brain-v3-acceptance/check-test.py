@@ -1568,7 +1568,7 @@ def first_minute_test():
     expect("first-pause: the cut stamped at the wait's own instant, after it on the bus, passes (World c7982069339)",
            pause_scene(quiet_ms=0), 0, "PASS speaking-at-the-wait")
 
-    def hold_scene(then=None, hold=True, early=False, lifts_s=0.4, guessed=False, gate=True, spoke=False, moved_in_hold=False, beat=False):
+    def hold_scene(then=None, hold=True, early=False, lifts_s=0.4, guessed=False, gate=True, spoke=False, moved_in_hold=False, beat=False, word=None, done_s=23.4):
         """`stop sound` at 22 s over the lamp's answer; `then` is None (silent), "wait" (at 26 s, go on at 30 s) or "stop"."""
         r = Recording().world(4.0)
         r.add(15.0, "voice/heard", {"text": "Hey Lamp, tell me about the history of lamps.", "finished": True})
@@ -1582,6 +1582,11 @@ def first_minute_test():
         if hold:
             r.add(22.1, "gate/hold", {"scopes": ["move"], "why": "maybe_stop"})
         r.add(22.2, "voice/state", {"state": "listening"})
+        if word:   # the ears read the sound itself at 23.2 s, long before its line's words; done with at `done_s`
+            r.add(23.2, "hearing/word", {"word_us": 22 * S, "from_us": 20 * S, "until_us": int(22.5 * S), "words": word})
+            r.add(done_s, "gate/hold", {"scopes": ["all"] if then == "stop" else [], "why": "stop" if then == "stop" else None})
+            if then == "stop":
+                r.stop(done_s, "l-stop")
         if early:   # let go by a clock, before its words are in
             r.add(25.1, "gate/hold", {"scopes": [], "why": None})
         if then == "wait":
@@ -1593,7 +1598,7 @@ def first_minute_test():
             r.add(30.5, "voice/state", {"state": "speaking"}).add(34.0, "voice/state", {"state": "resting"})
         elif then == "stop":
             r.add(26.0, "voice/heard", {"text": "stop", "finished": True})
-            if gate:
+            if gate and not word:
                 r.stop(26.2, "l-stop")
             r.add(26.3, "voice/state", {"state": "resting"})
             if spoke:
@@ -1641,6 +1646,13 @@ def first_minute_test():
     expect("first-hold-stop: held until its words are in, passes", hold_scene("stop"), 0, "PASS held-until-known")
     expect("first-hold-stop: let go before its words are in fails", hold_scene("stop", early=True), 1, "FAIL held-until-known")
     expect("first-hold-wait: let go before its words are in fails", hold_scene("wait", early=True), 1, "FAIL held-until-known")
+    for then in ("stop", "wait"):
+        expect(f"first-hold-{then}: settled by the ears' reading of the sound, passes", hold_scene(then, word=then), 0,
+               "PASS held-until-known")
+    expect("first-hold-wait: let go before the ears have read the sound fails", hold_scene("wait", word="wait", done_s=22.9), 1,
+           "FAIL held-until-known")
+    expect("first-hold-wait: let go as the ears read another word fails", hold_scene("wait", word="lamps"), 1, "FAIL held-until-known")
+    expect("first-hold-stop: a stop only 1.5 s after the ears read it fails", hold_scene("stop", word="stop", done_s=24.7), 1, "FAIL gate-stop")
     expect("first-hold-stop: no stop asked fails", hold_scene("stop", gate=False), 1, "FAIL gate-stop")
     expect("first-hold-stop: speaking after the stop fails", hold_scene("stop", spoke=True), 1, "FAIL stays-stopped")
 
