@@ -33,15 +33,15 @@ one picture for one ask, is.
 | Topic | Kind | Written by |
 |---|---|---|
 | `body/joint_states` | – | `pai-body` |
+| `call/verdict` | kept | `pai-mind` |
 | `gate/senses` | kept | `pai-gate` |
+| `hearing/line` | event | `pai-mind`, `pai-voice` |
 | `humans/bodies/tracked` | – | – |
 | `humans/hands/wanted` | – | `pai-control` |
 | `mic2/audio` | – | `pai-voice` |
 | `seen/opt_in` | – | `pai-seen` |
 | `voice/activity` | – | `pai-voice` |
-| `voice/heard` | – | `pai-voice` |
 | `voice/state` | – | `pai-voice` |
-| `voice/turn` | – | `pai-voice` |
 
 From the hardware: the camera.
 

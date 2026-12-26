@@ -1003,10 +1003,10 @@ pub enum StopBy {
 /// `act/request` since 0.151 ([`GateStop::asks`], [`GateStop::of`]):
 /// every output's act under way when it comes ends now, a person's own
 /// included, which no `gate/hold` scope ever holds. After it the gate also
-/// holds `all` (why `stop`) until someone speaks to the lamp or touches it,
-/// and for [`GateStop::HOLDS`] at least, so the lamp's own acts don't start
-/// back up by themselves. Said once for each stop, and never kept: a
-/// reader acts on each `id` once.
+/// holds `all` (why `stop`) for [`GateStop::HOLDS`], so what was in hand
+/// doesn't start again as it ends; `pai-thought` is told of the stop, and
+/// decides when the lamp is itself again. Said once for each stop, and never
+/// kept: a reader acts on each `id` once.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GateStop {
     /// The stop's id: the line's for a stop said on a line, `said-<at_us>`
@@ -1029,8 +1029,7 @@ impl GateStop {
     /// A stop, or the verdict that says it, older than this when read is not
     /// acted on.
     pub const FRESH: Duration = Duration::from_secs(1);
-    /// How long `gate/hold` holds `all` after a stop at the least: past it,
-    /// until someone speaks to the lamp or touches it.
+    /// How long `gate/hold` holds `all` after a stop.
     pub const HOLDS: Duration = Duration::from_secs(3);
     /// `gate/hold`'s why while it holds after a stop.
     pub const WHY: &str = "stop";
@@ -1334,9 +1333,9 @@ impl GateHold {
     /// A hold older than this holds nothing.
     pub const LASTS: Duration = Duration::from_secs(3);
     pub const SCOPES_MOST: usize = 16;
-    /// `why` while it holds `move` because the lamp may have been told to
-    /// stop (contract 0.67): the stop model heard "stop" or "wait" and the
-    /// line's words haven't told which.
+    /// `why` while it holds `move` and `speak` because the lamp may have been
+    /// told to stop (contract 0.67): the stop model heard "stop" or "wait" and
+    /// the line isn't known yet for what it was.
     pub const MAYBE_STOP: &str = "maybe_stop";
 
     pub fn declaration() -> Declaration {

@@ -112,7 +112,9 @@ impl Kept {
     /// Which of `decisions` had its words cut by the person, the newest kept: the voice's
     /// outcome of the words caused by it ended `cut`, by `person` (a say the person cut in on),
     /// or a reply the voice said for it and stopped (pai-world's `reply`, which names no one).
-    /// A cut by a higher claim or by the mind's own cancel is no person's.
+    /// A cut by a higher claim or by the mind's own cancel is no person's. Nor is such a reply once the
+    /// voice said the decision's words to their end: a talk that made room was cut there by the mind,
+    /// and its rest said after it (contract 0.275).
     pub fn cut_of(&self, decisions: &[String]) -> Option<String> {
         let said = self.said.lock().ok()?;
         said.outcomes
@@ -124,6 +126,7 @@ impl Kept {
                     .cause
                     .as_ref()
                     .filter(|cause| decisions.contains(cause))
+                    .filter(|cause| outcome.what != crate::repair::REPLY || !said.whole(cause))
                     .cloned()
             })
     }
@@ -134,13 +137,25 @@ impl Said {
         let mut newest = self.outcomes.iter().rev();
         newest.find(|outcome| outcome.ask == ask)
     }
+
+    /// Whether the words of `decision` were said to their end, by the voice's own word of the last of them.
+    fn whole(&self, decision: &str) -> bool {
+        let mut newest = self.outcomes.iter().rev();
+        newest
+            .find(|end| {
+                end.who == pai_msgs::Actor::Voice
+                    && end.what != crate::repair::REPLY
+                    && end.cause.as_deref() == Some(decision)
+            })
+            .is_some_and(|end| end.outcome == Went::Did)
+    }
 }
 
 /// The actors whose outcomes are taken, as their units run (`deploy/product`): those the mind asks,
 /// pai-tasks among them (the run of an agent task), pai-light (how a light asked for went, contract
 /// 0.28), and the two that end its words. A writer left out has its outcomes refused by the bus
 /// here, unseen.
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+#[cfg_attr(any(not(target_os = "linux"), test), allow(dead_code))]
 const ACTORS: &[pai_bus::Writer] = &[
     pai_bus::Writer::new("pai-body.service", "pai"),
     pai_bus::Writer::new("pai-actions.service", "pai"),
@@ -171,14 +186,14 @@ fn subscribe_works(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
 }
 
 /// `robot/outcome`'s reader: on Linux it takes an outcome only from one of the actors.
-#[cfg(target_os = "linux")]
-fn subscribe(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
+#[cfg(all(target_os = "linux", not(test)))]
+pub(crate) fn subscribe(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
     bus.subscribe_from(RobotOutcome::TOPIC, SUBSCRIBER, RobotOutcome::TYPE, ACTORS)
 }
 
-/// Off Linux no sender is named, so a writer list would take nothing.
-#[cfg(not(target_os = "linux"))]
-fn subscribe(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
+/// Off Linux, and in a test, no sender is named, so a writer list would take nothing.
+#[cfg(any(not(target_os = "linux"), test))]
+pub(crate) fn subscribe(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
     bus.subscribe_typed(RobotOutcome::TOPIC, SUBSCRIBER, RobotOutcome::TYPE)
 }
 

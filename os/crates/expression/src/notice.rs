@@ -108,6 +108,8 @@ pub struct Said {
     pub name: Option<u64>,
     /// Whether the newest line is over and may well have been for somebody else ([`to_others`]).
     pub to_others: bool,
+    /// The light that shows, whoever asked for it, under any sign of its own.
+    pub light: Option<Light>,
 }
 
 impl Said {
@@ -116,6 +118,9 @@ impl Said {
             line: line_for_it(view).map(str::to_owned),
             call: call(view).map(str::to_owned),
             to_others: to_others(view),
+            light: (view.lamp.as_ref())
+                .and_then(|lamp| lamp.light.as_ref())
+                .map(|shows| shows.light.clone()),
             name: view.signals.as_ref().and_then(|now| {
                 let nearly = now.nearly_name.map(|near| near.at_us);
                 nearly.max(now.name.map(|name| name.at_us))
@@ -382,7 +387,9 @@ impl Notice {
         }
         if sign.is_some() || (calls.is_some() && self.named.is_none()) {
             let first = at_first();
-            let light = at_its_name(person.unwrap_or(&first))?;
+            // From the light one sees: over another's the person's own would ask for what is there already.
+            let shows = said.light.as_ref().or(person);
+            let light = at_its_name(shows.unwrap_or(&first))?;
             let mut ask = lift(CALLED, &light, clock_id, now_us, LOOK_US);
             // Its name said again while the light is up is one ask, asked on.
             if let Some(now) = &self.named {
@@ -603,6 +610,27 @@ mod tests {
         Said {
             name: Some(at_us),
             ..Said::default()
+        }
+    }
+
+    /// Over their white 5 an answer has marked a warm one, which shows still as they call again: asked from their own light,
+    /// its lift would be that very warm light, and nobody would see it.
+    #[test]
+    fn its_name_lifts_the_light_that_shows() {
+        let person = white(5);
+        for shows in [Light::new(true, "warm", 5).unwrap(), white(2), white(5)] {
+            let mut notice = Notice::default();
+            named(&mut notice, (0, S), &Said::default(), &person);
+            let said = Said {
+                light: Some(shows.clone()),
+                ..signed(S)
+            };
+            let asks = named(&mut notice, (S, 2 * S), &said, &person);
+            let args = &asks[0].2.action.args;
+            let lift = (asks[0].2.action.what.as_str(), args["level"].as_u64());
+            assert_ne!(lift, (shows.colour.as_str(), Some(shows.level.into())));
+            let wanted = at_its_name(&shows).unwrap();
+            assert_eq!(lift, (wanted.colour.as_str(), Some(wanted.level.into())));
         }
     }
 

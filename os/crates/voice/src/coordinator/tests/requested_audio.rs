@@ -725,7 +725,11 @@ fn a_held_line_is_said_resting_on_voice_state() {
         (false, false, Voice::Thinking),
         (false, true, Voice::Listening),
     ] {
-        out.state(voice_phase(test.snapshot, None, held, late), monotonic_us());
+        out.state(
+            voice_phase(test.snapshot, None, held, late),
+            false,
+            monotonic_us(),
+        );
         let message = bus.latest(VoiceState::TOPIC).unwrap().unwrap();
         assert_eq!(
             message.parse::<VoiceState>().unwrap().state,
@@ -749,6 +753,7 @@ fn requested_audio_keeps_voice_state_non_resting_until_final_retirement() {
                 false,
                 false,
             ),
+            test.reply.as_ref().is_some_and(Reply::remark),
             monotonic_us(),
         );
         let message = bus.latest(VoiceState::TOPIC).unwrap().unwrap();

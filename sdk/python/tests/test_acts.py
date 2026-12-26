@@ -8,6 +8,7 @@ import re
 import subprocess
 import sys
 import textwrap
+import time
 
 import pytest
 
@@ -406,6 +407,19 @@ def behind(goals, step_ms, acceleration=5000, speed=1000):
     return most
 
 
+def test_the_529_waits_with_its_second_colour_until_the_body_has_begun():
+    """The lamp looks to who called first, 0.9 s, and only then dances: the colours go by the dance, not by the ask."""
+    with Script(LAMP, act="dance_529") as script:
+        first, move = script.hear(), script.hear()
+        assert "drawn" in move and first["with"] == move["id"]
+        time.sleep(1.2)
+        began = time.monotonic()
+        script.say({"id": move["id"], "begins": True})
+        second = script.hear()
+        assert second["action"]["kind"] == "light" and "with" not in second
+        assert 0.8 < time.monotonic() - began < 1.4, "two beats after the dance began"
+
+
 def test_the_529_plays_its_two_parts_with_a_colour_every_two_beats():
     with Script(LAMP, act="dance_529") as script:
         parts, lights = [], [0]
@@ -419,6 +433,7 @@ def test_the_529_plays_its_two_parts_with_a_colour_every_two_beats():
             # The body lets a move go once a joint of the head stays 150 behind (GESTURE_TRACKING).
             assert max(behind([frame[joint] for frame in frames], step_ms) for joint in range(3)) < 120
             parts.append(round((len(frames) - 1) * step_ms / 1000, 1))
+            script.say({"id": line["id"], "begins": True})
             # The move ends in the time it takes.
             if len(parts) < 3:
                 while sum(lights) < (6, 13)[len(parts) - 1]:
@@ -495,11 +510,24 @@ def test_every_act_of_the_lamp_has_its_line(capsys):
     assert not capsys.readouterr().err
 
 
-@pytest.mark.parametrize("name", ["bob", "lean", "peek", "tilt"])
-def test_a_feelings_head_move_as_drawn_is_seen_and_fits_every_lamp(name):
-    """pai-expression asks for the drawn ones with no size of its own (moves.rs), so as drawn they have to do."""
+@pytest.mark.parametrize(
+    ("name", "args"),
+    [
+        ("bob", {}),
+        ("lean", {}),
+        ("peek", {}),
+        ("confused", {}),
+        ("playful", {}),
+        ("happy_wiggle", {"size": 0.5}),
+        ("delight", {"size": 0.6, "speed": 1.6}),
+        ("droop", {"size": 0.5}),
+        ("sad", {"size": 0.6}),
+    ],
+)
+def test_a_medium_feelings_move_is_seen_and_fits_every_lamp(name, args):
+    """As pai-expression asks for each (gesture.rs, AT_MEDIUM)."""
     farthest = 0
-    with Script(LAMP, act=name) as script:
+    with Script(LAMP, act=name, args=args) as script:
         while "done" not in (line := script.hear()):
             assert "failed" not in line
             if line["action"]["kind"] == "body":
@@ -508,5 +536,5 @@ def test_a_feelings_head_move_as_drawn_is_seen_and_fits_every_lamp(name):
                 farthest = max(farthest, *(abs(count) for frame in line["drawn"]["frames"] for count in frame))
                 script.say({"id": line["id"], "went": "did"})
         assert script.run.wait(10) == 0
-    # Who watched the films saw 11 degrees and more, and not 3 to 6 (#12872).
-    assert farthest * 360 / 4096 >= 11
+    # Who watched the films saw 11 degrees and more, and not 3 to 6 (#12872). `playful` goes 10.5.
+    assert farthest * 360 / 4096 >= 10

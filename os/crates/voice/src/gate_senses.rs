@@ -99,7 +99,7 @@ struct Newest {
     open: bool,
     why: Option<String>,
     /// When the gate began saying this shut, with this why: its republishes
-    /// keep it, a change of why or a gap past [`GateSenses::LASTS`] begins it again.
+    /// keep it, a change of why or a gap past `LASTS` begins it again.
     shut_since_us: u64,
 }
 
@@ -262,7 +262,7 @@ impl Senses {
                 }
             }
             // Whatever ended the reads, nothing stale can open meanwhile: a
-            // value is good only for its life from when it was read.
+            // value is good only for `LASTS` from when it was read.
             thread::sleep(RETRY_EVERY);
         }
     }
@@ -344,10 +344,10 @@ mod tests {
         assert_eq!(senses.word(10_000_000), Word::Unheard);
     }
 
-    /// A fresh open opens; it goes stale after its life, as a killed gate's
+    /// A fresh open opens; it goes stale after `LASTS`, as a killed gate's
     /// does, and a fresh open after that opens again.
     #[test]
-    fn a_fresh_open_opens_for_its_life_and_a_return_reopens() {
+    fn a_fresh_open_opens_while_it_lasts_and_a_return_reopens() {
         let senses = Senses::asked_for_test();
         let at = 1_000_000;
         senses.heard(Some(&said(true, None)), at);

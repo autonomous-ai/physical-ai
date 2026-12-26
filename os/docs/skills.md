@@ -1468,13 +1468,13 @@ run began and has one of `if_heard` among its whole words, any case, an entry of
 with those words in a row; else the model is answered with `told` as an
 error, and nothing is done. Whole words (Seventh on #1012): "danc" matched
 "guidance" and "again" "against". `voice/heard` is an event topic, so the
-bus keeps no latest of it: `pai-skills` subscribes to it when a loaded
-skill has `[again]`, and reads what is queued before it answers a call.
+bus keeps no latest of it: `pai-skills` listens when a loaded
+skill has `[again]` (to `hearing/line`, below), and reads what is queued before it answers a call.
 The voice says what it hears in pieces, and `pai-skills` joins them as
 the voice's thread does (`crates/voice/src/thread.rs`, `person`): a piece
 is added to the last, whitespace as one space and at most 300 bytes, and
 a piece after one with `finished: true`, or more than 20 s after the last,
-begins another. So "Lamp, do it again," then " please." is asked, and "one"
+begins another. Pieces that name their line (`request`) have all its words so far, so the next takes the place of the last. So "Lamp, do it again," then " please." is asked, and "one"
 then " more" is "one more". What was heard began when its first piece came, so the ask's own words, finished after its call, and a noise joined to an ask never finished, unlock nothing (the reviewer, 01:56). Words still coming (`finished: false`) count,
 as the call may come before the end.
 The window is counted from when the last run began, the moment the call
@@ -3506,6 +3506,9 @@ core = []       # a core skill's alone (kind = "core"): its core-only grants
   ["own_move"] requires kind = core: ...`. Each grant is checked again
   where its call leaves the program, like every other permission.
 
+- **`voice/heard` is told by `pai-skills`.** It makes it for the skills from `hearing/line`, which no skill
+  may read: `text`, `finished` and `request` (when the line began), at a pause and once the line is over.
+  Not what was typed or came from a computer, and never the words of a care turn.
 - **At load.** Every topic the skill reads must be in `topics`: those its
   triggers and `[[while]]` conditions name, `humans/faces/tracked` for a
   look at a face, and `voice/heard` for a tool's `[again]` (what a person

@@ -94,7 +94,7 @@ pub const LIPS_LEAST_OPEN: usize = 2;
 /// look's must reach to be fit.
 pub const LIPS_EYES_SHARE: f32 = 0.8;
 /// With `PAI_EYES_SPEAKING=on` too, `on` reads a face speaking only while
-/// the voice hears a line (`voice/heard`, from its first words until
+/// the voice hears a line (`hearing/line`, from its first words until
 /// [`crate::mesh::AFTER_LINE_US`] after it is finished; the eyes are told by
 /// [`Mouths::set_line_heard`]): with no line heard, a `yes` is `no`
 /// ([`Reason::NotHeard`]). While one is heard, the mesh window is `yes` when
@@ -580,7 +580,7 @@ impl Mouths {
         }
     }
 
-    /// [`HEARD_ENVIRONMENT`] off: the eyes could not read `voice/heard`, so
+    /// [`HEARD_ENVIRONMENT`] off: the eyes could not read `hearing/line`, so
     /// the read is as without it.
     pub fn drop_heard(&mut self) {
         self.heard = false;

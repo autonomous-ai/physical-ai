@@ -3,8 +3,8 @@
 //! has been heard and the lamp has said nothing for 45 seconds, and the
 //! voice says it is resting.
 //!
-//! It is judged from what the voice says on the bus: `voice/heard` and
-//! `voice/said`, a message with each piece of text heard or said, and
+//! It is judged from what the voice says on the bus: `hearing/line`,
+//! what somebody says, `voice/line`, what the lamp said, and
 //! `voice/state`, resting, listening, thinking or speaking, said when it
 //! changes and once a second. "Listening" is the voice hearing someone, so
 //! anything but resting is someone in a turn. A voice that says nothing on
@@ -21,7 +21,7 @@
 //! the gate (`gate/senses`, shut for the slide), by the same 3 s.
 //!
 //! Pure: it is told what was heard and when, and asked at a time.
-use pai_msgs::{Voice, VoiceMute};
+use pai_msgs::{HearingLine, SaidLine, Voice, VoiceMute};
 use std::time::Duration;
 
 /// How long nobody has been heard or answered before the voice is switched.
@@ -33,10 +33,22 @@ pub const BETWEEN_TURNS: Duration = Duration::from_secs(5);
 /// known any more.
 pub const STATE_LASTS: Duration = Duration::from_secs(3);
 
+/// Where words heard and said are told, and each one's type.
+pub const SPEECH: [(&str, &str); 2] = [
+    (HearingLine::TOPIC, HearingLine::TYPE),
+    (SaidLine::TOPIC, SaidLine::TYPE),
+];
+
+/// Whether a message of [`SPEECH`] has words: a line heard with none is a sound.
+pub fn is_speech(message: &pai_bus::Message) -> bool {
+    message.header.topic != HearingLine::TOPIC
+        || (message.parse::<HearingLine>()).is_ok_and(|line| line.said_aloud().is_some())
+}
+
 /// Something the voice said on the bus.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Heard {
-    /// A piece of text heard (`voice/heard`) or said (`voice/said`).
+    /// Words heard (`hearing/line`) or said (`voice/line`).
     Speech,
     /// Its state (`voice/state`).
     State(Voice),

@@ -364,7 +364,10 @@ A base URL on `campaign-api.autonomous.ai` ending in `/ai` is given `/v1`
   targets), `vad_events=true`, and
   `keyterm=Lamp`, as V1 boosts the lamp's name: without it, on lamp-52e6,
   "Hey Lamp" came back as "Palin", "Palan" and "Len", and the model took
-  the question for other people's talk. After it, one `keyterm` each for
+  the question for other people's talk. Then `keyterm=Hey+Lamp`, the name as
+  it is called, as the reading at the line's end asks too: ten calls the test
+  lamp heard, each cut two ways and read by that way in, had the name 6 times
+  of 20 without it and 12 with it (26 Dec 2026). After it, one `keyterm` each for
   `PAI_SECOND_KEY_TERMS` in the voice service's environment,
   comma-separated (at most 20, each at most 40 bytes of letters in any
   script, digits, spaces, `-`, `.` and `'`; refused at the worker's start
@@ -2017,8 +2020,8 @@ that follows their cut care turn, below), never on its own.
   the hold holds, an answer's gesture is a nod or nothing: no greeting,
   laugh, surprise or headshake, and no lively fill. Nothing a skill or app
   reads changes.
-- **The body keeps still** (#7689 part 2, `BodyLink::quiet`): the voice
-  tells the body `{"quiet":true}` on its own mood socket while the hold
+- **The body keeps still** (#7689 part 2, `Care::told`): the voice
+  says `still` on `voice/care` while the hold
   holds, so it makes no shift at rest, plays a plain nod only (any other
   gesture, a skill's, a paired computer's or an app's, is dropped and its
   asker told only `held`) and pai-control's lease stands back as in a

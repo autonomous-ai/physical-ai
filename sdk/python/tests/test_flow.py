@@ -59,6 +59,27 @@ def test_nothing_more_is_said_once_the_move_is_not_made(end):
     assert said == []
 
 
+def test_a_beat_is_counted_from_when_the_body_begins_the_move():
+    robot = Robot(motion.Library(LAMP), lambda ask: None)
+
+    async def act():
+        one = Flow([(3, LOW), (6, {})], beat=0.4)
+        one.play(robot)
+        loop = asyncio.get_running_loop()
+        beat = asyncio.create_task(one.at(1))
+        await asyncio.sleep(3 * one.beat)
+        assert not beat.done(), "the body looks somewhere else first"
+        began = loop.time()
+        robot.began("1")
+        robot.began("1")  # said twice, it began once
+        await beat
+        assert loop.time() - began == pytest.approx(one.beat, abs=0.1)
+        robot.ended("1", End("did"))
+        await one.at(9)
+
+    asyncio.run(act())
+
+
 def test_two_shapes_alike_are_a_stillness_and_one_between_two_others_is_passed_through():
     still = Flow([(2, LOW), (4, LOW), (6, {})], follow=0)
     middle = [pose["elbow"] for i, pose in enumerate(still.poses) if 2 <= i * still.beats / (len(still.poses) - 1) <= 4]

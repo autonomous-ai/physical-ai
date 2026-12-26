@@ -694,6 +694,13 @@ stop model; the offline replay example below still does.
 - **On the lamp,** 26 Dec 2026: a story over its speaker, twice, and 80 lines
   with "stop" played over it from 1 m. The program's own listener, at its 0.7,
   heard 30 in `mic2/audio` and 57 in `mic2/over_voice`.
+- **The lamp's own sound is nobody speaking.** A word counts only with speech
+  beside it, and who writes the sound says of each block whether what is left in it is
+  the lamp's own (`own`, 0.276): 30 ms on end have to be somebody's, though not
+  the very 30 ms that are speech. On three of the lamp's recordings that takes
+  its own false stops from 2 to 0 and keeps the 56 of 80 "stop"s heard over a
+  story. `pai-voice` says it here too, until `pai-sound` is on the lamp. Where
+  it isn't known, all speech counts.
 - **Its listener** is `pai-name`'s own code: the
   same front end, steps and leading silence. The two front-end files are
   the ones installed for the name. `stop.onnx` is built into the program.

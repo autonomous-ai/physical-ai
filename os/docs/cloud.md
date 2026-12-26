@@ -3251,7 +3251,7 @@ says `onboarding_page_supported: true` then, and `onboarding_page_version:
   the colour set: "Blue it is! That's your first skill. Tap Next in the
   app." (a fixed map of the ten light colours, `warm` said "Warm white");
   a dance or a colour not in it: "That's your first skill. Tap Next in the
-  app." A turn said to the lamp (`voice/turn`, answered; never its words)
+  app." A turn said to the lamp (`call/verdict`, settled and open; never its words)
   that changes no light within 8 s gets, once per Try page: "Want to try a
   skill? Say turn blue.", never while a dance plays (`act/now`). Ends and turns
   are events, of which the bus keeps no last value, so the page subscribes
