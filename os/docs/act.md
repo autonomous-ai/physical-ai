@@ -149,8 +149,8 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
   its queue. An act of work that `pai-tasks` doesn't say is refused as `unknown_work`: nobody could tell
   whether a stop has ended it. That is known only from what `pai-tasks` said since the act was asked: topics have no
   order between them, so an act may come before the word that names its work, though that word was said first. Until
-  then it waits, in its order (`waits`), and is weighed as that word comes, within a second, by a stop said meanwhile
-  too. With no word for 8 s `pai-tasks` isn't there, and it is refused as well.
+  then its call of `act/ask` is kept, unanswered and in its order, and weighed as that word comes, within a second. It is
+  kept no longer than its asker waits.
 - `kind: withdraw` from an agent with its own work's number as `what` ends that work here: its move under
   way and its light end, what waits leaves its queue, and nothing asked for it later gets a turn. Any
   other `what` is an act of the same work.
