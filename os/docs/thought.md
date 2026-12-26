@@ -155,6 +155,9 @@ with all its fields, isn't told twice.
   ago. The step under way as it came is let go, as it began without knowing it (`stops.rs`). The gate holds the lamp's
   own acts for three seconds after it; from then on it is the stream's to judge when to do
   something again (contract 0.283).
+- **That it was told to wait,** as something that happened, and from then on in every moment, with how long ago, until
+  somebody speaks to it or touches it (`signals.told_to_wait`, contract 0.346). What it was at is among what happened, as
+  cut short. The gate holds nothing after a "wait": whether to ask if it should go on, and when, is the stream's to judge.
 - **What the world said** (`world/events`): new in one moment, and in the history after it, so a knock is
   still known ten minutes later. An event that says only that somebody talks (`WorldEventKind::is_of_a_line`:
   `talking`, `paused`, `conversation`, their ends, `called`, `faced_line`) isn't kept: the line itself is.

@@ -1456,6 +1456,7 @@ impl Act {
                     scopes: scopes.clone(),
                     why: None,
                     word_us: None,
+                    told_to_wait: None,
                 }),
             world_holds: self
                 .world_at
@@ -1727,7 +1728,13 @@ impl Act {
         self.stopped = Some(stop.id.clone());
         self.alone.stopped();
         self.record.stop(stop, now_us);
-        let mut dropped = self.turns.stop(stop.said(), stop.at_us);
+        // Work for an agent goes on after a "wait", only what it had on the robot ends.
+        let waits = stop.by == pai_msgs::StopBy::Wait;
+        let mut dropped = if waits {
+            self.turns.wait(stop.said(), stop.at_us)
+        } else {
+            self.turns.stop(stop.said(), stop.at_us)
+        };
         let turns = &self.turns;
         self.pieces.stop(|ask| turns.has(ask));
         dropped.extend(self.phrases.let_go(|request| turns.ended_by_stop(request)));
@@ -1744,7 +1751,7 @@ impl Act {
         // the app's, a computer's and the mood's are other askers' claims, and
         // a stop leaves them (Peter-actor's 18:56 on #12464).
         let over = still_lit(&mut self.lit, stop.said(), pai_ipc::monotonic_us());
-        for light in &over {
+        for light in over.iter().filter(|_| !waits) {
             self.turns.stop_work_of(&light.ask);
         }
         self.give_back(&stop.id, over);
@@ -1752,7 +1759,9 @@ impl Act {
             if self.turns.has_head(&playing.request.id) {
                 self.playing = Some(playing);
             } else {
-                self.turns.stop_work_of(&playing.request.id);
+                if !waits {
+                    self.turns.stop_work_of(&playing.request.id);
+                }
                 // As the parts say it of a move a stop cut.
                 let by = Some(("person".to_owned(), None));
                 self.act_over(playing, Went::Cut, "stopped", by, now_us);
@@ -4452,6 +4461,7 @@ mod tests {
                 scopes: Vec::new(),
                 why: None,
                 word_us: None,
+                told_to_wait: None,
             }),
             ..turns::Gate::default()
         };
@@ -4780,6 +4790,7 @@ mod tests {
                 scopes: Vec::new(),
                 why: None,
                 word_us: None,
+                told_to_wait: None,
             }),
             ..turns::Gate::default()
         };
@@ -4871,6 +4882,7 @@ mod tests {
                 scopes: Vec::new(),
                 why: None,
                 word_us: None,
+                told_to_wait: None,
             }),
             ..turns::Gate::default()
         };
@@ -4986,6 +4998,7 @@ mod tests {
                 scopes: Vec::new(),
                 why: None,
                 word_us: None,
+                told_to_wait: None,
             }),
             ..turns::Gate::default()
         };
@@ -5461,6 +5474,7 @@ mod tests {
                 scopes: Vec::new(),
                 why: None,
                 word_us: None,
+                told_to_wait: None,
             }),
             ..turns::Gate::default()
         };
@@ -5568,6 +5582,7 @@ mod tests {
                 scopes: scope.map(str::to_owned).into_iter().collect(),
                 why: None,
                 word_us: None,
+                told_to_wait: None,
             }),
             ..turns::Gate::default()
         };
@@ -5659,6 +5674,7 @@ mod tests {
                 scopes: Vec::new(),
                 why: None,
                 word_us: None,
+                told_to_wait: None,
             }),
             ..turns::Gate::default()
         };

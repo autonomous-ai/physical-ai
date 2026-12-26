@@ -111,7 +111,7 @@ người đồng ý ở câu sau) thuộc #11875, không nằm trong danh sách 
   thì không phải lệnh dừng (một tiếng lách cách): hết tạm dừng, câu đó được chốt là không dừng cũng không tạm dừng, và
   câu trả lời được nói tiếp như sau mọi âm thanh như vậy, kể cả khi lệnh tạm dừng đã làm đèn im trước khi
   câu đó bắt đầu. Nếu không đọc được âm thanh, hoặc chỉ có bộ
-  nhận dạng hay bỏ sót tiếng "stop" nhỏ đọc được (`words_unknown`), thì vẫn tạm dừng.
+  nhận dạng hay bỏ sót tiếng "stop" nhỏ đọc được (`words_unknown`), thì đó là một lời bảo dừng, và câu trả lời kết thúc.
 - **Câu trả lời** đi ra qua **`act/ask`** từng đoạn, mỗi câu trả lời là một lời nói (`talk`, hợp đồng
   0.153, 0.160), và `pai-act` chuyển từng đoạn cho giọng nói: bộ óc tự bắt đầu khi `pai-mind` chốt câu đó là nói với đèn, với lời mà `hearing/line` có. Mỗi
   đoạn là những gì viết thêm từ đoạn trước, nhiều nhất 900 byte, đoạn cuối có `ended`. Giọng nói nói
@@ -335,6 +335,9 @@ bàn tay nào gọi, ngay khi câu nói xong ([call.md](../call.md)). Nó đư�
 thế nào, những gì đã nói trước đó, cả lời của chính đèn, và câu vừa nói cùng với lời chính đèn đang nói lúc nghe câu ấy
 (`voice/saying`, [hợp đồng 0.356](../contract/0.356.md)). Giọng nói được gọi là
 "voice A" và "voice B", không bao giờ bằng mã hay tên.
+Khi trong tiếng của câu có âm giống "stop" hoặc "wait" (`stop/heard`) mà lời không nói rõ, nó được trả lời thêm `stop` hoặc `wait`,
+và được cho biết hai từ ấy nghĩa là gì: người ta chỉ muốn đèn dừng, hoặc chỉ muốn đèn chờ. Câu nào muốn nhiều hơn
+("Wait, what did she say?") là `lamp`. Nếu lúc ấy đèn đang nói, nó còn được trả lời `own`: đó là giọng của chính đèn vọng lại qua micro.
 Khi tai đã nói nó chắc bao nhiêu là có người nói (`person_sure`, [hợp đồng 0.306](../contract/0.306.md)), sau câu ấy nó
 được bảo điều nào dễ xảy ra hơn, người hay tiếng động như của động cơ đèn, và nó được trả lời thêm `nobody`.
 
