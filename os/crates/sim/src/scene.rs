@@ -1224,6 +1224,11 @@ pub fn play_with(
     // its reuse of ids after brief gaps. The print alone distinguishes people.
     let mut setup_ids =
         std::env::var_os("SETUP_TEST_TRACKS").map(|_| pai_eyes::bus_out::Ids::default());
+    // Reviewer 4: one person sits behind the speaker. At most one
+    // is visible, but the speaker is closer. The two boxes overlap.
+    let leaning = std::env::var("SETUP_LEAN")
+        .ok()
+        .map(|offset| offset.parse::<f32>().unwrap());
     let mut played = Played {
         length,
         ..Played::default()
@@ -1461,6 +1466,13 @@ pub fn play_with(
         // As wide as a real face so tall, and cut where the picture ends, as the eyes' box is. They
         // hardly find one more than half outside.
         let middle = 0.5 + side;
+        let (tall, middle) = match leaning {
+            Some(offset) if person.face == 1 => {
+                (tall, middle + offset * tall * pai_msgs::FACE_WIDE_BY_TALL)
+            }
+            Some(_) => (tall * 0.65, middle),
+            None => (tall, middle),
+        };
         let half = tall * pai_msgs::FACE_WIDE_BY_TALL / 2.0;
         let mut faces = if person.in_view && (0.0..=1.0).contains(&middle) {
             vec![Face {
