@@ -566,7 +566,7 @@ pub struct MindState {
     /// What it last saw (0.162): a step's `seeing`, and when the picture it was shown was taken.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub saw: Option<MindNotice>,
-    /// How the people there seemed (0.350): the `people` of the newest step that was shown a picture and
+    /// How the people there seemed (0.353): the `people` of the newest step that was shown a picture and
     /// said anything of them, and when that was taken. It goes as `saw` does.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub people: Option<MindNotice>,

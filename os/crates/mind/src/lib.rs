@@ -1361,7 +1361,7 @@ pub const SEES_NOTHING: &str =
 /// What the thinking is aware of, as `world/state` has it (`signals.mind`, contract 0.162), and what it
 /// saw: the camera's pictures go to the stream alone, so its words for them are the talker's eyes
 /// ("what's on my desk?" was answered "Let me look", and nothing came: the main test lamp, 23 Dec).
-/// So are its words for how the people there looked: "I'm fine" from somebody who has been crying (0.350).
+/// So are its words for how the people there looked: "I'm fine" from somebody who has been crying (0.353).
 /// The held feeling comes separately from the world. Each part with how long before `now_us` it was so, never "now": a picture 40 s old was told
 /// as what it sees now (seam 4, 24 Dec). None before it noticed anything, and nothing from before
 /// `forgot_us`, when memory last forgot.
