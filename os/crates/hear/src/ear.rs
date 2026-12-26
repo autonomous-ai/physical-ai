@@ -129,8 +129,8 @@ struct Ear {
     next: Option<JoinHandle<Option<Stream>>>,
     /// A talk with the lamp is open.
     in_talk: bool,
-    /// The line in which something like the lamp's name was heard last.
-    named: Option<String>,
+    /// Better words that came while they paused in a line nobody had called yet: which, since when they paused, and the words.
+    held: Option<(String, u64, String)>,
     /// Where the open line's sound goes.
     sound: Option<mpsc::UnboundedSender<Sound>>,
     readings: Vec<Reading>,
@@ -243,10 +243,24 @@ impl Ear {
         }
     }
 
-    /// Something like the lamp's name was heard, however unsure `pai-name` is: the line is read again from its pause on,
-    /// should it turn out to be a call. It calls nothing by itself.
-    fn named(&mut self) {
-        self.named = self.lines.open().map(str::to_owned);
+    /// The open line is called, or something like the lamp's name was heard in it, however unsure `pai-name` is, which calls
+    /// nothing by itself: the better reading begins, at once if they pause. One the better reader hears needs none.
+    fn begins_better(&mut self) {
+        if self.lines.open_by() == Some(HeardBy::Parakeet) {
+            self.give(Sound::Called);
+        }
+    }
+
+    /// Tells the better words at the pause they are in, if the line is called by now.
+    fn tells_better(&mut self) {
+        let called = |(line, ..): &mut (String, u64, String)| {
+            self.lines.open() == Some(line.as_str()) && self.again.comes(line)
+        };
+        if let Some((_, until_us, words)) = self.held.take_if(called)
+            && let Some(line) = self.lines.better(until_us, &words)
+        {
+            self.say_line(&line);
+        }
     }
 
     /// A connection for the next line, unless there is one.
@@ -303,16 +317,8 @@ impl Ear {
                 if !self.judges().is_empty() {
                     self.turn.ask(since_us);
                 }
-                let first = self.lines.open_by() == Some(HeardBy::Parakeet);
-                let comes =
-                    |line: &str| self.again.comes(line) || self.named.as_deref() == Some(line);
-                let called = first && self.lines.open().is_some_and(comes);
                 let spoke = self.turn.spoke();
-                self.give(Sound::Pause {
-                    since_us,
-                    spoke,
-                    called,
-                });
+                self.give(Sound::Pause { since_us, spoke });
             }
             Step::Resumed => {
                 self.asked = None;
@@ -488,13 +494,9 @@ impl Ear {
                     }
                 }
                 Heard::First(Told::Better(until_us, words)) => {
-                    // Begun for a sound like the name, it is kept for the line's end unless something calls it.
-                    if self.lines.open() == Some(line.as_str())
-                        && self.again.comes(&line)
-                        && let Some(line) = self.lines.better(until_us, &words)
-                    {
-                        self.say_line(&line);
-                    }
+                    // Begun for a sound like the name, it is told to nobody unless something calls the line.
+                    self.held = Some((line, until_us, words));
+                    self.tells_better();
                 }
                 Heard::First(Told::Broke(why)) => log(&format!("line {line}: {why}")),
                 Heard::First(Told::Read(read)) => self.first(&line, read),
@@ -619,6 +621,10 @@ impl Ear {
             let begun = begun.map(|at| self.ahead.swap_remove(at).1);
             self.read_again(coming, begun.unwrap_or_default());
         }
+        if verdict.called.open && self.lines.open() == Some(verdict.line.as_str()) {
+            self.begins_better();
+            self.tells_better();
+        }
         let again = &self.again;
         self.ahead.retain(|(line, _)| again.keeps(line));
     }
@@ -658,6 +664,7 @@ impl Ear {
         self.over_voice.shut();
         self.words.clear();
         self.ahead.clear();
+        self.held = None;
         // Told, and nothing more may be read of them.
         let over = std::mem::take(&mut self.over);
         for line in over.iter().chain(&self.again.shut()) {
@@ -760,7 +767,7 @@ pub fn serve(
         began_us: 0,
         next: None,
         in_talk: false,
-        named: None,
+        held: None,
         sound: None,
         readings: Vec::new(),
         over: Vec::new(),
@@ -817,7 +824,7 @@ pub fn serve(
         }
         while let Some(message) = names.recv(Duration::ZERO)? {
             if message.parse::<NameHeard>().is_ok() {
-                ear.named();
+                ear.begins_better();
             }
         }
         let now = Instant::now();

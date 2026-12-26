@@ -21,14 +21,15 @@ pub const LAST_WORDS: Duration = Duration::from_secs(1);
 #[derive(Debug)]
 pub enum Sound {
     Heard(Vec<i16>),
-    /// The person pauses since `since_us`: what has been said so far is asked for. A line that was `called` will be
-    /// read again whole, and that begins here: if nobody speaks after the pause, this is all of it. `spoke`: when that
-    /// was, in seconds of the line's sound.
+    /// The person pauses since `since_us`: what has been said so far is asked for. `spoke`: when that was, in seconds of
+    /// the line's sound.
     Pause {
         since_us: u64,
         spoke: f64,
-        called: bool,
     },
+    /// The line is called, or may be: it will be read again whole. That begins at each pause from now on, and at once if
+    /// they pause already: if nobody speaks after the pause, this is all of it.
+    Called,
     /// They went on.
     Speaks,
     /// The line is over, its last speech at `spoke` seconds of its sound.
@@ -113,6 +114,8 @@ pub async fn read(
     let mut ahead = Ahead::new();
     // Since when they paused as that began, until it is told.
     let mut ahead_of = None;
+    // Since when they pause, until the whole reading of a called line has begun there.
+    let (mut called, mut unread) = (false, None);
     if live.is_none() {
         told(Told::Broke("no live connection as it began".into()));
     }
@@ -120,6 +123,11 @@ pub async fn read(
     // They are quiet since a pause all of whose words are here: these are the line's words.
     let mut said_all = false;
     let spoke = loop {
+        if called && let Some(since_us) = unread.take() {
+            let (whole, sound) = (whole.clone(), sound.clone());
+            ahead.spawn(async move { whole_read(&whole, &sound).await });
+            ahead_of = Some(since_us);
+        }
         // What it was asked at a pause is here, or won't come.
         if let Some((since_us, rest)) = pause {
             let here = live.is_some() && rest.is == Is::Here;
@@ -138,21 +146,18 @@ pub async fn read(
                 let taken = match next {
                     None => return None,
                     Some(Sound::Over { spoke }) => break spoke,
+                    Some(Sound::Called) => {
+                        called = true;
+                        true
+                    }
                     Some(Sound::Speaks) => {
+                        unread = None;
                         (pause, said_all) = (None, false);
                         (ahead, ahead_of) = (Ahead::new(), None);
                         true
                     }
-                    Some(Sound::Pause {
-                        since_us,
-                        spoke,
-                        called,
-                    }) => {
-                        if called {
-                            let (whole, sound) = (whole.clone(), sound.clone());
-                            ahead.spawn(async move { whole_read(&whole, &sound).await });
-                            ahead_of = Some(since_us);
-                        }
+                    Some(Sound::Pause { since_us, spoke }) => {
+                        unread = Some(since_us);
                         let rest = live.as_mut().map(|live| Rest::ask(live, &words, spoke));
                         let taken = rest.is_none_or(|rest| rest.is_some());
                         // Without the live reading it is told at once that nobody can say.
@@ -382,7 +387,6 @@ mod tests {
                     says.send(Sound::Pause {
                         since_us: 7,
                         spoke: 1.0,
-                        called: false,
                     })
                     .unwrap();
                     // They go on once the words by the pause are told.
@@ -433,7 +437,6 @@ mod tests {
         says.send(Sound::Pause {
             since_us: 7,
             spoke: 1.0,
-            called: false,
         })
         .unwrap();
         let reads = read(Some(live), &whole, sounds, |one| tells.send(one).unwrap());
@@ -447,24 +450,31 @@ mod tests {
         assert_eq!(last, Some(words("Hey Lamp.")));
     }
 
-    /// A line called already is read whole from its pause on: told there, and it goes with the line when that is over in the
-    /// pause. When they go on, what was read of half a line is let go.
+    /// A called line is read whole from its pause on, or from the moment in it when it is called: told there, and it goes with
+    /// the line when that is over in the pause. When they go on, what was read of half a line is let go.
     #[tokio::test]
     async fn a_called_lines_better_words_are_told_at_its_pause() {
-        for goes_on in [false, true] {
+        for (goes_on, before) in [(false, true), (true, true), (false, false)] {
             let whole = whole("200 OK", "Hey Lamp, what's this?").await;
             let live = live(&["Hey Lamp what is", "not asked for"], Then::Stays).await;
             let (says, sounds) = mpsc::unbounded_channel();
             let (tells, mut told) = mpsc::unbounded_channel();
             says.send(Sound::Heard(vec![9; 16_000])).unwrap();
             says.send(Sound::Heard(vec![0; 3_200])).unwrap();
-            says.send(Sound::Pause {
+            let pause = Sound::Pause {
                 since_us: 7,
                 spoke: 1.0,
-                called: true,
-            })
-            .unwrap();
-            let reads = read(Some(live), &whole, sounds, |one| tells.send(one).unwrap());
+            };
+            let mut comes = [Sound::Called, pause];
+            if !before {
+                comes.reverse();
+            }
+            // Called twice, it is read once.
+            for sound in comes.into_iter().chain([Sound::Called]) {
+                says.send(sound).unwrap();
+            }
+            // Nobody listens any more once the better words are here.
+            let reads = read(Some(live), &whole, sounds, |one| drop(tells.send(one)));
             let speaks = async move {
                 let better = loop {
                     if let Some(Told::Better(since_us, words)) = told.recv().await {

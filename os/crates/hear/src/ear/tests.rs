@@ -706,6 +706,56 @@ fn a_talks_lines_are_heard_by_the_better_reader() {
     }
 }
 
+/// The mind can't tell from the first words before the pause, or only a sound like the name was heard: called in its pause, the
+/// line is read again there and then, and its better words are told while they still pause. Not once it is over.
+#[test]
+fn a_line_called_in_its_pause_has_its_better_words_there() {
+    for (at, named) in [("late", false), ("held", true)] {
+        let mut room = Room::new(at);
+        let bus = Bus::new(&room.root).unwrap();
+        let mut names = bus
+            .publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), "name")
+            .unwrap();
+        room.senses(true);
+        room.hears(500, true);
+        let line = room.line().unwrap().line;
+        room.hears(500, true);
+        room.hears(300, false);
+        if named {
+            // Told only now, though it was heard before the pause.
+            let weak = serde_json::json!({"hearing": 1, "score": 0.6, "ago_ms": 300});
+            names.publish_json(monotonic_us(), &weak).unwrap();
+            let next =
+                async { tokio::time::timeout(Duration::from_secs(3), room.asked.recv()).await };
+            assert!(room.runtime.block_on(next).expect("read ahead").is_some());
+        }
+        while let Some(message) = room.lines.recv(Duration::from_millis(200)).unwrap() {
+            let line: HearingLine = message.parse().unwrap();
+            assert!(line.again.is_none(), "nobody called it yet");
+        }
+        let called = serde_json::json!({"line": line, "called": {"open": true, "why": "name"}, "waited_ms": 1,
+            "at_us": monotonic_us(), "settled": false});
+        room.verdicts.publish_json(monotonic_us(), &called).unwrap();
+        // The first words may be told once more before them.
+        let better = loop {
+            let line = room.line().expect("the better words in the pause");
+            if line.again.is_some() {
+                break line;
+            }
+        };
+        assert_eq!(
+            (better.again, better.words.as_deref(), better.r#final),
+            (Some(ReadAgain::Better), Some("better words"), false)
+        );
+        room.hears(1_000, false);
+        assert_eq!(room.over().again, Some(ReadAgain::Coming));
+        assert_eq!(room.over().words.as_deref(), Some("better words"));
+        while room.asked.try_recv().is_ok() {
+            assert!(!named, "read a second time");
+        }
+    }
+}
+
 /// Something like the lamp's name, far under the bar: the better reading begins at the pause and is told to nobody while
 /// nothing calls the line. Called once it is over, its better words are there without another reading.
 #[test]
