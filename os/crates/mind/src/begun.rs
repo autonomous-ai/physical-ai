@@ -297,7 +297,7 @@ impl Mind {
                     self.apps_running(),
                     self.app_phrases(),
                     self.skills_listed(),
-                    self.search_tool()
+                    self.search_tool(true)
                 )
             }),
             timed(self.last_lines(&answering)),
