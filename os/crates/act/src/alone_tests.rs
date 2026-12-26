@@ -5,7 +5,7 @@ use crate::Act;
 use pai_bus::{Bus, action::Server, caller::Caller, monotonic_us};
 use pai_msgs::{
     ActRequest, CallVerdict, GateHold, GateSenses, HearingLine, HearingTurn, MindDecision,
-    NameHeard, SpeakerPlay, SpeakerPlayed, trouble,
+    NameHeard, SpeakerPlay, SpeakerPlayed, VoiceMute, trouble,
 };
 use pai_speak::{
     keep::{Keep, parts},
@@ -73,6 +73,7 @@ fn speak(bus: &Bus, at: String, kept: &Path) -> Serve {
         stops: typed(ActRequest::TOPIC, ActRequest::TYPE),
         hold: typed(GateHold::TOPIC, GateHold::TYPE),
         senses: typed(GateSenses::TOPIC, GateSenses::TYPE),
+        mute: typed(VoiceMute::GATE_TOPIC, VoiceMute::TYPE),
         turns: typed(HearingTurn::TOPIC, HearingTurn::TYPE),
         verdicts: typed(CallVerdict::TOPIC, CallVerdict::TYPE),
         decisions: typed(MindDecision::TOPIC, MindDecision::TYPE),
