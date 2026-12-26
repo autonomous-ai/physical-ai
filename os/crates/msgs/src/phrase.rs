@@ -183,9 +183,9 @@ impl VoiceSaying {
 /// any words.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VoiceNow {
-    /// The line, from when its answer is asked until that answer is over or
-    /// cut; none while the voice answers nobody. The id is
-    /// `hearing/line`'s.
+    /// The line, from when it is settled as said to the lamp, before its answer
+    /// is asked, until that answer is over or cut, or none comes; none while the
+    /// voice answers nobody. The id is `hearing/line`'s.
     pub answers: Option<String>,
     /// When it was so, on the host's monotonic clock.
     pub at_us: u64,
