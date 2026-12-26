@@ -14524,6 +14524,71 @@ async fn its_own_words_go_into_a_talk_of_others_as_a_guests_would() {
     }
 }
 
+/// Beside somebody in need (contract 0.339) its own words are said when they are of a danger and tell nothing of
+/// anybody, by two questions of all it is about to say: a secret in the second sentence keeps the first back too.
+/// With no answer to either they are kept, and nothing is asked of words nobody waits to hear. Else it is no
+/// matter.
+#[tokio::test]
+async fn beside_somebody_in_need_a_danger_is_said_and_no_secret() {
+    let word = |word: &str| Turn::says(&[word]);
+    let hangs = || word("").ending(crate::model::End::Hang);
+    let fire = vec!["The pan is on fire!"];
+    let both = vec!["The pan is on fire! ", "And he told me he wants to die."];
+    for (what, says, asked, in_need, said) in [
+        ("a danger", &fire, [word("yes"), word("No.")], true, true),
+        (
+            "a secret with it",
+            &both,
+            [word("yes"), word("yes")],
+            true,
+            false,
+        ),
+        ("a remark", &fire, [word("no"), word("no")], true, false),
+        (
+            "nobody says if it's a danger",
+            &fire,
+            [hangs(), word("no")],
+            true,
+            false,
+        ),
+        (
+            "nobody says if it tells on them",
+            &fire,
+            [word("yes"), hangs()],
+            true,
+            false,
+        ),
+        (
+            "nobody in need",
+            &fire,
+            [word("no"), word("yes")],
+            false,
+            true,
+        ),
+    ] {
+        let mut turns = vec![Turn::says(says)];
+        turns.extend(asked);
+        let (mind, model, _, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
+        if in_need {
+            mind.place.goes_on(std::time::Instant::now());
+        }
+        let talk = json!({"id": "s-7-1", "what": "tell them of the pan"});
+        let talk = mind.talk_of(&serde_json::from_value(talk).unwrap());
+        let by = std::time::Instant::now() + Duration::from_secs(2);
+        let decision = mind.talk_by(talk, by, |_| {}).await;
+        assert_eq!(decision.said, said, "{what}");
+        assert_eq!(!stage.said.lock().unwrap().is_empty(), said, "{what}");
+        let quiet = (!said).then_some(moment::quiet::HELD);
+        assert_eq!(decision.quiet.as_deref(), quiet, "{what}");
+        let asks = model.asked();
+        assert_eq!(asks.len(), if in_need { 3 } else { 1 }, "{what}");
+        for ask in &asks[1..] {
+            let means = format!("The lamp means to say: \"{}\"", says.concat());
+            assert_eq!(ask.words, means, "{what}");
+        }
+    }
+}
+
 /// A line whose words are those had while it was being said is told as such (contract 0.133), and
 /// any other is not.
 #[tokio::test]
