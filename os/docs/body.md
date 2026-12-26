@@ -83,8 +83,10 @@ run on a lamp.
   (`a_lamp_found_standing_whose_start_is_refused_folds_then_lets_go`). It
   is refused as before, arm up and held, when the arm itself cannot be
   folded: its profile read fails, it has torque off, another flag, or an
-  overload that stays, or the head does not take hold. A joint found hot or
-  loaded still lets go of all five at once.
+  overload that stays, or the head does not take hold. So is a joint found hot
+  or loaded on a lamp that stands: it folds first
+  (`found_standing_with_its_head_hot_or_loaded_it_folds_before_it_is_let_go`).
+  On one that lies folded all five are let go at once, as before.
 - With `--torque on` (off unless given) it first takes hold of a joint it
   would otherwise refuse because its torque is off: the three it commands
   always, the shoulder and the elbow only for a lamp given `--stand`. A
@@ -124,10 +126,11 @@ run on a lamp.
 
 ## When it stops
 
-After every step it reads all five joints. The run ends, the present positions
-are written as the three goals so that nothing keeps pushing, then, as V1,
-torque off (40, 0) is written once to each of the five so that the lamp is
-let go, and nothing is written after that, when:
+After every step it reads all five joints. On a fault it tries to hold
+the measured positions to stop pushing. With a standing configuration
+it checks the arm before releasing the motors (register 40, value 0).
+Without that configuration the common fault exit still releases all five.
+The following conditions end the run.
 
 | What is seen | Bound |
 | --- | --- |
@@ -139,37 +142,71 @@ let go, and nothing is written after that, when:
 | A read, or a write, that fails on every step for half a second (25 steps) | missing, late, malformed or unexpected bytes |
 | An arm goal outside its joint's window, or too far in one step (below) | refused before it is written, at once |
 
-The same let-go ends every run that stops on a surprise, not only one in
-the loop: taking hold, a profile or force limit that does not write or read
-back at start (a read-back with no clean answer is asked three times in all,
-20 ms apart, before it counts, #6591; one that answers a wrong value counts at
-once), a wake that does not reach home, and a shoulder that does
-not come down when it is lowered all end with torque off on all five, after
-the hold where there is one. Every way a run ends passes through one place
-(`run_alive`) that does this. It is not done when the body is asked to
-stop (unless `--let-go-at-stop on`, below), on a refusal to start (one for a hot or loaded joint has let go
-already, one of a lamp found standing lets go once it has folded, and one of a
-lamp found folded with its head or base out of range lets go and waits to be
-set straight under `--refused-let-go`, on by default, below), or
-during an overload rest, where torque is already off. A
-standing lamp whose shoulder or elbow cannot be read (`Stop::BadTemperature`,
-below), or is found too warm, is not let go up, where it falls, nor left up
-held, where it may heat on: it folds down first, then is let go.
+The common fault exit in `run_until_stopped` covers the loop, taking hold,
+profile and force limit failures at startup, a failed wake and a shoulder
+that cannot come down. A read-back without a clean answer gets three tries
+20 ms apart (#6591). A reply with the wrong value counts at once.
+
+Cancellation, startup refusal and overload rest have their own handling.
+A requested stop leaves the motors holding unless `--let-go-at-stop on`
+allows release. Startup can fold a standing lamp before refusing to start.
+A folded lamp with its head or base out of range can wait for a hand
+under `--refused-let-go` (on by default). An overload rest releases the
+affected joints as described below. A standing lamp with an unreadable
+arm temperature (`Stop::BadTemperature`) or a warm arm attempts to fold.
+
+### Supporting a raised arm on a fault
+
+Releasing the shoulder and elbow together can rotate a raised arm
+backward (#12964). With a standing configuration the body uses the
+folded counts and the joint readings to choose how to lower it.
+
+| Fault | Response | Release |
+| --- | --- | --- |
+| A head or base fault, a refused goal or a failed start with working arm motors | Fold under power during the run (`leave_for`) or on exit (`put_down`). | Once folded |
+| The elbow loses power or keeps pushing | Support the shoulder while the elbow comes down, then lower the shoulder under power when possible. | Once folded or after observing the elbow down |
+| The shoulder loses power | Drive the elbow down by up to 50 counts per step (`drive_elbow_down`) if the elbow still works. | Once the elbow is down |
+| Persistent communication loss, an interrupted fold or an overload during a hand rest | Request elbow release first. | Release the others only after observing the elbow down |
+| No confirmation within the three-second elbow wait | Leave remaining support in place (`kept_holding`) for the next start. | No further release |
+
+- The report and the journal name the first reason.
+- Which joint gave up is asked of the joints as they read each time a way down is
+  chosen, not of that reason: flagged, or an arm joint whose torque is off, as a dip of
+  the voltage leaves one. A second one may give up while the arm already comes down for
+  something else, or while the wire is silent
+  (`a_second_joint_that_gives_up_on_the_way_down_is_asked_not_the_first_reason`,
+  `a_joint_that_gives_up_while_nothing_is_read_is_asked_too`). A joint that cannot be read
+  neither ends the way down nor hides the others.
+- `whatever_troubles_meet_the_arm_is_not_let_go_up` plays 300 mixes of two to four troubles
+  at any moment against what must always hold; `PAI_MIXES=FROM..TO` plays others.
+- Each wait is watched as a step of the run is, so that systemd, which ends a body
+  it hears nothing of for five seconds, doesn't end it in the middle
+  (`every_wait_after_a_run_is_watched`).
+- Asked to stop while it is put down, it is held where it is.
+- Why the elbow is driven, not let go limp, where the shoulder gave up: held high, a
+  limp elbow stays up on its gears (the model gives 0.13 Nm at the reference pose,
+  gears have held 0.31), and goes over with the shoulder.
+- `a_raised_arm_is_never_let_go_whatever_ends_the_run` ends the run of a lamp that
+  stands and one partway through each of two quick moves. It checks the release
+  order and stop reason in all 42 cases. `tools/body-study/let_go.py` plays fifty
+  moments of quick moves in MuJoCo.
+- A power cut lets go of all five at once still: nothing here can help that.
 
 Another surprise while a standing lamp folds down (asked to stop, or
-folding for one of the stops above) does not let it go mid-air: a joint
+folding for one of the stops above) leaves it folding: a joint
 too hot, loaded, off its goal, drifting, or a temperature that cannot be
-read (that joint no longer judged) leaves it folding, within the time a stop allows, and the run then ends on what it
+read (that joint no longer judged), within the time a stop allows. The run then ends on what it
 was folding for, or else on that surprise, and lets go folded
 (`a_surprise_while_a_standing_lamp_folds_keeps_it_folding_then_lets_go`:
 the head at 70, or reading 150 and 5 by turns, as it folds). A wire lost
 for half a second, an arm goal the guard refuses, a position that cannot
-be read, and a hand or an overload letting go still end it at
-once. A status byte that changes is the servo's own protection, and a goal
+be read, and a hand or an overload letting go still end the run at
+once, and the arm is put down after it (above). A status byte that changes is the servo's own protection, and a goal
 turns a servo that cut itself out back on: that joint is written no goal
 from then on, not even the hold at the end. A head or base joint so
 flagged is left as it is while the rest folds; a flagged shoulder or
-elbow, without which the arm cannot fold, lets go of the lamp at once
+elbow, without which the arm cannot fold as one, ends the run at once and
+comes down as above
 (`a_flag_while_a_standing_lamp_folds_writes_that_joint_nothing_more`).
 
 A load over its bound for six steps does not by itself end the run. The
@@ -471,10 +508,9 @@ positions do, naming the joint (`stopped: head_pitch temperature unreadable
 starting the count again, so 49 bad and one good, again and again, still
 ends it within about a second more, where starting again took 44.7 s, and
 one bad read in 27 never adds up (ten simulated minutes at that rate, at
-random, run on). For the head or the base the run ends there and the
-whole lamp is let go, as for any surprise (one folding down while it
-stands keeps folding first, see "When it stops"). For the shoulder or
-the elbow of a lamp that may stand, it first folds down as when asked to
+random, run on). For the head or the base of a folded lamp the run ends there and the
+whole lamp is let go, as for any surprise. For any joint of a lamp that stands, and the shoulder or
+the elbow of one that may, it first folds down as when asked to
 stop, at its own pace and its arm goals at most 50 counts a write,
 that joint's temperature no longer judged; once folded (or after the time
 a stop allows) the run ends on `BadTemperature` and the whole lamp is let go,
@@ -4221,8 +4257,8 @@ degrees), but the cut itself dropped them with the rest. The body handles contac
   moved, is not lowered and its stand is kept. The arm held through
   those 5 s keeps the overload rule (the main loop's `trip_at` level for
   `OVERLOAD_STEPS` steps in a row). A person pressing the limp head down into a standing lamp strains
-  the shoulder or the elbow, and one that trips lets go of all five as an
-  overload does, a second entry in `released`, its 120 s rest and its
+  the shoulder or the elbow, and one that trips lets go of the elbow, and
+  once that is down of the other four, as an overload does, a second entry in `released`, its 120 s rest and its
   second-within-ten-minutes end, rather than let a servo be damaged. The
   report's `arm_peak_load` and `arm_peak_temperature` include the rest. V1
   rested 120 s here too, its `retry_s`, which is for a servo cooling
@@ -4379,7 +4415,9 @@ elbow keep holding the lamp up. The body still monitors them for overload.
   row (1.5 s). For a standing arm with a force limit the threshold is 80%
   of the limit, for example 480 at lamp-4ace's 600.
 - **Letting go.** Nothing more is asked of the joints. Torque off
-  (register 40, 0) is written to all five, each acknowledged; one that
+  (register 40, 0) is written to the elbow of a raised arm, and once it is
+  down to all five (the shoulder keeps holding if it is not seen down within
+  three seconds), each acknowledged; one that
   does not acknowledge is tried again on the next step. The lamp slumps.
   The report lists each time (`released`: the joint, the load that
   tripped it, the seconds since the body started) and the journal has a
