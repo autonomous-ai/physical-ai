@@ -36,6 +36,7 @@ macro_rules! eprintln {
 #[path = "../tests/it/act_stand_in.rs"]
 mod act_stand_in;
 pub mod acts;
+mod agent_file;
 pub mod app_package;
 pub mod app_views;
 pub mod catalog;
@@ -45,13 +46,17 @@ pub mod daily;
 pub mod did;
 pub mod gate;
 pub mod glow;
+pub mod grants;
 pub mod holds;
 pub mod impulses;
+pub mod installed;
 pub mod journal;
 pub mod kept;
 pub mod knowledge;
 pub mod known;
 pub mod limits;
+pub mod lines;
+pub mod moment;
 pub mod opened;
 pub mod package;
 pub mod product_env;
@@ -68,6 +73,7 @@ pub mod unplug;
 pub mod usage;
 pub mod visits;
 pub mod watch;
+pub mod wav;
 
 /// This program as it runs on a lamp, by the kernel's word.
 pub const UNIT: pai_bus::Writer = pai_bus::Writer::new("pai-skills.service", "pai");
@@ -160,9 +166,7 @@ pub const DESK_TIME_ENVIRONMENT: &str = "PAI_DESK_TIME";
 /// (`sitting_now`, `sitting_told`).
 pub const SITTING_SLOT: &str = "{sitting}";
 
-/// Topics no skill may read, whatever it lists (#7267): an agent's steps
-/// carry its tool's arguments and the start of its results (`tasks/step`),
-/// and a turn's decision names the tools the lamp called for what was said
+/// Topics no skill may read, whatever it lists (#7267): a turn's decision names the tools the lamp called for what was said
 /// (`voice/decision`). A skill
 /// that lists one is refused at load, and [`Permissions::refuses_reading`]
 /// refuses it too. `robot/did` is the third (#7757): what the lamp did, and why,
@@ -170,9 +174,8 @@ pub const SITTING_SLOT: &str = "{sitting}";
 /// by its own runs. `voice/exchange` is the fourth (#9211): a turn's
 /// exchange with the model, its tools' names and times (its words never go
 /// on the bus). `tasks/engines`
-/// is the fifth (#10724): the engines' readiness is the owner's brain state.
-/// `agent/step` is what an agent's job does (contract 0.340), the same kind of data as
-/// `tasks/step`, and a skill's own `do.task` makes such steps, so a skill
+/// is another (#10724): the engines' readiness is the owner's brain state.
+/// `agent/step` is what an agent's job does (contract 0.340): a skill's own `do.task` makes such steps, so a skill
 /// triggered by them would be triggered by its own runs. `humans/seems` (#1671):
 /// how the near face seems is read on the lamp for Mood, and a skill can send
 /// what it reads off the lamp. `humans/doing_now` is the sixteenth (#10529), for
@@ -197,12 +200,12 @@ pub const SITTING_SLOT: &str = "{sitting}";
 /// `voice/care` (contract 0.186) is for the mind alone. `mind/state` and `talk/state`
 /// (contract 0.162) are what the thinking noticed, and what the talk is saying, in words.
 /// `tasks/request` (contract 0.217) is for `pai-tasks` alone.
-/// `setup/place` (contract 0.302) says where the lamp stands: for the mind alone.
+/// `setup/place` (contract 0.302) says where the lamp stands: for the mind alone. `setup/character`
+/// (contract 0.375) is a person's own words for how the lamp should be: for its two minds.
 /// `hear2/line` is `hearing/line` as `pai-hear` says it beside the old voice (contract 0.265).
 /// `relay/near` (contract 0.309) says where the relay's key goes.
 pub const NEVER_READ: [&str; 31] = [
     pai_msgs::ActLibrary::TOPIC,
-    "tasks/step",
     pai_msgs::TasksProgress::TOPIC,
     pai_msgs::TasksRequest::TOPIC,
     pai_msgs::TaskSignIn::TOPIC,
@@ -229,6 +232,7 @@ pub const NEVER_READ: [&str; 31] = [
     pai_msgs::VoiceCare::TOPIC,
     pai_msgs::ScheduleNext::TOPIC,
     pai_msgs::SetupPlace::TOPIC,
+    pai_msgs::SetupCharacter::TOPIC,
     pai_msgs::MindState::TOPIC,
     pai_msgs::TalkState::TOPIC,
     pai_msgs::RelayNear::TOPIC,
@@ -327,6 +331,7 @@ struct SkillFile {
     /// tools (contract 0.200): then the file has nothing but [`PAGE_KEYS`].
     #[serde(default)]
     page: bool,
+    schedule: Option<pai_msgs::SkillTime>,
     /// What the skill may read and use; nothing without it.
     #[serde(default)]
     permissions: Permissions,
@@ -577,8 +582,8 @@ pub const STOP_DONE_ABOUT_MOST_BYTES: usize = 160;
 
 /// The one argument of a `[stop]` function, and its values: `snooze` until
 /// the next local morning, `off` until it is asked for again, `on` again.
-pub const STOP_CHOICE: &str = pai_voice::use_skill::STOP_CHOICE;
-pub const STOP_WAYS: [&str; 3] = pai_voice::use_skill::STOP_WAYS;
+pub const STOP_CHOICE: &str = "how";
+pub const STOP_WAYS: [&str; 3] = ["snooze", "off", "on"];
 /// The yes-or-no of a `[stop]` function its group's skills share: true for
 /// every one of them, as "the nudges", plural or in general, asks (#7473);
 /// left out for the one that nudged last, as "that one" or "this nudge".
@@ -586,10 +591,10 @@ pub const STOP_ALL: &str = "all";
 /// The word of a shared `[stop]` function naming one kind of its skills
 /// (#6543): a skill's `[stop] kind`, or its name. Given, only the skills of
 /// that kind are stopped or put on again, and `all` is not read. The same
-/// name `use_skill` passes on ([`pai_voice::use_skill::KIND`]). A list of
+/// name `use_skill` passes on ([`"kind"`]). A list of
 /// kinds is taken too, each one's skills (#7473: the voice sets it from the
 /// person's own words, "the water and eye nudges").
-pub const STOP_KIND: &str = pai_voice::use_skill::KIND;
+pub const STOP_KIND: &str = "kind";
 /// The most a `[stop] kind` may say: lowercase letters, digits and hyphens.
 pub const STOP_KIND_MOST_BYTES: usize = 32;
 /// Said after a shared stop's `about` when it offers a [`STOP_KIND`]
@@ -598,8 +603,11 @@ pub const STOP_KIND_MOST_BYTES: usize = 32;
 pub const STOP_KIND_LEAD: &str = "When they name a kind ('stop the water nudge', 'no more eye nudges'), give that kind: never all, and never the one that came last.";
 /// The most a `[stop]`'s `about` may say.
 pub const STOP_ABOUT_MOST_BYTES: usize = 512;
-/// The most a `when` may say: `SKILL.md`'s, or a `[stop]`'s (#6218).
+/// The most a `when` may say about a function: `SKILL.md`'s, or a `[stop]`'s (#6218).
 pub const WHEN_MOST_BYTES: usize = 200;
+/// The most `SKILL.md`'s `when` may say in a skill without a function: the one sentence told to whoever
+/// picks its moment (contract 0.326), as long as any other line of the list.
+pub const WHEN_PICKED_MOST_BYTES: usize = pai_msgs::SkillsBriefReply::BRIEF_MOST;
 
 /// Whether `kind` is a `[stop] kind`: a lowercase letter, then lowercase
 /// letters, digits and single hyphens between them, at most
@@ -625,20 +633,20 @@ fn stop_kind_folded(kind: &str) -> String {
         .join("-")
 }
 
-/// A `when` as kept: some text, at most [`WHEN_MOST_BYTES`], with no
+/// A `when` as kept: some text, at most `most` bytes, with no
 /// control characters. Any other is left out with a journal line, never a
 /// refusal: the skill loads as it did without one, so a Store skill's
 /// stray `when:` never stops it loading with the switch off (Twelve's P3
 /// on #6521). The repo's own are held to the bound by its tests.
-fn checked_when(when: Option<String>, whose: &str) -> Option<String> {
+fn checked_when(when: Option<String>, most: usize, whose: &str) -> Option<String> {
     match when {
         Some(when)
             if when.trim().is_empty()
-                || when.len() > WHEN_MOST_BYTES
+                || when.len() > most
                 || when.chars().any(char::is_control) =>
         {
             eprintln!(
-                "pai-skills: {whose} when is left out: at most {WHEN_MOST_BYTES} bytes, not empty, with no control characters"
+                "pai-skills: {whose} when is left out: at most {most} bytes, not empty, with no control characters"
             );
             None
         }
@@ -648,12 +656,8 @@ fn checked_when(when: Option<String>, whose: &str) -> Option<String> {
 /// The file in `--state-dir` that keeps the skills turned off: one line
 /// each, the skill's name, and nothing else.
 pub const OFF_FILE: &str = "off";
-/// What the model is told when it calls the function of a skill turned
-/// off by a person, by voice or in the app ([`Engine::tool`]): it ran
-/// nothing. The voice's own text (`pai_voice::made_turn::FUNCTION_OFF`),
-/// which knows such an answer by it and, for the owner's heard ask, turns
-/// the skill on and runs it again in the same turn (#7562).
-pub const TOOL_TURNED_OFF: &str = pai_voice::made_turn::FUNCTION_OFF;
+/// Using a disabled skill never implies permission to enable it.
+pub const TOOL_TURNED_OFF: &str = "That skill is turned off and didn't run. Never turn it on for this request. Only use turn_skills when the owner asks to turn it on, and never say it is on or back on unless the call succeeds.";
 /// The file in `--state-dir` beside [`OFF_FILE`] that keeps the core skills
 /// shipped off that the person turned on (#2585, `lamp-update`'s
 /// `product_skills::ON`): one name a line, kept on through a round.
@@ -1347,7 +1351,7 @@ pub struct Frame {
 }
 
 /// The say service's priority for a skill's own words when its say names
-/// none: the voice's normal one (`pai_voice::say::NORMAL_PRIORITY`).
+/// none: the normal priority.
 pub const SAY_PRIORITY: u8 = 5;
 /// The highest priority a skill's say may ask (#1684): 8, a due reminder's,
 /// which the voice says after a second of quiet. 9 is the voice's own.
@@ -1359,7 +1363,7 @@ pub const SAY_EXPIRES_MS: u64 = 30_000;
 /// while a person talks with the lamp or not (`PAI_SKILL_SAY_WAITS`, #8773).
 pub const MOST_SAY_EXPIRES_MS: u64 = 3_600_000;
 /// The most bytes of a skill's own words the voice takes
-/// (`pai_voice::say::MOST_WORDS_BYTES`).
+/// (`crate::MOST_WORDS_BYTES`).
 pub const MOST_WORDS_BYTES: usize = 900;
 
 /// The keys a `say` table of words may have (`say = { note = "…", … }`):
@@ -1483,11 +1487,11 @@ impl UnplugLines {
     /// is the voice's, which says them in the owner's language (#5777's P3).
     pub fn built_in() -> Self {
         Self {
-            ready: pai_voice::language::UNPLUG_READY.into(),
-            failed: pai_voice::language::UNPLUG_FAILED.into(),
-            stay: pai_voice::language::UNPLUG_STAY.into(),
-            timeout: pai_voice::language::UNPLUG_TIMEOUT.into(),
-            check: pai_voice::language::UNPLUG_CHECK.into(),
+            ready: crate::lines::UNPLUG_READY.into(),
+            failed: crate::lines::UNPLUG_FAILED.into(),
+            stay: crate::lines::UNPLUG_STAY.into(),
+            timeout: crate::lines::UNPLUG_TIMEOUT.into(),
+            check: crate::lines::UNPLUG_CHECK.into(),
             not_off: Self::built_in_not_off(),
             ask_off: Self::built_in_ask_off(),
             updating: Self::built_in_updating(),
@@ -1495,15 +1499,15 @@ impl UnplugLines {
     }
 
     fn built_in_not_off() -> String {
-        pai_voice::language::UNPLUG_NOT_OFF.into()
+        crate::lines::UNPLUG_NOT_OFF.into()
     }
 
     fn built_in_ask_off() -> String {
-        pai_voice::language::UNPLUG_ASK_OFF.into()
+        crate::lines::UNPLUG_ASK_OFF.into()
     }
 
     fn built_in_updating() -> String {
-        pai_voice::language::UNPLUG_UPDATING.into()
+        crate::lines::UNPLUG_UPDATING.into()
     }
 
     /// Each line is words, as a say's own are: 1 to [`MOST_WORDS_BYTES`]
@@ -2567,7 +2571,8 @@ pub struct Skill {
     pub name: String,
     pub description: String,
     /// `SKILL.md`'s `when`, if it has one (#6218): when to call its tool and
-    /// when not, in short, at most [`WHEN_MOST_BYTES`].
+    /// when not, in short, at most [`WHEN_MOST_BYTES`]. Without a tool, the
+    /// sentence its moment is picked by, at most [`WHEN_PICKED_MOST_BYTES`].
     pub when: Option<String>,
     pub enabled: bool,
     pub limits: Option<routine::Limits>,
@@ -2582,6 +2587,9 @@ pub struct Skill {
     /// An agent does it by its page (`page = true`): it has no step, trigger
     /// or function of its own, so `skills/run` can't run it.
     pub page: bool,
+    /// Its own local time, while the skill is on: `[schedule]`, or a lone trigger that is a time and
+    /// nothing else ([`moment::set_time`]).
+    pub schedule: Option<pai_msgs::SkillTime>,
     /// What it may read and use, every read and step within them.
     pub permissions: Permissions,
     pub triggers: Vec<Trigger>,
@@ -2658,7 +2666,7 @@ pub struct Skill {
     /// Whether it was made on this lamp ([`made_on_the_lamp`]): with
     /// `PAI_MADE_SKILL_ASKS` on, one with no tool is listed in the tools
     /// file by its name (`made_asks`), its asks or none, so the voice runs
-    /// it when its name is said (`pai_voice::skill_named`, #7233).
+    /// it when its name is said (#7233).
     pub made_here: bool,
 }
 
@@ -2678,6 +2686,17 @@ impl Skill {
             Step::Call(Call::ServiceWrite(write)) => Some(write.as_ref()),
             _ => None,
         })
+    }
+
+    /// Whether nobody picks its moment: it starts itself, as a warning does, it has a function and no
+    /// moment of its own, so a person's word alone starts it, there is nothing in it to start (a
+    /// night's ceilings), or its time is set and `pai-schedule` keeps it.
+    pub fn unpicked(&self) -> bool {
+        impulses::keeps_own_clock(&self.name)
+            || (self.tool.is_some() && self.triggers.is_empty())
+            || (self.steps.is_empty() && !self.page)
+            || (self.schedule.is_some()
+                && (self.triggers.iter()).all(|trigger| trigger.topic == LOCAL_CLOCK_TOPIC))
     }
 
     pub fn is_routine(&self) -> bool {
@@ -2706,10 +2725,10 @@ impl Skill {
 
     /// [`Skill::made_refuses`]'s `do.task` whose words are not one plain
     /// sentence the owner hears whole (#7874): the voice's own rule
-    /// (`pai_voice::made_skill::task_words_plain`).
+    /// (`crate::installed::task_words_plain`).
     fn task_refuses(&self) -> Option<&'static str> {
         self.task_step()
-            .filter(|task| !task.direct && !pai_voice::made_skill::task_words_plain(&task.words))
+            .filter(|task| !task.direct && !crate::installed::task_words_plain(&task.words))
             .map(|_| TASK_WORDS_NOT_PLAIN)
     }
 
@@ -3140,6 +3159,7 @@ fn watch_reset(skill: &Skill, trigger: &Trigger, held_us: u64, why: String) -> R
     Run {
         held: None,
         asked: None,
+        picked: false,
         said_us: None,
         generation: None,
         skill: skill.name.clone(),
@@ -3826,23 +3846,21 @@ pub const MOST_ASKS: usize = 8;
 /// The fewest and the most words an ask phrase is said in.
 pub const ASK_WORDS: std::ops::RangeInclusive<usize> = 2..=8;
 
-/// `asks` as a skill may give them (#6772, the first builder's ruling on
-/// #6059): only beside a tool that takes no choice and no flag, since the
-/// voice calls it with nothing (`plain_tool`); at most [`MOST_ASKS`], each [`ASK_WORDS`]
-/// words of letters, digits and apostrophes, one space between them, and
-/// none the same as another, whatever its letters' case. Never ordinary
-/// speech (Thirteen's P1 and P2s and the Reviewer-lead's P2 on #6842): a
-/// phrase that is or holds a yes, a no or a consent's words, a negation or
-/// a question, a stop, the lamp's own words for what it does itself or its
-/// first-round rules' phrases, or only words said around an ask, is
-/// refused by the voice's own check, which matches it
-/// (`pai_voice::skill_named::ask_refused`). One that holds another
-/// skill's name is left out of the tools file ([`tools_file_summary`]).
-///
-/// With `PAI_MADE_SKILL_ASKS` on (`by_words`, [`started_by_words`]) a
-/// skill with no tool may give them too: its own words, which start its
-/// steps through the voice's run now (`pai_voice::made_run`, the call
-/// socket's `run`), as a skill made on the lamp (`made: here`) alone.
+/// Do not let one skill claim another folder's name as its own alias.
+fn ask_holds_name(ask: &str, name: &str) -> bool {
+    let key = |s: &str| {
+        s.chars()
+            .filter(|c| c.is_alphanumeric())
+            .flat_map(char::to_lowercase)
+            .collect::<String>()
+    };
+    let name = key(name);
+    let words: Vec<_> = ask.split_whitespace().collect();
+    !name.is_empty()
+        && (1..=words.len()).any(|len| words.windows(len).any(|part| key(&part.concat()) == name))
+}
+
+/// Validate only the declaration. Interpreting speech belongs to talk.
 fn checked_asks(asks: &[String], plain_tool: bool, by_words: bool) -> Result<(), String> {
     if asks.is_empty() {
         return Ok(());
@@ -3874,27 +3892,23 @@ fn checked_asks(asks: &[String], plain_tool: bool, by_words: bool) -> Result<(),
         if !seen.insert(ask.to_lowercase()) {
             return Err(format!("ask {ask:?} is listed twice"));
         }
-        if let Some(why) = pai_voice::skill_named::ask_refused(ask) {
-            return Err(format!("ask {ask:?}: {why}"));
-        }
     }
     Ok(())
 }
 
 /// Whether a skill with `asks` and no tool is started by its own words
-/// (`PAI_MADE_SKILL_ASKS`, `pai_voice::made_skill::asks_on`): only one
-/// made on this lamp ([`made_on_the_lamp`]), whose words the voice runs now
-/// (`pai_voice::made_run`, which runs only the person's own made skill).
+/// (`PAI_MADE_SKILL_ASKS`, `crate::installed::asks_on`): only one
+/// made on this lamp ([`made_on_the_lamp`]), with a locally installed record.
 /// Off, or any other skill (core, Store, pushed, added from a file), it is
 /// refused as before (sim-2's P2 on #7249: a Store skill's words would
 /// reach "isn't a skill they made").
 fn started_by_words(asks: &[String], tool: Option<&String>, made: bool) -> bool {
-    !asks.is_empty() && tool.is_none() && made && pai_voice::made_skill::asks_on()
+    !asks.is_empty() && tool.is_none() && made && crate::installed::asks_on()
 }
 
 /// The one predicate of which skills need no yes for their grants, and
 /// its sources (#8180), from pai-voice, for pai-control's mint.
-pub use pai_voice::made_skill::{SkillSource, grants_need_no_yes};
+pub use crate::installed::{SkillSource, grants_need_no_yes};
 
 thread_local! {
     /// [`no_yes_switch_on`] as a test of this thread sets it (other
@@ -3905,14 +3919,14 @@ thread_local! {
 /// Whether a skill whose source needs no yes ([`grants_need_no_yes`]) is
 /// given its declared grants with none in this process (#8180): only with
 /// `PAI_MADE_CODE_ON_AT_ONCE=on`
-/// (`pai_voice::made_skill::CODE_AT_ONCE_ENVIRONMENT`), on in the product's
+/// (`crate::installed::CODE_AT_ONCE_ENVIRONMENT`), on in the product's
 /// pai-voice and pai-control units. Off, every skill's grants wait for
 /// the owner's kept yes, as before.
 pub fn no_yes_switch_on() -> bool {
     if let Some(on) = NO_YES_HERE.with(std::cell::Cell::get) {
         return on;
     }
-    pai_env::var(pai_voice::made_skill::CODE_AT_ONCE_ENVIRONMENT)
+    pai_env::var(crate::installed::CODE_AT_ONCE_ENVIRONMENT)
         .ok()
         .as_deref()
         == Some("on")
@@ -3935,61 +3949,6 @@ pub const TASK_ASKED_ALOUD_RUN: &str = pai_services::task_no_yes::ASKED_ALOUD_RU
 /// answer in words.
 pub const NOT_NAMED: &str = "Nothing ran: the person didn't name this skill, and a skill's task runs only when they ask for it by its name. Say what you heard and ask them to say the skill's name if they want it run.";
 
-/// The voice's word on its call of a skill (#8475, #10046), read from the
-/// call line from the voice's peer alone, never from the call's `args`.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub enum Named {
-    /// Neither: a half match, or a model's call nobody named.
-    #[default]
-    Not,
-    /// The owner named it aloud (`pai_voice::tools::SPOKEN_ASK`): it runs,
-    /// its hand-over marked asked aloud ([`task_call_asked_aloud`]).
-    Aloud,
-    /// The owner's newest make, by its name, taken as named for a model's
-    /// run of it on a heard line within the window
-    /// (`pai_voice::tools::JUST_MADE`, #10046): it runs, but is never
-    /// handed over as asked aloud, so each of its sends keeps its own yes
-    /// even when the voice's record names the skill from an earlier named
-    /// ask (the pre-review's P1 on 7d286cf7dc). A word for that skill
-    /// alone ([`Named::for_skill`]).
-    JustMade(String),
-}
-
-impl Named {
-    /// The word of a line saying `spoken_ask` (`true`) and `just_made` (a
-    /// made skill's name), each only from the voice's peer; a named ask
-    /// wins.
-    pub fn of(spoken_ask: bool, just_made: Option<&str>) -> Self {
-        match (spoken_ask, just_made) {
-            (true, _) => Self::Aloud,
-            (false, Some(made)) => Self::JustMade(made.to_owned()),
-            (false, None) => Self::Not,
-        }
-    }
-
-    /// The word for a run of `skill`: a just-made word for another skill is
-    /// none, so a call whose function pai-skills gives to a skill other
-    /// than the make (one that took the same tool first, so the make's own
-    /// copy was never loaded) runs nothing nobody named (the pre-review of
-    /// e4091148f5 on #10328).
-    pub fn for_skill(self, skill: &str) -> Self {
-        match self {
-            Self::JustMade(made) if made != skill => Self::Not,
-            word => word,
-        }
-    }
-
-    /// Whether a run with a task goes ([`task_call_refused`]).
-    pub fn runs(&self) -> bool {
-        *self != Self::Not
-    }
-
-    /// Whether its hand-over is the named ask's ([`task_call_asked_aloud`]).
-    pub fn aloud(&self) -> bool {
-        *self == Self::Aloud
-    }
-}
-
 /// Why the voice's call of a skill whose run would hand a task over is
 /// refused for a voice task without a named ask. Naming a task is
 /// independent of agreeing to the exact folder and its grants.
@@ -4004,14 +3963,14 @@ pub fn task_call_asked_aloud(voice: bool, task: bool, spoken_ask: bool) -> bool 
 }
 
 /// Where the skill in `folder` came from, as far as its grants' yes goes
-/// (#8180, `pai_voice::made_skill::grants_need_no_yes`): pushed (under
+/// (#8180, `crate::installed::grants_need_no_yes`): pushed (under
 /// [`PUSHED_DIR`] or with a [`PUSHED_FROM`] record), from the Store (its
 /// [`package::INSTALLED_FROM`] record says so), made on this lamp
 /// ([`made_on_the_lamp`]) and put on with an install record not from the
 /// Store, as [`made_by_ask`] requires, else other; a folder that doesn't
 /// load is other.
-pub fn source_of(folder: &Path) -> pai_voice::made_skill::SkillSource {
-    use pai_voice::made_skill::SkillSource;
+pub fn source_of(folder: &Path) -> crate::installed::SkillSource {
+    use crate::installed::SkillSource;
     if folder.starts_with(PUSHED_DIR) || folder.join(PUSHED_FROM).exists() {
         return SkillSource::Pushed;
     }
@@ -4059,8 +4018,8 @@ fn made_on_the_lamp(dir: &Path, kind: SkillKind, card: &str) -> bool {
     };
     let marks: Vec<&str> = front.lines().map(str::trim).collect();
     marks.contains(&"made: here")
-        && !marks.contains(&pai_voice::made_skill::ADDED_FROM_FILE)
-        && !marks.contains(&pai_voice::made_skill::WRITTEN_MARK)
+        && !marks.contains(&crate::installed::ADDED_FROM_FILE)
+        && !marks.contains(&crate::installed::WRITTEN_MARK)
         && package::installed_from(dir).is_none_or(|installed| !installed.from_store)
 }
 
@@ -4077,7 +4036,7 @@ fn plain_name(name: &str) -> bool {
 }
 
 /// `name` and `description` from `SKILL.md`'s front matter (Agent Skills),
-/// and its `when`, if it has one (#6218).
+/// and its `when`, if it has one (#6218), as it stands: [`with_when`] bounds it.
 fn front_matter(text: &str) -> Result<(String, String, Option<String>), String> {
     let body = text
         .strip_prefix("---\n")
@@ -4091,8 +4050,17 @@ fn front_matter(text: &str) -> Result<(String, String, Option<String>), String> 
             .filter(|value| !value.is_empty())
     };
     let field = |key: &str| optional(key).ok_or(format!("SKILL.md's front matter has no {key}"));
-    let when = checked_when(optional("when"), "SKILL.md's");
-    Ok((field("name")?, field("description")?, when))
+    Ok((field("name")?, field("description")?, optional("when")))
+}
+
+/// `skill` with `SKILL.md`'s `when`: about its function's call, or the sentence its moment is picked by.
+fn with_when(skill: Skill, when: Option<String>) -> Skill {
+    let most = match skill.tool {
+        Some(_) => WHEN_MOST_BYTES,
+        None => WHEN_PICKED_MOST_BYTES,
+    };
+    let when = checked_when(when, most, "SKILL.md's");
+    Skill { when, ..skill }
 }
 
 /// A field's path: names joined by dots, none empty (Jarvis on #1920: a
@@ -4571,7 +4539,7 @@ pub fn load_with(dir: &Path, present: bool) -> Result<Skill, String> {
     let Some(overlay) = table.remove("present") else {
         let file =
             toml::from_str(&manifest_text).map_err(|error| format!("skill.toml: {error}"))?;
-        return manifest(dir, name, description, texts, file).map(|skill| Skill { when, ..skill });
+        return manifest(dir, name, description, texts, file).map(|skill| with_when(skill, when));
     };
     let toml::Value::Table(overlay) = overlay else {
         return Err("skill.toml: [present] is a table".into());
@@ -4590,14 +4558,11 @@ pub fn load_with(dir: &Path, present: bool) -> Result<Skill, String> {
     let own = manifest(dir, name.clone(), description.clone(), texts, own)?;
     let with =
         manifest(dir, name, description, texts, with).map_err(|why| format!("[present]: {why}"))?;
-    Ok(Skill {
-        when,
-        ..if present { with } else { own }
-    })
+    Ok(with_when(if present { with } else { own }, when))
 }
 
 /// All that `skill.toml` may say of a skill an agent does by its page.
-const PAGE_KEYS: [&str; 7] = [
+const PAGE_KEYS: [&str; 8] = [
     "format",
     "enabled",
     "needs",
@@ -4605,6 +4570,7 @@ const PAGE_KEYS: [&str; 7] = [
     "version",
     "permissions",
     "page",
+    "schedule",
 ];
 
 /// That a skill with `page = true` has a page, and nothing in its `skill.toml`
@@ -4636,6 +4602,11 @@ fn manifest(
 ) -> Result<Skill, String> {
     let read =
         |file: &str| fs::read_to_string(dir.join(file)).map_err(|error| format!("{file}: {error}"));
+    if let Some(time) = &file.schedule {
+        pai_schedule::time::skill_when(time).map_err(
+            |_| "skill.toml: [schedule] needs local HH:MM, a lowercase weekday for weekly, or a list of distinct lowercase weekday names for days",
+        )?;
+    }
     match file.format {
         None | Some(1) => {}
         Some(2) => file.permissions.format_2 = true,
@@ -4831,8 +4802,13 @@ fn manifest(
         }
     } else if file.page {
         page_alone(description_text, manifest_text)?;
-    } else if (triggers.is_empty() && file.tool.is_none() && !by_words) || file.steps.is_empty() {
-        return Err("skill.toml needs a trigger or a tool, and at least one [[do]]".into());
+    } else if (triggers.is_empty() && file.tool.is_none() && file.schedule.is_none() && !by_words)
+        || file.steps.is_empty()
+    {
+        return Err(
+            "skill.toml needs a trigger or a tool (or its own [schedule]), and at least one [[do]]"
+                .into(),
+        );
     }
     let watch = file.watch.map(watch::spec).transpose()?;
     let policy = file
@@ -5383,7 +5359,7 @@ fn manifest(
             Some(Stop {
                 tool: stop.tool,
                 about: stop.about,
-                when: checked_when(stop.when, "[stop]"),
+                when: checked_when(stop.when, WHEN_MOST_BYTES, "[stop]"),
                 done,
                 group: stop.group,
                 apart_us,
@@ -5498,11 +5474,11 @@ fn manifest(
         };
         if !matches!(file.steps.as_slice(), [step] if alone(step))
             || file.tool.is_some()
-            || (triggers.is_empty() && !by_words)
+            || (triggers.is_empty() && file.schedule.is_none() && !by_words)
             || triggers.iter().any(|trigger| trigger.each.is_some())
         {
             return Err(format!(
-                "{} is its skill's only step, alone in it, in a skill a trigger starts (no each) and with no tool",
+                "{} is its skill's only step, alone in it, in a skill a trigger or its own [schedule] starts (no each) and with no tool",
                 if writes { "write" } else { "read" }
             ));
         }
@@ -6266,6 +6242,7 @@ fn manifest(
         kind,
         version: file.version,
         page: file.page,
+        schedule: file.schedule,
         permissions: file.permissions,
         triggers,
         conditions,
@@ -6397,15 +6374,19 @@ fn manifest(
             return Err(format!("not permitted: {why}"));
         }
     }
+    // A time of its own said as a trigger is the same thing: one place keeps every set time.
+    if skill.schedule.is_none() && skill.kind != SkillKind::Core {
+        skill.schedule = moment::set_time(&skill);
+    }
     Ok(skill)
 }
 
 /// Whether `path` is a sound the voice will play, by the voice's own check
-/// (`pai_voice::say::read_sound`: a regular file, not a link, of 16-bit
+/// (`crate::wav::read_sound_bytes`: a regular file, not a link, of 16-bit
 /// mono PCM at 24 kHz, at most 3 s, no 10 ms louder than -30 dBFS RMS and
 /// no peak past -12 dBFS), so that the two never differ.
 pub fn check_sound(path: &Path) -> Result<(), String> {
-    pai_voice::say::read_sound(path).map(drop)
+    crate::wav::check(path)
 }
 
 /// `moves/NAME.json`, held to what the body takes (`pai_body::moves::check`):
@@ -7117,7 +7098,7 @@ pub fn load_each(root: &Path) -> Vec<(PathBuf, Result<Skill, String>)> {
 }
 
 /// Whether the skill in `folder` was made on this lamp by voice or in the
-/// app and put on by the manage helper (`package::install_made`): an
+/// app and put on by the manage helper: an
 /// installable skill under the skills folder, never pushed, whose
 /// `SKILL.md` front matter says `made: here` (the lamp's own line, inside
 /// the package its SHA-256 binds; the model's is dropped, and a shared one
@@ -7125,7 +7106,7 @@ pub fn load_each(root: &Path) -> Vec<(PathBuf, Result<Skill, String>)> {
 /// `written: app` nor `limits: asked`, with a [`package::INSTALLED_FROM`]
 /// record not from the Store. A core, Store, add-on, pushed, file-added or
 /// written skill is none, nor one whose request asked for limits
-/// (`made_skill::LIMITS_ASKED`, written on its card as it was made): its
+/// (`crate::installed::LIMITS_ASKED`, written on its card as it was made): its
 /// limits, the defaults among them, are the person's own.
 pub fn made_by_ask(skill: &Skill, folder: &Path) -> bool {
     if skill.kind != SkillKind::Installable || skill.pushed_by.is_some() {
@@ -7142,26 +7123,26 @@ pub fn made_by_ask(skill: &Skill, folder: &Path) -> bool {
     };
     let marks: Vec<&str> = front.lines().map(str::trim).collect();
     marks.contains(&"made: here")
-        && !marks.contains(&pai_voice::made_skill::ADDED_FROM_FILE)
-        && !marks.contains(&pai_voice::made_skill::WRITTEN_MARK)
-        && !marks.contains(&pai_voice::made_skill::LIMITS_ASKED)
+        && !marks.contains(&crate::installed::ADDED_FROM_FILE)
+        && !marks.contains(&crate::installed::WRITTEN_MARK)
+        && !marks.contains(&crate::installed::LIMITS_ASKED)
         && package::installed_from(folder).is_some_and(|installed| !installed.from_store)
 }
 
-/// With `PAI_MADE_SKILL_LOOSE=on` (`pai_voice::made_skill::loose_on`),
+/// With `PAI_MADE_SKILL_LOOSE=on` (`crate::installed::loose_on`),
 /// the two limits the switch no longer writes on a new make, ignored as a
 /// skill made before it loads ([`made_by_ask`]), never written to its
 /// folder: its files, the SHA-256 its package and a task's yes are bound
 /// to ([`task::folder_sha256`]), stay as they were put on. Only a value the
 /// lamp wrote by default is ignored: a `[budget]` of the nudges' group
-/// (`made_skill::MANNERS_GROUP`) at `made_skill::MANNERS_PER_HOUR` an hour
+/// (`crate::installed::MANNERS_GROUP`) at `crate::installed::MANNERS_PER_HOUR` an hour
 /// with no `gap`, no `give_back_unsaid` and no `[stop]`, and `most_a_day`
-/// at `made_skill::MANNERS_MOST_A_DAY`. Any other value is kept, as the
+/// at `crate::installed::MANNERS_MOST_A_DAY`. Any other value is kept, as the
 /// person's ask; `[rest]`, `[quiet]`, a trigger's `cooldown` and `rearm`
 /// are kept whole. What was ignored is kept on the skill
 /// ([`Skill::manners_shed`]) for the program's one line.
 pub fn shed_made_manners(skill: &mut Skill, folder: &Path) {
-    use pai_voice::made_skill::{MANNERS_GROUP, MANNERS_MOST_A_DAY, MANNERS_PER_HOUR};
+    use crate::installed::{MANNERS_GROUP, MANNERS_MOST_A_DAY, MANNERS_PER_HOUR};
     let lamp_budget =
         skill.budget.as_ref().is_some_and(|(group, per_hour)| {
             group == MANNERS_GROUP && *per_hour == MANNERS_PER_HOUR
@@ -7238,7 +7219,7 @@ pub fn load_each_among(
                 None => Ok(skill),
             });
             let skill = skill.map(|mut skill| {
-                if pai_voice::made_skill::loose_on() {
+                if crate::installed::loose_on() {
                     shed_made_manners(&mut skill, &folder);
                 }
                 skill
@@ -7686,12 +7667,20 @@ pub struct Run {
     /// The id of the ask it runs for (`skills/run`), if one was: what its steps ask of other parts
     /// carries it as their `cause` (contract 0.115).
     pub asked: Option<String>,
+    /// The lamp picked it for this moment (`skills/run`, on no person's ask): its own doing, as one
+    /// its trigger started is.
+    pub picked: bool,
     /// When what that ask is for was asked, if it said (contract 0.122): a stop asked no later
     /// than it doesn't end the run.
     pub said_us: Option<u64>,
 }
 
 impl Run {
+    /// Whether it is the lamp's own doing: its trigger started it or the lamp picked it, no person.
+    pub fn lamps_own(&self) -> bool {
+        self.picked || self.from.is_some()
+    }
+
     /// A run made outside the engine's own triggers, with its `events` to say
     /// and its `calls` to make: for the tests of what the program does with a
     /// run it is handed.
@@ -7699,6 +7688,7 @@ impl Run {
         Run {
             held: None,
             asked: None,
+            picked: false,
             said_us: None,
             generation: None,
             skill: skill.to_owned(),
@@ -8086,6 +8076,7 @@ fn wait_dropped_run(skill: &Skill, trigger: &Trigger, held_by: Option<String>) -
     Run {
         held: None,
         asked: None,
+        picked: false,
         said_us: None,
         generation: None,
         skill: skill.name.clone(),
@@ -8854,6 +8845,7 @@ impl Engine {
                         ends.push(Run {
                             held: None,
                             asked: None,
+                            picked: false,
                             said_us: None,
                             generation: None,
                             skill: skill.name.clone(),
@@ -9213,6 +9205,7 @@ impl Engine {
             );
             return Ok(Run {
                 asked: None,
+                picked: false,
                 said_us: None,
                 skill: first.clone(),
                 events: vec![event(
@@ -9311,6 +9304,7 @@ impl Engine {
         };
         Ok(Run {
             asked: None,
+            picked: false,
             said_us: None,
             held: None,
             skill: targets[0].clone(),
@@ -9818,6 +9812,7 @@ impl Engine {
                     runs.push(Run {
                         held: None,
                         asked: None,
+                        picked: false,
                         said_us: None,
                         generation: None,
                         skill: skill.name.clone(),
@@ -9971,6 +9966,7 @@ impl Engine {
             ends.push(Run {
                 held: None,
                 asked: None,
+                picked: false,
                 said_us: None,
                 generation: None,
                 skill: name.clone(),
@@ -10615,6 +10611,7 @@ impl Engine {
                     kept_dropped.push(Run {
                         held: None,
                         asked: None,
+                        picked: false,
                         said_us: None,
                         generation: None,
                         skill: name.clone(),
@@ -10660,6 +10657,7 @@ impl Engine {
                 runs.push(Run {
                     held: None,
                     asked: None,
+                    picked: false,
                     said_us: None,
                     generation: None,
                     skill: skill.name.clone(),
@@ -11281,6 +11279,7 @@ impl Engine {
                         runs.push(Run {
                             held: None,
                             asked: None,
+                            picked: false,
                             said_us: None,
                             generation: None,
                             skill: skill.name.clone(),
@@ -11320,6 +11319,7 @@ impl Engine {
                         runs.push(Run {
                             held: None,
                             asked: None,
+                            picked: false,
                             said_us: None,
                             generation: None,
                             skill: skill.name.clone(),
@@ -11696,6 +11696,7 @@ impl Engine {
                             runs.push(Run {
                                 held: None,
                                 asked: None,
+                                picked: false,
                                 said_us: None,
                                 generation: None,
                                 skill: skill.name.clone(),
@@ -11736,6 +11737,7 @@ impl Engine {
                             runs.push(Run {
                                 held: None,
                                 asked: None,
+                                picked: false,
                                 said_us: None,
                                 generation: Some(self.generation.clone()),
                                 skill: skill.name.clone(),
@@ -11781,6 +11783,7 @@ impl Engine {
                         runs.push(Run {
                             held: None,
                             asked: None,
+                            picked: false,
                             said_us: None,
                             generation: None,
                             skill: other.clone(),
@@ -11986,6 +11989,7 @@ impl Engine {
                     runs.push(Run {
                         held: None,
                         asked: None,
+                        picked: false,
                         said_us: None,
                         generation: None,
                         skill: other.clone(),
@@ -12118,6 +12122,7 @@ impl Engine {
         Ok(Run {
             held: None,
             asked: None,
+            picked: false,
             said_us: None,
             generation: skill.scheduled_run(None).then(|| self.generation.clone()),
             skill: skill.name.clone(),
@@ -12152,7 +12157,7 @@ impl Engine {
     }
 
     /// The skill `name` run once now, as its owner asked by voice
-    /// (`pai_voice::made_run`; lamp-9adf, 15 Nov at 15:49 and 15:52: "Run
+    /// (lamp-9adf, 15 Nov at 15:49 and 15:52: "Run
     /// my unread mail skill now, please." was read back, since a made skill
     /// has a trigger and no tool, and nothing ran): its steps as its one
     /// trigger would make them (all its steps but another trigger's), with
@@ -12223,7 +12228,7 @@ impl Engine {
         // 16 Nov 15:36: "Lamp, moon time." had its skill's line 20 s after
         // the call). Only with `PAI_MADE_SKILL_ASKS` on: off, its steps
         // keep their own priority, as before.
-        let raised = pai_voice::made_skill::asks_on();
+        let raised = crate::installed::asks_on();
         let calls = calls
             .into_iter()
             .map(|call| match call {
@@ -12237,6 +12242,7 @@ impl Engine {
         let run = Run {
             held: None,
             asked: None,
+            picked: false,
             said_us: None,
             generation: skill.scheduled_run(None).then(|| self.generation.clone()),
             skill: skill.name.clone(),
@@ -12402,6 +12408,7 @@ fn decide(
         return Run {
             held: None,
             asked: None,
+            picked: false,
             said_us: None,
             generation: generation.cloned(),
             skill: skill.name.clone(),
@@ -12424,6 +12431,7 @@ fn decide(
     let run = |events, calls, ask| Run {
         held: None,
         asked: None,
+        picked: false,
         said_us: None,
         generation: generation.cloned(),
         skill: skill.name.clone(),
@@ -12656,7 +12664,7 @@ fn sitting_now(
         })
         .unwrap_or_default();
     // Short, and first in the note: the voice's thread keeps a written
-    // note's first 300 bytes (`pai_voice::thread`, `PERSON_BYTES`).
+    // note's first 300 bytes.
     Some(format!(
         "(Measured: at the desk {} minutes{began}. Tell it only if asked, rounded.)",
         sitting_s / 60
@@ -12697,7 +12705,7 @@ fn sitting_told(note: &str, told: Option<String>) -> String {
 /// function is named too (the wellbeing skills' `wellbeing_nudges`, shared
 /// with an installable skill or not), and `stay_plugged_in` with a core
 /// unplug skill, so `use_skill`'s lines keep every core skill's function
-/// whole past their bound (`pai_voice::use_skill::section`).
+/// whole past their bound.
 /// `searches` gives, by tool, a search's note and walk, when any says them
 /// (`[search]`'s `note`, `walk` and `looked`, and its choice's `default`):
 /// the second voice route's note and walk read them (docs/second-voice.md).
@@ -12792,7 +12800,7 @@ pub fn tools_file_with_requested_audio(skills: &[Skill], enabled: bool) -> Value
             // Never one that holds another skill's name, its function's or
             // its own, core and with a choice included ("dance for me"
             // beside the lamp's `dance`): the voice drops it too
-            // (`pai_voice::skill_named`, Thirteen's P2 on #6842).
+            // (Thirteen's P2 on #6842).
             let kept: Vec<&String> = skill
                 .asks
                 .iter()
@@ -12803,7 +12811,7 @@ pub fn tools_file_with_requested_audio(skills: &[Skill], enabled: bool) -> Value
                         .any(|other| {
                             std::iter::once(&other.name)
                                 .chain(&other.tool)
-                                .any(|theirs| pai_voice::skill_named::ask_holds_name(ask, theirs))
+                                .any(|theirs| ask_holds_name(ask, theirs))
                         })
                 })
                 .collect();
@@ -12814,8 +12822,7 @@ pub fn tools_file_with_requested_audio(skills: &[Skill], enabled: bool) -> Value
         }
         // A skill made on the lamp started by its own words
         // (`PAI_MADE_SKILL_ASKS`, [`started_by_words`]): its asks by its
-        // name, which the voice matches a heard line against and runs it
-        // now by (`pai_voice::skill_named::MADE`). Never one that holds
+        // name in the tools file. Never one that holds
         // another skill's name, as above. One made here with no asks (a
         // trigger alone) is listed by its name with none, so its name said
         // runs it all the same (the owner, 19 Nov: "a skill must be called
@@ -12825,7 +12832,7 @@ pub fn tools_file_with_requested_audio(skills: &[Skill], enabled: bool) -> Value
             && skill.pushed_by.is_none()
             && skill.asks.is_empty()
             && skill.made_here
-            && pai_voice::made_skill::asks_on()
+            && crate::installed::asks_on()
         {
             made_asks.insert(skill.name.clone(), json!([]));
         }
@@ -12844,7 +12851,7 @@ pub fn tools_file_with_requested_audio(skills: &[Skill], enabled: bool) -> Value
                         .any(|other| {
                             std::iter::once(&other.name)
                                 .chain(&other.tool)
-                                .any(|theirs| pai_voice::skill_named::ask_holds_name(ask, theirs))
+                                .any(|theirs| ask_holds_name(ask, theirs))
                         })
                 })
                 .collect();
@@ -13021,8 +13028,7 @@ pub fn tools_file_with_requested_audio(skills: &[Skill], enabled: bool) -> Value
     // Each made skill's own words (`PAI_MADE_SKILL_ASKS`), by its name:
     // none, and the file is as before, byte for byte.
     if !made_asks.is_empty() {
-        file[pai_voice::tools::MADE_ASKS] =
-            json!(made_asks.into_iter().collect::<BTreeMap<_, _>>());
+        file["made_asks"] = json!(made_asks.into_iter().collect::<BTreeMap<_, _>>());
     }
     file
 }
@@ -13700,21 +13706,6 @@ not a name!
         assert_eq!(task_call_refused(true, false, false), None);
         assert_eq!(task_call_refused(false, true, false), None);
         assert!(task_call_asked_aloud(true, true, true));
-        // #10046: the owner's newest make runs, never as asked aloud; a
-        // named ask wins.
-        assert_eq!(Named::of(false, None), Named::Not);
-        assert_eq!(Named::of(true, Some("pear-made")), Named::Aloud);
-        let just_made = Named::of(false, Some("pear-made")).for_skill("pear-made");
-        assert_eq!(just_made, Named::JustMade("pear-made".into()));
-        // A word for another skill is none.
-        assert_eq!(
-            Named::of(false, Some("pear-made")).for_skill("pear-probe"),
-            Named::Not
-        );
-        assert_eq!(Named::Aloud.for_skill("pear-probe"), Named::Aloud);
-        assert_eq!(task_call_refused(true, true, just_made.runs()), None);
-        assert!(!task_call_asked_aloud(true, true, just_made.aloud()));
-        assert!(!Named::Not.runs() && Named::Aloud.runs() && Named::Aloud.aloud());
         for (voice, task, spoken_ask) in [
             (false, true, true),
             (true, false, true),
@@ -14671,11 +14662,11 @@ not a name!
     /// other, and one whose record is the Store's is the Store's.
     #[test]
     fn source_of_made_needs_its_install_record() {
-        use pai_voice::made_skill::SkillSource;
+        use crate::installed::SkillSource;
         // `asks` is a trigger only with PAI_MADE_SKILL_ASKS (on in the
         // product); without it the folder doesn't load and every source
         // below would be Other for the wrong reason.
-        pai_voice::made_skill::set_asks_here(Some(true));
+        crate::installed::set_asks_here(Some(true));
         let dir = tempfile::tempdir().unwrap();
         let folder = made_here(
             dir.path(),
@@ -14722,7 +14713,7 @@ not a name!
     #[test]
     fn a_made_skill_run_now_says_its_words_at_a_due_reminders_priority() {
         let dir = tempfile::tempdir().unwrap();
-        pai_voice::made_skill::set_asks_here(Some(true));
+        crate::installed::set_asks_here(Some(true));
         let moon = made_here(
             dir.path(),
             "moon-time",
@@ -14762,7 +14753,7 @@ not a name!
              [permissions]\ntopics = [\"voice/state\"]\nspeak = true\n\
              [[do]]\nsay = { text = \"The moon is up.\" }\n",
         );
-        pai_voice::made_skill::set_asks_here(Some(false));
+        crate::installed::set_asks_here(Some(false));
         let mut engine = Engine::new(vec![load(&plain).unwrap()]);
         let run = engine.run_now("moon-glow", 1_000_000).unwrap();
         assert!(
@@ -14770,7 +14761,7 @@ not a name!
             "{:?}",
             run.calls
         );
-        pai_voice::made_skill::set_asks_here(None);
+        crate::installed::set_asks_here(None);
     }
 
     /// A made skill started by its own words alone (`PAI_MADE_SKILL_ASKS`):
@@ -14784,7 +14775,7 @@ not a name!
     /// with `PAI_MADE_SKILL_ASKS` on a skill with `asks`, no tool and no
     /// trigger loads, a write as its one step; its asks are in the tools file
     /// under `made_asks` by its name, which the voice matches heard words
-    /// against; and the run now its words ask (`pai_voice::made_run`) makes
+    /// against; and the run now its words ask makes
     /// its write as a trigger's run would, the owner's yes, the day's bounds
     /// and the agent's hand-over held where it is sent. A light step alone
     /// the same. Off, such a skill is refused as before and the tools file
@@ -14800,18 +14791,18 @@ not a name!
             "asks = [\"desk glow on\"]\nversion = \"1.0.0\"\n[permissions]\nlight = true\n\
              [[do]]\nlight = { colour = \"warm\" }\n",
         );
-        pai_voice::made_skill::set_asks_here(Some(false));
+        crate::installed::set_asks_here(Some(false));
         let off = load(&folder).unwrap_err();
         assert!(off.contains("needs a trigger or a tool"), "{off}");
         assert!(load(&light).is_err());
-        pai_voice::made_skill::set_asks_here(Some(true));
+        crate::installed::set_asks_here(Some(true));
         let skill = load(&folder).unwrap();
         assert!(skill.triggers.is_empty() && skill.tool.is_none());
         assert_eq!(skill.asks, ["send my test note"]);
         let glow = load(&light).unwrap();
         let file = tools_file(&[skill.clone(), glow.clone()]);
         assert_eq!(
-            file[pai_voice::tools::MADE_ASKS],
+            file["made_asks"],
             json!({"desk-glow": ["desk glow on"], "test-note": ["send my test note"]})
         );
         assert!(file["tools"].as_array().unwrap().is_empty(), "{file}");
@@ -14902,9 +14893,9 @@ not a name!
         .unwrap();
         assert!(load(&folder).is_ok());
         // Off, the tools file is as before.
-        pai_voice::made_skill::set_asks_here(Some(false));
-        assert!(tools_file(&[]).get(pai_voice::tools::MADE_ASKS).is_none());
-        pai_voice::made_skill::set_asks_here(None);
+        crate::installed::set_asks_here(Some(false));
+        assert!(tools_file(&[]).get("made_asks").is_none());
+        crate::installed::set_asks_here(None);
         service_write::set_on_here(None);
     }
 
@@ -14923,41 +14914,25 @@ not a name!
         let made = made_here(dir.path(), "tech-news", toml);
         let plain = write_skill(dir.path(), "plain-news", toml);
         let off = made_here(dir.path(), "off-news", &format!("enabled = false\n{toml}"));
-        pai_voice::made_skill::set_asks_here(Some(true));
+        crate::installed::set_asks_here(Some(true));
         let skills = [
             load(&made).unwrap(),
             load(&plain).unwrap(),
             load(&off).unwrap(),
         ];
         assert!(skills[0].made_here && !skills[1].made_here);
-        assert_eq!(
-            tools_file(&skills)[pai_voice::tools::MADE_ASKS],
-            json!({"tech-news": []})
-        );
-        pai_voice::made_skill::set_asks_here(Some(false));
+        assert_eq!(tools_file(&skills)["made_asks"], json!({"tech-news": []}));
+        crate::installed::set_asks_here(Some(false));
         let skills = [load(&made).unwrap()];
-        assert!(
-            tools_file(&skills)
-                .get(pai_voice::tools::MADE_ASKS)
-                .is_none()
-        );
-        pai_voice::made_skill::set_asks_here(None);
+        assert!(tools_file(&skills).get("made_asks").is_none());
+        crate::installed::set_asks_here(None);
     }
 
-    /// #8022 case 1 (lamp-52e6, 14951, 20 Nov 07:25): "make me a skill that,
-    /// when I say apple file, has an agent write three apple facts into a
-    /// file for me" was made and kept as `apple-file`, a task for the
-    /// lamp's agent with code of its own and the person's words as its
-    /// asks, and pai-skills loaded it; "Hey Lamp, apple file." 14 s later
-    /// and again 58 s after that ran nothing in code, with no line that the
-    /// heard words named a skill. As pai-skills writes its tools file for
-    /// such a skill, the voice's matcher (`pai_voice::skill_named::Heard`)
-    /// reads the skill's words and its exact name, and both run it now
-    /// (`make_skill` with `run`).
+    /// Preserve the name and asks of an agent task saved on the lamp.
     #[test]
-    fn a_made_agent_task_is_heard_by_its_words_and_its_name() {
+    fn an_installed_agent_task_exposes_its_words_and_name() {
         let dir = tempfile::tempdir().unwrap();
-        pai_voice::made_skill::set_asks_here(Some(true));
+        crate::installed::set_asks_here(Some(true));
         let apple = made_here(
             dir.path(),
             "apple-file",
@@ -14975,29 +14950,11 @@ not a name!
         let skill = load(&apple).unwrap();
         let file = tools_file(&[skill]);
         assert_eq!(
-            file[pai_voice::tools::MADE_ASKS],
+            file["made_asks"],
             json!({"apple-file": ["apple file"]}),
             "{file}"
         );
-        let tools = tempfile::tempdir().unwrap();
-        std::fs::write(
-            tools.path().join(pai_voice::tools::CATALOG_FILE),
-            file.to_string(),
-        )
-        .unwrap();
-        let heard = pai_voice::skill_named::Heard::new(pai_voice::tools::Settings {
-            skills: Some(tools.path().to_path_buf()),
-            use_skill: true,
-            ..Default::default()
-        });
-        let run = Some((
-            pai_voice::made_skill::MAKE.to_owned(),
-            json!({ pai_voice::made_run::RUN: "apple-file" }),
-        ));
-        for line in ["Hey Lamp, apple file.", "Lamp, apple file.", "apple file"] {
-            assert_eq!(heard.heard(line), run, "{line}");
-        }
-        pai_voice::made_skill::set_asks_here(None);
+        crate::installed::set_asks_here(None);
     }
 
     /// An uploaded `SKILL.md`'s trigger phrases (`PAI_MADE_SKILL_ASKS`)
@@ -15005,23 +14962,41 @@ not a name!
     /// its tool, as a Store skill's are, so `PAI_SKILL_NAMED` calls it.
     #[test]
     fn an_uploaded_files_trigger_phrases_load_as_its_tools_asks() {
-        pai_voice::upload_agent::set_on_here(Some(true));
-        pai_voice::made_skill::set_asks_here(Some(true));
+        crate::agent_file::set_upload_here(Some(true));
+        crate::installed::set_asks_here(Some(true));
         let card = "---\nname: focus-mode\ndescription: Starts a focus session.\n---\n\n\
                     ## Trigger phrases\n- \"Start focus mode\"\n\nDim the light.\n";
-        let (files, _) = pai_voice::upload_agent::files(card).unwrap();
         let dir = tempfile::tempdir().unwrap();
         let folder = dir.path().join("focus-mode");
         std::fs::create_dir_all(folder.join("scripts")).unwrap();
-        std::fs::write(folder.join("skill.toml"), &files.toml).unwrap();
-        std::fs::write(folder.join("SKILL.md"), &files.card).unwrap();
-        std::fs::write(folder.join(&files.scripts[0].0), &files.scripts[0].1).unwrap();
+        std::fs::write(
+            folder.join("skill.toml"),
+            r#"kind = "installable"
+version = "1.0.0"
+tool = "focus_mode"
+grants = ["light"]
+asks = ["start focus mode"]
+[[do]]
+task = { task = "Start a focus session.", run = "scripts/SKILL.md" }
+"#,
+        )
+        .unwrap();
+        std::fs::write(
+            folder.join("SKILL.md"),
+            card.replacen(
+                "\n---\n",
+                "\nmade: here\nmade_by: app\nadded: file\nagent: file\n---\n",
+                1,
+            ),
+        )
+        .unwrap();
+        std::fs::write(folder.join("scripts/SKILL.md"), card).unwrap();
         let skill = load(&folder).unwrap();
         assert_eq!(skill.asks, ["start focus mode"]);
         let file = tools_file(&[skill]);
         assert_eq!(file["asks"], json!({"focus_mode": ["start focus mode"]}));
-        pai_voice::made_skill::set_asks_here(None);
-        pai_voice::upload_agent::set_on_here(None);
+        crate::installed::set_asks_here(None);
+        crate::agent_file::set_upload_here(None);
     }
 
     /// #6066: a write step loads only with `PAI_SKILL_WRITES` on and its
@@ -15488,7 +15463,7 @@ not a name!
             "limits-asked",
             &format!(
                 "made: here\nmade_by: voice\n{}\n",
-                pai_voice::made_skill::LIMITS_ASKED
+                crate::installed::LIMITS_ASKED
             ),
             MADE_LIGHT_OFF,
             Some(false),
@@ -15505,7 +15480,7 @@ not a name!
         let written = std::fs::read(made.join("skill.toml")).unwrap();
         let none = BTreeSet::new();
         let loaded = |on: bool| {
-            pai_voice::made_skill::set_loose_here(Some(on));
+            crate::installed::set_loose_here(Some(on));
             let loaded = load_each_with(
                 &root,
                 Some(Pushed {
@@ -15513,7 +15488,7 @@ not a name!
                     picture_yes: &none,
                 }),
             );
-            pai_voice::made_skill::set_loose_here(None);
+            crate::installed::set_loose_here(None);
             loaded
                 .into_iter()
                 .map(|(folder, skill)| {
@@ -15583,9 +15558,9 @@ not a name!
         assert_eq!(made_off.budget, Some(("wellbeing".into(), 1)));
         assert_eq!(made_off.most_a_day, Some(3));
         // The said values are the lamp's own defaults.
-        assert_eq!(pai_voice::made_skill::MANNERS_GROUP, "wellbeing");
-        assert_eq!(pai_voice::made_skill::MANNERS_PER_HOUR, 1);
-        assert_eq!(pai_voice::made_skill::MANNERS_MOST_A_DAY, 3);
+        assert_eq!(crate::installed::MANNERS_GROUP, "wellbeing");
+        assert_eq!(crate::installed::MANNERS_PER_HOUR, 1);
+        assert_eq!(crate::installed::MANNERS_MOST_A_DAY, 3);
     }
 
     /// #7104 (P3): a `do.task` loads with its skill's own `[quiet]`, as a
@@ -15609,15 +15584,15 @@ not a name!
     }
 
     /// #7874: `pai-skills pack` holds a made skill's `do.task` words to the
-    /// voice's rule (`pai_voice::made_skill::task_words_plain`): 120
+    /// voice's rule (`crate::installed::task_words_plain`): 120
     /// characters pack, 121 do not, counted in characters, not bytes, and a
     /// format character (U+200B) is refused.
     #[test]
     fn pack_refuses_a_task_whose_words_are_longer_than_the_voice_reads_back() {
-        assert_eq!(pai_voice::made_skill::MOST_TASK_CHARS, 120);
+        assert_eq!(crate::installed::MOST_TASK_CHARS, 120);
         assert!(TASK_WORDS_NOT_PLAIN.contains(&format!(
             "at most {} characters",
-            pai_voice::made_skill::MOST_TASK_CHARS
+            crate::installed::MOST_TASK_CHARS
         )));
         let dir = tempfile::tempdir().unwrap();
         let out = dir.path().join("out");
@@ -15629,7 +15604,7 @@ not a name!
             )
         };
         // 120 characters, each two bytes: 240 bytes, still one sentence.
-        let most = "é".repeat(pai_voice::made_skill::MOST_TASK_CHARS);
+        let most = "é".repeat(crate::installed::MOST_TASK_CHARS);
         let folder = with_words("most", &most);
         assert_eq!(load(&folder).unwrap().made_refuses(), None);
         package::pack(&folder, &out).unwrap();
@@ -15645,11 +15620,8 @@ not a name!
         );
         // 119 characters and a space each end: 121 as the voice counts
         // them, so refused by both, never trimmed to 119 here.
-        let spaced = format!(
-            " {} ",
-            "é".repeat(pai_voice::made_skill::MOST_TASK_CHARS - 1)
-        );
-        assert!(!pai_voice::made_skill::task_words_plain(&spaced));
+        let spaced = format!(" {} ", "é".repeat(crate::installed::MOST_TASK_CHARS - 1));
+        assert!(!crate::installed::task_words_plain(&spaced));
         let folder = with_words("spaced", &spaced);
         assert_eq!(
             package::pack(&folder, &out).unwrap_err(),
@@ -15664,8 +15636,8 @@ not a name!
 
     /// #8610 (the first builder's 16:17): `pai-skills pack`, the agent's
     /// own check mid-make, refuses a skill a trigger starts whose code would
-    /// speak on its own, by the voice's own rule at its keep
-    /// (`pai_voice::made_skill::told_only`), and names the told answer's
+    /// speak on its own, at the package boundary
+    /// (`package::speech::check`), and names the told answer's
     /// form; the same skill told-only packs. `volume` is not speaking (El's
     /// P2.2 on #8651): a trigger's skill granted it alone packs too.
     #[test]
@@ -15698,8 +15670,8 @@ not a name!
                 format!(
                     "{}{}: {}",
                     package::TOLD_ONLY_REFUSED,
-                    pai_voice::made_skill::SPEAKS_ON_ITS_OWN,
-                    pai_voice::made_skill::TOLD_ONLY_SHAPE
+                    crate::package::speech::SPEAKS_ON_ITS_OWN,
+                    crate::package::speech::TOLD_ONLY_SHAPE
                 ),
                 "{grants}"
             );
@@ -15708,26 +15680,17 @@ not a name!
             let folder = timed("told", grants);
             package::pack(&folder, &out).unwrap_or_else(|why| panic!("{grants}: {why}"));
         }
-        // A fixed say with a number (#8651) is told its own repair, not the
-        // told answer's form.
+        // The retired writer judged English words in a fixed line. The
+        // package boundary protects code and grants regardless of language.
         let counted = task_skill(
             &dir.path().join("counted"),
             "year-count",
             "version = \"1.0.0\"\n[trigger]\n\
              topic = \"voice/state\"\nfield = \"state\"\nequals = \"resting\"\n\
              [ask]\npolicy = \"nudge\"\n[permissions]\ntopics = [\"voice/state\"]\nspeak = true\n\
-             [[do]]\nsay = \"Ninety nine days left in the year.\"\n",
+             [[do]]\nsay = \"Take two deep breaths.\"\n",
         );
-        let refused = package::pack(&counted, &out).unwrap_err();
-        assert_eq!(
-            refused,
-            format!(
-                "{}{}: {}",
-                package::TOLD_ONLY_REFUSED,
-                pai_voice::made_skill::SPEAKS_ON_ITS_OWN,
-                pai_voice::made_skill::CHANGING_SAY_REPAIR
-            )
-        );
+        package::pack(&counted, &out).unwrap();
         // The same skill started by a tool alone may still speak.
         let speaks =
             PHOTO_BOOTH.replace(r#"["camera", "light"]"#, r#"["camera", "light", "speak"]"#);
@@ -16102,24 +16065,28 @@ not a name!
     /// a file still is.
     #[test]
     fn a_task_asked_for_by_voice_comes_from_what_was_asked_never_a_file() {
-        pai_voice::upload_agent::set_on_here(Some(true));
+        crate::agent_file::set_upload_here(Some(true));
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().join("skills");
         let words = "when I say take a desk photo, take one and tell me what is on it";
-        let files = pai_voice::make_no_cannot::asked_files(
-            "desk-photo",
-            &["take a desk photo".to_owned()],
-            &["camera".to_owned(), "speak".to_owned()],
-            words,
-        );
         let folder = root.join("desk-photo");
         std::fs::create_dir_all(folder.join("scripts")).unwrap();
-        std::fs::write(folder.join("skill.toml"), &files.toml).unwrap();
-        std::fs::write(folder.join(&files.scripts[0].0), &files.scripts[0].1).unwrap();
+        std::fs::write(
+            folder.join("skill.toml"),
+            format!(
+                r#"kind="installable"
+version="1.0.0"
+tool="desk_photo"
+grants=["camera","speak"]
+[[do]]
+task={{task="{words}",run="scripts/SKILL.md"}}
+"#
+            ),
+        )
+        .unwrap();
+        std::fs::write(folder.join("scripts/SKILL.md"), words).unwrap();
         let card = |marks: &str| {
-            files
-                .card
-                .replacen("\n---\n", &format!("\n{marks}\n---\n"), 1)
+            format!("---\nname: desk-photo\ndescription: Take a photo.\n{marks}\n---\n")
         };
         std::fs::write(
             folder.join("SKILL.md"),
@@ -16128,7 +16095,7 @@ not a name!
         .unwrap();
         from_store(&folder, "desk-photo", false);
         let asks = package::task_asks(&root, None, "desk-photo").unwrap();
-        assert_eq!(asks["from"], pai_voice::make_no_cannot::FROM, "{asks}");
+        assert_eq!(asks["from"], crate::installed::FROM, "{asks}");
         assert_eq!(asks["task"], words);
         assert_eq!(asks["grants"], json!(["camera", "speak"]));
         std::fs::write(
@@ -16137,8 +16104,8 @@ not a name!
         )
         .unwrap();
         let asks = package::task_asks(&root, None, "desk-photo").unwrap();
-        assert_eq!(asks["from"], pai_voice::upload_agent::FROM, "{asks}");
-        pai_voice::upload_agent::set_on_here(None);
+        assert_eq!(asks["from"], crate::agent_file::FROM, "{asks}");
+        crate::agent_file::set_upload_here(None);
     }
 
     /// #6305: the manage helper reads a skill's task back for the voice,
@@ -16180,11 +16147,7 @@ not a name!
             asker,
             key_file: &key,
         };
-        for asker in [
-            package::Asker::Voice,
-            package::Asker::App,
-            package::Asker::Any,
-        ] {
+        for asker in [package::Asker::App, package::Asker::Any] {
             let mut out = Vec::new();
             assert!(
                 !package::asked(

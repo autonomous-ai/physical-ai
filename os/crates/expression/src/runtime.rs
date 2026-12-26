@@ -465,6 +465,7 @@ pub struct Service {
     /// The light's first answer to a person, on the glow's publisher
     /// (`notice.rs`).
     notice: crate::notice::Notice,
+    reflexes: crate::reflexes::Reflexes,
     /// On a virtual lamp's scene, the host's monotonic clock: the service steps
     /// on the scene's time, but the body's joints come stamped on the host's
     /// clock, and it takes `expression/body` on the host's.
@@ -556,6 +557,7 @@ impl Service {
             feeling: None,
             head: None,
             notice: crate::notice::Notice::default(),
+            reflexes: Default::default(),
             body_on_host: None,
             minute: None,
             held: GateHeld::default(),
@@ -925,6 +927,7 @@ impl Service {
         let held = view.map(GateHeld::of).unwrap_or_default();
         let presence = self.notice.presence(view);
         let said = view.map(crate::notice::Said::of);
+        let hands = view.and_then(crate::reflexes::Told::of);
         let mood = self.mood.as_ref().map(|(_, held)| held.mood());
         let felt = (mood.as_ref()).and_then(|mood| mood.felt_at(at_us).cloned());
         self.engine.set_felt(felt.clone());
@@ -970,7 +973,17 @@ impl Service {
         let glance = (self.engine.take_glance())
             .map(|(heard_us, clip)| crate::startle::ask(clip, heard_us, at_us))
             .filter(|_| output.body.is_some() && !paused);
+        let looks_up = self.engine.looking_up();
+        let reflex =
+            (hands.as_ref()).and_then(|hands| self.reflexes.step(at_us, hands, looks_up, free));
         if let Some((asks, glow, moves)) = &mut self.feeling {
+            if let Some(ask) = reflex.filter(|_| !paused) {
+                eprintln!(
+                    "pai-expression: a hand on its head asks for {}",
+                    ask.action.what
+                );
+                account(&mut self.counts, asks.publish_json(at_us, &ask));
+            }
             if let Some(ask) = glance {
                 account(&mut self.counts, asks.publish_json(at_us, &ask));
             }

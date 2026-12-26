@@ -10,9 +10,11 @@ use std::path::Path;
 
 /// The fields that turn the model's thinking off, sent with every request.
 pub fn thinking_off() -> Map<String, Value> {
-    let mut off = Map::new();
-    off.insert("reasoning_effort".into(), json!("none"));
-    off
+    effort("none")
+}
+
+fn effort(how: &str) -> Map<String, Value> {
+    Map::from_iter([("reasoning_effort".into(), json!(how))])
 }
 
 /// The route for the door's `line`: on its base when it names one, else on the settings'
@@ -53,6 +55,15 @@ pub fn chat(path: &Path, key_file: Option<&Path>, line: &Line) -> io::Result<(Ch
     let told = told_path(&route.url);
     let chat = ChatModel::new(route, &key)?.telling_refusals();
     Ok((chat, told))
+}
+
+/// The same model, thinking a little before it answers: for a question nobody waits on.
+pub fn thinking_first(path: &Path, key_file: Option<&Path>, line: &Line) -> io::Result<ChatModel> {
+    let mut settings = Settings::read(path)?;
+    let key = settings.key_in(key_file)?;
+    let mut route = route(&settings, line)?;
+    route.extra.extend(effort("low"));
+    Ok(ChatModel::new(route, &key)?.telling_refusals())
 }
 
 /// The path of `url`, its scheme and host left out.

@@ -15,8 +15,8 @@ pub struct Task {
 pub const OVERLAY: &str = "agent.toml";
 
 /// Its task's script: the run-time brief, as a voice make's
-/// (`pai_voice::make_no_cannot::RUN`).
-pub const RUN: &str = pai_voice::make_no_cannot::RUN;
+/// (`crate::installed::RUN`).
+pub const RUN: &str = crate::installed::RUN;
 
 /// A core skill whose line may go through the lamp's agent.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

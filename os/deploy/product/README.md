@@ -16,10 +16,7 @@ What is one lamp's own is outside them:
 - A switch a lamp must have off: a drop-in,
   `/etc/systemd/system/pai-<part>.service.d/<why>.conf`.
 
-`pai-hear`'s folder holds two more binaries: `pai-turn-end`, always, which
-it starts itself, and `pai-same-voice` when the build carries it
-([same-voice.md](../../docs/same-voice.md)). Nothing starts the latter yet:
-the old voice did, for the linked services alone.
+`pai-hear`'s folder holds one more binary, `pai-turn-end`, which it starts itself.
 
 | File | What |
 |---|---|
@@ -71,8 +68,9 @@ the old voice did, for the linked services alone.
 | `pai-hear.service` | Words out of sound: where a line begins and ends, and what was said in it. The end of a turn is judged by `pai-turn-end` beside it |
 | `pai-speak.service` | Words into sound: what `pai-act` has the lamp say, in its voice or the person's own (`own_` credentials from `/etc/pai/voice/own`), and the spoken notices of `/opt/pai/speak/notices` |
 | `pai-stop.service` | The stop word ([stop-word.md](../../docs/stop-word.md)): hears "stop" by itself, also over the lamp's own voice, with no network |
+| `pai-same-voice.service` | Whose voice said a line, among those heard lately ([same-voice.md](../../docs/same-voice.md)): `pai-hear` asks it over the bus. Until its model is there it isn't started, and a line has no voice's number |
 | `pai-phonon.service` | Phonon, the voice that runs on the lamp (`docs/phonon.md`): as `pai` in `pai-voice.slice`, held to two cores' time and `MemoryMax=600M`, installed and enabled on every lamp (in `pai.target`, only once setup's marker exists) but started only once a person chose it in the app: `ConditionPathExists=/etc/pai/voice/own/phonon.voice`, which root's keys helper writes and removes. The image carries no model: its first start fetches it (about 65 MB) into its `StateDirectory=`, `/var/lib/pai-phonon` (0700), kept only when every file's size and SHA-256 match the pins; kept by a reset (the model and voices only, no person's data). Its socket is `/run/pai-phonon/phonon.sock` (its `RuntimeDirectory=`, 0700), the voice's only |
-| `exit-note.conf` | Not a unit: `lamp-update install` writes this reserved drop-in at `/etc/systemd/system/UNIT.d/exit-note.conf` for the 60 fixed reporting services, including templates (`install::EXIT_NOTE_UNITS`). `pai-cloud exit-note %n` runs as their `ExecStopPost=` and keeps bounded local notes; Cloud’s reporting switches and consent still gate transmission (#1683, `docs/cloud.md`) |
+| `exit-note.conf` | Not a unit: `lamp-update install` writes this reserved drop-in at `/etc/systemd/system/UNIT.d/exit-note.conf` for the 61 fixed reporting services, including templates (`install::EXIT_NOTE_UNITS`). `pai-cloud exit-note %n` runs as their `ExecStopPost=` and keeps bounded local notes; Cloud’s reporting switches and consent still gate transmission (#1683, `docs/cloud.md`) |
 
 `lamp-update install` (docs/install.md) carries all of these inside it and puts them on a lamp.
 

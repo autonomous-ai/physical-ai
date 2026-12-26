@@ -39,7 +39,7 @@ fn as_json(toml_text: &str) -> Value {
     serde_json::to_value(value).unwrap()
 }
 
-const KEYWORDS: [&str; 24] = [
+const KEYWORDS: [&str; 25] = [
     "$schema",
     "$id",
     "$defs",
@@ -50,6 +50,7 @@ const KEYWORDS: [&str; 24] = [
     "enum",
     "const",
     "properties",
+    "dependentSchemas",
     "additionalProperties",
     "required",
     "items",
@@ -218,6 +219,13 @@ fn errors(root: &Value, schema: &Value, value: &Value, at: &str) -> Vec<String> 
                     out.extend(errors(root, rule, item, &path))
                 }
                 (None, _) => {}
+            }
+        }
+    }
+    if let Some(dependencies) = rules.get("dependentSchemas").and_then(Value::as_object) {
+        for (key, rule) in dependencies {
+            if value.get(key).is_some() {
+                out.extend(errors(root, rule, value, at));
             }
         }
     }
@@ -671,4 +679,18 @@ fn the_schemas_say_table_keys_are_the_codes() {
     };
     table.sort();
     assert_eq!(table, code);
+}
+
+#[test]
+fn an_installed_skills_schedule_is_local() {
+    let daily = serde_json::json!({"kind":"daily","time":"08:30"});
+    assert!(check(&serde_json::json!({"page": true, "schedule": daily})).is_empty());
+    assert!(check(&serde_json::json!({"schedule": daily})).is_empty());
+    for bad in [
+        serde_json::json!({"kind":"weekly","time":"08:30"}),
+        serde_json::json!({"kind":"daily","time":"24:00"}),
+        serde_json::json!({"kind":"daily","time":"08:30","weekday":"tuesday"}),
+    ] {
+        assert!(!check(&serde_json::json!({"page":true,"schedule":bad})).is_empty());
+    }
 }

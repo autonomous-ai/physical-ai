@@ -1635,10 +1635,9 @@ RATE_NOTES: dict[str, str] = {
 # What a developer needs to know of a topic that its sources don't say, as
 # programs on a lamp found it (the Mac 3 laptop run, 3 Dec): put before the
 # topic's own meaning, in its row and on its page.
-# The one statement every unplug topic carries (the Reviewer-lead's check of #10010, 10 Dec; the product
-# gap, that the bridge accepts these publishes, is with the first builder, #9075).
-_UNPLUG_WARNING = ("Not a program's to publish: the bridge accepts it, but any message here can stop the unplug "
-                   "skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts.")
+# The one statement every unplug topic carries (the Reviewer-lead's check of #10010, 10 Dec).
+_UNPLUG_WARNING = ("Not a program's to publish: on a real lamp the bridge refuses it. On the virtual lamp it is taken, "
+                   "and stops the unplug skill and the body there until that lamp restarts.")
 # The first sentence is all a catalog, a docstring, the MCP list and the tables show, so the warning
 # leads, and what it covers follows in the second.
 _UNPLUG_WARNING_MORE = ("That is a request, a cancel or a first declaration of the topic; do not publish on it "
@@ -1671,9 +1670,7 @@ TOPIC_NOTES: dict[str, str] = {
 # only `body/unplug_state` was listed. Declared by their parts, in `crates/body/src/unplug.rs`,
 # `crates/expression/src/unplug.rs`, `crates/ring-loop/src/ring_unplug.rs` and `crates/skills/src/unplug.rs`,
 # not in `pai-msgs`' catalogues, so written here; each entry is read from those files. None is a
-# program's to publish (`_UNPLUG_WARNING`): the bridge lets a client publish or declare them, and the
-# readers take a message of any source (the body's `startup`, Expression, the skill's `begin`, the
-# ring), so a client's message is not harmless.
+# program's to publish (`_UNPLUG_WARNING`): the bridge takes them from a client on the virtual lamp alone.
 UNPLUG_TOPICS: dict[str, dict] = {
     "body/unplug_request": {
         "type": "pai_body/UnplugRequest", "kind": "latest",

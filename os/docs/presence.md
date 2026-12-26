@@ -12,7 +12,11 @@ Two pieces of #1677, built on 19 October 2026 and not yet run on a lamp:
 - **Light out when you leave** (`skills/light-out/`), a skill: after ten
   minutes with nobody there, the light dims over about 30 s and goes out, as
   something falling asleep would, and comes back as it was the moment
-  someone sits down or speaks (the owner, 19 Oct 07:2x, a core skill).
+  someone sits down or speaks (the owner, 19 Oct 07:2x, a core skill). In Brain
+  v3 no trigger starts it: the lamp's thinking picks it, by its own sentence on
+  when it is for (`when` in its `SKILL.md`,
+  [0.326](contract/0.326.md)), and a wish to keep the light on is told to it
+  in the person's words.
 
 Both are off unless switched on (below). Unprompted behaviour follows
 CLAUDE.md's rule 8 and [creature.md](creature.md): small, slow, never a

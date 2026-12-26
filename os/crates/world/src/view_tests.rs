@@ -1231,14 +1231,27 @@ fn posture_touch_and_air_show_while_fresh_and_go_when_old() {
             at_unix_ms: 1_797_763_919_208
         })
     );
-    assert!(posture.by_hand);
+    assert!(posture.by_hand && !posture.waits_for_hand);
     let touch = view.touch.unwrap();
     assert_eq!((touch.kind, touch.ms_ago), (TouchGesture::Stroke, 2_000));
+    assert_eq!(touch.source, Some(pai_msgs::TouchSource::Head));
+    assert!(!touch.patted);
     let air = view.air.unwrap();
     assert_eq!((air.feel, air.co2_ppm), (AirFeel::Stuffy, Some(1_300)));
+    assert_eq!(air.since_us, None, "it was so when the world began");
     assert_eq!(run.world.take_events()[0].kind, WorldEventKind::Touch);
+    // It lies as it fell, and says so.
+    run.feed(
+        Input::Posture,
+        "posture",
+        T0 + 2 * S,
+        json!({ "stand": "folded", "share": 0, "aim": { "yaw_rad": 0.1, "pitch_rad": -0.2 },
+                "moving": false, "at_us": T0 + 2 * S, "since_us": T0, "waits_for_hand": true }),
+    );
+    let fell = run.world.view(T0 + 2 * S, false).lamp.unwrap().posture;
+    assert!(fell.unwrap().waits_for_hand);
     // Posture is said each second, the air each 5 s, a touch is a moment.
-    let later = run.world.view(T0 + 4 * S, false);
+    let later = run.world.view(T0 + 6 * S, false);
     assert!(later.lamp.clone().unwrap().posture.is_none());
     assert!(later.touch.is_some() && later.air.is_some());
     let much_later = run.world.view(T0 + 61 * S, false);
@@ -2653,11 +2666,14 @@ fn a_line_begun_in_a_talk_keeps_it_open_until_it_is_judged_and_a_televisions_ope
 
     // Begun after the window, it is of no talk, until the lamp is called in it.
     let mut run = talked();
+    let of_a_talk = |run: &mut Replay, at: u64| run.world.view(at, false).turn.unwrap().of_a_talk;
     says(&mut run, "l-1", T0 + 22 * S, T0 + 25 * S);
     assert!(!open(&mut run, T0 + 25 * S));
+    assert!(!of_a_talk(&mut run, T0 + 25 * S));
     run.world.name_heard(T0 + 25 * S);
     says(&mut run, "l-1", T0 + 25 * S, T0 + 45 * S);
     assert!(open(&mut run, T0 + 45 * S));
+    assert!(of_a_talk(&mut run, T0 + 45 * S));
 }
 
 /// A room where people talk among themselves, a line every 3 s: each line
@@ -4506,6 +4522,24 @@ fn what_is_stamped_since_its_program_started_is_taken_as_it_comes() {
     assert!(view.air.is_some());
 }
 
+/// Since when the air feels as it does is said once it was heard to turn, and not after a gap.
+#[test]
+fn since_when_the_air_feels_so_is_said_once_it_turned() {
+    let mut run = Replay::new();
+    let mut since = |at: u64, feel: &str| {
+        let air = json!({ "pm1_0": null, "pm2_5": null, "pm4_0": null, "pm10": null,
+                          "humidity": 40.0, "temperature": 24.0, "co2_ppm": 1_300, "feel": feel });
+        run.feed(Input::Air, "air", at, air);
+        run.world.view(at, false).air.unwrap().since_us
+    };
+    assert_eq!(since(T0, "fine"), None);
+    assert_eq!(since(T0 + 5 * S, "stuffy"), Some(T0 + 5 * S));
+    assert_eq!(since(T0 + 10 * S, "stuffy"), Some(T0 + 5 * S));
+    assert_eq!(since(T0 + 15 * S, "fine"), Some(T0 + 15 * S));
+    // Nothing was heard of it for a minute: when it turned isn't known.
+    assert_eq!(since(T0 + 75 * S, "stuffy"), None);
+}
+
 /// The Dec 22 build, piece 16: a laugh in the room reaches the picture as
 /// `heard.laughed_ms_ago`, and its start is one `laughed` event, which the
 /// stream steps on.
@@ -5624,10 +5658,29 @@ fn no_hand_on_its_head_is_told_and_so_is_not_knowing() {
         run.feed(Input::Pat, "controls", now, pat(now, false));
         assert_eq!(head(&mut run, now), (Some(true), Some(pets)));
     }
+    let newest = |run: &mut Replay, at: u64| run.world.view(at, false).touch.unwrap();
+    let touch = newest(&mut run, pets + 200 * MS);
+    assert_eq!((touch.patted, touch.ms_ago), (true, 0));
     let gone = pets + 300 * MS;
     run.feed(Input::Hands, "controls", gone, free(gone));
     run.feed(Input::Pat, "controls", gone, pat(gone, true));
     assert_eq!(head(&mut run, gone), (Some(false), Some(gone)));
+    // The pat stays the newest touch, and it was over with its last stroke.
+    let touch = newest(&mut run, gone + S);
+    assert_eq!((touch.patted, touch.ms_ago), (true, 1_100));
+    // The same hand's tap as it goes is still the pat's, and one of the same number after the controls
+    // began again is another's.
+    for (session, patted) in [("s", true), ("s2", false)] {
+        let now = gone + 2 * S;
+        let tap = json!({"stamp": {"clock_id": "c", "at_us": now, "sequence": 9},
+            "session_id": session, "reader_session_id": "r", "enabled": true, "source": "head",
+            "name": "head", "contact_id": 4, "gesture": "tap", "when_speaking": "stop",
+            "when_quiet": "attend", "when_asleep": "wake", "began_us": pets, "observed_us": now,
+            "released_us": now, "active_mask": 0, "active_names": [], "position": null,
+            "toward_pad": null, "distance": 0.0, "speed": 0.0});
+        run.feed(Input::Touch, "controls", now, tap);
+        assert_eq!(newest(&mut run, now).patted, patted, "{session}");
+    }
     assert_eq!(run.counts.unreadable, 0);
 }
 
@@ -6661,6 +6714,38 @@ fn who_is_only_heard_is_there_no_longer_because_another_stays() {
     assert_eq!(heard.collect::<Vec<u64>>(), (3..=22).collect::<Vec<_>>());
 }
 
+/// How long somebody had their head down stays known once they look up: a glance up in between ends
+/// nothing, a longer look up does, and the next sitting begins with none of it (contract 0.379).
+#[test]
+fn how_long_a_head_was_down_is_known_once_it_is_up() {
+    let mut run = Replay::new();
+    let mut down = |at_s: u64, state: &str, for_s: u32, sitting_s: u32| {
+        let at = T0 + at_s * S;
+        let seen =
+            json!({"state": state, "for_s": for_s, "sitting_s": sitting_s, "baseline": true});
+        run.feed(Input::Desk, "eyes", at, seen);
+        assert_eq!(run.counts.unreadable, 0);
+        let desk = run.world.view(at, false).signals.unwrap().desk;
+        let down = desk.unwrap().head_down?;
+        Some((
+            (down.since_us - T0) / S,
+            down.until_us.map(|until| (until - T0) / S),
+        ))
+    };
+    assert_eq!(down(300, "at_desk", 300, 300), None);
+    assert_eq!(down(340, "head_down", 0, 340), Some((340, None)));
+    assert_eq!(down(900, "head_down", 560, 900), Some((340, None)));
+    // A glance up, and back over the page.
+    assert_eq!(down(930, "at_desk", 0, 930), Some((340, Some(900))));
+    assert_eq!(down(960, "head_down", 0, 960), Some((340, None)));
+    assert_eq!(down(3_000, "head_down", 2_040, 3_000), Some((340, None)));
+    assert_eq!(down(3_060, "at_desk", 0, 3_060), Some((340, Some(3_000))));
+    // Up for longer: the next is another.
+    assert_eq!(down(3_300, "head_down", 0, 3_300), Some((3_300, None)));
+    // Somebody else sits down.
+    assert_eq!(down(3_400, "at_desk", 0, 0), None);
+}
+
 /// Since when somebody sits is one time through a sitting, whatever their face shows and though the
 /// eyes count in whole seconds; a count begun again is another sitting, and an empty chair has none.
 #[test]
@@ -7067,14 +7152,14 @@ fn air_passes_on_the_sensors_dust_and_the_bases_own_readings() {
         Input::Air,
         "air",
         T0,
-        json!({"pm2_5": 92.5, "dust": "dusty", "humidity": 40.0,
+        json!({"pm2_5": 70.0, "pm2_5_times_dust_mark":2.0, "dust": "dusty", "humidity": 40.0,
             "temperature": 34.5, "co2_ppm": 530, "feel": "fresh"}),
     );
     let air = run.world.view(T0 + S, false).air.unwrap();
     assert_eq!(
         serde_json::to_value(air).unwrap(),
         json!({
-            "pm2_5_ug_m3":92.5, "dust":"dusty", "co2_ppm":530, "feel":"fresh",
+            "pm2_5_ug_m3":70.0, "pm2_5_times_dust_mark":2.0, "dust":"dusty", "co2_ppm":530, "feel":"fresh",
             "inside_warm_lamp_base_celsius":34.5, "inside_warm_lamp_base_humidity_percent":40.0
         })
     );

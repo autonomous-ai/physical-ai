@@ -1,6 +1,7 @@
 //! The plain microphone in the base (`mic1/audio`). It writes a person down better than the voice board's, but the lamp's
 //! own voice is loud in it, and it doesn't hear who speaks softly. So a line is read from it when it hears them and the
-//! lamp makes no sound, and from `mic2/audio` otherwise: from there on, if the lamp begins to speak in its middle. Who speaks and until when is told from `mic2/audio` alone ([`crate::turn`]).
+//! lamp makes no sound, and from microphone 2 otherwise ([`crate::word`]): from there on, if the lamp begins to speak in
+//! its middle. Who speaks and until when is told from `mic2/audio` alone ([`crate::turn`]).
 //!
 //! Both say when their sound was heard, on the lamp's one clock. Its own blocks follow each other by their count, never
 //! by those times, which come some milliseconds early or late. The ears lose one now and then (66 in 20 minutes on a
