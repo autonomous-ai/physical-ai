@@ -283,7 +283,7 @@ and footsteps (#2562) with a pinned YAMNet and publishes them on
 `PAI_PRIVACY_CONTROLS=on`, a lamp with a slide, or with `no-slide`
 ([privacy-switch.md](privacy-switch.md#a-lamp-with-no-slide-no-slide)) while
 the person's yes to room sounds holds on `consent/state` (`classes::Start::OnYes`:
-from `pai-voice.service` run as root alone, subscriber `ears_consent`,
+from `pai-setup-settings.service` run as root alone, subscriber `ears_consent`,
 asked every 100 ms; none heard, run out or a no holds no sound and loads
 no model, and a later yes starts it with no restart); otherwise one journal
 line says no classifier runs. The consent folder is never read. `PAI_EARS_CLASSES_MODEL` is the absolute path to

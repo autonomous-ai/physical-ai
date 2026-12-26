@@ -1436,7 +1436,7 @@ between the look and the open fails the same way). The app shows FILES for every
   the owner's desk-noticing yes stands (the owner's call, 23 Nov on
   #7668), as `pai-skills` then gives them the topic. That yes is taken
   from `consent/state` as `pai-skills` takes it (`pai_msgs::ConsentFollow`,
-  the voice's service alone, subscriber `cloud_consent`, followed from
+  `pai-setup-settings.service` alone, subscriber `cloud_consent`, followed from
   pai-cloud's start with the switch on; #10709), never from
   `seen-activity.json`: none heard, run out or a no is false.
   Left out of every other row, and of every row with the switch off, so
@@ -3251,7 +3251,7 @@ says `onboarding_page_supported: true` then, and `onboarding_page_version:
   the colour set: "Blue it is! That's your first skill. Tap Next in the
   app." (a fixed map of the ten light colours, `warm` said "Warm white");
   a dance or a colour not in it: "That's your first skill. Tap Next in the
-  app." A turn said to the lamp (`voice/turn`, answered; never its words)
+  app." A turn said to the lamp (`call/verdict`, settled and open; never its words)
   that changes no light within 8 s gets, once per Try page: "Want to try a
   skill? Say turn blue.", never while a dance plays (`act/now`). Ends and turns
   are events, of which the bus keeps no last value, so the page subscribes
@@ -3412,7 +3412,7 @@ since the first builder's yes on 9 Nov, its lamp check still owed. Both yeses st
   reset never matches after it; the state file stays. The
   reset also unlinks the app, and the connection's clean start means
   nothing queued for the lamp while it was away is delivered later.
-- **Effect.** The voice says each change on `consent/state` at once
+- **Effect.** Setup's settings program says each change on `consent/state` at once
   (its watch on the folder sees the helper's write), and every reader
   follows it there with no restart: a no within a second, a yes within
   two (pai-ears' first room sounds yes loads its model then;

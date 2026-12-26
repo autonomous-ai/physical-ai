@@ -4,7 +4,7 @@
 use super::*;
 use crate::read::{Clock, Counts, Input, feed, look};
 use pai_bus::{Bus, Header, Kind, Message, Subscriber, monotonic_us};
-use pai_msgs::{ClockStamp, Face, FamiliarLevel};
+use pai_msgs::{ClockStamp, Face, FamiliarLevel, Room};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -44,6 +44,25 @@ fn speech(text: &str, finished: bool, request: u64) -> Speech {
         locale: None,
         request: Some(request),
     }
+}
+
+/// A line somebody said aloud, over or still being said.
+fn heard(words: &str, is_final: bool, id: u64) -> pai_msgs::HearingLine {
+    let line = serde_json::json!({"line": format!("l-{id}"), "final": is_final, "called": {"open": false},
+        "start_us": T0, "words": words, "opened": "person"});
+    serde_json::from_value(line).unwrap()
+}
+
+/// What the mind says of it.
+fn judged(id: u64, open: bool) -> pai_msgs::CallVerdict {
+    let called = if open {
+        serde_json::json!({"open": true, "why": "for_me"})
+    } else {
+        serde_json::json!({"open": false})
+    };
+    let verdict = serde_json::json!({"line": format!("l-{id}"), "called": called, "waited_ms": 0,
+        "at_us": T0, "settled": true});
+    serde_json::from_value(verdict).unwrap()
 }
 
 fn state(voice: Voice) -> VoiceState {
@@ -219,13 +238,13 @@ fn a_call_and_an_answer_then_a_follow_up_in_the_window() {
     world.faces(&faces(vec![face("f1", true)]), T0);
     world.name_heard(T0);
     world.voice_state(&state(Voice::Listening), T0);
-    world.heard(&speech("what time is it", true, 7), T0 + 2 * S);
+    world.heard(&heard("what time is it", true, 7), T0 + 2 * S);
     world.voice_state(&state(Voice::Thinking), T0 + 2 * S);
     world.voice_state(&state(Voice::Speaking), T0 + 4 * S);
     let speaking = world.snapshot(T0 + 5 * S, false);
     assert_eq!(speaking.window_left_ms, 20_000, "{speaking:?}");
     assert_eq!(speaking.lamp_last_spoke_ms_ago, Some(0));
-    world.said(&speech("It's ten past three.", true, 7), T0 + 5 * S);
+    world.judged(&judged(7, true), T0 + 5 * S);
     world.line(&reply("It's ten past three.", 7), T0 + 6 * S);
     world.voice_state(&state(Voice::Listening), T0 + 6 * S);
     // The eyes look again and again: the face is still in view.
@@ -242,7 +261,7 @@ fn a_call_and_an_answer_then_a_follow_up_in_the_window() {
     assert!(after.conversation_open);
 
     // A follow-up 12 s after the answer ended is inside the window.
-    world.heard(&speech("and tomorrow", true, 8), T0 + 18 * S);
+    world.heard(&heard("and tomorrow", true, 8), T0 + 18 * S);
     let follow = world.snapshot(T0 + 18 * S, false);
     assert!(follow.someone_talking);
     assert_eq!(follow.window_left_ms, 8_000);
@@ -299,40 +318,91 @@ fn a_reminder_said_opens_the_window_for_a_reply() {
     assert!(after.conversation_open);
 }
 
+/// "Stop" and "wait" open no answer, and are said to the lamp all the same: with two in view nobody is
+/// talking to the other, and two in a minute make no busy room.
+#[test]
+fn a_stop_or_a_wait_is_said_to_the_lamp() {
+    for kind in [pai_msgs::CallKind::Stop, pai_msgs::CallKind::Pause] {
+        let mut world = World::new();
+        let two = faces(vec![face("f1", false), face("f2", false)]);
+        world.faces(&two, T0);
+        world.snapshot(T0, false);
+        let quiet = T0 + 301 * S;
+        assert_eq!(world.snapshot(quiet, false).room, Room::Quiet);
+        for (id, at) in [(1, 0), (2, 20)] {
+            let at = quiet + at * S;
+            world.faces(&two, at);
+            world.heard(&heard("stop", true, id), at);
+            let stop = pai_msgs::CallVerdict {
+                kind: Some(kind),
+                ..judged(id, false)
+            };
+            world.judged(&stop, at + S);
+            let now = world.snapshot(at + S, false);
+            assert_eq!((now.talking_to, now.room), (TalkingTo::Lamp, Room::Quiet));
+        }
+    }
+}
+
+/// The first reader found no words in a call, the second did (`pai-hear`): its judgment counts.
+#[test]
+fn a_line_whose_words_only_the_second_reading_found_is_judged() {
+    let mut world = World::new();
+    let two = faces(vec![face("f1", false), face("f2", false)]);
+    world.faces(&two, T0);
+    let line = |id: u64, words: Option<&str>, again: ReadAgain| HearingLine {
+        words: words.map(str::to_owned),
+        again: Some(again),
+        ..heard("", true, id)
+    };
+    world.heard(&line(1, None, ReadAgain::Coming), T0 + S);
+    world.heard(
+        &line(1, Some("what time is it"), ReadAgain::Better),
+        T0 + 2 * S,
+    );
+    world.judged(&judged(1, true), T0 + 3 * S);
+    let now = world.snapshot(T0 + 3 * S, false);
+    assert_eq!(now.talking_to, TalkingTo::Lamp);
+    // Nobody said a word: what comes of it tells nothing of the room.
+    world.heard(&line(2, None, ReadAgain::Coming), T0 + 4 * S);
+    world.heard(&line(2, None, ReadAgain::None), T0 + 5 * S);
+    world.judged(&judged(2, false), T0 + 6 * S);
+    let now = world.snapshot(T0 + 6 * S, false);
+    assert_eq!(now.talking_to, TalkingTo::Lamp);
+}
+
 #[test]
 fn two_people_talking_with_each_other() {
     let mut world = World::new();
     world.faces(&faces(vec![face("f1", false), face("f2", false)]), T0);
-    world.room(
-        &RoomState {
-            state: Room::Busy,
-            another_voice: Some(true),
-        },
-        T0,
-    );
-    world.heard(&speech("did you eat yet", true, 3), T0 + S);
+    world.heard(&heard("did you eat yet", true, 3), T0 + S);
+    world.judged(&judged(3, false), T0 + 2 * S);
+    for (id, at) in [(4, 3), (5, 6)] {
+        world.heard(&heard("I did", true, id), T0 + at * S);
+        world.judged(&judged(id, false), T0 + (at + 1) * S);
+    }
     // The eyes keep looking: both still in view.
     world.faces(
         &faces(vec![face("f1", false), face("f2", false)]),
         T0 + 11 * S,
     );
-    // No answer, and no verdict of the voice's own: held back after 10 s.
     let held = world.snapshot(T0 + 12 * S, false);
     assert!(held.check().is_ok(), "{held:?}");
     assert_eq!(held.people_in_view, 2);
     assert_eq!(held.facing_lamp, 0);
-    assert_eq!(held.voices_recent, 2);
+    assert_eq!(held.voices_recent, 1);
     assert_eq!(held.room, Room::Busy);
     assert_eq!(held.talking_to, TalkingTo::EachOther);
 
-    // The voice's own verdict wins when it says one.
-    world.turn(
-        &VoiceTurn {
-            request: 4,
-            verdict: TurnVerdict::Answered,
-        },
-        T0 + 13 * S,
+    // A verdict on a line nobody said aloud, a computer's or a typed one, tells nothing of the room.
+    world.judged(&judged(9, true), T0 + 12 * S);
+    assert_eq!(
+        world.snapshot(T0 + 12 * S, false).talking_to,
+        TalkingTo::EachOther
     );
+
+    world.heard(&heard("Hey Lamp, hello", true, 6), T0 + 12 * S);
+    world.judged(&judged(6, true), T0 + 13 * S);
     assert_eq!(
         world.snapshot(T0 + 14 * S, false).talking_to,
         TalkingTo::Lamp
@@ -620,72 +690,6 @@ fn a_voice_publisher_that_stops_and_restarts_on_the_bus() {
     );
 }
 
-/// Through a real bus and `look` (#9161, Reviewer-three): the room is said
-/// only when it changes, so a publisher that stays keeps it however long it
-/// is unchanged; once the publisher goes, the room is not known, and a new
-/// one says it again.
-#[test]
-fn a_room_publisher_that_goes_leaves_the_room_unknown() {
-    let (_root, bus) = bus();
-    let mut ears = vec![(
-        Input::Room,
-        bus.subscribe_typed(RoomState::TOPIC, "world", RoomState::TYPE)
-            .unwrap(),
-    )];
-    let mut world = World::new();
-    let declaration = RoomState::declaration();
-    let quiet = RoomState {
-        state: Room::Quiet,
-        another_voice: None,
-    };
-    let mut room = bus
-        .publisher_declared(RoomState::TOPIC, &declaration, "voice")
-        .unwrap();
-    room.publish_json(monotonic_us(), &quiet).unwrap();
-    until(
-        &mut world,
-        &mut ears,
-        || room.alive().unwrap(),
-        |now| now.room == Room::Quiet,
-    );
-    // Three leases unchanged, the publisher alive: still quiet.
-    let mut counts = Counts::default();
-    let until_then = Instant::now() + Duration::from_millis(900);
-    while Instant::now() < until_then {
-        room.alive().unwrap();
-        look(&mut world, &mut ears, None, &mut counts);
-        assert_eq!(world.snapshot(monotonic_us(), false).room, Room::Quiet);
-        thread::sleep(Duration::from_millis(5));
-    }
-
-    drop(room);
-    until(
-        &mut world,
-        &mut ears,
-        || {},
-        |now| now.room == Room::Unknown,
-    );
-    assert_eq!(
-        world.snapshot(monotonic_us() + 60 * S, false).room,
-        Room::Unknown
-    );
-
-    let mut again = bus
-        .publisher_declared(RoomState::TOPIC, &declaration, "voice")
-        .unwrap();
-    let busy = RoomState {
-        state: Room::Busy,
-        ..quiet
-    };
-    again.publish_json(monotonic_us(), &busy).unwrap();
-    until(
-        &mut world,
-        &mut ears,
-        || again.alive().unwrap(),
-        |now| now.room == Room::Busy,
-    );
-}
-
 /// The voice's mute and presence run out as their topics say theirs do.
 #[test]
 fn the_mute_and_presence_run_out_by_their_age() {
@@ -743,8 +747,8 @@ fn a_snapshot_goes_on_change_and_once_a_second() {
 fn no_words_of_any_line_reach_the_snapshot() {
     const CANARY: &str = "zebra-canary-words";
     let mut world = World::new();
-    world.heard(&speech(CANARY, false, 1), T0);
-    world.heard(&speech(CANARY, true, 1), T0 + S);
+    world.heard(&heard(CANARY, false, 1), T0);
+    world.heard(&heard(CANARY, true, 1), T0 + S);
     world.said(&speech(CANARY, true, 1), T0 + 2 * S);
     world.line(&reply(CANARY, 1), T0 + 3 * S);
     world.line(&fixed(CANARY), T0 + 4 * S);
@@ -768,13 +772,8 @@ fn a_turn_away_is_no_leaving_for_the_call_it_answered() {
         by: someone.then_some(pai_msgs::SeenBy::Face),
     };
     let mut world = World::new();
-    world.turn(
-        &VoiceTurn {
-            request: 1,
-            verdict: TurnVerdict::Answered,
-        },
-        T0,
-    );
+    world.heard(&heard("hello", true, 1), T0);
+    world.judged(&judged(1, true), T0);
     world.presence(&presence(true, 0), T0);
     world.presence(&presence(true, 0), T0 + S);
     // The room seen empty: the eyes say nobody 3.5 or 5 s after the last

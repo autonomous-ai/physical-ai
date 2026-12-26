@@ -166,20 +166,21 @@ programs' pages; each reader's code is read before its topic goes.
 | `voice/mute`: the button, the head, the app and a paired computer mute the lamp and lift it | `gate/mute`, which is in the contract and not in the code. The askers move to it, and the kept record with them, so that a lamp muted today stays muted. (Quiet 2) |
 | `voice/privacy`, `voice/camera_permit` | `gate/senses`, from `pai-gate.service` ([brain-v3-contract.md](brain-v3-contract.md)). `pai-bridge` changes the sender it trusts in the same build; until then it counts silence as closed |
 | Lines nobody said aloud (typed, a touch, a paired computer): `chat/in`, `attachments/arrived`, `devices/answer`; and `chat/out`, `devices/ask` | Straight to `pai-mind`, with no voice between. (Builder 2b) |
-| `apps/triggers`, `apps/trigger`, `apps/context`, `apps/said`, `apps/help`, `apps/took`: a program's phrase, its live line, what it said aloud | `pai-mind`, beside the programs' tools it has already |
+| `apps/triggers`, `apps/trigger`, `apps/took`, `apps/help`: a program's phrase, and how it is used | `pai-mind`: there, with the voice's part out (`start_app`, `app_help`, contract [0.303](contract/0.303.md), `third/program-phrases`) |
+| `apps/context`, `apps/said`: a program's live line, what it said aloud | `pai-mind`, beside the programs' tools it has already |
 | `speaker/audio`: a paired computer's sound | `pai-speak`, with its ask on the socket |
 | `selftest/speaker/request`, `selftest/speaker` | `pai-speak` |
 | `voice/now` | Nobody, once the code of its two readers, `pai-act` and `pai-mind`, is gone: an answer is an ask of `pai-act`'s, and it knows its own |
 | `voice/progress`, `voice/timing`, `voice/activity`, `voice/sound`, `voice/level`, `light/reached` | `pai-light` and `pai-expression`, from `hearing/turn`, `voice/state` and `speaker/played` |
-| `voice/heard` | Its readers move to `hearing/line`. For released programs `pai-bridge` makes the old message from it (the laptop team) |
+| `voice/heard` | Its readers read `hearing/line` (contract 0.290), and `pai-skills` tells it to the skills. For released programs `pai-bridge` makes the old message from it (the laptop team) |
 | `voice/state`, `voice/line` | Stay, with today's fields. `listening` and `thinking` no longer come on `voice/state`; `pai-bridge` can make them from `hearing/turn` |
-| `voice/turn` | Goes: `call/verdict` says whether a line was the lamp's |
+| `voice/turn` | Goes: `call/verdict` says whether a line was the lamp's, and its readers read that (contract 0.290) |
 | `voice/exchange`, `voice/decision` | Go: they tell of the old brain. `mind/decision` tells of the new one |
 | `voice/turn_record` | Goes: it is off on every lamp |
 | `voice/turn_time` | `pai-cloud` works it out from `hearing/line` and `speaker/played` |
 | `voice/link` | Goes: each program says on `diagnostics` whether its own service answers |
-| `consent/state` | The settings' helper of `pai-setup`, which runs as root and keeps the files it is read from |
-| `room/state` | `pai-world`, which knows whether anybody talks |
+| `consent/state`, `voice/set` | `pai-setup settings`, which runs as root and keeps the files they are read from (moved, 26 Dec) |
+| `room/state` | Goes: `pai-world` judges `world/state`'s `room` itself, from `hearing/line` and `call/verdict` (contract 0.290) |
 | `memory/rules` | `pai-memory` |
 | `reports/request` | `pai-act`, which writes it already |
 | `account/state`, `update/status` | Read by `pai-mind`, which words what they tell |

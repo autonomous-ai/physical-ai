@@ -202,10 +202,12 @@ pub const SITTING_SLOT: &str = "{sitting}";
 /// what the lamp remembers of the days, the room's words and what it asked for among them.
 /// `tasks/progress` (contract 0.184) says who asked for each piece of work, and `tasks/sign_in`
 /// (contract 0.235) how far a person is with signing their computer in.
-/// `voice/care` (contract 0.186) is for the mind alone.
+/// `voice/care` (contract 0.186) is for the mind alone. `mind/state` and `talk/state`
+/// (contract 0.162) are what the thinking noticed, and what the talk is saying, in words.
 /// `tasks/request` (contract 0.217) is for `pai-tasks` alone.
+/// `setup/place` (contract 0.302) says where the lamp stands: for the mind alone.
 /// `hear2/line` is `hearing/line` as `pai-hear` says it beside the old voice (contract 0.265).
-pub const NEVER_READ: [&str; 35] = [
+pub const NEVER_READ: [&str; 37] = [
     pai_msgs::ActLibrary::TOPIC,
     "tasks/step",
     pai_msgs::TasksProgress::TOPIC,
@@ -240,7 +242,9 @@ pub const NEVER_READ: [&str; 35] = [
     pai_msgs::MemoryWeek::TOPIC,
     pai_msgs::VoiceCare::TOPIC,
     pai_msgs::ScheduleNext::TOPIC,
-    pai_msgs::ServicesOffered::TOPIC,
+    pai_msgs::SetupPlace::TOPIC,
+    pai_msgs::MindState::TOPIC,
+    pai_msgs::TalkState::TOPIC,
 ];
 
 /// Whether no skill may read `topic`: one of [`NEVER_READ`], or a person's own topic
@@ -8956,6 +8960,61 @@ impl Engine {
         self.off.contains(skill) || self.snoozed.get(skill).is_some_and(|until| now_us < *until)
     }
 
+    /// How `skill` stands at `now_us`: on, turned off, or off until tomorrow.
+    pub fn turned(&self, skill: &str, now_us: u64) -> pai_msgs::SkillTurn {
+        if self.off.contains(skill) {
+            pai_msgs::SkillTurn::Off
+        } else if self.stopped(skill, now_us) {
+            pai_msgs::SkillTurn::OffUntilTomorrow
+        } else {
+            pai_msgs::SkillTurn::On
+        }
+    }
+
+    /// `skills/turn` (contract 0.296): the skills a person meant, turned as they want them, or only
+    /// told how they stand. All of them or none: refused with [`pai_msgs::SkillsTurnReply`]'s codes.
+    pub fn turn(
+        &mut self,
+        ask: &pai_msgs::SkillsTurnRequest,
+        now_us: u64,
+    ) -> Result<pai_msgs::SkillsTurnReply, &'static str> {
+        use pai_msgs::{SkillTurn, SkillsTurnReply};
+        for name in &ask.skills {
+            let skill = (self.skills.iter().find(|skill| skill.name == *name))
+                .ok_or(SkillsTurnReply::NO_SKILL)?;
+            if ask.to.is_some() && package::cannot_turn_off(name, &skill.permissions).is_some() {
+                return Err(SkillsTurnReply::PART_OF_THE_ROBOT);
+            }
+        }
+        let mut kept = true;
+        if let Some(to) = ask.to {
+            // What the app turned since is kept: read again before writing.
+            self.reread_off();
+            let was = self.off.clone();
+            for skill in &ask.skills {
+                self.snoozed.remove(skill);
+                self.done_until.remove(skill);
+                match to {
+                    SkillTurn::Off => drop(self.off.insert(skill.clone())),
+                    SkillTurn::On => drop(self.off.remove(skill)),
+                    // One turned off for good stays off tomorrow too.
+                    SkillTurn::OffUntilTomorrow => {
+                        let until = next_morning_us(self.clock, now_us);
+                        self.snoozed.insert(skill.clone(), until);
+                    }
+                }
+            }
+            if self.off != was {
+                kept = self.keep_off();
+            }
+        }
+        let stands = |name: &String| (name.clone(), self.turned(name, now_us));
+        Ok(SkillsTurnReply {
+            skills: ask.skills.iter().map(stands).collect(),
+            until_restart: !kept,
+        })
+    }
+
     /// Each skill sharing a `[stop]` function with its `[stop] kind`, if it
     /// declares one ([`STOP_KIND`]).
     fn stop_kinds(&self, sharing: &[String]) -> Vec<(String, Option<String>)> {
@@ -10500,8 +10559,12 @@ impl Engine {
         if topic == Speech::TOPICS[0]
             && let Some(text) = value["text"].as_str()
         {
-            self.heard
-                .piece(text, value["finished"].as_bool().unwrap_or(true), now_us);
+            self.heard.piece(
+                value["request"].as_u64(),
+                text,
+                value["finished"].as_bool().unwrap_or(true),
+                now_us,
+            );
         }
         let lifespan_us = expires_ms
             .or((topic == Faces::TOPIC).then_some(FACE_LIFESPAN_MS))
@@ -12249,16 +12312,22 @@ struct Heard {
     at_us: Option<u64>,
     /// Its newest piece was the last: the next begins another.
     finished: bool,
+    /// Which line it is of, when the piece said: each piece of one has all its words so far.
+    line: Option<u64>,
 }
 
 impl Heard {
     /// A piece: added to what was heard, which begins again after a piece
     /// that finished it, or after one that waited more than 20 s for more.
-    fn piece(&mut self, text: &str, finished: bool, now_us: u64) {
+    fn piece(&mut self, line: Option<u64>, text: &str, finished: bool, now_us: u64) {
         let stale = self
             .at_us
             .is_some_and(|at| now_us.saturating_sub(at) > HEARD_WITHIN_US);
-        if self.finished || stale || self.began_us.is_none() {
+        let same = line.is_some() && self.line == line;
+        self.line = line;
+        if same {
+            self.text.clear();
+        } else if self.finished || stale || self.began_us.is_none() {
             self.text.clear();
             self.finished = false;
             self.began_us = Some(now_us);

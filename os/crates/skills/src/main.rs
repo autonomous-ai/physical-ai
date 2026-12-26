@@ -16,9 +16,10 @@ macro_rules! eprintln {
 
 use pai_bus::{Bus, Declaration, Kind, Publisher, Subscriber};
 use pai_msgs::{
-    ActFor, ActNow, ActionKind, Drawn, DrawnMove, DrawnPath, Hand, LampDid, Light, LightOutranked,
-    LightReached, MessageOut, Pause, RequestedAudioContext, RequestedAudioOperation, RobotOutcome,
-    SkillEvent, SkillStage, Speech, Undone, Voice, VoiceState, Went,
+    ActFor, ActNow, ActionKind, Drawn, DrawnMove, DrawnPath, Hand, HearingLine, LampDid, Light,
+    LightOutranked, LightReached, MessageOut, Pause, RequestedAudioContext,
+    RequestedAudioOperation, RobotOutcome, SkillEvent, SkillStage, Speech, Undone, Voice,
+    VoiceState, Went,
 };
 use pai_skills::glow::{Glow, Glows};
 use pai_skills::impulses::{RunCut, RunWent};
@@ -41,7 +42,11 @@ use std::{
     },
     path::{Path, PathBuf},
     process::ExitCode,
-    sync::{Arc, Mutex, mpsc},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    },
     time::{Duration, Instant, SystemTime},
 };
 
@@ -1794,6 +1799,10 @@ fn serve(
                     handle(run, &mut runs, &mut out, &runner);
                 }
             }
+            // Turned off or on since, by voice or in the app, or its morning came.
+            if let Some(changed) = changed.as_mut().filter(|changed| changed.briefed.is_some()) {
+                changed.looked(briefed(&engine));
+            }
             // Potential file I/O stays outside the authority lock. A stalled
             // scan cannot keep old leases alive: authorization checks its age.
             let mut scan = audio.lock().unwrap().scan();
@@ -1988,6 +1997,12 @@ fn serve(
                 {
                     topics.push(pai_msgs::WorldState::TOPIC.to_owned());
                 }
+                // What a skill reads on `voice/heard` the program tells it ([`as_heard`]).
+                for topic in &mut topics {
+                    if topic == Speech::TOPICS[0] {
+                        HearingLine::TOPIC.clone_into(topic);
+                    }
+                }
                 subscribers
                     .retain(|subscriber| topics.iter().any(|topic| topic == subscriber.topic()));
                 for topic in topics {
@@ -2060,7 +2075,7 @@ fn serve(
             // whether it asked for the call.
             for subscriber in subscribers
                 .iter_mut()
-                .filter(|subscriber| subscriber.topic() == Speech::TOPICS[0])
+                .filter(|subscriber| subscriber.topic() == HearingLine::TOPIC)
             {
                 while let Some(message) = receive(subscriber, Duration::ZERO) {
                     observe(&message, &mut engine, &mut runs, &mut out, &runner);
@@ -2109,11 +2124,68 @@ const RUN_ANSWER_WITHIN: Duration = Duration::from_secs(1);
 const GIVES_WAY_WITHIN: Duration = Duration::from_millis(800);
 
 /// One `skills/brief` ask (contract 0.7: the mind alone asks, and the reply
-/// is words, so the service is private), passed to the main loop, which
-/// answers from the skills as loaded now.
-struct BriefAsk {
+/// is words, so the service is private) or `skills/turn` ask, passed to the
+/// main loop, which answers from the skills as loaded now.
+struct AnsweredAsk {
     body: serde_json::Value,
     answer: mpsc::Sender<Result<serde_json::Value, String>>,
+    settled: Settled,
+}
+
+/// Set by the first of the two to reach an ask: the main loop, which then answers it, or its
+/// server, which gives it up and says `busy`. So one told as `busy` is never carried out.
+type Settled = Arc<AtomicBool>;
+
+/// The server's end of an [`AnsweredAsk`].
+struct WaitsForAnswer {
+    answered: mpsc::Receiver<Result<serde_json::Value, String>>,
+    settled: Settled,
+}
+
+impl WaitsForAnswer {
+    fn answer(self, within: Duration) -> Result<serde_json::Value, String> {
+        if let Ok(answer) = self.answered.recv_timeout(within) {
+            return answer;
+        }
+        let in_hand = self.settled.swap(true, Ordering::AcqRel);
+        // The main loop has it in hand: its answer is what became of it.
+        let late = in_hand.then(|| self.answered.recv().ok()).flatten();
+        late.unwrap_or_else(|| Err("busy".into()))
+    }
+}
+
+impl AnsweredAsk {
+    fn of(body: serde_json::Value) -> (Self, WaitsForAnswer) {
+        let (answer, answered) = mpsc::channel();
+        let settled = Settled::default();
+        let waits = WaitsForAnswer {
+            answered,
+            settled: settled.clone(),
+        };
+        let ask = Self {
+            body,
+            answer,
+            settled,
+        };
+        (ask, waits)
+    }
+
+    /// Answers it by `carry_out`, unless its asker was told that it is not done.
+    fn settle(
+        self,
+        service: &str,
+        carry_out: impl FnOnce(&serde_json::Value) -> Result<serde_json::Value, String>,
+    ) {
+        if self.settled.swap(true, Ordering::AcqRel) {
+            eprintln!("pai-skills: {service}: given up before its turn: not carried out");
+            return;
+        }
+        let answer = carry_out(&self.body);
+        if let Err(why) = &answer {
+            eprintln!("pai-skills: {service} refused: {why}");
+        }
+        let _ = self.answer.send(answer);
+    }
 }
 
 /// One `skills/run` ask, passed from its server's thread to the main loop,
@@ -2136,7 +2208,9 @@ struct ImpulseSide {
     /// A person's asks waiting for the lamp's own run of that skill to end ([`Self::waits`]).
     waiting: Vec<RunAsk>,
     /// `skills/brief` asks, answered from the skills as loaded now.
-    briefs: mpsc::Receiver<BriefAsk>,
+    briefs: mpsc::Receiver<AnsweredAsk>,
+    /// `skills/turn` asks (contract 0.296).
+    turns: mpsc::Receiver<AnsweredAsk>,
     /// This process's start, and the direct acts begun, for their ids.
     tag: String,
     directs: u64,
@@ -2213,7 +2287,20 @@ impl ImpulseSide {
                     }
                 }
             })?;
-        let briefs = serve_briefs(asks_bus, waker)?;
+        let briefs = serve_asks(
+            asks_bus,
+            waker,
+            pai_msgs::SkillsBriefRequest::SERVICE,
+            pai_msgs::SkillsBriefRequest::STEM,
+            &skills_brief_callers(),
+        )?;
+        let turns = serve_asks(
+            asks_bus,
+            waker,
+            pai_msgs::SkillsTurnRequest::SERVICE,
+            pai_msgs::SkillsTurnRequest::STEM,
+            &pai_skills::with_own_user(pai_msgs::SkillsTurnRequest::CALLERS.to_vec()),
+        )?;
         let mut topic = bus.publisher_declared(
             pai_skills::impulses::TOPIC,
             &pai_msgs::Impulses::declaration(),
@@ -2237,6 +2324,7 @@ impl ImpulseSide {
             asks,
             waiting: Vec::new(),
             briefs,
+            turns,
             tag: start_tag(),
             directs: 0,
             pending_direct: HashMap::new(),
@@ -2867,50 +2955,58 @@ fn impulse_run_ended(skill: &str, went: &RunWent) -> bool {
     })
 }
 
-/// `skills/brief` on its own thread (contract 0.7): private, asked by the
-/// mind alone, each ask passed to the main loop, which wakes for it.
-fn serve_briefs(
+/// A private service answered from the engine (`skills/brief`, `skills/turn`), on its own thread:
+/// each ask is passed to the main loop, which wakes for it.
+fn serve_asks(
     bus: &Bus,
     waker: &Arc<std::os::fd::OwnedFd>,
-) -> io::Result<mpsc::Receiver<BriefAsk>> {
-    let mut server = pai_bus::service::Server::bind_private(
-        bus,
-        pai_msgs::SkillsBriefRequest::SERVICE,
-        pai_msgs::SkillsBriefRequest::STEM,
-        "skills",
-        &skills_brief_callers(),
-    )?;
-    let (asks_in, asks) = waking::<BriefAsk>(waker);
+    service: &'static str,
+    stem: &str,
+    callers: &[pai_bus::Writer],
+) -> io::Result<mpsc::Receiver<AnsweredAsk>> {
+    let mut server = pai_bus::service::Server::bind_private(bus, service, stem, "skills", callers)?;
+    let (asks_in, asks) = waking::<AnsweredAsk>(waker);
     std::thread::Builder::new()
-        .name("skills-brief".into())
+        .name(service.replace('/', "-"))
         .spawn(move || {
             loop {
                 match server.recv(Duration::from_millis(200)) {
                     Ok(Some(request)) => {
-                        let (answer, answered) = mpsc::channel();
-                        let ask = BriefAsk {
-                            body: request.body.clone(),
-                            answer,
-                        };
+                        let (ask, waits) = AnsweredAsk::of(request.body.clone());
                         if asks_in.send(ask).is_err() {
                             return;
                         }
-                        let answer = answered
-                            .recv_timeout(RUN_ANSWER_WITHIN)
-                            .unwrap_or_else(|_| Err("busy".into()));
+                        let answer = waits.answer(RUN_ANSWER_WITHIN);
                         if let Err(error) = server.reply(request, answer) {
-                            eprintln!("pai-skills: skills/brief not answered: {error}");
+                            eprintln!("pai-skills: {service} not answered: {error}");
                         }
                     }
                     Ok(None) => {}
                     Err(error) => {
-                        eprintln!("pai-skills: skills/brief: {error}");
+                        eprintln!("pai-skills: {service}: {error}");
                         std::thread::sleep(Duration::from_secs(1));
                     }
                 }
             }
         })?;
     Ok(asks)
+}
+
+/// The answer to one `skills/turn` ask, once it is kept.
+fn turn_answer(
+    engine: &mut Engine,
+    body: &serde_json::Value,
+    now_us: u64,
+) -> Result<serde_json::Value, String> {
+    let ask = pai_msgs::SkillsTurnRequest::of(body).ok_or("bad_request")?;
+    let reply = engine.turn(&ask, now_us)?;
+    if let Some(to) = ask.to {
+        eprintln!(
+            "pai-skills: a person turned {} {to:?}",
+            ask.skills.join(", ")
+        );
+    }
+    serde_json::to_value(reply).map_err(|_| "bad_request".to_owned())
 }
 
 /// The answer to one `skills/brief` ask: `{brief}` from the skill's
@@ -2995,7 +3091,7 @@ impl SkillsTold {
         })
     }
 
-    /// The skills as they are now, looked at after each reload.
+    /// The skills as they are now and how each stands, looked at after each reload and every [`RELOAD_EVERY`].
     fn looked(&mut self, briefed: Briefed) {
         if self.briefed.as_ref() == Some(&briefed) {
             return;
@@ -3019,13 +3115,14 @@ impl SkillsTold {
     }
 }
 
-/// The stream's list (contract 0.36, `all`): every skill its owner hasn't
-/// turned off, what it does (its `SKILL.md` description, else its brief) in
+/// The minds' list (contract 0.36, `all`): every skill loaded and how it stands
+/// (contract 0.296), what it does (its `SKILL.md` description, else its brief) in
 /// one line, its steps by name when it has several, for `args.on`, what else
 /// it takes in `args` (contract 0.118), and whether an agent does it by its
 /// page (contract 0.200).
 fn listed(engine: &Engine) -> Vec<pai_msgs::SkillListed> {
     let mut list = Vec::new();
+    let now_us = clock::now_us();
     for skill in engine.skills().iter().filter(|skill| skill.enabled) {
         let does =
             one_line(&skill.description).or_else(|| engine.brief(&skill.name).and_then(one_line));
@@ -3048,6 +3145,9 @@ fn listed(engine: &Engine) -> Vec<pai_msgs::SkillListed> {
             asked: skill.tool.is_some(),
             page: skill.page,
             camera_waits: skill.looks() && engine.picture_refused(&skill.name).is_some(),
+            turned: pai_skills::package::cannot_turn_off(&skill.name, &skill.permissions)
+                .is_none()
+                .then(|| engine.turned(&skill.name, now_us)),
             on,
             // Its words are a manifest's, whose line breaks the contract refuses: on one line, so a
             // skill isn't left out for them.
@@ -3293,11 +3393,20 @@ fn impulse_turn(engine: &mut Engine, runs: &mut Runs, out: &mut Publisher, runne
             let _ = ask.answer.send(answer);
         }
         while let Ok(ask) = side.briefs.try_recv() {
-            let answer = brief_answer(engine, &ask.body);
-            if let Err(why) = &answer {
-                eprintln!("pai-skills: skills/brief refused: {why}");
-            }
-            let _ = ask.answer.send(answer);
+            ask.settle(pai_msgs::SkillsBriefRequest::SERVICE, |body| {
+                brief_answer(engine, body)
+            });
+        }
+        while let Ok(ask) = side.turns.try_recv() {
+            ask.settle(pai_msgs::SkillsTurnRequest::SERVICE, |body| {
+                turn_answer(engine, body, clock::now_us())
+            });
+        }
+        // Turned off, by voice or in the app: what it had offered goes with it.
+        if !side.offered.is_empty() {
+            let now_us = clock::now_us();
+            side.offered
+                .retain(|skill, _| !engine.stopped(skill, now_us));
         }
         if let Some(message) = side.impulses.due_message(now)
             && let Err(error) = side.topic.publish_json(now, &message)
@@ -3318,6 +3427,42 @@ fn receive(subscriber: &mut Subscriber, wait: Duration) -> Option<pai_bus::Messa
     }
 }
 
+/// A line somebody said aloud (`hearing/line`) as a skill reads it on `voice/heard`: at a pause, since
+/// the model may call a tool there, and once it is over. The words of a care turn are nobody's to
+/// keep, so no skill has them.
+fn as_heard(line: &HearingLine, message: &pai_bus::Message) -> Option<pai_bus::Message> {
+    let words = line.said_aloud().filter(|_| !line.care)?;
+    let speech = (line.r#final || line.until_us.is_some()).then(|| Speech {
+        text: words.to_owned(),
+        finished: line.said_whole().is_some(),
+        locale: None,
+        request: Some(line.start_us),
+    })?;
+    let mut message = message.clone();
+    message.header.topic = Speech::TOPICS[0].to_owned();
+    message.header.type_name = Some(Speech::TYPE.to_owned());
+    message.payload = serde_json::to_vec(&speech).ok()?;
+    Some(message)
+}
+
+/// Whether the finished line `id` is told to the skills for the first time. One read a second time is
+/// said again until the mind has it, and a skill that starts on its words starts once.
+fn first_told(id: &str) -> bool {
+    /// More than are ever being read a second time at once.
+    const LINES_KEPT: usize = 16;
+    static TOLD: Mutex<std::collections::VecDeque<String>> =
+        Mutex::new(std::collections::VecDeque::new());
+    let mut told = TOLD.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    if told.iter().any(|told| told == id) {
+        return false;
+    }
+    if told.len() == LINES_KEPT {
+        told.pop_front();
+    }
+    told.push_back(id.to_owned());
+    true
+}
+
 /// One message to the skills, and the runs it starts, or asks the Policy
 /// for.
 fn observe(
@@ -3333,27 +3478,28 @@ fn observe(
     sample_clock(engine, runner, now_us);
     // The slide as it is now, before this message is judged (#7668).
     privacy_to_skills(engine, runs, out, runner);
-    if message.header.topic == Speech::TOPICS[0]
-        && let Some(turn) = message
-            .parse::<Speech>()
-            .ok()
-            .and_then(|speech| speech.request)
-    {
-        let mut newest = NEWEST_HEARD
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        // A voice that started again numbers its turns from 1 again: its
-        // turns are newer than any of the boot before (lamp-c0a4, #1871).
-        // Boots aren't ordered: a late line of the old boot, read after the
-        // new one's first, takes the old boot back until the new boot's
-        // next line, and a search asked then stops on the new boot's words
-        // at once. Narrow, and the safe way round: the search stops.
-        let boot = &message.header.boot;
-        *newest = match newest.take() {
-            Some((was, newer)) if was == *boot => Some((was, newer.max(turn))),
-            _ => Some((boot.clone(), turn)),
+    let heard;
+    let message = if message.header.topic == HearingLine::TOPIC {
+        let Ok(line) = message.parse::<HearingLine>() else {
+            return;
         };
-    }
+        if line.said_aloud().is_some() {
+            let mut newest = NEWEST_HEARD
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            *newest = (*newest).max(Some(line.start_us));
+        }
+        let Some(said) = as_heard(&line, message) else {
+            return;
+        };
+        if line.said_whole().is_some() && !first_told(&line.line) {
+            return;
+        }
+        heard = said;
+        &heard
+    } else {
+        message
+    };
     // Where a face looks (#7442), and what the lamp feels (#1671: a smile or
     // someone low starts it), only with the face-expressions yes: a skill
     // can send what it reads off the lamp.
@@ -6016,8 +6162,8 @@ fn yes_to_turn_off(skill: &str, sockets: &Sockets, bus: &Bus) -> Result<(), Stri
     }
     // Subscribed before the ask, so no line after it is missed.
     let mut heard = bus
-        .subscribe(Speech::TOPICS[0], "skills_unplug_yes")
-        .map_err(|error| format!("voice/heard not read: {error}"))?;
+        .subscribe_typed(HearingLine::TOPIC, "skills_unplug_yes", HearingLine::TYPE)
+        .map_err(|error| format!("{} not read: {error}", HearingLine::TOPIC))?;
     let said = say(
         &sockets.say,
         "unplug: turn-off asked",
@@ -6031,36 +6177,29 @@ fn yes_to_turn_off(skill: &str, sockets: &Sockets, bus: &Bus) -> Result<(), Stri
     }
     let opens = pai_ipc::monotonic_us().saturating_add(first_stand::ECHO_TAIL_US);
     let until = Instant::now() + OFF_YES_WAIT;
-    let (mut line, mut early) = (String::new(), false);
     while Instant::now() < until {
         let Some(message) = receive(&mut heard, Duration::from_millis(200)) else {
             continue;
         };
-        let Ok(speech) = message.parse::<Speech>() else {
+        let Ok(line) = message.parse::<HearingLine>() else {
             continue;
         };
-        early |= message.header.at_us < opens;
-        line.push_str(&speech.text);
-        if !speech.finished {
+        let Some(text) = line.said_whole() else {
+            continue;
+        };
+        if line.start_us < opens || first_stand::is_echo(text, &lines.ask_off) {
             continue;
         }
-        let text = std::mem::take(&mut line);
-        if std::mem::take(&mut early)
-            || text.trim().is_empty()
-            || first_stand::is_echo(&text, &lines.ask_off)
-        {
-            continue;
-        }
-        if !first_stand::is_yes(&text) {
-            return Err(if says_no(&text) { HEARD_NO } else { NOT_A_YES }.into());
+        if !first_stand::is_yes(text) {
+            return Err(if says_no(text) { HEARD_NO } else { NOT_A_YES }.into());
         }
         let busy = bus
-            .latest(pai_msgs::RoomState::TOPIC)
+            .latest(pai_msgs::WorldState::TOPIC)
             .ok()
             .flatten()
             .filter(|message| !message.expired)
-            .and_then(|message| message.parse::<pai_msgs::RoomState>().ok())
-            .is_some_and(|room| room.state == pai_msgs::Room::Busy);
+            .and_then(|message| message.parse::<pai_msgs::WorldState>().ok())
+            .is_some_and(|now| now.room == pai_msgs::Room::Busy);
         return if busy {
             Err("a yes in a busy room is not taken".into())
         } else {
@@ -7003,24 +7142,20 @@ fn rest_with(last: &mut Sent, bus: &Bus, stops: Stops) -> Option<Stopped> {
     }
 }
 
-/// The newest turn heard on `voice/heard`, as the main loop read it, with
-/// the voice's boot it was heard from: the bus keeps no latest of an event
-/// topic. Read before each call (#2179).
-static NEWEST_HEARD: Mutex<Option<(String, u64)>> = Mutex::new(None);
+/// When the newest line with words in it began (`hearing/line`), as the main loop read it: the bus keeps no
+/// latest of an event topic. Read before each call (#2179).
+static NEWEST_HEARD: Mutex<Option<u64>> = Mutex::new(None);
 
 /// What ends a search (#1685): a person's stop, the body pushed, the lamp
 /// paused, or words heard. The voice listening is not enough: on lamp-52e6 a line of office
 /// noise, 0 words heard, ended a search after its first look (Fifth's row 3,
-/// #1871). Words of the turn that asked for the search, or an earlier one,
-/// do not end it: on Live the last pieces of the asking line can come after
-/// the call. A turn of another voice boot is always later: a voice that
-/// started again numbers from 1. Without `voice/heard` it ends on the voice
-/// listening. A light show stops on the same (#5744).
+/// #1871). Words of the line that asked for the search, or an earlier one,
+/// do not end it: the rest of the asking line can come after the call. Without `hearing/line` it
+/// ends on the voice listening. A light show stops on the same (#5744).
 struct SearchStop {
     heard: Option<Subscriber>,
-    /// The turn of the newest words heard as the search began, and the
-    /// voice boot it was heard from.
-    asked: Option<(String, u64)>,
+    /// When the newest line heard as the search began was begun.
+    asked: Option<u64>,
     stops: Stops,
 }
 
@@ -7029,13 +7164,16 @@ impl SearchStop {
         static SEARCHES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let n = SEARCHES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let heard = bus
-            .subscribe(Speech::TOPICS[0], &format!("skills_find_{n}"))
-            .map_err(|error| eprintln!("pai-skills: voice/heard not read for a search: {error}"))
+            .subscribe_typed(
+                HearingLine::TOPIC,
+                &format!("skills_find_{n}"),
+                HearingLine::TYPE,
+            )
+            .map_err(|error| eprintln!("pai-skills: hearing/line not read for a search: {error}"))
             .ok();
-        let asked = NEWEST_HEARD
+        let asked = *NEWEST_HEARD
             .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .clone();
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         Self {
             heard,
             asked,
@@ -7059,25 +7197,18 @@ impl SearchStop {
                 )
             });
         };
-        let asked = self.asked.as_ref();
-        Self::spoke(heard, asked, false)
+        Self::spoke(heard, self.asked)
             .then(|| Stopped::new("someone spoke to the lamp", Went::Cut, "someone_spoke"))
     }
 
-    /// Whether words of a turn later than `asked` came on `heard` since the
-    /// last look: only finished ones when `finished`.
-    fn spoke(heard: &mut Subscriber, asked: Option<&(String, u64)>, finished: bool) -> bool {
-        let later = |boot: &str, speech: &Speech| match (speech.request, asked) {
-            (Some(turn), Some((was, asked))) if was == boot => turn > *asked,
-            _ => true,
-        };
+    /// Whether words of a line begun after `asked` came on `heard` since the
+    /// last look.
+    fn spoke(heard: &mut Subscriber, asked: Option<u64>) -> bool {
         while let Some(message) = receive(heard, Duration::ZERO) {
-            let boot = message.header.boot.clone();
-            if message.parse::<Speech>().is_ok_and(|speech| {
-                (speech.finished || !finished)
-                    && later(&boot, &speech)
-                    && speech.text.chars().any(char::is_alphanumeric)
-            }) {
+            if message
+                .parse::<HearingLine>()
+                .is_ok_and(|line| line.said_aloud().is_some() && Some(line.start_us) > asked)
+            {
                 return true;
             }
         }
@@ -7085,17 +7216,12 @@ impl SearchStop {
     }
 
     /// Whether a finished line of words came since the last look (#5745);
-    /// none when `voice/heard` can't be read.
+    /// none when `hearing/line` can't be read.
     fn words(&mut self) -> Option<bool> {
-        let asked = self.asked.as_ref();
         let heard = self.heard.as_mut()?;
         while let Some(message) = heard.recv(Duration::ZERO).ok()? {
-            let speech = message.parse::<Speech>().ok()?;
-            let later = match (speech.request, asked) {
-                (Some(turn), Some((boot, asked))) if boot == &message.header.boot => turn > *asked,
-                _ => true,
-            };
-            if speech.finished && later && speech.text.chars().any(char::is_alphanumeric) {
+            let line = message.parse::<HearingLine>().ok()?;
+            if line.r#final && line.said_aloud().is_some() && Some(line.start_us) > self.asked {
                 return Some(true);
             }
         }
@@ -7226,7 +7352,7 @@ fn spoken(bus: &Bus, said_us: Option<u64>) -> (String, bool) {
     loop {
         match heard.words() {
             Some(true) => return (format!("{how}; cut by words"), true),
-            None => return (format!("{how}; cut, and voice/heard can't be read"), true),
+            None => return (format!("{how}; cut, and hearing/line can't be read"), true),
             Some(false) => {}
         }
         match state() {
@@ -7253,7 +7379,7 @@ fn spoken(bus: &Bus, said_us: Option<u64>) -> (String, bool) {
     loop {
         match heard.words() {
             Some(true) => return (format!("{how}; cut by words"), true),
-            None => return (format!("{how}; cut, and voice/heard can't be read"), true),
+            None => return (format!("{how}; cut, and hearing/line can't be read"), true),
             Some(false) => {}
         }
         if elapsed(resumed) >= SAY_TIMEOUT {
@@ -7272,7 +7398,7 @@ fn spoken(bus: &Bus, said_us: Option<u64>) -> (String, bool) {
                         false,
                     ),
                     Some(true) => (format!("{how}; cut by words"), true),
-                    None => (format!("{how}; cut, and voice/heard can't be read"), true),
+                    None => (format!("{how}; cut, and hearing/line can't be read"), true),
                 };
             }
             Some(Voice::Listening) => {
@@ -7494,7 +7620,7 @@ static LINK_NOTED: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
 /// undo each other.
 static LINK_NOTED_LOCK: Mutex<()> = Mutex::new(());
 
-/// When the voice last heard a line (`voice/heard`), in Unix ms, 0 for
+/// When the voice last heard a line (`hearing/line`), in Unix ms, 0 for
 /// never: a skill's read waits a minute after any voice (#5288). The topic
 /// is an event, so the bus keeps no latest of it; [`hear_voices`] marks
 /// each line as it comes (lamp-9adf, 5 Nov 01:19: another voice's ten
@@ -7502,7 +7628,7 @@ static LINK_NOTED_LOCK: Mutex<()> = Mutex::new(());
 /// lines can't be listened to.
 static VOICE_HEARD_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
-/// The mark when `voice/heard` can't be listened to: a voice heard just
+/// The mark when `hearing/line` can't be listened to: a voice heard just
 /// now, always, so every read is skipped with "a voice heard" (the gate
 /// fails closed; Thirteen's P3 on #5321).
 const HEARD_ALWAYS: u64 = u64::MAX;
@@ -7525,12 +7651,13 @@ fn mark_heard() {
 /// can't be read, every second is marked.
 fn hear_voices(bus: &Bus) {
     mark_heard();
-    let mut heard = match bus.subscribe_typed(Speech::TOPICS[0], "skills_reads", Speech::TYPE) {
+    let mut heard = match bus.subscribe_typed(HearingLine::TOPIC, "skills_reads", HearingLine::TYPE)
+    {
         Ok(heard) => heard,
         Err(error) => {
             eprintln!(
                 "pai-skills: {} not subscribed: {error}: every skill's read is skipped",
-                Speech::TOPICS[0]
+                HearingLine::TOPIC
             );
             VOICE_HEARD_MS.store(HEARD_ALWAYS, std::sync::atomic::Ordering::Relaxed);
             return;
@@ -7541,10 +7668,19 @@ fn hear_voices(bus: &Bus) {
         .spawn(move || {
             loop {
                 match heard.recv(Duration::from_secs(1)) {
-                    Ok(Some(_)) => mark_heard(),
+                    // A sound with no words is no voice; words that can't be known are.
+                    Ok(Some(message)) => {
+                        if message
+                            .parse::<HearingLine>()
+                            .is_ok_and(|line| line.said_aloud().is_none() && !line.words_unknown)
+                        {
+                            continue;
+                        }
+                        mark_heard();
+                    }
                     Ok(None) => {}
                     Err(error) => {
-                        eprintln!("pai-skills: {} not received: {error}", Speech::TOPICS[0]);
+                        eprintln!("pai-skills: {} not received: {error}", HearingLine::TOPIC);
                         mark_heard();
                         std::thread::sleep(Duration::from_secs(1));
                     }
@@ -7554,7 +7690,7 @@ fn hear_voices(bus: &Bus) {
     if let Err(error) = spawned {
         eprintln!(
             "pai-skills: {} not listened to: {error}: every skill's read is skipped",
-            Speech::TOPICS[0]
+            HearingLine::TOPIC
         );
         VOICE_HEARD_MS.store(HEARD_ALWAYS, std::sync::atomic::Ordering::Relaxed);
     }
@@ -9477,6 +9613,39 @@ mod tests {
         assert!(!stopped_on_its_way(&ask(json!(999)), warning));
     }
 
+    /// Reviewer 5 on #12964: an ask told as `busy` stayed in the queue and was carried out all the
+    /// same, so a skill was off that the person had heard was not.
+    #[test]
+    fn an_ask_told_as_busy_is_never_carried_out() {
+        let turn = || AnsweredAsk::of(json!({"skills": ["sip-of-water"], "to": "off"}));
+        let off = || Ok(json!({"skills": {"sip-of-water": "off"}}));
+        let (ask, waits) = turn();
+        assert_eq!(waits.answer(Duration::from_millis(5)), Err("busy".into()));
+        ask.settle("skills/turn", |_| {
+            panic!("carried out after it was given up")
+        });
+
+        // One in hand as its time runs out is told as it went.
+        let (ask, waits) = turn();
+        let (begun_in, begun) = mpsc::channel();
+        let main_loop = std::thread::spawn(move || {
+            ask.settle("skills/turn", |body| {
+                begun_in.send(()).unwrap();
+                std::thread::sleep(Duration::from_millis(50));
+                assert_eq!(body["to"], "off");
+                off()
+            });
+        });
+        begun.recv().unwrap();
+        assert_eq!(waits.answer(Duration::from_millis(5)), off());
+        main_loop.join().unwrap();
+
+        // The main loop is gone: nobody waits for ever.
+        let (ask, waits) = turn();
+        drop(ask);
+        assert_eq!(waits.answer(Duration::from_millis(5)), Err("busy".into()));
+    }
+
     /// Contract 0.115: the count moves when what `skills/brief` answers does, and is said again
     /// each second unmoved.
     #[test]
@@ -10339,7 +10508,37 @@ mod tests {
         );
     }
 
-    /// #5288's gate: a line on `voice/heard`, an event the bus keeps no
+    /// A line the better reader reads again is said as final two times and more, until the mind has it:
+    /// a skill is told its finished words once, those that count.
+    #[test]
+    fn a_line_read_a_second_time_is_finished_once_for_a_skill() {
+        let dir = tempfile::tempdir_in("/tmp").unwrap();
+        let bus = Bus::new(dir.path().join("bus")).unwrap();
+        let mut voice = bus
+            .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
+            .unwrap();
+        let mut heard =
+            (bus.subscribe_typed(HearingLine::TOPIC, "test", HearingLine::TYPE)).unwrap();
+        let mut finished = Vec::new();
+        for (words, again) in [
+            ("movie dime", "coming"),
+            ("movie time", "better"),
+            ("movie time", "better"),
+        ] {
+            let line = json!({"line": "l-read-again", "final": true, "called": {"open": false},
+                "start_us": 1, "words": words, "opened": "person", "again": again});
+            voice.publish_json(pai_ipc::monotonic_us(), &line).unwrap();
+            let message = receive(&mut heard, Duration::from_secs(5)).unwrap();
+            let line: HearingLine = message.parse().unwrap();
+            let speech: Speech = as_heard(&line, &message).unwrap().parse().unwrap();
+            if speech.finished && first_told(&line.line) {
+                finished.push(speech.text);
+            }
+        }
+        assert_eq!(finished, ["movie time"]);
+    }
+
+    /// #5288's gate: a line on `hearing/line`, an event the bus keeps no
     /// latest of, reaches the read's gate as a voice heard just now
     /// (`LampRoom::seen`), so a skill's read waits a minute after it
     /// (lamp-9adf, 5 Nov 01:19: read 20 s after another voice). The
@@ -10389,7 +10588,7 @@ mod tests {
             heard_ago(&mut room).is_some_and(|ago| ago >= pai_skills::service_read::VOICE_WITHIN)
         );
         let mut voice = bus
-            .publisher_declared(Speech::TOPICS[0], &Speech::declaration(), "voice")
+            .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
             .unwrap();
         let deadline = Instant::now() + Duration::from_secs(10);
         while heard_ago(&mut room).is_none_or(|ago| ago >= Duration::from_secs(5)) {
@@ -10397,13 +10596,14 @@ mod tests {
             voice
                 .publish_json(
                     clock::now_us(),
-                    &json!({"request": null, "text": "is anyone home?", "finished": true}),
+                    &json!({"line": "l-1", "final": true, "called": {"open": false}, "start_us": 1,
+                        "words": "is anyone home?", "opened": "person"}),
                 )
                 .unwrap();
             std::thread::sleep(Duration::from_millis(50));
         }
         // The bus still keeps no latest of it: the mark is the only way.
-        assert!(bus.latest(Speech::TOPICS[0]).unwrap().is_none());
+        assert!(bus.latest(HearingLine::TOPIC).unwrap().is_none());
         // A listener that can't listen holds every read, until it can.
         VOICE_HEARD_MS.store(HEARD_ALWAYS, std::sync::atomic::Ordering::Relaxed);
         mark_heard();
