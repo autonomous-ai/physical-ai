@@ -2358,6 +2358,7 @@ impl Mind {
         for _ in 0..MOST_ROUNDS {
             let told = answer.text.len();
             answer.told = told;
+            answer.marks.offered(&ask.tools);
             let calls = match with_yes.take() {
                 Some(calls) => calls,
                 None => match self.round(turn, ask.clone(), begun.take(), answer).await {

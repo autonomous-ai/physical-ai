@@ -15359,6 +15359,28 @@ async fn a_feeling_goes_on_into_the_rest_of_its_own_line() {
     assert_eq!(moves.collect::<Vec<_>>(), ["delight", "happy"]);
 }
 
+/// The talk's own functions are what tells a call written as words: it goes to nobody's ear, in whatever pieces it comes.
+#[tokio::test]
+async fn a_call_the_talk_writes_as_words_is_not_said() {
+    let says = [
+        "[feel calm] Okay. [recall words: Mira came by on Satur",
+        "day, and I don't tell the others that she was here with the cake",
+        "] It stays with me.",
+    ];
+    let stage = Arc::new(Stage {
+        says_end: Some(Went::Did),
+        ..Stage::default()
+    });
+    let model = Scripted::new(vec![Turn::says(&says)]);
+    let mind = bare(&model, &stage);
+    mind.hear_aloud(line("l-1", "Don't tell them about Mira"))
+        .await
+        .unwrap();
+    assert!(model.asked()[0].tools.iter().any(|name| name == "recall"));
+    let said = stage.said.lock().unwrap()[0].1.clone();
+    assert_eq!(said.trim(), "Okay. It stays with me.");
+}
+
 fn word_mark(id: &str, at: u32) -> pai_msgs::WordMark {
     pai_msgs::WordMark {
         id: id.into(),
