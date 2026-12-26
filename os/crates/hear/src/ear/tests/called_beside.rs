@@ -366,7 +366,15 @@ fn a_request_before_the_name_stays_with_the_caller_when_radio_follows() {
     assert_eq!(answer.start_us, start);
     assert_eq!(count(&answer), "call 12");
     assert!(answer.words_before_name);
-    assert_eq!(with.turn().state, TurnState::GoesOn);
+    // Reporting the caller's final words also reports Ended on that line.
+    // The radio's next update is for a different line.
+    let mut radio = with.turn();
+    if radio.line == answer.line {
+        assert_eq!(radio.state, TurnState::Ended);
+        radio = with.turn();
+    }
+    assert_ne!(radio.line, answer.line);
+    assert_eq!(radio.state, TurnState::GoesOn);
 }
 
 /// Words of self-harm beside a radio wait for nobody: no mind says a word here.
