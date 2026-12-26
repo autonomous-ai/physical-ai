@@ -214,6 +214,23 @@ def step(out, name, *args, wait=300):
     print(said[-6000:], flush=True)
 
 
+def between_tries():
+    """What systemd says of a unit whose start fails again and again: `inactive` between two tries, and is its next start's job there?"""
+    unit = Path("/run/systemd/system/never-up.service")
+    unit.write_text("[Unit]\nStartLimitIntervalSec=0\n[Service]\nType=notify\nExecStart=/bin/false\nRestart=on-failure\nRestartSec=20ms\n")
+    sh("systemctl", "daemon-reload")
+    sh("systemctl", "start", "--no-block", unit.name)
+    seen, until = {}, time.monotonic() + 40
+    while time.monotonic() < until:
+        said = dict(line.split("=", 1) for line in sh("systemctl", "show", "-p", "ActiveState", "-p", "Job", unit.name)[1].splitlines() if "=" in line)
+        key = said.get("ActiveState", "?") + (" with a job" if said.get("Job", "0") not in ("", "0") else " without one")
+        seen[key] = seen.get(key, 0) + 1
+    sh("systemctl", "stop", unit.name)
+    unit.unlink()
+    sh("systemctl", "daemon-reload")
+    print("BETWEEN TRIES", seen, flush=True)
+
+
 def main(leg):
     guest_only()
     out = {}
@@ -248,6 +265,8 @@ def main(leg):
             step(out, "on, the third time", "sh", script, "on", str(TRIAL))
             settled(90)
             alarms(out, "alarms, switched the third time")
+        else:
+            between_tries()
     finally:
         (HERE / "notes.json").write_text(json.dumps(out))
         with open(HERE / "journal.txt", "w") as journal:

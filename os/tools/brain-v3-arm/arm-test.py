@@ -303,7 +303,7 @@ def start(name):
     if os.path.exists(os.path.join(lamp, "refuse-" + name)):
         bad.append(name)
         return
-    # Its first start fails; systemd's own next one, which the next look at it stands for, does not.
+    # Its first start fails; systemd's own next one, after the looks at it that the file names, does not.
     if os.path.exists(os.path.join(lamp, "late-" + name)):
         os.rename(os.path.join(lamp, "late-" + name), os.path.join(lamp, "again-" + name))
         bad.append(name)
@@ -351,6 +351,23 @@ def named(pattern):
     if "*" not in pattern:
         return [short(pattern)]
     return [n for n in sorted(os.listdir(up)) if fnmatch.fnmatch(n, short(pattern))]
+def looked(name):
+    # Its state and systemd's job for it. Between two tries it is `inactive` for a moment, with the job of the next ("between").
+    again = os.path.join(lamp, "again-" + name)
+    if os.path.exists(again):
+        looks = open(again).read().split() or ["activating"]
+        if looks[1:]:
+            open(again, "w").write(" ".join(looks[1:]))
+        else:
+            os.remove(again)
+            # All its tries fail: from now on it is refused, as one whose first start is.
+            if os.path.exists(os.path.join(lamp, "failing-" + name)):
+                os.rename(os.path.join(lamp, "failing-" + name), os.path.join(lamp, "refuse-" + name))
+            start(name)
+        return ("inactive", "71") if looks[0] == "between" else (looks[0], "")
+    if os.path.exists(flag(name)):
+        return "active", ""
+    return "failed" if any(os.path.exists(os.path.join(lamp, w + name)) for w in ("refuse-", "failed-")) else "inactive", ""
 names = [n for r in rest for n in named(r)] if verb != "show" else [short(rest[-1])]
 if verb == "cat":
     unit = text(names[0])
@@ -375,15 +392,14 @@ elif verb == "daemon-reload" and os.path.exists(os.path.join(lamp, "a-reload-sta
 elif verb == "is-failed":
     sys.exit(0 if os.path.exists(os.path.join(lamp, "refuse-" + names[0])) else 1)
 elif verb == "is-active":
-    name = names[0]
-    if os.path.exists(os.path.join(lamp, "again-" + name)):
-        os.remove(os.path.join(lamp, "again-" + name))
-        start(name)
-        print("activating")
-        sys.exit(3)
-    on = os.path.exists(flag(name))
-    print("active" if on else "failed" if any(os.path.exists(os.path.join(lamp, w + name)) for w in ("refuse-", "failed-")) else "inactive")
-    sys.exit(0 if on else 3)
+    state, job = looked(names[0])
+    print(state)
+    sys.exit(0 if state == "active" else 3)
+elif verb == "show" and "ActiveState" in rest:
+    state, job = looked(names[0])
+    print("ActiveState=" + state)
+    if job:
+        print("Job=" + job)
 elif verb == "show":
     name, on, unit = names[0], os.path.exists(flag(names[0])), text(names[0]) or ""
     print({"MainPID": name if on and os.path.exists(os.path.join(lamp, "proc", name)) else 0,  # the name serves as the pid
@@ -768,6 +784,20 @@ class OnTheLamp(unittest.TestCase):
         self.assertIn("pai-world.service came up at a later try, after 1 s", self.good("on").stdout)
         self.assertEqual(self.running(), self.BUILD)
         self.good("check")
+
+    def test_a_program_between_two_tries_is_still_waited_for(self):
+        """26 Dec 2026, the rehearsal of build 7-q: `on` looked between two tries, and said that a body came up which never did."""
+        self.put("late-pai-world", "activating between")
+        self.assertIn("pai-world.service came up at a later try, after 2 s", self.good("on").stdout)
+        self.assertEqual(self.running(), self.BUILD)
+
+    def test_a_program_that_is_down_after_its_tries_isnt_said_to_have_come_up(self):
+        self.put("late-pai-mind", "activating between")
+        self.put("failing-pai-mind", "")
+        done = self.run_script("on")
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("pai-mind.service failed to start", done.stderr)
+        self.assertNotIn("came up", done.stdout)
 
     def test_a_program_that_stays_down_is_named_and_the_rest_is_the_builds(self):
         self.put("refuse-pai-mind", "")
