@@ -4895,6 +4895,9 @@ def main():
             ("task-waits", "one of them told twice fails", {"tellings": 3}, "FAIL each-told-once"),
             ("task-waits-stopped", "passes", {"second": ("turn", "stopped", "stopped"), "tellings": 1}, "PASS never-began"),
             ("task-waits-stopped", "one that begins fails", {"tellings": 1}, "FAIL never-began"),
+            ("task-both", "passes", {"second": ("started", "started", "done")}, "PASS side-by-side"),
+            ("task-both", "one after the other fails", {}, "FAIL side-by-side"),
+            ("task-both", "told of one alone fails", {"second": ("started", "started", "done"), "tellings": 1}, "FAIL each-told-once"),
             ("task-waits-next", "passes", {"first": ("under way", "stopped", "stopped"), "tellings": 1}, "PASS its-turn-comes"),
             ("task-waits-next", "the wrong one stopped fails", {"second": ("turn", "stopped", "stopped"), "tellings": 1}, "FAIL each-ends-once")):
         expect(f"{scene}: {why}", task_waits_scene(**given).run(scene, "--asked", "{dir}/asked.jsonl"), int(says.startswith("FAIL")), says)

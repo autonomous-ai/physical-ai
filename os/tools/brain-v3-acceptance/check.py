@@ -31,7 +31,7 @@ import struct
 import sys
 
 SCENES = ("line", "posture", "reminder", "reminder-stalled", "company-unanswered", "company-answered",
-          "task", "task-write", "task-plan", "task-stop", "task-stop-late", "task-two", "task-waits", "task-waits-stopped", "task-waits-next",
+          "task", "task-write", "task-plan", "task-stop", "task-stop-late", "task-two", "task-waits", "task-waits-stopped", "task-waits-next", "task-both",
           "task-fails", "task-long",
           "thought-step", "thought-hey", "thought-cancel", "thought-busy", "thought-nonstop", "thought-summary", "thought-talk",
           "thought-laugh", "thought-note", "thought-welcome",
@@ -1485,15 +1485,47 @@ def scene_task_two(messages, report, args, requests):
     work_told_once(messages, report)
 
 
+def two_jobs(messages, report):
+    """Two jobs as `tasks/progress` has them, over its tellings: (message, the first, the second)."""
+    told = [m for m in on(messages, "tasks/progress") if len(m.payload.get("tasks") or []) >= 2]
+    need(report, told, "two-asked", "`tasks/progress` with two jobs")
+    return [(m, *sorted(m.payload["tasks"], key=lambda w: w["id"])[:2]) for m in told]
+
+
+def job_begun(work):
+    return work["status"] == "started" and work.get("waits_for") is None
+
+
+def two_ends(messages, report, pairs, wanted):
+    """The two end as `wanted`, each once, and he is told of each that came to its own end, once."""
+    ends = [how for _, how, _ in task_ends(messages)]
+    stands = [work["status"] for work in pairs[-1][1:]]
+    report.check(stands == wanted and len(ends) == 2, "each-ends-once", f"they stand {stands} after {len(ends)} ends, wanted {wanted}")
+    heard = [m for m in on(messages, "robot/outcome") if m.payload.get("what") == "talk" and m.payload.get("outcome") == "did"
+             and (m.payload.get("ask") or "").startswith("work-")]
+    owed = [work["id"] for work in pairs[-1][1:] if work.get("untold") is not None]
+    report.check(len(heard) == wanted.count("done") and not owed, "each-told-once",
+                 f"told {len(heard)} times of {wanted.count('done')} that ended by themselves, {len(owed)} still owed")
+
+
+def scene_task_both(messages, report, args, requests):
+    """Two jobs of an agent that does them side by side end at the same moment: he is told of each, once."""
+    pairs = two_jobs(messages, report)
+    if not pairs:
+        return
+    both = [m for m, one, two in pairs if job_begun(one) and job_begun(two)]
+    report.check(bool(both), "side-by-side", f"both under way from n={both[0].n}" if both else "never both under way")
+    two_ends(messages, report, pairs, ["done", "done"])
+
+
 def task_waits(messages, report, second_waits_then, wanted):
     """Two jobs of an agent that does one at a time, as `tasks/progress` has them: they are never both under way, the second says that
     it waits its turn, and it begins only once the first is over (`second_waits_then`: whether it ever does). They end as `wanted`, each
     once, and he is told of each that came to its own end, once."""
-    told = [m for m in on(messages, "tasks/progress") if len(m.payload.get("tasks") or []) >= 2]
-    if not need(report, told, "two-asked", "`tasks/progress` with two jobs"):
+    pairs = two_jobs(messages, report)
+    if not pairs:
         return
-    pairs = [(m, *sorted(m.payload["tasks"], key=lambda w: w["id"])[:2]) for m in told]
-    begun = lambda work: work["status"] == "started" and work.get("waits_for") is None
+    begun = job_begun
     both = [m for m, one, two in pairs if begun(one) and begun(two)]
     report.check(not both, "one-at-a-time", f"never both under way, over {len(pairs)} tellings" if not both else f"both under way at {ns(both)}")
     waits = [m for m, one, two in pairs if begun(one) and two.get("waits_for") == "turn"]
@@ -1502,15 +1534,7 @@ def task_waits(messages, report, second_waits_then, wanted):
     over = next((m for m, one, _ in pairs if one["status"] != "started"), None)
     ok = bool(went) == second_waits_then and (not went or over is not None and over.n <= went[0].n)
     report.check(ok, "its-turn-comes" if second_waits_then else "never-began", f"the second began at {ns(went[:1])}, the first was over at {over and over.n}")
-    ends = [how for _, how, _ in task_ends(messages)]
-    stands = [work["status"] for work in pairs[-1][1:]]
-    ok = stands == wanted and len(ends) == 2
-    report.check(ok, "each-ends-once", f"they stand {stands} after {len(ends)} ends, wanted {wanted}")
-    heard = [m for m in on(messages, "robot/outcome") if m.payload.get("what") == "talk" and m.payload.get("outcome") == "did"
-             and (m.payload.get("ask") or "").startswith("work-")]
-    owed = [work["id"] for work in pairs[-1][1:] if work.get("untold") is not None]
-    ok = len(heard) == wanted.count("done") and not owed
-    report.check(ok, "each-told-once", f"told {len(heard)} times of {wanted.count('done')} that ended by themselves, {len(owed)} still owed")
+    two_ends(messages, report, pairs, wanted)
 
 
 def scene_task_waits(messages, report, args, requests):
