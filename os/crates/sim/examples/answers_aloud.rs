@@ -16,6 +16,8 @@
 //!
 //! `--over-a-story`: instead, somebody speaks over a story it tells, or taps its head (`answers_aloud/story.rs`).
 //!
+//! `--turns`: instead, sentences as people say them, and where each line began, paused and ended (`answers_aloud/turns.rs`).
+//!
 //! Prints a line for each ask and the counts; exits 1 when an answer was lost or none was written.
 use pai_bus::Bus;
 use pai_model_standin::{Script, Standin};
@@ -38,6 +40,7 @@ use std::{
 
 #[path = "answers_aloud/story.rs"]
 mod story;
+mod turns;
 
 const EACH: usize = 40;
 /// How long the lamp may take to begin its answer, and then to end it: past any the voice or the mind gives itself.
@@ -54,6 +57,10 @@ struct Clip {
     kind: String,
     words: String,
     sound: Vec<u8>,
+    /// Its parts after each of which somebody would think that they are done (`|` in the words).
+    done: Vec<String>,
+    /// Its fourth column.
+    note: String,
 }
 
 /// The clip playing, its words and its sound: whoever sends a piece of it gets the words said in that piece, as from a
@@ -235,8 +242,10 @@ fn clips(folder: &Path) -> io::Result<Vec<Clip>> {
             };
             Ok(Clip {
                 kind,
-                words,
+                words: words.replace('|', " "),
                 sound: sound_of(&folder.join(file))?,
+                done: words.split('|').map(str::to_owned).collect(),
+                note: parts.next().unwrap_or_default(),
             })
         })
         .collect()
@@ -379,7 +388,8 @@ fn main() -> io::Result<()> {
         ..RoomSound::default()
     };
 
-    let over_a_story = rest.iter().any(|arg| arg == "--over-a-story");
+    let turns_alone = rest.iter().any(|arg| arg == "--turns");
+    let over_a_story = turns_alone || rest.iter().any(|arg| arg == "--over-a-story");
 
     // The asks: EACH of a kind, their order from the seed.
     let clips = clips(&folder)?;
@@ -433,6 +443,7 @@ fn main() -> io::Result<()> {
         json!({"first": paused, "ends": ends, "again": true, "first_ms": 200, "say": "done"})
     });
     let mut judged: Vec<Value> = whole.collect();
+    judged.extend(turns::judged(&clips));
     // The end of a sentence that began in another line.
     let rest = asks.iter().filter(|clip| clip.kind == "paused");
     judged.extend(rest.filter_map(|clip| {
@@ -760,24 +771,24 @@ fn main() -> io::Result<()> {
             score: 0.97,
             ago_ms: 500,
         };
-        let wrong = story::play(
-            &mut story::Lamp {
-                told: &told,
-                mind: &mind,
-                words: &words,
-                room: &room.said,
-                sound,
-                whose,
-                named: &mut || {
-                    let said = name.publish_json(pai_ipc::monotonic_us(), &heard);
-                    said.map(drop).map_err(io::Error::other)
-                },
-                pads: dir.join(pai_sim::controls::PADS),
+        let mut lamp = story::Lamp {
+            told: &told,
+            mind: &mind,
+            words: &words,
+            room: &room.said,
+            sound,
+            whose,
+            named: &mut || {
+                let said = name.publish_json(pai_ipc::monotonic_us(), &heard);
+                said.map(drop).map_err(io::Error::other)
             },
-            &clips,
-            seed,
-            part,
-        )?;
+            pads: dir.join(pai_sim::controls::PADS),
+        };
+        let wrong = if turns_alone {
+            turns::play(&mut lamp, &clips, part)?
+        } else {
+            story::play(&mut lamp, &clips, seed, part)?
+        };
         keep(&dir, &told)?;
         drop(running);
         std::process::exit(i32::from(wrong > 0));

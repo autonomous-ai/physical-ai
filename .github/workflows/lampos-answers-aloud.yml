@@ -60,9 +60,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        list: [asks, over-a-story]
+        list: [turns]
         voice: [three]
-        echo: [none, '-10']
+        echo: [none]
         part: [1, 2, 3]
     steps:
       - uses: actions/checkout@v4

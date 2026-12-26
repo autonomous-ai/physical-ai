@@ -78,7 +78,7 @@ pub struct Lamp<'a> {
 }
 
 impl Lamp<'_> {
-    fn say(&mut self, clip: &Clip) -> io::Result<()> {
+    pub fn say(&mut self, clip: &Clip) -> io::Result<()> {
         let samples = clip.sound.chunks_exact(2);
         let samples = samples.map(|two| i16::from_le_bytes([two[0], two[1]]));
         *self.words.lock().unwrap() = (clip.words.clone(), samples.collect());
