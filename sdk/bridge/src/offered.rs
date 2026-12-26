@@ -642,7 +642,7 @@ mod tests {
         for (topic, type_name) in [
             ("agent/step", "pai_msgs/AgentStep"),
             ("agent/step", CLIENT_TYPE),
-            ("robot/did", "pai_msgs/LampDid"),
+            (pai_msgs::STAYS_ON_THE_LAMP[0], "pai_msgs/Any"),
         ] {
             for a_clients in [true, false] {
                 let why = why_not(topic, type_name, a_clients).expect(topic);
