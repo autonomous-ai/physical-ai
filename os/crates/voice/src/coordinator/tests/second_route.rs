@@ -9024,16 +9024,19 @@ fn on_the_lite_a_line_with_no_answer_from_speech_to_text_is_admitted_whole() {
 }
 
 /// #12837's runs of two lines after the question, as on lamp-9e5f on 26
-/// December: the room's of 1 s, then 1.5 s of quiet, then a person's of
-/// 1 s; with `veto`, the Lite's.
-fn two_lines_after_a_question_12837(veto: Option<crate::coordinator::lite_veto::LiteVeto>) -> Run {
+/// December: the room's of 1 s, then a person's of 1 s beginning `every`
+/// capture frames after the room's began; with `veto`, the Lite's.
+fn two_lines_after_a_question_12837(
+    veto: Option<crate::coordinator::lite_veto::LiteVeto>,
+    every: u64,
+) -> Run {
     crate::coordinator::lite_veto::TEST_VETO.with(|kept| *kept.borrow_mut() = veto);
     let run = run(Script {
         second: false,
         only: true,
         second_holds: true,
         speak_again: Some(When::Ended(1)),
-        speak_again_bursts: Some((100, 250, 350)),
+        speak_again_bursts: Some((100, every, every + 100)),
         mute_at_frame: Some(900),
         ..Script::question(Live::Answer(12))
     });
@@ -9058,28 +9061,36 @@ fn carried_12837(
 
 /// #12837 on the Lite, lamp-9e5f on 26 December: a person's line begun
 /// while a wordless line of the room's is held for its words is carried in
-/// it, on its stream: one request, with the sound of both lines, admitted
-/// at the person's first word. The held line was admitted in its place,
-/// with none of the person's sound, and its request heard no words.
+/// it, on its stream, and admitted at the person's first word. The held
+/// line, answered with no word once the person's had begun, is the room's
+/// and left out: the request has the person's line alone, block for block
+/// as it would without the room's before it. The held line was admitted in
+/// the person's place, with none of their sound; then, carried whole, its
+/// room's sound came first and the request's words that much later.
+///
+/// The person begins 1.5 s after the room's line did, or 1.3 s: their
+/// line's pre-roll then reaches back to the room line's End.
 #[test]
 fn on_the_lite_a_line_begun_while_a_wordless_one_is_held_is_carried_in_it() {
     let _one = super::pilot_faults::one_session();
-    let before = two_lines_after_a_question_12837(None);
-    assert_eq!(started_12837(&before), [1, 2, 3], "{}", before.summary());
-    let (veto, begun) = carried_12837(crate::coordinator::lite_veto::Heard::WordAfter(80));
-    let run = two_lines_after_a_question_12837(Some(veto));
-    run.assert_clean();
-    // The question's line, and the held one with the person's in it: no
-    // stream let go between them.
-    assert_eq!(begun.load(Ordering::SeqCst), 2, "{}", run.summary());
-    assert_eq!(started_12837(&run), [1, 2], "{}", run.summary());
-    assert!(interrupted_12837(&run), "{}", run.summary());
-    assert_eq!(
-        whole_line(&run.seen.second, 2),
-        whole_line(&before.seen.second, 2) + whole_line(&before.seen.second, 3),
-        "{}",
-        run.summary()
-    );
+    for every in [250, 230] {
+        let before = two_lines_after_a_question_12837(None, every);
+        assert_eq!(started_12837(&before), [1, 2, 3], "{}", before.summary());
+        let (veto, begun) = carried_12837(crate::coordinator::lite_veto::Heard::WordAfter(80));
+        let run = two_lines_after_a_question_12837(Some(veto), every);
+        run.assert_clean();
+        // The question's line, and the held one with the person's in it:
+        // no stream let go between them.
+        assert_eq!(begun.load(Ordering::SeqCst), 2, "{}", run.summary());
+        assert_eq!(started_12837(&run), [1, 2], "{}", run.summary());
+        assert!(interrupted_12837(&run), "{}", run.summary());
+        assert_eq!(
+            whole_line(&run.seen.second, 2),
+            whole_line(&before.seen.second, 3),
+            "{every}: {}",
+            run.summary()
+        );
+    }
 }
 
 /// #12837 on the Lite: the room's line held, and another line carried in
@@ -9089,7 +9100,7 @@ fn on_the_lite_a_line_begun_while_a_wordless_one_is_held_is_carried_in_it() {
 fn on_the_lite_two_wordless_lines_carried_as_one_are_the_rooms() {
     let _one = super::pilot_faults::one_session();
     let (veto, begun) = carried_12837(crate::coordinator::lite_veto::Heard::Said(""));
-    let run = two_lines_after_a_question_12837(Some(veto));
+    let run = two_lines_after_a_question_12837(Some(veto), 250);
     run.assert_clean();
     assert_eq!(begun.load(Ordering::SeqCst), 2, "{}", run.summary());
     assert_eq!(started_12837(&run), [1], "{}", run.summary());
