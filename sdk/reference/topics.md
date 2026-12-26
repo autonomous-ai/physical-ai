@@ -31,10 +31,10 @@ with pai.connect("lamp-xxxx.local"):                    # your lamp's name or ad
 - **[People and the room](#people-and-the-room)**: [`humans/bodies/tracked`](#topic-humans-bodies-tracked), [`humans/doing`](#topic-humans-doing), [`humans/doing_more`](#topic-humans-doing_more), [`humans/doing_now`](#topic-humans-doing_now), [`humans/doing_seen`](#topic-humans-doing_seen), [`humans/faces/gaze`](#topic-humans-faces-gaze), [`humans/faces/marks`](#topic-humans-faces-marks), [`humans/faces/speaking`](#topic-humans-faces-speaking), [`humans/faces/tracked`](#topic-humans-faces-tracked), [`humans/familiar`](#topic-humans-familiar), [`humans/gestures`](#topic-humans-gestures), [`humans/hands/tracked`](#topic-humans-hands-tracked), [`humans/hands/wanted`](#topic-humans-hands-wanted), [`humans/posture`](#topic-humans-posture), [`humans/seems`](#topic-humans-seems), [`room/activity`](#topic-room-activity), [`room/presence`](#topic-room-presence), [`room/state`](#topic-room-state), [`room/stood_up`](#topic-room-stood_up)
 - **[Voice](#voice)**: [`selftest/speaker`](#topic-selftest-speaker), [`selftest/speaker/request`](#topic-selftest-speaker-request), [`speaker/audio`](#topic-speaker-audio), [`speaker/play`](#topic-speaker-play), [`speaker/played`](#topic-speaker-played), [`speaker/state`](#topic-speaker-state), [`speaker/volume`](#topic-speaker-volume), [`speaker1/play`](#topic-speaker1-play), [`voice/activity`](#topic-voice-activity), [`voice/camera_permit`](#topic-voice-camera_permit), [`voice/care`](#topic-voice-care), [`voice/decision`](#topic-voice-decision), [`voice/exchange`](#topic-voice-exchange), [`voice/heard`](#topic-voice-heard), [`voice/level`](#topic-voice-level), [`voice/line`](#topic-voice-line), [`voice/link`](#topic-voice-link), [`voice/mute`](#topic-voice-mute), [`voice/now`](#topic-voice-now), [`voice/permission`](#topic-voice-permission), [`voice/phrase`](#topic-voice-phrase), [`voice/playout`](#topic-voice-playout), [`voice/privacy`](#topic-voice-privacy), [`voice/progress`](#topic-voice-progress), [`voice/said`](#topic-voice-said), [`voice/saying`](#topic-voice-saying), [`voice/sentence`](#topic-voice-sentence), [`voice/set/reply`](#topic-voice-set-reply), [`voice/set/request`](#topic-voice-set-request), [`voice/sound`](#topic-voice-sound), [`voice/state`](#topic-voice-state), [`voice/stt`](#topic-voice-stt), [`voice/timing`](#topic-voice-timing), [`voice/tone`](#topic-voice-tone), [`voice/turn`](#topic-voice-turn), [`voice/turn_record`](#topic-voice-turn_record), [`voice/turn_time`](#topic-voice-turn_time)
 - **[Light](#light)**: [`light/command`](#topic-light-command), [`light/drawn`](#topic-light-drawn), [`light/mark`](#topic-light-mark), [`light/mark_drawn`](#topic-light-mark_drawn), [`light/outranked`](#topic-light-outranked), [`light/reached`](#topic-light-reached), [`light/request`](#topic-light-request), [`light/show`](#topic-light-show), [`light/state`](#topic-light-state), [`light/test`](#topic-light-test), [`output/caps`](#topic-output-caps), [`ring/unplug_state`](#topic-ring-unplug_state)
-- **[Brain](#brain)**: [`actions/coverage`](#topic-actions-coverage), [`actions/done`](#topic-actions-done), [`apps/call`](#topic-apps-call), [`apps/called`](#topic-apps-called), [`apps/context`](#topic-apps-context), [`apps/help`](#topic-apps-help), [`apps/installed`](#topic-apps-installed), [`apps/said`](#topic-apps-said), [`apps/took`](#topic-apps-took), [`apps/tools`](#topic-apps-tools), [`apps/trigger`](#topic-apps-trigger), [`apps/triggers`](#topic-apps-triggers), [`attachments/arrived`](#topic-attachments-arrived), [`chat/in`](#topic-chat-in), [`chat/out`](#topic-chat-out), [`devices/answer`](#topic-devices-answer), [`devices/ask`](#topic-devices-ask), [`devices/event`](#topic-devices-event), [`memory/ahead`](#topic-memory-ahead), [`memory/forget_calls`](#topic-memory-forget_calls), [`memory/forgot`](#topic-memory-forgot), [`memory/forgot_one`](#topic-memory-forgot_one), [`memory/pages`](#topic-memory-pages), [`memory/rules`](#topic-memory-rules), [`memory/today`](#topic-memory-today), [`memory/week`](#topic-memory-week), [`messages/out`](#topic-messages-out), [`policy/decisions`](#topic-policy-decisions), [`reports/request`](#topic-reports-request), [`reports/state`](#topic-reports-state), [`schedule/due`](#topic-schedule-due), [`schedule/next`](#topic-schedule-next), [`skills/ask`](#topic-skills-ask), [`skills/brief/reply`](#topic-skills-brief-reply), [`skills/brief/request`](#topic-skills-brief-request), [`skills/changed`](#topic-skills-changed), [`skills/events`](#topic-skills-events), [`skills/folder`](#topic-skills-folder), [`skills/holds`](#topic-skills-holds), [`skills/impulses`](#topic-skills-impulses), [`skills/open/reply`](#topic-skills-open-reply), [`skills/open/request`](#topic-skills-open-request), [`skills/push_kept`](#topic-skills-push_kept), [`skills/run/reply`](#topic-skills-run-reply), [`skills/run/request`](#topic-skills-run-request), [`skills/tasks`](#topic-skills-tasks), [`skills/tools`](#topic-skills-tools), [`skills/turn/reply`](#topic-skills-turn-reply), [`skills/turn/request`](#topic-skills-turn-request), [`tasks/engines`](#topic-tasks-engines), [`tasks/progress`](#topic-tasks-progress), [`tasks/request`](#topic-tasks-request), [`tasks/sign_in`](#topic-tasks-sign_in), [`tasks/status`](#topic-tasks-status), [`tasks/step`](#topic-tasks-step), [`think/slow/events`](#topic-think-slow-events), [`world/doing`](#topic-world-doing), [`world/events`](#topic-world-events), [`world/state`](#topic-world-state)
+- **[Brain](#brain)**: [`actions/coverage`](#topic-actions-coverage), [`actions/done`](#topic-actions-done), [`apps/call`](#topic-apps-call), [`apps/called`](#topic-apps-called), [`apps/context`](#topic-apps-context), [`apps/help`](#topic-apps-help), [`apps/installed`](#topic-apps-installed), [`apps/said`](#topic-apps-said), [`apps/took`](#topic-apps-took), [`apps/tools`](#topic-apps-tools), [`apps/trigger`](#topic-apps-trigger), [`apps/triggers`](#topic-apps-triggers), [`attachments/arrived`](#topic-attachments-arrived), [`chat/in`](#topic-chat-in), [`chat/out`](#topic-chat-out), [`devices/answer`](#topic-devices-answer), [`devices/ask`](#topic-devices-ask), [`devices/event`](#topic-devices-event), [`memory/ahead`](#topic-memory-ahead), [`memory/forget_calls`](#topic-memory-forget_calls), [`memory/forgot`](#topic-memory-forgot), [`memory/forgot_one`](#topic-memory-forgot_one), [`memory/pages`](#topic-memory-pages), [`memory/rules`](#topic-memory-rules), [`memory/today`](#topic-memory-today), [`memory/week`](#topic-memory-week), [`messages/out`](#topic-messages-out), [`policy/decisions`](#topic-policy-decisions), [`reports/request`](#topic-reports-request), [`reports/state`](#topic-reports-state), [`schedule/due`](#topic-schedule-due), [`schedule/next`](#topic-schedule-next), [`skills/ask`](#topic-skills-ask), [`skills/brief/reply`](#topic-skills-brief-reply), [`skills/brief/request`](#topic-skills-brief-request), [`skills/changed`](#topic-skills-changed), [`skills/events`](#topic-skills-events), [`skills/folder`](#topic-skills-folder), [`skills/holds`](#topic-skills-holds), [`skills/impulses`](#topic-skills-impulses), [`skills/open/reply`](#topic-skills-open-reply), [`skills/open/request`](#topic-skills-open-request), [`skills/push_kept`](#topic-skills-push_kept), [`skills/run/reply`](#topic-skills-run-reply), [`skills/run/request`](#topic-skills-run-request), [`skills/tasks`](#topic-skills-tasks), [`skills/tools`](#topic-skills-tools), [`skills/turn/reply`](#topic-skills-turn-reply), [`skills/turn/request`](#topic-skills-turn-request), [`tasks/engines`](#topic-tasks-engines), [`tasks/progress`](#topic-tasks-progress), [`tasks/request`](#topic-tasks-request), [`tasks/sign_in`](#topic-tasks-sign_in), [`tasks/status`](#topic-tasks-status), [`think/slow/events`](#topic-think-slow-events), [`world/doing`](#topic-world-doing), [`world/events`](#topic-world-events), [`world/state`](#topic-world-state)
 - **[Privacy](#privacy)**: [`privacy/observation`](#topic-privacy-observation), [`privacy/state`](#topic-privacy-state), [`privacy/switch`](#topic-privacy-switch)
 - **[System](#system)**: [`account/state`](#topic-account-state), [`board/heat`](#topic-board-heat), [`board/state`](#topic-board-state), [`diagnostics`](#topic-diagnostics), [`logs`](#topic-logs), [`robot/health`](#topic-robot-health), [`robot/online`](#topic-robot-online), [`robot/outcome`](#topic-robot-outcome), [`robot/pause`](#topic-robot-pause), [`robot/selftest`](#topic-robot-selftest), [`robot/shutdown_request`](#topic-robot-shutdown_request), [`update/check`](#topic-update-check), [`update/engine_install`](#topic-update-engine_install), [`update/status`](#topic-update-status)
-- **[Other](#other)**: [`act/ask/reply`](#topic-act-ask-reply), [`act/ask/request`](#topic-act-ask-request), [`act/library`](#topic-act-library), [`act/now`](#topic-act-now), [`act/progress`](#topic-act-progress), [`act/request`](#topic-act-request), [`act/turns`](#topic-act-turns), [`agent/step`](#topic-agent-step), [`call/pause`](#topic-call-pause), [`call/verdict`](#topic-call-verdict), [`consent/state`](#topic-consent-state), [`gate/ask_stop/reply`](#topic-gate-ask_stop-reply), [`gate/ask_stop/request`](#topic-gate-ask_stop-request), [`gate/hold`](#topic-gate-hold), [`gate/may_say`](#topic-gate-may_say), [`gate/mute/reply`](#topic-gate-mute-reply), [`gate/mute/request`](#topic-gate-mute-request), [`gate/muted`](#topic-gate-muted), [`gate/senses`](#topic-gate-senses), [`hearing/heard`](#topic-hearing-heard), [`hearing/line`](#topic-hearing-line), [`hearing/turn`](#topic-hearing-turn), [`hearing/word`](#topic-hearing-word), [`mind/decision`](#topic-mind-decision), [`mind/hear/reply`](#topic-mind-hear-reply), [`mind/hear/request`](#topic-mind-hear-request), [`mind/moment/reply`](#topic-mind-moment-reply), [`mind/moment/request`](#topic-mind-moment-request), [`mind/state`](#topic-mind-state), [`mind/turn`](#topic-mind-turn), [`relay/near`](#topic-relay-near), [`seen/opt_in`](#topic-seen-opt_in), [`services/linked/reply`](#topic-services-linked-reply), [`services/linked/request`](#topic-services-linked-request), [`setup/language`](#topic-setup-language), [`setup/meeting`](#topic-setup-meeting), [`setup/place`](#topic-setup-place), [`setup/voice`](#topic-setup-voice), [`setup/zone`](#topic-setup-zone), [`talk/state`](#topic-talk-state), [`thought/listening`](#topic-thought-listening), [`thought/step`](#topic-thought-step)
+- **[Other](#other)**: [`act/ask/reply`](#topic-act-ask-reply), [`act/ask/request`](#topic-act-ask-request), [`act/library`](#topic-act-library), [`act/now`](#topic-act-now), [`act/progress`](#topic-act-progress), [`act/request`](#topic-act-request), [`act/turns`](#topic-act-turns), [`agent/step`](#topic-agent-step), [`call/pause`](#topic-call-pause), [`call/verdict`](#topic-call-verdict), [`consent/state`](#topic-consent-state), [`gate/ask_stop/reply`](#topic-gate-ask_stop-reply), [`gate/ask_stop/request`](#topic-gate-ask_stop-request), [`gate/hold`](#topic-gate-hold), [`gate/mute/reply`](#topic-gate-mute-reply), [`gate/mute/request`](#topic-gate-mute-request), [`gate/muted`](#topic-gate-muted), [`gate/senses`](#topic-gate-senses), [`hearing/heard`](#topic-hearing-heard), [`hearing/line`](#topic-hearing-line), [`hearing/turn`](#topic-hearing-turn), [`hearing/word`](#topic-hearing-word), [`mind/decision`](#topic-mind-decision), [`mind/hear/reply`](#topic-mind-hear-reply), [`mind/hear/request`](#topic-mind-hear-request), [`mind/moment/reply`](#topic-mind-moment-reply), [`mind/moment/request`](#topic-mind-moment-request), [`mind/state`](#topic-mind-state), [`mind/turn`](#topic-mind-turn), [`relay/near`](#topic-relay-near), [`seen/opt_in`](#topic-seen-opt_in), [`services/linked/reply`](#topic-services-linked-reply), [`services/linked/request`](#topic-services-linked-request), [`setup/character`](#topic-setup-character), [`setup/language`](#topic-setup-language), [`setup/meeting`](#topic-setup-meeting), [`setup/place`](#topic-setup-place), [`setup/voice`](#topic-setup-voice), [`setup/zone`](#topic-setup-zone), [`talk/state`](#topic-talk-state), [`thought/listening`](#topic-thought-listening), [`thought/step`](#topic-thought-step)
 
 ## Body
 
@@ -4174,7 +4174,7 @@ Deciding, remembering and working: the policy, the world, tasks, skills, apps, t
 |---|---|---|---|---|---|
 | [`actions/coverage`](#topic-actions-coverage) | `pai_msgs/ActionCoverage` | event | as it happens | not seen on the lamp read | Optional v2 capability and closed-prefix counters for one observation publisher boot, including loss, rejection, unknown source intervals and the quiet tail. |
 | [`actions/done`](#topic-actions-done) | `pai_msgs/ActionDone` | event | as it happens | not seen on the lamp read | A direct socket's terminal reply or Body intake: fixed server/caller class, operation, outcome/reason, elapsed microseconds and a server-assigned request count. |
-| [`apps/call`](#topic-apps-call) | `pai_msgs/AppCall` | event | as it happens | none in 4 s | A tool call the model made, as checked by whoever answered the line, the voice or `pai-mind`: its own `call` id (`app-<boot>-<request>-<n>`, never reused), the `app`, the tool's `name` and its chec… |
+| [`apps/call`](#topic-apps-call) | `pai_msgs/AppCall` | event | as it happens | none in 4 s | A tool call the model made, as checked by whoever answered the line, the voice or `pai-mind`: its own `call` id (`app-<boot>-<request>-<n>`, never reused), its `line` as `hearing/line` names it (0.… |
 | [`apps/called`](#topic-apps-called) | `pai_msgs/AppCalled` | event | as it happens | none in 4 s | A call's answer: its `call` and `app`, and exactly one of the app's `result` (an object of at most 2,048 bytes) and an `error` line (the app's own, or the lamp's word: timeout, too_long, busy, priv… |
 | [`apps/context`](#topic-apps-context) | `pai_msgs/AppContext` | event | as it happens | none in 4 s | An installed app's live context line, checked and tidied at the door (`app`, `name`, `line` at most 120 characters, `for_ms` 1 to 600000); a clear is `line` `""`, `name` `""`, `for_ms` 0, sent too… |
 | [`apps/help`](#topic-apps-help) | `pai_msgs/AppHelps` | latest | at least every 10 s; each good for 30 s | 2 in 4 s | The help of every installed app with one, started or not (each manifest's `help`, by language key, `en` always there, at most 8 languages of at most 300 bytes, tidied to one line: no double quotes,… |
@@ -4202,11 +4202,11 @@ Deciding, remembering and working: the policy, the world, tasks, skills, apps, t
 | [`policy/decisions`](#topic-policy-decisions) | `pai_msgs/Decision` | event | as it happens | none in 4 s | What the policy decided (policy.md): what it was about, the choice, its probability, the decision model's answer to each question by the question's name, who decided, how long the asking took, whet… |
 | [`reports/request`](#topic-reports-request) | `pai_msgs/ReportsRequest` | event | as it happens | none in 4 s | A part asks for health and crash reports to stop: `share`, and `held` (left out when false) when the line's answer was held. |
 | [`reports/state`](#topic-reports-state) | `pai_msgs/ReportsState` | latest | at least every 5 s; each good for 15 s | 2 in 4 s | Whether reports are being sent (`share`: the switch on and the person's choice, on unless they kept a no), how many wait (`queued`), and how the newest choice was made: `by` (`voice`, `app`, `setup`… |
-| [`schedule/due`](#topic-schedule-due) | `pai_msgs/ScheduleDue` | latest | at least every 1 s; each good for 3 s | 1 a second | Counts and, only while enabled and ready, the oldest pending occurrence's identity and timing; no reminder text |
-| [`schedule/next`](#topic-schedule-next) | `pai_msgs/ScheduleNext` | latest | at least every 1 s; each good for 3 s | not seen on the lamp read | The timers and reminders still to come, the soonest first, at most 16, and how many `more`: each one's `id`, `kind` (`timer` or `reminder`), `text`, `person` (memory's id; absent is everyone's), `s`… |
+| [`schedule/due`](#topic-schedule-due) | `pai_msgs/ScheduleDue` | latest | at least every 1 s; each good for 3 s | 1 a second | Counts and, while enabled and ready, the identity and timing of the first pending speech and the first pending skill. |
+| [`schedule/next`](#topic-schedule-next) | `pai_msgs/ScheduleNext` | latest | at least every 1 s; each good for 3 s | not seen on the lamp read | Up to 16 upcoming timers, reminders and skills in order, plus the number of later items in `more`. |
 | [`skills/ask`](#topic-skills-ask) | `pai_msgs/SkillAsk` | event | as it happens | none in 4 s | A skill asks the policy whether the lamp may do something it would start itself (#939, policy.md): the ask's number (the asker's monotonic clock in µs, positive), the skill's name, the act (`hello`… |
-| [`skills/brief/reply`](#topic-skills-brief-reply) | `pai_msgs/SkillsBriefReply` | event | as it happens | not seen on the lamp read | `brief`: the skill's own line on how its impulses are worded, from its manifest, 1 to 300 bytes, one line, or null for none (the mind then words it with one plain line of its own) |
-| [`skills/brief/request`](#topic-skills-brief-request) | `pai_msgs/SkillsBriefRequest` | event | as it happens | not seen on the lamp read | The private ask `skills/brief` (stem `pai_msgs/SkillsBrief`, contract 0.7), from `pai-mind` to `pai-skills`: `skill`. |
+| [`skills/brief/reply`](#topic-skills-brief-reply) | `pai_msgs/SkillsBriefReply` | event | as it happens | not seen on the lamp read | `brief`: the skill's own line on how its impulses are worded, from its manifest, 1 to 300 bytes, one line, or null for none (the mind then words it with one plain line of its own). |
+| [`skills/brief/request`](#topic-skills-brief-request) | `pai_msgs/SkillsBriefRequest` | event | as it happens | not seen on the lamp read | The private ask `skills/brief` (stem `pai_msgs/SkillsBrief`, contract 0.7), to `pai-skills` for a named `skill` or the list (`all`). |
 | [`skills/changed`](#topic-skills-changed) | `pai_msgs/SkillsChanged` | latest | at least every 1 s | not seen on the lamp read | The skills on the lamp changed: one was added, changed, removed, or turned on or off (contract 0.115): `run`, `n` and `at_us`. |
 | [`skills/events`](#topic-skills-events) | `pai_msgs/SkillEvent` | event | as it happens | none in 4 s | One stage of a run of a physical skill (skills.md): the skill's name, the `SkillStage` (`triggered`, `asked`, `answered`, `done`), why in words, and, with `answered` only, whether the Policy `allow`… |
 | [`skills/folder`](#topic-skills-folder) | `pai_msgs/SkillFolder` | latest | as it happens | not seen on the lamp read | The skills folder and what it holds (#10709): `folder`, its absolute path, and `fingerprint`, the SHA-256 in hex of each file's path under it, size and time written (`folder_fingerprint`; hidden fi… |
@@ -4226,7 +4226,6 @@ Deciding, remembering and working: the policy, the world, tasks, skills, apps, t
 | [`tasks/request`](#topic-tasks-request) | `pai_msgs/TasksRequest` | event | as it happens | not seen on the lamp read | A skill either mind asks for (contract 0.217): `id`, `at_us`, `from` (`talk` or `thought`), `skill`, `words`, and only with the person's line it was asked in: `cause` (that line's id), `line_us` (w… |
 | [`tasks/sign_in`](#topic-tasks-sign_in) | `pai_msgs/TaskSignIn` | latest | as it happens | not seen on the lamp read | How far signing a person's computer in has come (contract 0.235): `stands` (`none`, `starting`, `code`, `asking`, `answered`, `done`, `failed`), the sign-in's `id`, `since_us` (when it came to stan… |
 | [`tasks/status`](#topic-tasks-status) | `pai_msgs/TaskStatus` | latest | as it happens | 1 in 4 s | How each piece of work handed over is going (tasks.md): the store, the run of the tasks part that counted the changes (counts begin again at each run), and for each task its engine, `AgentState`, s… |
-| [`tasks/step`](#topic-tasks-step) | `pai_msgs/TaskStep` | event | as it happens | none in 4 s | One step an agent took on a task handed over (#7267): the task's number (as `tasks/status` and `voice/decision` give it), its engine, the step's number from 1, or 0 for the task's prompt (#9211), w… |
 | [`think/slow/events`](#topic-think-slow-events) | `json` | event | as a job goes | none in 4 s | Events of a job handed to the lamp's agent with `think/slow`, made by the bridge (`sdk/bridge/src/slow.rs`). |
 | [`world/doing`](#topic-world-doing) | `pai_msgs/WorldDoing` | latest | at least every 1 s; each good for 3 s | not seen on the lamp read | What the person at the lamp is doing, for `pai-mind` alone (contract 0.5, #10529): `track` (the nearest face's, null when cleared or nobody in view), `kind` (the eyes' kind as a code, `none` when c… |
 | [`world/events`](#topic-world-events) | `pai_msgs/WorldEvent` | event | as it happens | not seen on the lamp read | `kind` (`arrived`, `left`, `paused`, `touch`, `outcome`, `hand_on`, `hand_off`, and a kind for each other change in the picture: the table in world.md), `at_us`, `ref` (null when none). |
@@ -4322,13 +4321,14 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/AppCall` v1 · **Kind** event · **Rate** as it happens · **Seen** none in 4 s
 
-A tool call the model made, as checked by whoever answered the line, the voice or `pai-mind`: its own `call` id (`app-<boot>-<request>-<n>`, never reused), the `app`, the tool's `name` and its checked `args` (an object of at most 2,048 bytes); the voice or `pai-mind` to pai-control, once per call; no transcript, no name (#8406)
+A tool call the model made, as checked by whoever answered the line, the voice or `pai-mind`: its own `call` id (`app-<boot>-<request>-<n>`, never reused), its `line` as `hearing/line` names it (0.378), the `app`, the tool's `name` and its checked `args` (an object of at most 2,048 bytes); the voice or `pai-mind` to pai-control, once per call; no transcript, no name (#8406)
 
 Fields of `AppCall` (`crates/msgs/src/app_tools.rs`):
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
 | `call` | string | — | — |
+| `line` | string (may be absent) | — | The line it was asked in, as `hearing/line` names it. |
 | `app` | string | — | — |
 | `name` | string | — | — |
 | `args` | any JSON | — | — |
@@ -4338,6 +4338,7 @@ Example values (made up from the type, not from a lamp):
 ```json
 {
   "call": "example",
+  "line": "example",
   "app": "example",
   "name": "example",
   "args": {}
@@ -5179,10 +5180,10 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/ScheduleDue` v1 · **Kind** latest · **Rate** at least every 1 s; each good for 3 s · **Seen** 1 a second
 
-Counts and, only while enabled and ready, the oldest pending occurrence's identity and timing; no reminder text
+Counts and, while enabled and ready, the identity and timing of the first pending speech and the first pending skill. `missed_skill` signals a missed page time. No words or names
 
 - **Published by:** `pai-schedule`
-- **Listened to by:** The mind, to have a due one said (0.177); the voice, to render its clip; the world view and the stream
+- **Listened to by:** pai-tasks for a scheduled skill, the mind to have a due reminder said (0.177), the voice, to render its clip; the world view and the stream
 
 Fields of `ScheduleDue` (`crates/msgs/src/schedule.rs`):
 
@@ -5196,6 +5197,8 @@ Fields of `ScheduleDue` (`crates/msgs/src/schedule.rs`):
 | `pending` | integer | — | — |
 | `waiting_for_clock` | integer | — | — |
 | `oldest` | object, see [`ScheduleNotice`](#type-schedulenotice) (may be absent) | counts | Present exactly when enabled, ready and pending is positive. |
+| `skill` | object, see [`ScheduleNotice`](#type-schedulenotice) (may be absent) | — | First agent skill awaiting a start, independent of the spoken queue. |
+| `missed_skill` | boolean (may be absent) | — | A page came due while off. |
 
 Example values (made up from the type, not from a lamp):
 
@@ -5218,7 +5221,15 @@ Example values (made up from the type, not from a lamp):
     "due_unix_ms": 1,
     "late_by_ms": 1,
     "late": true
-  }
+  },
+  "skill": {
+    "id": 1,
+    "delivery": 1,
+    "due_unix_ms": 1,
+    "late_by_ms": 1,
+    "late": true
+  },
+  "missed_skill": true
 }
 ```
 
@@ -5228,10 +5239,10 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/ScheduleNext` v1 · **Kind** latest · **Rate** at least every 1 s; each good for 3 s · **Seen** not seen on the lamp read
 
-The timers and reminders still to come, the soonest first, at most 16, and how many `more`: each one's `id`, `kind` (`timer` or `reminder`), `text`, `person` (memory's id; absent is everyone's), `set_unix_ms`, `due_unix_ms`, `due_local` and `again`. It stays on the lamp (contract 0.189)
+Up to 16 upcoming timers, reminders and skills in order, plus the number of later items in `more`. Each has `id`, `kind` (`timer`, `reminder` or `skill`), `text` (the skill name for work), `person` (memory's id; absent is everyone's), `set_unix_ms`, `due_unix_ms`, `due_local` and `again`. It stays on the lamp (contract 0.189)
 
 - **Published by:** `pai-schedule`
-- **Listened to by:** The world view, for `self.timers` (0.189): the timers and reminders still to come, in people's words. In `STAYS_ON_THE_LAMP` and pai-skills' `NEVER_READ`: never off the lamp, never read by a skill
+- **Listened to by:** The world view, for `self.timers` (0.189): upcoming timers, reminders and skills. Skills carry their name alone. In `STAYS_ON_THE_LAMP` and pai-skills' `NEVER_READ`: never off the lamp, never read by a skill
 
 Fields of `ScheduleNext` (`crates/msgs/src/schedule.rs`):
 
@@ -5298,7 +5309,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/SkillsBriefReply` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
-`brief`: the skill's own line on how its impulses are worded, from its manifest, 1 to 300 bytes, one line, or null for none (the mind then words it with one plain line of its own)
+`brief`: the skill's own line on how its impulses are worded, from its manifest, 1 to 300 bytes, one line, or null for none (the mind then words it with one plain line of its own). For `all`, each listed page can include its `schedule` while on
 
 Fields of `SkillsBriefReply` (`crates/msgs/src/brain_asks.rs`):
 
@@ -5316,8 +5327,13 @@ Example values (made up from the type, not from a lamp):
     {
       "skill": "example",
       "does": "example",
+      "when": "example",
       "asked": true,
       "page": true,
+      "schedule": {
+        "kind": "daily",
+        "time": "example"
+      },
       "camera_waits": true,
       "turned": "on",
       "on": [
@@ -5344,7 +5360,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/SkillsBriefRequest` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
-The private ask `skills/brief` (stem `pai_msgs/SkillsBrief`, contract 0.7), from `pai-mind` to `pai-skills`: `skill`. Private, as its answer is words
+The private ask `skills/brief` (stem `pai_msgs/SkillsBrief`, contract 0.7), to `pai-skills` for a named `skill` or the list (`all`). The schedule reads the list for enabled page times
 
 Fields of `SkillsBriefRequest` (`crates/msgs/src/brain_asks.rs`):
 
@@ -5371,7 +5387,7 @@ Example values (made up from the type, not from a lamp):
 The skills on the lamp changed: one was added, changed, removed, or turned on or off (contract 0.115): `run`, `n` and `at_us`. Never which. Said by `pai-skills` on a change and each second; `pai-thought` asks for the list again, and `pai-mind` lets go the briefs it kept
 
 - **Published by:** `pai-skills`, on a change and each second (contract 0.115)
-- **Listened to by:** `pai-thought` and `pai-mind`: ask `skills/brief` again when the count moved
+- **Listened to by:** `pai-schedule`, `pai-thought` and `pai-mind` ask `skills/brief` again when the count moved
 
 Fields of `SkillsChanged` (`crates/msgs/src/changed.rs`):
 
@@ -5948,49 +5964,6 @@ Example values (made up from the type, not from a lamp):
       "at_unix_ms": 1
     }
   ]
-}
-```
-
-<a id="topic-tasks-step"></a>
-
-### `tasks/step`
-
-**Type** `pai_msgs/TaskStep` v2 · **Kind** event · **Rate** as it happens · **Seen** none in 4 s
-
-One step an agent took on a task handed over (#7267): the task's number (as `tasks/status` and `voice/decision` give it), its engine, the step's number from 1, or 0 for the task's prompt (#9211), when the engine wrote it (the prompt: when it was handed over), its `kind` (`call`, `reply`, `error`, or `prompt` for step 0 and only it; `VERSION` 2 since #9211), the tool called (at most 40 bytes), the start of its `args` (at most 120 bytes) and of its `result` (at most 120 bytes for a call or an error, 4,096 for a reply, the agent's answer, or a prompt, `TASK_STEP_MOST_ANSWER_BYTES`), each cut on a whole character (`cut_whole_chars`), `ok` when the transcript says, and `store_id`, the task's store (32 lowercase hex; absent from a pai-tasks before #9130, and a reader that routes a step privately takes one without it as no task's). On the bus `args` and `result` are always empty (`without_words()`, #9211). Nobody on the lamp says it since `pai-peek` went (26 Dec 2026)
-
-- **Published by:** Nobody on the lamp: `pai-tasks` said it for `pai-peek`'s monitor mode alone, and both went on 26 Dec 2026 (#12964); the virtual lamp's stand-in says it
-- **Listened to by:** One step an agent took on a task (msgs.md, `TaskStep`), never a skill's to read. `pai-control` passes one on as `task.progress`
-
-Fields of `TaskStep` (`crates/msgs/src/tasks.rs`):
-
-| Field | Type | Unit | Meaning |
-|---|---|---|---|
-| `task` | integer | — | The task's number, as `tasks/status` and `voice/decision` give it. |
-| `engine` | string | — | Who has the work, as `tasks/status` names it. |
-| `n` | integer | — | The step's number in the task, from 1; 0 is the task's prompt (#9211). |
-| `at_unix_ms` | integer | ms since 1970 | When the engine wrote it, in milliseconds since 1970 UTC. |
-| `kind` | one of `call`, `reply`, `error`, `prompt` | — | A call, its reply, or an error. |
-| `tool` | string | — | The tool called, at most `TASK_STEP_MOST_TOOL_BYTES`: required for a call, empty allowed for a reply or an error. |
-| `args` | string | — | The start of its arguments, at most `TASK_STEP_MOST_RESULT_BYTES`, cut on a whole character (`crate::cut_whole_chars`). |
-| `result` | string | — | The start of its result, at most `TASK_STEP_MOST_RESULT_BYTES`; a reply's text or a prompt at most `TASK_STEP_MOST_ANSWER_BYTES`; cut on a whole character (`crate::cut_whole_chars`). |
-| `ok` | boolean (may be absent) | — | Whether the call succeeded, when the transcript says. |
-| `store_id` | string (may be absent) | counts | The store whose task it is, as `tasks/status` names it: a store made again counts its tasks from 1 again, so the number alone may name another store's task (the Reviewer's P2 on #9130). |
-
-Example values (made up from the type, not from a lamp):
-
-```json
-{
-  "task": 1,
-  "engine": "example",
-  "n": 1,
-  "at_unix_ms": 1,
-  "kind": "call",
-  "tool": "example",
-  "args": "example",
-  "result": "example",
-  "ok": true,
-  "store_id": "example"
 }
 ```
 
@@ -6718,7 +6691,6 @@ Topics no group above takes.
 | [`gate/ask_stop/reply`](#topic-gate-ask_stop-reply) | `pai_msgs/GateAskStopReply` | event | as it happens | not seen on the lamp read | `said`: the stop was asked for it; false when a stop asked no earlier had ended all of it already, so an ask repeated stops nothing twice |
 | [`gate/ask_stop/request`](#topic-gate-ask_stop-request) | `pai_msgs/GateAskStopRequest` | event | as it happens | not seen on the lamp read | The ask `gate/ask_stop` (stem `pai_msgs/GateAskStop`, contract 0.122), from `pai-mind` to `pai-gate`: the model that answered a line found it a stop. |
 | [`gate/hold`](#topic-gate-hold) | `pai_msgs/GateHold` | latest | at least every 1 s; each good for 3 s | not seen on the lamp read | What every actor and the choice hold: at most 16 `scopes`, each a `GateScope` (`own`, `speak`, `move`, `light`, `all`; a scope this version does not know is passed over and the known ones still hol… |
-| [`gate/may_say`](#topic-gate-may_say) | `pai_msgs/GateMaySay` | latest | at least every 500 ms; each good for 1.5 s | not seen on the lamp read | What the lamp may say (0.367): `may` (`nothing`, `set`, `all`), and `ends_before_us` where a person asked for less |
 | [`gate/mute/reply`](#topic-gate-mute-reply) | `pai_msgs/GateMuteReply` | event | as it happens | not seen on the lamp read | `muted`, the mute as it now is, and `kept`, whether it is on the disk: a mute that isn't yet still shuts the senses, and the gate goes on trying. |
 | [`gate/mute/request`](#topic-gate-mute-request) | `pai_msgs/GateMuteRequest` | event | as it happens | not seen on the lamp read | The ask `gate/mute` (stem `pai_msgs/GateMute`, contract 0.19), to `pai-gate`: a person's mute (`muted: true`, with `reason: "sleep"` for a lamp put to sleep, and `muted_by`) or its lift (`muted: fa`… |
 | [`gate/muted`](#topic-gate-muted) | `pai_msgs/VoiceMute` | latest | at least every 1 s; each good for 3 s | not seen on the lamp read | Whether the voice's software mute is on (`muted`), and why: `reason: "sleep"` when a hold (the head's, the button's or the base's, #9036) or a spoken "go to sleep" put the lamp to sleep, absent for… |
@@ -6738,6 +6710,7 @@ Topics no group above takes.
 | [`seen/opt_in`](#topic-seen-opt_in) | `pai_msgs/SeenOptIn` | latest | at least every 1 s; each good for 3 s | not seen on the lamp read | Whether the owner's opt-in to seen activity stands as `pai-seen` holds it (#6543, seen.md): `on`, yes or no, with no name, time or word; no fresh value is no. |
 | [`services/linked/reply`](#topic-services-linked-reply) | `pai_msgs/ServicesLinkedReply` | event | as it happens | not seen on the lamp read | `{linked: [{name, ended?}]}` from `pai-services`: each service once, by the name a person says, `ended` when it has to be linked again. |
 | [`services/linked/request`](#topic-services-linked-request) | `pai_msgs/ServicesLinkedRequest` | event | as it happens | not seen on the lamp read | A person asked which of their accounts are linked (contract 0.191): `pai-mind` asks, and `pai-control` for an agent with the line its work was asked for in (0.207), `{line}` |
+| [`setup/character`](#topic-setup-character) | `pai_msgs/SetupCharacter` | latest | as it happens | not seen on the lamp read | How a person wrote in the app that they would like the lamp to be (`{words: "calm, a bit cheeky" \\| null}`, contract 0.375), at most 200 characters on one line. |
 | [`setup/language`](#topic-setup-language) | `pai_msgs/SetupLanguage` | latest | as it happens | not seen on the lamp read | The owner's language as setup keeps it (`{language: "en" \\| "vi" \\| "ja" \\| "zh" \\| "ko" \\| "fr" \\| "da" \\| "es" \\| null}`), published kept by `pai-setup` at each start of the lamp (`pai-se`… |
 | [`setup/meeting`](#topic-setup-meeting) | `pai_msgs/SetupMeeting` | latest | as it happens | not seen on the lamp read | What a new lamp has met since it was set up (`{began_ms?, ended_ms?, seen_ms?, face_ms?, petted_ms?, called_ms?, updating}`, contract 0.212): each the time it came true, and whether the first updat… |
 | [`setup/place`](#topic-setup-place) | `pai_msgs/SetupPlace` | latest | as it happens | not seen on the lamp read | The area a person set in the app for where the lamp stands (`{name: "Thao Dien, Thu Duc" \\| null}`, contract 0.302): its name, never the position. |
@@ -7345,30 +7318,6 @@ Example values (made up from the type, not from a lamp):
     "line": "example",
     "since_us": 1
   }
-}
-```
-
-<a id="topic-gate-may_say"></a>
-
-### `gate/may_say`
-
-**Type** `pai_msgs/GateMaySay` v1 · **Kind** latest · **Rate** at least every 500 ms; each good for 1.5 s · **Seen** not seen on the lamp read
-
-What the lamp may say (0.367): `may` (`nothing`, `set`, `all`), and `ends_before_us` where a person asked for less
-
-Fields of `GateMaySay` (`crates/msgs/src/brain_world.rs`):
-
-| Field | Type | Unit | Meaning |
-|---|---|---|---|
-| `may` | one of `nothing`, `set`, `all` | — | — |
-| `ends_before_us` | integer (may be absent) | µs | When a person asked for less than before, on the host's monotonic clock, while they want it: what was asked to be said before that ends, what is asked after it goes by `Self::may`. |
-
-Example values (made up from the type, not from a lamp):
-
-```json
-{
-  "may": "nothing",
-  "ends_before_us": 1
 }
 ```
 
@@ -8025,6 +7974,28 @@ Example values (made up from the type, not from a lamp):
 ```json
 {
   "line": "example"
+}
+```
+
+<a id="topic-setup-character"></a>
+
+### `setup/character`
+
+**Type** `pai_msgs/SetupCharacter` v1 · **Kind** latest · **Rate** as it happens · **Seen** not seen on the lamp read
+
+How a person wrote in the app that they would like the lamp to be (`{words: "calm, a bit cheeky" \| null}`, contract 0.375), at most 200 characters on one line. Published kept by `pai-setup` whenever it publishes `setup/language`, and at once after it is set or cleared; `pai-mind` and `pai-thought` tell their models it in one sentence, right after who the lamp is (chosen-voice.md). It never leaves the lamp and no skill reads it
+
+Fields of `SetupCharacter` (`crates/msgs/src/setup_character.rs`):
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `words` | string (may be absent) | — | Their words ("calm, a bit cheeky"); none while nobody has written any, or once they are cleared. |
+
+Example values (made up from the type, not from a lamp):
+
+```json
+{
+  "words": "example"
 }
 ```
 
@@ -9312,13 +9283,13 @@ One pending occurrence, without the person's reminder text.
 
 ### `ScheduledItem`
 
-A timer or reminder still to come (contract 0.189).
+A timer, reminder or skill still to come (contracts 0.189 and 0.329).
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
 | `id` | integer | — | The number a change or a cancel names it by. |
-| `kind` | one of `timer`, `reminder` | — | — |
-| `text` | string | — | The person's own words for it. |
+| `kind` | one of `timer`, `reminder`, `skill` | — | — |
+| `text` | string | — | The person's own words for a timer or reminder, or the name of a scheduled skill. |
 | `person` | string (may be absent) | — | Memory's id of who set it (`crate::known::is_person_id`). |
 | `set_unix_ms` | integer | ms since 1970 | — |
 | `due_unix_ms` | integer | ms since 1970 | When it comes next, a snooze counted. |
@@ -9335,8 +9306,10 @@ One skill in the stream's list: its name, what it does, the steps a `skills/run`
 |---|---|---|---|
 | `skill` | string | — | — |
 | `does` | string | bytes | One line of at most `SkillsBriefReply::BRIEF_MOST` bytes. |
+| `when` | string (may be absent) | bytes | When it is for, for whoever picks its moment (contract 0.326): its author's own line, else what it does and then its triggers in words. |
 | `asked` | boolean (may be absent) | — | It has a function of its own, so a person can ask for it: the skills the thinking is told of. |
 | `page` | boolean (may be absent) | — | An agent does it by its page (contract 0.200): it is started as work (`tasks/request {skill}`), never on `skills/run`. |
+| `schedule` | object, see [`SkillTime`](#type-skilltime) (may be absent) | — | Its own time, while it is on. |
 | `camera_waits` | boolean (may be absent) | — | It needs the camera, and its owner hasn't said yes to that (contract 0.206): started, it is refused with `camera_not_allowed`. |
 | `turned` | one of `on`, `off`, `off_until_tomorrow` (may be absent) | — | How it stands (contract 0.296). |
 | `on` | list of string (may be absent) | — | — |
@@ -9978,6 +9951,14 @@ One thing a skill takes in `args`, from its manifest's `[choice]` or `[flag]`.
 | `name` | string | — | Its key in `args`. |
 | `about` | string | bytes | What it means, one line of at most `SkillsBriefReply::BRIEF_MOST` bytes. |
 | `one_of` | list of string (may be absent) | — | The values it may have; empty when it is true or false. |
+
+<a id="type-skilltime"></a>
+
+### `SkillTime`
+
+The local time an installed skill asks to run.
+
+An object tagged by `kind`: `daily` with `time`; `weekdays` with `time`; `weekly` with `weekday`, `time`; `days` with `days`, `time`.
 
 <a id="type-speaking"></a>
 

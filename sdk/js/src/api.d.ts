@@ -25,7 +25,7 @@ export declare const topics: {
   readonly agent_step: Topic<"agent/step", AgentStep>;
   /** The air at the lamp's sensor, from pai-air (air.md): particles under 1, 2.5, 4 and 10 µm (µg/m³), humidity and temperature inside the base (warmed by the lamp, not the room's), carbon dioxide (ppm)… */
   readonly air_state: Topic<"air/state", AirState>;
-  /** A tool call the model made, as checked by whoever answered the line, the voice or `pai-mind`: its own `call` id (`app-<boot>-<request>-<n>`, never reused), the `app`, the tool's `name` and its chec… */
+  /** A tool call the model made, as checked by whoever answered the line, the voice or `pai-mind`: its own `call` id (`app-<boot>-<request>-<n>`, never reused), its `line` as `hearing/line` names it (0.… */
   readonly apps_call: Topic<"apps/call", AppCall>;
   /** A call's answer: its `call` and `app`, and exactly one of the app's `result` (an object of at most 2,048 bytes) and an `error` line (the app's own, or the lamp's word: timeout, too_long, busy, priv… */
   readonly apps_called: Topic<"apps/called", AppCalled>;
@@ -274,7 +274,7 @@ export declare const topics: {
   readonly room_state: Topic<"room/state", RoomState>;
   /** Someone at the desk stood up and left (#1678): `sitting_s`, the sitting they left, and `side` (`left` or `right`, the side of the picture they were last seen at; added 2026-10-20, optional, left ou… */
   readonly room_stood_up: Topic<"room/stood_up", StoodUp>;
-  /** Counts and, only while enabled and ready, the oldest pending occurrence's identity and timing; no reminder text */
+  /** Counts and, while enabled and ready, the identity and timing of the first pending speech and the first pending skill. */
   readonly schedule_due: Topic<"schedule/due", ScheduleDue>;
   /** Whether the owner's opt-in to seen activity stands as `pai-seen` holds it (#6543, seen.md): `on`, yes or no, with no name, time or word; no fresh value is no. */
   readonly seen_opt_in: Topic<"seen/opt_in", SeenOptIn>;
@@ -334,8 +334,6 @@ export declare const topics: {
   readonly tasks_engines: Topic<"tasks/engines", TaskEngines>;
   /** How each piece of work handed over is going (tasks.md): the store, the run of the tasks part that counted the changes (counts begin again at each run), and for each task its engine, `AgentState`, s… */
   readonly tasks_status: Topic<"tasks/status", TaskStatus>;
-  /** One step an agent took on a task handed over (#7267): the task's number (as `tasks/status` and `voice/decision` give it), its engine, the step's number from 1, or 0 for the task's prompt (#9211), w… */
-  readonly tasks_step: Topic<"tasks/step", TaskStep>;
   /** Events of a job handed to the lamp's agent with `think/slow`, made by the bridge (`sdk/bridge/src/slow.rs`). */
   readonly think_slow_events: Topic<"think/slow/events", unknown>;
   /** The app's Check for update (#4153, cloud.md): `{}`, or `{"retry": SEQUENCE}` when the owner retries a refused build (#6266): `serve` drops that refusal (if it is one) before the round. */
@@ -583,7 +581,7 @@ export type AirState = { pm1_0?: number | null; pm2_5?: number | null; pm4_0?: n
 export type AnswerOver = "whole" | "cut";
 
 /** A call the model made, as checked by the voice (`apps/call`): `call` is the voice's own id for it, unique and never reused (the app's idempotency key), `name` the tool's own name and `args` its che… */
-export type AppCall = { call: string; app: string; name: string; args: unknown };
+export type AppCall = { call: string; line?: string | null; app: string; name: string; args: unknown };
 
 /** An app's answer to a call, or the lamp's word for why there is none (`apps/called`, from pai-control, once a call): exactly one of `result`, a JSON object, and `error`, one plain line. */
 export type AppCalled = { call: string; app: string; result?: unknown | null; error?: string | null };
@@ -1216,7 +1214,7 @@ export type Rules = { person: string; quiet: boolean; quiet_mornings: boolean; r
 export type SaidLine = { text: string; by: LineBy; source: LineSource; app?: string | null; request?: number | null; cut?: boolean; scope?: LineScope | null; ask?: string | null; own?: OwnLine | null; answers?: string | null };
 
 /** The oldest actionable notice from the Schedule owner's persistent queue. */
-export type ScheduleDue = { stamp: ClockStamp; store_id: string; revision: number; enabled: boolean; ready: boolean; pending: number; waiting_for_clock: number; oldest?: ScheduleNotice | null };
+export type ScheduleDue = { stamp: ClockStamp; store_id: string; revision: number; enabled: boolean; ready: boolean; pending: number; waiting_for_clock: number; oldest?: ScheduleNotice | null; skill?: ScheduleNotice | null; missed_skill?: boolean };
 
 /** One pending occurrence, without the person's reminder text. */
 export type ScheduleNotice = { id: number; delivery: number; due_unix_ms: number; late_by_ms?: number | null; late: boolean };
@@ -1353,9 +1351,6 @@ export type Stand = "folded" | "rising" | "standing" | "folding";
 /** The stand last asked for (`body/stand_asked`, #4135), by voice or an app: a share of the lamp's own factory stand in percent, 1 to 100 (the stand as made), as pai-body's `--stand-share`. */
 export type StandAsked = { share: number; person?: number | null };
 
-/** What a `TaskStep` is. */
-export type StepKind = "call" | "reply" | "error" | "prompt";
-
 /** The person at the desk stood up and left: the face rose and grew smaller, then was lost. */
 export type StoodUp = { sitting_s: number; side?: Side | null };
 
@@ -1391,9 +1386,6 @@ export type TaskSettled = { task: number; engine: string; state: AgentState; set
 
 /** Every task the tasks part is watching, as last read (`pai-tasks serve --progress`). */
 export type TaskStatus = { store_id: string; run: number; tasks: Array<TaskProgress>; unread?: Array<number>; settled?: Array<TaskSettled> };
-
-/** One step an agent took on a task handed over (`tasks/step`, #7267), from the engine's own session transcript: the tool it called and the start of its result; step 0 is the task's prompt as handed o… */
-export type TaskStep = { task: number; engine: string; n: number; at_unix_ms: number; kind: StepKind; tool: string; args: string; result: string; ok?: boolean | null; store_id?: string | null };
 
 /** How a turn's end reads as software, apart from the v1 `outcome`: no value here says the answer was right or that anyone heard it. */
 export type Terminal = "completed" | "completed_with_gaps" | "completed_local" | "provider_failed" | "no_audio" | "cancelled_person" | "cancelled_privacy" | "cancelled_deadline" | "cancelled_fault" | "cancelled_other" | "unknown";

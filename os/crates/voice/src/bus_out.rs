@@ -2492,6 +2492,8 @@ mod tests {
                         ready: true,
                         pending,
                         waiting_for_clock: 0,
+                        skill: None,
+                        missed_skill: false,
                         oldest: (pending > 0).then_some(ScheduleNotice {
                             id: 1,
                             delivery: 1,

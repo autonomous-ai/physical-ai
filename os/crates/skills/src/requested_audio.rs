@@ -362,7 +362,7 @@ impl Asset {
         let bytes = files.get(relative).ok_or("requested audio asset missing")?;
         let root = fs::canonicalize(root).map_err(|_| "audio skill folder missing")?;
         let path = root.join(relative);
-        let sound = pai_voice::requested_audio::read_sound(&path)?;
+        let sound = crate::wav::read_sound(&path)?;
         if sound.sha256 != audio_hash(bytes) {
             return Err("requested audio changed while loading".into());
         }
@@ -392,12 +392,8 @@ impl Asset {
             MOST_DEFINITION_BYTES,
             FileRole::Manifest,
         )?;
-        let mut recording = plain_file(
-            &root,
-            relative,
-            pai_voice::requested_audio::MOST_BYTES,
-            FileRole::Recording,
-        )?;
+        let mut recording =
+            plain_file(&root, relative, crate::wav::MOST_BYTES, FileRole::Recording)?;
         let mut read = 0;
         if definition_hash(&description.bytes(&mut read)?, &manifest.bytes(&mut read)?)
             != definition_sha256
@@ -473,7 +469,7 @@ impl Asset {
         let mut recording = plain_file_with(
             &self.root,
             &self.relative,
-            pai_voice::requested_audio::MOST_BYTES,
+            crate::wav::MOST_BYTES,
             FileRole::Recording,
             stamp_of,
         )?;

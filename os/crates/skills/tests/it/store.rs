@@ -163,7 +163,7 @@ fn header(path: &str, size: usize, kind: tar::EntryType) -> tar::Header {
 }
 
 /// A tar of these entries, in order: plain files, or a link to `target`.
-fn tar_of(entries: &[(&str, Vec<u8>, Option<&str>)]) -> Vec<u8> {
+pub(super) fn tar_of(entries: &[(&str, Vec<u8>, Option<&str>)]) -> Vec<u8> {
     let mut builder = tar::Builder::new(Vec::new());
     for (path, bytes, link) in entries {
         match link {

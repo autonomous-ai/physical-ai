@@ -1,5 +1,6 @@
 # Two marks close together in one answer (#12831 8064217819): the second act is due while the first is still played. The nod is
-# finished, and then the shake is made, as the words still go on; neither is cut or passed as `busy`. Run it with
+# finished, and then the shake is made, as the words still go on; neither is cut or passed as `busy`. The answer has some words before
+# them, as a mark that comes while the head still turns to who called is let go once the words are at the next one. Run it with
 # `pai-sim run DIR --brain --mind-script act-two-marks.model.json`.
 0:05 arrive
 0:08 sit

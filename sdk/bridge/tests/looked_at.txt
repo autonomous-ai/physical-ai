@@ -79,7 +79,6 @@ speaker/audio: sample_rate channels sample_format sequence
 speaker/state: stamp session_id mute_generation volume_raw muted
 speaker/volume: volume muted
 tasks/status: store_id run tasks unread settled
-tasks/step: task engine n at_unix_ms kind tool args result ok store_id
 
 # Has nothing to do with a line.
 account/state: signed_out for_s

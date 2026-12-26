@@ -594,7 +594,7 @@ Reflexes stay direct by design: the look-up at "Hey Lamp", the privacy cut, the 
 
 ## Skills, apps, tasks and the developer platform
 
-- **Skills** ([skills.md](skills.md)): a folder in the open `SKILL.md` format plus `skill.toml` (triggers on bus topics, steps that call services, its own moves and lights). pai-skills runs them. On Brain v3 a skill's trigger starts nothing by itself: its run is offered, and the stream (`pai-thought`) asks for it on `skills/run` when it picks the moment. Three things keep their own clock: a reminder the person set, said in its own words when it's due; a warning (Smoky air); and the lamp's own sleep. A run a person asks for is never weighed. A skill is data and steps. A script step (a task's script, or a `run` step) runs under the skill's own grants in either format; format 2 changes only how `look` and `camera` are read ([skills.md](skills.md), [skill-format.md](skill-format.md)).
+- **Skills** ([skills.md](skills.md)): a folder in the open `SKILL.md` format plus `skill.toml` (triggers on bus topics, steps that call services, its own moves and lights). pai-skills runs them. On Brain v3 a skill's trigger starts nothing by itself: the stream (`pai-thought`) asks its model whether a skill fits the moment, from the skill's own sentence, and asks for it on `skills/run`. Three things keep their own clock: a reminder the person set, said in its own words when it's due; a warning (Smoky air); and the lamp's own sleep. A run a person asks for is never weighed. A skill is data and steps. A script step (a task's script, or a `run` step) runs under the skill's own grants in either format; format 2 changes only how `look` and `camera` are read ([skills.md](skills.md), [skill-format.md](skill-format.md)).
 - **Apps** ([apps.md](apps.md)): programs written with the SDK, from the Skills Store, each running as its own unprivileged unit (`pai-app@<name>`, or `pai-app-net@<name>` when it asks for the network) with the grants the owner gave it.
 - **Tasks** ([tasks.md](tasks.md)): the voice hands a long job to an agent through pai-tasks, and the lamp says the result when it's done. On the lamp that is OpenClaw or Hermes, and Codex or Claude Code once the app installs them; on the person's computer through Harness, Codex, Claude Code, OpenCode, Devin or Hermes.
 - **The developer platform** ([develop.md](develop.md), [control.md](control.md), [cheat-sheet.md](cheat-sheet.md)):
@@ -835,7 +835,7 @@ From lamp-dbda on the feed build 22656 (`b4d2d6b3b4`) on 20 Dec 2026 at 11:03 GM
 | Topic | Published by | Read by | Kind |
 |---|---|---|---|
 | `account/state` | cloud | — | kept value |
-| `agent/step` | cloud, skills, tasks | Robot Monitor | events |
+| `agent/step` | cloud, skills, tasks | control, Robot Monitor | events |
 | `air/state` | air | control, mood | kept value |
 | `apps/call` | — | control | events |
 | `apps/called` | — | mind, voice | events |
@@ -942,7 +942,6 @@ From lamp-dbda on the feed build 22656 (`b4d2d6b3b4`) on 20 Dec 2026 at 11:03 GM
 | `speaker/volume` | — | control | kept value |
 | `tasks/engines` | tasks | — | kept value |
 | `tasks/status` | tasks | control, skills, voice, world | kept value |
-| `tasks/step` | — | control | — |
 | `update/check` | — | update | — |
 | `update/engine_install` | — | update | — |
 | `update/status` | — | — | kept value |

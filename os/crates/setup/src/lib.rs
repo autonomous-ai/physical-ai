@@ -1,5 +1,6 @@
 //! A lamp's first boot and its way back there (#806, `docs/setup.md`).
 pub mod change;
+pub mod character_topic;
 pub mod consent_out;
 pub mod first_update;
 pub mod first_volume;

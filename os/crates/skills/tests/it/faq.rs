@@ -38,9 +38,7 @@ fn told_of(args: Value, beside: &[&str], off: &[&str]) -> Value {
         engine.keep_off_in(state.path()).unwrap();
     }
     let run = engine.tool("lamp_help", &args, 1_000_000).unwrap();
-    let mut answer = told(&run.calls);
-    pai_voice::use_skill::ran("lamp_help", &mut answer);
-    answer
+    told(&run.calls)
 }
 
 /// Each `PAI_*` name in `text`.
@@ -125,7 +123,7 @@ fn each_topic_is_told_its_section_within_the_link() {
     for (topic, section) in knowledge.sections() {
         let answer = told_of(json!({ "topic": topic }), &[], &[]);
         assert!(
-            pai_voice::tools::sendable(&answer),
+            answer.to_string().len() + 16 <= 4096,
             "{topic}: {}",
             answer.to_string().len()
         );
@@ -485,7 +483,7 @@ fn every_skill_abilities_speaks_of_is_named_so_its_state_is_told() {
 // Review regression (Reviewer-three on #5822): a 2,400-byte section with a
 // permitted hour of room presence loaded, and forty presence spells told
 // beside it made a `use_skill` answer of 4,988 bytes, past what the link
-// carries (`pai_voice::tools::sendable`). Knowledge and `[history]` are
+// carries. Knowledge and `[history]` are
 // now refused together at load, so what loads stays sendable.
 #[test]
 fn reviewer_three_history_and_knowledge_answer_stays_sendable() {
@@ -524,10 +522,9 @@ fn reviewer_three_history_and_knowledge_answer_stays_sendable() {
     let run = engine
         .tool("a_help", &json!({"topic":"one"}), 800_000_000)
         .unwrap();
-    let mut answer = told(&run.calls);
-    pai_voice::use_skill::ran("a_help", &mut answer);
+    let answer = told(&run.calls);
     assert!(
-        pai_voice::tools::sendable(&answer),
+        answer.to_string().len() + 16 <= 4096,
         "accepted knowledge exceeds tool transport: {} bytes",
         answer.to_string().len()
     );
@@ -584,7 +581,7 @@ fn the_longest_knowledge_answer_the_load_accepts_is_sendable() {
     let run = engine
         .tool("a_help", &json!({"topic":"one"}), 1_000_000)
         .unwrap();
-    let mut answer = told(&run.calls);
+    let answer = told(&run.calls);
     assert_eq!(answer["look"], true, "{answer}");
     assert!(
         answer["next"]
@@ -592,9 +589,8 @@ fn the_longest_knowledge_answer_the_load_accepts_is_sendable() {
             .unwrap()
             .contains("skill-number-19 is not on this lamp")
     );
-    pai_voice::use_skill::ran(&name, &mut answer);
     assert!(
-        pai_voice::tools::sendable(&answer),
+        answer.to_string().len() + 16 <= 4096,
         "{} bytes",
         answer.to_string().len()
     );
