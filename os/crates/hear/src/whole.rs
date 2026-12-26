@@ -80,6 +80,7 @@ impl Whole {
         )
         .map_err(|_| failed("no answer it can read"))?;
         let (words, each) = best.line();
+        self.address.timed(&each);
         Ok((!words.is_empty()).then(|| self.address.write(&words, &each)))
     }
 }

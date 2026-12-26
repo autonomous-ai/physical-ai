@@ -216,6 +216,11 @@ impl Lines {
         self.open.as_ref().map(|told| told.by)
     }
 
+    /// Voice heard at the beginning, if the voice service could tell.
+    pub fn first_voice(&self) -> Option<u64> {
+        self.open.as_ref()?.voice
+    }
+
     /// The open line's id.
     pub fn open(&self) -> Option<&str> {
         self.open.as_ref().map(|told| told.line.as_str())
