@@ -897,7 +897,7 @@ mod tests {
         let since = own(10, "Shall I dim the light?", "l-2");
         // The voice hasn't told of it yet: it may still wait to be said.
         assert!(!asked.stands(std::slice::from_ref(&before), now_us));
-        assert!(to_judge(&asked, &[], &[before], "Yes.", now_us).is_none());
+        assert!(to_judge(&asked, &[before], "Yes.", now_us).is_none());
         let mut both = [question, since];
         assert!(asked.stands(&both, now_us));
         let judged = told(&both).to_string();
