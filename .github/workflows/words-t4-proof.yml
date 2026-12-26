@@ -42,8 +42,8 @@ jobs:
       - name: Repeat the second call after the radio pauses
         if: success() || failure()
         run: |
-          for pass in 1 2 3 4 5; do
-            cargo test --locked -p pai-hear --lib who_called_the_lamp_has_finished_though_a_radio_talks_on
+          for pass in {1..15}; do
+            cargo test --locked -p pai-hear --lib -- who_called_the_lamp_has_finished_though_a_radio_talks_on a_request_before_the_name_stays_with_the_caller_when_radio_follows
           done
       - uses: actions/setup-python@v5
         if: success() || failure()
