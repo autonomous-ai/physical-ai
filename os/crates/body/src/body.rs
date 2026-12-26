@@ -8681,6 +8681,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // Steps left for which a joint that met resistance is not asked to move,
     // and the steps on which any joint last did.
     let mut easing = [0u16; 3];
+    // A hold has the whole pose in it until this joint follows a move
+    // again. A missed read or write can come between those two steps.
+    let mut whole_pose = [false; 3];
     // Of the joints held in `easing`, those that stopped short of a goal
     // which went on without them: nothing moved them, so no hand is on them
     // unless they feel one (`felt`).
@@ -10045,6 +10048,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             }
             written = COMMANDED.map(|joint| now[joint.index()].position);
             commanded = written.map(f32::from);
+            whole_pose = [false; 3];
             (wanted_of, velocity, goals) = (commanded, [0.0; 3], written);
             look_has = commanded;
             arm_written = ARM.map(|joint| now[joint.index()].position);
@@ -12310,6 +12314,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 continue;
             }
             if held[index] {
+                whole_pose[index] = true;
                 velocity[index] = 0.0;
                 goals[index] = commanded[index].round() as u16;
                 continue;
@@ -12320,7 +12325,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             // A hold wrote the whole pose. On the first free step, put
             // the posture under the move again, as for a held pitch above.
             // Otherwise the move is added to the hold in a single step.
-            if last_held[index] == Some(report.steps - 1) && over_of[index] != 0.0 {
+            if std::mem::take(&mut whole_pose[index]) && over_of[index] != 0.0 {
                 commanded[index] = f32::from(written[index]) - over_of[index];
             }
             // A glance does not turn the base, but a move from a computer does: while one plays the
@@ -13079,6 +13084,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     glance_from = None;
                     lift_lead = 0.0;
                     commanded = positions.map(f32::from);
+                    whole_pose = [false; 3];
                     velocity = [0.0; 3];
                 }
             }
@@ -14511,6 +14517,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             // Everything else starts again from where it is, as at start.
             written = goals;
             commanded = written.map(f32::from);
+            whole_pose = [false; 3];
             wanted_of = commanded;
             look_has = commanded;
             (easing, over_load, off_track, hot, in_hand) = ([0; 3], [0; 3], [0; 3], [0; 3], [0; 3]);

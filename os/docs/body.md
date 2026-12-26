@@ -4770,7 +4770,8 @@ degrees), but the cut itself dropped them with the rest. The body handles contac
   cut-off below after the hand had gone.
 - **Resuming.** Time in a hand does not count toward settling at rest.
   When a move is still playing on release, the body subtracts its current
-  offset from the last goal to recover the posture underneath. The turn
+  offset from the last goal to recover the posture underneath. Each joint
+  remembers the hold across missed reads and writes until it can move again. The turn
   already in the held pose is then applied only once
   (`a_turn_resumes_from_the_hold_without_adding_the_turn_twice`).
 - **Letting go.** Only a joint stopped by its contact floor, as only

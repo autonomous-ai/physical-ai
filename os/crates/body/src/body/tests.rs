@@ -22623,21 +22623,33 @@ fn a_turn_resumes_from_the_hold_without_adding_the_turn_twice() {
     let start = free.iter().find(|step| step.4.is_some()).unwrap().0;
     let pressed = start + Duration::from_millis(650);
     let gone = pressed + Duration::from_millis(200);
-    let (report, seen) = held_lift_run_with(limits, Some(&HELD_LIFT_TURN), |lamp| {
-        lamp.strains.push((pressed, gone, YAW, 800));
-    });
-    assert_eq!(report.stop, Stop::Cancelled);
-    assert_eq!(report.eased[2], 1);
-    assert!(seen.iter().any(|step| step.3));
-    let after = seen.partition_point(|step| step.0 < gone);
-    assert!(seen[after].1[2] > HOME[2] + GESTURE_STEP[2] as u16);
-    for pair in seen[after..].windows(2) {
-        assert!(
-            pair[0].1[2].abs_diff(pair[1].1[2]) <= GESTURE_STEP[2] as u16,
-            "{pair:?}"
-        );
+    // The contact read starts the hold. Lose just its last read, so the
+    // first free step cannot rely on the preceding step having reported.
+    let first = free.partition_point(|step| step.0 < pressed);
+    let contact = first + usize::from(CONTACT_STEPS) - 1;
+    let last = free[contact + usize::from(EASE_STEPS)].0;
+    for missed in [false, true] {
+        let (report, seen) = held_lift_run_with(limits, Some(&HELD_LIFT_TURN), |lamp| {
+            if missed {
+                lamp.silent_from = Some(last - TICK / 2);
+                lamp.silent_until = Some(last + TICK / 2);
+            }
+            lamp.strains.push((pressed, gone, YAW, 800));
+        });
+        assert_eq!(report.stop, Stop::Cancelled);
+        assert_eq!(report.missed_reads, u64::from(missed));
+        assert_eq!(report.eased[2], 1);
+        assert!(seen.iter().any(|step| step.3));
+        let after = seen.partition_point(|step| step.0 < gone);
+        assert!(seen[after].1[2] > HOME[2] + GESTURE_STEP[2] as u16);
+        for pair in seen[after..].windows(2) {
+            assert!(
+                pair[0].1[2].abs_diff(pair[1].1[2]) <= GESTURE_STEP[2] as u16,
+                "{pair:?}"
+            );
+        }
+        assert_eq!(seen.last().unwrap().2[2], HOME[2]);
     }
-    assert_eq!(seen.last().unwrap().2[2], HOME[2]);
 }
 
 /// A gentle hand on the base during the same move (the stall rule's hand,
