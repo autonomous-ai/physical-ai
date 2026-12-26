@@ -109,8 +109,9 @@ fn each_piece_is_asked_for_as_the_old_voice_asked_and_sounds_as_it_came() {
                     assert_eq!(heard.len(), 4_500);
                     all += &one.replace(&here, "HERE").replace("\r\n", "\n");
                     let sound: Vec<u8> = heard.iter().flat_map(|one| one.to_le_bytes()).collect();
-                    let sound = Sha256::digest(sound).map(|byte| format!("{byte:02x}"));
-                    all += &format!("\n--- {}\n", sound.concat());
+                    let sum = Sha256::digest(sound);
+                    let sum: String = sum.iter().map(|byte| format!("{byte:02x}")).collect();
+                    all += &format!("\n--- {sum}\n");
                 }
                 other => panic!("{model}, {piece:?}: asked {} times", other.len()),
             }
