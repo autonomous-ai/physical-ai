@@ -311,12 +311,26 @@ moves it a few counts a step, a gesture 21, and an arm let go by a hand
 goes back down to its resting goal at 50 a step), or lie between that goal
 and where the joint was last read, if that reading was within 50 of the one
 before it: a hold where it is, as when it gives way to a hand, is taken hold
-of or stops pushing, never asks it past either. A goal that is neither is
-not written. The guard only stops: what makes the arm's goals never asks
-it. Each step, after the rise or fold, a gesture, a hold or its release,
-the rest and a shift have made them, `Bus::eased` moves each arm goal at
-most 50 counts from the one last written unless the guard takes it as it
-is. A goal outside the joint's window, or more than 400 counts away
+of or stops pushing, never asks it past either. The wire refuses a goal
+that meets neither condition.
+
+On 26 December a fast move coasted to a stop and the elbow was asked
+for 3,001 when its window ended at 2,999. A stop now stays within the
+move’s reach just as a pause does, so the arm starts home from the pose
+it held (`a_stop_in_a_fast_drawn_move_keeps_the_arm_in_its_window`).
+The stop starts from the last step's pose and speed. The first step
+slows the joint without repeating that pose for a tick
+(`a_quick_elbow_coasts_to_a_stop_without_hitching_or_leaving_its_reach`).
+After rise or fold, gesture, hold, lead, breath and lean, the body also
+bounds the combined goal to each joint’s active window before easing.
+It reports each cut once, as for the head
+(`the_combined_arm_goal_is_bounded_by_the_active_window`).
+Startup recovery still uses its wider window while folding a joint found
+outside its usual range (`an_arm_found_past_its_window_is_folded_from_there`).
+
+`Bus::eased` moves each arm goal at most 50 counts from the one last
+written unless the guard takes it as it is. A goal that reaches the guard
+outside the joint's window, or more than 400 counts away
 (`ARM_EASE_REACH`: what a hold let go needs, a gesture's 360 at most; the
 largest over 378 simulated runs of every clip after a held arm on both
 lamps' flags was 318), is not eased toward: the guard refuses it at once
@@ -1749,7 +1763,8 @@ Expression and pai-skills (each with `energy_in::EnergyIn`, the body's reader; t
   a recording that throws it further back would tip: at 30% of the stand 7 of V1's 28 would, `laugh`
   by 25.5 mm. It plays with as much of its arm as stays inside 22 mm all along its way, its head
   and base whole (`cog::arm_share`), and the journal says the share. One that would tip with its arm
-  left still is refused, as is a move sent from outside or a look, which is never changed.
+  left still is refused. A recording that was sent, as an act sends V1's (`drawn.path: "straight"`), is one too.
+  A move that somebody drew, or a look, is never changed: it plays as it is or is refused.
   The fastest joint of 13 of the first 21 clips as cut reaches the
   servo's 1,000 counts a second (#8183's count, not made again for `listening`, `scared` and
   `thinking`; level 1: headshake alone). The ten clips not cut
@@ -5170,7 +5185,9 @@ the microphones.
 ## A hand on the bus
 
 With `PAI_BUS=on`, pai-body says on `body/hand` (`pai_msgs::Hand`,
-latest, kept 1 s) whether a hand is pushing it now, with every step it
+latest, kept 1 s) whether a hand is pushing it now, and whether it waits for
+one to set it straight (`wanted`; `body/posture` then has `waits_for_hand`,
+`folded` and 0, wherever the arm lies), with every step it
 passes on (every 80 ms): `pushed` is true while a head or base joint met
 resistance and is held where it gave way, and a hand is on it. A push
 starts on a step where the joint is more than 15 counts (`HAND_MOVED`)

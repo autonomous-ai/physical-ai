@@ -58,7 +58,7 @@ export const topics = Object.freeze({
   body_gaze_command: new Topic("body/gaze_command"),
   /** What became of one of the body's gestures: its `name` (the clip's, the body's own `idle` and shifts included) and `state`, `began`, `over` (played out, replaced, or the run stopped) or `dropped` (a… */
   body_gesture: new Topic("body/gesture"),
-  /** Whether a hand is pushing the lamp now, as the body feels it (`pushed`), and when that push began on the body's own clock (`since_us`, 0 when not pushed); said with every step pai-body passes on th… */
+  /** Whether a hand is pushing the lamp now, as the body feels it (`pushed`), and when that push began on the body's own clock (`since_us`, 0 when not pushed); `wanted`, left out otherwise: the body can… */
   body_hand: new Topic("body/hand"),
   /** Each joint's `name`, `position` (rad), `velocity` (rad/s), and `effort`, which here is the share of its full strength each servo reports (0 to 1), not newton metres. */
   body_joint_states: new Topic("body/joint_states"),
@@ -76,7 +76,7 @@ export const topics = Object.freeze({
   body_move_request: new Topic("body/move/request"),
   /** What the body's head and arm really play (stage 1, seam 1), from `pai-body.service` alone (`BodyNow::WRITERS`): `ask`, the id of the `body/move` ask that plays, or null; `reflex`, `called` while th… */
   body_now: new Topic("body/now"),
-  /** Where the lamp's own body is (`pai-posture`): `stand` (`folded`, `rising`, `standing`, `folding`), `share` from folded 0 to standing 100, `aim` (`yaw_rad`, `pitch_rad`, finite, within a turn), `mov`… */
+  /** Where the lamp's own body is (`pai-posture`): `stand` (`folded`, `rising`, `standing`, `folding`), `share` from folded 0 to standing 100, `waits_for_hand` (left out otherwise: it lies as it fell an… */
   body_posture: new Topic("body/posture"),
   /** body/request */
   body_request: new Topic("body/request"),

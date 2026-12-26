@@ -61,9 +61,8 @@ through its private `memory/page` (contract 0.40): the owner's page (`{"page": "
 "owner"}`), what was asked of the lamp from then on (`{"page": "asked"}`, contract 0.263: "don't talk
 to me unless I ask you", each line with whose it is; what somebody else it knows asked is told to the talk
 alone) and yesterday's (`{"page": "yesterday"}`), 500 ms each, taking the reply from
-`pai-memory.service` alone. They go into the opening just before the record's first line, as
-"What you know of the person you live with:", "What they asked of you, until they take it
-back. …" and "Your page for yesterday, DAY:". No memory, no
+`pai-memory.service` alone. The owner page supplies structured routines only. The opening includes
+what was asked and yesterday's events just before the record. No memory, no
 answer or no page leaves a part out, and the stream starts without it. The journal says which
 parts it holds, never their words (`src/day.rs`).
 
@@ -218,6 +217,12 @@ with why, also when `pai-tasks` lost it in a restart (`since_us` is after the as
 before the ask is out, so without this it asked the same question in three steps in a row, and two were heard (Pipeline's
 record, #12831 c8066171459). Told so, it asked again in 0 of 24 steps, not 8 (core-loop-m2,
 c8066931281). While `act/now` isn't heard nothing is told of it. Its own words to say are left out of what waits, above, so they are told once.
+
+**What it keeps to say until they turn to it** ([0.288](contract/0.288.md), `Stream::kept_until_turned`):
+`- when they turn to me: say hello` is a `talk` with `when: "turned"`. It isn't asked with the step. Each moment tells it
+(`You keep this to say when they turn to you: "say hello".`) until the world tells that somebody turned to the lamp: then
+its voice is asked, with the time it was chosen. Once the world says that nobody is here (a turned back, with no face to see, is no leaving) it is let go. So it is once a word went between them after the step that chose it began, or a person stopped or muted the lamp (`Fresh::over`). The stream is told why. Sleep and a
+forget let it go too. The step's moves don't wait with it. One is kept, the newest.
 The picture itself keeps `here` without its `since_us` and leaves `turn` and `doing` out: a
 monotonic time means nothing to the model. So it doesn't greet someone who has been there all
 along, nor ask again for what it is already doing (the PM's 17:34 plan on #12464, B1 and C1; the
@@ -362,8 +367,12 @@ moment, like a frame, and never makes a step a change.
 **Who is with it** (contract 0.245, `src/who.rs`). Each moment has a line for every person in view: their
 name when memory has it; whether they are the one it lives with, somebody it knows, or somebody whose face the eyes don't name (a visitor, one not matched yet, or a doubt: nobody has said which); how long they have been
 there; and how long it had not seen them before that (`people[].away_s`). For one alone in view also what the
-two said last before they came, with how long ago, and what memory has of them when they are not the owner,
-whose page is in the opening. Memory is asked for them once, as they first come into view, and then
+two said last before they came, with how long ago. The current moment also receives that person's
+own list from `pai-learn`, through `memory/page` with `{page: "learned", who: ID}`. A background read
+starts on arrival, a change of identity or a change in memory's run, learned count or forget mark.
+Until the answer arrives the step proceeds without it. A second person, departure or forget clears
+the list immediately and invalidates an outstanding answer. The old personal profile stays out.
+Memory is asked for them once, as they first come into view, and then
 followed on `memory/people/<person>` from `pai-memory` alone (`src/people.rs`); a forget lets go of all of
 it, so it holds from the next step. Beside somebody else only the name, and how long they
 were away, is told. These are facts; whether it says hello is the model's.
@@ -410,7 +419,7 @@ whole steps; older ones are let go and counted in the next moment.
 published step, `pai-thought` sends one `act/request` for each action, in the record's order:
 `id` `<step>-<n>` (`n` the action's place), `cause` the step, `from: "thought"`, and the action as
 the record gives it (`stream::act_requests`). A rest sends none, an `intention` stays in the
-stream, and a `search` is no act (next). The stream holds, rests and follows nothing itself: `pai-act` gives each device one turn
+stream, a `talk` that waits for them to turn goes later (above), and a `search` is no act (next). The stream holds, rests and follows nothing itself: `pai-act` gives each device one turn
 by its fixed rank and carries the act out, and its `robot/outcome` names the act's `id`.
 
 **What it asks to know** (contract 0.180, `lookup.rs`): `- web_search: words` looks something up on the web
@@ -521,15 +530,11 @@ as a colour or a light at a `level`, stays an act. With no talk they all stay ac
 The `habits` line asks it to name a routine on the person's page that is due within 5 minutes of now,
 else nothing.
 The routines come from the night's tidy (Builder 2b's `## Routines` section of a person's page, read
-into the opening with the page), so the stream notices a routine's moment and decides in the same step
-whether to act on it (the PM's 08:37 on #12464).
+for the schedule alone). The stream sees which routine is due and decides whether to act.
 
-A `note` written `- note: about them: <one fact>` (any case) goes out typed: `what` is the fact, and
-`args.about` is `"owner"` unless the model gave its own `about`, so `pai-memory` puts it on the owner's
-page by the field, never by matching words (the PM's 02:04 on #11876). `about them:` with no fact is an
-action with nothing to do. A note
-of what happened today is written `- note: today: <what happened>`: the head comes off and nothing is
-typed, as the day's page is where a note goes by itself. On any other kind the words stay as written.
+A `note` records an event on today's page. The parser strips `today:` and leaves the target unset.
+It drops a legacy `about them:` note or an explicit `about` target while keeping the rest of the
+step. A `to keep:` event still takes its picture. Only `pai-learn` writes the personal list.
 
 A `look` names one of the tool's five places, and is the whole-arm look there (`left` is
 `aim_left`). **A `light` says for how many seconds,** and is then the `light` tool's call, checked by the one

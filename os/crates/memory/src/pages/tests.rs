@@ -342,6 +342,43 @@ fn no_note_is_written_before_the_clock_is_set() {
     );
 }
 
+#[test]
+fn learned_progress_and_words_share_the_same_replacement_and_forget() {
+    let scratch = Scratch::new("learned-progress");
+    let id = "p-0123456789abcdef";
+    let pages = scratch.pages();
+    let who = Some(id);
+    pages.learned(who, &["Before upgrade".into()]).unwrap();
+    assert_eq!(pages.learned_page(id).unwrap().1, None);
+    pages
+        .learned_through(who, &["First".into()], Some(5))
+        .unwrap();
+    // Failure before the rename must leave the old pair intact.
+    let file = pages.learned_file(who).unwrap();
+    let blocked = file.with_file_name(format!(".{id}.md.new"));
+    fs::create_dir(&blocked).unwrap();
+    assert!(
+        pages
+            .learned_through(who, &["Second".into()], Some(17))
+            .is_err()
+    );
+    fs::remove_dir(&blocked).unwrap();
+    let pages = scratch.pages();
+    let (answer, through) = pages.learned_page(id).unwrap();
+    assert_eq!(through, Some(5));
+    assert_eq!(answer.text, "# What the lamp has learned\n\n- First\n");
+    let visible = pages.answer(&Page::LearnedOf(id.into()), MORNING).unwrap();
+    assert_eq!(visible.text, answer.text);
+    pages.forget_person(id).unwrap();
+    assert_eq!(pages.learned_page(id).unwrap().1, None);
+    pages.learned_through(who, &[], Some(21)).unwrap();
+    let (answer, through) = scratch.pages().learned_page(id).unwrap();
+    assert_eq!(through, Some(21));
+    assert!(answer.text.is_empty());
+    pages.forget_list().unwrap();
+    assert_eq!(pages.learned_page(id).unwrap().1, None);
+}
+
 /// Each known person's list is a page of its own. A forget of one person takes theirs and the
 /// room's, which may tell of them, and leaves another's; one of a thing takes every list.
 #[test]

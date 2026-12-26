@@ -83,9 +83,14 @@ pub fn kind(name: &str) -> Option<Kind> {
         "move" => Some(Kind::Act),
         "look" => Some(Kind::Body),
         "web search" => Some(Kind::Search),
+        name if WHEN_THEY_TURN.contains(&name) => Some(Kind::Talk),
         _ => serde_json::from_value(Value::String(name.to_owned())).ok(),
     }
 }
+
+/// How the opening asks for a talk that waits until somebody turns to the lamp
+/// (`- when they turn to me: say hello`), and the short of it.
+const WHEN_THEY_TURN: [&str; 2] = ["when they turn to me", "when they turn"];
 
 /// A kind by the name the model writes.
 pub fn name(kind: Kind) -> String {
@@ -160,14 +165,15 @@ fn action(line: &str) -> Result<Option<Action>, Refused> {
         None => (rest, Default::default()),
     };
     let what = cut(what);
-    // A note about the person themselves goes out typed, so `pai-memory` puts it on their page by
-    // the field, never by matching words (the PM's 02:04 on #11876).
+    if WHEN_THEY_TURN.contains(&label) {
+        args.insert(Action::WHEN.to_owned(), Value::from(Action::TURNED));
+    }
+    // Only pai-learn makes profiles. Drop the retired spelling and the typed target alike,
+    // leaving any other actions in the step intact.
     let what = if kind != Kind::Note {
         what
-    } else if let Some(fact) = after(ABOUT_THEM, &what) {
-        args.entry("about".to_owned())
-            .or_insert_with(|| Value::from("owner"));
-        cut(fact)
+    } else if args.contains_key("about") || after(ABOUT_THEM, &what).is_some() {
+        return Err(Refused(OLD_PROFILE));
     } else if let Some(moment) = after(TO_KEEP, &what) {
         // A moment kept for good goes out typed too: its picture goes to memory by the field.
         args.insert("keep".to_owned(), Value::from(true));
@@ -398,7 +404,8 @@ fn body_move(text: &str) -> Option<(&'static str, &str)> {
     })
 }
 
-/// How the opening asks for a note about the person: `- note: about them: <one fact>`.
+const OLD_PROFILE: &str = "a retired personal note";
+/// The old record's personal target, still possible from an earlier opening.
 pub const ABOUT_THEM: &str = "about them:";
 
 /// How the opening asks for a moment to be kept for good with its picture (`moment.rs`):
@@ -428,12 +435,13 @@ fn push(record: &mut Record, action: Action, asked: bool, line: usize) -> Result
 
 /// Whether only the action goes for `why`, and the record stands.
 fn left_out(why: &str) -> bool {
-    [NOT_A_MOVE, NOT_A_LIGHT, NO_TIME, NOT_A_TIMER].contains(&why)
+    [NOT_A_MOVE, NOT_A_LIGHT, NO_TIME, NOT_A_TIMER, OLD_PROFILE].contains(&why)
 }
 
 /// An action the record goes on without, with the code its ask ends with.
 fn leave_out(record: &mut Record, line: &str, why: &str) {
     let why = match why {
+        OLD_PROFILE => "retired_profile",
         NOT_A_MOVE => "unknown_move",
         NOT_A_LIGHT => "unknown_light",
         _ => "no_seconds",
@@ -467,7 +475,11 @@ pub(crate) fn offered_work(act: &Action) -> bool {
 /// the person's yes comes to the talker. A step with a task and no talk asks it with one.
 pub fn packaged(record: Record, left: bool) -> Record {
     let place = |is: &dyn Fn(&Action) -> bool| record.actions.iter().position(is);
-    let (talks, task) = (place(&|act| act.kind == Kind::Talk), place(&offered_work));
+    let (talks, task) = (
+        // One that waits says nothing now: what the step does now is no part of it.
+        place(&|act| act.kind == Kind::Talk && !act.waits_for_a_turn()),
+        place(&offered_work),
+    );
     let Some(at) = talks.or(task) else {
         return record;
     };

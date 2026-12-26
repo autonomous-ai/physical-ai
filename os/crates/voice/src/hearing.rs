@@ -1115,11 +1115,17 @@ impl Told {
                 crate::pause_judged::nobody_asked(of, *until_us);
             }
         };
+        let asks = |heard: &Heard| match heard {
+            Heard::SoFar(_, until_us) => *until_us,
+            Heard::Begun | Heard::Whole(_) => None,
+        };
         // The words of an open line so far are in its newer ones, so they
-        // never push out another line's.
+        // never push out another line's. Newer ones that ask about the same
+        // pause ask in their place.
+        let asked = asks(&heard);
         kept.retain(|(of, heard, _)| {
             let goes = *of == request && matches!(heard, Heard::SoFar(..));
-            if goes {
+            if goes && asks(heard) != asked {
                 unsaid(*of, heard);
             }
             !goes
