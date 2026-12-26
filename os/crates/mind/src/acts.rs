@@ -226,6 +226,14 @@ pub const CHECK_OWNER: Service = Service {
     stem: "pai_msgs/Recall",
     private: true,
 };
+/// What an installed skill needs its owner's yes for, and that yes or no ([`crate::skill_yes`]).
+pub const SKILL_YES: Service = Service {
+    name: pai_msgs::SKILL_YES,
+    stem: pai_msgs::SKILL_YES_TYPE,
+    private: true,
+};
+/// A skill's run, as a call of any skill's function is made ([`as_run`]).
+pub const RUN_SKILL: &str = "run_skill";
 pub const MEMORY_FORGET: Service = Service {
     name: "memory/forget",
     stem: "pai_msgs/Forget",
@@ -1347,6 +1355,7 @@ impl BusActors {
                 crate::bus_door::SOURCE,
                 EYES,
             ),
+            "control/skill_yes" => private(bus, "control/skill_yes", SKILL_YES.stem, service),
             "gate/ask_stop" => private(bus, "gate/ask_stop", GATE_ASK_STOP.stem, service),
             "gate/mute" => private(bus, "gate/mute", GATE_MUTE.stem, service),
             "tasks/work_told" => private(bus, "tasks/work_told", WORK_TOLD.stem, service),

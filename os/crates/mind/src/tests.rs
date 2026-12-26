@@ -344,6 +344,11 @@ impl Stage {
 
 impl acts::Actors for Stage {
     fn ask(&self, service: acts::Service, call_id: &str, body: &Value) -> Result<Value, String> {
+        // Asked before each skill: seen only by a test that says what it needs.
+        let there = self.replies.lock().unwrap().contains_key(service.name);
+        if service == acts::SKILL_YES && !there {
+            return Err("not_there".into());
+        }
         self.asked
             .lock()
             .unwrap()
@@ -18207,6 +18212,183 @@ async fn what_only_the_owner_may_ask_for_has_it_find_out_who_that_is() {
             assert_eq!(told(n).contains(crate::set_up::NAME), may_be, "{}", told(n));
         }
         assert_eq!(told(1).contains("owner_only"), !may_be, "{}", told(1));
+    }
+}
+
+/// An installed skill that needs its owner's yes: they are told what `pai-control` says it would do, and with
+/// their own yes to all of it it is kept, for the files it had, and starts. Anybody else's word starts nothing,
+/// and while nobody knows who the owner is that is asked first. One that needs none starts as before.
+#[tokio::test]
+async fn an_installed_skill_starts_with_its_owners_yes_alone() {
+    const BOOTH: &str = "photo_booth";
+    let files = "ab".repeat(32);
+    let needs = |stands: &str| json!({"stands": stands, "sha256": files, "may": ["uses the camera", "reaches the public internet"]});
+    let says = |words: &'static str| Turn::says(&[words]);
+    let first = || Turn::says(&[]).calling(BOOTH, json!({}));
+    let question = || says("It uses the camera and goes online. May it? ");
+    let theirs = |judged: &[&'static str]| {
+        let mut turns = vec![first(), question(), says("Okay.")];
+        turns.extend(judged.iter().map(|word| says(word)));
+        turns.push(says("There."));
+        turns
+    };
+    let kept =
+        |yes: bool| json!({"op": "said", "skill": "photo-booth", "sha256": files, "yes": yes});
+    let cases = [
+        (
+            "their yes",
+            needs("waiting"),
+            true,
+            theirs(&["yes", "no"]),
+            vec![kept(true)],
+            1,
+        ),
+        (
+            "a yes to less than all",
+            needs("waiting"),
+            true,
+            theirs(&["yes", "yes"]),
+            vec![],
+            0,
+        ),
+        (
+            "their no",
+            needs("changed"),
+            true,
+            theirs(&["no"]),
+            vec![kept(false)],
+            0,
+        ),
+        (
+            "something else",
+            needs("refused"),
+            true,
+            vec![first(), question(), says("Ten."), says("other")],
+            vec![],
+            0,
+        ),
+        (
+            "not the owner",
+            needs("waiting"),
+            false,
+            vec![first(), says("I can't."), says("Hm.")],
+            vec![],
+            0,
+        ),
+        (
+            "it needs none",
+            json!({"stands": "free"}),
+            false,
+            vec![first(), says("Smile!"), says("Hm.")],
+            vec![],
+            1,
+        ),
+    ];
+    for (what, stands, owner, turns, said, runs) in cases {
+        let changed = stands["stands"] == "changed";
+        let stage = Stage {
+            skills: json!({"tools": [{"name": BOOTH, "description": "Takes a photo."}],
+                "skills": {BOOTH: "photo-booth"}}),
+            ..Stage::default()
+        };
+        let stage = stage
+            .answering(acts::SKILL_YES, Ok(stands))
+            .answering(acts::CHECK_OWNER, Ok(json!({"owner": owner})))
+            .answering(SKILLS_RUN, Ok(json!({"accepted": true})))
+            .ending(SKILLS_RUN, Duration::from_millis(5), Went::Did, None);
+        let all = turns.len();
+        let (mind, model, senses, stage) = remembering(turns, stage);
+        senses.nobodys.store(!owner, Ordering::SeqCst);
+        for (n, words) in ["Take a photo of us.", "Yes, that's fine."]
+            .iter()
+            .enumerate()
+        {
+            let line = format!("l-{n}");
+            hear(
+                &mind,
+                Line {
+                    line,
+                    ..from("7", words)
+                },
+            )
+            .await;
+        }
+        let asked = stage.asked();
+        let of = |name: &str| -> Vec<Value> {
+            let of = asked.iter().filter(|(service, ..)| *service == name);
+            of.map(|(_, _, body)| body.clone()).collect()
+        };
+        let yeses: Vec<_> = of(acts::SKILL_YES.name)
+            .into_iter()
+            .filter(|ask| ask["op"] == "said")
+            .collect();
+        assert_eq!(yeses, said, "{what}");
+        assert_eq!(of(SKILLS_RUN.name).len(), runs, "{what}");
+        assert_eq!(model.asked().len(), all, "{what}");
+        let told = json!(model.asked()[1].messages.last()).to_string();
+        if !owner {
+            assert_eq!(
+                told.contains("owner_not_known_yet"),
+                runs == 0,
+                "{what}: {told}"
+            );
+            continue;
+        }
+        for words in [
+            "photo-booth",
+            "uses the camera",
+            "reaches the public internet",
+        ] {
+            assert!(told.contains(words), "{what}: {told}");
+        }
+        assert_eq!(
+            told.contains("it has changed since"),
+            changed,
+            "{what}: {told}"
+        );
+    }
+}
+
+/// Asked about a skill that wanted to start by itself, its owner's yes keeps it and starts nothing: its moment
+/// has passed. So does their no.
+#[tokio::test]
+async fn a_yes_to_a_skill_that_waited_starts_nothing() {
+    let files = "ab".repeat(32);
+    let needs = json!({"stands": "waiting", "sha256": files, "may": ["uses the camera"]});
+    for yes in [true, false] {
+        let mut turns = vec![
+            Turn::says(&["Okay."]),
+            Turn::says(&[if yes { "yes" } else { "no" }]),
+        ];
+        // Nothing was left out.
+        turns.extend(yes.then(|| Turn::says(&["no"])));
+        turns.push(Turn::says(&["Good."]));
+        let stage = Stage::default()
+            .answering(acts::SKILL_YES, Ok(needs.clone()))
+            .answering(acts::CHECK_OWNER, Ok(json!({"owner": true})));
+        let (mind, model, _, stage) = remembering(turns, stage);
+        let of: pai_msgs::SkillNeeds = serde_json::from_value(needs.clone()).unwrap();
+        let mut asked = crate::skill_yes::asked("photo-booth", &of, ANA, "t-9");
+        asked.question = "The skill photo-booth uses the camera. May it?".into();
+        mind.asked_first.lock().unwrap().push(asked);
+        mind.skill_files("photo-booth", Some(files.clone()));
+        hear(&mind, from("7", "Fine by me.")).await;
+        let asked = stage.asked();
+        let said: Vec<_> = (asked.iter().map(|(_, _, body)| body))
+            .filter(|body| body["op"] == "said")
+            .collect();
+        assert_eq!(said.len(), 1, "{asked:?}");
+        assert_eq!(
+            (&said[0]["yes"], &said[0]["sha256"]),
+            (&json!(yes), &json!(files))
+        );
+        assert!(
+            asked
+                .iter()
+                .all(|(service, ..)| *service != SKILLS_RUN.name)
+        );
+        let last = json!(model.asked().last().unwrap().messages).to_string();
+        assert_eq!(last.contains("It may run from now on"), yes, "{last}");
     }
 }
 

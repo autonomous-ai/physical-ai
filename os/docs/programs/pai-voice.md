@@ -75,7 +75,7 @@
 | `skills/tools` | – | `pai-skills` |
 | `speaker/audio` | – | `pai-control` |
 | `stop/heard` | event | `pai-hear`, `pai-stop` |
-| `tasks/status` | – | `pai-tasks` |
+| `tasks/status` | – | `pai-control`, `pai-tasks` |
 | `update/status` | – | – |
 | `voice/activity` | – | – |
 | `voice/mute` | – | – |

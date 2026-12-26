@@ -51,6 +51,7 @@ pub mod search;
 pub mod see;
 pub mod set_up;
 pub mod sign_in;
+mod skill_yes;
 pub mod sounding;
 pub mod status;
 pub mod tasks;
@@ -1195,6 +1196,8 @@ pub struct Mind {
     which: std::sync::Mutex<Option<tasks::AskedWhich>>,
     /// What somebody was asked for their yes to, for the lines after it ([`asked_first::note`]).
     asked_first: std::sync::Mutex<Vec<Asked>>,
+    /// The files a skill had as its owner was asked whether it may run, by its name ([`skill_yes`]).
+    skill_files: std::sync::Mutex<std::collections::BTreeMap<String, String>>,
     /// The reminder or timer that is due, and the ended work they weren't told of ([`owed`]).
     owed: std::sync::Mutex<Vec<owed::Owed>>,
     /// The work there is, as `tasks/progress` said it last ([`work`]).
@@ -1721,6 +1724,7 @@ impl Mind {
             untold: std::sync::Mutex::default(),
             which: std::sync::Mutex::default(),
             asked_first: std::sync::Mutex::default(),
+            skill_files: std::sync::Mutex::default(),
             owed: std::sync::Mutex::default(),
             works: std::sync::Mutex::default(),
             owed_line_us: AtomicU64::new(0),
@@ -2361,7 +2365,7 @@ impl Mind {
                 }
             }
             let results = self
-                .act(turn, line, (&settings, &apps), &calls, answer)
+                .act(turn, line, (&settings, &apps), (&calls, &asked), answer)
                 .await;
             for (at, (call, result)) in calls.iter().zip(&results).enumerate() {
                 let ask = answer.ask_id(at);
@@ -2894,7 +2898,7 @@ impl Mind {
         turn: u64,
         line: &Line,
         (settings, apps): (&[Value], &[app_tools::Offered]),
-        calls: &[Call],
+        (calls, asked): (&[Call], &[Call]),
         answer: &mut Answer,
     ) -> Vec<Value> {
         let cause = line.line.as_str();
@@ -3073,6 +3077,15 @@ impl Mind {
             if call.name == acts::KEEP_PHOTO_FACE
                 && call.args["keep"] == true
                 && let Some(told) = self.photo_yes(call, turn, answer).await
+            {
+                results.push(told);
+                continue;
+            }
+            // An installed skill may need its owner's yes before it starts.
+            let its_ask = answer.ask_id(at);
+            if let Some(told) = self
+                .skill_may((call, &asked[at]), &its_ask, turn, answer)
+                .await
             {
                 results.push(told);
                 continue;

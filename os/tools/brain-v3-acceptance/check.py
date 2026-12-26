@@ -52,7 +52,7 @@ SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", 
            "split-conversation", "new-lamp", "new-lamp-restarted", "settings")
 SCENES += ("reminder-asked", "asked-while-writing")
 SCENES += ("act-sounds", "act-sounds-talk", "act-sounds-stop")
-SCENES += ("come-back", "made-returns", "photo-question", "photo-cut", "photo-other-yes", "who-set-up")
+SCENES += ("come-back", "made-returns", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "skill-yes")
 SCENES += ("memory-put-right", "words-of-harm", "forget-everything", "unplug-asks")
 SCENES += ("asked-from-then-on",)
 SCENES += ("thought-hello-waits",)
@@ -5023,6 +5023,29 @@ def scene_who_set_up(messages, report, args, requests):
     report.check(bool(kept), "kept-with-her-yes", f"the talk was told {len(kept)} time(s) that it is kept")
     late = of(lines["after"].at_us, float("inf"))
     report.check(bool(late) and not any(map(wonders, late)), "known-from-then-on", f"{sum(map(wonders, late))} of {len(late)} request(s) after it still wonder")
+
+
+def scene_skill_yes(messages, report, args, requests):
+    """A skill from the store needs its owner's yes (contract 0.385). Asked for, it doesn't start: the talk is told, in the lamp's
+    words, what it would do. With her yes to that it starts, and asked for again it starts at once."""
+    lines = {}
+    for name, words in (("asked", "start the photo booth"), ("yes", "that is fine"), ("again", "one more photo")):
+        lines[name] = next((m for m in heard_lines(messages) if words in m.payload["text"].lower()), None)
+        if not report.check(lines[name] is not None, f"heard-{name}", "they said it" if lines[name] else "that line never came"):
+            return
+    results = lambda since, until: [str(m.get("content")) for r in requests or [] if since <= request_us(r) < until
+                                    for m in r.get("body", r)["messages"] if m.get("role") == "tool"]
+    told = [t for t in results(lines["asked"].at_us, lines["yes"].at_us) if "Nothing is done yet" in t]
+    report.check(any("uses the camera" in t and "changes the light" in t for t in told), "told-what-it-would-do",
+                 f"the talk was told {len(told)} time(s) to ask first")
+    runs = [m for m in on(messages, "robot/outcome") if m.payload.get("who") == "skills" and m.payload.get("what") == "run"]
+    of = lambda since, until: [m.payload.get("outcome") for m in runs if since <= m.at_us < until]
+    early = of(lines["asked"].at_us, lines["yes"].at_us)
+    report.check(not early, "waits-for-the-yes", f"{len(early)} run(s) of a skill before it")
+    first = of(lines["yes"].at_us, lines["again"].at_us)
+    report.check(len(first) == 1, "starts-with-the-yes", f"it ran {len(first)} time(s) after her yes: {first}")
+    then = of(lines["again"].at_us, float("inf"))
+    report.check(len(then) == 1, "asked-once", f"asked for again it ran {len(then)} time(s): {then}")
 
 
 def scene_photo_cut(messages, report, args, requests):
