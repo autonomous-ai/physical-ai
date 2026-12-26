@@ -2311,6 +2311,9 @@ impl NameHeard {
     pub const TYPE: &str = "pai_msgs/NameHeard";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "name/heard";
+    /// How sure `pai-name` is when a hearing is taken for the lamp's name by itself, whatever the
+    /// words say: by `pai-mind`, by `pai-act` with no mind there, and for a program outside the lamp.
+    pub const ITS_NAME: f32 = 0.9;
     /// The name counts for a line if it began to be heard no more than this
     /// before the line began: the name is the first thing said, and the voice
     /// takes a moment to be sure someone is speaking.

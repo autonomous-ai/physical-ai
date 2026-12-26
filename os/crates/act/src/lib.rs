@@ -67,9 +67,6 @@ pub const SOURCE: &str = "pai-act";
 /// How it names itself on the bus, as a publisher and a caller: a bus name
 /// is `[a-z][a-z0-9_]`.
 pub const BUS_NAME: &str = "act";
-/// How sure `pai-name` is when a line with its name is the lamp's, while no mind judges it: the same as
-/// the mind's own (`LEAST_SCORE`).
-const ITS_NAME: f32 = 0.9;
 /// The talker's service and the skills', with the types they are declared as.
 pub const MIND_MOMENT_SERVICE: &str = "mind/moment";
 pub const MIND_MOMENT_TYPE: &str = "pai_msgs/MindMoment";
@@ -1534,7 +1531,7 @@ impl Act {
             // Once for each hearing, as soon as it is surely the name: it is told again as it gets
             // surer (contract 0.342), and a second time would be taken for the next line's.
             if let Ok(name) = message.parse::<pai_msgs::NameHeard>()
-                && name.score >= ITS_NAME
+                && name.score >= pai_msgs::NameHeard::ITS_NAME
                 && (name.hearing == 0 || name.hearing != self.named)
             {
                 self.named = name.hearing;
