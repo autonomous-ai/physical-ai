@@ -319,12 +319,14 @@ If it is already in what you are saying, or is better left unsaid now, write onl
     text
 }
 
-/// What the model is told of the language to say its own remark in, which answers no line: the
-/// person's last words of the lines said lately, `own`, or the language the lamp is set to, by its
-/// code. Not told it, the model spoke English to somebody it had just spoken Vietnamese with.
+/// What the model is told of the language to say its own remark in, which answers no line: the one
+/// the person speaks with it, when the lines said lately, `own`, have one of theirs, or the language
+/// the lamp is set to, by its code. Not told it, the model spoke English to somebody it had just
+/// spoken Vietnamese with. Told of their last words' language, it took a lone "Merci!" or another
+/// person's line for it: 28 of 40 right, and 39 of 40 so.
 fn spoken_in(own: &[crate::Own], set: &str) -> String {
     if own.iter().any(|line| line.theirs && !line.as_is) {
-        return "Say it in the language of the person's last words to you.".to_owned();
+        return "Say it in the language the person speaks with you.".to_owned();
     }
     let name = pai_msgs::LANGUAGES.iter().find(|(code, _)| *code == set);
     let name = name.map_or(set, |(_, name)| *name);

@@ -12566,7 +12566,7 @@ async fn the_line_with_a_place_to_turn_is_in_the_lamps_language() {
     );
 }
 
-/// What the lamp says of its own accord is asked for in the language of the person's last words, or
+/// What the lamp says of its own accord is asked for in the language the person speaks with it, or
 /// in the one it is set to where nobody has said any. An answer has its own line to go by.
 #[tokio::test]
 async fn a_remark_of_its_own_is_asked_for_in_the_language_spoken_here() {
@@ -12599,7 +12599,7 @@ async fn a_remark_of_its_own_is_asked_for_in_the_language_spoken_here() {
     let line = said_ago("h-1.2-3", "xin chào", 2);
     lamp.mind.hear_aloud(line).await;
     let told = ask("s-7-2", None).await;
-    let theirs = "\nSay it in the language of the person's last words to you.\n";
+    let theirs = "\nSay it in the language the person speaks with you.\n";
     assert!(told.contains(theirs), "{told}");
     assert!(!told.contains("Vietnamese"), "{told}");
     let told = ask("s-7-3", Some("h-1.2-4")).await;
