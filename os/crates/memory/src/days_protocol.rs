@@ -1279,6 +1279,15 @@ fn legacy(store: &mut Days, request: Request) -> Result<Value> {
         }),
     })
 }
+/// `text` when the store holds the whole of it. The talk says what it keeps, so a longer one is told
+/// back to it, to be said shorter or as two: cut, it would have told somebody that all of it is kept.
+fn whole(text: &str) -> Result<&str> {
+    if crate::store::tidy(text, usize::MAX).len() > crate::store::TEXT_BYTES {
+        return Err(Error::new("too_long", "more than is held of one thing"));
+    }
+    Ok(text)
+}
+
 fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
     Ok(match request {
         Extra::AppendLinked {
@@ -1616,7 +1625,7 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             text,
             speaker,
         } => value(Response::Added {
-            id: store.keep(&one(person)?, at_unix_ms, &text, speaker.as_deref())?,
+            id: store.keep(&one(person)?, at_unix_ms, whole(&text)?, speaker.as_deref())?,
         }),
         Extra::Correct {
             at_unix_ms,
@@ -1626,6 +1635,7 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             speaker,
         } => {
             let refused = |code, message| Err(Error::refused(code, message));
+            whole(&text)?;
             if !shown.contains(&replaces) {
                 return refused(
                     "not_shown",
