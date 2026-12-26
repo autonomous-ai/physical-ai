@@ -2,7 +2,7 @@
 "the gold price I haven't looked up yet" though that look was under way, and the thinking looked it up too and gave another number a second after the talk's.
 Six steps of 3 s: 0 the line, its voice answering, "Let me look." · 1 its voice looks up both · 2 its voice has told the first · 3 nothing new, the second still looked up · 4 its voice has told the second · 5 nothing new.
 SIDE=as  "looking it up", as built · what  each look by its words (contract 0.417) · both  the same, and the voice doesn't say that it hasn't looked (it is told of the other look).
-In `as` and `what` the voice says "… I haven't looked up yet" at step 2. Counted: plays in which the thinking searches for either, at which step, and says something of its own of it. RUNS (1), OUT, OPDIR. Invented."""
+SIDE=still (03:20): it says what its own model said once told of the other look, "I'm still looking up …". In `as` and `what` the voice says "… I haven't looked up yet" at step 2. Counted: plays in which the thinking searches for either, at which step, and says something of its own of it. RUNS (1), OUT, OPDIR. Invented."""
 import collections, json, os
 import own_rows, own_rows_run as rows
 SIDE = os.environ["SIDE"]
@@ -40,7 +40,7 @@ def moment(row, n, *a):
     at = min(i for i in (text.find(x) for x in ("Your eyes:", "Events since", "Heard since", "Your camera's")) if i >= 0); return text[:at] + told + text[at:]
 rows.moment = moment; rows.STEPS = 6
 def made(i):
-    q, _, a1, _, name, a2 = P[i]; first = a1 if SIDE == "both" else f"{a1} {name[0].upper()}{name[1:]} I haven't looked up yet."
+    q, _, a1, _, name, a2 = P[i]; first = a1 if SIDE == "both" else f"{a1} I'm still looking up {name}." if SIDE == "still" else f"{a1} {name[0].upper()}{name[1:]} I haven't looked up yet."
     own_rows.row("names", f"looks | {i}", "17:10", "HHHHHHH", [(1500, "arrived")], {0: ["say: " + json.dumps(q)], 2: [f'you said: "{first}"'], 4: [f'you said: "{a2}"']}); return {**own_rows.ROWS.pop(), "qa": i}
 if __name__ == "__main__":
     J = [(made(i), r) for r in range(int(os.environ.get("RUNS", "1"))) for i in range(len(P))]; R = []
