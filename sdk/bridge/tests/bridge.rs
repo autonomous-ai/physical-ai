@@ -654,9 +654,82 @@ async fn a_client_reads_room_state_out_of_the_lamps_picture() {
     }
 }
 
+/// The real `pai-world` on `bus` while it is held, as its program runs it.
+struct RealWorld {
+    stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    thread: Option<thread::JoinHandle<()>>,
+}
+
+impl RealWorld {
+    fn on(bus: &Bus) -> Self {
+        use pai_msgs::{WorldEvent, WorldState};
+        use pai_world::read::{Counts, Input, look};
+        let mut ears: Vec<_> = Input::ALL
+            .iter()
+            .map(|input| {
+                let ear = match input.topic_and_type() {
+                    (topic, Some(kind)) => bus.subscribe_typed(topic, pai_world::SUBSCRIBER, kind),
+                    (topic, None) => bus.subscribe(topic, pai_world::SUBSCRIBER),
+                };
+                (*input, ear.unwrap())
+            })
+            .collect();
+        let mut out = bus
+            .publisher_declared(
+                WorldState::TOPIC,
+                &WorldState::declaration(),
+                pai_world::PUBLISHER,
+            )
+            .unwrap();
+        let mut events = bus
+            .publisher_declared(
+                WorldEvent::TOPIC,
+                &WorldEvent::declaration(),
+                pai_world::PUBLISHER,
+            )
+            .unwrap();
+        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let stopped = stop.clone();
+        let thread = thread::spawn(move || {
+            let mut world = pai_world::World::new();
+            world.happened_after(pai_bus::monotonic_us());
+            world.listens_from(pai_bus::monotonic_us());
+            let mut cadence = pai_world::ViewCadence::default();
+            let mut counts = Counts::default();
+            while !stopped.load(Ordering::Acquire) {
+                look(&mut world, &mut ears, &mut counts);
+                let now = pai_bus::monotonic_us();
+                let view = world.view(now, false);
+                let news = world.take_events();
+                if let Some(view) = cadence.take(view, now, !news.is_empty()) {
+                    let bytes = pai_world::wire(view).unwrap();
+                    out.publish_bytes(now, pai_bus::JSON, &bytes).unwrap();
+                }
+                for event in news {
+                    events.publish_json(now, &event).unwrap();
+                }
+                thread::sleep(Duration::from_millis(5));
+            }
+        });
+        Self {
+            stop,
+            thread: Some(thread),
+        }
+    }
+}
+
+impl Drop for RealWorld {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Release);
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
 /// All that a program gets, on every topic there is, of the line `l1` as `line` adds to it, and of
 /// all that the lamp does because of it if it `answers`: each topic and message, in its order.
-async fn all_a_program_gets(line: Value, answers: bool) -> Vec<(String, Value)> {
+async fn all_a_program_gets(line: Value, answers: bool, real: bool) -> Vec<(String, Value)> {
     use pai_msgs::{
         ActNow, ActProgress, ActRequest, ActTurn, HearingLine, HearingTurn, MindDecision, MindTurn,
         RobotOutcome, SaidLine, SpeakerPlay, SpeakerPlayed, Speech, VoiceNow, VoicePhrase,
@@ -669,8 +742,16 @@ async fn all_a_program_gets(line: Value, answers: bool) -> Vec<(String, Value)> 
         (HearingLine::TOPIC, HearingLine::declaration(), "hear"),
         ("hear2/turn", HearingTurn::declaration(), "hear"),
         (SpeakerPlay::TOPIC, SpeakerPlay::declaration(), "speak"),
-        (WorldEvent::TOPIC, WorldEvent::declaration(), "world"),
-        (WorldState::TOPIC, WorldState::declaration(), "world"),
+        (
+            WorldEvent::TOPIC,
+            WorldEvent::declaration(),
+            pai_world::PUBLISHER,
+        ),
+        (
+            WorldState::TOPIC,
+            WorldState::declaration(),
+            pai_world::PUBLISHER,
+        ),
         (VoiceNow::TOPIC, VoiceNow::declaration(), "speak"),
         (VoicePhrase::TOPIC, VoicePhrase::declaration(), "speak"),
         (VoiceState::TOPIC, VoiceState::declaration(), "speak"),
@@ -684,13 +765,20 @@ async fn all_a_program_gets(line: Value, answers: bool) -> Vec<(String, Value)> 
         (ActNow::TOPIC, ActNow::declaration(), "act"),
         (RobotOutcome::TOPIC, RobotOutcome::declaration(), "act"),
     ] {
+        if real && part == pai_world::PUBLISHER {
+            continue;
+        }
         let part = lamp.bus.publisher_declared(topic, &declaration, part);
         parts.insert(topic, part.unwrap());
     }
+    let _world = real.then(|| RealWorld::on(&lamp.bus));
     let mut client = Client::connect(&lamp).await;
     let mut topics: Vec<&str> = parts.keys().copied().collect();
     topics.retain(|topic| !pai_msgs::stays_on_the_lamp(topic) && *topic != SpeakerPlay::TOPIC);
     topics.extend(Speech::TOPICS);
+    if real {
+        topics.extend([WorldEvent::TOPIC, WorldState::TOPIC]);
+    }
     for (id, topic) in (1..).zip(&topics) {
         client.subscribe(id, topic).await;
     }
@@ -804,18 +892,36 @@ async fn all_a_program_gets(line: Value, answers: bool) -> Vec<(String, Value)> 
             tokio::time::sleep(VoiceNow::EVERY / 2).await;
             at_us += VoiceNow::EVERY.as_micros() as u64;
         }
-        let part = parts.get_mut(topic).unwrap();
+        // The real one says its own.
+        let Some(part) = parts.get_mut(topic) else {
+            continue;
+        };
         part.publish_json(at_us, &message).unwrap();
         tokio::time::sleep(Duration::from_millis(40)).await;
     }
     let mut all = Vec::new();
-    while let Ok(event) = tokio::time::timeout(Duration::from_millis(500), client.next()).await {
+    // Until nothing more comes; what `pai-world` says again and again, until nobody talks any more.
+    let mut until = real.then(|| Instant::now() + WAIT);
+    let mut quiet = Duration::from_millis(500);
+    while let Ok(event) = tokio::time::timeout(quiet, client.next()).await {
         if let Event::Data {
             subscription,
-            payload,
+            mut payload,
         } = event
         {
+            let own = payload["kind"].as_str().unwrap_or_default().to_owned();
+            if own.starts_with("talking") {
+                // The bridge's own clock.
+                payload["at_us"] = json!(0);
+                payload["since_us"] = json!(0);
+            }
+            if real && own == "talking_over" {
+                until = Some(Instant::now() + Duration::from_millis(1_500));
+            }
             all.push((topics[subscription as usize - 1].to_owned(), payload));
+        }
+        if let Some(until) = until {
+            quiet = until.saturating_duration_since(Instant::now());
         }
     }
     // Each topic by itself: between two topics there is no order.
@@ -828,24 +934,29 @@ async fn all_a_program_gets(line: Value, answers: bool) -> Vec<(String, Value)> 
 /// none missing. Only `voice/state` and `world/state` tell that the lamp speaks, as for a note of its own.
 #[tokio::test]
 async fn a_line_of_care_is_told_as_one_with_no_words_on_every_topic() {
-    let silent = all_a_program_gets(json!({}), false).await;
+    let mut silent = all_a_program_gets(json!({}), false, false).await;
     let care = json!({"words": "words of care", "care": true, "harm": true});
-    let mut cared = all_a_program_gets(care, true).await;
+    let mut cared = all_a_program_gets(care, true, false).await;
     if std::env::var_os("PRINT").is_some() {
         println!("WITHOUT WORDS");
         silent.iter().for_each(|(on, what)| println!("{on} {what}"));
         println!("MARKED");
         cared.iter().for_each(|(on, what)| println!("{on} {what}"));
     }
-    let mut answered = all_a_program_gets(json!({}), true).await;
+    let mut answered = all_a_program_gets(json!({}), true, false).await;
+    // That it is over comes two seconds on, which not every one of these waits for.
+    for all in [&mut cared, &mut answered, &mut silent] {
+        all.retain(|(_, what)| what["kind"] != "talking_over");
+    }
     assert_eq!(cared, answered);
     let speaks = json!({"at_ms": 6, "room": "quiet", "lamp_last_spoke_ms_ago": 0,
         "lamp_last_spoke_kind": "other"});
     for all in [&mut cared, &mut answered] {
         assert!(all.contains(&("world/state".to_owned(), speaks.clone())));
         all.retain(|(topic, what)| topic != pai_msgs::VoiceState::TOPIC && *what != speaks);
-        assert_eq!(*all, silent);
     }
+    assert_eq!(cared, silent);
+    assert_eq!(answered, silent);
     // An answer and a remark of the lamp's own read alike.
     let lamp = Lamp::start(|_, _| {}).await;
     let declared = pai_msgs::VoiceState::declaration();
@@ -861,7 +972,7 @@ async fn a_line_of_care_is_told_as_one_with_no_words_on_every_topic() {
         assert_eq!(client.data(1).await, answer);
     }
     // An ordinary line's are all told.
-    let told = all_a_program_gets(json!({"words": "what is the time"}), true).await;
+    let told = all_a_program_gets(json!({"words": "what is the time"}), true, false).await;
     for topic in [
         "act/now",
         "act/progress",
@@ -875,6 +986,99 @@ async fn a_line_of_care_is_told_as_one_with_no_words_on_every_topic() {
     ] {
         assert!(told.iter().any(|(on, _)| on == topic), "{topic}");
     }
+}
+
+/// `all` with each time and age said as there, and what is said again unchanged left out: what a
+/// program reads of it, not how often it is said.
+fn as_read(all: Vec<(String, Value)>) -> Vec<(String, Value)> {
+    fn ageless(value: &mut Value) {
+        match value {
+            Value::Object(body) => {
+                for (name, value) in body.iter_mut() {
+                    match name.as_str() {
+                        "seq" | "at_ms" | "at_us" | "since_us" => *value = json!("a time"),
+                        "window_left_ms" => *value = (value.as_u64() > Some(0)).into(),
+                        name if name.ends_with("_ms_ago") || name.ends_with("_s") => {
+                            *value = json!("an age");
+                        }
+                        _ => ageless(value),
+                    }
+                }
+            }
+            Value::Array(items) => items.iter_mut().for_each(ageless),
+            _ => {}
+        }
+    }
+    let mut read: Vec<_> = all;
+    read.iter_mut().for_each(|(_, body)| ageless(body));
+    read.dedup();
+    read
+}
+
+/// With the real `pai-world`, which makes its own of what it hears: a line of care and one with no
+/// words read the same, answered or not, and somebody talks in each of them.
+#[tokio::test]
+async fn the_real_world_tells_a_line_of_care_as_one_with_no_words() {
+    let care = json!({"words": "words of care", "care": true, "harm": true});
+    for answers in [false, true] {
+        let cared = as_read(all_a_program_gets(care.clone(), answers, true).await);
+        let silent = as_read(all_a_program_gets(json!({}), answers, true).await);
+        for told in [&cared, &silent] {
+            let talks = |(on, body): &&(String, Value)| {
+                on == "world/state" && body["someone_talking"] == true && body["voices_recent"] == 1
+            };
+            assert!(told.iter().find(talks).is_some(), "{told:#?}");
+            let kinds = told.iter().filter(|(on, _)| on == "world/events");
+            let kinds: Vec<_> = kinds.map(|(_, event)| event["kind"].clone()).collect();
+            assert!(kinds.contains(&json!("talking")), "{kinds:?}");
+        }
+        assert_eq!(cared, silent, "answered: {answers}");
+        // And nothing in it that nobody has looked at.
+        let looked = looked_at();
+        for (on, body) in cared.iter().chain(&silent) {
+            for field in body.as_object().into_iter().flat_map(|body| body.keys()) {
+                let fields = looked[on.replace("hear2/", "hearing/").as_str()].clone();
+                assert!(fields.contains(&field.as_str()), "{LOOK} {on} {field}");
+            }
+        }
+    }
+}
+
+const LOOK: &str = "a new field: does it tell a line of care from one with no words? Then write it in looked_at.txt:";
+
+/// Each topic a program is offered with its fields, as somebody has looked at them.
+fn looked_at() -> std::collections::BTreeMap<&'static str, Vec<&'static str>> {
+    include_str!("looked_at.txt")
+        .lines()
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .map(|line| {
+            let (topic, fields) = line.split_once(':').unwrap();
+            (topic, fields.split_whitespace().collect())
+        })
+        .collect()
+}
+
+/// No topic and no field is new to who looked at them, and none is gone.
+#[test]
+fn every_field_a_program_is_told_has_been_looked_at() {
+    let catalog = include_str!("../../python/src/pai/catalog.json");
+    let catalog: Value = serde_json::from_str(catalog).unwrap();
+    let topics = catalog["topics"].as_object().unwrap();
+    let looked = looked_at();
+    for (topic, said) in topics {
+        let fields = looked
+            .get(topic.as_str())
+            .unwrap_or_else(|| panic!("{LOOK} {topic}"));
+        for field in said["fields"].as_array().into_iter().flatten() {
+            let field = field["name"].as_str().unwrap();
+            assert!(fields.contains(&field), "{LOOK} {topic} {field}");
+        }
+    }
+    let gone: Vec<_> = looked
+        .keys()
+        .filter(|topic| !topics.contains_key(**topic))
+        .collect();
+    assert!(gone.is_empty(), "no longer told, take them out: {gone:?}");
 }
 
 /// Lines heard before a program subscribed: a note's answer still reaches it,

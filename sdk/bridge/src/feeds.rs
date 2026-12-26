@@ -18,7 +18,7 @@
 use crate::{
     camera_topic, channels,
     old_mute::{Ears, OldMute},
-    talk_lines::{Marks, Talk},
+    talk_lines::{Marks, Talk, Talks},
 };
 use base64::Engine as _;
 use pai_bus::{Bus, Header, Kind, Message, Now, Subscriber};
@@ -363,8 +363,21 @@ impl Feeds {
             {
                 told.tell(&message);
             }
+            // Who talks is told beside what `pai-world` says (`talk_lines::Talks`).
+            let clock = (topic == pai_msgs::WorldEvent::TOPIC).then(|| bus.clone());
             Ok(Box::new(move |told, stop| {
-                follow(subscriber, judged, marks.as_deref(), told, stop)
+                let marks = marks.as_deref();
+                let mut talks = clock.zip(marks).map(|(clock, marks)| {
+                    let mut lines = marks.lock().unwrap_or_else(PoisonError::into_inner);
+                    let talks = Talks::since(&mut lines, clock.now().monotonic_us);
+                    drop(lines);
+                    (clock, marks, talks)
+                });
+                follow(subscriber, judged, marks, told, stop, &mut || {
+                    let (clock, marks, talks) = talks.as_mut()?;
+                    let mut lines = marks.lock().unwrap_or_else(PoisonError::into_inner);
+                    talks.news(&mut lines, clock.now().monotonic_us)
+                });
             }))
         })
     }
@@ -720,16 +733,24 @@ fn for_programs(judged: bool, marks: Option<&Mutex<Marks>>, message: Message) ->
     marks.for_programs(message)
 }
 
-/// A bus topic's messages, to every client of its feed.
+/// A bus topic's messages, to every client of its feed, and the bridge's `own` beside them.
 fn follow(
     mut subscriber: Subscriber,
     judged: bool,
     marks: Option<&Mutex<Marks>>,
     told: &Told,
     stop: &Stop,
+    own: &mut dyn FnMut() -> Option<Value>,
 ) {
     let mut failing = false;
     while !stop.now() {
+        if let Some(event) = own() {
+            let _ = told.sender.send(Arc::new(Frame {
+                at_ns: now_ns(),
+                payload: event.to_string().into_bytes(),
+                key: None,
+            }));
+        }
         match subscriber.recv(WAIT) {
             Ok(Some(message)) => {
                 failing = false;

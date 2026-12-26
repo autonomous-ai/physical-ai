@@ -24,6 +24,7 @@
 //! A marked line looks like one with no words on every other topic too: what the
 //! lamp does because of it, by the ids that grow from the line's, is not told,
 //! and no message says of any line whether it had words ([`NOT_TOLD`]).
+//! Whether somebody talks is told by the turn, not by the words ([`Marks::talks`]).
 //! `voice/state` still says that the lamp speaks, as it does for its own notes: a
 //! program must not talk over it. It never says why.
 //!
@@ -33,8 +34,8 @@ use crate::feeds::GateFrom;
 use pai_bus::{Bus, Kind, Message, Subscriber};
 use pai_msgs::{
     ActNow, ActRequest, ActTurn, HearingLine, HearingTurn, LineBy, LineSource, MindCause,
-    MindDecision, MindTurn, OwnLine, ReadAgain, SaidLine, Speech, SpokeKind, VoiceNow, VoiceState,
-    WorldEvent, WorldState, memory_record::Withheld,
+    MindDecision, MindTurn, OwnLine, ReadAgain, SaidLine, Speech, SpokeKind, TalkingTo, VoiceNow,
+    VoiceState, WorldEvent, WorldState, memory_record::Withheld,
 };
 use serde_json::{Map, Value, json};
 use std::{
@@ -88,6 +89,14 @@ const NAMES_A_LINE: [(&str, &str); 3] = [
     ("hear2/turn", "line"),
     (WorldEvent::TOPIC, "ref"),
 ];
+/// Who says what of the room is seen in `world/state` and `world/events`.
+const WORLD: &str = "lamp_world";
+/// How long after somebody spoke they still talk, and a voice was there lately, as `pai-world` has it.
+const TALKS_US: u64 = 2_000_000;
+const VOICE_LATELY_US: u64 = 60_000_000;
+/// `world/events`' two words of it.
+const TALKING: &str = "talking";
+const TALKING_OVER: &str = "talking_over";
 /// The line ids kept, of those told and of those marked.
 const KEPT: usize = 256;
 /// The wait for the topic itself, the others read without one.
@@ -199,6 +208,9 @@ pub struct Marks {
     secret: Ids,
     /// The newest line with words, or known to have none: when it began, and its id.
     newest: Option<(u64, String)>,
+    /// When somebody last spoke: by a turn, or by a line as it is over, with words or not.
+    spoke_us: Option<u64>,
+    over: Ids,
 }
 
 /// A part's subscription to `line`, taken from `writers` alone on a lamp.
@@ -289,12 +301,15 @@ impl Marks {
             marked: Ids::default(),
             secret: Ids::default(),
             newest: None,
+            spoke_us: None,
+            over: Ids::default(),
         })))
     }
 
     /// Takes in the lines and decisions there are now.
     pub fn read(&mut self) {
         for message in drain(&mut self.turns, Duration::ZERO) {
+            self.spoke_us = self.spoke_us.max(Some(message.header.at_us));
             if let Ok(turn) = message.parse::<HearingTurn>()
                 && let Some(number) = turn.request
                 && self.number(&turn.line) != Some(number)
@@ -312,6 +327,9 @@ impl Marks {
                 continue;
             };
             self.known.add(&line.line);
+            if line.r#final && self.over.add(&line.line) {
+                self.spoke_us = self.spoke_us.max(Some(message.header.at_us));
+            }
             if marked(&line) {
                 self.marked.add(&line.line);
             }
@@ -420,6 +438,41 @@ impl Marks {
         }
     }
 
+    /// Whether somebody spoke within `within_us` before `at_us`, whatever the words were.
+    fn spoke_within(&self, within_us: u64, at_us: u64) -> bool {
+        (self.spoke_us).is_some_and(|spoke| at_us.saturating_sub(spoke) <= within_us)
+    }
+
+    /// Whether somebody talks at `at_us`: by the turn, not by the words.
+    fn talks(&self, at_us: u64) -> bool {
+        self.spoke_within(TALKS_US, at_us)
+    }
+
+    /// Tells in `body`, `world/state` of `at_us`, who talks by the turn.
+    fn talks_in(&self, body: &mut Map<String, Value>, at_us: u64) {
+        let talks = self.talks(at_us);
+        let mut tell = |field: &str, value: Value| {
+            if let Some(told) = body.get_mut(field) {
+                *told = value;
+            }
+        };
+        tell("someone_talking", talks.into());
+        let lately = self.spoke_within(VOICE_LATELY_US, at_us);
+        tell("voices_recent", u8::from(lately).into());
+        // Whom a line was for is told of one that is told itself.
+        if (self.newest.as_ref()).is_some_and(|(_, line)| self.untold(line)) {
+            tell("talking_to", json!(TalkingTo::Unknown));
+        }
+        // Somebody alone in view is who talks.
+        if let Some([alone]) = (body.get_mut("people"))
+            .and_then(Value::as_array_mut)
+            .map(Vec::as_mut_slice)
+            && let Some(speaking) = alone.get_mut("speaking")
+        {
+            *speaking = talks.into();
+        }
+    }
+
     /// `message` of any topic but the mind's decisions, without what tells of a marked line.
     fn other_for_programs(&mut self, mut message: Message) -> Option<Message> {
         let Ok(mut body) = message.json() else {
@@ -435,6 +488,20 @@ impl Marks {
         {
             *kind = json!(SpokeKind::Other);
             took = true;
+        }
+        if message.header.source == WORLD {
+            // [`Talks`] tells them.
+            if topic == WorldEvent::TOPIC
+                && [TALKING, TALKING_OVER].contains(&body["kind"].as_str().unwrap_or_default())
+            {
+                return None;
+            }
+            if topic == WorldState::TOPIC
+                && let Some(body) = body.as_object_mut()
+            {
+                self.talks_in(body, message.header.at_us);
+                took = true;
+            }
         }
         if body
             .as_object()
@@ -543,6 +610,28 @@ impl Marks {
         body.as_object_mut()?.remove("withheld");
         message.payload = serde_json::to_vec(&body).ok()?;
         Some(message)
+    }
+}
+
+/// `world/events`' "talking" and "talking_over" as programs get them, by the turn.
+pub struct Talks(bool);
+
+impl Talks {
+    /// From `now_us` on: who talks already is no news.
+    pub fn since(marks: &mut Marks, now_us: u64) -> Self {
+        marks.read();
+        Self(marks.talks(now_us))
+    }
+
+    /// The event to tell at `now_us`, if there is one.
+    pub fn news(&mut self, marks: &mut Marks, now_us: u64) -> Option<Value> {
+        marks.read();
+        let talks = marks.talks(now_us);
+        if talks == std::mem::replace(&mut self.0, talks) {
+            return None;
+        }
+        let kind = if talks { TALKING } else { TALKING_OVER };
+        Some(json!({"kind": kind, "at_us": now_us, "ref": null, "since_us": now_us}))
     }
 }
 
@@ -658,6 +747,13 @@ mod tests {
 
     fn words(text: &str) -> Value {
         json!({"text": text, "finished": true, "request": request("l1")})
+    }
+
+    #[test]
+    fn somebody_talks_as_long_as_pai_world_says() {
+        let its_own = (pai_world::TALKING_US, pai_world::VOICES_US);
+        assert_eq!((TALKS_US, VOICE_LATELY_US), its_own);
+        assert_eq!(WORLD, pai_world::PUBLISHER);
     }
 
     #[test]
