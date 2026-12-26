@@ -90,6 +90,16 @@ pub const PARTS: &[&str] = &[
     "keeper",
     "skills",
     "cloud",
+    "gate",
+    "world",
+    "call",
+    "thought",
+    "act",
+    "attention",
+    "learn",
+    "posture",
+    "light",
+    "setup",
 ];
 
 /// The parts the self-test names (`pai_msgs::PartResult::part`).
