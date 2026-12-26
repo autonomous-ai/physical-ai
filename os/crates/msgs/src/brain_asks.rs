@@ -867,6 +867,10 @@ pub struct SkillListed {
     /// How it stands (contract 0.296). Absent for one that is part of the robot itself, which nobody turns off.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub turned: Option<crate::SkillTurn>,
+    /// Nobody picks its moment (contract 0.326): it starts itself, as a warning does, only a person's
+    /// word starts it, or there is nothing in it to start. Absent is no.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unpicked: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub on: Vec<String>,
     /// What `skills/run` takes in `args` for it, checked there as listed

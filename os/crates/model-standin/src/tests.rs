@@ -566,3 +566,21 @@ fn a_turn_can_ask_how_the_message_ends() {
         "Voice A said: \"And tomorrow?\"\nVoice B said: \"No.\""
     )));
 }
+
+/// A program that asks its model two kinds of question gets each its own answer, by what the first
+/// message says; the last message alone doesn't tell them apart.
+#[test]
+fn a_turn_may_ask_for_what_the_model_was_told_first() {
+    let turn = Turn {
+        first: Some("These are your skills".into()),
+        ..Default::default()
+    };
+    let last = |told: &str| {
+        Last::of(&json!({"messages": [
+            {"role": "system", "content": told},
+            {"role": "user", "content": "Now: he drank."},
+        ]}))
+    };
+    assert!(turn.fits(&last("You are a lamp, and these are your skills: none.")));
+    assert!(!turn.fits(&last("You are a lamp. Answer with the record.")));
+}

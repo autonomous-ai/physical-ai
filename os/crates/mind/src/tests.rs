@@ -6889,6 +6889,31 @@ fn how_long_somebody_has_sat_at_the_desk_is_told_in_plain_words() {
     assert_eq!(sat(Value::Null), here);
 }
 
+/// That somebody has just left the desk, how the air feels and since when are told in plain words.
+#[test]
+fn who_has_just_left_the_desk_and_how_the_air_is_are_told_in_plain_words() {
+    let told = |world: Value| {
+        let mut world = world;
+        world["at_ms"] = json!(10_000_000);
+        now_note(&world)
+    };
+    let left = json!({"at_us": 9_999_000_000_u64, "sitting_s": 7_260, "side": "left"});
+    assert_eq!(
+        told(json!({"signals": {"stood_up": left}})),
+        "\nSomeone has just stood up and left the desk, after sitting there for 2 h 1 min."
+    );
+    let air = |air: Value| told(json!({"air": air}));
+    assert_eq!(
+        air(json!({"feel": "stuffy", "co2_ppm": 1_300, "since_us": 9_640_000_000_u64})),
+        "\nThe air has been stuffy for 6 min."
+    );
+    assert_eq!(
+        air(json!({"feel": "very_stuffy"})),
+        "\nThe air is very stuffy."
+    );
+    assert_eq!(air(json!({"feel": "unknown"})), "");
+}
+
 /// How long someone has been here and how the lamp stands are told in plain words, also when the
 /// view itself is too long and loses them (the product owner, 23 Dec: "you're back" at his desk,
 /// and "does it even know it's sitting?").
@@ -10452,6 +10477,47 @@ async fn a_program_that_takes_the_line_speaks_for_itself() {
         let acts = kept.all().last().unwrap().acts.clone();
         let start = Act::new("apps", "start", Some("english-lessons".to_owned()));
         assert_eq!(acts, [start]);
+    }
+}
+
+/// What else the person asked in the same line is still told, called beside the program's start or in
+/// a round before it: only the program's part is the program's. Told already, nothing more is said.
+#[tokio::test]
+async fn what_was_asked_beside_a_program_is_still_told() {
+    use crate::app_phrases::{START_APP, tests::lessons};
+    let start = |turn: Turn| turn.calling(START_APP, json!({"words": "start my english lesson"}));
+    let paris = |turn: Turn| turn.calling(crate::time::THERE, json!({"place": "Europe/Paris"}));
+    let nine = "It's nine in Paris.";
+    let beside = vec![paris(start(Turn::says(&[]))), Turn::says(&[nine])];
+    let before = vec![
+        paris(Turn::says(&[])),
+        start(Turn::says(&[])),
+        Turn::says(&[nine]),
+    ];
+    let told = vec![paris(Turn::says(&[])), start(Turn::says(&[nine]))];
+    // An act done without a word is told too: nobody heard yet that it was.
+    let timer = |turn: Turn| turn.calling("set_timer", json!({"seconds": 600}));
+    let acted = vec![timer(start(Turn::says(&[]))), Turn::says(&[nine])];
+    for (n, turns) in [beside, before, told, acted].into_iter().enumerate() {
+        let rounds = turns.len();
+        let mut apps = app_tools::tests::played(Ok(json!({})));
+        (apps.phrases, apps.takes) = (vec![lessons()], true);
+        let stage = Stage {
+            apps: Some(apps),
+            settings: acts::settings(),
+            ..Stage::default()
+        }
+        .answering(ACTIONS_CALL, Ok(json!({"ok": true})))
+        .ending(ACTIONS_CALL, Duration::from_millis(5), Went::Did, None);
+        let (mind, model, _, stage) = acting(turns, stage);
+        let words = "Start my English lesson, and what time is it in Paris?";
+        let (_, out) = hear(&mind, line("l-1", words)).await;
+        assert_eq!(out.concat().trim(), nine);
+        assert_eq!(model.asked().len(), rounds);
+        let done = |told: &Value| told["state"] == "done";
+        assert_eq!(told_of_acts(&model).iter().any(done), n == 3);
+        let started = &stage.apps.as_ref().unwrap().started;
+        assert_eq!(started.lock().unwrap().len(), 1);
     }
 }
 

@@ -1193,7 +1193,7 @@ pub fn unseen(world: &Value) -> Option<String> {
 /// (0.179); how the lamp breathes and what it feels in numbers, as its feeling is told in words, with
 /// the line (0.175); and what [`now_note`] says in words, whose times are a clock's count. Taken out
 /// before the cut, so that they push nothing else out of it.
-const NOT_TOLD: [&str; 21] = [
+const NOT_TOLD: [&str; 22] = [
     "/signals",
     // Told in words, with its times ([`lately`]), as these two are, which have a part of it.
     "/happened",
@@ -1208,6 +1208,8 @@ const NOT_TOLD: [&str; 21] = [
     "/self/timers",
     // Told in words, and what it is about to whoever asked for it alone ([`work`]).
     "/self/tasks",
+    // Told in words ([`now::Now::air`]).
+    "/air/since_us",
     // Told in words ([`now::Now::meeting`]).
     "/self/meeting",
     "/self/sign_in",
@@ -2053,6 +2055,8 @@ impl Mind {
         answer.kept = first.kept;
         answer.wishes = first.wishes;
         let mut ask = first.ask;
+        // Something a round brought in that the person hasn't been told.
+        let mut untold = false;
         // Each round is told what the one before came to, and may call again: read the timers, then
         // cancel one; what failed, then another way. One that calls nothing is the end.
         for _ in 0..MOST_ROUNDS {
@@ -2088,8 +2092,17 @@ impl Mind {
             if let Some(stopped) = answer.stopped {
                 return stopped;
             }
-            // The program that took the line speaks for itself.
-            if answer.handed_on {
+            // Its words of this round came after what the rounds before brought in, and told it.
+            let worded = !answer.text[told..].trim().is_empty();
+            let (others, came): (Vec<Call>, Vec<Value>) = (calls.iter().cloned())
+                .zip(results.iter().cloned())
+                .filter(|(call, _)| call.name != app_phrases::START_APP)
+                .unzip();
+            let told_now = others.is_empty() || (worded && acts::said_already(&others, &came));
+            untold = (untold && !worded) || !told_now;
+            // The program that took the line speaks for itself. What else the line asked, in this
+            // round or one before, is told here.
+            if std::mem::take(&mut answer.handed_on) && !untold {
                 return ended::WHOLE;
             }
             answer.after_acts = true;
@@ -2102,7 +2115,6 @@ impl Mind {
             // Its words went before its acts, and every act did what was asked or is a motion under
             // way: those words were the answer, and another round, which would only say it again,
             // goes. Words of a round before were of what it did then ("Let me see").
-            let worded = !answer.text[told..].trim().is_empty();
             if worded && acts::said_already(&calls, &results) {
                 return ended::WHOLE;
             }
@@ -3474,8 +3486,8 @@ struct Answer {
     /// What the person asks from then on was kept, or taken back, at this line's ask
     /// ([`acts::is_a_wish`]): the line has its answer, words or none.
     heeded: bool,
-    /// A running program took its line ([`app_phrases::START_APP`]): it answers, and nothing more is
-    /// said here.
+    /// A running program took its line in this round ([`app_phrases::START_APP`]): it answers, and
+    /// only what else the line asked is told here.
     handed_on: bool,
     /// This line asked memory to forget something, whatever memory answered. Kept, the line itself
     /// would be something of it: asked again, memory would forget that and the lamp say it was done.

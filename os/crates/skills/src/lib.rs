@@ -53,6 +53,7 @@ pub mod kept;
 pub mod knowledge;
 pub mod known;
 pub mod limits;
+pub mod moment;
 pub mod opened;
 pub mod package;
 pub mod product_env;
@@ -2704,6 +2705,15 @@ impl Skill {
         })
     }
 
+    /// Whether nobody picks its moment: it starts itself, as a warning does, it has a function and no
+    /// moment of its own, so a person's word alone starts it, or there is nothing in it to start (a
+    /// night's ceilings).
+    pub fn unpicked(&self) -> bool {
+        impulses::keeps_own_clock(&self.name)
+            || (self.tool.is_some() && self.triggers.is_empty())
+            || (self.steps.is_empty() && !self.page)
+    }
+
     pub fn is_routine(&self) -> bool {
         self.limits.is_some()
             || self
@@ -3164,6 +3174,7 @@ fn watch_reset(skill: &Skill, trigger: &Trigger, held_us: u64, why: String) -> R
     Run {
         held: None,
         asked: None,
+        picked: false,
         said_us: None,
         generation: None,
         skill: skill.name.clone(),
@@ -7720,12 +7731,20 @@ pub struct Run {
     /// The id of the ask it runs for (`skills/run`), if one was: what its steps ask of other parts
     /// carries it as their `cause` (contract 0.115).
     pub asked: Option<String>,
+    /// The lamp picked it for this moment (`skills/run`, on no person's ask): its own doing, as one
+    /// its trigger started is.
+    pub picked: bool,
     /// When what that ask is for was asked, if it said (contract 0.122): a stop asked no later
     /// than it doesn't end the run.
     pub said_us: Option<u64>,
 }
 
 impl Run {
+    /// Whether it is the lamp's own doing: its trigger started it or the lamp picked it, no person.
+    pub fn lamps_own(&self) -> bool {
+        self.picked || self.from.is_some()
+    }
+
     /// A run made outside the engine's own triggers, with its `events` to say
     /// and its `calls` to make: for the tests of what the program does with a
     /// run it is handed.
@@ -7733,6 +7752,7 @@ impl Run {
         Run {
             held: None,
             asked: None,
+            picked: false,
             said_us: None,
             generation: None,
             skill: skill.to_owned(),
@@ -8120,6 +8140,7 @@ fn wait_dropped_run(skill: &Skill, trigger: &Trigger, held_by: Option<String>) -
     Run {
         held: None,
         asked: None,
+        picked: false,
         said_us: None,
         generation: None,
         skill: skill.name.clone(),
@@ -8888,6 +8909,7 @@ impl Engine {
                         ends.push(Run {
                             held: None,
                             asked: None,
+                            picked: false,
                             said_us: None,
                             generation: None,
                             skill: skill.name.clone(),
@@ -9247,6 +9269,7 @@ impl Engine {
             );
             return Ok(Run {
                 asked: None,
+                picked: false,
                 said_us: None,
                 skill: first.clone(),
                 events: vec![event(
@@ -9345,6 +9368,7 @@ impl Engine {
         };
         Ok(Run {
             asked: None,
+            picked: false,
             said_us: None,
             held: None,
             skill: targets[0].clone(),
@@ -9852,6 +9876,7 @@ impl Engine {
                     runs.push(Run {
                         held: None,
                         asked: None,
+                        picked: false,
                         said_us: None,
                         generation: None,
                         skill: skill.name.clone(),
@@ -10005,6 +10030,7 @@ impl Engine {
             ends.push(Run {
                 held: None,
                 asked: None,
+                picked: false,
                 said_us: None,
                 generation: None,
                 skill: name.clone(),
@@ -10649,6 +10675,7 @@ impl Engine {
                     kept_dropped.push(Run {
                         held: None,
                         asked: None,
+                        picked: false,
                         said_us: None,
                         generation: None,
                         skill: name.clone(),
@@ -10694,6 +10721,7 @@ impl Engine {
                 runs.push(Run {
                     held: None,
                     asked: None,
+                    picked: false,
                     said_us: None,
                     generation: None,
                     skill: skill.name.clone(),
@@ -11315,6 +11343,7 @@ impl Engine {
                         runs.push(Run {
                             held: None,
                             asked: None,
+                            picked: false,
                             said_us: None,
                             generation: None,
                             skill: skill.name.clone(),
@@ -11354,6 +11383,7 @@ impl Engine {
                         runs.push(Run {
                             held: None,
                             asked: None,
+                            picked: false,
                             said_us: None,
                             generation: None,
                             skill: skill.name.clone(),
@@ -11730,6 +11760,7 @@ impl Engine {
                             runs.push(Run {
                                 held: None,
                                 asked: None,
+                                picked: false,
                                 said_us: None,
                                 generation: None,
                                 skill: skill.name.clone(),
@@ -11770,6 +11801,7 @@ impl Engine {
                             runs.push(Run {
                                 held: None,
                                 asked: None,
+                                picked: false,
                                 said_us: None,
                                 generation: Some(self.generation.clone()),
                                 skill: skill.name.clone(),
@@ -11815,6 +11847,7 @@ impl Engine {
                         runs.push(Run {
                             held: None,
                             asked: None,
+                            picked: false,
                             said_us: None,
                             generation: None,
                             skill: other.clone(),
@@ -12020,6 +12053,7 @@ impl Engine {
                     runs.push(Run {
                         held: None,
                         asked: None,
+                        picked: false,
                         said_us: None,
                         generation: None,
                         skill: other.clone(),
@@ -12152,6 +12186,7 @@ impl Engine {
         Ok(Run {
             held: None,
             asked: None,
+            picked: false,
             said_us: None,
             generation: skill.scheduled_run(None).then(|| self.generation.clone()),
             skill: skill.name.clone(),
@@ -12271,6 +12306,7 @@ impl Engine {
         let run = Run {
             held: None,
             asked: None,
+            picked: false,
             said_us: None,
             generation: skill.scheduled_run(None).then(|| self.generation.clone()),
             skill: skill.name.clone(),
@@ -12436,6 +12472,7 @@ fn decide(
         return Run {
             held: None,
             asked: None,
+            picked: false,
             said_us: None,
             generation: generation.cloned(),
             skill: skill.name.clone(),
@@ -12458,6 +12495,7 @@ fn decide(
     let run = |events, calls, ask| Run {
         held: None,
         asked: None,
+        picked: false,
         said_us: None,
         generation: generation.cloned(),
         skill: skill.name.clone(),
