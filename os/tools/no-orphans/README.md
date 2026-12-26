@@ -61,10 +61,11 @@ and its row together passes.
 
 ## Read by the built-in skills
 
-pai-skills subscribes to the topics its skills name, so its code names none
-of them. The check reads them from each built-in skill's
-`[permissions] topics` (`skills/*/skill.toml`) and counts pai-skills as their
-reader. There is no list to keep.
+The check looks up `PRODUCT_SKILLS` in the scanned tree's
+`os/crates/update/src/install.rs`. Only enabled manifests in that build
+contribute their `[permissions] topics`. An optional Store skill or a
+parked rule cannot stand in for a reader on the lamp. A page on its own
+has no subscriptions. The skills engine supplies `clock/local` internally.
 
 ## Read by hand
 

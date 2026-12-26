@@ -103,7 +103,7 @@ pub fn start(apps: &dyn Apps, line: &str, args: &Value) -> (Option<String>, bool
         if took { "took it" } else { "did not take it" }
     );
     let told = if took {
-        json!({"ok": true, "started": app})
+        json!({"ok": true, "started": app, "speaks": "it answers the person itself"})
     } else {
         json!({"ok": false, "why": format!("{app} did not answer in time; it was not started")})
     };

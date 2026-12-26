@@ -436,11 +436,13 @@ impl Lamp {
                     return tell("dropped", Some("away"));
                 }
             };
-            // An act of the library's is played as its file has it (contract 0.345). Any other name
-            // is the body's to know: how it stands, where it looks.
+            // An act of the library's is its moves alone (contract 0.345): the computer has asked for
+            // the body, and its leave may be for no more. Any other name is the body's to know: how
+            // it stands, where it looks.
             let library = acts.library().filter(|_| ask.drawn.is_none());
             if library.is_some_and(|library| library.has_move(&ask.action.what)) {
                 ask.action.kind = ActionKind::Act;
+                (ask.action.args).insert(ActRequest::MOVES_ALONE.to_owned(), json!(true));
             }
             match acts.ask(&ask) {
                 Ok(reply) if reply.turn != "refused" => {
@@ -2097,6 +2099,8 @@ mod tests {
             (ActionKind::Body, "glad-lift", "control:c_1"),
         ]) {
             assert_eq!((ask.from, ask.action.kind), (ActFrom::Computer, kind));
+            let alone = ask.action.args.get(ActRequest::MOVES_ALONE);
+            assert_eq!(alone, (kind == ActionKind::Act).then_some(&json!(true)));
             assert_eq!(
                 (ask.action.what.as_str(), ask.source()),
                 (what, Some(whose))

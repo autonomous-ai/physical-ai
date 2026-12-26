@@ -227,6 +227,17 @@ the light answers first (`crates/expression/src/notice.rs`).
   (stale, or never said), there is no arrival. The ring lifts one level over the
   person's light in that tick, with the ring's own quick ease (no `fade_ms`:
   the contract keeps those for a second or more), for 1.5 s.
+- **Someone joins them.** The same lift answers a new `face_came` in
+  `world/state.happened` while the person it names and another person are in
+  view. The world already tracks a stay through a lost picture. The ring
+  takes each event once, starting after the first fresh picture. Recognition
+  of that face later does not lift the light twice. If `away_s` says the
+  lamp last saw a reader during this stay, looking up from the page is
+  still a look. The lamp cannot tell that apart from a familiar person
+  leaving and coming back while someone else stays. Neither gets a new
+  arrival lift. For a stranger there is no absence to compare, so a new
+  track after a long gap can still be a new arrival. The thought stream gets
+  the event and each person's time here and decides whether to speak.
 - **A look:** a person turning back to the lamp. A face that looks at it for
   0.6 s (its eyes where they were read, else its head turned to it) after 4 s
   or more of looking elsewhere, or of no face in view, lifts it the same way

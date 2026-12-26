@@ -10,7 +10,7 @@ use pai_bus::{Bus, Message, Subscriber, Writer, monotonic_us, service};
 use pai_gate::Gate;
 use pai_msgs::{
     ActRequest, CallVerdict, ControlsState, Diagnostic, GateAskStopReply, GateAskStopRequest,
-    GateHold, GateMuteReply, GateMuteRequest, GateSenses, GateStop, Level, VoiceMute,
+    GateHold, GateMuteReply, GateMuteRequest, GateSenses, GateStop, Level, StopHeard, VoiceMute,
 };
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -109,13 +109,16 @@ impl Reading {
     }
 }
 
-/// Who may ask: `named`, and off a lamp, where no kernel or no unit names a
-/// caller (a Mac, the virtual lamp's container), this process's own user, as
-/// `act/ask` takes its own.
+/// Off a lamp no kernel or no unit names who speaks: a Mac, the virtual lamp's container.
+fn off_a_lamp() -> bool {
+    let container = std::env::var("LAMPOS_CONTAINER").as_deref() == Ok("1");
+    service::GUESSES_SAME_USER_CALLERS || container
+}
+
+/// Who may ask: `named`, and [`off_a_lamp`] this process's own user, as `act/ask` takes its own.
 fn callers(named: &[Writer]) -> Vec<Writer> {
     let mut callers = named.to_vec();
-    let container = std::env::var("LAMPOS_CONTAINER").as_deref() == Ok("1");
-    if service::GUESSES_SAME_USER_CALLERS || container {
+    if off_a_lamp() {
         callers.push(Writer::same_user());
     }
     callers
@@ -158,7 +161,13 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
     let stop = Arc::new(AtomicBool::new(false));
     signal_hook::flag::register(signal_hook::consts::SIGTERM, Arc::clone(&stop))?;
     signal_hook::flag::register(signal_hook::consts::SIGINT, Arc::clone(&stop))?;
-    let mut controls = bus.subscribe_typed(ControlsState::TOPIC, NAME, ControlsState::TYPE)?;
+    // The slide opens every sense: taken from the services that run `pai-controls` alone.
+    let (topic, of) = (ControlsState::TOPIC, ControlsState::TYPE);
+    let mut controls = if off_a_lamp() {
+        bus.subscribe_typed(topic, NAME, of)?
+    } else {
+        bus.subscribe_from(topic, NAME, of, ControlsState::WRITERS)?
+    };
     // A stop said acts on every motor: taken from `pai-call` alone.
     let mut verdicts = bus.subscribe_from(
         CallVerdict::TOPIC,
@@ -166,6 +175,9 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
         CallVerdict::TYPE,
         CallVerdict::WRITERS,
     )?;
+    // Held for at once, so from `pai-stop` alone.
+    let mut heard =
+        bus.subscribe_from(StopHeard::TOPIC, NAME, StopHeard::TYPE, StopHeard::WRITERS)?;
     let mut senses_out =
         bus.publisher_declared(GateSenses::TOPIC, &GateSenses::declaration(), NAME)?;
     let mut hold_out = bus.publisher_declared(GateHold::TOPIC, &GateHold::declaration(), NAME)?;
@@ -269,6 +281,15 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
                 _ => false,
             }
         });
+        any |= take(&mut heard, &mut counts, |message| {
+            match message.parse::<StopHeard>() {
+                Ok(word) if word.check().is_ok() => {
+                    gate.heard(&word, clock_now());
+                    true
+                }
+                _ => false,
+            }
+        });
         any |= take(&mut verdicts, &mut counts, |message| {
             match message.parse::<CallVerdict>() {
                 Ok(verdict) if verdict.check().is_ok() => {
@@ -279,6 +300,11 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
                 _ => false,
             }
         });
+        // Nobody says verdicts: the mind is starting again, or gone.
+        if verdicts.source_gone() {
+            let now = clock_now();
+            say_stop(gate.unjudged(now), now);
+        }
         while let Ok(Some(call)) = asks.recv(Duration::ZERO) {
             any = true;
             let now = clock_now();

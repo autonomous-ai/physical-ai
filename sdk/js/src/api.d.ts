@@ -53,7 +53,7 @@ export declare const topics: {
   readonly body_gaze_command: Topic<"body/gaze_command", unknown>;
   /** What became of one of the body's gestures: its `name` (the clip's, the body's own `idle` and shifts included) and `state`, `began`, `over` (played out, replaced, or the run stopped) or `dropped` (a… */
   readonly body_gesture: Topic<"body/gesture", BodyGesture>;
-  /** Whether a hand is pushing the lamp now, as the body feels it (`pushed`), and when that push began on the body's own clock (`since_us`, 0 when not pushed); said with every step pai-body passes on th… */
+  /** Whether a hand is pushing the lamp now, as the body feels it (`pushed`), and when that push began on the body's own clock (`since_us`, 0 when not pushed); `wanted`, left out otherwise: the body can… */
   readonly body_hand: Topic<"body/hand", Hand>;
   /** Each joint's `name`, `position` (rad), `velocity` (rad/s), and `effort`, which here is the share of its full strength each servo reports (0 to 1), not newton metres. */
   readonly body_joint_states: Topic<"body/joint_states", JointState>;
@@ -71,7 +71,7 @@ export declare const topics: {
   readonly body_move_request: Topic<"body/move/request", BodyMoveRequest>;
   /** What the body's head and arm really play (stage 1, seam 1), from `pai-body.service` alone (`BodyNow::WRITERS`): `ask`, the id of the `body/move` ask that plays, or null; `reflex`, `called` while th… */
   readonly body_now: Topic<"body/now", BodyNow>;
-  /** Where the lamp's own body is (`pai-posture`): `stand` (`folded`, `rising`, `standing`, `folding`), `share` from folded 0 to standing 100, `aim` (`yaw_rad`, `pitch_rad`, finite, within a turn), `mov`… */
+  /** Where the lamp's own body is (`pai-posture`): `stand` (`folded`, `rising`, `standing`, `folding`), `share` from folded 0 to standing 100, `waits_for_hand` (left out otherwise: it lies as it fell an… */
   readonly body_posture: Topic<"body/posture", BodyPosture>;
   /** body/request */
   readonly body_request: Topic<"body/request", unknown>;
@@ -627,7 +627,7 @@ export type BodyNow = { ask?: string | null; reflex?: string | null; other?: boo
 export type BodyOffsets = { base_yaw: number; shoulder: number; elbow: number; head_roll: number; head_pitch: number };
 
 /** Where the lamp's own body is (`body/posture`), from the joints' raw angles and the body's folded and standing poses. */
-export type BodyPosture = { stand: Stand; share: number; aim: Aim; moving: boolean; at_us: number; since_us?: number; asked?: AskedStand | null; by_hand?: boolean };
+export type BodyPosture = { stand: Stand; share: number; aim: Aim; moving: boolean; at_us: number; since_us?: number; asked?: AskedStand | null; by_hand?: boolean; waits_for_hand?: boolean };
 
 /** A call between the lamp and its brain, said once it answered (`brain/calls`): the service keeps its own transport, which checks its caller; this is its receipt. */
 export type BrainCall = { kind: BrainCallKind; caller: string; outcome: string; bytes_in: number; bytes_out: number; ms: number; at_unix_ms: number };
@@ -752,6 +752,9 @@ export type Doing = "drinking" | "eating" | "break" | "none";
 /** One activity newly seen: an event, once each time, for Policy and logs. */
 export type DoingSeen = { what: Doing; confidence: number };
 
+/** What was seen since `pai-seen` began to count, for `HumanDoing::seen`. */
+export type DoingsSeen = { looked_s: number; drank: boolean; ate: boolean; break: boolean };
+
 /** A light over time, sent whole as a drawn move is, so that a script needn't send each picture in time: the ring at each step, blended from one to the next. */
 export type DrawnLight = { step_ms: number; frames: Array<Array<Array<number>>> };
 
@@ -807,7 +810,7 @@ export type ExpressionSleepClaim = { skill: string; on: boolean };
 export type ExpressionState = { stamp: ClockStamp; enabled: boolean; turn?: number | null; request?: number | null; behaviours: Array<string>; missing: Array<string>; warnings: Array<string>; body: boolean; light: boolean; asleep?: boolean | null; mood?: Mood | null };
 
 /** The mean luma of the eyes' picture (BT.601, 0 black to 255 white). */
-export type EyesLight = { luma: number };
+export type EyesLight = { luma: number; dark?: boolean | null };
 
 /** The near face's height as a share of the picture's, 0 to 1. */
 export type EyesNear = { size: number };
@@ -866,7 +869,7 @@ export type Gesture = "tap" | "double_tap" | "multi_tap" | "long_press" | "pet";
 export type GestureState = "began" | "over" | "dropped";
 
 /** Whether a hand is pushing the lamp now (`body/hand`), as the body feels it: a head or base joint that met resistance and is held where it gave way, for as long as it is held. */
-export type Hand = { pushed: boolean; since_us: number };
+export type Hand = { pushed: boolean; since_us: number; wanted?: boolean };
 
 /** Where a hand-over stands (`VoiceDecision::stage`). */
 export type HandStage = "prepared" | "started" | "declined";
@@ -909,7 +912,7 @@ export type HeatLevel = "ok" | "warm" | "hot";
 export type HoldTier = "none" | "mute" | "extended_mute";
 
 /** The sitting's timers: how long the person has not been seen drinking, eating or taking a break, and the last thing seen. */
-export type HumanDoing = { drank_s_ago: number; ate_s_ago: number; break_s_ago: number; last: Doing; confidence: number };
+export type HumanDoing = { drank_s_ago: number; ate_s_ago: number; break_s_ago: number; last: Doing; confidence: number; seen?: DoingsSeen | null };
 
 /** The sitting's other timers (#6543): how long the person has not been seen tired or at desk work, the desk work last seen, and how often tiredness, a drink, eating and celebrating were newly seen. */
 export type HumanDoingMore = { tired_s_ago: number; tired_seen: number; drank_seen: number; ate_seen: number; desk_work_s_ago: number; desk_work: DeskWork; desk_s?: number; celebrate_seen?: number; yawn_seen?: number; yawn_s_ago?: number; stretch_seen?: number; stretch_s_ago?: number };
@@ -1334,7 +1337,10 @@ export type StepKind = "call" | "reply" | "error" | "prompt";
 export type StoodUp = { sitting_s: number; side?: Side | null };
 
 /** "Stop", "wait" or "hold on" was heard in what the microphone hears (`stop/heard`, #828): by `pai-stop`, the stop model (`stop.onnx`) as its own sense (contract 0.50). */
-export type StopHeard = { score: number; ago_ms: number; word?: StopWord | null };
+export type StopHeard = { score: number; ago_ms: number; word?: StopWord | null; over?: StopOver };
+
+/** What a stop word was said over (`StopHeard::over`). */
+export type StopOver = { words: boolean; move: boolean };
 
 /** What a stop word asks: "stop" ends it, "wait" and "hold on" pause it. */
 export type StopWord = "stop" | "pause";

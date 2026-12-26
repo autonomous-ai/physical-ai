@@ -569,6 +569,8 @@ Tests: `a_kept_agent_id_finds_its_own_session_and_reopens_it`,
     the person stays the same. A hand-over or look still running when the forget
     comes may keep its one session again after it: that is a use after
     the forget, as any later one is.
+    `pai-mind` may ask the same (contract [0.297](contract/0.297.md)), once who
+    set the lamp up said yes to its question.
   - Signed out: when `harness auth status` reads signed out
     (`Cli::signed_in_here`), the index lets the account machines' sessions
     go, since the next sign-in may be another account's. It keeps those on

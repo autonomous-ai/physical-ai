@@ -113,6 +113,11 @@ const PARTS: &[(&str, &str)] = &[
         "pai-thought",
         include_str!("../../../deploy/product/pai-thought.service"),
     ),
+    // What the lamp learns, and its nights: memory answers it by its unit (`--learn`).
+    (
+        "pai-learn",
+        include_str!("../../../deploy/product/pai-learn.service"),
+    ),
     // The shared action layer: the parts take its asks by its name.
     (
         "pai-act",

@@ -250,9 +250,9 @@ Wiped:
   file (and any half-written `.new`) is deleted, and a write waiting for that
   service is forgotten.
 - **The owner's voice print** (`/var/lib/pai-eyes/owner-voice.json`,
-  same-voice.md, "The owner's voice print") is no token: it is wiped by the
-  reset plan, by the owner's "forget everything" and by a sign-out, never by
-  removing a service.
+  same-voice.md, "The owner's voice print") is no token. Nothing makes one or
+  goes by one any more, and the eyes remove an old one once the update is final; the reset
+  plan still names it.
 - **Factory reset:** `/var/lib/pai-services` is one of the reset plan's
   paths (`crates/setup/fixtures/reset-plan-product.json`, hash added to
   `RESET_PLAN_SHIPPED`; [setup.md](setup.md)).

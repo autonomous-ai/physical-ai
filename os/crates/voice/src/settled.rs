@@ -61,11 +61,9 @@ pub fn answered(said: &CallVerdict) -> Verdict {
 /// Whether the voice's part in the line is known from `verdict`: it is
 /// settled, or only the stream can still call it. That one is no line of the
 /// voice's either way, as the mind answers what the stream calls by its own asks, so
-/// the turn ends and leaves the lamp's voice free for it. One `pai-call` is
-/// `unsure` of was said from the sound, before the line's words were read, and
-/// decides nothing.
+/// the turn ends and leaves the lamp's voice free for it.
 fn decides(verdict: &CallVerdict) -> bool {
-    verdict.settled || (!verdict.unsure && !verdict.called.open && verdict.kind.is_none())
+    verdict.settled || (!verdict.called.open && verdict.kind.is_none())
 }
 
 /// The verdicts that decide the voice's part, newest last.

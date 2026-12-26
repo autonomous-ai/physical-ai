@@ -288,7 +288,7 @@ Cử động và ánh sáng của máy đã ghép đôi (`gesture`, `move`, `pla
 `light`) được hỏi qua `pai-act` (`act/ask`, hợp đồng 0.194), nơi chia lượt cho
 mọi bên. `gesture` có tên nằm trong thư viện (`act/library`, contract
 [0.345](../contract/0.345.md)) được hỏi như một động tác của thư viện
-(`kind: act`); tên khác thì hỏi thân đèn như trước. Cử động mới của một máy thay cử động trước của chính nó, của máy khác,
+(`kind: act`), chỉ phần cử động, không có ánh sáng và âm thanh của nó; tên khác thì hỏi thân đèn như trước. Cử động mới của một máy thay cử động trước của chính nó, của máy khác,
 của skill hay của chính đèn; cái bị thay nhận `cut_short`, `replaced`. Điều một
 người đã yêu cầu, lượt quay về phía người gọi và cuộc trò chuyện vẫn giữ thân
 đèn (`busy`). Khi có người đang nói chuyện với đèn, cử động của máy tính chỉ bắt

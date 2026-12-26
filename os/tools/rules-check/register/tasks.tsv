@@ -5,3 +5,4 @@ tasks/runtime/bus_tasks.rs ACT_OPS	plumbing	which of pai-tasks' doors pai-act ma
 tasks/runtime/bus_tasks.rs MIND_READS	plumbing	who may ask pai-tasks what: the talker reads the computers and nothing else
 tasks/runtime/bus_tasks.rs SIGN_IN	plumbing	which calls the action layer alone may ask for signing a computer in: who may ask, never what is decided
 tasks/runtime/bus_yes.rs ASKED_FOR	plumbing	how long a sign-in's question waits for its answer: the owner's own CONFIRM_MS; was OFFER_FOR, which offers of work had too
+tasks/skill_make/pages.rs HISTORY	plumbing	bounds in-memory app receipts and deduplication IDs per process

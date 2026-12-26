@@ -8,12 +8,12 @@ Hearing "stop", "wait" and "hold on" in the sound itself, so the lamp needn't wa
 - **Whether it was a person.** It drops a word the lamp is saying itself, and a sound with no speech in it.
 - **When it listens:** only while the lamp speaks, moves, runs a skill or shows an act somebody asked for, be it of light alone (`act/now`), and for 5 s after. With the lamp still there is nothing to stop.
 
-It can't tell "stop" from "wait": one score covers all three, so `word` is left empty. It keeps no sound.
+It can't tell "stop" from "wait": one score covers all three, so `word` is left empty. It says what the word was heard over: the lamp's words, a move, both or nothing (`over`). It keeps no sound.
 
 ## What it never does
 
-- It does not decide that a person said stop. That is `pai-mind`, which also reads the words. Without `pai-stop` the lamp still stops, later, by the words.
-- It does not stop anything. `pai-gate` asks the stop on `act/request`; `pai-voice` cuts the speech, `pai-body` the move.
+- It does not decide that a person said stop. That is `pai-mind`, which reads the words, and `pai-gate` while `pai-mind` is away. Without `pai-stop` the lamp still stops, later, by the words.
+- It does not stop anything. `pai-gate` holds the motors as soon as it hears a word, and asks the stop on `act/request`; `pai-voice` cuts the speech, `pai-body` the move.
 - It does not hear the lamp's name. That is `pai-name`; the two share its listening code.
 - It does not hold the microphone, or take the lamp's own voice out of the sound. That is `pai-voice`.
 
@@ -24,6 +24,8 @@ It can't tell "stop" from "wait": one score covers all three, so `word` is left 
 | Topic | Kind | Written by |
 |---|---|---|
 | `act/now` | – | `pai-act` |
+| `body/lease` | kept | `pai-body` |
+| `body/now` | – | `pai-body` |
 | `body/posture` | kept | `pai-posture` |
 | `mic2/over_voice` | – | `pai-voice` |
 | `skills/events` | – | `pai-skills` |
@@ -37,7 +39,7 @@ It can't tell "stop" from "wait": one score covers all three, so `word` is left 
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `stop/heard` | event | `pai-mind`, `pai-voice`, `pai-world` |
+| `stop/heard` | event | `pai-gate`, `pai-mind`, `pai-voice`, `pai-world` |
 
 ## Its code and tests
 

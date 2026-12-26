@@ -199,8 +199,11 @@ before that.
   the act already answers: a call's light says its line (`args.line`, [0.279](contract/0.279.md)), as attention's turn does. The light for a newer
   call goes, under a name of its own at the ring, and the act's light is there again after it.
 - **The developer kit's bridge** (`pai-bridge`) asks `act/ask` too, and `pai-act` takes from it the
-  volume's, timers' and reminders' changes and `light {to}` as an app's own, for nobody by name, and nothing else
-  (`not_allowed`): a laptop's program gains no talk, move, skill or other call by it. The light is what the bridge
+  volume's, timers' and reminders' changes and `light {to}` as an app's own, for nobody by name. In a program's own
+  name (`from: computer`) it takes a light, a move the program drew, and a gesture, which is the library's act of
+  that name, for its moves alone (`args.moves_alone`, [0.347](contract/0.347.md)), as the ring is the
+  program's own to light: `body/gesture` tells it `began` with its first move and `over` once it is done, or
+  `dropped` with why, once each (`sdk/bridge/src/gestures.rs`). Nothing else (`not_allowed`): a laptop's program gains no talk, skill or other call by it. The light is what the bridge
   makes of the seven light functions of `actions/call`, which programs already out call by name.
 - **An ask that answers a person comes by `act/ask`** (private; `pai-mind`,
   person keeps, `pai-control` for a computer or an agent, `pai-tasks` for an agent, `pai-cloud` for the app, and
@@ -489,8 +492,8 @@ Only safety and privacy, never a pace:
   (`world/state`) hold the lamp's own speech.
 - A talk that answers a line waits for `pai-mind`'s verdict on that line,
   which comes just after the stream's step, and goes only if the line was for
-  the lamp. A pause `pai-mind` is still `unsure` of is no verdict: "Hey Lamp"
-  itself can sound like a stop, so the talk waits for the next one. With no
+  the lamp. A stop heard in the sound alone has no verdict yet: "Hey Lamp"
+  itself can sound like one, so the talk waits for the words'. With no
   verdict within 8 s it's passed over.
 - **Attention's turn to who called, or is heard, waits for a hold to lift** (`held`,
   `world_holds`). Who calls within the three seconds after a stop

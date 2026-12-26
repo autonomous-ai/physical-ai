@@ -40,6 +40,7 @@ one picture for one ask, is.
 | `humans/hands/wanted` | – | `pai-control` |
 | `mic2/audio` | – | `pai-voice` |
 | `seen/opt_in` | – | `pai-seen` |
+| `update/status` | – | – |
 | `voice/activity` | – | `pai-voice` |
 | `voice/state` | – | `pai-voice` |
 
@@ -51,7 +52,7 @@ From the hardware: the camera.
 |---|---|---|
 | `camera/decoded` (the design's; not seen in the code) | kept | by the design, not seen in the code: `pai-thought` |
 | `camera/image` | – | `pai-control`, `pai-npu`, `pai-seen` |
-| `eyes/light` | – | no program |
+| `eyes/light` | – | `pai-world` |
 | `eyes/near` | – | `pai-body`, `pai-voice` |
 | `humans/bodies/tracked` | – | `pai-world` |
 | `humans/doing_now` | – | `pai-world` |
@@ -60,7 +61,7 @@ From the hardware: the camera.
 | `humans/gestures` | – | `pai-world` |
 | `humans/hands/tracked` | – | `pai-control` |
 | `room/activity` | – | `pai-seen`, `pai-skills`, `pai-voice`, `pai-world` |
-| `room/presence` | – | `pai-act`, `pai-peek`, `pai-seen`, `pai-skills`, `pai-world` |
+| `room/presence` | – | `pai-act`, `pai-peek`, `pai-seen`, `pai-world` |
 | `room/stood_up` | – | `pai-control`, `pai-seen`, `pai-skills`, `pai-world` |
 
 ## Asks

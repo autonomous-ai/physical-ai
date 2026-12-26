@@ -5003,19 +5003,14 @@ fn conversation_with_gate_inner(
     // (`run_source`), not here.
     #[cfg(not(test))]
     if lifetime.continuous() {
-        // The memory's nightly pass through the relay, with
-        // PAI_MEMORY_NIGHTLY=on (`nightly`): while nobody is talking, with
-        // the slide open; never said.
-        crate::nightly::start_from_environment();
+        crate::nightly::chapters_from_environment();
         // The memory's night through the relay, with PAI_MEMORY_TIERS
         // (`tiers_night`): idle, at night, with the slide open; never said.
         crate::tiers_night::start_from_environment();
-        // What those two cost is counted for the day, with
+        // What it costs is counted for the day, with
         // PAI_VOICE_DAY_TALLY=on (`day_tally`, #7347): numbers only.
         crate::day_tally::start_from_environment();
     }
-    // No turn is open once this loop is left, however it is left.
-    let _talk_ends = crate::nightly::TalkEnds;
     leases.keep(rig, owner, &mut stalls)?;
     // A legacy level for diagnostics only, with a separate room estimate,
     // the speech blocks of the turn in hand and of the moment before it,
@@ -5870,7 +5865,7 @@ fn conversation_with_gate_inner(
                 // that its words say what it was.
                 let mut said = Vec::new();
                 if spoken_pause
-                    && asked.no_line
+                    && asked.by_its_sound
                     && !(stop || muted || gap_cut || head_stop)
                     && let Some(undecided) = admission.undecided()
                 {
@@ -8861,8 +8856,6 @@ fn conversation_with_gate_inner(
             && (answer_owed.is_some() || says.as_ref().is_some_and(crate::say::Says::mind_answers));
         let phase = voice_phase(snapshot, origin, held, listen_first)
             .or(answering.then_some(crate::ring_wire::RingPhase::Waiting));
-        // The memory's nightly pass begins nothing during a person's turn.
-        crate::nightly::talk(answering || persons_turn(snapshot, reply.as_ref()));
         if let Some(talk) = talk.as_mut() {
             talk.voice(
                 crate::bus_out::voice_of(phase),
@@ -10822,11 +10815,6 @@ fn observe_prospective_heard(
         ));
     }
     let activity = detector.push_heard(observation, probability, own);
-    // Speech heard: whoever is at the lamp has a day for the nightly pass
-    // (`PAI_MEMORY_NIGHTLY`); off, one load.
-    if !matches!(activity, Activity::Quiet | Activity::Fault(_)) {
-        crate::nightly::stir();
-    }
     // Speech heard stops the memory's night at once (`PAI_MEMORY_TIERS`).
     if !matches!(activity, Activity::Quiet | Activity::Fault(_)) {
         crate::tiers_night::stir();
