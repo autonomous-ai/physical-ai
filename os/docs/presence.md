@@ -201,7 +201,6 @@ yet, so none acts sooner than before:
 | Keep watch / Guard mode (`skills/guard-mode`, `watch.rs`) | `someone`, through `HeldPresence` | The desk empty: the watch counts; a visit ends; the asker's face back ends the watch aloud | 20 s | Unchanged: a 6 s turn away never starts it |
 | pai-seen's gate (`gate.rs`) | `someone`, through `HeldPresence`, with a face in view | Asks for no frame; the sitting kept 120 s (`keep.rs`) | 20 s; a face in view is needed anyway | Unchanged |
 | pai-world (`world/state`) | `someone`, `nobody_s`, through `HeldPresence` | Clears who was talking to whom after a while | 20 s, plus its own | Unchanged |
-| pai-peek's dev views (`view.rs`, `page.rs`) | `someone`, `nobody_s` | Shows "someone here" or "nobody for N s"; acts on nothing | none, a display | Shows the exact reading: nobody 3.5 or 5 s after the last evidence once the room is seen empty (above) |
 | lamp-mcp's events (`sdk/mcp`, `events.py`) | `someone`, `nobody_s`, held in Python | `person.left`, `person.arrived` to an agent | 20 s | Unchanged: a 6 s turn away is no left-then-arrived |
 | lamp-mcp's `state` tool and `robot://state/presence` | `room/presence` as said | Shows it to an agent | none | Shows the exact reading, as peek does |
 | The stretch reminder (`sdk/examples/sitting_nudge.py`) | `someone`, `nobody_s`, held in Python | Restarts its count of time at the desk | 20 s | Unchanged |

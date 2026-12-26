@@ -185,12 +185,11 @@ fn every_example_in_the_reference_is_the_lamps_own_type() {
     check::<pai_msgs::VoiceMute>(&mut failed, "topics.md gate/muted", r#"{"muted": true, "reason": "sleep", "muted_by": "sleep", "control": true, "hears_name": true}"#);
     check::<pai_msgs::GateSenses>(&mut failed, "topics.md gate/senses", r#"{"open": true, "why": "example"}"#);
     check::<pai_msgs::HearingTurn>(&mut failed, "topics.md hearing/turn", r#"{"line": "example", "state": "speaking", "since_us": 1, "request": 1, "words": true}"#);
-    check::<pai_msgs::MindDecision>(&mut failed, "topics.md mind/decision", r#"{"id": "example", "cause": "line", "cause_id": "example", "also": ["example"], "acts": [{"actor": "voice", "verb": "example", "setting": "example"}], "said": true, "says": ["example"], "quiet": "example", "withheld": "care"}"#);
+    check::<pai_msgs::MindDecision>(&mut failed, "topics.md mind/decision", r#"{"id": "example", "cause": "line", "cause_id": "example", "also": ["example"], "acts": [{"actor": "voice", "verb": "example", "setting": "example"}], "said": true, "says": ["example"], "quiet": "example", "withheld": "care", "over": "whole"}"#);
     check::<pai_msgs::MindHearReply>(&mut failed, "topics.md mind/hear/reply", r#"{"accepted": true, "why": "example"}"#);
     check::<pai_msgs::MindHearRequest>(&mut failed, "topics.md mind/hear/request", r#"{"line": "example", "words": "example", "care": true, "again": true, "none_heard": true}"#);
     check::<pai_msgs::MindMomentReply>(&mut failed, "topics.md mind/moment/reply", r#"{"taken": ["example"], "said": true, "why": "example", "say": "example"}"#);
     check::<pai_msgs::MindMomentRequest>(&mut failed, "topics.md mind/moment/request", r#"{"impulses": ["example"], "opening": "away", "deadline_ms": 1, "talk": {"id": "example", "what": "example", "answers": "example", "args": {"example": {}}, "task": "example", "withheld": "care", "forgot_us": 1}}"#);
-    check::<pai_msgs::PeekMonitor>(&mut failed, "topics.md peek/monitor", r#"{"on": true}"#);
     check::<pai_msgs::SeenOptIn>(&mut failed, "topics.md seen/opt_in", r#"{"on": true}"#);
     check::<pai_msgs::ServicesLinkedReply>(&mut failed, "topics.md services/linked/reply", r#"{"linked": [{"name": "example", "ended": true}]}"#);
     check::<pai_msgs::ServicesLinkedRequest>(&mut failed, "topics.md services/linked/request", r#"{"line": "example"}"#);

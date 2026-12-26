@@ -2250,6 +2250,7 @@ dependencies = [
  "pai-robot-file",
  "pai-schedule",
  "pai-volume",
+ "pai-world",
  "rustix",
  "serde",
  "serde_json",
@@ -3596,23 +3597,6 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
-]
-
-[[package]]
-name = "pai-peek"
-version = "0.1.0"
-dependencies = [
- "axum",
- "futures-util",
- "libc",
- "pai-bus",
- "pai-env",
- "pai-ipc",
- "pai-keeper",
- "pai-msgs",
- "serde",
- "serde_json",
- "tokio",
 ]
 
 [[package]]

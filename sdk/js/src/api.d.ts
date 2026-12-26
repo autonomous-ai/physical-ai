@@ -229,8 +229,6 @@ export declare const topics: {
   readonly name_heard: Topic<"name/heard", NameHeard>;
   /** Actions session, persisted revision and up to eight source-owned light/volume ceilings */
   readonly output_caps: Topic<"output/caps", OutputCaps>;
-  /** Whether pai-peek runs in monitor mode (`on`), said by pai-peek every 5 s while it runs (on once its words socket listens; off at start in any other mode and when it stops), read by the voice and pa… */
-  readonly peek_monitor: Topic<"peek/monitor", PeekMonitor>;
   /** What the policy decided (policy.md): what it was about, the choice, its probability, the decision model's answer to each question by the question's name, who decided, how long the asking took, whet… */
   readonly policy_decisions: Topic<"policy/decisions", Decision>;
   /** privacy/observation */
@@ -529,6 +527,9 @@ export type AirFeel = "fresh" | "fine" | "stuffy" | "very_stuffy" | "unknown";
 
 /** What the air sensor read last (`air/state`). */
 export type AirState = { pm1_0?: number | null; pm2_5?: number | null; pm4_0?: number | null; pm10?: number | null; humidity?: number | null; temperature?: number | null; co2_ppm?: number | null; feel: AirFeel };
+
+/** How an answer that was said ended (`MindDecision::over`). */
+export type AnswerOver = "whole" | "cut";
 
 /** A call the model made, as checked by the voice (`apps/call`): `call` is the voice's own id for it, unique and never reused (the app's idempotency key), `name` the tool's own name and `args` its che… */
 export type AppCall = { call: string; app: string; name: string; args: unknown };
@@ -994,7 +995,7 @@ export type MindAct = { actor: Actor; verb: string; setting?: string | null };
 export type MindCause = "line" | "moment" | "repair";
 
 /** What the mind decided (`mind/decision`): names and closed settings, no words. */
-export type MindDecision = { id: string; cause: MindCause; cause_id: string; also?: Array<string>; acts?: Array<MindAct>; said: boolean; says?: Array<string>; quiet?: string | null; withheld?: Withheld | null };
+export type MindDecision = { id: string; cause: MindCause; cause_id: string; also?: Array<string>; acts?: Array<MindAct>; said: boolean; says?: Array<string>; quiet?: string | null; withheld?: Withheld | null; over?: AnswerOver | null };
 
 /** What the mind took of a moment, and whether it said anything. */
 export type MindMomentReply = { taken: Array<string>; said: boolean; why?: string | null; say?: string | null };
@@ -1069,9 +1070,6 @@ export type PatternKind = "breathe" | "candle" | "pulse" | "circle";
 
 /** Whether the lamp is paused (`robot/pause`), as the keeper was last told (`docs/keeper.md`, "Named states and the pause"). */
 export type Pause = { paused: boolean };
-
-/** pai-peek's mode. */
-export type PeekMonitor = { on: boolean };
 
 /** Actual human speech activity from the voice owner's detector, after its own echo/attention policy. */
 export type PersonActivity = { stamp: ClockStamp; session_id: string; turn: number; request: number; speaking: boolean };

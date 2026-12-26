@@ -564,29 +564,25 @@ def ask(at_s, text, messages=2):
                                                 + [{"role": "user", "content": text}]}}
 
 
-def note_scene(about_arg=True):
-    """A person arrives at 5 s; the stream's step keeps a note of the day and one about the owner."""
+def note_scene(what=check.DAY_NOTE, about=None):
+    """The day note is the only action left after the retired personal note is refused."""
     r = Recording().world(4.0)
     r.add(5.0, "world/events", {"kind": "arrived", "track": 1, "at_us": int(5 * S)})
-    about = {"about": "owner"} if about_arg else {}
+    notes = [{"kind": "note", "what": what, "args": {}}] if what else []
+    if about is not None:
+        notes.append({"kind": "note", "what": check.RETIRED_NOTE, "args": about})
     r.add(5.5, "thought/step", {"id": "s2", "at_us": int(5.5 * S), "cause": "change", "answers": ANSWERS,
-                                "actions": [{"kind": "note", "what": "he came back at ten", "args": {}},
-                                            {"kind": "note", "what": "he takes tea without sugar", "args": about}]})
+                                "actions": notes})
     r.world(25.0)
     return r
 
 
-def note_pages(folder, day_lines=("- 10:00 he came back at ten",), owner_lines=("- 2026-12-23 he takes tea without sugar",)):
-    """Memory's pages folder as the run leaves it: today's page and the owner's."""
+def note_pages(folder, day_lines=("- 10:00 " + check.DAY_NOTE,)):
+    """The fresh scene's pages. No owner's page is needed."""
     today = datetime.date.today().isoformat()
-    for sub in ("days", "people"):
-        os.makedirs(os.path.join(folder, sub), exist_ok=True)
-    if day_lines is not None:
-        with open(os.path.join(folder, "days", f"{today}.md"), "w") as out:
-            out.write(f"# {today}\n\n" + "".join(line + "\n" for line in day_lines))
-    if owner_lines is not None:
-        with open(os.path.join(folder, "people", "owner.md"), "w") as out:
-            out.write("# owner\n\n" + "".join(line + "\n" for line in owner_lines))
+    os.makedirs(os.path.join(folder, "days"), exist_ok=True)
+    with open(os.path.join(folder, "days", f"{today}.md"), "w") as out:
+        out.write(f"# {today}\n\n" + "".join(line + "\n" for line in day_lines))
     return folder
 
 
@@ -610,17 +606,24 @@ def note_test():
     with tempfile.TemporaryDirectory() as folder:
         expect("thought-note: a note of the day missing from today's page fails",
                run(note_scene(), note_pages(folder, day_lines=())), 1, "FAIL note-on-todays-page")
-    with tempfile.TemporaryDirectory() as folder:
-        expect("thought-note: no owner's page fails", run(note_scene(), note_pages(folder, owner_lines=None)), 1,
-               "FAIL about-on-owners-page")
-    with tempfile.TemporaryDirectory() as folder:
-        expect("thought-note: the note about the owner on today's page too fails",
-               run(note_scene(), note_pages(folder, day_lines=("- 10:00 he came back at ten",
-                                                               "- 10:00 he takes tea without sugar"))), 1,
-               "FAIL about-not-on-todays-page")
-    with tempfile.TemporaryDirectory() as folder:
-        expect("thought-note: a note with no about fails", run(note_scene(about_arg=False), note_pages(folder)), 1,
-               "FAIL notes-typed")
+    for target in ({"about": "owner"}, {}):
+        expect(f"thought-note: personal action with {target} fails", run(note_scene(about=target)), 1,
+               "FAIL only-day-note")
+    expect("thought-note: wrong surviving note fails", run(note_scene(check.RETIRED_NOTE)), 1, "FAIL only-day-note")
+    expect("thought-note: dropping both notes fails", run(note_scene(None)), 1, "FAIL only-day-note")
+    for page in ("days/" + datetime.date.today().isoformat() + ".md", "people/owner.md", "learned/p-example.md",
+                 "learned.md"):
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(note_pages(folder), page)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "a") as out:
+                out.write(f"- 10:00 {check.RETIRED_NOTE}\n")
+            expect(f"thought-note: personal note on {page} fails", run(note_scene(), folder), 1,
+                   "FAIL personal-note-refused")
+    with open(os.path.join(HERE, "../../crates/sim/scenes/thought-note.thought.json"), encoding="utf-8") as source:
+        actions = json.load(source)["turns"][0]["say"].splitlines()
+        for line in ("- note: today: " + check.DAY_NOTE, "- note: about them: " + check.RETIRED_NOTE):
+            expect("thought-note: the script still asks for " + line, (0, str(line in actions)), 0, "True")
     with tempfile.TemporaryDirectory() as folder:
         expect("thought-note: an opening without yesterday's page fails", run(note_scene(), note_pages(folder),
                                                                                asked=(plain,)), 1,
@@ -1772,6 +1775,75 @@ def first_minute_test():
     expect("slide-sleeps: a feeling that stays awake fails", slide_sleeps(settles=False), 1, "FAIL settles")
     expect("slide-sleeps: a body left standing fails", slide_sleeps(lies=False), 1, "FAIL lies-down")
     expect("slide-sleeps: a body that never gets up fails", slide_sleeps(rises=False), 1, "FAIL gets-up")
+    def slide_waits(asleep_says=False, answers=False, plants=1, hears=True, early=False):
+        r = Recording().world(4.0).add(5.0, "gate/muted", {"muted": False})
+        line = lambda at, text: r.add(at, "voice/line", {"by": "lamp", "text": text})
+        shut = lambda at, until: r.add(at, "gate/muted", {"muted": True, "reason": "sleep"}).add(until, "gate/muted", {"muted": False})
+        r.add(15.6, "gate/muted", {"muted": True, "reason": "sleep"})
+        if asleep_says:
+            line(18.0, "Hello?")
+        r.add(25.0, "gate/muted", {"muted": False})
+        if answers:
+            line(26.0, "Just after ten.")
+        r.add(40.0, "gate/muted", {"muted": True, "reason": "sleep"})
+        if early:
+            line(46.0, "Time for the call.")
+        r.add(65.0, "gate/muted", {"muted": False})
+        if not early:
+            line(67.0, "Time for the call.")
+        for i in range(plants):
+            line(70.0 + i, "Water the plant.")
+        shut(90.0, 96.0)
+        if hears:
+            line(98.0, "It's Thursday.")
+        return r.run("slide-waits")
+    expect("slide-waits: passes", slide_waits(), 0, "PASS due-told-once")
+    expect("slide-waits: words behind a closed slide fail", slide_waits(asleep_says=True), 1, "FAIL says-nothing-closed")
+    expect("slide-waits: an answer to the question it cut fails", slide_waits(answers=True), 1, "FAIL cut-stays-cut")
+    expect("slide-waits: a reminder never told fails", slide_waits(plants=0), 1, "FAIL due-told-once")
+    expect("slide-waits: a reminder told twice fails", slide_waits(plants=2), 1, "FAIL due-told-once")
+    expect("slide-waits: a reminder told behind it fails", slide_waits(early=True), 1, "FAIL due-told-once")
+    expect("slide-waits: a line lost as it opens fails", slide_waits(hears=False), 1, "FAIL hears-as-it-opens")
+    def slide_job(told=1, early=False, answers=False, ends=35.0):
+        r = Recording().world(4.0).add(5.0, "gate/muted", {"muted": False})
+        line = lambda at, text: r.add(at, "voice/line", {"by": "lamp", "text": text})
+        r.add(22.0, "gate/muted", {"muted": True, "reason": "sleep"})
+        for at in (ends, 36.0) if early else (ends,):
+            if at == ends:
+                r.outcome(at, "d1-a1", "l1", who="tasks", what="run.x")
+            else:
+                line(at, "Your notes are tidy.")
+        r.add(45.0, "gate/muted", {"muted": False})
+        for i in range(told):
+            line(48.0 + i, "Your notes are tidy.")
+        r.add(66.0, "gate/muted", {"muted": True, "reason": "sleep"}).add(80.0, "gate/muted", {"muted": False})
+        if answers:
+            line(82.0, "Just after ten.")
+        return r.run("slide-job")
+    expect("slide-job: passes", slide_job(), 0, "PASS told-once")
+    expect("slide-job: news never told fails", slide_job(told=0), 1, "FAIL told-once")
+    expect("slide-job: news told twice fails", slide_job(told=2), 1, "FAIL told-once")
+    expect("slide-job: news told behind the slide fails", slide_job(told=0, early=True), 1, "FAIL says-nothing-closed")
+    expect("slide-job: an answer to the question it cut fails", slide_job(answers=True), 1, "FAIL cut-stays-cut")
+    def slide_look(pictures=(35.5, 65.5), says=(70.0,)):
+        r = Recording().world(4.0).add(5.0, "gate/muted", {"muted": False})
+        r.add(15.8, "gate/muted", {"muted": True, "reason": "sleep"}).add(25.0, "gate/muted", {"muted": False})
+        r.add(36.8, "gate/muted", {"muted": True, "reason": "sleep"})
+        for at in sorted((50.0, *says)):
+            if at == 50.0:
+                r.add(at, "gate/muted", {"muted": False})
+            else:
+                r.add(at, "voice/line", {"by": "lamp", "text": "I see a page."})
+        part = {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64,/9j/"}}
+        asks = [{"at_ms": 1, "turn": 0, "scene_us": int(at * S), "body": {"messages": [{"role": "user", "content": [part]}]}} for at in pictures]
+        r.files = {"model.jsonl": "".join(json.dumps(a) + "\n" for a in asks)}
+        return r.run("slide-look", "--asked", "{dir}/model.jsonl")
+    expect("slide-look: passes", slide_look(), 0, "PASS looks-again")
+    expect("slide-look: a picture sent behind the slide fails", slide_look(pictures=(17.0, 35.5, 65.5)), 1, "FAIL no-picture-closed")
+    expect("slide-look: no picture at the model as it closed doesn't make the case", slide_look(pictures=(65.5,)), 1, "FAIL case-at-the-model")
+    expect("slide-look: an answer to what it cut fails", slide_look(says=(52.0, 70.0)), 1, "FAIL looks-again")
+    expect("slide-look: an answer behind the slide fails", slide_look(says=(38.0, 70.0)), 1, "FAIL says-nothing-closed")
+    expect("slide-look: deaf afterwards fails", slide_look(says=()), 1, "FAIL looks-again")
     expect("slide-sleeps: a sense open meanwhile fails", slide_sleeps(leaks=True), 1, "FAIL senses-shut")
 
     r = Recording().world(4.0)

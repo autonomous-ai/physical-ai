@@ -396,7 +396,7 @@
       if (d) for (const map of [this.requests, this.turns, this.outcomes]) for (const k of map.keys()) if (parent(k) === d[1].id) ids.add(k);
       for (const map of [this.requests, this.outcomes]) for (const [k, v] of map) if (v.some(([, b]) => b.cause === id)) ids.add(k);
       for (const k of turn && turn.turn.asked || []) ids.add(k);
-      const came = this.answered([id], [...ids].sort().map(k => this.whole(k)), d ? d[1].id : id), at = d ? d[0] : turn ? turn.end : h.at;
+      const came = this.answered([id], [...ids].sort().map(k => this.whole(k)), d ? d[1].id : id), at = d ? decisions.find(([, b]) => b.id === d[1].id)[0] : turn ? turn.end : h.at;
       return { kind: "line", id, number: number(id), title: "line " + number(id), at: h.start, end: Math.max(at, ...came.map(a => a.outcome ? a.outcome.at : 0)), result: turn && turn.ended && !came.length ? turn.result : this.result(came),
                took: m ? m.end_ms : turn ? turn.took : null, had: this.had(h.at, h.start - 5000, null, [id], words, null, null, { n: d ? d[1].happened_n : turn ? turn.body.happened_n : null, at }),
                made: { answers: [], decision: d ? d[1] : null, model: m || null, raw: d ? d[1] : turn ? turn.turn : null, turn: turn ? turn.turn : null, ended: turn ? turn.ended : null }, came };
