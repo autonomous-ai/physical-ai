@@ -136,14 +136,19 @@ pub const ROBOT_TOOLS: [RobotTool; 18] = [
                 ToolCaller::Talk => &["to"],
                 ToolCaller::Thinking | ToolCaller::Agent => &["to", "seconds"],
             };
-            object(
-                json!({
-                    "to": {"type": "string", "enum": to},
-                    "seconds": {"type": "integer", "minimum": 1, "maximum": 86_400},
-                    "pattern": {"type": "string", "enum": ["breathe", "candle", "pulse"]},
-                }),
-                required,
-            )
+            let mut inputs = json!({
+                "to": {"type": "string", "enum": to},
+                "seconds": {"type": "integer", "minimum": 1, "maximum": 86_400},
+                "pattern": {"type": "string", "enum": ["breathe", "candle", "pulse"]},
+            });
+            // The mind alone knows that nobody is there: a person's ask is a person's, and an agent sees no room.
+            if caller == ToolCaller::Thinking {
+                inputs["until_someone"] = json!({
+                    "type": "boolean",
+                    "description": "For while nobody is there: as it was again the moment somebody comes.",
+                });
+            }
+            object(inputs, required)
         },
     },
     RobotTool {

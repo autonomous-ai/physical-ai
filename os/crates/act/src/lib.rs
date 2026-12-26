@@ -5040,16 +5040,18 @@ mod tests {
             .expect("the light is asked");
         assert_eq!(call.body["said_us"], 6);
         light.reply(call, Ok(json!({"ok": true}))).unwrap();
-        // A skill's, in a run a person asked for, is the skill's: a stop ends it.
+        // A skill's, in a run a person asked for, is the skill's: a stop ends it. One for while nobody is there
+        // says so to the light, which gives it back as somebody comes.
         let mut skills = ActRequest {
             id: "c-3".into(),
             at_us: 8,
             from: pai_msgs::ActFrom::Skill,
             ..written
         };
-        skills.action.args =
-            serde_json::from_value(json!({"to": "blue", "seconds": 60, "source": "skill:tea"}))
-                .unwrap();
+        skills.action.args = serde_json::from_value(json!({
+            "to": "off", "seconds": 60, "until_someone": true, "source": "skill:light-out",
+        }))
+        .unwrap();
         skills.check().unwrap();
         let taken = act.weigh(&skills, &gate, 9);
         act.taken(&skills, taken, 9);
@@ -5058,6 +5060,10 @@ mod tests {
             .unwrap()
             .expect("the light is asked");
         assert_eq!(call.body["said_us"], Value::Null);
+        assert_eq!(
+            call.body["args"],
+            json!({"to": "off", "seconds": 60, "until_someone": true})
+        );
         light.reply(call, Ok(json!({"ok": true}))).unwrap();
         assert!(actions.recv(Duration::from_millis(50)).unwrap().is_none());
         let _ = std::fs::remove_dir_all(&root);

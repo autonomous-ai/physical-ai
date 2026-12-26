@@ -38,6 +38,7 @@ It decides which light the ring shows while the lamp rests, and says it on `ligh
 | `voice/level` (not yet) | kept | not yet: `pai-voice` |
 | `voice/progress` (not yet) | kept | `pai-voice` |
 | `voice/state` | – | `pai-speak`, `pai-voice` |
+| `world/state` | kept | `pai-world` |
 
 ## What it writes
 
