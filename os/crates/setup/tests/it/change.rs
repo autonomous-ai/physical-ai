@@ -1432,6 +1432,38 @@ fn lamp_voice_may_ask_only_the_language_or_the_voice() {
     }
 }
 
+/// "Forget everything about me" (contract 0.297): the mind has the name or the town cleared, and can
+/// set neither, nor anything else.
+#[test]
+fn the_mind_may_only_clear_the_name_or_the_town() {
+    let clears = [r#"{"person_name":""}"#, "{\"owner_place\": null}\n"];
+    for line in clears {
+        assert!(change::mind_asker_may(line), "{line}");
+    }
+    let root = Root::new();
+    let config = root.config();
+    for (line, done) in clears
+        .into_iter()
+        .zip([json!({"name": ""}), json!({"cleared": true})])
+    {
+        assert_eq!(run(&config, true, line).0, json!({"done": done}), "{line}");
+    }
+    for line in [
+        r#"{"person_name":"Lan"}"#,
+        r#"{"person_name":null}"#,
+        r#"{"person_name":" "}"#,
+        r#"{"owner_place":{"name":"Hue","lat":16.5,"lon":107.6,"set_at":1}}"#,
+        r#"{"person_name":"","owner_place":null}"#,
+        r#"{"display_name":""}"#,
+        r#"{"language":"fr"}"#,
+        r#"{"shutdown":"lamp"}"#,
+        r#"["person_name",""]"#,
+        "",
+    ] {
+        assert!(!change::mind_asker_may(line), "{line}");
+    }
+}
+
 #[test]
 fn the_helper_answers_one_line_and_never_journals_a_name() {
     let root = Root::new();

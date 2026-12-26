@@ -97,13 +97,20 @@ pub fn forget(actors: &dyn Actors, person: &str, ask: &str) -> Value {
     );
     if kept["owner"] == true {
         let sessions = actors.ask(FORGET_SESSIONS, &format!("{ask}-s"), &json!({}));
-        part("what your agent and they worked on", sessions.is_ok());
-        for (what, change) in [
-            ("the town they set in the app", json!({"owner_place": null})),
-            ("the name typed in at setup", json!({"person_name": ""})),
-        ] {
-            part(what, actors.set_up(&change).is_ok());
-        }
+        part(
+            "what your agent and they worked on",
+            // Whether there was any.
+            sessions.is_ok_and(|answer| answer["forgotten"].is_boolean()),
+        );
+        part(
+            "the town they set in the app",
+            actors.set_up(&json!({"owner_place": null})).is_ok(),
+        );
+        // Memory knows by the name who set the lamp up: last, and once the rest is gone, so that
+        // asking again finishes it.
+        let rest = not_gone.is_empty();
+        let named = rest && actors.set_up(&json!({"person_name": ""})).is_ok();
+        if named { &mut gone } else { &mut not_gone }.push("the name typed in at setup");
     }
     let mut told = json!({"ok": not_gone.is_empty(), "gone": gone,
         "you_still_know": "their face, and their name with it: forget_face takes that too, if they ask"});
@@ -121,5 +128,5 @@ pub fn forget(actors: &dyn Actors, person: &str, ask: &str) -> Value {
 /// Memory didn't say that it had let go.
 fn nothing_went(why: &str) -> Value {
     json!({"ok": false, "why": why,
-        "next": "It didn't work. Don't say that anything is gone. They can ask again."})
+        "next": "It didn't work: you have no word that anything is gone. They can ask again."})
 }

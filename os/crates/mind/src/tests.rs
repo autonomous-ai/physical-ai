@@ -9784,7 +9784,7 @@ async fn an_answer_to_words_of_harm_makes_no_room() {
 #[tokio::test]
 async fn an_answer_that_a_place_to_turn_is_to_follow_makes_no_room() {
     let ((mind, _, _, stage, _), ..) = a_story_with_the_tea_ready(true);
-    mind.care_turn("I want to die");
+    mind.care_turn(&line("l-0", "I want to die"));
     let place = mind.place_told().line;
     let story = mind.hear_aloud(said_ago("h-1.2-3", "tell me a long story", 2));
     let told = tokio::time::timeout(Duration::from_millis(1_000), story).await;
@@ -14114,17 +14114,24 @@ async fn what_could_not_be_forgotten_is_said() {
     let (stage, said) = everything(refused, Ok(json!({"ok": true})), &yes_to_it()).await;
     assert_eq!(stage.asked().len(), 1);
     assert!(
-        said[3].contains("Don't say that anything is gone"),
+        said[3].contains("no word that anything is gone"),
         "{}",
         said[3]
     );
-    let gone = json!({"ok": true, "removed": 12, "owner": false});
-    let (_, said) = everything(gone, Err("no_answer".into()), &yes_to_it()).await;
-    assert!(
-        said[3].contains(r#""not_gone":["their reminders and timers"]"#),
-        "{}",
-        said[3]
-    );
+    // The name typed in at setup stays with it: memory knows by it who may ask for the rest again.
+    for (owner, not_gone, asked) in [
+        (false, r#""not_gone":["their reminders and timers"]"#, 2),
+        (
+            true,
+            r#""not_gone":["their reminders and timers","the name typed in at setup"]"#,
+            4,
+        ),
+    ] {
+        let gone = json!({"ok": true, "removed": 12, "owner": owner});
+        let (stage, said) = everything(gone, Err("no_answer".into()), &yes_to_it()).await;
+        assert!(said[3].contains(not_gone), "{}", said[3]);
+        assert_eq!(stage.asked().len(), asked, "{:?}", stage.asked());
+    }
 }
 
 const IT_WAS_ASKED: &str = "you asked whether to forget everything about them";
@@ -14155,7 +14162,7 @@ async fn everything(
     let stage = Stage::default()
         .answering(acts::MEMORY_FORGET, Ok(memory))
         .answering(acts::SCHEDULE_CALL, schedule)
-        .answering(acts::FORGET_SESSIONS, Ok(json!({"ok": true})));
+        .answering(acts::FORGET_SESSIONS, Ok(json!({"forgotten": true})));
     let done = Ok(json!({"ok": true}));
     stage.replies.lock().unwrap().insert("set_up", done);
     let (mind, model, _, stage) = remembering(turns.clone(), stage);
@@ -14172,4 +14179,32 @@ async fn everything(
         .iter()
         .map(|ask| format!("{} {}", ask.system, json!(ask.messages)).replace("\\\"", "\""));
     (stage, given.collect())
+}
+
+/// What was set up is changed by its helper alone: one line to it, and gone only once it says so.
+#[test]
+fn what_was_set_up_is_gone_once_its_helper_says_done() {
+    use std::io::{BufRead, BufReader, Write};
+    let root = tempfile::Builder::new()
+        .prefix("su")
+        .tempdir_in("/tmp")
+        .unwrap();
+    let socket = root.path().join("change.sock");
+    let change = json!({"owner_place": null});
+    assert!(acts::set_up_at(&socket, &change).is_err(), "nobody there");
+    let helper = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+    let serve = std::thread::spawn(move || {
+        [r#"{"done":{"cleared":true}}"#, r#"{"refused":"off"}"#, ""].map(|answer| {
+            let (mut asker, _) = helper.accept().unwrap();
+            let mut line = String::new();
+            BufReader::new(&asker).read_line(&mut line).unwrap();
+            writeln!(asker, "{answer}").unwrap();
+            line
+        })
+    });
+    assert_eq!(acts::set_up_at(&socket, &change), Ok(()));
+    assert_eq!(acts::set_up_at(&socket, &change), Err("refused".into()));
+    assert!(acts::set_up_at(&socket, &change).is_err());
+    let lines = serve.join().unwrap();
+    assert_eq!(lines[0], "{\"owner_place\":null}\n");
 }

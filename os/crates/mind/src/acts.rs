@@ -1113,11 +1113,12 @@ fn private(bus: &Bus, name: &str, stem: &str, _service: Service) -> io::Result<C
 }
 
 /// `pai-setup change`'s socket, for the group the mind is in
-/// (`deploy/product/pai-setup-change.socket`): the helper checks what is asked of it itself.
+/// (`deploy/product/pai-setup-change.socket`). The helper takes two lines of the mind's and no other:
+/// the person's name and their town, gone (`pai_setup::change::mind_asker_may`).
 const SET_UP: &str = "/run/pai-setup-change/change.sock";
 
 /// One line to the helper at `socket`, and its one answer.
-fn set_up_at(socket: &Path, change: &Value) -> Result<(), String> {
+pub(crate) fn set_up_at(socket: &Path, change: &Value) -> Result<(), String> {
     use std::io::{BufRead, BufReader, Read, Write};
     let asked = || -> io::Result<Value> {
         let mut stream = std::os::unix::net::UnixStream::connect(socket)?;
@@ -1129,7 +1130,7 @@ fn set_up_at(socket: &Path, change: &Value) -> Result<(), String> {
         Ok(serde_json::from_str(&answer)?)
     };
     match asked() {
-        Ok(answer) if answer["ok"] == true => Ok(()),
+        Ok(answer) if answer["done"].is_object() => Ok(()),
         Ok(_) => Err("refused".to_owned()),
         Err(error) => Err(code(&error)),
     }
