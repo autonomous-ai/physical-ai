@@ -1436,7 +1436,7 @@ between the look and the open fails the same way). The app shows FILES for every
   the owner's desk-noticing yes stands (the owner's call, 23 Nov on
   #7668), as `pai-skills` then gives them the topic. That yes is taken
   from `consent/state` as `pai-skills` takes it (`pai_msgs::ConsentFollow`,
-  the voice's service alone, subscriber `cloud_consent`, followed from
+  `pai-setup-settings.service` alone, subscriber `cloud_consent`, followed from
   pai-cloud's start with the switch on; #10709), never from
   `seen-activity.json`: none heard, run out or a no is false.
   Left out of every other row, and of every row with the switch off, so
@@ -3412,7 +3412,7 @@ since the first builder's yes on 9 Nov, its lamp check still owed. Both yeses st
   reset never matches after it; the state file stays. The
   reset also unlinks the app, and the connection's clean start means
   nothing queued for the lamp while it was away is delivered later.
-- **Effect.** The voice says each change on `consent/state` at once
+- **Effect.** Setup's settings program says each change on `consent/state` at once
   (its watch on the folder sees the helper's write), and every reader
   follows it there with no restart: a no within a second, a yes within
   two (pai-ears' first room sounds yes loads its model then;

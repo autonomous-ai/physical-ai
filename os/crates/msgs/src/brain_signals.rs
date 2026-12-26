@@ -84,6 +84,29 @@ pub struct WorldSignals {
     /// `gone`, also one never heard. Absent for pai-world's first 3 s, until it has spoken.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mind: Option<MindState>,
+    /// The line of a person's the lamp answers now (contract 0.162). Absent while it answers nobody.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub talk: Option<WorldTalk>,
+}
+
+/// The talk under way (contract 0.162): the line the talk is at (`talk/state`), else the one the voice
+/// still answers (`voice/now`), with the talk's own words to it. What the person said is in
+/// `happened`, by the line.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WorldTalk {
+    pub line: String,
+    /// Since when it is answered.
+    pub since_us: u64,
+    /// The answer so far, also what the voice has still to say; empty before its first words, and once
+    /// memory forgot something since it began.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub said: String,
+    /// [`crate::TalkState::withheld`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub withheld: Option<crate::memory_record::Withheld>,
+    /// [`crate::TalkState::forgot_us`], of an answer whose words are here.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub forgot_us: Option<u64>,
 }
 
 /// A message that has no time of its own, and when it was said.
@@ -179,6 +202,9 @@ impl WorldSignals {
             if line.r#final {
                 return invalid("signals.line is a line still being said".into());
             }
+        }
+        if let Some(talk) = &self.talk {
+            check_id("signals.talk.line", &talk.line)?;
         }
         Ok(())
     }

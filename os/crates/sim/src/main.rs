@@ -1086,6 +1086,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         // On a scene's clock pai-sim says `controls/state` itself: the real pai-controls keeps the host's (controls.rs).
         if let Some(clock) = scene {
             let bus = voice_bus.clone();
+            pai_sim::units::standing_in("pai-controls.service", "pai");
             threads.push(spawn_named("scene controls", move || {
                 if let Err(error) = pai_sim::controls::on_a_scene(&bus, &clock) {
                     eprintln!("pai-sim: controls/state on the scene's clock ended: {error}");
@@ -1101,8 +1102,8 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                 eprintln!("pai-sim: the volume ended: {error}");
             }
         }));
-        // `--settings`: the settings' keepers, played; with a real voice it keeps its own.
-        if real_voice.is_none() && args.iter().any(|arg| arg == pai_sim::kept_settings::FLAG) {
+        // `--settings`: the settings' keepers, played, beside a real voice too, which keeps none.
+        if args.iter().any(|arg| arg == pai_sim::kept_settings::FLAG) {
             let bus = bus.clone();
             let helper = args
                 .iter()
