@@ -2671,6 +2671,7 @@ Fields of `SpeakerPlayed` (`crates/msgs/src/speaker_play.rs`):
 | `start_us` | integer | µs | When they sounded, on the lamp's clock, by how much the card still had to play. |
 | `end_us` | integer | µs | — |
 | `level` | number | 0 to 1 | How loud, 0 to 1, for the ring and the body. |
+| `coming` | list of number (may be absent) | — | How loud the ask goes on right after `end_us`, one for each `SpeakerPlayed::STRETCH`, as far as `pai-sound` has it in hand (contract 0.291): the head needs a moment to get to a word. |
 | `ended` | one of `whole`, `dropped`, `failed` (may be absent) | — | Once the ask is over. |
 
 Example values (made up from the type, not from a lamp):
@@ -2683,6 +2684,9 @@ Example values (made up from the type, not from a lamp):
   "start_us": 1,
   "end_us": 1,
   "level": 0.5,
+  "coming": [
+    0.5
+  ],
   "ended": "whole"
 }
 ```
