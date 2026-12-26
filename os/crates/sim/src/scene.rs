@@ -32,7 +32,7 @@
 //! - `photo NAME`: somebody has added the first face's from a photo, as `NAME`. The eyes answer for it as on a lamp
 //!   (`eyes/known`, and `photo_*` on `eyes/who`): to be asked about, then known on a yes, gone on a no; and they
 //!   tell `pai-memory` the name.
-//!   Not with `--kit`, whose own stand-in answers on `eyes/who`.
+//!   With `--kit`, whose own stand-in answers on `eyes/who`, only beside `--eyes-by-scene`.
 //! - `pass UNTIL`: the time from now until then goes by at once, with nothing played in it: an hour or a night with nobody
 //!   there, in a scene at real time. The scene's clock jumps, so what was said before it is that old after it.
 //! - `sit`: they sit down; the sitting is counted from here (`sitting_s`).

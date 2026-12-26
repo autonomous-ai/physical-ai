@@ -1,7 +1,7 @@
 # Nobody's name was typed as this lamp was set up, so nobody is known to have done it (contract 0.366). Lan is remembered, from a
 # photo. From then on the talk is told that it doesn't know who set it up; Lan says that it was her, is asked, and says yes. Then the
 # lamp knows it, under her id alone, and is told no more that it doesn't. Run it with
-# `pai-sim run DIR --full --brain --mind-script who-set-up.model.json --thought-script photo-question.thought.json`.
+# `pai-sim run DIR --kit --full --brain --eyes-by-scene --mind-script who-set-up.model.json --thought-script photo-question.thought.json`.
 0:03 photo Lan
 0:03 arrive
 0:18 speak 0:20 Hey Lamp, yes, please remember me.
