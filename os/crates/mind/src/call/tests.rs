@@ -551,8 +551,8 @@ fn a_stop_belongs_to_the_line_first_said_with_its_words() {
         call.words(&line, 100 * S + after_ms * MS);
         (said(&mut call, 100 * S + after_ms * MS), call.to_ask())
     };
-    // Written wrong, it's still the stop: never answered.
-    assert!(come(1_950, "Top.").1.is_empty());
+    // Written wrong, the model is asked, told what it sounded like; with no word nobody is.
+    assert_eq!(come(1_950, "Top.").1, ["l-1"]);
     assert!(come(1_950, "").1.is_empty());
     // Written right, it's a stop.
     let (stopped, asked) = come(1_950, "Stop.");
@@ -902,9 +902,9 @@ fn a_hearing_with_no_word_named_is_said_as_the_words_tell() {
     for (text, then) in [
         ("Wait.", (false, pause, true)),
         ("Stop.", (false, stop, true)),
-        ("Wait, what time is it?", (false, None, true)),
-        // One written wrong: the pause stands.
-        ("Top.", (false, pause, true)),
+        ("Wait, what time is it?", (false, None, false)),
+        // One written wrong, maybe: the model is asked, and it is not known yet.
+        ("Top.", (false, None, false)),
     ] {
         let mut call = over_its_words();
         assert!(stop_heard(&mut call, None, 100 * S + 400 * MS));
@@ -971,7 +971,7 @@ fn a_stop_heard_in_a_sound_with_no_words_was_none() {
 /// The name alone set the stop model off, and `pai-name` missed it.
 #[test]
 fn a_call_by_the_name_alone_taken_for_a_stop_is_no_stop() {
-    for (text, stop) in [("Lamp.", false), ("", true), ("Clamp.", true)] {
+    for (text, stop) in [("Lamp.", false), ("", true), ("Clamp.", false)] {
         let mut call = over_its_words();
         stop_heard(&mut call, None, 101 * S);
         take(&mut call, 101 * S);
@@ -986,6 +986,88 @@ fn a_call_by_the_name_alone_taken_for_a_stop_is_no_stop() {
     words(&mut call, "l-1", "", 102 * S);
     let paused = [("l-1".into(), false, Some(CallKind::Pause))];
     assert_eq!(said(&mut call, 102 * S), paused);
+}
+
+/// "Stop!" over a light show, heard at 0.96 and written "So.", and the show went on (the test lamp,
+/// 26 Dec): one other word left the pause standing, and nobody was asked. Now the model is, told
+/// what the sound was like, and what it says is done.
+#[test]
+fn a_stop_written_as_another_word_is_what_the_model_says_it_was() {
+    let (pause, stop) = (Some(CallKind::Pause), Some(CallKind::Stop));
+    for (over, lamp) in [
+        (over_its_words as fn() -> Call, "speaks"),
+        (over_a_move, "moves"),
+    ] {
+        for (said_of_it, at_once, settled) in [
+            (Answer::Asks(CallKind::Stop), vec![stop], (stop, false)),
+            (Answer::Asks(CallKind::Pause), vec![pause], (pause, false)),
+            (Answer::ForTheLamp, vec![None], (None, true)),
+            (Answer::NotForIt, vec![None], (None, false)),
+            // Nobody could say: what was heard stands, as where no word came.
+            (Answer::NobodyKnows, vec![pause], (pause, false)),
+        ] {
+            let mut call = over();
+            assert!(!call.sounds("l-1").stop);
+            stop_heard(&mut call, None, 101 * S);
+            assert_eq!(said(&mut call, 101 * S), []);
+            words(&mut call, "l-1", "So.", 102 * S);
+            assert_eq!(said(&mut call, 102 * S), waits("l-1"), "{lamp}");
+            assert!(call.sounds("l-1").stop);
+            answer(&mut call, "l-1", said_of_it);
+            let verdicts = call.take(103 * S);
+            let (last, first) = verdicts.split_last().unwrap();
+            let first: Vec<_> = first.iter().map(|verdict| verdict.kind).collect();
+            assert_eq!(first, at_once, "{lamp}, {said_of_it:?}");
+            assert!(last.settled && last.stop_sound, "{last:?}");
+            assert_eq!((last.kind, last.called.open), settled, "{said_of_it:?}");
+            assert!(
+                call.take(104 * S).is_empty(),
+                "{lamp}, {said_of_it:?}: once"
+            );
+        }
+    }
+}
+
+/// Asked at a pause before the stop was heard in the line, the model was told nothing of it: its
+/// answer settles nothing.
+#[test]
+fn an_answer_from_before_the_stop_was_heard_is_not_taken() {
+    let mut call = over_a_move();
+    at_a_pause(&mut call, "l-1", "So.", 100 * S + 400 * MS);
+    assert_eq!(call.pauses_to_ask().len(), 1);
+    assert!(call.answered_at_a_pause("l-1", 100 * S + 400 * MS, Answer::NotForIt));
+    stop_heard(&mut call, None, 101 * S);
+    take(&mut call, 101 * S);
+    words(&mut call, "l-1", "So.", 102 * S);
+    assert_eq!(said(&mut call, 102 * S), waits("l-1"));
+    answer(&mut call, "l-1", Answer::Asks(CallKind::Stop));
+    assert_eq!(settled_of(&mut call, 103 * S).kind, Some(CallKind::Stop));
+}
+
+/// "Lamp, stop." just after an answer, and a remark chosen before it began a tenth of a second
+/// after its sound was heard: the words came later than the remark, and the verdict stayed a pause
+/// (the test lamp, 26 Dec). A stop heard in the sound was asked before the remark, and ends it.
+#[test]
+fn a_stop_heard_before_a_remark_began_ends_it_when_the_words_tell() {
+    let stop = Some(CallKind::Stop);
+    for (heard, then) in [
+        (true, vec![("l-1".into(), false, stop)]),
+        (false, waits("l-1")),
+    ] {
+        let mut call = Call::new();
+        spoke_until(&mut call, 100 * S);
+        // Its move goes on past its words.
+        call.acting(100 * S);
+        begun(&mut call, "l-1", 100 * S + 200 * MS);
+        if heard {
+            assert!(stop_heard(&mut call, None, 100 * S + 900 * MS));
+        }
+        take(&mut call, 100 * S + 900 * MS);
+        call.unshown(Some("remark"), 101 * S);
+        call.turn("l-1", TurnState::Ended, 101 * S + 200 * MS);
+        words(&mut call, "l-1", "Land. Stop.", 102 * S);
+        assert_eq!(said(&mut call, 102 * S), then, "heard: {heard}");
+    }
 }
 
 /// What the journal tells of a paused line, as its words come.

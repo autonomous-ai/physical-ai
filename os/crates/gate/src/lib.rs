@@ -22,10 +22,12 @@
 //!   stopped, and when (the PM's 8078240533, 4: a lamp told to stop in the evening
 //!   greeted nobody in the morning).
 //! - A stop word `pai-stop` hears over something to stop (`stop/heard`,
-//!   contract 0.308) may be a "wait", or neither: `gate/hold` holds `move`
-//!   (why `maybe_stop`) at once, until `pai-mind` says by the line's words what
-//!   it was, for [`GateStop::HOLDS`] at most. With no mind there to say it, it
-//!   was a stop: the first second of a stop waits for no judgment.
+//!   contract 0.308) may be a "wait", or neither: `gate/hold` holds `move` and
+//!   `speak` (why `maybe_stop`) at once, until `pai-mind` says what it was, by
+//!   the line's words or by the model that is asked about them, for
+//!   [`GateStop::HOLDS`] at most. So the lamp is still already if it was one,
+//!   and doesn't begin a remark of its own over it. With no mind there to say
+//!   it, it was a stop: the first second of a stop waits for no judgment.
 //!
 //! The senses open only on a reading that says open, so the gate never says
 //! open where today's voice would stay muted (contract 0.2). A lamp built
@@ -163,14 +165,14 @@ impl Gate {
     }
 
     /// A stop word heard (`stop/heard`) at `now_us`: over something to stop, the
-    /// motors are held for it.
+    /// lamp is held for it.
     pub fn heard(&mut self, heard: &StopHeard, now_us: u64) {
         if !heard.over.is_nothing() {
             self.maybe_us = Some(now_us);
         }
     }
 
-    /// Whether the motors are held for a word that may be a stop.
+    /// Whether the lamp is held for a word that may be a stop.
     fn maybe(&self, now_us: u64) -> Option<u64> {
         self.maybe_us
             .filter(|at_us| now_us.saturating_sub(*at_us) < GateStop::HOLDS.as_micros() as u64)
@@ -278,7 +280,8 @@ impl Gate {
         }
         let (mut scopes, mut why) = (Vec::new(), None);
         if self.maybe(now_us).is_some() {
-            scopes.push(GateScope::Move.as_str().to_owned());
+            scopes
+                .extend([GateScope::Move, GateScope::Speak].map(|scope| scope.as_str().to_owned()));
             why = Some(GateHold::MAYBE_STOP.to_owned());
         }
         GateHold { scopes, why }

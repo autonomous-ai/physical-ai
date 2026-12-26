@@ -22,9 +22,9 @@ Khi có người nhấc tay đèn, khớp vẫn trở về mục tiêu nghỉ tr
 
 Hai loại tải là của chính thân đèn, không bao giờ là tay người:
 
-- **Tải do đế tự xoay và do nâng đầu đèn.** Động cơ chạy càng nhanh thì càng tốn lực, nên mỗi đơn vị (count) một giây mà
-  khớp thật sự xoay về phía đích được trừ 0,25 trước khi xét tải (`left_over`, `TURNING_COST`). Với đầu đèn chỉ trừ khi
-  đi lên, ngược với trọng lượng của nó. Tính theo tốc độ thật, không theo tốc độ
+- **Tải do đế và trục nghiêng (roll) tự xoay, và do nâng đầu đèn.** Động cơ chạy càng nhanh thì càng tốn lực, nên mỗi đơn vị (count) một giây mà
+  khớp thật sự xoay về phía đích được trừ 0,25 trước khi xét tải (`left_over`, `TURNING_COST`). Với trục gật (pitch) chỉ trừ khi
+  đi lên, ngược với trọng lượng của đầu đèn. Tính theo tốc độ thật, không theo tốc độ
   được yêu cầu: tay làm đế chậm lại thì phần còn dư càng lớn. Khi đế bị xoay ra xa đích thì không trừ gì.
 - **Trọng lượng của chính đầu đèn.** Trục gật kết thúc động tác **đi lên** khi còn thiếu khoảng 32 count, tải đọc được khoảng 130. Khi
   đầu ở dưới đích không quá 50 (`WAKE_SETTLE`), dưới ngưỡng tải, và không có gì kéo đầu ra xa đích, đầu nghỉ ở đó (`rests_short`)
@@ -122,11 +122,7 @@ chỉ dùng đầu (40). Động tác `look_up` theo yêu cầu tách biệt v�
 Sau khi một động tác được yêu cầu bắt đầu (nhìn, hay cử chỉ được yêu cầu; không
 tính các cử chỉ đệm nhỏ của giọng nói, như gật đầu), đèn không liếc lúc nghỉ trong 15 s
 (`ASKED_MOVE_REST`): đèn giữ nguyên chỗ được bảo nhìn, không đảo mắt đi
-ngay như đang tìm kiếm. Khi có mắt nhìn mà không thấy ai, một câu nói mở ra từ lúc
-nghỉ chỉ được xem là lần gọi nhiều nhất mỗi 2 phút (`OPENED_ALONE_EVERY`):
-câu mở ra sớm hơn không có cú liếc và không có tư thế lắng nghe. Cú liếc khi
-nghe tên vẫn có và không bị tính; cú liếc lúc nghỉ, hơi thở và độ trôi của
-Expression không đổi. Đèn không có mắt thì vẫn như trước.
+ngay như đang tìm kiếm.
 
 **Đổi cách ngồi khi nghỉ** (`shift`, hợp đồng 0.148, #12872): khi nghỉ, đèn đứng ngồi yên trong một trong bốn dáng. Luồng suy nghĩ của đèn có thể xin `shift` trên `body/move`: đèn rời dáng đang ngồi trong 2 giây, rồi ngồi sang một dáng khác trong khoảng 4 giây và giữ dáng đó. Dáng nào là do Body chọn, không bao giờ là dáng vừa rời. Xin trong lúc trò chuyện thì chờ tới khi đèn nghỉ lại; đèn đang gập thì bỏ qua (`not_standing`), không đứng lên vì việc này. Không có đồng hồ nào tự gọi nó.
 
@@ -331,14 +327,11 @@ sau lần cuối thấy hay nghe họ: người đang ngồi đọc rồi ngẩn
 đã có yêu cầu nhìn thì chân đế quay về phía họ ngay khi bắt đầu đứng dậy, theo ba
 lần thấy mặt cuối lúc còn gập; đứng xong thì cái nhìn quay nốt phần còn lại.
 Không có yêu cầu nhìn thì đèn đứng dậy nhìn thẳng. Chưa chạy trên đèn thật.
-Một câu nói mà giọng nói mở ra từ lúc nghỉ (đang
-nghe, hoặc chuyển thẳng sang nghĩ) cũng được xem là một lần gọi khi có câu
-nói của người được nghe trên `hearing/turn` trong 3 s trước đó
-(`HEARD_WITHIN`) và đèn chưa nói gì trong 20 s (`OPENED_AFTER`), dù
-`name/heard` không đến: không thấy ai thì đèn cũng liếc một lần. Câu nói
-tiếp trong vòng 20 s sau lời của đèn, hay câu của chính đèn (không có câu
-nói của người), thì không; Body khởi động giữa câu của ai đó cũng không
-tính câu ấy. Cú liếc khi được gọi mà không thấy ai
+Một câu mà `pai-mind` nói là dành cho đèn (`call/verdict` mở, `why` là `name` hay `for_me`,
+hợp đồng 0.289) cũng là một lần gọi, kể cả khi tai không nghe ra tên. Mỗi câu chỉ tính một lần,
+và không tính khi phán quyết đã quá 1,5 s. Chạm có phản ứng riêng; câu gõ tay hay đến từ
+máy tính thì không ai nói ở đây. Thân đèn không tự đoán nữa.
+Cú liếc khi được gọi mà không thấy ai
 thay đổi nhẹ kích thước và nhịp mỗi lần (`vary::CALLS`), không lặp lại
 đúng lần trước.
 

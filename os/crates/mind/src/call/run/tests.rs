@@ -8,7 +8,7 @@ use crate::{Decision, Mind, aloud};
 use pai_bus::{Bus, Subscriber, monotonic_us};
 use pai_msgs::{
     CallKind, CallPause, CallVerdict, CalledWhy, Finished, GateSenses, HearingLine, OverWhat,
-    RobotOutcome, SaidLine, WorldState,
+    RobotOutcome, SaidLine, StopHeard, VoiceState, WorldState,
 };
 use serde_json::json;
 use std::path::PathBuf;
@@ -188,6 +188,42 @@ async fn how_near_its_name_was_heard_is_told_with_the_question() {
     let near = "sounded much like your name: 59 of 100";
     let told: Vec<bool> = (model.asked().iter())
         .map(|ask| ask.words.contains(near))
+        .collect();
+    assert_eq!(told, [true, false]);
+}
+
+/// "Stop!" heard in the sound and written "So.": the model is told what it sounded like, and by its
+/// word it is a stop. The next line, which sounded like none, is asked about as ever.
+#[tokio::test]
+async fn a_stop_written_as_another_word_is_asked_about_and_told_as_it_sounded() {
+    let model = Scripted::new(vec![Turn::says(&["stop"]), Turn::says(&["person"])]);
+    let mut lamp = Lamp::new("so", Some(model.clone()));
+    lamp.room();
+    let mut voice = (lamp.bus)
+        .publisher_declared(VoiceState::TOPIC, &VoiceState::declaration(), "voice")
+        .unwrap();
+    let mut stops = (lamp.bus)
+        .publisher_declared(StopHeard::TOPIC, &StopHeard::declaration(), "stop")
+        .unwrap();
+    let speaks = json!({"state": "speaking"});
+    voice.publish_json(monotonic_us(), &speaks).unwrap();
+    // Read in this order: 100 ms is ten looks.
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let heard = json!({"score": 0.96, "ago_ms": 0, "over": {"words": true}});
+    stops.publish_json(monotonic_us(), &heard).unwrap();
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    lamp.says("l-1", "So.");
+    let stop = lamp.settled("l-1").await;
+    assert_eq!((stop.kind, stop.called.open), (Some(CallKind::Stop), false));
+    let quiet = json!({"state": "listening"});
+    voice.publish_json(monotonic_us(), &quiet).unwrap();
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    // Said again, as the first may have run out by now.
+    lamp.room();
+    lamp.says("l-2", "Can you pass me that?");
+    assert_eq!(lamp.settled("l-2").await.kind, None);
+    let told: Vec<bool> = (model.asked().iter())
+        .map(|ask| ask.words.contains("much like \"stop\" or \"wait\""))
         .collect();
     assert_eq!(told, [true, false]);
 }

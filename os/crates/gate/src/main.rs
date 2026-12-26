@@ -1,5 +1,5 @@
 //! pai-gate: reads `controls/state` and `call/verdict` and says
-//! `gate/senses` and `gate/hold`, on change and once a second, and
+//! `gate/senses` and `gate/hold`, on change and over and over, and
 //! `act/request` once for each person's stop, those a model found in the words
 //! among them (it serves `gate/ask_stop`; `docs/brain-v3.md`,
 //! `docs/brain-v3-contract.md`). It only closes: it has no camera,
@@ -36,8 +36,11 @@ const USAGE: &str = "usage: pai-gate [--bus-root ABSOLUTE_DIR] [--state-dir ABSO
 const REST: Duration = Duration::from_millis(20);
 /// The most messages taken from one topic before looking at the other.
 const MOST_AT_ONCE: usize = 64;
-/// Both topics are said again this often, and pai-gate says how it is.
+/// The hold and the mute are said again this often, and pai-gate says how it is.
 const EVERY_US: u64 = 1_000_000;
+/// A shut of the senses is said this many times, a pass of the loop ([`REST`])
+/// apart, so one lost on a reader's full queue still closes at once.
+const SHUT_TIMES: u32 = 3;
 
 /// What was read since it started.
 #[derive(Debug, Default)]
@@ -175,10 +178,12 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
         bus.publisher_declared(ActRequest::TOPIC, &ActRequest::declaration(), NAME)?;
     let mut diagnostics =
         bus.publisher_declared(Diagnostic::TOPIC, &Diagnostic::declaration(), NAME)?;
+    // The camera's and the microphones' permission says which clock it was
+    // given on, so a yes that waited in a queue has aged all that while.
+    senses_out.stamp_monotonic_clock();
     if clock.is_some() {
         // Its stamps are that clock's, so a reader on it judges them by it,
         // and the scene's checks see one clock (`one-clock`).
-        senses_out.stamp_monotonic_clock();
         hold_out.stamp_monotonic_clock();
         muted_out.stamp_monotonic_clock();
         stop_out.stamp_monotonic_clock();
@@ -238,9 +243,12 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
     }
     let mut counts = Counts::default();
     let mut said: Option<(GateSenses, GateHold, VoiceMute, u64)> = None;
+    // When the senses were last said, and how often as they are, shut.
+    let mut senses_at: Option<u64> = None;
+    let mut shut_said = 0;
     let mut trouble_said = 0;
     eprintln!(
-        "pai-gate: started, gate/senses, gate/hold and gate/muted said on change and once a second, a person's stop on act/request"
+        "pai-gate: started, gate/senses, gate/hold and gate/muted said on change and over and over, a person's stop on act/request"
     );
     // A stop is said the moment it is read, before anything else this pass.
     let mut say_stop = |stop: Option<GateStop>, now: u64| {
@@ -386,9 +394,6 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
             if muted.check().is_ok() {
                 let _ = muted_out.publish_json(now, &muted);
             }
-            if senses.check().is_ok() {
-                let _ = senses_out.publish_json(now, &senses);
-            }
             if hold.check().is_ok() {
                 let _ = hold_out.publish_json(now, &hold);
             }
@@ -403,7 +408,20 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
             .with("failing", counts.failing);
             trouble_said = trouble;
             let _ = diagnostics.publish_json(now, &diagnostic);
-            said = Some((senses, hold, muted, now));
+            if changed && !senses.open {
+                shut_said = 0;
+            }
+            said = Some((senses.clone(), hold, muted, now));
+            senses_at = None;
+        }
+        let again = !senses.open && shut_said < SHUT_TIMES;
+        let every = GateSenses::EVERY.as_micros() as u64;
+        if (again || senses_at.is_none_or(|at| now.saturating_sub(at) >= every))
+            && senses.check().is_ok()
+        {
+            let _ = senses_out.publish_json(now, &senses);
+            senses_at = Some(now);
+            shut_said = shut_said.saturating_add(1);
         }
         // Each ask kept, synced, and only then answered `kept: true`; a lift
         // opens the senses only now. Refused, the mute stays as it was.
@@ -449,6 +467,17 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
         if !any {
             thread::sleep(REST);
         }
+    }
+    // Nobody reads the slide or a mute from here on, so the senses shut now and
+    // not once the last open runs out. A reader names a sender while it runs,
+    // so the gate stays a pass after each.
+    let shut = GateSenses {
+        open: false,
+        why: Some(GateSenses::STOPPING.to_owned()),
+    };
+    for _ in 0..SHUT_TIMES {
+        let _ = senses_out.publish_json(clock_now(), &shut);
+        thread::sleep(REST);
     }
     // Stopped on purpose: pai-health forgets the part rather than count its
     // silence as a part that stopped working.

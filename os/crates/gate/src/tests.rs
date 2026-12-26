@@ -578,12 +578,15 @@ fn told(line: &str, kind: Option<CallKind>, at_us: u64) -> CallVerdict {
     }
 }
 
-/// A stop word heard over something to stop (contract 0.308): the body is held
-/// at once, no stop is said, and what the mind makes of the line's words ends
+/// A stop word heard over something to stop (contract 0.308): the lamp's
+/// moves and words are held at once, no stop is said, and what the mind makes of the line's words ends
 /// it: "stop" as a stop, "wait" or anything else at once, no words by itself.
 #[test]
 fn a_word_that_may_be_a_stop_holds_the_body_until_the_words_tell() {
-    let body = (vec!["move".to_owned()], Some("maybe_stop".to_owned()));
+    let body = (
+        vec!["move".to_owned(), "speak".to_owned()],
+        Some("maybe_stop".to_owned()),
+    );
     let heard = || {
         let mut gate = read_unmuted();
         gate.heard(&word(false, true), 10 * S);
@@ -594,7 +597,8 @@ fn a_word_that_may_be_a_stop_holds_the_body_until_the_words_tell() {
     let gate = heard();
     assert_eq!(held(&gate, 10 * S + HOLDS_US - 1), body);
     assert_eq!(held(&gate, 10 * S + HOLDS_US), (vec![], None));
-    // "Wait", or anything else: lifted at once. A line with no such word in it lifts nothing.
+    // "Wait", or anything else: lifted at once. A line with no such word in it
+    // lifts nothing, nor one the model is still being asked about.
     for kind in [None, Some(CallKind::Pause), Some(CallKind::Start)] {
         let mut gate = heard();
         let other = judged("line-1", None, 10 * S + 200_000);

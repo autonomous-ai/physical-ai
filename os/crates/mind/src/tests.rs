@@ -3165,6 +3165,45 @@ fn the_talker_is_told_what_the_lamp_said_and_when_until_a_forget() {
     }
 }
 
+/// The thinking's own remark, begun and then cut by the person: the voice tells its line as it begins,
+/// whole, and what was heard only at its end. A find told after it hears of the part that was heard:
+/// "I think a" is no answer.
+#[test]
+fn a_find_is_told_what_was_heard_of_a_remark_that_was_cut() {
+    use pai_msgs::{RobotOutcome, SaidLine};
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let senses = bus_door::BusSenses::new(bus.clone());
+    assert_eq!(senses.own_lines(), []);
+    let mut voice = bus
+        .publisher_declared(SaidLine::TOPIC, &SaidLine::declaration(), "voice")
+        .unwrap();
+    let mut ends = bus
+        .publisher_declared(RobotOutcome::TOPIC, &RobotOutcome::declaration(), "voice")
+        .unwrap();
+    for (ask, heard, told) in [
+        ("d-1-s1", 7, "you said: \"I think a\" (cut short)"),
+        (
+            "d-2-s1",
+            38,
+            "you said: \"I think a person has two hundred and six bones.\"",
+        ),
+    ] {
+        let line = json!({"text": "I think a person has two hundred and six bones.", "by": "skill",
+            "source": "exact", "app": "mind", "ask": ask});
+        voice.publish_json(crate::clock::now_us(), &line).unwrap();
+        let cut = heard < 38;
+        let end = json!({"ask": ask, "cause": "d-1", "who": "voice", "what": "say",
+            "outcome": if cut { "cut" } else { "did" }, "why": cut.then_some("cancelled"),
+            "by": cut.then_some("person"), "at_us": 1, "took_ms": 900, "heard": heard});
+        ends.publish_json(crate::clock::now_us(), &end).unwrap();
+        let own = senses.own_lines();
+        let note = crate::looked::since_note(&[own.last().unwrap()]);
+        assert!(note.contains(&format!("\n- 0 s ago, {told}\n")), "{note}");
+    }
+    assert_eq!(crate::looked::since_note(&[]), "");
+}
+
 /// A lamp that asked "What kind?" 5 s before each line is answered, and what memory last forgot.
 struct AskedWhatKind(std::sync::atomic::AtomicU64);
 impl Senses for AskedWhatKind {
