@@ -249,6 +249,7 @@ fn serve(root: &Path, services: Vec<String>) -> Serve {
         hold: typed(GateHold::TOPIC, GateHold::TYPE),
         turns: typed(HearingTurn::TOPIC, HearingTurn::TYPE),
         verdicts: typed(CallVerdict::TOPIC, CallVerdict::TYPE),
+        decisions: typed(MindDecision::TOPIC, MindDecision::TYPE),
     };
     let of = |base_url: &String| Setting {
         provider: Provider::ElevenLabs,
@@ -551,4 +552,52 @@ fn it_says_which_line_it_answers_until_the_answer_is_over() {
         }
     }
     assert_eq!(last, Some(None));
+}
+
+/// A line is said to the lamp, the mind thinks, and its answer is heard: whoever listens is told of it
+/// at once, and again and again. A mind that ends takes the thought with it.
+#[test]
+fn it_says_that_it_thinks_until_its_answer_is_heard() {
+    let verdict: CallVerdict = serde_json::from_value(json!({"line": "l-1",
+        "called": {"open": true, "why": "name"}, "waited_ms": 0, "at_us": 1, "settled": true}))
+    .unwrap();
+    for answered in [true, false] {
+        let mut lamp = Lamp::new();
+        let bus = lamp.bus.clone();
+        let mut states = bus.subscribe(VoiceState::TOPIC, "test").unwrap();
+        let mut verdicts = bus
+            .publisher_declared(CallVerdict::TOPIC, &CallVerdict::declaration(), "mind")
+            .unwrap();
+        let mut mind = bus
+            .publisher_declared(MindDecision::TOPIC, &MindDecision::declaration(), "mind")
+            .unwrap();
+        mind.alive().unwrap();
+        thread::sleep(Duration::from_millis(1_100));
+        let mut until = |is: Voice, most: Duration| -> usize {
+            let from = Instant::now();
+            let mut thought = 0;
+            while from.elapsed() < most {
+                let Some(message) = states.recv(Duration::from_millis(20)).unwrap() else {
+                    continue;
+                };
+                let now = message.parse::<VoiceState>().unwrap().state;
+                if now == is {
+                    return thought;
+                }
+                thought += usize::from(now == Voice::Thinking);
+            }
+            panic!("never {is:?}");
+        };
+        verdicts.publish_json(monotonic_us(), &verdict).unwrap();
+        until(Voice::Thinking, Duration::from_millis(200));
+        thread::sleep(Duration::from_millis(1_500));
+        if answered {
+            let whole = json!({"ended": "whole", "answers_line": "l-1"});
+            lamp.goal("c-1", talk(1, "Hello.", whole)).unwrap();
+            assert!(until(Voice::Speaking, Duration::from_secs(3)) > 0);
+        } else {
+            drop(mind);
+        }
+        until(Voice::Resting, Duration::from_secs(5));
+    }
 }
