@@ -134,8 +134,9 @@ pub fn tools() -> Vec<Value> {
                 "on": {"type": "string", "description": "Only when they said where this work is to be \
                     done: \"robot\" for yourself, or a computer as your status names it \
                     (\"office\", \"claude on computer 2\"). Leave it out otherwise."},
-                "tell": {"type": "boolean", "description": "True only when they asked to be told as \
-                    it ends (\"let me know when it's done\"). Leave it out otherwise."},
+                "tell": {"type": "boolean", "description": "They hear of the result either \
+                    way. True when they said they want to (\"let me know when it's done\"). Leave \
+                    it out otherwise."},
                 BESIDE: beside()},
                 "required": ["task"]}),
         ),
