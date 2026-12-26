@@ -1,12 +1,13 @@
-//! `voice/heard` and `voice/said` as released programs read them: the old
-//! voice's own while it says them, and, once it is gone, made from the lines of
-//! the parts that hear and speak. Those two parts' lines alone are taken (the
-//! old voice writes `hearing/line` and `voice/line` too, beside its own
-//! words), so nothing is told twice. `voice/line` itself passes through here.
+//! `voice/heard` and `voice/said` as released programs read them, made from the
+//! lines of the parts that hear and speak, and from the old voice's while it runs.
+//! The old voice also writes the two topics itself, piece by piece, before anybody
+//! can know whether a line is marked: on a lamp those never pass. On the virtual
+//! lamp they do, for nobody is heard there, and the old voice's lines beside them
+//! are left alone, so nothing is told twice. `voice/line` itself passes through here.
 //!
 //! Only what was in the old topics is made: the words, that they are whole, and
-//! the request, a number made from the heard line's id on both so that a program
-//! can pair them. Never who spoke, or anything else
+//! the request, the old voice's own number or one made from the heard line's id, on
+//! both so that a program can pair them. Never who spoke, or anything else
 //! a line carries.
 //!
 //! A line marked `care` or `harm` reads as one with no words made out, and what
@@ -58,7 +59,10 @@ const HEARD_BY: &[pai_bus::Writer] = &[
     pai_bus::Writer::new("pai-voice.service", "root"),
     pai_bus::Writer::new("pai-mind.service", "pai"),
 ];
-const SPEAK: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-speak.service", "pai")];
+const SAID_BY: &[pai_bus::Writer] = &[
+    pai_bus::Writer::new("pai-speak.service", "pai"),
+    pai_bus::Writer::new("pai-voice.service", "root"),
+];
 /// The fields that say of a line whether it had words, on no released topic. `hear2/turn` is the
 /// hearing part's while it runs beside the old voice.
 const SAYS_WORDS: [(&str, &str); 3] = [
@@ -95,7 +99,7 @@ fn request(id: &str) -> u64 {
 /// What `hearing/line` adds to `voice/heard`: a line that is over, its second
 /// reading too. One with no words made out has an empty text, as the old voice
 /// told it, and a marked one reads the same.
-fn heard(line: &HearingLine) -> Option<Value> {
+fn heard(line: &HearingLine, number: Option<u64>) -> Option<Value> {
     if !line.r#final || line.words_unknown || line.again == Some(ReadAgain::Coming) {
         return None;
     }
@@ -103,7 +107,7 @@ fn heard(line: &HearingLine) -> Option<Value> {
     Some(json!({
         "text": words.unwrap_or_default(),
         "finished": true,
-        "request": request(&line.line),
+        "request": number.unwrap_or_else(|| request(&line.line)),
     }))
 }
 
@@ -114,7 +118,9 @@ fn said(line: &SaidLine) -> Option<Value> {
         return None;
     }
     let mut said = json!({"text": line.text, "finished": true});
-    if let Some(request) = line.answers.as_deref().map(request).or(line.request) {
+    // The old voice's number, else one of the line's.
+    let answers = line.answers.as_deref().map(request);
+    if let Some(request) = line.request.or(answers) {
         said["request"] = request.into();
     }
     Some(said)
@@ -154,6 +160,9 @@ impl Ids {
 /// Which lines are marked, read once for every feed from the bridge's start.
 pub struct Marks {
     hearing: Subscriber,
+    /// The old voice's number of each line, by which its other topics name it.
+    turns: Subscriber,
+    numbers: VecDeque<(String, u64)>,
     /// The mind's decisions: the other lines an answer is to, and the answers
     /// it keeps back for care.
     decided: Subscriber,
@@ -191,7 +200,7 @@ fn part(
 }
 
 /// Whether messages of `topic` may tell of a line: the lamp's own do, a program's own never. Asked
-/// once for a feed.
+/// once for a feed, as it starts.
 pub fn is_judged(topic: &str) -> bool {
     pai_msgs::declaration_of(topic).is_some() || SAYS_WORDS.iter().any(|(says, _)| *says == topic)
 }
@@ -232,6 +241,8 @@ impl Marks {
     pub fn on(bus: &Bus, from: GateFrom) -> io::Result<Arc<Mutex<Self>>> {
         Ok(Arc::new(Mutex::new(Self {
             hearing: part(bus, from, HearingLine::TOPIC, HearingLine::TYPE, HEARD_BY)?,
+            turns: part(bus, from, HearingTurn::TOPIC, HearingTurn::TYPE, HEARD_BY)?,
+            numbers: VecDeque::new(),
             decided: part(
                 bus,
                 from,
@@ -268,6 +279,19 @@ impl Marks {
 
     /// Takes in the lines and decisions there are now.
     pub fn read(&mut self) {
+        for message in drain(&mut self.turns, Duration::ZERO) {
+            if let Ok(turn) = message.parse::<HearingTurn>()
+                && let Some(number) = turn.request
+                && self.number(&turn.line) != Some(number)
+            {
+                // It counts from one again after a new start.
+                (self.numbers).retain(|(line, kept)| *line != turn.line && *kept != number);
+                if self.numbers.len() == KEPT {
+                    self.numbers.pop_front();
+                }
+                self.numbers.push_back((turn.line, number));
+            }
+        }
         for message in drain(&mut self.hearing, Duration::ZERO) {
             let Ok(line) = message.parse::<HearingLine>() else {
                 continue;
@@ -418,6 +442,12 @@ impl Marks {
         true
     }
 
+    /// The old voice's number of the line `id`.
+    fn number(&self, id: &str) -> Option<u64> {
+        let mut numbers = self.numbers.iter();
+        numbers.find(|(line, _)| line == id).map(|(_, of)| *of)
+    }
+
     /// Whether the line `id` is told as one with no words, and nothing that answers it.
     fn untold(&self, id: &str) -> bool {
         self.marked.has(id) || self.wordless.has(id)
@@ -435,7 +465,9 @@ impl Marks {
     /// answers no line is known by the ask it says.
     fn may_say(&self, line: &SaidLine) -> bool {
         let asked = line.ask.as_deref().and_then(|ask| ask.rsplit_once("-s"));
+        let numbered = |(id, of): &(String, u64)| Some(*of) == line.request && self.untold(id);
         line.own != Some(OwnLine::Care)
+            && !self.numbers.iter().any(numbered)
             && !line.ask.as_deref().is_some_and(|ask| self.grown.has(ask))
             && line.answers.as_deref().is_none_or(|id| self.may_answer(id))
             && !asked.is_some_and(|(decision, _)| self.secret.has(decision))
@@ -480,7 +512,8 @@ pub struct Talk {
     hearing: Option<Subscriber>,
     /// The speaking part's lines, for `voice/said`.
     speaking: Option<Subscriber>,
-    from: GateFrom,
+    /// Whether the topic's own messages never pass, but the lines alone.
+    by_lines: bool,
     told: Ids,
     marks: Arc<Mutex<Marks>>,
 }
@@ -500,9 +533,9 @@ impl Talk {
                 .then(|| part(bus, from, HearingLine::TOPIC, HearingLine::TYPE, HEARD_BY))
                 .transpose()?,
             speaking: (topic == SAID)
-                .then(|| part(bus, from, SaidLine::TOPIC, SaidLine::TYPE, SPEAK))
+                .then(|| part(bus, from, SaidLine::TOPIC, SaidLine::TYPE, SAID_BY))
                 .transpose()?,
-            from,
+            by_lines: from == GateFrom::Service && topic != SaidLine::TOPIC,
             told: Ids::default(),
             marks,
         })
@@ -513,40 +546,34 @@ impl Talk {
         let own = drain(&mut self.bus, WAIT);
         let speaking = self.speaking.as_mut();
         let speaking = speaking.map(|speaking| drain(speaking, Duration::ZERO));
-        let mut told = self.hear();
+        let hearing = self.hearing.as_mut();
+        let hearing = hearing.map(|hearing| drain(hearing, Duration::ZERO));
         // Read after what may answer them, so that a mark is known by then.
         let mut marks = self.marks.lock().unwrap_or_else(PoisonError::into_inner);
         marks.read();
+        let mut told = Vec::new();
+        for message in hearing.into_iter().flatten() {
+            let by = message.header.source.as_str();
+            if (by == "hear" || self.by_lines && by == "voice")
+                && let Ok(line) = message.parse::<HearingLine>()
+                && let Some(words) = heard(&line, marks.number(&line.line))
+                && self.told.add(&line.line)
+            {
+                told.extend(old(HEARD, message, &words));
+            }
+        }
         let lines = self.topic == SaidLine::TOPIC;
         told.extend(
             own.into_iter()
-                .filter(|message| !lines || passes(&marks, message)),
+                .filter(|message| !self.by_lines && (!lines || passes(&marks, message))),
         );
         for message in speaking.into_iter().flatten() {
-            if (self.from == GateFrom::Service || message.header.source == "speak")
+            if (self.by_lines || message.header.source == "speak")
                 && passes(&marks, &message)
                 && let Ok(line) = message.parse::<SaidLine>()
                 && let Some(words) = said(&line)
             {
                 told.extend(old(SAID, message, &words));
-            }
-        }
-        told
-    }
-
-    /// What the hearing part's own lines add to `voice/heard`.
-    fn hear(&mut self) -> Vec<Message> {
-        let mut told = Vec::new();
-        let Some(hearing) = &mut self.hearing else {
-            return told;
-        };
-        for message in drain(hearing, Duration::ZERO) {
-            if message.header.source == "hear"
-                && let Ok(line) = message.parse::<HearingLine>()
-                && let Some(words) = heard(&line)
-                && self.told.add(&line.line)
-            {
-                told.extend(old(HEARD, message, &words));
             }
         }
         told
@@ -578,7 +605,7 @@ mod tests {
     }
 
     fn told(line: Value) -> Option<Value> {
-        heard(&serde_json::from_value(line).unwrap())
+        heard(&serde_json::from_value(line).unwrap(), None)
     }
 
     fn words(text: &str) -> Value {
@@ -853,6 +880,64 @@ mod tests {
         let all = run(SAID, "aw", &parts);
         assert_eq!(all.len(), 1);
         assert_eq!(all[0]["request"], request("l2"));
+    }
+
+    /// What programs get of `topic` on a lamp with the old voice, which heard `line` and answered
+    /// it: it writes both topics itself, piece by piece, and the lines beside them.
+    fn of_the_old_voice(topic: &'static str, tag: &str, line: Value) -> Vec<Value> {
+        let root = std::env::temp_dir().join(format!("{tag}{}", std::process::id()));
+        let bus = Bus::new(&root).unwrap();
+        let marks = Marks::on(&bus, GateFrom::Simulator).unwrap();
+        let mut talk = Talk::on(&bus, topic, GateFrom::Simulator, marks).unwrap();
+        talk.by_lines = true;
+        let piece =
+            |text: &str, finished: bool| json!({"text": text, "finished": finished, "request": 7});
+        let answer = json!({"text": "It is noon.", "by": "lamp", "source": "reply", "request": 7,
+            "answers": "l1"});
+        let turn = json!({"line": "l1", "state": "ended", "since_us": 2, "request": 7});
+        let mut all = Vec::new();
+        for (on, declaration, message) in [
+            (HEARD, Speech::declaration(), piece("what is", false)),
+            (
+                HEARD,
+                Speech::declaration(),
+                piece("what is the time", true),
+            ),
+            (HearingTurn::TOPIC, HearingTurn::declaration(), turn),
+            (HearingLine::TOPIC, HearingLine::declaration(), line),
+            (SAID, Speech::declaration(), piece("It is", false)),
+            (SAID, Speech::declaration(), piece("It is noon.", true)),
+            (SaidLine::TOPIC, SaidLine::declaration(), answer),
+        ] {
+            let mut voice = bus.publisher_declared(on, &declaration, "voice").unwrap();
+            voice
+                .publish_json(pai_bus::monotonic_us(), &message)
+                .unwrap();
+            all.extend(talk.next().iter().map(|message| message.json().unwrap()));
+        }
+        drop(talk);
+        let _ = std::fs::remove_dir_all(root);
+        all
+    }
+
+    #[test]
+    fn the_old_voice_s_words_come_once_their_line_is_known() {
+        let told = |text: &str| json!({"text": text, "finished": true, "request": 7});
+        let plain = || line(json!({}));
+        assert_eq!(
+            of_the_old_voice(HEARD, "oh", plain()),
+            [told("what is the time")]
+        );
+        assert_eq!(of_the_old_voice(SAID, "os", plain()), [told("It is noon.")]);
+        let mut silent = plain();
+        silent.as_object_mut().unwrap().remove("words");
+        let marked = || line(json!({"care": true}));
+        assert_eq!(of_the_old_voice(HEARD, "om", marked()), [told("")]);
+        assert_eq!(of_the_old_voice(HEARD, "ow", silent.clone()), [told("")]);
+        for line in [marked(), silent] {
+            assert!(of_the_old_voice(SAID, "on", line.clone()).is_empty());
+            assert!(of_the_old_voice(SaidLine::TOPIC, "ol", line).is_empty());
+        }
     }
 
     #[test]

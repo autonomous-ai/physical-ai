@@ -348,8 +348,8 @@ impl Feeds {
     /// topic's file, and is never counted had unseen.
     pub fn topic(&self, bus: &Bus, topic: &str) -> io::Result<Arc<Feed>> {
         let marks = self.marks.get().cloned();
-        let judged = crate::talk_lines::is_judged(topic);
         self.hold(Held::Topic(topic.to_owned()), |told| {
+            let judged = crate::talk_lines::is_judged(topic);
             told.names
                 .store(crate::names::tells(topic), Ordering::Release);
             let mut subscriber = bus.subscribe(topic, NAME)?;
