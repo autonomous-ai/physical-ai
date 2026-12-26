@@ -58,6 +58,124 @@ pub fn skills(reply: &serde_json::Value) -> Vec<Skill> {
         .collect()
 }
 
+/// A request is evidence of intent. Only the task list can tell us when
+/// we actually saw that page running or finished. Its line_us dates the ask.
+#[derive(Debug)]
+pub(crate) struct Request {
+    ask: String,
+    at_us: u64,
+    running_us: Option<u64>,
+    result: Option<(u64, String)>,
+}
+
+fn state(work: &pai_msgs::TaskWork) -> &'static str {
+    use pai_msgs::WorkStatus::*;
+    match work.status {
+        Started if work.waits_for == Some(pai_msgs::WaitsFor::Turn) => "waiting to start",
+        Started => "running",
+        Done => "completed",
+        Failed if work.why.is_some() => "could not start",
+        Failed => "failed",
+        Unsure => "start unconfirmed",
+        Stopped => "stopped",
+    }
+}
+
+impl Request {
+    pub fn new(ask: String, at_us: u64) -> Self {
+        Self {
+            ask,
+            at_us,
+            running_us: None,
+            result: None,
+        }
+    }
+
+    pub fn observe(
+        &mut self,
+        works: Option<&pai_msgs::TasksProgress>,
+        ends: &[crate::stream::Did],
+        now_us: u64,
+    ) {
+        if let Some(did) = ends.iter().find(|did| did.ask == self.ask) {
+            self.result
+                .get_or_insert_with(|| (did.at_us, did.went.clone()));
+        }
+        let Some(works) = works else { return };
+        let Some(work) = works
+            .tasks
+            .iter()
+            .find(|w| w.ask.as_ref() == Some(&self.ask))
+        else {
+            if works.since_us > Some(self.at_us) && self.running_us.is_none() {
+                self.result
+                    .get_or_insert_with(|| (now_us, "not found after restart".into()));
+            }
+            return;
+        };
+        use pai_msgs::WorkStatus::*;
+        match work.status {
+            Started if work.waits_for != Some(pai_msgs::WaitsFor::Turn) => {
+                self.running_us.get_or_insert(now_us);
+            }
+            Done | Failed | Stopped => {
+                let status = state(work);
+                if self.result.as_ref().is_none_or(|(_, old)| old != status) {
+                    self.result = Some((now_us, status.into()));
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Name the request and the observations separately. A newer failed
+/// request never gets the time or result of an earlier completed job.
+pub(crate) fn page_history(
+    name: &str,
+    request: Option<&Request>,
+    works: Option<&pai_msgs::TasksProgress>,
+    now_us: u64,
+) -> String {
+    let ago = |at| crate::stream::ago(now_us.saturating_sub(at));
+    let tasks = || {
+        works
+            .iter()
+            .flat_map(|list| &list.tasks)
+            .filter(|w| w.skill.as_deref() == Some(name))
+    };
+    let mut text = String::new();
+    if let Some(r) = request {
+        text.push_str(&format!("{name}: you asked to start it {}.", ago(r.at_us)));
+        if let Some(at) = r.running_us {
+            text.push_str(&format!(" First seen running {}.", ago(at)));
+        }
+        if let Some((at, what)) = &r.result {
+            text.push_str(&format!(" Reported {what} {}.", ago(*at)));
+        } else if let Some(work) = tasks().find(|w| w.ask.as_ref() == Some(&r.ask)) {
+            text.push_str(&format!(" Task status: {}.", state(work)));
+        } else {
+            text.push_str(" No end reported.");
+        }
+        text.push('\n');
+    }
+    if let Some(work) = tasks()
+        .filter(|w| request.is_none_or(|r| w.ask.as_ref() != Some(&r.ask)))
+        .max_by_key(|w| w.id)
+    {
+        let when = if work.line_us == 0 {
+            "before this boot".into()
+        } else {
+            ago(work.line_us)
+        };
+        text.push_str(&format!(
+            "{name}: task requested {when}, status {}.\n",
+            state(work)
+        ));
+    }
+    text
+}
+
 fn part((what, went): &(pai_msgs::DidWhat, pai_msgs::Went)) -> String {
     use pai_msgs::{DidWhat, Went};
     let name = match what {
