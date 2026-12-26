@@ -1,5 +1,5 @@
 //! Whether somebody speaks at all: `pai-ears` has the model that knows a person from a motor, and is asked of each
-//! line's sound (`ears/somebody`, contract 0.291). What it says goes with the line and changes nothing here.
+//! line's sound (`ears/somebody`, contract 0.306). What it says goes with the line and changes nothing here.
 use pai_bus::{Bus, service::Client};
 use pai_msgs::Somebody;
 use std::sync::mpsc;

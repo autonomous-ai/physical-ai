@@ -4635,7 +4635,7 @@ mod tests {
             ),
             ("npu/app callers", pai_msgs::NpuApp::CALLERS),
             ("npu/app server", pai_msgs::NPU_SERVER),
-            ("ears/somebody server", pai_msgs::EarsSomebody::SERVER),
+            ("ears/somebody server", pai_msgs::Somebody::SERVER),
         ];
         for (what, writers) in calls {
             assert!(!writers.is_empty(), "{what}");

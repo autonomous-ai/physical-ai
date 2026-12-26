@@ -92,7 +92,7 @@ impl SuddenSound {
     }
 }
 
-/// What `ears/somebody` answers (contract 0.291): `pai-hear` attaches a line's own sound from the cleaned microphone
+/// What `ears/somebody` answers (contract 0.306): `pai-hear` attaches a line's own sound from the cleaned microphone
 /// (16 kHz, one channel, S16LE) and asks whether a person speaks in it. The sound is kept nowhere.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Somebody {
@@ -104,6 +104,8 @@ pub struct Somebody {
 impl Somebody {
     pub const SERVICE: &str = "ears/somebody";
     pub const TYPE: &str = "pai_msgs/Somebody";
+    /// Who may ask: `pai-hear` alone.
+    pub const CALLERS: &[Writer] = &[Writer::new("pai-hear.service", "pai")];
     /// `pai-ears`: the only server whose answers are taken.
     pub const SERVER: &[Writer] = &[Writer::new("pai-ears.service", "pai")];
 

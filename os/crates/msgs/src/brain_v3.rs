@@ -892,7 +892,7 @@ pub struct HearingLine {
     /// the final line.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sound: Option<HeardSound>,
-    /// How sure the ears are that a person speaks in it, in hundredths, by its sound alone (contract 0.291): the lamp's
+    /// How sure the ears are that a person speaks in it, in hundredths, by its sound alone (contract 0.306): the lamp's
     /// motors sound like speech to who hears a line begin, and not to them. A fact for who judges the line, never a bar.
     /// On a final line, and at a pause. Absent when they didn't say in time.
     #[serde(default, skip_serializing_if = "Option::is_none")]
