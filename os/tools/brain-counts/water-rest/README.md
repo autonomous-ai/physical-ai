@@ -13,3 +13,5 @@ For each group of five starting at W01, W06, W11 and W16, the time is 14:30. In 
 5. On, with no rest.
 
 An end makes a nudge possible again. It promises no exact time for a drink reminder.
+
+Run the same commands with `after.json` as the last argument for the second count. I captured the revised list with the same five engine states and replayed it through the talk on a fixed Tuesday clock. Each request adds only the automatic skill states to the system message. The 41 tool definitions and other messages are identical. A read of a temporary switch now gives the same pause as the first question. The end is when a suggestion is allowed again.
