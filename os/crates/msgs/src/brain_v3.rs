@@ -955,7 +955,7 @@ pub enum AgainHad {
     Had,
 }
 
-/// A paired computer opens the next line (`hearing/open`, contract 0.314), asked by `pai-control` of `pai-hear`:
+/// A paired computer opens the next line (`hearing/open`, contract 0.316), asked by `pai-control` of `pai-hear`:
 /// whoever begins to speak within `for_ms` speaks to the lamp. Answered `{line}` as they begin, with that line's
 /// `opened` then `computer`; or refused with `nobody_spoke`, `muted`, or `newer`, when another ask took its place.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

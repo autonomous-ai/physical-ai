@@ -201,11 +201,9 @@ impl Room {
             uid: 0,
             unit: Some("pai-control.service".into()),
         };
-        let (door, of, allowed) = (
-            HearingOpen::SERVICE,
-            HearingOpen::TYPE,
-            HearingOpen::CALLERS,
-        );
+        // As root here: a Mac has no user of the lamp's.
+        let allowed = &[Writer::new("pai-control.service", "root")];
+        let (door, of) = (HearingOpen::SERVICE, HearingOpen::TYPE);
         let door = Server::bind_private_for_test(&bus, door, of, "hear", allowed, caller);
         let services = Services {
             door: Door::new(door.unwrap()),
