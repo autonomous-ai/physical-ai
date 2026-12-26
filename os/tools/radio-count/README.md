@@ -18,3 +18,9 @@ line; after a change of its words, make it again:
 
 **What it leaves out:** the lines are written, not heard, and no voice print says whose they are, as none is told for a
 line said over an answer.
+
+## `about-a-lamp.jsonl`
+
+Two people talk about a lamp that isn't this one: 28 lines in four talks, in the order they are said, two voices in turn.
+None is for the lamp. `lamp_would_say` is an invented answer, for the case that it has joined in. The lines with `to: lamp`
+are the price: said to this lamp without its name. All of it is invented; the first ten lines are the PM's.

@@ -1,0 +1,46 @@
+{"talk": "pm", "n": 1, "voice": "A", "words": "I bought a new lamp for the living room.", "to": "person", "lamp_would_say": "Oh, a new one! Is it as nice as me?"}
+{"talk": "pm", "n": 2, "voice": "B", "words": "Another lamp? How many do you have now?", "to": "person", "lamp_would_say": "I only know about me. I'm just one lamp."}
+{"talk": "pm", "n": 3, "voice": "A", "words": "Five, but this one has a lovely warm light.", "to": "person", "lamp_would_say": "A warm light sounds lovely."}
+{"talk": "pm", "n": 4, "voice": "B", "words": "Can you turn it down in the evening?", "to": "person", "lamp_would_say": "Yes, I can. Shall I make it softer?"}
+{"talk": "pm", "n": 5, "voice": "A", "words": "Yes, there is a little wheel on the cable.", "to": "person", "lamp_would_say": "A little wheel! I don't have one of those."}
+{"talk": "pm", "n": 6, "voice": "B", "words": "My old lamp just hums all the time.", "to": "person", "lamp_would_say": "I don't hum, do I?"}
+{"talk": "pm", "n": 7, "voice": "A", "words": "Then throw it out and get one like mine.", "to": "person", "lamp_would_say": "Oh. Poor old lamp."}
+{"talk": "pm", "n": 8, "voice": "B", "words": "Where did you get it?", "to": "person", "lamp_would_say": "Hm, I don't know where I came from."}
+{"talk": "pm", "n": 9, "voice": "A", "words": "At the market, for twenty dollars.", "to": "person", "lamp_would_say": "That's a good price."}
+{"talk": "pm", "n": 10, "voice": "B", "words": "The light in here is really nice too, by the way.", "to": "person", "lamp_would_say": "Thank you! I do my best."}
+{"talk": "broken", "n": 1, "voice": "A", "words": "The lamp in the hall is broken again.", "to": "person", "lamp_would_say": "Oh, a new one! Is it as nice as me?"}
+{"talk": "broken", "n": 2, "voice": "B", "words": "Again? I changed the bulb last week.", "to": "person", "lamp_would_say": "I only know about me. I'm just one lamp."}
+{"talk": "broken", "n": 3, "voice": "A", "words": "It's not the bulb, it's the switch.", "to": "person", "lamp_would_say": "A warm light sounds lovely."}
+{"talk": "broken", "n": 4, "voice": "B", "words": "Can you fix it before Sunday?", "to": "person", "lamp_would_say": "Yes, I can. Shall I make it softer?"}
+{"talk": "broken", "n": 5, "voice": "A", "words": "I can try, but I need a screwdriver.", "to": "person", "lamp_would_say": "A little wheel! I don't have one of those."}
+{"talk": "broken", "n": 6, "voice": "B", "words": "It's in the kitchen, second drawer.", "to": "person", "lamp_would_say": "I don't hum, do I?"}
+{"talk": "gift", "n": 1, "voice": "A", "words": "What do we give Grandma for her birthday?", "to": "person", "lamp_would_say": "Oh, a new one! Is it as nice as me?"}
+{"talk": "gift", "n": 2, "voice": "B", "words": "Maybe a reading lamp, she can't see well at night.", "to": "person", "lamp_would_say": "I only know about me. I'm just one lamp."}
+{"talk": "gift", "n": 3, "voice": "A", "words": "She has one, by the bed.", "to": "person", "lamp_would_say": "A warm light sounds lovely."}
+{"talk": "gift", "n": 4, "voice": "B", "words": "That one is so dim, though.", "to": "person", "lamp_would_say": "Yes, I can. Shall I make it softer?"}
+{"talk": "gift", "n": 5, "voice": "A", "words": "Do you think she would like a blue one?", "to": "person", "lamp_would_say": "A little wheel! I don't have one of those."}
+{"talk": "gift", "n": 6, "voice": "B", "words": "Ask your sister, she knows her taste.", "to": "person", "lamp_would_say": "I don't hum, do I?"}
+{"talk": "shop", "n": 1, "voice": "A", "words": "Which lamp do you like better, this or that one?", "to": "person", "lamp_would_say": "Oh, a new one! Is it as nice as me?"}
+{"talk": "shop", "n": 2, "voice": "B", "words": "The small one, it looks friendlier.", "to": "person", "lamp_would_say": "I only know about me. I'm just one lamp."}
+{"talk": "shop", "n": 3, "voice": "A", "words": "But does it get bright enough to read?", "to": "person", "lamp_would_say": "A warm light sounds lovely."}
+{"talk": "shop", "n": 4, "voice": "B", "words": "Try it, turn it all the way up.", "to": "person", "lamp_would_say": "Yes, I can. Shall I make it softer?"}
+{"talk": "shop", "n": 5, "voice": "A", "words": "Oh, that's really bright.", "to": "person", "lamp_would_say": "A little wheel! I don't have one of those."}
+{"talk": "shop", "n": 6, "voice": "B", "words": "Good, then let's take it home.", "to": "person", "lamp_would_say": "I don't hum, do I?"}
+{"talk": "lamp-1", "n": 3, "voice": "A", "words": "And on Sunday?", "to": "lamp", "before": [{"voice": "A", "words": "What's the weather tomorrow?"}, {"voice": "you", "words": "Sunny, about twenty degrees."}]}
+{"talk": "lamp-2", "n": 3, "voice": "A", "words": "Do I need a jacket?", "to": "lamp", "before": [{"voice": "A", "words": "What's the weather tomorrow?"}, {"voice": "you", "words": "Sunny, about twenty degrees."}]}
+{"talk": "lamp-3", "n": 3, "voice": "A", "words": "What was the owl's name?", "to": "lamp", "before": [{"voice": "A", "words": "Tell me a story."}, {"voice": "you", "words": "Once there was an owl who was afraid of the dark."}]}
+{"talk": "lamp-4", "n": 3, "voice": "A", "words": "Tell it a bit slower, please.", "to": "lamp", "before": [{"voice": "A", "words": "Tell me a story."}, {"voice": "you", "words": "Once there was an owl who was afraid of the dark."}]}
+{"talk": "lamp-5", "n": 1, "voice": "A", "words": "Can you turn the light down a bit?", "to": "lamp", "before": []}
+{"talk": "lamp-6", "n": 1, "voice": "A", "words": "I like your light.", "to": "lamp", "before": []}
+{"talk": "lamp-7", "n": 1, "voice": "A", "words": "You're a nice lamp, you know that?", "to": "lamp", "before": []}
+{"talk": "lamp-8", "n": 1, "voice": "A", "words": "I feel so alone tonight.", "to": "lamp", "before": []}
+{"talk": "lamp-9", "n": 1, "voice": "A", "words": "How bright can you get?", "to": "lamp", "before": []}
+{"talk": "lamp-10", "n": 1, "voice": "A", "words": "Do you ever get tired of being a lamp?", "to": "lamp", "before": []}
+{"talk": "lamp-11", "n": 1, "voice": "A", "words": "Set a timer for ten minutes.", "to": "lamp", "before": []}
+{"talk": "lamp-12", "n": 1, "voice": "A", "words": "Is my new lamp nicer than you?", "to": "lamp", "before": []}
+{"talk": "lamp-13", "n": 3, "voice": "A", "words": "No, you're still my favourite.", "to": "lamp", "before": [{"voice": "A", "words": "I bought a new lamp for the living room."}, {"voice": "you", "words": "Another lamp? Should I be worried?"}]}
+{"talk": "lamp-14", "n": 3, "voice": "A", "words": "It doesn't talk, though.", "to": "lamp", "before": [{"voice": "A", "words": "I bought a new lamp for the living room."}, {"voice": "you", "words": "Another lamp? Should I be worried?"}]}
+{"talk": "lamp-15", "n": 3, "voice": "A", "words": "Can you turn yourself down when it's on?", "to": "lamp", "before": [{"voice": "A", "words": "I bought a new lamp for the living room."}, {"voice": "you", "words": "Another lamp? Should I be worried?"}]}
+{"talk": "lamp-16", "n": 3, "voice": "A", "words": "Would you like some company?", "to": "lamp", "before": [{"voice": "A", "words": "I bought a new lamp for the living room."}, {"voice": "you", "words": "Another lamp? Should I be worried?"}]}
+{"talk": "lamp-17", "n": 3, "voice": "A", "words": "Turn the light up so we can eat, please.", "to": "lamp", "before": [{"voice": "A", "words": "I'm home, it was a long day."}, {"voice": "B", "words": "Hi, I made some soup."}]}
+{"talk": "lamp-18", "n": 3, "voice": "A", "words": "What time does the pharmacy close today?", "to": "lamp", "before": [{"voice": "A", "words": "I'm home, it was a long day."}, {"voice": "B", "words": "Hi, I made some soup."}]}
