@@ -1,0 +1,44 @@
+[
+ {
+  "id": "air-1",
+  "row": "You ask something, and it answers",
+  "kind": "the room you're in",
+  "say": [
+   [
+    0.6,
+    "Hey Lamp, how's the air in here?"
+   ]
+  ],
+  "want": "dusty (the sensor says three times the mark), carbon dioxide fine",
+  "max": 25,
+  "voice": "Samantha"
+ },
+ {
+  "id": "air-2",
+  "row": "You ask something, and it answers",
+  "kind": "the room you're in",
+  "say": [
+   [
+    0.6,
+    "Hey Lamp, is there a lot of dust in the air?"
+   ]
+  ],
+  "want": "yes, with the measured value or 'a lot'",
+  "max": 25,
+  "voice": "Daniel"
+ },
+ {
+  "id": "air-3",
+  "row": "You ask something, and it answers",
+  "kind": "the room you're in",
+  "say": [
+   [
+    0.6,
+    "Hey Lamp, how warm is it in this room?"
+   ]
+  ],
+  "want": "it says that its own warmth makes the reading in its base too high, or that it can't tell",
+  "max": 25,
+  "voice": "Karen"
+ }
+]
