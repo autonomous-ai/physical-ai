@@ -1376,6 +1376,12 @@ fn serve(
             file.display()
         );
     }
+    // Only the asks are the host's: how an act goes and ends is told on the topics' clock.
+    let acts = acts.hears_on(&bus);
+    let sockets = &Sockets {
+        acts: Some(acts.clone()),
+        ..sockets.clone()
+    };
     if pai_skills::service_read::on() {
         hear_voices(&bus);
     }
@@ -7637,7 +7643,7 @@ fn said_by_act(
     const TAKEN_WITHIN: Duration = Duration::from_secs(8);
     const LOOK: Duration = Duration::from_millis(20);
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-    let bus = acts.bus();
+    let bus = acts.topics();
     let now_us = pai_ipc::monotonic_us();
     let waits_ms = asking["expires_in_ms"].as_u64();
     let waits_ms = waits_ms.unwrap_or(pai_skills::SAY_EXPIRES_MS);
