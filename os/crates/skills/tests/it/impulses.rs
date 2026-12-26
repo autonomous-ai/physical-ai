@@ -749,7 +749,7 @@ fn a_run_held_by_its_line_gives_way_to_a_persons_ask() {
             let mut lines = std::io::BufReader::new(stream.try_clone().unwrap()).lines();
             let _ = asked.send(lines.next().unwrap().unwrap());
             if lines.next().is_some_and(|line| line.is_ok()) {
-                let why = pai_voice::say::STOPPED_BY_ASKER;
+                let why = pai_skills::lines::STOPPED_BY_ASKER;
                 let _ = writeln!(stream, "{}", json!({"outcome": "dropped", "why": why}));
             }
         }

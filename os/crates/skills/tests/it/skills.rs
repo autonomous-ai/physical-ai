@@ -9559,7 +9559,7 @@ fn the_skills_word_for_word_lines_reach_the_voice_as_exact_fixed_lines() {
         }
         fixed_lines += lines
             .iter()
-            .filter(|line| pai_voice::language::is_fixed(line))
+            .filter(|line| pai_skills::lines::fixed(line))
             .count();
     }
     assert_eq!((exact_asks, fixed_lines), (2, 8));

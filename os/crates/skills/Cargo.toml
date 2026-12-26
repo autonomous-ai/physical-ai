@@ -36,9 +36,7 @@ pai-schedule = { path = "../schedule" }
 # gesture to its clip table, and a clip's length is how long a run waits
 # before the next.
 pai-body = { path = "../body" }
-# The voice's own check of a skill's sound (`pai_voice::say::read_sound`),
-# so that what loads is what the voice plays.
-pai-voice = { path = "../voice" }
+hound.workspace = true
 # A read step (#5288): the services a skill may read and what of each is
 # said, from pai-services' own catalogue (`pai_services::spoken`).
 pai-services = { path = "../services" }
@@ -79,7 +77,6 @@ pai-bus = { path = "../bus", features = ["test-seam"] }
 # (`pai_ipc::actions_call::fake_actions`, `calls_for_test`; #10709).
 pai-ipc = { path = "../ipc", features = ["test-seam"] }
 tempfile = "3"
-hound.workspace = true
 # The public skill format's schema patterns (tests/it/format.rs); already
 # in the lock through other crates, so nothing new is fetched.
 regex = "1"

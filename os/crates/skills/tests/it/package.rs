@@ -1830,12 +1830,12 @@ fn every_path_a_no_to_reports_writes_is_writable_to_the_manage_helper() {
         .map(|path| path.trim_start_matches('-'))
         .collect();
     let state = Path::new(pai_skills::package::STATE_DIR);
-    let made = Path::new(pai_voice::made_skill::DIRECTORY);
+    let made = Path::new(pai_skills::installed::DIRECTORY);
     for written in [
         state.join(pai_skills::usage::RUNS_FILE),
         state.join(pai_skills::usage::LOCK),
-        made.join(pai_voice::made_counts::FILE),
-        made.join(pai_voice::made_counts::LOCK),
+        made.join(pai_skills::installed::FILE),
+        made.join(pai_skills::installed::LOCK),
     ] {
         assert!(
             writable.iter().any(|path| written.starts_with(path)),

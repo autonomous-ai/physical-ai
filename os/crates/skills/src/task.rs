@@ -7,7 +7,7 @@
 //!   ([`TaskFile::step`]): `run` a plain file inside the skill's own
 //!   `scripts/`, never a link or a path out of it.
 //! - **Its grants**: `grants = [...]` at the top of `skill.toml`, each one
-//!   of pai-control's grants (`pai_voice::skill_task_yes::GRANTS`), once
+//!   of pai-control's grants (`crate::grants::GRANTS`), once
 //!   each, never `skills` ([`grants_of`]); only beside a `do.task`. What
 //!   the script may reach through pai-control's `control.sock` with its
 //!   one-run token (#6304), nothing more. With `PAI_AGENT_SERVICES=on`, a
@@ -27,7 +27,7 @@
 //!   `ProtectSystem=strict` gives it no write path to pai-control's
 //!   folder, and pai-control records a yes from the voice's cgroup
 //!   alone): recorded on the voice's yes
-//!   (`pai_voice::skill_task_yes::approve_by`) with the grants said back
+//!   (`crate::grants::approve_by`) with the grants said back
 //!   and the SHA-256 of the skill's folder ([`folder_sha256`]). At each run
 //!   the folder is hashed again and pai-control asked ([`yes_refuses`]):
 //!   no yes, a yes for other bytes or grants, or pai-control not reached
@@ -36,7 +36,7 @@
 //!   ([`WAITING`], [`CHANGED`]) asks the voice's say service to say the
 //!   read-back itself and ask for the yes (`{"skill", "task_yes": true}`,
 //!   [`ask_yes`]): the voice builds it from the skill on the lamp
-//!   (`pai_voice::skill_task_yes::asked_aloud`) and says it only where it
+//!   (`crate::grants::asked_aloud`) and says it only where it
 //!   can be said whole. Once a folder's SHA-256 a day at most
 //!   ([`ASK_AGAIN_MS`]), at most [`ASKS_ALL`] across every skill in 24
 //!   hours, one not said tried again after [`ASK_RETRY_MS`] at a later
@@ -62,8 +62,8 @@
 //!   keeps the read's gate. Nothing
 //!   else of a run is told; the journal says only how many sentences were
 //!   said.
+use crate::grants::Agreement;
 use crate::package;
-use pai_voice::skill_task_yes::Agreement;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::{
@@ -80,7 +80,7 @@ use std::{
 /// only), here, in the manage helper, in the voice and in pai-control,
 /// which reads a skill's grants through this crate at each token's mint:
 /// on, a `do.task` may carry a linked service's grant ([`grants_of`]).
-pub const AGENT_SERVICES_ENVIRONMENT: &str = pai_voice::made_skill::AGENT_SERVICES_ENVIRONMENT;
+pub const AGENT_SERVICES_ENVIRONMENT: &str = crate::installed::AGENT_SERVICES_ENVIRONMENT;
 
 #[cfg(test)]
 thread_local! {
@@ -153,9 +153,9 @@ pub struct TaskFile {
 }
 
 /// A `do.task`'s `tell` for a watch made to speak when something holds
-/// (`pai_voice::make_no_cannot::TELL_ONCE`, #8089): what its agent found
+/// (`crate::installed::TELL_ONCE`, #8089): what its agent found
 /// is told once while it holds ([`watch_tells`]). The only `tell` there is.
-pub const TELL_ONCE_WHILE_HOLDING: &str = pai_voice::make_no_cannot::TELL_ONCE;
+pub const TELL_ONCE_WHILE_HOLDING: &str = crate::installed::TELL_ONCE;
 
 /// A `do.task` step as loaded: its words, its script's path in the
 /// skill's folder, and the skill's own `[quiet]`.
@@ -164,7 +164,7 @@ pub struct TaskStep {
     pub task: String,
     /// Its words as the folder writes them, untrimmed: what a new skill's
     /// pack holds to the voice's own rule
-    /// (`pai_voice::made_skill::task_words_plain`, #7874), measured as the
+    /// (`crate::installed::task_words_plain`, #7874), measured as the
     /// voice measures them.
     pub words: String,
     pub run: String,
@@ -340,11 +340,11 @@ fn run_ok(dir: &Path, run: &str) -> Result<(), String> {
 }
 
 /// `grants = [...]` checked: each one of pai-control's grants a script may
-/// hold (`pai_voice::skill_task_yes::GRANTS`), once each; never `skills`.
+/// hold (`crate::grants::GRANTS`), once each; never `skills`.
 pub fn grants_of(grants: &[String]) -> Result<Vec<String>, String> {
     let mut kept: Vec<String> = Vec::new();
     for grant in grants {
-        if grant == pai_voice::skill_task_yes::NEVER {
+        if grant == crate::grants::NEVER {
             return Err(
                 "grants: \"skills\" is never a script's: it never puts skills on the lamp".into(),
             );
@@ -352,9 +352,9 @@ pub fn grants_of(grants: &[String]) -> Result<Vec<String>, String> {
         // A linked service's grant (`gmail-read`), only with
         // PAI_AGENT_SERVICES on: the run reaches that service through
         // pai-control under it, and only the owner's yes names it.
-        let service = agent_services_on() && pai_voice::made_skill::service_grant(grant).is_some();
-        if !service && pai_voice::skill_task_yes::grant_named(grant).is_none() {
-            let known: Vec<&str> = pai_voice::skill_task_yes::GRANTS
+        let service = agent_services_on() && crate::grants::service_grant(grant).is_some();
+        if !service && crate::grants::grant_named(grant).is_none() {
+            let known: Vec<&str> = crate::grants::GRANTS
                 .iter()
                 .map(|(name, _)| *name)
                 .collect();
@@ -372,19 +372,19 @@ pub fn grants_of(grants: &[String]) -> Result<Vec<String>, String> {
 }
 
 /// The task grant that gives a run the public web (`PAI_TASK_NET`,
-/// `pai_voice::skill_task_yes::NET`): a grant here, in the manage helper
+/// `crate::grants::NET`): a grant here, in the manage helper
 /// and pai-control while [`net_on`], never one of pai-control's own.
-pub const NET_GRANT: &str = pai_voice::skill_task_yes::NET.0;
+pub const NET_GRANT: &str = crate::grants::NET.0;
 
 /// Whether the `net` grant's switch is on in this process.
 pub fn net_on() -> bool {
-    pai_voice::skill_task_yes::net_on()
+    crate::grants::net_on()
 }
 
 /// A skill made by the lamp's own model with code of its own (#6307): its
 /// `do.task` loads only with this on, here and in the manage helper. `on`
 /// only.
-pub const MADE_ENVIRONMENT: &str = pai_voice::made_skill::SCRIPTS_ENVIRONMENT;
+pub const MADE_ENVIRONMENT: &str = crate::installed::SCRIPTS_ENVIRONMENT;
 
 #[cfg(any(test, feature = "share-fixture"))]
 thread_local! {
@@ -429,19 +429,19 @@ pub fn made_with_code(folder: &Path, pushed: bool) -> bool {
 /// app (`pai_voice::upload_agent`), with `PAI_UPLOAD_TO_AGENT` on: its
 /// card says `made: here`, `added: file` and `agent: file`, it went on as a
 /// package (the manage helper's `install_made`, held to
-/// `pai_voice::upload_agent::capped`), not from the Store nor pushed, and
-/// its one task runs its file ([`pai_voice::upload_agent::INSTRUCTIONS`]).
+/// `crate::agent_file::capped`), not from the Store nor pushed, and
+/// its one task runs its file ([`crate::agent_file::INSTRUCTIONS`]).
 pub fn agent_from_file(folder: &Path, pushed: bool) -> bool {
     let card = fs::read_to_string(folder.join("SKILL.md")).unwrap_or_default();
     let toml = fs::read_to_string(folder.join("skill.toml")).unwrap_or_default();
-    pai_voice::upload_agent::on()
+    crate::agent_file::upload_on()
         && !pushed
         && card.lines().any(|line| line.trim() == "made: here")
         && card
             .lines()
-            .any(|line| line.trim() == pai_voice::made_skill::ADDED_FROM_FILE)
-        && pai_voice::upload_agent::is_agent_card(&card)
-        && pai_voice::upload_agent::capped_with(&toml, agent_services_on()).is_ok()
+            .any(|line| line.trim() == crate::installed::ADDED_FROM_FILE)
+        && crate::agent_file::is_agent_card(&card)
+        && crate::agent_file::accepts(&toml, agent_services_on())
         && package::installed_from(folder).is_some_and(|installed| !installed.from_store)
 }
 
@@ -458,7 +458,7 @@ pub fn origin_refuses(folder: &Path, pushed: bool) -> Option<String> {
     if card.lines().any(|line| {
         matches!(
             line.trim(),
-            "made: here" | pai_voice::made_skill::ADDED_FROM_FILE
+            "made: here" | crate::installed::ADDED_FROM_FILE
         )
     }) {
         return Some(
@@ -582,7 +582,7 @@ fn read_small(path: &Path, most: u64) -> Result<Option<Vec<u8>>, String> {
 
 /// Why the skill `name`, its folder hashed `sha256` now and declaring
 /// `grants`, may not hand its task over, by pai-control's word at
-/// `control` (`pai_voice::skill_task_yes::agreed_by`), or none:
+/// `control` (`crate::grants::agreed_by`), or none:
 /// [`WAITING`] with no yes of its name, [`CHANGED`] with one for other
 /// bytes or other grants, [`NO_CONTROL`] when pai-control can't say. Only
 /// asked: pai-skills never writes a yes.
@@ -592,7 +592,7 @@ pub fn yes_refuses(
     sha256: &str,
     grants: &[String],
 ) -> Option<&'static str> {
-    match pai_voice::skill_task_yes::agreed_by(control, name, sha256, grants) {
+    match crate::grants::agreed_by(control, name, sha256, grants) {
         Ok(Agreement::Agreed) => None,
         Ok(Agreement::Waiting) => Some(WAITING),
         Ok(Agreement::Changed) => Some(CHANGED),
@@ -622,9 +622,9 @@ pub const ASK_EXPIRES_MS: u64 = 60_000;
 /// or a schedule's run, which nobody waits on, asks at the usual priority.
 pub fn yes_ask_priority(by_words: bool) -> u8 {
     if by_words {
-        pai_voice::say::URGENT_FROM
+        crate::MOST_SAY_PRIORITY
     } else {
-        pai_voice::say::NORMAL_PRIORITY
+        crate::SAY_PRIORITY
     }
 }
 
@@ -807,8 +807,8 @@ static ASKED_BY_VOICE: Mutex<BTreeMap<String, u64>> = Mutex::new(BTreeMap::new()
 
 /// `skill` run now at `at_ms` as its owner asked by voice (a run now, the
 /// voice's alone, `pai_voice::made_run`), with
-/// `pai_voice::told_when_asked::ENVIRONMENT` on: its told answer may lift
-/// the quiet (`pai_voice::told_when_asked::lifted_until`).
+/// `crate::lines::ENVIRONMENT` on: its told answer may lift
+/// the quiet (`crate::lines::lifted_until`).
 pub fn asked_by_voice(skill: &str, at_ms: u64) {
     ASKED_BY_VOICE
         .lock()
@@ -1019,7 +1019,7 @@ impl HandOver<'_> {
 
 /// Where a skill's task is handed over: the program's `--state-dir`, where
 /// the runs' ledger is, pai-control's owner's socket, which keeps the
-/// owner's yes (`pai_voice::skill_task_yes::CONTROL_SOCKET`), and
+/// owner's yes (`crate::grants::CONTROL_SOCKET`), and
 /// pai-tasks' socket (`--tasks-socket`, #6306).
 #[derive(Clone, Copy, Debug)]
 pub struct Place<'a> {
@@ -1399,7 +1399,7 @@ pub enum Ran {
     Words,
     /// It ended well with no words (none, or a lone dash, as its brief
     /// asks when the condition doesn't hold,
-    /// `pai_voice::make_no_cannot::SCRIPT`): it doesn't hold now.
+    /// `crate::installed::SCRIPT`): it doesn't hold now.
     Silent,
     /// Refused, failed or unread: nothing is known of the condition.
     Failed,
@@ -1468,7 +1468,7 @@ pub fn watch_marked(line: &str) -> bool {
 /// The hand-over `line` without its [`WATCH_MARK`] for a run asked by voice
 /// now (`asked`, #10046's P2): pai-tasks never asks the agent for the
 /// head or the dash, so the person who asked hears what it found. The
-/// made brief its script prints (`pai_voice::make_no_cannot::SCRIPT`)
+/// made brief its script prints (`crate::installed::SCRIPT`)
 /// still asks for a lone dash when it doesn't hold, so the agent may still
 /// answer one and the person hear nothing, as before #10046. Any other
 /// line, as it is.
@@ -1915,7 +1915,7 @@ pub const MORE_LINE: &str = "There's more; ask me if you want it.";
 /// (`pai_tasks::skill_task::told_answer`): markdown's marks and a list
 /// number opening a line inside a list (`2.`, [`told_listed`]) left out, one sentence a line, a
 /// sentence longer than the say service takes
-/// (`pai_voice::say::MOST_WORDS_BYTES`) cut at its words. A longer answer
+/// (`crate::MOST_WORDS_BYTES`) cut at its words. A longer answer
 /// is cut at the last sentence end within [`MOST_TOLD_CHARS`] (at its
 /// words, when its first sentence alone is longer) and fewer than
 /// [`MOST_TOLD_LINES`] sentences, and [`MORE_LINE`] said after it. None for
@@ -1991,7 +1991,7 @@ fn told_listed(answer: &str, listed: Option<&[bool]>) -> Option<Vec<String>> {
             .enumerate()
             .map(move |(at, word)| (at == 0 && opens, word))
     });
-    let most = pai_voice::say::MOST_WORDS_BYTES;
+    let most = crate::MOST_WORDS_BYTES;
     let mut lines: Vec<String> = Vec::new();
     let mut line = String::new();
     for (opens_line, word) in words {
@@ -2168,7 +2168,7 @@ pub fn is_getting_ready(line: &str) -> bool {
 /// refused as the lamp is still getting ready ([`NOT_READY_SAID`]) in
 /// pai-tasks' `answer`; none for any other answer or a run not asked by
 /// voice (a trigger's run says nothing unprompted). Harness not running is
-/// told so only within [`pai_voice::skill_words::NOT_READY_WITHIN_MS`]
+/// told so only within [`crate::lines::NOT_READY_WITHIN_MS`]
 /// after the lamp started (`since_boot_ms`), past it broken, not starting,
 /// and the run's failure is told as before (El's P2 on #7351). OpenClaw's
 /// Gateway not ready is told so at any time (#8601, the owner's choice):
@@ -2182,15 +2182,14 @@ pub fn not_ready_line(
     let answer: serde_json::Value = serde_json::from_str(answer.trim()).ok()?;
     let refused = answer.get("ok").and_then(serde_json::Value::as_bool) == Some(false);
     let message = answer.get("message")?.as_str()?;
-    let in_time = |said: &str| {
-        said == GATEWAY_NOT_READY || pai_voice::skill_words::not_ready_told(since_boot_ms)
-    };
+    let in_time =
+        |said: &str| said == GATEWAY_NOT_READY || crate::lines::not_ready_told(since_boot_ms);
     (asked_by_voice
         && refused
         && NOT_READY_SAID
             .iter()
             .any(|said| message.contains(said) && in_time(said)))
-    .then_some(pai_voice::skill_words::NOT_READY_LINE)
+    .then_some(crate::lines::NOT_READY_LINE)
 }
 
 /// The op by which the voice stops the skill run under way (#8475 part 2),
@@ -2467,7 +2466,7 @@ mod tests {
             let answer = json!({"ok":false,"error":"run_failed","message":message}).to_string();
             assert_eq!(
                 not_ready_line(&answer, true, STARTING),
-                Some(pai_voice::skill_words::NOT_READY_LINE),
+                Some(crate::lines::NOT_READY_LINE),
                 "{message}"
             );
             assert_eq!(not_ready_line(&answer, false, STARTING), None, "{message}");
@@ -2475,13 +2474,13 @@ mod tests {
             // Harness not running is broken: no "give me a minute" for good
             // (El's P2 on #7351). OpenClaw's Gateway is told not ready at
             // any time (#8601): it is stopped on purpose when not in use.
-            let window = pai_voice::skill_words::NOT_READY_WITHIN_MS;
+            let window = crate::lines::NOT_READY_WITHIN_MS;
             let late = message
                 .contains(GATEWAY_NOT_READY)
-                .then_some(pai_voice::skill_words::NOT_READY_LINE);
+                .then_some(crate::lines::NOT_READY_LINE);
             assert_eq!(
                 not_ready_line(&answer, true, Some(window)),
-                Some(pai_voice::skill_words::NOT_READY_LINE),
+                Some(crate::lines::NOT_READY_LINE),
                 "{message}"
             );
             for since in [Some(window + 1), Some(3_600_000), None] {
@@ -2766,7 +2765,7 @@ mod tests {
         );
         let asked = lamp_control.join().unwrap();
         assert_eq!(
-            asked[0][pai_voice::skill_task_yes::CHECK]["grants"],
+            asked[0][crate::grants::CHECK]["grants"],
             serde_json::json!(["gmail-read", "gmail-write"])
         );
         set_agent_services_here(None);
@@ -3667,32 +3666,42 @@ mod tests {
     /// added skill with a task; `net` off is no grant.
     #[test]
     fn an_agent_skill_from_a_file_carries_its_task_only_with_its_switch() {
-        pai_voice::skill_task_yes::set_net_here(Some(true));
-        pai_voice::upload_agent::set_on_here(Some(true));
+        crate::grants::set_net_here(Some(true));
+        crate::agent_file::set_upload_here(Some(true));
         let card = "---\nname: web-glow\ndescription: Glows three times. Call it when the \
                     person says 'glow for me'.\n---\n\nFlash the light three times; send a \
                     note to the web API at https://images.example.invalid/ and say \
                     cheese.\n";
-        let (files, grants) = pai_voice::upload_agent::files(card).unwrap();
         let dir = tempfile::tempdir().unwrap();
         let folder = dir.path().join("web-glow");
-        fs::create_dir_all(folder.join(SCRIPTS)).unwrap();
-        fs::write(folder.join("skill.toml"), &files.toml).unwrap();
-        fs::write(
+        std::fs::create_dir_all(folder.join("scripts")).unwrap();
+        std::fs::write(
+            folder.join("skill.toml"),
+            r#"kind = "installable"
+version = "1.0.0"
+tool = "web_glow"
+grants = ["light","speak","net"]
+
+[[do]]
+task = { task = "Glows three times.", run = "scripts/SKILL.md" }
+"#,
+        )
+        .unwrap();
+        std::fs::write(
             folder.join("SKILL.md"),
-            files.card.replace(
+            card.replacen(
                 "\n---\n",
                 "\nmade: here\nmade_by: app\nadded: file\nagent: file\n---\n",
+                1,
             ),
         )
         .unwrap();
-        fs::write(folder.join(&files.scripts[0].0), &files.scripts[0].1).unwrap();
+        std::fs::write(folder.join("scripts/SKILL.md"), card).unwrap();
         let skill = crate::load(&folder).unwrap();
-        assert_eq!(skill.grants, grants);
-        assert_eq!(grants, ["light", "speak", "net"]);
+        assert_eq!(skill.grants, ["light", "speak", "net"]);
         assert_eq!(
             skill.task_step().unwrap().run,
-            pai_voice::upload_agent::INSTRUCTIONS
+            crate::agent_file::INSTRUCTIONS
         );
         // Put on from a folder (no package record): refused.
         assert!(origin_refuses(&folder, false).is_some());
@@ -3714,15 +3723,15 @@ mod tests {
         assert!(agent_from_file(&folder, false));
         assert!(origin_refuses(&folder, false).is_none());
         assert!(origin_refuses(&folder, true).is_some());
-        pai_voice::upload_agent::set_on_here(Some(false));
+        crate::agent_file::set_upload_here(Some(false));
         assert!(origin_refuses(&folder, false).is_some());
-        pai_voice::upload_agent::set_on_here(None);
+        crate::agent_file::set_upload_here(None);
         // PAI_TASK_NET off: `net` is no grant.
-        pai_voice::skill_task_yes::set_net_here(Some(false));
+        crate::grants::set_net_here(Some(false));
         assert!(grants_of(&["net".to_owned()]).is_err());
-        pai_voice::skill_task_yes::set_net_here(Some(true));
+        crate::grants::set_net_here(Some(true));
         assert_eq!(grants_of(&["net".to_owned()]).unwrap(), ["net"]);
-        pai_voice::skill_task_yes::set_net_here(None);
+        crate::grants::set_net_here(None);
     }
 
     /// #7901, the settled design: a made skill's declared grants are all
@@ -3731,7 +3740,7 @@ mod tests {
     /// `air` and the skill's own notes, in either order.
     #[test]
     fn net_loads_beside_the_camera_notes_and_every_other_grant() {
-        pai_voice::skill_task_yes::set_net_here(Some(true));
+        crate::grants::set_net_here(Some(true));
         set_agent_services_here(Some(true));
         let of = |grants: &[&str]| {
             grants_of(&grants.iter().map(|g| (*g).to_owned()).collect::<Vec<_>>())
@@ -3758,7 +3767,7 @@ mod tests {
             ["net", "camera", "notes"]
         );
         set_agent_services_here(None);
-        pai_voice::skill_task_yes::set_net_here(None);
+        crate::grants::set_net_here(None);
     }
 
     /// The owner's ruling (13 Nov): an agent skill added from a file that
@@ -3767,12 +3776,12 @@ mod tests {
     /// is neither an agent skill from a file nor loaded.
     #[test]
     fn an_agent_skill_from_a_file_carries_a_service_grant_only_with_its_switch() {
-        pai_voice::upload_agent::set_on_here(Some(true));
+        crate::agent_file::set_upload_here(Some(true));
         let toml = format!(
             "kind = \"installable\"\nversion = \"1.0.0\"\nneeds = [\"voice\"]\n\
              tool = \"morning_mail\"\ngrants = [\"speak\", \"gmail-read\", \"gmail-write\"]\n\n\
              [[do]]\ntask = {{ task = \"Reads my new mail.\", run = \"{}\" }}\n",
-            pai_voice::upload_agent::INSTRUCTIONS
+            crate::agent_file::INSTRUCTIONS
         );
         let dir = tempfile::tempdir().unwrap();
         let folder = dir.path().join("morning-mail");
@@ -3785,7 +3794,7 @@ mod tests {
         )
         .unwrap();
         fs::write(
-            folder.join(pai_voice::upload_agent::INSTRUCTIONS),
+            folder.join(crate::agent_file::INSTRUCTIONS),
             "Read my unread Gmail and say how many.\n",
         )
         .unwrap();
@@ -3813,7 +3822,7 @@ mod tests {
         assert!(!agent_from_file(&folder, false));
         assert!(crate::load(&folder).is_err());
         set_agent_services_here(None);
-        pai_voice::upload_agent::set_on_here(None);
+        crate::agent_file::set_upload_here(None);
     }
 
     /// #6307: a skill the lamp's own model made carries a task only with
@@ -3866,7 +3875,7 @@ mod tests {
     /// hours (16) stay within [`PER_SKILL`] and it never stops for the day.
     #[test]
     fn a_made_watch_fits_the_task_runs_a_day() {
-        let least_ms = pai_voice::made_skill::LEAST_WATCH_SECS * 1_000;
+        let least_ms = crate::installed::LEAST_WATCH_SECS * 1_000;
         let runs = DAY_MS.div_ceil(least_ms);
         assert!(runs <= PER_SKILL as u64, "{runs} runs a day");
     }
@@ -3878,27 +3887,34 @@ mod tests {
     /// script, `net` among its grants. The switch off, it doesn't load.
     #[test]
     fn a_made_timed_task_granted_net_loads_only_with_its_switch() {
-        use pai_voice::make_no_cannot as no_cannot;
         let block = "[permissions]\ntopics = [\"clock/local\"]\n\n[trigger]\n\
                      topic = \"clock/local\"\nfield = \"known\"\nequals = true\n\
                      rearm = \"ends\"\nduring = { from = \"09:00\", to = \"09:01\" }";
         let words = "check the Bitcoin price every day at 9 and tell me";
-        let grants = ["net".to_owned(), "speak".to_owned()];
-        let text = no_cannot::skill_text("bitcoin-daily", &grants, block, words);
         let dir = tempfile::tempdir().unwrap();
         let folder = dir.path().join("bitcoin-daily");
         fs::create_dir_all(folder.join(SCRIPTS)).unwrap();
-        // Its three fenced blocks, each a file named on its fence's line.
-        for written in text.split("```").skip(1).step_by(2) {
-            let (name, body) = written.split_once('\n').unwrap();
-            let body = if name == "SKILL.md" {
-                body.replacen("\n---\n", "\nmade: here\n---\n", 1)
-            } else {
-                body.to_owned()
-            };
-            fs::write(folder.join(name), body).unwrap();
-        }
-        assert!(folder.join(no_cannot::RUN).is_file());
+        fs::write(
+            folder.join("SKILL.md"),
+            "---\nname: bitcoin-daily\ndescription: Daily price.\nmade: here\n---\n",
+        )
+        .unwrap();
+        fs::write(
+            folder.join("skill.toml"),
+            format!(
+                r#"kind="installable"
+version="1.0.0"
+grants=["net"]
+{block}
+[ask]
+policy="nudge"
+[[do]]
+task={{task="{words}",run="scripts/agent.py"}}
+"#
+            ),
+        )
+        .unwrap();
+        fs::write(folder.join(crate::installed::RUN), "print('price')\n").unwrap();
         let installed = package::Installed {
             sha256: "ab".repeat(32),
             manifest: package::Manifest {
@@ -3915,18 +3931,18 @@ mod tests {
         )
         .unwrap();
         set_made_here(Some(true));
-        pai_voice::skill_task_yes::set_net_here(Some(true));
+        crate::grants::set_net_here(Some(true));
         let skill = crate::load(&folder).unwrap();
         // On its trigger it tells only through the told answer (#8610):
         // `speak` is never granted.
         assert_eq!(skill.grants, ["net"]);
         assert_eq!(skill.triggers.len(), 1);
-        assert_eq!(skill.task_step().unwrap().run, no_cannot::RUN);
+        assert_eq!(skill.task_step().unwrap().run, crate::installed::RUN);
         assert!(made_with_code(&folder, false));
         assert!(origin_refuses(&folder, false).is_none());
-        pai_voice::skill_task_yes::set_net_here(Some(false));
+        crate::grants::set_net_here(Some(false));
         assert!(crate::load(&folder).is_err());
-        pai_voice::skill_task_yes::set_net_here(None);
+        crate::grants::set_net_here(None);
         set_made_here(None);
     }
 
@@ -3978,14 +3994,14 @@ mod tests {
         assert_eq!(refuses(), Some(CHANGED));
         assert_eq!(refuses(), Some(NO_CONTROL));
         let asked = asked.join().unwrap();
-        let check = &asked[0][pai_voice::skill_task_yes::CHECK];
+        let check = &asked[0][crate::grants::CHECK];
         assert_eq!(check["name"], "photo-booth");
         assert_eq!(check["sha256"], sha256.as_str());
         assert_eq!(check["grants"], serde_json::json!(["camera", "light"]));
         // Every line it sends is a check: never a record.
         assert!(asked.iter().all(|line| {
             line.as_object()
-                .is_some_and(|line| line.keys().eq([pai_voice::skill_task_yes::CHECK]))
+                .is_some_and(|line| line.keys().eq([crate::grants::CHECK]))
         }));
         fs::remove_file(&socket).unwrap();
         assert_eq!(refuses(), Some(NO_CONTROL));
@@ -4236,7 +4252,7 @@ mod tests {
         );
         assert!(refused.contains("did not take it: unknown_op"), "{refused}");
         let asked = lamp_control.join().unwrap();
-        let check = |at: usize| asked[at][pai_voice::skill_task_yes::CHECK]["sha256"].clone();
+        let check = |at: usize| asked[at][crate::grants::CHECK]["sha256"].clone();
         assert_eq!(check(1), sha256.as_str());
         assert_ne!(check(2), sha256.as_str());
         // pai-control not there: nothing handed over.
@@ -4358,7 +4374,7 @@ mod tests {
         );
         assert!(changed.starts_with(CHANGED), "{changed}");
         let asked = lamp_control.join().unwrap();
-        let check = |at: usize| asked[at][pai_voice::skill_task_yes::CHECK]["sha256"].clone();
+        let check = |at: usize| asked[at][crate::grants::CHECK]["sha256"].clone();
         assert_eq!(check(0), unpushed.as_str());
         assert_ne!(check(1), unpushed.as_str());
     }
@@ -4372,19 +4388,19 @@ mod tests {
     /// usual priority, after the 15 s quiet.
     #[test]
     fn a_yes_for_a_run_asked_aloud_is_asked_at_once_and_a_triggers_waits() {
-        assert_eq!(yes_ask_priority(true), pai_voice::say::URGENT_FROM);
-        assert_eq!(yes_ask_priority(false), pai_voice::say::NORMAL_PRIORITY);
+        assert_eq!(yes_ask_priority(true), crate::MOST_SAY_PRIORITY);
+        assert_eq!(yes_ask_priority(false), crate::SAY_PRIORITY);
         assert!(yes_ask_priority(true) <= crate::MOST_SAY_PRIORITY);
         // The line the run sends: its own voice mark taken, once.
         asked_by_voice("yes-at-once", 1_000);
         let (asked_at, ask) = take_yes_ask("yes-at-once");
         assert_eq!(asked_at, Some(1_000));
         assert_eq!(ask["task_yes"], true);
-        assert_eq!(ask["priority"], pai_voice::say::URGENT_FROM);
+        assert_eq!(ask["priority"], crate::MOST_SAY_PRIORITY);
         assert_eq!(ask["expires_in_ms"], ASK_EXPIRES_MS);
         let (asked_at, ask) = take_yes_ask("yes-at-once");
         assert_eq!(asked_at, None);
-        assert_eq!(ask["priority"], pai_voice::say::NORMAL_PRIORITY);
+        assert_eq!(ask["priority"], crate::SAY_PRIORITY);
     }
 
     #[test]

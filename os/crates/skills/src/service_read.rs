@@ -27,7 +27,7 @@
 //!   with nothing said. Judged again before each line: a face or a voice
 //!   that comes stops it after the line said, with [`STOP_LINE`] alone.
 //!   In the voice's private room (`PAI_PRIVATE_ROOM=on`,
-//!   `pai_voice::person::private_room`, the owner's call on 6 Nov) no
+//!   `crate::lines::private_room`, the owner's call on 6 Nov) no
 //!   ownership check runs: one face alone in view will do, with no owner's
 //!   name or known face. Counting faces is not an ownership check, so two
 //!   faces still hold it and a face that comes still stops it; a voice
@@ -464,7 +464,7 @@ pub struct Seen {
     pub paused: bool,
     /// In the lamp's quiet hours or the skill's own `[quiet]`.
     pub quiet: bool,
-    /// The voice's private room (`pai_voice::person::private_room`): no
+    /// The voice's private room (`crate::lines::private_room`): no
     /// ownership check, so the owner's name and their known face are not
     /// asked; one face alone in view and no voice still are.
     pub private_room: bool,

@@ -124,7 +124,7 @@ pub fn failed_line(skill: &str, sent: &Result<String, Unrun>) -> Option<String> 
 /// now" was said. Not asked by voice, or later: it is news
 /// (`crate::service_read::tell_news`). Unix ms both.
 pub fn in_asking_conversation(asked_ms: Option<u64>, ready_ms: u64) -> bool {
-    let within = pai_voice::made_run::ANSWERS_WITHIN.as_millis() as u64;
+    let within = 45_000_u64;
     asked_ms.is_some_and(|asked| ready_ms >= asked && ready_ms - asked <= within)
 }
 

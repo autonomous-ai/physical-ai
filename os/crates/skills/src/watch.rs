@@ -350,7 +350,7 @@ fn built_in_and() -> String {
 }
 
 /// Each line of a skill's own words (`section`, #940) is words of 1 to
-/// [`pai_voice::say::MOST_WORDS_BYTES`] bytes with no control characters, with
+/// [`crate::MOST_WORDS_BYTES`] bytes with no control characters, with
 /// exactly its slots, sorted: a slot named twice is there twice.
 pub(crate) fn checked_words(
     section: &str,
@@ -358,12 +358,12 @@ pub(crate) fn checked_words(
 ) -> Result<(), String> {
     for (name, text, slots) in lines {
         if text.trim().is_empty()
-            || text.len() > pai_voice::say::MOST_WORDS_BYTES
+            || text.len() > crate::MOST_WORDS_BYTES
             || text.chars().any(char::is_control)
         {
             return Err(format!(
                 "{section} {name} is words, 1 to {} bytes, with no control characters",
-                pai_voice::say::MOST_WORDS_BYTES
+                crate::MOST_WORDS_BYTES
             ));
         }
         let mut found = slots_in(text)

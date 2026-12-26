@@ -713,7 +713,7 @@ fn manage(command: &str, given: &[String]) -> ExitCode {
             });
             let answered = package::asked(
                 &dir,
-                Path::new(pai_voice::made_skill::DIRECTORY),
+                Path::new(pai_skills::installed::DIRECTORY),
                 &state,
                 package::ASKED_LOCK_WAIT,
                 store,
@@ -1904,7 +1904,7 @@ fn serve(
                     eprintln!(
                         "pai-skills: {}: made here, {}=on: the lamp's old {} ignored, its files as they are",
                         skill.name,
-                        pai_voice::made_skill::LOOSE_ENVIRONMENT,
+                        pai_skills::installed::LOOSE_ENVIRONMENT,
                         skill.manners_shed.join(" and ")
                     );
                 }
@@ -2774,7 +2774,7 @@ impl ImpulseSide {
             skill,
             &tasks,
             true,
-            pai_voice::person::private_room(),
+            pai_skills::lines::private_room(),
             unix_ms(),
         );
         let asked = Asked::of(body, id);
@@ -4623,8 +4623,8 @@ fn start(
 /// A call of a skill's tool from the voice, its arguments, where its
 /// answer goes, whether the peer that asked it is the voice, and whether
 /// the voice says the owner named the skill (#8475,
-/// `pai_voice::tools::SPOKEN_ASK`, or #10046's
-/// `pai_voice::tools::JUST_MADE`: only ever from the voice's peer).
+/// `"spoken_ask"`, or #10046's
+/// `"just_made"`: only ever from the voice's peer).
 type ToolAsk = (
     String,
     serde_json::Value,
@@ -5141,11 +5141,11 @@ fn tool_call(
             &run.skill,
             &made,
             voice,
-            pai_voice::person::private_room(),
+            pai_skills::lines::private_room(),
             unix_ms(),
         )
     {
-        told[pai_voice::made_run::TASK_RUN] = json!(run.skill);
+        told["task_run"] = json!(run.skill);
     }
     let looks = run.calls.contains(&Call::Look);
     if !looks {
@@ -5501,19 +5501,19 @@ fn answer_call(
     // Or it is the owner's newest make (#10046): it runs, never
     // as asked aloud.
     let named = pai_skills::Named::of(
-        voice && call[pai_voice::tools::SPOKEN_ASK].as_bool() == Some(true),
-        call[pai_voice::tools::JUST_MADE].as_str().filter(|_| voice),
+        voice && call["spoken_ask"].as_bool() == Some(true),
+        call["just_made"].as_str().filter(|_| voice),
     );
     let mut args = call["args"].clone();
     let name = match call["op"].as_str() {
         // A made skill run now, as its owner asked by voice
         // (`pai_voice::made_run`): only the voice's, which
         // asked whose line it was.
-        Some(pai_voice::made_run::OP) => {
+        Some("run") => {
             if !voice {
                 eprintln!("pai-skills: a run asked by a peer that is not the voice refused");
                 return (
-                    json!({"ok": false, "error": pai_voice::made_run::NOT_THE_VOICE}),
+                    json!({"ok": false, "error": "only the voice may run a skill now"}),
                     false,
                 );
             }
@@ -8069,7 +8069,7 @@ fn hand_task(skill: &str, step: pai_skills::task::TaskStep, tasks: &Tasks, mut r
         // The owner's yes is pai-control's, only asked here.
         let place = pai_skills::task::Place {
             state: state.as_deref(),
-            control: Path::new(pai_voice::skill_task_yes::CONTROL_SOCKET),
+            control: Path::new(pai_skills::grants::CONTROL_SOCKET),
             socket: socket.as_deref(),
             asked_aloud,
         };
@@ -8158,7 +8158,7 @@ fn hand_task(skill: &str, step: pai_skills::task::TaskStep, tasks: &Tasks, mut r
             not_ready.set(pai_skills::task::not_ready_line(
                 &answer,
                 asked_at.is_some(),
-                pai_voice::skill_words::since_boot_ms(),
+                pai_skills::lines::since_boot_ms(),
             ));
             pai_skills::service_write::agent_answered(&answer)
         };
@@ -8298,7 +8298,7 @@ fn hand_run(skill: &str, step: pai_skills::task::TaskStep, tasks: &Tasks) {
     std::thread::spawn(move || {
         let place = pai_skills::task::Place {
             state: state.as_deref(),
-            control: Path::new(pai_voice::skill_task_yes::CONTROL_SOCKET),
+            control: Path::new(pai_skills::grants::CONTROL_SOCKET),
             socket: socket.as_deref(),
             asked_aloud,
         };
@@ -8501,12 +8501,12 @@ fn watch_told_once(skill: &str, state: &Path, (folder, sha256): (&Path, &str), t
 /// [`mark_voice_asked`] from the voice's run now or its model's call of the
 /// skill's tool, never a time's or a trigger's run) and ready at `ready`
 /// within five minutes of the ask, the window that lifts its quiet too
-/// (`pai_voice::told_when_asked::lifted_until`), whoever asked: a #7200
+/// (`pai_skills::lines::lifted_until`), whoever asked: a #7200
 /// refusal carries nothing the run read. What its agent found is said at
 /// once only to its owner's ask ([`asker`]). Otherwise the line keeps the
 /// read's gate, quiet hours included.
 fn asked_now(asked_at: Option<u64>, ready: u64) -> bool {
-    asked_at.is_some_and(|asked| pai_voice::told_when_asked::lifted_until(asked, ready).is_some())
+    asked_at.is_some_and(|asked| pai_skills::lines::lifted_until(asked, ready).is_some())
 }
 
 /// Whose ask what a run's agent found answers (#7894, V2's 12:47 on #7902,
@@ -8527,11 +8527,11 @@ fn asker(asked_at: Option<u64>, owners: bool, ready: u64) -> pai_skills::service
 /// The quiet lifted in `room`'s gate for an answer ready at `ready`, of a
 /// run its owner asked for by voice at `asked`: until five minutes after
 /// it was ready, when ready within five of the ask
-/// (`pai_voice::told_when_asked::lifted_until`); the gate's own look then
+/// (`pai_skills::lines::lifted_until`); the gate's own look then
 /// counts no quiet hours ([`LampRoom::seen`]), so news isn't dropped for
 /// them either. None: the quiet holds.
 fn lift_quiet(room: &mut LampRoom, asked: u64, ready: u64) -> Option<u64> {
-    let until = pai_voice::told_when_asked::lifted_until(asked, ready)?;
+    let until = pai_skills::lines::lifted_until(asked, ready)?;
     room.quiet_lifted = Some(until);
     Some(until)
 }
@@ -8851,7 +8851,7 @@ fn cancel_run(voice: bool, skill: Option<&str>, socket: Option<&Path>) -> serde_
 }
 
 /// One say ask its asker may take back while it waits (the say service's
-/// [`pai_voice::say::CANCEL_LINE`] on the ask's own connection): never once
+/// [`pai_skills::lines::CANCEL_LINE`] on the ask's own connection): never once
 /// the voice told it begun, so a line is never cut off mid-word; and an ask
 /// taken back before it was written is never written.
 #[derive(Default)]
@@ -8919,7 +8919,7 @@ impl SayHandle {
         held.taken_back = true;
         first();
         if let Some(stream) = held.stream.as_ref() {
-            let _ = writeln!(&*stream, "{}", pai_voice::say::CANCEL_LINE);
+            let _ = writeln!(&*stream, "{}", pai_skills::lines::CANCEL_LINE);
         }
         if let Some((acts, id)) = held.act.as_ref() {
             take_back_of_act(acts, id);
@@ -9275,7 +9275,7 @@ impl pai_skills::service_read::Room for LampRoom {
                     })
             },
         );
-        let quiet = pai_voice::told_when_asked::quiet_holds(quiet, self.quiet_lifted, now_ms);
+        let quiet = pai_skills::lines::quiet_holds(quiet, self.quiet_lifted, now_ms);
         pai_skills::service_read::Seen {
             owner_known: owner.is_some() && self.who_bus.is_some(),
             faces,
@@ -9285,7 +9285,7 @@ impl pai_skills::service_read::Room for LampRoom {
             paused,
             quiet,
             // The voice's own switch, read the same way (`on` only).
-            private_room: pai_voice::person::private_room(),
+            private_room: pai_skills::lines::private_room(),
         }
     }
 
@@ -9716,7 +9716,7 @@ fn made_here(skills: &[pai_skills::Skill], dir: &Path) -> HashSet<String> {
 /// framed as quoted and untrusted, with no functions and no memory, so its
 /// words never run as an instruction; its note is refused there.
 /// A step's own words (`text`) that are one of the voice's fixed lines
-/// (`pai_voice::language::is_fixed`: Smoky air's, Dusty air's, Head pat's)
+/// (`pai_skills::lines::fixed`: Smoky air's, Dusty air's, Head pat's)
 /// go as the voice's exact words (#5999, as #5777's unplug lines), said as
 /// written in the owner's language, never a chat turn the model may decline
 /// or reword, and `quiet`: they still wait for the room's quiet their
@@ -9740,7 +9740,7 @@ fn say_ask(call: &Call, who: bool, made: bool) -> Option<serde_json::Value> {
     if !made
         && let Call::Words(words) = call
         && words.exact
-        && pai_voice::language::is_fixed(&words.words)
+        && pai_skills::lines::fixed(&words.words)
     {
         ask["exact"] = json!(true);
         ask["quiet"] = json!(true);
@@ -12297,7 +12297,7 @@ mod tests {
             lines.read_line(&mut ask).unwrap();
             asked.send(()).unwrap();
             lines.read_line(&mut then).unwrap();
-            let dropped = json!({"outcome": "dropped", "why": pai_voice::say::STOPPED_BY_ASKER});
+            let dropped = json!({"outcome": "dropped", "why": pai_skills::lines::STOPPED_BY_ASKER});
             writeln!(stream, "{dropped}").unwrap();
             then
         })
@@ -12345,7 +12345,7 @@ mod tests {
             (made, None),
         );
         let said = ran.joined();
-        assert_eq!(voice.join().unwrap().trim(), pai_voice::say::CANCEL_LINE);
+        assert_eq!(voice.join().unwrap().trim(), pai_skills::lines::CANCEL_LINE);
         assert!(person.join().unwrap(), "it kept waiting");
         assert!(act.asked().is_empty(), "it moved: {said}");
         assert_eq!(
@@ -12538,7 +12538,7 @@ mod tests {
             || panic!("never begun"),
             Some(&waits.line.ask),
         );
-        assert_eq!(voice.join().unwrap().trim(), pai_voice::say::CANCEL_LINE);
+        assert_eq!(voice.join().unwrap().trim(), pai_skills::lines::CANCEL_LINE);
         assert!(outcome.words.starts_with("say: dropped"), "{outcome:?}");
         assert_eq!(outcome.undone.unwrap().outcome, Went::Dropped);
         assert!(!waits.gave_way(), "a stop, not an ask");
@@ -13660,7 +13660,10 @@ mod tests {
                 later.push(line.trim().to_owned());
                 line.clear();
             }
-            let outcome = if later.iter().any(|line| line == pai_voice::say::CANCEL_LINE) {
+            let outcome = if later
+                .iter()
+                .any(|line| line == pai_skills::lines::CANCEL_LINE)
+            {
                 "{\"outcome\":\"dropped\",\"why\":\"stopped by its asker\"}\n"
             } else {
                 "{\"outcome\":\"spoken\"}\n"
@@ -13712,7 +13715,7 @@ mod tests {
         assert_eq!(ask["skill"], "melon");
         assert_eq!(
             voice.join().unwrap(),
-            vec![pai_voice::say::CANCEL_LINE.to_owned()]
+            vec![pai_skills::lines::CANCEL_LINE.to_owned()]
         );
         // Begun before the answer: left whole.
         let (tasks_socket, say_socket) = (dir.path().join("t2.sock"), dir.path().join("s2.sock"));
