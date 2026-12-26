@@ -46,7 +46,6 @@ use pai_msgs::{
     OpenedBy, OverWhat, StopOver, TurnState, Voice,
 };
 use std::collections::VecDeque;
-use std::time::Duration;
 
 /// The bus name the judge publishes under.
 pub const PUBLISHER: &str = "call";
@@ -143,8 +142,8 @@ struct Pause {
     heard: HearingLine,
     until_us: u64,
     to: ToWhom,
-    /// How long they had been quiet each time the model said they were in the middle of it.
-    waited: Vec<Duration>,
+    /// The model has said of it that they were in the middle.
+    waited: bool,
     /// Somebody has spoken since, in the same line.
     over: bool,
     /// The model is being asked whether they have finished.
@@ -157,8 +156,8 @@ pub struct AtAPause {
     /// The line as it stood, with its words so far.
     pub line: HearingLine,
     pub until_us: u64,
-    /// How long they had been quiet each time the model said they were in the middle of it.
-    pub waited: Vec<Duration>,
+    /// The model has said of it that they were in the middle: it is asked again, as they are quiet still.
+    pub waited: bool,
     /// Ask too whom it was said to: nothing else calls it, and that wasn't asked yet.
     pub to_whom: bool,
 }
@@ -333,7 +332,7 @@ impl Call {
             ask.push(AtAPause {
                 line: pause.heard.clone(),
                 until_us: pause.until_us,
-                waited: pause.waited.clone(),
+                waited: pause.waited,
                 to_whom,
             });
         }
@@ -363,7 +362,7 @@ impl Call {
             heard: heard.clone(),
             until_us,
             to: ToWhom::NotKnown,
-            waited: Vec::new(),
+            waited: false,
             over: false,
             asked: false,
         });
@@ -371,13 +370,12 @@ impl Call {
     }
 
     /// What the model said at `now_us` of the pause at `until_us` in `line`: whether they had
-    /// finished, when they had been quiet for `quiet`. Gives what to tell the voice, if the line is
-    /// still open. Not finished and all quiet since, it is asked again, and told that it waited.
+    /// finished. Gives what to tell the voice, if the line is still open. Not finished and all quiet
+    /// since, it is asked again.
     pub fn finished(
         &mut self,
         line: &str,
         until_us: u64,
-        quiet: Duration,
         finished: Finished,
         now_us: u64,
     ) -> Option<CallPause> {
@@ -388,7 +386,7 @@ impl Call {
         }
         pause.asked = false;
         if finished == Finished::No {
-            pause.waited.push(quiet);
+            pause.waited = true;
             if !pause.over {
                 self.pauses.push(line.id.clone());
             }
