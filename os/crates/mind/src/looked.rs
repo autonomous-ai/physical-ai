@@ -121,6 +121,8 @@ impl Looked {
         };
         own.iter()
             .filter(|line| line.lamps() && line.ago.as_micros() < asked_ago.into())
+            // Of which they heard something.
+            .filter(|line| !line.text.trim().is_empty())
             .filter(|line| {
                 let mut of = line.of.iter();
                 !of.any(|of| *of == self.asked.line || self.tells(of)) && !told(&line.text)
@@ -508,20 +510,23 @@ impl Mind {
 /// What the turn that tells a find is told of `since`: the thinking knew the number by itself and
 /// said it, and the find, told only to tell it now, said it a second time (the main test lamp,
 /// 26 Dec).
-fn since_note(since: &[&crate::Own]) -> String {
+pub(crate) fn since_note(since: &[&crate::Own]) -> String {
     if since.is_empty() {
         return String::new();
     }
     let said: String = since
         .iter()
         .map(|line| {
-            let words: String = line.text.chars().take(crate::OWN_CHARS).collect();
-            let cut = if line.cut { " (cut short)" } else { "" };
-            format!("\n- {}: {}{cut}", crate::ago(line.ago), json!(words))
+            let short = |text: &str| {
+                let words: String = text.trim().chars().take(crate::OWN_CHARS).collect();
+                words.replace('"', "'").replace(['\n', '\r'], " ")
+            };
+            let said = crate::held::you_said(&short(&line.text), &short(&line.unheard), line.cut);
+            format!("\n- {}, {said}", crate::ago(line.ago))
         })
         .collect();
     format!(
-        "\nSince they asked, you have said this too:{said}\nIf that was the answer already, and what \
+        "\nSince they asked, this came from you too:{said}\nIf that was the answer already, and what \
          you found says the same, they have it: write only [quiet]."
     )
 }
@@ -713,16 +718,17 @@ mod tests {
     }
 
     /// A line of the lamp's own, a moment ago.
-    fn own(text: &str, of: &str, cut: bool) -> crate::Own {
+    fn own(text: &str, of: &str) -> crate::Own {
         crate::Own {
             ago: Duration::from_millis(1),
             theirs: false,
             by: crate::Sayer::default(),
             text: text.into(),
-            cut,
+            cut: false,
             as_is: false,
             of: vec![of.into()],
             misnamed: false,
+            unheard: String::new(),
         }
     }
 
@@ -869,7 +875,7 @@ mod tests {
     /// answer to the line itself, that it looks, is no such thing.
     #[tokio::test]
     async fn what_it_said_by_itself_meanwhile_is_not_said_again() {
-        let looking = own("Let me look.", "l-1", false);
+        let looking = own("Let me look.", "l-1");
         for (by_itself, words) in [(false, "It rains until six."), (true, "[quiet]")] {
             let (room, web, mind, model) = lamp(vec![
                 looks(),
@@ -879,13 +885,13 @@ mod tests {
             asked(&mind).await;
             room.own.lock().unwrap().push(looking.clone());
             if by_itself {
-                (room.own.lock().unwrap()).push(own(REMARK, "d-9-s1", false));
+                (room.own.lock().unwrap()).push(own(REMARK, "d-9-s1"));
             }
             web.send(Ok(rain())).unwrap();
             let ask = turn_asked(&room, 1).await;
             assert_eq!(worded(&mind, &ask).await.said, !by_itself);
             let told = model.asked()[2].messages.last().unwrap().to_string();
-            assert_eq!(told.contains("you have said this too"), by_itself, "{told}");
+            assert_eq!(told.contains("this came from you too"), by_itself, "{told}");
             assert_eq!(told.contains(REMARK), by_itself);
             assert!(!told.contains("Let me look."), "{told}");
             let why = by_itself.then_some(quiet::UNSAID);
@@ -946,7 +952,7 @@ mod tests {
             assert_eq!(asks, usize::from(turn_first), "it waits");
             assert_eq!(model.asked().len(), 3);
             if heard {
-                room.own.lock().unwrap().push(own(REMARK, &say, false));
+                room.own.lock().unwrap().push(own(REMARK, &say));
             }
             *room.end.lock().unwrap() = Some(json!({"ask": say, "who": "voice", "what": "say",
                 "at_us": 1, "took_ms": 1, "outcome": if heard { "did" } else { "dropped" },
@@ -958,14 +964,6 @@ mod tests {
             let told = model.asked()[3].messages.last().unwrap().to_string();
             assert_eq!(told.contains(REMARK), heard, "{told}");
         }
-    }
-
-    /// One that was talked over is told as such: "I think a grown-up has" is no answer.
-    #[test]
-    fn a_line_cut_short_is_told_as_cut() {
-        let line = own("I think it rains", "d-9-s1", true);
-        assert!(since_note(&[&line]).contains("\"I think it rains\" (cut short)\n"));
-        assert_eq!(since_note(&[]), "");
     }
 
     /// It said that it looks as it called: the model isn't asked to say it again.
@@ -1175,7 +1173,7 @@ mod tests {
         web.send(Ok(rain())).unwrap();
         assert!(worded(&mind, &turn_asked(&room, 1).await).await.said);
         ends(&room, "dropped", Some(quiet::VOICE), None);
-        room.own.lock().unwrap().push(own(REMARK, "d-9-s1", false));
+        room.own.lock().unwrap().push(own(REMARK, "d-9-s1"));
         let second = asked_again(&room, &mind).await;
         assert_eq!(
             worded(&mind, &second).await.quiet.as_deref(),
