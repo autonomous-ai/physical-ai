@@ -255,6 +255,34 @@ impl Deadline {
 }
 
 impl Repeat {
+    /// Resolve a named day once, in the repeat's own zone. Keep the civil
+    /// date across changes of offset and across restarts.
+    pub(crate) fn last_day(&self, raw: &str, set_ms: i64) -> Result<String, TimeError> {
+        let (_, zone, first, _) = self.parts();
+        let date = match serde_json::from_value::<Weekday>(raw.into()) {
+            Ok(day) => {
+                let today = timestamp(set_ms)?.to_zoned(named_zone(zone)?).date();
+                let ahead = (day.index() - today.weekday().to_monday_zero_offset()).rem_euclid(7);
+                add_days(today, i64::from(ahead))?
+            }
+            Err(_) => parse_date(raw)?,
+        };
+        if date < parse_date(first)? {
+            return Err(TimeError::InvalidDay);
+        }
+        Ok(date.to_string())
+    }
+
+    pub(crate) fn past(&self, end: &str, now: &ClockSample) -> Result<bool, TimeError> {
+        let (_, zone, _, _) = self.parts();
+        Ok(now.wall_trusted
+            && timestamp(now.unix_ms)?.to_zoned(named_zone(zone)?).date() > parse_date(end)?)
+    }
+
+    pub(crate) fn through(&self, end: &str) -> bool {
+        self.parts().2 <= end
+    }
+
     fn parts(&self) -> (&str, &str, &str, Option<Weekday>) {
         match self {
             Self::Daily { time, zone, date }
@@ -750,6 +778,18 @@ pub fn set_at(unix_ms: i64, now: &ClockSample, zone: &str) -> Result<(String, St
         _ => date.to_string(),
     };
     Ok((set.to_string(), day))
+}
+
+/// Whether `unix_ms` falls on a day before `now`'s in the lamp's zone `zone`. None while `now`'s wall clock is
+/// not trusted: no day is told on a guess.
+pub fn earlier_day(unix_ms: i64, now: &ClockSample, zone: &str) -> Result<Option<bool>, TimeError> {
+    if !now.wall_trusted {
+        return Ok(None);
+    }
+    let zone = named_zone(zone)?;
+    let then = timestamp(unix_ms)?.to_zoned(zone.clone()).date();
+    let today = timestamp(now.unix_ms)?.to_zoned(zone).date();
+    Ok(Some(then < today))
 }
 
 pub(crate) fn valid_days(days: &[Weekday]) -> bool {

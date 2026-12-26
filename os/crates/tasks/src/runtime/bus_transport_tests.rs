@@ -610,6 +610,7 @@ fn scheduled_skill_waits_for_the_owner_and_retries_the_same_delivery_on_a_lost_a
     schedule
         .answer(
             Schedule::SetSkill {
+                until: None,
                 guard,
                 skill: "agenda".into(),
                 text: "My calendar".into(),

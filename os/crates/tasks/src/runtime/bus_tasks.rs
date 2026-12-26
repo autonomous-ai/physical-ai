@@ -702,7 +702,11 @@ impl Bridge {
                     // gets its missing acknowledgement but no second outcome.
                     match &answer {
                         Ok(v) if v["ok"] == true => {
-                            let _ = accepted.try_send(Ok(()));
+                            if v["starting"] == true {
+                                let _ = accepted.try_send(Ok(scheduled::Handoff::Starting));
+                                continue;
+                            }
+                            let _ = accepted.try_send(Ok(scheduled::Handoff::Settled));
                             if v["already_started"] == true {
                                 continue;
                             }

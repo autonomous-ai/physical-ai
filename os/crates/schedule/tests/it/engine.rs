@@ -1,6 +1,6 @@
 use pai_msgs::{ClockStamp, ScheduleDue};
 use pai_schedule::{
-    engine::{Engine, MAX_ITEMS, Persistence},
+    engine::{Engine, MAX_ITEMS, Persistence, REMINDER_TOO_LATE_MS},
     protocol::{Asker, Guard, MAX_REPLY_BYTES, Request},
     time::{ClockSample, When},
 };
@@ -2663,6 +2663,7 @@ fn schedule_skill(engine: &mut Engine<Disk>, at: &ClockSample, when: When) -> u6
     engine
         .answer(
             Request::SetSkill {
+                until: None,
                 guard: guard(engine),
                 text: "Read my agenda".into(),
                 skill: "agenda".into(),
@@ -2675,6 +2676,136 @@ fn schedule_skill(engine: &mut Engine<Disk>, at: &ClockSample, when: When) -> u6
         .unwrap()["id"]
         .as_u64()
         .unwrap()
+}
+
+fn through(e: &Engine<Disk>, when: When, until: &str) -> Request {
+    Request::SetSkill {
+        guard: guard(e),
+        skill: "agenda".into(),
+        cause: "line-9".into(),
+        text: "Read the morning news".into(),
+        person: None,
+        until: Some(until.into()),
+        when,
+    }
+}
+
+#[test]
+fn scheduled_skill_includes_the_last_day_then_ends_across_restarts() {
+    for last in ["friday", "2026-10-16"] {
+        let disk = Disk::default();
+        let schema = || {
+            let state = disk.0.lock().unwrap();
+            serde_json::from_slice::<Value>(state.bytes.as_ref().unwrap()).unwrap()["schema"]
+                .clone()
+        };
+        let mut e = open(disk.clone(), &now(0)); // Wednesday, 08:00 UTC
+        let set = through(
+            &e,
+            When::Daily {
+                time: "08:30".into(),
+                zone: None,
+            },
+            last,
+        );
+        let answer = e.answer(set.clone(), &now(0)).unwrap();
+        assert_eq!(answer["until"], "2026-10-16");
+        assert_eq!(schema(), 6);
+        e = open(disk.clone(), &now(0));
+        assert_eq!(e.answer(set, &now(0)).unwrap(), answer);
+        for day in 0..3 {
+            let at = now(day * 86_400_000 + 1_800_000);
+            e = open(disk.clone(), &at);
+            e.tick(&at).unwrap();
+            let work = due(&e, &at).skill.unwrap();
+            assert_eq!(work.delivery, day + 1);
+            let ack = Request::AckSkill {
+                guard: guard(&e),
+                id: work.id,
+                delivery: work.delivery,
+            };
+            e.answer(ack, &at).unwrap();
+        }
+        assert_eq!(schema(), 1);
+        let sat = now(3 * 86_400_000 + 1_800_000);
+        e = open(disk, &sat);
+        e.tick(&sat).unwrap();
+        assert!(due(&e, &sat).skill.is_none());
+        assert!(e.next().items.is_empty());
+    }
+}
+
+#[test]
+fn scheduled_skill_expires_in_its_own_zone_even_if_it_was_waiting_or_the_lamp_was_off() {
+    for pending in [true, false] {
+        let disk = Disk::default();
+        let mut e = open(disk.clone(), &now(0));
+        // 15:00 Wednesday in Vietnam. The repeat ends at local midnight,
+        // which is still Wednesday afternoon on the UTC clock.
+        let set = through(
+            &e,
+            When::Weekdays {
+                time: "15:30".into(),
+                zone: Some("Asia/Ho_Chi_Minh".into()),
+            },
+            "wednesday",
+        );
+        assert_eq!(e.answer(set, &now(0)).unwrap()["until"], "2026-10-14");
+        if pending {
+            let at = now(9 * 3_600_000 - 1);
+            e.tick(&at).unwrap();
+            assert!(due(&e, &at).skill.is_some());
+        }
+        let midnight = now(9 * 3_600_000);
+        let unknown = ClockSample {
+            wall_trusted: false,
+            ..midnight.clone()
+        };
+        e = open(disk.clone(), &unknown);
+        e.tick(&unknown).unwrap();
+        assert!(due(&e, &unknown).skill.is_none());
+        assert!(
+            e.answer(
+                Request::GetSkill {
+                    store_id: STORE.into(),
+                    id: 1,
+                    delivery: 1
+                },
+                &unknown
+            )
+            .is_err()
+        );
+        e = open(disk.clone(), &midnight);
+        e.tick(&midnight).unwrap();
+        assert!(due(&e, &midnight).skill.is_none());
+        assert!(open(disk, &midnight).next().items.is_empty());
+    }
+}
+
+#[test]
+fn scheduled_skill_refuses_a_bad_end_or_one_before_the_first_start() {
+    let mut e = open(Disk::default(), &now(0));
+    for day in [
+        "2026-10-13",
+        "2026-02-30",
+        "2026-10-14",
+        "wednesday",
+        "soon",
+        "",
+    ] {
+        let set = through(
+            &e,
+            When::Daily {
+                time: "07:00".into(),
+                zone: None,
+            },
+            day,
+        );
+        assert!(e.answer(set, &now(0)).is_err(), "{day}");
+    }
+    let once = through(&e, When::After { seconds: 10 }, "friday");
+    assert!(e.answer(once, &now(0)).is_err());
+    assert!(e.next().items.is_empty());
 }
 
 #[test]
@@ -3047,6 +3178,119 @@ fn installed_page_retimed_or_removed_withdraws_the_old_start() {
     assert!(due(&e, &later).skill.is_some());
     e.installed(Some(&BTreeMap::new()), &later).unwrap();
     assert!(due(&e, &later).skill.is_none());
+}
+
+#[test]
+fn installed_page_handoff_across_cutoff_waits_for_its_receipt_or_refusal() {
+    for accepted in [true, false] {
+        let pages = std::collections::BTreeMap::from([(
+            "agenda".to_owned(),
+            pai_msgs::SkillTime::Daily {
+                time: "08:30".into(),
+            },
+        )]);
+        let mut e = open(Disk::default(), &now(0));
+        e.installed(Some(&pages), &now(0)).unwrap();
+        let at = now(1_800_000);
+        e.tick(&at).unwrap();
+        let id = due(&e, &at).skill.unwrap().id;
+        let store_id = e.store_id().to_owned();
+        let refusal = Request::SkillBlocked {
+            store_id: store_id.clone(),
+            id,
+            delivery: 1,
+            why: "agent_not_signed_in".into(),
+        };
+        e.answer(refusal.clone(), &at).unwrap();
+        let edge = now(1_800_000 + REMINDER_TOO_LATE_MS);
+        e.answer(
+            Request::GetSkill {
+                store_id,
+                id,
+                delivery: 1,
+            },
+            &edge,
+        )
+        .unwrap();
+        let after = now(edge.boot_ms + 1);
+        e.tick(&after).unwrap();
+        assert!(!due(&e, &after).missed_skill);
+        let reply = if accepted {
+            Request::AckSkill {
+                guard: guard(&e),
+                id,
+                delivery: 1,
+            }
+        } else {
+            refusal
+        };
+        e.answer(reply, &after).unwrap();
+        e.tick(&after).unwrap();
+        assert_eq!(due(&e, &after).missed_skill, !accepted);
+        assert!(due(&e, &after).skill.is_none());
+    }
+}
+
+#[test]
+fn installed_page_blocked_until_too_late_is_missed_once_and_tomorrow_is_fresh() {
+    use std::collections::BTreeMap;
+    for (time, offset, limit) in [
+        ("08:30", 30 * 60_000, REMINDER_TOO_LATE_MS),
+        ("23:30", (15 * 60 + 30) * 60_000, 30 * 60_000 - 1),
+    ] {
+        let pages = BTreeMap::from([(
+            "agenda".to_owned(),
+            pai_msgs::SkillTime::Daily { time: time.into() },
+        )]);
+        let disk = Disk::default();
+        let mut e = open(disk.clone(), &now(0));
+        e.installed(Some(&pages), &now(0)).unwrap();
+        let store_id = e.store_id().to_owned();
+        let at = now(offset);
+        e.tick(&at).unwrap();
+        let id = due(&e, &at).skill.unwrap().id;
+        let told = Request::SkillTold {
+            store_id: store_id.clone(),
+            id,
+            delivery: 1,
+        };
+        e.answer(
+            Request::SkillBlocked {
+                store_id: store_id.clone(),
+                id,
+                delivery: 1,
+                why: "agent_not_signed_in".into(),
+            },
+            &at,
+        )
+        .unwrap();
+        e.answer(told.clone(), &at).unwrap();
+        let edge = now(offset + limit);
+        e.tick(&edge).unwrap();
+        assert_eq!(due(&e, &edge).skill.unwrap().delivery, 1);
+        let late = now(offset + limit + 1);
+        let read = Request::SkillNews {
+            store_id: store_id.clone(),
+            after_id: 0,
+        };
+        for _ in 0..2 {
+            e = open(disk.clone(), &late);
+            e.installed(Some(&pages), &late).unwrap();
+            e.tick(&late).unwrap();
+            let notice = due(&e, &late);
+            assert!(notice.skill.is_none() && notice.missed_skill);
+            let news = e.answer(read.clone(), &late).unwrap();
+            assert_eq!(news["news"]["skill"], "agenda");
+            assert_eq!(news["news"]["missed"], true);
+            assert_eq!(news["news"]["why"], "agent_not_signed_in");
+        }
+        let tomorrow = now(offset + 86_400_000);
+        e.tick(&tomorrow).unwrap();
+        assert_eq!(due(&e, &tomorrow).skill.unwrap().delivery, 2);
+        e.answer(told, &tomorrow).unwrap();
+        assert!(e.answer(read, &tomorrow).unwrap()["news"].is_null());
+        assert_eq!(due(&e, &tomorrow).skill.unwrap().delivery, 2);
+    }
 }
 
 #[test]
