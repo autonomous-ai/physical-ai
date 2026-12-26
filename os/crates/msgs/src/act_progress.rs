@@ -270,8 +270,14 @@ mod tests {
     #[test]
     fn the_programs_that_speak_and_set_the_volume_are_named_as_their_units_have_them() {
         for (name, unit) in [
-            ("pai-speak.service", include_str!("../../speak/pai-speak.service")),
-            ("pai-sound.service", include_str!("../../sound/pai-sound.service")),
+            (
+                "pai-speak.service",
+                include_str!("../../speak/pai-speak.service"),
+            ),
+            (
+                "pai-sound.service",
+                include_str!("../../sound/pai-sound.service"),
+            ),
         ] {
             let user = unit.lines().find_map(|line| line.strip_prefix("User="));
             let mut writers = ActProgress::WRITERS.iter();

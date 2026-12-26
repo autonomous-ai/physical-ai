@@ -5159,7 +5159,7 @@ mod tests {
             over: StopOver::default(),
             word_us: 9,
         };
-        let text = "{\"score\":0.93,\"ago_ms\":0}";
+        let text = "{\"score\":0.93,\"ago_ms\":0,\"word_us\":9}";
         round_trip(&heard, text);
         let dancing = StopHeard {
             over: StopOver {
@@ -5168,14 +5168,19 @@ mod tests {
             },
             ..heard
         };
-        let over = "{\"score\":0.93,\"ago_ms\":0,\"over\":{\"words\":false,\"move\":true}}";
+        let over =
+            "{\"score\":0.93,\"ago_ms\":0,\"over\":{\"words\":false,\"move\":true},\"word_us\":9}";
         round_trip(&dancing, over);
         let paused = StopHeard {
             word: Some(StopWord::Pause),
             ..heard
         };
-        round_trip(&paused, "{\"score\":0.93,\"ago_ms\":0,\"word\":\"pause\"}");
+        round_trip(
+            &paused,
+            "{\"score\":0.93,\"ago_ms\":0,\"word\":\"pause\",\"word_us\":9}",
+        );
         needs::<StopHeard>(text, "ago_ms");
+        needs::<StopHeard>(text, "word_us");
         assert_eq!(heard.check(), Ok(()));
         assert!(
             StopHeard {
