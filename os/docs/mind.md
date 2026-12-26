@@ -485,11 +485,10 @@ When the stop model heard a stop in the line (`stop/heard`) and its words name n
 sound was much like "stop" or "wait", that the lamp went still for it, and that the words may be written
 wrong. Then it may answer `stop` or `wait` too, and `pai-mind` says that verdict. It is told what those two mean: a stop
 or a hold is all they want, and a line that wants more ("Wait, what did she say?") is `lamp`. While the lamp was speaking it
-may also answer `own`: the words were the lamp's own voice, back by its microphone. When the ears find a noise likelier than speech
-(`person_sure`, [contract 0.306](contract/0.306.md)), the judge hears how likely a noise was and may answer `nobody`.
-The question about noise came from the lamp hearing its own motors as words (core-loop-m2, 26 Dec). When the ears
-favour speech, give both the same chance or have no result, the ordinary question stands. A late result only
-changes the question if it adds, removes or changes the evidence for noise. Voices are told as "voice A" and "voice B",
+may also answer `own`: the words were the lamp's own voice, back by its microphone. The judge can always answer `nobody` if a noise was written as words.
+When the ears report the chance that a person spoke (`person_sure`, [contract 0.306](contract/0.306.md)), the
+judge sees that number and the chance that nobody spoke. When it is unknown, the judge gets the same question
+without numbers. A new or changed estimate after a pause changes what the judge knows. Voices are told as "voice A" and "voice B",
 never by an id or a name. With `--judge talk`
 in the unit the talk's model is asked, in the words of `for_me_yours.md`, and once more about a line it took for somebody
 else's that nobody has answered, with that fact behind it ("Nobody has answered it, for 3 s."; [call.md](call.md), rule 3).

@@ -49,7 +49,7 @@ pub use asked::{addressed, opens_with};
 
 use crate::{
     aloud::same_words,
-    for_me::{Room, Sounds, noise_likelier},
+    for_me::{Room, Sounds},
 };
 use pai_msgs::{
     CallKind, CallPause, CallVerdict, Called, CalledWhy, Finished, HearingLine, HearingWord,
@@ -1251,10 +1251,7 @@ impl Call {
             let same_source = before.face == heard.face && voice(before) == voice(heard);
             let same = match &pause.room {
                 Some(then) => room(sounds).is_some_and(|now| then.still_applies(&now, same_source)),
-                None => {
-                    same_source
-                        && noise_likelier(before.person_sure) == noise_likelier(heard.person_sure)
-                }
+                None => same_source && before.person_sure == heard.person_sure,
             };
             if told && !same {
                 line.reconsider = line.asked;

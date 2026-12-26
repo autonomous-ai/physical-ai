@@ -731,7 +731,7 @@ def thought_test():
         times = [5.2] + [5.2 + every_s * (i + 1) for i in range(int(45 / every_s))]
         asks = [ask(0.5, "say ok."), ask(5.0, "a new moment, arrived")] + [ask(t - 1.0, "a moment") for t in times[1:]]
         if whom:
-            asks += [ask(11 + 2 * k, "Answer with one word: lamp, person, phone, self, pet or radio.") for k in range(lines)]
+            asks += [ask(11 + 2 * k, "Answer with one word: lamp, person, phone, self, pet, radio, or nobody when no person said it.") for k in range(lines)]
         for i, t in enumerate(times if answered else times[:2]):
             step(r, t, f"s{i}", cause="clock")
         r.files = {"thought.jsonl": stream_asked(asks)}
