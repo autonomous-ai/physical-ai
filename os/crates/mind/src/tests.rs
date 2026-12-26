@@ -13592,8 +13592,8 @@ async fn the_reply_names_a_feeling_without_saying_it_or_repeating_its_move() {
     assert_eq!(requests[1].cause.as_deref(), Some("l-1"));
     assert_eq!(requests[1].action.kind, pai_msgs::ActionKind::Feel);
     assert!(requests[1].action.args.is_empty());
-    // A reply's move is over about when its words are: the droop of medium strength.
-    assert_eq!(json!(requests[0].action.args), json!({"size": 0.5}));
+    // It marked the droop itself, so it goes as its file draws it.
+    assert!(requests[0].action.args.is_empty());
     assert_eq!(heard.decision.acts.len(), 1);
     assert!(model.asked()[0].system.contains("[feel sad]"));
 }
