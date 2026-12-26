@@ -120,6 +120,35 @@ def empty_list():
     ]
 
 
+def scheduled_pair(request, edits):
+    """Fix the optional skill as installed, vary only the new tool wording."""
+    after = after_empty_list(request, edits)[1]
+    before = copy.deepcopy(after)
+    for t in before["tools"]:
+        f = t["function"]
+        if f["name"] in edits["reminders"]:
+            old, new = edits["reminders"][f["name"]]
+            assert f["description"].startswith(new)
+            f["description"] = old + f["description"][len(new):]
+        if f["name"] == "turn_skills":
+            old, new = edits["posture"]
+            f["description"] = f["description"].replace(new, old)
+    return [before, after]
+
+
+def next_turn(occupied):
+    messages = empty_list()
+    if occupied:
+        result = json.loads(messages[-1]["content"])
+        result["result"]["items"].append(dict(
+            id=17, kind="reminder", text="drink water", state="scheduled",
+            local="2026-12-27T15:00:00+07:00", clock="15:00",
+            due_unix_ms=1798358400000, repeat=None, snoozed=False, late=False,
+            set_day="today", set_clock="12:15", set_by="the person asking"))
+        messages[-1]["content"] = json.dumps(result, separators=(",", ":"))
+    return messages
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     for arg in ("request", "day", "key-file", "out"):
@@ -128,6 +157,7 @@ def main():
     p.add_argument("--base")
     p.add_argument("--times", type=int, default=2)
     mode = p.add_mutually_exclusive_group()
+    mode.add_argument("--second-step", action="store_true", help="compare old and new prompts with an installed water hint after an empty or occupied list")
     mode.add_argument("--empty-list", action="store_true")
     mode.add_argument("--group", choices=CASES)
     p.add_argument("--dry-run", action="store_true")
@@ -151,8 +181,12 @@ def main():
     if a.empty_list:
         cases = {"empty": [("Stop reminding me to drink water.", "inspect"),
                            ("Cancel the reminder I set to drink water.", "inspect")]}
+    if a.second_step:
+        cases = {"water": [("Stop reminding me to drink water.", "empty"),
+                           ("Stop reminding me to drink water.", "occupied")]}
     for group, lines in cases.items():
-        bodies = (after_empty_list(request, edits) if a.empty_list
+        bodies = (scheduled_pair(request, edits) if a.second_step else
+                  after_empty_list(request, edits) if a.empty_list
                   else [request, compare(request, group, edits)])
         print(group, len(lines) * a.times * 2, "calls planned")
         if a.dry_run:
@@ -166,6 +200,8 @@ def main():
                     body["messages"] = body["messages"][:-1] + [{"role": "user", "content": words}]
                     if a.empty_list:
                         body["messages"].extend(empty_list())
+                    if a.second_step:
+                        body["messages"].extend(next_turn(expected == "occupied"))
                     q = urllib.request.Request(url, json.dumps(body).encode(), {
                         "Authorization": "Bearer " + key, "Content-Type": "application/json"})
                     calls, message = [], {}
@@ -179,13 +215,14 @@ def main():
                     which = ("before", "after")[variant]
                     if a.empty_list:
                         which = ("stock", "with-sip")[variant]
+                    if a.empty_list or a.second_step:
                         if got == "turn_skills":
                             args = json.loads(calls[0]["function"]["arguments"])
                             if args == {"skills": ["sip-of-water"], "to": "off"}:
                                 got = "sip-of-water:off"
                     counts[which, expected, got] += 1
                     row = dict(words=words, rep=rep, which=which, expected=expected, got=got, calls=calls)
-                    if a.empty_list:
+                    if a.empty_list or a.second_step:
                         row["answer"] = message.get("content")
                     with a.out.open("a") as log:
                         log.write(json.dumps(row).replace(key, "[hidden]") + "\n")
