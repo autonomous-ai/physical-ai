@@ -580,7 +580,6 @@ mod tests {
             cut: false,
             as_is: false,
             of: Vec::new(),
-            misnamed: false,
             unheard: String::new(),
         };
         let shows = |own: Own| has_theirs(&[own], &here, Some(&world), 0);
