@@ -993,7 +993,7 @@ request itself, whoever connects: exactly one of `{"person_name": s}`,
 `{"display_name": s}`, `{"timezone": s}`, `{"language": s}`,
 `{"owner_place": …}` or `{"control": bool}` (the table below).
 Without `--enable` every request is refused, "changes after setup are off",
-and nothing is written. **`pai-cloud`, and two other peers by cgroup, may
+and nothing is written. **`pai-cloud`, and three other peers by cgroup, may
 ask:** the socket's group lets
 a `pai` process connect, and the helper then takes its peer's credentials
 (`SO_PEERCRED`) and refuses any peer outside `pai-cloud.service`'s cgroup,
@@ -1003,7 +1003,12 @@ helper does). The second peer is `pai-skills.service`, by its cgroup
 (`keys::TURN_OFF_CGROUP`), for the unplug's turn-off alone (#5747,
 unplug.md step 7): its line is read, and only exactly `{"shutdown":"lamp"}`
 is taken (`change::turn_off_asker_may`); any other line from it, a restart
-or a setting included, gets the same refusal with nothing changed. A
+or a setting included, gets the same refusal with nothing changed. The
+third is `pai-mind.service`, by its cgroup (`keys::MIND_CGROUP`), for the
+person's "forget everything about me" (contract
+[0.297](contract/0.297.md)): only exactly `{"owner_place": null}` is taken
+(`change::mind_asker_may`), so it can have the town cleared and set none;
+`PAI_SETTINGS_CHANGE` does not gate it. A
 language or a voice asked out loud at the lamp ("Lamp, speak Spanish from now
 on", "use Brian's voice") does not come here: `pai-act` asks the settings
 program for it (below). Neither restarts anything, so a person may change
