@@ -410,6 +410,13 @@ def due(bus, case):
     turns = [t for i in given for t in asks[i] if t.body.get("turn") == "given"]
     steps.append(by_whom(turns[:1], "act/turns") if turns else (WRONG, "asked, never given" if mine else "never asked for"))
     decided = [m for m in bus.of["mind/decision"] if m.body.get("cause_id") in given and m.body.get("said")]
+    # Let go by the talk and no longer due: it was told with something else, and no topic says with what.
+    elsewhere = not decided and gone and any(m.body.get("cause_id") in given for m in bus.of["mind/decision"])
+    if elsewhere:
+        steps += [(UNSEEN, "told in other words, and no topic says in which")] * 3
+        steps.append((RIGHT, ""))
+        steps.append(world_knows(bus, sorted(given & mine or given), at))
+        return steps
     steps.append((WRONG, "never") if not decided else (WRONG, f"{len(decided)} times") if len(decided) > 1 and given & mine else by_whom(decided[:1], "mind/decision"))
     says = {s for m in decided for s in m.body.get("says") or []}
     first = min((t.at_us for t in turns), default=None)
@@ -440,10 +447,15 @@ def recording(path):
     """The messages of a `pai-bus record-all` file; its clock says whether it is the virtual lamp's."""
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import check
-    told = []
-    for m in check.read(path):
+    # A scene has its own clock, and a few programs stamp the computer's. Those stand where the recorder took them: at the
+    # newest time of the scene's before them.
+    told, rows = [], sorted(check.read(path), key=lambda m: m.n or 0)
+    scene = any(m.clock == check.SCENE_CLOCK for m in rows)
+    now = min((m.at_us for m in rows if m.clock == check.SCENE_CLOCK), default=0)
+    for m in rows:
+        now = m.at_us if m.clock == check.SCENE_CLOCK else now
         if isinstance(m.payload, dict):
-            told.append(Told(m.at_us, m.topic, m.source, m.payload))
+            told.append(Told(now if scene else m.at_us, m.topic, m.source, m.payload))
     return Bus(told), [m for m in told if m.topic == "room/presence"][:1]
 
 

@@ -147,6 +147,53 @@ class Chain(unittest.TestCase):
         self.breaks(3, thought(OWN + [end(13.5, "speak", "t1-0")]), "one end for the ask")
         self.breaks(3, thought([(a - 5 if t == "world/state" and a < 10 else a, t, w, b) for a, t, w, b in OWN]), "it knows the world as it is")
 
+    def test_a_line_with_no_name(self):
+        line = [(10, "hearing/line", "hear", {"line": "l3", "final": True, "words": "nice weather"}),
+                (10, "act/request", "expression", {"id": "called-2", "cause": "called", "from": "expression", "action": {"kind": "light", "args": {"line": "l3"}}}),
+                (10, "call/verdict", "call", {"line": "l3", "called": {"open": False}, "settled": True}),
+                (1, "act/turns", "act", {"id": "x"}), (1, "act/progress", "act", {"id": "x"}),
+                (11, "mind/decision", "mind", {"id": "d5", "cause": "line", "cause_id": "l3", "said": False})]
+        case = {"line": "l3", "from": 10 * S, "until": 30 * S, "id": "a line"}
+        follow = lambda rows: chain.follow(5, bus(rows), case)
+        self.breaks(5, follow(line), "not for the lamp: no light lifts for it")
+        self.breaks(5, follow(without(line, "act/request") + [(1, "act/request", "gate", {})]))
+        self.breaks(5, follow(but(line, "mind/decision", said=True)), "not for the lamp: no word. For the lamp: the talk, once",
+                    "not for the lamp: no light lifts for it")
+        ours = but(line, "call/verdict", called={"open": True})
+        self.breaks(5, follow(ours))
+        self.breaks(5, follow(but(ours, "mind/decision", cause_id="another")), "not for the lamp: no word. For the lamp: the talk, once")
+
+    def test_a_tool(self):
+        rows = [(9, "hearing/line", "hear", {"line": "l1", "final": True, "words": "set a timer"}),
+                (10, "act/turns", "act", {"id": "d1-a1", "cause": "l1", "from": "talk", "kind": "call", "turn": "given"}),
+                end(10.1, "schedule", "d1-a1", kind="timer"),
+                (10.2, "mind/decision", "mind", {"id": "d1", "cause": "line", "cause_id": "l1", "said": True}),
+                (10.2, "act/turns", "act", {"id": "d1-s1", "cause": "d1", "from": "talk", "kind": "talk", "turn": "given"}),
+                (10.3, "voice/state", "speak", {"state": "speaking"}),
+                (12, "voice/line", "speak", {"ask": "d1-s1", "text": "Done."}), world(12, "d1-a1")]
+        follow = lambda these: chain.follow(6, bus(these), {"id_of": "d1-a1", "from": 10 * S, "id": "a tool"})
+        self.breaks(6, follow(rows))
+        self.breaks(6, follow(without(rows, "mind/decision") + [(1, "mind/decision", "mind", {"id": "d0"})]), "the talk asks for it, for somebody's line")
+        self.breaks(6, follow(but(rows, "act/progress", status="failed")), "the program that keeps it does it")
+        self.breaks(6, follow([(11 if t == "act/progress" else at, t, by, b) for at, t, by, b in rows]), "\"done\" is said once it is done")
+
+    def test_a_timer_that_is_due(self):
+        told = lambda at, n: (at, "schedule/due", "schedule", {"pending": n, **({"oldest": {"id": 1, "delivery": 1, "late_by_ms": 0}} if n else {})})
+        rows = [told(10, 1), (10.1, "act/turns", "act", {"id": "due-x-1-1-5", "from": "talk", "kind": "talk", "turn": "given"}),
+                (10.5, "mind/decision", "mind", {"id": "d7", "cause": "moment", "cause_id": "due-x-1-1-5", "said": True, "says": ["d7-s1"]}),
+                (10.6, "voice/state", "speak", {"state": "speaking"}), end(13, "speak", "d7-s1", cause="d7"),
+                end(13, "act", "due-x-1-1-5"), told(13.5, 0), world(13.6, "due-x-1-1-5")]
+        def follow(these):
+            messages = bus(these)
+            dues = [m for m in messages.of["schedule/due"] if m.body.get("oldest")]
+            return chain.follow(9, messages, {"item": (1, 1), "told": dues, "from": 10 * S, "id": "due"})
+        self.breaks(9, follow(rows))
+        self.breaks(9, follow([(at + 11 if topic == "voice/state" else at, topic, by, body) for at, topic, by, body in rows]), "it begins within 10 s of its time")
+        self.breaks(9, follow(without(rows, "schedule/due", lambda b: not b["pending"])), "the schedule knows it was told")
+        # Let go by the talk and no longer due: told with something else, and no topic says with what.
+        let_go = but(rows, "mind/decision", said=False, says=[])
+        self.assertEqual([how for how, _ in follow(let_go)][2:5], [chain.UNSEEN] * 3)
+
     def test_another_program_or_none_told_is_never_right(self):
         self.assertEqual(called(but(CALL, "voice/line", signed="voice"))[8], (chain.OLD, "by voice"))
         nameless = [(at, topic, None, body) for at, topic, _, body in CALL]
