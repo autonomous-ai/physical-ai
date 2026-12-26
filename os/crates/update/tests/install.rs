@@ -2735,6 +2735,10 @@ fn the_product_runs_bedtime_and_morning_with_its_night_caps() {
             section(unit, "Service").contains(&"Environment=PAI_OUTPUT_CAPS=on"),
             "{name} lacks PAI_OUTPUT_CAPS=on"
         );
+        assert!(
+            section(unit, "Service").contains(&"Environment=PAI_REQUESTED_AUDIO=on"),
+            "{name} lacks PAI_REQUESTED_AUDIO=on"
+        );
     }
 }
 

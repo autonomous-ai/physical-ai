@@ -44,6 +44,8 @@ Environment=PAI_OUTPUT_CAPS_DIR=/var/lib/pai-output-caps
 Environment=PAI_MIXER_CARD=allwinnerhdmi
 Environment=PAI_MIXER_CONTROL=Speaker
 Environment=PAI_OUTPUT_CAPS=on
+# Read back the mixer while the lamp is quiet too, so a cap can be enforced again if the control rises.
+Environment=PAI_REQUESTED_AUDIO=on
 ProtectHome=yes
 PrivateTmp=yes
 RestrictAddressFamilies=AF_UNIX
