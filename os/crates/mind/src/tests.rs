@@ -3811,18 +3811,14 @@ fn the_talker_hears_what_the_lamp_holds_even_when_the_world_is_cut() {
     });
     let told = |world: &Value| prompt(&library::todays(), Some(world), None, &[]);
     let text = told(&world);
-    assert!(
-        text.contains(
-            "You feel sad, since 10 s ago. If that has passed, end this reply with [feel calm]."
-        ),
-        "{text}"
-    );
+    assert!(text.contains("You feel sad, since 10 s ago."), "{text}");
+    // Every reply begins with its feeling, so nothing asks for one at its end.
+    assert!(!text.contains("end this reply"));
     assert!(!text.contains("line-1") && !text.contains("until_us"));
     assert!(!now::Now::of(&world).words(14_000_000).contains("sad"));
+    assert!(!text.contains("by_talk"));
     world["self"]["mood"]["felt"]["by_talk"] = json!(false);
-    let thought = told(&world);
-    assert!(thought.contains("You feel sad, since 10 s ago."));
-    assert!(!thought.contains("If that has passed") && !thought.contains("by_talk"));
+    assert_eq!(told(&world), text);
     world["at_ms"] = json!(94_000);
     assert!(told(&world).contains("You feel calm."));
     world["self"]["mood"] = Value::Null;
@@ -4761,6 +4757,8 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
     let (out, mut rx) = mpsc::channel(16);
     let mut answer = Answer {
         feeling: None,
+        held: None,
+        feels: 0,
         out,
         said: false,
         acts: Vec::new(),
@@ -11596,7 +11594,7 @@ async fn a_stop_ends_an_answer_that_has_not_begun_or_is_between_two_parts() {
         "d-9",
         1,
         remark,
-        &[],
+        (&[], Vec::new()),
         acts::SaidFor::Own,
         Duration::from_secs(1),
     )
@@ -12381,9 +12379,16 @@ async fn an_answer_waits_for_a_remark_only_while_it_is_said() {
     let (mind, _, _, stage, _) = in_a_room(Room::default(), None, turns);
     let remark = "What a bright morning it is.".to_owned();
     let within = Duration::from_secs(3);
-    mind.say("d-1", 1, remark, &[], acts::SaidFor::Own, within)
-        .await
-        .expect("taken");
+    mind.say(
+        "d-1",
+        1,
+        remark,
+        (&[], Vec::new()),
+        acts::SaidFor::Own,
+        within,
+    )
+    .await
+    .expect("taken");
     let remark = moment::say_id("d-1", 1);
     let for_me = |line: &str, words: &str| Line {
         why: Some(pai_msgs::CalledWhy::ForMe),
@@ -14126,11 +14131,141 @@ fn asked_of_act(stage: &Stage) -> Vec<(String, Option<(String, String)>)> {
     requests.iter().map(told).collect()
 }
 
+/// A feeling as the voice is told it: from there on, up to the next.
+fn feels(id: &str, at: u32, voice: Option<&str>) -> pai_msgs::WordMark {
+    pai_msgs::WordMark {
+        voice: voice.map(str::to_owned),
+        holds: true,
+        ..word_mark(id, at)
+    }
+}
+
+/// What the voice was told in all pieces of an answer.
+fn marks_told(stage: &Stage) -> Vec<pai_msgs::WordMark> {
+    let pieces = stage.pieces.lock().unwrap();
+    let marks = pieces.iter().flat_map(|(piece, _)| piece.marks.clone());
+    marks.collect()
+}
+
+/// A reply has one feeling, and the voice is told it where it begins and where it turns, in its own
+/// words (contract 0.337). Calm is the everyday voice: told only where it ends another.
+#[tokio::test]
+async fn the_voice_is_told_the_feeling_of_a_reply() {
+    for (says, words, told) in [
+        (
+            "[feel sad] Oh no. I'm so sorry. Shall I [feel playful] tell you a joke? [feel calm] It's late.",
+            "Oh no. I'm so sorry. Shall I tell you a joke? It's late.",
+            vec![
+                feels("f1", 0, Some("softly, sadly")),
+                feels("f2", 29, Some("playfully")),
+                feels("f3", 46, None),
+            ],
+        ),
+        ("[feel calm] It's five.", "It's five.", vec![]),
+        ("It's five.", "It's five.", vec![]),
+        ("Good night. [feel sleepy]", "Good night.", vec![]),
+    ] {
+        let model = Scripted::new(vec![Turn::says(&[says])]);
+        let stage = Arc::new(Stage {
+            says_end: Some(Went::Did),
+            ..Stage::default()
+        });
+        let mind = bare(&model, &stage);
+        mind.hear_aloud(line("l-1", "Hello")).await.unwrap();
+        assert_eq!(stage.said.lock().unwrap()[0].1.trim(), words);
+        let marks = marks_told(&stage).into_iter().filter(|mark| mark.holds);
+        assert_eq!(marks.collect::<Vec<_>>(), told, "{says}");
+    }
+}
+
+/// Every reply names its feeling, so one that goes on is heard and moves nothing again: a droop at each
+/// sentence of a sad talk is a machine's.
+#[tokio::test]
+async fn a_feeling_that_goes_on_is_heard_and_makes_no_second_move() {
+    let felt = |kind: &str| {
+        json!({"at_ms": 14_000, "self": {"mood": {
+            "energy": 0.3, "warmth": 0.6, "breath": {"phase": 0.2, "pace": 1.0, "at_us": 14_000_000},
+            "felt": {"by_talk": true, "kind": kind, "since_us": 4_000_000, "until_us": 94_000_000, "step": "l-0"}
+        }}})
+    };
+    for (holds, moves) in [("sad", vec![]), ("happy", vec!["droop"])] {
+        let room = Room {
+            world: Mutex::new(Some(felt(holds))),
+            ..Room::default()
+        };
+        let turns = vec![Turn::says(&[
+            "[feel sad] I'm here. [feel sad] Take your time.",
+        ])];
+        let (mind, _, _, stage, _) = in_a_room(room, Some(Went::Did), turns);
+        mind.hear_aloud(line("l-1", "I miss him")).await.unwrap();
+        let heard = marks_told(&stage).into_iter().filter(|mark| mark.holds);
+        assert!(heard.clone().count() > 0 && heard.clone().all(|mark| mark.voice.is_some()));
+        let asked = asked_of_act(&stage).into_iter().map(|(what, _)| what);
+        let asked: Vec<_> = asked.filter(|what| what != "sad").collect();
+        assert_eq!(asked, moves, "{holds}");
+    }
+}
+
+/// "[feel sad] Oh. [droop] That stings." of a feeling that has just drooped: once. A mark of another act
+/// goes, and so does the same one a second time (core-loop-m2's round of the forty, 26 Dec).
+#[tokio::test]
+async fn the_move_of_a_feeling_named_again_in_its_reply_is_made_once() {
+    for (says, moves) in [
+        ("[feel sad] Oh. [droop] That stings a bit.", vec!["droop"]),
+        ("[feel sad] Oh. [nod] I'm here.", vec!["droop", "nod"]),
+        (
+            "[feel sad] Oh. [droop] No. [nod] So. [droop] Well.",
+            vec!["droop", "nod", "droop"],
+        ),
+    ] {
+        let stage = Arc::new(Stage {
+            says_end: Some(Went::Did),
+            ..Stage::default()
+        });
+        let mind = bare(&Scripted::new(vec![Turn::says(&[says])]), &stage);
+        mind.hear_aloud(line("l-1", "You're useless"))
+            .await
+            .unwrap();
+        let own = Arc::new(Stage::default());
+        let mind = bare(&Scripted::new(vec![Turn::says(&[says])]), &own);
+        let asked =
+            serde_json::from_value(json!({"id": "s-7-1", "what": "say how it feels"})).unwrap();
+        let by = std::time::Instant::now() + Duration::from_secs(3);
+        mind.talk_by(mind.talk_of(&asked), by, |_| {}).await;
+        for stage in [&stage, &own] {
+            let asked = asked_of_act(stage).into_iter().map(|(what, _)| what);
+            let asked: Vec<_> = asked.filter(|what| what != "sad").collect();
+            assert_eq!(asked, moves, "{says}");
+        }
+    }
+}
+
+/// The lamp's own line said in two asks: the voice begins anew at the second, so it is told the
+/// feeling again.
+#[tokio::test]
+async fn a_feeling_goes_on_into_the_rest_of_its_own_line() {
+    let slow = Turn::says(&["[feel happy] Welcome back! ", "It's been ", "a while."]);
+    let (mind, _, _, stage) = welcome_desk(
+        vec![slow.every(Duration::from_millis(300))],
+        Stage::default(),
+    );
+    mind.moment(moment_ask(&["welcome-1"], 2_000), |_| {}).await;
+    let told = stage.said_marks.lock().unwrap().clone();
+    assert_eq!(told.len(), 2, "{told:?}");
+    for marks in &told {
+        let heard: Vec<_> = marks.iter().filter(|mark| mark.holds).cloned().collect();
+        assert_eq!(heard, [feels("f1", 0, Some("happy"))]);
+    }
+    let moves = asked_of_act(&stage).into_iter().map(|(what, _)| what);
+    assert_eq!(moves.collect::<Vec<_>>(), ["delight", "happy"]);
+}
+
 fn word_mark(id: &str, at: u32) -> pai_msgs::WordMark {
     pai_msgs::WordMark {
         id: id.into(),
         at,
         voice: None,
+        holds: false,
     }
 }
 
@@ -14251,7 +14386,12 @@ async fn two_pieces_of_good_news_each_get_their_gesture_on_the_word() {
             .iter()
             .flat_map(|(piece, _)| piece.marks.clone())
             .collect::<Vec<_>>(),
-        [word_mark("m1", 0), word_mark("m1", 0)]
+        [
+            feels("f1", 0, Some("happy")),
+            word_mark("m1", 0),
+            feels("f1", 0, Some("happy")),
+            word_mark("m1", 0)
+        ]
     );
     assert!(
         stage
@@ -14399,6 +14539,35 @@ async fn the_first_mark_of_an_act_just_called_is_that_act() {
         assert_eq!(model.asked().len(), 2);
         let asked: Vec<String> = asked_of_act(&stage).into_iter().map(|one| one.0).collect();
         assert_eq!(asked, left, "{called} {taken}");
+    }
+}
+
+/// "Show me how happy you are": the call made the delight, and the feeling its words begin with makes no
+/// second one (Reviewer 6, 26 Dec). Refused, the feeling makes its own.
+#[tokio::test]
+async fn an_act_just_called_is_the_move_of_the_feeling_in_its_words() {
+    for (feeling, act) in [("happy", "delight"), ("excited", "happy_wiggle")] {
+        for (reply, moves) in [
+            (Ok(json!({"accepted": true})), 0),
+            (Err("busy".to_owned()), 1),
+        ] {
+            let said = format!("[feel {feeling}] Like this!");
+            let model = Scripted::new(vec![
+                Turn::says(&[]).calling(acts::ACT, json!({"name": act})),
+                Turn::says(&[&said]),
+            ]);
+            let stage = Stage {
+                says_end: Some(Went::Did),
+                ..Stage::default()
+            };
+            let stage = Arc::new(stage.answering(BODY_MOVE, reply));
+            let mind = bare(&model, &stage);
+            let heard = mind.hear_aloud(line("l-1", "Show me how happy you are"));
+            assert!(heard.await.unwrap().decision.said);
+            let asked = asked_of_act(&stage).into_iter();
+            let made = asked.filter(|(what, _)| what == act).count();
+            assert_eq!(made, moves, "{feeling}");
+        }
     }
 }
 

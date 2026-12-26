@@ -28,6 +28,7 @@ mind/lib.rs \n\nYou saw who said this line, and you don't know whose face it is.
 mind/lib.rs the model never stopped calling	plumbing	the journal's line for that end; it decides nothing
 mind/looked.rs They asked already, so you don't ask whether to.	plumbing	tells the model what it can't see at this turn: the person asked for the look-up and still waits, so no leave is missing (asked for in 11 of 100 where the answer was still missing, 26 Dec); whether it looks again is the model's own
 mind/marks.rs STORY	plumbing	not new: the example that was in the talk's text, as lines. A line is told only while the lamp has the acts it marks, so no example names an act that has no file
+mind/marks.rs most replies never turn.	signal	Wording: tells the model how often a reply changes its feeling, so that it doesn't look for one; the model decides (the PM's words, counted, #12964).
 mind/model.rs CALL_OPENS	plumbing	the wire's own form: how a model's template opens a call, which the service failed to read as one; never a person's or the lamp's words
 mind/model.rs THERE_AFTER	plumbing	when HTTP/2 asks whether the connection is still there; a slow model answers the ping and is waited for as before
 mind/model.rs THERE_WITHIN	plumbing	how long the ping's answer may take before the connection is opened anew; it says nothing about the model or the person
