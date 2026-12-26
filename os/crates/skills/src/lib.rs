@@ -2593,7 +2593,8 @@ pub struct Skill {
     /// An agent does it by its page (`page = true`): it has no step, trigger
     /// or function of its own, so `skills/run` can't run it.
     pub page: bool,
-    /// The agent page's own local time, while the skill is on.
+    /// Its own local time, while the skill is on: `[schedule]`, or a lone trigger that is a time and
+    /// nothing else ([`moment::set_time`]).
     pub schedule: Option<pai_msgs::SkillTime>,
     /// What it may read and use, every read and step within them.
     pub permissions: Permissions,
@@ -2694,12 +2695,14 @@ impl Skill {
     }
 
     /// Whether nobody picks its moment: it starts itself, as a warning does, it has a function and no
-    /// moment of its own, so a person's word alone starts it, or there is nothing in it to start (a
-    /// night's ceilings).
+    /// moment of its own, so a person's word alone starts it, there is nothing in it to start (a
+    /// night's ceilings), or its time is set and `pai-schedule` keeps it.
     pub fn unpicked(&self) -> bool {
         impulses::keeps_own_clock(&self.name)
             || (self.tool.is_some() && self.triggers.is_empty())
             || (self.steps.is_empty() && !self.page)
+            || (self.schedule.is_some()
+                && (self.triggers.iter()).all(|trigger| trigger.topic == LOCAL_CLOCK_TOPIC))
     }
 
     pub fn is_routine(&self) -> bool {
@@ -4662,9 +4665,6 @@ fn manifest(
     let read =
         |file: &str| fs::read_to_string(dir.join(file)).map_err(|error| format!("{file}: {error}"));
     if let Some(time) = &file.schedule {
-        if !file.page {
-            return Err("skill.toml: [schedule] needs page = true".into());
-        }
         pai_schedule::time::skill_when(time).map_err(
             |_| "skill.toml: [schedule] needs local HH:MM and a lowercase weekday for weekly",
         )?;
@@ -4864,8 +4864,13 @@ fn manifest(
         }
     } else if file.page {
         page_alone(description_text, manifest_text)?;
-    } else if (triggers.is_empty() && file.tool.is_none() && !by_words) || file.steps.is_empty() {
-        return Err("skill.toml needs a trigger or a tool, and at least one [[do]]".into());
+    } else if (triggers.is_empty() && file.tool.is_none() && file.schedule.is_none() && !by_words)
+        || file.steps.is_empty()
+    {
+        return Err(
+            "skill.toml needs a trigger or a tool (or its own [schedule]), and at least one [[do]]"
+                .into(),
+        );
     }
     let watch = file.watch.map(watch::spec).transpose()?;
     let policy = file
@@ -6430,6 +6435,10 @@ fn manifest(
         if let Some(why) = skill.permissions.refuses(&call) {
             return Err(format!("not permitted: {why}"));
         }
+    }
+    // A time of its own said as a trigger is the same thing: one place keeps every set time.
+    if skill.schedule.is_none() && skill.kind != SkillKind::Core {
+        skill.schedule = moment::set_time(&skill);
     }
     Ok(skill)
 }

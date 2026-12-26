@@ -682,11 +682,10 @@ fn the_schemas_say_table_keys_are_the_codes() {
 }
 
 #[test]
-fn installed_page_schedule_is_local_and_only_on_a_page() {
+fn an_installed_skills_schedule_is_local() {
     let daily = serde_json::json!({"kind":"daily","time":"08:30"});
     assert!(check(&serde_json::json!({"page": true, "schedule": daily})).is_empty());
-    assert!(!check(&serde_json::json!({"schedule": daily})).is_empty());
-    assert!(!check(&serde_json::json!({"page":false,"schedule": daily})).is_empty());
+    assert!(check(&serde_json::json!({"schedule": daily})).is_empty());
     for bad in [
         serde_json::json!({"kind":"weekly","time":"08:30"}),
         serde_json::json!({"kind":"daily","time":"24:00"}),
