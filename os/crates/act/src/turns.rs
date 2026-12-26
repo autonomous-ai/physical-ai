@@ -480,7 +480,7 @@ pub struct Turns {
     /// The newest lines judged, each with 1 for one a computer opened, else 0.
     computers: VecDeque<(String, u64)>,
     /// The lines whose computer is done with them.
-    lines_over: VecDeque<(String, u64)>,
+    lines_over: VecDeque<(String, String)>,
     /// The newest acts asked in a line, each as it was asked, without what it draws.
     in_line: VecDeque<(String, ActRequest)>,
     /// The works a person's stop ended, for `pai-tasks` to end in their agents.
@@ -732,25 +732,39 @@ impl Turns {
         keep(&mut self.computers, line, u64::from(by_a_computer));
     }
 
-    /// The computer that opened `line` is done with it: nothing asked in it gets a turn from now on,
-    /// and its skills on the robot are over. False for a line that is somebody else's. One not judged
-    /// yet is over as soon as its verdict says a computer opened it.
-    pub fn line_over(&mut self, line: &str) -> bool {
+    /// A computer is done with `line`, by its withdraw `ask`. False for a line that is somebody else's.
+    /// Of one not judged yet nobody knows whose it is, so nothing ends until its verdict says that a
+    /// computer opened it ([`Self::line_ends`]).
+    pub fn line_over(&mut self, line: &str, ask: &str) -> bool {
         if found(&self.computers, line) == Some(0) {
             return false;
         }
-        keep(&mut self.lines_over, line, 1);
-        if self.is_over(line) {
-            for run in &mut self.runs {
-                run.stopped |= run.asked_by.as_deref() == Some(line);
-            }
-            self.stop_works(|work| work.skill && work.asked_by.as_deref() == Some(line));
+        self.lines_over.retain(|(known, _)| known != line);
+        self.lines_over.push_back((line.to_owned(), ask.to_owned()));
+        while self.lines_over.len() > SEEN_MOST {
+            self.lines_over.pop_front();
         }
         true
     }
 
+    /// `line` ends now, if a computer opened it and is done with it: nothing asked in it gets a turn
+    /// from now on, and its skills on the robot are over. The id of the withdraw that said so.
+    pub fn line_ends(&mut self, line: &str) -> Option<String> {
+        if !self.is_over(line) {
+            return None;
+        }
+        for run in &mut self.runs {
+            run.stopped |= run.asked_by.as_deref() == Some(line);
+        }
+        self.stop_works(|work| work.skill && work.asked_by.as_deref() == Some(line));
+        let mut over = self.lines_over.iter();
+        over.find(|(known, _)| known == line)
+            .map(|(_, ask)| ask.clone())
+    }
+
     fn is_over(&self, line: &str) -> bool {
-        found(&self.lines_over, line).is_some() && found(&self.computers, line) == Some(1)
+        let done = self.lines_over.iter().any(|(known, _)| known == line);
+        done && found(&self.computers, line) == Some(1)
     }
 
     /// What was asked in `line`, over or not, each as its asker asked it.

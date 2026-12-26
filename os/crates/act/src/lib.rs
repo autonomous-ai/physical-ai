@@ -982,16 +982,26 @@ impl Act {
 
     /// A computer is done with its own `line`: everything asked in it that is under way or waiting is
     /// taken back, whoever asked it, and it gets no turn any more. Whether a part still has to
-    /// answer. A line somebody else said is `not_theirs`.
+    /// answer. A line somebody else said is `not_theirs`; of one not judged yet nothing is taken
+    /// back before its verdict.
     fn end_line(
         &mut self,
         request: &ActRequest,
         line: &str,
         now_us: u64,
     ) -> Result<bool, &'static str> {
-        if !self.turns.line_over(line) {
+        if !self.turns.line_over(line, &request.id) {
             return Err("not_theirs");
         }
+        Ok(self.take_back_line(line, now_us))
+    }
+
+    /// What was asked in `line` is taken back, if a computer opened it and is done with it. Whether a
+    /// part still has to answer.
+    fn take_back_line(&mut self, line: &str, now_us: u64) -> bool {
+        let Some(ask) = self.turns.line_ends(line) else {
+            return false;
+        };
         let marked = (self.phrases).let_go(|waits| turns::line_of(waits) == Some(line));
         for waited in &marked {
             self.tell(waited, "passed", Some("withdrawn"), now_us);
@@ -1000,13 +1010,13 @@ impl Act {
         for asked in self.turns.asked_in(line) {
             let id = asked.id.clone();
             let its_asker = ActRequest {
-                id: request.id.clone(),
+                id: ask.clone(),
                 ..asked
             };
             waits |= self.take_back(&its_asker, &id, now_us) == Ok(true);
         }
         self.end_stopped_works(Some(line.to_owned()), now_us);
-        Ok(waits)
+        waits
     }
 
     /// The act `id` of `request`'s asker is taken back ([`Self::withdraw`]).
@@ -1427,6 +1437,7 @@ impl Act {
                 if verdict.settled {
                     let by_a_computer = verdict.called.why == Some(pai_msgs::CalledWhy::Computer);
                     self.turns.line_judged(&verdict.line, by_a_computer);
+                    self.take_back_line(&verdict.line, now_us);
                 }
                 self.lines.judged(verdict);
             }
@@ -2960,11 +2971,21 @@ mod tests {
         assert!(act.lit.is_empty(), "{:?}", act.lit);
         assert_eq!(asks(&mut act, "a3", "its", "talk"), "withdrawn");
         assert_eq!(asks(&mut act, "a4", "theirs", "talk"), "goes");
-        // Ended before it is judged: over as soon as it is known to be a computer's.
+        // Ended before it is judged: nothing ends until it is known whose it is. A computer's then does,
+        // with what was asked in it before; somebody's (words of harm are answered before any verdict)
+        // goes on.
+        let lit =
+            |act: &Act| -> Vec<String> { act.lit.iter().map(|one| one.ask.clone()).collect() };
+        assert_eq!(asks(&mut act, "a7", "next", "talk"), "goes");
         assert_eq!(ends(&mut act, "w3", "next"), Ok(false));
-        assert_eq!(ends(&mut act, "w4", "somebodys"), Ok(false));
+        assert_eq!(lit(&act), ["a7"]);
         judged(&mut act, "next", "computer");
+        assert!(act.lit.is_empty(), "{:?}", act.lit);
+        assert_eq!(asks(&mut act, "a8", "somebodys", "talk"), "goes");
+        assert_eq!(ends(&mut act, "w4", "somebodys"), Ok(false));
+        assert_eq!(lit(&act), ["a8"]);
         judged(&mut act, "somebodys", "name");
+        assert_eq!(lit(&act), ["a8"]);
         assert_eq!(asks(&mut act, "a5", "next", "talk"), "withdrawn");
         assert_eq!(asks(&mut act, "a6", "somebodys", "talk"), "goes");
         let _ = std::fs::remove_dir_all(&root);

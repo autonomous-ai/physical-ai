@@ -1019,7 +1019,7 @@ impl ActRequest {
         }
     }
 
-    /// Whether a computer takes back everything asked in a line of its own (contract 0.330): the line
+    /// Whether a computer takes back everything asked in a line of its own (contract 0.335): the line
     /// is what it withdraws, and what it was asked by.
     pub fn ends_its_line(&self) -> bool {
         self.from == ActFrom::Computer
