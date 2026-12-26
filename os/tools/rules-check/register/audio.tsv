@@ -10,8 +10,11 @@ audio/place.rs Kept::LEN	plumbing	length of a sound ring, 2 s
 audio/place.rs LOOK	signal	sound compared in one match, 400 ms
 audio/place.rs MOST_MATCH	signal	one look's match counts no more than a true echo's
 audio/place.rs MOST_SAMPLES	signal	longest delay searched: 150 ms; recorded were 44 to 129 ms
+audio/place.rs MOVED	plumbing	blocks back to the moment that is sure
 audio/place.rs N	plumbing	length of the Fourier transform
 audio/place.rs SILENT_RMS	signal	the speaker was given nothing loud enough to compare, -44 dBFS
+audio/place.rs SLIDES	plumbing	how far the two clocks alone move the echo, measured in nine recordings; learned anew on each lamp
+audio/place.rs SLIDES_SURE	plumbing	how much what is learned counts against it: half a sample against 50 millionths
 audio/place.rs STEP	signal	the chip's block, 256 samples at 48 kHz, in capture samples
 audio/place.rs SURE_LOOKS	signal	looks after a moment before its place counts as known: right 99 % of the time on the recordings
 audio/place.rs TAKES_EVERY	signal	measured property of microphone 2's chip: two blocks taken every 5.785 s once its buffer is full, on four recordings

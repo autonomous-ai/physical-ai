@@ -192,6 +192,14 @@ impl EchoProcessor {
         Ok(())
     }
 
+    /// The render blocks that follow are read this much faster than the speaker was given them, in millionths
+    /// ([`drift::Resampler`]). Only the steady reference asks: through a silence nothing else tells it.
+    pub fn read_at(&mut self, ppm: f64) {
+        if let Some(steady) = self.steady.as_mut() {
+            steady.read_at(ppm);
+        }
+    }
+
     /// The queue-derived delay is a hint, not a forced acoustic alignment.
     /// Sonora's default AEC3 uses its internal adaptive delay estimator; the
     /// external hint can seed the render buffer after an internal reset.

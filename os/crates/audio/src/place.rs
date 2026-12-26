@@ -17,6 +17,11 @@
 //!   silent. Jumps that agree on no beat count for nothing: then the echo is
 //!   followed as it is found, 0.9 s late.
 //!
+//! Between the jumps it slides, evenly, and that goes on through a silence as
+//! well: by what the ring before the canceller stretches the speaker's sound
+//! ([`EchoPlace::read_at`]), and by what the two clocks differ, which is
+//! learned while the lamp speaks ([`Slide`]).
+//!
 //! Nothing here reads a clock or does I/O. All memory is taken at the start.
 use crate::{CAPTURE_SAMPLES, CaptureBlock, RENDER_SAMPLES, RenderBlock};
 use rustfft::{Fft, FftPlanner, num_complex::Complex32};
@@ -53,11 +58,22 @@ const TAKES_EVERY: f64 = 578.5;
 const AGREE: f64 = 0.8;
 /// Jumps remembered for each beat: about two minutes of speech.
 const JUMPS: usize = 32;
+/// Blocks from now back to the moment that is sure, and one more.
+const MOVED: usize = SURE_LOOKS * HOP_BLOCKS + LOOK / B / 2 + 3;
 /// Looks whose middle place is the clock's slow drift: 2.5 s.
 const DRIFT_LOOKS: usize = 25;
 /// Looks in a row at another place that make it the place: a beat known to a
 /// look or two may put a jump one look early or late.
 const ANOTHER_PLACE: usize = 5;
+
+/// How far the clocks alone move the echo between two jumps, in samples a
+/// block, before it has been learned: 68.3 millionths, the same to 0.3 in nine
+/// recordings of one lamp.
+const SLIDES: f64 = 68.3e-6 * B as f64;
+/// How sure that is against what is learned, in blocks squared: another
+/// lamp's clocks may differ by 50 millionths more or less, and a place is
+/// known to half a sample.
+const SLIDES_SURE: f64 = (0.5 * 0.5) / ((50e-6 * B as f64) * (50e-6 * B as f64));
 
 /// Sound kept, by its number since the start.
 struct Kept {
@@ -328,6 +344,66 @@ impl Beat {
     }
 }
 
+/// How far the echo slides in a block between the jumps, beside what the ring does: the line its places lie on, by
+/// least squares.
+struct Slide {
+    /// What was known before the first place of this line, and how surely.
+    known: f64,
+    sure: f64,
+    /// The first place, from which the others are counted.
+    first: Option<(f64, f64)>,
+    count: f64,
+    block: f64,
+    place: f64,
+    blocks: f64,
+    both: f64,
+}
+impl Default for Slide {
+    fn default() -> Self {
+        Self::knowing(SLIDES, SLIDES_SURE)
+    }
+}
+impl Slide {
+    fn knowing(known: f64, sure: f64) -> Self {
+        Self {
+            known,
+            sure,
+            first: None,
+            count: 0.0,
+            block: 0.0,
+            place: 0.0,
+            blocks: 0.0,
+            both: 0.0,
+        }
+    }
+    /// How much the places say themselves.
+    fn across(&self) -> f64 {
+        self.blocks - self.block * self.block / self.count.max(1.0)
+    }
+    /// Samples a block.
+    fn slides(&self) -> f64 {
+        let up = self.both - self.block * self.place / self.count.max(1.0);
+        (up + self.known * self.sure) / (self.across() + self.sure)
+    }
+    fn saw(&mut self, block: f64, place: f64) {
+        if let Some(first) = self.first {
+            let middle = (self.block / self.count, self.place / self.count);
+            let line = middle.1 + self.slides() * (block - first.0 - middle.0);
+            if (place - first.1 - line).abs() > STEP / 2.0 {
+                // A jump the beats don't tell: another line, as steep as this one.
+                *self = Self::knowing(self.slides(), self.across() + self.sure);
+            }
+        }
+        let first = *self.first.get_or_insert((block, place));
+        let (x, y) = (block - first.0, place - first.1);
+        self.count += 1.0;
+        self.block += x;
+        self.place += y;
+        self.blocks += x * x;
+        self.both += x * y;
+    }
+}
+
 /// What the beats have added and taken up to `block`, in samples.
 fn jumped(gives: &Beat, takes: &Beat, block: f64) -> f64 {
     STEP * (gives.count(block) - 2.0 * takes.count(block))
@@ -350,14 +426,18 @@ pub struct EchoPlace {
     blocks: usize,
     /// Whether each of the last looks heard the lamp, newest last.
     heard_it: VecDeque<bool>,
-    /// The sure places of moments the lamp was heard in, with their blocks.
-    sure: VecDeque<(f64, usize)>,
+    /// The sure places of moments the lamp was heard in, less what the ring had moved by then, with their blocks.
+    sure: VecDeque<(f64, f64)>,
     /// The place sure last, and whether the lamp was heard there.
     last: Option<(usize, bool)>,
     gives: Beat,
     takes: Beat,
-    /// The place less what the beats have added and taken.
-    rest: Option<f64>,
+    /// The place less what the beats and the ring have added and taken, and the block it was so at.
+    rest: Option<(f64, f64)>,
+    slide: Slide,
+    /// What the ring moves the echo by in a block, and has moved it by up to each of the last blocks, newest last.
+    stretch: f64,
+    moved: VecDeque<f64>,
     sorted: Vec<f64>,
 }
 
@@ -381,6 +461,9 @@ impl EchoPlace {
             gives: Beat::new(GIVES_EVERY),
             takes: Beat::new(TAKES_EVERY),
             rest: None,
+            slide: Slide::default(),
+            stretch: 0.0,
+            moved: VecDeque::with_capacity(MOVED + 1),
             sorted: Vec::with_capacity(DRIFT_LOOKS),
         }
     }
@@ -398,12 +481,21 @@ impl EchoPlace {
         self.gives.reset();
         self.takes.reset();
         self.rest = None;
+        self.slide = Slide::default();
+        self.stretch = 0.0;
+        self.moved.clear();
     }
 
     /// One block as the speaker was given it, before the capture block of the
     /// same moment.
     pub fn render(&mut self, samples: &RenderBlock) {
         self.to_capture.block(samples, &mut self.played);
+    }
+
+    /// The speaker's sound comes read this much faster than it was given, in millionths, from the next block on: what a
+    /// ring does that keeps it beside the microphone. Read faster, the echo lies later.
+    pub fn read_at(&mut self, ppm: f64) {
+        self.stretch = ppm * 1e-6 * B as f64;
     }
 
     /// How many capture samples after the speaker was given it the echo now
@@ -415,8 +507,11 @@ impl EchoPlace {
     /// Where it will lie `ahead` blocks after the last sample heard, by the beats known now.
     pub fn place_in(&self, ahead: f64) -> Option<f64> {
         let at = self.blocks as f64 + ahead;
-        self.rest
-            .map(|rest| rest + jumped(&self.gives, &self.takes, at))
+        let moved = self.moved.back().unwrap_or(&0.0) + self.stretch * ahead;
+        self.rest.map(|(block, rest)| {
+            let slid = self.slide.slides() * (at - block);
+            rest + slid + moved + jumped(&self.gives, &self.takes, at)
+        })
     }
 
     /// One microphone block before cancellation.
@@ -425,6 +520,11 @@ impl EchoPlace {
             self.heard.push(f32::from(sample));
         }
         self.blocks += 1;
+        let moved = self.moved.back().unwrap_or(&0.0) + self.stretch;
+        if self.moved.len() == MOVED {
+            self.moved.pop_front();
+        }
+        self.moved.push_back(moved);
         match self.blocks % HOP_BLOCKS {
             0 => self.matches.hear(&self.heard, &self.played),
             1 if self.blocks > HOP_BLOCKS => self.matches.compare(),
@@ -445,6 +545,7 @@ impl EchoPlace {
         let Some(block) = looked.checked_sub(LOOK / B / 2 + SURE_LOOKS * HOP_BLOCKS) else {
             return;
         };
+        let moved = self.moved[self.moved.len().saturating_sub(self.blocks - block + 1)];
         let block = block as f64;
         if let (Some((before, true)), true) = (self.last, heard) {
             let jump = (place as f64 - before as f64) / STEP;
@@ -463,7 +564,7 @@ impl EchoPlace {
         }
         self.last = Some((place, heard));
         if heard {
-            self.sure.push_back((block, place));
+            self.sure.push_back((block, place as f64 - moved));
             if self.sure.len() > DRIFT_LOOKS {
                 self.sure.pop_front();
             }
@@ -474,9 +575,14 @@ impl EchoPlace {
         // A jump the beats don't know: once the newest looks agree on another
         // place than the ones before, those before say nothing any more.
         let (gives, takes) = (&self.gives, &self.takes);
-        let rest = |&(block, place): &(f64, usize)| place as f64 - jumped(gives, takes, block);
+        let slides = self.slide.slides();
+        // Each as it would be at the newest one's moment.
+        let newest = self.sure.back().map_or(block, |look| look.0);
+        let rest = |&(block, place): &(f64, f64)| {
+            place - jumped(gives, takes, block) + slides * (newest - block)
+        };
         let middle = middle_of(self.sure.iter().map(rest), &mut self.sorted);
-        let other = |look: &(f64, usize)| f64::abs(rest(look) - middle) > STEP / 2.0;
+        let other = |look: &(f64, f64)| f64::abs(rest(look) - middle) > STEP / 2.0;
         let others = self
             .sure
             .iter()
@@ -486,7 +592,11 @@ impl EchoPlace {
         if others >= ANOTHER_PLACE {
             self.sure.drain(..self.sure.len() - others);
         }
-        self.rest = Some(middle_of(self.sure.iter().map(rest), &mut self.sorted));
+        let place = middle_of(self.sure.iter().map(rest), &mut self.sorted);
+        self.rest = Some((newest, place));
+        if heard {
+            self.slide.saw(newest, place);
+        }
     }
 }
 
@@ -606,6 +716,94 @@ mod tests {
         room.right(0.0, 26.0, speaks, beating(2.0));
         // Three jumps came while it was silent, and nobody could hear them.
         let right = room.right(26.0, 26.5, speaks, beating(2.0));
+        assert!(right > 0.95, "{right}");
+    }
+
+    /// Both beats and the clocks between them, as nine recordings of one lamp have them.
+    fn beating_and_sliding(t: f64) -> f64 {
+        let (gives, takes) = (
+            ((t - 2.0) / 3.328).floor(),
+            ((t - 3.7) / 5.785).floor().max(-1.0),
+        );
+        0.110 + 256.0 / 48_000.0 * (gives - 2.0 * takes) + 68.3e-6 * t
+    }
+
+    #[test]
+    fn after_minutes_of_quiet_the_place_is_right_from_the_first_word() {
+        let mut room = Room::new();
+        let speaks = |t: f64| !(30.0..270.0).contains(&t);
+        room.right(0.0, 270.0, speaks, beating_and_sliding);
+        let right = room.right(270.0, 270.8, speaks, beating_and_sliding);
+        assert!(right > 0.95, "{right}");
+    }
+
+    /// The same behind the ring that keeps the speaker's sound beside the microphone, as `pai-sound` has it. The speaker
+    /// is 174 millionths faster than the microphone tells; its echo then stays within a jump or two for good, and what
+    /// moves it back is the ring. It has settled only half when the quiet begins, and goes on through it.
+    #[test]
+    fn after_ten_minutes_of_quiet_it_is_right_behind_the_ring_as_well() {
+        use crate::drift::{Controller, Resampler, TARGET_FRAMES};
+        const FASTER: f64 = 174e-6;
+        let speaker = 24_000.0 * (1.0 + FASTER);
+        let late = |t: f64| beating_and_sliding(t) + FASTER * t;
+        let speaks = |t: f64| !(60.0..660.0).contains(&t);
+        let (mut ring, mut rate, mut place) =
+            (Resampler::new(), Controller::default(), EchoPlace::new());
+        ring.push(&[0; TARGET_FRAMES]).unwrap();
+        let (mut played, mut seed) = (Vec::<i16>::new(), 7u32);
+        let (mut right, mut all) = (0.0, 0.0);
+        for block in 0..66_080 {
+            let end = f64::from(block + 1) / 100.0;
+            let taken = end * speaker + 480.0;
+            while played.len() + RENDER_SAMPLES <= taken as usize {
+                let sounds = speaks(played.len() as f64 / speaker);
+                let from = played.len();
+                played.extend((0..RENDER_SAMPLES).map(|_| {
+                    seed ^= seed << 13;
+                    seed ^= seed >> 17;
+                    seed ^= seed << 5;
+                    if sounds {
+                        (seed >> 18) as i16 - 8_192
+                    } else {
+                        0
+                    }
+                }));
+                ring.push(&played[from..]).unwrap();
+            }
+            let mut render = [0; RENDER_SAMPLES];
+            ring.take(&mut render).unwrap();
+            place.render(&render);
+            let ppm = rate.observe(ring.unread() as f64 + taken - played.len() as f64);
+            ring.set_ppm(ppm);
+            let heard: CaptureBlock = std::array::from_fn(|index| {
+                let t = f64::from(block) / 100.0 + index as f64 / 16_000.0;
+                let at = (t - late(t)) * speaker;
+                if at < 0.0 {
+                    return 0;
+                }
+                let (one, two) = (played[at as usize], played[at as usize + 1]);
+                ((f64::from(one) + f64::from(two - one) * at.fract()) * 0.5) as i16
+            });
+            place.capture(&heard);
+            place.read_at(ppm);
+            if end > 660.2 {
+                let given = ring.consumed() as f64 - TARGET_FRAMES as f64;
+                let is = (given - (end - late(end)) * speaker) / 1.5;
+                all += 1.0;
+                right += f64::from(place.place().is_some_and(|says| (says - is).abs() < 16.0));
+            }
+        }
+        assert!(right / all > 0.95, "{}", right / all);
+    }
+
+    #[test]
+    fn clocks_that_differ_otherwise_are_learned_while_the_lamp_speaks() {
+        // Another lamp: 60 millionths less.
+        let late = |t: f64| beating_and_sliding(t) - 60e-6 * t;
+        let mut room = Room::new();
+        let speaks = |t: f64| !(60.0..180.0).contains(&t);
+        room.right(0.0, 180.0, speaks, late);
+        let right = room.right(180.0, 180.8, speaks, late);
         assert!(right > 0.95, "{right}");
     }
 
