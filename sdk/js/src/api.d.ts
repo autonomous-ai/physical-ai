@@ -406,6 +406,8 @@ export declare const topics: {
   readonly attention_addressed: Topic<"attention/addressed", unknown>;
   /** No longer sent: read tasks/status, which holds the list of tasks and changes when one of them does. */
   readonly brain_events: Topic<"brain/events", unknown>;
+  /** No longer sent: nothing on the robot sent it, and nothing replaces it. */
+  readonly devices_event: Topic<"devices/event", unknown>;
   /** No longer sent: read light/drawn for the light the ring is showing. */
   readonly expression_light: Topic<"expression/light", unknown>;
   /** No longer sent: nothing replaces this receipt; world/state says in privacy whether the camera may see. */

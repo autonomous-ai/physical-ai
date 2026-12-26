@@ -413,6 +413,8 @@ class topics:
     """No longer sent: read talking_to in world/state: lamp when the last words were for the robot, each_other when they weren't and two or more people are in view, else unknown."""
     brain_events = Topic("brain/events")
     """No longer sent: read tasks/status, which holds the list of tasks and changes when one of them does."""
+    devices_event = Topic("devices/event")
+    """No longer sent: nothing on the robot sent it, and nothing replaces it."""
     expression_light = Topic("expression/light")
     """No longer sent: read light/drawn for the light the ring is showing."""
     eyes_camera_closed = Topic("eyes/camera_closed")
