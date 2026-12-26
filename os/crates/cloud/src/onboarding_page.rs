@@ -28,14 +28,13 @@
 //!   (`made_skill::on_line`, "I made <Name>, and it's on.").
 //! - **done:** [`DONE`], once.
 //!
-//! Each line goes to the voice's say action (`voice/say` on the bus): as written (`exact`, no chat)
-//! for an English owner; as a note in the person's language otherwise,
-//! these lines having no translation (`crate::say` in pai-voice: said only
-//! once nobody is talking and the lamp's own line has ended). Behind
+//! Each line goes to the voice as written (`speak/say`, no chat) for an
+//! English owner; otherwise to the mind as a note (`mind/hear`), which says
+//! it in the person's language, these lines having no translation. Behind
 //! `onboarding.done`'s state folder, with
 //! `onboarding_page_supported: true` and [`VERSION`] in `system.info`. No
 //! words heard.
-use pai_msgs::{ActNow, CallVerdict, Light, RobotOutcome, Went};
+use pai_msgs::{ActNow, CallVerdict, Light, MindHearRequest, RobotOutcome, Went};
 use serde_json::{Value, json};
 use std::collections::VecDeque;
 use std::sync::Mutex;
@@ -460,42 +459,62 @@ impl Open {
 /// Why a page is refused.
 const PAGE: &str = "page is try, add, create, done or null";
 
-/// The say request for `line`: as written for an English owner (`exact`),
-/// else a note the model says in the person's language.
-pub fn say_request(line: &str, english: bool) -> Value {
-    if english {
-        return json!({
-            "skill": SAY_SKILL,
-            "text": line,
-            "exact": true,
-            "expires_in_ms": SAY_EXPIRES_MS,
-        });
-    }
+/// The say request for `line`, as it is written.
+pub fn say_request(line: &str) -> Value {
     json!({
         "skill": SAY_SKILL,
-        "note": format!("(Say only this, nothing before or after it: \"{line}\")"),
+        "text": line,
+        "exact": true,
         "expires_in_ms": SAY_EXPIRES_MS,
     })
+}
+
+/// The note that has the mind say `line` in the person's language.
+fn note(line: &str) -> String {
+    format!("(Say only this, nothing before or after it: \"{line}\")")
 }
 
 /// The voice's say action on the bus (`voice/say`, its private goal
 /// service), which takes `pai-cloud.service` as `pai`: the page's lines'
 /// way since the bus program data goal (the PM's 09:45 on the Queue).
-pub const SAY_ACTION: &str = "voice/say";
+pub const SAY_ACTION: &str = pai_msgs::SAY_ACTION;
 pub(crate) const SAY_STEM: &str = "pai_msgs/Say";
+/// How long the voice or the mind may take to say whether it takes a line.
+const ANSWERS_WITHIN: Duration = Duration::from_secs(5);
 /// How this part names itself on the bus.
 pub(crate) const SAY_SOURCE: &str = "cloud";
 
-/// Hands `line` to the voice's say action on `bus`, on a thread of its own:
-/// nothing here waits for it to be said. With no bus, nothing is said.
+/// Has `line` said, on a thread of its own: as written for an English owner, else worded by the
+/// mind, as these lines have no translation. Nothing here waits for it to be said. With no bus, nothing is said.
 pub fn say(bus: Option<&pai_bus::Bus>, line: &str, english: bool) {
     let Some(bus) = bus.cloned() else {
         return;
     };
-    let request = say_request(line, english);
+    let line = line.to_owned();
     std::thread::spawn(move || {
-        let _ = asked_on_bus(&bus, &request);
+        if english {
+            let _ = asked_on_bus(&bus, &say_request(&line));
+        } else if let Err(why) = worded(&bus, &line) {
+            eprintln!("pai-cloud: the mind did not take the page's line: {why}");
+        }
     });
+}
+
+/// `line` handed to the mind (`mind/hear`), which says it by a talk of its own.
+fn worded(bus: &pai_bus::Bus, line: &str) -> Result<(), String> {
+    let ask = MindHearRequest {
+        line: pai_ipc::actions_call::call_id("page"),
+        words: note(line),
+        care: false,
+        again: false,
+        none_heard: false,
+    };
+    let body = serde_json::to_value(&ask).map_err(|error| error.to_string())?;
+    let (name, stem) = (MindHearRequest::SERVICE, MindHearRequest::STEM);
+    let mut mind = pai_bus::service::Client::new_private(bus, name, stem, SAY_SOURCE)
+        .map_err(|error| error.to_string())?;
+    let taken = mind.call(&ask.line, &body, ANSWERS_WITHIN);
+    taken.map(drop).map_err(|error| error.to_string())
 }
 
 /// `request` asked as a goal on `bus`'s say action and waited on to its
@@ -512,7 +531,7 @@ fn asked_on_bus(bus: &pai_bus::Bus, request: &Value) -> Result<String, String> {
         std::process::id(),
         NEXT.fetch_add(1, Ordering::Relaxed)
     );
-    let goal = match client.goal(&call, request, Duration::from_secs(5)) {
+    let goal = match client.goal(&call, request, ANSWERS_WITHIN) {
         Ok(Ok(goal)) => goal,
         Ok(Err(reason)) => return Ok(format!("refused ({reason})")),
         Err(error) => return Err(format!("the say action: {error}")),
@@ -927,17 +946,22 @@ mod tests {
         assert!(!pages.is_open());
     }
 
-    /// #6353: an English owner's line goes as written, no chat; any other
-    /// owner's as a note, these lines having no translation.
+    /// #6353: an English owner's line goes as written, no chat; any other owner's goes to the
+    /// mind, these lines having no translation.
     #[test]
-    fn the_line_is_exact_for_english_else_a_note() {
-        let asked = say_request(DONE, true);
-        assert_eq!(asked["skill"], SAY_SKILL);
-        assert_eq!(asked["text"], DONE);
-        assert_eq!(asked["exact"], true);
-        let asked = say_request(DONE, false);
-        assert!(asked["note"].as_str().unwrap().contains(DONE));
-        assert!(asked.get("text").is_none());
+    fn a_line_that_has_no_translation_is_worded_by_the_mind() {
+        use pai_bus::service::Server;
+        let root = tempfile::tempdir_in("/tmp").unwrap();
+        let bus = pai_bus::Bus::new(root.path()).unwrap();
+        let me = [pai_bus::Writer::same_user()];
+        let (name, stem) = (MindHearRequest::SERVICE, MindHearRequest::STEM);
+        let mut mind = Server::bind_private(&bus, name, stem, "mind", &me).unwrap();
+        say(Some(&bus), DONE, false);
+        let asked = mind.recv(Duration::from_secs(10)).unwrap().expect("a note");
+        let had: MindHearRequest = serde_json::from_value(asked.body.clone()).unwrap();
+        had.check().unwrap();
+        assert!(had.words.contains(DONE));
+        mind.reply(asked, Ok(json!({"accepted": true}))).unwrap();
     }
 
     /// The bus way (the bus program data goal): the page's line is the
@@ -966,7 +990,7 @@ mod tests {
         )
         .unwrap();
         let wait = Duration::from_secs(10);
-        let request = say_request(DONE, true);
+        let request = say_request(DONE);
         std::thread::scope(|scope| {
             let asked = scope.spawn(|| asked_on_bus(&bus, &request));
             let goal = voice.recv_goal(wait).unwrap().expect("a goal");

@@ -1,0 +1,20 @@
+speak/cut.rs FIRST_WORDS	plumbing	The old voice's own first piece (CONFIGURED_FIRST_WORDS), kept so that it sounds and begins as it does now; the words are the same however they are cut
+speak/door.rs MIND	safety	Who may ask in a person's name or say a talk: the mind and its hands, as the kernel names them
+speak/door.rs PERSONS	safety	The app's two doors, as the kernel names them: they say only what a person asked for
+speak/main.rs REPORT	plumbing	How often it says that it is well, as the other programs do
+speak/phonon.rs STALL	plumbing	The old voice's own bound for the lamp's own voice to send anything more
+speak/recording.rs LONGEST	plumbing	The old voice's own bound for a paired computer's sound: a recording is held in memory whole
+speak/serve.rs REST	plumbing	Between two looks while nothing is said; what comes on the bus wakes it at once
+speak/serve.rs STEP	plumbing	Between two looks at the sound that comes from the service, half a block
+speak/service.rs CONNECT	plumbing	To open a connection to the voice's service, as the old voice's client
+speak/service.rs FIRST_SOUND	plumbing	The old voice's own bound for a first sound: a service that never answers gives way to the next voice
+speak/service.rs HEYGEN_FIRST_SOUND	plumbing	The old voice's own for HeyGen, which begins later than the others
+speak/service.rs LONGEST_EVENT	plumbing	The old voice's own bound on memory: an answer with no line ends isn't kept for ever
+speak/service.rs PHONON_FIRST_SOUND	plumbing	The old voice's own for the voice made on the lamp, which begins within half a second
+speak/service.rs STALL	plumbing	For the voice's service to send anything more, as the old voice's client
+speak/setting.rs OWN	plumbing	The services a person's own voice may be at, in the old voice's order
+speak/talk.rs CHARACTER	plumbing	A character's length until the service's sound tells it: it places a phrase in a part whose sound isn't all there
+speak/way.rs AHEAD	plumbing	How much sound pai-sound holds in advance, so that a busy moment makes no gap in a word; a stop drops it
+speak/way.rs A_MS	plumbing	Samples in a millisecond: a unit
+speak/way.rs BLOCK	plumbing	The length of one message of sound, 20 ms, as the microphones' are
+speak/way.rs LEAD	plumbing	The old voice's own start (--playout-start-ms 350), kept so that it sounds as it does now: a slow service doesn't break the first word

@@ -1091,8 +1091,8 @@ impl BusActors {
             // How the words went is told on `robot/outcome` and `act/progress`: no result is read here.
             let client = pai_bus::action::Client::asking_private(
                 &self.bus,
-                "voice/say",
-                "pai_msgs/Say",
+                pai_msgs::SAY_ACTION,
+                pai_msgs::SAY_TYPE,
                 crate::bus_door::SOURCE,
             )
             .map_err(|error| code(&error))?;

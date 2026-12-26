@@ -414,6 +414,36 @@ fn the_motors_are_told_beside_what_they_read_when_it_stood_up() {
     assert_eq!(elbow(&mut run, T0 + 9 * s + MS), None);
 }
 
+/// What the talk looks up for somebody (contract 0.315) is told also while the voice answers nobody,
+/// and past a forget, as it has no words: until the talk says that it is over, or says nothing more.
+#[test]
+fn what_the_talk_looks_up_is_told_until_it_says_that_it_is_over() {
+    let mut run = Replay::new();
+    let s = 1_000 * MS;
+    let looks = json!([{"line": "l-1", "since_us": T0}]);
+    let says = |run: &mut Replay, at: u64, looking: &Value| {
+        let talk =
+            json!({"at_us": at, "answers": "l-1", "said": "Let me look.", "looking": looking});
+        run.feed(Input::Talk, "mind", at, talk);
+    };
+    let told = |run: &mut Replay, at: u64| {
+        let view = run.world.view(at, false);
+        assert_eq!(view.check(), Ok(()));
+        let signals = view.signals.unwrap();
+        assert!(signals.talk.is_none(), "it answers nobody now");
+        json!(signals.looking)
+    };
+    says(&mut run, T0, &looks);
+    assert_eq!(told(&mut run, T0), looks);
+    run.feed(Input::Forgot, "memory", T0 + s, json!({}));
+    says(&mut run, T0 + 2 * s, &looks);
+    assert_eq!(told(&mut run, T0 + 5 * s), looks);
+    assert_eq!(told(&mut run, T0 + 5 * s + MS), json!([]));
+    says(&mut run, T0 + 6 * s, &looks);
+    says(&mut run, T0 + 7 * s, &json!([]));
+    assert_eq!(told(&mut run, T0 + 7 * s), json!([]));
+}
+
 /// The line the voice answers now is `signals.talk` with the talk's words to it (contract 0.162): each
 /// new word is a new moment, words to another line or from before a forget aren't told, and it lasts
 /// as long as the voice says so.
@@ -2516,7 +2546,30 @@ fn a_line_said_turned_to_the_lamp_is_told_once_and_any_other_is_not() {
     assert_eq!(events.len(), 1, "{events:?}");
     assert_eq!(events[0].r#ref.as_deref(), Some("l-1"));
     assert!(events[0].kind.starts_a_step() && events[0].check().is_ok());
-    assert!(line("l-2", true, false, T0 + 300 * MS).is_empty());
+    // Its second reading is the same line, however often it is said: nobody spoke then.
+    assert!(line("l-1", true, true, T0 + 9 * S).is_empty(), "read again");
+    assert!(line("l-2", true, false, T0 + 10 * S).is_empty());
+    let said_at = |run: &Replay| run.world.grown.spoke_at;
+    assert_eq!(said_at(&run), Some(T0 + 10 * S));
+    let better = json!({"line": "l-1", "final": true, "called": {"open": false},
+        "start_us": T0, "words": "better", "again": "better"});
+    run.feed(Input::HearingLine, "voice", T0 + 20 * S, better);
+    assert_eq!(said_at(&run), Some(T0 + 10 * S));
+}
+
+/// The judge says an old verdict again when it has the line's second reading: the newest stays the
+/// one of the line after it.
+#[test]
+fn a_verdict_said_again_for_a_second_reading_is_not_the_newest() {
+    let mut run = Replay::new();
+    run.feed(Input::Verdict, "call", T0, verdict("l-1", true, true, T0));
+    let newer = verdict("l-2", false, true, T0 + S);
+    run.feed(Input::Verdict, "call", T0 + S, newer);
+    let mut had = verdict("l-1", true, true, T0);
+    had["again"] = json!("had");
+    run.feed(Input::Verdict, "call", T0 + 2 * S, had);
+    let signals = run.world.view(T0 + 2 * S, false).signals.unwrap();
+    assert_eq!(signals.verdict.unwrap().line, "l-2");
 }
 
 /// Whether the room is quiet or busy comes from what is said in it and whom that was for, so it is

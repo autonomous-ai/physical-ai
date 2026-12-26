@@ -76,6 +76,8 @@ InaccessiblePaths=-/var/lib/lamp-journal -/var/lib/pai-journal -/var/lib/pai/voi
 InaccessiblePaths=-/var/lib/pai-gate
 # The day's descriptions of what the lamp saw (thought.md).
 InaccessiblePaths=-/var/lib/pai-thought
+# The lamp's own few lines as sound, in what may be a person's own voice (hear-and-speak.md).
+InaccessiblePaths=-/var/lib/pai-speak
 # The lamp's agents: their homes and their gateways' keys.
 InaccessiblePaths=-/var/lib/pai-openclaw -/var/lib/pai-hermes -/var/lib/pai-hermes-gateway -/var/lib/pai-agents
 # Private runtime folders: pai-control's and the Store apps' door, the NPU's, peek's, seen's, the mind's, the linked services',

@@ -55,13 +55,13 @@ fn service_declaration(type_name: &str) -> Declaration {
 }
 
 /// A note the lamp or one of its programs wrote for the talker to word (`mind/hear`, asked by
-/// `pai-voice`, served by `pai-mind`): an app's `voice/say` to be worded, a task's news, a write
+/// `pai-voice` and `pai-cloud`, served by `pai-mind`): an app's `voice/say` to be worded, a task's news, a write
 /// read back for a yes. Nobody said it, so it is on no `hearing/line`; a person's line never comes
 /// here (contract 0.153). Private, as it carries words. Its answer is a talk whose `answers_line`
 /// is `line`. The one thing said here of a person's line is its second reading (`again`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MindHearRequest {
-    /// The note's id, the voice's own; with `again`, the heard line's.
+    /// The note's id, its asker's own; with `again`, the heard line's.
     pub line: String,
     /// Empty only with `again`.
     pub words: String,
@@ -257,10 +257,9 @@ pub struct MindTalk {
 }
 
 impl MindTalk {
-    /// The most bytes of `what`: a step's own bound on an action's text
-    /// ([`crate::ThoughtStep::TEXT_MOST`]), so every talk a step may ask
-    /// is one the mind takes.
-    pub const WHAT_MOST: usize = crate::ThoughtStep::TEXT_MOST;
+    /// The most bytes of `what`: as many as a skill's note may have, and more than a step writes
+    /// ([`crate::ThoughtStep::TEXT_MOST`]), so every talk that may be asked is one the mind takes.
+    pub const WHAT_MOST: usize = TalkPiece::MOST_BYTES;
     /// How the lamp feels saying it, in one word.
     pub const FEELING: &str = "feeling";
     /// The moves that would go with it, by name.

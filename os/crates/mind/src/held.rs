@@ -47,7 +47,7 @@ pub struct Calls {
 impl Calls {
     /// `verdict`, come now. A settled one repeats what was said before it, so it is passed over.
     pub fn keep(&self, verdict: &CallVerdict) {
-        if matches!(verdict.kind, Some(CallKind::Pause | CallKind::Stop)) && !verdict.unsure {
+        if matches!(verdict.kind, Some(CallKind::Pause | CallKind::Stop)) {
             // When it began to be said, not when that was known: a line begun meanwhile comes after.
             let waited_us = u64::from(verdict.waited_ms) * 1_000;
             let began_us = verdict.at_us.saturating_sub(waited_us);
@@ -88,8 +88,7 @@ impl Calls {
     }
 
     /// When the person last pressed stop, or began to say stop or "wait", on the lamp's one clock: 0
-    /// before any. One said counts once `pai-call` is sure of it: "Hey Lamp" itself can sound like
-    /// one before its words are read.
+    /// before any. `pai-call` says one once its words are read: "Hey Lamp" itself can sound like one.
     pub fn stopped_us(&self) -> u64 {
         self.stopped_us.load(Ordering::SeqCst)
     }
@@ -589,6 +588,11 @@ pub fn sound(line: Option<&HearingLine>, was: Option<&LineWas>) -> String {
             known.push(format!("it was {over} dB louder than the room"));
         }
     }
+    if let Some(sure) = line.and_then(|line| line.person_sure) {
+        known.push(format!(
+            "by the sound alone you are {sure} of 100 sure that a person spoke"
+        ));
+    }
     if line.is_some_and(|line| line.faced) {
         known.push("somebody was turned to you as it came".to_owned());
     }
@@ -736,6 +740,11 @@ moving too, which makes a sound of its own. "
             sound(Some(&knock), Some(&LineWas::default())),
             "Of that sound you know: nothing in it went on like speech. "
         );
+        let motors = line(serde_json::json!({"person_sure": 5}));
+        assert_eq!(
+            sound(Some(&motors), None),
+            "Of that sound you know: by the sound alone you are 5 of 100 sure that a person spoke. "
+        );
         assert_eq!(sound(Some(&line(serde_json::json!({}))), None), "");
         let failed = line(serde_json::json!({"words_unknown": true}));
         assert_eq!(
@@ -827,7 +836,6 @@ moving too, which makes a sound of its own. "
             waited_ms: 0,
             at_us: 1,
             kind: Some(CallKind::Pause),
-            unsure: false,
             settled,
             over: Vec::new(),
             stop_sound: false,

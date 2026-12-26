@@ -936,6 +936,7 @@ impl Publishing {
         if let Some(left) = LASTS.checked_sub(age).filter(|left| !left.is_zero()) {
             let hand = Hand {
                 pushed: glimpse.hand,
+                wanted: glimpse.waiting.is_some(),
                 since_us: self.pushed_since.unwrap_or(0),
             };
             self.hand.expires_after(Some(left));
@@ -1349,6 +1350,26 @@ mod tests {
                 .any(|value| value.key == pai_keeper::STATE
                     && value.value == pai_keeper::PartState::Starting.as_str())
         );
+    }
+
+    /// What it waits for is told where its posture is worked out, too (#12964).
+    #[test]
+    fn a_body_that_waits_says_that_a_hand_is_wanted() {
+        let root = std::path::PathBuf::from(format!("/tmp/lb-wanted-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut publishing = Publishing::on(&bus).unwrap();
+        for waiting in [Some("Please fold my arm."), None] {
+            let seen = Glimpse {
+                waiting,
+                ..glimpse(0)
+            };
+            publishing.step(&seen, false, Instant::now());
+            let said = bus.latest(Hand::TOPIC).unwrap().unwrap();
+            assert_eq!(said.parse::<Hand>().unwrap().wanted, waiting.is_some());
+        }
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     /// #2938 (the Reviewer-lead's P3 on #2940): let go, every read is
@@ -2341,7 +2362,7 @@ mod tests {
             "it lasts only what is left of its second: {lasts} ms"
         );
         let hand: Hand = said.parse().unwrap();
-        assert!(hand.pushed);
+        assert!(hand.pushed && !hand.wanted);
         // A live step: said at once, for its whole second less only what
         // the step itself took (a loaded runner took over 10 ms).
         let live = Instant::now();

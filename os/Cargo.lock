@@ -2949,12 +2949,15 @@ name = "pai-act"
 version = "0.1.0"
 dependencies = [
  "pai-bus",
+ "pai-care",
  "pai-env",
  "pai-ipc",
  "pai-msgs",
+ "pai-speak",
  "serde",
  "serde_json",
  "signal-hook",
+ "tempfile",
 ]
 
 [[package]]
@@ -3038,6 +3041,7 @@ dependencies = [
  "hound",
  "pai-ipc",
  "pai-turn-owner",
+ "rustfft",
  "rustix",
  "serde",
  "serde_json",
@@ -3093,6 +3097,7 @@ name = "pai-care"
 version = "0.1.0"
 dependencies = [
  "pai-env",
+ "pai-local-time",
  "serde",
  "serde_json",
  "unicode-normalization",
@@ -3308,6 +3313,7 @@ dependencies = [
  "hound",
  "log",
  "pai-bus",
+ "pai-care",
  "pai-env",
  "pai-msgs",
  "pai-turn-end-wire",
@@ -3940,6 +3946,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "pai-speak"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "hound",
+ "pai-bus",
+ "pai-care",
+ "pai-env",
+ "pai-ipc",
+ "pai-msgs",
+ "pai-sound",
+ "pai-voice",
+ "reqwest",
+ "rustix",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sha2",
+ "signal-hook",
+ "tempfile",
+ "tokio",
+ "webpki-roots 1.0.9",
+]
+
+[[package]]
 name = "pai-station"
 version = "0.1.0"
 dependencies = [
@@ -4030,6 +4061,7 @@ name = "pai-thought"
 version = "0.1.0"
 dependencies = [
  "pai-bus",
+ "pai-env",
  "pai-ipc",
  "pai-local-time",
  "pai-mind",

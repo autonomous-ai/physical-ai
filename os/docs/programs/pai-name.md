@@ -33,16 +33,18 @@ It keeps no sound: a fraction of a second, then only numbers.
 | Topic | Kind | Written by |
 |---|---|---|
 | `mic2/audio` | – | `pai-voice` |
+| `speaker/played` | – | – |
 | `voice/line` | – | `pai-voice` |
 | `voice/playout` | – | `pai-voice` |
 | `voice/said` | – | `pai-voice` |
+| `voice/saying` | event | `pai-speak` |
 | `voice/sentence` | event | `pai-voice` |
 
 ## What it writes
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `name/heard` | – | `pai-body`, `pai-mind`, `pai-voice`, `pai-world` |
+| `name/heard` | – | `pai-act`, `pai-body`, `pai-mind`, `pai-voice`, `pai-world` |
 | `name/near` | – | `pai-mind` |
 | `name/nearing` | – | `pai-world` |
 | `name/rising` | – | `pai-voice`, `pai-world` |

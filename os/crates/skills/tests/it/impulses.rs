@@ -649,7 +649,7 @@ fn a_persons_stand_reaches_the_body_without_waiting_for_a_line() {
         }
     });
     let bus = Bus::new(root.join("bus")).unwrap();
-    let act = ActStandIn::on(&bus);
+    let act = ActStandIn::on(&bus).speaks_at(&root.join("say.sock"));
     let mut outcomes = bus.subscribe("robot/outcome", "check").unwrap();
     let mut command = Command::new(env!("CARGO_BIN_EXE_pai-skills"));
     command.env("LAMPOS_CONTAINER", "1");
@@ -729,12 +729,16 @@ fn a_run_held_by_its_line_gives_way_to_a_persons_ask() {
         .tempdir_in("/tmp")
         .unwrap();
     let root = dir.path();
-    for (skill, from) in [("curtsy", "tests/skills"), ("faq", "../../../skills")] {
-        copy(
-            &Path::new(env!("CARGO_MANIFEST_DIR")).join(from).join(skill),
-            &root.join("skills").join(skill),
-        );
-    }
+    let here = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let tutorial = here.join("../../../sdk/guide/tutorials/skills/pep-talk");
+    copy(
+        &here.join("tests/skills/curtsy"),
+        &root.join("skills/curtsy"),
+    );
+    copy(&tutorial, &root.join("skills/pep-talk"));
+    let only_its_note = "tool = \"pep_talk\"\n[permissions]\nspeak = true\n\
+        [[do]]\nsay = \"Give them a short pep talk in your own words.\"\n";
+    fs::write(root.join("skills/pep-talk/skill.toml"), only_its_note).unwrap();
     // The voice: it holds each line until its asker takes it back.
     let listener = UnixListener::bind(root.join("say.sock")).unwrap();
     let (asked, waits) = std::sync::mpsc::channel();
@@ -750,7 +754,7 @@ fn a_run_held_by_its_line_gives_way_to_a_persons_ask() {
         }
     });
     let bus = Bus::new(root.join("bus")).unwrap();
-    let act = ActStandIn::on(&bus);
+    let act = ActStandIn::on(&bus).speaks_at(&root.join("say.sock"));
     let mut outcomes = bus.subscribe("robot/outcome", "check").unwrap();
     let mut command = Command::new(env!("CARGO_BIN_EXE_pai-skills"));
     command.env("LAMPOS_CONTAINER", "1");
@@ -793,7 +797,7 @@ fn a_run_held_by_its_line_gives_way_to_a_persons_ask() {
     let mut told: Vec<Value> = Vec::new();
     for (skill, own, theirs) in [
         ("curtsy", json!({"style": "calm"}), json!({"style": "jazz"})),
-        ("faq", json!({}), json!({})),
+        ("pep-talk", json!({}), json!({})),
     ] {
         let id = |who: &str| format!("{skill}-{who}");
         let first = ask(&id("own"), "skill", skill, &own);
@@ -851,6 +855,7 @@ fn a_skill_that_is_only_its_note_gives_it_back_to_the_mind() {
     let listener = UnixListener::bind(root.join("say.sock")).unwrap();
     listener.set_nonblocking(true).unwrap();
     let bus = Bus::new(root.join("bus")).unwrap();
+    let _act = ActStandIn::on(&bus).speaks_at(&root.join("say.sock"));
     let mut outcomes = bus.subscribe("robot/outcome", "check").unwrap();
     let mut command = Command::new(env!("CARGO_BIN_EXE_pai-skills"));
     command.env("LAMPOS_CONTAINER", "1");
@@ -928,7 +933,7 @@ fn an_installed_skills_note_beside_its_moves_goes_back_to_the_mind() {
     let listener = UnixListener::bind(root.join("say.sock")).unwrap();
     listener.set_nonblocking(true).unwrap();
     let bus = Bus::new(root.join("bus")).unwrap();
-    let act = ActStandIn::on(&bus);
+    let act = ActStandIn::on(&bus).speaks_at(&root.join("say.sock"));
     let mut command = Command::new(env!("CARGO_BIN_EXE_pai-skills"));
     command.env("LAMPOS_CONTAINER", "1");
     command.args([
