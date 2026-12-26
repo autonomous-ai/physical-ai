@@ -42,9 +42,9 @@
 //! too ([`mute`], contract 0.19). The gate keeps them on disk; until the
 //! voice asks it on `gate/mute`, the voice's own record is what it reads.
 use pai_msgs::{
-    CallKind, CallVerdict, CalledWhy, ControlIntent, ControlsState, GateAskStopRequest, GateHold,
-    GateScope, GateSenses, GateStop, StopBy, StopHeard, StopSettled, ToldToWait, TouchEvent,
-    TouchIntent, TouchSource, Voice, VoiceState,
+    CallKind, CallVerdict, ControlIntent, ControlsState, GateAskStopRequest, GateHold, GateScope,
+    GateSenses, GateStop, StopBy, StopHeard, StopSettled, ToldToWait, TouchEvent, TouchIntent,
+    TouchSource, Voice, VoiceState,
 };
 
 pub mod mute;
@@ -189,12 +189,10 @@ impl Gate {
     /// that the "wait" was none.
     fn spoken_to(&mut self, verdict: &CallVerdict) {
         let waits = verdict.kind == Some(CallKind::Pause);
-        let somebody = verdict.called.why != Some(CalledWhy::Computer);
         self.told_to_wait.take_if(|told| {
             let its_own = told.line == verdict.line;
             let since = verdict.ended_us.unwrap_or(verdict.at_us) > told.since_us;
-            let spoken = somebody && since && verdict.called.open;
-            verdict.settled && !waits && (its_own || spoken)
+            verdict.settled && !waits && (its_own || since && verdict.called.open)
         });
     }
 

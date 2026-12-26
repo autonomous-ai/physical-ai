@@ -582,8 +582,8 @@ fn only_a_fresh_verdict_of_kind_stop_stops() {
 }
 
 /// "Wait" ends what runs, once, and nothing is held for it: the gate says that the lamp was told to wait
-/// until somebody speaks to it (contract 0.341). What another line was, or a computer said, changes
-/// nothing, and neither does a line that ended before it.
+/// until somebody speaks to it (contract 0.341). A line said to somebody else changes
+/// nothing, and neither does one that ended before it.
 #[test]
 fn a_wait_ends_what_runs_and_is_known_until_somebody_speaks_to_the_lamp() {
     let wait = Some(CallKind::Pause);
@@ -602,21 +602,20 @@ fn a_wait_ends_what_runs_and_is_known_until_somebody_speaks_to_the_lamp() {
     assert_eq!(GateStop::of(&asked.asks()), Some(asked));
     assert_eq!(held(&gate, 10 * S), (vec![], None));
     assert_eq!(gate.verdict(&verdict, 10 * S), None, "once");
-    let settled = |line: &str, open: bool, why, ended_us| CallVerdict {
-        called: Called { open, why },
+    let settled = |line: &str, open: bool, ended_us| CallVerdict {
+        called: Called { open, why: None },
         settled: true,
         ended_us: Some(ended_us),
         ..judged(line, None, ended_us + S)
     };
     let own = CallVerdict {
         kind: wait,
-        ..settled("line-2", false, None, 9 * S)
+        ..settled("line-2", false, 9 * S)
     };
     for verdict in [
         own,
-        settled("line-1", true, None, 8 * S),
-        settled("line-3", false, None, 20 * S),
-        settled("line-4", true, Some(CalledWhy::Computer), 21 * S),
+        settled("line-1", true, 8 * S),
+        settled("line-3", false, 20 * S),
     ] {
         assert_eq!(gate.verdict(&verdict, verdict.at_us), None);
         assert_eq!(told(&gate), Some(9 * S), "{verdict:?}");
@@ -625,7 +624,7 @@ fn a_wait_ends_what_runs_and_is_known_until_somebody_speaks_to_the_lamp() {
     let mut again = read_unmuted();
     again.held_before(&gate.hold(30 * S));
     assert_eq!(told(&again), Some(9 * S));
-    let next = settled("line-5", true, None, 22 * S);
+    let next = settled("line-5", true, 22 * S);
     gate.verdict(&next, next.at_us);
     assert_eq!(told(&gate), None);
     // "Wait... no, stop": the stop after it, in the same line, is one of its own.
