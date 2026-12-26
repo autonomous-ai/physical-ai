@@ -143,8 +143,8 @@ pub use memory_told::{
 /// person in the room said, who and when), and whether each was said to the
 /// lamp (`thought/listening` and `call/verdict`, contract 0.53; `mind/turn`, 0.155), what the lamp
 /// remembers of the days (`memory/today`, `memory/week`), the voice's care line (`voice/care`,
-/// contract 0.186), and what the thinking noticed and the talk is saying (`mind/state`, `talk/state`,
-/// 0.162).
+/// contract 0.186), what the thinking noticed and the talk is saying (`mind/state`, `talk/state`,
+/// 0.162), and the area a person set for where the lamp stands (`setup/place`, contract 0.302).
 /// A part that carries the bus off the lamp, the developer kit's bridge to
 /// laptops, never lists or forwards one, whether or not it is switched on.
 /// Whether a topic is one of them is asked of [`stays_on_the_lamp`]: it knows a person's topics too,
@@ -178,6 +178,7 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
     ScheduleNext::TOPIC,
     MindState::TOPIC,
     TalkState::TOPIC,
+    SetupPlace::TOPIC,
 ];
 
 /// The fields that never leave the lamp though their topic does: what the lamp
@@ -334,7 +335,9 @@ mod setup_meeting;
 pub use setup_meeting::*;
 mod setup_voice;
 pub use setup_voice::*;
+mod setup_place;
 mod setup_zone;
+pub use setup_place::*;
 pub use setup_zone::*;
 mod peek_monitor;
 pub use peek_monitor::*;
@@ -3930,6 +3933,7 @@ mod tests {
                 super::ScheduleNext::TOPIC,
                 super::MindState::TOPIC,
                 super::TalkState::TOPIC,
+                super::SetupPlace::TOPIC,
             ]
         );
         assert_eq!(super::HumanSeems::TOPIC, "humans/seems");

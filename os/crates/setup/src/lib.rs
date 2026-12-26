@@ -9,6 +9,7 @@ pub mod language_topic;
 pub mod light;
 pub mod meeting;
 pub mod parts;
+pub mod place_topic;
 pub mod recover;
 pub mod reset;
 pub mod scan;
