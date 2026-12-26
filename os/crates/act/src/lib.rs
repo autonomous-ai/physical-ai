@@ -26,6 +26,7 @@
 //! moves keep their own ways to the parts, above the rank.
 
 pub mod acts;
+mod alone;
 pub mod carried;
 mod fold;
 mod moves;
@@ -341,6 +342,11 @@ pub struct Act {
     eyes_at: Option<(u64, bool)>,
     eyes_held: pai_msgs::HeldPresence,
     folds: fold::Folds,
+    /// The lines nobody answered, for while no mind is there, and the topics they are known by.
+    alone: alone::Alone,
+    heard: Subscriber,
+    names: Subscriber,
+    bus: Bus,
     /// The opening `world/state` last said, when it said one.
     opening_at: Option<(u64, pai_msgs::Opening)>,
     /// `body/lease`, when last read: whether a paired computer holds the head.
@@ -549,6 +555,18 @@ impl Act {
                 pai_msgs::LightShow::TYPE,
                 record::LIGHT_SHOW_WRITERS,
             )?,
+            alone: alone::Alone::default(),
+            heard: bus.subscribe_typed(
+                pai_msgs::HearingLine::TOPIC,
+                BUS_NAME,
+                pai_msgs::HearingLine::TYPE,
+            )?,
+            names: bus.subscribe_typed(
+                pai_msgs::NameHeard::TOPIC,
+                BUS_NAME,
+                pai_msgs::NameHeard::TYPE,
+            )?,
+            bus: bus.clone(),
             library: acts::Library::default(),
             looked_us: None,
             no_library: None,
@@ -716,6 +734,7 @@ impl Act {
             self.taken(&request, turns::Taken::Passed(why), now_us);
         }
         self.fold_alone(&gate, now_us);
+        self.speak_alone(&gate, now_us);
         self.pose(now_us);
         self.say_now(now_us);
     }
@@ -777,6 +796,55 @@ impl Act {
             (self.note)("nobody can think for the lamp and nobody is there: asked down".into());
             let taken = self.weigh(&request, gate, now_us);
             self.taken(&request, taken, now_us);
+        }
+    }
+
+    /// Answers who calls a lamp with no mind ([`alone`]). `pai-voice` does it by itself while it runs, as
+    /// only it says `voice/now`.
+    fn speak_alone(&mut self, gate: &turns::Gate, now_us: u64) {
+        let old_voice = self.voice_at > 0 && now_us.saturating_sub(self.voice_at) <= STALE_US;
+        if old_voice || !self.alone.waits(now_us) {
+            return;
+        }
+        let minds = self.bus.publishers(pai_msgs::MindDecision::TOPIC);
+        if minds.map_or(true, |minds| !minds.is_empty()) {
+            return;
+        }
+        let kept = |topic: &str| {
+            let message = self.bus.latest(topic).ok().flatten();
+            message.filter(|message| !message.expired)
+        };
+        let online = kept(pai_msgs::Online::TOPIC)
+            .and_then(|message| message.parse::<pai_msgs::Online>().ok()?.online);
+        let pieces = &self.pieces;
+        let written = |ask: &str| pieces.is_written(ask);
+        match self.alone.due(written, online, now_us) {
+            None => {}
+            Some(alone::Do::End(of)) => {
+                (self.note)(format!("{of}: the mind that wrote it is gone: ended"));
+                let id = format!("{of}-alone");
+                self.parts.send(turns::Ask::Hush { id, of });
+            }
+            Some(alone::Do::Say(line, words)) => {
+                let language = kept(pai_msgs::SetupLanguage::TOPIC)
+                    .and_then(|message| message.parse::<pai_msgs::SetupLanguage>().ok()?.language)
+                    .unwrap_or_else(|| "en".to_owned());
+                let words = match words {
+                    alone::Words::Line(line) => {
+                        pai_msgs::trouble::in_language(line, &language).to_owned()
+                    }
+                    alone::Words::Place => pai_care::line_here(&language),
+                };
+                let request = alone_request(&line, words, now_us);
+                // Said once a hold lifts, not passed over for it.
+                if turns::held(&request, gate).is_some() {
+                    return;
+                }
+                (self.note)(format!("{line}: no mind is there to answer it: told so"));
+                self.alone.answers(&line, &request.id, true);
+                let taken = self.turns.request(&request, gate, &|_| Some(true), now_us);
+                self.taken(&request, taken, now_us);
+            }
         }
     }
 
@@ -863,6 +931,12 @@ impl Act {
             }
             // An answer that ends with no words is no act: it tells the voice that its line gets
             // none. It takes no turn, so a stop, which leaves many lines so, never holds it back.
+            if let Some(line) = &request.action.answers {
+                match piece.has_nothing() {
+                    true => self.alone.over(line),
+                    false => self.alone.answers(line, &request.id, false),
+                }
+            }
             if piece.has_nothing()
                 && let Some(ask) = self.turns.ask(&request, now_us)
             {
@@ -1379,8 +1453,23 @@ impl Act {
                 Err(error) => (self.note)(format!("body/now not read: {error}")),
             }
         }
+        // The lines are taken before the names: a name is said before its line is over, so one there in
+        // the same turn is never read after it.
+        let mut lines = Vec::new();
+        while let Ok(Some(message)) = self.heard.recv(Duration::ZERO) {
+            lines.extend(message.parse::<pai_msgs::HearingLine>().ok());
+        }
+        while let Ok(Some(message)) = self.names.recv(Duration::ZERO) {
+            if message.parse::<pai_msgs::NameHeard>().is_ok() {
+                self.alone.named();
+            }
+        }
+        for line in lines.iter().filter(|line| line.check().is_ok()) {
+            self.alone.heard(line, now_us);
+        }
         while let Ok(Some(message)) = self.verdicts.recv(Duration::ZERO) {
             if let Some(verdict) = judged(&message) {
+                self.alone.judged(&verdict);
                 self.record.verdict(&verdict, now_us);
                 if let Some(why) = verdict.called.why {
                     self.called = Some((why, verdict.at_us));
@@ -1439,6 +1528,8 @@ impl Act {
                 let by = outcome.by.clone().map(|by| (by, outcome.by_ask.clone()));
                 self.step_over(&outcome.ask, outcome.outcome, outcome.why.as_deref(), by);
                 self.pieces.over(&outcome.ask);
+                self.alone
+                    .ended(&outcome.ask, outcome.outcome, outcome.heard);
                 self.moves.over(&outcome.ask);
                 self.talks.ended(&outcome);
                 // Of a talk given up before its first word the voice begins no phrase, so it tells no
@@ -1454,6 +1545,9 @@ impl Act {
         }
         while let Ok(Some(message)) = self.minds.recv(Duration::ZERO) {
             if let Ok(decision) = message.parse::<pai_msgs::MindDecision>() {
+                for line in decision.also.iter().chain([&decision.cause_id]) {
+                    self.alone.over(line);
+                }
                 self.talks.decided(decision);
             }
         }
@@ -1530,6 +1624,7 @@ impl Act {
     /// just after a stop.
     fn stop(&mut self, stop: &pai_msgs::GateStop, now_us: u64) {
         self.stopped = Some(stop.id.clone());
+        self.alone.stopped();
         self.record.stop(stop, now_us);
         let mut dropped = self.turns.stop(stop.said(), stop.at_us);
         let turns = &self.turns;
@@ -1712,6 +1807,41 @@ fn one_writer(
     _writers: &'static [pai_bus::Writer],
 ) -> io::Result<Subscriber> {
     bus.subscribe_typed(topic, BUS_NAME, type_name)
+}
+
+/// The ask to say `words`, all there is, to who said `line`.
+fn alone_request(line: &str, words: String, now_us: u64) -> ActRequest {
+    let id = format!("act-alone-{now_us}");
+    ActRequest {
+        at_us: now_us,
+        cause: Some(line.to_owned()),
+        asked_by: None,
+        from: pai_msgs::ActFrom::Talk,
+        action: pai_msgs::StepAction {
+            kind: ActionKind::Talk,
+            what: "answer".to_owned(),
+            args: Default::default(),
+            answers: Some(line.to_owned()),
+        },
+        when: None,
+        forgot_us: None,
+        drawn: None,
+        work: None,
+        piece: Some(pai_msgs::TalkPiece {
+            talk: id.clone(),
+            n: 1,
+            text: words,
+            marks: Vec::new(),
+            ended: Some(pai_msgs::AnswerEnd::Whole),
+            why: None,
+            back_at: None,
+            withheld: None,
+        }),
+        said_us: None,
+        caller: None,
+        task: None,
+        id,
+    }
 }
 
 /// An act's claim at `priority`, on the host's clock as every part judges a
@@ -2803,6 +2933,114 @@ mod tests {
                 ("refused", Some(why))
             );
         }
+    }
+
+    /// Who calls a lamp with no mind is told so by the voice, once; so is who called one whose mind went in
+    /// the middle of its answer, and words of harm get the line with a place to turn. With a mind there, or
+    /// `pai-voice`, which tells it itself, nothing is said here.
+    #[test]
+    fn who_calls_a_lamp_with_no_mind_is_told() {
+        use pai_msgs::{HearingLine, MindDecision, NameHeard, VoiceNow, trouble};
+        let root = std::path::PathBuf::from(format!("/tmp/pact-alone-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut voice = pai_bus::action::Server::bind_private_for_test(
+            &bus,
+            pai_msgs::SAY_ACTION,
+            pai_msgs::SAY_TYPE,
+            "voice",
+            &[pai_bus::Writer::new("pai-act.service", "root")],
+            pai_bus::caller::Caller {
+                pid: 1,
+                uid: 0,
+                unit: Some("pai-act.service".into()),
+            },
+        )
+        .unwrap();
+        let mut act = Act::open(&bus, Box::new(|_| {})).unwrap();
+        let out = |topic, declared: &pai_bus::Declaration, by| {
+            bus.publisher_declared(topic, declared, by).unwrap()
+        };
+        let mut names = out(NameHeard::TOPIC, &NameHeard::declaration(), "name");
+        let mut lines = out(HearingLine::TOPIC, &HearingLine::declaration(), "hear");
+        let mut old = out(VoiceNow::TOPIC, &VoiceNow::declaration(), "voice");
+        // A stop's hold is waited out.
+        act.alone.named();
+        let now = pai_ipc::monotonic_us();
+        let line =
+            json!({"line": "h-0", "final": true, "called": {"open": false}, "start_us": now});
+        act.alone.heard(&serde_json::from_value(line).unwrap(), now);
+        act.speak_alone(&turns::Gate::default(), now);
+        assert!(act.turns.now().voice.now.is_none());
+        assert!(act.alone.waits(now));
+        act.alone.over("h-0");
+        let mut said = |id: &str, called: bool, more: Value| -> Option<Value> {
+            let now = pai_ipc::monotonic_us();
+            if called {
+                let heard = json!({"score": 0.99, "ago_ms": 900});
+                names.publish_json(now, &heard).unwrap();
+                act.poll(now);
+            }
+            let mut line = json!({"line": id, "final": true, "called": {"open": false},
+                "start_us": now, "words": "what time is it"});
+            let more = more.as_object().unwrap().clone();
+            line.as_object_mut().unwrap().extend(more);
+            lines.publish_json(now, &line).unwrap();
+            // Longer than its answer takes, so that nothing is taken for never.
+            for _ in 0..60 {
+                let now = pai_ipc::monotonic_us();
+                (act.senses_at, act.hold_at) = (Some((now, true)), Some((now, Vec::new())));
+                act.poll(now);
+                if let Some(goal) = voice.recv_goal(Duration::from_millis(5)).unwrap() {
+                    let body = goal.body.clone();
+                    let id = voice.accept(goal).unwrap();
+                    let spoken = json!({"outcome": "spoken"});
+                    voice
+                        .finish(&id, pai_bus::action::Outcome::Succeeded, &spoken)
+                        .unwrap();
+                    act.turns.outcome(
+                        body["talk"].as_str().unwrap(),
+                        &Went::Did,
+                        &act.gate(now),
+                        now,
+                    );
+                    return Some(body);
+                }
+            }
+            None
+        };
+        let told = said("h-1", true, json!({})).expect("told");
+        assert_eq!(told["text"], trouble::SLOW);
+        assert_eq!(
+            (&told["cause"], &told["ended"]),
+            (&json!("h-1"), &json!("whole"))
+        );
+        assert_eq!(told["claim"]["priority"], json!("person"));
+        assert_eq!(said("h-1", false, json!({})), None, "once");
+        assert_eq!(said("h-2", false, json!({})), None, "to somebody else");
+        let harm = said("h-3", false, json!({"harm": true, "care": true})).expect("told");
+        assert_eq!(harm["text"], json!(pai_care::line_here("en")));
+        // The old voice is there.
+        let now = json!({"at_us": pai_ipc::monotonic_us()});
+        old.publish_json(pai_ipc::monotonic_us(), &now).unwrap();
+        assert_eq!(said("h-4", true, json!({})), None);
+        let _ = std::fs::remove_dir_all(&root);
+        // A mind is there.
+        std::fs::create_dir_all(&root).unwrap();
+        let mut act = Act::open(&bus, Box::new(|_| {})).unwrap();
+        let declared = MindDecision::declaration();
+        let mind = bus.publisher_declared(MindDecision::TOPIC, &declared, "mind");
+        let _mind = mind.unwrap();
+        let now = pai_ipc::monotonic_us();
+        act.alone.named();
+        let line =
+            json!({"line": "h-5", "final": true, "called": {"open": false}, "start_us": now});
+        act.alone.heard(&serde_json::from_value(line).unwrap(), now);
+        assert!(act.alone.waits(now));
+        act.speak_alone(&act.gate(now), now);
+        assert!(act.turns.now().voice.now.is_none());
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     /// The talker asks on `act/ask` and is answered: here nothing says the gate is open, so the

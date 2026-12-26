@@ -113,10 +113,14 @@ người đồng ý ở câu sau) thuộc #11875, không nằm trong danh sách 
   chúng trong lượt nó giữ mở cho câu đó, và `robot/outcome` của lời nói cho biết bao nhiêu đã được nghe.
   Câu mới, một "dừng" hay "chờ", hoặc nút dừng thì kết thúc nó. Khi giọng nói còn báo đang trả lời câu
   đó (`voice/now`), bộ óc vẫn đợi, dù lời nói phải chờ hay kéo dài bao lâu.
+- **Khi không có câu trả lời:** ai đã gọi đèn thì được nghe vì sao, bằng một trong vài câu có sẵn của đèn, bằng ngôn ngữ của chủ:
+  mô hình từ chối, quá lâu hay hỏng; hết hạn mức; mất internet; hay lời không thành tiếng được. Có internet lại thì đèn cũng nói,
+  nếu có người ở đó và chưa ai nói gì thêm. Khi không có trí óc thì `pai-act` nói, và `pai-speak` giữ sẵn tiếng của các câu ấy
+  ([hear-and-speak.md](../hear-and-speak.md#when-there-is-no-answer)). Khi `pai-voice` còn chạy thì nó tự nói như cũ.
 - **Lời nói về tự hại** (`care.rs`, crate `pai-care`): trí óc tự kiểm tra lời của mỗi `hearing/line` đã xong, dù bên ghi có đánh dấu
   `harm` hay không, và trả lời ngay, bất kể câu đó nói với ai. Các cụm từ, các câu chỉ nơi giúp đỡ và lúc nào còn nợ câu đó là của
   giọng nói, nay nằm trong crate, nên hai bên kiểm tra như nhau. Khi `voice/care` có bên ghi, giọng nói đọc câu chỉ nơi giúp đỡ.
-  Khi không có, câu trả lời của trí óc kết thúc bằng câu đó: sau lời của mô hình, hoặc một mình khi mô hình hỏng. Câu đó chỉ được
+  Khi không có, câu trả lời của trí óc kết thúc bằng câu đó: sau lời của mô hình, hoặc một mình khi mô hình hỏng, hay khi lời không thành tiếng được. Câu đó chỉ được
   tính là đã nói khi đã nghe trọn; chưa trọn thì câu trả lời kế tiếp kết thúc bằng nó. Trong năm phút không nói lại, trừ khi họ hỏi
   gọi cho ai. Lời của chính đèn vọng lại không phải là của ai cả. Khi một câu trả lời như thế bị cắt và ba giây sau không ai nói gì,
   đèn nói một lần rằng nó vẫn ở đây, kèm câu đó (`still_here`); tắt tiếng thì bỏ qua. `PAI_REGION_FILE` và `PAI_CARE_LINES_FILE` là bản sao hai tệp của

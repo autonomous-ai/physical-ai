@@ -3,6 +3,7 @@
 use crate::{
     desk::{Desk, Outcome, Tell, of_a_talk},
     door::{self, Read},
+    keep::Keep,
     recording,
     service::{Fault, Provider, Service, Setting},
     voices::{Made, Making, News, runtime},
@@ -27,7 +28,7 @@ use std::{
     thread,
     time::Duration,
 };
-use tokio::runtime::Handle;
+use tokio::{runtime::Handle, task::JoinHandle};
 
 /// The name it has on the bus.
 pub const NAME: &str = "speak";
@@ -100,12 +101,24 @@ struct Open {
     marked: bool,
 }
 
+/// The lamp's own lines, kept as sound ([`Keep`]).
+struct Kept {
+    keep: Keep,
+    /// Which they are now, in the lamp's language.
+    lines: Box<dyn Fn() -> Vec<String>>,
+    /// A voice may be able to make what is missing: at the start, and since one said something whole.
+    due: bool,
+    making: Option<JoinHandle<()>>,
+}
+
 pub struct Serve {
     doors: Doors,
     desk: Desk,
     open: HashMap<String, Open>,
     /// The folders whose recordings it plays.
     recordings: Vec<PathBuf>,
+    /// The lines whose sound it keeps.
+    kept: Option<Kept>,
     /// Whose voice it speaks in now.
     voices: Box<dyn Fn() -> Vec<Setting>>,
     services: Vec<(Setting, Arc<Service>)>,
@@ -165,6 +178,7 @@ impl Serve {
             turn_until: None,
             passed: None,
             recordings: Vec::new(),
+            kept: None,
         })
     }
 
@@ -172,6 +186,39 @@ impl Serve {
     pub fn playing(mut self, folders: Vec<PathBuf>) -> Self {
         self.recordings = folders;
         self
+    }
+
+    /// Keeps the sound of `lines` in `keep`, for when no voice can make it; none without.
+    pub fn keeping(mut self, keep: Keep, lines: impl Fn() -> Vec<String> + 'static) -> Self {
+        self.kept = Some(Kept {
+            keep,
+            lines: Box::new(lines),
+            due: true,
+            making: None,
+        });
+        self
+    }
+
+    /// Makes what is missing of them, while nothing is said: an ask never waits behind it.
+    fn keeps(&mut self) {
+        let idle = self.open.is_empty();
+        let Some(kept) = &mut self.kept else { return };
+        if !idle {
+            if let Some(making) = kept.making.take().filter(|making| !making.is_finished()) {
+                making.abort();
+                kept.due = true;
+            }
+            return;
+        }
+        if !std::mem::take(&mut kept.due) {
+            return;
+        }
+        let (keep, lines) = (kept.keep.clone(), (kept.lines)());
+        let voices = self.voices();
+        let making = self.on.spawn(keep.make(lines, voices));
+        if let Some(kept) = &mut self.kept {
+            kept.making = Some(making);
+        }
     }
 
     /// How it is, for `diagnostics`: which voice was set and couldn't speak in the last answer, so that
@@ -221,6 +268,9 @@ impl Serve {
                     talk.sounded(nth);
                     let words = self.open.get(&ask).filter(|open| open.making.is_some());
                     self.passed = words.map_or(self.passed, |open| open.passed);
+                    if let Some(kept) = self.kept.as_mut().filter(|_| words.is_some()) {
+                        kept.due = true;
+                    }
                 }
                 Made::Passed(voice, why) => {
                     eprintln!(
@@ -246,6 +296,7 @@ impl Serve {
         self.make();
         self.sound()?;
         self.told()?;
+        self.keeps();
         self.says_state()
     }
 
@@ -284,7 +335,8 @@ impl Serve {
                         Ok(voices) => {
                             let goal = goals.accept(goal)?;
                             let making =
-                                Making::new(&id, voices, self.news.0.clone(), self.on.clone());
+                                Making::new(&id, voices, self.news.0.clone(), self.on.clone())
+                                    .keeping(self.kept.as_ref().map(|kept| kept.keep.clone()));
                             self.takes(id, goal, Some(making), marked);
                         }
                         Err(why) => goals.refuse(goal, why)?,

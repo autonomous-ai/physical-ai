@@ -11,7 +11,7 @@ use crate::{CutHeard, EarlierLine, LineWas};
 use pai_bus::service::Server;
 use pai_msgs::{
     AnswerEnd, CallKind, CallVerdict, Called, CalledWhy, HeardBy, HearingLine, MindHearRequest,
-    ReadAgain, TalkPiece, Went,
+    ReadAgain, TalkPiece, Went, trouble,
 };
 use serde::Deserialize;
 use serde_json::Value;
@@ -22,6 +22,8 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 use tokio::sync::{mpsc, oneshot};
 
+/// How often `robot/online` is said again.
+const ONLINE_EVERY: Duration = Duration::from_secs(1);
 /// How often a wait for a part's end looks whether a newer line came.
 const LOOK_EVERY: Duration = Duration::from_millis(100);
 
@@ -100,6 +102,7 @@ pub fn serve(
     const READ_EVERY: Duration = Duration::from_millis(500);
     let mut verdicts = crate::bus_door::subscribe_calls(bus, "mind_answers")?;
     let mut settled: VecDeque<String> = VecDeque::new();
+    let began_us = clock::now_us();
     while !stop.load(Ordering::SeqCst) {
         let verdict = match verdicts.recv(READ_EVERY) {
             Ok(Some(message)) => message.parse::<CallVerdict>().ok(),
@@ -159,7 +162,13 @@ pub fn serve(
         let Some(line) = heard.and_then(|heard| line_of(heard, &verdict)) else {
             eprintln!("pai-mind: line {id}: said to the lamp, and its words aren't here");
             mind.drop_begun(id, "no_words");
-            let (id, why) = (id.to_owned(), verdict.called.why);
+            // One judged before this mind began is `pai-act`'s: it told them while no mind was there, or
+            // `pai-voice` did.
+            let why = match verdict.at_us < began_us {
+                true => Some(CalledWhy::ForMe),
+                false => verdict.called.why,
+            };
+            let id = id.to_owned();
             runtime.spawn(async move { mind.has_no_answer(&id, why).await });
             continue;
         };
@@ -451,6 +460,15 @@ pub(crate) struct Told {
     pub written: oneshot::Sender<Written>,
     /// Whether any of it was heard, once it is over.
     pub heard: oneshot::Receiver<bool>,
+}
+
+/// What was said in an answer's stead, or at its end, as the model failed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Trouble {
+    /// One of the lamp's own lines ([`trouble`]), by its English words.
+    Line(&'static str),
+    /// The line with a place to turn.
+    Said,
 }
 
 /// How a talk went.
@@ -950,6 +968,8 @@ impl Mind {
         tokio::pin!(over);
         let (mut begun, mut n, mut chars) = (false, 0, 0);
         let mut went_out = String::new();
+        // What it says of the model that failed, once it has: these words are whole.
+        let mut trouble = None;
         let mut begins_by = Instant::now();
         let went = loop {
             while let Ok(more) = words.try_recv() {
@@ -982,6 +1002,19 @@ impl Mind {
                 if let Some(line) = place.as_deref() {
                     self.place_begins(line);
                 }
+                let failed = end.as_ref().is_none_or(|end| end.end == AnswerEnd::Failed);
+                if failed && place.is_some() {
+                    trouble = Some(Trouble::Said);
+                } else if failed && talk.called && self.senses.care().is_none() {
+                    let limit = end.as_ref().and_then(|end| end.limit);
+                    let begun = !(went_out.clone() + &text).trim().is_empty();
+                    let (line, words) = self.trouble_of_the_model(begun, limit);
+                    if begun {
+                        text.push_str("... ");
+                    }
+                    text.push_str(&words);
+                    trouble = Some(Trouble::Line(line));
+                }
             }
             if !on() {
                 break None;
@@ -993,8 +1026,10 @@ impl Mind {
             went_out.push_str(&text);
             let ended = match end.as_ref().map_or(AnswerEnd::Failed, |end| end.end) {
                 _ if chars == 0 && !talk.called => AnswerEnd::Whole,
+                _ if trouble.is_some() => AnswerEnd::Whole,
                 ended => ended,
             };
+            // `pai-voice` words it, while it runs.
             let limit = end
                 .as_ref()
                 .and_then(|end| end.limit)
@@ -1052,6 +1087,21 @@ impl Mind {
                     .await
             }
         };
+        if let Some((Went::Failed, heard)) = went
+            && talk.called
+            && on()
+        {
+            let said = self
+                .say_what_is_kept(talk, trouble, heard, place.as_deref())
+                .await;
+            if said && place.is_some() {
+                return Said::Whole;
+            }
+        } else if let Some((Went::Did, _)) = went
+            && trouble == Some(Trouble::Line(trouble::OFFLINE))
+        {
+            self.say_when_online_again();
+        }
         match went {
             Some((Went::Dropped, _)) => Said::Unheard,
             _ if chars == 0 => Said::Nothing,
@@ -1061,21 +1111,145 @@ impl Mind {
         }
     }
 
+    /// What whoever called the lamp is told of a model that failed, its answer `begun` or not: which of
+    /// the lamp's lines, and its words in the owner's language. `limit`: its service has given all it
+    /// gives for now, until then.
+    fn trouble_of_the_model(
+        &self,
+        begun: bool,
+        limit: Option<Option<i64>>,
+    ) -> (&'static str, String) {
+        let language = self.senses.place().1;
+        let line = match limit {
+            Some(_) => trouble::LIMIT,
+            None if begun => pai_msgs::TURN_LOST,
+            None => self.trouble_now(),
+        };
+        let until = limit.flatten().and_then(|until| {
+            let now_ms = clock::wall_ms()?;
+            let zone = pai_local_time::LocalTime::zone("system").ok()?;
+            let offset = zone.offset_minutes_at(now_ms) * 60;
+            trouble::limit_until(&language, until, (now_ms / 1_000) as i64, offset)
+        });
+        let plain = || trouble::in_language(line, &language).to_owned();
+        (line, until.unwrap_or_else(plain))
+    }
+
+    /// Why nothing answers now: the internet can't be reached, or only what the lamp asks there.
+    fn trouble_now(&self) -> &'static str {
+        match self.senses.online() {
+            Some(false) => trouble::OFFLINE,
+            _ => trouble::SLOW,
+        }
+    }
+
+    /// The words of `talk` couldn't be made into sound, but for the `heard` characters: one line follows
+    /// whose sound the voice keeps, so that nobody who called sits before a silent lamp. The line with a
+    /// `place` to turn before any other. Whether it was heard whole. `pai-voice`, while it runs, does
+    /// this itself.
+    async fn say_what_is_kept(
+        &self,
+        talk: &Talk<'_>,
+        trouble: Option<Trouble>,
+        heard: Option<u32>,
+        place: Option<&str>,
+    ) -> bool {
+        if self.senses.care().is_some() {
+            return false;
+        }
+        let line = match trouble {
+            Some(Trouble::Line(line)) => line,
+            _ if heard.is_some_and(|heard| heard > 0) => pai_msgs::TURN_LOST,
+            _ => self.trouble_now(),
+        };
+        let words = place
+            .map(str::to_owned)
+            .unwrap_or_else(|| trouble::in_language(line, &self.senses.place().1).to_owned());
+        eprintln!(
+            "pai-mind: {}: it couldn't be said: a line that is kept is",
+            talk.id
+        );
+        let said = self.say_line(talk.answers, talk.lines, words).await;
+        if said && place.is_none() && line == trouble::OFFLINE {
+            self.say_when_online_again();
+        }
+        said
+    }
+
+    /// Says `words`, all there is of a talk of its own that answers `line`, and tells whether they were
+    /// heard whole.
+    async fn say_line(&self, line: &str, lines: &[String], words: String) -> bool {
+        let id = new_id("d");
+        let talk = Talk {
+            id: &id,
+            answers: line,
+            called: true,
+            lines,
+            marks: None,
+        };
+        let piece = TalkPiece {
+            talk: id.clone(),
+            n: 1,
+            text: words,
+            marks: Vec::new(),
+            ended: Some(AnswerEnd::Whole),
+            why: None,
+            back_at: None,
+            withheld: None,
+        };
+        if self.say_piece(&talk, piece).await.is_err() {
+            return false;
+        }
+        let within = Duration::from_micros(crate::acts::ANSWER_START_WITHIN_US);
+        let by = Mutex::new(Some(Instant::now() + within));
+        let first = crate::moment::say_id(&id, 1);
+        matches!(
+            self.over(&first, Some(line), &by).await,
+            Some((Went::Did, _))
+        )
+    }
+
+    /// The lamp said that it can't reach the internet and will be back: once it can again, it says so,
+    /// if somebody is there to hear it. Not when a line was said to it since: that one's answer shows it.
+    fn say_when_online_again(&self) {
+        let Some(mind) = self.me.upgrade() else {
+            return;
+        };
+        let turn = self.newest.load(Ordering::SeqCst);
+        tokio::spawn(async move {
+            while mind.senses.online() != Some(true) {
+                tokio::time::sleep(ONLINE_EVERY).await;
+                if mind.newest.load(Ordering::SeqCst) != turn {
+                    return;
+                }
+            }
+            let there = mind.world().await;
+            if there.is_some_and(|world| world["people_in_view"].as_u64().unwrap_or(0) > 0) {
+                let words = trouble::in_language(trouble::BACK_ONLINE, &mind.senses.place().1);
+                mind.say_line("", &[], words.to_owned()).await;
+            }
+        });
+    }
+
     /// Tells the voice that `line` gets no words, by a talk of one empty piece: the lamp thinks of
     /// its answer no longer.
     async fn nothing_to_say(&self, line: &str) {
         self.ends_with(line, AnswerEnd::Whole).await;
     }
 
-    /// `line` was said to the lamp and its words aren't here, after a restart or a forget: whoever
-    /// called the lamp by it is told that there is no answer, and for one only the stream took as
-    /// for the lamp nothing is said.
+    /// `line` was said to the lamp and its words aren't here, after a forget: whoever called the lamp by
+    /// it is told that there is no answer, and for one only the stream took as for the lamp nothing is
+    /// said.
     async fn has_no_answer(&self, line: &str, why: Option<CalledWhy>) {
-        let ended = match why {
-            Some(CalledWhy::ForMe) => AnswerEnd::Whole,
-            _ => AnswerEnd::Failed,
-        };
-        self.ends_with(line, ended).await;
+        if why == Some(CalledWhy::ForMe) {
+            return self.nothing_to_say(line).await;
+        }
+        if self.senses.care().is_some() {
+            return self.ends_with(line, AnswerEnd::Failed).await;
+        }
+        let words = trouble::in_language(pai_msgs::TURN_LOST, &self.senses.place().1);
+        self.say_line(line, &[line.to_owned()], words.to_owned())
+            .await;
     }
 
     /// Ends `line`'s answer, so, by a talk of one empty piece.

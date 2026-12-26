@@ -405,7 +405,10 @@ impl Mind {
         let said = match &one.next {
             Next::Word | Next::Writing => None,
             Next::Say(words) => Some(words.clone()),
-            Next::Lost => Some(pai_msgs::TURN_LOST.to_owned()),
+            Next::Lost => {
+                let language = self.senses.place().1;
+                Some(pai_msgs::trouble::in_language(pai_msgs::TURN_LOST, &language).to_owned())
+            }
         };
         if let Some(said) = said {
             return Some((Wording::Again(said), care, None));

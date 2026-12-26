@@ -2928,6 +2928,7 @@ name = "pai-act"
 version = "0.1.0"
 dependencies = [
  "pai-bus",
+ "pai-care",
  "pai-env",
  "pai-ipc",
  "pai-msgs",
@@ -3072,6 +3073,7 @@ name = "pai-care"
 version = "0.1.0"
 dependencies = [
  "pai-env",
+ "pai-local-time",
  "serde",
  "serde_json",
  "unicode-normalization",
@@ -3921,7 +3923,9 @@ version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "hound",
+ "pai-act",
  "pai-bus",
+ "pai-care",
  "pai-env",
  "pai-ipc",
  "pai-msgs",
@@ -3931,6 +3935,7 @@ dependencies = [
  "rustls",
  "serde",
  "serde_json",
+ "sha2",
  "signal-hook",
  "tempfile",
  "tokio",
