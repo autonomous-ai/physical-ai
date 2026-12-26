@@ -46,7 +46,7 @@ PICK_ANSWERED = "thanks, i will"
 SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", "thought-reply-over",
            "thought-v1-moves", "thought-saw", "thought-feelings", "thought-feeling-acts", "thought-skill", "thought-skill-asked", "thought-skill-twice", "thought-tools",
            "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-lets-go", "thought-finds-thing", "thought-learned",
-           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "setting-not-kept", "power-gone", "made-timers", "made-mutes", "made-updates", "made-settings", "made-settings-more", "made-wishes", "made-new-lamp", "made-stops", "made-forgets", "made-reminders", "made-forgets-more",
+           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "setting-not-kept", "power-gone", "made-timers", "made-mutes", "made-updates", "made-settings", "made-posture-switch", "made-settings-more", "made-wishes", "made-new-lamp", "made-stops", "made-forgets", "made-reminders", "made-forgets-more",
            "made-timers-restarted", "made-timers-steps", "made-forgets-restarted", "made-forgets-nothing", "made-gate", "made-arrivals",
            "seam-need-focus", "seam-looks-line", "idle-sitting", "idle-feeling", "idle-shift", "repeat-focus", "repeat-quiet", "repeat-long", "mind-arrives", "mind-bang", "mind-both-know", "mind-quiet-talk", "seam-one-judge", "seam-stand-fold", "seam-offer-yes", "seam-asked-stop",
            "living-heard", "cut-by-sound", "cut-then-go-on", "skill-dance", "skill-dance-stop", "skill-dance-mind-gone", "skill-start", "skill-start-stop", "skill-look", "act-dance", "act-dance-called", "act-dance-stop", "act-dance-wait", "go-on-after-wait", "act-nod-called", "act-asks-doing", "act-two-marks", "answer-noise", "act-added",
@@ -5982,6 +5982,12 @@ def scene_made_settings(messages, report, args, requests):
         if case.get("back") and now != before.get(state):
             wrong.append(f"taken back, it is {now} and was {before.get(state)}")
         before[state] = was
+        if name == "volume":
+            observed = [(m.source, m.payload.get("who"), m.payload.get("what"), m.payload.get("outcome"),
+                         m.recv_us - line.recv_us) for m in on(messages, "robot/outcome")
+                        if line.recv_us - 1000000 < m.recv_us < until]
+            replies = [t[:300] for r in requests or [] if asked_last(r, "tool", words) for t in texts(r,newest=True)]
+            print(f"VOLUME {words}: {was} -> {now} {observed} {replies}")
         went = [m.payload.get("outcome") for m in ends if m.payload["what"] == (f"light.{value}" if name == "light" else "set_setting." + name) and line.recv_us < m.recv_us < until]
         if went != end:
             wrong.append(f"its act ended {', '.join(map(str, went)) or 'nowhere'}, not {', '.join(end) or 'nowhere'}")
@@ -5998,6 +6004,41 @@ def scene_made_settings(messages, report, args, requests):
 
 
 scene_made_settings_more = scene_made_settings
+
+
+def scene_made_posture_switch(messages, report, args, requests):
+    for n, case in enumerate(the_cases(report, args), 1):
+        words, want = case["words"].lower(), case["want"]
+        wrong = []
+        calls = [r.get("body", r) for r in requests or [] if asked_last(r, "user", words)]
+        options = [tool["function"]["parameters"]["properties"]["skills"]["items"]["enum"]
+                   for call in calls for tool in call.get("tools", []) if tool["function"]["name"] == "turn_skills"]
+        if not any("sit-back" in names for names in options) or any("posture" in names for names in options):
+            wrong.append(f"unexpected switches {options}")
+        replies = [json.loads(t) for r in requests or [] if asked_last(r, "tool", words)
+                   for t in texts(r, newest=True) if t.startswith("{")]
+        if case.get("pace"):
+            settings = [tool["function"] for call in calls for tool in call.get("tools", []) if tool["function"]["name"] == "set_setting"]
+            if not any("speech_speed" in tool["parameters"]["properties"]["name"]["enum"] for tool in settings):
+                wrong.append("pace not offered")
+            right = len(replies)==1 and replies[0].get("state")=="done" and replies[0].get("ok") is True and replies[0].get("result",{}).get("value")==want
+        elif want == "absent":
+            right = len(replies) == 1 and replies[0].get("ok") is False
+        else:
+            right = replies == [{"ok":True, "state":"done", "result":{"skills":{"sit-back":want}}}]
+        if not right:
+            wrong.append(f"wanted {want}, read {str(replies)[:240]}")
+        line = next((m for m in heard_lines(messages) if words in m.payload["text"].lower()), None)
+        if not line:
+            wrong.append("never heard")
+        else:
+            until = min((m.recv_us for m in heard_lines(messages) if m.recv_us > line.recv_us), default=float("inf"))
+            said = [m.payload["text"] for m in lines_of_its_own(messages) if line.recv_us < m.recv_us < until]
+            expected = "at this pace" if case.get("pace") else {"on":"reminders are on","off":"reminders are off","off_until_tomorrow":"paused until tomorrow",
+                        "absent":"couldn't read that switch"}[want]
+            if sum(expected in t.lower() for t in said) != 1:
+                wrong.append(f"said {said}")
+        one_case(report, f"posture-{n}", wrong, f"{words} returned {want}")
 
 
 def scene_made_wishes(messages, report, args, requests):
