@@ -54,6 +54,12 @@ impl OpenLines {
         }
     }
 
+    /// The line somebody says now.
+    pub fn being_said(&self, now_us: u64) -> Option<&str> {
+        let mut said = self.0.iter().filter(|open| open.being_said(now_us));
+        said.next_back().map(|open| open.line.as_str())
+    }
+
     /// Whether somebody says another line than `line` now.
     pub fn another_is_said(&self, line: &str, now_us: u64) -> bool {
         (self.0.iter()).any(|open| open.line != line && open.being_said(now_us))

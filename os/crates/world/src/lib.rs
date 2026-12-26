@@ -109,6 +109,9 @@ pub struct World {
     words_end_at: Option<u64>,
     words_kind: Option<SpokeKind>,
     called_at: Option<u64>,
+    /// The line the lamp was called in: the one being said then, the newest that had begun by then
+    /// (the hearing may begin one with the name and tell it a moment later), or else the next one.
+    called_line: Option<String>,
     heard_at: Option<u64>,
     line_heard_at: Option<u64>,
     /// The lines said aloud that nobody has judged yet.
@@ -200,6 +203,7 @@ impl World {
     /// the start of its 15 s carry. Each is news, also in a conversation.
     pub fn name_heard(&mut self, at_us: u64) {
         self.called_at = Some(at_us);
+        self.called_line = self.open_lines.being_said(at_us).map(str::to_owned);
         self.open_lines.called(at_us);
         self.grown.called(at_us);
     }
@@ -321,6 +325,11 @@ impl World {
         };
         self.pending.remove(line);
         self.verdict = Some((at_us, to_it));
+        // Its own line's no ends a call, as the yes begins the talk: people say its name to each other
+        // too. Any other line's no says nothing of it.
+        if !to_it && self.called_line.as_ref() == Some(&verdict.line) {
+            (self.called_at, self.called_line) = (None, None);
+        }
         if to_it {
             self.talk.for_the_lamp(at_us);
         } else {

@@ -1283,6 +1283,13 @@ impl World {
     pub fn hearing_turn(&mut self, turn: &HearingTurn, at_us: u64) {
         let open = self.of_a_talk(at_us);
         self.open_lines.told(turn, open, at_us);
+        let begun_by_then =
+            |called: u64| turn.state == TurnState::Speaking && turn.since_us <= called;
+        if (self.called_at)
+            .is_some_and(|called| self.called_line.is_none() || begun_by_then(called))
+        {
+            self.called_line = self.open_lines.being_said(at_us).map(str::to_owned);
+        }
         if self.open_lines.another_is_said(&turn.line, at_us) {
             return;
         }

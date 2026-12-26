@@ -296,6 +296,30 @@ fn a_name_the_mind_says_no_to_leaves_no_talk_open() {
     }
 }
 
+/// Somebody calls the lamp over a radio whose line is still open: the hearing ends that one and begins
+/// another with the name, and tells it a moment later. The radio's no leaves the call, and the line's
+/// own no ends it.
+#[test]
+fn a_call_over_another_line_is_the_one_begun_with_the_name() {
+    let turn = |id: u64, state: &str, since: u64| -> HearingTurn {
+        let turn =
+            serde_json::json!({"line": format!("l-{id}"), "state": state, "since_us": since});
+        serde_json::from_value(turn).unwrap()
+    };
+    let mut world = World::new();
+    world.hearing_turn(&turn(7, "speaking", T0), T0 + 5 * S);
+    world.name_heard(T0 + 5 * S);
+    world.hearing_turn(&turn(7, "ended", T0 + 4 * S), T0 + 5 * S);
+    world.hearing_turn(&turn(8, "speaking", T0 + 4 * S), T0 + 5 * S);
+    world.heard(&heard("and now the news", true, 7), T0 + 6 * S);
+    world.judged(&judged(7, false), T0 + 6 * S);
+    assert!(world.snapshot(T0 + 6 * S, false).conversation_open);
+    world.hearing_turn(&turn(8, "ended", T0 + 7 * S), T0 + 7 * S);
+    world.heard(&heard("you just say hey lamp", true, 8), T0 + 7 * S);
+    world.judged(&judged(8, false), T0 + 8 * S);
+    assert!(!world.snapshot(T0 + 8 * S, false).conversation_open);
+}
+
 /// A no is about its own line. One said before the call, and judged after it, takes nothing from the call.
 #[test]
 fn a_no_to_the_line_before_the_call_leaves_the_call() {
@@ -829,14 +853,18 @@ fn a_talk_is_over_when_the_program_that_owes_its_last_line_begins_again() {
             .unwrap()
         };
         world.hearing_turn(&turn("speaking", now - 10 * S), now - 10 * S);
-        hears.publish_json(now, &turn("ended", now)).unwrap();
+        // Said until it is heard: a publisher finds a new subscriber only after a moment.
+        let mut ends = || {
+            hears.publish_json(now, &turn("ended", now)).unwrap();
+            thinks.alive().unwrap();
+        };
+        until(&mut world, &mut ears, &mut ends, |now| {
+            now.conversation_open
+        });
         let mut both = || {
             hears.alive().unwrap();
             thinks.alive().unwrap();
         };
-        until(&mut world, &mut ears, &mut both, |now| {
-            now.conversation_open
-        });
         if hears_again {
             drop(hears);
             let mut again = hearing();
@@ -847,8 +875,11 @@ fn a_talk_is_over_when_the_program_that_owes_its_last_line_begins_again() {
         // Its words are there, and wait for the mind: another hearing is nothing to them.
         let words = serde_json::json!({"line": line, "final": true, "called": {"open": false},
             "start_us": 1, "words": "and then"});
-        lines.publish_json(now, &words).unwrap();
-        until(&mut world, &mut ears, &mut both, |now| {
+        let mut says = || {
+            lines.publish_json(now, &words).unwrap();
+            both();
+        };
+        until(&mut world, &mut ears, &mut says, |now| {
             now.voices_recent == 1
         });
         drop(hears);
