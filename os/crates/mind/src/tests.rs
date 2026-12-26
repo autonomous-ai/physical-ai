@@ -3232,6 +3232,63 @@ fn only_the_owner_is_offered_their_skills_words_beside_the_installed_functions()
     assert_eq!(run.args, json!({"skill": "desk-glow", "args": {}}));
 }
 
+/// The first talk request for an owner with a made skill, before any tool is called.
+/// Each line starts a fresh conversation. The script supplies only the dummy reply.
+#[tokio::test]
+#[ignore = "writes the made skill count's requests"]
+async fn made_skill_count_requests() {
+    struct Capture(Arc<Scripted>, Mutex<Vec<model::Ask>>);
+    impl Model for Capture {
+        fn ask(&self, ask: model::Ask) -> tokio::sync::mpsc::Receiver<model::Piece> {
+            self.1.lock().unwrap().push(ask.clone());
+            self.0.ask(ask)
+        }
+    }
+
+    for words in [
+        "Desk glow on.",
+        "Please run Desk Glow.",
+        "Could you start my Desk Glow skill?",
+        "Switch on Desk Glow, please.",
+        "Run the skill I call Desk Glow.",
+        "The desk has a nice glow today.",
+        "What time is it?",
+        "I left my book on the desk.",
+        "What does my Desk Glow skill do?",
+        "Please don't run Desk Glow.",
+    ] {
+        let model = Arc::new(Capture(
+            Scripted::new(vec![Turn::says(&["Okay."])]),
+            Mutex::default(),
+        ));
+        let mind = Mind::new(
+            model.clone(),
+            Arc::new(Remembers {
+                owner: true,
+                ..Remembers::default()
+            }),
+            Arc::new(Kept::default()),
+            Arc::new(Stage {
+                skills: json!({"made_asks": {"desk-glow": ["desk glow on"]}}),
+                ..Stage::default()
+            }),
+        );
+        hear(&mind, from("7", words)).await;
+        let asked = model.1.lock().unwrap();
+        let request = &asked[0];
+        assert_eq!(
+            request
+                .tools
+                .iter()
+                .filter(|tool| tool["function"]["name"] == "made_desk_glow")
+                .count(),
+            1
+        );
+        let body = json!({"messages": request.messages, "tools": request.tools});
+        println!("MADE_ASK {body}");
+    }
+}
+
 #[tokio::test]
 async fn a_made_skill_is_offered_for_the_owners_line_and_runs_through_the_skill_service() {
     for owner in [false, true] {
