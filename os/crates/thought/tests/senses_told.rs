@@ -443,13 +443,13 @@ fn senses(at_us: u64, second: u64) -> Vec<Sense> {
             Faces { faces: vec![Face {
                 id: "7".into(), xmin: 0.1, ymin: 0.2, xmax: 0.3, ymax: 0.5, confidence: 0.9, yaw: Some(2.0),
                 facing: Some(true), pitch: Some(1.0), looking: Some(true),
-                speaking: Some(Speaking { state: SpeakingState::Yes, score: 0.9, from: Some(SpeakingFrom::Mesh) }),
+                speaking: Some(Speaking { state: SpeakingState::Yes, score: 0.9, from: Some(SpeakingFrom::Mesh), lips: Some(LipsRead { fit: 5.0, end_us: ago(100) }) }),
                 follows: Some("3".into()),
             }] },
             Faces { faces: vec![Face {
                 id: "8".into(), xmin: 0.6, ymin: 0.4, xmax: 0.9, ymax: 0.9, confidence: 0.7, yaw: Some(60.0),
                 facing: Some(false), pitch: Some(30.0), looking: Some(false),
-                speaking: Some(Speaking { state: SpeakingState::No, score: 0.1, from: Some(SpeakingFrom::Corners) }),
+                speaking: Some(Speaking { state: SpeakingState::No, score: 0.1, from: Some(SpeakingFrom::Corners), lips: Some(LipsRead { fit: -2.0, end_us: ago(300) }) }),
                 follows: None,
             }] },
         ], checked!(Faces)),
@@ -481,9 +481,17 @@ fn senses(at_us: u64, second: u64) -> Vec<Sense> {
                 contact_id: 2, began_us: ago(3_500), petted_us: ago(2_500), observed_us: ago(200), swaps: 9,
                 swaps_per_second: 3.0, resting: true, ended: true },
         ], checked!(HeadPet)),
+        sense(Input::Pat, [
+            HeadPet { stamp: stamp(1, at_us), session_id: "s1".into(), reader_session_id: "r1".into(), enabled: true,
+                contact_id: 1, began_us: ago(3_000), petted_us: ago(2_000), observed_us: ago(100), swaps: 6,
+                swaps_per_second: 2.0, resting: false, ended: false },
+            HeadPet { stamp: stamp(1, at_us), session_id: "s1".into(), reader_session_id: "r1".into(), enabled: true,
+                contact_id: 1, began_us: ago(3_000), petted_us: ago(2_000), observed_us: ago(100), swaps: 6,
+                swaps_per_second: 2.0, resting: true, ended: true },
+        ], checked!(HeadPet)),
         sense(Input::StopHeard, [
-            StopHeard { score: 0.9, ago_ms: 200, word: Some(StopWord::Stop), over: StopOver { words: true, r#move: false } },
-            StopHeard { score: 0.7, ago_ms: 400, word: Some(StopWord::Pause), over: StopOver { words: false, r#move: true } },
+            StopHeard { score: 0.9, ago_ms: 200, word_us: ago(200), word: Some(StopWord::Stop), over: StopOver { words: true, r#move: false } },
+            StopHeard { score: 0.7, ago_ms: 400, word_us: ago(400), word: Some(StopWord::Pause), over: StopOver { words: false, r#move: true } },
         ], checked!(StopHeard)).once(),
         sense(Input::Desk, [
             RoomActivity { state: Activity::LeaningIn, for_s: 600, sitting_s: 1_200, baseline: true, yawns: 1 },
@@ -620,14 +628,15 @@ const UNTOLD: &[(&str, &[&str])] = &[
         "ears/classes model_id", "ears/classes window.capture_epoch", "ears/classes window.completed_us",
         "ears/classes window.end_us", "ears/classes window.start_us", "humans/bodies/tracked model",
         "humans/bodies/tracked stamp", "humans/faces/tracked faces[].follows", "name/heard hearing",
-        "robot/health quiet_ms",
+        "robot/health quiet_ms", "stop/heard word_us",
     ]),
     ("how sure a sense is, or what it measured: its word, made from this, is what is told", &[
         "ears/sudden ago_ms", "ears/sudden floor_db", "ears/sudden loud_ms", "ears/sudden peak_db", "eyes/light luma",
         "humans/bodies/tracked bodies[].keypoints[].score", "humans/bodies/tracked bodies[].score",
         "humans/doing confidence", "humans/doing_now confidence", "humans/faces/tracked faces[].confidence",
         "humans/faces/tracked faces[].facing", "humans/faces/tracked faces[].pitch",
-        "humans/faces/tracked faces[].speaking.from", "humans/faces/tracked faces[].speaking.score",
+        "humans/faces/tracked faces[].speaking.from", "humans/faces/tracked faces[].speaking.lips.end_us",
+        "humans/faces/tracked faces[].speaking.lips.fit", "humans/faces/tracked faces[].speaking.score",
         "humans/faces/tracked faces[].yaw", "humans/gestures confidence", "humans/gestures from",
         "name/heard ago_ms", "name/heard rising", "name/heard score", "room/activity baseline",
         "room/presence by", "room/presence nobody_s", "room/presence someone_now", "stop/heard ago_ms",
@@ -668,16 +677,15 @@ const NOT_YET: &[(&str, &[&str])] = &[
         "ears/classes kinds[].name", "ears/classes kinds[].score", "ears/classes scores.door",
         "ears/classes scores.footsteps",
     ]),
-    ("Touch, 0.371: where it was touched, and that it is being patted", &[
-        "controls/pet began_us", "controls/pet enabled", "controls/pet ended", "controls/pet petted_us",
-        "controls/pet resting", "controls/pet swaps", "controls/pet swaps_per_second", "controls/touch active_mask",
+    ("Touch, 0.371: where it was touched, and how a hand goes on", &[
+        "controls/pet petted_us", "controls/pet resting", "controls/pet swaps", "controls/pet swaps_per_second", "controls/touch active_mask",
         "controls/touch began_us", "controls/touch distance", "controls/touch name", "controls/touch position",
         "controls/touch source+active_names+position+toward_pad+distance+speed", "controls/touch speed",
         "controls/touch toward_pad",
     ]),
-    ("World, 0.372: who stood up, by which side; tired, and how often they drank or ate; a head on the desk", &[
+    ("Builder 3, 0.379: a head down on the desk", &["room/activity for_s", "room/activity state"]),
+    ("World, 0.372: who stood up, by which side; tired, and how often they drank or ate", &[
         "humans/doing_more ate_seen", "humans/doing_more drank_seen", "humans/doing_more tired_s_ago",
-        "humans/doing_more tired_seen", "room/activity for_s", "room/activity state", "room/stood_up side",
-        "room/stood_up sitting_s",
+        "humans/doing_more tired_seen", "room/stood_up side", "room/stood_up sitting_s",
     ]),
 ];
