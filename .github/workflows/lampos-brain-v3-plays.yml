@@ -121,6 +121,12 @@ jobs:
           sys.stdout.flush()
           subprocess.run([sys.executable, "-I", "os/tools/brain-v3-acceptance/count-plays.py", os.environ["RUNNER_TEMP"] + "/plays",
                           "--planned", str(int(plan["machines"]) * int(plan["plays_each"])), "--build", plan.get("build") or "?"] + row)
+          for folder, _, names in os.walk(os.environ["RUNNER_TEMP"] + "/plays"):
+              if "check.log" in names:
+                  with open(os.path.join(folder, "check.log")) as log:
+                      for line in log:
+                          if line.startswith(("INFO jobs:", "INFO clock:", "CASE ", "FAIL ")):
+                              print(line.strip())
           kept = [os.path.join(folder, name) for folder, _, names in os.walk(os.environ["RUNNER_TEMP"] + "/plays") for name in names if name == "chain.json"]
           if kept:
               print("\n```")

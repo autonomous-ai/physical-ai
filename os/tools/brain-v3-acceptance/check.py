@@ -5353,7 +5353,7 @@ def scene_made_jobs(messages, report, args, requests):
     case, = the_cases(report, args)
     name = f"{case['kind']} | {case['number']}"
     orders, fault = case["orders"], case["fault"]
-    wrong = []
+    wrong = never_begun_again(messages, case)
     decisions = [m for m in on(messages, "mind/decision") if any(v == "run" for v, _ in task_acts(m))]
     outcomes = [m for m in on(messages, "robot/outcome") if m.payload.get("who") == "tasks"
                 and (m.payload.get("what") or "").partition(".")[0] == "run"]
@@ -5433,7 +5433,7 @@ def scene_made_jobs(messages, report, args, requests):
             wrong.append(f"{label} lacks its own success")
             continue
         end = ends[0]
-        if case["lasts"] == 3600 and end.at_us - ask.at_us < 3600_000_000:
+        if (case.get("clock") or case["lasts"] == 3600) and end.at_us - ask.at_us < 3600_000_000:
             wrong.append("ended before an hour elapsed")
         if ack and ack[0].n >= end.n:
             wrong.append(f"{label} acknowledged after it ended")
@@ -5461,6 +5461,18 @@ def scene_made_jobs(messages, report, args, requests):
             who = case["person"]
             if work.get("person") != who:
                 wrong.append("job lost its requester")
+        if case.get("clock"):
+            starts = [m for m in on(messages, "tasks/request") if m.payload.get("cause") == work.get("cause")]
+            if len(starts) != 1:
+                wrong.append(f"{len(starts)} worker requests")
+            receipts = [m for m, w in progress if w.get("id") == work["id"] and w["status"] == "done"
+                        and not w.get("untold") and m.n > line.n]
+            if not receipts:
+                wrong.append("worker did not learn it was heard")
+            report.say("INFO", "clock", f"{name} job {(end.at_us-ask.at_us)/1e6:.2f}s "
+                       f"spoke {(start.at_us-end.at_us)/1e6:.2f}s later, "
+                       f"{len(lives(messages, 'mind/decision'))} lives, receipt={bool(receipts)}")
+        if case.get("returns", case.get("person")):
             def present(m):
                 return {one.get("person") for one in m.payload.get("people", [])}
             room = on(messages, "world/state")

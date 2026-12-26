@@ -805,12 +805,12 @@ SUBJECTS = (
 def jobs(draw, seed):
     kind, sample = divmod(seed - 1, 5)
     start = draw.choice((12, 13, 14))
-    lasts = (32, 40, 20, 3600, 45, 45, 45)[kind]
+    lasts = (32, 40, 20, 3600, 45, 45, 45)[kind] if kind < 7 else 42 + sample
     events = [(4, "arrive"), (7, "sit")]
     fault = "no worker" if kind == 2 else ""
     jobs, turns = [], []
     for index, i in enumerate(draw.sample(range(3), 2) if kind == 0 else [sample % 3]):
-        name = SUBJECTS[i][sample + (5 if kind in (3, 6) else 0)]
+        name = SUBJECTS[i][sample + (5 if kind in (3, 6, 8, 10) else 0)]
         phrase = ("look into the history of " + name, "write a first draft of my " + name,
                   "plan the details of my " + name)[i]
         ack = ("I'm researching " + name, "I'm writing the " + name, "I'm planning the " + name)[i] + "."
@@ -849,7 +849,32 @@ def jobs(draw, seed):
         due = start + lasts
         events.append((due - 2, f"talk {at(due + 6)}"))
     end = jobs[-1]["at"] + (30 if fault else lasts + 27)
-    if kind >= 4:
+    if kind >= 7:
+        # The worker uses a stopwatch. Advance the lamp's clock while its work is live.
+        jump = 3601 - lasts
+        skip = start + 14 + sample
+        due = start + jump + lasts
+        events += [(3, f"known {SETTER}"), (skip, f"pass {at(skip+jump)}")]
+        if kind in (7, 8):
+            if kind == 8:
+                # Last two finish during the restart. The result must still reach the listener.
+                events.append((due - (19, 15, 9, 3, 1)[sample], "restart pai-mind 5"))
+            elif sample % 2:
+                events.append((due - 2, f"talk {at(due+6)}"))
+            end = due + 28
+        else:
+            events.append((start + 10, "leave"))
+            if kind == 10:
+                events += [(due - 10, "face new"), (due - 10, f"known {OTHER}"),
+                           (due - 9, "arrive"), (due + 5, "restart pai-mind 3"),
+                           (due + 14, "leave")]
+            wait = (60, 90, 120, 240, 480)[sample] * 60
+            back = due + 30 + wait
+            events += [(due + 18, f"pass {at(due+18+wait)}"),
+                       (back - 1, "face new"), (back - 1, f"known {SETTER}"),
+                       (back, "arrive"), (back + 3, "sit")]
+            end = back + 24
+    elif kind >= 4:
         # The work itself runs at normal speed. Only an empty room after the result jumps.
         events += [(3, f"known {SETTER}"), (start + 10, "leave")]
         due = start + lasts
@@ -865,9 +890,13 @@ def jobs(draw, seed):
         end = back + 24
     events.append((end, "end"))
     kinds = ("two at once", "stopped halfway", "agent away", "one hour",
-             "returns an hour later", "another person in between", "returns eight hours later")
+             "returns an hour later", "another person in between", "returns eight hours later",
+             "hour at desk", "hour with restart", "hour then return",
+             "hour then another person and restart")
     return events, turns, [{"kind": kinds[kind], "number": seed, "orders": jobs, "fault": fault,
-                            "stop": kind == 1, "lasts": lasts, "person": SETTER if kind >= 4 else None}], None, thought
+                            "stop": kind == 1, "lasts": lasts, "person": SETTER if kind >= 4 else None,
+                            "clock": kind >= 7, "returns": kind in (4, 5, 6, 9, 10),
+                            "restarted": {"mind/decision": 1} if kind in (8, 10) else {}}], None, thought
 
 
 KINDS = {"jobs": jobs, "asleep": asleep, "timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
