@@ -14,8 +14,7 @@ jobs:
       fail-fast: false
       matrix:
         build:
-          - {name: nc, run: 51999350980, ref: 3c6a7fbd20dcc60c3860653f29ed2deb0b5bfb77}
-          - {name: old, run: 51983705195, ref: 65d09451c9ed51b78e77ffd96f03adf014c20e4b}
+          - {name: o3, run: 51988863828, ref: cf4d8e6ff2a0b3a6b2f8a9c8c60664581303b3cf}
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -30,20 +29,34 @@ jobs:
           mkdir -m 700 -p "$HOME/.p"
           sudo timeout -k 10 180 apt-get update >/dev/null && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libasound2t64 >/dev/null
       - name: play
+        env:
+          PAI_BUS_SIM_ORDER: another:3
         run: |
-          python3 -B -I os/tools/brain-v3-acceptance/run-scene.py made-skills --seed 1 --root "$HOME/.p" --no-build 2>&1 | grep -E "^(FAIL|PASS)" | cut -c1-250 | sed 's/^/LOOK /' || true
           cat > "$RUNNER_TEMP/a.py" <<'P'
-          import sys,json
-          n=0
+          import sys,json,collections
+          rows=[]
           for l in open(sys.argv[1]):
-              r=json.loads(l); m=r.get('body',r)['messages']
-              first=str(m[0]['content'])
-              if 'your skills' not in first[:200]: continue
-              n+=1
-              if n>14: break
-              print('LOOK Q',n,r.get('scene_us'),r.get('turn'),len(first),'|',str(m[-1]['content']).replace(chr(10),' / ')[-1500:])
-              if n==1: print('LOOK F',first.replace(chr(10),' / ')[:1500])
+              try: r=json.loads(l)
+              except Exception: continue
+              p=r.get('payload')
+              if isinstance(p,str):
+                  try: p=json.loads(p)
+                  except Exception: pass
+              if isinstance(p,dict): rows.append((r.get('topic'),r.get('source'),r.get('recv_us') or r.get('at_us'),r.get('n') or r.get('seq'),p))
+          ends=collections.defaultdict(list)
+          for t,s,a,n,p in rows:
+              if t=='act/progress' and p.get('status') in ('done','failed','stopped'): ends[p['id']].append((t,s,a,n,p))
+          two={k for k,v in ends.items() if len(v)>1}
+          print('LOOK rows',len(rows),'ends',len(ends),'twice',sorted(two))
+          near=set()
+          for k in two:
+              for t,s,a,n,p in rows:
+                  if t in ('act/progress','robot/outcome','act/turns','act/request','body/now','gate/stop','hearing/line','call/verdict','act/stopped') and k in json.dumps(p): print('LOOK E',k,s,a,t,json.dumps(p)[:420])
+              x=ends[k][0][2]; y=ends[k][-1][2]
+              for t,s,a,n,p in rows:
+                  if t in ('gate/hold','gate/stop','stop/heard','act/turns','act/request','act/progress') and x-1500000<=a<=y+300000: print('LOOK N',a,s,t,json.dumps(p)[:300])
           P
-          for f in $(find "$HOME"/.p/rs-* -name "thought.asked.jsonl"); do python3 "$RUNNER_TEMP/a.py" $f; done
-          d=$(ls -d "$HOME"/.p/rs-*|head -1); ls -R $d | head -50 | sed 's/^/LOOK LS /'
-          for f in $(find $d -name "*thought*log" | head -3); do tail -80 $f | cut -c1-300 | sed 's/^/LOOK L /'; done
+          for k in 1 2 3; do
+            python3 -B -I os/tools/brain-v3-acceptance/run-scene.py go-on-after-wait --root "$HOME/.p" --no-build 2>&1 | grep -E "^FAIL" | cut -c1-200 | sed "s/^/LOOK $k /" || true
+            d=$(ls -dt "$HOME"/.p/rs-* | head -1); python3 "$RUNNER_TEMP/a.py" $d/rec.jsonl
+          done
