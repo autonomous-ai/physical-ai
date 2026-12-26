@@ -123,17 +123,11 @@ pub(crate) type LookedUp = Arc<std::sync::Mutex<Vec<Looked>>>;
 impl Looked {
     /// An ask of it ended so: whether it is over. If not, it is asked for anew.
     fn ended(&mut self, end: &RobotOutcome) -> bool {
-        use crate::moment::quiet::{MODEL, NO_WORDS, UNSAID};
-        let why = end.why.as_deref().unwrap_or_default();
-        let unheard = end.outcome != Went::Did && end.heard.is_none_or(|heard| heard == 0);
-        if why == MODEL {
+        if end.why.as_deref() == Some(crate::moment::quiet::MODEL) {
             self.next = Next::Lost;
         }
         self.request = None;
-        !unheard
-            || end.outcome == Went::Cut && end.heard.is_none()
-            || end.stopped_by_a_person()
-            || [NO_WORDS, UNSAID].contains(&why)
+        is_over(end)
     }
 
     /// What the lamp has said, of `own`, since they asked, but for its answer to that line and what
@@ -179,7 +173,8 @@ impl Looked {
     /// The model's ask that words it.
     ///
     /// `besides`: what else is looked up for the same line. Not told, "the gold price I haven't looked up yet" was said
-    /// beside a flight while that look was under way, and the thinking looked too (the test lamp, 27 Dec).
+    /// beside a flight while that look was under way, and the thinking looked too (the test lamp, 27 Dec). Told as "You
+    /// look up … as well", it looked that up once more in 16 of 20, and in none told so (on Qwen).
     fn ask(&self, words: Option<&str>, besides: &[String]) -> String {
         let asked = words.map_or_else(String::new, |words| {
             let ago = clock::now_us().saturating_sub(self.asked.said_us);
@@ -204,7 +199,8 @@ impl Looked {
             besides => {
                 let what: Vec<String> = besides.iter().map(|one| json!(one).to_string()).collect();
                 format!(
-                    "\nYou look up {} for them as well: what comes of that you tell them in a turn of its own.",
+                    "\nTheir line took more than one look-up, and this is what one of them found. Still to come: {}. What is \
+                     found there comes to you by itself, in a turn of its own.",
                     what.join(" and ")
                 )
             }
@@ -665,8 +661,19 @@ impl Mind {
     ) -> Option<(Wording, bool, Option<AskedFor>)> {
         let mut looked = self.looked.lock().ok()?;
         let line = looked.iter().find(|one| one.tells(id))?.asked.line.clone();
+        // One that was told stays in the list until [`Self::tell_found`] comes by.
+        let told = |one: &Looked| {
+            let ask = one.request.as_ref().map(|request| request.id.as_str());
+            let end = |ask| {
+                self.actors
+                    .outcome(ask, Instant::now())
+                    .or_else(|| end_of(world, &one.begins, ask))
+            };
+            ask.and_then(end).is_some_and(|end| is_over(&end))
+        };
         let besides: Vec<String> = (looked.iter())
             .filter(|one| one.asked.line == line && !one.tells(id) && !one.words.is_empty())
+            .filter(|one| !told(one))
             .map(|one| one.words.clone())
             .collect();
         let one = looked.iter_mut().find(|one| one.tells(id))?;
@@ -772,6 +779,17 @@ pub(crate) fn in_view(world: &Value) -> Vec<String> {
         None => one["track"].to_string(),
     };
     people.map(who).collect()
+}
+
+/// Whether a turn that tells a find and ended so was its last: somebody heard some of it, or it isn't to be said.
+fn is_over(end: &RobotOutcome) -> bool {
+    use crate::moment::quiet::{NO_WORDS, UNSAID};
+    let why = end.why.as_deref().unwrap_or_default();
+    let unheard = end.outcome != Went::Did && end.heard.is_none_or(|heard| heard == 0);
+    !unheard
+        || end.outcome == Went::Cut && end.heard.is_none()
+        || end.stopped_by_a_person()
+        || [NO_WORDS, UNSAID].contains(&why)
 }
 
 /// What the turn that tells a find is told of `since`: the thinking knew the number by itself and
@@ -1430,8 +1448,24 @@ mod tests {
         worded(&mind, &turn_asked(&room, 1).await).await;
         // Whichever came first.
         let told = model.asked()[2].words.clone();
-        let knows = |what: &str| told.contains(&format!("You look up \"{what}\" for them as well"));
+        let knows = |what: &str| told.contains(&format!("Still to come: \"{what}\"."));
         assert!(knows("rain in Hue") != knows("gold price"), "{told}");
+        // Heard, it isn't told as still to come, also before it has left the list.
+        ends(&room, "did", None, None);
+        let first = room.asked.lock().unwrap()[0].id.clone();
+        let world = room.world.lock().unwrap().clone();
+        let other = {
+            let mut looked = mind.looked.lock().unwrap();
+            let other = looked.iter_mut().find(|one| !one.tells(&first)).unwrap();
+            other.found = Some(rain());
+            let request = request_for(&other.begins, WHAT);
+            other.request.insert(request).id.clone()
+        };
+        let (wording, ..) = mind.found_wording(&other, &world, &[]).unwrap();
+        let Wording::Ask(ask) = wording else {
+            panic!("the model words it");
+        };
+        assert!(!ask.contains("Still to come"), "{ask}");
         let _ = web.send(Ok(rain()));
     }
 
