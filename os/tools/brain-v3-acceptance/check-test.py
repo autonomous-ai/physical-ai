@@ -564,19 +564,17 @@ def ask(at_s, text, messages=2):
                                                 + [{"role": "user", "content": text}]}}
 
 
-def note_scene(about_arg=True):
-    """A person arrives at 5 s; the stream's step keeps a note of the day and one about the owner."""
+def note_scene(about=None):
+    """A person arrives at 5 s; the stream's step keeps a note of the day, and none about the person but where `about` gives one."""
     r = Recording().world(4.0)
     r.add(5.0, "world/events", {"kind": "arrived", "track": 1, "at_us": int(5 * S)})
-    about = {"about": "owner"} if about_arg else {}
     r.add(5.5, "thought/step", {"id": "s2", "at_us": int(5.5 * S), "cause": "change", "answers": ANSWERS,
-                                "actions": [{"kind": "note", "what": "he came back at ten", "args": {}},
-                                            {"kind": "note", "what": "he takes tea without sugar", "args": about}]})
+                                "actions": [{"kind": "note", "what": "he came back at ten", "args": {}}] + ([about] if about else [])})
     r.world(25.0)
     return r
 
 
-def note_pages(folder, day_lines=("- 10:00 he came back at ten",), owner_lines=("- 2026-12-23 he takes tea without sugar",)):
+def note_pages(folder, day_lines=("- 10:00 he came back at ten",), owner_lines=("- 2026-12-23 he likes the window open",)):
     """Memory's pages folder as the run leaves it: today's page and the owner's."""
     today = datetime.date.today().isoformat()
     for sub in ("days", "people"):
@@ -611,16 +609,16 @@ def note_test():
         expect("thought-note: a note of the day missing from today's page fails",
                run(note_scene(), note_pages(folder, day_lines=())), 1, "FAIL note-on-todays-page")
     with tempfile.TemporaryDirectory() as folder:
-        expect("thought-note: no owner's page fails", run(note_scene(), note_pages(folder, owner_lines=None)), 1,
-               "FAIL about-on-owners-page")
+        expect("thought-note: what it wrote about the person on their page fails",
+               run(note_scene(), note_pages(folder, owner_lines=(f"- 2026-12-23 he {check.ABOUT_THEM}",))), 1, "FAIL about-on-no-page")
     with tempfile.TemporaryDirectory() as folder:
-        expect("thought-note: the note about the owner on today's page too fails",
-               run(note_scene(), note_pages(folder, day_lines=("- 10:00 he came back at ten",
-                                                               "- 10:00 he takes tea without sugar"))), 1,
-               "FAIL about-not-on-todays-page")
-    with tempfile.TemporaryDirectory() as folder:
-        expect("thought-note: a note with no about fails", run(note_scene(about_arg=False), note_pages(folder)), 1,
-               "FAIL notes-typed")
+        expect("thought-note: the same on today's page fails",
+               run(note_scene(), note_pages(folder, day_lines=("- 10:00 he came back at ten", f"- 10:00 he {check.ABOUT_THEM}"))), 1,
+               "FAIL about-on-no-page")
+    for name, about in (("a step that still has a note about the person", {"kind": "note", "what": "he sings", "args": {"about": "owner"}}),
+                        ("the same as a plain note", {"kind": "note", "what": f"he {check.ABOUT_THEM}", "args": {}})):
+        with tempfile.TemporaryDirectory() as folder:
+            expect(f"thought-note: {name} fails", run(note_scene(about), note_pages(folder)), 1, "FAIL notes-of-the-day")
     with tempfile.TemporaryDirectory() as folder:
         expect("thought-note: an opening without yesterday's page fails", run(note_scene(), note_pages(folder),
                                                                                asked=(plain,)), 1,
@@ -934,14 +932,14 @@ def first_minute_test():
             moment += "\nWhat has happened since, oldest first:\n  - " + ("1 min ago, " if ago else "") + 'you said: "Oh, you\'re back! Nice to see you."'
         r.files = {"thought.jsonl": stream_asked([ask(10.0, "a moment"), ask(15.0, moment), ask(18.0, moment)])}
         return r.run("thought-said", "--thought-asked", "{dir}/thought.jsonl")
-    def curious_scene(dropped=None, overlap=False, past=False, roll_at=None, host_ahead_s=0, yaw=2048, yaw_at=None):
+    def curious_scene(dropped=None, overlap=False, past=False, roll_at=None, host_ahead_s=0, yaw=2048, yaw_at=None, roll_to=2250):
         r = Recording().world(4.0)
         r.add(5.4, "thought/step", {"id": "s1", "at_us": int(5.4 * S), "cause": "change", "actions": [],
-                                     "answers": {**ANSWERS, "selection": "perk up and have a look"}})
+                                     "answers": {**ANSWERS, "selection": "have a look"}})
         t = 6.0
-        for k, name in enumerate(("perk_up", "peek", "tilt", "bob")):
+        for k, name in enumerate(("peek", "tilt", "bob")):
             took = 900
-            start = t - (0.5 if overlap and k == 2 else 0)
+            start = t - (0.5 if overlap and k == 1 else 0)
             r.outcome(start + took / 1000, f"s1-{k + 1}", "s1", who="body", what=f"move.{name}",
                       outcome="dropped" if name == dropped else "did", took_ms=took)
             t = start + took / 1000 + 0.1
@@ -951,7 +949,7 @@ def first_minute_test():
         r.add(4.5, "body/limits", {"joints": lim, "speed": 2000, "acceleration": 8000, "force": None, "heat_stop": 70, "stands": True})
         for k in range(8):
             pitch = 2600 if (past and k == 4) else 2000 + 40 * k
-            roll = 2250 if roll_at is not None and int(roll_at) == 6 + k else 2048
+            roll = roll_to if roll_at is not None and int(roll_at) == 6 + k else 2048
             base = yaw if yaw_at == 6 + k else 2048
             r.add(6.0 + k + host_ahead_s, "body/joint_states", {"name": [j["name"] for j in lim],
                   "position": [(c - 2048) * 2 * math.pi / 4096 for c in (base, 2600, 2600, roll, pitch)],
@@ -997,7 +995,7 @@ def first_minute_test():
     expect("thought-reply: a lamp that didn't speak first fails", reply_scene(spoke=False), 1, "FAIL lamp-spoke-first")
     expect("thought-reply-over: not called fails", reply_scene(over=True, why=None, answered=False), 1, "FAIL called-for-me")
 
-    expect("thought-curious: all four did, one after another, passes", curious_scene(), 0, "PASS bob-did")
+    expect("thought-curious: all three did, one after another, passes", curious_scene(), 0, "PASS bob-did")
     expect("thought-curious: a dropped peek fails", curious_scene(dropped="peek"), 1, "FAIL peek-did")
     expect("thought-curious: a tilt over the peek fails", curious_scene(overlap=True), 1, "FAIL one-at-a-time")
     def v1_scene(missing=None):
@@ -1047,6 +1045,10 @@ def first_minute_test():
     expect("thought-curious: a playing move's roll past the look's limits, inside its reach, passes", curious_scene(roll_at=7),
            0, "PASS within-limits")
     expect("thought-curious: the same roll with no move playing fails", curious_scene(roll_at=13), 1, "FAIL within-limits")
+    expect("thought-curious: the head rolled far over a base that hardly turned passes", curious_scene(roll_at=7, roll_to=2350), 0, "PASS within-limits")
+    expect("thought-curious: the same roll over a base turned far fails", curious_scene(roll_at=7, roll_to=2350, yaw=1700, yaw_at=7), 1,
+           "FAIL within-limits: 1 past its limits: head_roll 2350")
+    expect("thought-curious: a roll past what the two may go together fails", curious_scene(roll_at=7, roll_to=2560), 1, "FAIL within-limits")
     expect("thought-curious: joints on the host's clock, a playing move's roll still passes", curious_scene(roll_at=7, host_ahead_s=900),
            0, "PASS within-limits")
     expect("thought-curious: joints on the host's clock, a roll with no move playing still fails",
@@ -1254,7 +1256,7 @@ def first_minute_test():
         r.add(5.0, "world/events", {"kind": "arrived", "at_us": int(5 * S)})
         def req(at, ident, frm, what):
             r.add(at, "act/request", {"id": ident, "at_us": int(at * S), "cause": ident.rsplit("-", 1)[0], "from": frm,
-                                      "action": {"kind": "body", "what": what, "answers": None, "args": {}}})
+                                      "action": {"kind": "act" if what == "nod" else "body", "what": what, "answers": None, "args": {}}})
         req(3.0, "e1-1", "expression", "breathe")
         if not no_attention:
             req(5.1, "a1-1", "attention", "look_at_face")
@@ -1264,14 +1266,14 @@ def first_minute_test():
         if not no_attention:
             r.outcome(turn_at + 0.8, "a1-1", "a1", who="body", what="move.look_at_face", took_ms=800)
         start = (turn_at + 0.4) if overlap else nod_at
-        r.outcome(start + 0.6, "s1-1", "s1", who="body", what="move.nod", outcome=nod_went, took_ms=600)
+        r.outcome(start + 0.6, "s1-1", "s1", who="body", what="act.nod", outcome=nod_went, took_ms=600)
         r.world(20.0)
         return r.run("act-rank")
     def turns_scene(glance="waits", glance_given=7.2, lean_went="cut", rest_turn="passed", rest_why="before_ended"):
         r = Recording().world(4.0)
         def ask(at, ident, cause, what):
             r.add(at, "act/request", {"id": ident, "at_us": int(at * S), "cause": cause, "from": "thought",
-                                      "action": {"kind": "body", "what": what}})
+                                      "action": {"kind": "body" if what == "glance" else "act", "what": what}})
         def turn(at, ident, cause, t, why=None):
             r.add(at, "act/turns", {"id": ident, "cause": cause, "from": "thought", "kind": "body", "turn": t, "why": why,
                                     "at_us": int(at * S)})
@@ -1805,8 +1807,8 @@ def thought_knock_scene(told=(20.0,), step_s=0.5, asked="sudden_sound", outcome=
     for at in told:
         r.add(at, "world/events", {"kind": "sudden_sound", "at_us": int(at * S)})
     step(r, 20.0 + step_s, "s1")
-    r.add(20.0 + step_s, "act/request", {"id": "s1-0", "cause": "s1", "from": "thought", "action": {"kind": "body", "what": "peek"}})
-    r.outcome(21.5 + step_s, "s1-0", "s1", who="body", what="move.peek", outcome=outcome, took_ms=870)
+    r.add(20.0 + step_s, "act/request", {"id": "s1-0", "cause": "s1", "from": "thought", "action": {"kind": "act", "what": "peek"}})
+    r.outcome(21.5 + step_s, "s1-0", "s1", who="body", what="act.peek", outcome=outcome, took_ms=870)
     r.files = {"thought.jsonl": stream_asked([ask(5.0, "arrived"), ask(20.2, asked)])}
     return r
 
@@ -1859,8 +1861,8 @@ def learned_scene(lean_went="cut", told=("your act: move.lean (cut); they said t
     r = Recording().world(5.0)
     for at, kind, word, went, end in ((20.0, "laughed", "lean", lean_went, 21.8), (40.8, "facing_away", "nod", "did", 43.0)):
         r.add(at, "world/events", {"kind": kind, "at_us": int(at * S)})
-        r.add(at + 0.8, "act/request", {"id": f"{word}-0", "cause": word, "from": "thought", "action": {"kind": "body", "what": word}})
-        r.outcome(end, f"{word}-0", word, who="body", what=f"move.{word}", outcome=went)
+        r.add(at + 0.8, "act/request", {"id": f"{word}-0", "cause": word, "from": "thought", "action": {"kind": "act", "what": word}})
+        r.outcome(end, f"{word}-0", word, who="body", what=f"act.{word}", outcome=went)
     r.files = {"thought.jsonl": stream_asked([ask(19.0, "a moment"), ask(23.0, told[0]), ask(54.0, told[1])])}
     return r
 
@@ -2417,7 +2419,7 @@ def looks_alone_test():
 def giver_scene(free=(), missing=None):
     """The stream's nod, the talker's words and the dance it started, each with its turn but those in `free`."""
     r = Recording().world(4.0)
-    for at, ident, cause, who, what in ((17.0, "s3-0", "s3", "body", "move.nod"), (28.0, "d1-a1", "l-1", "voice", "say"),
+    for at, ident, cause, who, what in ((17.0, "s3-0", "s3", "body", "act.nod"), (28.0, "d1-a1", "l-1", "voice", "say"),
                                         (55.0, "d2-a1", "d2", "body", "act.music_groove")):
         if ident == missing:
             continue
@@ -2486,7 +2488,7 @@ def ends_scene(leave=(), dance="cut", by="voice-stop-1", why=None, told="nothing
             (17.0, "s2-0", "talk", "say something funny back", "given", None, "dropped"),
             (17.0, "s2-1", "body", "somersault", "passed", "unknown_move", "dropped"),
             (27.0, "s3-0", "act", "music_groove", "given", None, dance), (53.0, "s4-0", "talk", "ask what that knock was", "given", None, "did"),
-            (63.0, "s5-0", "body", "nod", "given", None, "did"), (73.0, "s6-0", "timer", "tea", "given", None, "did"),
+            (63.0, "s5-0", "act", "nod", "given", None, "did"), (73.0, "s6-0", "timer", "tea", "given", None, "did"),
             (83.0, "s7-0", "timer", "tea", "passed", "running", "dropped")):
         if ident in unasked:
             continue
@@ -2568,7 +2570,7 @@ def asked_stop_scene(leave=None, said_us=None, went="cut", after=False, twice=Fa
     for name, at, text, why in (("called", 21, "Stay where you are, please.", "for_me"), ("unnamed", 56, "you can sit still for a bit", unnamed)):
         start = at * S
         for k, what in enumerate(("nod", "lean", "nod", "lean")):
-            r.add(at - 1, "act/request", {"id": f"{name}-{k}", "cause": name, "from": "thought", "action": {"kind": "body", "what": what}})
+            r.add(at - 1, "act/request", {"id": f"{name}-{k}", "cause": name, "from": "thought", "action": {"kind": "act", "what": what}})
         r.add(at, "voice/heard", {"text": text})
         r.add(at, "hearing/line", {"line": f"l-{name}", "final": True, "start_us": start})
         r.add(at + 0.1, "call/verdict", {"line": f"l-{name}", "called": {"open": why is not None, "why": why}, "settled": True, "over": ["move"],
