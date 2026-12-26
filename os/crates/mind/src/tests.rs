@@ -13317,6 +13317,41 @@ async fn the_move_of_a_feeling_named_again_in_its_reply_is_made_once() {
     }
 }
 
+/// The move a feeling makes in a reply is the one of medium strength, and an act the model marks itself
+/// goes as its file draws it.
+#[tokio::test]
+async fn a_feeling_in_a_reply_makes_the_smaller_move() {
+    for (says, moves) in [
+        (
+            "[feel happy] That's lovely!",
+            vec![("delight", json!({"size": 0.5, "speed": 0.8}))],
+        ),
+        (
+            "[feel excited] You got it!",
+            vec![("delight", json!({"size": 0.6, "speed": 1.6}))],
+        ),
+        (
+            "[feel sad] Oh. [delight] But look!",
+            vec![("droop", json!({"size": 0.5})), ("delight", json!({}))],
+        ),
+    ] {
+        let stage = Arc::new(Stage {
+            says_end: Some(Went::Did),
+            ..Stage::default()
+        });
+        let mind = bare(&Scripted::new(vec![Turn::says(&[says])]), &stage);
+        mind.hear_aloud(line("l-1", "Guess what")).await.unwrap();
+        let requests = stage.requests.lock().unwrap();
+        let asked = requests
+            .iter()
+            .filter(|r| r.action.kind == pai_msgs::ActionKind::Act);
+        let asked: Vec<_> = asked
+            .map(|r| (r.action.what.as_str(), json!(r.action.args)))
+            .collect();
+        assert_eq!(asked, moves, "{says}");
+    }
+}
+
 /// The lamp's own line said in two asks: the voice begins anew at the second, so it is told the
 /// feeling again.
 #[tokio::test]
@@ -13557,6 +13592,8 @@ async fn the_reply_names_a_feeling_without_saying_it_or_repeating_its_move() {
     assert_eq!(requests[1].cause.as_deref(), Some("l-1"));
     assert_eq!(requests[1].action.kind, pai_msgs::ActionKind::Feel);
     assert!(requests[1].action.args.is_empty());
+    // A reply's move is over about when its words are: the droop of medium strength.
+    assert_eq!(json!(requests[0].action.args), json!({"size": 0.5}));
     assert_eq!(heard.decision.acts.len(), 1);
     assert!(model.asked()[0].system.contains("[feel sad]"));
 }

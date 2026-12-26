@@ -124,8 +124,6 @@ impl Moves {
         let gesture = *other.or(near.first())?;
         self.played = Some(gesture.name);
         let look = pai_body::clips::look(gesture.name, None).is_some();
-        let made = [("size", gesture.size), ("speed", gesture.speed)];
-        let made = made.into_iter().filter(|(_, by)| *by != 1.0);
         Some(ActRequest {
             id: format!("feeling-{since_us}"),
             at_us: now_us,
@@ -139,7 +137,7 @@ impl Moves {
                     ActionKind::Act
                 },
                 what: gesture.name.to_owned(),
-                args: made.map(|(arg, by)| (arg.to_owned(), by.into())).collect(),
+                args: gesture.args(),
                 answers: None,
             },
             when: None,
