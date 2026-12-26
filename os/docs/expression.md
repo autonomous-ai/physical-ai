@@ -315,8 +315,11 @@ A `medium` or a `big` feeling (`felt.strength`) makes one move as it
 begins (`crates/expression/src/moves.rs`, the living lamp, #12872). A `small` one makes none.
 
 - **Which, at `big`:** one of v1's recorded gestures, the one nearest to the feeling's dials
-  (`gesture::nearest`) that wasn't the last one played. A gesture's warmth and direction are
-  authored, its energy is how fast the recording goes. Where nearly everyone who watched one took
+  (`gesture::nearest`) that wasn't the last one played. At either strength it is one that `pai-act` has
+  (`act/library`). When an act was taken out, the feeling takes the nearest there is that shows it
+  (`gesture::nearest_there`, `nearest_at_medium_there`): one that sits nearest to another feeling is passed
+  over, and with none left the feeling has its posture and its light alone. A gesture's warmth and
+  direction are authored, its energy is how fast the recording goes. Where nearly everyone who watched one took
   it for another feeling it sits at that feeling: `happy_wiggle` is excited's, `laugh` amused's,
   `excited` and `playful` playful's and happy's, and `sad` sleepy's. Sadness, surprise, joy and fright
   have one drawn for each (`droop`, `startle`, `delight` and `cower`, contract 0.164: `gesture::OURS`): v1's

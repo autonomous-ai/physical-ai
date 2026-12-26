@@ -933,7 +933,8 @@ impl Service {
                 account(&mut self.counts, asks.publish_json(at_us, &ask));
             }
             let moving = free && output.body.is_some() && !paused && self.engine.may_glow().begin;
-            if let Some(ask) = moves.step(at_us, felt.as_ref(), moving) {
+            let has = |name: &str| self.head.as_ref().is_some_and(|head| head.has(name));
+            if let Some(ask) = moves.step(at_us, felt.as_ref(), moving, has) {
                 eprintln!("pai-expression: a feeling asks for {}", ask.action.what);
                 account(&mut self.counts, asks.publish_json(at_us, &ask));
             }

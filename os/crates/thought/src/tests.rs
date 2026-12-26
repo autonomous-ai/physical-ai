@@ -4411,6 +4411,33 @@ async fn its_running_notes_come_back_in_its_newest_record() {
     assert_eq!((times(0), times(1), times(2)), (0, 1, 0));
 }
 
+/// An act that was taken out of the library goes out of the examples too, and nothing else does.
+#[test]
+fn the_examples_do_only_acts_there_are() {
+    let opening = crate::stream::DEFAULT_OPENING;
+    let with = |names: &[&str]| {
+        let acts = names.iter().map(|name| pai_msgs::NamedAct {
+            name: (*name).to_owned(),
+            line: "What it shows.".into(),
+            digest: "0".repeat(64),
+            open: false,
+            voice: None,
+            voice_only: false,
+            says: Vec::new(),
+        });
+        let acts = pai_msgs::ActLibrary {
+            acts: acts.collect(),
+        };
+        record::taught(opening, &acts)
+    };
+    let whole: Vec<&str> = opening.lines().collect();
+    assert_eq!(with(&["happy_wiggle", "lean"]), whole.join("\n"));
+    let fewer = with(&["happy_wiggle"]);
+    assert_eq!(fewer.lines().count(), whole.len() - 1);
+    assert!(fewer.contains("- act: happy_wiggle\n") && !fewer.contains("- act: lean"));
+    assert!(with(&[]).contains("- act: one of your acts by its name"));
+}
+
 /// Every act the opening and the talk's prompt name is a file of the lamp's library, and how it
 /// stands and its head's small turns are the body's own (contract 0.197).
 #[test]
