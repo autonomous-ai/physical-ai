@@ -22,14 +22,11 @@ jobs:
       - run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq libasound2-dev libclang-dev
-      - name: Supply the base join's missing Line field in both test trees (8095953090)
-        run: |
-          sed -i '/^    fn line_of(/,/^    }/s/^            who: None,$/            who: None,\n            voice: None,/' crates/mind/src/yours.rs
-          git diff -- crates/mind/src/yours.rs
-      - name: Opening calls, pauses and the two missing-writer tests together
-        run: |
-          cargo test --locked -p pai-hear --lib
-          cargo test --locked -p pai-mind --lib -- --test-threads=3 a_tap_calls_once_the_voice a_line_whose_writer_is_gone a_better_reading_beside_another a_missing_name what_a_line_is_told_otherwise talk_begun_before_the_name_with talk_begun_before_the_name_was earlier_one_answers set_now
+      - name: Hearing and the talk
+        run: cargo test --locked -p pai-hear -p pai-mind --no-fail-fast -- --test-threads=3
+      - name: Formatting
+        if: success() || failure()
+        run: cargo fmt --check -p pai-hear -p pai-mind
       - name: Lints
         if: success() || failure()
         run: cargo clippy --locked -p pai-hear -p pai-mind --all-targets --message-format=short -- -D warnings
