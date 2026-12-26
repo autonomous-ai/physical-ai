@@ -13,10 +13,10 @@
 use pai_bus::Bus;
 use pai_msgs::{
     CallKind, CallVerdict, Called, ControlsState, FACED_BEFORE_US, FacedLooks, Faces, GateHold,
-    HeardSound, HearingHeard, HearingLine, HearingTurn, LineBy, LineSource, MicrophonePrivacy,
-    OpenLine, OpenedBy, PersonSlot, PhrasesEnd, SaidLine, SpeakingState, Speech, TurnState,
-    TurnVerdict, Voice, VoicePhrase, VoicePlayout, VoiceSentence, VoiceState, VoiceTurn, WordMark,
-    WorldView,
+    HeardSound, HearingHeard, HearingLine, HearingTurn, HearingWord, LineBy, LineSource,
+    MicrophonePrivacy, OpenLine, OpenedBy, PersonSlot, PhrasesEnd, SaidLine, SpeakingState, Speech,
+    StopHeard, TurnState, TurnVerdict, Voice, VoicePhrase, VoicePlayout, VoiceSentence, VoiceState,
+    VoiceTurn, WordMark, WorldView,
 };
 use serde_json::json;
 use std::{
@@ -558,6 +558,12 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
     let mut verdicts =
         bus.subscribe_typed(CallVerdict::TOPIC, "sim_hear_lines", CallVerdict::TYPE)?;
     let mut holds = bus.subscribe_typed(GateHold::TOPIC, "sim_hear_lines", GateHold::TYPE)?;
+    // The stop words whose sound isn't read yet, by when they were heard: no reader is told that nobody spoke before it is
+    // (contract 0.356).
+    let mut stop_sounds =
+        bus.subscribe_typed(StopHeard::TOPIC, "sim_hear_lines", StopHeard::TYPE)?;
+    let mut reads = bus.subscribe_typed(HearingWord::TOPIC, "sim_hear_lines", HearingWord::TYPE)?;
+    let mut unread: Vec<u64> = Vec::new();
     // Whether the gate last held the lamp for a word that may be a stop.
     let mut maybe_stop = false;
     let mut looks = bus.subscribe_typed(Faces::TOPIC, "sim_hear_lines", Faces::TYPE)?;
@@ -604,12 +610,25 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
         }
         // As the real ears say it: up to when what sounded is in a line that has begun, or in none.
         let open = open_turn.as_ref().map(|(turn, _)| turn);
+        while let Some(stop) = stop_sounds.recv(Duration::ZERO)? {
+            if let Ok(stop) = stop.parse::<StopHeard>() {
+                unread.push(stop.word_us);
+            }
+        }
+        while let Some(read) = reads.recv(Duration::ZERO)? {
+            if let Ok(read) = read.parse::<HearingWord>() {
+                unread.retain(|word_us| *word_us != read.word_us);
+            }
+        }
+        // With nobody there to read one, it waits no longer than a sound lasts.
+        unread.retain(|word_us| now_us.saturating_sub(*word_us) < StopHeard::HEARD_OF_US);
+        let until_us = if shut {
+            now_us
+        } else {
+            now_us.saturating_sub(NOTICED_WITHIN_US)
+        };
         let decided = HearingHeard {
-            until_us: if shut {
-                now_us
-            } else {
-                now_us.saturating_sub(NOTICED_WITHIN_US)
-            },
+            until_us: (unread.iter()).fold(until_us, |until, word| until.min(word - 1)),
             line: begun.as_ref().or(open).map(|turn| OpenLine {
                 id: turn.line.clone(),
                 start_us: turn.since_us,
