@@ -3295,6 +3295,14 @@ fn watched(
     }
 }
 
+/// A person's mute as the gate says it, for the computers' own (`crate::computers_mute`).
+pub fn gates_mute(bus: &pai_bus::Bus, simulator: bool) -> std::io::Result<pai_bus::Subscriber> {
+    let topic = pai_msgs::VoiceMute::GATE_TOPIC;
+    watched(bus, topic, simulator, |bus, topic, type_name, writers| {
+        bus.subscribe_from(topic, "control", type_name, writers)
+    })
+}
+
 /// Whether a message on `topic` is heard: in a simulator, the mute and the
 /// senses only from a publisher that names itself the gate.
 fn heard_from(topic: &str, simulator: bool, source: &str) -> bool {

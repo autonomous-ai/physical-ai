@@ -3844,6 +3844,7 @@ dependencies = [
  "objc2-foundation",
  "pai-act",
  "pai-bus",
+ "pai-controls",
  "pai-env",
  "pai-eyes",
  "pai-ipc",

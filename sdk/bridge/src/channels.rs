@@ -41,6 +41,12 @@ pub enum Source {
     Made(crate::feeds::Made),
     /// [`MOOD_STATE_TOPIC`], told by the bridge out of `expression/state`.
     Mood,
+    /// `voice/mute`, told by the bridge from the gate's mute and the old voice's ([`crate::old_mute`]).
+    Mute,
+    /// `voice/heard`, `voice/said` or `voice/line` ([`crate::talk_lines`]).
+    Talk(&'static str),
+    /// `room/state`, the old voice's or out of `world/state` ([`crate::room_state`]).
+    Room,
     /// A deployed app's lines, `apps/<name>/log`.
     AppLog,
 }
@@ -50,7 +56,15 @@ pub enum Source {
 pub const MOOD_STATE_TOPIC: &str = "mood/state";
 
 /// The channels the bridge makes, whose names a bus topic cannot have here.
-pub const MADE_TOPICS: [&str; 2] = [CAMERA_TOPIC, crate::slow::EVENTS_TOPIC];
+pub const MADE_TOPICS: [&str; 7] = [
+    CAMERA_TOPIC,
+    crate::slow::EVENTS_TOPIC,
+    pai_msgs::VoiceMute::TOPIC,
+    crate::talk_lines::TOPICS[0].0,
+    crate::talk_lines::TOPICS[1].0,
+    crate::talk_lines::TOPICS[2].0,
+    pai_msgs::RoomState::TOPIC,
+];
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Channel {
@@ -102,7 +116,7 @@ impl Table {
             next: 1,
             by_id: BTreeMap::new(),
         };
-        // Neither keeps a value: a frame or an event is sent as it comes.
+        // The first two keep no value: a frame or an event is sent as it comes.
         table.add(
             &Found::new(CAMERA_TOPIC, CAMERA_SCHEMA_NAME, EVENT),
             CAMERA_SCHEMA,
@@ -112,6 +126,31 @@ impl Table {
             &Found::new(crate::slow::EVENTS_TOPIC, UNDECLARED, EVENT),
             PERMISSIVE,
             Source::Made(crate::feeds::Made::ThinkSlowEvents),
+        );
+        table.add(
+            &Found::new(
+                pai_msgs::VoiceMute::TOPIC,
+                pai_msgs::VoiceMute::TYPE,
+                LATEST,
+            ),
+            PERMISSIVE,
+            Source::Mute,
+        );
+        for (topic, type_name) in crate::talk_lines::TOPICS {
+            table.add(
+                &Found::new(topic, type_name, EVENT),
+                PERMISSIVE,
+                Source::Talk(topic),
+            );
+        }
+        table.add(
+            &Found::new(
+                pai_msgs::RoomState::TOPIC,
+                pai_msgs::RoomState::TYPE,
+                LATEST,
+            ),
+            PERMISSIVE,
+            Source::Room,
         );
         table
     }
@@ -292,11 +331,17 @@ impl ClientTopics {
     }
 }
 
+/// Whether no program gets `topic` nor publishes on it: one that stays on the lamp, or the sound of
+/// the lamp's own words on its way to the speaker, which would tell an answer that is not told.
+pub fn never_offered(topic: &str) -> bool {
+    pai_msgs::stays_on_the_lamp(topic) || topic == pai_msgs::SpeakerPlay::TOPIC
+}
+
 /// Every topic under the bus root with its declared type, or [`UNDECLARED`];
 /// `None` when the root could not be read, so a passing fault does not take
 /// every channel away. A bus topic named as one of the bridge's own
 /// channels ([`MADE_TOPICS`]) is left out: the name is the bridge's. So is
-/// each that stays on the lamp (`pai_msgs::stays_on_the_lamp`).
+/// each no program gets ([`never_offered`]).
 pub fn scan(bus: &Bus) -> Option<Vec<Found>> {
     let topics = bus.topics().ok()?;
     Some(
@@ -307,7 +352,7 @@ pub fn scan(bus: &Bus) -> Option<Vec<Found>> {
             .filter(|topic| !MADE_TOPICS.contains(&topic.name.as_str()))
             // What stays on the lamp is never a channel, so no client reads
             // it, switched on or not (#7685, #7757).
-            .filter(|topic| !pai_msgs::stays_on_the_lamp(&topic.name))
+            .filter(|topic| !never_offered(&topic.name))
             .map(|topic| match bus.declaration(&topic.name).ok().flatten() {
                 Some(declared) => Found {
                     kind: match declared.kind {

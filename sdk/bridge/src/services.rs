@@ -259,6 +259,9 @@ pub(crate) async fn call(
 ) -> Result<Value, String> {
     let sockets = &shared.config.sockets;
     let skills = &shared.config.skills;
+    if crate::light::called(&request) {
+        shared.lasting.asked().await;
+    }
     match service {
         Service::VoiceSay => say(&sockets.say, request).await,
         // A gesture or an own move is `pai-act`'s to ask of the body; a mood is the body's.
