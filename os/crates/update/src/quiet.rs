@@ -21,6 +21,10 @@
 //! the voice's newest lease (`voice/privacy`, `physical_muted`), by the same
 //! 3 s.
 //!
+//! What the lamp is about to say counts too. `pai-act` gives the voice's turn before there is a word
+//! to hear (`act/now`), while the talk's model still writes it. Without that the owner's Update now
+//! switched after 3 s of silence, in the middle of the lamp's way to say that it goes.
+//!
 //! Pure: it is told what was heard and when, and asked at a time.
 use pai_msgs::{Voice, VoiceMute};
 use std::time::Duration;
@@ -39,6 +43,8 @@ pub const STATE_LASTS: Duration = Duration::from_secs(3);
 pub enum Heard {
     /// A piece of text heard (`voice/heard`) or said (`voice/said`).
     Speech,
+    /// The voice's turn is given (`act/now`): the lamp says something, or is about to.
+    Turn,
     /// Its state (`voice/state`).
     State(Voice),
     /// Its mute (`gate/muted`).
@@ -75,7 +81,7 @@ impl Quiet {
 
     pub fn hear(&mut self, heard: Heard, at_ms: u64) {
         match heard {
-            Heard::Speech => self.noise(at_ms),
+            Heard::Speech | Heard::Turn => self.noise(at_ms),
             Heard::State(state) => {
                 if state != Voice::Resting {
                     self.noise(at_ms);
@@ -189,6 +195,19 @@ mod tests {
         resting(&mut quiet, 10 * S, 55 * S);
         assert!(quiet.for_at_least(QUIET, 55 * S - 1).is_err());
         assert_eq!(quiet.for_at_least(QUIET, 55 * S), Ok(()));
+    }
+
+    /// The lamp is asked to say that it is being updated, and its model writes for some seconds:
+    /// silence, but no quiet, until that turn is over.
+    #[test]
+    fn a_turn_given_is_no_quiet_before_its_first_word() {
+        let mut quiet = Quiet::new(0);
+        resting(&mut quiet, 0, 7 * S);
+        quiet.hear(Heard::Turn, S / 2);
+        quiet.hear(Heard::Turn, 3 * S);
+        let long = Duration::from_secs(3);
+        assert!(quiet.for_at_least(long, 5 * S).is_err());
+        assert_eq!(quiet.for_at_least(long, 6 * S), Ok(()));
     }
 
     #[test]

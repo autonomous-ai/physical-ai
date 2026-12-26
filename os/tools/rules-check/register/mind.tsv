@@ -32,6 +32,7 @@ mind/moment.rs ASK_MS	plumbing	the private ask's timeout, 3 s as before; it had 
 mind/now.rs What you don't know yet and would love to:	signal	what a new lamp has not met yet, told as its own wish (0.212); it forbids nothing and gives no order or step, and the model picks (counted 25 Dec: the name asked in 20 of 20 first talks, as bare facts in 6 of 15)
 mind/owed.rs Words that tell only of another one, however like it, don't tell this one.	plumbing	what the question "have they had it?" asks; the model answers it, and a no tells it once more (near-alike ones taken for told: 43 of 85 without it and what else was due, 0 with both)
 mind/owed.rs serve::READ_EVERY	plumbing	the reader thread's longest wait for one message
+mind/owed.rs serve_update::READ_EVERY	plumbing	how often update/status is read: when its word is said is the round's and pai-act's
 mind/owed.rs serve_work::READ_EVERY	plumbing	the reader thread's longest wait for one message
 mind/pages.rs READ_EVERY	plumbing	how often what memory said is taken off the bus's queue while nobody talks, so that a full queue drops nothing; each line reads it anew all the same
 mind/remembered.rs days are YYYY-MM-DD, oldest first, at most 14 of them	plumbing	what pai-memory's own refusal of a span means, told to the model so it can ask again rightly; the limit is memory's
