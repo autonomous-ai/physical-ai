@@ -970,7 +970,7 @@ fn did_ended(skill: &str, last: &str, went: &RunWent) -> bool {
                 did.outcome = pai_msgs::DidOutcome::Refused;
             }
         }
-        let did_it = pai_skills::did::did_it(&told);
+        let did_it = pai_skills::did::did_it(&told, went);
         did_told(
             told,
             refusal.map(|cut| (cut.why.as_str(), cut.by.as_deref())),
@@ -12182,6 +12182,11 @@ mod tests {
                 (went != Went::Did).then_some("hand"),
                 "case {n}: {said}"
             );
+            // The spoken line alone cannot mark the whole skill done.
+            let mut teller = pai_skills::did::Teller::default();
+            teller.begin("says-and-nods", false, &calls, None);
+            let dids = teller.ended("says-and-nods", &said, 1);
+            assert!(!pai_skills::did::did_it(&dids, &ran.went));
             // And the move is told as the step that wasn't made.
             let undone = &ran.went.undone;
             assert_eq!(undone.len(), 1, "case {n}: {undone:?}");

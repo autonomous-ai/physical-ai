@@ -61,6 +61,10 @@ pub fn skills(reply: &serde_json::Value) -> Vec<Skill> {
 pub fn opening(skills: &[Skill], last: impl Fn(&Skill) -> Option<String>, page: &str) -> String {
     let list: Vec<String> = (skills.iter())
         .map(|skill| match last(skill) {
+            Some(ago) if skill.page => format!(
+                "- {}: {} You last asked to start it {ago}.",
+                skill.name, skill.when
+            ),
             Some(ago) => format!("- {}: {} You last did it {ago}.", skill.name, skill.when),
             None => format!("- {}: {}", skill.name, skill.when),
         })
@@ -261,11 +265,12 @@ mod tests {
         assert_eq!(names, ["sip-of-water", "posture", "morning-mail"]);
         assert_eq!(skills[1].steps, ["neck", "trunk"]);
         assert!(skills[2].page && !skills[0].page);
-        let last = |skill: &Skill| (skill.name == "sip-of-water").then(|| "17 min ago".to_owned());
+        let last = |skill: &Skill| (skill.name != "posture").then(|| "17 min ago".to_owned());
         let told = opening(&skills, last, "What they asked of you:\n1. No water.");
         assert!(told.contains(
             "\n- sip-of-water: A hint to drink. You last did it 17 min ago.\n- posture: They sit badly.\n"
         ));
+        assert!(told.contains("Once a morning. You last asked to start it 17 min ago."));
         assert!(told.ends_with("or with: none\n\nWhat they asked of you:\n1. No water."));
     }
 }

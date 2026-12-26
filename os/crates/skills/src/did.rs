@@ -229,18 +229,14 @@ impl Teller {
     }
 }
 
-/// Whether a run told as `dids` did what its skill is for: its words were said, for one that has any,
-/// else something of it was done. A stretch whose hint nobody could hear didn't.
-pub fn did_it(dids: &[LampDid]) -> bool {
-    let done = |did: &&LampDid| did.outcome == DidOutcome::Done;
-    match dids.iter().find(|did| did.what == DidWhat::Spoke) {
-        Some(spoke) => done(&spoke),
-        None => dids.iter().any(|did| done(&did)),
-    }
+/// Only a complete run advances the skill's last-done time. A spoken
+/// line can be complete while another step of the same run failed.
+pub fn did_it(dids: &[LampDid], run: &crate::impulses::RunWent) -> bool {
+    !dids.is_empty()
+        && run.undone.is_empty()
+        && run.ended().0 == pai_msgs::Went::Did
+        && dids.iter().all(|did| did.outcome == DidOutcome::Done)
 }
-
-#[cfg(test)]
-mod tests;
 
 /// A did as Brain v3's `robot/outcome` names it (`docs/brain-v3-contract.md`):
 /// the act, `say`, `move`, `light` or `task`, and the skill that did it when
@@ -287,6 +283,30 @@ mod outcome_tests {
             at_us: 1,
             outcome,
         }
+    }
+
+    #[test]
+    fn the_last_complete_run_requires_every_step_even_with_a_spoken_line() {
+        let mut run = crate::impulses::RunWent::default();
+        let mut steps = [
+            did("dance", DidWhat::Spoke, DidOutcome::Done),
+            did("dance", DidWhat::Moved, DidOutcome::Cut),
+        ];
+        assert!(!did_it(&[], &run));
+        assert!(!did_it(&steps, &run));
+        steps[1].outcome = DidOutcome::Done;
+        assert!(did_it(&steps, &run));
+        assert!(did_it(&steps[1..], &run));
+        run.begun = true;
+        run.spoken = Some(true);
+        run.undone.push(pai_msgs::Undone {
+            what: "light".into(),
+            outcome: pai_msgs::Went::Failed,
+            why: "not_reached".into(),
+            by: None,
+        });
+        assert_eq!(run.ended().0, pai_msgs::Went::Did);
+        assert!(!did_it(&steps, &run));
     }
 
     #[test]
