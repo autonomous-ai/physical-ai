@@ -23,8 +23,8 @@ fn whom(to: Option<To>) -> Option<&'static str> {
         Some(To::Themselves) => "to themselves",
         Some(To::Pet) => "to a pet",
         Some(To::Radio) => "from a radio or a television",
-        Some(To::Nobody) => return None,
-        Some(To::Lamp | To::Stop | To::Wait) | None => "nobody knows to whom",
+        Some(To::Nobody | To::Lamp | To::Stop | To::Wait) => return None,
+        None => "nobody knows to whom",
     })
 }
 
@@ -40,11 +40,17 @@ fn told(
     let mut lines = Vec::new();
     for entry in list.entries.iter().rev() {
         let Some(heard) = &entry.heard else { continue };
-        if entry.at_us <= forgot_us || lately::said_to_it(entry, heard, &list) == Some(true) {
+        let said_to = entry.r#ref.as_deref().and_then(&to);
+        // A "stop" or a "wait" is said to it too, though it opens no talk.
+        let to_it = matches!(said_to, Some(To::Lamp | To::Stop | To::Wait));
+        if entry.at_us <= forgot_us
+            || to_it
+            || lately::said_to_it(entry, heard, &list) == Some(true)
+        {
             break;
         }
         let words = heard.words.as_deref().filter(|_| !heard.care);
-        let whom = whom(entry.r#ref.as_deref().and_then(&to));
+        let whom = whom(said_to);
         // Until the judge has spoken, nobody says it wasn't to the lamp.
         let judged = lately::said_to_it(entry, heard, &list).is_some();
         if let (Some(words), Some(whom), true) = (words, whom, judged) {
@@ -130,7 +136,12 @@ mod tests {
     fn of(entries: Vec<Value>, forgot_s: u64) -> Option<String> {
         let world = json!({"happened": {"n": 99, "entries": entries}});
         let to = |line: &str| {
-            let said = [("l-1", To::Phone), ("l-2", To::Person), ("l-3", To::Nobody)];
+            let said = [
+                ("l-1", To::Phone),
+                ("l-2", To::Person),
+                ("l-3", To::Nobody),
+                ("l-6", To::Stop),
+            ];
             said.iter().find(|(id, _)| *id == line).map(|(_, to)| *to)
         };
         told(&world, to, forgot_s * S, 100 * S)
@@ -165,5 +176,9 @@ mod tests {
         assert_eq!(of(talk(), 97), None);
         assert_eq!(of(talk()[..2].to_vec(), 0), None);
         assert_eq!(of(Vec::new(), 0), None);
+        // "Stop" was to the lamp: what was said before it is no talk it comes into.
+        let mut stopped = talk();
+        stopped.push(heard(99, "l-6", "Stop.", Some(false)));
+        assert_eq!(of(stopped, 0), None);
     }
 }
