@@ -1073,7 +1073,32 @@ async fn a_programs_note_can_forget_nothing() {
     assert!(!offered(0) && offered(2));
 }
 
-/// Why the voice took the line is kept from its ask: a note only for `computer`.
+/// What a person says when a paired computer has opened the line for them is theirs, though a computer is
+/// why it is for the lamp: the world is told that it is answered, and until when, and memory keeps it. A
+/// program's note comes by another way (`mind/hear`), and nobody said that.
+#[tokio::test]
+async fn what_a_person_says_in_a_computers_turn_is_no_note() {
+    let turns = vec![Turn::says(&["At three."])];
+    let mut lamp = OnABus::new(says_all(), turns).await;
+    let said = json!({"words": "when is the meeting?", "opened": "computer"});
+    lamp.heard("h-1.2-3", said);
+    lamp.settled("h-1.2-3", Some("computer"));
+    let by = std::time::Instant::now() + Duration::from_secs(5);
+    while lamp.stage.pieces.lock().unwrap().is_empty() {
+        assert!(std::time::Instant::now() < by, "never answered");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    let told = lamp.mind.talk.lock().unwrap().clone();
+    assert_eq!(told.answers.as_deref(), Some("h-1.2-3"));
+    while lamp.mind.talk.lock().unwrap().at_it {
+        assert!(std::time::Instant::now() < by, "never over");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    let journalled = lamp.stage.journalled.lock().unwrap().len();
+    assert_eq!(journalled, 1, "it is kept");
+}
+
+/// Why the voice took the line is kept from its ask: with nobody's verdict on it, a note only for `computer`.
 #[test]
 fn only_a_computers_line_is_a_note() {
     use pai_msgs::CalledWhy;

@@ -172,9 +172,10 @@ impl Line {
     }
 
     /// Whether nobody said it: a note the lamp or one of its programs wrote (an app's `voice/say`
-    /// to be worded, a hello, a task's news), which the voice hands over as any line.
+    /// to be worded, a hello, a task's news), which is handed over as any line. One that was heard and
+    /// judged ([`Self::was`]) is a person's, also when a paired computer opened it for them.
     pub fn is_note(&self) -> bool {
-        self.why == Some(pai_msgs::CalledWhy::Computer)
+        self.why == Some(pai_msgs::CalledWhy::Computer) && self.was.is_none()
     }
 
     /// Whether an answer to `other` is told the same: all of the line but when it ended, and its words
