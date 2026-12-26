@@ -12,7 +12,7 @@ Its paired room and task check on lamp-dbda is scheduled for 14 December
  humans/familiar ──────┤
  room/presence ────────┤
  name/heard ───────────┤
- hearing/line, call/verdict, voice/state, voice/line, voice/said, voice/playout
+ hearing/line, call/verdict, voice/state, voice/line, voice/said, voice/playout, speaker/played
  gate/muted, gate/senses ───► pai-world ──► world/state  (on change, and once a second)
  tasks/status ─────────┤                         │
  schedule/due ─────────┤                         ├─► the Policy (step 3, its own switch)
@@ -35,9 +35,9 @@ second, each value good for 3 s.
 | `someone_talking` | A person's line heard within the last 2 s, or the ears' speech score at 0.6 or more in a window without the lamp's own voice | `hearing/line`, `ears/classes` |
 | `talking_to` | `lamp` when the newest line somebody said aloud was for the lamp; `each_other` when it wasn't and two or more people are in view; `unknown` otherwise, and 30 s after it was judged. A typed line and a computer's tell nothing of the room | `hearing/line`, and its settled `call/verdict` |
 | `voices_recent` | 0 with no line said aloud in 60 s, 1 with one | `hearing/line` |
-| `lamp_last_spoke_ms_ago` | How long ago the lamp's newest words ended; 0 while the voice says it speaks (a state said within 3 s). Absent until it has spoken | `voice/playout`, `voice/state` leaving `speaking`, a reply's `voice/line` |
+| `lamp_last_spoke_ms_ago` | How long ago the lamp's newest words ended; 0 while the voice says it speaks (a state said within 3 s). Absent until it has spoken | `voice/playout`, `speaker/played`, `voice/state` leaving `speaking`, a reply's `voice/line` |
 | `lamp_last_spoke_kind` | `answer` (a reply to a request), `reminder` (a line with no request within 60 s of a due reminder), `greeting` (never since the voice's hello on `voice/arrival` went, #2825: no program says `voice/arrival`, and pai-world no longer reads it, 21 Dec 2026), `other` | `voice/line`, `schedule/due` |
-| `conversation_open` | A turn under way (listening, thinking or speaking, as the voice said within 3 s), the window open, or a call let out within its 15 s carry | `voice/state`, `name/heard` |
+| `conversation_open` | The lamp listens to a line it knows to be its own, thinks of an answer or speaks (as the voice said within 3 s), the window open, a call let out within its 15 s carry, or somebody is saying a line of that talk: one that began while it was open, or in which the lamp was called. Such a line keeps it open until `call/verdict` says whom it was for (contract 0.318). Any other line, a television's too, opens nothing | `voice/state`, `name/heard`, `hearing/turn`, `call/verdict` |
 | `window_left_ms` | What is left of the voice's 20 s window after the lamp's newest words, as pai-voice runs it under `PAI_SIMPLE_CALL`: after answers and after its own reminders alike (the product owner, #9133). 20,000 while the lamp speaks, 0 when shut. A voice gone or begun again takes its window with it | as `lamp_last_spoke_ms_ago` |
 | `tasks_running` | Agent tasks working, starting or installing | `tasks/status` |
 | `privacy` | The privacy slide: `open`, `closed`, or `unknown` when the gate hasn't said it within 1.5 s or can't read it. A lamp shut by a mute alone has its slide `open`. Never guessed open | `gate/senses` |
@@ -157,6 +157,7 @@ On the Brain v3 branch (`docs/brain-v3-contract.md`), `world/state` adds these f
 | `pat` | `{contact_id, began_us, resting}`: a hand is patting the head now; absent once it is let go | `controls/pet` |
 | `mind` | `{at_us, thinking, why, since_us, attends, aware, saw, felt, withheld}`: whether the mind can think, what it attends to and what it noticed (0.162), passed on as it said it (contract 0.152), times on its own clock. Once it has said nothing for 3 s, `why` is `gone`; also when it hasn't spoken since pai-world began. Absent only for the first 3 s of pai-world, until the mind has spoken: not known yet. What it noticed goes with a forget | `mind/state` |
 | `talk` | `{line, since_us, said, withheld}`: the person's line the lamp answers now, since when, and the answer so far (contract 0.162): the one the talk says that it is at, else the one `voice/now` names, each within its 3 s. `said` is `talk/state`'s when that is about the same line, else empty, and empty once memory forgot something since it began. Each new word is a new moment | `voice/now`, `talk/state` |
+| `looking` | `[{line, since_us}]`: the lines something is looked up on the web for, and since when (contract 0.315), from the look's start until the talk has told what came or let go of it, also while the lamp answers nobody. No words | `talk/state` |
 
 `signals`, `happened` and `memory` stay on the lamp, and `pai-skills` takes them out of `world/state` before a skill sees it. No model is told `signals` as a whole: the mind names each field it takes. A message is never longer than the bus takes: the oldest entries of `happened` go first.
 

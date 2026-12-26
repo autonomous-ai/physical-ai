@@ -293,11 +293,7 @@ mod tests {
         for direction in steps(-10) {
             let mut last = f64::MIN;
             for energy in steps(0) {
-                let dials = Dials {
-                    energy,
-                    warmth: 0.0,
-                    direction,
-                };
+                let dials = Dials::new(energy, 0.0, direction);
                 let shown = look(dials);
                 let up = -shown.pose.head_pitch;
                 assert_eq!(shown.pose, height(-up), "{dials:?}");

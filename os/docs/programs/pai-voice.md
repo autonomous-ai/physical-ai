@@ -93,8 +93,8 @@ From the hardware: microphone 2.
 | `apps/said` | – | no program |
 | `chat/out` | – | `pai-cloud` |
 | `devices/ask` | – | `pai-cloud` |
-| `hearing/line` | event | `pai-body`, `pai-eyes`, `pai-memory`, `pai-mind`, `pai-setup`, `pai-skills`, `pai-thought`, `pai-update`, `pai-world` |
-| `hearing/turn` | kept | `pai-mind`, `pai-world` |
+| `hearing/line` | event | `pai-act`, `pai-body`, `pai-eyes`, `pai-memory`, `pai-mind`, `pai-setup`, `pai-skills`, `pai-thought`, `pai-update`, `pai-world` |
+| `hearing/turn` | kept | `pai-light`, `pai-mind`, `pai-world` |
 | `light/reached` | – | `pai-light`, `pai-skills` |
 | `memory/rules` | – | `pai-skills` |
 | `mic1/audio` | – | `pai-control`, `pai-ears`, `pai-name` |
@@ -122,7 +122,7 @@ From the hardware: microphone 2.
 | `voice/said` | – | `pai-name`, `pai-peek`, `pai-stop`, `pai-world` |
 | `voice/sentence` | event | `pai-mind`, `pai-name`, `pai-stop` |
 | `voice/sound` | – | `pai-expression` |
-| `voice/state` | – | `pai-body`, `pai-ears`, `pai-expression`, `pai-eyes`, `pai-mind`, `pai-peek`, `pai-selftest`, `pai-setup`, `pai-skills`, `pai-stop`, `pai-world` |
+| `voice/state` | – | `pai-body`, `pai-ears`, `pai-expression`, `pai-eyes`, `pai-gate`, `pai-light`, `pai-mind`, `pai-peek`, `pai-selftest`, `pai-setup`, `pai-skills`, `pai-stop`, `pai-world` |
 | `voice/stt` | – | no program |
 | `voice/timing` | – | `pai-expression` |
 | `voice/turn` | – | `pai-mind`, `pai-peek` |
@@ -135,7 +135,7 @@ To the hardware: the speaker.
 
 | It answers | Asked by |
 |---|---|
-| `voice/say` | `pai-body`, `pai-cloud`, `pai-mind`, `pai-seen`, `pai-skills` |
+| `voice/say` | by the design, not seen in the code: `pai-body`, `pai-mind`, `pai-skills` |
 | `voice/talk` | no program |
 
 | It asks | Answered by |
@@ -144,7 +144,7 @@ To the hardware: the speaker.
 | `memory/recall` (the design's; not seen in the code) | `pai-memory` |
 | `mind/hear` | `pai-mind` |
 | `schedule/call` | `pai-schedule` |
-| `search/ask` | `pai-search` |
+| `search/ask` (the design's; not seen in the code) | `pai-search` |
 | `skills/call` | `pai-skills` |
 | `tasks/forget_sessions` | `pai-tasks` |
 | `voice/talk` | – |

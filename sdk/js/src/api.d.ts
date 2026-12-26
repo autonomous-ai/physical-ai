@@ -53,7 +53,7 @@ export declare const topics: {
   readonly body_gaze_command: Topic<"body/gaze_command", unknown>;
   /** What became of one of the body's gestures: its `name` (the clip's, the body's own `idle` and shifts included) and `state`, `began`, `over` (played out, replaced, or the run stopped) or `dropped` (a… */
   readonly body_gesture: Topic<"body/gesture", BodyGesture>;
-  /** Whether a hand is pushing the lamp now, as the body feels it (`pushed`), and when that push began on the body's own clock (`since_us`, 0 when not pushed); said with every step pai-body passes on th… */
+  /** Whether a hand is pushing the lamp now, as the body feels it (`pushed`), and when that push began on the body's own clock (`since_us`, 0 when not pushed); `wanted`, left out otherwise: the body can… */
   readonly body_hand: Topic<"body/hand", Hand>;
   /** Each joint's `name`, `position` (rad), `velocity` (rad/s), and `effort`, which here is the share of its full strength each servo reports (0 to 1), not newton metres. */
   readonly body_joint_states: Topic<"body/joint_states", JointState>;
@@ -71,7 +71,7 @@ export declare const topics: {
   readonly body_move_request: Topic<"body/move/request", BodyMoveRequest>;
   /** What the body's head and arm really play (stage 1, seam 1), from `pai-body.service` alone (`BodyNow::WRITERS`): `ask`, the id of the `body/move` ask that plays, or null; `reflex`, `called` while th… */
   readonly body_now: Topic<"body/now", BodyNow>;
-  /** Where the lamp's own body is (`pai-posture`): `stand` (`folded`, `rising`, `standing`, `folding`), `share` from folded 0 to standing 100, `aim` (`yaw_rad`, `pitch_rad`, finite, within a turn), `mov`… */
+  /** Where the lamp's own body is (`pai-posture`): `stand` (`folded`, `rising`, `standing`, `folding`), `share` from folded 0 to standing 100, `waits_for_hand` (left out otherwise: it lies as it fell an… */
   readonly body_posture: Topic<"body/posture", BodyPosture>;
   /** body/request */
   readonly body_request: Topic<"body/request", unknown>;
@@ -627,7 +627,7 @@ export type BodyNow = { ask?: string | null; reflex?: string | null; other?: boo
 export type BodyOffsets = { base_yaw: number; shoulder: number; elbow: number; head_roll: number; head_pitch: number };
 
 /** Where the lamp's own body is (`body/posture`), from the joints' raw angles and the body's folded and standing poses. */
-export type BodyPosture = { stand: Stand; share: number; aim: Aim; moving: boolean; at_us: number; since_us?: number; asked?: AskedStand | null; by_hand?: boolean };
+export type BodyPosture = { stand: Stand; share: number; aim: Aim; moving: boolean; at_us: number; since_us?: number; asked?: AskedStand | null; by_hand?: boolean; waits_for_hand?: boolean };
 
 /** A call between the lamp and its brain, said once it answered (`brain/calls`): the service keeps its own transport, which checks its caller; this is its receipt. */
 export type BrainCall = { kind: BrainCallKind; caller: string; outcome: string; bytes_in: number; bytes_out: number; ms: number; at_unix_ms: number };
@@ -684,6 +684,9 @@ export type Claim = { source: string; priority: Priority; clock_id: string; unti
 
 /** Microseconds on this machine's CLOCK_MONOTONIC, never a publisher's private process clock or Unix time. */
 export type ClockStamp = { clock_id: string; at_us: number; sequence: number };
+
+/** How a feeling comes over time (contract 0.327), whatever it is. */
+export type Comes = "steady" | "around" | "in_bursts";
 
 /** One consent as `consent::allowed` reads its file, and what a reader needs beside it: who kept it, when, and whether there is a file at all. */
 export type Consent = { allowed: boolean; no?: boolean; by?: string | null; at_unix_s?: number | null; gone?: boolean };
@@ -744,7 +747,7 @@ export type DevicesEvent = { device_id: string; device_type: DeviceType; event: 
 export type Diagnostic = { level: Level; name: string; message: string; values: Array<KeyValue> };
 
 /** What a feeling is made of (the living lamp, #12872): the movement and the light read the same three, so that they say one thing. */
-export type Dials = { energy: number; warmth: number; direction: number };
+export type Dials = { energy: number; warmth: number; direction: number; comes?: Comes };
 
 /** What the person was last seen doing, as a coarse kind: never the raw label ("eating burger"). */
 export type Doing = "drinking" | "eating" | "break" | "none";
@@ -866,7 +869,7 @@ export type Gesture = "tap" | "double_tap" | "multi_tap" | "long_press" | "pet";
 export type GestureState = "began" | "over" | "dropped";
 
 /** Whether a hand is pushing the lamp now (`body/hand`), as the body feels it: a head or base joint that met resistance and is held where it gave way, for as long as it is held. */
-export type Hand = { pushed: boolean; since_us: number };
+export type Hand = { pushed: boolean; since_us: number; wanted?: boolean };
 
 /** Where a hand-over stands (`VoiceDecision::stage`). */
 export type HandStage = "prepared" | "started" | "declined";
@@ -1299,7 +1302,7 @@ export type SpeakerCheckRequest = { id: string; occasion: string };
 export type SpeakerPlay = { of?: string | null; from: number; last?: boolean; drop?: boolean };
 
 /** What of an ask was heard, and when (`speaker/played`): about every 20 ms while it sounds, and as it ends. */
-export type SpeakerPlayed = { of?: string | null; from: number; to: number; start_us: number; end_us: number; level: number; ended?: PlayedEnd | null };
+export type SpeakerPlayed = { of?: string | null; from: number; to: number; start_us: number; end_us: number; level: number; coming?: Array<number>; ended?: PlayedEnd | null };
 
 /** A passive observation, never a request to change the mixer. */
 export type SpeakerState = { stamp: ClockStamp; session_id: string; mute_generation: number; volume_raw?: number | null; muted: boolean };
@@ -1334,7 +1337,10 @@ export type StepKind = "call" | "reply" | "error" | "prompt";
 export type StoodUp = { sitting_s: number; side?: Side | null };
 
 /** "Stop", "wait" or "hold on" was heard in what the microphone hears (`stop/heard`, #828): by `pai-stop`, the stop model (`stop.onnx`) as its own sense (contract 0.50). */
-export type StopHeard = { score: number; ago_ms: number; word?: StopWord | null };
+export type StopHeard = { score: number; ago_ms: number; word?: StopWord | null; over?: StopOver };
+
+/** What a stop word was said over (`StopHeard::over`). */
+export type StopOver = { words: boolean; move: boolean };
 
 /** What a stop word asks: "stop" ends it, "wait" and "hold on" pause it. */
 export type StopWord = "stop" | "pause";

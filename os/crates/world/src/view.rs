@@ -1189,8 +1189,42 @@ impl World {
         self.grown.drawn = Some((at_us, light));
     }
 
-    /// `hearing/turn`: a pause begun is news.
+    /// The hearing is gone, or began again: nobody will say what becomes of a line it was at. One whose
+    /// words are there waits for the mind alone.
+    pub fn hearing_gone(&mut self) {
+        let pending = &self.pending;
+        (self.open_lines).hearing_gone(|line| pending.iter().any(|whole| whole == line));
+    }
+
+    /// Which start of the hearing says the turns.
+    pub fn hearing_boot(&mut self, boot: &str) {
+        if self.hearing_boot != boot {
+            boot.clone_into(&mut self.hearing_boot);
+        }
+    }
+
+    /// The start of the hearing that still owes the words of a line that has ended. Another start
+    /// never says them, and says nothing at all before somebody speaks.
+    pub fn owed_by_hearing(&self) -> Option<&str> {
+        let whole = |line: &str| self.pending.iter().any(|pending| pending == line);
+        (self.open_lines.owes_words(whole)).then_some(self.hearing_boot.as_str())
+    }
+
+    /// The mind is gone, or began again: it judges each line once, so nobody will say whom one that
+    /// has ended was for. One still being said the new one judges.
+    pub fn mind_gone(&mut self) {
+        self.open_lines.mind_gone();
+    }
+
+    /// `hearing/turn`: a pause begun is news. The hearing says a line's end again once its words are
+    /// read, and somebody may be in their next one by then: that one is the room's turn.
     pub fn hearing_turn(&mut self, turn: &HearingTurn, at_us: u64) {
+        let open = self.of_a_talk(at_us);
+        self.open_lines.told(turn, open, at_us);
+        if self.open_lines.another_is_said(&turn.line, at_us) {
+            return;
+        }
+        self.signals.turn(turn, at_us);
         let was = self.grown.turn.map(|(_, was)| was.state);
         self.grown.turn = Some((
             at_us,
@@ -1207,6 +1241,10 @@ impl World {
     /// `hearing/line`, once it is over: news when someone was turned to the
     /// lamp as it was said, as the line itself says (`faced`, contract 0.141).
     pub fn hearing_line(&mut self, line: &LineSeen, at_us: u64) {
+        // Its second reading, or the voice telling it again: nobody spoke then.
+        if self.grown.happened.was_heard(&line.line) {
+            return;
+        }
         if line.worded {
             self.grown.spoke(at_us);
         }
@@ -1243,6 +1281,10 @@ impl World {
 
     /// `call/verdict`: whether a line was for the lamp, once it is settled.
     pub fn verdict(&mut self, verdict: &pai_msgs::CallVerdict, at_us: u64) {
+        // One said again for the line's second reading: another line may have been judged since.
+        if verdict.again.is_some() {
+            return;
+        }
         self.judged(verdict, at_us);
         self.grown.happened.judged(verdict);
         self.signals.verdict(verdict);

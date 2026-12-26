@@ -1670,6 +1670,7 @@ fn when_a_line_began_is_known_by_its_id() {
         start_us,
         words: None,
         until_us: None,
+        person_sure: None,
         sound: None,
         opened: None,
         care: false,

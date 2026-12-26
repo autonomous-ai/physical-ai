@@ -1,0 +1,196 @@
+//! The way to the speaker for one ask's sound: what to say on `speaker/play` now, from what is in
+//! hand and what `speaker/played` told.
+//!
+//! The sound that is ahead stays here, and only a little is handed over ([`AHEAD`]), so that a stop
+//! has little to drop. Each piece goes once, as the bus says whether it arrived. Its newest goes again
+//! ([`Way::again`]) only once nothing is told of it any more: what told its end was lost, or `pai-sound`
+//! started anew, and neither may leave the ask without an end. `pai-sound` tells the same block by its
+//! `from` and passes it over, and an ask it doesn't know that doesn't begin at its first sample it ends
+//! as failed.
+use pai_msgs::{Audio, PlayedEnd, SpeakerPlay, SpeakerPlayed};
+
+const A_MS: usize = Audio::SPEAKER_SAMPLE_RATE as usize / 1_000;
+/// The samples of one block: 20 ms.
+pub const BLOCK: usize = 20 * A_MS;
+/// The most samples handed over and not told as heard: 160 ms. What was heard is told up to 20 ms
+/// late and read up to 20 ms after that, so at least 120 ms are really in hand, and a busy moment
+/// makes no gap in a word.
+pub const AHEAD: u64 = (8 * BLOCK) as u64;
+/// What is in hand before the first of it goes: 350 ms, as the old voice has it
+/// (`--playout-start-ms`), so that a slow service doesn't break the first word.
+pub const LEAD: usize = 350 * A_MS;
+
+/// One message for `speaker/play`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Block {
+    pub header: SpeakerPlay,
+    /// S16LE.
+    pub samples: Vec<u8>,
+}
+
+/// One ask's sound, from the service to the loudspeaker.
+#[derive(Debug)]
+pub struct Way {
+    of: String,
+    /// What has come and isn't handed over, from sample `sent`.
+    hand: std::collections::VecDeque<i16>,
+    /// How many of its samples `pai-sound` took.
+    sent: u64,
+    /// How many were heard, as told.
+    heard: u64,
+    /// Up to here it goes on at once, a full block or not: a part of the words ends there, and the next
+    /// may be long in coming.
+    at_once: u64,
+    /// Nothing more comes.
+    whole: bool,
+    /// `pai-sound` was handed the `last`.
+    last_sent: bool,
+    dropped: bool,
+    /// `pai-sound` was handed the drop.
+    drop_sent: bool,
+    /// What went last, to say again.
+    newest: Option<Block>,
+    ended: Option<PlayedEnd>,
+}
+
+impl Way {
+    pub fn new(of: &str) -> Self {
+        Self {
+            of: of.to_owned(),
+            hand: std::collections::VecDeque::new(),
+            sent: 0,
+            heard: 0,
+            at_once: 0,
+            whole: false,
+            last_sent: false,
+            dropped: false,
+            drop_sent: false,
+            newest: None,
+            ended: None,
+        }
+    }
+
+    /// The next of its sound, as the service sent it.
+    pub fn sound(&mut self, samples: &[i16]) {
+        if !self.dropped && !self.whole {
+            self.hand.extend(samples);
+        }
+    }
+
+    /// A sentence ends here: none of it waits for what follows.
+    pub fn pause(&mut self) {
+        self.at_once = self.sent + self.hand.len() as u64;
+    }
+
+    /// All its sound has come. With none at all it is over: the speaker has nothing to tell of it.
+    pub fn whole(&mut self) {
+        self.whole = true;
+        if self.sent == 0 && self.hand.is_empty() {
+            self.ended.get_or_insert(PlayedEnd::Whole);
+        }
+    }
+
+    /// It ends here: nothing more of it is to be heard.
+    pub fn stop(&mut self) {
+        self.dropped = true;
+        self.hand.clear();
+        // None of it was handed over, so there is nobody to ask what became of it.
+        if self.sent == 0 {
+            self.ended.get_or_insert(PlayedEnd::Dropped);
+        }
+    }
+
+    /// Whether any of it is on its way to the loudspeaker.
+    pub fn under_way(&self) -> bool {
+        self.sent > 0
+    }
+
+    /// How many of its samples were heard.
+    pub fn heard(&self) -> u64 {
+        self.heard
+    }
+
+    /// How it ended, once it has.
+    pub fn ended(&self) -> Option<PlayedEnd> {
+        self.ended
+    }
+
+    /// Nobody reads `speaker/play`: no `pai-sound` is there, so no end of it comes.
+    pub fn nobody(&mut self) {
+        self.ended.get_or_insert(PlayedEnd::Failed);
+    }
+
+    /// `speaker/played` came. That of another ask changes nothing.
+    pub fn played(&mut self, played: &SpeakerPlayed) {
+        if played.of.as_deref() != Some(&self.of) || self.ended.is_some() {
+            return;
+        }
+        self.heard = self.heard.max(played.to.min(self.sent));
+        self.ended = played.ended;
+    }
+
+    /// What is to be said now. The same until [`Way::taken`] says that it was taken.
+    pub fn due(&self) -> Option<Block> {
+        if self.ended.is_some() {
+            return None;
+        }
+        if self.dropped {
+            return (!self.drop_sent).then(|| self.block(0, false, true));
+        }
+        self.next()
+    }
+
+    /// What went last, to be said again, as nothing is told of it any more.
+    pub fn again(&self) -> Option<Block> {
+        if self.ended.is_some() {
+            return None;
+        }
+        if self.dropped {
+            return Some(self.block(0, false, true));
+        }
+        self.newest.clone()
+    }
+
+    fn next(&self) -> Option<Block> {
+        let begins = self.sent == 0;
+        if begins && !self.whole && self.hand.len() < LEAD {
+            return None;
+        }
+        let of_it = self.hand.len().min(BLOCK);
+        let last = self.whole && of_it == self.hand.len();
+        // Less than a block waits for the rest of it, unless none comes, or not soon.
+        let fits = self.sent - self.heard + (of_it as u64) <= AHEAD;
+        let ends = of_it > 0 && self.sent + of_it as u64 <= self.at_once;
+        let has = of_it == BLOCK || ends || last && !self.last_sent;
+        (has && fits).then(|| self.block(of_it, last, false))
+    }
+
+    fn block(&self, samples: usize, last: bool, drop: bool) -> Block {
+        let samples = self.hand.iter().take(samples);
+        Block {
+            header: SpeakerPlay {
+                of: Some(self.of.clone()),
+                from: self.sent,
+                last,
+                drop,
+            },
+            samples: samples.flat_map(|sample| sample.to_le_bytes()).collect(),
+        }
+    }
+
+    /// `pai-sound` took `block`, which [`Way::due`] gave.
+    pub fn taken(&mut self, block: Block) {
+        self.drop_sent |= block.header.drop;
+        if block.header.drop {
+            return;
+        }
+        let samples = block.samples.len() / 2;
+        self.hand.drain(..samples.min(self.hand.len()));
+        self.sent += samples as u64;
+        self.last_sent |= block.header.last;
+        self.newest = Some(block);
+    }
+}
+
+#[cfg(test)]
+mod tests;

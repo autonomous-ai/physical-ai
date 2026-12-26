@@ -156,6 +156,7 @@ impl Stops {
             score,
             ago_ms: 0,
             word: None,
+            over: pai_msgs::StopOver::default(),
         })
     }
 }

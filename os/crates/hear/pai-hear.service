@@ -1,13 +1,14 @@
-# lampOS hearing (docs/pai-hear.md): the microphone's sound (mic2/audio) into lines of words. While pai-voice still
-# hears for the lamp it says them on hear2/turn and hear2/line, which only the comparison reads.
-# Kept here, not in deploy/product, until it takes the old voice's place: beside it, each line costs its
-# speech to text twice.
+# lampOS hearing (docs/pai-hear.md): the microphone's sound (mic2/audio) into lines of words.
+# Kept here, not in deploy/product, until it takes the old voice's place. The comparison beside that voice starts it by
+# hand with --beside.
 [Unit]
 Description=lampOS hearing (pai-hear)
 PartOf=pai.target
 # Not before setup has finished (#806). The target's own condition holds back none of its parts.
 ConditionPathExists=/var/lib/pai-setup/done
-After=pai-voice.service
+# Both say hearing/turn and hearing/line.
+Conflicts=pai-voice.service
+After=pai-sound.service
 StartLimitIntervalSec=0
 
 [Service]
