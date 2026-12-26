@@ -268,7 +268,16 @@ impl Asks {
     pub fn lives_by(&self, now_us: u64) -> Option<Light> {
         let theirs = |held: &&ForAWhile| {
             let shows = held.shown_us.is_some() && now_us < held.request.claim.until_us;
-            held.until == Some(Until::Nobody) && shows
+            // A personal command can end it after renew, before this
+            // list is pruned on the next look. Its claim may still have time.
+            let active = || {
+                held.request
+                    .id
+                    .as_deref()
+                    .and_then(|id| self.requests.goes_on(id))
+                    == Some(true)
+            };
+            held.until == Some(Until::Nobody) && shows && active()
         };
         let held = self.for_a_while.iter().rev().find(theirs)?;
         Some(held.request.light.clone())
