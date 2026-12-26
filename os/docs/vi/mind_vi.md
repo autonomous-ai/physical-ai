@@ -109,7 +109,7 @@ người đồng ý ở câu sau) thuộc #11875, không nằm trong danh sách 
   thì không phải lệnh dừng (một tiếng lách cách): hết tạm dừng, câu đó được chốt là không dừng cũng không tạm dừng, và
   câu trả lời được nói tiếp như sau mọi âm thanh như vậy, kể cả khi lệnh tạm dừng đã làm đèn im trước khi
   câu đó bắt đầu. Nếu không đọc được âm thanh, hoặc chỉ có bộ
-  nhận dạng hay bỏ sót tiếng "stop" nhỏ đọc được (`words_unknown`), thì vẫn tạm dừng.
+  nhận dạng hay bỏ sót tiếng "stop" nhỏ đọc được (`words_unknown`), thì đó là một lời bảo dừng, và câu trả lời kết thúc.
 - **Câu trả lời** đi ra qua **`act/ask`** từng đoạn, mỗi câu trả lời là một lời nói (`talk`, hợp đồng
   0.153, 0.160), và `pai-act` chuyển từng đoạn cho giọng nói: bộ óc tự bắt đầu khi `pai-mind` chốt câu đó là nói với đèn, với lời mà `hearing/line` có. Mỗi
   đoạn là những gì viết thêm từ đoạn trước, nhiều nhất 900 byte, đoạn cuối có `ended`. Giọng nói nói

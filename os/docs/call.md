@@ -171,12 +171,12 @@ by a model, with the words as backup, and `pai-call` decides.
   needn't be over for it: at its next pause the model is asked whom the words so far were said to, told of the sound, and what it
   says of the word counts there and then. Where `hearing/heard` says that no line has it, nobody spoke, and
   it is known at once. A word nobody can judge any more (`pai-hear` is gone, or the gate holds for one that was never read
-  here) is a stop, said with no line. With no word in the sound it was none (a click); where nobody could read it, it is a pause.
+  here) is a stop, said with no line. With no word in the sound it was none (a click); where nobody could read it, it is a stop too.
   **Where the words name neither** ("So." for a "Stop!" over a light show, the test lamp, 26 Dec),
   they are something else, or they are written wrong. Neither the sound nor the words can tell: the
   name said by itself scores as high as a stop does. So the model that is asked whom the line was said
   to is told what the sound was like, and may answer `stop` or `wait` too, or `own` for the lamp's own voice
-  ([mind.md](mind.md#was-it-said-to-me)). The hold goes on until it has answered. With no answer it is a pause. Of a line that
+  ([mind.md](mind.md#was-it-said-to-me)). The hold goes on until it has answered. With no answer it is a stop: a pause is only ever a "wait" that somebody said. Of a line that
   didn't sound like a stop, `stop` is no answer.
   "Hey Lamp" itself sets the stop model off (4 of
   8 calls on a test lamp on 24 December), so a stop word heard up

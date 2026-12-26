@@ -824,7 +824,7 @@ impl Call {
             if line.unsure && !heard.words_unknown {
                 self.was_no_stop(index);
             }
-            self.was_a_pause(index, now_us);
+            self.nobody_can_say(index, now_us);
             return;
         };
         // Asked before a stop was heard in it, the model was told nothing of that.
@@ -860,8 +860,12 @@ impl Call {
                 line.judged = false;
                 line.opening = asked::opening(words);
             }
-            // It was "wait": the pause stands.
-            (Some(CallKind::Pause), Some(CallKind::Pause)) if line.unsure => {}
+            // It was "wait": said, now that it is known.
+            (Some(CallKind::Pause), Some(CallKind::Pause)) if line.unsure => {
+                line.unsure = false;
+                let (id, start_us) = (line.id.clone(), line.start_us);
+                self.say(id, start_us, CallKind::Pause, now_us);
+            }
             (_, Some(kind)) => {
                 if kind == CallKind::Stop {
                     line.unsure = false;
@@ -889,7 +893,7 @@ impl Call {
             (None, None) => line.opening = asked::opening(words),
         }
         self.was_another_name(index);
-        self.was_a_pause(index, now_us);
+        self.nobody_can_say(index, now_us);
     }
 
     /// The line at `index` was called by its first words, and has another name now that they are whole:
@@ -903,13 +907,14 @@ impl Call {
         }
     }
 
-    /// The line at `index` is over, and what the model heard in it is taken for a pause: said, now
-    /// that it is known.
-    fn was_a_pause(&mut self, index: usize, now_us: u64) {
+    /// The line at `index` is over, and nothing tells what the stop word heard in it was: it was a stop, as one in no
+    /// line is. Never a "wait": the lamp is told of that as something somebody said (contract 0.346).
+    fn nobody_can_say(&mut self, index: usize, now_us: u64) {
         let line = &mut self.lines[index];
-        if std::mem::take(&mut line.unsure) && line.asked == Some(CallKind::Pause) {
-            let (id, start_us) = (line.id.clone(), line.start_us);
-            self.say(id, start_us, CallKind::Pause, now_us);
+        if line.unsure {
+            line.asked = None;
+            line.unsure = false;
+            self.ask(index, CallKind::Stop, now_us);
         }
     }
 
@@ -929,7 +934,7 @@ impl Call {
     }
 
     /// The model took the line at `index` for the stop or the "wait" its sound was like: said as any
-    /// other. Where it gave no answer, what was heard stands, a pause, as where no word came.
+    /// other. Where it gave no answer, what was heard stands, a stop, as where no word came.
     fn asks_by_the_model(&mut self, index: usize, now_us: u64) {
         let line = &mut self.lines[index];
         if !line.heard || line.judged {
@@ -939,7 +944,7 @@ impl Call {
             // Of a sound already known it is no new stop: that one was told. A line in which none was
             // heard has its words alone.
             Some(Answer::Asks(kind)) if line.sound_open || line.words_known_us == 0 => kind,
-            Some(Answer::NobodyKnows) if line.sound_open => CallKind::Pause,
+            Some(Answer::NobodyKnows) if line.sound_open => CallKind::Stop,
             _ => return,
         };
         self.ask(index, kind, now_us);
