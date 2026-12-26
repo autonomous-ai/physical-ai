@@ -546,6 +546,62 @@ fn it_thinks_from_the_end_of_a_line_for_it_until_its_answer_is_heard() {
     assert_eq!(room.desk.state(), Voice::Resting);
 }
 
+/// `voice/now` names a line from when it is settled as said to the lamp (contract 0.120), so `pai-act` gives a remark
+/// of the lamp's own no turn between a question and its answer; and until that answer is over.
+#[test]
+fn it_answers_a_line_from_when_that_is_known_to_be_for_it() {
+    let mut room = Room::new();
+    room.desk.talks(of_line("l-1", TurnState::Speaking, None));
+    room.desk.judged(&early("l-1"));
+    assert_eq!(room.desk.answers(), None, "it may turn out to be nobody's");
+    room.desk
+        .talks(of_line("l-1", TurnState::Ended, Some(true)));
+    room.desk.judged(&verdict("l-1", true));
+    assert_eq!(
+        room.desk.answers(),
+        Some(("l-1", true)),
+        "nothing is asked yet"
+    );
+    room.desk.ask(minds("a"), line("t-a")).unwrap();
+    assert_eq!(room.steps(3), ["a: begun"]);
+    assert_eq!(room.desk.answers(), Some(("l-1", false)));
+    room.steps(100);
+    assert_eq!(room.desk.answers(), None);
+    room.desk.judged(&verdict("l-2", false));
+    assert_eq!(room.desk.answers(), None, "said to somebody else");
+}
+
+/// Each line is settled by itself. One said earlier but settled later isn't the one it owes an answer, whether the
+/// newer one is settled too or still being said (Reviewer 4 on #12992): both answers would wait for each other.
+#[test]
+fn an_older_line_settled_later_takes_no_newer_ones_place() {
+    let settled = |line: &str, ended_us: u64| CallVerdict {
+        ended_us: Some(ended_us),
+        ..verdict(line, true)
+    };
+    let mut room = Room::new();
+    room.desk.judged(&settled("l-2", 2 * S));
+    room.desk.judged(&settled("l-1", S));
+    assert_eq!(room.desk.answers(), Some(("l-2", true)));
+    room.desk.judged(&settled("l-3", 3 * S));
+    assert_eq!(room.desk.answers(), Some(("l-3", true)));
+
+    let mut room = Room::new();
+    for line in ["l-1", "l-2"] {
+        room.desk.talks(of_line(line, TurnState::Speaking, None));
+    }
+    room.desk.judged(&early("l-2"));
+    room.desk.judged(&settled("l-1", S));
+    assert_eq!(room.desk.state(), Voice::Listening);
+    room.desk.judged(&settled("l-2", 2 * S));
+    assert_eq!(room.desk.answers(), Some(("l-2", true)));
+    // A call that was never settled holds up no later line.
+    room.desk.judged(&early("l-2"));
+    room.desk.talks(of_line("l-3", TurnState::Speaking, None));
+    room.desk.judged(&settled("l-3", 3 * S));
+    assert_eq!(room.desk.answers(), Some(("l-3", true)));
+}
+
 /// Somebody calls it over its own words: they are silent, and it listens. An answer that sounds in a pause of its
 /// line is speaking.
 #[test]
@@ -648,6 +704,16 @@ fn it_thinks_no_longer_once_no_answer_comes() {
         room.desk.decided(&decision(said, "l-1", &[]));
         assert_eq!(room.desk.state(), is);
     }
+    // Its answer is over, and none of it came here.
+    let mut over = decision(true, "l-1", &[]);
+    over.over = Some(pai_msgs::AnswerOver::Cut);
+    let mut room = Room::new();
+    room.desk.judged(&verdict("l-1", true));
+    room.desk.decided(&over);
+    assert_eq!(
+        (room.desk.state(), room.desk.answers()),
+        (Voice::Resting, None)
+    );
     // A line it heard half of before the hearing went; one that was heard out still gets its answer.
     for (heard, is) in [
         (early("l-1"), Voice::Resting),

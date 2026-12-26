@@ -451,7 +451,7 @@ and none of the skills' own (`crate::use_skill`):
 
 `PAI_SCHEDULE_TOOLS=on` enables Schedule's tools:
 `set_timer`, `set_reminder`, `repeat_reminder`, `list_reminders`,
-`cancel_reminder`, `snooze_reminder` and `move_reminder`. Voice declares them from Schedule's own
+`cancel_reminder`, `snooze_reminder`, `move_reminder` and `change_timer`. Voice declares them from Schedule's own
 catalog, still needs `PAI_ACTIONS_DIR`, and never takes one of these names from a
 `tools.json`. `off`, `ON`, `true`, `1` and padded values do not
 enable anything. The normal catalog and ordinary Written wire messages stay
