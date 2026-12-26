@@ -613,13 +613,12 @@ can't, nobody would ever ask a standing lamp down. So `pai-act` asks `fold` in i
 (`fold.rs`), when all of these hold:
 
 - **The mind can't think:** `world/state`'s `signals.mind` says so, with why (contract 0.152); `pai-world` says `gone`
-  there once the mind has said nothing for 3 s. With no `mind` there it isn't known yet, and nothing is asked. With no
-  fresh `world/state` it is `no_world`: the mind has nothing to think by.
+  there once the mind has said nothing for 3 s. With no `mind` there it isn't known yet, and nothing is asked.
 - **Nobody is there:** `world/state`'s own word (`opening::from_world` reads `Away`; one that doesn't
-  know counts as nobody). While no fresh one is there (`pai-world` is gone, and the stream can't think
-  without it), the eyes' own: `room/presence`, a glance away held for 20 s (`pai_msgs::HeldPresence`,
-  as every reader). With neither, nothing is asked: with the camera closed, `pai-world` starting again
-  would fold the lamp in front of someone. With someone there the lamp stays as it is, so one failed step never folds it
+  know counts as nobody). Its `here` is sight and hearing together (contract 0.324). While no fresh one is
+  there nobody knows, and nothing is asked: the eyes alone would miss somebody who only speaks. `pai-world`
+  is started again every 2 s for as long as it takes; should it never stay up, the lamp stands until the body
+  folds it for a warm arm ([body.md](body.md)). With someone there the lamp stays as it is, so one failed step never folds it
   in front of them.
 - **The lamp stands**, by `body/posture`'s own word, nothing plays or waits on the head, and nothing holds it.
 

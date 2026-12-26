@@ -304,7 +304,6 @@ pub struct Act {
     hold: Subscriber,
     world: Subscriber,
     posture: Subscriber,
-    presence: Subscriber,
     /// `light/state`: the person's own light, which `dim` and `lift` go from.
     own_light: Subscriber,
     verdicts: Subscriber,
@@ -339,10 +338,6 @@ pub struct Act {
     world_seen: Option<Value>,
     /// How the lamp stands, `body/posture`'s own word.
     stands_at: Option<(u64, pai_msgs::Stand)>,
-    /// Whether someone is at the lamp by the eyes' own word (`room/presence`), a glance away held:
-    /// who is there while no fresh `world/state` says.
-    eyes_at: Option<(u64, bool)>,
-    eyes_held: pai_msgs::HeldPresence,
     folds: fold::Folds,
     /// The lines nobody answered, for while no mind is there, and the topics they are known by.
     alone: alone::Alone,
@@ -462,11 +457,6 @@ impl Act {
                 BUS_NAME,
                 pai_msgs::BodyPosture::TYPE,
             )?,
-            presence: bus.subscribe_typed(
-                pai_msgs::RoomPresence::TOPIC,
-                BUS_NAME,
-                pai_msgs::RoomPresence::TYPE,
-            )?,
             own_light: bus.subscribe(pai_msgs::Light::TOPICS[1], BUS_NAME)?,
             verdicts: one_writer(
                 bus,
@@ -527,8 +517,6 @@ impl Act {
             world_at: None,
             world_seen: None,
             stands_at: None,
-            eyes_at: None,
-            eyes_held: pai_msgs::HeldPresence::default(),
             folds: fold::Folds::default(),
             opening_at: None,
             lease_at: None,
@@ -774,18 +762,14 @@ impl Act {
         let fresh = |at: u64| now_us.saturating_sub(at) <= STALE_US;
         let world = self.world_at.as_ref().filter(|(at, _)| fresh(*at));
         let world = world.and(self.world_seen.as_ref());
-        let eyes = self.eyes_at.filter(|(at, _)| fresh(*at));
-        let nobody = match world {
-            Some(world) => Some(fold::nobody(world)),
-            None => eyes.map(|(_, someone)| !someone),
-        };
         let stand = self.stands_at.filter(|(at, _)| fresh(*at));
         let act = self.turns.now();
-        let Some(request) = fold::why(world).map(|why| fold::ask(&why, now_us)) else {
-            // It thinks again: the next time it can't is asked for anew.
+        let Some((world, why)) = world.and_then(|world| Some((world, fold::why(world)?))) else {
+            // It thinks again, or no world says who is there: the next time is asked for anew.
             self.folds.over();
             return;
         };
+        let (request, nobody) = (fold::ask(&why, now_us), fold::nobody(world));
         let others = act
             .head
             .now
@@ -1503,11 +1487,6 @@ impl Act {
         if let Some(said) = newest::<pai_msgs::BodyPosture>(&mut self.posture, &*self.note) {
             self.turns.stands(said.stand, said.since_us);
             self.stands_at = Some((now_us, said.stand));
-        }
-        if let Some(said) = newest::<pai_msgs::RoomPresence>(&mut self.presence, &*self.note)
-            && said.check().is_ok()
-        {
-            self.eyes_at = Some((now_us, self.eyes_held.read(said, now_us).someone));
         }
         if let Some(light) = newest::<pai_msgs::Light>(&mut self.own_light, &*self.note) {
             self.turns.person_light(light);
@@ -4524,55 +4503,37 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// `pai-world` is gone, so the stream can't think and no world says who is there: the eyes' own
-    /// word does, a glance away held, and the body's own says how it stands. With the eyes closed
-    /// too, nobody knows, and nothing is asked.
+    /// Who is there is the world's word alone. Somebody it only heard keeps the lamp up; with the world gone
+    /// nobody knows, and nothing is asked until it is back and says that nobody is there.
     #[test]
-    fn with_no_world_the_eyes_and_the_body_say_whether_to_fold() {
+    fn with_no_world_nobody_knows_who_is_there_and_nothing_is_asked() {
         let root = std::path::PathBuf::from(format!("/tmp/pact-ey-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
         let bus = Bus::new(&root).unwrap();
         let mut act = Act::open(&bus, Box::new(|_| {})).unwrap();
-        let mut body = bus
-            .publisher_declared(
-                pai_msgs::BodyPosture::TOPIC,
-                &pai_msgs::BodyPosture::declaration(),
-                "posture",
-            )
-            .unwrap();
-        let mut eyes = bus
-            .publisher_declared(
-                pai_msgs::RoomPresence::TOPIC,
-                &pai_msgs::RoomPresence::declaration(),
-                "eyes",
-            )
-            .unwrap();
-        let mut at = |second: u64, seen: Option<(bool, u32)>| {
+        let world = |here: Value| {
+            json!({"here": here, "people_in_view": 0, "signals": {"mind": {"at_us": 2,
+                "thinking": false, "why": "gone", "since_us": 1}}})
+        };
+        let mut at = |second: u64, said: Option<Value>| {
             let now = second * 1_000_000;
-            body.publish_json(
-                now,
-                &json!({"stand": "standing", "share": 100, "moving": false,
-                    "aim": {"yaw_rad": 0.0, "pitch_rad": 0.0}, "at_us": now, "since_us": 1}),
-            )
-            .unwrap();
-            if let Some((someone, nobody_s)) = seen {
-                eyes.publish_json(now, &json!({"someone": someone, "nobody_s": nobody_s}))
-                    .unwrap();
+            if let Some(said) = said {
+                act.world_at = Some((now, Vec::new()));
+                act.world_seen = Some(said);
             }
-            act.read(now);
+            act.stands_at = Some((now, pai_msgs::Stand::Standing));
             act.senses_at = Some((now, true));
             act.hold_at = Some((now, Vec::new()));
             act.fold_alone(&act.gate(now), now);
             act.turns.now().head.now.is_some()
         };
-        assert!(!at(1, None), "the eyes say nothing: nobody knows");
-        assert!(!at(2, Some((true, 0))), "someone is there");
-        assert!(!at(3, Some((false, 4))), "a glance away");
-        assert!(!at(8, None), "the eyes closed since");
-        assert!(at(9, Some((false, 21))), "nobody is there");
-        let cause = act.turns.now().head.now.unwrap().cause;
-        assert_eq!(cause.as_deref(), Some("nobody-can-choose-no_world"));
+        assert!(!at(1, None), "no world yet");
+        let heard = json!({"someone": true, "since_us": 1, "heard_us": 1});
+        assert!(!at(2, Some(world(heard))), "somebody it only heard");
+        assert!(!at(60, None), "the world is gone");
+        let empty = world(json!({"someone": false, "since_us": 1}));
+        assert!(at(61, Some(empty)), "it is back, and nobody is there");
         let _ = std::fs::remove_dir_all(&root);
     }
 
