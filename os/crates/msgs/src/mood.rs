@@ -96,9 +96,9 @@ impl FeltKind {
         let (energy, warmth, direction) = match self {
             Self::Curious => (0.5, 1.0, 1.0),
             Self::Excited => (1.0, 1.0, 1.0),
-            Self::Happy => (0.8, 1.0, 1.0),
+            Self::Happy => (0.9, 1.0, 1.0),
             Self::Amused => (0.7, 1.0, 0.0),
-            // As happy, and a little toward whoever it plays with.
+            // Livelier than amused, and a little toward whoever it plays with.
             Self::Playful => (0.8, 1.0, 0.4),
             Self::Surprised => (0.9, 0.0, -1.0),
             Self::Scared => (0.9, -1.0, -1.0),
@@ -531,7 +531,7 @@ mod felt_tests {
                 "{name}"
             );
         }
-        let before = r#"{"energy": 0.8, "warmth": 1.0, "direction": 1.0}"#;
+        let before = r#"{"energy": 0.9, "warmth": 1.0, "direction": 1.0}"#;
         let read: Dials = serde_json::from_str(before).unwrap();
         assert_eq!(read, FeltKind::Happy.dials());
     }
