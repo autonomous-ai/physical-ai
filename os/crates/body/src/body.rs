@@ -218,7 +218,8 @@ const CONTACT_YAW_SHARE: u16 = 55;
 const CONTACT_STEPS: u8 = 3;
 /// What turning costs a joint's own motor, in load for each count a second it really turns: a motor drives harder the
 /// faster it goes, with nothing in its way. Measured on lamp-dbda with nobody near (#12964): the base 0.31 and 0.25 in two
-/// hours of 25 Dec, the head on its way up 0.29 in 31 minutes of 26 Dec. The lowest, so that no hand is taken for turning.
+/// hours of 25 Dec, the head on its way up 0.29 and its roll 0.29 in 31 minutes of 26 Dec. The lowest, so that no hand is
+/// taken for turning.
 const TURNING_COST: f32 = 0.25;
 const HAND_STEPS: u16 = 50;
 use crate::HAND_MOVED;
@@ -13415,12 +13416,12 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         for (index, joint) in COMMANDED.iter().enumerate() {
             let mut is = samples[joint.index()];
             report.peak_load[index] = report.peak_load[index].max(is.load);
-            // From here on a load is judged, and only what its own turning doesn't explain can be a hand. The head's
-            // motor lifts its weight on the way up; on the way down the weight does its work.
+            // From here on a load is judged, and only what its own turning doesn't explain can be a hand. The pitch
+            // lifts the head's weight on the way up; on the way down the weight does its work.
             let read = (read_at, is.position);
             let [one, two] = turned_from[index].unwrap_or([read; 2]);
             turned_from[index] = Some([read, one]);
-            if *joint == Joint::BaseYaw || (index == 0 && written[index] < is.position) {
+            if index != 0 || written[index] < is.position {
                 is.load = left_over(is.load, written[index], read, two);
             }
             if !held[index] {
