@@ -775,6 +775,7 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
 fn sounded(start_us: u64, end_us: u64) -> HeardSound {
     let for_ms = end_us.saturating_sub(start_us) / 1_000;
     HeardSound {
+        person_pending: false,
         for_ms: u32::try_from(for_ms).unwrap_or(u32::MAX),
         over_room_db: None,
         heard_by: None,
