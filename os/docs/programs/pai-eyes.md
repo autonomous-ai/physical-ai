@@ -41,8 +41,6 @@ one picture for one ask, is.
 | `mic2/audio` | – | `pai-voice` |
 | `seen/opt_in` | – | `pai-seen` |
 | `voice/activity` | – | `pai-voice` |
-| `voice/camera_permit` | – | `pai-voice` |
-| `voice/heard` | – | `pai-voice` |
 | `voice/state` | – | `pai-voice` |
 
 From the hardware: the camera.
