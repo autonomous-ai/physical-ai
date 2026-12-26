@@ -23,6 +23,9 @@ def moment(row, n, *a):
     text = _moment(row, n, *a); q, _ = QA[row["qa"]]
     if os.environ.get("WONDER"): return text
     if EARLY and n == 0:
+        if os.environ.get("FACT", "").startswith("called"):  # as on the lamp in 19 of its 22 (27 Dec, 00:30): judged, and its voice hasn't begun to speak
+            assert text.count(NOT_CALLED) == 1; field = {"called": "true", "called-looks": '"it answers them, and looks up what it needs for that"'}[os.environ["FACT"]]
+            text = text.replace(NOT_CALLED, '"called":{"open":true,"why":"name"},'); return re.sub(r'"words":"([^"]*)"\}', lambda m: f'"words":"Hey Lamp. {m[1]}","your_voice_is_answering_this":{field}}}', text)
         assert text.count(NOT_CALLED) == 1; text = text.replace(NOT_CALLED, FACTS[os.environ.get("FACT", "as")])
         if os.environ.get("FIRST"): return text.replace('"said_to":', '"for_whom":')  # named so that it stands before the line
         # as 8ae92ccf8d tells it: the fields in the order of their names (second round, 00:05)
@@ -31,6 +34,16 @@ def moment(row, n, *a):
             1: f'Your voice is answering "{q}": it has been looking it up for 2 s, and tells them itself what it finds.\nAnything else you see or think of is yours to say, now as ever.\n'}.get(n)
     if not told: return text
     at = min(i for i in (text.find(x) for x in ("Your eyes:", "Events since", "Heard since", "Your camera's")) if i >= 0); return text[:at] + told + text[at:]
+_begun = rows.begun
+def begun(row):
+    """SEED=1 (27 Dec, 00:33): it has searched beside its voice twice before, as in 31 of 39 on the lamp: does it copy itself?"""
+    h = _begun(row)
+    if not os.environ.get("SEED"): return h
+    for q, w, got in (("How much is a bitcoin right now?", "bitcoin price right now", "About eighty-eight thousand dollars."), ("What's the price of gold today?", "gold price today", "About four thousand dollars an ounce.")):
+        raw = f"seeing: him at the desk, looking at his screen\nlistening: for me: {q}\nthe people: him, working, not turned to me\nthe mood: curious, small\nawareness: he asked me a question about a price\nthought: I don't know it, I should look it up\nattending: person, him\nhabits: nothing\naction selection: a kid would look it up\nlearning: he follows prices\nmy notes: he asked about a price\nactions:\n- web_search: {w}"
+        h.append({"from": row["at"], "to": row["at"], "times": 1, "acts": [("web_search", w)], "first": raw, "raw": raw, "came": [f'heard in the room: "Hey Lamp. {q}"', f'you said: "{got}"']})
+    return h
+rows.begun = begun
 rows.moment = moment; rows.STEPS = 2 if EARLY else 5
 def wonder(i): own_rows.row("names", f"search | {i}", "17:10", "......", [(1500, "left")], {}, notes=WONDER[i]); return {**own_rows.ROWS.pop(), "qa": i}
 def made(i):
