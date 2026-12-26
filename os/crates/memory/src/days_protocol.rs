@@ -1179,7 +1179,7 @@ fn whole(text: &str) -> Result<&str> {
     Ok(text)
 }
 
-fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
+fn extra(store: &mut Days, request: Extra) -> Result<Value> {
     Ok(match request {
         Extra::AppendLinked {
             person,
@@ -2120,7 +2120,6 @@ pub fn answer(store: &mut Days, line: &[u8], now: u64) -> protocol::Answer {
                 store,
                 serde_json::from_value(parsed)
                     .map_err(|_| Error::new("bad_request", "invalid fields for this operation"))?,
-                now,
             )
         } else {
             legacy(
