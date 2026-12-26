@@ -439,9 +439,8 @@ pub fn preview_result(ended: &Ended) -> Result<Option<Value>, String> {
     match (ended.outcome, ended.why.as_deref()) {
         (Ended::SPOKEN, _) => Ok(None),
         ("expired", _) | ("refused", Some("busy" | "expired" | "late")) => Err(PREVIEW_BUSY.into()),
-        // Muted, or the slide is closed: before it was asked, or before it was heard.
-        ("refused", Some("shut")) => Err(PREVIEW_SHUT.into()),
-        ("dropped", Some("shut")) if !ended.begun => Err(PREVIEW_SHUT.into()),
+        // Muted, or the slide is closed: before it was asked, or before it was over.
+        ("refused" | "dropped", Some("shut")) => Err(PREVIEW_SHUT.into()),
         ("refused", why) => Err(format!("not played: {}", why.unwrap_or_default())),
         ("dropped", _) if ended.begun => Err("not played whole".into()),
         ("dropped", _) => Err("not played".into()),
