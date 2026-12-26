@@ -7882,7 +7882,12 @@ fn the_minds_words_are_asked_of_the_voice_with_their_cause_and_a_skill_claim() {
         let answer = say("d-1.ab-1-s1", "d-1.ab-1", &[word_mark("m1", 3)], line);
         (
             answer,
-            say("d-1.ab-2-s1", "d-1.ab-2", &[], acts::SaidFor::Due),
+            say(
+                "d-1.ab-2-s1",
+                "d-1.ab-2",
+                &[],
+                acts::SaidFor::Due { rings: true },
+            ),
         )
     });
     let goal = loop {
@@ -8024,7 +8029,10 @@ fn the_rest_of_its_own_words_has_longer_to_begin_than_the_first() {
     assert_eq!(own("d-1.ab-1-s2"), acts::REST_START_WITHIN_US);
     const { assert!(acts::REST_START_WITHIN_US > acts::SAY_START_WITHIN_US) };
     const { assert!(acts::REST_START_WITHIN_US < acts::CLAIM_US) };
-    for to in [acts::SaidFor::Line("h-1.2-3"), acts::SaidFor::Due] {
+    for to in [
+        acts::SaidFor::Line("h-1.2-3"),
+        acts::SaidFor::Due { rings: false },
+    ] {
         let within = acts::start_within_us("d-1.ab-1-s1", to);
         assert_eq!(within, acts::ANSWER_START_WITHIN_US, "{to:?}");
     }
