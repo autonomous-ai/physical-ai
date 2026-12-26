@@ -14208,3 +14208,24 @@ fn what_was_set_up_is_gone_once_its_helper_says_done() {
     let lines = serve.join().unwrap();
     assert_eq!(lines[0], "{\"owner_place\":null}\n");
 }
+
+/// A yes to a question that was never played is no yes to it: it asks again.
+#[tokio::test]
+async fn a_yes_to_a_question_nobody_heard_forgets_nothing() {
+    for unheard in [true, false] {
+        let stage = Stage::default().answering(acts::MEMORY_FORGET, Ok(json!({"ok": true})));
+        let (mind, _, _, stage) = remembering(yes_to_it().1, stage);
+        hear(&mind, from("7", "Forget everything about me")).await;
+        let yes = Line {
+            line: "l-2".into(),
+            cut: Some(CutHeard {
+                line: "l-1".into(),
+                heard: 0,
+                unheard,
+            }),
+            ..from("7", "Yes.")
+        };
+        hear(&mind, yes).await;
+        assert_eq!(stage.asked().is_empty(), unheard);
+    }
+}

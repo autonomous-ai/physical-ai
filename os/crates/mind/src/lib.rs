@@ -2764,6 +2764,7 @@ impl Mind {
         if call.args["yes"] != true || !asked {
             answer.to_forget = Some(forget_me::Asked {
                 person,
+                line: answer.cause_id.clone(),
                 at_us: clock::now_us(),
                 said: false,
             });

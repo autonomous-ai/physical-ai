@@ -4,7 +4,8 @@
 //!
 //! - **The question** is open until the next line said to the lamp, as "which work?" is
 //!   ([`crate::tasks::AskedWhich`]): that line is the yes, or nothing is forgotten. It is theirs alone,
-//!   and stands only once it was said.
+//!   and stands only once it was said and any of it was
+//!   heard.
 //! - **Whose** it is, is memory's own word for who said the line. When nobody can tell, nothing goes.
 //! - **Each part that keeps something is asked for itself** and answers, so the lamp says what is gone
 //!   and what isn't. Memory is first: while it hasn't let go, nothing else does.
@@ -28,6 +29,8 @@ pub const FORGET_SESSIONS: Service = Service {
 pub struct Asked {
     /// Memory's id of who was asked.
     pub person: String,
+    /// The line the question answered.
+    pub line: String,
     pub at_us: u64,
     /// The lamp said something after it was told to ask: until then nobody was.
     pub said: bool,

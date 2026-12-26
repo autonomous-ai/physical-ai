@@ -393,13 +393,14 @@ impl Mind {
     }
 
     /// Who was asked before `line` whether everything about them is to be forgotten, as
-    /// [`Self::asked_which`].
+    /// [`Self::asked_which`]: none when nobody heard the question.
     fn asked_to_forget(&self, line: &Line) -> Option<crate::forget_me::Asked> {
         if line.is_note() {
             return None;
         }
         let asked = self.to_forget.lock().ok()?.clone()?;
-        (asked.at_us > self.senses.forgot_us()).then_some(asked)
+        let stands = asked.at_us > self.senses.forgot_us() && !self.held.nobody_heard(&asked.line);
+        stands.then_some(asked)
     }
 
     /// How to answer words that may mean harm, and whether the line with a place to turn follows by
