@@ -258,7 +258,7 @@ of its last word (`untold`) until `tasks/work_told` gives it back. It is asked f
 their call. The work's own words are for whoever asked, once they are in view, or for whoever is there in a private room; else only
 that work is done, failed or waits is said. Work that failed before its agent had it has no words: `why` says what stood in its way.
 
-**That it is being updated** (`owed.rs`; contract 0.300) goes the same way too. Somebody presses Update now in the app, and
+**That it is being updated** (`owed.rs`; contract 0.302) goes the same way too. Somebody presses Update now in the app, and
 `lamp-update` gives the lamp a moment before it starts again (`update/status`: `switching`, asked `now`, waiting `give_way`). Whoever
 is there is told once, in the model's words, that the lamp goes and comes back; a line said meanwhile is told so in its own call.
 Nobody there, on a call, or muted: nothing. An update that the lamp makes by itself says nothing.
