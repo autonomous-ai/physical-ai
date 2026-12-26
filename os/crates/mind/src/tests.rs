@@ -3494,18 +3494,19 @@ fn the_talker_is_told_what_the_lamp_said_and_when_until_a_forget() {
     let mut voice = bus
         .publisher_declared(SaidLine::TOPIC, &SaidLine::declaration(), "voice")
         .unwrap();
+    // A new runner can have less than two minutes on its monotonic clock.
     let mut say = |text: &str, cut: bool, ago_s: u64| {
         let line = json!({"text": text, "by": "lamp", "source": "reply", "cut": cut});
         let at_us = crate::clock::now_us().saturating_sub(ago_s * 1_000_000);
         voice.publish_json(at_us, &line).unwrap();
     };
-    say("What \"kind\"?", false, 130);
+    say("What \"kind\"?", false, 10);
     say("Oh, a long one", true, 0);
     let told = lately::note(&senses.own_lines(), &lately::Told::default());
     assert_eq!(
         told,
         "\n\nWhat was said and what happened lately, oldest first:\n\
-         - 2 min ago, you said: \"What 'kind'?\"\n- 0 s ago, you said: \"Oh, a long one\" (cut short)"
+         - 10 s ago, you said: \"What 'kind'?\"\n- 0 s ago, you said: \"Oh, a long one\" (cut short)"
     );
     // Of a talk cut short, what was heard of it, whichever of the two the voice tells first.
     let mut ends = pai_ipc::act_ends::ActEnds::on(&bus, "voice").unwrap();
@@ -3560,7 +3561,7 @@ fn the_talker_is_told_what_the_lamp_said_and_when_until_a_forget() {
     // What was heard before it spoke, right after its last remark, and long after that.
     let heard = pai_msgs::HearingLine::declaration();
     let mut hear = (bus.publisher_declared(pai_msgs::HearingLine::TOPIC, &heard, "voice")).unwrap();
-    for (n, ago_s) in [(1, 200), (2, 0)] {
+    for (n, ago_s) in [(1, 20), (2, 0)] {
         let line = json!({"line": format!("h-1.2-{n}"), "final": true, "start_us": n,
             "called": {"open": true, "why": "name"}, "words": format!("heard {n}")});
         let at_us = crate::clock::now_us().saturating_sub(ago_s * 1_000_000);
@@ -3584,9 +3585,9 @@ fn the_talker_is_told_what_the_lamp_said_and_when_until_a_forget() {
     assert!(remarks.iter().all(|own| !own.theirs), "{remarks:?}");
     assert_eq!(remarks[0].text, "What \"kind\"?");
     assert_eq!(remarks.last().unwrap().text, "line 19");
-    // Somebody came a minute ago: what was said to those before them is gone.
-    let minute_ago = crate::clock::now_us().saturating_sub(60_000_000);
-    assert_ne!(senses.own_remarks(minute_ago)[0].text, "What \"kind\"?");
+    // Somebody came five seconds ago: what was said to those before them is gone.
+    let arrival = crate::clock::now_us().saturating_sub(5_000_000);
+    assert_ne!(senses.own_remarks(arrival)[0].text, "What \"kind\"?");
     // A test names no sender, so on Linux, where a forget is taken from memory alone, none comes.
     if cfg!(not(target_os = "linux")) {
         let mut memory = bus
