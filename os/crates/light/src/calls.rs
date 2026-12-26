@@ -70,6 +70,25 @@ struct Waiting {
 /// What a change of it is told as.
 const YOURS: &str = "your light";
 
+/// `light` in words, and that another shows `over` it, if one does: asked for again it is no new light, and
+/// they see one all the same.
+fn as_it_shows(light: &Light, over: Option<&Light>) -> String {
+    let over = match over {
+        Some(over) if over != light => ", with another light shown over it",
+        _ => "",
+    };
+    format!("{}{over}", light.in_words())
+}
+
+/// What shows over the person's own light.
+#[derive(Clone, Debug, Default)]
+pub struct Above {
+    /// The light held for as long as they are there: a step they ask for goes from it.
+    pub lives_by: Option<Light>,
+    /// Whichever light that is no sign of the lamp's own.
+    pub light: Option<Light>,
+}
+
 pub struct Calls {
     bus: Bus,
     server: Server,
@@ -166,9 +185,9 @@ impl Calls {
 
     /// Answer the ask that waits, once the ring shows its light or its time is
     /// up, and take the next, at `now_us`. True when a light was asked for: it
-    /// is on `light/command`, to be settled at once. `lives_by` is the light held over the person's own for as
-    /// long as they are there, if there is one: a step they ask for goes from it.
-    pub fn look(&mut self, now_us: u64, lives_by: Option<Light>) -> bool {
+    /// is on `light/command`, to be settled at once.
+    pub fn look(&mut self, now_us: u64, above: Above) -> bool {
+        let Above { lives_by, light: over } = above;
         while let Ok(Some(said)) = self.state.recv(Duration::ZERO) {
             self.newest = Some(said);
         }
@@ -217,7 +236,7 @@ impl Calls {
         let covered = lives_by.is_some() || self.covered();
         let from = lives_by.filter(|_| shown.is_some() && jobs::goes_from_what_shows(args));
         let base = from.or(shown);
-        let was = base.as_ref().map(|base| self.as_it_shows(base));
+        let was = base.as_ref().map(|base| as_it_shows(base, over.as_ref()));
         let job = jobs::job(args, base, covered);
         if let (Job::Ask { light, .. }, Some(asked)) = (&job, jobs::asked(args))
             && let Some(seconds) = asked.seconds
@@ -341,23 +360,9 @@ impl Calls {
     /// counts whatever its age: during a turn the ring draws the turn's faces
     /// and says nothing of its light.
     fn covered(&self) -> bool {
-        self.shown().is_some_and(|shown| self.covers(&shown))
-    }
-
-    fn covers(&self, light: &Light) -> bool {
         let drawn = self.bus.latest(DRAWN).ok().flatten();
-        (drawn.as_ref().and_then(light_in)).is_some_and(|drawn| drawn != *light)
-    }
-
-    /// `light` in words, and that another shows over it, if one does: asked for again it is no new light, and
-    /// they see one all the same.
-    fn as_it_shows(&self, light: &Light) -> String {
-        let over = if self.covers(light) {
-            ", with another light shown over it"
-        } else {
-            ""
-        };
-        format!("{}{over}", light.in_words())
+        let drawn = drawn.as_ref().and_then(light_in);
+        (self.shown().zip(drawn)).is_some_and(|(shown, drawn)| shown != drawn)
     }
 
     /// The answer to `request`, and the act's one end on `act/progress` under

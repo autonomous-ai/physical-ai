@@ -3,7 +3,7 @@
 //! `light/outranked` and each ask's end (`act/progress`) out.
 use crate::{
     SOURCE, SceneClock,
-    calls::Lit,
+    calls::{Above, Lit},
     jobs::Until,
     requests::{End, Requests, SDK, sent_by_its_own},
 };
@@ -275,6 +275,14 @@ impl Asks {
         };
         let held = self.for_a_while.iter().rev().find(theirs)?;
         Some(held.request.light.clone())
+    }
+
+    /// What shows over the person's own light at `now_us`.
+    pub fn above(&self, now_us: u64) -> Above {
+        Above {
+            lives_by: self.lives_by(now_us),
+            light: self.requests.over_theirs(now_us).cloned(),
+        }
     }
 
     /// The light held for a while for `source` is taken back: the ask `of`, or none, whichever it

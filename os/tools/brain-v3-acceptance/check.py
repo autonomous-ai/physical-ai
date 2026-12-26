@@ -1269,7 +1269,10 @@ def scene_light_at_its_lowest(messages, report, args, requests):
     heard = heard_lines(messages)
     if not need(report, heard[2:], "lines", "the person's three lines"):
         return
-    ends = [m for m in on(messages, "act/progress") if m.payload.get("status") == "done" and str(m.payload.get("what")).startswith("light.")]
+    # The lamp's own signs, as it is called, are asked for by itself.
+    own = {m.payload.get("id") for m in on(messages, "act/request") if m.payload.get("from") == "expression"}
+    ends = [m for m in on(messages, "act/progress") if m.payload.get("status") == "done" and str(m.payload.get("what")).startswith("light.")
+            and m.payload.get("id") not in own]
     spoken = [m for m in on(messages, "voice/line") if m.payload.get("by") == "lamp"]
     until = [m.recv_us for m in heard[1:]] + [float("inf")]
     def of(found, n):
