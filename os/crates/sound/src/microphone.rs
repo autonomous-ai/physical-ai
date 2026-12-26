@@ -8,7 +8,6 @@ use pai_audio::{
     CAPTURE_RATE, CAPTURE_SAMPLES, CaptureBlock, EchoProcessor, Result,
     capture::CaptureConfig,
     device::{CaptureDevice, ConfigureError, DeviceState},
-    duplex::own,
 };
 use pai_bus::monotonic_us;
 use std::{
@@ -214,7 +213,7 @@ pub fn run<D: CaptureDevice>(
                     at_us,
                     sound,
                     over_voice: echo.over_voice().copied().unwrap_or(sound),
-                    own: echo.evidence().as_ref().and_then(own),
+                    own: echo.whose(),
                     begins: false,
                 }
             }

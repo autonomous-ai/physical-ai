@@ -71,6 +71,10 @@ the canceller hasn't lined up the speaker with the microphone yet, and for 0.3 s
 the sound is. Then nobody knows that a person spoke: such sound begins no line, and only keeps one open that a person
 began. The old voice counted it so too.
 
+A lamp that speaks so quietly that its own microphone doesn't hear it is never lined up. That is known as well: once it
+has spoken for one to two seconds, every delay has been tried and its voice explains the microphone's sound at none
+(`EchoObserver::unheard`). Then what is heard isn't the lamp's, and a person who speaks begins a line as ever.
+
 Counted on the test lamp's own recordings (25 December, `mic2`, the lamp telling a story for 204 s):
 
 | | Without it | With it |
@@ -84,9 +88,10 @@ And what "not known begins no line" does, on the same three recordings (`lines_o
 
 | | Before | Now |
 |---|---:|---:|
-| 32 answers of about 8 s, each as the first after a start, nobody else in the room: how many open a line | 8 | 5 |
-| Of those lines, 150 ms and longer | 5 | 1 |
-| Somebody speaks over it, 90 sentences: how many have a line at them | 63 | 58 |
+| 32 answers of about 8 s, each as the first after a start, nobody else in the room: how many open a line | 8 | 6 |
+| Of those lines, 150 ms and longer | 5 | 2 |
+| Somebody speaks over it, 90 sentences: how many have a line at them | 63 | 57 |
+| It speaks unheard, 19 minutes of people beside it: of their 71 lines of 0.6 s and longer, how many are found | 71 | 70 |
 
 ## Two microphones
 

@@ -6,7 +6,6 @@
 //! ```
 //!
 //! CLEAN.pcm gets the cleaned sound itself. Raw 16-bit samples from the same moment on: the microphone at 16 kHz, what the speaker played at 24 kHz.
-use pai_audio::duplex::own;
 use pai_audio::{CAPTURE_SAMPLES, EchoProcessor, RENDER_SAMPLES};
 
 fn samples(path: &str) -> Vec<i16> {
@@ -32,7 +31,7 @@ fn main() {
             .iter()
             .map(|&s| (f64::from(s) / 32_768.0).powi(2))
             .sum();
-        let now = canceller.evidence().as_ref().and_then(own);
+        let now = canceller.whose();
         let Some((before, first)) = half.take() else {
             half = Some((now, power));
             continue;
