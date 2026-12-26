@@ -4557,7 +4557,7 @@ async fn each_round_may_call_until_one_calls_nothing() {
         Turn::says(&["All done."]),
     ]);
     let (decision, out) = hear(&mind, line("l-26", "quieter, then louder")).await;
-    assert_eq!(out, ["Let me see.", " ", "All done."]);
+    assert_eq!(out, ["Let me see.", " ", "All done.", " "]);
     let ids: Vec<String> = stage.asked().into_iter().map(|asked| asked.1).collect();
     let id = |n: usize| format!("{}-a{n}", decision.id);
     assert_eq!(ids, [id(2), id(3)]);
@@ -4582,7 +4582,7 @@ async fn two_calls_in_a_later_round_are_both_asked() {
         Turn::says(&["Both are done."]),
     ]);
     let (decision, out) = hear(&mind, line("l-27", "both of them")).await;
-    assert_eq!(out.concat(), "Both are done.");
+    assert_eq!(out.concat(), "Both are done. ");
     assert_eq!((stage.asked().len(), model.asked().len()), (2, 3));
     assert_eq!(decision.acts.len(), 2);
 }
@@ -4613,7 +4613,7 @@ async fn what_a_later_round_did_is_told_though_words_went_before() {
         Turn::says(&["Quieter now."]),
     ]);
     let (_, out) = hear(&mind, line("l-29", "quieter if it is late")).await;
-    assert_eq!(out, ["Let me see.", " ", "Quieter now."]);
+    assert_eq!(out, ["Let me see.", " ", "Quieter now.", " "]);
     assert_eq!(model.asked().len(), 3);
 }
 
