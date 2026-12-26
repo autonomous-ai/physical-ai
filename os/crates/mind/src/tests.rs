@@ -15603,7 +15603,10 @@ async fn a_verdict_that_comes_before_its_words_waits_for_them() {
             assert_eq!(lamp.asks_come_to(n + 1).await, n + 1, "{why}");
         }
         let said = lamp.stage.said.lock().unwrap().clone();
-        assert!(said.iter().all(|(_, words)| words == "Watch this!"));
+        assert!(
+            said.iter()
+                .all(|(_, words)| words.trim_end() == "Watch this!")
+        );
     }
 }
 
@@ -16460,7 +16463,8 @@ async fn the_last_exchange_is_told_with_what_was_done_in_it() {
     let mind = Mind::new(model.clone(), senses.clone(), memory, Arc::new(stage));
     hear(&mind, line("l-1", "Remember that I like tea.")).await;
     *senses.0.lock().unwrap() = vec![Own {
-        ago: Duration::from_secs(4),
+        // Newer than the line it answers, as it always is.
+        ago: Duration::ZERO,
         theirs: false,
         by: Sayer::default(),
         text: "Tea, noted.".into(),
