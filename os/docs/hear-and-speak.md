@@ -228,7 +228,7 @@ the first build that has it, asked of git: `7-g` is `first/build-7-g`. The state
 | What it says when something fails; `robot/online` | `brain-loop/never-silent-trial` `a89e9f07a2` | 7-f | Brain Loop |
 | What it needs when its body is stuck | none yet | no | Arena |
 | What other programs have it say: setup, a computer, a skill | `mirror/one-door-6` `1d92c8a3f7` | 7-f | Mirror PM |
-| The same for the camera's promise, the app's page and its trial of a voice; the body asks for no line, its own words are told to the mind (0.321) | `hearing-dec-22/their-lines-through-act` | 7-f | Hearing, Bus |
+| The same for the camera's promise, the app's page and its trial of a voice; the body asks for no line | `hearing-dec-22/their-lines-through-act` | 7-f | Hearing, Bus |
 | "Speak Spanish", "use another voice": hearing in that language | `90d900d20e` | 7-f | Radio |
 | "Hm?" to a tap, the sounds of falling asleep and waking | `touch/sounds-of-touch` `d5746e551f` | no | Touch; as acts, a new head comes |
 | "Shall I remember you?" | `welcome/photo-question-3` `6428ce3070` | no | Welcome |
@@ -257,7 +257,7 @@ the first build that has it, asked of git: `7-g` is `first/build-7-g`. The state
 | Which model and which agent it runs on, when asked | none yet | no | Stage |
 | That two or more voices spoke in the last minute (`voices_recent`) | with 0.354, none yet | no | World |
 | How the air is, dust and all; that it has no air sensor, or can't feel the air now | `results/air` `ec70dcf77c` (0.362) | no | the Playground's results |
-| Which part of it is unwell, all of them, in words for people; that it can't get up by itself | none yet (0.369) | no | Bus, World |
+| Which part of it is unwell, all of them, in words for people; that it can't get up by itself and what it needs: with the one door the body asks for no line, so nobody else says it | in `bus/all-ends` `9fb3c5d8bf`; alone over 7-g to come (0.321) | no | Bus |
 | What it lately read or wrote in somebody's mail and calendar: it is the agent's work now, told with all other work (`tasks/progress`), until the lamp starts again | with "Mail and calendar" above | no | Builder 2b |
 | How a feeling sounds, in its sentence | `hearing-dec-22/feeling-on-every-sentence` `200d0a4363` | no | Mood 2, Hearing |
 | Its account was signed out (`account/state`): a fact of the world, and one more reason in "never silent" | none yet | no | World, Brain Loop |
