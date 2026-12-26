@@ -40,7 +40,6 @@ one picture for one ask, is.
 | `humans/hands/wanted` | – | `pai-control` |
 | `mic2/audio` | – | `pai-sound`, `pai-voice` |
 | `seen/opt_in` | – | `pai-seen` |
-| `voice/activity` | – | `pai-voice` |
 | `voice/state` | – | `pai-speak`, `pai-voice` |
 
 From the hardware: the camera.

@@ -25,8 +25,7 @@
 //! room. With no body runs (no NPU), the pause is 20 s as before.
 //! The eyes own it
 //! because they own the larger part of the evidence, the faces and the
-//! body; the voice's lines come to them on `hearing/line`, as they do for
-//! the mouth (`mesh::Heard`). Decided here once: the body's runs are gated
+//! body; the voice's lines come to them on `hearing/line`. Decided here once: the body's runs are gated
 //! on it (`bodies::Worker::offer`). Pure arithmetic on the times it is
 //! given: the bus is `bus_out`'s.
 //!

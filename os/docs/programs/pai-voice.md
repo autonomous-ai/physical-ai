@@ -104,7 +104,7 @@ From the hardware: microphone 2.
 | `room/state` | – | no program |
 | `selftest/speaker` | – | `pai-selftest` |
 | `speaker1/play` | – | no program |
-| `voice/activity` | – | `pai-eyes` |
+| `voice/activity` | – | no program |
 | `voice/camera_permit` | – | no program |
 | `voice/care` | – | `pai-body`, `pai-mind` |
 | `voice/decision` | – | `pai-peek` |

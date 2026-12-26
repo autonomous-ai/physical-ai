@@ -5,7 +5,7 @@
 //! With [`ENVIRONMENT`] on, and `PAI_EYES_SPEAKING_HEARD`, `PAI_EYES_NPU`'s
 //! `,asd` and the eyes' own speech detector (`PAI_EYES_SPEECH_OWN`, on whose
 //! thread the sound is made, [`mfcc`]), the camera runs at 25 frames a second
-//! (about 21 arrive). While the voice hears a line, every frame (kept as the
+//! (about 21 arrive). While a line is heard, every frame (kept as the
 //! camera made it until its crop, then decoded by libjpeg-turbo only in the
 //! faces' columns and the rows its crops read, the frame first cut to those
 //! rows at its restart markers, [`decode_rows_read`]) gives each near face
