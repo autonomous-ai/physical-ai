@@ -20433,7 +20433,7 @@ async fn a_yes_to_half_a_mail_sends_none_and_the_whole_is_told() {
     }
 }
 
-/// With two questions open each is judged by itself, whichever kind it is. A yes to the newer one leaves
+/// With two questions open the model is asked of both at once, whichever kind they are. A yes to the newer one leaves
 /// the one before open and sends no mail (the PM on #12964). One to both is done for both: before, the
 /// older one got nothing of any answer until the newer was settled (Mirror human, 26 Dec).
 #[tokio::test]
@@ -20443,12 +20443,8 @@ async fn with_two_questions_open_each_has_its_own_answer() {
         let now_us = crate::clock::now_us();
         let ago = |s: u64| now_us.saturating_sub(s * 1_000_000);
         let handed = Handed::answering(Ok(()));
-        let older = if both { "yes" } else { "other" };
-        let mut turns = vec![
-            Turn::says(&["All right."]),
-            Turn::says(&["yes"]),
-            Turn::says(&[older]),
-        ];
+        let each = format!("1 {}\n2 yes", if both { "yes" } else { "other" });
+        let mut turns = vec![Turn::says(&["All right."]), Turn::says(&[&each])];
         let sent = both || !off_is_last;
         if sent {
             // They were told all of the mail.
@@ -20487,14 +20483,13 @@ async fn with_two_questions_open_each_has_its_own_answer() {
         mind.asked_first.lock().unwrap().push(off.clone());
         hear(&mind, said_by("l-1", "Yes.", Some(0))).await;
         let asked = model.asked();
-        let judged = asked[1].messages.last().unwrap().to_string();
-        let (last, first) = match off_is_last {
-            true => ("turn yourself off", "Shall I send it?"),
-            false => ("Shall I send it?", "turn yourself off"),
+        let judged = asked[1].messages.last().unwrap()["content"].clone();
+        let (off_asks, mail) = ("whether to turn yourself off", "\"Shall I send it?\"");
+        let in_order = match off_is_last {
+            true => format!("The questions:\n1. {mail}\n2. {off_asks}\n"),
+            false => format!("The questions:\n1. {off_asks}\n2. {mail}\n"),
         };
-        assert!(judged.contains(last) && !judged.contains(first), "{judged}");
-        let judged = asked[2].messages.last().unwrap().to_string();
-        assert!(judged.contains(first), "{judged}");
+        assert!(judged.as_str().unwrap().starts_with(&in_order), "{judged}");
         assert_eq!(handed.asks().len(), usize::from(sent));
         let waits = asked[0]
             .system
