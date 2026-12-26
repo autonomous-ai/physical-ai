@@ -2768,9 +2768,11 @@ def scene_act_turns(messages, report, args, requests):
             waited, given = (next((t for t in its if t.payload.get("turn") == turn), None) for turn in ("waits", "given"))
             looked = waited and next((m for m in on(messages, "robot/outcome") if m.n > waited.n
                                       and str(m.payload.get("ask", "")).startswith("attention-")), None)
-            report.check(bool(looked and given and looked.n < given.n), "glance-waits", f"the glance inside the turn to the arrival: {told(glance)}; "
+            # By their times: the turn's end and the next one given may be of one moment, recorded in either order.
+            after = bool(looked and given and looked.at_us <= given.at_us)
+            report.check(after, "glance-waits", f"the glance inside the turn to the arrival: {told(glance)}; "
                          + ("that turn's end not heard after it was asked" if not looked else
-                            "given once that turn ended" if given and looked.n < given.n else "not given after that turn's end")
+                            "given once that turn ended" if after else "not given after that turn's end")
                          + (f"; the look at who came was {looked.payload.get('outcome')} ({looked.payload.get('why')}) "
                             f"{(looked.payload.get('took_ms') or 0) / 1000:.1f} s after it was asked" if looked and looked.payload.get("outcome") != "did" else ""))
             end = went.get(glance.payload.get("id"))
