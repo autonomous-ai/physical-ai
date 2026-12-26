@@ -1418,6 +1418,11 @@ impl Senses for BusSenses {
         Ok(seen)
     }
 
+    fn area(&self) -> Option<String> {
+        let set = self.kept::<pai_msgs::SetupPlace>(pai_msgs::SetupPlace::TOPIC);
+        set.filter(|set| set.check().is_ok())?.name
+    }
+
     fn status(&self, of: &str) -> Value {
         use crate::status::{self, why};
         match of {
