@@ -1,7 +1,8 @@
 //! What a line's words ask, whole: a stop, a pause, or the lamp's name first.
 //! The backup for when no model heard it. A line that says anything more is
 //! none of these: "stop the timer" is a request, for the brain.
-use pai_msgs::CallKind;
+use pai_msgs::{CallKind, CalledWhy};
+use std::borrow::Cow;
 
 /// The words that stop, alone or among [`WITH_IT`].
 const STOPS: &[&str] = &["stop", "enough", "quiet", "hush", "shush"];
@@ -116,6 +117,46 @@ pub fn opening(text: &str) -> Opening {
     }
 }
 
+/// The talk's copy of an opening address. The addressee judge gets the original. Keep the greeting, marks and the rest of the line verbatim.
+/// With no greeting, only a hearing of the name itself identifies a lone word as the name.
+/// A line for the lamp can also be an ordinary request, with no name written at all.
+pub(crate) fn addressed(text: &str, why: Option<CalledWhy>) -> Cow<'_, str> {
+    use CalledWhy::{ForMe, Name};
+    if !matches!(why, Some(Name | ForMe)) {
+        return text.into();
+    }
+    let separator = |c: char| !c.is_alphanumeric() && !matches!(c, '\'' | '’');
+    let mut rest = text;
+    let mut word = || {
+        rest = rest.trim_start_matches(separator);
+        let (word, after) = rest.split_at(rest.find(separator).unwrap_or(rest.len()));
+        rest = after;
+        word
+    };
+    let mut first = word();
+    while SOUNDS.contains(&first.to_lowercase().as_str()) {
+        first = word();
+    }
+    let greeting = GREETINGS.contains(&first.to_lowercase().as_str());
+    let name = if greeting { word() } else { first };
+    // A greeting followed straight by a sentence has no separate address.
+    if name.is_empty()
+        || name == "Lamp"
+        || GREETINGS.contains(&name.to_lowercase().as_str())
+        || (!greeting && (why != Some(Name) || rest.contains(char::is_alphanumeric)))
+        || (!rest.trim().is_empty()
+            && !rest
+                .trim_start()
+                .starts_with([',', '.', '!', '?', '，', '。', '！', '？']))
+    {
+        return text.into();
+    }
+    let end = text.len() - rest.len();
+    let mut words = text.to_owned();
+    words.replace_range(end - name.len()..end, "Lamp");
+    words.into()
+}
+
 /// Whether one of `text`'s words is the lamp's name.
 pub fn has_the_name(text: &str) -> bool {
     plain(text)
@@ -150,6 +191,34 @@ pub fn opens_with(text: &str) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_opening_address_changes() {
+        use CalledWhy::{ForMe, Name, Touch, Typed};
+        for why in [Name, ForMe] {
+            assert_eq!(
+                addressed("Um, hey, ma’am! Tell Lynn.", Some(why)),
+                "Um, hey, Lamp! Tell Lynn."
+            );
+            assert_eq!(
+                addressed("Hey Helen, call mom.", Some(why)),
+                "Hey Lamp, call mom."
+            );
+            for words in [
+                "Hey Lamp, call Lynn",
+                "Hey, call Lynn.",
+                "Call mom.",
+                "What time is it?",
+                "Hey",
+            ] {
+                assert_eq!(addressed(words, Some(why)), words);
+            }
+        }
+        for why in [None, Some(Touch), Some(Typed)] {
+            assert_eq!(addressed("Hey Lynn", why), "Hey Lynn");
+        }
+        assert_eq!(addressed("Yes.", Some(ForMe)), "Yes.");
+    }
 
     #[test]
     fn a_kind_of_opening_agrees_with_what_calls() {

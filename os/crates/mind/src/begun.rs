@@ -183,7 +183,7 @@ impl Mind {
 
     async fn begun(&self, line: Line) -> Begun {
         let (at, forgot_us) = (Instant::now(), self.senses.forgot_us());
-        let line = self.with_the_waiting(line);
+        let line = self.with_the_waiting(line).for_talk();
         let read = self.read_for(&line).await;
         let own = read.own.clone();
         let whose = whose(&line, read.world.as_ref());

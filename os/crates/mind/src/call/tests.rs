@@ -134,6 +134,24 @@ fn a_line_nothing_calls_is_asked_about_and_settled_by_the_answer() {
     }
 }
 
+/// The judge sees the actual addressee before the talk gets a line.
+#[test]
+fn another_persons_name_is_not_a_call_to_the_lamp() {
+    let words = "Hey Lynn, can you pass me that?";
+    let heard = final_line("l-1", words, 100 * S);
+    let mut call = Call::new();
+    begun(&mut call, "l-1", 100 * S);
+    call.words(&heard, 102 * S);
+    take(&mut call, 102 * S);
+    answer(&mut call, "l-1", Answer::NotForIt);
+    let verdict = settled_of(&mut call, 103 * S);
+    assert_eq!(crate::aloud::ours(&verdict), None);
+    assert_eq!(
+        addressed(heard.words.as_deref().unwrap(), verdict.called.why),
+        words
+    );
+}
+
 /// The lamp's words a moment ago, a line over them, a call just before: each is for the model to
 /// weigh, and none calls a line or keeps one from being asked about.
 #[test]

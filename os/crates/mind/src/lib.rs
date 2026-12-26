@@ -154,6 +154,21 @@ pub struct Line {
 }
 
 impl Line {
+    /// Both a talk begun beside the judge and the settled talk use the same reading.
+    /// The hearing, including the copy the judge uses, stays as it was.
+    fn for_talk(mut self) -> Self {
+        let restore = |words: &mut String, why| {
+            if let std::borrow::Cow::Owned(fixed) = call::addressed(words, why) {
+                *words = fixed;
+            }
+        };
+        for earlier in &mut self.earlier {
+            restore(&mut earlier.words, earlier.called.why);
+        }
+        restore(&mut self.words, self.why);
+        self
+    }
+
     /// Whether nobody said it: a note the lamp or one of its programs wrote (an app's `voice/say`
     /// to be worded, a hello, a task's news), which the voice hands over as any line.
     pub fn is_note(&self) -> bool {
@@ -1802,6 +1817,7 @@ impl Mind {
         marks: Option<WordMarks>,
         aloud: Option<aloud::Told>,
     ) -> Heard {
+        let line = line.for_talk();
         let _answering = aloud::Counted::begin(&self.answering);
         self.newest_start.fetch_max(line.start_us, Ordering::SeqCst);
         self.person_said(&line);
@@ -3217,7 +3233,7 @@ impl Mind {
                         text: kept.words.trim().to_owned(),
                         cut: false,
                         as_is: false,
-                        of: Vec::new(),
+                        of: vec![kept.id.clone()],
                         misnamed: kept.misnamed,
                         unheard: String::new(),
                     })

@@ -12819,25 +12819,70 @@ async fn a_line_of_early_words_is_told_as_one() {
     }
 }
 
-/// A line said to the lamp whose words don't have its name is told as one that says it, surely when
-/// the sound of it was known, and as one that may when only the judge took it. What was said before
-/// the next line has the sure one alone. One whose words have the name, or that something else
-/// called, is told nothing of it.
+/// Check the requests the talk actually sends, including an answer begun in parallel
+/// with the addressee judge and the same line in the next turn's history.
 #[tokio::test]
-async fn a_name_written_wrong_is_told_as_the_name() {
+async fn calls_reach_the_talk_and_its_history_by_the_lamps_name() {
+    use pai_msgs::CalledWhy::{ForMe, Name};
+    for written in ["Lynn", "ma'am", "Matt", "mom", "Helen"] {
+        for (why, words, expected) in [
+            (Name, format!("{written}."), "Lamp."),
+            (
+                Name,
+                format!("Hey {written}, what time is it?"),
+                "Hey Lamp, what time is it?",
+            ),
+            (ForMe, format!("Hey, {written}!"), "Hey, Lamp!"),
+            (ForMe, format!("Hey {written}"), "Hey Lamp"),
+        ] {
+            let (mind, model, _) = lamp(vec![Turn::says(&["Yes?"]), Turn::says(&["It's Friday."])]);
+            let first = Line {
+                why: Some(why),
+                ..line("l-1", &words)
+            };
+            if why == ForMe {
+                mind.begin(first.clone(), &tokio::runtime::Handle::current());
+            }
+            hear(&mind, first).await;
+            hear(&mind, line("l-2", "What day is it?")).await;
+            let asks = model.asked();
+            assert_eq!(asks.len(), 2, "{words}");
+            assert_eq!(asks[0].words, expected);
+            assert!(
+                asks[1].system.contains(&format!("said: \"{expected}\"")),
+                "{words}"
+            );
+            for ask in asks {
+                assert!(!ask.words.contains(written), "{words}");
+                for message in ask.messages {
+                    let text = message.to_string();
+                    assert!(
+                        !text
+                            .split(|c: char| !c.is_alphanumeric() && c != '\'')
+                            .any(|word| word == written),
+                        "{words}"
+                    );
+                }
+                assert!(!ask.system.contains("written down wrong"), "{words}");
+            }
+        }
+    }
+}
+
+/// Where there is no address to restore, the words stay intact.
+#[tokio::test]
+async fn a_missing_name_leaves_the_request_intact() {
     use pai_msgs::CalledWhy::{ForMe, Name, Touch, Typed};
     let sure = Some("you know the sound of it. It was written down wrong");
     let maybe = Some("most likely they said \"Lamp\" and it was written down wrong");
     for (words, why, told) in [
-        ("Hey Halen, what time is it?", Name, sure),
-        ("What time is it?", Name, sure),
         ("Hey Lamp, what time is it?", Name, None),
+        ("What time is it?", Name, sure),
         ("Lamp, what time is it?", Name, None),
         ("So, hey Lamp, what time is it?", Name, None),
         ("Hey, hey Lamp, what time is it?", Name, None),
         ("What time is it, Lamp?", Name, None),
         ("Helen.", ForMe, maybe),
-        ("Hey, ma'am.", ForMe, maybe),
         ("What's the weather tomorrow?", ForMe, maybe),
         ("Hey Lamp, what time is it?", ForMe, None),
         ("Helen.", Touch, None),

@@ -38,6 +38,7 @@
 //! opened has that one alone.
 mod asked;
 pub mod run;
+pub(crate) use asked::addressed;
 pub use asked::opens_with;
 
 use crate::{aloud::same_words, for_me::Sounds};
