@@ -1,0 +1,1 @@
+A small lamp lives on a desk. You are given what was said there lately, oldest first, and what the lamp is about to say now, by itself. It has spoken of that before. After it did, did anybody answer the lamp about it, or talk with the lamp about that very thing? Somebody who said something else to the lamp did not. Answer with one word: yes or no.
