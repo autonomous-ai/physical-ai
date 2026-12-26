@@ -1,0 +1,84 @@
+name: Go on after wait in the third topic order
+on:
+  push:
+    branches: [customize/wait-u5]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 32
+    env:
+      CARGO_PROFILE_RELEASE_OPT_LEVEL: 1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libasound2-dev libclang-dev
+          python3 -IB - <<'PY'
+          import os, runpy
+          run = runpy.run_path("os/tools/brain-v3-acceptance/run-scene.py")
+          run["build"](os.path.abspath("os/target/release"))
+          PY
+          cd os/target/release
+          find . -maxdepth 1 -type f -perm -u+x > "$RUNNER_TEMP/programs"
+          echo ./builtin-skills >> "$RUNNER_TEMP/programs"
+          tar -czf "$RUNNER_TEMP/virtual-lamp.tgz" -T "$RUNNER_TEMP/programs"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wait-u5
+          path: ${{ runner.temp }}/virtual-lamp.tgz
+          retention-days: 1
+  play:
+    if: always() && (needs.build.result == 'success' || needs.build.result == 'skipped')
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {trial: a, order: "another:3"}
+          - {trial: b, order: "another:3"}
+          - {trial: c, order: "another:3"}
+          - {trial: d, order: "another:2"}
+          - {trial: e, order: "another:1"}
+          - {trial: f, order: "late:50"}
+          - {trial: g, order: ""}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: wait-u5
+          path: ${{ runner.temp }}
+      - run: |
+          mkdir -p os/target/release
+          tar -xzf "$RUNNER_TEMP/virtual-lamp.tgz" -C os/target/release
+          mkdir -m 700 -p "$HOME/.p"
+          if ldd os/target/release/pai-* 2>/dev/null | grep -q "not found"; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq libasound2t64
+          fi
+      - name: Wait during the story and during the dance
+        env:
+          PAI_BUS_SIM_ORDER: ${{ matrix.order }}
+        run: python3 -IB os/tools/brain-v3-acceptance/run-scene.py go-on-after-wait --no-build --root "$HOME/.p"
+      - if: always()
+        run: |
+          find "$HOME/.p" -name check.log -exec grep -E 'says-the-rest|dances-again|end-names-the-wait|^(FAIL|WARN)' {} \;
+          find "$HOME/.p" -name rec.jsonl -exec python3 -IB os/tools/brain-v3-acceptance/wait-trace.py {} \;
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: wait-${{ matrix.trial }}
+          path: |
+            /home/runner/.p/**/check.log
+            /home/runner/.p/**/rec.jsonl
+            /home/runner/.p/**/sim.log
+          include-hidden-files: true
+          retention-days: 2
