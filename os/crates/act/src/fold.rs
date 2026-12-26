@@ -55,9 +55,11 @@ pub fn ask(why: &str, now_us: u64) -> ActRequest {
     }
 }
 
-/// Whether nobody is there by `world/state`'s own word. Not known counts as nobody.
+/// Whether nobody is there by `world/state`'s own word: `here` says so, and nobody is heard talking
+/// either, as no mind may be there to settle whom that was for. With the camera shut the world has no
+/// `here`: then nobody knows, and nothing is asked.
 pub fn nobody(world: &Value) -> bool {
-    crate::opening::from_world(world).is_none_or(|open| open == Opening::Away)
+    world["here"]["someone"] == false && crate::opening::from_world(world) == Some(Opening::Away)
 }
 
 impl Folds {
@@ -163,7 +165,11 @@ mod tests {
         let world = |here: Value| json!({"here": here, "people_in_view": 0});
         assert!(nobody(&world(json!({"someone": false}))));
         assert!(!nobody(&world(json!({"someone": true}))));
-        assert!(nobody(&json!({})), "a world that doesn't know");
+        assert!(!nobody(&json!({})), "a world that doesn't know");
+        assert!(!nobody(&json!({"people_in_view": 0})), "the camera is shut");
+        let mut heard = world(json!({"someone": false}));
+        heard["someone_talking"] = json!(true);
+        assert!(!nobody(&heard), "somebody unseen is talking");
     }
 
     /// Someone the eyes can't see had it stand: it stays up for them, however the arm settles.
