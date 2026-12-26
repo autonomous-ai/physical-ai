@@ -85,6 +85,9 @@ trên lamp-dbda, không có ai ở gần, 15 trên 48 động tác đã bị c�
 tắt, và đèn nghỉ. Độ to của giọng làm đầu đèn cử động qua Expression (`voice/playout`). `{"quiet":true}` (giữ yên vì
 một người) vẫn đi qua mood socket.
 
+Lời đèn tự nói (`remark` đi cùng `speaking`, contract 0.286) với thân đèn là lúc nghỉ: không ai vừa nói với đèn. Động tác
+đi cùng lời nói chạy tiếp, ai gọi đèn lúc đó thì được đèn nhìn, và đèn đang gập không đứng dậy vì lời của chính nó.
+
 ## Chuyển động trong Brain v3
 
 Khi bật bus, `body/move` nhận tên động tác, hoặc cả một động tác do skill tự
