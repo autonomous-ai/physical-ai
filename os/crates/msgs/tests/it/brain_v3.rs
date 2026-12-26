@@ -547,9 +547,11 @@ fn a_line_has_its_words_and_says_why_exactly_when_called() {
         ("typed", OpenedBy::Typed),
     ] {
         let line: HearingLine = serde_json::from_value(json!({"line": "l", "final": false,
-            "called": {"open": false}, "start_us": 1, "opened": opened}))
+            "called": {"open": false}, "start_us": 1, "words": "good", "opened": opened}))
         .unwrap();
         assert_eq!((line.opened, line.check()), (Some(read_as), Ok(())));
+        // Who opened it is not who said it: only a typed one nobody said aloud.
+        assert_eq!(line.said_aloud().is_some(), opened != "typed", "{opened}");
     }
     let not_called: HearingLine = serde_json::from_value(
         json!({"line": "l", "final": false, "called": {"open": false}, "start_us": 1}),

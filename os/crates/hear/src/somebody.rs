@@ -1,6 +1,6 @@
 //! What other programs know of a line's sound: whether a person speaks in it, as `pai-ears` has the model that knows one
 //! from a motor (`ears/somebody`, contract 0.306), and whose voice it is among those heard lately, by `pai-same-voice`
-//! (`voices/whose`, contract 0.327). What they say goes with the line and changes nothing here.
+//! (`voices/whose`, contract 0.332). What they say goes with the line and changes nothing here.
 use pai_bus::{Bus, Writer, service::Client};
 use pai_msgs::{GoesOn, Somebody, VoiceOf, WhoseVoice};
 use serde::de::DeserializeOwned;

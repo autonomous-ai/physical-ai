@@ -166,7 +166,7 @@ line: 52 lines of a person 95 or more, 15 lines of the motors 37 or less. The la
 told apart by this.
 
 **Whose voice is it?** As soon as 1.8 s of a line are spoken, or at its pause if it is shorter, `pai-hear` hands its start to
-`pai-same-voice` (`voices/whose`, [contract 0.327](contract/0.327.md)), once for each line. That program makes a print of the
+`pai-same-voice` (`voices/whose`, [contract 0.332](contract/0.332.md)), once for each line. That program makes a print of the
 voice and says which of those heard lately it is, by a passing number, never who somebody is. The number goes with the line's
 `sound`, at a pause and at its end, and no words wait for it. A line of less than 1.5 s has none, and neither has one the
 lamp itself sounded in. So the judge is told "voice A" and "voice B" where nobody was seen speaking.
