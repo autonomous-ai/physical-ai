@@ -13712,6 +13712,35 @@ async fn the_first_mark_of_an_act_just_called_is_that_act() {
     }
 }
 
+/// "Show me how happy you are": the call made the delight, and the feeling its words begin with makes no
+/// second one (Reviewer 6, 26 Dec). Refused, the feeling makes its own.
+#[tokio::test]
+async fn an_act_just_called_is_the_move_of_the_feeling_in_its_words() {
+    for (feeling, act) in [("happy", "delight"), ("excited", "happy_wiggle")] {
+        for (reply, moves) in [
+            (Ok(json!({"accepted": true})), 0),
+            (Err("busy".to_owned()), 1),
+        ] {
+            let said = format!("[feel {feeling}] Like this!");
+            let model = Scripted::new(vec![
+                Turn::says(&[]).calling(acts::ACT, json!({"name": act})),
+                Turn::says(&[&said]),
+            ]);
+            let stage = Stage {
+                says_end: Some(Went::Did),
+                ..Stage::default()
+            };
+            let stage = Arc::new(stage.answering(BODY_MOVE, reply));
+            let mind = bare(&model, &stage);
+            let heard = mind.hear_aloud(line("l-1", "Show me how happy you are"));
+            assert!(heard.await.unwrap().decision.said);
+            let asked = asked_of_act(&stage).into_iter();
+            let made = asked.filter(|(what, _)| what == act).count();
+            assert_eq!(made, moves, "{feeling}");
+        }
+    }
+}
+
 /// Senses with a library whose `whisper` says how the voice says its words.
 struct Voiced;
 
