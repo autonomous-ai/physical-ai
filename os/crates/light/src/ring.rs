@@ -13,9 +13,7 @@
 //! The rest (the lights asked for, the feelings, the night, the caps, a hand on the head) the loop reads itself.
 use pai_bus::{Bus, Message, Subscriber};
 use pai_ipc::monotonic_us;
-use pai_msgs::{
-    GateSenses, HearingTurn, Online, SpeakerPlayed, TurnState, Voice, VoicePlayout, VoiceState,
-};
+use pai_msgs::{GateSenses, HearingTurn, Online, SpeakerPlayed, Voice, VoicePlayout, VoiceState};
 use pai_ring::{FrameSink, GuardedRing, PrivacyLook, PrivacyObservation};
 use pai_ring_loop::ring_wire::{RingControl, RingEvent, RingFrame, RingPhase};
 use pai_ring_loop::ring_worker::RingLink;
@@ -132,8 +130,7 @@ impl Told {
             }
             HearingTurn::TOPIC => {
                 let turn = message.parse::<HearingTurn>().ok();
-                let open =
-                    turn.is_some_and(|turn| turn.check().is_ok() && turn.state != TurnState::Ended);
+                let open = turn.is_some_and(|turn| turn.check().is_ok() && turn.may_ask());
                 self.line_until_us = if open { lasts(HearingTurn::LASTS) } else { 0 };
             }
             Online::TOPIC => {

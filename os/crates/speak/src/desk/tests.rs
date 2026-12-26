@@ -423,6 +423,46 @@ fn an_answer_lets_whoever_goes_on_finish() {
     assert_eq!(room.steps(3), ["a: begun"]);
 }
 
+/// Beside a radio somebody always speaks. Whoever asked is answered all the same, from the first word to the last, also
+/// in the radio's pauses and as its line ends. What the lamp says of its own accord waits, as before.
+#[test]
+fn an_answer_does_not_wait_for_a_voice_that_was_there_already() {
+    let mut room = Room::new();
+    room.desk
+        .talks(of_line("l-1", TurnState::Ended, Some(true)));
+    room.desk.judged(&verdict("l-1", true));
+    room.desk.talks(of_line("l-2", TurnState::GoesOn, None));
+    room.desk.ask(answer("a"), line("t-a")).unwrap();
+    assert_eq!(room.steps(4), ["a: begun"]);
+    // The radio's line ends, its words are not read yet, and none of that stops the answer.
+    room.desk.talks(of_line("l-2", TurnState::Ended, None));
+    assert_eq!(room.steps(80), ["a: begun", "a: Did - - 8"]);
+    assert_eq!(room.heard(), 9 * 1_600);
+
+    let mut room = Room::new();
+    room.desk.talks(of_line("l-2", TurnState::GoesOn, None));
+    room.desk.ask(waits("own"), line("t-o")).unwrap();
+    assert!(room.steps(20).is_empty());
+}
+
+/// Somebody who speaks up beside the radio is waited for as ever: by a line of their own, or because the line that went
+/// on is said to be theirs now.
+#[test]
+fn an_answer_waits_for_whoever_speaks_up_beside_that_voice() {
+    for line_of_theirs in ["l-3", "l-2"] {
+        let mut room = Room::new();
+        room.desk.talks(of_line("l-2", TurnState::GoesOn, None));
+        room.desk.ask(answer("a"), line("t-a")).unwrap();
+        assert_eq!(room.steps(4), ["a: begun"]);
+        room.desk
+            .talks(of_line(line_of_theirs, TurnState::Speaking, None));
+        room.steps(20);
+        let heard = room.heard();
+        assert_eq!(room.steps(100), ["a: begun"], "{line_of_theirs}");
+        assert_eq!(room.heard(), heard, "{line_of_theirs}");
+    }
+}
+
 /// The mind's own answer to `l-1`: its cause is what the mind decided, and the line is named beside it.
 fn minds(id: &str) -> Ask {
     let line = json!({"text": "", "by": "lamp", "source": "reply", "answers": "l-1"});

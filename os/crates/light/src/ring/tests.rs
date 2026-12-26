@@ -1,6 +1,7 @@
 use super::*;
 use pai_bus::caller::Caller;
 use pai_bus::{Publisher, Writer};
+use pai_msgs::TurnState;
 use pai_ring::{EncodedFrame, FrameSink, GuardedRing, PrivacyLook};
 use pai_ring_loop::ring_worker::{Senses, run_with_sink_senses};
 use std::sync::Mutex;
@@ -359,6 +360,7 @@ fn a_line_said_to_a_lamp_offline_gets_the_offline_breath() {
         (Some(false), TurnState::Speaking, Some(Mood::Offline)),
         (Some(false), TurnState::Pausing, Some(Mood::Offline)),
         (Some(false), TurnState::Ended, None),
+        (Some(false), TurnState::GoesOn, None),
         (Some(true), TurnState::Speaking, None),
         (None, TurnState::Speaking, None),
     ] {
