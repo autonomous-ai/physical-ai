@@ -789,6 +789,9 @@ impl Face {
             && !settling
             && let Some(pixels) = self.pixels
         {
+            // What comes after them eases from them, as from any other light.
+            let share = |channel: u8| f32::from(channel) / 255.0;
+            self.shown = pixels.map(|p| [share(p.red), share(p.green), share(p.blue)]);
             let scale = |channel: u8| ((u16::from(channel) * u16::from(ceiling) + 127) / 255) as u8;
             return pixels
                 .map(|pixel| Rgb::new(scale(pixel.red), scale(pixel.green), scale(pixel.blue)));
@@ -2775,6 +2778,42 @@ mod tests {
 
     /// A tap's listening face goes over a light's pixels for its window and the settle back, and
     /// then they are drawn again: one tap doesn't end them for as long as the ring runs.
+    /// An act that drew its own light gives the ring back, and a feeling shows: its light comes over the act's, and the
+    /// person's light under both isn't seen in between (Mood 2 on #12964, 26 Dec).
+    #[test]
+    fn a_feeling_after_a_lights_own_pixels_comes_over_them() {
+        let mut face = Face::new();
+        face.light(Lit::of(true, "white", 2).unwrap());
+        for frame in 0..100_u64 {
+            face.render(Mood::Resting, 0, frame * 20_000, 120);
+        }
+        face.pixels(Some(&[[0, 0, 160]; PIXEL_COUNT]));
+        for frame in 100..150_u64 {
+            face.render(Mood::Resting, 0, frame * 20_000, 120);
+        }
+        let kind = PatternKind::Breathe;
+        let pattern = LightPattern {
+            kind,
+            period_ms: 5_000,
+            low: 1,
+        };
+        face.pixels(None);
+        face.light(Lit::of(true, "warm", 2).unwrap());
+        face.pattern(Some((pattern, 3_000_000)));
+        face.fade(Some(1_600), 3_000_000);
+        face.feels(Some(FeltKind::Amused.dials()));
+        face.feeling(true);
+        let blue = |frame: [Rgb; PIXEL_COUNT]| frame[0].blue;
+        let film: Vec<u8> = (150..200_u64)
+            .map(|frame| blue(face.render(Mood::Resting, 0, frame * 20_000, 120)))
+            .collect();
+        // Blue from the act's pixels down to a warm light's, with no jump: 5 % of its way at most in a frame of 20 ms.
+        assert!(film[0] >= 65, "{film:?}");
+        let falls = |two: &[u8]| two[1] <= two[0] && two[0] - two[1] <= 8;
+        assert!(film.windows(2).all(falls), "{film:?}");
+        assert!(film[49] < 12, "{film:?}");
+    }
+
     #[test]
     fn a_lights_own_pixels_come_back_after_a_tap() {
         let mut face = Face::default();
