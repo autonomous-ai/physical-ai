@@ -2,6 +2,7 @@
 //! Matching by name and declared time keeps both through a reload or boot.
 use super::*;
 use pai_msgs::SkillTime;
+use std::collections::BTreeMap;
 
 impl Content {
     pub(super) fn installed(&self) -> bool {
@@ -75,6 +76,8 @@ impl<P: Persistence> Engine<P> {
                 .checked_add(1)
                 .ok_or_else(|| err("full", "Schedule identifiers are exhausted."))?;
             next.items.push(Item {
+                guessed: false,
+                snooze_guessed: false,
                 id,
                 text: Content::Installed { skill, schedule },
                 created_unix_ms: now.unix_ms,
