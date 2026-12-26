@@ -146,7 +146,14 @@ pub struct Paged {
 pub fn paged(reply: &Value) -> Vec<Paged> {
     let listed: Vec<pai_msgs::SkillListed> =
         serde_json::from_value(reply["skills"].clone()).unwrap_or_default();
-    (listed.into_iter().filter(|listed| listed.page))
+    // Older briefs omit "turned". With the shared switch (0.296) an
+    // off page remains available to turn back on, never to start.
+    listed
+        .into_iter()
+        .zip(reply["skills"].as_array().into_iter().flatten())
+        .filter_map(|(listed, row)| {
+            (listed.page && (row["turned"].is_null() || row["turned"] == "on")).then_some(listed)
+        })
         .map(|listed| Paged {
             skill: listed.skill,
             does: listed.does,
@@ -470,4 +477,13 @@ impl Tasks for ActTasks {
             )),
         }
     }
+}
+
+#[test]
+fn off_pages_are_not_offered_as_work() {
+    for turned in ["off", "off_until_tomorrow"] {
+        let listed = json!({"skills":[{"skill":"moon","description":"Moon","does":"Look for the moon","page":true,"turned":turned}]});
+        assert!(paged(&listed).is_empty());
+    }
+    assert!(hands_over(MAKE_SKILL) && hands_over(REMOVE_SKILL));
 }

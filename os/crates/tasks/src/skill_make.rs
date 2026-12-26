@@ -1,3 +1,9 @@
+//! Personal skill authoring (0.298). For a request from talk or the paired
+//! app, pages::Book has the selected agent write SKILL.md and sends it to
+//! pai-skills for checking and installation. No executable bundle is accepted.
+//!
+//! The legacy voice protocol, kept for older callers, follows below.
+//!
 //! A voice make handed to the lamp's own Hermes in a skill run's namespace
 //! (#6643, the first builder's guard, 12 Nov 18:15): the voice's make that
 //! DeepSeek couldn't keep (`pai_voice::make_skill_agent`,

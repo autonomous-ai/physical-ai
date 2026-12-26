@@ -15,7 +15,11 @@ pub(super) enum From {
 }
 impl From {
     pub(super) fn of(caller: Option<&pai_ipc::caller::Caller>) -> Option<Self> {
-        match caller?.unit.as_deref()? {
+        let caller = caller?;
+        if caller.uid != rustix::process::geteuid().as_raw() {
+            return None;
+        }
+        match caller.unit.as_deref()? {
             "pai-mind.service" => Some(Self::Talk),
             "pai-cloud.service" => Some(Self::App),
             _ => None,
@@ -23,8 +27,19 @@ impl From {
     }
 }
 
-#[derive(Default)]
-pub(super) struct Book(Mutex<std::collections::VecDeque<(From, Value)>>);
+pub(super) struct Book {
+    recent: Mutex<std::collections::VecDeque<(From, Value)>>,
+    helper: PathBuf,
+}
+
+impl Default for Book {
+    fn default() -> Self {
+        Self {
+            recent: Default::default(),
+            helper: MANAGE.into(),
+        }
+    }
+}
 
 fn manage(socket: &Path, request: Value) -> Result<Value, String> {
     let call = || -> std::io::Result<Value> {
@@ -61,7 +76,7 @@ impl MakeHandOvers {
 
     /// The agent's one turn. Same workspace, wrapper and answer reader as
     /// its other runs. No executable package examples or manifest instructions.
-    pub fn write_page(&self, words: &str) -> Result<String, String> {
+    fn write_page(&self, words: &str) -> Result<String, String> {
         let (runner, gateway) = self.page_runner()?;
         let dir = if gateway {
             let dir = fresh_folder(&self.work, FOLDER_HEAD).map_err(|e| e.to_string())?;
@@ -110,14 +125,14 @@ impl Book {
             && let Some(id) = q["remove_page"].as_str()
         {
             return reply(
-                manage(Path::new(MANAGE), json!({"remove_page":id}))
+                manage(&self.helper, json!({"remove_page":id}))
                     .unwrap_or_else(|why| json!({"refused":why})),
             );
         }
         if from == From::App && q["ready"].is_object() {
             return reply(json!({"ready":maker.page_runner().is_ok()}));
         }
-        let mut book = self.0.lock().unwrap();
+        let mut book = self.recent.lock().unwrap();
         if from == From::App && q["made"].is_object() {
             let id = &q["made"]["request_id"];
             let result = book
@@ -167,12 +182,102 @@ impl Book {
         let mut answer = maker
             .write_page(words)
             .map_err(|_| "The agent couldn't write the skill.".to_owned())
-            .and_then(|page| manage(Path::new(MANAGE), json!({"keep_page":page})))
+            .and_then(|page| manage(&self.helper, json!({"keep_page":page})))
             .unwrap_or_else(|why| json!({"state":"not_kept","why":why}));
         answer["request_id"] = json!(id);
-        self.0.lock().unwrap().front_mut().unwrap().1 = answer.clone();
+        if let Some((_, entry)) = self
+            .recent
+            .lock()
+            .unwrap()
+            .iter_mut()
+            .find(|(f, v)| *f == from && v["request_id"] == id)
+        {
+            *entry = answer.clone();
+        }
         if from == From::Talk {
             reply(answer)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+    use std::os::unix::net::UnixListener;
+    struct Author;
+    impl Runner for Author {
+        fn run(&self, run: &SkillRun, _: &dyn Fn()) -> Result<u64, String> {
+            assert_eq!(
+                std::fs::read_to_string(run.folder.join(RULES_FILE)).unwrap(),
+                "Make a movie skill."
+            );
+            assert!(!run.prompt.contains("skill.toml"));
+            assert!(run.prompt.contains("SKILL.md"));
+            std::fs::write(run.folder.join(ANSWER_FILE), "PAGE").unwrap();
+            Ok(1)
+        }
+    }
+
+    #[test]
+    fn a_page_takes_no_legacy_command_or_foreign_peer() {
+        let caller = |unit: &str| pai_ipc::caller::Caller {
+            pid: 42,
+            unit: Some(unit.into()),
+            uid: rustix::process::geteuid().as_raw(),
+        };
+        assert!(From::of(Some(&caller("pai-mind.service"))) == Some(From::Talk));
+        assert!(From::of(Some(&caller("pai-cloud.service"))) == Some(From::App));
+        assert!(From::of(Some(&caller("pai-voice.service"))).is_none());
+        assert!(From::of(None).is_none());
+        assert!(!caller_may(Some(&caller("pai-mind.service"))));
+    }
+
+    #[test]
+    fn typed_and_spoken_receipts_are_separate_and_a_retry_is_one_install() {
+        let dir = tempfile::tempdir_in("/tmp").unwrap();
+        let maker = MakeHandOvers {
+            socket: dir.path().join("pages"),
+            work: dir.path().into(),
+            runner: Arc::new(Author),
+            one_path: None,
+            caller: |_| false,
+            tries: None,
+        };
+        let book = Book {
+            helper: dir.path().join("manager"),
+            ..Default::default()
+        };
+        let helper = UnixListener::bind(&book.helper).unwrap();
+        let receipt = std::thread::spawn(move || {
+            for result in [
+                json!({"done":{"state":"on","name":"movie"}}),
+                json!({"refused":"skill name in use"}),
+            ] {
+                let (mut conn, _) = helper.accept().unwrap();
+                let raw = read_line_within(&conn, MOST_LINE_BYTES).unwrap();
+                assert_eq!(
+                    serde_json::from_slice::<Value>(&raw).unwrap(),
+                    json!({"keep_page":"PAGE"})
+                );
+                writeln!(conn, "{result}").unwrap();
+            }
+        });
+        let busy = AtomicBool::new(false);
+        let call = |from, line: &Value| {
+            let (mut client, server) = UnixStream::pair().unwrap();
+            writeln!(client, "{line}").unwrap();
+            book.serve(&maker, from, &server, &busy);
+            drop(server);
+            serde_json::from_reader::<_, Value>(client).unwrap()
+        };
+        let make = json!({"make":{"request_id":"one","words":"Make a movie skill."}});
+        let made = json!({"made":{"request_id":"one"}});
+        assert_eq!(call(From::Talk, &make)["state"], "on");
+        assert_eq!(call(From::Talk, &make)["name"], "movie");
+        assert_eq!(call(From::App, &made)["state"], "none");
+        assert_eq!(call(From::App, &make)["making"], true);
+        assert_eq!(call(From::App, &made)["state"], "not_kept");
+        receipt.join().unwrap();
     }
 }
