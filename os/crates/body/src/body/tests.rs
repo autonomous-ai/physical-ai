@@ -12276,15 +12276,29 @@ fn a_quick_tilt_of_the_head_is_no_hand_and_one_held_back_is() {
     assert!(seen.iter().any(|g| g.hand), "{report:?}");
 }
 
-/// The same way in a step that came late is a slower turn, and a hand's turn costs the motor nothing.
+/// What a joint's own motion costs it: turning, and getting faster. By the real time, and only toward its goal: a hand's
+/// turn costs the motor nothing.
 #[test]
-fn what_turning_costs_goes_by_the_real_time_and_toward_the_goal() {
+fn what_its_own_motion_costs_goes_by_the_real_time_and_toward_the_goal() {
     let ms = Duration::from_millis;
-    let left =
-        |goal: u16, took: u64| left_over(300, goal, (ms(100 + took), 2_024), (ms(100), 2_000));
-    assert_eq!(left(2_200, 40), 150);
-    assert_eq!(left(2_200, 80), 225);
-    assert_eq!(left(1_900, 40), 300);
+    // Reads `step` ms apart, the oldest first.
+    let left = |goal: u16, step: u64, at: [u16; 5]| {
+        let reads = std::array::from_fn(|back| (ms(100 + step * (4 - back as u64)), at[4 - back]));
+        left_over(300, goal, &reads, 0.01, true)
+    };
+    let steady = [2_000, 2_012, 2_024, 2_036, 2_048];
+    assert_eq!(left(2_200, 20, steady), 150);
+    assert_eq!(left(2_200, 40, steady), 225);
+    assert_eq!(left(1_900, 20, steady), 300);
+    // From standing still to 600 a second within 40 ms: 150 for the turn, 150 for the start.
+    let starts = [2_000, 2_000, 2_000, 2_012, 2_024];
+    assert_eq!(left(2_200, 20, starts), 0);
+    // It slows: nothing is owed for that, and what a hand adds stays.
+    let slows = [2_000, 2_012, 2_024, 2_030, 2_036];
+    assert_eq!(left(2_200, 20, slows), 225);
+    // A hand that turned it away and stops is not the joint getting faster toward its goal.
+    let away = [2_048, 2_036, 2_024, 2_024, 2_024];
+    assert_eq!(left(2_200, 20, away), 300);
 }
 
 /// lamp-06c1's head on 2026-10-23: resting, nobody at the lamp, it pushed
@@ -19218,14 +19232,20 @@ fn a_conversation_nod_playing_when_a_conversation_begins_plays_on() {
     );
 }
 
-/// A skill's stretch playing when a hand comes on the head ends, named for
-/// the hand, with the switch on or off; one of the conversation's plays on.
+/// A stretch playing when a hand comes on the head ends, named for the hand, with the switch on or off,
+/// whoever asked for it: a skill, the conversation or a person (#12964, "you put a hand on it, and it
+/// stops"). Safety's plays on.
 #[test]
 fn a_skill_gesture_playing_ends_when_a_hand_comes_on_the_lamp() {
     let ms = Duration::from_millis;
     let cases = [true, false].into_iter().flat_map(|arbitration| {
-        [(Priority::Skill, true), (Priority::Conversation, false)]
-            .map(|(by, ended)| (arbitration, by, ended))
+        [
+            (Priority::Skill, true),
+            (Priority::Conversation, true),
+            (Priority::Person, true),
+            (Priority::Safety, false),
+        ]
+        .map(|(by, ended)| (arbitration, by, ended))
     });
     for (arbitration, by, ended) in cases {
         let (mut lamp, mut clock) = folded(Duration::from_secs(14));
@@ -19267,6 +19287,62 @@ fn a_skill_gesture_playing_ends_when_a_hand_comes_on_the_lamp() {
             ended,
             "{arbitration} {by:?} {fates:?}"
         );
+    }
+}
+
+/// A hand on the head in the middle of a move, with a motor that may give no more than the product's 600 (#12964): it reads
+/// 280 to 430 there, over its 240 and far under the 700 a move was allowed, so no hand on a moving head was ever felt. It
+/// is one within a fifth of a second, and the head goes back without pushing into it again. The same move with nobody
+/// there plays to its end.
+#[test]
+fn a_hand_on_the_moving_head_stops_the_move() {
+    let ms = Duration::from_millis;
+    for hand in [false, true] {
+        let (mut lamp, mut clock) = folded(Duration::from_secs(20));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        lamp.costs = Some((PITCH, 130.0, 0.29));
+        let from = ms(12_500);
+        lamp.against = hand.then_some((from, ms(14_000), 150.0, 0.0));
+        let (time, seen_at) = (clock.time.clone(), clock.time.clone());
+        let mut asked = false;
+        let (mut fates, mut felt) = (Vec::new(), None);
+        let report = run_arbitrated(
+            &mut lamp,
+            &mut clock,
+            Limits {
+                give_way: Some(GiveWay::Return),
+                force: Some(600),
+                ..gesture_limits()
+            },
+            Some(HOME),
+            Some(standing(100, 60)),
+            None,
+            || Some((Mood::Listening, 0)),
+            move || {
+                let due = !asked && time.get() >= ms(11_500);
+                asked |= due;
+                let asked = Asked {
+                    gesture: due.then_some(&crate::clips::STRETCHING),
+                    ..Asked::default()
+                };
+                (asked, Priority::Person)
+            },
+            |glimpse| {
+                fates.extend(glimpse.gesture_fates);
+                if glimpse.hand {
+                    felt.get_or_insert(seen_at.get());
+                }
+            },
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+        let ended = fates.contains(&("stretching", crate::moves::ENDED_BY_HAND));
+        assert_eq!(ended, hand, "{fates:?} {report:?}");
+        assert!(report.peak_load[0] <= 600, "{report:?}");
+        match felt {
+            Some(at) => assert!(hand && at >= from && at <= from + ms(220), "{at:?}"),
+            None => assert!(!hand),
+        }
     }
 }
 
@@ -31356,7 +31432,7 @@ fn a_firm_hand_that_blocks_a_joint_in_a_move_is_said_as_a_hand() {
         lamp.strains = vec![(secs(11), secs(17), YAW, load)];
         let time = clock.time.clone();
         let mut turns = Some(&TURNS);
-        let (mut said, mut played) = (false, false);
+        let (mut said, mut played, mut last) = (false, false, None);
         let report = run_alive(
             &mut lamp,
             &mut clock,
@@ -31373,10 +31449,13 @@ fn a_firm_hand_that_blocks_a_joint_in_a_move_is_said_as_a_hand() {
                 ..Asked::default()
             },
             |glimpse| {
-                // While it plays: over its bound after it is a hand anyway.
+                // As it plays, and on the step after, as the hand ends it: later it is a hand anyway.
                 let plays = glimpse.gesture == Some("turns_far");
                 played |= plays;
-                said |= plays && glimpse.hand;
+                if plays {
+                    last = Some(glimpse.step);
+                }
+                said |= glimpse.hand && last.is_some_and(|last| glimpse.step <= last + 1);
             },
         );
         assert_eq!(report.stop, Stop::Cancelled, "{load}: {report:?}");

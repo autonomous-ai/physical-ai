@@ -205,6 +205,12 @@ servo stuck short of its goal still ends on tracking
 
 Two loads are the body's own, and never a hand:
 
+- **What getting faster costs.** A motor that starts something reads highest before it moves fast. For each count a second
+  a joint gains in a second, `STARTING_COST` is taken off: pitch 0.0175, roll 0.006, base 0.0072, the lower of two nights
+  with nobody near (27,000 reads). With that and the next point, what is left of the load is no part of the move, so a
+  hand is judged by the same bounds in a move as at rest. Until 26 Dec the bound was raised to 700 (`GESTURE_LOAD`) while
+  a move played, and the motors may give 600 at most (`--force-limit`): no hand on a moving head was ever felt. Only a
+  body without `--give-way` still has that raised bound.
 - **What turning costs the base and the roll, and lifting the head.** A motor drives harder the faster it goes, so 0.25 for each count
   a second it really turns toward its goal is taken off before the load is judged (`left_over`, `TURNING_COST`). The
   pitch's only on its way up, against the head's weight. By the real speed, not
@@ -3461,10 +3467,10 @@ so they are the conversation's.
   ends the moment a conversation begins, the mood turning from anything
   else to `listening`, `thinking` or `speaking` (a call taken counts),
   `ended: by conversation`; or a hand comes on the head (a joint gave way
-  and is held), `ended: by a hand`. Whatever `--arbitration`. Checked every
+  and is held), `ended: by a hand`. Whatever `--arbitration`. Something in the way of a move as it plays (a joint of the head or the base over its own bound, less what the move costs it) ends the move whoever asked for it, the person's own dance too, all but safety's; the lamp eases back from where its joints are. Checked every
   motor step, no wait: the step that reads the mood is the first of the
   same 0.7 s ease out as above, and `body/gesture` says it as any `ended`.
-  One of the conversation's, safety's or a person's plays on; one at
+  As a conversation begins, one of the conversation's, safety's or a person's plays on; one at
   `skill` or `idle` still waiting to begin is dropped as `busy,
   conversation`. It is the turn into a conversation that ends it: a
   gesture a skill starts while the lamp already listens, or on the very

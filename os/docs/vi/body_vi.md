@@ -22,6 +22,11 @@ Khi có người nhấc tay đèn, khớp vẫn trở về mục tiêu nghỉ tr
 
 Hai loại tải là của chính thân đèn, không bao giờ là tay người:
 
+- **Tải do tăng tốc.** Động cơ đọc cao nhất ngay khi bắt đầu, trước khi khớp chạy nhanh. Mỗi count/giây mà khớp tăng thêm trong một
+  giây được trừ `STARTING_COST`: trục gật 0,0175, trục nghiêng 0,006, đế 0,0072 (đêm thấp hơn trong hai đêm không có ai ở gần). Phần
+  còn lại không thuộc về động tác, nên tay người được xét bằng cùng một ngưỡng khi đang chuyển động và khi đứng yên. Trước 26/12
+  ngưỡng tăng lên 700 trong lúc chuyển động, trong khi động cơ chỉ được phép đến 600: không bàn tay nào trên đầu đèn đang chuyển
+  động được cảm nhận.
 - **Tải do đế và trục nghiêng (roll) tự xoay, và do nâng đầu đèn.** Động cơ chạy càng nhanh thì càng tốn lực, nên mỗi đơn vị (count) một giây mà
   khớp thật sự xoay về phía đích được trừ 0,25 trước khi xét tải (`left_over`, `TURNING_COST`). Với trục gật (pitch) chỉ trừ khi
   đi lên, ngược với trọng lượng của đầu đèn. Tính theo tốc độ thật, không theo tốc độ
