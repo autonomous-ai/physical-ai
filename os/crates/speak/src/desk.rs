@@ -360,6 +360,14 @@ impl Desk {
         }
     }
 
+    /// The senses are shut, by the slide or because a person muted the lamp: nobody's words begin, also those that were
+    /// asked for before. What sounds already goes to its end, as `pai-act` has it.
+    pub fn shut(&mut self) {
+        for saying in self.asks.iter_mut().filter(|one| one.begun.is_none()) {
+            saying.end("shut", Some(GATE.to_owned()));
+        }
+    }
+
     fn holds(&self, whose: ActFor) -> bool {
         self.hold
             .as_ref()
