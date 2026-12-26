@@ -1,9 +1,9 @@
-# Schedule: timers and reminders that survive a restart
+# Schedule for timers, reminders and skills
 
 ## Calling Schedule
 
 When enabled, Schedule answers both `call.sock` and the private bus service
-`schedule/call` (`pai_msgs/ScheduleCall`), with the same JSON object on either path. The reply body keeps
+`schedule/call` (`pai_msgs/ScheduleCall`), with the same JSON for timers and reminders. Scheduled skills use the private service only. The reply body keeps
 the socket's exact answer, including refusals and uncertain outcomes. Both
 paths share one store queue, the same guards and the same size bounds.
 Off Linux (the simulator on a developer's machine) the bus service also
@@ -14,6 +14,24 @@ On a bus retry keep the same `call_id` and the original guarded request.
 A queued change must start before both the call and store deadlines.
 Only the receipt on `schedule/call/done` is public. Every asker takes answers
 only from `pai-schedule.service` (#10152), and no part dials the socket.
+
+## Running a skill at a time someone asks for
+
+“Read my calendar every weekday at half past eight” and “remind me to read my calendar” ask for different things.
+For the first, the talker sends `set_skill` on the private `schedule/call` service.
+It names an installed skill, the work in the person's words, the line that asked, the person if known and a time.
+For the second, the lamp says a reminder. A reminder's text never authorizes work.
+
+`schedule/due` carries separate notices for speech and work. A skill can start while the lamp waits for a chance to say a reminder.
+Only `pai-tasks` can ask for `get_skill` with the store, id and delivery. It gets the instruction only while that occurrence is pending.
+It sends `ack_skill` after saving the task. If the answer is lost, the same occurrence keeps its task id on retry.
+The normal task result goes to the talker. No part says the instruction as a reminder.
+
+A weekday repeat uses Monday through Friday in the time zone where it was set.
+A repeat that fell due while the lamp was off comes up once on return and advances to the next future time after acknowledgement.
+The list shows the skill by name. Cancellation removes a future run and forgetting the person removes their schedules.
+The store writes schema 3 while it contains a skill or a weekday repeat. Older builds set that store aside on downgrade.
+With ordinary timers and reminders alone the store still uses schema 1 or 2.
 
 ## Who asks, and how
 
@@ -30,7 +48,7 @@ Until 25 December 2026 `pai-actions` did.
 | A person's whole forget: `{"op":"schedule_forget","person":"p-…"}` | `schedule/call` | how many went, and one outcome |
 
 - **On `schedule/call`** a tool is `{"op":"call","name","args"}`, with `caller`, `id` and `cause` beside
-  it if known. Its callers are `pai-act`, `pai-mind`, `pai-cloud`, `pai-skills` and
+  it if known. Its callers are `pai-act`, `pai-mind`, `pai-tasks`, `pai-cloud`, `pai-skills` and
   `pai-control` (as `pai`) and `pai-voice` (root).
 - **An agent's work** (contract 0.207) asks through its door, `pai-control`: a change by `act/ask`, the list here. Its
   claim names it (`claim.source`, `agent:7`). What it sets keeps that in the id of its ask (`agent:7.` and the rest),
@@ -992,18 +1010,19 @@ period and a 3-second lifespan. The owner also publishes on revision and
 readiness changes. The period is `runtime::REPORT_EVERY`, given as
 `Config::report_every`; tests give 50 ms, so a test that reads the report
 does not wait a second for it (#1806). Its fields are `stamp`, `store_id`, `revision`, `enabled`,
-`ready`, pending count, waiting-for-clock count, and optional `oldest` metadata:
+`ready`, the pending speech count, the waiting-for-clock count and two optional notices.
+`oldest` names the first timer or reminder and `skill` the first agent job. Each carries
 `id`, `delivery`, `due_unix_ms`, `late`, and optional `late_by_ms`. There is no
 reminder text in this topic. It is a hint to inspect durable work, not a queue
 of speech commands. Multiple due items remain in the private store even though
-the topic carries only the oldest one.
+the topic carries only the oldest of each kind.
 
 The consumer must validate the message shape, current host boot, shared
 monotonic age, bus publisher identity, and ordering. A restarted publisher's
 sequence belongs to its new bus identity. A renewed heartbeat does not create
 another delivery. `ready` means the Schedule owner is progressing; it says
 nothing about Voice's privacy state or ability to speak. Disabled or unready
-metadata offers no actionable `oldest`. If publishing fails, the committed
+metadata offers neither notice. If publishing fails, the committed
 pending work remains available through the socket and future publications.
 
 `diagnostics` reports item/pending/waiting counts, requests, wall trust, storage

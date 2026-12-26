@@ -319,6 +319,7 @@ impl Lamp {
             ready: true,
             pending: 1,
             waiting_for_clock: 0,
+            skill: None,
             oldest: Some(ScheduleNotice {
                 id,
                 delivery: 1,
