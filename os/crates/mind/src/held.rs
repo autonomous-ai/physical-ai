@@ -24,6 +24,7 @@ use crate::{CutHeard, LineWas};
 use pai_msgs::{
     CallKind, CallVerdict, CalledWhy, GateSenses, GateStop, HearingLine, OverWhat, StopBy,
 };
+use serde::Deserialize;
 use std::collections::VecDeque;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -36,12 +37,16 @@ pub const KEPT_FOR: Duration = Duration::from_secs(10 * 60);
 pub struct Judged {
     pub kind: CallKind,
     pub at: Instant,
+    /// The ask by which the gate ended what ran, for a "wait" (contract 0.346).
+    pub wait: Option<String>,
 }
 
 /// The newest pause or stop, kept by the thread that reads `call/verdict`.
 #[derive(Default)]
 pub struct Calls {
     last: Mutex<Option<Judged>>,
+    /// The gate's ask for the last "wait".
+    wait: Mutex<Option<String>>,
     /// When the person last meant the lamp to stop ([`Calls::stopped_us`]): 0 before any.
     stopped_us: AtomicU64,
     /// Whether `gate/senses` last said open.
@@ -68,12 +73,17 @@ impl Calls {
             *last = Some(Judged {
                 kind,
                 at: Instant::now(),
+                wait: None,
             });
         }
     }
 
     pub fn last(&self) -> Option<Judged> {
-        self.last.lock().ok()?.clone()
+        let mut last = self.last.lock().ok()?.clone()?;
+        if last.kind == CallKind::Pause {
+            last.wait = self.wait.lock().ok()?.clone();
+        }
+        Some(last)
     }
 
     /// `stop`, as the gate took it: a press, or one said, which `pai-call` or the talker's own model
@@ -89,7 +99,13 @@ impl Calls {
             *last = Some(Judged {
                 kind: CallKind::Stop,
                 at,
+                wait: None,
             });
+        }
+        if stop.by == StopBy::Wait
+            && let Ok(mut wait) = self.wait.lock()
+        {
+            *wait = Some(stop.id.clone());
         }
     }
 
@@ -208,6 +224,42 @@ for you, from the word where you stopped. What they say now may be about somethi
     }
 }
 
+/// An act of the lamp's own library that a "wait" ended.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Ended {
+    act: String,
+    /// The gate's ask that ended it.
+    wait: String,
+    /// It was gone on with.
+    again: bool,
+}
+
+/// What `[go_on]` stands for.
+#[derive(Debug, PartialEq, Eq)]
+pub enum GoOn {
+    /// The rest of the words, their marks among them.
+    Words(Vec<Bit>),
+    /// The act, begun again.
+    Act(Marked),
+}
+
+/// The act that the "wait" `last` ended, by its end in `world/state`'s `happened`, which names the ask that ended it.
+pub fn act_ended(
+    world: Option<&serde_json::Value>,
+    last: Option<&Judged>,
+    acts: &pai_msgs::ActLibrary,
+) -> Option<String> {
+    let wait = last?.wait.as_deref()?;
+    let list = pai_msgs::WorldHappened::deserialize(world?.get("happened")?).ok()?;
+    let mut ended = list.entries.iter().rev().filter_map(|one| {
+        let went = one.went.as_ref()?;
+        let by_it = went.outcome == pai_msgs::Went::Cut && went.by_ask.as_deref() == Some(wait);
+        went.what.strip_prefix("act.").filter(|_| by_it)
+    });
+    let known = |name: &&str| acts.acts.iter().any(|act| act.name == **name);
+    ended.find(known).map(str::to_owned)
+}
+
 /// An act an answer asked for.
 struct Called {
     /// The model's id of the call.
@@ -251,6 +303,8 @@ pub struct Held {
     telling: Mutex<Option<Telling>>,
     /// What a "wait" cut before the last answer, or cut of that one, once a line came after it.
     paused: Mutex<Option<Paused>>,
+    /// The act the last "wait" ended.
+    ended: Mutex<Option<Ended>>,
     asked: Mutex<VecDeque<Asked>>,
 }
 
@@ -465,10 +519,52 @@ this one answer.)",
         }
     }
 
-    /// The rest of what a "wait" cut, to be said now: it is let go with that.
-    pub fn go_on(&self) -> Option<Vec<Bit>> {
-        let paused = self.paused.lock().ok()?.take()?;
-        Some(paused.rest())
+    /// What a "wait" cut, to go on now: it is let go with that. An act that went with the words goes on with them.
+    pub fn go_on(&self) -> Option<GoOn> {
+        let paused = self.paused.lock().ok()?.take();
+        let mut ended = self.ended.lock().ok()?;
+        let act = ended.as_mut().filter(|ended| !ended.again).map(|ended| {
+            ended.again = true;
+            Marked::Act(ended.act.clone())
+        });
+        match paused {
+            Some(paused) => Some(GoOn::Words(paused.rest())),
+            None => act.map(GoOn::Act),
+        }
+    }
+
+    /// The act the "wait" `last` ended, until it was gone on with; `act`, as [`act_ended`] finds it now.
+    fn ended(&self, last: Option<&Judged>, act: Option<String>) -> Option<Ended> {
+        let last =
+            last.filter(|last| last.kind == CallKind::Pause && last.at.elapsed() <= KEPT_FOR)?;
+        let wait = last.wait.clone()?;
+        let kept = self.ended.lock().ok()?.clone();
+        match kept.filter(|kept| kept.wait == wait) {
+            Some(kept) => (!kept.again).then_some(kept),
+            None => act.map(|act| Ended {
+                act,
+                wait,
+                again: false,
+            }),
+        }
+    }
+
+    /// What a line is told of the act a "wait" ended: only looked at.
+    pub fn act_to_tell(&self, last: Option<&Judged>, act: Option<String>) -> Option<Cut> {
+        let Ended { act, .. } = self.ended(last, act)?;
+        Some(Cut::Paused(format!(
+            "(For you to know: somebody told you to wait in the middle of your {act}, so you stopped. When they want \
+you to go on, write [{}]: it begins again then. What they say now may be about something else, and then answer that.)",
+            crate::marks::GO_ON
+        )))
+    }
+
+    /// The same, and [`Held::go_on`] begins it again.
+    pub fn act_for_the_next(&self, last: Option<&Judged>, act: Option<String>) -> Option<Cut> {
+        let ended = self.ended(last, act)?;
+        let told = self.act_to_tell(last, Some(ended.act.clone()));
+        *self.ended.lock().ok()? = Some(ended);
+        told
     }
 
     /// The decision whose rest a "wait" left unsaid.
@@ -918,6 +1014,7 @@ moving too, which makes a sound of its own. "
         Judged {
             kind,
             at: Instant::now(),
+            wait: None,
         }
     }
 
@@ -1136,7 +1233,7 @@ moving too, which makes a sound of its own. "
         }
         assert_eq!(held.paused().as_deref(), Some("d-1"));
         let rest = vec![Bit::Text("Three four.".into())];
-        assert_eq!(held.go_on(), Some(rest));
+        assert_eq!(held.go_on(), Some(GoOn::Words(rest)));
         assert_eq!((held.go_on(), held.paused()), (None, None));
         held.telling("l-4", "l-4", "Three four.");
         assert!(held.for_the_next(Some(&pause), 0).is_none());
@@ -1170,7 +1267,10 @@ moving too, which makes a sound of its own. "
         };
         held.cut(None, Some(&cut));
         held.for_the_next(Some(&judged(CallKind::Pause)), 0);
-        assert_eq!(held.go_on(), Some(vec![Bit::Text("Six.".into())]));
+        assert_eq!(
+            held.go_on(),
+            Some(GoOn::Words(vec![Bit::Text("Six.".into())]))
+        );
     }
 
     /// "Wait" said once more, over nothing or over an answer that was still being written, lets go of nothing.
@@ -1184,7 +1284,71 @@ moving too, which makes a sound of its own. "
         held.cut(Some("d-2"), None);
         let again = judged(CallKind::Pause);
         assert!(held.for_the_next(Some(&again), u64::MAX).is_some());
-        assert_eq!(held.go_on(), Some(vec![Bit::Text("Three four.".into())]));
+        assert_eq!(
+            held.go_on(),
+            Some(GoOn::Words(vec![Bit::Text("Three four.".into())]))
+        );
+    }
+
+    /// The dance a "wait" ended, and not the nod another ask took the place of, is offered until it was begun again;
+    /// after a "stop" it isn't.
+    #[test]
+    fn an_act_a_wait_ended_is_begun_again_once() {
+        let act = |name: &str| serde_json::json!({"name": name, "line": "x", "digest": "d"});
+        let acts = serde_json::json!({"acts": [act("music_hype"), act("nod")]});
+        let acts: pai_msgs::ActLibrary = serde_json::from_value(acts).unwrap();
+        let ended = |n: u64, what: &str, by_ask: &str| {
+            serde_json::json!({"n": n, "kind": "outcome", "at_us": n, "since_us": n, "ref": format!("a-{n}"),
+                "went": {"who": "body", "what": what, "outcome": "cut", "by": "person", "by_ask": by_ask}})
+        };
+        let list = [
+            ended(1, "act.music_hype", "wait-l-2"),
+            ended(2, "act.nod", "touch-9"),
+        ];
+        let world = serde_json::json!({"happened": {"n": 2, "entries": list}});
+        let wait = Judged {
+            wait: Some("wait-l-2".into()),
+            ..judged(CallKind::Pause)
+        };
+        let found = |last: &Judged| act_ended(Some(&world), Some(last), &acts);
+        assert_eq!(found(&wait).as_deref(), Some("music_hype"));
+        let held = Held::default();
+        for _ in 0..2 {
+            let looked = held.act_to_tell(Some(&wait), found(&wait));
+            let Some(Cut::Paused(note)) = &looked else {
+                panic!("offered")
+            };
+            assert!(note.contains("your music_hype"), "{note}");
+            assert_eq!(held.act_for_the_next(Some(&wait), found(&wait)), looked);
+        }
+        let dance = Marked::Act("music_hype".into());
+        assert_eq!(held.go_on(), Some(GoOn::Act(dance)));
+        assert_eq!(held.go_on(), None);
+        assert_eq!(held.act_for_the_next(Some(&wait), found(&wait)), None);
+
+        let stop = judged(CallKind::Stop);
+        assert_eq!(found(&stop), None);
+        let act = Some("music_hype".to_owned());
+        assert_eq!(Held::default().act_for_the_next(Some(&stop), act), None);
+    }
+
+    /// The gate's ask for the "wait" is known with the "wait".
+    #[test]
+    fn a_wait_is_known_with_the_gates_ask_for_it() {
+        let calls = Calls::default();
+        let verdict = serde_json::json!({"line": "l-2", "called": {"open": false}, "waited_ms": 0,
+            "at_us": 1, "kind": "pause"});
+        calls.keep(&serde_json::from_value(verdict).unwrap());
+        assert_eq!(calls.last().unwrap().wait, None);
+        calls.keep_stop(&GateStop {
+            id: "wait-l-2".into(),
+            by: StopBy::Wait,
+            at_us: 1,
+            said_us: None,
+        });
+        let last = calls.last().unwrap();
+        assert_eq!(last.kind, CallKind::Pause);
+        assert_eq!(last.wait.as_deref(), Some("wait-l-2"));
     }
 
     /// It takes up the phrase it was cut in, with the gestures that stood in it. What was heard to its end, or was
@@ -1208,7 +1372,11 @@ moving too, which makes a sound of its own. "
             ("Dầu… rồi đất sét, rồi kính.", 8, "rồi đất sét, rồi kính."),
         ] {
             let held = waited(words, heard);
-            assert_eq!(held.go_on(), Some(vec![text(rest)]), "{words:?} {heard}");
+            assert_eq!(
+                held.go_on(),
+                Some(GoOn::Words(vec![text(rest)])),
+                "{words:?} {heard}"
+            );
         }
         assert_eq!(waited("One two.", 7).go_on(), None);
 
@@ -1236,6 +1404,6 @@ moving too, which makes a sound of its own. "
             Bit::Mark(act("shy")),
             text("Quiet."),
         ];
-        assert_eq!(held.go_on(), Some(rest.to_vec()));
+        assert_eq!(held.go_on(), Some(GoOn::Words(rest.to_vec())));
     }
 }
