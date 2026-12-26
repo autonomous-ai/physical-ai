@@ -312,11 +312,19 @@ goes back down to its resting goal at 50 a step), or lie between that goal
 and where the joint was last read, if that reading was within 50 of the one
 before it: a hold where it is, as when it gives way to a hand, is taken hold
 of or stops pushing, never asks it past either. A goal that is neither is
-not written. The guard only stops: what makes the arm's goals never asks
-it. Each step, after the rise or fold, a gesture, a hold or its release,
-the rest and a shift have made them, `Bus::eased` moves each arm goal at
-most 50 counts from the one last written unless the guard takes it as it
-is. A goal outside the joint's window, or more than 400 counts away
+not written. Each step the body bounds the combined shoulder and elbow
+goals to their own active windows before easing. This includes the rise
+or fold, gesture, hold, lead, breath and lean. A fast gesture can coast
+past the window while coming to a stop. On 26 December the elbow was
+asked for 3,001 when its window ended at 2,999. The body now stops the
+goal at the edge and keeps running
+(`a_stop_in_a_fast_drawn_move_keeps_the_arm_in_its_window`).
+Startup recovery still uses its wider window while folding a joint found
+outside its usual range (`an_arm_found_past_its_window_is_folded_from_there`).
+
+`Bus::eased` moves each arm goal at most 50 counts from the one last
+written unless the guard takes it as it is. A goal that reaches the guard
+outside the joint's window, or more than 400 counts away
 (`ARM_EASE_REACH`: what a hold let go needs, a gesture's 360 at most; the
 largest over 378 simulated runs of every clip after a held arm on both
 lamps' flags was 318), is not eased toward: the guard refuses it at once
