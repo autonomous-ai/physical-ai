@@ -707,6 +707,12 @@ jobs:
         working-directory: os
         # Keep Cargo's current-target records outside the restored target cache.
         run: cargo build --locked --release --workspace --bins --examples --message-format=json-render-diagnostics > arm64-build.jsonl
+      # Echo's throwaway branch, never merged: the canceller's probe for the test lamp, as built here.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: beat-probe-${{ github.sha }}
+          path: os/target/release/examples/beat_probe
+          retention-days: 3
       - name: lamp-tasks static, no ELF interpreter (its byte copy is the skill-start launcher, #7133)
         working-directory: os
         run: bash deploy/build-lamp-tasks-static.sh target/release
