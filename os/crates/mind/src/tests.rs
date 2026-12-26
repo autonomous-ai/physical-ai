@@ -1551,6 +1551,7 @@ fn the_talkers_voice_is_a_character_with_example_moments_not_rules() {
     // Asked to do something, it does it, not only says it (#12464, 23 Dec: "do a happy wiggle" and
     // "show me how you look when you're curious" were answered in words and no move was asked).
     assert!(speaking.contains("asks you to do something one of your functions does, you call it"));
+    assert!(speaking.contains("what they hear as you do it goes into its `say`"));
     for name in ["happy_wiggle", "curious"] {
         assert!(speaking.contains(&format!("You call act with {name}")));
         assert!(
@@ -5475,6 +5476,106 @@ async fn a_timer_is_the_schedules_act_never_a_skill() {
             .as_str()
             .unwrap()
             .contains("Not for timers")
+    );
+}
+
+/// What they hear is in the call, so the model is asked once. Has it spoken beside the call, that is
+/// heard and not both. No actor is given the words. Of two things asked at once both are told, one
+/// whose call had no words by the next round, and one that failed is told after.
+#[tokio::test]
+async fn a_call_that_only_does_something_carries_what_they_hear() {
+    for (beside, says, went, heard, rounds) in [
+        ("", vec![json!("Quieter!")], Went::Did, "Quieter!", 1),
+        ("Sure.", vec![json!("Quieter!")], Went::Did, "Sure.", 1),
+        (
+            "",
+            vec![json!("Quieter!"), json!("And once more.")],
+            Went::Did,
+            "Quieter! And once more.",
+            1,
+        ),
+        (
+            "",
+            vec![json!("Quieter!"), json!("Quieter!")],
+            Went::Did,
+            "Quieter!",
+            1,
+        ),
+        (
+            "",
+            vec![json!("Quieter!"), json!("")],
+            Went::Did,
+            "Quieter! Hm.",
+            2,
+        ),
+        ("", vec![json!(" ")], Went::Did, "Hm.", 2),
+        ("", vec![json!(7)], Went::Did, "Hm.", 2),
+        ("", vec![json!("Quieter!")], Went::Failed, "Quieter! Hm.", 2),
+    ] {
+        let stage = Stage {
+            settings: vec![volume_down()],
+            ..Stage::default()
+        }
+        .answering(
+            ACTIONS_CALL,
+            Ok(json!({"ok": true, "result": {"volume": 40}})),
+        )
+        .ending(ACTIONS_CALL, Duration::from_millis(5), went, None);
+        let mut turn = match beside {
+            "" => Turn::says(&[]),
+            words => Turn::says(&[words]),
+        };
+        for say in &says {
+            let mut asks = quieter_asked();
+            asks[acts::SAY] = say.clone();
+            turn = turn.calling("set_setting", asks);
+        }
+        let (mind, model, _, stage) = acting(vec![turn, Turn::says(&["Hm."])], stage);
+        let (_, out) = hear(&mind, line("l-26", "a bit quieter")).await;
+        let out = out.concat();
+        let out: Vec<&str> = out.split_whitespace().collect();
+        assert_eq!(out.join(" "), heard);
+        assert_eq!(model.asked().len(), rounds, "{heard}");
+        assert_eq!(stage.asked().len(), says.len());
+        for (_, _, body) in stage.asked() {
+            assert!(!body.to_string().contains(acts::SAY), "{body}");
+        }
+    }
+}
+
+/// Which functions carry their words: those with nothing to tell but that it was done. A clock time is
+/// told as it was taken, and a read as what it found.
+#[test]
+fn only_what_is_told_by_being_done_carries_its_words() {
+    let settings: Vec<Value> = ["set_timer", "set_reminder", "list_reminders"]
+        .iter()
+        .map(|name| {
+            json!({"name": name, "description": "", "parameters": {"type": "object",
+            "properties": {"text": {"type": "string"}}, "required": ["text"]}})
+        })
+        .collect();
+    let tools = acts::tools(&library::todays(), &settings, &[]);
+    let carries: Vec<&str> = (tools.iter())
+        .filter(|tool| {
+            let takes = &tool["function"]["parameters"];
+            let needs = takes["required"].as_array();
+            let needs = needs.is_some_and(|needs| needs.contains(&json!(acts::SAY)));
+            assert_eq!(needs, takes["properties"][acts::SAY].is_object());
+            needs
+        })
+        .filter_map(|tool| tool["function"]["name"].as_str())
+        .collect();
+    assert_eq!(
+        carries,
+        [
+            "act",
+            "set_pose",
+            "remember",
+            "from_now_on",
+            "not_any_more",
+            "look",
+            "set_timer"
+        ]
     );
 }
 
