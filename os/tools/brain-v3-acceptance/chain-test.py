@@ -450,6 +450,11 @@ class Chain(unittest.TestCase):
         self.assertEqual(last(rows + [world(11, False)])[-1], "")
         self.assertEqual(last(but(rows, "world/state", to_me={"conversation_open": True}) + [world(11, True)])[-1], "a talk was open before it")
 
+    def test_a_decision_with_no_list_says_what_was_asked_for_under_its_id(self):
+        rows = [(1, "act/turns", "act", {"id": "x-1", "cause": "d1", "kind": "talk", "turn": "given"}), (1, "act/turns", "act", {"id": "x-2", "cause": "d1", "kind": "light", "turn": "given"})]
+        told = lambda **body: bus(rows + [(1, "mind/decision", "mind", {"id": "d1", "said": True, **body})]).of["mind/decision"][0].body.get("says")
+        self.assertEqual((told(), told(says=["d1-s1"])), (["x-1"], ["d1-s1"]))
+
     def test_a_line_read_again_is_one_line(self):
         first = but(CALL, "hearing/line", words="Hey Lamp, what may is hid?", again="coming")
         again = lambda how, **more: [(11.4, "hearing/line", "hear", {"line": "l1", "final": True, "again": how, **more})]

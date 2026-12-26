@@ -280,6 +280,14 @@ class Bus:
                 self.starts[m.body.get("id")].append(m)
         for m in self.of["act/turns"]:
             self.turns[m.body.get("id")].append(m)
+        # Which asks a decision's words are: its own list, or those the shared action has under its id.
+        its = collections.defaultdict(dict)
+        for m in self.of["act/turns"]:
+            if m.body.get("kind") == "talk" and m.body.get("cause"):
+                its[m.body["cause"]][m.body.get("id")] = True
+        for m in self.of["mind/decision"]:
+            if m.body.get("said") and not m.body.get("says") and m.body.get("id") in its:
+                m.body = {**m.body, "says": list(its[m.body["id"]])}
         self.lines = collections.defaultdict(list)
         for m in self.of["hearing/turn"]:
             if m.body.get("line"):
