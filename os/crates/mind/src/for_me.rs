@@ -123,19 +123,54 @@ pub(crate) struct Room {
     forgot_us: Option<u64>,
 }
 
+impl Sounds {
+    /// The value in the addressee question, in hundredths.
+    fn near_percent(self) -> Option<f32> {
+        self.nearly.map(|score| (score * 100.0).round())
+    }
+}
+
 impl Room {
     /// Only the shared window and new speech count. A head turn can evict
     /// an old utterance from a full list without changing the conversation.
-    pub(crate) fn still_applies(&self, now: &Self) -> bool {
+    pub(crate) fn still_applies(&self, now: &Self, same_source: bool) -> bool {
         let gone = self
             .before
             .partition_point(|(event, _, _)| now.oldest.is_some_and(|oldest| *event < oldest));
         self.forgot_us == now.forgot_us
-            && self.who == now.who
             && self.turned == now.turned
             && self.view == now.view
-            && self.sounds == now.sounds
-            && self.before[gone..] == now.before
+            && self.sounds.stop == now.sounds.stop
+            && self.sounds.near_percent() == now.sounds.near_percent()
+            && self.same_speakers(gone, now, same_source)
+    }
+
+    /// The judge knows voice A and B, never the tracking IDs.
+    fn same_speakers(&self, gone: usize, now: &Self, same_source: bool) -> bool {
+        let shared = &self.before[gone..];
+        if shared.len() != now.before.len() {
+            return false;
+        }
+        if self.who == now.who && shared == now.before {
+            return true;
+        }
+        let (mut old, mut new) = (Voices::default(), Voices::default());
+        // An expired line may have been the only link from a voice to
+        // its face. Compare the remaining conversation alone then. If
+        // the source itself changed, also check whether it switched
+        // away from (or back to) the speaker of an expired line.
+        if !same_source {
+            for (_, who, _) in &self.before[..gone] {
+                old.told(who);
+                new.told(who);
+            }
+        }
+        for ((event, who, answered), (other, speaker, reply)) in shared.iter().zip(&now.before) {
+            if event != other || answered != reply || old.told(who) != new.told(speaker) {
+                return false;
+            }
+        }
+        old.told(&self.who) == new.told(&now.who)
     }
 }
 
@@ -387,8 +422,7 @@ fn told_with_reply(heard: &Heard, show_reply: bool) -> String {
     if before.is_empty() {
         text.push_str("- nothing\n");
     }
-    if let Some(score) = heard.sounds.nearly {
-        let near = (score * 100.0).round();
+    if let Some(near) = heard.sounds.near_percent() {
         let sure = crate::call::LEAST_SCORE * 100.0;
         let _ = writeln!(
             text,
@@ -613,11 +647,64 @@ mod tests {
         assert_eq!(text.matches("last answered").count(), 1);
         assert!(!text.contains("l-1"));
         assert!(!told(&before("gone", 101).0).contains("last answered"));
-        assert!(then.still_applies(&before("l-1", 107).1));
-        assert!(!then.still_applies(&before("l-2", 101).1));
+        assert!(then.still_applies(&before("l-1", 107).1, true));
+        assert!(!then.still_applies(&before("l-2", 101).1, true));
         let mut forgotten = before("l-1", 107).1;
         forgotten.forgot_us = Some(106 * S);
-        assert!(!then.still_applies(&forgotten));
+        assert!(!then.still_applies(&forgotten, true));
+    }
+
+    #[test]
+    fn a_voice_label_may_stay_the_same_or_change_whose_question_this_answers() {
+        let room = |voice, previous, near| {
+            let mut line = line(None);
+            line.sound =
+                serde_json::from_value(serde_json::json!({"for_ms":900,"voice":voice})).unwrap();
+            let world = world(
+                look(1),
+                serde_json::json!([
+                    {"kind":"heard", "at_us":80*S, "ref":"l-1",
+                     "heard":{"faced":false,"words":"When?", "sound":{"for_ms":900,"voice":previous}}}
+                ]),
+            );
+            let mut heard = Heard::of(&line, 102 * S, &world).unwrap();
+            heard.sounds.nearly = Some(near);
+            (heard.room(&world), told(&heard))
+        };
+        let (first, question) = room(3, 1, 0.581);
+        for (voice, previous, score, same) in [
+            (4, 1, 0.584, true),
+            (1, 1, 0.581, false),
+            (3, 3, 0.581, false),
+            (3, 1, 0.59, false),
+        ] {
+            let (now, prompt) = room(voice, previous, score);
+            assert_eq!(question == prompt, same);
+            assert_eq!(first.still_applies(&now, voice == 3), same);
+        }
+    }
+
+    #[test]
+    fn only_the_link_between_voice_and_face_fell_out_of_view() {
+        let previous = world(
+            look(1),
+            serde_json::json!([
+                {"kind":"heard", "at_us":80*S, "ref":"l-1",
+                 "heard":{"faced":true, "face":"f1", "words":"When?", "sound":{"for_ms":900,"voice":3}}},
+                {"kind":"sudden_sound", "at_us":82*S}
+            ]),
+        );
+        let room = |voice, view: &WorldView| {
+            let mut line = line(None);
+            line.sound =
+                serde_json::from_value(serde_json::json!({"for_ms":900,"voice":voice})).unwrap();
+            Heard::of(&line, 102 * S, view).unwrap().room(view)
+        };
+        let first = room(3, &previous);
+        let mut now = previous;
+        now.happened.as_mut().unwrap().entries.remove(0);
+        assert!(first.still_applies(&room(3, &now), true));
+        assert!(!first.still_applies(&room(4, &now), false));
     }
 
     fn look(faces: usize) -> serde_json::Value {

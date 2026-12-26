@@ -602,15 +602,15 @@ impl Call {
         line.pause = pause.filter(|pause| {
             let before = &pause.heard;
             let voice = |line: &HearingLine| line.sound.and_then(|sound| sound.voice);
+            let same_source = before.face == heard.face && voice(before) == voice(heard);
             line.stop_at_us.is_none()
-                && before.face == heard.face
-                && voice(before) == voice(heard)
                 && before.person_sure == heard.person_sure
                 && same_words(before.words.as_deref().unwrap_or_default(), words)
-                && pause
-                    .room
-                    .as_ref()
-                    .is_none_or(|then| room().is_some_and(|now| then.still_applies(&now)))
+                && match &pause.room {
+                    Some(then) => room().is_some_and(|now| then.still_applies(&now, same_source)),
+                    // Standalone callers supplied no room to resolve the IDs.
+                    None => same_source,
+                }
         });
         if let Some(pause) = &mut line.pause {
             pause.heard = heard.clone();

@@ -512,10 +512,21 @@ async fn pause_on(
     line: &str,
     words: &str,
 ) -> (u64, CallPause) {
+    pause_with_voice(lamp, pauses, line, words, None).await
+}
+
+async fn pause_with_voice(
+    lamp: &mut Lamp,
+    pauses: &mut Subscriber,
+    line: &str,
+    words: &str,
+    voice: Option<u64>,
+) -> (u64, CallPause) {
     let until_us = monotonic_us();
+    let sound = voice.map(|voice| json!({"for_ms":900, "voice":voice}));
     let line = json!({"line": line, "final": false, "called": {"open": false, "why": null},
         "who": null, "start_us": until_us - 900_000, "words": words,
-        "until_us": until_us});
+        "until_us": until_us, "sound": sound});
     lamp.lines.publish_json(monotonic_us(), &line).unwrap();
     let by = Instant::now() + Duration::from_secs(10);
     loop {
@@ -527,13 +538,15 @@ async fn pause_on(
     }
 }
 
-/// Exactly the same words, but first anonymous and then another voice.
+/// A first voice where nobody was known changes the question. A new
+/// number for the only voice in the room leaves it as "voice A".
 /// The two calls disagree so the outcome identifies which answer counted.
 #[tokio::test]
 async fn the_judge_gets_the_voice_that_arrives_with_the_final_line() {
-    for (name, first, last, open) in [
-        ("new-voice", "lamp", "person", false),
-        ("same-voice", "person", "lamp", true),
+    for (name, voice, first, last, open) in [
+        ("new-voice", None, "lamp", "person", false),
+        ("late-voice", None, "person", "lamp", true),
+        ("same-label", Some(60), "person", "lamp", false),
     ] {
         let to_whom = Scripted::new(vec![Turn::says(&[first]), Turn::says(&[last])]);
         let model = Arc::new(AtAPause {
@@ -542,16 +555,23 @@ async fn the_judge_gets_the_voice_that_arrives_with_the_final_line() {
         });
         let mut lamp = Lamp::new(name, Some(model));
         let mut pauses = lamp.bus.subscribe(CallPause::TOPIC, "test").unwrap();
-        let (until, _) = paused(&mut lamp, &mut pauses).await;
+        lamp.room();
+        let (until, _) =
+            pause_with_voice(&mut lamp, &mut pauses, "l-1", "what time is it?", voice).await;
         let over = json!({"line":"l-1", "final":true, "called":{"open":false},
             "start_us":until - 900_000, "words":"what time is it?",
             "sound":{"for_ms":900, "voice":61}});
         lamp.lines.publish_json(monotonic_us(), &over).unwrap();
         assert_eq!(lamp.settled("l-1").await.called.open, open);
         let asked = to_whom.asked();
-        assert_eq!(asked.len(), 2);
-        assert!(asked[0].words.contains("Just now, somebody said:"));
-        assert!(asked[1].words.contains("Just now, voice A said:"));
+        if voice.is_some() {
+            assert_eq!(asked.len(), 1);
+            assert!(asked[0].words.contains("Just now, voice A said:"));
+        } else {
+            assert_eq!(asked.len(), 2);
+            assert!(asked[0].words.contains("Just now, somebody said:"));
+            assert!(asked[1].words.contains("Just now, voice A said:"));
+        }
     }
 }
 
