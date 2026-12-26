@@ -298,7 +298,7 @@ the first build that has it, asked of git: 7 is `first/build-7-m`, which isn't o
 | An answer doesn't wait 4 s for a line that was judged long ago: `pai-mind` looks for that verdict on `voice/turn`, which only the old voice says (`bus_door.rs`, `newer_line_pending`) | `brain-loop/knows-its-own-verdict` `958c531a08` | no | Brain Loop |
 | Sixteen released names that only the old voice said (`voice/decision`, `exchange`, `turn`, `turn_record`, `turn_time`, `timing`, `sound`, `progress`, `activity`, `playout`, `privacy` and five more): each tells a program that nobody says it any more | `eighth/voice-names` `1e6af9881a`, with the deletion, not before and not after | no | the laptop team |
 | The code itself: `pai-skills` built on 106 places of `os/crates/voice` | `customize/skills-no-voice` `3f455c5c2f` | no | Customize |
-| The code itself: `pai-speak` and `pai-sound` compared themselves with it | `hearing-dec-22/asked-on-7` `7d6a67d2f1` | no | Hearing |
+| The code itself: `pai-speak` and `pai-sound` compared themselves with it | `hearing-dec-22/asked-on-7` `bc357c4167` | no | Hearing |
 | The code itself: `pai-memory` | `b2/memory-what-is-asked` `8e8badfe32` | no | Builder #2 |
 | The code itself: `pai-control` and `pai-cloud` | `sounds/without-the-old-voice` `802b336d72` | no | Sounds |
 | The code itself: `pai-sim`, and the sentences that still name it as something that runs | `mood-2/sim-without-the-old-voice` `6317a64b62` | no | Mood 2 |
@@ -306,8 +306,7 @@ the first build that has it, asked of git: 7 is `first/build-7-m`, which isn't o
 | The code itself: `pai-update`, and the bundle for developers | being written | no | Quiet |
 | Asking for the yes to what a skill from the store, an older one or a changed one may do, and having it written down | none yet | no | Welcome |
 | How many skills were made, by voice and in the app, in the daily reports: `pai-cloud` asks for `counts`, and `pai-tasks` has no such answer (`reports/skills.rs`) | none yet | no | asked of the PM |
-| The most that who asks for a person may claim of the body and the light (`MOST_BY_UNIT` in `arbitration.rs`): only the old voice may ask at a person's rank | none yet | no | Arena, Touch: does `pai-act` need the row? |
-| The app's mood of the body (`MOOD` in `targets.rs`) is taken from the old voice and the bridge | none yet | no | Light or Mood 2: does anybody but the bridge still send one? |
+| Its fixed lines in the lamp's language, two of them about safety ("please do not unplug yet", "the air reads like smoke"): 11 of 43 have a new home, the others are in `voice/src/language.rs` alone | being written | no | Mood 2 |
 | How a feeling sounds, in its sentence | `699c196a6f`, over 7-h | no | Mood 2, Hearing |
 | Its account was signed out (`account/state`): a fact of the world, and one more reason in "never silent" | `world/signed-out-7` `d79f1e3c59` (0.343) | 7 | World, Brain Loop |
 | "Keep the light on", as a rule of the room that `light-out` reads (`memory/rules`) | `f4cbac26a9` (0.263) | 7 | Builder #2 |
@@ -318,6 +317,9 @@ the first build that has it, asked of git: 7 is `first/build-7-m`, which isn't o
 **How the last rows were found:** `os/tools/no-orphans/orphans.py`, run on this branch without the old voice's crate. 32 names then
 have no reader or no writer. Most are in the rows above, or go with the old voice because their readers have another
 source; the last rows but one are facts that nobody would have carried on.
+
+**Looked at, and no loss** (Mood 2 and Touch, 26 December): who may claim the body as a person's ask (`MOST_BY_UNIT`) is a list nobody
+reads, and a mood of the body comes from apps alone, through the bridge.
 
 Not coming back on purpose: what somebody writes to it in the app (`chat/in`; it is switched off in the product), an app's live line while it runs
 ("set 2 of 3", `apps/context`: the product refuses it, so no program can say one; a new feature on a later day), the daily count of what it cost, the fixed first walk through what it can do, the desk's height and
