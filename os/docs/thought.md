@@ -520,7 +520,7 @@ answer isn't kept in the history.
 it has seen no movement from anyone and heard no one speak since the call. The stream pairs the speaker's completion time
 with the words it heard on `voice/line`. The next step that has both facts can choose
 `- talk: wake_again`. For example, a person who asked to wake up at seven may need a second call.
-A reminder to take out the bins can be left alone. The model makes that choice in its usual step.
+A reminder to take out the bins can be left alone. The model can wait and consider the same unanswered call on a later step.
 If someone moves or answers while it thinks, the step loses the chance to call again.
 
 **The opening asks one question at each step: "would a curious kid do something now?"** (the

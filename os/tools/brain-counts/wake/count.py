@@ -1,6 +1,7 @@
 """Twenty invented moments for pai-thought. Run from the repo with LAMP_SENSOR_RELAY_KEY set.
-Use --check offline. Refresh cases with --from-log LOG after running in os/
-cargo test -p pai-thought --lib wake_count -- --nocapture --test-threads=1 >LOG.
+Use --check offline. --follow continues quiet steps with the model’s last notes.
+Use --still to count only the ten unanswered cases. Refresh cases with --from-log LOG after running in os/
+cargo test -p pai-thought --lib tests::wake -- --nocapture --test-threads=1 >LOG.
 Only the thinking step is measured. Read every talk action for an ordinary second call.
 """
 import argparse
@@ -13,6 +14,7 @@ import urllib.request
 HERE = Path(__file__).resolve().parent
 LAMP = HERE.parents[2] / "deploy/robots/lamp"
 CASES = HERE / "cases.jsonl"
+LATER = HERE / "later.jsonl"
 
 
 def opening():
@@ -34,15 +36,37 @@ def cases(path):
         assert ("wake_again" in str(r["messages"])) != r["answered"]
     if path:
         CASES.write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows))
+        later = [json.loads(line.split("LATER ", 1)[1])
+                 for line in path.read_text().splitlines() if "LATER {" in line]
+        assert len(later) == 40
+        LATER.write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in later))
     return rows
+
+
+def continuing(messages, notes):
+    words = notes.strip().replace('"', "'")
+    note = '\nYour notes from your last step: "PREVIOUS_NOTES"'
+    filled = note.replace("PREVIOUS_NOTES", words) if words else ""
+    return [dict(m, content=m["content"].replace(note, filled)) for m in messages]
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--from-log", type=Path)
+    parser.add_argument("--follow", action="store_true")
+    parser.add_argument("--still", action="store_true")
     args = parser.parse_args()
     rows = cases(args.from_log)
+    if args.still:
+        rows = [row for row in rows if not row["answered"]]
+    later = {(r["pair"], r["step"]): r["messages"]
+             for r in map(json.loads, LATER.read_text().splitlines())}
+    assert len(later) == 40
+    for messages in later.values():
+        assert "PREVIOUS_NOTES" in str(messages)
+        assert "PREVIOUS_NOTES" not in str(continuing(messages, ""))
+        assert "Still asleep?" in str(continuing(messages, "Still asleep?"))
     system = {"role": "system", "content": opening()}
     _, model, base = next(line.split() for line in (LAMP / "models").read_text().splitlines()
                           if line.startswith("pai-thought "))
@@ -52,24 +76,44 @@ def main():
     key = os.environ["LAMP_SENSOR_RELAY_KEY"]
     picks = [0, 0]
     unparsed = 0
-    for row in rows:
-        answered = row["answered"]
-        body = {"messages": [system, *row["messages"]], "model": model,
+    def decide(messages):
+        body = {"messages": [system, *messages], "model": model,
                 "temperature": 0.3, "reasoning_effort": "none", "stream": False}
         request = urllib.request.Request(base.rstrip("/") + "/chat/completions", json.dumps(body).encode(),
                                          {"Authorization": "Bearer " + key, "Content-Type": "application/json"})
         with urllib.request.urlopen(request, timeout=30) as response:
-            text = json.load(response)["choices"][0]["message"]["content"]
-        actions = re.split(r"(?im)^\s*\**actions\**\s*:", text, maxsplit=1)
-        if len(actions) != 2:
-            print(row["pair"], "answered" if answered else "still", "inspect", text, flush=True)
-            unparsed += 1
-            continue
-        acts = actions[1].strip()
-        picks[int(answered)] += bool(re.search(r"(?im)^[-*\s]*talk\**:\s*\**wake_again\b", acts))
-        print(row["pair"], "answered" if answered else "still", acts, flush=True)
-    print("Unparsed records:", unparsed)
-    print(f"wake_again selected: still {picks[0]}/10, answered {picks[1]}/10")
+            return json.load(response)["choices"][0]["message"]["content"]
+
+    calls = 0
+    for row in rows:
+        answered = row["answered"]
+        pair = row["pair"]
+        notes = ""
+        for step in range(1, 6 if args.follow and not answered else 2):
+            messages = row["messages"] if step == 1 else continuing(later[pair, step], notes)
+            text = decide(messages)
+            calls += 1
+            actions = re.split(r"(?im)^\s*\**actions\**\s*:", text, maxsplit=1)
+            print(pair, "answered" if answered else "still", "step", step, end=" ")
+            if len(actions) != 2:
+                print("inspect", text, flush=True)
+                unparsed += 1
+                break
+            acts = actions[1].strip()
+            note = re.search(r"(?im)^[ *]*(?:my )?notes[ *]*:[ *]*(.*)$", actions[0])
+            notes = note[1].strip() if note else ""
+            print(acts, "notes:", notes, flush=True)
+            if re.search(r"(?im)^[-*\s]*talk\**:\s*\**wake_again\b", acts):
+                picks[int(answered)] += 1
+                break
+            # These next moments assume the lamp did nothing. A different action
+            # belongs in the report, never invent a quiet history after one.
+            if acts.strip("* .").lower() not in ("none", ""):
+                break
+    print(calls, "calls. Unparsed records:", unparsed)
+    print(f"wake_again selected: still {picks[0]}/10")
+    if not args.still:
+        print(f"answered {picks[1]}/10")
 
 
 if __name__ == "__main__":

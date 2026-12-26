@@ -2283,6 +2283,9 @@ mod tests {
         assert!(!again("stirred", 1).await.said);
         *room.world.lock().unwrap() = json!({"signals":{"rang":rang}});
         assert!(!again("another", 2).await.said);
+        *room.world.lock().unwrap() = json!({"signals":{"rang":rang, "line":{"line":"speaking"}}});
+        assert!(!again("speaking", 1).await.said);
+        *room.world.lock().unwrap() = json!({"signals":{"rang":rang}});
         assert!(again("wake-1", 1).await.said);
         assert!(!again("wake-2", 1).await.said);
         assert_eq!(room.said.lock().unwrap().len(), 2);

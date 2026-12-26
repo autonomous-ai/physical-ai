@@ -1141,7 +1141,10 @@ impl Mind {
         let Some(at) = receipt else { return false };
         let world = self.world().await.unwrap_or_default();
         let signals = &world["signals"];
-        if signals["rang"]["at_us"].as_u64() != Some(at) || signals["due"].is_object() {
+        if signals["rang"]["at_us"].as_u64() != Some(at)
+            || signals["due"].is_object()
+            || signals["line"].is_object()
+        {
             return false;
         }
         let valid = |state: &pai_msgs::TalkState| {

@@ -89,27 +89,69 @@ async fn wake_count() {
 }
 
 #[tokio::test]
-async fn declining_a_wake_call_leaves_no_retry_for_the_next_step() {
+async fn waiting_keeps_the_unanswered_call_but_calling_again_spends_it() {
     let model = Scripted::new(vec![
-        Turn::says(&["thought: that was a reminder about tea\nactions: none"]),
+        Turn::says(&["thought: give them a moment\nmy notes: Did they stir?\nactions: none"]),
+        Turn::says(&[AGAIN]),
         Turn::says(&[AGAIN]),
     ]);
     let mut stream = Stream::new(model.clone(), DEFAULT_OPENING.into());
-    let (view, fresh) = situation("The tea is ready.", None);
+    let (view, fresh) = situation(CASES[0].0, None);
     stream.poll(RANG, &view, fresh);
-    for at in [RANG + 1, RANG + 1_000_000] {
+    for (n, expected) in [false, true, false].into_iter().enumerate() {
+        let at = RANG + (n as u64 + 1) * 1_000_000;
         let out = until_said(&mut stream, at, &view).await;
         let [Out::Step(step, _)] = out.as_slice() else {
             panic!("{out:?}")
         };
-        assert!(act_requests(step, at).is_empty());
+        assert_eq!(
+            act_requests(step, at).iter().any(|req| req.rings()),
+            expected
+        );
     }
     assert!(
-        !model.asked()[1].messages.last().unwrap()["content"]
+        json!(model.asked()[1].messages)
+            .to_string()
+            .contains("Did they stir?")
+    );
+    assert!(
+        !model.asked()[2].messages.last().unwrap()["content"]
             .as_str()
             .unwrap()
-            .contains(MindTalk::WAKE_AGAIN)
+            .contains("Were they counting on you to wake them?")
     );
+}
+
+/// Capture the next regular steps with a quiet room and no other acts.
+/// Only a placeholder for the live model's own notes goes in the fixtures.
+#[tokio::test]
+async fn wake_later_moments() {
+    for (n, (words, _)) in CASES.into_iter().enumerate() {
+        let wait = Turn::says(&["thought: wait\nmy notes: PREVIOUS_NOTES\nactions: none"]);
+        let model = Scripted::new(vec![wait; 5]);
+        let mut stream = Stream::new(model.clone(), DEFAULT_OPENING.into());
+        let (view, fresh) = situation(words, None);
+        let now = RANG + (n as u64 + 2) * 1_000_000;
+        stream.poll(now, &view, fresh);
+        for elapsed in [4, 10, 20, 35] {
+            let at = now + elapsed * 1_000_000;
+            let out = until_said(&mut stream, at, &view).await;
+            let [Out::Step(_, _)] = out.as_slice() else {
+                panic!("{out:?}")
+            };
+        }
+        let _ = until_said(&mut stream, now + 36 * 1_000_000, &view).await;
+        let asks = model.asked();
+        assert_eq!(asks.len(), 5);
+        for (index, ask) in asks.iter().enumerate().skip(1) {
+            let text = json!(ask.messages).to_string();
+            assert!(text.contains("PREVIOUS_NOTES") && text.contains(MindTalk::WAKE_AGAIN));
+            println!(
+                "LATER {}",
+                json!({"pair":n+1,"step":index+1,"messages":&ask.messages[1..]})
+            );
+        }
+    }
 }
 
 #[tokio::test]
