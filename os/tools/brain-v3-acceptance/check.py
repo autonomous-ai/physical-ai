@@ -55,7 +55,7 @@ SCENES += ("act-sounds", "act-sounds-talk", "act-sounds-stop")
 SCENES += ("come-back", "made-returns")
 SCENES += ("memory-put-right", "words-of-harm")
 SCENES += ("asked-from-then-on",)
-SCENES += ("made-touches", "made-slide")
+SCENES += ("made-touches", "made-slide", "made-holds")
 # Scenes whose checks are written but whose scene word the virtual lamp lacks yet. Checked here (check-test reads them),
 # not played: run-scene has no row for them until the word lands.
 WAITING = (# The speech split's rows that need `touch`, `type` and `stt … down`, which come with Builder 2b's PRs.
@@ -5614,6 +5614,48 @@ def scene_made_stops(messages, report, args, requests):
             wrong.append("didn't go on within 3 s of \"go on\"")
         one_case(report, f"stop-{number}", [f"{how}: {what}" for what in wrong], f"{how}, {case['after_s']} s after the ask: quiet after {took or 0:.1f} s")
     report.say("INFO", "quiet-after", f"longest {slowest:.1f} s")
+
+
+HOLD_KNOWN_US = 1_500_000  # the ears are past a sound within a second, and the gate hears of it
+HOLD_LOST_US = 10_000_000
+
+
+def scene_made_holds(messages, report, args, requests):
+    """Each sound that may be a "stop" holds the lamp until it is known what it was, and no longer (contract 0.338). Nobody's lets it go
+    within a second and a half, with no stop asked. One in a sentence holds it until the words are in: a stop, if they say so. Where the
+    program that would tell is gone, it isn't held for ever."""
+    cases, lines, sounds = the_cases(report, args), heard_lines(messages), on(messages, "stop/heard")
+    asks = [m for m in lines if "tell me about" in m.payload["text"].lower()]
+    if not report.check(len(asks) == len(cases), "every-answer-asked-for", f"{len(asks)} of {len(cases)} asks heard"):
+        return
+    for number, (case, ask, end) in enumerate(zip(cases, asks, [m.at_us for m in asks[1:]] + [float("inf")]), 1):
+        how, wrong = case["how"], []
+        mine = [m for m in sounds if ask.at_us < m.at_us < end]
+        words = next((m for m in lines if ask.at_us < m.at_us < end), None) if case["words"] else None
+        if not mine or case["words"] and words is None:
+            one_case(report, f"hold-{number}", [f"{how}: its {'words were' if mine else 'sound was'} never heard, so nothing is shown"], "")
+            continue
+        first, last = mine[0].at_us, mine[-1].at_us
+        told = [m for m in on(messages, "gate/hold") if first <= m.at_us < end]
+        held = next((m for m in told if m.payload.get("why") == "maybe_stop"), None)
+        if held is None or held.at_us > first + 1_000_000:
+            one_case(report, f"hold-{number}", [f"{how}: not held"], "")
+            continue
+        since = max(last, words.at_us if words else 0)
+        early = next((m for m in told if held.at_us < m.at_us < since - 200_000 and m.payload.get("why") != "maybe_stop"), None) if words else None
+        free = next((m for m in told if m.at_us >= max(held.at_us, last) and m.payload.get("why") != "maybe_stop" and not (words and m.at_us < words.at_us - 200_000)), None)
+        took = (free.at_us - since) / 1e6 if free else None
+        most = HOLD_LOST_US if how == "the mind starts again" else HOLD_KNOWN_US
+        if early:
+            wrong.append(f"let go {(words.at_us - early.at_us) / 1e6:.1f} s before its words were in")
+        if took is None or took > most / 1e6:
+            wrong.append("held for ever" if took is None else f"held for {took:.1f} s more after it could be known")
+        stop = [m for m in on(messages, STOPS) if first <= m.at_us < end]
+        if how in ("a late stop", "the gate starts again") and not stop:
+            wrong.append("the words said stop, and none was asked")
+        elif how in ("nobody", "twice", "in a sentence", "muted", "the slide closes") and stop:
+            wrong.append("a stop was asked that nobody said")
+        one_case(report, f"hold-{number}", [f"{how}: {what}" for what in wrong], f"{how}: free {took or 0:.1f} s after it could be known" + (", as a stop" if stop else ""))
 
 
 def scene_made_touches(messages, report, args, requests):
