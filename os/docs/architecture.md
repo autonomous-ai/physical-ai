@@ -532,7 +532,7 @@ flowchart LR
 
 - **Reflexes stay outside the Policy** and never wait on it.
 - **Feedback is the lamp judging itself, never a person asked to judge it** (#9147, re-scoped by the product owner on 1 Dec). Each lamp scores its own actions from what happens next: the action completed (`actions/done`), or the person repeated, rephrased or cut in, went quiet, left or said "stop". It learns on the lamp first; then the fleet learns from what each lamp learned, sharing only statistics or weights, never audio, frames, faces, voice prints or words. Every learning change goes through a fair interleaved A/B before it becomes the default.
-- **Teaching isn't feedback:** "remember that I…" is the person telling the lamp something, and its rules reach the Policy on `memory/rules`.
+- **Teaching isn't feedback:** "remember that I…" is the person telling the lamp something, and what it asked of the light reaches the skills on `memory/rules`.
 - The dashed boxes and lines are merged with their switches off (the proposals beyond today's Welcome back ask, and goals) or not built (the Policy reading the world, and self-scoring).
 - **The steps are paused:** #9152 and #9147 closed on 9 Dec, and nothing below is being climbed now.
 
@@ -911,7 +911,7 @@ From lamp-dbda on the feed build 22656 (`b4d2d6b3b4`) on 20 Dec 2026 at 11:03 GM
 | `light/state` | ring | control | kept value |
 | `light/test` | — | ring | — |
 | `memory/forgot` | — | lamp_seen, voice | — |
-| `memory/rules` | — | policy | kept value |
+| `memory/rules` | memory | skills | kept value |
 | `messages/out` | — | cloud | — |
 | `mic2/audio` | voice | eyes_speech, name | events |
 | `mood/nudge` | — | mood | — |

@@ -47,6 +47,7 @@ msgs/lib.rs SOMEONE_SURE	signal	How sure the face detector must be for a small f
 msgs/lib.rs SOMEONE_TALL	signal	How tall a face counts however unsure the detector is: moved with it, unchanged; measured on 12,685 looks at a desk.
 msgs/lib.rs UpdateResult::DETAILS	plumbing	the fixed names a refused update may give as its reason; from main
 msgs/lib.rs VoiceState::LASTS	plumbing	how long a message is good for once its writer is gone
+msgs/memory_asked.rs MOST_BYTES	plumbing	The bytes pai-memory holds of one kept thing: its own 300, now named here so that a wish that would be cut is refused.
 msgs/memory_record.rs MOST_BYTES	plumbing	one row's size, the bus's own limit for an attachment
 msgs/memory_told.rs ABOUT_BYTES	plumbing	a bound on the message's size: a person's profile
 msgs/memory_told.rs ABOUT_LINES	plumbing	a bound on the message's size: a person's profile

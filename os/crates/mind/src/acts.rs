@@ -113,6 +113,9 @@ pub const NOT_ANY_MORE: &str = "not_any_more";
 /// Beside its number, the ask of memory that number stands for
 /// ([`crate::remembered::Remembered::takes_back`]): the mind writes it, null for no such number.
 pub(crate) const TAKES: &str = "takes";
+/// Whether a [`FROM_NOW_ON`] is that the light stays on while nobody is there: the model's to say, as
+/// the skill that lets it go out reads no words.
+const LIGHT_STAYS_ON: &str = "light_stays_on";
 /// Why a [`FORGET`] did nothing: memory had nothing of it.
 pub const NOTHING_FOUND: &str = "nothing_found";
 /// The most words that name what to forget.
@@ -583,6 +586,9 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
                 "number": {"type": "integer",
                     "description": "the number, under \"What they asked of you\", of the one this \
                                     takes the place of; left out when it takes nobody's place"},
+                LIGHT_STAYS_ON: {"type": "boolean",
+                    "description": "true when what they ask is that your light stays on while nobody \
+                                    is there; left out for anything else"},
             }, "required": ["text"]}),
         ),
         function(
@@ -946,9 +952,12 @@ pub fn act(
             let text = ends.map_or(text.to_owned(), |ends| format!("{text} (until {ends})"));
             let keep = Keep::of(call.args[SPEAKER].as_str(), at_unix_ms, &text);
             let keep = match keep {
-                Ok(keep) => keep.until(until),
+                Ok(keep) => keep.until(until).light(call.args[LIGHT_STAYS_ON] == true),
                 Err(why) => return refused(why),
             };
+            if !keep.fits() {
+                return refused("too_long");
+            }
             let kept = actors.ask(MEMORY_REMEMBER, ask, &json!(keep));
             // Asked in the words it already has, the new one is the old one, and stays.
             let same = |old: &TakeBack| kept.as_ref().is_ok_and(|kept| kept["id"] == old.id);
