@@ -1280,6 +1280,22 @@ const EDITED: &[(&str, &str, &str)] = &[
         "StartLimitIntervalSec=600\nStartLimitBurst=5\n",
         "# Started again for as long as it takes (docs/keeper.md, \"Restart limits\"): nobody says which part is down while it is gone.\nStartLimitIntervalSec=0\n",
     ),
+    // The camera's picture for programs opens by the gate's word (contract 0.294).
+    (
+        "product/pai-bridge.service",
+        "#  (b) it honours the privacy slide as pai-control does: voice/privacy saying private, never heard, or its lease a second\n",
+        "#  (b) it honours the privacy slide as pai-control does: gate/senses saying shut, never heard, or 1.5 s\n",
+    ),
+    (
+        "product/pai-bridge.service",
+        "#  (c) the lamp is not muted (voice/mute), whatever muted it, in place of the ring's mark since the PM's c7962976286,\n",
+        "#  (c) the lamp is not muted (gate/muted), whatever muted it, in place of the ring's mark since the PM's c7962976286,\n",
+    ),
+    (
+        "product/pai-bridge.service",
+        "#  Both words are taken only from pai-voice.service, as the kernel names each message's sender.\n",
+        "#  Both words are taken only from pai-gate.service, as the kernel names each message's sender.\n",
+    ),
     // That it sits is told in its own words, and it asks for no line (contract 0.325).
     (
         "product/pai-body.service",

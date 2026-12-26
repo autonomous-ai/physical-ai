@@ -26,6 +26,14 @@ pub const TAKE_BACK: &str = "asked_back";
 /// The most bytes memory holds of one kept thing, a wish's marks with its words.
 pub const MOST_BYTES: usize = 300;
 
+/// How many characters of `text` memory holds, with `beside` bytes taken by what stands beside it.
+/// Whoever gave the text can't count its bytes: a character has more of them in many languages.
+pub fn holds_of(text: &str, beside: usize) -> usize {
+    let most = MOST_BYTES.saturating_sub(beside);
+    let within = |(at, one): &(usize, char)| at + one.len_utf8() <= most;
+    text.char_indices().take_while(within).count()
+}
+
 /// How the lists are told to a model, each entry after it with whose it is: by the talk and the
 /// thinking alike (the words of 0.171, counted on the talk's model on 25 Dec).
 pub const TOLD: &str = "What they asked of you, until they take it back. What one of them asked is \
@@ -271,6 +279,14 @@ mod tests {
         };
         assert!(theirs.check().is_err());
         assert!(!Asked::read(1, "[unprompted greeting never] No hello.").1);
+    }
+
+    #[test]
+    fn what_it_holds_is_told_in_characters_of_these_very_words() {
+        assert_eq!(holds_of(&"a".repeat(400), 0), MOST_BYTES);
+        assert_eq!(holds_of(&"ờ".repeat(400), 0), MOST_BYTES / 3);
+        assert_eq!(holds_of(&"ờ".repeat(400), 31), (MOST_BYTES - 31) / 3);
+        assert_eq!(holds_of("a short one", 0), 11);
     }
 
     /// Its marks count, and so do bytes: a line of 280 characters is longer in many languages.

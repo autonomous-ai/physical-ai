@@ -1841,6 +1841,14 @@ fn a_recalled_line_says_whose_it_is_when_memory_knows() {
             "kept (number 2), from Lynn: has a cat"
         ]
     );
+    // Of the day that was asked for, and put right since: the words are today's, and it says so.
+    let changed = json!({"entries": [
+        {"kind": "kept", "id": 3, "at_unix_ms": 3, "text": "the dentist is on Monday", "changed": true},
+    ]});
+    assert_eq!(
+        bus_door::recalled_lines(&changed, None),
+        ["kept (number 3), changed since, now: the dentist is on Monday"]
+    );
     for unknown in [json!("unknown"), json!(null), json!("Lynn")] {
         assert_eq!(
             entry(unknown),
@@ -14918,6 +14926,42 @@ async fn a_correction_takes_the_old_ones_place() {
     }
 }
 
+/// What memory can't hold whole is kept nowhere, and the model hears why, so it can say it shorter: a
+/// correction isn't asked again as a plain keep either.
+#[tokio::test]
+async fn what_is_too_long_to_keep_is_told_to_the_model() {
+    let long = "ờ".repeat(130);
+    for (name, args) in [
+        ("remember", json!({"text": long})),
+        (
+            crate::remembered::CORRECT,
+            json!({"text": long, "number": 4}),
+        ),
+    ] {
+        let stage = Stage::default().answering(acts::MEMORY_REMEMBER, Err("too_long".to_owned()));
+        let (mind, model, _, stage) = remembering(
+            vec![
+                Turn::says(&[]).calling(name, args),
+                Turn::says(&["In short?"]),
+            ],
+            stage,
+        );
+        hear(&mind, from("7", "remember all of this")).await;
+        assert_eq!(stage.asked().len(), 1, "{name}");
+        let told = model.asked()[1].messages.last().unwrap()["content"].clone();
+        let told: Value = serde_json::from_str(told.as_str().unwrap()).unwrap();
+        assert_eq!(
+            (&told["ok"], &told["why"]),
+            (&json!(false), &json!("too_long"))
+        );
+        // In characters of these very words: it can't count bytes.
+        assert_eq!(
+            (&told["most_characters"], &told["yours_has"]),
+            (&json!(100), &json!(130))
+        );
+    }
+}
+
 /// "Don't talk to me unless I ask you" (the lamp of 25 Dec, 23:24): kept as theirs, for from then
 /// on. The line then has its answer, also when the lamp says nothing: no other talk answers it.
 #[tokio::test]
@@ -14977,18 +15021,44 @@ async fn a_wish_for_the_light_is_kept_as_the_rooms() {
 /// end it can say the opposite.
 #[tokio::test]
 async fn a_wish_that_memory_cannot_hold_whole_is_not_kept() {
-    let args = json!({"text": "Đừng bật nhạc khi có khách, ".repeat(10) + "trừ khi tôi nhờ."});
-    let (mind, model, _, stage) = remembering(
-        vec![
-            Turn::says(&[]).calling(acts::FROM_NOW_ON, args),
-            Turn::says(&["Say it shorter?"]),
-        ],
-        Stage::default(),
-    );
-    hear(&mind, from("7", "no music when there are guests")).await;
-    assert!(stage.asked().is_empty());
-    let told = model.asked()[1].messages.last().unwrap()["content"].clone();
-    assert!(told.as_str().unwrap().contains("too_long"), "{told}");
+    let text = "Đừng bật nhạc khi có khách, ".repeat(10) + "trừ khi tôi nhờ.";
+    let mut holds = Vec::new();
+    // Its end and its light stand beside the words, and leave them less.
+    for beside in [json!({}), json!({"light_stays_on": true})] {
+        let mut args = beside.clone();
+        args["text"] = json!(text);
+        let (mind, model, _, stage) = remembering(
+            vec![
+                Turn::says(&[]).calling(acts::FROM_NOW_ON, args),
+                Turn::says(&["Say it shorter?"]),
+            ],
+            Stage::default(),
+        );
+        hear(&mind, from("7", "no music when there are guests")).await;
+        assert!(stage.asked().is_empty());
+        let told = model.asked()[1].messages.last().unwrap()["content"].clone();
+        let told: Value = serde_json::from_str(told.as_str().unwrap()).unwrap();
+        assert_eq!(told["why"], "too_long", "{told}");
+        assert_eq!(told["yours_has"], json!(text.chars().count()));
+        holds.push(told["most_characters"].as_u64().unwrap() as usize);
+        // What it was told fits, does.
+        let mut args = beside;
+        args["text"] = json!(
+            text.chars()
+                .take(*holds.last().unwrap())
+                .collect::<String>()
+        );
+        let (mind, _, _, stage) = remembering(
+            vec![
+                Turn::says(&[]).calling(acts::FROM_NOW_ON, args),
+                Turn::says(&["Okay."]),
+            ],
+            Stage::default().answering(acts::MEMORY_REMEMBER, Ok(json!({"ok": true, "id": 9}))),
+        );
+        hear(&mind, from("7", "no music when there are guests")).await;
+        assert_eq!(stage.asked().len(), 1);
+    }
+    assert!(holds[1] < holds[0], "{holds:?}");
 }
 
 /// "For an hour" is kept with when that is, by the lamp's clock. A time that is past or is none is

@@ -2250,6 +2250,7 @@ dependencies = [
  "pai-robot-file",
  "pai-schedule",
  "pai-volume",
+ "pai-world",
  "rustix",
  "serde",
  "serde_json",

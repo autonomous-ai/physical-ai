@@ -7,7 +7,7 @@ which one its ring shows while the lamp rests. It draws the ring too
 | | Topic | What |
 |---|---|---|
 | in | `light/call` (a private service) | the `light` tool: on, off, a colour, a level, a step; from `pai-act` alone |
-| in | `light/command` | the person's own light, from `pai-light` itself for the `light` tool and the app, and `pai-actions` |
+| in | `light/command` | the person's own light, from `pai-light` itself for the `light` tool, the app and a person's program (its `light/command`, which `pai-bridge` asks of `pai-act`), and `pai-actions` |
 | in | `light/state`, `light/drawn` | the light the ring took, and the one it last drew: what a step starts from, and when it is done |
 | in | `light/request` | a light asked for that lapses, from `pai-act`: a skill's, a paired computer's, the app's preview; and a program's, from `pai-bridge` |
 | in | `gate/hold` | whether the lamp may have been told to stop (`why: "maybe_stop"`), from `pai-gate` alone |
