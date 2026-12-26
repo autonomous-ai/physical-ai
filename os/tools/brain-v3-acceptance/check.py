@@ -35,7 +35,7 @@ SCENES = ("line", "posture", "reminder", "reminder-stalled", "company-unanswered
           "thought-step", "thought-hey", "thought-cancel", "thought-busy", "thought-nonstop", "thought-summary", "thought-talk",
           "thought-laugh", "thought-note", "thought-welcome",
           "first-arrival", "first-arrival-awake", "first-look", "first-hey", "first-stop", "first-unnamed", "first-two-talking", "first-faced", "first-rest",
-          "sleep-afternoon", "sleep-night", "sleep-wakes", "sleep-muted", "told-to-sleep", "slide-sleeps", "slide-waits", "sleeps-and-rings", "slide-job", "slide-look", "act-rank", "first-pause", "thought-mood", "first-stop-word")
+          "sleep-afternoon", "sleep-night", "sleep-wakes", "sleep-muted", "told-to-sleep", "slide-sleeps", "slide-waits", "sleeps-and-rings", "story-due", "slide-job", "slide-look", "act-rank", "first-pause", "thought-mood", "first-stop-word")
 # The hello's skill (pai-skills' `welcome-back`): matched by its name exactly.
 HELLO_SKILL = "welcome-back"
 HELLO_ANSWERED = "good to be back"
@@ -2853,6 +2853,42 @@ def scene_sleeps_and_rings(messages, report, args, requests):
     for name, back in (("muted", unmuted), ("slide", opened)):
         m = told[name][0]
         report.check(m.n > back[0], f"silent-{name}", f"told {(m.at_us - back[1]) / 1e6:.1f} s after it might speak again" if m.n > back[0] else f"told at n={m.n}, before n={back[0]}")
+
+
+def scene_story_due(messages, report, args, requests):
+    """A timer falls due in the middle of a long story: told once, and soon; the story isn't lost."""
+    due = [m for m in on(messages, "schedule/due") if m.payload.get("pending")]
+    said = [m for m in on(messages, "voice/line") if m.payload.get("by") == "lamp" and m.payload.get("text")]
+    told = [m for m in said if "eggs" in m.payload["text"].lower()]
+    ends = [m for m in acts_done(messages) if m.payload.get("who") == "voice"]
+    story = [m for m in ends if m.payload.get("what") == "reply"]
+    if not need(report, due, "due", "`schedule/due` with the timer pending") or not need(report, story, "story", "the end of the story"):
+        return
+    spoke = [(m.payload.get("outcome"), m.payload.get("took_ms")) for m in ends]
+    begun_us = story[0].at_us - 1000 * (story[0].payload.get("took_ms") or 0)
+    report.check(begun_us < due[0].at_us < story[0].at_us, "due-in-the-story", f"it fell due {(due[0].at_us - begun_us) / 1e6:.1f} s into it, which ended {(story[0].at_us - due[0].at_us) / 1e6:.1f} s after that")
+    report.check(len(told) == 1, "told-once", f"told {len(told)} time(s) ({ns(told)}); ends of its words: {spoke}")
+    if told:
+        began = min((us for us in (words_began(messages, m) for m in ends if m.n >= told[0].n or str(m.payload.get("ask")).startswith("due-")) if us is not None), default=told[0].at_us)
+        wait = (began - due[0].at_us) / 1e6
+        report.check(wait <= 8, "told-soon", f"told {wait:.1f} s after it fell due")
+    # Of a cut answer `voice/line` has all that was written, of the rest only the rest; `heard` is how much of it was.
+    tale = next((m for m in said if m.payload.get("cut") and m.payload.get("answers")), None)
+    if not report.check(tale is not None, "stops-the-story", "cut for the timer" if tale else "no answer was cut"):
+        return
+    whole = tale.payload["text"]
+    end = next((m.payload for m in ends if m.payload.get("ask") == tale.payload.get("ask")), {})
+    rest = [m for m in said if m.n > tale.n and m.payload.get("answers") == tale.payload["answers"]]
+    if not report.check(len(rest) == 1 and not rest[0].payload.get("cut"), "goes-on", f"the rest told whole at n={rest[0].n}" if len(rest) == 1
+                        else f"{len(rest)} answer(s) to that line after it ({ns(rest)})"):
+        return
+    begins = len(whole) - len(rest[0].payload["text"])
+    # The sentence that was being heard: told to its end, or from its beginning again.
+    bounds = [0, *(m.end() for m in re.finditer(r"[.!?]\s+", whole))]
+    first = max(b for b in bounds if b <= max((end.get("heard") or 1) - 1, 0))
+    after = next((b for b in bounds if b > first), len(whole))
+    ok = whole.endswith(rest[0].payload["text"]) and begins in (first, after)
+    report.check(ok, "nothing-lost-or-twice", f"it goes on at character {begins} of {len(whole)}, {end.get('heard')} heard, that sentence is {first} to {after}")
 
 
 def scene_slide_look(messages, report, args, requests):

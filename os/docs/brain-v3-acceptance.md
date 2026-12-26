@@ -158,6 +158,8 @@ A question answered, then the slide closed. `gate/muted` is muted for sleep (`as
 
 **What they set sounds on a lamp they put to sleep: `sleeps-and-rings`.** One is due while it sleeps: told then (`rings-asleep`), with the senses shut (`hears-nothing`). One is due while it is muted and one behind the slide: silent there, told after (`silent-muted`, `silent-slide`). Each is told once (`told-once`).
 
+**A timer rings in the middle of a long story: `story-due`.** The story stops at the end of a sentence, the timer is told once (`told-once`) within 8 s of its time (`told-soon`), and the story is told to its end after it (`goes-on`), from the sentence after the last one heard or from that one's beginning (`nothing-lost-or-twice`).
+
 **It closes while the lamp looks for them: `slide-look`.** Once before the lamp has the picture and once with the picture at the model (`case-at-the-model`). No picture goes to the model behind the slide (`no-picture-closed`), neither question is answered (`cut-stays-cut`), and once it is open the lamp looks and answers again (`looks-again`).
 
 ## What the scenes need
