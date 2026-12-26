@@ -199,6 +199,52 @@ programs' pages; each reader's code is read before its topic goes.
 This table is from the pages of the programs ([programs](programs/README.md)); each reader is checked in the code before
 its topic goes.
 
+## When the old voice may go
+
+Every row needs a head that is on the lamp. Then `pai-voice` is deleted, not before (the PM, 26 Dec 2026, #12964). "In" is
+the first build that has it. The state of 26 December, 10:20; what isn't here and turns out to be missing gets a row.
+
+| What | Head | In | Who |
+|---|---|---|---|
+| Skills that fit the moment: water, stretching, the morning's agenda | none yet | no | Builder 3 |
+| What was set for a time: "every weekday at half past eight" | none yet | no | Builder 3 |
+| "Make me a skill that …"; skills typed or uploaded in the app | `customize/skill-pages` `111848623a` | no | Customize |
+| A skill's own words, like "movie time"; a program's phrase, its live line | `third/program-phrases` `f5a7ff37db` | 6-b | Builder 3 |
+| Any skill on or off, by voice | `third/turn-skills` `ea3608221e` | 6-b | Builder 3 |
+| Mail and calendar; "send it" | none yet | no | Builder 2b |
+| "Go to sleep"; mute from the button, the head, the app or a computer | `quiet-2/sleep-on-5-f` `ba1279595a` | no | Quiet 2 |
+| The night's work on its memory | `b2/night-in-learn` `7bb5020c90` | no | Builder #2 |
+| "Forget everything about me" | `stage/forget-me` `ab42d026a9` | no | Stage |
+| The town set in the app | `13d56335e1` | 6-a | Look-up |
+| Who the owner of a new lamp is | none known here | no | Welcome |
+| The yeses to camera and memory, and the settings | `bus/joined-5` `e5530bbb83` | 6-b | Bus |
+| A hand on its head stops its talk | `hearing-dec-22/three-on-4m` `69c7133eb5` | no | Hearing |
+| Its own words are no name and no "stop" | `hearing-dec-22/speak-starts` `525b5125bc` | no | Hearing |
+| Drawing the ring, its two warnings (turning off, the pinhole), offline | `light/answers-a-press` `33236a5d69` | no | Light |
+| Its head and lights know that it listens or thinks | `light/it-thinks` `c16378c8a3` | no | Light |
+| What it says when something fails; `robot/online` | `brain-loop/never-silent` `09a5e354aa` | no | Brain Loop |
+| What it needs when its body is stuck | none yet | no | Arena |
+| What other programs have it say: setup, a computer, a skill | `mirror/say-door` `fd6f279ae2` | no | Mirror PM |
+| The same for the camera's promise, the app's trial of a voice, `pai-body`'s "I need a rest" | none yet | no | Hearing |
+| "Speak Spanish", "use another voice": hearing in that language | `radio/hears-the-set-language` `670455030e` | no | Radio |
+| "Hm?" to a tap, the sounds of falling asleep and waking | `touch/sounds-of-touch` `d5746e551f` | no | Touch; as acts, a new head comes |
+| "Shall I remember you?" | `welcome/photo-question` `96b6417a12` | no | Welcome |
+| "I'm updating" | `tests-9674/updates-by-act-6a` `994079e89b` | no | tests-9674 |
+| An update waits for the end of a talk | `world/update-waits-for-the-talk` `77447add0f` | no | World, and Hearing in the swap |
+| A paired computer's turn (`turn.start`) | `hear-2/a-computer-opens-a-line` `031525fadd` | no | Hear 2 |
+| A person's own key for speech to text | `hear-2/a-key-of-their-own` `2c209a2497` | no | Hear 2 |
+| The nearest server | `bench-m2/near-server` `53ffc5b465` | no | Bench M2; `pai-hear` and `pai-speak` still to come |
+| The self-test of the loudspeaker (`pai-selftest` → `pai-sound`) | none yet | no | Echo |
+| The end-of-turn model's own place; the three programs and `pai-stop` in the product; the move from the old system | none yet | no | Hearing |
+| A `pai-speak` that dies in mid-sentence | `hearing-dec-22/speak-starts` `525b5125bc` | no | Hearing |
+| "Stop" with no mind there | `fourth/stop-at-the-gate` `49ce2640f9` | no | Builder 4 |
+| No program is given up on, and a missing one is told | `bus/joined-5` `e5530bbb83` | 6-b | Bus |
+| Its own voice begins no line; the volume's folder | `hearing-dec-22/not-known-is-nobody` `468522361e` | no | Hearing |
+| Every word whole; is there a person in the sound | `hear-2/three-on-6` `ed9c3631f6` | no | Hear 2, Sounds |
+
+Not coming back on purpose: the daily count of what it cost, the fixed first walk through what it can do, the desk's height and
+the water bottle, talks saved to the account, and the old checks of finished words.
+
 ## The order
 
 1. This page is read.
