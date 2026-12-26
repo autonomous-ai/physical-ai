@@ -21,6 +21,7 @@ jobs:
           persist-credentials: false
       - name: Set aside the retired writer and its evaluator in this runner
         run: |
+          cargo tree --locked -p pai-skills > "$RUNNER_TEMP/before"
           python3 - <<'PY'
           import os,re,pathlib
           from pathlib import Path
@@ -40,10 +41,15 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq libasound2-dev libclang-dev
           cargo tree -p pai-skills --prefix none > "$RUNNER_TEMP/deps"
-          ! grep '^pai-voice ' "$RUNNER_TEMP/deps"
+          if grep '^pai-voice ' "$RUNNER_TEMP/deps"; then exit 1; fi
+          test ! -e crates/voice
+          cargo build --locked -p pai-skills --bin pai-skills
+      - name: Check formatting
+        run: cargo fmt --check -p pai-skills
       - name: Check library, executable and all tests
+        if: success() || failure()
         run: cargo clippy --locked -p pai-skills --all-targets --message-format=short -- -D warnings
       - name: Load and run a stored skill, then run every skills test
         if: success() || failure()
         run: |
-          cargo test -q --locked -p pai-skills --no-fail-fast -- --test-threads=3
+          cargo test --locked -p pai-skills --no-fail-fast -- --test-threads=3
