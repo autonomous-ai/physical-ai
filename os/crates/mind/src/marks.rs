@@ -242,6 +242,8 @@ impl Marked {
 pub enum Bit {
     Text(String),
     Mark(Marked),
+    /// A call written as words, as it stood there: never said, and nothing was called by it.
+    Call(String),
 }
 
 /// The model's text as it streams. A mark cut between two pieces waits for its end.
@@ -365,7 +367,7 @@ impl Marks {
             self.unopened(&mut out);
         }
         if self.calls() {
-            self.open.clear();
+            out.push(Bit::Call(std::mem::take(&mut self.open)));
         }
         self.let_out(&mut out);
         out
@@ -425,6 +427,12 @@ impl Marks {
                     self.unopened(out);
                 }
             }
+            return;
+        }
+        if self.calls() {
+            self.open.push(c);
+            self.marked = true;
+            out.push(Bit::Call(std::mem::take(&mut self.open)));
             return;
         }
         let inside = self.open.split_off(1);
@@ -506,6 +514,7 @@ fn written(bits: Vec<Bit>) -> String {
         Bit::Mark(Marked::Light(name)) => format!("<{name}> "),
         Bit::Mark(Marked::Quiet) => format!("<{QUIET}> "),
         Bit::Mark(Marked::GoOn) => format!("<{GO_ON}> "),
+        Bit::Call(_) => String::new(),
     };
     bits.into_iter().map(write).collect()
 }
@@ -520,6 +529,7 @@ pub fn split(text: &str, acts: &Arc<ActLibrary>) -> (String, Vec<(Marked, usize)
         match bit {
             Bit::Text(text) => words.push_str(&text),
             Bit::Mark(mark) => found.push((mark, words.chars().count())),
+            Bit::Call(_) => {}
         }
     }
     let end = words.trim_end().len();
@@ -832,7 +842,7 @@ mod tests {
                 .into_iter()
                 .filter_map(|bit| match bit {
                     Bit::Text(text) => Some(text),
-                    Bit::Mark(_) => None,
+                    Bit::Mark(_) | Bit::Call(_) => None,
                 })
                 .collect();
             assert_eq!(text.trim(), said, "{written}");

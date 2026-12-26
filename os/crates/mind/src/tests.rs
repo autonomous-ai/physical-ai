@@ -4902,6 +4902,7 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         said: false,
         acts: Vec::new(),
         spaced: true,
+        written: Vec::new(),
         after_acts: false,
         told: 0,
         id: "d-1".into(),
@@ -15235,26 +15236,91 @@ async fn a_feeling_goes_on_into_the_rest_of_its_own_line() {
     assert_eq!(moves.collect::<Vec<_>>(), ["delight", "happy"]);
 }
 
-/// The talk's own functions are what tells a call written as words: it goes to nobody's ear, in whatever pieces it comes.
+/// A call written as words is said to nobody, in whatever pieces it comes, and nor is what the model wrote after it: that
+/// tells of a deed nobody did. The model is told so in the same answer, and calls.
 #[tokio::test]
-async fn a_call_the_talk_writes_as_words_is_not_said() {
-    let says = [
-        "[feel calm] Okay. [recall words: Mira came by on Satur",
-        "day, and I don't tell the others that she was here with the cake",
-        "] It stays with me.",
-    ];
+async fn a_call_the_talk_writes_as_words_is_told_back_to_it() {
+    for (says, before) in [
+        (
+            &[
+                "[feel calm] [the_time place: Asia/To",
+                "kyo] There, it's noon. Better?",
+            ][..],
+            "",
+        ),
+        (
+            &[
+                "Okay. [the_time place: Asia/Tokyo, and I don't tell the ",
+                "others that she was here with the cake on Saturday",
+            ][..],
+            "Okay.",
+        ),
+    ] {
+        let stage = Arc::new(Stage {
+            says_end: Some(Went::Did),
+            ..Stage::default()
+        });
+        let model = Scripted::new(vec![
+            Turn::says(says),
+            Turn::says(&[]).calling("the_time", json!({"place": "Asia/Tokyo"})),
+            Turn::says(&["It's late there."]),
+        ]);
+        let mind = bare(&model, &stage);
+        mind.hear_aloud(line("l-1", "What time is it in Tokyo?"))
+            .await
+            .unwrap();
+        let asked = model.asked();
+        assert_eq!(asked.len(), 3, "{says:?}");
+        assert!(asked[0].tools.iter().any(|name| name == "the_time"));
+        let told = asked[1].messages.last().unwrap()["content"]
+            .as_str()
+            .unwrap();
+        assert!(
+            told.contains("[the_time place: Asia/Tokyo") && told.contains("nothing was called")
+        );
+        // What they heard stands before it, and nothing they didn't.
+        let own: Vec<_> = (asked[1].messages.iter())
+            .filter(|message| message["role"] == "assistant")
+            .map(|message| message["content"].as_str().unwrap())
+            .collect();
+        assert_eq!(own.concat(), before);
+        let said: Vec<_> = stage
+            .said
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|said| said.1.clone())
+            .collect();
+        let whole = format!("{before} It's late there.");
+        assert_eq!(said.concat().trim(), whole.trim(), "{says:?}");
+    }
+}
+
+/// One it calls and one it writes: the first is done, and it is told of the other beside what came of it.
+#[tokio::test]
+async fn a_call_written_beside_a_real_one_is_told_back_too() {
     let stage = Arc::new(Stage {
         says_end: Some(Went::Did),
         ..Stage::default()
     });
-    let model = Scripted::new(vec![Turn::says(&says)]);
+    let model = Scripted::new(vec![
+        Turn::says(&["Sure. [recall words: cake] Done."])
+            .calling("the_time", json!({"place": "Asia/Tokyo"})),
+        Turn::says(&["It's late there, and I didn't look for the cake."]),
+    ]);
     let mind = bare(&model, &stage);
-    mind.hear_aloud(line("l-1", "Don't tell them about Mira"))
-        .await
-        .unwrap();
-    assert!(model.asked()[0].tools.iter().any(|name| name == "recall"));
-    let said = stage.said.lock().unwrap()[0].1.clone();
-    assert_eq!(said.trim(), "Okay. It stays with me.");
+    mind.hear_aloud(line(
+        "l-1",
+        "What time is it in Tokyo, and what of the cake?",
+    ))
+    .await
+    .unwrap();
+    let asked = model.asked();
+    let roles: Vec<_> = (asked[1].messages.iter().rev().take(3))
+        .map(|message| message["role"].as_str().unwrap())
+        .collect();
+    assert_eq!(roles, ["user", "tool", "assistant"]);
+    assert!(asked[1].words.contains("[recall words: cake]"));
 }
 
 fn word_mark(id: &str, at: u32) -> pai_msgs::WordMark {
