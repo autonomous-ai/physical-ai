@@ -4,6 +4,46 @@
 use pai_msgs::{DeskWork, PostureRegion};
 use serde_json::Value;
 
+/// The base heats up. Keep its two measurements separate from the room's air in
+/// both models' pictures. Only `pai-air` knows the bands (contract 0.362).
+pub fn air_for_model(picture: &mut serde_json::Map<String, Value>) {
+    let Some(Value::Object(air)) = picture.get_mut("air") else {
+        return;
+    };
+    if let Some(feel) = air.remove("feel") {
+        // “Fresh” by CO2 alone says nothing about fine dust.
+        let stuffiness = if feel == "fresh" {
+            Value::from("not_stuffy")
+        } else {
+            feel
+        };
+        air.insert("stuffiness_from_co2".into(), stuffiness);
+    }
+    if air.contains_key("dust") {
+        air.insert(
+            "dusty_above_ug_m3".into(),
+            Value::from(pai_msgs::AirDust::DUSTY_ABOVE),
+        );
+    }
+    air.insert("room_temperature".into(), Value::from("unknown"));
+    air.insert("room_humidity".into(), Value::from("unknown"));
+    let mut base = serde_json::Map::new();
+    if let Some(celsius) = air.remove("inside_warm_lamp_base_celsius") {
+        base.insert("temperature_celsius".into(), celsius);
+    }
+    if let Some(humidity) = air.remove("inside_warm_lamp_base_humidity_percent") {
+        base.insert("relative_humidity_percent".into(), humidity);
+    }
+    if !base.is_empty() {
+        // Temperature rose and relative humidity fell as the base warmed (docs/air.md).
+        base.insert(
+            "heat_from_lamp".into(),
+            Value::from("raises_temperature_and_lowers_relative_humidity"),
+        );
+        picture.insert("inside_warm_lamp_base".into(), Value::Object(base));
+    }
+}
+
 /// What has been so for how long, from `world/state`, on the host's monotonic clock: whether
 /// someone is here (`here`, held 20 s so a turn away is no leaving) and since when, the person's
 /// line (`turn`) and since when, and what the lamp is doing (`self.doing`) and since when. Each
