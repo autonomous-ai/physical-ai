@@ -115,8 +115,17 @@ pub(crate) fn tell_others(
                 {
                     change.beside(&mut result);
                 }
-                // Their permission stays in the answer to who asked.
-                did(result)
+                // A first "Okay" doesn't tell them which permission we kept. Ask the
+                // talker to say it back to them, without naming them on a public end.
+                let next = if kept == "yes" {
+                    "Tell them you may tell others they were here."
+                } else {
+                    "Tell them you won't tell others they were here."
+                };
+                Replied {
+                    next: Some(next.into()),
+                    ..did(result)
+                }
             }
             _ => not_done(answer),
         },
@@ -570,6 +579,10 @@ mod tests {
                 ),
                 (
                     json!({"theirs": id, "do": "tell"}),
+                    json!({"visits": "yes", "was": "no"}),
+                ),
+                (
+                    json!({"theirs": id, "do": "tell"}),
                     json!({"error": "not_here"}),
                 ),
             ],
@@ -582,6 +595,10 @@ mod tests {
             ("s-same", "no", pai_msgs::Effect::Already),
         ] {
             let reply = tell(ask, "no");
+            assert_eq!(
+                reply.next.as_deref(),
+                Some("Tell them you won't tell others they were here.")
+            );
             assert_eq!(reply.effect(), Some(effect));
             assert!(reply.changes.is_empty());
             let mut expected = json!({"name": pai_msgs::TELL_OTHERS, "value": "no"});
@@ -595,7 +612,14 @@ mod tests {
             tell("s-old", "no").result,
             Some(json!({"name": "tell_others_i_was_here", "value": "no"}))
         );
+        let yes = tell("s-yes", "yes");
+        assert_eq!(
+            yes.next.as_deref(),
+            Some("Tell them you may tell others they were here.")
+        );
+        assert!(yes.changes.is_empty());
         let not = tell("s-2", "yes");
+        assert!(not.next.is_none());
         assert_eq!((not.accepted, not.why.as_str()), (false, "not_here"));
         played.join().unwrap();
         let _ = std::fs::remove_dir_all(&root);
