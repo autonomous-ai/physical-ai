@@ -622,6 +622,9 @@ impl Server {
                         entry.insert("speaker".into(), speaker.into());
                     }
                 }
+                if op == Operation::Recall {
+                    self.name_speakers(&mut value);
+                }
                 value
             });
         // Told once the store is done, even if the pages then fail or nothing was found: what the
@@ -659,6 +662,37 @@ impl Server {
 
 #[cfg(test)]
 mod tests;
+
+impl Server {
+    /// Has each entry of a recall that another known person said tell their name in place of their
+    /// id, when there is one: as the eyes have it, or the owner's (contract 0.239).
+    fn name_speakers(&self, reply: &mut Value) {
+        let nobody = crate::told::Names::new();
+        let names = self.told.as_ref().map_or(&nobody, |told| told.names());
+        let owner = (self.pages.as_ref()).and_then(|pages| crate::told::owner_of(pages, names));
+        named(reply, |id| crate::told::who_is(id, owner.as_ref(), names).0);
+    }
+}
+
+/// `reply` with no entry's `speaker_id` left, and the `name` that `name_of` gives for it. The names
+/// stay within what one message of the bus takes: an entry that finds no room for one has none.
+fn named<'a>(reply: &mut Value, name_of: impl Fn(&str) -> Option<&'a str>) {
+    use crate::days_protocol::{ROOM_ANSWER, SPEAKER_ID};
+    let mut room = ROOM_ANSWER.saturating_sub(reply.to_string().len());
+    let entries = reply.get_mut("entries").and_then(Value::as_array_mut);
+    for entry in entries.into_iter().flatten() {
+        let id = entry.as_object_mut().and_then(|all| all.remove(SPEAKER_ID));
+        let Some(name) = id.as_ref().and_then(Value::as_str).and_then(&name_of) else {
+            continue;
+        };
+        let name = Value::from(name);
+        let takes = r#","name":"#.len() + name.to_string().len();
+        if takes <= room {
+            room -= takes;
+            entry["name"] = name;
+        }
+    }
+}
 
 /// A `memory/note` ask from `pai-act` (piece I), onto the pages at `at_unix_ms`: today's page, or
 /// the person's page when it is `about` them. The answer is `{taken}`, or `{taken: false, why}`
