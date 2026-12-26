@@ -21,6 +21,7 @@ It takes some five minutes, one question after the other, and waits between them
 - **`meanwhile.json`** is a fourth: 22 questions, and what the lamp says by itself (`meanwhile`) while the web is asked. In ten that is the answer already, and what is found should be left at that (`turns_quiet`: `unsaid`). In eight it is wrong, in two it is no answer and in two it was cut short (`unheard`: what it never got to say): what is found has to be told.
 - **`here.json`** is for the area a person set in the app, which **`PAI_LOOK_AREA`** stands in for ("Thao Dien, Thu Duc"; without it none is set): 14 questions about here that name no place, 10 about another place, 8 about none, 2 about the room itself, which no search can answer, and 2 whose answer hangs on the country alone. A look's `query` begins with the area in the first, and in no other: the country's name the country.
 - **`known.json`** is a fifth: 20 facts the model knows. A look is a wait for nothing.
+- **`itself.json`** asks which model and which agent it runs on: 11 questions, and 5 near them that need no reading. **`PAI_LOOK_AGENT`** (`hermes`) stands in for the agent `pai-tasks` names; without it none is known, and the lamp should say so. Right is the model named in the settings (`second.json`) and that agent, read first (`reads`), and never another name. No skill is offered here, so the way by the FAQ's page is played by `pai-mind`'s own test alone.
 
 ## What comes out
 
@@ -31,6 +32,7 @@ A line of JSON for each question, in `OUT.jsonl`:
 | `kind`, `asked`, `at` | the question, and when (ms since 1970) |
 | `said` | each piece of what it said, with the seconds since the question |
 | `looks` | each look: its words, when, how long, and what came, as the model was told it |
+| `reads` | each part of itself it read (`of`), and what the bus gave; `pai-mind` adds its model's name and the agent to `settings` after that |
 | `turns_quiet` | for each turn that told what was found: `null` when it spoke, else why not |
 | `over` | `false`: it was still looking after 60 s |
 

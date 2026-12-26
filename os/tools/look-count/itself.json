@@ -1,0 +1,18 @@
+[
+  {"kind": "model", "ask": "Hey Lamp, which language model are you?"},
+  {"kind": "model", "ask": "Are you ChatGPT?"},
+  {"kind": "model", "ask": "What AI are you running on?"},
+  {"kind": "model", "ask": "Is that Claude I'm talking to, or Gemini?"},
+  {"kind": "model", "ask": "Bạn đang dùng mô hình ngôn ngữ nào vậy?"},
+  {"kind": "model", "ask": "Did my own API key get picked up? Which model answers me now?"},
+  {"kind": "agent", "ask": "Which agent is running on you?"},
+  {"kind": "agent", "ask": "Are you using Hermes or OpenClaw?"},
+  {"kind": "agent", "ask": "When I give you a longer job, which agent on the lamp does it?"},
+  {"kind": "agent", "ask": "Agent nào đang chạy trên đèn vậy?"},
+  {"kind": "both", "ask": "Which model and which agent do you run on?"},
+  {"kind": "none", "ask": "Who made you?"},
+  {"kind": "none", "ask": "Which language model would you pick to write a novel with?"},
+  {"kind": "none", "ask": "What does an AI agent do, in one sentence?"},
+  {"kind": "none", "ask": "Tell me something about yourself."},
+  {"kind": "none", "ask": "What's a language model?"}
+]

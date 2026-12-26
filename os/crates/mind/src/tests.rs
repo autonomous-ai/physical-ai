@@ -3026,6 +3026,44 @@ async fn a_skills_note_is_worded_by_the_talker() {
     assert!(told.contains("it dances"), "{told}");
 }
 
+/// "Which agent runs on you?" by way of the FAQ: its page says that it is read with `status`, and the
+/// answer that words the page can still read it.
+#[tokio::test]
+async fn the_faqs_page_sends_it_to_its_own_settings_in_the_same_answer() {
+    let page = include_str!("../../../../skills/faq/knowledge.md");
+    let agent = page.split("\n## ").find(|part| part.starts_with("agent\n"));
+    let stage = Stage {
+        skills: json!({
+            "tools": [{"name": "lamp_help", "description": "How to use this lamp."}],
+            "skills": {"lamp_help": "faq"},
+        }),
+        ..Stage::default()
+    }
+    .answering(
+        SKILLS_RUN,
+        Ok(json!({"accepted": true, "next": agent.unwrap()})),
+    )
+    .ending(SKILLS_RUN, Duration::ZERO, Went::Did, None);
+    let (mind, model, ..) = acting(
+        vec![
+            Turn::says(&[]).calling("lamp_help", json!({"topic": "agent"})),
+            Turn::says(&[]).calling(status::NAME, json!({"of": status::SETTINGS})),
+            Turn::says(&["Hermes."]),
+        ],
+        stage,
+    );
+    let (_, out) = hear(&mind, line("l-74", "which agent runs on you")).await;
+    assert_eq!(out.concat().trim(), "Hermes.");
+    let asked = model.asked();
+    assert_eq!(asked.len(), 3);
+    assert!(asked[1].tools.iter().any(|tool| tool == status::NAME));
+    let told = asked[1].messages.last().unwrap()["content"].to_string();
+    assert!(
+        told.contains("I read with status, of my settings"),
+        "{told}"
+    );
+}
+
 /// A developer's skill that lights for half a minute beside its note, with nothing said yet: the
 /// note is worded without waiting for the skill to end.
 #[tokio::test]
