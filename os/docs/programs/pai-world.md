@@ -36,7 +36,7 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 | `body/motors` | – | `pai-body` |
 | `body/now` | – | `pai-body` |
 | `body/posture` | kept | `pai-posture` |
-| `call/verdict` | kept | `pai-mind` |
+| `call/verdict` | kept | `pai-hear`, `pai-mind` |
 | `consent/state` | – | `pai-voice` |
 | `controls/gesture` | – | `pai-controls` |
 | `controls/pet` | – | `pai-controls` |
@@ -83,12 +83,12 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 | `tasks/sign_in` | kept | `pai-tasks` |
 | `tasks/status` | – | `pai-tasks` |
 | `voice/camera_permit` | – | `pai-voice` |
-| `voice/line` | – | `pai-voice` |
+| `voice/line` | – | `pai-speak`, `pai-voice` |
 | `voice/playout` | – | `pai-voice` |
 | `voice/privacy` | – | `pai-voice` |
 | `voice/said` | – | `pai-voice` |
 | `voice/say` (the design's; not seen in the code) | – | by the design, not seen in the code: `pai-gate` |
-| `voice/state` | – | `pai-voice` |
+| `voice/state` | – | `pai-speak`, `pai-voice` |
 
 ## What it writes
 

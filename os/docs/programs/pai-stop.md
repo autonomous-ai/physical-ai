@@ -25,14 +25,14 @@ It can't tell "stop" from "wait": one score covers all three, so `word` is left 
 |---|---|---|
 | `act/now` | – | `pai-act` |
 | `body/posture` | kept | `pai-posture` |
-| `mic2/over_voice` | – | `pai-voice` |
+| `mic2/over_voice` | – | `pai-sound`, `pai-voice` |
 | `skills/events` | – | `pai-skills` |
-| `voice/line` | – | `pai-voice` |
+| `voice/line` | – | `pai-speak`, `pai-voice` |
 | `voice/playout` | – | `pai-voice` |
 | `voice/said` | – | `pai-voice` |
 | `voice/saying` | event | `pai-speak` |
 | `voice/sentence` | event | `pai-voice` |
-| `voice/state` | – | `pai-voice` |
+| `voice/state` | – | `pai-speak`, `pai-voice` |
 
 ## What it writes
 
@@ -43,7 +43,7 @@ It can't tell "stop" from "wait": one score covers all three, so `word` is left 
 ## Its code and tests
 
 - **Code:** `os/crates/stop`
-- **On a lamp:** `os/crates/stop/pai-stop.service`
+- **On a lamp:** `os/deploy/product/pai-stop.service`
 - **Tests:** beside the code and in `os/crates/stop/tests/count.rs`, `os/crates/stop/tests/program.rs`
 - **Run them,** from `os/`: `cargo test --locked -p pai-stop`
 - **Scenes that check a topic it writes:** `act-turns`, `split-stop`

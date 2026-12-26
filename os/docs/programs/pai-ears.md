@@ -33,7 +33,7 @@ sounds only with a person's yes to room sounds. It keeps no sound.
 |---|---|---|
 | `mic1/audio` | – | `pai-voice` |
 | `voice/privacy` | – | `pai-voice` |
-| `voice/state` | – | `pai-voice` |
+| `voice/state` | – | `pai-speak`, `pai-voice` |
 
 From the hardware: microphone 1.
 
@@ -44,7 +44,7 @@ From the hardware: microphone 1.
 | `ears/classes` | – | `pai-control`, `pai-skills`, `pai-world` |
 | `ears/level` | – | `pai-voice` |
 | `ears/sudden` | – | `pai-world` |
-| `mic1/audio` | – | `pai-control`, `pai-name`, `pai-voice` |
+| `mic1/audio` | – | `pai-control`, `pai-hear`, `pai-name`, `pai-sound`, `pai-voice` |
 
 ## Its code and tests
 

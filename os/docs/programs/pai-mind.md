@@ -41,10 +41,10 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `body/lease` | kept | `pai-body` |
 | `body/now` | – | `pai-body` |
 | `body/posture` | kept | `pai-posture` |
-| `call/verdict` | kept | – |
+| `call/verdict` | kept | `pai-hear` |
 | `consent/state` | – | `pai-voice` |
 | `controls/touch` | – | `pai-controls` |
-| `gate/senses` | kept | `pai-gate` |
+| `gate/senses` | kept | `pai-gate`, `pai-hear` |
 | `hearing/line` | event | `pai-voice` |
 | `hearing/turn` | kept | `pai-voice` |
 | `memory/ahead` | kept | `pai-memory` |
@@ -65,13 +65,13 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `tasks/progress` | kept | `pai-tasks` |
 | `thought/step` | event | `pai-thought` |
 | `voice/care` | – | `pai-voice` |
-| `voice/line` | – | `pai-voice` |
+| `voice/line` | – | `pai-speak`, `pai-voice` |
 | `voice/link` | – | `pai-voice` |
 | `voice/now` | – | `pai-speak`, `pai-voice` |
 | `voice/playout` | – | `pai-voice` |
 | `voice/say` (the design's; not seen in the code) | – | by the design, not seen in the code: `pai-gate` |
 | `voice/sentence` | event | `pai-voice` |
-| `voice/state` | – | `pai-voice` |
+| `voice/state` | – | `pai-speak`, `pai-voice` |
 | `voice/turn` | – | `pai-voice` |
 | `world/doing` | kept | `pai-world` |
 | `world/state` | kept | `pai-world` |
@@ -80,10 +80,10 @@ The lamp's words, what it does because a person asked, and whether each line was
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `act/request` | event | `pai-act`, `pai-body`, `pai-light`, `pai-skills`, `pai-thought`, `pai-voice` |
+| `act/request` | event | `pai-act`, `pai-body`, `pai-light`, `pai-skills`, `pai-speak`, `pai-thought`, `pai-voice` |
 | `apps/call` | – | `pai-control` |
-| `call/pause` | event | `pai-voice` |
-| `call/verdict` | kept | `pai-act`, `pai-body`, `pai-cloud`, `pai-eyes`, `pai-gate`, `pai-tasks`, `pai-thought`, `pai-voice`, `pai-world` |
+| `call/pause` | event | `pai-hear`, `pai-voice` |
+| `call/verdict` | kept | `pai-act`, `pai-body`, `pai-cloud`, `pai-eyes`, `pai-gate`, `pai-hear`, `pai-speak`, `pai-tasks`, `pai-thought`, `pai-voice`, `pai-world` |
 | `hearing/line` | event | `pai-body`, `pai-eyes`, `pai-memory`, `pai-setup`, `pai-skills`, `pai-thought`, `pai-update`, `pai-world` |
 | `mind/decision` | event | `pai-act`, `pai-skills`, `pai-thought`, `pai-world` |
 | `mind/thread` (not yet) | kept | not yet: `pai-learn`, `pai-memory` |

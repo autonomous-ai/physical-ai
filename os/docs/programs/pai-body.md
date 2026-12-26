@@ -30,7 +30,7 @@
 | `body/unplug_cancel` | – | `pai-skills` |
 | `body/unplug_request` | – | `pai-skills` |
 | `body/unplug_state` | – | – |
-| `call/verdict` | kept | `pai-mind` |
+| `call/verdict` | kept | `pai-hear`, `pai-mind` |
 | `character/energy` | – | `pai-cloud` |
 | `controls/state` | – | `pai-controls` |
 | `controls/touch_state` | – | `pai-controls` |
@@ -43,8 +43,8 @@
 | `robot/pause` | – | – |
 | `robot/selftest` | – | `pai-selftest` |
 | `voice/care` | – | `pai-voice` |
-| `voice/line` | – | `pai-voice` |
-| `voice/state` | – | `pai-voice` |
+| `voice/line` | – | `pai-speak`, `pai-voice` |
+| `voice/state` | – | `pai-speak`, `pai-voice` |
 | `world/state` | kept | `pai-world` |
 
 From the hardware: the servos' own readings.
@@ -74,7 +74,7 @@ To the hardware: the servos.
 
 | It asks | Answered by |
 |---|---|
-| `speak/say` | – |
+| `speak/say` | `pai-speak` |
 | `voice/say` (the design's; not seen in the code) | `pai-voice` |
 
 ## Its code and tests
