@@ -2,12 +2,6 @@
   "model": "lamp-stream",
   "turns": [
     {
-      "when": "added their face to you from a photo",
-      "first_ms": 800,
-      "every_ms": 5,
-      "say": "seeing: somebody at the desk\nlistening: nothing\nthe people: somebody whose face came from a photo\nthe mood: curious\nawareness: they have not been asked\nthought: nothing\nhabits: nothing\naction selection: ask them\nlearning: nothing\nactions: \n- talk: photo_face"
-    },
-    {
       "again": true,
       "first_ms": 800,
       "every_ms": 5,

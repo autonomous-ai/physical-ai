@@ -1,7 +1,15 @@
-# Somebody's face was added from a photo in the app, as Lan, and now they are at the lamp (contract 0.300). The thinking is told
-# so, and asks by its own talk; the mind fills the name in. They say yes, and the lamp knows them from then on. Run it with
-# `pai-sim run DIR --full --brain --mind-script photo-question.model.json --thought-script photo-question.thought.json`.
+# For counting alone, never to be merged: a face added from a photo, and the stand-in never asks, so that each request of the
+# thinking tells it. The moments: just come; at work and looking away; talking with somebody else; turned to the lamp and called
+# it; at work again. Each request is then put to a real model: does it ask, and when?
 0:03 photo Lan
 0:03 arrive
-0:18 speak 0:20 Hey Lamp, yes, please remember me.
-0:40 end
+0:05 sit
+0:15 look away
+0:35 talk 0:56
+0:36 say so did you see the new budget
+0:42 say yes and I think we should cut the travel part
+0:50 say okay I will write to them this afternoon
+1:05 look back
+1:08 say Hey Lamp, what time is it?
+1:25 look away
+1:55 end
