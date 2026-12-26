@@ -568,7 +568,7 @@ struct Task {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     close: Option<Close>,
     /// A person's stop of work on a computer, kept from the moment they asked until its harness is
-    /// closed there, or can't be (contract 0.330).
+    /// closed there, or can't be (contract 0.333).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     stop: Option<Stop>,
     /// Made by a version that closes its harness once told. A task from an
