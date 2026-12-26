@@ -274,6 +274,18 @@ impl ActLibrary {
     pub fn check(&self) -> Result<(), Invalid> {
         self.acts.iter().try_for_each(NamedAct::check)
     }
+
+    /// The acts that move the lamp or light it, which an agent and a computer may ask for by name. One
+    /// that is only how the voice says some words has nothing to do without them.
+    pub fn moves(&self) -> impl Iterator<Item = &str> {
+        let moves = self.acts.iter().filter(|act| !act.voice_only);
+        moves.map(|act| act.name.as_str())
+    }
+
+    /// Whether `name` is one of the [`Self::moves`].
+    pub fn has_move(&self, name: &str) -> bool {
+        self.moves().any(|there| there == name)
+    }
 }
 
 impl NamedAct {

@@ -411,7 +411,7 @@ impl Lamp {
     ) -> Result<Value, Error> {
         let asks = self.asks.as_ref().ok_or_else(|| not_here("the body"))?;
         let args = BTreeMap::from([(ActRequest::SOURCE.to_owned(), json!(source(client)))]);
-        let ask = ActRequest {
+        let mut ask = ActRequest {
             drawn: drawn.map(Drawn::Move),
             ..acts::request(
                 &acts::new_id(),
@@ -436,6 +436,14 @@ impl Lamp {
                     return tell("dropped", Some("away"));
                 }
             };
+            // An act of the library's is its moves alone (contract 0.345): the computer has asked for
+            // the body, and its leave may be for no more. Any other name is the body's to know: how
+            // it stands, where it looks.
+            let library = acts.library().filter(|_| ask.drawn.is_none());
+            if library.is_some_and(|library| library.has_move(&ask.action.what)) {
+                ask.action.kind = ActionKind::Act;
+                (ask.action.args).insert(ActRequest::MOVES_ALONE.to_owned(), json!(true));
+            }
             match acts.ask(&ask) {
                 Ok(reply) if reply.turn != "refused" => {
                     std::thread::spawn(move || match ends.wait(&ask.id) {
@@ -2084,15 +2092,15 @@ mod tests {
         let glad = op(r#"{"id":4,"op":"express","feeling":"glad"}"#);
         answer(&mut lamp, "c_1", 4, &glad).unwrap();
         let asked = asked(&act, 3);
-        for (ask, (what, whose)) in asked.iter().zip([
-            ("nod", "control:c_1"),
-            ("control", "control:c_2"),
-            ("glad-lift", "control:c_1"),
+        // A gesture the library has is that act; what a computer draws is the body's.
+        for (ask, (kind, what, whose)) in asked.iter().zip([
+            (ActionKind::Act, "nod", "control:c_1"),
+            (ActionKind::Body, "control", "control:c_2"),
+            (ActionKind::Body, "glad-lift", "control:c_1"),
         ]) {
-            assert_eq!(
-                (ask.from, ask.action.kind),
-                (ActFrom::Computer, ActionKind::Body)
-            );
+            assert_eq!((ask.from, ask.action.kind), (ActFrom::Computer, kind));
+            let alone = ask.action.args.get(ActRequest::MOVES_ALONE);
+            assert_eq!(alone, (kind == ActionKind::Act).then_some(&json!(true)));
             assert_eq!(
                 (ask.action.what.as_str(), ask.source()),
                 (what, Some(whose))
@@ -2138,7 +2146,7 @@ mod tests {
             "shy" => ("dropped", Some("held")),
             _ => ("cut", Some("replaced")),
         };
-        let (mut lamp, _act, told) = with_acts(busy, ends);
+        let (mut lamp, act, told) = with_acts(busy, ends);
         for (name, how, why) in [
             ("nod", "dropped", "busy"),
             ("shy", "dropped", "held"),
@@ -2151,6 +2159,9 @@ mod tests {
                 json!({"ev": "done", "re": 5, "how": how, "why": why})
             );
         }
+        // The library has no `shy` here: the body is asked, by its own names.
+        let kinds: Vec<_> = act.asked().iter().map(|ask| ask.action.kind).collect();
+        assert_eq!(kinds, [ActionKind::Act, ActionKind::Body, ActionKind::Act]);
         let far = Op::Move {
             step_ms: 500,
             frames: vec![[0; 5], [70_000, 0, 0, 0, 0], [0; 5]],
