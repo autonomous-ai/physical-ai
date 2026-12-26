@@ -6,9 +6,12 @@
 //!
 //! - **Asked here,** once the words are there and before they are said, beside [`crate::guest`]'s question: the
 //!   model that words a remark and judges at once whether to say it says it.
-//! - **In small questions,** each with one thing to judge: is it one of its lines once more, and which; then,
-//!   side by side, did anybody take that one up since, and may somebody there be hurt. All of it in one question
-//!   found 82 of 100 and silenced a new face's greeting 4 times in 5 (Bench M2).
+//! - **In small questions, side by side,** each with one thing to judge: has it spoken of that thing, and in
+//!   which line; did anybody take it up; may somebody there be hurt. All of it in one question found 82 of 100
+//!   and silenced a new face's greeting 4 times in 5 (Bench M2). One after the other they came too late for the
+//!   talk's time, and nothing was held back (the laptop team).
+//! - **The thing, not the sentence:** asked for the same question or remark once more, the model was right that
+//!   "Is the bag new?" is another than "What's in the bag?", and there are twenty of those in one bag.
 //! - **What it is held against:** its last lines, and every remark of its own while whoever is there now was there.
 //!   In the last lines alone, answers among them, the bag was gone after five minutes: of 77 remarks 52 would have
 //!   been said, even by a judge that is never wrong, 14 of them on the bag. With the remarks of the visit 26, and 4.
@@ -19,15 +22,15 @@
 //!   often as the lamp likes.
 use crate::for_me::quoted;
 use crate::model::{Ask, Piece};
-use crate::{Mind, Own, Sayer, ago};
+use crate::{Mind, Own, ago};
 use pai_msgs::WorldHappened;
 use serde::Deserialize;
 use serde_json::Value;
 use std::time::{Duration, Instant};
 
-/// Which of its lines is it once more, if any?
+/// Has it spoken of that thing, and in which line?
 const SAME: &str = include_str!("same_again.md");
-/// Did anybody take that one up since?
+/// Did anybody take that thing up?
 const TAKEN: &str = include_str!("taken_up.md");
 /// May somebody there be hurt?
 const HURT: &str = include_str!("may_be_hurt.md");
@@ -39,16 +42,14 @@ pub(crate) struct Before {
     /// All that was said lately, as the wording is told it, and what that was made of.
     lately: String,
     own: Vec<Own>,
-    now: Sayer,
     world: Option<Value>,
 }
 
-/// By the lamp's last lines, `own`, what it brought up by itself, `remarks`, and who `world` has there `now`.
+/// By the lamp's last lines, `own`, what it brought up by itself, `remarks`, and who `world` has there now.
 /// None when it has said nothing to them.
 pub(crate) fn before(
     own: &[Own],
     remarks: &[Own],
-    now: &Sayer,
     lately: &str,
     world: Option<&Value>,
 ) -> Option<Before> {
@@ -71,7 +72,6 @@ pub(crate) fn before(
         its,
         lately: lately.trim().to_owned(),
         own: own.to_vec(),
-        now: now.clone(),
         world: world.cloned(),
     })
 }
@@ -128,33 +128,43 @@ impl Mind {
     /// there may be hurt. With a question nobody answers they are said: nothing is lost to it.
     pub(crate) async fn again(&self, before: &Before, words: &str, until: Instant) -> bool {
         let words = quoted(words);
+        let now = format!("The lamp is about to say: {words}");
         let its = numbered(&before.its);
-        let same = format!("It has said:\n{its}\nIt is about to say: {words}");
-        let same = self.small_word(SAME, same, until).await;
-        let line = same.and_then(|number| number.parse::<usize>().ok());
-        let Some(line) = line.and_then(|n| before.its.get(n.checked_sub(1)?)) else {
-            return false;
+        let same = async {
+            let same = format!("It has said:\n{its}\nIt is about to say: {words}");
+            let number = self.small_word(SAME, same, until).await;
+            let number = number.and_then(|number| number.parse::<usize>().ok());
+            let line = number.and_then(|n| before.its.get(n.checked_sub(1)?));
+            line.ok_or("it is about something it hasn't spoken of")
         };
-        let world = before.world.as_ref();
-        let since = self.lately_since(&before.own, &before.now, world, line.ago);
+        let lately = format!("Said:\n{}\n{now}", before.lately);
         let taken = async {
-            // Its own words are no answer to it.
-            if !before.said_since(line.ago) {
-                return Some("no".to_owned());
-            }
-            let said = format!("The lamp said, {}: {}", ago(line.ago), quoted(&line.text));
-            let taken = format!("{said}\nSaid since:\n{}", since.trim());
-            self.small_word(TAKEN, taken, until).await
+            // With no word from anybody since its first line, nobody took up any of them.
+            let first = before.its.first().map_or(Duration::ZERO, |own| own.ago);
+            Ok(match before.said_since(first) {
+                true => self.small_word(TAKEN, lately.clone(), until).await,
+                false => None,
+            })
         };
-        let hurt = format!(
-            "Said:\n{}\nThe lamp is about to say: {words}",
-            before.lately
-        );
-        let (taken, hurt) = tokio::join!(taken, self.small_word(HURT, hurt, until));
-        let no = |word: &Option<String>| word.as_deref() == Some("no");
-        let again = no(&taken) && no(&hurt);
+        let hurt = async {
+            let hurt = self.small_word(HURT, lately.clone(), until).await;
+            match hurt.as_deref() {
+                Some("no") => Ok(()),
+                _ => Err("somebody may be hurt, or that isn't known"),
+            }
+        };
+        // Side by side: a talk has time for one round of them. The first that lets it be said ends the wait.
+        let (line, taken, ()) = match tokio::try_join!(same, taken, hurt) {
+            Ok(known) => known,
+            Err(why) => {
+                eprintln!("pai-mind: whether it brings this up again: {why}: it is said");
+                return false;
+            }
+        };
+        // Its own words are no answer to it.
+        let again = !before.said_since(line.ago) || taken.as_deref() == Some("no");
         eprintln!(
-            "pai-mind: it has brought this up before, {}: taken up since: {taken:?}, somebody may be hurt: {hurt:?}: it is {}",
+            "pai-mind: it has brought this up before, {}: taken up since: {taken:?}: it is {}",
             ago(line.ago),
             if again { "left unsaid" } else { "said" }
         );
@@ -214,7 +224,7 @@ mod tests {
         ];
         let its = |here_s: u64| {
             let world = json!({"people": [{"here_s": here_s}]});
-            let before = before(&own, &remarks, &Sayer::default(), "", Some(&world)).unwrap();
+            let before = before(&own, &remarks, "", Some(&world)).unwrap();
             before
                 .its
                 .iter()
@@ -252,9 +262,8 @@ mod tests {
             line(170, "Ten.", false),
             line(20, "", false),
         ];
-        let now = Sayer::default();
         let its = |world: Value| {
-            let before = before(&own, &[], &now, "", Some(&world))?;
+            let before = before(&own, &[], "", Some(&world))?;
             Some(numbered(&before.its))
         };
         let here = |s: &[u64]| {
@@ -267,6 +276,6 @@ mod tests {
         assert_eq!(here(&[200]), Some("1. 2 min ago: \"Ten.\"".to_owned()));
         assert_eq!(here(&[30]), None);
         assert_eq!(its(json!({})), all, "nobody it sees");
-        assert!(before(&own[1..2], &[], &now, "", None).is_none());
+        assert!(before(&own[1..2], &[], "", None).is_none());
     }
 }

@@ -3753,6 +3753,7 @@ async fn a_talk_is_held_against_what_the_lamp_said_since_it_was_chosen() {
             word.clone(),
             Turn::says(&["Which one?"]),
             Turn::says(&["no"]),
+            Turn::says(&["no"]),
         ];
         let (quiet, asked, said) = ask(kind, None, Some(6), turns).await;
         assert_eq!((quiet, said), (None, 1), "{word:?}");
@@ -3764,9 +3765,10 @@ async fn a_talk_is_held_against_what_the_lamp_said_since_it_was_chosen() {
         assert_eq!(asked[..2], [held.to_owned(), worded], "{word:?}");
     }
     for chosen_s in [Some(4), None] {
-        let turns = vec![Turn::says(&["Which one?"]), Turn::says(&["no"])];
+        let no = Turn::says(&["no"]);
+        let turns = vec![Turn::says(&["Which one?"]), no.clone(), no];
         let (quiet, asked, said) = ask(kind, None, chosen_s, turns).await;
-        assert_eq!((quiet, said, asked.len()), (None, 1, 2), "{chosen_s:?}");
+        assert_eq!((quiet, said, asked.len()), (None, 1, 3), "{chosen_s:?}");
         assert!(asked[0].starts_with(moment::TALK_ASK), "{asked:?}");
         assert!(!asked[0].contains("Since you chose it"), "{asked:?}");
     }
@@ -6800,7 +6802,9 @@ async fn the_lamp_asks_by_itself_whether_to_sign_in() {
     assert_eq!(unsaid.quiet.as_deref(), Some(moment::quiet::NOT_OFFERED));
     // Whether it asks them again is asked of the second alone, never with an account.
     let asks = model.asked();
-    assert!(!unsaid.said && asks.len() == 3 && !asks[2].words.contains("someone@example.com"));
+    assert!(!unsaid.said && asks.len() == 4);
+    let account = |ask: &crate::model::Asked| ask.words.contains("someone@example.com");
+    assert!(!asks[2..].iter().any(account));
 }
 
 /// The work going is told with the next line only once the lamp really asked which, and never after
@@ -10250,7 +10254,7 @@ async fn the_streams_talk_is_worded_in_one_call_with_its_awareness_and_said() {
         "its own line answers nobody"
     );
     let asked = model.asked();
-    assert_eq!(asked.len(), 2, "one call words it, one looks at it");
+    assert_eq!(asked.len(), 3, "one call words it, two look at it");
     assert!(asked[0].tools.is_empty());
     assert!(asked[0].words.starts_with(moment::TALK_ASK));
     assert!(
@@ -10287,7 +10291,7 @@ async fn the_streams_talk_is_worded_in_one_call_with_its_awareness_and_said() {
     let came = rx.recv().unwrap();
     assert_eq!((came.taken, came.said), (vec!["s-7-1".to_owned()], false));
     assert_eq!(again.quiet.as_deref(), Some(moment::quiet::ALREADY_SAID));
-    assert_eq!(model.asked().len(), 2);
+    assert_eq!(model.asked().len(), 3);
 }
 
 /// A step's `task` (contract 0.109): the talker offers it in words, and nothing starts. The person's
@@ -10298,8 +10302,8 @@ async fn the_streams_work_is_offered_in_words_and_starts_on_a_persons_line() {
     let work = "Compare small sofas under $500";
     let model = Scripted::new(turns(vec![
         vec![Turn::says(&["I could look up small sofas. ", "Shall I?"])],
-        // It hasn't asked them this before.
-        vec![Turn::says(&["no"])],
+        // It hasn't asked them this before, and nobody may be hurt.
+        vec![Turn::says(&["no"]), Turn::says(&["no"])],
         handing(work).into(),
     ]));
     let mind = Mind::with_tasks(
@@ -10335,7 +10339,8 @@ async fn the_streams_work_is_offered_in_words_and_starts_on_a_persons_line() {
 async fn a_talk_whose_work_has_no_agent_is_said_without_it() {
     let model = Scripted::new(vec![
         Turn::says(&["I can help with dinner."]),
-        // It hasn't asked them this before.
+        // It hasn't asked them this before, and nobody may be hurt.
+        Turn::says(&["no"]),
         Turn::says(&["no"]),
         Turn::says(&["I can't get to that right now."]),
     ]);
@@ -10360,12 +10365,12 @@ async fn a_talk_whose_work_has_no_agent_is_said_without_it() {
         assert_eq!(decision.said, said, "{id}: {decision:?}");
     }
     let asked = model.asked();
-    assert_eq!(asked.len(), 3);
-    for ask in [&asked[0], &asked[2]] {
+    assert_eq!(asked.len(), 4);
+    for ask in [&asked[0], &asked[3]] {
         assert!(ask.words.contains("can't take this work"), "{}", ask.words);
         assert!(!ask.words.contains("ask if you should"), "{}", ask.words);
     }
-    assert!(!asked[2].words.contains(bare), "{}", asked[2].words);
+    assert!(!asked[3].words.contains(bare), "{}", asked[3].words);
 }
 
 /// A `talk` that answers a person's line: the model reads their words, and the decision names
@@ -14939,7 +14944,13 @@ async fn a_stage_direction_is_said_in_no_line() {
         "coffee? *looks. down*",
     ];
     let looked_at = Turn::says(&["no"]);
-    let model = Scripted::new(vec![Turn::says(written), looked_at, Turn::says(written)]);
+    let turns = vec![
+        Turn::says(written),
+        looked_at.clone(),
+        looked_at,
+        Turn::says(written),
+    ];
+    let model = Scripted::new(turns);
     let stage = Arc::new(Stage::default());
     let mind = bare(&model, &stage);
     let asked: pai_msgs::MindTalk =
@@ -14996,8 +15007,8 @@ async fn the_talker_may_leave_the_streams_remark_unsaid() {
 }
 
 /// The thinking brings up once more what somebody left open: it isn't told of its own words. Once it is
-/// worded the model is asked which of the lamp's lines it is once more, and only then whether they took that
-/// one up and whether somebody may be hurt. Left open and nobody hurt: it stays unsaid and is taken, its nod
+/// worded the model is asked, side by side, which of the lamp's lines is about the same thing, whether they took
+/// it up, and whether somebody may be hurt. Left open and nobody hurt: it stays unsaid and is taken, its nod
 /// with it. Any other word says it, and so does no answer. Where the lamp has said nothing to them nobody is
 /// asked, nor for an answer to a line; and with no word from anybody since, not whether they took it up.
 #[tokio::test]
@@ -15005,9 +15016,15 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
     use crate::model::End;
     // Their line since, the words to the questions, whether it answers a line; then what is asked, and said.
     let time = Some("What time is it?");
-    let failed = |end| vec![Turn::says(&[""]).ending(end)];
     let words =
         |all: &[&'static str]| -> Vec<Turn> { all.iter().map(|one| Turn::says(&[*one])).collect() };
+    let ends = |end: End| Turn::says(&[""]).ending(end);
+    let but = |which: usize, end| {
+        let mut all = words(&["1", "no", "no"]);
+        all[which] = ends(end);
+        all
+    };
+    let new = vec![Turn::says(&["no"]), ends(End::Hang), ends(End::Hang)];
     for (what, since, answers_to, answers, asked, said) in [
         (
             "left open",
@@ -15034,8 +15051,15 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
             2,
             false,
         ),
-        ("something new", time, words(&["no"]), false, 1, true),
-        ("no such line", time, words(&["7"]), false, 1, true),
+        ("something new", time, new, false, 3, true),
+        (
+            "no such line",
+            time,
+            words(&["7", "no", "no"]),
+            false,
+            3,
+            true,
+        ),
         (
             "they took it up",
             time,
@@ -15052,8 +15076,24 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
             3,
             true,
         ),
-        ("it failed", time, failed(End::Failed), false, 1, true),
-        ("it hangs", time, failed(End::Hang), false, 1, true),
+        ("it failed", time, but(0, End::Failed), false, 3, true),
+        ("it hangs", time, but(0, End::Hang), false, 3, true),
+        (
+            "taken up isn't known",
+            time,
+            but(1, End::Hang),
+            false,
+            3,
+            true,
+        ),
+        (
+            "hurt isn't known",
+            time,
+            but(2, End::Failed),
+            false,
+            3,
+            true,
+        ),
         (
             "an answer to a line",
             time,
@@ -15088,7 +15128,12 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
         let (tx, rx) = std::sync::mpsc::channel();
         let by = std::time::Instant::now() + Duration::from_secs(1);
         let taken = move |taken| tx.send(taken).unwrap();
+        let begun = std::time::Instant::now();
         let decision = mind.talk_by(mind.talk_of(&talk), by, taken).await;
+        if what == "something new" {
+            // It is said at once: it waits for neither of the two that hang.
+            assert!(begun.elapsed() < Duration::from_millis(500), "{what}");
+        }
         assert_eq!(rx.recv().unwrap().taken, ["s-7-1"], "{what}");
         assert_eq!(decision.said, said, "{what}");
         let quiet = (!said).then_some(moment::quiet::ASKED_BEFORE);
@@ -15103,8 +15148,8 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
         if asked == 3 {
             let told = &asks[2].words;
             for words in [
-                "The lamp said, 4 min ago: \"What's your name?\"",
-                "Said since:",
+                "What's your name?",
+                "The lamp is about to say: \"So, who am I",
                 since.unwrap(),
             ] {
                 assert!(told.contains(words), "{told}");

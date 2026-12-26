@@ -945,8 +945,7 @@ impl Mind {
             true => self.remarks(world.as_ref()).await,
             false => Vec::new(),
         };
-        let before =
-            || crate::asked_before::before(&own, &remarks, &sayer, &lately, world.as_ref());
+        let before = || crate::asked_before::before(&own, &remarks, &lately, world.as_ref());
         let said_before = own_ask.then(before);
         let saying = crate::saying_note(world.as_ref());
         system.push_str(&saying);
