@@ -6189,7 +6189,7 @@ fn air_in_the_picture_keeps_carbon_dioxide_and_base_readings_distinct() {
     );
     assert_eq!(
         told["inside_warm_lamp_base"],
-        json!({"relative_humidity_percent":28.0})
+        json!({"relative_humidity_percent":28.0,"heat_from_lamp":"raises_temperature_and_lowers_relative_humidity"})
     );
 }
 

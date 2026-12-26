@@ -5953,14 +5953,14 @@ fn air_passes_on_the_sensors_dust_and_the_bases_own_readings() {
         Input::Air,
         "air",
         T0,
-        json!({"pm2_5": 92.5, "dust": "a_bit_dusty", "humidity": 40.0,
+        json!({"pm2_5": 92.5, "dust": "dusty", "humidity": 40.0,
             "temperature": 34.5, "co2_ppm": 530, "feel": "fresh"}),
     );
     let air = run.world.view(T0 + S, false).air.unwrap();
     assert_eq!(
         serde_json::to_value(air).unwrap(),
         json!({
-            "pm2_5_ug_m3":92.5, "dust":"a_bit_dusty", "co2_ppm":530, "feel":"fresh",
+            "pm2_5_ug_m3":92.5, "dust":"dusty", "co2_ppm":530, "feel":"fresh",
             "inside_warm_lamp_base_celsius":34.5, "inside_warm_lamp_base_humidity_percent":40.0
         })
     );
@@ -6024,7 +6024,7 @@ fn air_absence_needs_a_current_positive_report_even_when_another_part_is_worse()
         Input::Air,
         "air",
         T0 + 19 * S,
-        json!({"pm2_5":88.0, "dust":"a_bit_dusty", "feel":"unknown"}),
+        json!({"pm2_5":88.0, "dust":"dusty", "feel":"unknown"}),
     );
     let recovered = run.world.view(T0 + 20 * S, false);
     assert_eq!(recovered.air.unwrap().pm2_5_ug_m3, Some(88.0));

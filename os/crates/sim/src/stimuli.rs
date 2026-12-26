@@ -395,7 +395,7 @@ mod tests {
     fn a_reading_is_words_and_its_feel_follows_the_carbon_dioxide() {
         let air = air_of("pm2_5=41 co2_ppm=1350").unwrap();
         assert_eq!(air.pm2_5, Some(41.0));
-        assert_eq!(air.dust, Some(pai_msgs::AirDust::ABitDusty));
+        assert_eq!(air.dust, Some(pai_msgs::AirDust::Dusty));
         assert_eq!(air.co2_ppm, Some(1350));
         assert_eq!(air.feel, AirFeel::Stuffy);
         assert!(air.humidity.is_none());

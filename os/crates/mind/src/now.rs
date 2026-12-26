@@ -19,6 +19,12 @@ pub fn air_for_model(picture: &mut serde_json::Map<String, Value>) {
         };
         air.insert("stuffiness_from_co2".into(), stuffiness);
     }
+    if air.contains_key("dust") {
+        air.insert(
+            "dusty_above_ug_m3".into(),
+            Value::from(pai_msgs::AirDust::DUSTY_ABOVE),
+        );
+    }
     air.insert("room_temperature".into(), Value::from("unknown"));
     air.insert("room_humidity".into(), Value::from("unknown"));
     let mut base = serde_json::Map::new();
@@ -29,6 +35,11 @@ pub fn air_for_model(picture: &mut serde_json::Map<String, Value>) {
         base.insert("relative_humidity_percent".into(), humidity);
     }
     if !base.is_empty() {
+        // Temperature rose and relative humidity fell as the base warmed (docs/air.md).
+        base.insert(
+            "heat_from_lamp".into(),
+            Value::from("raises_temperature_and_lowers_relative_humidity"),
+        );
         picture.insert("inside_warm_lamp_base".into(), Value::Object(base));
     }
 }

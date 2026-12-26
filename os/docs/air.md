@@ -139,7 +139,7 @@ feels as a stuffy room; they are round figures, not a standard.
 
 ### What the talk and the thinking know
 
-`pai-air` calls PM2.5 over 35 µg/m³ `a_bit_dusty` and a reading up to 35
+`pai-air` calls PM2.5 over 35 µg/m³ `dusty` and a reading up to 35
 `not_elevated`. A sensor that has no PM2.5 reading gives neither. A low CO2
 reading can sit beside a high dust reading.
 

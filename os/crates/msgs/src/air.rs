@@ -39,17 +39,17 @@ impl AirFeel {
 #[serde(rename_all = "snake_case")]
 pub enum AirDust {
     NotElevated,
-    ABitDusty,
+    Dusty,
 }
 
 impl AirDust {
     /// Upper edge of the ordinary PM2.5 band in `docs/air.md`, in µg/m³.
-    const DUSTY_ABOVE: f32 = 35.0;
+    pub const DUSTY_ABOVE: f32 = 35.0;
 
     pub fn of_pm2_5(ug_m3: Option<f32>) -> Option<Self> {
         ug_m3.map(|pm| {
             if pm > Self::DUSTY_ABOVE {
-                Self::ABitDusty
+                Self::Dusty
             } else {
                 Self::NotElevated
             }
@@ -138,7 +138,7 @@ mod tests {
             temperature: Some(33.0),
             co2_ppm: Some(1_931),
             feel: AirFeel::Stuffy,
-            dust: Some(AirDust::ABitDusty),
+            dust: Some(AirDust::Dusty),
         };
         let text = serde_json::to_string(&air).unwrap();
         assert!(text.contains("\"feel\":\"stuffy\""), "{text}");

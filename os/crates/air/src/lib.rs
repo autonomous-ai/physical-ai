@@ -378,7 +378,7 @@ mod tests {
         let measured = [888, 925, 925, 925, 3170, 6600, 1931];
         let air = reading(&words(&reply(&measured)).unwrap()).unwrap();
         assert_eq!(air.pm2_5, Some(92.5));
-        assert_eq!(air.dust, Some(pai_msgs::AirDust::ABitDusty));
+        assert_eq!(air.dust, Some(pai_msgs::AirDust::Dusty));
         assert_eq!(air.humidity, Some(31.7));
         assert_eq!(air.temperature, Some(33.0));
         assert_eq!(air.co2_ppm, Some(1_931));
@@ -392,7 +392,7 @@ mod tests {
         for (raw, expected) in [
             (0xFFFF, None),
             (350, Some(AirDust::NotElevated)),
-            (351, Some(AirDust::ABitDusty)),
+            (351, Some(AirDust::Dusty)),
         ] {
             let air = reading(&[0, raw, 0, 0, 0, 0, 530]).unwrap();
             assert_eq!(air.feel, AirFeel::Fresh);
