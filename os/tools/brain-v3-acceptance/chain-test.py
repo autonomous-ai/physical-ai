@@ -749,12 +749,28 @@ class Chain(unittest.TestCase):
     def test_a_scene_tells_what_was_said(self):
         import tempfile
         with tempfile.NamedTemporaryFile("w", suffix=".scene", delete=False) as out:
-            out.write("# a day\n0:10 say Hey Lamp, what day is it?\n1:12.5 stop sound\n80 say nice weather\n1:30 speak 1:35.5 and warm\n")
+            out.write("# a day\n0:10 say Hey Lamp, what day is it?\n1:12.5 stop sound stop\n80 say nice weather\n1:30 speak 1:35.5 and warm\n")
         try:
             self.assertEqual([(s.a / S, s.e / S, s.words, s.sounded) for s in chain.scene_said(out.name)],
                              [(10, 10, "Hey Lamp, what day is it?", False), (72.5, 72.5, "stop", True), (80, 80, "nice weather", False), (90, 95.5, "and warm", False)])
         finally:
             os.unlink(out.name)
+
+    def test_a_sound_in_a_scene_that_nobody_made(self):
+        import tempfile
+        def said(text):
+            with tempfile.NamedTemporaryFile("w", suffix=".scene", delete=False) as out:
+                out.write(text)
+            try:
+                return [(s.a / S, s.words) for s in chain.scene_said(out.name)]
+            finally:
+                os.unlink(out.name)
+        self.assertEqual(said("0:10 stop sound\n0:20 say nice weather\n"), [(20, "nice weather")])
+        self.assertEqual(said("0:10 stop sound\n0:11 say Hey Lamp, stop.\n"), [(10, "stop"), (11, "Hey Lamp, stop.")])
+        self.assertEqual(said("0:10 speak 0:14 stop\n0:10.6 stop sound\n"), [(10, "stop"), (10.6, "stop")])
+        self.assertEqual(said("0:10 speak 0:14 the bus stop is gone\n0:10.6 stop sound\n"), [(10, "the bus stop is gone")])
+        # One whose word the sound itself tells is a person's.
+        self.assertEqual(said("0:10 stop sound pause\n"), [(10, "wait")])
 
 
 if __name__ == "__main__":

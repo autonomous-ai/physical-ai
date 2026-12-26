@@ -535,8 +535,8 @@ def stops(bus, case):
              else (UNSEEN, "whether anybody said it isn't known") if case.get("guessed") else by_whom(heard[:1], "stop/heard")]
     if not heard and not case.get("word"):
         return steps + [(NOTHING, "nothing to stop for")] * 9
-    # A sound that may be one is asked for as soon as it is known to be, by its words at the latest.
-    asks = bus.on("act/request", at - S // 2, min(case["until"], at + 3 * S), lambda b: (b.get("action") or {}).get("kind") == "stop")
+    # A sound that may be one is asked for as soon as it is known to be, by its words at the latest, however long they take.
+    asks = bus.on("act/request", at - S // 2, min(case["until"], max(at + 3 * S, case.get("known", 0) + S)), lambda b: (b.get("action") or {}).get("kind") == "stop")
     steps.append(one(asks, "act/request stop", "asked"))
     if case.get("word") == "pause":
         # From contract 0.346 on nothing is held for a "wait". It is kept, until somebody speaks to the lamp or touches it.
@@ -1156,7 +1156,7 @@ def on_the_bus(clock, at_us, recv_us):
 
 def scene_said(path, start_us=0):
     """What a scene has people really say, as [`Said`]; with no words, their other acts that cut its own."""
-    found, last = [], 0.0
+    found, bare_sounds, last = [], [], 0.0
     moment = lambda text: int(text.rpartition(":")[0] or 0) * 60 + float(text.rpartition(":")[2])
     with open(path, encoding="utf-8") as scene:
         rows = scene.read().splitlines()
@@ -1179,7 +1179,11 @@ def scene_said(path, start_us=0):
             found.append(Said(a, a, {"sound pause": "wait"}.get(rest, "stop"), id=f"at {last:.0f} s"))
         elif act in ("press", "mute", "touch"):
             found.append(Said(a, a, "", id=f"at {last:.0f} s"))
-    return found
+        if act == "stop" and rest == "sound":
+            bare_sounds.append(found[-1])
+    # A sound that no "stop" and no "wait" goes with is nobody's: its words come within two seconds of it, or it is in the middle of them.
+    ends_so = lambda s: not s.sounded and stop_kind(" ".join(bare(s.words)[-1:]))
+    return [s for s in found if s not in bare_sounds or any(ends_so(w) and w.a <= s.a + 2 * S and w.e >= s.a for w in found)]
 
 
 def read_lines(path):
@@ -1245,7 +1249,7 @@ def talked(bus, said, start_us):
             last = s.e
             words = [m for m in its if m.body.get("line") in kinds]
             at = hit[0].at_us if hit else words[0].at_us if words else s.e
-            stops_said.append({"from": at, "until": until, "word": kind if words else None, "played": not s.sounded, "id": f"{kind} {s.id}"})
+            stops_said.append({"from": at, "until": until, "word": kind if words else None, "known": words[0].at_us if words else 0, "played": not s.sounded, "id": f"{kind} {s.id}"})
         elif plain(s.words) in (["hey", "lamp"], ["lamp"]):
             continue
         elif by_name(s.words):
