@@ -10589,6 +10589,57 @@ mod tests {
         assert!(took < Duration::from_millis(800), "{took:?}");
     }
 
+    #[test]
+    fn the_only_made_phrase_goes_away_when_disabled_and_returns_on_enable() {
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path();
+        let folder = dir.join("harbour-signal");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(
+            folder.join("SKILL.md"),
+            "---\nname: harbour-signal\ndescription: Signal the harbour.\nmade: here\n---\n",
+        )
+        .unwrap();
+        std::fs::write(
+            folder.join("skill.toml"),
+            r#"kind = "installable"
+version = "1.0.0"
+asks = ["harbour signal"]
+[permissions]
+light = true
+[[do]]
+light = {colour = "blue", level = 4, for = "3s"}
+"#,
+        )
+        .unwrap();
+        pai_voice::made_skill::set_asks_here(Some(true));
+        let mut engine = Engine::new(vec![pai_skills::load(&folder).unwrap()]);
+        engine.keep_off_in(dir).unwrap();
+        let tools = dir.join("tools.json");
+        write_tools(dir, &engine);
+        assert!(
+            std::fs::read_to_string(&tools)
+                .unwrap()
+                .contains("harbour signal")
+        );
+        std::fs::write(dir.join(pai_skills::OFF_FILE), "harbour-signal\n").unwrap();
+        assert!(engine.reread_off());
+        write_tools(dir, &engine);
+        if let Ok(list) = std::fs::read_to_string(&tools) {
+            assert!(!list.contains("harbour signal"));
+        }
+        assert!(engine.run_now_on("harbour-signal", None, 1).is_err());
+        std::fs::write(dir.join(pai_skills::OFF_FILE), "").unwrap();
+        assert!(engine.reread_off());
+        write_tools(dir, &engine);
+        assert!(
+            std::fs::read_to_string(&tools)
+                .unwrap()
+                .contains("harbour signal")
+        );
+        pai_voice::made_skill::set_asks_here(None);
+    }
+
     fn clock_fixture(windowed: bool, enabled: bool) -> pai_skills::Skill {
         let root = tempfile::tempdir().unwrap();
         let folder = root.path().join("clock-check");
