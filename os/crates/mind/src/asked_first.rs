@@ -571,6 +571,7 @@ mod tests {
             },
             start_us: 1,
             early: false,
+            voice: None,
         };
         let mine = line(Some("f4"), "No.", vec![before]);
         assert_eq!(of(&mine, &both).as_deref(), Some("No."));
