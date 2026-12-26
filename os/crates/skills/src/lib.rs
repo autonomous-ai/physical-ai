@@ -177,10 +177,9 @@ pub const PRESENCE_TOPICS: [&str; 2] = ["humans/faces/tracked", "room/stood_up"]
 /// is the twentieth (contract 0.33): the stream's steps, in words, for the
 /// readers its row names alone. `hearing/line` is the twenty-first (contract
 /// 0.42): the words of every line heard in the room, said to the lamp or not,
-/// for the lamp's own thought. `thought/listening` and `call/verdict` are the
-/// twenty-second and twenty-third (contract 0.53): that someone spoke, when,
-/// and whether it was to the lamp. `act/request` is the twenty-fourth: the acts the lamp's mind
-/// asks of `pai-act`, a talk's or a note's words among them. `mind/turn` is the twenty-fifth
+/// for the lamp's own thought. `call/verdict` is the twenty-second (contract 0.53): that someone spoke,
+/// when, and whether it was to the lamp. `act/request` is the next: the acts the lamp's mind
+/// asks of `pai-act`, a talk's or a note's words among them. `mind/turn` is the one after it
 /// (contract 0.155), for `call/verdict`'s reason. `memory/today` and `memory/week` are the next two:
 /// what the lamp remembers of the days, the room's words and what it asked for among them.
 /// `tasks/progress` (contract 0.184) says who asked for each piece of work, and `tasks/sign_in`
@@ -192,7 +191,7 @@ pub const PRESENCE_TOPICS: [&str; 2] = ["humans/faces/tracked", "room/stood_up"]
 /// (contract 0.375) is a person's own words for how the lamp should be: for its two minds.
 /// `hear2/line` is `hearing/line` as `pai-hear` says it beside the old voice (contract 0.265).
 /// `relay/near` (contract 0.309) says where the relay's key goes.
-pub const NEVER_READ: [&str; 31] = [
+pub const NEVER_READ: [&str; 30] = [
     pai_msgs::ActLibrary::TOPIC,
     pai_msgs::TasksProgress::TOPIC,
     pai_msgs::TasksRequest::TOPIC,
@@ -211,7 +210,6 @@ pub const NEVER_READ: [&str; 31] = [
     pai_msgs::ThoughtStep::TOPIC,
     pai_msgs::HearingLine::TOPIC,
     pai_msgs::HearingLine::BESIDE,
-    pai_msgs::ThoughtListening::TOPIC,
     pai_msgs::CallVerdict::TOPIC,
     pai_msgs::ActRequest::TOPIC,
     pai_msgs::MindTurn::TOPIC,
