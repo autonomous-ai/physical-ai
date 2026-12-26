@@ -590,10 +590,10 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
         ),
         function(
             FROM_NOW_ON,
-            "Keep an instruction for future answers, including what to call them, even if they don't say \
-             'from now on'. A request to use a nickname is an instruction. Using it in this answer alone \
-             loses it. Also for how to behave, what to leave out or how long to be quiet. Ignore one-off requests here. \
-             Change a setting or a skill through its own function. \
+            "Keep a request about how to behave in future, including what to call the person. \
+             A preferred form of address belongs here. Using it in one answer alone loses it. \
+             For quiet until a given time, keep the instruction and its end so you stay quiet. \
+             Leave out one-off requests. Change settings and skills through their own functions. \
              When it changes one they asked before, \
              give that one's number: this takes its place, and without it the old one still holds. \
              Then tell them in a few words that you will, also when you \

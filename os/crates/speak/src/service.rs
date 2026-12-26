@@ -127,6 +127,7 @@ impl Setting {
                     "input": plain,
                     "voice": self.voice,
                     "response_format": "pcm",
+                    "speed": self.speed,
                 }),
             ),
             Provider::ElevenLabs => (
@@ -645,6 +646,11 @@ mod tests {
             assert_eq!(url, voice);
             assert_eq!(body["voice_settings"]["speed"], rate);
             assert_eq!(key == normal, matches!(word, "normal" | "bad"));
+
+            let mut other = files.voices().unwrap().remove(0);
+            other.provider = Provider::OpenAi;
+            let (_, _, body) = other.request("One more time.").unwrap().unwrap();
+            assert_eq!(body["speed"], rate);
         }
     }
 
