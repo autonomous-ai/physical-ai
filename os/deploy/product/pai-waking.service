@@ -17,7 +17,7 @@ ConditionPathExists=/var/lib/pai-setup/done
 [Service]
 # exec: it has started once its folder is there. pai-light starts right after it and is shown that folder only as it
 # starts: without it, it could not ask for the ring, and the ring would stay with this face.
-Type=exec
+Type=simple
 # Root: the ring's device is root's.
 User=root
 ExecStart=/opt/pai/setup/current/pai-setup wake
