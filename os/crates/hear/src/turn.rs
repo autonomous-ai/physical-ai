@@ -66,48 +66,6 @@ fn score(vad: &mut VoiceActivityDetectorWrapper, block: &[i16; BLOCK]) -> f32 {
     }
 }
 
-/// Whether the plain microphone hears somebody. A person who speaks softly is lost in its own noise while the voice
-/// board's still hears them well, so its silence proves nothing: it only says where not to read a line from.
-pub struct Beside {
-    vad: VoiceActivityDetectorWrapper,
-    scores: VecDeque<f32>,
-    through_us: u64,
-}
-
-impl Default for Beside {
-    fn default() -> Self {
-        Self {
-            vad: detector(),
-            scores: VecDeque::with_capacity(LEAD),
-            through_us: 0,
-        }
-    }
-}
-
-impl Beside {
-    /// Its next sound, whose last sample was heard at `end_us`.
-    pub fn hear(&mut self, end_us: u64, samples: &[i16]) {
-        for block in samples.as_chunks().0 {
-            if self.scores.len() == LEAD {
-                self.scores.pop_front();
-            }
-            self.scores.push_back(score(&mut self.vad, block));
-        }
-        self.through_us = end_us;
-    }
-
-    /// Whether somebody speaks in it at `at_us`, by the same measure as begins a line.
-    pub fn speaks(&self, at_us: u64) -> bool {
-        let here = self.through_us + LEAD as u64 * BLOCK_US > at_us;
-        here && speaks(self.scores.iter().copied())
-    }
-
-    /// The senses shut.
-    pub fn forget(&mut self) {
-        *self = Self::default();
-    }
-}
-
 /// What a block of sound changed.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Step {
@@ -606,21 +564,6 @@ mod tests {
         heard.hears(1, 0.0);
         let asked = heard.judge.0.lock().unwrap().asks;
         assert_eq!(asked, asks + 2, "of its own sound alone");
-    }
-
-    #[test]
-    fn the_plain_microphone_is_heard_by_the_same_measure_and_only_while_it_is_there() {
-        let mut beside = Beside::default();
-        beside.hear(1_000_000, &[0; 4_800]);
-        assert!(!beside.speaks(1_000_000));
-        beside.hear(1_050_000, &[1; 800]);
-        assert!(!beside.speaks(1_050_000), "a knock");
-        beside.hear(1_060_000, &[1; 160]);
-        assert!(beside.speaks(1_060_000));
-        assert!(beside.speaks(1_359_999));
-        assert!(!beside.speaks(1_360_000), "it is gone");
-        beside.forget();
-        assert!(!beside.speaks(1_060_000));
     }
 
     /// A radio beside the lamp's own words is lost in them, or heard, or can't be told from them.
