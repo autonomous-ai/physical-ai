@@ -35,14 +35,15 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `act/now` | – | `pai-act` |
 | `act/request` | event | `pai-attention`, `pai-expression`, `pai-gate`, `pai-thought` |
 | `apps/called` | – | `pai-control` |
+| `apps/help` | – | `pai-control` |
 | `apps/took` | – | `pai-control` |
 | `apps/tools` | – | `pai-control` |
-| `apps/trigger` | – | `pai-voice` |
+| `apps/triggers` | – | `pai-control` |
 | `body/lease` | kept | `pai-body` |
 | `body/now` | – | `pai-body` |
 | `body/posture` | kept | `pai-posture` |
 | `call/verdict` | kept | – |
-| `consent/state` | – | `pai-voice` |
+| `consent/state` | – | `pai-setup` |
 | `controls/touch` | – | `pai-controls` |
 | `gate/senses` | kept | `pai-gate` |
 | `hearing/line` | event | `pai-voice` |
@@ -63,7 +64,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `skills/impulses` | kept | `pai-skills` |
 | `stop/heard` | event | `pai-stop` |
 | `tasks/progress` | kept | `pai-tasks` |
-| `thought/step` | event | `pai-thought` |
+| `thought/step` (the design's; not seen in the code) | event | `pai-thought` |
 | `voice/care` | – | `pai-voice` |
 | `voice/line` | – | `pai-voice` |
 | `voice/link` | – | `pai-voice` |
@@ -82,12 +83,14 @@ The lamp's words, what it does because a person asked, and whether each line was
 |---|---|---|
 | `act/request` | event | `pai-act`, `pai-body`, `pai-light`, `pai-skills`, `pai-thought`, `pai-voice` |
 | `apps/call` | – | `pai-control` |
+| `apps/trigger` | – | `pai-control` |
 | `call/pause` | event | `pai-voice` |
 | `call/verdict` | kept | `pai-act`, `pai-body`, `pai-cloud`, `pai-eyes`, `pai-gate`, `pai-tasks`, `pai-thought`, `pai-voice`, `pai-world` |
 | `hearing/line` | event | `pai-eyes`, `pai-memory`, `pai-setup`, `pai-skills`, `pai-thought`, `pai-update`, `pai-world` |
 | `mind/decision` | event | `pai-act`, `pai-skills`, `pai-thought`, `pai-world` |
 | `mind/thread` (not yet) | kept | not yet: `pai-learn`, `pai-memory` |
 | `mind/turn` (the design's; not seen in the code) | event | by the design, not seen in the code: `pai-world` |
+| `talk/state` | kept | `pai-world` |
 | `tasks/request` | event | `pai-tasks` |
 
 ## Asks

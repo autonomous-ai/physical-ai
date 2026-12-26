@@ -1,11 +1,12 @@
 # Seam 4 (24 Dec, #12464), core-loop-m2's lines and its case: a fact reaches the model with its age. The camera is open from 0:09
-# to 0:20 and the stream sees a red mug; then it is shut, so nothing newer is seen. Half a minute later he asks what he was
-# holding. The talker must be told of the mug with how long ago it was seen; today it is told "What you see now". And the stream,
+# to 0:20 and the stream sees a red mug; then the slide is closed, so nothing newer is seen. It is open again at 0:45, for the
+# lamp to hear him; the camera has no frame yet. Half a minute after the mug he asks what he was holding. The talker must be told of the mug with how long ago it was seen; today it is told "What you see now". And the stream,
 # in its next moments, must be told what he said with how long ago. Run it with `pai-sim run DIR --brain --thought-script
 # seam-sight-age.thought.json --mind-script seam-sight-age.model.json`.
 0:05 arrive
 0:08 sit
 0:09 camera open
 0:20 camera shut
+0:45 slide open
 0:50 say Hey Lamp, what was I holding?
 1:15 end

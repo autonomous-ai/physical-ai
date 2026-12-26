@@ -5,17 +5,9 @@
 use super::*;
 use crate::service_privacy::{GateShut, PhysicalMute, SoftwareMute, WaitOutcome, is_unavailable};
 
-/// What earlier runs kept, made ready once before the first wait: the owner's file ([`crate::owner::take_left`]) and
-/// the consent folder ([`crate::consent_kept::start`]).
+/// What earlier runs kept, made ready once before the first wait: the owner's file ([`crate::owner::take_left`]).
 pub(super) fn start_kept() {
-    let kept = Path::new(crate::owner::FILE);
-    crate::owner::take_left(kept);
-    crate::consent_kept::start(
-        Path::new(pai_msgs::consent::FOLDER),
-        kept,
-        pai_msgs::consent::noticing_by_default(),
-        crate::consent_kept::consent_group(),
-    );
+    crate::owner::take_left(Path::new(crate::owner::FILE));
 }
 
 pub(super) fn supervise(

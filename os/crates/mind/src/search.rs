@@ -43,6 +43,8 @@ pub mod why {
     pub const FAILED: &str = "failed";
     /// As many are looked up already as `pai-cloud` allows, so it wasn't.
     pub const BUSY: &str = "busy";
+    /// It was about here, and no area is set, or not any more.
+    pub const NO_PLACE: &str = "no_place";
     /// The search found nothing.
     pub const NOTHING_FOUND: &str = "nothing_found";
 }
@@ -58,25 +60,62 @@ query names the country. Search at once when asked; never offer to search or ask
 What it finds comes a little later, and you tell it then. Never search a place you guessed: if you \
 aren't sure which place they mean, ask first.";
 
+/// What is added to [`DESCRIPTION`] while an area is set (`setup/place`). The area's name isn't told:
+/// it goes to the model with a search that is about here, and with no other line.
+pub const HERE: &str = " A person has set in the app which area you stand in, so nobody has to tell \
+you. With `here` the search looks there: for the weather, what is near, or anything else about here \
+with no other place named.";
+
 /// How the model is to tell what was found.
 pub const TELLING: &str = "Say what you found in a sentence or two. A price you find may be out of \
 date: say so. For Autonomous's own products, give only the price autonomous.ai's own product page \
 shows; if someone looking at the page sees another, believe them and never argue.";
 
-/// The function as the model is given it.
-pub fn tool() -> Value {
+/// The function as the model is given it. `placed`: an area is set, so it may ask about here.
+pub fn tool(placed: bool) -> Value {
+    let mut properties = json!({"query": {"type": "string",
+        "description": "What to search for, in a few words."}});
+    let mut description = DESCRIPTION.to_owned();
+    if placed {
+        description.push_str(HERE);
+        properties["here"] = json!({"type": "boolean",
+            "description": "True when it is about where you stand: the area is added to the query."});
+    }
     json!({"type": "function", "function": {
         "name": NAME,
-        "description": DESCRIPTION,
-        "parameters": {"type": "object", "properties": {"query": {"type": "string",
-            "description": "What to search for, in a few words."}}, "required": ["query"]},
+        "description": description,
+        "parameters": {"type": "object", "properties": properties, "required": ["query"]},
     }})
 }
 
+/// What a call asks to have looked up.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Query {
+    pub words: String,
+    /// It is about where the lamp stands ([`HERE`]).
+    pub here: bool,
+}
+
+impl Query {
+    /// The words as they are searched. One about here begins with the area a person set and its
+    /// country, so that the cut to [`MOST_QUERY_CHARS`] never takes them: none with no area set.
+    pub fn searched(&self, area: Option<&str>, country: Option<&str>) -> Option<String> {
+        if !self.here {
+            return Some(self.words.clone());
+        }
+        let country = country.map(|country| format!(", {country}"));
+        let asked = format!("{}{}: {}", area?, country.unwrap_or_default(), self.words);
+        Some(asked.chars().take(MOST_QUERY_CHARS).collect())
+    }
+}
+
 /// The call's query, trimmed and cut to [`MOST_QUERY_CHARS`]; none if empty.
-pub fn query_of(args: &Value) -> Option<String> {
-    let query = args["query"].as_str()?.trim();
-    (!query.is_empty()).then(|| query.chars().take(MOST_QUERY_CHARS).collect())
+pub fn query_of(args: &Value) -> Option<Query> {
+    let words = args["query"].as_str()?.trim();
+    (!words.is_empty()).then(|| Query {
+        words: words.chars().take(MOST_QUERY_CHARS).collect(),
+        here: args["here"] == true,
+    })
 }
 
 /// What the model is told of `pai-search`'s answer: at most [`RESULTS`] results, each its title,
@@ -124,4 +163,30 @@ pub fn told(answer: &Value) -> Value {
 /// The ask of `search/ask` for `query`.
 pub fn ask_of(query: &str) -> Value {
     json!({"query": query})
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The area stands before the words, so a long question never loses it; elsewhere it isn't added.
+    #[test]
+    fn a_query_about_here_begins_with_the_area_and_no_other_has_it() {
+        let asked = |args: Value| query_of(&args).unwrap();
+        let area = Some("Ba Dinh, Hanoi");
+        let here = asked(json!({"query": " rain tonight ", "here": true}));
+        let says = |country| here.searched(area, country).unwrap();
+        assert_eq!(
+            says(Some("Vietnam")),
+            "Ba Dinh, Hanoi, Vietnam: rain tonight"
+        );
+        assert_eq!(says(None), "Ba Dinh, Hanoi: rain tonight");
+        assert_eq!(here.searched(None, Some("Vietnam")), None);
+        let there = asked(json!({"query": "rain in Hue"}));
+        assert_eq!(there.searched(area, None).unwrap(), "rain in Hue");
+        let long = asked(json!({"query": "x".repeat(999), "here": true}));
+        let long = long.searched(area, None).unwrap();
+        assert!(long.starts_with("Ba Dinh, Hanoi: x") && long.chars().count() == MOST_QUERY_CHARS);
+        assert!(query_of(&json!({"query": " ", "here": true})).is_none());
+    }
 }

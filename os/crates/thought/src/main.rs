@@ -235,6 +235,13 @@ fn skills_listed(bus: &Bus, wait: Duration) -> Result<Option<String>, String> {
 fn skills_told(reply: &Value) -> Option<String> {
     let (mut lines, mut works) = (Vec::new(), Vec::new());
     for listed in reply["skills"].as_array()? {
+        // One somebody turned off, for good or until tomorrow, isn't there to pick (contract 0.296).
+        if matches!(
+            listed["turned"].as_str(),
+            Some("off" | "off_until_tomorrow")
+        ) {
+            continue;
+        }
         if listed["page"] == true {
             if let (Some(skill), Some(does)) = (listed["skill"].as_str(), listed["does"].as_str()) {
                 works.push(format!("- {skill}: {does}"));
@@ -658,9 +665,9 @@ fn run(args: Args) -> Result<(), String> {
     let mut glimpses = pai_thought::glimpse::Glimpses::start(args.bus_root.clone(), SOURCE);
     // What a step asks to know, on the host's clock as every ask is.
     let mut lookups = pai_thought::lookup::Lookups::start(asks.clone(), SOURCE);
-    // Pictures go only while the camera may be open, as the voice says it to the eyes.
+    // Pictures go only while the camera may be open, as the gate says it to the eyes.
     let mut permits = pai_thought::glimpse::permits(&bus, SOURCE)
-        .map_err(|error| format!("{}: {error}", pai_msgs::CameraPermit::TOPIC))?;
+        .map_err(|error| format!("{}: {error}", pai_msgs::GateSenses::TOPIC))?;
     let mut permit = pai_thought::glimpse::Permit::default();
     let mut eyes_were_open = false;
     let mut seen_said = std::time::Instant::now();
@@ -1081,9 +1088,7 @@ fn run(args: Args) -> Result<(), String> {
             view.knows_us = knows_us;
             view.awake &= stepping;
             for message in take(&mut permits) {
-                if let Ok(said) = message.parse::<pai_msgs::CameraPermit>() {
-                    permit.said(said.allowed, std::time::Instant::now());
-                }
+                permit.said(&message, &bus.now(), std::time::Instant::now());
             }
             let eyes_open = permit.open(std::time::Instant::now());
             if eyes_were_open
@@ -1157,6 +1162,16 @@ fn run(args: Args) -> Result<(), String> {
             people.follow(&in_view, memory_spoke).await;
             view.who = pai_thought::who::told(&view.world, clock, |person| people.of(person));
             let said = stream.poll(now, &view, fresh);
+            macro_rules! say_back {
+                () => {
+                    if let Some(state) =
+                        told_back.say(thinking.why(known), stream.attends(), stream.noticed(), now)
+                        && let Err(error) = back.publish_json(now, &state)
+                    {
+                        eprintln!("pai-thought: {} not said: {error}", pai_msgs::MindState::TOPIC);
+                    }
+                };
+            }
             // Before the record, so a line's answer is there when its talk is weighed.
             for heard in stream.lines_answered() {
                 if let Err(error) = listening.publish_json(now, &heard) {
@@ -1185,6 +1200,8 @@ fn run(args: Args) -> Result<(), String> {
                         if let Err(error) = out.publish_json(now, &step) {
                             eprintln!("pai-thought: step {}: not published: {error}", step.id);
                         }
+                        // The world has it before the talk that words its acts looks.
+                        say_back!();
                         // After the record, in its order: a rest asks nothing.
                         for act in stream::act_requests(&step, now) {
                             if let Err(error) =
@@ -1264,11 +1281,7 @@ fn run(args: Args) -> Result<(), String> {
                     ),
                 }
             }
-            if let Some(state) = told_back.say(thinking.why(known), stream.attends(), now)
-                && let Err(error) = back.publish_json(now, &state)
-            {
-                eprintln!("pai-thought: {} not said: {error}", pai_msgs::MindState::TOPIC);
-            }
+            say_back!();
             if seen_said.elapsed() >= Duration::from_secs(60) {
                 let (steps, seeing) = stream.take_seen_counts();
                 eprintln!(
@@ -1568,8 +1581,10 @@ mod tests {
         let reply = serde_json::json!({"brief": null, "skills": [
             {"skill": "posture", "asked": true, "does": "Says which part to ease.", "on": ["neck", "trunk"]},
             {"skill": "sip-of-water", "does": "Offers a sip."},
+            {"skill": "light-scenes", "asked": true, "does": "Sets the light.", "turned": "off"},
+            {"skill": "hum", "page": true, "does": "Hums.", "turned": "off_until_tomorrow"},
             {"skill": "find", "does": "Looks for a thing.", "page": true},
-            {"skill": "dance", "asked": true, "does": "Dances to the music."},
+            {"skill": "dance", "asked": true, "does": "Dances to the music.", "turned": "on"},
             {"skill": "pose", "asked": true, "does": "Changes the height.", "takes": [
                 {"name": "pose", "about": "How tall to stand.", "one_of": ["normal", "sit"]},
                 {"name": "slowly", "about": "Whether to take its time."}
