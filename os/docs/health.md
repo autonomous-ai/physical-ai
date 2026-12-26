@@ -61,8 +61,9 @@ under `/etc/pai/parts/` before applying `--expect`. Voice, ears, eyes, body,
 light, air, expression and controls each need their own marker. The name
 listener shares the voice marker because it uses the voice microphone.
 For example, on a robot with no eyes marker, a silent camera cannot cause
-a missing report. With no markers, the product still checks board, policy,
-actions, memory, schedule and tasks. The Harness check for tasks still applies.
+a missing report. With no markers, the product still checks board, actions,
+memory, schedule, tasks and the programs of Brain v3 that need no part: gate,
+world, call (the mind), thought, act, attention, learn and posture. The Harness check for tasks still applies.
 Actual reports are always considered. Older lamps without a robot file keep
 every expectation. If checking the files fails with a permissions error,
 `serve` logs the error and exits with 1.

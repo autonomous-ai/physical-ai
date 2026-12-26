@@ -2018,8 +2018,9 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
             .map(|scene| pai_bus::Bus::from_environment().map(|bus| scene.bus(bus)))
             .transpose()
     };
-    // `pai-gate` runs on a scene's clock, so its stop and its hold are read on
-    // it: the host's takes them for another boot's and drops them unseen.
+    // `pai-gate` runs on a scene's clock, and `pai-mind`, so the stop, the hold
+    // and the verdict on a line are read on it: the host's takes them for
+    // another boot's and drops them unseen.
     let gate_bus = || scene_bus().and_then(|on| on.map_or_else(pai_bus::Bus::from_environment, Ok));
     let mut mood_targets = pai_bus::Bus::from_environment()
         .and_then(|bus| Targets::moods(&bus))
@@ -2840,7 +2841,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
         // On a scene, by its clock: by the host's every call there is one long gone.
         match gate_bus().and_then(|bus| pai_body::name_in::NameIn::on(&bus)) {
             Ok(name) => {
-                eprintln!("pai-body: it turns to a call, from name/heard");
+                eprintln!("pai-body: it turns to a call, from name/heard and call/verdict");
                 Some(name)
             }
             Err(error) => {
@@ -3026,7 +3027,6 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                 energy: energy_in.as_mut().map_or(0, |energy| energy.level()),
                 someone: presence_in.as_mut().and_then(|presence| presence.someone()),
                 quiet: quiet_now(),
-                heard: name.as_mut().is_some_and(|name| name.heard_line()),
                 stopped,
                 just_stopped: stop_in.as_ref().is_some_and(|stop| stop.holding(now_us)),
                 held_still,

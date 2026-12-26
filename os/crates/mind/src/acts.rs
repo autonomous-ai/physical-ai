@@ -134,12 +134,12 @@ pub fn all_did(results: &[Value]) -> bool {
         })
 }
 
-/// Whether a function's act is the body's own motion, a skill's run or a look that is told later, which goes
+/// Whether a function's act is the body's own motion, a skill's run or a look on the web, which goes
 /// on for seconds.
 pub fn goes_on(name: &str) -> bool {
     matches!(
         name,
-        ACT | LOOK | "run_skill" | SET_POSE | crate::search::NAME | crate::accounts::NAME
+        ACT | LOOK | "run_skill" | SET_POSE | crate::search::NAME
     )
 }
 
@@ -372,7 +372,6 @@ pub fn skill_functions(catalog: &Value, settings: &[Value]) -> Vec<SkillFunction
                 || matches!(
                     name,
                     crate::search::NAME
-                        | crate::accounts::NAME
                         | crate::see::NAME
                         | crate::status::NAME
                         | crate::remembered::RECALL

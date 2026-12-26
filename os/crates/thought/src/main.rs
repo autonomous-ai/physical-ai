@@ -751,6 +751,8 @@ fn run(args: Args) -> Result<(), String> {
         signal_hook::flag::register(signal, Arc::clone(&stop))
             .map_err(|error| format!("signal: {error}"))?;
     }
+    let mut well = pai_ipc::well::Well::on(&asks, SOURCE)
+        .map_err(|error| format!("{}: {error}", pai_msgs::Diagnostic::TOPIC))?;
     eprintln!("pai-thought: started, a step on thought/step as soon as the last ends while awake");
     runtime.block_on(async {
         let mut thinking = Thinking::default();
@@ -813,6 +815,7 @@ fn run(args: Args) -> Result<(), String> {
         let mut not_sent: Vec<stream::Did> = Vec::new();
         while !stop.load(Ordering::Relaxed) {
             tokio::time::sleep(TICK).await;
+            well.turn();
             let now = pai_mind::clock::now_us();
             let mut fresh = Fresh::default();
             for message in take(&mut events) {
@@ -1298,6 +1301,7 @@ fn run(args: Args) -> Result<(), String> {
         }
         Ok::<(), String>(())
     })?;
+    well.stops();
     eprintln!("pai-thought: stopped on purpose");
     Ok(())
 }

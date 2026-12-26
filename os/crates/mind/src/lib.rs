@@ -11,7 +11,6 @@
 //!
 //! The contract's mind types are not in `pai_msgs` yet, so [`Line`] and [`Decision`] are defined here,
 //! with the contract's names and shapes, until they are.
-pub mod accounts;
 pub mod acts;
 pub mod aloud;
 pub mod app_tools;
@@ -813,16 +812,6 @@ pub trait Senses: Send + Sync + 'static {
     /// What a web search finds for `query` (`web_search`, [`search`]), as the model is told it,
     /// or why it found nothing: pai-cloud's search on the lamp; none by default.
     fn web_search(&self, _query: &str) -> Result<Value, &'static str> {
-        Err(search::why::UNAVAILABLE)
-    }
-    /// The function that reads the accounts linked now ([`accounts`]): none by default, or while
-    /// nothing can be read.
-    fn account_reads(&self) -> Option<Value> {
-        None
-    }
-    /// What a read in a linked account gives for `args`, asked for the person's line `line`, or why it
-    /// gave nothing. Blocking.
-    fn read_account(&self, _line: &str, _args: &Value) -> Result<Value, &'static str> {
         Err(search::why::UNAVAILABLE)
     }
     /// The camera's newest picture ([`see`]), taken at `since_us` or later on the host's monotonic
@@ -2586,10 +2575,6 @@ impl Mind {
                 results.push(self.web_search(line, call).await);
                 continue;
             }
-            if call.name == accounts::NAME {
-                results.push(self.read_in_account(line, call).await);
-                continue;
-            }
             if call.name == see::NAME {
                 results.push(self.see(line, call, there, answer).await);
                 continue;
@@ -3211,20 +3196,8 @@ impl Mind {
     /// act: nothing joins the decision's acts.
     async fn web_search(&self, line: &Line, call: &Call) -> Value {
         match search::query_of(&call.args) {
-            Some(query) => self.look_up(line, looked::What::Web(query)).await,
+            Some(query) => self.look_up(line, query).await,
             None => serde_json::json!({"ok": false, "why": search::why::NO_QUERY}),
-        }
-    }
-
-    /// A `service_read` the model called: begun, and told when it is there, as a search is.
-    async fn read_in_account(&self, line: &Line, call: &Call) -> Value {
-        match self.senses.account_reads() {
-            Some(tool) if !line.is_note() && call.args.is_object() => {
-                let args = call.args.clone();
-                self.look_up(line, looked::What::Account { args, tool })
-                    .await
-            }
-            _ => serde_json::json!({"ok": false, "why": search::why::UNAVAILABLE}),
         }
     }
 

@@ -25,10 +25,12 @@ pub fn told(work: &[TaskWork], to: To<'_>, now_us: u64) -> String {
         return "No work has been handed over since you started.".to_owned();
     }
     // Counted on the talk's model (c8058410495, and its correction by core-loop-m2): "handed over" read as
-    // somebody else's work, and "What are you working on?" got "Nothing".
+    // somebody else's work, and "What are you working on?" got "Nothing". That it was read now, as the
+    // clock is, tells it that there is nothing to look up.
     let mut told = String::from(
         "What you are working on, your agent doing it while you talk, and what you have worked on \
-         since you started, each with its number:",
+         since you started, each with its number. This was read as they asked, so it is how each \
+         stands now:",
     );
     for one in work {
         let theirs = match to {
@@ -93,7 +95,7 @@ mod tests {
     fn whoever_asked_hears_what_it_is_for_what_it_asks_and_what_came_of_it() {
         assert_eq!(
             told(&work(), To::One(Some(ANA)), 12 * MIN_US),
-            "What you are working on, your agent doing it while you talk, and what you have worked on since you started, each with its number:\n\
+            "What you are working on, your agent doing it while you talk, and what you have worked on since you started, each with its number. This was read as they asked, so it is how each stands now:\n\
              - \"trains to Hanoi\" (number 12), asked for 11 min ago: waits for an answer: \"day train or \\\"night\\\" train?\"\n\
              - work somebody asked for, whose words are theirs alone (number 13), asked for 7 min ago: under way\n\
              - \"the glasses\" (number 14), asked for 6 min ago: done: \"On the shelf.\"\n\
