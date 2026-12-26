@@ -45,6 +45,7 @@ STOP = [
     (10, "gate/hold", "gate", {"scopes": ["move", "speak"], "why": "maybe_stop"}),
     (10.2, "hearing/heard", "hear", {"until_us": 10 * S}),
     (10.4, "stop/settled", "mind", {"until_us": 10 * S}),
+    (10.5, "act/request", "gate", {"id": "stop-1", "from": "gate", "action": {"kind": "stop", "what": "said"}}),
     (10.5, "gate/hold", "gate", {"scopes": ["all"], "why": "stop"}),
     end(10.1, "speak", "d2-s1", "stopped", by="person", cause="d2"),
     (10.1, "voice/state", "speak", {"state": "resting"}),
@@ -52,7 +53,7 @@ STOP = [
     world(30, "d2-s1"),
 ]
 # A hand on the head while it speaks: the same as a "stop" but for how it came.
-TAP = [m for m in STOP if m[1] not in ("stop/heard", "gate/hold", "hearing/heard", "stop/settled")] + [
+TAP = [m for m in STOP if m[1] not in ("stop/heard", "act/request", "gate/hold", "hearing/heard", "stop/settled")] + [
     (10.05, "controls/touch", "controls", {"source": "head", "gesture": "touch", "contact_id": 7, "began_us": 10 * S}),
     (10.3, "controls/touch", "controls", {"source": "head", "gesture": "tap", "contact_id": 7, "began_us": 10 * S}),
     (10.06, "act/request", "gate", {"id": "touch-1", "from": "gate", "action": {"kind": "stop", "what": "touch"}}),
@@ -182,6 +183,14 @@ class Chain(unittest.TestCase):
         self.breaks(1, stopped(without(STOP, "gate/hold") + [(1, "gate/hold", "gate", {"scopes": []})]), "the gate holds the lamp still")
         nobody = [(at, topic, by, {key: value for key, value in body.items() if key != "by"}) for at, topic, by, body in STOP]
         self.breaks(1, stopped(nobody), "the cut words have one end, by a person")
+        self.breaks(1, stopped(without(STOP, "act/request") + [(1, "act/request", "thought", {})]), "the gate asks one stop for it")
+        self.breaks(1, stopped(STOP + [(11, "act/request", "gate", {"id": "stop-2", "from": "gate", "action": {"kind": "stop", "what": "said"}})]), "the gate asks one stop for it")
+        # "Wait": nothing is held, and the gate keeps that somebody said it until somebody speaks to the lamp.
+        wait = lambda *kept: chain.follow(1, bus([m for m in but(STOP, "act/request", action={"kind": "stop", "what": "wait"}) if not (m[1] == "gate/hold" and m[3]["why"] == "stop")] + [
+            (t, "gate/hold", "gate", {"scopes": [], "told_to_wait": told}) for t, told in kept]), {"from": 10 * S, "until": 30 * S, "word": "pause", "id": "a wait"})
+        self.breaks(1, wait((10.5, {"line": "l1"}), (20, {"line": "l1"})))
+        self.breaks(1, wait((10.5, {"line": "l1"}), (20, None)), "the gate holds the lamp still")
+        self.breaks(1, wait((12, {"line": "l1"})), "the gate holds the lamp still", "what the word was is settled, and its hold ends by that alone")
         # How its hold ends: by what is known, never by a clock.
         settled = "what the word was is settled, and its hold ends by that alone"
         self.breaks(1, stopped(but(STOP, "hearing/heard", until_us=9 * S)), "the ears tell that they are past the word")
@@ -337,7 +346,10 @@ class Chain(unittest.TestCase):
     def test_a_lamp_muted_meanwhile_shows_nothing_of_its_words(self):
         silent = [m for m in CALL if m[1] not in ("voice/line", "voice/state", "act/progress")]
         self.assertIn((chain.WRONG, "nothing said"), called(silent, topics={m[1] for m in CALL}))
+        # Told by the gate, or by the old voice.
+        by_gate = called(silent + [(11.5, "gate/muted", "gate", {"muted": True})], topics={m[1] for m in CALL})
         muted = called(silent + [(11.5, "voice/mute", "speak", {"muted": True})], topics={m[1] for m in CALL})
+        self.assertEqual(by_gate, muted)
         self.assertFalse([why for how, why in muted if how == chain.WRONG and why in ("nothing said", "never", "no end told")])
 
     def test_a_look_up_breaks_where_it_breaks(self):
@@ -481,7 +493,7 @@ class Chain(unittest.TestCase):
         late = [(m[0] + 1, *m[1:]) if 10 <= m[0] < 11 else m for m in STOP if m[1] != "stop/heard"]
         late += [(1, "stop/heard", "stop", {}), (11, "hearing/line", "hear", {"line": "l5", "final": True, "words": "stop"}), (11, "call/verdict", "call", {"line": "l5", "kind": "stop", "settled": True, "called": {"open": False}})]
         self.assertEqual(self.judged(late, (0.8, 1.1, "Stop.", True), said)[1][-1][1][0], (chain.WRONG, "only by its words"))
-        self.assertEqual(self.judged(late, (0.8, 1.1, "Stop.", True), said)[1][-1][1][1][0], chain.RIGHT)
+        self.assertEqual(self.judged(late, (0.8, 1.1, "Stop.", True), said)[1][-1][1][2][0], chain.RIGHT)
 
     def test_over_somebodys_words(self):
         # They speak from 9 to 12 s, and the lamp begins at 11.2 s.
