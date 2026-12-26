@@ -41,7 +41,9 @@ The voice keeps mic2 to itself; the two parts never share a device.
 **When a sound is sudden.** A 20 ms block at least 30 dB over the quiet
 (`--rise-db`, 10 to 60) and at least -40 dBFS, after 200 ms that averaged under 10 dB over the quiet.
 It is watched for 300 ms and then said. After one, none for a second.
-While the voice says it is speaking (`voice/state`, if no older than 3 s)
+While the lamp itself sounds (`speaker/played`: its words, and as much a "hm?"
+to a tap, an act's music or a timer's ring), or the voice says it is speaking
+(`voice/state`, if no older than 3 s; that goes with the old voice)
 and for half a second after, nothing is sudden and the quiet is not
 learned: the lamp's own voice reaches mic1 at -13 to -17 dBFS.
 Each one is a line in the journal (`sudden sound: peak=… floor=… loud_ms=…`),

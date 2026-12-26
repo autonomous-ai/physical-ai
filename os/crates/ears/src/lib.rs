@@ -8,6 +8,7 @@ use std::collections::VecDeque;
 pub mod bus_input;
 pub mod classes;
 pub mod named;
+pub mod own_sound;
 pub mod pcm;
 pub mod privacy;
 pub mod somebody;
