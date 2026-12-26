@@ -7,7 +7,7 @@ use crate::now::for_how_long;
 use crate::{Mind, OWN_CHARS, OWN_KEEPS, Own, Sayer, ago, person_with};
 use pai_msgs::{Actor, Happened, HappenedAct, HappenedLine, Went, WorldEventKind, WorldHappened};
 use serde::Deserialize;
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::time::Duration;
 
 /// Whose words they are when nobody can tell: "they" is the one speaking now alone.
@@ -15,12 +15,14 @@ const SOMEONE: &str = "someone said";
 /// The same, once that face has gone out of view: not known to be the one speaking now, nor not to be.
 const SOMEONE_GONE: &str = "someone, whose face has gone out of view since, said";
 
-/// Told right behind the lamp's last words when they were a question. The moments it is taught by
-/// have the same rule in general (`marks::note`). With that alone, two answers in a row asked in 68
-/// of 90 chances; with this too, in 29 (26 Dec, #12992). It is about small talk alone: what they want done
-/// may need a question first, and a function's reply asks for one.
-pub(crate) const ASKED: &str = "Your last words were a question, and now they have spoken. This time \
-you don't keep the talk going by asking: you say what you think of it.";
+/// Told right behind the lamp's last words when they were a question, beside that exchange as messages of its own
+/// ([`Mind::as_talk`]). With the question in the list alone, a yes to what the lamp had offered was done in 10 of
+/// 36 answers, and most of the others said that it was; with both, in 35 of 36. Two answers in a row asked in 39 of
+/// 90 chances, before in 68 (26 Dec, #12992).
+pub(crate) const ASKED: &str = "Your last words were a question, and now they have spoken. What you \
+offered and they say yes to, you do now, by its function, with what the two of you said: what nobody has \
+said yet, like how long, you ask first. To anything else you say what you think of it: this time you don't \
+keep the talk going by asking.";
 
 /// For whom the list is told, and from what.
 #[derive(Clone, Copy, Debug, Default)]
@@ -63,6 +65,27 @@ impl Mind {
         note_with(own, &told, Some(self))
     }
 
+    /// What the lamp has just asked the one who speaks now, and their line before it, as the talk it was: each a
+    /// message of its own, before the line that is answered. None when its last words were no question, or
+    /// [`ASKED`] isn't told.
+    pub(crate) fn as_talk(&self, own: &[Own], now: &Sayer, world: Option<&Value>) -> Vec<Value> {
+        let told = Told {
+            now: Some(now),
+            world,
+            spoke: true,
+            ..Told::default()
+        };
+        let Some((before, asked)) = just_asked(own, &told, Some(self)) else {
+            return Vec::new();
+        };
+        let message = |role: &str, line: &Own| json!({"role": role, "content": quoted(&line.text)});
+        let before = before.map(|line| message("user", line));
+        before
+            .into_iter()
+            .chain([message("assistant", asked)])
+            .collect()
+    }
+
     /// The same, of what came less than `since` ago.
     pub(crate) fn lately_since(
         &self,
@@ -97,9 +120,7 @@ fn note_with(own: &[Own], told: &Told<'_>, mind: Option<&Mind>) -> String {
     // Words of a care turn, and the lamp's answers to them, are whoever's said them to tell: one entry
     // stands for them all, before somebody else.
     let mut stands: Vec<Sayer> = Vec::new();
-    // With anybody's hard words in the list it may have to ask.
-    let hard = |line: &Own| mind.is_some_and(|mind| mind.said_in_need(&line.of).is_some());
-    let asked = just_asked(own, told).filter(|_| !own.iter().any(hard));
+    let asked = just_asked(own, told, mind).map(|(_, asked)| asked);
     let lines = own.iter().filter_map(|line| {
         let in_need = mind.and_then(|mind| mind.said_in_need(&line.of));
         let Some(by) = in_need else {
@@ -142,15 +163,22 @@ fn note_with(own: &[Own], told: &Told<'_>, mind: Option<&Mind>) -> String {
 }
 
 /// The lamp's own question, when it was the last thing said before the one who speaks now, and not
-/// known to have been for somebody else.
-fn just_asked<'a>(own: &'a [Own], told: &Told<'_>) -> Option<&'a Own> {
-    if !told.spoke {
+/// known to have been for somebody else, with the line it came after. None with anybody's hard words
+/// among them: then it may have to ask.
+fn just_asked<'a>(
+    own: &'a [Own],
+    told: &Told<'_>,
+    mind: Option<&Mind>,
+) -> Option<(Option<&'a Own>, &'a Own)> {
+    let hard = |line: &Own| mind.is_some_and(|mind| mind.said_in_need(&line.of).is_some());
+    if !told.spoke || own.iter().any(hard) {
         return None;
     }
     let last = own.iter().rev().min_by_key(|line| line.ago)?;
     let before = (own.iter().rev().filter(|line| line.theirs)).min_by_key(|line| line.ago);
     let anothers = before.is_some_and(|line| is_now(&line.by, told) == Some(false));
-    (is_question(last) && !anothers).then_some(last)
+    let words = before.filter(|line| !line.as_is);
+    (is_question(last) && !anothers).then_some((words, last))
 }
 
 /// Whether `line` is the lamp's, heard to its end, and ends by asking something.
@@ -389,7 +417,6 @@ fn act_in_words(act: &HappenedAct, list: &WorldHappened) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
 
     const S: u64 = 1_000_000;
 

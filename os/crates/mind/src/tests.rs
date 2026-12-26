@@ -4036,6 +4036,10 @@ async fn the_talker_is_told_what_was_said_to_it_before_this_line() {
         "{}",
         asked[1].system
     );
+    // Its question, just asked, is a message of its own before their answer; no more once they have said something.
+    let own = json!({"role": "assistant", "content": "What kind?"});
+    assert_eq!((asked[0].messages.len(), &asked[0].messages[1]), (3, &own));
+    assert_eq!(asked[1].messages.len(), 2);
     assert!(!asked[1].system.contains("a big one"));
     assert!(
         !asked[2].system.contains("I got a new plant"),
