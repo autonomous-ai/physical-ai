@@ -31,7 +31,8 @@ pub(crate) const NEW_PINS: &str = "/etc/pai/controls/controls-pins.json";
 #[derive(Clone, Copy)]
 pub(crate) struct Layout {
     controls: &'static str,
-    voice: &'static str,
+    /// The old voice, which read the pads itself. The programs in its place are told by `pai-gate`.
+    voice: Option<&'static str>,
     expression: &'static str,
     body: &'static str,
     pins: &'static str,
@@ -46,7 +47,7 @@ pub(crate) struct Layout {
 
 const ORIGINAL: Layout = Layout {
     controls: CONTROLS,
-    voice: VOICE,
+    voice: Some(VOICE),
     expression: EXPRESSION,
     body: BODY,
     pins: PINS,
@@ -60,7 +61,7 @@ const ORIGINAL: Layout = Layout {
 };
 const PRODUCT: Layout = Layout {
     controls: "pai-controls.service",
-    voice: "pai-voice.service",
+    voice: None,
     expression: "pai-expression.service",
     body: "pai-body.service",
     pins: NEW_PINS,
@@ -411,7 +412,7 @@ fn no_mode_overrides(
                 let text = inputs.text(&path)?.unwrap_or_default();
                 // The no-slide route still needs fresh controls/state and a
                 // persistent mute. Never accept a generic privacy override.
-                if name == layout.voice
+                if Some(name) == layout.voice
                     && base == "etc/systemd/system"
                     && folder == format!("{name}.d")
                     && path.file_name() == Some("reachy-privacy.conf".as_ref())
@@ -704,38 +705,37 @@ fn legacy(
     carried: &BTreeMap<String, String>,
 ) -> Result<bool, String> {
     let layout = inputs.layout();
-    let mut texts = Vec::new();
-    for name in [layout.voice, layout.expression, layout.controls] {
-        texts.push(
-            reader(inputs, root, units, carried, name)?
-                .ok_or_else(|| format!("head touch needs installed {name}"))?,
-        );
+    let mut text = |name: &str| {
+        reader(inputs, root, units, carried, name)?
+            .ok_or_else(|| format!("head touch needs installed {name}"))
+    };
+    let voice = layout.voice.map(&mut text).transpose()?;
+    let (expression, controls) = (text(layout.expression)?, text(layout.controls)?);
+    let on = flag(&expression, "--head-touch");
+    let controls = bus_root(layout, &controls, Some("--bus-root"), true)?;
+    let expression_root = bus_root(layout, &expression, Some("--bus-root"), true)?;
+    let mut matches = Path::new(&expression_root) == Path::new(&controls);
+    if let Some(voice) = &voice {
+        let touch = unit::environment(voice, layout.touch).as_deref() == Some("on");
+        let mute = argument(voice, "--controls-mute")?.is_some_and(|path| {
+            Path::new(path).is_absolute() && Path::new(path).file_name().is_some()
+        });
+        if touch != on || (touch && !mute) {
+            return Err(
+                "head touch needs Voice, its --controls-mute and Expression enabled together"
+                    .into(),
+            );
+        }
+        let privacy = unit::environment(voice, layout.privacy);
+        matches &= !matches!(privacy.as_deref(), Some("on" | "no-slide"))
+            || Path::new(&bus_root(layout, voice, None, false)?) == Path::new(&controls);
+        let bus = || bus_root(layout, voice, Some("--controls-bus-root"), false);
+        matches &= !on || Path::new(&bus()?) == Path::new(&controls);
     }
-    let voice = unit::environment(&texts[0], layout.touch).as_deref() == Some("on");
-    let expression = flag(&texts[1], "--head-touch");
-    let mute = argument(&texts[0], "--controls-mute")?
-        .is_some_and(|path| Path::new(path).is_absolute() && Path::new(path).file_name().is_some());
-    if voice != expression || (voice && !mute) {
-        return Err(
-            "head touch needs Voice, its --controls-mute and Expression enabled together".into(),
-        );
-    }
-    let controls = bus_root(layout, &texts[2], Some("--bus-root"), true)?;
-    let expression_root = bus_root(layout, &texts[1], Some("--bus-root"), true)?;
-    let privacy = unit::environment(&texts[0], layout.privacy);
-    let privacy_matches = !matches!(privacy.as_deref(), Some("on" | "no-slide"))
-        || Path::new(&bus_root(layout, &texts[0], None, false)?) == Path::new(&controls);
-    let voice_matches = !voice
-        || Path::new(&bus_root(
-            layout,
-            &texts[0],
-            Some("--controls-bus-root"),
-            false,
-        )?) == Path::new(&controls);
-    if Path::new(&expression_root) != Path::new(&controls) || !privacy_matches || !voice_matches {
+    if !matches {
         return Err("head touch needs its enabled readers and Controls on the same bus, including the enabled privacy reader".into());
     }
-    if voice {
+    if on {
         let body = body_reader(inputs, root, units, carried)?;
         if unit::environment(&body, layout.touch).as_deref() != Some("on")
             || Path::new(&bus_root(layout, &body, None, true)?) != Path::new(&controls)
@@ -743,7 +743,7 @@ fn legacy(
             return Err("head touch needs Body's sleep reader enabled on the same bus as Voice and Controls".into());
         }
     }
-    Ok(!voice)
+    Ok(!on)
 }
 
 fn pins(text: &str) -> Result<Option<serde_json::Map<String, serde_json::Value>>, String> {
@@ -962,18 +962,22 @@ mod tests {
         check().unwrap();
         fs::create_dir_all(&units).unwrap();
         fs::write(
-            units.join("pai-voice.service"),
-            include_str!("../../../crates/voice/pai-voice.service"),
+            units.join("pai-expression.service"),
+            include_str!("../../../deploy/product/pai-expression.service"),
         )
         .unwrap();
-        std::os::unix::fs::symlink("pai-voice.service", units.join("lamp-voice.service")).unwrap();
+        std::os::unix::fs::symlink(
+            "pai-expression.service",
+            units.join("lamp-expression.service"),
+        )
+        .unwrap();
         check().unwrap();
         for dir in [
-            "lamp-voice.service.d",
+            "lamp-expression.service.d",
             "lamp-.service.d",
             "pai-.service.d",
             "pai-body.service.d",
-            "pai-voice.service.d",
+            "pai-expression.service.d",
             "pai-controls.service.d",
         ] {
             let folder = units.join(dir);

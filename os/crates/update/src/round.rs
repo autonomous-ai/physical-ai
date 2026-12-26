@@ -6500,16 +6500,8 @@ mod tests {
     #[test]
     fn a_round_puts_a_carried_tool_beside_its_part() {
         check_carried_tools(
-            "/opt/lampOS/voice/",
-            "lamp-voice",
-            "lamp-turn-end",
-            "lamp-same-voice",
-            "lamp-body-measure",
-            "pai-same-voice",
-        );
-        check_carried_tools(
-            "/opt/pai/voice/",
-            "pai-voice",
+            "/opt/pai/hear/",
+            "pai-hear",
             "pai-turn-end",
             "pai-same-voice",
             "pai-body-measure",
@@ -6553,7 +6545,9 @@ mod tests {
         };
         let wants = wants_of(&config(folder.path()), &files, &BTreeMap::new(), &program).unwrap();
         let names: Vec<&str> = wants.iter().map(|want| want.name.as_str()).collect();
-        assert_eq!(names, [same, turn, voice]);
+        let mut beside = [same, turn, voice];
+        beside.sort_unstable();
+        assert_eq!(names, beside);
         assert!(
             wants
                 .iter()

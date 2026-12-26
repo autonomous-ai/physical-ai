@@ -200,7 +200,7 @@ mod tests {
                 .iter()
                 .any(|(name, _)| *name == "pai-setup-wifi.socket")
         );
-        assert!(units.iter().any(|(name, _)| *name == "pai-voice.service"));
+        assert!(units.iter().any(|(name, _)| *name == "pai-speak.service"));
         assert_eq!(
             start_order(units.iter().copied()).unwrap().len(),
             units.len()
