@@ -2433,7 +2433,7 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
         } => {
             let given = json!(args);
             if settings::is_asked_here(&name, &given) {
-                let (person, face) = (by.person.as_deref(), by.face.as_deref());
+                let (person, face) = (by.person.as_deref(), by.face.as_ref());
                 if pai_msgs::is_their_face(&name) {
                     return own_face::call(
                         bus,
@@ -2714,19 +2714,17 @@ fn said_by(line: &str, world: &Value) -> Option<String> {
     pai_msgs::known::is_person_id(person).then(|| person.to_owned())
 }
 
-/// The face that said `line`, by the eyes' own id (contract 0.137), as they call it now: one lost and
-/// found again has another. None when nobody can tell who said it.
-fn face_that_said(line: &str, world: &Value) -> Option<String> {
+/// The eyes' passing id of the face that said the heard line `line`, as it was then, and when the line
+/// had been said, by `world/state` (contract 0.351). None when nobody can tell. Never the id it has by
+/// now: ids are joined by place, and whose face it is the eyes tell by its print.
+fn face_that_said(line: &str, world: &Value) -> Option<(String, u64)> {
     let entries = world["happened"]["entries"].as_array()?;
     let heard =
         (entries.iter().rev()).find(|entry| entry["ref"] == line && entry["heard"].is_object())?;
-    let face = heard["heard"]["face"].as_str()?;
-    let ids = |person: &Value| person["face"]["ids"].as_array().cloned();
-    let mut people = world["people"].as_array().into_iter().flatten();
-    let theirs =
-        people.find_map(|person| ids(person).filter(|ids| ids.iter().any(|id| id == face)));
-    let now = theirs.and_then(|ids| ids.last()?.as_str().map(str::to_owned));
-    Some(now.unwrap_or_else(|| face.to_owned()))
+    Some((
+        heard["heard"]["face"].as_str()?.to_owned(),
+        heard["at_us"].as_u64()?,
+    ))
 }
 
 /// The switch the voice and `pai-skills` read too (`docs/switches.md`).
@@ -3748,16 +3746,16 @@ mod tests {
             assert_eq!(said_by(line, &world), None, "{line}");
         }
         assert_eq!(said_by("l1", &json!({})), None);
-        // Whose face said it, by the id it has now.
+        // Whose face said it, by the id it had then.
         let world = json!({"people": [{"face": {"n": 1, "ids": ["f2", "f7"]}}, {"face": {"n": 2, "ids": ["f3"]}}],
             "happened": {"n": 2, "entries": [
-                {"n": 1, "kind": "heard", "ref": "l1", "heard": {"words": "one", "face": "f2"}},
-                {"n": 2, "kind": "heard", "ref": "l2", "heard": {"words": "two", "face": "f1"}},
-                {"n": 3, "kind": "heard", "ref": "l3", "heard": {"words": "yes"}}]}});
+                {"n": 1, "at_us": 5, "kind": "heard", "ref": "l1", "heard": {"words": "one", "face": "f2"}},
+                {"n": 2, "at_us": 6, "kind": "heard", "ref": "l2", "heard": {"words": "two", "face": "f1"}},
+                {"n": 3, "at_us": 7, "kind": "heard", "ref": "l3", "heard": {"words": "yes"}}]}});
         let face = |line| face_that_said(line, &world);
         assert_eq!(
-            (face("l1").as_deref(), face("l2").as_deref()),
-            (Some("f7"), Some("f1"))
+            (face("l1"), face("l2")),
+            (Some(("f2".into(), 5)), Some(("f1".into(), 6)))
         );
         assert_eq!((face("l3"), face("l4")), (None, None));
         let by = turns::AskedBy {
