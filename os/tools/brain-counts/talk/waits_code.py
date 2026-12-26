@@ -51,12 +51,13 @@ def one(system, told):
 q_ = lambda w: w.strip().replace('"', "'"); R = []
 for n in range(int(os.environ.get("RUNS", "1"))):
     for name, steps in G.items():
-        was = a0 = ""
+        was = a0 = ""; began = None
         for q, a, want in steps:
-            q, a = q_(q), q_(a); said = f'They said: "{q}"\nYou said: "{a}"'; word = one(MD["over"], f'Lamp said: "{a0}"\nSo it was waiting for {was}.\nThey said: "{q}"\nLamp said: "{a}"') if was else ""
+            q, a = q_(q), q_(a); said = f'They said: "{q}"\nYou said: "{a}"'; word = one(MD["over"], (f'It began so:\nThey said: "{began[0]}"\nLamp said: "{began[1]}"\n\n' + (f'Now:\nLamp said: "{a0}"\n' if a0 != began[1] else 'Now:\n') if os.environ.get("BEGAN") else f'Lamp said: "{a0}"\n') + f'So it was waiting for {was}.\nThey said: "{q}"\nLamp said: "{a}"') if was else ""
             on = bool(was) and not word.lower().strip(' ."').startswith("over")
-            t = one(MD["still"], f"You are waiting for {was}.\n{said}") if on else one(MD["new"], (f"You were waiting for {was}, and that is over now.\n" if was else "") + said)
+            t = one(MD["still"], (f'It began so:\nThey said: "{began[0]}"\nYou said: "{began[1]}"\n\n' if os.environ.get("BEGAN") else "") + f"You are waiting for {was}.\n{said}") if on else one(MD["new"], (f"You were waiting for {was}, and that is over now.\n" if was else "") + said)
             what = t.removeprefix("You are waiting for").strip().strip('".').strip(); is_ = bool(what) and not what.lower().startswith("nothing") and t[:1] != "!"
+            if is_ and not on: began = (q, a)
             if not is_: was = a0 = ""
             elif not (on and what == was): was, a0 = what, a
             R.append(dict(talk=name, run=n, want=want, q=q, a=a, said=t, over=word, ok=(want is None or is_ == want) and t[:1] != "!"))

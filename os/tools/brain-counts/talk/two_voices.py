@@ -46,8 +46,8 @@ def built(side, q, more):
              "still": "More than one line waits for your answer: they stand below with when each was said, and nothing they ask for is done yet. First read what came last: does it take back or change what was asked before? If it does, only what is left of it counts. If it is about something else, what was asked before still stands."}[side]
         return S.replace(SEEN, SEEN + "\n\n" + f), built("ago", q, more)[1]
     if side.startswith("talk"):
-        who = {"talk": "someone", "talkother": "another person, not the one speaking to you now", "talksame": "the same person"}[side]
-        return S, [u("\n".join((f"({ago(k)} s ago, {who}, not answered yet:) " if k < n - 1 else "(now:) ") + w for k, w in enumerate(lines)))]
+        who = {"talk": "someone", "talkother": "another person, not the one speaking to you now", "talksame": "the same person", "talkvoice": "another voice than the one speaking to you now", "talkvsame": "the same voice", "talkunk": "someone", "talksome": "someone", "talkmay": "someone"}[side]
+        return S, [u("\n".join((f"({ago(k)} s ago, {who}, not answered yet:) " if k < n - 1 else ({"talkunk": "(now, and nobody can tell whether it was the same voice:) ", "talksome": "(now, someone:) ", "talkmay": "(now, perhaps the same one:) "}.get(side, "(now:) "))) + w for k, w in enumerate(lines)))]
     if side == "one": return S, [u("\n".join(lines))]
     if side == "ago": return S, [u("\n".join((f"({ago(k)} s ago, not answered yet) " if k < n - 1 else "(now) ") + w for k, w in enumerate(lines)))]
     f = f"The last {n} lines said to you wait for an answer: each began before you had answered the one before it, and you can't tell whether one person said them all. What one of them asks of you stays asked, whatever was said after it."
