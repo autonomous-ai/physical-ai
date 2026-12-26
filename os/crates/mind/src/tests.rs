@@ -7191,7 +7191,7 @@ fn the_talker_is_told_how_long_someone_is_here_and_how_it_stands() {
         json!({"stand": "folded", "share": 0, "since_us": 0, "waits_for_hand": true});
     let told = now_note(&fell);
     assert!(
-        told.contains("You can't get up or move by yourself"),
+        told.contains("You can't get up or move your body by yourself now"),
         "{told}"
     );
     // Since when it lies there isn't known: `since_us` is when it folded.
