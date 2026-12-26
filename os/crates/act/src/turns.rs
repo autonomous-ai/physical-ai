@@ -70,6 +70,9 @@ const SEEN_MOST: usize = 256;
 pub enum Device {
     Head,
     Voice,
+    /// A scheduled line prepared for the next sentence break. The answer
+    /// still owns Voice, including all its later pieces and its stop.
+    BetweenSentences,
     Skills,
 }
 
@@ -456,6 +459,8 @@ pub struct Turns {
     /// The answer to a person the voice gives now (`voice/now`): it asked for
     /// no turn, and has the voice for as long as the voice says so.
     answer: Option<ActHeld>,
+    /// An answer is promised but its words have not reached the speaker yet.
+    pub(crate) answer_owed: bool,
     /// The last move sent to the body whose end isn't told yet: it may outlast
     /// its turn here.
     sent: Option<String>,
@@ -1020,7 +1025,7 @@ impl Turns {
     /// not.
     fn give(&mut self, request: &ActRequest, gate: &Gate, now_us: u64) -> Taken {
         let action = &request.action;
-        let Some(device) = device_of(action.kind) else {
+        let Some(device) = self.turn_for(request) else {
             if self.ring_is_kept(request) {
                 return Taken::Passed("busy");
             }
@@ -1385,9 +1390,34 @@ impl Turns {
         }
     }
 
+    /// An answer spoken in pieces has both a grant and a line on voice/now.
+    /// Keep that grant while the scheduled call is made, even as the next
+    /// piece is written. A second call waits behind the first.
+    fn turn_for(&self, request: &ActRequest) -> Option<Device> {
+        if !self.answer_owed
+            && request.from == ActFrom::Talk
+            && request.rings()
+            && let Some(answer) = &self.answer
+            && let Some(turn) = self.held.get(&Device::Voice)
+            && turn.act.from == ActFrom::Talk
+            && turn.act.asked_by.as_ref() == Some(&answer.id)
+        {
+            return Some(Device::BetweenSentences);
+        }
+        device_of(request.action.kind)
+    }
+
     /// Whether the voice answers a person now, so that `request` has to wait or be let go. Not for a
     /// talk that answers that very line, which the talker takes as said.
     fn voice_answers(&self, request: &ActRequest) -> bool {
+        // Reserve the next sentence break for what the person set. The talk
+        // can word it now. Only the speaker knows when that sentence was heard.
+        if self.held.contains_key(&Device::BetweenSentences) {
+            return true;
+        }
+        if request.from == ActFrom::Talk && request.rings() {
+            return self.answer_owed;
+        }
         self.answer
             .as_ref()
             .is_some_and(|answer| request.action.answers.as_ref() != Some(&answer.id))
@@ -1443,6 +1473,7 @@ impl Turns {
         let voice = |act: &ActRequest| device_of(act.action.kind) == Some(Device::Voice);
         self.answer.is_none()
             && !self.held.contains_key(&Device::Voice)
+            && !self.held.contains_key(&Device::BetweenSentences)
             && !self.asked.iter().any(voice)
     }
 
@@ -1521,7 +1552,7 @@ impl Turns {
     fn asked_next(&mut self, gate: &Gate, now_us: u64) -> Vec<(Option<ActRequest>, Taken)> {
         let mut done = Vec::new();
         for request in std::mem::take(&mut self.asked) {
-            let device = device_of(request.action.kind);
+            let device = self.turn_for(&request);
             let taken = |device: Device| {
                 self.held.contains_key(&device)
                     || (device == Device::Head && gate.head_reflex)
@@ -2000,7 +2031,21 @@ impl Turns {
         };
         let mut voice = queue(Device::Voice);
         if let Some(answer) = &self.answer {
+            // A scheduled call may be getting its words for the next break.
+            // Keep its grant visible until its own outcome arrives.
+            if let Some(held) = voice.now.take()
+                && held.asked_by.as_ref() != Some(&answer.id)
+            {
+                voice.waiting.insert(0, held);
+            }
             voice.now = Some(answer.clone());
+        }
+        if let Some(grant) = self.held.get(&Device::BetweenSentences) {
+            if voice.now.is_some() {
+                voice.waiting.insert(0, grant.act.clone());
+            } else {
+                voice.now = Some(grant.act.clone());
+            }
         }
         ActNow {
             head: queue(Device::Head),
@@ -5975,6 +6020,63 @@ mod tests {
             Turns::new().request(&answer("t3", "line-7"), &shut, &judged, 0),
             Taken::Passed("shut")
         );
+    }
+
+    #[test]
+    fn only_a_scheduled_call_can_take_a_story_break() {
+        let mut turns = Turns::new();
+        let mut long = req("story", "story", "talk", "talk", "answer");
+        long.action.answers = Some("answer".into());
+        long.piece = Some(
+            serde_json::from_value(json!({"talk":"story","n":1,"text":"Once upon a time."}))
+                .unwrap(),
+        );
+        assert!(matches!(
+            turns.request(&long, &open(), &unjudged, 1),
+            Taken::Given(Ask::Say { .. })
+        ));
+        turns.answering(Some(("answer", 1)));
+        let mut ordinary = req("later", "later", "talk", "talk", "news");
+        ordinary.asked_by = Some(ordinary.id.clone());
+        assert!(matches!(
+            turns.request(&ordinary, &open(), &unjudged, 2),
+            Taken::Waits
+        ));
+        let mut due = req("timer", "timer", "talk", "talk", "tea");
+        due.asked_by = Some(due.id.clone());
+        due.action
+            .args
+            .insert(ActRequest::RINGS.to_owned(), json!(true));
+        let mut pending = Turns::new();
+        pending.answering(Some(("answer", 1)));
+        pending.answer_owed = true;
+        assert!(matches!(
+            pending.request(&due, &open(), &unjudged, 2),
+            Taken::Waits
+        ));
+        pending.answer_owed = false;
+        assert!(matches!(
+            pending.poll(&open(), &unjudged, 3).as_slice(),
+            [(_, Taken::Given(Ask::Talk { .. }))]
+        ));
+        let taken = turns.request(&due, &open(), &unjudged, 3);
+        assert!(matches!(taken, Taken::Given(Ask::Talk { .. })), "{taken:?}");
+        assert_eq!(turns.now().voice.now.unwrap().id, "answer");
+        assert!(
+            turns
+                .now()
+                .voice
+                .waiting
+                .iter()
+                .any(|held| held.id == "timer")
+        );
+        assert!(turns.poll(&open(), &unjudged, 4).is_empty());
+        turns.outcome("timer", &Went::Did, &open(), 5);
+        assert!(turns.poll(&open(), &unjudged, 6).is_empty());
+        assert!(turns.has("story") && !turns.has("timer"));
+        turns.outcome("story", &Went::Did, &open(), 6);
+        turns.answering(None);
+        assert_eq!(turns.poll(&open(), &unjudged, 7).len(), 1);
     }
 
     /// On a lamp put to sleep a talk goes that a person set to sound at its time, and a warning, and no other.

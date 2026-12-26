@@ -1698,6 +1698,7 @@ impl Act {
                 Ok(voice) if voice.check().is_ok() => {
                     self.voice_at = now_us;
                     let line = voice.answers.as_deref();
+                    self.turns.answer_owed = voice.owed;
                     self.turns.answering(line.map(|line| (line, voice.at_us)));
                 }
                 Ok(_) => {}
@@ -1721,6 +1722,7 @@ impl Act {
         }
         if now_us.saturating_sub(self.voice_at) > STALE_US {
             // A voice gone answers nobody.
+            self.turns.answer_owed = false;
             self.turns.answering(None);
         }
         let gate = self.gate(now_us);

@@ -21,6 +21,10 @@ pub struct SpeakerPlay {
     /// How many samples of that ask came before this block. For a block lost on the way silence of
     /// its length is played, so that all after it sounds at its time.
     pub from: u64,
+    /// On a first block, the answer paused between sentences for this scheduled call.
+    /// It resumes from its own next sample after the call (contract 0.401).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before: Option<String>,
     /// Nothing more comes of it: with `from` and this block's samples, its whole length is known.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub last: bool,
@@ -74,6 +78,12 @@ impl SpeakerPlay {
             Some(of) => identifier(of, "of")?,
             None if self.drop => {}
             None => return invalid("sound says whose it is"),
+        }
+        if let Some(before) = &self.before {
+            identifier(before, "before")?;
+            if self.drop || self.from != 0 || self.of.as_ref() == Some(before) {
+                return invalid("only another ask's first block can go between sentences");
+            }
         }
         if self.drop && (self.last || !samples.is_empty()) {
             return invalid("a drop comes alone");
@@ -179,6 +189,7 @@ mod tests {
 
     fn play(of: Option<&str>, last: bool, drop: bool) -> SpeakerPlay {
         SpeakerPlay {
+            before: None,
             of: of.map(str::to_owned),
             from: 480,
             last,

@@ -1311,7 +1311,7 @@ export type SpeakerCheck = { id: string; verdict: string; reason: string; rise_d
 export type SpeakerCheckRequest = { id: string; occasion: string };
 
 /** The header of a block of the lamp's sound to play (`speaker/play`): `Audio::SPEAKER_SAMPLE_RATE` (24 kHz), one channel, signed 16 bits, low byte first. */
-export type SpeakerPlay = { of?: string | null; from: number; last?: boolean; drop?: boolean };
+export type SpeakerPlay = { of?: string | null; from: number; before?: string | null; last?: boolean; drop?: boolean };
 
 /** What of an ask was heard, and when (`speaker/played`): about every 20 ms while it sounds, and as it ends. */
 export type SpeakerPlayed = { of?: string | null; from: number; to: number; start_us: number; end_us: number; level: number; coming?: Array<number>; ended?: PlayedEnd | null };

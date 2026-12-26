@@ -467,8 +467,45 @@ impl Desk {
             .is_some_and(|hold| !maybe(hold) && hold.holds(whose, Output::Speak))
     }
 
+    /// A due call can be made while the story sounds. Don't hand over
+    /// the following sentence until that call ends. The story keeps its
+    /// place, its marks, its answer and its one eventual outcome.
+    fn between_sentences(&mut self) {
+        let Some((story, rest)) = self.asks.split_first_mut() else {
+            return;
+        };
+        story.words.way.through = None;
+        if story.begun.is_none()
+            || story.ended_by.is_some()
+            || !story.ask.answers()
+            || story.ask.answers_nobody
+            || story.words.way.ended().is_some()
+        {
+            return;
+        }
+        let Some(at) = rest.iter().position(|call| {
+            call.ask.rings
+                && call.ask.answers_nobody
+                && call.ask.whose == ActFor::Person
+                && call.ended_by.is_none()
+                && call.words.way.due().is_some_and(|b| !b.header.drop)
+        }) else {
+            return;
+        };
+        let Some(end) = story.words.next_sentence() else {
+            return;
+        };
+        if story.words.way.heard() < end {
+            story.words.way.through = Some(end);
+            return;
+        }
+        rest[at].words.way.before = Some(story.ask.id.clone());
+        self.asks[..=at + 1].rotate_right(1);
+    }
+
     /// The talk that sounds, for the service and the speaker.
     pub fn sounding(&mut self) -> Option<&mut Talk> {
+        self.between_sentences();
         let quiet = self.quiet(self.asks.first()?);
         let first = self.asks.first_mut()?;
         (!quiet).then_some(&mut first.words)

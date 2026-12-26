@@ -235,6 +235,23 @@ impl Talk {
         }
     }
 
+    /// The next complete sentence we can still yield at. The service also
+    /// cuts off a few opening words for a quick start. That isn't a sentence.
+    pub(crate) fn next_sentence(&self) -> Option<u64> {
+        let mut to = 0;
+        for (n, part) in self.parts[..self.sounds].iter().enumerate() {
+            to += part.samples;
+            if to > 0
+                && to >= self.way.sent
+                && (self.written.is_none() || n + 1 < self.parts.len())
+                && part.words.trim_end().ends_with(Cut::sentence_end)
+            {
+                return Some(to);
+            }
+        }
+        None
+    }
+
     /// What is whole up to here goes on to the speaker, one part after another.
     fn sound_on(&mut self) {
         while let Some(part) = self.parts.get_mut(self.sounds) {
