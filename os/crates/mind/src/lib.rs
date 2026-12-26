@@ -2549,7 +2549,7 @@ impl Mind {
                 .enumerate()
                 .filter(|(_, (call, _))| undone::lasts(&call.name))
                 .map(|(at, (call, (asked, result)))| {
-                    let mut kept = result.clone();
+                    let mut kept = acts::kept_for_later(result.clone());
                     if call.name == tasks::START_TASK && result["state"].is_string() {
                         kept["ask"] = answer.ask_id(at).into();
                     }
@@ -3161,6 +3161,7 @@ impl Mind {
         // Each act its actor took: where its result is, and its ask's id.
         let mut awaited = Vec::new();
         let mut ask_them = Vec::new();
+        let mut wishes_now = None;
         for (at, call) in calls.iter().enumerate() {
             answer.asking = at;
             if call.name == acts::STOP {
@@ -3435,6 +3436,16 @@ impl Mind {
                     if name == remembered::CORRECT && result["ok"] == true {
                         result[acts::WAS] = put_aside(&result, &answer.kept);
                     }
+                    // Its list was told before one on it was changed, by an answer before or a call beside
+                    // this one. Memory tells the list after each change and before it takes the next ask.
+                    if [acts::FROM_NOW_ON, acts::NOT_ANY_MORE].contains(&name.as_str())
+                        && result["why"] == pai_msgs::memory_asked::CHANGED_SINCE
+                    {
+                        let whose = self.who_said_it(answer).await;
+                        let now = self.remembered(whose.clone()).await;
+                        acts::list_now(&mut result, &now.wishes());
+                        wishes_now = Some(now.takes_back(whose.as_deref()));
+                    }
                     // An act its actor took ends with an outcome under the ask's id; one refused
                     // has none, and neither has a read (`list_reminders`): it is told at once.
                     if act.is_some() && result["ok"] == true && has_outcome(&calls[at].name) {
@@ -3503,6 +3514,10 @@ impl Mind {
                     .begun
                     .extend(call.args["name"].as_str().map(str::to_owned));
             }
+        }
+        // The other calls of this round named the list as it was told them.
+        if let Some(now) = wishes_now {
+            answer.wishes = now;
         }
         // Called once more in a later round, it is told this ([`asked_first::once_only`]).
         for (_, at, came) in &mut answer.came_of_yes {
