@@ -2991,7 +2991,7 @@ async fn whether_a_skill_fits_is_asked_once_for_each_change() {
 async fn the_lamps_own_doing_never_asks_whether_a_skill_fits() {
     let water = skill("sip-of-water", "A hint to drink.", &[], false);
     let (model, mut stream) = Picks::stream(&[], &[water]);
-    let world = |share: u64, doing: bool, people: Value, air: &str| {
+    let world = |share: u64, doing: bool, people: serde_json::Value, air: &str| {
         let doing = if doing {
             json!([{"who": "body", "what": "nod", "since_us": 1_000_000}])
         } else {
@@ -3000,7 +3000,7 @@ async fn the_lamps_own_doing_never_asks_whether_a_skill_fits() {
         let world = json!({"people": people, "air": {"feel": air}, "self": {"doing": doing,
             "posture": {"stand": "rising", "share": share, "since_us": 1_000_000}}});
         View {
-            now: Now::of(&world),
+            now: pai_mind::now::Now::of(&world),
             world,
             ..awake()
         }
