@@ -212,8 +212,10 @@ impl Now {
             }
         }
         if let Some(since) = self.told_to_wait {
+            // Told only that nobody had spoken since, the thinking took up the story by itself a minute later, 27 of 52
+            // times; told whose it is to say, 0 of 52 (Builder 4's count on #12964, 26 Dec).
             text.push_str(&format!(
-                "Someone told you to wait, {} ago, and nobody spoke to you after that until now.\n",
+                "Someone told you to wait, {} ago, and nobody has told you to go on since. When to go on is theirs to say.\n",
                 long(since)
             ));
         }

@@ -4433,8 +4433,8 @@ fn the_moment_says_what_still_waits_for_its_turn() {
     assert_eq!(told.words(now), "");
 }
 
-/// Told to wait, it knows since when, and that nobody has said more since (contract 0.346): whether to
-/// ask if it should go on is its own to judge.
+/// Told to wait, it knows since when, and that nobody has told it to go on (contract 0.346): that is theirs
+/// to say, and whether to ask them is its own to judge.
 #[test]
 fn the_moment_says_that_it_was_told_to_wait() {
     use crate::stream::Now;
@@ -4443,7 +4443,7 @@ fn the_moment_says_that_it_was_told_to_wait() {
         |signals: serde_json::Value| Now::of(&json!({"self": {}, "signals": signals})).words(now);
     assert_eq!(
         words(json!({"told_to_wait": {"line": "l-2", "since_us": now - 40_000_000}})),
-        "Someone told you to wait, 40 s ago, and nobody spoke to you after that until now.\n"
+        "Someone told you to wait, 40 s ago, and nobody has told you to go on since. When to go on is theirs to say.\n"
     );
     assert_eq!(words(json!({})), "");
 }
