@@ -3580,10 +3580,7 @@ impl Mind {
             };
             let judging = match begun {
                 Some(judging) => Some(judging),
-                None => {
-                    let open = &answer.was_asked;
-                    self.judging(&asked, open, words.clone()).await
-                }
+                None => self.judging(&asked, words.clone()).await,
             };
             each.extend(judging.map(|judging| (asked, words, judging)));
         }
