@@ -68,7 +68,7 @@ lý do nó không bắt đầu, có trên `robot/outcome` như của một yêu 
 
 pai-act (lớp hành động, bên ghi duy nhất các lệnh của các phần, cho cả hai nửa của mind) được gọi `tasks/status`, `tasks/prepare` và
 `tasks/run` bên cạnh Voice, theo đường của Voice; không gọi `tasks/cancel`.
-pai-mind chỉ được đọc `tasks/targets`, không gì khác, cho `status` của nó.
+pai-mind chỉ được đọc hai thứ: `tasks/targets` cho `status` của nó, và `tasks/get_observation` để có trọn lời cuối của việc một người đã nhờ, khi `tasks/progress` chỉ có phần đầu ([0.312](../contract/0.312.md)).
 Voice tự giữ lời đồng ý trước một confirm. Với pai-act (chuyển điều
 luồng suy nghĩ muốn làm, mà luồng bước theo mọi thứ nó nghe và thấy), pai-tasks
 tự kiểm: confirm của nó bị từ chối, `dropped` kèm mã, trừ khi task do pai-act

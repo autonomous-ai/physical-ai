@@ -27,7 +27,7 @@
 //!   was written before that, or before memory forgot something, is written anew.
 //! - When the model had no words for it, or kept quiet, the next ask is said in plain ones, made from the person's.
 //!   So it is while the voice's own service is away (`voice/link`): those are rendered already.
-use crate::acts::{SCHEDULE_CALL, WORK_TOLD};
+use crate::acts::{SCHEDULE_CALL, WORK_TOLD, WORK_WORD};
 use crate::held::split;
 use crate::model::Ask;
 use crate::timers::To;
@@ -771,7 +771,11 @@ impl Mind {
                 word: *word,
                 person: work.person.clone(),
             };
-            let item = work_item(work, there(work) == Some(true));
+            let theirs = there(work) == Some(true);
+            let mut item = work_item(work, theirs);
+            if theirs && let Some(whole) = self.whole_word(work, *word) {
+                item["text"] = json!(whole);
+            }
             let one = Owed::new(of, begins.clone(), item);
             let one = one.before(&world, &at_act);
             self.owe(|of| matches!(of, Of::Work { .. }), Some(one));
@@ -787,6 +791,34 @@ impl Mind {
                 eprintln!("pai-mind: {ask}: said, and pai-tasks isn't told yet: {why}");
             }
         }
+    }
+
+    /// The whole of what `work` said last, if `tasks/progress` has only its beginning. Without an
+    /// answer the beginning is told, as what it is.
+    fn whole_word(&self, work: &TaskWork, word: u64) -> Option<String> {
+        if !work.note_is_cut() {
+            return None;
+        }
+        let call = format!("work-word-{}", clock::now_us());
+        let asked = json!({"id": work.id, "observation_id": word});
+        let said = match self.actors.ask(WORK_WORD, &call, &asked) {
+            Ok(said) => said,
+            Err(why) => {
+                eprintln!(
+                    "pai-mind: work {}: its whole word isn't read: {why}",
+                    work.id
+                );
+                return None;
+            }
+        };
+        // What it asks while it waits, as `pai-tasks` gives the note.
+        let of = if work.waits_for.is_some() {
+            "ask"
+        } else {
+            "answer"
+        };
+        let whole = said["data"][of].as_str().map(str::trim);
+        whole.filter(|whole| !whole.is_empty()).map(str::to_owned)
     }
 
     /// Lets go of what is owed `of` such, and keeps `one` instead.
@@ -989,6 +1021,12 @@ mod tests {
         voice_asks: Mutex<Vec<String>>,
     }
 
+    /// An answer longer than `tasks/progress` gives.
+    const LONG: &str = "There are ten night trains to Hanoi: 18:05 with beds, 18:40 with seats only, 19:20 \
+        with beds, 19:55 with seats only, 20:30 with beds and a dining car, 21:10 with beds, 21:45 with \
+        seats only, 22:20 with beds, 23:00 with seats only, and the last at 23:55 with beds. The 20:30 is \
+        the quickest, and the 18:40 is the cheapest by a third. All of them run every day of the week.";
+
     struct Eyes(Arc<Room>);
     impl Senses for Eyes {
         fn world(&self) -> Option<Value> {
@@ -1023,7 +1061,14 @@ mod tests {
     struct Hands(Arc<Room>);
     impl acts::Actors for Hands {
         fn ask(&self, service: acts::Service, _: &str, body: &Value) -> Result<Value, String> {
-            assert!([SCHEDULE_CALL, WORK_TOLD].contains(&service));
+            assert!([SCHEDULE_CALL, WORK_TOLD, WORK_WORD].contains(&service));
+            if service == WORK_WORD {
+                assert_eq!(body, &json!({"id": 12, "observation_id": 3}));
+                return match self.0.no_schedule.load(Ordering::SeqCst) {
+                    true => Err("no_answer".into()),
+                    false => Ok(json!({"id": 12, "data": {"ask": "Trains?", "answer": LONG}})),
+                };
+            }
             if self.0.no_schedule.load(Ordering::SeqCst) {
                 return Err("no_answer".into());
             }
@@ -1524,6 +1569,26 @@ mod tests {
         mind.work(&works(None));
         assert!(mind.owed.lock().unwrap().is_empty());
         assert_eq!(room.asked.lock().unwrap().len(), before);
+    }
+
+    /// A list of ten trains is told as all ten: `tasks/progress` has only its beginning, and the
+    /// whole is read before it is told. A lamp whose tasks part doesn't answer tells the beginning.
+    #[tokio::test]
+    async fn a_long_answer_is_read_whole_before_it_is_told() {
+        for answers in [true, false] {
+            let (room, mind, model) = lamp(vec![Turn::says(&["The last one is at 23:55."])]);
+            ana_there(&room);
+            room.no_schedule.store(!answers, Ordering::SeqCst);
+            let mut works = works(Some(3));
+            let cut = LONG.chars().take(pai_msgs::TASK_WORK_MOST_CHARS - 1);
+            works.tasks[0].note = Some(cut.chain(['…']).collect());
+            mind.work(&works);
+            let asked = room.asked.lock().unwrap()[0].clone();
+            assert!(worded(&mind, &asked).await.said);
+            let told = model.asked()[0].messages.last().unwrap().to_string();
+            assert_eq!(told.contains("every day of the week"), answers, "{told}");
+            assert!(told.contains("trains to Hanoi"), "{told}");
+        }
     }
 
     /// "Is it done?", asked as it ends: the answer tells it, so it isn't told a second time. An
