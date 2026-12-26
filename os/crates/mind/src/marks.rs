@@ -41,6 +41,10 @@ const fn said_how(kind: FeltKind) -> &'static str {
 pub enum Marked {
     /// An act of the library, by its name.
     Act(String),
+    /// The act a feeling makes where it is named, chosen here ([`Marked::gesture`]) and never written. It
+    /// moves alone: the feeling has a light of its own (`pai-expression`), and with the act's the ring
+    /// told it twice, the second time as the words ended.
+    Shown(String),
     Light(&'static str),
     /// A name from the same vocabulary as the thinking, never an act inferred from its words.
     Feel(String),
@@ -75,7 +79,7 @@ pub fn at_word<'a>(
         && now != *held
         && let Some(gesture) = mark.gesture(acts)
     {
-        if let Marked::Act(name) = &gesture {
+        if let Marked::Shown(name) = &gesture {
             made = Some(name.clone());
         }
         *mark = gesture;
@@ -171,17 +175,19 @@ impl Marked {
         let kind = pai_msgs::FeelAsk::named(name)??;
         let has = |name: &str| acts.acts.iter().any(|act| act.name == name);
         let nearest = pai_expression::gesture::nearest_there(kind.dials(), has);
-        nearest.first().map(|name| Self::Act((*name).to_owned()))
+        nearest.first().map(|name| Self::Shown((*name).to_owned()))
     }
 
     /// Only acts and lights go with a voice cue. A feeling has no phrase to wait for.
     pub fn timed(&self) -> bool {
-        matches!(self, Self::Act(_) | Self::Light(_))
+        matches!(self, Self::Act(_) | Self::Shown(_) | Self::Light(_))
     }
 
     /// How the voice says the phrase it stands before, when it is an act whose file says so.
     pub fn voice(&self, acts: &ActLibrary) -> Option<String> {
-        let Self::Act(name) = self else { return None };
+        let (Self::Act(name) | Self::Shown(name)) = self else {
+            return None;
+        };
         let act = acts.acts.iter().find(|act| act.name == *name)?;
         act.voice.clone()
     }
@@ -190,7 +196,9 @@ impl Marked {
     /// has no actor outcome (0.175).
     pub fn act(&self) -> Option<crate::Act> {
         match self {
-            Self::Act(name) => Some(crate::Act::new("body", "move", Some(name.clone()))),
+            Self::Act(name) | Self::Shown(name) => {
+                Some(crate::Act::new("body", "move", Some(name.clone())))
+            }
             Self::Light(name) => Some(crate::Act::new("light", "light", Some((*name).to_owned()))),
             Self::Feel(_) | Self::Quiet => None,
         }
@@ -200,7 +208,7 @@ impl Marked {
     /// quiet.
     pub fn request(&self, id: String, cause: &str, when: Option<ActPhrase>) -> Option<ActRequest> {
         let (kind, what) = match self {
-            Self::Act(name) => (ActionKind::Act, name.as_str()),
+            Self::Act(name) | Self::Shown(name) => (ActionKind::Act, name.as_str()),
             Self::Light(name) => (ActionKind::Light, *name),
             // The complete line supplies the strength once its moves are known.
             Self::Feel(name) => (ActionKind::Feel, name.as_str()),
@@ -217,7 +225,10 @@ impl Marked {
                 kind,
                 what: what.to_owned(),
                 answers: None,
-                args: Default::default(),
+                args: match self {
+                    Self::Shown(_) => [(ActRequest::MOVES_ALONE.to_owned(), true.into())].into(),
+                    _ => Default::default(),
+                },
             },
             when: when.filter(|_| self.timed()).map(ActWhen::Phrase),
             withheld: None,
@@ -466,7 +477,7 @@ fn written(bits: Vec<Bit>) -> String {
     let write = |bit| match bit {
         Bit::Text(text) => text,
         Bit::Mark(Marked::Feel(name)) => format!("<feel {name}> "),
-        Bit::Mark(Marked::Act(name)) => format!("<{name}> "),
+        Bit::Mark(Marked::Act(name) | Marked::Shown(name)) => format!("<{name}> "),
         Bit::Mark(Marked::Light(name)) => format!("<{name}> "),
         Bit::Mark(Marked::Quiet) => format!("<{QUIET}> "),
     };
