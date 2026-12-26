@@ -84,7 +84,7 @@ pai-bus --root BUS pub light/command latest '{"on":true,"colour":"blue","level":
 
 After the second command, `person` in `light/show` is that blue light.
 
-The scene that exercises it best is `python3 os/tools/brain-v3-acceptance/run-scene.py thought-step`. Someone arrives and the stream asks for a warm light and a look. It checks that `light/show` carries that request, and that it ends with one `robot/outcome`. It needs no key: the models are scripted.
+The scene that exercises it best is `python3 os/tools/brain-v3-acceptance/run-scene.py thought-step`. Someone arrives and the stream asks for a warm light and a look. It checks that `light/show` carries that request, and that it has one end on `act/progress`. It needs no key: the models are scripted.
 
 ## Start reading here
 
