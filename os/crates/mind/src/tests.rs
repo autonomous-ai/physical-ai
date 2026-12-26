@@ -8652,6 +8652,24 @@ fn the_linked_accounts_are_asked_of_the_program_that_keeps_them() {
     assert_eq!(serving.join().unwrap(), ["l-1", "l-2"]);
 }
 
+/// The area a person set, until they clear it.
+#[test]
+fn the_set_area_is_read_from_the_bus_until_it_is_cleared() {
+    use pai_msgs::SetupPlace;
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let senses = bus_door::BusSenses::new(bus.clone());
+    assert_eq!(senses.area(), None);
+    let mut setup = bus
+        .publisher_declared(SetupPlace::TOPIC, &SetupPlace::declaration(), "setup")
+        .unwrap();
+    for name in [Some("Ba Dinh, Hanoi".to_owned()), None] {
+        let set = SetupPlace { name: name.clone() };
+        setup.publish_json(pai_bus::monotonic_us(), &set).unwrap();
+        assert_eq!(senses.area(), name);
+    }
+}
+
 /// The settings and the reports as their programs keep them on the bus; the computer is away with
 /// no `pai-tasks` there.
 #[test]
