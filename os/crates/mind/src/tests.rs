@@ -5190,6 +5190,8 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         was_asked: None,
         their_yes: None,
         several: crate::whose::Several::default(),
+        asking: 0,
+        came_of_yes: Vec::new(),
         work_stopped: Vec::new(),
         person: None,
         face_n: None,
@@ -20259,6 +20261,45 @@ async fn everything(
     (stage, given.collect())
 }
 
+/// Called once more in the same answer, it is told what came of their yes, and nothing is asked of memory a
+/// second time: that nothing went, or it would say that all of it had.
+#[tokio::test]
+async fn called_again_after_their_yes_it_is_told_what_came_of_it() {
+    for (memory, came, not) in [
+        (
+            json!({"ok": false}),
+            "no word that anything is gone",
+            "what they told you and asked of you",
+        ),
+        (
+            json!({"ok": true}),
+            "what they told you and asked of you",
+            "no word that anything is gone",
+        ),
+    ] {
+        let mut talk = yes_to_it();
+        let again = Turn::says(&[]).calling(acts::FORGET_ME, json!({}));
+        talk.1.insert(5, again);
+        let (stage, given) = everything(memory, Ok(json!({"ok": true})), &talk).await;
+        let forgets = (stage.asked().iter())
+            .filter(|asked| asked.0 == acts::MEMORY_FORGET)
+            .count();
+        assert_eq!(forgets, 1);
+        let told = given.iter().find(|told| told.contains("a second time"));
+        let told = told.expect("the second call is told of the first");
+        let last = &told[told.rfind("\"role\":\"assistant\"").unwrap()..];
+        assert!(last.contains(came) && !last.contains(not), "{last}");
+    }
+}
+
+/// Two calls of one round: which of them it was done with is said, and not that it was done.
+#[test]
+fn a_call_made_twice_at_once_is_not_told_as_done() {
+    let told = crate::asked_first::once_only(None);
+    assert_eq!(told["ok"], false, "{told}");
+    assert!(told["next"].as_str().unwrap().contains("your other call"));
+}
+
 /// Whoever speaks after the answer cannot become the person who set the lamp up.
 #[tokio::test]
 async fn the_setup_answer_is_theirs_even_when_somebody_else_spoke_last() {
@@ -20837,7 +20878,7 @@ async fn a_skill_that_asks_them_is_told_their_yes_or_no_alone() {
                 after.contains(FOLD) && after.contains("tool_call_id"),
                 "{after}"
             );
-            assert!(given(5).contains("Done already"), "{}", given(5));
+            assert!(given(5).contains("You called this already"), "{}", given(5));
         }
     }
 }

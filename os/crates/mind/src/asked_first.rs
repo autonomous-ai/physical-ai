@@ -449,9 +449,20 @@ pub fn ask_them(mut began: Value, whether: &str) -> Value {
     began
 }
 
-/// What the model is told when it calls once more what was just done with their yes.
-pub fn done_already() -> Value {
-    json!({"ok": true, "now": "Done already, with their yes: once is enough."})
+/// What the model is told when it calls once more what their answer has let happen in this very
+/// answer: what `came` of it then, which may be that it failed. With none yet, both calls are of one round.
+pub fn once_only(came: Option<&Value>) -> Value {
+    let Some(came) = came else {
+        let mut told = crate::acts::not_taken("called_twice");
+        told["next"] = "It is done once: what came of it stands with your other call.".into();
+        return told;
+    };
+    let mut told = came.clone();
+    told["again"] =
+        "You called this already after their answer, and it isn't done a second time. This is \
+                     what came of it."
+            .into();
+    told
 }
 
 /// The same function, as the model is given it: told that it asks them.

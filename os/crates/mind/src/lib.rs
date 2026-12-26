@@ -2142,6 +2142,8 @@ impl Mind {
             reads: None,
             started: asked,
             which: None,
+            asking: 0,
+            came_of_yes: Vec::new(),
             work_stopped: Vec::new(),
             asks_first: None,
             was_asked: None,
@@ -3059,6 +3061,7 @@ impl Mind {
         let mut awaited = Vec::new();
         let mut ask_them = Vec::new();
         for (at, call) in calls.iter().enumerate() {
+            answer.asking = at;
             if call.name == acts::STOP {
                 results.push(stopped.clone());
                 continue;
@@ -3258,8 +3261,8 @@ impl Mind {
                             ask_them.push((results.len(), whether));
                             None
                         }
-                        Yes::Already => {
-                            results.push(asked_first::done_already());
+                        Yes::Already(told) => {
+                            results.push(told);
                             continue;
                         }
                         Yes::Cut => {
@@ -3395,6 +3398,12 @@ impl Mind {
                     .extend(call.args["name"].as_str().map(str::to_owned));
             }
         }
+        // Called once more in a later round, it is told this ([`asked_first::once_only`]).
+        for (_, at, came) in &mut answer.came_of_yes {
+            if came.is_none() {
+                *came = results.get(*at).cloned();
+            }
+        }
         results
     }
 
@@ -3502,7 +3511,7 @@ impl Mind {
         let yes = self.their_yes(call, asked, turn, answer);
         match yes {
             Yes::Said => {}
-            Yes::Already => return asked_first::done_already(),
+            Yes::Already(told) => return told,
             Yes::Cut => return acts::not_taken(rules::why::CUT),
             Yes::AskFirst | Yes::SaidNo | Yes::TooSoon => {
                 let page = self.remembered(Some(person)).await.person;
@@ -3550,7 +3559,10 @@ impl Mind {
             && asked.whose == whose
         {
             if *done {
-                return Yes::Already;
+                let mut came = answer.came_of_yes.iter();
+                let came = came.find(|(of, ..)| of == asked);
+                let came = came.and_then(|(.., came)| came.as_ref());
+                return Yes::Already(asked_first::once_only(came));
             }
             if answer.out.is_closed() || self.newest.load(Ordering::SeqCst) != turn {
                 return Yes::Cut;
@@ -3558,6 +3570,8 @@ impl Mind {
             too_soon = *reply == Reply::TooSoon;
             if !too_soon {
                 *done = true;
+                let at = answer.asking;
+                answer.came_of_yes.push((asked.clone(), at, None));
                 self.answered_first(asked);
                 return match reply {
                     Reply::Yes => Yes::Said,
@@ -3865,7 +3879,7 @@ impl Mind {
                 let yes = self.their_yes(&call, asked, turn, answer);
                 let not_yet = match yes {
                     Yes::Said => None,
-                    Yes::Already => Some(asked_first::done_already()),
+                    Yes::Already(told) => Some(told),
                     Yes::Cut => Some(acts::not_taken(rules::why::CUT)),
                     Yes::AskFirst | Yes::SaidNo | Yes::TooSoon => {
                         let will = format!("The skill \"{work}\" is deleted for good.");
@@ -4483,8 +4497,8 @@ enum Yes {
     Said,
     /// They said no, to a skill that is told so too ([`acts::ASKS_THEN`]).
     SaidNo,
-    /// It was done with it in this very answer.
-    Already,
+    /// It was done with it in this very answer: what the model is told of that.
+    Already(Value),
     /// More was said since, or the voice let the answer go.
     Cut,
     /// They haven't said it: they are asked in this answer.
@@ -4535,6 +4549,11 @@ struct Answer {
     was_asked: Option<Asked>,
     /// What they answered in this answer, what that was to it, and whether it has been done.
     their_yes: Option<(Asked, Reply, bool)>,
+    /// Which call of its round is being asked for, from 0.
+    asking: usize,
+    /// What came of each question they answered, once that was acted on: by which call of its round, and
+    /// what the model was told of it at the round's end.
+    came_of_yes: Vec<(Asked, usize, Option<Value>)>,
     /// The work this answer has stopped, by its number; none for the only one that was going. The world
     /// view may still have it as going.
     work_stopped: Vec<Option<u64>>,
