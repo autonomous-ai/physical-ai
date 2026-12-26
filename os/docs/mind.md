@@ -520,6 +520,12 @@ the person no second wait. That ask is made of what it would be made of after th
 said, done, kept or written in the day's record, and work that waits for a yes still waits. A yes goes on from what
 the model has written by then.
 
+**Begun over the answer before it** (contract [0.405](contract/0.405.md)): the voice stands still while somebody speaks, and tells how
+much of that answer was heard only once their line is settled. So the talk begun at the pause is told it from where the voice stands
+(`silent` and `heard` on `voice/now`): what they heard, what they didn't, and that nobody heard any of it, so that the line before waits
+with this one. It is only looked at: said to somebody else, the answer goes on, and nothing of this is kept. Where the end turns
+out another one, the line is asked anew (`the_last_answer`, `an_older_line`).
+
 A begun talk that isn't used is one more call of the model, thrown away. The journal says so, with why:
 `not_called` (the answer was no, or there was none), `ended` (a stop, a mute, a forget, or it was answered along with a newer
 line), `answered` (the line had its answer already), `no_words` (its second reading found none), `said_on` (begun at a pause,

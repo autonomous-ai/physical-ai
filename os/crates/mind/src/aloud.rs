@@ -489,6 +489,26 @@ pub(crate) struct Waiting {
     decided: bool,
 }
 
+/// The answer the voice has, until that is over.
+pub(crate) struct OnItsWay {
+    /// The line it answers.
+    line: String,
+    /// The lines that wait no more, as the voice took its first words.
+    taken: Vec<Waiting>,
+}
+
+/// What the end of the answer before would tell the next line, were it to come now: the voice stands still in it, as
+/// somebody speaks. Only looked at: they may be speaking to somebody else, and then it goes on.
+pub(crate) struct Stands {
+    cut: CutHeard,
+    /// Its lines, which wait again when nobody heard any of it.
+    waiting: Vec<Waiting>,
+    /// What was heard of it, among the lamp's last lines.
+    pub(crate) said: Option<crate::Own>,
+    /// The decision whose words the person cuts, if any of them were heard.
+    pub(crate) decision: Option<String>,
+}
+
 /// How the model's words for a talk ended: `None` inside when the usage limit gave no time.
 pub(crate) struct Written {
     pub end: AnswerEnd,
@@ -596,16 +616,59 @@ impl Mind {
         }
     }
 
-    /// `line` with the older ones that still wait, as [`Self::answer_aloud`] would answer it now.
-    pub(crate) fn with_the_waiting(&self, line: Line) -> Line {
+    /// Where the voice stands still in the answer before, while somebody speaks. None while it sounds, once it is
+    /// over, or where the voice doesn't say; nor of an answer to `line` itself, the one they are saying.
+    pub(crate) fn stands(&self, line: &str) -> Option<Stands> {
+        let theirs = line;
+        let (line, at) = self.senses.silent()?;
+        let on_its_way = self.on_its_way.lock().ok()?;
+        let mut way = on_its_way.iter();
+        let way = way.find(|way| way.line == line && line != theirs)?;
+        let said = at.zip(self.held.words_of(&line)).map(|(at, (_, words))| {
+            let (heard, rest) = crate::held::split(&words, at);
+            let secret = self.untold([&line]);
+            crate::Own {
+                ago: Duration::ZERO,
+                theirs: false,
+                by: crate::Sayer::default(),
+                text: secret.map_or(heard, |secret| secret.told()).to_owned(),
+                cut: !rest.is_empty(),
+                as_is: false,
+                of: vec![line.clone()],
+                unheard: if secret.is_some() { "" } else { rest }.to_owned(),
+            }
+        });
+        Some(Stands {
+            waiting: at.map_or_else(|| way.taken.clone(), |_| Vec::new()),
+            cut: CutHeard {
+                line,
+                heard: at.unwrap_or(0),
+                unheard: at.is_none(),
+            },
+            said: said.filter(|own| !own.text.is_empty() || !own.unheard.is_empty()),
+            decision: at.and_then(|_| self.held.decision()),
+        })
+    }
+
+    /// `line` with the older ones that still wait, as [`Self::answer_aloud`] would answer it now, were the answer
+    /// before to end where it `stands`.
+    pub(crate) fn with_the_waiting(&self, line: Line, stands: Option<&Stands>) -> Line {
         let mut lines = self.all_waiting();
+        for again in stands.iter().flat_map(|stands| &stands.waiting) {
+            if !lines.iter().any(|one| one.line == again.line.line) {
+                lines.push(again.line.clone());
+            }
+        }
+        lines.sort_by_key(|line| line.start_us);
         lines.retain(|one| one.line != line.line && one.start_us < line.start_us);
         lines.push(line.clone());
         let mut line = together(&lines).unwrap_or(line);
-        if let Ok(Some(cut)) = self.last_cut.lock().as_deref() {
+        if let Some(stands) = stands {
+            line.cut = Some(stands.cut.clone());
+        } else if let Ok(Some(cut)) = self.last_cut.lock().as_deref() {
             line.cut = Some(cut.clone());
+            self.held.told_unheard(line.cut.as_ref());
         }
-        self.held.told_unheard(line.cut.as_ref());
         line.care |= self.open_in_care(&line);
         line
     }
@@ -949,6 +1012,9 @@ impl Mind {
                 let lost =
                     said == Said::Nothing && !newest() && !ended() && self.held.has_acted(&answers);
                 self.keep_cut(&answers, if lost { Said::Unheard } else { said });
+                if let Ok(mut way) = self.on_its_way.lock() {
+                    way.take_if(|way| way.line == answers);
+                }
                 self.keep_said(&answers, said_us, said);
                 let _ = over_tx.send(match said {
                     Said::Whole => Some(AnswerOver::Whole),
@@ -1306,6 +1372,12 @@ impl Mind {
                         Instant::now() + Duration::from_micros(crate::acts::ANSWER_START_WITHIN_US);
                     if part == 1 {
                         *taken = self.answered(talk.lines);
+                        if let Ok(mut way) = self.on_its_way.lock() {
+                            *way = Some(OnItsWay {
+                                line: talk.answers.to_owned(),
+                                taken: taken.clone(),
+                            });
+                        }
                     }
                 }
                 Ok(()) => {}

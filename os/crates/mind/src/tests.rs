@@ -12265,6 +12265,8 @@ fn what_waits_for_the_voice_beside_an_answer_is_read_off_the_bus() {
             answers,
             at_us,
             owed: false,
+            silent: false,
+            heard: None,
         };
         voice.publish_json(at_us, &said).unwrap();
         let voice = ActQueue {
@@ -12306,15 +12308,26 @@ fn an_answer_that_is_owed_isnt_with_the_voice() {
     let mut voice = bus
         .publisher_declared(VoiceNow::TOPIC, &VoiceNow::declaration(), "voice")
         .unwrap();
-    for owed in [true, false] {
+    for (owed, silent, heard) in [
+        (true, false, None),
+        (false, false, None),
+        (false, true, None),
+        (false, true, Some(14)),
+    ] {
         let at_us = bus.now().monotonic_us;
         let answers = Some("h-1.2-3".to_owned());
         let now = VoiceNow {
             answers,
             at_us,
             owed,
+            silent,
+            heard,
         };
         voice.publish_json(at_us, &now).unwrap();
+        assert_eq!(
+            senses.silent(),
+            silent.then(|| ("h-1.2-3".to_owned(), heard))
+        );
         assert_eq!(senses.answering_now().as_deref(), Some("h-1.2-3"));
         assert_eq!(senses.voice_has("h-1.2-3"), !owed);
         assert!(!senses.voice_has("h-1.2-4"));
@@ -12547,6 +12560,10 @@ struct Room {
     answering: Mutex<Option<String>>,
     /// The voice has none of the answer to that line: it only owes it.
     owed: std::sync::atomic::AtomicBool,
+    /// The answer to that line stands still, and so much of it was heard.
+    silent: Mutex<Option<Option<u32>>>,
+    /// What the voice has told of its own lines.
+    told: Mutex<Vec<Own>>,
     /// Something a person asked for has the voice's turn, or waits for it.
     beside: std::sync::atomic::AtomicBool,
     /// How many pictures were asked for.
@@ -12605,6 +12622,9 @@ impl Senses for Room {
     fn voice_has(&self, line: &str) -> bool {
         !self.owed.load(Ordering::SeqCst) && self.answering_now().as_deref() == Some(line)
     }
+    fn silent(&self) -> Option<(String, Option<u32>)> {
+        self.answering_now().zip(*self.silent.lock().unwrap())
+    }
     fn asked_beside(&self, _line: &str) -> bool {
         self.beside.load(Ordering::SeqCst)
     }
@@ -12619,7 +12639,12 @@ impl Senses for Room {
             of: Vec::new(),
             unheard: String::new(),
         };
-        self.quiet_now.then_some(said).into_iter().collect()
+        let told = self.told.lock().unwrap().clone();
+        self.quiet_now
+            .then_some(said)
+            .into_iter()
+            .chain(told)
+            .collect()
     }
 }
 
@@ -17944,6 +17969,128 @@ async fn a_begun_talk_knows_what_became_of_the_answer_before() {
         asked_times(&model, 2).await;
         mind.hear_aloud(next).await.expect("answered");
         assert_eq!(model.asked().len(), 2, "{went:?}");
+    }
+}
+
+/// The voice's end of the say of `words`, once it was asked, and the line it tells then of what was heard.
+async fn the_voice_ends(
+    stage: &Stage,
+    room: &Room,
+    words: &str,
+    line: &str,
+    (went, heard): (Went, u32),
+) {
+    let (ask, cause) = loop {
+        let said = stage.said.lock().unwrap().clone();
+        match said.iter().position(|(_, text)| text == words) {
+            Some(at) => {
+                let causes = stage.said_causes.lock().unwrap().clone();
+                break (said[at].0.clone(), causes[at].clone());
+            }
+            None => tokio::time::sleep(Duration::from_millis(5)).await,
+        }
+    };
+    if went != Went::Dropped {
+        let (text, rest) = crate::held::split(words, heard);
+        room.told.lock().unwrap().push(Own {
+            ago: Duration::ZERO,
+            theirs: false,
+            by: Sayer::default(),
+            text: text.to_owned(),
+            cut: went == Went::Cut,
+            as_is: false,
+            of: vec![line.to_owned()],
+            unheard: rest.to_owned(),
+        });
+    }
+    *room.silent.lock().unwrap() = None;
+    *room.answering.lock().unwrap() = None;
+    let cut = went != Went::Did;
+    let end = json!({"ask": ask, "cause": cause, "who": "voice", "what": "say", "at_us": 1,
+        "took_ms": 1, "outcome": went, "heard": heard, "why": cut.then_some("user_interrupted"),
+        "by": cut.then_some("person")});
+    stage.outcomes.keep(serde_json::from_value(end).unwrap());
+}
+
+/// Somebody says the next thing while the lamp still answers the last: the voice stands still, and tells how far they
+/// heard it only once their line is settled. The talk begun at the pause is told that already, so it is the answer: six
+/// of 110 were thrown away for it (the test lamp, 26 Dec, #12992). Where the end is another one it is asked anew.
+#[tokio::test]
+async fn a_talk_begun_over_an_answer_is_told_where_that_stands() {
+    let words = "Once there was a ship. It sailed all night.";
+    for (begun, heard, end, asks) in [
+        (true, 18, (Went::Cut, 18), 2),
+        (true, 0, (Went::Cut, 0), 2),
+        (false, 0, (Went::Dropped, 0), 2),
+        // It went on beside a line of somebody else's meanwhile.
+        (true, 18, (Went::Cut, 26), 3),
+        (true, 18, (Went::Did, 35), 3),
+    ] {
+        let turns = vec![
+            Turn::says(&[words]),
+            Turn::says(&["Yes."]),
+            Turn::says(&["Yes."]),
+        ];
+        let (mind, model, room, stage, _) = in_a_room(Room::default(), None, turns);
+        let answered = tokio::spawn({
+            let (mind, story) = (mind.clone(), said_ago("h-1.2-3", "tell me a story", 2));
+            async move { mind.hear_aloud(story).await }
+        });
+        while mind.on_its_way.lock().unwrap().is_none() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        *room.answering.lock().unwrap() = Some("h-1.2-3".to_owned());
+        *room.silent.lock().unwrap() = Some(begun.then_some(heard));
+        let next = said_ago("h-1.2-4", "is it long?", 1);
+        mind.begin(next.clone(), &tokio::runtime::Handle::current());
+        asked_times(&model, 2).await;
+        let told = model.asked()[1].system.clone();
+        assert_eq!(told.contains("Once there was a ship."), begun, "{told}");
+        the_voice_ends(&stage, &room, words, "h-1.2-3", end).await;
+        let voice = the_voice_ends(&stage, &room, "Yes.", "h-1.2-4", (Went::Did, 4));
+        let (yes, ()) = tokio::time::timeout(Duration::from_secs(20), async {
+            tokio::join!(mind.hear_aloud(next), voice)
+        })
+        .await
+        .expect("it ends");
+        assert!(yes.is_some());
+        answered.await.unwrap();
+        assert_eq!(model.asked().len(), asks, "{begun} {heard} {end:?}");
+    }
+}
+
+/// They spoke to somebody else, and the answer went on to its end: that it stood still meanwhile leaves nothing behind.
+#[tokio::test]
+async fn an_answer_that_goes_on_is_told_to_nobody_as_cut() {
+    let words = "Once there was a ship. It sailed all night.";
+    for (begun, heard) in [(true, 18), (false, 0)] {
+        let turns = vec![
+            Turn::says(&[words]),
+            Turn::says(&["Here you go."]),
+            Turn::says(&["Three."]),
+        ];
+        let (mind, model, room, stage, _) = in_a_room(Room::default(), None, turns);
+        let answered = tokio::spawn({
+            let (mind, story) = (mind.clone(), said_ago("h-1.2-3", "tell me a story", 3));
+            async move { mind.hear_aloud(story).await }
+        });
+        while mind.on_its_way.lock().unwrap().is_none() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        *room.answering.lock().unwrap() = Some("h-1.2-3".to_owned());
+        *room.silent.lock().unwrap() = Some(begun.then_some(heard));
+        let salt = said_ago("h-1.2-4", "can you pass me the salt?", 2);
+        mind.begin(salt, &tokio::runtime::Handle::current());
+        asked_times(&model, 2).await;
+        mind.drop_begun("h-1.2-4", "not_called");
+        the_voice_ends(&stage, &room, words, "h-1.2-3", (Went::Did, 35)).await;
+        answered.await.unwrap();
+        let time = said_ago("h-1.2-5", "what time is it?", 0);
+        let voice = the_voice_ends(&stage, &room, "Three.", "h-1.2-5", (Went::Did, 6));
+        tokio::join!(mind.hear_aloud(time), voice);
+        let next = model.asked()[2].system.clone();
+        assert!(!next.contains("cut short"), "{next}");
+        assert!(!mind.held.nobody_heard("h-1.2-3"));
     }
 }
 

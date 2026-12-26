@@ -768,21 +768,27 @@ impl Serve {
         }
     }
 
-    /// Which person's line it answers, as that changes and once a second. While it is said the mind
+    /// Which person's line it answers, and where that answer stands still, as that changes and once a second. While it is said the mind
     /// knows that its answer is on its way, however long that takes, and takes nothing back.
     fn says_now(&mut self) -> io::Result<()> {
         let now_us = monotonic_us();
         let (answers, owed) = self.desk.answers().unzip();
         let owed = owed.unwrap_or(false);
+        let silent = self.desk.silent();
         let every = VoiceNow::EVERY.as_micros() as u64;
         let said = (self.answered.as_ref()).is_some_and(|now| {
-            now.answers.as_deref() == answers && now.owed == owed && now_us < now.at_us + every
+            now.answers.as_deref() == answers
+                && now.owed == owed
+                && (now.silent, now.heard) == (silent.is_some(), silent.flatten())
+                && now_us < now.at_us + every
         });
         if !said {
             let now = VoiceNow {
                 answers: answers.map(str::to_owned),
                 at_us: now_us,
                 owed,
+                silent: silent.is_some(),
+                heard: silent.flatten(),
             };
             self.now.publish_json(now_us, &now)?;
             self.answered = Some(now);
