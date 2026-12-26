@@ -2143,6 +2143,11 @@ impl Stream {
         told
     }
 
+    /// These, and only these, can still hold the clock back for a start.
+    pub fn awaiting_skills(&self) -> impl Iterator<Item = &str> {
+        self.starting.iter().map(|start| start.ask.as_str())
+    }
+
     /// Whether a skill it asked for has no answer yet from a `pai-tasks` that is heard. The next step
     /// of the clock's begins with it: told only that it had asked, it asked again in 11 of 17 runs,
     /// and told that it began in 1 of 20 (core-loop-m2, #12831 c8064839297). A change waits for none.
@@ -3157,12 +3162,13 @@ impl Stream {
             }
             None => self.saying.clear(),
         }
+        // An end answers the ask even when the work began and ended between two looks.
+        self.starting
+            .retain(|start| !fresh.did.iter().any(|did| did.ask == start.ask));
         for began in self.begun(view, now_us) {
             self.keep_act(now_us, began);
         }
         for did in std::mem::take(&mut fresh.did) {
-            // One that never began, or began and ended between two looks.
-            self.starting.retain(|start| start.ask != did.ask);
             self.saying.retain(|say| say.ask != did.ask);
             self.keep_act(now_us, did);
         }
