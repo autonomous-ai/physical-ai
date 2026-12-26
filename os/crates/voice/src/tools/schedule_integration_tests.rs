@@ -228,7 +228,7 @@ fn every_voice_route_reaches_schedules_own_tools_and_returns_its_resolved_result
         VOLUME
             .into_iter()
             .chain(SCHEDULE_NAMES)
-            .chain([pai_schedule::tools::MOVE])
+            .chain([pai_schedule::tools::MOVE, pai_schedule::tools::CHANGE_TIMER])
             .collect::<Vec<_>>()
     );
     assert!(declared.iter().all(|tool| tool.validate().is_ok()));

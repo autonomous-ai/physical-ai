@@ -7,10 +7,10 @@ use pai_schedule::{
     engine::{Engine, Persistence},
     protocol::{Guard, Request, refusal},
     time::ClockSample,
-    tools::Tools,
+    tools::Ask,
 };
 use serde::Deserialize;
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::{
     cell::{Cell, RefCell},
     collections::BTreeMap,
@@ -146,7 +146,9 @@ impl Lamp {
             ..ScheduleCaller::default()
         };
         let ask = |request: &Request| self.ask(request);
-        let told = Tools::new(&ask).call_for(&call.name, &call.args, &caller);
+        // By the service's own line: a tool it doesn't know the name of is refused there, as on a lamp.
+        let line = json!({"op": "call", "name": call.name, "args": call.args, "caller": caller});
+        let told = Ask::of(&line).expect("a tool's line").answer(&ask);
         match told["ok"] == true {
             true => Ok(told["result"].clone()),
             false => Err(told["code"].as_str().unwrap_or_default().to_owned()),

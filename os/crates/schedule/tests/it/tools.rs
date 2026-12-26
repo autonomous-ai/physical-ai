@@ -286,7 +286,7 @@ fn new_schemas_use_the_small_provider_vocabulary() {
     let encoded = tools.to_string();
     assert!(!encoded.contains("additionalProperties"));
     assert!(!encoded.contains("maxLength"));
-    assert_eq!(tools.as_array().unwrap().len(), 7);
+    assert_eq!(tools.as_array().unwrap().len(), 8);
     for tool in tools.as_array().unwrap() {
         assert_eq!(tool["parameters"]["type"], "object");
         assert!(tool["parameters"]["properties"].is_object());

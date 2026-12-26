@@ -27,6 +27,8 @@ pub struct Function {
 pub const MOVE: &str = "move_reminder";
 /// The tool [`with_move`] adds after that one.
 pub const CHANGE_TIMER: &str = "change_timer";
+/// Those [`with_move`] adds after [`NAMES`].
+const ADDED: [&str; 2] = [MOVE, CHANGE_TIMER];
 /// The one tool that only reads.
 pub const LIST: &str = "list_reminders";
 
@@ -137,7 +139,7 @@ pub const NAMES: [&str; 6] = [
 ];
 
 pub fn is_tool(name: &str) -> bool {
-    NAMES.contains(&name) || [MOVE, CHANGE_TIMER].contains(&name)
+    NAMES.contains(&name) || ADDED.contains(&name)
 }
 
 /// `on` only (#8182), read by pai-voice alone (this catalog always asks): a
@@ -925,7 +927,8 @@ impl Ask {
                 let name = line["name"].as_str().and_then(|name| {
                     NAMES
                         .into_iter()
-                        .chain([MOVE, CHANGE])
+                        .chain(ADDED)
+                        .chain([CHANGE])
                         .find(|known| *known == name)
                 });
                 let exact = fields.keys().all(|key| {
