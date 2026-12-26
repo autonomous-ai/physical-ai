@@ -2326,6 +2326,10 @@ impl NameHeard {
     /// opening: for "Hey, … Lamp." with a pause in it (a played one was heard
     /// 1.93 s in, 26 Nov).
     pub const AT_THE_START_US: u64 = 2_500_000;
+    /// How long before it was heard to begin the name can have been begun: "Hey".
+    pub const SAID_BEFORE_US: u64 = 500_000;
+    /// The least a hearing scores to call the lamp: the listener's own bar.
+    pub const LEAST_SCORE: f32 = 0.9;
 
     /// Whether a name begun at `began_us` can open a line begun at `start_us`.
     /// One begun once the line was over can't: that is the reader's to know.

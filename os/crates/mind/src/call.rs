@@ -57,7 +57,7 @@ pub const PUBLISHERS: [&str; 1] = [PUBLISHER];
 pub const SUBSCRIBERS: [&str; 1] = [SUBSCRIBER];
 
 /// The least a hearing scores to call the lamp: the voice's bar.
-pub const LEAST_SCORE: f32 = 0.9;
+pub const LEAST_SCORE: f32 = NameHeard::LEAST_SCORE;
 /// A hearing under the bar, but this high, calls a line whose words are a
 /// greeting alone, or a greeting and a word begun as the name is ("Hey,
 /// Lap"): the sound and the words each nearly have the call. On lamp-dbda on
@@ -244,6 +244,8 @@ pub struct Call {
     to_ask: Vec<String>,
     /// Lines whose pause to ask it about.
     pauses: Vec<String>,
+    /// Lines in which the lamp was called while somebody else spoke on, not yet asked about.
+    beside: Vec<HearingLine>,
 }
 
 impl Call {
@@ -312,6 +314,12 @@ impl Call {
         std::mem::take(&mut self.to_ask)
     }
 
+    /// The open lines in which the lamp was called while somebody else spoke on, as they came, to ask the model whose words
+    /// are whose. Drained.
+    pub fn whose_words_to_ask(&mut self) -> Vec<HearingLine> {
+        std::mem::take(&mut self.beside)
+    }
+
     /// The pauses to ask the model about, drained: ask after each [`Call::take`].
     pub fn pauses_to_ask(&mut self) -> Vec<AtAPause> {
         let mut ask = Vec::new();
@@ -346,6 +354,10 @@ impl Call {
             return;
         };
         self.turn(&heard.line, TurnState::Speaking, heard.start_us);
+        if heard.since_name {
+            self.beside.push(heard.clone());
+            return;
+        }
         let line = self.lines.iter_mut().find(|line| line.id == heard.line);
         let Some(line) = line.filter(|line| !line.heard) else {
             return;
@@ -390,6 +402,7 @@ impl Call {
             }
         }
         Some(CallPause {
+            theirs: None,
             line: line.id.clone(),
             until_us,
             finished,
@@ -403,6 +416,7 @@ impl Call {
         let line = self.lines.iter().find(|known| known.id == line)?;
         let paused = (line.pause.as_ref()).is_some_and(|pause| pause.until_us == until_us);
         (paused && !line.heard && line.ended_us.is_none()).then(|| CallPause {
+            theirs: None,
             line: line.id.clone(),
             until_us,
             finished: Finished::NotKnown,

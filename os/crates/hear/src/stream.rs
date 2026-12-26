@@ -43,6 +43,13 @@ pub struct Service {
     pub terms: Vec<String>,
 }
 
+impl std::fmt::Debug for Service {
+    /// Never its key, nor its address, which may hold one.
+    fn fmt(&self, to: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        to.write_str("speech to text")
+    }
+}
+
 impl Service {
     fn uri(&self) -> io::Result<Uri> {
         let asked = [
