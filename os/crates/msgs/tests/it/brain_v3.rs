@@ -718,6 +718,7 @@ fn a_pause_is_asked_on_the_open_line_and_answered_on_a_topic_of_its_own() {
         ("yes", Finished::Yes),
         ("no", Finished::No),
         ("not_known", Finished::NotKnown),
+        ("asked", Finished::Asked),
     ] {
         let read: CallPause = contract(
             json!({"line": "l-7", "until_us": 9, "finished": said, "at_us": 12}),

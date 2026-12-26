@@ -1256,6 +1256,10 @@ pub struct CallPause {
 }
 
 impl CallPause {
+    /// While it is being asked that is said again so often, so that one lost message cuts nobody off.
+    pub const EVERY: Duration = Duration::from_millis(500);
+    /// How long the word that it is being asked is good for. A mind that hangs says it no more.
+    pub const LASTS: Duration = Duration::from_millis(1_500);
     pub const TYPE: &str = "pai_msgs/CallPause";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "call/pause";
@@ -1312,6 +1316,8 @@ pub enum Finished {
     No,
     /// Nobody could be asked, or no answer came: how it sounded decides.
     NotKnown,
+    /// Somebody is being asked and will say: the line stays open meanwhile (contract 0.377).
+    Asked,
 }
 
 /// Whether a line was meant for the lamp (`call/verdict`), decided before
