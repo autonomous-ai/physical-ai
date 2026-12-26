@@ -323,7 +323,10 @@ pub use consent_state::*;
 mod computers;
 mod own_face;
 mod setting;
-pub use computers::{Computer, OFFICE, OWN_TARGET, ROBOT, computers, work_goes_to};
+pub use computers::{
+    Computer, NO_AGENT, NO_COMPUTER, OFFICE, OWN_TARGET, ROBOT, computer_for, computers,
+    work_goes_to,
+};
 pub use own_face::*;
 pub use setting::*;
 mod output_caps;

@@ -190,6 +190,8 @@ pub enum OwedFrom {
     Web,
     /// Its agent works on it (`tasks/progress`).
     Agent,
+    /// It is asked for and waits its turn: nobody has begun with it (contract 0.217).
+    Turn,
     /// Its agent has said something while the work stands so, and they weren't told it yet: they may be out
     /// of the room.
     AgentSaid(pai_msgs::WorkStatus),
@@ -224,7 +226,10 @@ impl Owed {
     /// it had answered one of these itself, and wrongly (on the lamp, 26 Dec). A skill's is told as the
     /// lamp's own doing ([`Stream::under_way`]).
     fn of_the_agent(view: &View) -> impl Iterator<Item = Self> + '_ {
-        use pai_msgs::{WaitsFor::Person, WorkStatus::Started};
+        use pai_msgs::{
+            WaitsFor::{Person, Turn},
+            WorkStatus::Started,
+        };
         let works = (view.works.iter()).flat_map(|works| &works.tasks);
         works
             .filter(|work| work.skill.is_none())
@@ -237,6 +242,7 @@ impl Owed {
                     words,
                     since_us: work.line_us,
                     from: match (work.untold, work.waits_for) {
+                        (_, Some(Turn)) => OwedFrom::Turn,
                         (Some(_), Some(Person)) => OwedFrom::Question,
                         (Some(_), None) => OwedFrom::AgentSaid(work.status),
                         (None, Some(Person)) => OwedFrom::TheirAnswer,
@@ -264,6 +270,10 @@ impl Owed {
             OwedFrom::Agent => format!(
                 "your agent is still at it, for {long} now, and your voice tells them itself what comes \
                  of it"
+            ),
+            OwedFrom::Turn => format!(
+                "it was asked for {long} ago and hasn't begun, as it waits its turn, and your voice tells \
+                 them itself what comes of it"
             ),
             // How the work stands: told only that there is something for them, it called work that still
             // went on ready (the test lamp, 26 Dec).
@@ -1745,13 +1755,14 @@ impl Stream {
         };
         let mut told = Vec::new();
         self.starting.retain(|start| {
-            let began = (works.tasks.iter()).any(|work| work.ask.as_ref() == Some(&start.ask));
-            let went = match began {
-                true => format!("began, {}, your ask", start.skill),
-                false if works.since_us > Some(start.at_us) => {
+            let work = (works.tasks.iter()).find(|work| work.ask.as_ref() == Some(&start.ask));
+            let went = match work {
+                Some(work) if work.waits_for == Some(pai_msgs::WaitsFor::Turn) => return true,
+                Some(_) => format!("began, {}, your ask", start.skill),
+                None if works.since_us > Some(start.at_us) => {
                     "dropped, lost in a restart, your ask".to_owned()
                 }
-                false => return true,
+                None => return true,
             };
             told.push(Did {
                 at_us: now_us,
@@ -1784,6 +1795,7 @@ impl Stream {
         let going = (view.works.iter())
             .flat_map(|works| &works.tasks)
             .filter(|work| work.status == pai_msgs::WorkStatus::Started)
+            .filter(|work| work.waits_for != Some(pai_msgs::WaitsFor::Turn))
             .filter_map(|work| {
                 let skill = work.skill.as_deref()?;
                 let since = for_how_long(now_us.saturating_sub(work.line_us));
@@ -2923,7 +2935,6 @@ fn ask(
         withheld: step.withheld,
         forgot_us: step.forgot_us,
         drawn: None,
-        work: None,
         piece: None,
         said_us: None,
         caller: None,
@@ -2984,7 +2995,8 @@ pub fn skill_requests(step: &ThoughtStep, at_us: u64) -> Vec<pai_msgs::TasksRequ
             id: format!("{}-{n}", step.id),
             at_us,
             from: pai_msgs::ActFrom::Thought,
-            skill: skill.to_owned(),
+            skill: Some(skill.to_owned()),
+            on: None,
             words: action.what.clone(),
             cause: action.answers.clone(),
             line_us: None,

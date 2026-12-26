@@ -25,15 +25,12 @@ const CONTROL: &str = "pai-control.service";
 const CONTROL_READS: &[&str] = &["status", "targets"];
 const VOICE: &str = "pai-voice.service";
 /// Brain v3's action layer: `pai-act` is the one writer of the parts' asks, so it asks
-/// `tasks/status`, `tasks/prepare` and `tasks/run` for either half of the mind, beside the voice, on
-/// the voice's route; for a person who wants work stopped, what is going and `tasks/stop`; and for
-/// one who says where their work goes, the computers and the default there (contract 0.167). A cancel is not among them: an offer nobody says yes to lapses here
-/// (`CONFIRM_MS`). Its confirm is checked here for a person's yes (`yes`).
+/// on the voice's route for a person who wants work stopped, what is going and `tasks/stop`; and for
+/// one who says where their work goes, the computers and the default there (contract 0.167). Work is
+/// asked for on `tasks/request`, by the mind itself.
 const ACT: &str = "pai-act.service";
 const ACT_OPS: &[&str] = &[
     "status",
-    "prepare",
-    "confirm",
     "tasks_now",
     "get_task",
     "stop",
@@ -110,7 +107,7 @@ impl Waiting {
         // that passed that check may be committing after the client times
         // out. Keep the goal and receiver until the owner answers, so the
         // same call_id can recover the accepted goal on retry.
-        let begins = matches!(request, Request::Confirm { .. } | Request::Skill { .. });
+        let begins = matches!(request, Request::Confirm { .. } | Request::Start { .. });
         let reply_by = (!begins).then_some(deadline);
         let (response, rx) = mpsc::sync_channel(1);
         owner
@@ -140,9 +137,9 @@ impl Waiting {
     }
 }
 struct Confirmation {
-    /// None for a skill, which is asked for on `tasks/request`.
+    /// None for what is asked for on `tasks/request`.
     goal: Option<action::Goal>,
-    /// The work it starts; a skill has none, and its number comes with the answer.
+    /// The work it starts; one asked for there has none, and its number comes with the answer.
     id: Option<u64>,
     wait: Waiting,
     ask: RunAsk,
@@ -187,7 +184,7 @@ pub(super) struct Bridge {
     asks: BTreeMap<String, RunAsk>,
     /// The sign-in being asked about and the lines called for the lamp, for its answer.
     yeses: yes::Yeses,
-    /// The skills either mind asks for (`tasks/request`), when that could be read.
+    /// What either mind asks for (`tasks/request`), when that could be read.
     starts: Option<Starts>,
 }
 
@@ -238,9 +235,7 @@ fn parse(op: &str, body: &Value) -> Result<Request, &'static str> {
     }
     // A Brain v3 ask's claim is the contract's `Claim`, checked as such.
     let claim = match &request {
-        Request::Prepare { claim, .. }
-        | Request::Confirm { claim, .. }
-        | Request::Skill { claim, .. } => claim.as_ref(),
+        Request::Prepare { claim, .. } | Request::Confirm { claim, .. } => claim.as_ref(),
         _ => None,
     };
     if claim.is_some_and(|claim| claim.check().is_err()) {
@@ -595,10 +590,6 @@ impl Bridge {
                 }
                 _ => return Err("bad_request"),
             };
-            // The action layer's confirm starts work only for a person's line, named here.
-            if goal.caller.unit.as_deref() == Some(ACT) {
-                yes::asked(cause.as_deref())?;
-            }
             if self.confirmations.len() >= REQUEST_QUEUE
                 || self.confirmations.iter().any(|c| c.id == Some(id))
                 || self
@@ -632,7 +623,7 @@ impl Bridge {
         Ok(())
     }
 
-    /// A skill asked for on `tasks/request`, now that it is known whose start it is. The ask itself
+    /// Work or a skill asked for on `tasks/request`, now that it is known whose start it is. The ask itself
     /// is the guard: its id is the request's, so the same ask twice is one run, and nothing the
     /// asker read before it matters.
     fn start(&mut self, owner: &SyncSender<Work>, current: &Mutex<Report>, asked: Weighed) {
@@ -643,6 +634,10 @@ impl Bridge {
             began_us: pai_bus::monotonic_us(),
             task: None,
         };
+        // Asked again after its end: it has that one and no other, so nothing is begun under it.
+        if (self.outcomes.as_mut()).is_some_and(|ends| ends.tells_again(&ask.id)) {
+            return;
+        }
         // Nobody waits for a yes to it.
         if !self.keeps(&ask) {
             return tell(&mut self.outcomes, &ask, Went::Dropped, Some("busy"));
@@ -654,12 +649,12 @@ impl Bridge {
             if self.confirmations.len() >= REQUEST_QUEUE {
                 return Err("busy");
             }
-            let request = Request::Skill {
+            let request = Request::Start {
                 guard: guard_now(current, asked.id).map_err(|_| "unavailable")?,
                 skill: asked.skill,
+                on: asked.on,
                 words: asked.words,
                 cause: asked.cause,
-                claim: None,
                 line_us: asked.line_us,
                 person: asked.person,
             };
@@ -723,7 +718,7 @@ impl Bridge {
                 // The owner committed a confirm it answered `ok`: if the goal can't be
                 // taken then, the work may run anyway, so it is `failed`, `uncertain`.
                 let refused = match answer {
-                    // No goal is told how a skill goes: its key is no goal's.
+                    // No goal is told how it goes: its key is no goal's.
                     Ok(v) if v["ok"] == true => {
                         ask.task = ask.task.or(v["id"].as_u64());
                         match goal.map_or_else(
@@ -893,17 +888,24 @@ mod tests {
     use super::*;
 
     #[test]
-    /// The action layer asks `tasks/status`, `tasks/prepare` and `tasks/run`
-    /// beside the voice, on the voice's route, and nothing else. The mind asks
-    /// it, and not `pai-tasks`.
-    fn the_action_layer_may_prepare_confirm_and_stop_only() {
+    /// The action layer stops work and says where work goes, beside the voice, on the voice's route,
+    /// and nothing else: it starts none.
+    fn the_action_layer_may_stop_work_and_start_none() {
         let mind = Writer::new(MIND, "pai");
         let act = Writer::new(ACT, "pai");
         for op in ACT_OPS {
             assert_eq!(writers(op).contains(&mind), MIND_READS.contains(op), "{op}");
             assert!(writers(op).contains(&act), "{op}");
         }
-        for op in ["cancel", "forget_sessions", "session", "list", "answer"] {
+        for op in [
+            "prepare",
+            "confirm",
+            "cancel",
+            "forget_sessions",
+            "session",
+            "list",
+            "answer",
+        ] {
             assert_eq!(writers(op).contains(&mind), op == MIND_FORGETS, "{op}");
             assert!(!writers(op).contains(&act), "{op}");
         }
@@ -914,8 +916,10 @@ mod tests {
                 "claim":{"source":"pai-act","priority":"person","clock_id":"b","until_us":1}}),
         )
         .unwrap();
-        assert!(route(&confirm, Some(MIND)).is_err());
-        assert_eq!(route(&confirm, Some(ACT)), Ok(Route::Voice));
+        for unit in [MIND, ACT] {
+            assert!(route(&confirm, Some(unit)).is_err(), "{unit}");
+        }
+        assert_eq!(route(&confirm, Some(VOICE)), Ok(Route::Voice));
         // The route admits it only for its own ops.
         assert!(route(&parse("forget_sessions", &json!({})).unwrap(), Some(ACT)).is_err());
         // A claim that is not the contract's `Claim` is refused.

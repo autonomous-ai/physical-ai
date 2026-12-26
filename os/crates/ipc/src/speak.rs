@@ -161,7 +161,6 @@ fn request(
         when: None,
         forgot_us: None,
         drawn: None,
-        work: None,
         piece,
         said_us: None,
         caller: None,

@@ -1742,7 +1742,12 @@ async fn a_skill_it_asked_for_is_told_until_it_is_over() {
 #[tokio::test]
 async fn a_skill_lost_in_a_restart_of_the_tasks_part_is_told_as_lost() {
     let own = "seeing: a desk\nlistening: nothing\nactions:\n- task: be a storm {\"skill\": \"act-it-out\"}";
-    for (since_us, lost) in [(1_500_000, false), (2_500_000, true)] {
+    for (since_us, waits, lost) in [
+        (1_500_000, false, false),
+        (2_500_000, false, true),
+        // Its work waits its turn there: neither lost nor begun.
+        (2_500_000, true, false),
+    ] {
         let model = Scripted::new(
             [own, RECORD, RECORD]
                 .map(|said| Turn::says(&[said]))
@@ -1753,7 +1758,11 @@ async fn a_skill_lost_in_a_restart_of_the_tasks_part_is_told_as_lost() {
         tokio::time::sleep(Duration::from_millis(20)).await;
         stream.poll(2_000_000, &awake(), Fresh::default());
         tokio::time::sleep(Duration::from_millis(20)).await;
-        let said = json!({"store_id": "5".repeat(32), "since_us": since_us, "tasks": []});
+        let mut said = json!({"store_id": "5".repeat(32), "since_us": since_us, "tasks": []});
+        if waits {
+            said["tasks"] = json!([{"id": 3, "status": "started", "line_us": 7, "ask": "1-0",
+                "skill": "act-it-out", "waits_for": "turn"}]);
+        }
         let view = View {
             works: serde_json::from_value(said).unwrap(),
             ..awake()
@@ -4351,6 +4360,11 @@ async fn the_moment_says_what_its_voice_looks_up_and_what_it_says_at_its_time() 
     let words = work(json!({})).await;
     let at_it = "your agent is still at it, for 4 s now, and your voice tells them itself what comes of it.\n";
     assert!(words.contains(&format!("{asked} {at_it}{rest}")), "{words}");
+    // It waits its turn: nobody is at it.
+    let words = work(json!({"waits_for": "turn"})).await;
+    let waits = "it was asked for 4 s ago and hasn't begun, as it waits its turn, and your voice tells them \
+                 itself what comes of it.\n";
+    assert!(words.contains(&format!("{asked} {waits}{rest}")), "{words}");
     // Not told yet, it is told how the work stands: what still goes on isn't ready.
     for (stands, told) in [
         (
@@ -4935,8 +4949,8 @@ async fn a_skill_the_thinking_starts_is_the_lamps_own() {
         (&None, None, &None)
     );
     assert_eq!(
-        (start.skill.as_str(), start.words.as_str()),
-        ("act-it-out", "be a cat")
+        (start.skill.as_deref(), start.words.as_str()),
+        (Some("act-it-out"), "be a cat")
     );
 }
 

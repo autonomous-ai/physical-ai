@@ -13,8 +13,8 @@
 //!   timer or reminder by `schedule/call`, as `timer` is, any other by `actions/call`
 //!   ([`pai_msgs::Actor::of_ask`]); a setting that isn't the volume, its own program ([`settings`]).
 //! - `note`: `memory/note`.
-//! - `task`: `tasks/prepare`, which only offers the work, and `tasks/run` on a
-//!   person's yes ([`tasks`]).
+//! - `task`: work under way stopped, or the person's computer signed in ([`tasks`]). Its start is
+//!   asked of `pai-tasks` itself.
 //!
 //! It decides nothing about meaning: no word lists, no paces, no caps (the
 //! product owner, 23 Dec 2026). Only safety and privacy hold: an unheard or
@@ -1906,13 +1906,9 @@ impl Act {
             self.parts.send(turns::Ask::Task {
                 id: format!("stop-{task}-{now_us}"),
                 line: line.clone(),
-                line_us: None,
-                work: String::new(),
-                on: None,
                 stop: Some(turns::Which::Task(task)),
                 sign_in: None,
                 person: None,
-                priority: Priority::Person,
             });
         }
     }
@@ -2066,7 +2062,6 @@ fn alone_request(line: &str, words: String, now_us: u64) -> ActRequest {
         withheld: None,
         forgot_us: None,
         drawn: None,
-        work: None,
         piece: Some(pai_msgs::TalkPiece {
             talk: id.clone(),
             n: 1,
@@ -2256,7 +2251,6 @@ fn the_kit_may(request: &ActRequest) -> bool {
         && request.when.is_none()
         && request.piece.is_none()
         && request.drawn.is_none()
-        && request.work.is_none()
         && request.said_us.is_none()
 }
 
@@ -2428,19 +2422,13 @@ fn part(name: &str, bus: Bus, answers: Sender<Answer>) -> Sender<turns::Ask> {
                 _ => None,
             };
             let work = match &ask {
-                turns::Ask::Task {
-                    line,
-                    stop,
-                    sign_in,
-                    ..
-                } => Some(Ended {
+                turns::Ask::Task { line, sign_in, .. } => Some(Ended {
                     ask: id.clone(),
                     cause: line.clone(),
                     who: pai_msgs::Actor::Tasks,
-                    what: match (stop, sign_in) {
-                        (_, Some(_)) => "sign_in",
-                        (Some(_), None) => "stop",
-                        (None, None) => "run",
+                    what: match sign_in {
+                        Some(_) => "sign_in",
+                        None => "stop",
                     }
                     .to_owned(),
                 }),
@@ -2840,21 +2828,14 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
         Ask::Task {
             id,
             line,
-            line_us,
-            work,
             stop,
             sign_in,
             person,
-            on,
-            priority,
         } => {
             let asked = tasks::TaskAsk {
                 id,
                 cause: line,
-                line_us,
                 person,
-                on,
-                claim: claim(priority),
             };
             let tasks = clients
                 .tasks
@@ -2875,17 +2856,8 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
             if let Some(which) = stop {
                 return stopped(tasks.stop(&asked, which));
             }
-            match tasks.start(&asked, &work) {
-                // `pai-tasks` tells how it goes, by this ask's id.
-                Ok(target) => Replied {
-                    result: Some(json!({"begun": true, "target": target})),
-                    ..Replied::taken()
-                },
-                Err(not) => Replied {
-                    ends: (!not.sent).then_some(Went::Dropped),
-                    ..Replied::refused(&not.why)
-                },
-            }
+            // Neither: no such ask is made ([`turns`]).
+            Replied::refused("bad_request")
         }
         // The light is sent at once, and an act is played here.
         Ask::Light { .. } | Ask::Pose { .. } | Ask::Act(_) => Replied::refused("not_here"),
@@ -4058,9 +4030,7 @@ mod tests {
         )
         .unwrap();
         let mut act = Act::open_with(&bus, &bus, door, Box::new(|_| ())).unwrap();
-        let mut ends = bus
-            .publisher_declared(RobotOutcome::TOPIC, &RobotOutcome::declaration(), "voice")
-            .unwrap();
+        let mut ends = act_ends::ActEnds::on(&bus, "voice").unwrap();
         let declared = pai_msgs::MindDecision::declaration();
         let topic = pai_msgs::MindDecision::TOPIC;
         let mut mind = Some(bus.publisher_declared(topic, &declared, "mind").unwrap());
@@ -4112,7 +4082,8 @@ mod tests {
                 ended = Some(cancel.goal_id);
                 let end = json!({"ask": "p1", "who": "voice", "what": "t1", "outcome": "cut",
                     "why": "cancelled", "took_ms": 900, "heard": 11, "at_us": pai_ipc::monotonic_us()});
-                ends.publish_json(pai_ipc::monotonic_us(), &end).unwrap();
+                let end: RobotOutcome = serde_json::from_value(end).unwrap();
+                ends.tell(pai_ipc::monotonic_us(), &end).unwrap();
             }
         }
         assert!(ended.is_some());

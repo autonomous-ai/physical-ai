@@ -192,7 +192,6 @@ fn act(held: &mut Held, asked: &LightRequest, clock: &str, now_us: u64) -> Optio
         },
         when: None,
         drawn: asked.drawn.clone().filter(|_| holds).map(Drawn::Light),
-        work: None,
         piece: None,
         said_us: None,
         caller: None,

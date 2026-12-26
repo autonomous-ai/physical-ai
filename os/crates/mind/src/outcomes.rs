@@ -13,7 +13,7 @@
 //! - The voice's end of the mind's own words is kept too: a cut by the person is what the next
 //!   line is told of ([`Kept::cut_of`], `crate::repair`).
 use pai_bus::Bus;
-use pai_msgs::{ActProgress, RobotOutcome, TasksProgress, Went};
+use pai_msgs::{ActProgress, RobotOutcome, TasksProgress, WaitsFor, Went};
 use serde_json::Value;
 use std::collections::VecDeque;
 use std::io;
@@ -39,8 +39,21 @@ const SUBSCRIBER: &str = "mind";
 struct Said {
     /// The newest outcomes, by ask.
     outcomes: VecDeque<RobotOutcome>,
-    /// The asks whose work began, as `tasks/progress` last had it.
-    begun: Vec<String>,
+    /// The asks whose work `pai-tasks` has, each with whether it began, and where it is done, as
+    /// `tasks/progress` last had it.
+    works: Vec<(String, bool, Option<String>)>,
+    /// When that `pai-tasks` began.
+    since_us: Option<u64>,
+}
+
+/// What an ask for work came to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Began {
+    /// It began, there.
+    Begun(Option<String>),
+    Not(String),
+    /// The `pai-tasks` that had the ask is gone, and the one there now knows of no such work.
+    Lost,
 }
 
 /// What each ask came to, and a wake for whoever waits on one.
@@ -65,11 +78,14 @@ impl Kept {
     /// The work there is now, as `tasks/progress` says it.
     pub fn works(&self, works: TasksProgress) {
         if let Ok(mut said) = self.said.lock() {
-            said.begun = works
+            said.works = works
                 .tasks
                 .into_iter()
-                .filter_map(|work| work.ask)
+                .filter_map(|work| {
+                    Some((work.ask?, work.waits_for != Some(WaitsFor::Turn), work.on))
+                })
                 .collect();
+            said.since_us = works.since_us;
         }
         self.arrived.notify_all();
     }
@@ -79,20 +95,32 @@ impl Kept {
         self.wait_for(until, |said| said.of(ask).cloned())
     }
 
-    /// Whether the skill asked for as `ask` began, or why it didn't, once `pai-tasks` said so; none
-    /// when it hasn't by `until`.
-    pub fn began(&self, ask: &str, until: Instant) -> Option<Result<(), String>> {
+    /// What came of the work asked for as `ask` at `at_us`, once `pai-tasks` said so; none when it
+    /// hasn't by `until`.
+    pub fn began(&self, ask: &str, at_us: u64, until: Instant) -> Option<Began> {
         self.wait_for(until, |said| {
-            if said.begun.iter().any(|begun| begun == ask) {
-                return Some(Ok(()));
+            if let Some((_, begun, on)) = said.works.iter().find(|(work, ..)| work == ask) {
+                return begun.then(|| Began::Begun(on.clone()));
             }
             // A work that began and ended has its outcome; it was no refusal.
-            let outcome = said.of(ask)?;
-            Some(match outcome.outcome {
-                Went::Did | Went::Cut => Ok(()),
-                _ => Err(outcome.why.clone().unwrap_or_else(|| "refused".to_owned())),
-            })
+            match said.of(ask) {
+                Some(end) if matches!(end.outcome, Went::Did | Went::Cut) => {
+                    Some(Began::Begun(None))
+                }
+                Some(end) => {
+                    let why = end.why.clone().unwrap_or_else(|| "refused".to_owned());
+                    Some(Began::Not(why))
+                }
+                None => (said.since_us > Some(at_us)).then_some(Began::Lost),
+            }
         })
+    }
+
+    /// Whether `pai-tasks` has the work asked for as `ask`, begun or not: then `tasks/progress` tells
+    /// what becomes of it.
+    pub fn has(&self, ask: &str) -> bool {
+        let said = self.said.lock();
+        said.is_ok_and(|said| said.works.iter().any(|(work, ..)| work == ask))
     }
 
     fn wait_for<T>(&self, until: Instant, found: impl Fn(&Said) -> Option<T>) -> Option<T> {

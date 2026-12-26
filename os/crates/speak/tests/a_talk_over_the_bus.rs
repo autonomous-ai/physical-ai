@@ -382,6 +382,13 @@ fn a_talk_is_heard_and_ends_once() {
     let other = json!({"skill": "x", "text": "No.", "exact": true,
         "start_before_us": monotonic_us() + 9_000_000});
     assert_eq!(lamp.goal("c-4", other), Err("busy".to_owned()));
+    // A no is that ask's end; one to a later piece of a talk ends nothing.
+    let no = lamp.outcome();
+    assert_eq!(
+        (no.ask.as_str(), no.outcome),
+        ("c-4", pai_msgs::Went::Dropped)
+    );
+    assert_eq!(no.why.as_deref(), Some("busy"));
     let end = lamp.outcome();
     assert_eq!((end.ask.as_str(), end.heard), ("c-1", Some(14)));
     assert_eq!(end.outcome, pai_msgs::Went::Did);
@@ -466,6 +473,8 @@ fn a_named_voice_says_its_line_alone() {
     };
     let nobodys = lamp.goal("c-1", line("Nobody"));
     assert_eq!(nobodys, Err("no_such_voice".to_owned()));
+    let no = lamp.outcome();
+    assert_eq!((no.ask, no.why), ("c-1".to_owned(), nobodys.err()));
     lamp.goal("c-2", line("Rachel")).unwrap();
     assert_eq!(lamp.outcome().outcome, pai_msgs::Went::Did);
     assert_eq!(*lamp.heard.lock().unwrap(), [100]);
@@ -887,8 +896,8 @@ fn after_it_died_in_the_middle_it_is_heard_again() {
     assert!(matches!(at(&lamp, "c-2"), Where::Ended(_)));
 }
 
-/// Each no to an ask is its end, told once by whoever says it: at the door, and where it was written
-/// down already. A no to a later piece of a talk ends nothing.
+/// Each no to an ask is its end, told once: at the door, and where it was written down already. A no to a
+/// later piece of a talk ends nothing. When all is over the list is empty.
 #[test]
 fn an_ask_it_says_no_to_ends_there() {
     let mut lamp = Lamp::new();
@@ -896,19 +905,26 @@ fn an_ask_it_says_no_to_ends_there() {
     let first = talk(1, "Hello. I am here and I say a long line.", json!({}));
     lamp.goal("c-1", first).unwrap();
     let no_line = json!({"text": "Hi.", "expires_in_ms": 900});
-    let busy = json!({"text": "Hi.", "exact": true, "expires_in_ms": 900, "skill": "s"});
-    let mut whys = Vec::new();
+    let busy = json!({"text": "Hi.", "exact": true, "skill": "s",
+        "start_before_us": monotonic_us() + 9_000_000});
     for (id, body) in [("c-2", no_line), ("c-3", busy)] {
         let why = lamp.goal(id, body).unwrap_err();
         let end = lamp.outcome();
         assert_eq!((end.ask.as_str(), end.why.as_deref()), (id, Some(&*why)));
         assert_eq!(end.outcome, pai_msgs::Went::Dropped);
-        whys.push(why);
     }
     let later = json!({"talk": "t-9", "n": 2, "text": "Nobody's."});
     assert!(lamp.goal("c-4", later).is_err());
     lamp.goal("c-5", talk(2, "", whole)).unwrap();
-    assert_eq!(lamp.outcome().ask, "c-1", "{whys:?}");
-    let list = act_ends::held(&lamp.bus, NAME).unwrap().unwrap();
-    assert_eq!((list.asks, list.telling), (Vec::new(), Vec::new()));
+    assert_eq!(lamp.outcome().ask, "c-1");
+    // An end is struck off once it is told.
+    let began = Instant::now();
+    loop {
+        let list = act_ends::held(&lamp.bus, NAME).unwrap().unwrap();
+        if list.asks.is_empty() && list.telling.is_empty() {
+            break;
+        }
+        assert!(began.elapsed() < Duration::from_secs(9), "{list:?}");
+        thread::sleep(Duration::from_millis(5));
+    }
 }

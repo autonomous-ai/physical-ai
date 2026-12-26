@@ -343,6 +343,18 @@ impl ActEnds {
         self.tell(at_us, &end)
     }
 
+    /// The end `id` has already, told once more as it stands, for whoever asks for the same again; whether
+    /// it has one.
+    pub fn tells_again(&mut self, id: &str) -> bool {
+        let Some(end) = self.holds.lock().now.end_of(id).cloned() else {
+            return false;
+        };
+        let _ = self.holds.change(|list| list.ends(end));
+        // What can't be told now is tried again.
+        let _ = self.holds.tell(None);
+        true
+    }
+
     /// Both stamped on the bus's own clock, for a scene; whether both can be.
     pub fn stamp_monotonic_clock(&mut self) -> bool {
         let mut kept = self.holds.lock();

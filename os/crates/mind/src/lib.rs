@@ -1928,6 +1928,7 @@ impl Mind {
             reads: None,
             started: asked,
             which: None,
+            work_stopped: Vec::new(),
             to_forget: None,
             may_forget: None,
             person: None,
@@ -3063,7 +3064,7 @@ impl Mind {
     /// other acts' do.
     async fn task_call(
         &self,
-        tasks: &Arc<dyn Tasks>,
+        tasks_of: &Arc<dyn Tasks>,
         call: &Call,
         id: String,
         line: &Line,
@@ -3085,7 +3086,7 @@ impl Mind {
                 until_us: now.saturating_add(acts::CLAIM_US),
             },
         };
-        let tasks = tasks.clone();
+        let tasks = tasks_of.clone();
         if tasks::changes_skill(&call.name) {
             let work = if call.name == tasks::MAKE_SKILL {
                 call.args["wish"].as_str().unwrap_or_default().trim()
@@ -3196,6 +3197,9 @@ impl Mind {
             let stopped = tokio::task::spawn_blocking(move || tasks.stop(&ask, task)).await;
             let (setting, told) = match stopped {
                 Ok(Ok(result)) => {
+                    if result["stop"] == "stopped" {
+                        answer.work_stopped.push(task);
+                    }
                     let mut told = serde_json::json!({"ok": true});
                     for key in ["stop", "asked_by", "work"] {
                         if let Some(said) = result.get(key) {
@@ -3225,48 +3229,90 @@ impl Mind {
             };
             return (Some(Act::new("tasks", "stop", Some(setting))), told);
         }
-        let (verb, outcome) = if call.name == tasks::START_SKILL {
-            let given = |key: &str| {
-                let said = call.args[key].as_str().map(str::trim);
-                said.filter(|said| !said.is_empty()).map(str::to_owned)
-            };
-            let (Some(skill), Some(task)) = (given("skill"), given("task")) else {
-                return (None, serde_json::json!({"ok": false, "why": "no_task"}));
-            };
-            let started = blocking(move || tasks.skill(&ask, &skill, &task)).await;
-            ("run", started.map(|()| None))
-        } else {
-            let Some(task) = call.args["task"]
-                .as_str()
-                .map(str::trim)
-                .filter(|task| !task.is_empty())
-                .map(str::to_owned)
-            else {
-                return (None, serde_json::json!({"ok": false, "why": "no_task"}));
-            };
-            // A place that is none is said back, never left out: the work would go elsewhere.
-            if let Some(on) = call.args["on"].as_str().filter(|on| !on.trim().is_empty()) {
-                ask.on = pai_msgs::GoesTo::place(on);
-                if ask.on.is_none() {
-                    let told = serde_json::json!({"ok": false, "why": "no_such_computer"});
-                    return (None, told);
-                }
-            }
-            let started = blocking(move || tasks.start(&ask, &task)).await;
-            ("run", started.map(Some))
+        let given = |key: &str| {
+            let said = call.args[key].as_str().map(str::trim);
+            said.filter(|said| !said.is_empty()).map(str::to_owned)
         };
-        let code = outcome.as_ref().err().map(|code| tasks::short_code(code));
-        let setting = code.clone().unwrap_or_else(|| "accepted".to_owned());
-        let told = match code {
-            None if call.name == tasks::START_SKILL => {
+        let is_skill = call.name == tasks::START_SKILL;
+        let skill = given("skill").filter(|_| is_skill);
+        let Some(task) = given("task").filter(|_| skill.is_some() == is_skill) else {
+            return (None, serde_json::json!({"ok": false, "why": "no_task"}));
+        };
+        // A place that is none is said back, never left out: the work would go elsewhere.
+        if let Some(on) = given("on").filter(|_| !is_skill) {
+            ask.on = pai_msgs::GoesTo::place(&on);
+            if ask.on.is_none() {
+                let told = serde_json::json!({"ok": false, "why": pai_msgs::NO_COMPUTER});
+                return (None, told);
+            }
+        }
+        if call.args[tasks::BESIDE] != true
+            && let Some(going) = self.under_way(&**tasks_of, skill.as_deref(), &ask, answer)
+        {
+            let told = serde_json::json!({"ok": false, "why": tasks::UNDER_WAY, "going": going,
+                "now": tasks::WORK_UNDER_WAY});
+            let not = Some(tasks::UNDER_WAY.to_owned());
+            return (Some(Act::new("tasks", "run", not)), told);
+        }
+        let started = blocking(move || tasks.start(&ask, skill.as_deref(), &task)).await;
+        let (setting, told) = match started {
+            Ok(tasks::Start::Asked) => (
+                "asked".to_owned(),
+                serde_json::json!({"ok": true, "state": "asked", "now": tasks::WORK_ASKED}),
+            ),
+            Ok(tasks::Start::Begun(_)) if is_skill => (
+                "accepted".to_owned(),
                 serde_json::json!({"ok": true, "state": "started",
-                    "body_and_light": tasks::SKILL_HAS, "voice": "yours", "now": tasks::SKILL_BEGUN})
+                    "body_and_light": tasks::SKILL_HAS, "voice": "yours", "now": tasks::SKILL_BEGUN}),
+            ),
+            Ok(tasks::Start::Begun(on)) => {
+                let mut told =
+                    serde_json::json!({"ok": true, "state": "started", "now": tasks::WORK_BEGUN});
+                if let Some(on) = on {
+                    told["on"] = on.into();
+                }
+                ("accepted".to_owned(), told)
             }
-            None => serde_json::json!({"ok": true, "state": "started",
-                "on": outcome.ok().flatten(), "now": tasks::WORK_BEGUN}),
-            Some(why) => serde_json::json!({"ok": false, "why": why}),
+            Err(why) => {
+                let why = tasks::short_code(&why);
+                (why.clone(), serde_json::json!({"ok": false, "why": why}))
+            }
         };
-        (Some(Act::new("tasks", verb, Some(setting))), told)
+        (Some(Act::new("tasks", "run", Some(setting))), told)
+    }
+
+    /// The work that is going as `ask` asks for more like it, in words; none when there is none. A second
+    /// one beside it may send a mail twice, so whether they want that is the model's to say first.
+    fn under_way(
+        &self,
+        tasks: &dyn Tasks,
+        skill: Option<&str>,
+        ask: &TaskAsk,
+        answer: &Answer,
+    ) -> Option<Vec<String>> {
+        let person = ask.person.as_deref();
+        let to = match self.senses.private_room() {
+            true => timers::To::Room,
+            false => timers::To::One(person),
+        };
+        let mut works = (self.senses.world().as_ref().and_then(work::of)).unwrap_or_default();
+        works.retain(|one| {
+            !answer
+                .work_stopped
+                .iter()
+                .any(|id| id.is_none_or(|id| id == one.id))
+        });
+        let going = work::under_way(&works, skill, ask.cause.as_deref(), person);
+        let now_us = clock::now_us();
+        let mut going: Vec<_> = going.map(|one| work::each(one, to, now_us)).collect();
+        // Asked for, and pai-tasks has said nothing of it yet: it is going for all anybody knows.
+        let unanswered = tasks.unanswered().into_iter().filter(|one| {
+            one.skill.as_deref() == skill
+                && one.cause != ask.cause
+                && !work::another_person(one.person.as_deref(), person)
+        });
+        going.extend(unanswered.map(|one| tasks::not_known_yet(&one, to, now_us)));
+        (!going.is_empty()).then_some(going)
     }
 
     async fn skills(&self) -> Value {
@@ -3659,6 +3705,9 @@ struct Answer {
     started: std::time::Instant,
     /// The work going, when a stop in this answer has to be told which.
     which: Option<tasks::AskedWhich>,
+    /// The work this answer has stopped, by its number; none for the only one that was going. The world
+    /// view may still have it as going.
+    work_stopped: Vec<Option<u64>>,
     /// Who is asked in this answer whether everything about them is to be forgotten.
     to_forget: Option<forget_me::Asked>,
     /// Who was asked it before this line, which may be their yes.

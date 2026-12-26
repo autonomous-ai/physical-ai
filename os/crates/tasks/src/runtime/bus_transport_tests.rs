@@ -70,22 +70,6 @@ fn fixture_for(bus: &Bus, who: service::Caller, allowed: &[Writer]) -> (Bridge, 
     (bridge, current)
 }
 
-/// [`fixture`] asked by the action layer. It runs as `pai`, a user a developer's machine has none
-/// of: here it is root.
-fn act_fixture(bus: &Bus) -> (Bridge, Mutex<Report>) {
-    let allowed: Vec<Writer> = writers("confirm")
-        .into_iter()
-        .map(|w| {
-            if w == Writer::new(ACT, "pai") {
-                Writer::new(ACT, "root")
-            } else {
-                w
-            }
-        })
-        .collect();
-    fixture_for(bus, caller(ACT), &allowed)
-}
-
 #[test]
 fn private_calls_retry_once_and_goal_tracks_question_then_confirmed_stop() {
     let dir = tempfile::tempdir_in("/tmp").unwrap();
@@ -346,7 +330,7 @@ fn work_from_before_a_restart_ends_its_ask() {
     let bus = Bus::new(dir.path()).unwrap();
     let mut acts = pai_ipc::act_ends::subscribe(&bus, "test").unwrap();
     let (mut bridge, current) = fixture(&bus);
-    let (owner, _asked) = mpsc::sync_channel(1);
+    let (owner, begun) = mpsc::sync_channel(1);
     let left = ["d-0", "d-1"].map(|id| pai_msgs::ActHeldAsk {
         id: id.into(),
         cause: Some("l-7".into()),
@@ -366,6 +350,7 @@ fn work_from_before_a_restart_ends_its_ask() {
         (end.id.as_str(), end.status, end.why.as_deref()),
         ("d-0", pai_msgs::ActStatus::Failed, Some("not_known"))
     );
+    let never = end;
     let is = |state| {
         let mut report = current.lock().unwrap();
         report.actions.insert(7, (state, None));
@@ -382,65 +367,14 @@ fn work_from_before_a_restart_ends_its_ask() {
         ("d-1", Some("l-7"), Some(7), pai_msgs::ActStatus::Done)
     );
     assert!(acts.recv(Duration::from_millis(20)).unwrap().is_none());
-}
-
-/// The action layer's confirm starts work only for a person's line: naming none, the goal is refused
-/// and the owner is never asked; naming the line that asked for the work, it is confirmed and runs.
-#[test]
-fn the_action_layers_confirm_names_the_line_that_asked() {
-    let dir = tempfile::tempdir_in("/tmp").unwrap();
-    let bus = Bus::new(dir.path()).unwrap();
-    let (mut bridge, current) = act_fixture(&bus);
-    let (owner, rx) = mpsc::sync_channel(1);
-    let goal = json!({"op":"confirm","id":4,"guard":{"store_id":"store","revision":2,"request_id":"r"},
-        "prepared_digest":"d4","session_id":"sess","cause":"line-9"});
-    let refused = {
-        let mut goal = goal.clone();
-        goal["cause"] = json!(null);
-        let bus = Bus::new(dir.path()).unwrap();
-        thread::spawn(move || {
-            let mut run =
-                action::Client::new_private(&bus, "tasks/run", "pai_msgs/TasksRun", "act").unwrap();
-            run.goal("first", &goal, WAIT)
-        })
-    };
-    while !refused.is_finished() {
-        bridge.tick(&owner, &current);
-        assert!(
-            rx.try_recv().is_err(),
-            "the owner is never asked for nobody"
-        );
-        thread::sleep(Duration::from_millis(2));
-    }
-    let answer = refused.join().unwrap().unwrap();
-    assert_eq!(answer, Err("no_yes".to_owned()));
-    let taken = {
-        let bus = Bus::new(dir.path()).unwrap();
-        thread::spawn(move || {
-            let mut run =
-                action::Client::new_private(&bus, "tasks/run", "pai_msgs/TasksRun", "act").unwrap();
-            let key = run.goal("second", &goal, WAIT).unwrap().unwrap();
-            let result = run.result(WAIT).unwrap().unwrap();
-            (key, result)
-        })
-    };
-    let mut asked = Vec::new();
-    while !taken.is_finished() {
-        bridge.tick(&owner, &current);
-        if let Ok(work) = rx.try_recv() {
-            asked.push(work.request.name());
-            let Request::Confirm { id, cause, .. } = work.request else {
-                panic!("unexpected {}", work.request.name())
-            };
-            assert_eq!((id, cause.as_deref()), (4, Some("line-9")));
-            work.response.send(Ok(json!({"ok":true,"id":id}))).unwrap();
-        }
-        thread::sleep(Duration::from_millis(2));
-    }
-    let (key, result) = taken.join().unwrap();
-    assert_eq!(result.goal_id, key);
-    assert_eq!(result.outcome, Outcome::Succeeded);
-    assert_eq!(asked, ["confirm"]);
+    // Asked again after its end, under its own number: it is told that end again, and nothing is begun.
+    let mut around = Around::on(&bus);
+    around.gate(&[]);
+    around.ask("d-0", "talk", Some("l-7"));
+    bridge.tick(&owner, &current);
+    let again: pai_msgs::ActProgress = acts.recv(WAIT).unwrap().unwrap().parse().unwrap();
+    assert_eq!(again, never);
+    assert!(begun.try_recv().is_err());
 }
 
 /// What a start is weighed by, said as its writers say it.
@@ -508,7 +442,7 @@ fn a_skill_asked_for_is_a_persons_or_the_lamps_own_by_the_verdict_on_its_line() 
         bridge.tick(&owner, &current);
         let mut all = Vec::new();
         while let Ok(work) = rx.try_recv() {
-            let Request::Skill {
+            let Request::Start {
                 guard,
                 skill,
                 cause,
@@ -516,12 +450,12 @@ fn a_skill_asked_for_is_a_persons_or_the_lamps_own_by_the_verdict_on_its_line() 
                 ..
             } = work.request
             else {
-                panic!("not a skill")
+                panic!("no start")
             };
             assert_eq!(work.route, Route::Voice);
             assert_eq!(
-                (guard.store_id.as_str(), skill.as_str()),
-                ("store", "look-for-things")
+                (guard.store_id.as_str(), skill.as_deref()),
+                ("store", Some("look-for-things"))
             );
             all.push((guard.request_id, cause, line_us));
         }
@@ -562,7 +496,7 @@ fn a_hold_refuses_the_lamps_own_start_and_never_a_persons() {
     around.ask("d-1", "talk", Some("l-1"));
     bridge.tick(&owner, &current);
     let begun: Vec<_> = rx.try_iter().map(|work| work.request.name()).collect();
-    assert_eq!(begun, ["skill"], "the person's");
+    assert_eq!(begun, ["start"], "the person's");
     for ask in ["s-1", "s-2"] {
         let end: RobotOutcome = outcomes.recv(WAIT).unwrap().unwrap().parse().unwrap();
         assert_eq!((end.ask.as_str(), end.what.as_str()), (ask, "run"));

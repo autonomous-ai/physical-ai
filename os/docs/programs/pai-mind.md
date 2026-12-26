@@ -116,9 +116,6 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `services/linked` | `pai-services` |
 | `skills/brief` | `pai-skills` |
 | `tasks/forget_sessions` | `pai-tasks` |
-| `tasks/prepare` (not yet) | `pai-tasks` |
-| `tasks/run` (not yet) | `pai-tasks` |
-| `tasks/status` (not yet) | `pai-tasks` |
 | `tasks/targets` | `pai-tasks` |
 | `tasks/work_told` | `pai-tasks` |
 | `voice/say` (the design's; not seen in the code) | `pai-voice` |

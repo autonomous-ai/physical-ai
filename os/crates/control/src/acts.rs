@@ -60,7 +60,6 @@ pub fn request(
         withheld: None,
         forgot_us: None,
         drawn: None,
-        work: None,
         piece: None,
         said_us: None,
         caller: None,

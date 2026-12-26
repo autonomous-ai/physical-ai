@@ -52,11 +52,11 @@ when the service path already names it.
    `tasks/cancel` withdraws a proposal and `tasks/stop` also works for a
    task begun through a socket.
 
-**A skill on the robot starts at once** (contract 0.188): the same goal with
-`{skill, words, cause?, claim?, line_us?, person?}`, no offer and no guard, for
-the lamp's own agent. `words` is what the person said and what the work needs to
-know. The goal's `call_id` is the request's id, so the same ask twice is one
-run. The task keeps the skill's name and the words; as the run starts pai-tasks
+Only the old voice still begins work by those steps, and they go with it. In
+Brain v3 work and skills are asked for on `tasks/request` (below).
+
+**A skill on the robot starts at once** (contract 0.188), for the lamp's own
+agent. `words` is what the person said and what the work needs to know. The task keeps the skill's name and the words; as the run starts pai-tasks
 asks pai-skills for the skill (`skills/open`, private, to pai-tasks alone:
 `{skill}` gives `{page, folder}`) and hands the agent the page with the words
 after it, so the agent need not open the page itself. A skill that may not run
@@ -75,26 +75,24 @@ malformed `claim` is refused `bad_request`.
 
 A skill on the robot is asked for on the topic `tasks/request`, by pai-mind
 and pai-thought alone ([contract 0.217](contract/0.217.md)): `{id, at_us,
-from, skill, words, cause?, line_us?, person?}`. It starts at once. The
+from, skill?, on?, words, cause?, line_us?, person?}`. It starts at once.
+Without a `skill` it is work for the lamp's agent, from pai-mind alone, for the
+line that asked: the asking is the yes ([0.269](contract/0.269.md)). It goes
+where the person set such work to go (`work_goes_to`), or to `on` when they said
+where. The ask's id is the work's number: the same ask again is the same work,
+after a restart too (`Request::Start`). One is handed over at a time; the next
+`waits_for` its `turn`, over a restart of pai-tasks too. The
 thinking's ask waits for `call/verdict` on its line; one not said to the lamp,
 or with no line, is the lamp's own, refused while `gate/hold` or the world
 holds its moves (`held`, `world_holds`). That it began is on `tasks/progress`,
 where the work's `ask` is the ask's id; its one end, or why it didn't begin, is
 on `robot/outcome` as a goal's is.
 
-pai-act (the action layer, the one writer of the parts' asks, for either half of the mind) may ask `tasks/status`, `tasks/prepare`,
-`tasks/run`, `tasks/tasks_now`, `tasks/get_task`, `tasks/stop`, `tasks/targets`, `tasks/remote_default` and `tasks/remote_default_clear` beside Voice, on Voice's route; not `tasks/cancel`. pai-mind may read
-`tasks/targets` and nothing else, for its `status`. The voice
-holds the yes before a confirm. For pai-act, which carries what
-the stream asks too, and the stream steps on everything it hears and sees,
-pai-tasks checks it itself: its confirm is refused, `dropped` with the code,
-unless the task is one pai-act prepared here (`not_offered`), its `cause` names a line (`no_yes`) other than
-the one it was prepared on (`same_line`), that line was called for the lamp
-on `call/verdict` and began after the offer, by the verdict's `waited_ms`
-(`not_called`), so the line that asked for the work is never its own yes.
-Only a start counts, never a person's stop or pause, nor a verdict with no line, and it came within
-`CONFIRM_MS` of it (`lapsed`). One yes starts an offer once. A confirm the owner refuses
-before anything began (`conflict`, `stale_session`) leaves the offer for a later yes. A refused goal is `dropped` with its code. A taken one is `did`,
+pai-act may ask `tasks/status`, `tasks/tasks_now`, `tasks/get_task`, `tasks/stop`, `tasks/targets`,
+`tasks/remote_default` and `tasks/remote_default_clear` beside Voice, on Voice's route: a person's
+stop, an agent's sign-in and where their work goes. It starts nothing. pai-mind may read
+`tasks/targets` and nothing else, for its `status`. The voice holds the yes before a confirm of
+its own. A refused goal is `dropped` with its code. A taken one is `did`,
 `cut` or `failed` as the task ends. An `uncertain` or `storage` answer to
 the confirm is `failed` with `uncertain`, since the work may run, and so
 is a goal that could not be taken after the confirm was committed.

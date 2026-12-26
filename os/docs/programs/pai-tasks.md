@@ -47,9 +47,8 @@ It hands long work to an agent, such as a coding agent on the person's computer 
 
 | It answers | Asked by |
 |---|---|
-| `tasks/prepare` | `pai-act`, `pai-cloud`, `pai-control`; not yet: `pai-mind` |
-| `tasks/run` | `pai-act`, `pai-cloud`, `pai-control`; not yet: `pai-mind` |
-| `tasks/status` | `pai-act`, `pai-cloud`, `pai-control`; not yet: `pai-mind` |
+| `tasks/run` | `pai-act`, `pai-cloud`, `pai-control` |
+| `tasks/stop` | `pai-act`, `pai-cloud`, `pai-control` |
 
 | It asks | Answered by |
 |---|---|
