@@ -2161,13 +2161,9 @@ impl Mind {
         };
         // Nobody talks with it in a program's note.
         let _at_it = (!line.is_note()).then(|| self.talk_begins(&line.line));
-        // No words, of a sound that cut an answer: the model says what is said now. A person who
-        // called the lamp, and whose words didn't come, is answered as any line is.
-        let wordless = !line.worded() && line.why.is_none();
-        let ended = if wordless && line.cut.is_none() {
+        // A person who called the lamp, and whose words didn't come, is answered as any line is.
+        let ended = if !line.worded() && line.why.is_none() {
             quiet::NO_WORDS
-        } else if let (true, Some(cut)) = (wordless, line.cut.as_ref()) {
-            self.answer_no_words(turn, &line, cut, &mut answer).await
         } else {
             self.answer(turn, &line, &mut answer).await
         };
@@ -2251,7 +2247,6 @@ impl Mind {
         // Nothing said, nothing done, and not meant: the stream's talk may still answer the line.
         let silent = answer.acts.is_empty()
             && !answer.heeded
-            && !(wordless && line.cut.is_some())
             && matches!(
                 quiet,
                 Some(
@@ -2530,55 +2525,6 @@ impl Mind {
             line.line
         );
         quiet::MODEL_FAILED
-    }
-
-    /// The model's choice when a sound cut the answer `cut` names and no words came of it: go on
-    /// with it, ask, or stay quiet. It gets no functions: nobody asked for anything. A model that
-    /// fails says nothing, as does an answer no longer held.
-    async fn answer_no_words(
-        &self,
-        turn: u64,
-        line: &Line,
-        cut: &CutHeard,
-        answer: &mut Answer,
-    ) -> &'static str {
-        // The last lines first: they let go of an answer from before a forget.
-        let (world, own) = tokio::join!(self.world(), self.last_lines(&[]));
-        // The voice tells the line before it asks, so it is here by now.
-        let heard = self.senses.heard_sound(&line.line);
-        let sound = held::sound(heard.as_ref(), line.was.as_ref());
-        let Some(asked) = self.held.for_no_words(cut, &sound) else {
-            return quiet::NO_WORDS;
-        };
-        if let Some(secret) = self.untold(&self.held.decision()) {
-            self.may_say_a_sign_in(secret, answer);
-        }
-        self.told_from(&mut answer.telling, world.as_ref(), &[world.is_none()]);
-        answer.held = holds(world.as_ref());
-        self.talk_knows(&line.line, answer.telling.known());
-        let mut system = prompt(&self.senses.acts(), world.as_ref(), None, &[]);
-        let now = Sayer::seen(line.face.as_deref(), world.as_ref());
-        system.push_str(&self.lately(&own, &now, world.as_ref(), &[&line.line]));
-        // That cut alone: these words may be cut in on too, and the next line is told of that one.
-        let cut = self.actors.cut(&self.spoken.recent());
-        let ended = match self
-            .round(turn, Ask::line(&system, &asked, Vec::new()), None, answer)
-            .await
-        {
-            Ok(_) => answer.stopped.unwrap_or(ended::WHOLE),
-            // Nobody asked, so there is no failure to tell a person of (contract 0.110).
-            Err(why @ (quiet::MODEL_FAILED | quiet::USAGE_LIMIT)) if !answer.said => {
-                eprintln!("pai-mind: a sound with no words: the model said nothing: {why}");
-                quiet::NO_WORDS
-            }
-            Err(code) => code,
-        };
-        // Gone on from, it is over: the next line isn't told the rest wasn't heard. After a quiet
-        // it wasn't, so that line is.
-        if let Some(cut) = cut.filter(|_| answer.said) {
-            self.spoken.told(&cut);
-        }
-        ended
     }
 
     /// One round with the model: its text sent on as it comes (the voice cuts its own pieces, so
