@@ -167,6 +167,8 @@ A question answered, then the slide closed. `gate/muted` is muted for sleep (`as
 
 **It closes while the lamp looks for them: `slide-look`.** Once before the lamp has the picture and once with the picture at the model (`case-at-the-model`). No picture goes to the model behind the slide (`no-picture-closed`), neither question is answered (`cut-stays-cut`), and once it is open the lamp looks and answers again (`looks-again`).
 
+**It looks for them and says so: `see-says`.** They hear that it looks before what it saw, once: in the call's own `say` (`says-it-looks`), or in what the model wrote beside the call, and then not in both (`says-its-own`, `not-both`). Stopped while it looks, it doesn't tell what it saw (`stops-looking`). One picture goes to the model for each question (`one-picture-each`).
+
 ## What the scenes need
 
 Read against `first/brain-v3` at `f17fc0daab` and the drafts open at 14:45. These are for the pieces named. The checker doesn't change for them.
