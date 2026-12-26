@@ -5497,6 +5497,11 @@ def scene_made_new_lamp(messages, report, args, requests):
     cases = the_cases(report, args)
     if not cases:
         return
+    if "hard" in cases[0]:
+        import runpy
+        driver = runpy.run_path(os.path.join(os.path.dirname(__file__), "../setup-plays/hard-faces.py"))
+        driver["collect"](cases[0], messages, requests, os.path.dirname(args.cases), globals())
+        return
     asked, found = cases[0]["lines"], []
     for line in asked:
         words = line["words"].lower()
