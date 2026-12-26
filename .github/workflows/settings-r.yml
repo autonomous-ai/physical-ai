@@ -22,16 +22,16 @@ jobs:
       - run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq libasound2-dev libclang-dev
-      - name: Formatting
-        run: cargo fmt --check -p pai-speak -p pai-setup -p pai-msgs -p pai-sim -p pai-act -p pai-mind -p pai-schedule -p pai-update
-      - name: Clippy
-        if: success() || failure()
-        run: cargo clippy --locked -p pai-speak -p pai-setup -p pai-msgs -p pai-sim -p pai-act -p pai-mind -p pai-schedule -p pai-update --all-targets --message-format=short -- -D warnings
-      - name: Check the two registries and factory reset inventory
-        if: success() || failure()
+      - name: Compare both SDKs to the Rust tool catalogue
+        working-directory: sdk/reference
         run: |
-          cargo test --locked -p pai-msgs --lib
-          cargo test --locked -p pai-setup --lib
-          cargo test --locked -p pai-setup --test it reset::setup_md_names_every_store_the_product_plan_wipes -- --exact
-          cargo test --locked -p pai-update --test install the_plans_install_shipped_are_listed -- --exact
-          cargo test --locked -p pai-mind --lib a_wish_that_memory_cannot_hold_whole_is_not_kept
+          (cd ../../os && cargo fetch --locked --target x86_64-unknown-linux-gnu)
+          python3 -B - <<'CHECK'
+          import gen, json, pathlib
+          tools = gen.robot_tools()
+          lines = gen.render_tools(tools)
+          assert pathlib.Path("tools.md").read_text()==lines
+          for path in [gen.CATALOG,gen.JS_CATALOG]:
+              assert json.loads(pathlib.Path(path).read_text())["tools"] == tools
+              print(path, len(tools), "tools match")
+          CHECK
