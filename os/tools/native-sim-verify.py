@@ -38,7 +38,7 @@ def verify(folder, platform, commit):
     if platform not in ("linux-x64", "macos-arm64"):
         raise ValueError(platform)
     check(folder, platform, [f"lamp-sim-{platform}/agent/sdk/python/src/pai/__init__.py"], commit)
-    check(folder, "voice-" + platform, ["pai-voice", "pai-same-voice"])
+    check(folder, "voice-" + platform, ["pai-sound", "pai-speak", "pai-hear", "pai-turn-end"])
     check(folder, "full-" + platform, ["pai-memory"])
     if platform == "linux-x64":
         check(folder, "mujoco", ["world/mujoco_body.py", "lamp/build/lamp.xml"])

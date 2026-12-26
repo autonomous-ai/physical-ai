@@ -1,5 +1,5 @@
 //! The stand-in voice's `voice/say` on the bus, as the real voice serves it
-//! (`crates/voice/src/say/action.rs`), for the virtual lamp's own parts: the
+//! (`pai-speak`), for the virtual lamp's own parts: the
 //! mind's words at a moment above all, which have no other way to be said.
 //! A goal is a line (`text`), taken and said in its turn, one line at a time
 //! with the say socket's. A goal with a `cause` or a `claim` is a Brain v3
@@ -51,7 +51,7 @@ pub const NAME: &str = pai_msgs::SAY_ACTION;
 pub const TYPE: &str = "pai_msgs/Say";
 /// A say's act, by name, on `robot/outcome`, as the real voice names it.
 const WHAT: &str = "say";
-/// Who may ask it, as the real voice lists them (`crates/voice/src/say/action.rs`). A caller let in
+/// Who may ask it, as the real voice lists them. A caller let in
 /// as the same user has no unit, and an action's goal can be ended only by the unit that asked it.
 const CALLERS: [Writer; 8] = [
     Writer::new("pai-control.service", "pai"),
@@ -282,10 +282,8 @@ fn speak(
                 .as_u64()
                 .is_some_and(|ms| taken.elapsed() >= Duration::from_millis(ms))
     };
-    // The mind's own line, which answers nobody, waits while anyone is heard (`exact_answers` in
-    // `crates/voice/src/say.rs`), for as long as it may begin.
-    // What a person asked to be told of, as a due reminder, starts in a pause of the talk
-    // (`starts_in_a_pause`, there).
+    // The mind's own line, which answers nobody, waits while anyone is heard, for as long as it may begin.
+    // What a person asked to be told of, as a due reminder, starts in a pause of the talk.
     let own = body["skill"] == "mind" && !body["answers_line"].is_string();
     let quiet = its_moment(ask, voices);
     let ready = || !own || late() || quiet();
@@ -308,8 +306,8 @@ fn speak(
     }
 }
 
-/// Says an act's own sound (contract 0.256), as the real voice does: now, or not at all
-/// (`may_play_act_sound` in `crates/voice/src/say.rs`). It is told without its tags.
+/// Says an act's own sound (contract 0.256), as the real voice does: now, or not at all.
+/// It is told without its tags.
 fn speak_for_an_act(
     body: &Value,
     ask: Option<&Ask>,
@@ -364,8 +362,7 @@ fn not_begun(why: &'static str, heard: Option<u32>) -> Ended {
     }
 }
 
-/// The pause the real voice starts its words for a person in (`ANSWER_PAUSE_US` in
-/// `crates/voice/src/say.rs`).
+/// The pause the real voice starts its words for a person in.
 const ANSWER_PAUSE: Duration = Duration::from_millis(300);
 
 /// Whether words that answer no line may begin now: nobody is heard, or they are for a person

@@ -2739,7 +2739,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/Audio` v1 · **Kind** event · **Rate** at least every 100 ms · **Seen** not seen on the lamp read
 
-The sound the VOICE plays, put on the bus instead of into a sound card (`pai-voice --speaker-device bus:speaker1`, for a developer's computer beside pai-sim): the voice publishes it and a simulator…
+The sound the VOICE plays, put on the bus instead of into a sound card (`pai-sound --speaker bus:speaker1`, for a developer's computer beside pai-sim): the voice publishes it and a simulator plays it.
 
 Fields of `Audio` (`crates/msgs/src/lib.rs`):
 
@@ -6033,7 +6033,7 @@ Fields of `WorldState` (`crates/msgs/src/world.rs`):
 | `lamp_last_spoke_ms_ago` | integer (may be absent) | — | How long ago the lamp's newest words ended. |
 | `lamp_last_spoke_kind` | one of `answer`, `reminder`, `greeting`, `other` (may be absent) | — | — |
 | `conversation_open` | boolean | — | A turn is under way, the 20 s window after the lamp's words is open, or a call was let out within its 15 s carry. |
-| `window_left_ms` | integer | ms | What is left of the 20 s window after the lamp's newest words, as pai-voice runs it under `PAI_SIMPLE_CALL`: after answers and after the lamp's own reminders alike. |
+| `window_left_ms` | integer | ms | What is left of the 20 s window after the lamp's newest words: after answers and after the lamp's own reminders alike. |
 | `tasks_running` | integer | — | Agent tasks working, starting or installing now. |
 | `privacy` | one of `open`, `closed`, `unknown` | — | — |
 | `muted` | boolean | — | The voice's own mute (`voice/mute`), apart from the slide. |
@@ -9392,7 +9392,7 @@ A look on the web that the talk owes somebody the end of.
 
 ### `TalkPiece`
 
-One piece of a talk, as the words are written: what a `voice/say` carries beside its line's own fields, and what `pai-voice` hands on inside itself.
+One piece of a talk, as the words are written: what a `voice/say` carries beside its line's own fields.
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|

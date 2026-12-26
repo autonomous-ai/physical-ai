@@ -2,7 +2,7 @@
 //! the model alone took 20 sounds for one, 13 of them with little or no speech
 //! in them (`docs/stop-word.md`): a word counts only with speech beside it.
 //!
-//! The detector is the voice's own (`pai_voice::activity`), on 10 ms of sound
+//! The detector is `pai-hear`'s (`crates/hear/src/turn.rs`), on 10 ms of sound
 //! at a time. It is asked at the step that hears the word, so it adds no wait.
 use sonora_agc2::vad_wrapper::VoiceActivityDetectorWrapper;
 use std::collections::VecDeque;

@@ -1168,8 +1168,8 @@ fn given_on(task: &Task) -> bool {
 /// is an idle one with words, kept in this boot at most
 /// [`WATCH_AT_MOST_MS`] ago, and untold, as [`Engine::launch_told`] reads
 /// told: no telling claimed or the claimed one still playing, and not told
-/// in the voice's own words. The voice lists only an answer kept in this
-/// boot (pai-voice `newest_settled`), so one from an earlier boot goes.
+/// in the voice's own words. Only an answer kept in this
+/// boot is told, so one from an earlier boot goes.
 fn untold_on_join(task: &Task, now: &Clock) -> bool {
     task.observations.last().is_some_and(|newest| {
         newest.data.state == "idle"

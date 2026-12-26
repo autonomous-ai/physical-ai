@@ -14,7 +14,7 @@ pub const SET_SETTING: &str = "set_setting";
 /// Whose a setting is: the program that changes it and says what it is now.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SettingOwner {
-    /// `pai-voice`, on `volume/call`: the speaker's volume.
+    /// `pai-sound`, on `volume/call`: the speaker's volume.
     Volume,
     /// `pai-cloud`, on `reports/request`; `reports/state` says what came of it.
     Cloud,

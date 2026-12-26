@@ -306,7 +306,7 @@ fn the_minds_own_line_waits_while_someone_talks() {
 }
 
 /// What a person asked to be told of, as a reminder that is due, starts in a pause of the talk and
-/// not in the middle of their words (`starts_in_a_pause` in `crates/voice/src/say.rs`).
+/// not in the middle of their words.
 /// So does the same as a talk of one piece (0.209), and past its time it never begins.
 #[test]
 fn what_a_person_asked_to_be_told_starts_in_a_pause_of_the_talk() {
