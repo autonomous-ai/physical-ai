@@ -404,6 +404,29 @@ class Chain(unittest.TestCase):
         self.assertEqual(self.broken(self.judged(rest + turn((9, "speaking", {}), (9.8, "ended", {"words": True})), self.ASKED), 20), ["not in the middle of what somebody says"])
         self.assertEqual(self.broken(self.judged(rest + turn((9, "speaking", {}), (11.2, "ended", {"words": False})), self.ASKED), 20), ["its words come if it had any, and only then"])
 
+    def test_the_slide_is_a_sleep(self):
+        senses = lambda t, why=None: (t, "gate/senses", "gate", {"open": why is None, "why": why})
+        muted = lambda t, asleep=False, chosen=False: (t, "gate/muted", "gate", {"muted": asleep or chosen, "reason": "sleep" if asleep else None})
+        rows = [senses(1), muted(1), muted(9), senses(10, "slide"), muted(10.1, True), muted(15, True), senses(20), muted(20.1), muted(21),
+                (2, "hearing/turn", "hear", {"line": "l1", "state": "speaking"}), (2, "mind/decision", "mind", {"id": "d1", "cause": "line", "said": True})]
+        judged = lambda rows: self.broken(self.judged(rows, self.ASKED), 21)
+        self.assertEqual(judged(rows), [])
+        self.assertEqual(judged([r for r in rows if r[0] not in (10.1, 15)]), ["closed: it is asleep within a second"])
+        self.assertEqual(judged(rows + [(13, "hearing/turn", "hear", {"line": "l2", "state": "speaking"})]), ["closed: nothing new is heard"])
+        self.assertEqual(judged(rows + [(13, "mind/decision", "mind", {"id": "d2", "cause": "line", "said": True})]), ["closed: no line is answered"])
+        self.assertEqual(judged([r for r in rows if r[0] < 20] + [senses(20), muted(20.1, True), muted(21, True)]), ["opened: awake within a second, but for a person's own mute"])
+        self.assertEqual(judged(rows + [muted(12), muted(12.1, True)]), ["asleep and awake once each, not to and fro"])
+        own = [muted(1, chosen=True), muted(9, chosen=True)]
+        self.assertEqual(judged(own + [r for r in rows if r[1] != "gate/muted" or 9 < r[0] < 20] + [muted(20.1, chosen=True)]), [])
+        self.assertEqual(judged(own + [r for r in rows if r[1] != "gate/muted" or r[0] > 9]), ["opened: awake within a second, but for a person's own mute"])
+
+    def test_a_wish_stands_on_the_page_once(self):
+        asked = lambda *texts: [(3, "memory/today", "memory", {"asked": [{"id": n, "text": t} for n, t in enumerate(texts)]})]
+        case = {"from": 5 * S, "id": "an answer"}
+        last = lambda rows: chain.follow(18, bus(rows), case)[-1]
+        self.assertEqual(last(asked("Speak softly after nine.", "Call me Bo."))[0], chain.RIGHT)
+        self.assertEqual(last(asked("Speak softly after nine.", "speak softly after nine"))[1], "the same wish twice")
+
     def test_after_the_minds_no_no_talk_is_open(self):
         world = lambda t, is_open: (t, "world/state", "lamp_world", {"to_me": {"conversation_open": is_open}})
         rows = [world(7, False), (9, "hearing/turn", "hear", {"line": "l3", "state": "speaking"}), (9.4, "name/heard", "name", {"score": 0.95}), world(9.6, True),

@@ -39,7 +39,7 @@ PAUSES = {"wait", "wait a moment", "hold on", "one moment", "pause"}
 # Which program says a topic, by the design: the name it signs with. The one mind signs as `mind` and as `call`.
 SAYS = {
     "name/heard": {"name"}, "stop/heard": {"stop"}, "hearing/line": {"hear"}, "hearing/turn": {"hear"}, "hearing/heard": {"hear"}, "stop/settled": {"mind", "call"},
-    "call/verdict": {"call", "mind"}, "mind/decision": {"mind"}, "thought/step": {"thought"}, "gate/hold": {"gate"},
+    "call/verdict": {"call", "mind"}, "mind/decision": {"mind"}, "thought/step": {"thought"}, "gate/hold": {"gate"}, "gate/muted": {"gate"}, "gate/senses": {"gate"},
     "act/turns": {"act"}, "voice/line": {"speak"}, "voice/state": {"speak"}, "world/state": {"lamp_world"},
     "act/request light": {"expression"}, "act/request look": {"attention"}, "act/request stop": {"gate"}, "act/request thought": {"thought"},
     "mic1/audio": {"voice", "sound"}, "mic2/audio": {"voice", "sound"}, "camera/image": {"eyes", "eyes-capture"},
@@ -124,6 +124,14 @@ FLOWS = {
     18: ("Memory's pages, as an answer begins", [
         ("the days before are told", "memory/week"),
         ("each person's page is told, by memory alone", "memory/people"),
+        ("nothing asked for stands there twice", "memory/today"),
+    ]),
+    21: ("A reflex: the privacy slide is closed, and opened", [
+        ("closed: it is asleep within a second", "gate/senses, gate/muted"),
+        ("closed: nothing new is heard", "gate/senses, hearing/turn"),
+        ("closed: no line is answered", "gate/senses, mind/decision"),
+        ("opened: awake within a second, but for a person's own mute", "gate/senses, gate/muted"),
+        ("asleep and awake once each, not to and fro", "gate/senses, gate/muted"),
     ]),
     14: ("A tool: a look-up", [
         ("the talk asks for it, for somebody's line", "search/ask/done, mind/decision"),
@@ -848,6 +856,35 @@ def pages(bus, case):
     for topic in ("memory/week", "memory/people"):
         told = bus.on(topic, 0, case["from"])
         steps.append(by_whom(told[-1:], "memory") if told else (WRONG, "not told yet"))
+    today = bus.on("memory/today", 0, case["from"])
+    wishes = [tuple(plain(wish.get("text") or "")) for wish in today[-1].body.get("asked") or []] if today else []
+    steps.append((NOTHING, "nobody asked for anything yet") if not wishes else (WRONG, "the same wish twice") if len(set(wishes)) < len(wishes) else (RIGHT, ""))
+    return steps
+
+
+def slide(bus, case):
+    """Flow 21. `case`: one time the slide was closed, and when it was opened, if it was."""
+    a, z = case["from"], case["until"]
+    asleep = lambda m: m.body.get("reason") == "sleep"
+    told = bus.on("gate/muted", a, min(z, a + S))
+    before = [m for m in bus.on("gate/muted", a - 5 * S, a - S // 2)]
+    steps = [by_whom([m for m in told if asleep(m)][:1], "gate/muted") if any(map(asleep, told)) else (WRONG, "not asleep")]
+    # What was open as it closed is over by then, and its last word comes a moment later.
+    new = [line for line, turns in bus.lines.items() if a + S // 2 < turns[0].at_us < z]
+    steps.append((WRONG, f"{len(new)} line(s)") if new else (RIGHT, ""))
+    answers = [m for m in bus.of["mind/decision"] if a + S < m.at_us < z and m.body.get("cause") == "line" and m.body.get("said")]
+    steps.append((WRONG, f"{len(answers)} answered") if answers else (RIGHT, ""))
+    if not case["opened"]:
+        return steps + [(NOTHING, "it wasn't opened")] * 2
+    after = bus.on("gate/muted", z, z + S)
+    chosen = before and before[-1].body.get("muted") and not asleep(before[-1])
+    if chosen:
+        steps.append((RIGHT, "") if after and after[-1].body.get("muted") else (WRONG, "the person's own mute is gone"))
+    else:
+        steps.append((RIGHT, "") if after and not after[-1].body.get("muted") else (WRONG, "still asleep"))
+    states = [asleep(m) for m in bus.on("gate/muted", a, z + 2 * S)]
+    turns = sum(one != other for one, other in zip(states, states[1:]))
+    steps.append((WRONG, f"{turns} times to and fro") if turns > 2 else (RIGHT, ""))
     return steps
 
 
@@ -931,7 +968,7 @@ def due(bus, case):
     return steps
 
 
-FOLLOW = {1: stops, 2: touched, 3: thinks, 4: call, 5: no_name, 6: tool, 7: work, 8: kept, 9: due, 11: taps, 12: in_the_way, 13: senses, 14: look_up, 15: sounds, 16: look, 17: request, 18: pages, 19: speaks, 20: heard}
+FOLLOW = {1: stops, 2: touched, 3: thinks, 4: call, 5: no_name, 6: tool, 7: work, 8: kept, 9: due, 11: taps, 12: in_the_way, 13: senses, 14: look_up, 15: sounds, 16: look, 17: request, 18: pages, 19: speaks, 20: heard, 21: slide}
 
 
 def follow(flow, bus, case):
@@ -1111,6 +1148,16 @@ def cases_of(bus, said, start_us, hands=None):
     bus.said = said
     cases[4], cases[1], cases[5] = overheard(bus, start_us) if said is None else talked(bus, said, start_us)
     finals = bus.finals
+    closed = None
+    for m in bus.of["gate/senses"]:
+        is_shut = m.body.get("why") == "slide"
+        if is_shut and closed is None:
+            closed = m.at_us
+        elif not is_shut and closed is not None:
+            cases[21].append({"from": closed, "until": m.at_us, "opened": True, "id": f"the slide at {(closed - start_us) / S:.0f} s"})
+            closed = None
+    if closed is not None:
+        cases[21].append({"from": closed, "until": bus.end_us, "opened": False, "id": f"the slide at {(closed - start_us) / S:.0f} s"})
     cases[20] = [{"from": told[0].at_us, "line": line, "id": f"line {line}"} for line, told in bus.lines.items()]
     voice, before = bus.of["voice/state"], None
     for n, m in enumerate(voice):
