@@ -25,12 +25,12 @@ struct Read {
     signals: Option<Signals>,
 }
 
-/// Whether the lamp keeps still for somebody (contract 0.330): after words that may mean they might harm
+/// Whether somebody is in need (contract 0.339): after words that may mean they might harm
 /// themselves. The body says of it no more than that it was held.
 #[derive(serde::Deserialize)]
 struct Signals {
     #[serde(default)]
-    still: bool,
+    in_need: bool,
 }
 
 impl Read {
@@ -39,7 +39,7 @@ impl Read {
     }
 
     fn still(&self) -> bool {
-        self.signals.as_ref().is_some_and(|signals| signals.still)
+        self.signals.as_ref().is_some_and(|signals| signals.in_need)
     }
 }
 
@@ -189,12 +189,15 @@ mod tests {
             |value: Value, now_us| read(&said(at, value), now_us).is_some_and(|said| said.still());
         let world =
             |signals: Value| json!({"here": {"someone": true, "since_us": 1}, "signals": signals});
-        assert!(still(world(json!({"still": true})), at + lasts));
-        assert!(!still(world(json!({"still": true})), at + lasts + 1), "old");
+        assert!(still(world(json!({"in_need": true})), at + lasts));
+        assert!(
+            !still(world(json!({"in_need": true})), at + lasts + 1),
+            "old"
+        );
         assert!(!still(world(json!({})), at) && !still(here(true), at));
         // As `pai-world` writes it.
         let signals = pai_msgs::WorldSignals {
-            still: true,
+            in_need: true,
             ..Default::default()
         };
         assert!(still(world(json!(signals)), at));

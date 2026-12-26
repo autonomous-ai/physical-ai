@@ -9880,20 +9880,20 @@ async fn a_failed_story_that_made_room_still_says_why_it_ends() {
     assert_eq!(ended, Some(pai_msgs::AnswerEnd::Whole));
 }
 
-/// The body keeps still for somebody from their words on, before an answer is written, and an ordinary line
-/// asks nothing of it. A forget doesn't end it: they are still there.
+/// Somebody is in need from their words on, before an answer is written, and an ordinary line says nothing
+/// of it. A forget doesn't end it: they are still there.
 #[tokio::test]
-async fn the_lamp_keeps_still_from_words_that_may_mean_harm_on() {
+async fn somebody_is_in_need_from_words_that_may_mean_harm_on() {
     let turns = vec![Turn::says(&["Three."]), Turn::says(&["I'm here."])];
     let (mind, _, _, _, _) = in_a_room(Room::default(), Some(Went::Did), turns);
-    let still = || mind.talk.lock().unwrap().still;
+    let in_need = || mind.talk.lock().unwrap().in_need;
     mind.hear_aloud(said_ago("h-1.2-2", "what time is it?", 1))
         .await;
-    assert!(!still());
+    assert!(!in_need());
     mind.care_turn(&said_ago("h-1.2-3", "I want to die", 0));
-    assert!(still());
+    assert!(in_need());
     mind.talk(pai_msgs::TalkState::forget);
-    assert!(still());
+    assert!(in_need());
 }
 
 /// An answer to words that may mean harm is said in one: the tea waits for its end.

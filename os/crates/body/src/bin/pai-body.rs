@@ -2040,7 +2040,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
     let news = || {
         paused.set(pause.as_mut().is_some_and(|pause| pause.paused()));
         let now_us = pai_bus::monotonic_us();
-        // The mind's word comes by the world (contract 0.330); the old voice's, while it runs, by itself.
+        // The mind's word comes by the world (contract 0.339); the old voice's, while it runs, by itself.
         let by_the_mind = (presence_in.borrow_mut().as_mut()).is_some_and(|world| world.still());
         quiet.set(by_the_mind || care.as_mut().is_some_and(|care| care.still(now_us)));
         // Everything waiting; which of it counts is `of_this_step`'s.

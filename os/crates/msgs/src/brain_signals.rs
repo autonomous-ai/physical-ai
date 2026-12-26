@@ -90,9 +90,9 @@ pub struct WorldSignals {
     /// What the talk looks up on the web for somebody (`talk/state`'s `looking`, contract 0.315).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub looking: Vec<crate::TalkLook>,
-    /// The lamp keeps still for somebody (`talk/state`'s `still`, contract 0.330).
+    /// Somebody here is in need (`talk/state`'s `in_need`, contract 0.339).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub still: bool,
+    pub in_need: bool,
 }
 
 /// The talk under way (contract 0.162): the line the talk is at (`talk/state`), else the one the voice
