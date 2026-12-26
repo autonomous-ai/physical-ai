@@ -707,6 +707,28 @@ pub struct TalkState {
     /// The body makes no move of its own then, and the thinking knows it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub in_need_us: Option<u64>,
+    /// What can't go on until somebody does their part: their guess, their answer to a riddle, what it
+    /// has to know for what they asked (contract 0.388). Absent while the talk waits for nobody.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waits_for: Option<TalkWait>,
+}
+
+/// What the talk waits for from somebody.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TalkWait {
+    /// In a few words, as they go on from "You are waiting for".
+    pub what: String,
+    /// Since when, on the host's monotonic clock.
+    pub since_us: u64,
+}
+
+impl TalkWait {
+    pub fn check(&self) -> Result<(), Invalid> {
+        if self.since_us == 0 {
+            return invalid("it waits since 0".into());
+        }
+        check_text("waits_for.what", &self.what, ThoughtStep::TEXT_MOST, false)
+    }
 }
 
 /// A look on the web that the talk owes somebody the end of.
@@ -776,6 +798,7 @@ impl TalkState {
             return invalid(format!("said is over {} bytes", Self::SAID_MOST));
         }
         self.looking.iter().try_for_each(TalkLook::check)?;
+        (self.waits_for.as_ref()).map_or(Ok(()), TalkWait::check)?;
         match &self.answers {
             Some(line) => check_id("answers", line),
             None if self.at_it || !self.said.is_empty() => invalid("it answers no line".into()),

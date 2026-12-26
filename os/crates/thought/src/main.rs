@@ -812,6 +812,7 @@ fn run(args: Args) -> Result<(), String> {
     // The newest that memory answered with: what was asked for a time, and what is told alone.
     let mut newest_day = first_day.clone();
     let mut skills_had = pai_thought::day::Follow::<(String, u64)>::new();
+    let mut linked = pai_thought::linked::Linked::default();
     type Skills = Result<Listed, String>;
     let mut skills_asking: Option<((String, u64), tokio::task::JoinHandle<Skills>)> = None;
     // The camera's newest picture, asked on a thread of its own while awake (the product owner:
@@ -1302,6 +1303,7 @@ fn run(args: Args) -> Result<(), String> {
             }
             eyes_were_open = eyes_open;
             let wall_ms = pai_mind::clock::wall_ms();
+            (view.closed, view.wall_ms) = (!eyes_open, wall_ms);
             match glimpses.taken() {
                 Some(pai_thought::glimpse::Given::Picture(jpeg, changed_pct, large)) if view.awake && eyes_open => {
                     let frame = stream::Frame { at_us: now, jpeg, changed_pct, large };
@@ -1369,6 +1371,9 @@ fn run(args: Args) -> Result<(), String> {
             let day_alone = view.nobody_here.then(|| newest_day.told_alone());
             let day_now = day_alone.as_ref().unwrap_or(&day_told);
             stream.may_pick(&skills_told.on, day_now.as_deref());
+            if view.awake && !in_view.is_empty() {
+                view.linked = linked.follow(&asks, std::time::Instant::now()).await;
+            }
             let said = stream.poll(now, &view, fresh);
             macro_rules! say_back {
                 () => {

@@ -498,13 +498,16 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // onboarding is no product skill now: the lamp leads its first talk itself, and faq's knowledge says so.
         // Contract 0.261: task-news is no product skill now, the mind tells what came of a person's work.
         // faq's knowledge says which agent and model it runs on are read with the talk's `status`. Text only.
+        // welcome-back, watch-you-leave, music-sway, head-pat and head-pat-wiggle are out: the thinking says
+        // hello, looks after somebody, sways and answers a hand by its own acts (contract 0.326).
+        // What a skill says holds no old trigger's condition any more; `did_ms` tells when it was last done.
         // 0.326: each skill says in one line (`when`) when it fits, and the thinking picks by it.
         // Contract 0.328: `mail` is new, also to themselves (`me`), and `calendar` puts things in.
         // Contract 0.320: prepare-unplug says what is asked as it folds (`asks_then`), and its own
         // question after the fold (`ask_off`) is gone: `pai-mind` asks, and brings the yes.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "9eed96d465e93b1e738edef350630970bfe42b4ccae3ff4e902b0710f6aa77e6",
+            "b149c5645285673e72ddc40f3e23668078ca8b2730964163c53b5fe1d4f9c289",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
@@ -544,7 +547,7 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // Contract 0.328: a skill done by its page may have `"write"` in an account.
         "sdk-python/lampos/skill-format.schema.json" => Some((
             "9b7da564b75e6745658111726aee6b801f0a8431f42104c1832a09591e13c5cd",
-            "c79280acd27277afd08648682c01e4661016c69ff3715c99254af2edccf18ce6",
+            "3b99dd832a80b740955efdd88f4e8dec7239ac61ae11118477f181503eaaba73",
         )),
         // #11079: FakeLamp's `app.took` answers `taken` as the lamp does (only for a turn
         // `trigger()` named, once).
@@ -722,11 +725,11 @@ const EDITED: &[(&str, &str, &str)] = &[
          # The bus, for services/linked, services/read and services/change.\n\
          ReadWritePaths=-/run/pai-bus\n",
     ),
-    // The voice has no `PAI_DESK_TIME` any more (contract 0.170); a comment only.
+    // `PAI_DESK_TIME` is out: the mind knows the sitting from `world/state` (contract 0.170, 0.326).
     (
         "product/pai-skills.service",
-        "# PAI_DESK_TIME: its why and rules are its row in docs/switches.md (#7694). The same line in pai-voice.\n",
-        "# PAI_DESK_TIME: its why and rules are its row in docs/switches.md (#7694).\n",
+        "# PAI_DESK_TIME: its why and rules are its row in docs/switches.md (#7694). The same line in pai-voice.\nEnvironment=PAI_DESK_TIME=on\n",
+        "",
     ),
     // Brain v3 (contract 0.19, #12188): the gate's state folder, a person's
     // mute, closed to the bridge as every part's is.

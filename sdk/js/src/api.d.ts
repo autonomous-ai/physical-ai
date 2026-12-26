@@ -270,7 +270,7 @@ export declare const topics: {
   readonly room_state: Topic<"room/state", RoomState>;
   /** Someone at the desk stood up and left (#1678): `sitting_s`, the sitting they left, and `side` (`left` or `right`, the side of the picture they were last seen at; added 2026-10-20, optional, left ou… */
   readonly room_stood_up: Topic<"room/stood_up", StoodUp>;
-  /** Counts and, while enabled and ready, the identity and timing of the first pending speech and the first pending skill. */
+  /** Counts and, while enabled and ready, the identity and timing of the first pending speech, the first pending skill and of all that the talk is to do itself (`yours`, contract 0.382; not in `pending`). */
   readonly schedule_due: Topic<"schedule/due", ScheduleDue>;
   /** Whether the owner's opt-in to seen activity stands as `pai-seen` holds it (#6543, seen.md): `on`, yes or no, with no name, time or word; no fresh value is no. */
   readonly seen_opt_in: Topic<"seen/opt_in", SeenOptIn>;
@@ -280,7 +280,7 @@ export declare const topics: {
   readonly selftest_speaker_request: Topic<"selftest/speaker/request", SpeakerCheckRequest>;
   /** `{linked: [{name, ended?, cant_read?, cant_write?}]}` from `pai-services`: each service once, by the name a person says, `ended` when it has to be linked again, `cant_read` and `cant_write` where t… */
   readonly services_linked_reply: Topic<"services/linked/reply", ServicesLinkedReply>;
-  /** A person asked which of their accounts are linked (contract 0.191): `pai-mind` asks, and `pai-control` for an agent with the line its work was asked for in (0.207), `{line}` */
+  /** Which accounts are linked (contract 0.191), asked by `pai-mind` for a person's line, by `pai-control` for an agent's work (0.207) and by `pai-thought` for a skill's moment (0.326): `{line}` */
   readonly services_linked_request: Topic<"services/linked/request", ServicesLinkedRequest>;
   /** The owner's language as setup keeps it (`{language: "en" \\| "vi" \\| "ja" \\| "zh" \\| "ko" \\| "fr" \\| "da" \\| "es" \\| null}`), published kept by `pai-setup` at each start of the lamp (`pai-se`… */
   readonly setup_language: Topic<"setup/language", SetupLanguage>;
@@ -1205,7 +1205,7 @@ export type Rules = { person: string; quiet: boolean; quiet_mornings: boolean; r
 export type SaidLine = { text: string; by: LineBy; source: LineSource; app?: string | null; request?: number | null; cut?: boolean; scope?: LineScope | null; ask?: string | null; own?: OwnLine | null; answers?: string | null };
 
 /** The oldest actionable notice from the Schedule owner's persistent queue. */
-export type ScheduleDue = { stamp: ClockStamp; store_id: string; revision: number; enabled: boolean; ready: boolean; pending: number; waiting_for_clock: number; oldest?: ScheduleNotice | null; skill?: ScheduleNotice | null; missed_skill?: boolean };
+export type ScheduleDue = { stamp: ClockStamp; store_id: string; revision: number; enabled: boolean; ready: boolean; pending: number; waiting_for_clock: number; oldest?: ScheduleNotice | null; skill?: ScheduleNotice | null; yours?: Array<ScheduleNotice>; missed_skill?: boolean };
 
 /** One pending occurrence, without the person's reminder text. */
 export type ScheduleNotice = { id: number; delivery: number; due_unix_ms: number; late_by_ms?: number | null; late: boolean };
@@ -1226,7 +1226,7 @@ export type ServiceResult = 0 | 1 | 2 | 3;
 /** The answer: every one, each service once. */
 export type ServicesLinkedReply = { linked: Array<LinkedAccount> };
 
-/** Asked for a person's line, by the mind alone. */
+/** Asked for a person's line, or for a skill's moment. */
 export type ServicesLinkedRequest = { line: string };
 
 /** The owner's language as setup keeps it. */

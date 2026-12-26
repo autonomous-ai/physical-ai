@@ -3091,6 +3091,7 @@ fn skill(name: &str, when: &str, steps: &[&str], page: bool) -> crate::fits::Ski
         does: when.into(),
         steps: steps.iter().map(|&step| step.into()).collect(),
         page,
+        did_ms: None,
     }
 }
 
@@ -3340,6 +3341,91 @@ async fn how_they_sit_now_and_music_are_told_to_the_skill_question() {
     }
 }
 
+/// Whether they are alone, and which accounts are linked, is told to the skill question: "a few minutes at
+/// the desk, alone" left the model guessing at both. An account linked since asks it anew.
+#[tokio::test]
+async fn who_else_is_there_and_what_is_linked_is_told_to_the_skill_question() {
+    let agenda = skill(
+        "morning-agenda",
+        "Reads them the day's calendar.",
+        &[],
+        false,
+    );
+    let (model, mut stream) = Picks::stream(&[], &[agenda]);
+    let one = json!([{"track": "t1"}]);
+    let two = json!([{"track": "t1"}, {"track": "t2"}]);
+    let calendar = || Some(vec!["Google Calendar".to_owned()]);
+    let steps = [
+        (&one, None, 1),
+        (&one, Some(Vec::new()), 2),
+        (&one, calendar(), 3),
+        (&one, calendar(), 3),
+        (&two, calendar(), 4),
+    ];
+    for (n, (people, linked, asks)) in steps.into_iter().enumerate() {
+        let world = json!({"people": people});
+        let view = View {
+            now: pai_mind::now::Now::of(&world),
+            world,
+            linked: linked.clone(),
+            ..awake()
+        };
+        let at_us = 60_000_000 + 1_000_000 * n as u64;
+        picked(&mut stream, at_us, &view, Fresh::default()).await;
+        assert_eq!(model.asked().len(), asks, "step {n}: {:?}", model.asked());
+        let told = model.asked().pop().unwrap();
+        assert_eq!(
+            told.contains("Nobody else is in view."),
+            *people == one,
+            "{told}"
+        );
+        assert_eq!(told.contains("No account is linked"), n == 1, "{told}");
+        let reads = "Linked accounts, which your skills can read: Google Calendar.";
+        assert_eq!(told.contains(reads), n > 1, "{told}");
+    }
+}
+
+/// Beside a skill's own sentence stands how long ago it was done, as `pai-skills` keeps it, whoever
+/// asked for it and whichever program started since. A clock set back tells none.
+#[tokio::test]
+async fn a_skill_is_told_with_how_long_ago_it_was_done() {
+    for (did_ms, told_so) in [
+        (Some(880_000), true),
+        (Some(2_000_000), false),
+        (None, false),
+    ] {
+        let mut water = skill("sip-of-water", "A hint to drink.", &[], false);
+        water.did_ms = did_ms;
+        let (model, mut stream) = Picks::stream(&["none"], &[water]);
+        let view = View {
+            wall_ms: Some(1_000_000),
+            ..awake()
+        };
+        picked(&mut stream, 60_000_000, &view, Fresh::default()).await;
+        let told = model.asked().pop().unwrap();
+        let ago = "- sip-of-water: A hint to drink. You last did it 2 min ago.\n";
+        assert_eq!(told.contains(ago), told_so, "{told}");
+        assert_eq!(told.contains("You last did"), told_so, "{told}");
+    }
+}
+
+/// While the slide is shut or the lamp is muted it knows nothing of the moment and nobody would hear a
+/// hint: none is picked, so none is lost and none is made up for (#9053). Open again, the moment is
+/// weighed anew, as it is then.
+#[tokio::test]
+async fn no_skill_is_picked_while_the_senses_are_shut() {
+    let water = skill("sip-of-water", "A hint to drink.", &[], false);
+    let (model, mut stream) = Picks::stream(&["none"], &[water]);
+    let shut = View {
+        closed: true,
+        ..awake()
+    };
+    picked(&mut stream, 60_000_000, &shut, Fresh::default()).await;
+    assert!(model.asked().is_empty());
+    picked(&mut stream, 120_000_000, &awake(), Fresh::default()).await;
+    assert_eq!(model.asked().len(), 1);
+}
+
 /// That somebody is in need is told to the skill question as it is to a step, with none of the words
 /// they said: a hint about water has no place beside them.
 #[tokio::test]
@@ -3391,6 +3477,18 @@ async fn who_has_just_left_the_desk_and_how_the_air_is_are_told_to_the_skill_que
         (
             air(json!({"feel": "stuffy", "dust":"not_elevated"})),
             "Stuffiness from CO₂: stuffy.\nFine dust is not elevated.\n",
+        ),
+        (
+            air(json!({"feel": "fresh", "dust":"dusty"})),
+            "The air is not stuffy.\nThe air is dusty.\n",
+        ),
+        (
+            air(json!({"feel": "unknown", "dust":"dusty"})),
+            "The air is dusty.\n",
+        ),
+        (
+            air(json!({"feel": "stuffy", "dust":"not_elevated"})),
+            "The air is stuffy.\nFine dust is not elevated.\n",
         ),
         (unknown, ""),
     ] {
@@ -3514,7 +3612,8 @@ async fn whether_a_skill_fits_is_not_asked_asleep_or_with_no_skill_on() {
 #[tokio::test]
 async fn a_skill_that_fits_is_asked_for_once_and_told_with_what_became_of_it() {
     let water = skill("sip-of-water", "A hint to drink.", &[], false);
-    let (model, mut stream) = Picks::stream(&["**sip-of-water**"], &[water]);
+    let picked_so = &["**sip-of-water**: their throat is dry"];
+    let (model, mut stream) = Picks::stream(picked_so, &[water]);
     let picks = picked(&mut stream, 60_000_000, &awake(), Fresh::default()).await;
     assert_eq!(picks.len(), 1, "{picks:?}");
     let act = picks[0].act_request().expect("an act");
@@ -3524,7 +3623,11 @@ async fn a_skill_that_fits_is_asked_for_once_and_told_with_what_became_of_it() {
         (act.action.kind, act.action.what.as_str()),
         (Kind::Skill, "sip-of-water")
     );
-    assert!(act.action.args.is_empty(), "{act:?}");
+    assert_eq!(
+        json!(act.action.args),
+        json!({"why": "their throat is dry"}),
+        "its line is told why"
+    );
     assert_eq!(act.cause.as_deref(), Some(picks[0].id.as_str()));
     assert!(picks[0].skill_request().is_none(), "no agent does it");
     let told = stream.history();
@@ -5153,6 +5256,12 @@ async fn the_moment_says_what_its_voice_looks_up_and_what_it_says_at_its_time() 
     let (words, withheld) = told(world(looks("l-1"), true), false).await;
     assert!(words.contains(&format!("{answering} {web}")), "{words}");
     assert_eq!(withheld, Some(pai_msgs::memory_record::Withheld::Care));
+    // A game is on, and it is their turn (contract 0.388).
+    let game = json!({"waits_for": {"what": "their next guess", "since_us": 7 * S}});
+    let (game, _) = told(world(game, false), true).await;
+    let their_turn = "You are waiting for their next guess, for 3 s now.\n";
+    assert!(game.contains(their_turn), "{game}");
+    assert!(!words.contains("You are waiting for"), "{words}");
     // Due, it is to come no more, and its voice still has to say it.
     let due = json!({"due": {"id": 1, "delivery": 1, "due_unix_ms": 60_000, "late": false}});
     let (due, _) = told(world(due, false), true).await;

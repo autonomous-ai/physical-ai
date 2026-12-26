@@ -2495,6 +2495,7 @@ mod tests {
                         pending,
                         waiting_for_clock: 0,
                         skill: None,
+                        yours: Vec::new(),
                         missed_skill: false,
                         oldest: (pending > 0).then_some(ScheduleNotice {
                             id: 1,

@@ -203,6 +203,9 @@ impl VoiceNow {
     pub const TYPE: &str = "pai_msgs/VoiceNow";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "voice/now";
+    /// Why the voice doesn't take a line of the mind's that answers nobody: somebody is owed an answer,
+    /// which goes first. The mind asks again after it.
+    pub const ANSWER_FIRST: &str = "answer_first";
     /// How often it is said, beside on a change.
     pub const EVERY: std::time::Duration = std::time::Duration::from_secs(1);
 

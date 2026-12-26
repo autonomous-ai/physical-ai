@@ -91,6 +91,7 @@ impl Reference {
         self.rate.hold();
         self.ring.set_ppm(self.rate.ppm());
         echo.reset();
+        echo.read_at(self.rate.ppm());
         self.begun += 1;
         true
     }
@@ -125,6 +126,7 @@ impl Reference {
         let owed = since.min(SINCE_US) as f64 * f64::from(RENDER_RATE) / 1e6;
         let ppm = self.rate.observe(self.ring.unread() as f64 + owed);
         self.ring.set_ppm(ppm);
+        echo.read_at(ppm);
         Ok(Some(late as u16))
     }
 

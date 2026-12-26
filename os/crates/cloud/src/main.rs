@@ -6,6 +6,8 @@
 //! and `lamp-update`'s state (`build`), so it runs as `lampos` and no file
 //! is widened. A login a ping rotated is kept in its own state folder.
 //!
+//! `pai-cloud answer-times --bus-root ABSOLUTE_DIR` prints local measurements only.
+//!
 //! `pai-cloud exit-note UNIT`: run by systemd as `ExecStopPost=` of a
 //! lampOS unit (`deploy/product/exit-note.conf`), it keeps what systemd
 //! says of that stop for the reports (#1683), and nothing for a `success`.
@@ -22,6 +24,7 @@ use std::time::Duration;
 use tokio::sync::watch;
 
 const USAGE: &str = "usage: pai-cloud [--bus-root ABSOLUTE_DIR] [--control-admin-socket ABSOLUTE_PATH]\n\
+  | pai-cloud answer-times --bus-root ABSOLUTE_DIR (local only, ms per answer, -1 if lost)\n\
   | pai-cloud exit-note UNIT\n\
   | pai-cloud make-skill make WORDS REQUEST_ID | made REQUEST_ID (the played check, #2813)\n\
   | pai-cloud face-remove NAME (the app's Remove of a person entirely, by hand, as root)\n\
@@ -87,6 +90,23 @@ fn exit_note(unit: &str) -> ExitCode {
 }
 
 fn main() -> ExitCode {
+    if std::env::args().nth(1).as_deref() == Some("answer-times") {
+        let args: Vec<_> = std::env::args().skip(2).collect();
+        if let [flag, root] = &args[..]
+            && flag == "--bus-root"
+            && Path::new(root).is_absolute()
+        {
+            return match reports::answer_times::run(root, std::io::stdout().lock()) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(error) => {
+                    say(&error.to_string());
+                    ExitCode::FAILURE
+                }
+            };
+        }
+        eprintln!("{USAGE}");
+        return ExitCode::from(2);
+    }
     let mut bus_root = None;
     let mut control_socket = None;
     let mut arguments = std::env::args().skip(1);
@@ -315,14 +335,8 @@ fn main() -> ExitCode {
     // So is Schedule, for the app's timers page (`schedule/call`).
     let schedule_bus = bus.clone();
     // The app's skills page (#1722): its skills and what pai-skills keeps
-    // asked on this bus (`skills/catalog`, `skills/state`), its
-    // desk-noticing yes followed on `consent/state`
-    // with the seen_more switch on.
-    let skills_page = skills::on_from_environment().then(|| {
-        let mut places = skills::Places::product(bus.as_ref());
-        skills::follow_consent(&mut places, bus.as_ref());
-        places
-    });
+    // asked on this bus (`skills/catalog`, `skills/state`).
+    let skills_page = skills::on_from_environment().then(|| skills::Places::product(bus.as_ref()));
     let mut lamp = Real {
         places: Places::default(),
         bus,

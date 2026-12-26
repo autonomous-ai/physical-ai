@@ -924,17 +924,34 @@ pub fn lent<C, R>(
     Some(done)
 }
 
+/// Why something is recalled.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Recalling {
+    /// By itself, beside a line: what people told the lamp, and what it looked up for
+    /// them. Not what it answered: with
+    /// that in every question, 29 of 36 everyday answers were word for word an old one, and of 30
+    /// look-ups 4 were promised and not made, as an old answer had promised it (the PM, 26 Dec).
+    ForTheLine,
+    /// The same beside a moment, whose words are written with no [`crate::remembered::RECALL`].
+    ForAMoment,
+    /// The lamp thinks back ([`crate::remembered::RECALL`]): what it answered too.
+    ThinkingBack,
+}
+
 /// A recall's entries for the model, oldest first: each day once, with the day before it and the
 /// day after it ([`crate::time::said_day`]) when the lamp's zone and clock are known (`now`), and
 /// under it what was said and kept that day. Told with each entry, the days were a third of all
 /// the model was given (Bench M2, 25 Dec). Each says whose it is when memory does (`speaker`).
-/// The lamp's own side is told as what it answered then: told as a plain "said", an old "I don't
-/// know that yet" was said again with the answer in the line beside it (24 Dec).
-pub fn recalled_lines(reply: &Value, now: Option<(&LocalTime, u64)>) -> Vec<String> {
+/// What the lamp itself answered then is told as that, and only where it thinks back (`why`).
+pub fn recalled_lines(
+    reply: &Value,
+    now: Option<(&LocalTime, u64)>,
+    why: Recalling,
+) -> Vec<String> {
     let mut lines: Vec<String> = Vec::new();
     let mut under = None;
     for entry in reply["entries"].as_array().into_iter().flatten() {
-        let Some(line) = recalled_line(entry) else {
+        let Some(line) = recalled_line(entry, why) else {
             continue;
         };
         let day = now
@@ -951,7 +968,7 @@ pub fn recalled_lines(reply: &Value, now: Option<(&LocalTime, u64)>) -> Vec<Stri
     lines
 }
 
-fn recalled_line(entry: &Value) -> Option<String> {
+fn recalled_line(entry: &Value, why: Recalling) -> Option<String> {
     if entry["kind"] == "kept" {
         let whose = match whose(entry) {
             "they" => String::new(),
@@ -969,15 +986,25 @@ fn recalled_line(entry: &Value) -> Option<String> {
         return None;
     }
     let side = |name: &str| entry[name].as_str().filter(|text| !text.is_empty());
-    match (side("heard"), side("said")) {
-        (None, None) => None,
-        (Some(heard), None) => Some(format!("{} said: {heard}", whose(entry))),
-        (None, Some(said)) => Some(format!("you said: {said}")),
-        (Some(heard), Some(said)) => Some(format!(
-            "{} said: {heard} (you answered then: {said})",
-            whose(entry)
-        )),
-    }
+    let back = why == Recalling::ThinkingBack;
+    let line = match (side("heard"), side("said")) {
+        (Some(heard), _) => format!("{} said: {heard}", whose(entry)),
+        (None, Some(said)) if back => return Some(format!("you said: {said}")),
+        _ => return None,
+    };
+    let found = side("found");
+    let answered = match side("said") {
+        Some(said) if back => format!(" (you answered then: {said})"),
+        // That it answered, and where its words are: without it the last ferry was thought back to
+        // and not looked up, 5 times of 7. Beside a find it made the lamp look up less (hear-m2,
+        // 26 Dec).
+        Some(_) if why == Recalling::ForTheLine && found.is_none() => {
+            " (recall has what you answered)".to_owned()
+        }
+        _ => String::new(),
+    };
+    let found = found.map(|found| format!(" (you looked it up then and told them: {found})"));
+    Some(line + &answered + &found.unwrap_or_default())
 }
 
 /// A kept entry's number, which a correction names it by.
@@ -987,10 +1014,10 @@ fn number(entry: &Value) -> String {
 }
 
 /// Memory's answer to a recall: its lines, and the kept ones among them by number.
-pub fn found(reply: &Value, now: Option<(&LocalTime, u64)>) -> Found {
+pub fn found(reply: &Value, now: Option<(&LocalTime, u64)>, why: Recalling) -> Found {
     let entries = reply["entries"].as_array().into_iter().flatten();
     Found {
-        lines: recalled_lines(reply, now),
+        lines: recalled_lines(reply, now, why),
         kept: entries
             .filter(|entry| entry["kind"] == "kept")
             .filter_map(|entry| Some((entry["id"].as_u64()?, entry["text"].as_str()?.to_owned())))
@@ -1075,7 +1102,7 @@ pub fn ahead_lines(reply: &Value, now: Option<(&LocalTime, u64)>) -> Vec<String>
         .filter_map(|entry| entry["text"].as_str().map(|text| format!("known: {text}")));
     summary
         .into_iter()
-        .chain(recalled_lines(reply, now))
+        .chain(recalled_lines(reply, now, Recalling::ForTheLine))
         .chain(facts)
         .collect()
 }
@@ -1509,16 +1536,20 @@ impl Senses for BusSenses {
             let now = zone_now.as_ref().map(|(zone, now_ms)| (zone, *now_ms));
             ahead = reply.map_or_else(|_| Vec::new(), |reply| ahead_lines(&reply, now));
         }
+        let why = match asked.of_a_line {
+            true => Recalling::ForTheLine,
+            false => Recalling::ForAMoment,
+        };
         // Refused, away or late: answered without it.
         let mut found = self
-            .found_for(asked, RECALL_LIMIT, so_far)
+            .found_for(asked, why, RECALL_LIMIT, so_far)
             .unwrap_or_default();
         found.lines.splice(0..0, ahead);
         found
     }
 
     fn think_back(&self, asked: &Asked) -> Result<Found, &'static str> {
-        self.found_for(asked, THINK_WITHIN, &|_| ())
+        self.found_for(asked, Recalling::ThinkingBack, THINK_WITHIN, &|_| ())
     }
 
     /// As memory last said it ([`crate::pages`]): asked only for what isn't held.
@@ -1563,6 +1594,7 @@ impl BusSenses {
     fn found_for(
         &self,
         asked: &Asked,
+        recalling: Recalling,
         within: Duration,
         so_far: &dyn Fn(Found),
     ) -> Result<Found, &'static str> {
@@ -1584,7 +1616,7 @@ impl BusSenses {
         let zone_now = crate::time::zone_now();
         let now = zone_now.as_ref().map(|(zone, now_ms)| (zone, *now_ms));
         if let Some(by_words) = &by_words {
-            so_far(found(by_words, now));
+            so_far(found(by_words, now, recalling));
         }
         let reply = match (told(&ask, within.saturating_sub(began.elapsed())), by_words) {
             (Ok(reply), Some(by_words)) if reply["ok"] == false => by_words,
@@ -1598,7 +1630,7 @@ impl BusSenses {
                 _ => why::AWAY,
             });
         }
-        Ok(found(&reply, now))
+        Ok(found(&reply, now, recalling))
     }
 }
 

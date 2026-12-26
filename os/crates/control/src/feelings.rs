@@ -1,21 +1,18 @@
-//! `express`'s feelings: the `feelings` skill's own (#3691), so the lamp has
-//! one set of feelings (docs/control.md, "Routing"). Each is that skill's
-//! `[[do]]`: its move, compiled in from `skills/feelings/moves` (pai-control's
-//! unit reads no skills folder, Nine on #3997), and its light: one step
-//! warmer and one dimmer than the person's own, for the skill's own time. The
-//! lamp's own joy brightens the ring instead (`pai_expression::glow`). The skill's triggers, waits, caps and quiet
-//! hours are the lamp's unprompted life and not carried: a computer asking
-//! is held to `express`'s own rate.
+//! `express`'s feelings (#3691, docs/control.md, "Routing"). Each is its move
+//! (`moves/`, compiled in) and its light: one step warmer and one dimmer than
+//! the person's own, for the feeling's own time. The lamp's own joy brightens
+//! the ring instead (`pai_expression::glow`). A computer asking is held to
+//! `express`'s own rate.
 
 use pai_body::moves::{self, Move};
 use pai_msgs::{Light, LightPattern, PatternKind};
 use serde_json::Value;
 
-/// One feeling as the skill shows it.
+/// One feeling as the lamp shows it.
 #[derive(Debug)]
 pub struct Feeling {
     pub name: &'static str,
-    /// The skill's move file, as it ships.
+    /// Its move file, as it ships.
     move_file: &'static str,
     /// How long its light holds.
     pub lasting_ms: u32,
@@ -31,11 +28,11 @@ pub struct Feeling {
     least_step: u8,
 }
 
-/// The skill's three, in its `[[do]]` order (`skills/feelings/skill.toml`).
+/// The three.
 pub const FEELINGS: [Feeling; 3] = [
     Feeling {
         name: "glad",
-        move_file: include_str!("../../../../skills/feelings/moves/glad-lift.json"),
+        move_file: include_str!("../moves/glad-lift.json"),
         lasting_ms: 12_000,
         breathe_ms: Some(6_000),
         warm_at_dimmest: true,
@@ -43,7 +40,7 @@ pub const FEELINGS: [Feeling; 3] = [
     },
     Feeling {
         name: "lively",
-        move_file: include_str!("../../../../skills/feelings/moves/perk.json"),
+        move_file: include_str!("../moves/perk.json"),
         lasting_ms: 8_000,
         breathe_ms: Some(4_000),
         warm_at_dimmest: true,
@@ -51,7 +48,7 @@ pub const FEELINGS: [Feeling; 3] = [
     },
     Feeling {
         name: "low",
-        move_file: include_str!("../../../../skills/feelings/moves/low-droop.json"),
+        move_file: include_str!("../moves/low-droop.json"),
         lasting_ms: 20_000,
         breathe_ms: None,
         warm_at_dimmest: false,
@@ -60,7 +57,7 @@ pub const FEELINGS: [Feeling; 3] = [
 ];
 
 /// The strength a move plays as written at, and above: never bigger than
-/// the skill's own move.
+/// the move itself.
 pub const WHOLE_AT: f32 = 0.5;
 
 /// A smaller move is a quarter, a half or three quarters of the skill's,
@@ -91,9 +88,9 @@ fn names() -> String {
 }
 
 impl Feeling {
-    /// The skill's move as it ships.
+    /// The move as it ships.
     pub fn written(&self) -> Move {
-        serde_json::from_str(self.move_file).expect("the feelings skill's move is a move")
+        serde_json::from_str(self.move_file).expect("a feeling's move is a move")
     }
 
     /// Its move at `strength` (0 to 1): as written from [`WHOLE_AT`] up;
@@ -209,54 +206,11 @@ impl Feeling {
 mod tests {
     use super::*;
     use serde_json::json;
-    use std::path::Path;
 
-    fn skill() -> &'static Path {
-        Path::new(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../../skills/feelings"
-        ))
-    }
-
-    /// Nine on #3997: a move edited in the skill can't drift from the
-    /// door's copy.
     #[test]
-    fn each_compiled_move_is_the_skills_file_and_passes_the_bodys_check() {
-        for (feeling, file) in
-            FEELINGS
-                .iter()
-                .zip(["glad-lift.json", "perk.json", "low-droop.json"])
-        {
-            let on_disk = moves::read(&skill().join("moves").join(file)).unwrap();
-            assert_eq!(feeling.written(), on_disk, "{}", feeling.name);
-            moves::check(&on_disk).unwrap();
-        }
-    }
-
-    #[derive(serde::Deserialize)]
-    struct SkillFile {
-        #[serde(rename = "do")]
-        does: Vec<Do>,
-    }
-
-    #[derive(serde::Deserialize)]
-    struct Do {
-        on: String,
-        body: toml::Value,
-    }
-
-    /// The table is the skill's `[[do]]`, feeling by feeling: its move.
-    #[test]
-    fn the_table_is_the_skills_do() {
-        let text = std::fs::read_to_string(skill().join("skill.toml")).unwrap();
-        let file: SkillFile = toml::from_str(&text).unwrap();
-        assert_eq!(file.does.len(), FEELINGS.len());
-        for (feeling, does) in FEELINGS.iter().zip(&file.does) {
-            assert_eq!(feeling.name, does.on);
-            assert_eq!(
-                Some(feeling.written().name.as_str()),
-                does.body["move"].as_str()
-            );
+    fn each_move_passes_the_bodys_check() {
+        for feeling in FEELINGS {
+            moves::check(&feeling.written()).unwrap();
         }
     }
 

@@ -214,6 +214,7 @@ fn run(args: Args) -> Result<(), String> {
         Arc::new(BusActors::with_outcomes(asks.clone(), outcomes).with_skills(args.skills.clone())),
         Arc::new(tasks),
     );
+    mind.waits_for.begin();
     if let Some(before) = before {
         mind.take_up(&before);
     }
@@ -320,12 +321,12 @@ fn run(args: Args) -> Result<(), String> {
         );
     }
     {
-        let (mind, bus) = (mind.clone(), bus.clone());
+        let (mind, handle, bus) = (mind.clone(), runtime.handle().clone(), bus.clone());
         std::thread::Builder::new()
             .name("mind-due".into())
             .spawn(move || {
                 let stop = AtomicBool::new(false);
-                if let Err(error) = pai_mind::owed::serve(&bus, &mind, &stop) {
+                if let Err(error) = pai_mind::owed::serve(&bus, &mind, &handle, &stop) {
                     eprintln!("pai-mind: what is due is not said: {error}");
                 }
             })

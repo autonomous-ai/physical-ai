@@ -178,7 +178,7 @@ pub fn asking_how_long(mut catalog: Vec<Function>, on: bool) -> Vec<Function> {
 /// for, its words are fixed and name the timer, so the voice's reply lends
 /// the asked line's length (`reminders::asked_gave_when` in pai-voice; the
 /// Reviewer-lead's P2 on #8274).
-const SET_TIMER_ASKS: &str = "Set a timer or a relative reminder only when asked. For a duration from now, such as 'in two minutes', 'in ten minutes', or 'in an hour', use this tool with the requested label and whole seconds (120, 600, or 3600 respectively); never round to a clock time. If the person's words give no length, never choose one: set nothing and ask only, in a few words, 'For how long?', then set it from their answer. If you ask what it is for, ask only 'What's the timer for?'. Confirm the returned time only after durable success. If the outcome is unknown, list current reminders before asking again. If they change the time of one already set, cancel that one before setting the new one; never leave both.";
+const SET_TIMER_ASKS: &str = "Set a timer or a relative reminder only when asked. For a duration from now, such as 'in two minutes', 'in ten minutes', or 'in an hour', use this tool with the requested label and whole seconds (120, 600, or 3600 respectively); never round to a clock time. If the person's words give no length, never choose one: set nothing and ask only, in a few words, 'For how long?', then set it from their answer. If you ask what it is for, ask only 'What's the timer for?'. Confirm the returned time only after durable success. If the outcome is unknown, list current reminders before asking again.";
 
 /// `set_reminder`'s with the switch on: off's, and to ask for a time the
 /// words did not give, and what it is for in fixed words, as `set_timer`'s.
@@ -206,7 +206,7 @@ pub fn catalog_with(every: bool) -> Vec<Function> {
     vec![
         function(
             NAMES[0],
-            "Set a timer or a relative reminder only when asked. For a duration from now, such as 'in two minutes', 'in ten minutes', or 'in an hour', use this tool with the requested label and whole seconds (120, 600, or 3600 respectively); never round to a clock time. Confirm the returned time only after durable success. If the outcome is unknown, list current reminders before asking again. If they change the time of one already set, cancel that one before setting the new one; never leave both.",
+            "Set a timer or a relative reminder only when asked. For a duration from now, such as 'in two minutes', 'in ten minutes', or 'in an hour', use this tool with the requested label and whole seconds (120, 600, or 3600 respectively); never round to a clock time. Confirm the returned time only after durable success. If the outcome is unknown, list current reminders before asking again.",
             json!({"text":text,"seconds":theirs}),
             json!(["text"]),
         ),
@@ -658,9 +658,15 @@ impl Tools<'_> {
         }
         let not_by_clock = || {
             Ok(
-                json!({"moved": false, "id": one["id"], "text": one["text"], "next": "This is a timer, or a reminder every so many minutes or hours: it is not moved by clock. For a timer, change_timer gives it another end; else say so in a few words, and offer to cancel it and set a new one."}),
+                json!({"moved": false, "id": one["id"], "text": one["text"], "next": "This is a timer, or a reminder every so many minutes or hours: it is not moved by clock. For a timer, change_timer gives it another end; else say so in a few words, and offer a new one in its place: set that first, and cancel this one once it is set."}),
             )
         };
+        if one["you_do_it"] == true {
+            // Set again here it would only be said: whoever sets it for the talk is the talk.
+            return Ok(
+                json!({"moved": false, "id": one["id"], "text": one["text"], "next": "This is something you do yourself then. Set it anew for the new time, with yours, and cancel this one."}),
+            );
+        }
         if one["kind"] != "reminder" {
             return not_by_clock();
         }
@@ -1428,6 +1434,16 @@ fn calendar(time_of_day: &str, zone: Option<&str>) -> Result<(), Failure> {
     }
     Ok(())
 }
+/// The words and the time of a call that sets a timer or a reminder, for whoever keeps it as something
+/// else ([`Request::SetYours`]); else what the model is told of it, as these functions tell it.
+pub fn asked(name: &str, args: &Value) -> Result<(String, When), Value> {
+    match parse(name, args) {
+        Ok(Call::Set { text, when, .. }) => Ok((text, when)),
+        Ok(_) => Err(failure(Failure::BadArguments)),
+        Err(why) => Err(failure(why)),
+    }
+}
+
 fn parse(name: &str, value: &Value) -> Result<Call, Failure> {
     let call = match name {
         "set_timer" => {
@@ -1686,6 +1702,9 @@ struct Item {
     /// Set by no one (`list_set`, #8840); absent from an older Schedule.
     #[serde(default)]
     set_by_room: Option<bool>,
+    /// The talk does it itself then ([`Request::SetYours`]).
+    #[serde(default)]
+    you_do_it: bool,
     /// The id of the ask that set it: whose work, when an agent's did.
     #[serde(default)]
     request_id: Option<String>,
@@ -1810,6 +1829,9 @@ fn page(
         // Set by no one: a move keeps it the room's (#8840).
         if i.set_by_room == Some(true) {
             one["set_by_room"] = json!(true);
+        }
+        if i.you_do_it {
+            one["you_do_it"] = json!(true);
         }
         if let Some(work) = work {
             one["yours"] = json!(set_in(work, i.request_id.as_deref()));

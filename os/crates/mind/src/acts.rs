@@ -377,7 +377,7 @@ pub trait Actors: Send + Sync + 'static {
     /// Words the voice took too late to count: stopped before they are said.
     fn unsay(&self, _call_id: &str, _goal: &str) {}
     /// A line and what was said to it, journalled in memory (`memory/remember`'s `append`), or
-    /// whose earlier ones were (`whose`): on the bus by [`BusActors`], nowhere by default. Memory's
+    /// whose earlier ones were (`whose`), or what was looked up for it (`found`): on the bus by [`BusActors`], nowhere by default. Memory's
     /// answer, or the short code why it refused.
     fn journal(&self, _call_id: &str, _body: &Value) -> Result<Value, String> {
         Ok(Value::Null)
@@ -648,9 +648,10 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
         function(
             FROM_NOW_ON,
             "Keep what the person asks of you for good: who you are to be, how you are to speak or \
-             behave with them, or what you are to leave out. Playing along in one answer keeps \
-             nothing: without this you have forgotten it by the next. Not for this one answer, and \
-             not for something about them, which is remember. For a time is for good until then: \
+             behave with them, what you are to leave out, or what of theirs you are to keep between \
+             the two of you. Playing along in one answer keeps nothing: without this you have \
+             forgotten it by the next. Not for this one answer, and not for something about them, \
+             which is remember. For a time is for good until then: \
              asked to be quiet for an hour or until seven, saying nothing now is not enough, you \
              would speak again at the next thing you notice. When it changes one they asked before, \
              give that one's number: this takes its place, and without it the old one still holds. \
@@ -1527,6 +1528,8 @@ impl Actors for BusActors {
                 withheld: None,
             };
             asked = json!(piece);
+            // The voice lets an answer go first by this (Arena on #12992: left out, it didn't).
+            asked["answers"] = json!(false);
             asked["start_before_us"] = json!(start_before_us);
             asked["cause"] = json!(cause);
             asked["claim"] = json!(claim);

@@ -250,7 +250,7 @@ pub(crate) fn offer_skills(tools: &mut Vec<Value>, pages: &[Paged]) {
                 Some("set_reminder" | "repeat_reminder")
             ) && let Some(Value::String(description)) = function.get_mut("description")
             {
-                description.push_str(" It only says those words to them then. What you are to do for them at that time, such as read or find something, is start_skill with its when.");
+                description.push_str(" What one of your skills does is no reminder: that is start_skill with its when.");
             }
         }
     }
@@ -550,8 +550,15 @@ impl ActTasks {
                     )?,
             ),
         };
-        let sent = publisher.publish_json(pai_bus::monotonic_us(), request)?;
-        Ok(sent.delivered > 0)
+        // As in pai-thought, only a delivery to the worker counts. A recorder can
+        // receive every request even while pai-tasks is down.
+        let before = publisher.subscribers();
+        publisher.publish_json(pai_bus::monotonic_us(), request)?;
+        Ok(publisher.subscribers().iter().any(|now| {
+            let was = before.iter().find(|was| was.socket == now.socket);
+            now.socket.split('.').next() == Some(TasksRequest::READER)
+                && now.delivered > was.map_or(0, |was| was.delivered)
+        }))
     }
 
     fn ask(&self, ask: &TaskAsk, mut request: Value) -> Result<ActAskReply, String> {

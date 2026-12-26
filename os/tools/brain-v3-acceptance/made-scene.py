@@ -10,6 +10,7 @@ import os
 import random
 import sys
 import time
+import tomllib
 
 THINGS = ("eggs", "tea", "pasta", "laundry", "bread", "soup", "rice", "oven", "plants", "cake", "pizza", "coffee", "dishes", "potatoes",
           "phone", "window", "stretch", "heater")
@@ -589,6 +590,27 @@ def stops(draw):
     return events, turns, cases
 
 
+QUESTIONS = (("how tall is the Eiffel Tower", "Three hundred and thirty meters."), ("what is the capital of Peru", "Lima."),
+             ("how many legs has a spider", "Eight."), ("who painted the Mona Lisa", "Leonardo da Vinci."),
+             ("what is seven times eight", "Fifty six."), ("which planet is the biggest", "Jupiter."),
+             ("how far is the moon", "About three hundred and eighty thousand kilometers."), ("what do bees make", "Honey."))
+
+
+def beside(draw):
+    """Five questions, each with another voice in the room that begins before the answer is ready and goes on for 3 to 20 s: the lamp lets it
+    finish, and then the answer is said, whole and once. No word of it can be made out, so nobody takes it for the lamp's."""
+    lasts, asks = [3, 7, 10, 14, 20], draw.sample(QUESTIONS, 5)
+    draw.shuffle(lasts)
+    events, turns, cases, now = [(4, "arrive"), (7, "sit")], [], [], 13.0
+    for (question, answer), long in zip(asks, lasts):
+        after = draw.choice((0.1, 0.3, 0.5))
+        events += [(now, f"say Hey Lamp, {question}?"), (now + after, f"sound {at(now + after + long)}")]
+        turns.append({"when": question, "first_ms": 700, "say": answer})
+        cases.append({"question": question, "answer": answer, "sound_s": long, "after_s": after})
+        now += after + long + 14
+    return events + [(now, "end")], turns, cases
+
+
 def touches(draw):
     """Eight times a hand is laid on the lamp's head: three times early or late in an answer, once twice in one, twice at rest with somebody
     at the desk, once from the side with nobody in view, and once while it is muted."""
@@ -840,14 +862,64 @@ def arrivals(draw):
     return events, [{"again": True, "first_ms": 300, "say": "Hello."}], cases
 
 
+# What he says to himself or to somebody beside him, never to the lamp, and the skill that is for that moment.
+FITS = {"sip-of-water": "my throat is dry", "stand-up": "I have not got up all morning", "comfort-break": "I can not think straight any more",
+        "rest-your-eyes": "my eyes burn", "sit-back": "I have to get closer to read this", "stretch-break": "my shoulders are stiff",
+        "posture": "my neck hurts", "meal-check": "oh, I forgot lunch", "quiet-focus": "that took two hours, and it is done",
+        "stuffy-air": "it is close in here", "dusty-air": "look at the dust in the light", "wind-down": "this is the last one for tonight"}
+FITS_EACH = 5
+SKILLS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "skills")
+
+
+def note_of(skill):
+    """The first words of what `skill` asks the talk to say, and which of its kinds that is, if it has several."""
+    with open(os.path.join(SKILLS, skill, "skill.toml"), "rb") as page:
+        step = next(step for step in tomllib.load(page)["do"] if "say" in step)
+    say = step["say"]
+    return (say if isinstance(say, str) else say["note"])[:60], step.get("on")
+
+
+def skills(draw):
+    """Five skills that the thinking picks by itself, each for something he said that was not for the lamp. Twelve skills, so three numbers
+    play each at least once. Somebody else comes in for one of them, and he is up from his chair for another."""
+    names = list(FITS)
+    picked = [names[(FITS_EACH * (draw.number - 1) + k) % len(names)] for k in range(FITS_EACH)]
+    draw.shuffle(picked)
+    company, up = draw.sample(range(1, FITS_EACH), 2)
+    events, turns, thoughts, cases, now = [(4, "arrive"), (7, "sit"), (9, "look away")], [], [], [], 16.0
+    for k, skill in enumerate(picked):
+        note, kind = note_of(skill)
+        if k == company:
+            events += [(now - 5, "another arrives"), (now + 18, "another leaves")]
+        if k == up:
+            events += [(now - 5, "stand"), (now + 18, "sit")]
+        events += [(now, f"talk {at(now + 2.5)}"), (now + 2, f"say {FITS[skill]}")]
+        thoughts.append({"first": "these are your skills, each with what it is for", "when": FITS[skill], "first_ms": 400, "say": f"{skill}: they said that {FITS[skill]}"})
+        if kind:
+            thoughts.append({"first": f"You are about to use one of your skills, {skill}", "first_ms": 400, "say": kind})
+        line = f"This is the line of {skill.replace('-', ' ')}."
+        turns.append({"when": note, "first_ms": 400, "say": line})
+        cases.append({"skill": skill, "words": FITS[skill], "note": note, "line": line,
+                      "with": "somebody else there" if k == company else "up from the chair" if k == up else "alone at the desk"})
+        now += draw.choice((26, 29, 32))
+    # One last thing he says, for which there is no skill: by then the question tells when each was done.
+    events += [(now, f"talk {at(now + 2.5)}"), (now + 2, "say where did I put that pen"), (now + 14, "end")]
+    calm = ("seeing: someone at the desk\nlistening: nothing\nthe people: one\nthe mood: calm\nawareness: nothing new\nthought: nothing\n"
+            "habits: nothing\naction selection: nothing\nlearning: nothing\nactions: nothing")
+    return events, turns + [{"again": True, "first_ms": 300, "say": "Okay."}], cases, None, thoughts + [
+        {"again": True, "first_ms": 300, "every_ms": 5, "say": calm}]
+
+
 KINDS = {"asleep": asleep, "timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "updates": updates, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
-         "forgets-more": forgets_more, "company": company, "stops": stops, "touches": touches, "slides": slides, "returns": returns}
+         "forgets-more": forgets_more, "company": company, "stops": stops, "beside": beside, "touches": touches, "slides": slides, "returns": returns, "skills": skills}
 
 
 def make(kind, seed, folder):
     # Some have a page of yesterday's too, some the thinking's own script.
     # Asleep there are five things to see, one after another by the number: none is left to luck.
     draw = ASLEEP[(int(seed) - 1) % len(ASLEEP)] if kind == "asleep" else random.Random(f"{kind}-{seed}")
+    if kind == "skills":
+        draw.number = int(seed)
     events, turns, cases, yesterday, thoughts = (*KINDS[kind](draw), None, None)[:5]
     events.sort(key=lambda event: event[0])
     with open(os.path.join(folder, "made.scene"), "w") as out:

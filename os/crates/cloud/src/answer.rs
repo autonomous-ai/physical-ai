@@ -3277,7 +3277,6 @@ pub mod tests {
             store,
             addons: false,
             seen_more: false,
-            consent: Default::default(),
             link: None,
             parts: Default::default(),
         }

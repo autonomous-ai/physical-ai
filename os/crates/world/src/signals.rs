@@ -298,11 +298,12 @@ impl Signals {
             .map_or(began(seen.for_s), |was| was.since_us);
         let down = seen.state == Activity::HeadDown;
         if down {
-            // A glance up ends it no more than a look away ends the sitting.
+            // A glance up ends it no more than a look away ends the sitting: counted to when it went
+            // down again, as the eyes may be quiet for a while since.
             let gap_us = u64::from(RoomActivity::SITTING_GAP_S) * 1_000_000;
             let goes_on = self
                 .down
-                .filter(|(_, until)| at_us.saturating_sub(*until) <= gap_us);
+                .filter(|(_, until)| since_us.saturating_sub(*until) <= gap_us);
             self.down = Some((goes_on.map_or(since_us, |(since, _)| since), at_us));
         }
         let this_sitting = |since: u64| sitting_since_us.is_some_and(|sat| since >= sat);
@@ -556,8 +557,12 @@ impl Signals {
         now.talk = self.talk_at(now_us);
         if holds(self.talk_at, us(TalkState::LASTS)) {
             now.looking.clone_from(&self.talk.looking);
-            now.in_need_us = self.talk.in_need_us;
+            now.waits_for.clone_from(&self.talk.waits_for);
         }
+        // The talk's last word of it stands until it says another, or the time is over: a mind that begins
+        // again goes on with it, and until then nobody has said that they are well.
+        let in_need = self.talk.in_need_us;
+        now.in_need_us = in_need.filter(|said_us| pai_care::still_in_need(*said_us, now_us));
         now
     }
 }

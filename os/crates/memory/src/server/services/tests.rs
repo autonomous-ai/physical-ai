@@ -284,6 +284,10 @@ fn the_mind_recalls_keeps_journals_and_forgets_one_thing_alone() {
         (json!({"text":"x"}), "keep"),
         (json!({"op":"remember","text":"x"}), "keep"),
         (json!({"op":"append","heard":"h","said":"s"}), "append"),
+        (
+            json!({"op":"found","id":1,"at_unix_ms":1,"text":"t"}),
+            "found",
+        ),
     ] {
         let line = Operation::Remember.line(Some(MIND.unit), body).unwrap();
         let line: Value = serde_json::from_slice(&line).unwrap();
@@ -1903,7 +1907,7 @@ fn an_owner_under_a_new_name_is_still_the_owner_when_all_of_theirs_is_forgotten(
 fn a_word_of_who_set_it_up_is_taken_while_nobody_is_known_to_have() {
     const FRIEND: &str = "p-fedcba9876543210";
     let _turn = one_store_at_a_time();
-    for unit in [MIND.unit, VOICE.unit] {
+    for unit in [MIND.unit, THOUGHT.unit] {
         let root = PathBuf::from(format!("/tmp/lms{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         fs::create_dir(&root).unwrap();
