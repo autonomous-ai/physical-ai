@@ -673,6 +673,34 @@ fn fresh_latest(bus: &Bus, topic: &str) -> Option<Value> {
         .and_then(|message| message.json().ok())
 }
 
+type Room = Vec<pai_msgs::memory_asked::Asked>;
+type ReadingPages = (
+    pai_thought::day::PagesMark,
+    tokio::task::JoinHandle<(pai_thought::day::Day, Option<Room>)>,
+);
+
+/// The periodic mark can be the only evidence of a forget. It applies even
+/// without a picture journal. Drop the handle before collecting any result,
+/// since an already running blocking read may finish despite an abort.
+fn room_after_mark(
+    last: &mut Option<String>,
+    mark: &str,
+    room: &mut Option<Room>,
+    asking: &mut Option<ReadingPages>,
+) -> bool {
+    if last.as_deref() == Some(mark) {
+        return false;
+    }
+    let changed = last.replace(mark.to_owned()).is_some();
+    if changed {
+        *room = None;
+        if let Some((_, old)) = asking.take() {
+            old.abort();
+        }
+    }
+    changed
+}
+
 /// The opening and the typed wishes are separate answers. A missed read
 /// stays outstanding until the next publication, even with an unchanged count.
 fn needs_pages(
@@ -926,10 +954,9 @@ fn run(args: Args) -> Result<(), String> {
     let mut told_now = pai_thought::day::Told::new(&first_day);
     let mut people = pai_thought::people::People::new(&bus, &asks);
     let mut learned = pai_thought::people::Learned::new(&asks);
-    type Room = Vec<pai_msgs::memory_asked::Asked>;
     let mut room = None;
-    type Asking = tokio::task::JoinHandle<(pai_thought::day::Day, Option<Room>)>;
-    let mut asking: Option<(pai_thought::day::PagesMark, Asking)> = None;
+    let mut asking: Option<ReadingPages> = None;
+    let mut last_forget = None;
     // A forget in memory, of everything or of one thing (`memory/forgot`, `memory/forgot_one`, from
     // `pai-memory` alone): the pages are asked again, which now finds none of what was forgotten, and
     // the conversation starts afresh.
@@ -1261,10 +1288,11 @@ fn run(args: Args) -> Result<(), String> {
                 .map(|pages| &pages.forgot)
                 .filter(|mark| seen.as_ref().is_some_and(|seen| seen.missed(mark)));
             let memory_pages = heard.as_ref();
-            if let Some(pages) = memory_pages {
+            let changed = memory_pages.is_some_and(|pages| {
                 people.after_forget_mark(&pages.forgot);
-            }
-            if all_forgotten || one_forgotten || missed.is_some() {
+                room_after_mark(&mut last_forget, &pages.forgot, &mut room, &mut asking)
+            });
+            if all_forgotten || one_forgotten || changed || missed.is_some() {
                 people.forget();
                 room = None;
                 learned.forget();
@@ -1635,6 +1663,27 @@ fn run(args: Args) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn a_late_room_read_cannot_restore_a_forgotten_wish() {
+        let mut last = None;
+        let mut room = None;
+        let mut asking = None;
+        assert!(!room_after_mark(&mut last, "22", &mut room, &mut asking));
+        let old = vec![pai_msgs::memory_asked::Asked::of_kept(1, "Keep it short")];
+        room = Some(old.clone());
+        let read = tokio::spawn(async move { (pai_thought::day::Day::default(), Some(old)) });
+        tokio::task::yield_now().await;
+        assert!(read.is_finished());
+        asking = Some((("same".into(), 1, 1, 1), read));
+        assert!(!room_after_mark(&mut last, "22", &mut room, &mut asking));
+        assert!(room.is_some() && asking.is_some());
+        // No forget event, journal or count change. The old result is ready
+        // to collect in this very iteration.
+        assert!(room_after_mark(&mut last, "23", &mut room, &mut asking));
+        assert!(room.is_none() && asking.is_none());
+        assert_eq!(last.as_deref(), Some("23"));
+    }
 
     #[test]
     fn missing_wishes_are_asked_again_on_the_same_count() {
