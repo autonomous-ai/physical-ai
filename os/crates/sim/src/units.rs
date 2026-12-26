@@ -243,11 +243,6 @@ const OTHERWISE: &[(&str, &[&str], &str)] = &[
         "hearing the room's sounds waits for the microphone's own yes",
     ),
     (
-        "pai-ears",
-        &["PAI_BUS_AUDIO"],
-        "it reads `mic1/audio` here, so it must not say it too",
-    ),
-    (
         "pai-light",
         &["--draws"],
         "no ring is here for it to draw, and its switches are read as it draws",
