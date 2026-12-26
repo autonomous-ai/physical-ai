@@ -258,14 +258,17 @@ fn work_item(work: &TaskWork, theirs: bool) -> Value {
 /// room can supply missing identity, but cannot turn another known face into theirs.
 fn audience(person: Option<&str>, world: &Value, private: bool) -> Option<bool> {
     let people = world["people"].as_array().map_or(&[][..], Vec::as_slice);
-    // A voice earlier in the conversation can belong to someone who has
-    // left. Only a person in view or a voice here now is a listener.
-    let there = !people.is_empty() || world["someone_talking"] == true;
+    // World already accounts for the voices of people seen leaving.
+    // An unseen speaker can be beside the lamp even with a visitor in view.
+    let here = &world["here"];
+    let beside = here["someone"] == true && here["heard_us"].is_u64();
+    let there = !people.is_empty() || beside;
     let mut known = people
         .iter()
         .filter_map(|one| one["person"].as_str())
         .peekable();
     match person {
+        _ if private && beside => Some(true),
         Some(asked) if known.peek().is_some() => known.any(|id| id == asked).then_some(true),
         _ if private => there.then_some(true),
         None => there.then_some(false),
@@ -284,8 +287,10 @@ pub fn waiting_turn(world: &Value, works: Option<&TasksProgress>) -> &'static st
         .into_iter()
         .flat_map(|w| &w.tasks)
         .any(|w| w.untold.is_some() && told_to(w, world, false).is_some());
-    if work || world["signals"]["due"].is_object() {
+    if work {
         "The talker has news for someone here. Its turn includes any greeting that goes with the news.\n"
+    } else if world["signals"]["due"].is_object() {
+        "A timer or reminder is due. The talker’s turn includes any greeting that goes with it.\n"
     } else {
         ""
     }
@@ -1144,6 +1149,7 @@ mod tests {
     #[derive(Default)]
     struct Room {
         world: Mutex<Value>,
+        private: AtomicBool,
         shut: AtomicBool,
         /// The voice's service can't be reached.
         away: AtomicBool,
@@ -1169,6 +1175,9 @@ mod tests {
 
     struct Eyes(Arc<Room>);
     impl Senses for Eyes {
+        fn private_room(&self) -> bool {
+            self.0.private.load(Ordering::SeqCst)
+        }
         fn world(&self) -> Option<Value> {
             Some(self.0.world.lock().unwrap().clone())
         }
@@ -1673,6 +1682,57 @@ mod tests {
         *room.world.lock().unwrap() = json!({"people": [{"person": ANA}], "voices_recent": 0});
     }
 
+    /// The last line is still recent on all three desks. World alone knows
+    /// whether an unseen speaker is there (contract 0.310).
+    fn private_desk(world: Value) -> (Arc<Room>, Arc<Mind>) {
+        let (room, mind, _) = lamp(vec![Turn::says(&["The night train is cheapest."])]);
+        room.no_call.store(true, Ordering::SeqCst);
+        room.private.store(true, Ordering::SeqCst);
+        *room.world.lock().unwrap() = world;
+        mind.work(&works(Some(3)));
+        (room, mind)
+    }
+
+    #[test]
+    fn a_recent_line_cannot_receive_a_job_after_its_speaker_was_seen_leaving() {
+        let (room, mind) = private_desk(json!({
+            "people": [], "voices_recent": 1, "someone_talking": false,
+            "here": {"someone": true, "since_us": 1}
+        }));
+        assert!(room.asked.lock().unwrap().is_empty());
+        assert!(mind.owed_note("l-2", To::Room).is_none());
+        // With the room empty, a timestamp alone cannot keep the listener.
+        room.world.lock().unwrap()["here"] = json!({"someone": false, "heard_us": 1});
+        mind.work(&works(Some(3)));
+        assert!(room.asked.lock().unwrap().is_empty());
+        assert!(room.told.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn someone_out_of_view_waits_forty_seconds_in_silence_and_hears_the_result() {
+        let (room, mind) = private_desk(json!({
+            "at_ms": 41_000, "people": [], "voices_recent": 1, "someone_talking": false,
+            "here": {"someone": true, "since_us": 1, "heard_us": 1_000_000}
+        }));
+        let request = room.asked.lock().unwrap()[0].clone();
+        assert!(worded(&mind, &request).await.said);
+        assert_eq!(room.said.lock().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn ana_can_ask_from_beside_the_lamp_while_only_bo_is_in_view() {
+        let bo = "p-000000000000000b";
+        let (room, mind) = private_desk(json!({
+            "people": [{"person": bo}], "voices_recent": 1, "someone_talking": false,
+            "here": {"someone": true, "since_us": 1, "heard_us": 1_000_000}
+        }));
+        let note = mind.owed_note("ana", To::Room).unwrap();
+        assert!(note.contains("trains to Hanoi"), "{note}");
+        assert!(mind.owed_note("bo", To::One(Some(bo))).is_none());
+        room.world.lock().unwrap()["here"]["heard_us"] = Value::Null;
+        assert!(mind.owed_note("bo", To::Room).is_none());
+    }
+
     #[tokio::test]
     async fn the_return_is_the_listeners_own_and_checked_when_the_turn_begins() {
         let (room, mind, model) = lamp(vec![Turn::says(&["Hello. The night train costs less."])]);
@@ -1904,7 +1964,7 @@ mod tests {
     }
 
     /// In a private room someone the lamp cannot identify can hear the news.
-    /// A past voice alone cannot receive it.
+    /// The speaker can still be beside the lamp after falling silent.
     #[test]
     fn whose_the_words_of_ended_work_are() {
         let of = |person: Option<&str>| TaskWork {
@@ -1923,7 +1983,7 @@ mod tests {
             ),
             (
                 of(Some(ANA)),
-                &json!({"people": [], "someone_talking": true}),
+                &json!({"people": [], "here": {"someone":true, "heard_us":1}}),
                 true,
                 Some(true),
             ),

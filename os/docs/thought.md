@@ -204,6 +204,7 @@ for and still waiting for its turn: dance (a person asked for it, for 4 s); look
 idea, for 2 s).`, so it isn't asked again.
 **[Who greets them.](contract/0.310.md)** When work waits for someone here (`tasks/progress`’s `untold`) or a timer or reminder is due
 (`world/state`’s `signals.due`), the thinking hears that the [talker](mind.md) has the turn for the news and any greeting.
+A timer can ring with nobody there, so its notice says only that it is due and who has the turn.
 The notice carries no names, job details or reminder text. When the news belongs to someone else who is away, the
 thinking is free to welcome the person who came in.
 

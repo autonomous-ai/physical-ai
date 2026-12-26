@@ -266,9 +266,9 @@ makes no room, nor does one that the line with a place to turn is to follow.
 
 **What came of a person's work** (`owed.rs`; contract 0.261) goes the same way, with the same code: `tasks/progress` has the number
 of its last word (`untold`) until `tasks/work_told` gives it back. It is asked for once somebody is there to hear it, and not over
-their call. A face in view or someone speaking now counts as a listener. A voice heard earlier can belong to someone
-who left. When the lamp knows who asked, it checks for that person again when the turn begins. If it sees only a different
-known person, the news waits. In a private room (`PAI_PRIVATE_ROOM=on`), someone the lamp cannot identify can still hear it.
+their call. The talker checks the faces in view and World's `here.heard_us` with `here.someone` when asking for the turn and when it begins.
+A visitor alone cannot take someone else's news. In a private room (`PAI_PRIVATE_ROOM=on`), someone the lamp cannot
+identify can still hear it, including a person who spoke from beside the lamp and has since fallen silent.
 Outside a private room, when nobody knows who asked, it says only that work is done, failed or waiting. Work that failed before its agent had it has no words: `why` says what stood in its way. Work nobody can tell of whether it began (`unsure`, contract [0.281](contract/0.281.md)) is told as that, never as failed.
 
 **[Coming back to news.](contract/0.310.md)** The talker tells the model how long the listener was away and how long they have been back, when

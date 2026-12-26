@@ -5780,6 +5780,8 @@ async fn a_waiting_turn_is_the_listeners_without_their_news() {
         |world: &serde_json::Value| pai_mind::owed::waiting_turn(world, view.works.as_ref());
     assert!(waiting(&json!({"people":[{"person":"p-0000000000000002"}]})).is_empty());
     assert!(waiting(&json!({"people":[]})).is_empty());
-    assert!(!waiting(&json!({"signals":{"due":{"id":1}},"people":[{}]})).is_empty());
+    let due = waiting(&json!({"signals":{"due":{"id":1}},"people":[],"here":{"someone":false}}));
+    assert!(due.contains("timer or reminder is due"), "{due}");
+    assert!(!due.contains("someone here"), "{due}");
     assert!(pai_mind::owed::waiting_turn(&view.world, None).is_empty());
 }
