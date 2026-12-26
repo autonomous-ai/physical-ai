@@ -52,17 +52,25 @@ impl WithRadio {
         }
     }
 
-    /// `voice` says "Hey Lamp" and goes on, for `ms` in all.
-    fn calls(&mut self, voice: u8, ms: u64) {
+    /// `voice` says "Hey Lamp" and goes on, for `ms` in all. Gives when the name was said.
+    fn calls(&mut self, voice: u8, ms: u64) -> u64 {
         self.speaks(voice, 1_000);
-        let name = NameHeard {
-            hearing: self.room.clock.unwrap(),
-            score: 0.95,
-            ago_ms: 500,
-            rising: false,
-        };
-        (self.names.publish_json(self.room.clock.unwrap(), &name)).unwrap();
+        let said_us = self.room.clock.unwrap() - 500_000;
+        self.name(said_us, true);
         self.speaks(voice, ms - 1_000);
+        said_us
+    }
+
+    /// The hearing of the name said at `said_us` is told: `rising` while it is still being said, and again as it is over.
+    fn name(&mut self, said_us: u64, rising: bool) {
+        let now_us = self.room.clock.unwrap();
+        let name = NameHeard {
+            hearing: said_us,
+            score: 0.95,
+            ago_ms: ((now_us - said_us) / 1_000) as u32,
+            rising,
+        };
+        self.names.publish_json(now_us, &name).unwrap();
     }
 
     /// The next line that is `one`, while the radio talks on.
@@ -131,7 +139,7 @@ fn who_called_the_lamp_has_finished_though_a_radio_talks_on() {
     let mut with = WithRadio::new("beside-radio");
     let from_us = with.room.clock.unwrap();
     with.speaks(RADIO, 4_000);
-    with.calls(CALLER, 3_000);
+    let said_us = with.calls(CALLER, 3_000);
     let asked = loop {
         let asked = with.asked();
         if with.reads(&asked) == Finished::Yes {
@@ -152,6 +160,11 @@ fn who_called_the_lamp_has_finished_though_a_radio_talks_on() {
     let goes_on = with.turn();
     assert_eq!(goes_on.state, TurnState::GoesOn);
     assert!(goes_on.line != theirs.line && goes_on.line != radio.line);
+
+    // The same hearing told once more, as it is over, calls nobody in the radio's line.
+    with.name(said_us, false);
+    with.speaks(RADIO, 1_000);
+    assert_eq!(with.turn().state, TurnState::GoesOn);
 
     // Its pause is nobody's, and somebody who calls the lamp in the middle of it is heard as before.
     with.speaks(RADIO, 3_000);

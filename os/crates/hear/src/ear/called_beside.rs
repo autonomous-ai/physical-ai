@@ -24,15 +24,20 @@ fn said(words: &[Word]) -> String {
 impl Ear {
     /// The lamp's name was heard to begin at `began_us`.
     pub(super) fn named(&mut self, began_us: u64) {
-        // Said twice, it is the same call: what is theirs began with the first.
-        let Some(line_us) = self.lines.start_us().filter(|_| !self.called) else {
+        // Said twice, it is the same call: what is theirs began with the first. One said before this line began called in the
+        // line before it: a hearing is told again as it is over (contract 0.342), and theirs may be cut out by then.
+        let line_us = self
+            .lines
+            .start_us()
+            .filter(|&line_us| !self.called && began_us > line_us);
+        let Some(line_us) = line_us else {
             return;
         };
         let beside = self.lines.is_beside();
         if beside && let Some(turn) = self.lines.beside(false, monotonic_us()) {
             self.say_turn(&turn);
         }
-        if beside || began_us > line_us && !NameHeard::opens(began_us, line_us) {
+        if beside || !NameHeard::opens(began_us, line_us) {
             self.hears_since(began_us.saturating_sub(NameHeard::SAID_BEFORE_US));
         }
     }
