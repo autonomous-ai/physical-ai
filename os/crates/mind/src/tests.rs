@@ -3006,6 +3006,39 @@ async fn a_persons_line_is_told_which_settings_are_on() {
     }
 }
 
+/// Not watching, it is told that it may still look when they ask; watching, there is nothing to tell. And
+/// the picture they ask for with their own words is asked of the eyes as theirs.
+#[tokio::test]
+async fn a_person_who_asks_has_a_picture_while_it_does_not_watch() {
+    struct Unwatched(std::sync::Mutex<Vec<bool>>);
+    impl Senses for Unwatched {
+        fn world(&self) -> Option<Value> {
+            Some(standing())
+        }
+        fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
+            Vec::new()
+        }
+        fn set_now(&self) -> Vec<(&'static str, bool)> {
+            vec![(pai_msgs::WATCHING_DESK, false)]
+        }
+        fn see(&self, _: u64, they_asked: bool) -> Result<see::Seen, &'static str> {
+            self.0.lock().unwrap().push(they_asked);
+            Err(see::why::NONE)
+        }
+    }
+    let model = Scripted::new(vec![
+        Turn::says(&[""]).calling(see::NAME, json!({"say": "Let me look."})),
+        Turn::says(&["I can't see it."]),
+    ]);
+    let senses = Arc::new(Unwatched(std::sync::Mutex::default()));
+    let kept = Arc::new(Kept::default());
+    let mind = Mind::new(model.clone(), senses.clone(), kept, Stage::none());
+    hear(&mind, line("l-1", "is my mouse black or white?")).await;
+    assert!(model.asked()[0].system.contains(see::UNWATCHED));
+    assert_eq!(*senses.0.lock().unwrap(), [true]);
+    assert!(!set_note(&[(pai_msgs::WATCHING_DESK, true)]).contains(see::UNWATCHED));
+}
+
 /// Each setting is told as its own program says it, and none that no program says.
 #[test]
 fn on_the_bus_the_mind_reads_which_settings_are_on() {
@@ -6287,6 +6320,8 @@ async fn the_lamps_own_job_is_told_when_it_was_for_and_who_is_there() {
         let line = mind.doing.lock().unwrap()[0].line().to_owned();
         assert_eq!(mind.asked_before(&line).as_deref(), Some(ana));
         assert!(mind.asked_before("l-1").is_none());
+        // Nobody says it now, so it is no yes to a picture while they don't want to be watched.
+        assert!(mind.at_its_time(&line) && !mind.at_its_time("l-1"));
     }
 }
 
@@ -10312,7 +10347,7 @@ impl Senses for Eyed {
     fn recall(&self, line: &str, words: &str) -> Vec<String> {
         self.0.recall(line, words)
     }
-    fn see(&self, since_us: u64) -> Result<see::Seen, &'static str> {
+    fn see(&self, since_us: u64, _: bool) -> Result<see::Seen, &'static str> {
         self.2.store(since_us, Ordering::SeqCst);
         let glimpse = pai_msgs::camera_glimpse::Glimpse {
             width: 640,
@@ -11105,9 +11140,12 @@ fn a_picture_is_asked_of_the_eyes_and_a_refusal_says_why() {
     )
     .unwrap();
     let senses = Arc::new(bus_door::BusSenses::new(bus));
+    // Each ask says whether a person asks for it now.
     for picture in [true, false] {
         let asking = Arc::clone(&senses);
-        let asked = std::thread::spawn(move || asking.see(7).map(|seen| (seen.glimpse, seen.jpeg)));
+        let asked = std::thread::spawn(move || {
+            asking.see(7, picture).map(|seen| (seen.glimpse, seen.jpeg))
+        });
         if picture {
             // One from before it was wanted is not taken: the next is asked.
             let early = eyes.recv(Duration::from_secs(5)).unwrap().unwrap();
@@ -11116,7 +11154,8 @@ fn a_picture_is_asked_of_the_eyes_and_a_refusal_says_why() {
                 .unwrap();
         }
         let request = eyes.recv(Duration::from_secs(5)).unwrap().unwrap();
-        assert_eq!(request.body, json!({"longest": see::LONGEST}));
+        let body = json!({"longest": see::LONGEST, "they_asked": picture});
+        assert_eq!(request.body, body);
         let said = json!({"width": 640, "height": 480, "at_us": 7, "at_unix_ms": 8});
         if picture {
             let jpeg = Some(b"jpeg".as_slice());
@@ -12580,7 +12619,7 @@ impl Senses for Room {
     fn time(&self) -> Option<String> {
         self.time.clone()
     }
-    fn see(&self, _: u64) -> Result<see::Seen, &'static str> {
+    fn see(&self, _: u64, _: bool) -> Result<see::Seen, &'static str> {
         self.looks.fetch_add(1, Ordering::SeqCst);
         Err(see::why::NONE)
     }

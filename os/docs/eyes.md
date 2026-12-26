@@ -3234,7 +3234,7 @@ agent at its work that asks to `see` or `look` (contract 0.204), and `pai-mind`,
   to the longest side asked, and encodes it as a JPEG at quality 75. A look
   never waits on it, and nothing is decoded or encoded unless the stream asks.
 - **The ask** is `{}` (640 on the longest side) or `{"longest": N}`, 160 to
-  1280. The answer is `{width, height, at_us, at_unix_ms}`, the picture
+  1280, and `they_asked` for the talk (below). The answer is `{width, height, at_us, at_unix_ms}`, the picture
   attached as a sealed memory file (`docs/bus.md`, "Attachments"). A frame
   older than 2 s, or none (the camera shut), is refused `no picture`.
 - **`changed_pct` says how much of the picture changed** since the one given
@@ -3248,12 +3248,15 @@ agent at its work that asks to `see` or `look` (contract 0.204), and `pai-mind`,
   `consent/state`. After that yes is taken back the next ask, a third of a
   second later, is refused `no picture`, and the stream lets go of those it
   kept. No yes heard for 3 s is no, as for every reader of it.
+- **A person who asks the talk to look has said yes to that one picture**
+  (contract [0.397](contract/0.397.md)). `pai-mind` asks with `they_asked: true`
+  then, and needs no yes to seen activity. From any other caller it says nothing.
 - **Only `pai-thought.service` as root, `pai-control.service` as `pai` for
   an agent that asks to `see` (contract 0.204), and `pai-mind.service` as `pai` for the
   talk's own `see` (contract 0.237), may ask**, as the kernel names
   the caller (`pai_msgs::camera_glimpse::CALLERS`), and each takes the
   answer only from `pai-eyes.service` as `pai` (`SERVER`). The camera's
-  permission and the yes are judged here for all alike; `changed_pct` is the
+  permission is judged here for all alike; `changed_pct` is the
   stream's alone. The picture goes to the caller that asked alone: no other part, no recording and nothing that carries
   the bus off the lamp ever has it. The journal says once a minute how many
   pictures were given, their time and their size, never a picture.

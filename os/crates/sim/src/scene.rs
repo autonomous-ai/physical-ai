@@ -1267,13 +1267,17 @@ impl Camera {
             picture: crate::kit_stand_ins::test_card()?,
         };
         let (shelf, open) = (camera.shelf.clone(), std::sync::Arc::clone(&camera.open));
+        let wish = pai_msgs::ConsentFollow::start(host, "scene_glimpse_consent")?;
         std::thread::Builder::new()
             .name("scene-glimpse".into())
             .spawn(move || {
-                pai_eyes::glimpse::serve(&mut server, &shelf, &|| {
+                let held = || {
                     open.load(std::sync::atomic::Ordering::SeqCst)
                         .then_some(CAMERA_HOLD)
-                });
+                };
+                // Where no part keeps the settings (`--settings`), nobody has said that they don't want it.
+                let watches = || wish.state().is_none_or(|said| said.seen_activity.allowed);
+                pai_eyes::glimpse::serve(&mut server, &shelf, &held, &watches);
             })?;
         Ok(camera)
     }

@@ -69,6 +69,7 @@ YOURS_LATER = os.path.join(SCENE_FILES, "yours-later.model.json")
 ASKED_WHILE_WRITING = os.path.join(SCENE_FILES, "asked-while-writing.model.json")
 TOLD_TO_SLEEP = os.path.join(SCENE_FILES, "told-to-sleep.model.json")
 SEE_SAYS = os.path.join(SCENE_FILES, "see-says.model.json")
+SEE_UNWATCHED = os.path.join(SCENE_FILES, "see-unwatched.model.json")
 SLIDE_LOOK = os.path.join(SCENE_FILES, "slide-look.model.json")
 SLIDE_JOB = os.path.join(SCENE_FILES, "slide-job.model.json")
 ASLEEP_CALLED_OFF = os.path.join(SCENE_FILES, "asleep-called-off.model.json")
@@ -444,6 +445,7 @@ SCENES = {
     "story-due": dict(file="story-due.scene", at="10:00", speed=1, run=(*LOOP, "--mind-script", STORY_DUE)),
     "slide-waits": dict(file="slide-waits.scene", at="10:00", speed=1, run=(*LOOP, "--mind-script", SLIDE_WAITS)),
     "see-says": dict(file="see-says.scene", at="10:00", speed=1, run=("--brain", "--mind-script", SEE_SAYS)),
+    "see-unwatched": dict(file="see-unwatched.scene", at="10:00", speed=1, run=("--brain", "--settings", "--mind-script", SEE_UNWATCHED)),
     "slide-look": dict(file="slide-look.scene", at="10:00", speed=1, run=("--brain", "--mind-script", SLIDE_LOOK)),
     "slide-job": dict(file="slide-job.scene", at="10:00", speed=1,
                       run=("--brain", "--tasks", "--tasks-for", "15", "--mind-script", SLIDE_JOB)),

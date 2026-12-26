@@ -292,6 +292,11 @@ impl Mind {
         one.got["person"].as_str().map(str::to_owned)
     }
 
+    /// Whether `line` is what the lamp does itself at a time: nobody says it now.
+    pub(crate) fn at_its_time(&self, line: &str) -> bool {
+        (self.doing.lock()).is_ok_and(|doing| doing.iter().any(|one| one.line == line))
+    }
+
     /// Whether somebody speaks, or something is being said or worded.
     fn somebody_speaks(&self) -> bool {
         self.aloud.load(Ordering::SeqCst) > 0 || self.line_to_come(|_| true)
@@ -319,6 +324,7 @@ impl Mind {
             // Nobody called the lamp by it, and it is no program's note.
             why: None,
             who: None,
+            voice: None,
             face,
             start_us: clock::now_us(),
             cut: None,

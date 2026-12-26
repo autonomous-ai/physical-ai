@@ -57,7 +57,7 @@ SCENES += ("reminder-asked", "asked-while-writing")
 SCENES += ("made-asleep",)
 SCENES += ("yours-later",)
 SCENES += ("act-sounds", "act-sounds-talk", "act-sounds-stop")
-SCENES += ("see-says",)
+SCENES += ("see-says", "see-unwatched")
 SCENES += ("come-back", "made-returns", "photo-question", "photo-cut", "photo-other-yes", "who-set-up")
 SCENES += ("memory-put-right", "words-of-harm", "forget-everything", "unplug-asks")
 SCENES += ("asked-from-then-on",)
@@ -2988,6 +2988,24 @@ def scene_see_says(messages, report, args, requests):
                  f"it said that it looks {len(when['just a look'])} time(s), and what it saw after their stop {len(late)}")
     pictured = [r for r in requests or [] if has_picture(r)]
     report.check(len(pictured) == 3, "one-picture-each", f"{len(pictured)} ask(s) of the model with a picture for 3 questions")
+
+
+def scene_see_unwatched(messages, report, args, requests):
+    """Asked not to watch, it still looks once when they ask what only a picture tells, and the wish stays as it was. With the
+    camera shut it has no picture, whoever asks."""
+    said = [m for m in on(messages, "voice/line") if m.payload.get("by") == "lamp" and m.payload.get("text")]
+    heard = lambda words: [m for m in said if words in m.payload["text"].lower()]
+    yes = [(m.n, (m.payload.get("seen_activity") or {}).get("allowed")) for m in on(messages, "consent/state")]
+    off = next((i for i, (_, allowed) in enumerate(yes) if allowed is False), None)
+    report.check(off is not None and not any(allowed for _, allowed in yes[off:]), "stays-off",
+                 "it watched until they asked it not to, and not since" if off is not None else "never told off")
+    answer = heard("mouse is black")
+    first = off is not None and len(answer) == 1 and answer[0].n > yes[off][0]
+    report.check(first, "looks-when-asked", f"what it saw was told {len(answer)} time(s) after the wish ({ns(answer)})")
+    shut = heard("eyes are shut")
+    report.check(len(shut) == 1, "shut-is-shut", f"with the camera shut it said so {len(shut)} time(s)")
+    pictured = [r for r in requests or [] if has_picture(r)]
+    report.check(len(pictured) == 1, "one-picture", f"{len(pictured)} ask(s) of the model with a picture, for the one question that could have one")
 
 
 def scene_slide_job(messages, report, args, requests):

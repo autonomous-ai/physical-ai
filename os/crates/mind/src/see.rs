@@ -4,7 +4,8 @@
 //! What they hear meanwhile is in the call (`say`, as a search's, [`crate::search::say_of`], 0.393).
 //!
 //! The picture is `pai-eyes`' (`camera/glimpse`, a private call), which judges each ask by the
-//! camera's permission and the yes to being seen. It stays in the one answer it was taken for: the
+//! camera's permission and the yes to being watched. Who asks with their own words now has said yes to
+//! that one picture, and the mind tells the eyes so (`they_asked`, 0.397). It stays in the one answer it was taken for: the
 //! mind writes it to no journal, record or history.
 use pai_msgs::camera_glimpse::Glimpse;
 use pai_msgs::{ConsentState, RobotTool, ToolCaller};
@@ -34,11 +35,16 @@ pub const ARRIVED: Duration = Duration::from_secs(4);
 pub const TOLD: &str = "\n\nWhat is in front of you now you know only from see, which takes a picture at once: before that \
 you can't tell whether a thing is there.";
 
+/// What is so of `see` while they don't want to be watched, told beside that setting (contract 0.397).
+pub const UNWATCHED: &str = " While watching_desk is off you take no picture by yourself. When they ask \
+you something only a picture tells, their asking is the yes to one, and see takes it.";
+
 /// Why there is no picture.
 pub mod why {
     /// The slide is shut, or the lamp is muted.
     pub const CLOSED: &str = "camera_closed";
-    /// The person has asked not to be looked at (`watching_desk`).
+    /// The person has asked not to be looked at (`watching_desk`), and didn't ask for this picture
+    /// themselves: a program's note, or what the lamp does by itself at a time.
     pub const ASKED_NOT: &str = "asked_not_to_look";
     /// The camera may be open, and gives none.
     pub const NONE: &str = "no_picture";
