@@ -852,6 +852,9 @@ impl Called {
 /// How a line sounded, as numbers: never the sound.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HeardSound {
+    /// At a pause, the ears have been asked whether a person spoke and have yet to answer.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub person_pending: bool,
     /// From the person's first speech in the line to their last, in
     /// milliseconds.
     pub for_ms: u32,
@@ -970,6 +973,20 @@ impl SttUse {
     }
 }
 
+/// Where the caller may be in a reading of the whole line (0.412).
+/// The two voice comparisons are independent. An absent comparison is unknown.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NameInLine {
+    /// Approximate word at the sound of the name, counting from zero.
+    pub word: u16,
+    /// Whether the voice at the start differs from the caller's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before_other: Option<bool>,
+    /// Whether the latest voice differs from the caller's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after_other: Option<bool>,
+}
+
 /// A heard line (`hearing/line`): every one heard while the lamp is awake,
 /// said to it or not. Written by `pai-hear`, and by `pai-mind` for a line typed on the lamp; read by `pai-thought` and `pai-mind` (its
 /// words), `pai-mind` (the words of a line only the stream could tell was for the lamp), `pai-world`
@@ -1012,8 +1029,18 @@ pub struct HearingLine {
     /// another voice has spoken in the line since. [`CallPause`] answers it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub until_us: Option<u64>,
-    /// With `until_us`, but at no pause (contract 0.331): somebody was speaking already as the lamp's name was said, and
-    /// `words` are what was heard from the name on until that moment, whoever said it. [`CallPause::theirs`] answers it.
+    /// On the whole line, including a pause: its reader already had words
+    /// in the sound before a sure hearing of the name. Absent when unknown
+    /// and on the separate reading from the name on. Says nothing of whose
+    /// words they were.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub words_before_name: bool,
+    /// With `since_name`, a timed reading from the beginning of speech (0.412).
+    /// Older senders gave only the words from the name on, without this field.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name_in_line: Option<NameInLine>,
+    /// With `until_us`, but at no pause: whose words are they beside other speech?
+    /// [`CallPause::theirs`] indexes the words sent, including any before the name.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub since_name: bool,
     /// With `since_name`: by its sound the voice that speaks there is another than the one that called the lamp
@@ -1180,11 +1207,29 @@ impl HearingLine {
         {
             return invalid("until_us is a moment, of an open line's words".into());
         }
+        if let Some(name) = self.name_in_line
+            && (!self.since_name
+                || self
+                    .words
+                    .as_deref()
+                    .and_then(|words| words.split_whitespace().nth(usize::from(name.word)))
+                    .is_none())
+        {
+            return invalid("name_in_line needs a word in the caller reading".into());
+        }
+        if self.since_name && self.words_before_name {
+            return invalid("words_before_name belongs to the whole line".into());
+        }
         if self.since_name && self.until_us.is_none() {
             return invalid("since_name is of the words until until_us".into());
         }
         if self.another_voice && !self.since_name {
             return invalid("another_voice is of the words since_name".into());
+        }
+        if self.sound.is_some_and(|sound| sound.person_pending)
+            && (self.until_us.is_none() || self.since_name || self.person_sure.is_some())
+        {
+            return invalid("person_pending is of a pause still awaiting person_sure".into());
         }
         if (self.person_sure)
             .is_some_and(|sure| sure > 100 || !(self.r#final || self.until_us.is_some()))

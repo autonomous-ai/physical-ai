@@ -288,6 +288,8 @@ fn as_said(word: &HearingWord) -> HearingLine {
         start_us: word.from_us,
         words: word.words.clone(),
         until_us: None,
+        name_in_line: None,
+        words_before_name: false,
         since_name: false,
         another_voice: false,
         person_sure: None,
@@ -480,24 +482,20 @@ impl Asking {
 
     /// Asks which words of `line` whoever called the lamp in it said, as others speak on beside them.
     fn ask_whose_words(&self, line: &HearingLine, told: &mpsc::Sender<Told>) -> bool {
-        let (Some(until_us), Some(words)) = (line.until_us, line.words.clone()) else {
+        let (Some(until_us), Some(words), Some(name)) =
+            (line.until_us, line.words.clone(), line.name_in_line)
+        else {
             return false;
         };
-        let another_voice = line.another_voice;
         let (model, line, told) = (Arc::clone(&self.model), line.line.clone(), told.clone());
         self.runtime.spawn(async move {
             let began = Instant::now();
             let words: Vec<&str> = words.split_whitespace().collect();
-            let said = for_me::whose_words(&*model, &words, another_voice).await;
+            let said = for_me::caller_words(&*model, &words, name).await;
             // How many words, never which.
             eprintln!(
-                "pai-call: line {line}, {} words since the name beside others{}: {} (asked, {} ms)",
+                "pai-call: line {line}, {} words in the line beside others: {} (asked, {} ms)",
                 words.len(),
-                if another_voice {
-                    ", another voice by now"
-                } else {
-                    ""
-                },
                 match &said {
                     Ok(Some((from, to))) => format!("{} are theirs", to - from),
                     Ok(None) => "they may go on".to_owned(),
@@ -529,7 +527,7 @@ impl Asking {
             return false;
         };
         let sounds = Sounds {
-            nearly: None,
+            name: None,
             stop: true,
         };
         let heard = Heard {
@@ -1118,10 +1116,14 @@ pub fn serve(
                 });
             if !asked_whom {
                 call.answered_at_a_pause(&line.line, until_us, Answer::NobodyKnows);
-            } else if let Some((asking, talk)) = asking.zip(talk)
+            } else if !pause.whom_only
+                && let Some((asking, talk)) = asking.zip(talk)
                 && let Some(mind) = &asking.talk
             {
                 mind.begin(talk, &asking.runtime);
+            }
+            if pause.whom_only {
+                continue;
             }
             if pause.finished {
                 let quiet = Duration::from_micros(now_us.saturating_sub(until_us));

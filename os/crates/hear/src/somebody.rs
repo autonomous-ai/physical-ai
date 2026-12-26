@@ -54,23 +54,30 @@ struct Service {
 }
 
 impl Asker {
-    /// Asks the ears. `told` gets each answer there is: the line, since when it paused, and how sure they are that a person
-    /// speaks, in hundredths. An answer is of no use after `within`: the line has its words by then.
+    /// Tells the line and pause when the request finishes, with how sure the ears are
+    /// in hundredths, or None when the service failed or could not say.
     pub fn of_somebody(
         bus: &Bus,
         within: Duration,
-        told: impl Fn(String, u64, u8) + Send + 'static,
+        told: impl Fn(String, u64, Option<u8>) + Send + 'static,
     ) -> io::Result<Self> {
         let service = Service {
             name: Somebody::SERVICE,
             of: Somebody::TYPE,
             server: Somebody::SERVER,
         };
-        Self::new(bus, service, within, move |asked, somebody: Somebody| {
-            if let Some(sure) = somebody.sure.filter(|_| somebody.check().is_ok()) {
-                told(asked.line, asked.since_us, (sure * 100.0).round() as u8);
-            }
-        })
+        Self::new(
+            bus,
+            service,
+            within,
+            move |asked, answer: Option<Somebody>| {
+                let sure = answer
+                    .filter(|a| a.check().is_ok())
+                    .and_then(|a| a.sure)
+                    .map(|sure| (sure * 100.0).round() as u8);
+                told(asked.line, asked.since_us, sure);
+            },
+        )
     }
 
     /// Asks whose voice it is. `told` gets the line, which of its sound that was, and the voice's number, if it can be told.
@@ -84,16 +91,23 @@ impl Asker {
             of: WhoseVoice::TYPE,
             server: WhoseVoice::SERVER,
         };
-        Self::new(bus, service, within, move |asked, whose: WhoseVoice| {
-            told(asked.line, asked.of, whose.voice);
-        })
+        Self::new(
+            bus,
+            service,
+            within,
+            move |asked, answer: Option<WhoseVoice>| {
+                if let Some(whose) = answer {
+                    told(asked.line, asked.of, whose.voice);
+                }
+            },
+        )
     }
 
     fn new<T: DeserializeOwned>(
         bus: &Bus,
         Service { name, of, server }: Service,
         within: Duration,
-        told: impl Fn(Asked, T) + Send + 'static,
+        told: impl Fn(Asked, Option<T>) + Send + 'static,
     ) -> io::Result<Self> {
         // Off Linux no kernel names a server, and a test is no service.
         let mut asks = if cfg!(all(target_os = "linux", not(test))) {
@@ -111,12 +125,13 @@ impl Asker {
                 let sound: Vec<u8> = asked.sound.iter().flat_map(|s| s.to_le_bytes()).collect();
                 let answer =
                     asks.call_attached(&id, &serde_json::json!({}), Some(&sound), 0, within);
-                // Nobody there, or too late: the line goes without.
-                if let Ok((answer, _)) = answer
-                    && let Ok(answer) = serde_json::from_value(answer)
-                {
-                    told(asked, answer);
-                }
+                // No service or unusable answer also ends the wait for this fact.
+                told(
+                    asked,
+                    answer
+                        .ok()
+                        .and_then(|(body, _)| serde_json::from_value(body).ok()),
+                );
             }
         });
         Ok(Self(shared))
@@ -175,7 +190,11 @@ mod tests {
         let (service, of) = (Somebody::SERVICE, Somebody::TYPE);
         let ears = Server::bind_private_for_test(&bus, service, of, "test", allowed, caller);
         let mut ears = ears.unwrap();
-        let asker = Asker::of_somebody(&bus, Duration::from_secs(20), |_, _, _| ()).unwrap();
+        let (sent, received) = std::sync::mpsc::channel();
+        let asker = Asker::of_somebody(&bus, Duration::from_secs(20), move |line, at, sure| {
+            sent.send((line, at, sure)).unwrap();
+        })
+        .unwrap();
         let ask = |line: &str, samples: usize| {
             let (line, sound) = (line.to_owned(), vec![1; samples]);
             asker.ask(Asked {
@@ -195,6 +214,8 @@ mod tests {
             then();
             let sound = request.attachment(1 << 20).unwrap().unwrap();
             ears.reply(request, Ok(serde_json::json!({}))).unwrap();
+            let (_, at, sure) = received.recv_timeout(Duration::from_secs(20)).unwrap();
+            assert_eq!((at, sure), (1, None));
             sound.len() / 2
         };
         ask("a", 1);

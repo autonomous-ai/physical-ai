@@ -5,12 +5,46 @@ use pai_msgs::address::{GREETINGS, address};
 use std::sync::{Arc, OnceLock};
 
 #[derive(Default, Clone)]
-pub(crate) struct Address(Arc<OnceLock<f64>>);
+pub(crate) struct Address(Arc<Position>);
+
+#[derive(Default)]
+struct Position {
+    name: OnceLock<u64>,
+    timed: OnceLock<f64>,
+    first_words: OnceLock<f64>,
+}
 
 impl Address {
+    /// Even an interim reading can place speech before the call. For an
+    /// untimed reader the end of that result is an upper bound.
+    pub fn words(&self, heard: &crate::words::Heard) {
+        if !heard.words.is_empty() && heard.to > 0.0 {
+            let _ = self.0.first_words.set(heard.to);
+        }
+        self.timed(&heard.each);
+    }
+
+    /// A later reading can still date a word in the earlier sound.
+    pub fn timed(&self, words: &[Word]) {
+        if let Some(first) = words.first().filter(|word| word.to > 0.0) {
+            let _ = self.0.timed.set(first.to);
+        }
+    }
+
+    pub fn words_before_name(&self) -> bool {
+        let Some(at) = self.0.name.get() else {
+            return false;
+        };
+        let from = at.saturating_sub(pai_msgs::NameHeard::SAID_BEFORE_US);
+        [self.0.first_words.get(), self.0.timed.get()]
+            .into_iter()
+            .flatten()
+            .any(|&to| to <= from as f64 / 1_000_000.0)
+    }
+
     /// Only the first call opens the line. Rising and final reports name the same sound.
     pub fn heard(&self, offset_us: u64) -> bool {
-        self.0.set(offset_us as f64 / 1_000_000.0).is_ok()
+        self.0.name.set(offset_us).is_ok()
     }
 
     pub fn write(&self, text: &str, each: &[Word]) -> String {
@@ -18,9 +52,13 @@ impl Address {
     }
 
     pub fn live(&self, text: &str, each: &[Word], after: &[Word]) -> String {
-        let Some(&at) = self.0.get() else {
+        let Some(&at) = self.0.name.get() else {
             return text.to_owned();
         };
+        if self.words_before_name() {
+            return text.to_owned();
+        }
+        let at = at as f64 / 1_000_000.0;
         // The detector dates the sound, not a word boundary. Never use its time or a word
         // found later in the request to decide how much of the request to remove.
         if text
@@ -92,6 +130,18 @@ mod tests {
                 to: (i + 1) as f64 * 0.4,
             })
             .collect()
+    }
+
+    #[test]
+    fn an_earlier_word_can_arrive_after_the_call() {
+        let address = Address::default();
+        address.heard(3_000_000);
+        assert!(!address.words_before_name());
+        let words = "Hey Lee, what time is it, hey mom?";
+        let each = timed(words);
+        address.timed(&each);
+        assert!(address.words_before_name());
+        assert_eq!(address.write(words, &each), words);
     }
 
     #[test]

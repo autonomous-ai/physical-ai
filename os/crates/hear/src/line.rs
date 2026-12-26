@@ -65,6 +65,8 @@ impl Told {
 
     fn line(&self) -> HearingLine {
         HearingLine {
+            name_in_line: None,
+            words_before_name: false,
             since_name: false,
             another_voice: false,
             line: self.line.clone(),
@@ -104,6 +106,7 @@ impl Told {
     fn sound(&self, spoke_us: u64) -> HeardSound {
         let for_ms = spoke_us.saturating_sub(self.start_us) / 1_000;
         HeardSound {
+            person_pending: false,
             for_ms: u32::try_from(for_ms).unwrap_or(u32::MAX),
             over_room_db: self.over_room_db,
             heard_by: Some(self.by),
@@ -215,6 +218,11 @@ impl Lines {
         self.open.as_ref().map(|told| told.by)
     }
 
+    /// Voice heard at the beginning, if the voice service could tell.
+    pub fn first_voice(&self) -> Option<u64> {
+        self.open.as_ref()?.voice
+    }
+
     /// The open line's id.
     pub fn open(&self) -> Option<&str> {
         self.open.as_ref().map(|told| told.line.as_str())
@@ -241,20 +249,25 @@ impl Lines {
         Some(told.turn(None))
     }
 
-    /// What was heard in the open line from the lamp's name on until `until_us`, whoever said it.
-    /// `another_voice`: whoever speaks there is plainly somebody else than who called.
+    /// The whole line until `until_us`, with the word at the name and both voice comparisons.
     pub fn since_name(
         &self,
         until_us: u64,
         words: &str,
-        another_voice: bool,
+        name: pai_msgs::NameInLine,
     ) -> Option<HearingLine> {
         let told = self.open.as_ref()?;
+        // A clipped transcript would give the judge different word indices.
+        if words.len() > HearingLine::WORDS_MOST {
+            return None;
+        }
         Some(HearingLine {
             words: Some(kept(words)?),
             until_us: Some(until_us),
+            name_in_line: Some(name),
+            words_before_name: false,
             since_name: true,
-            another_voice,
+            another_voice: name.after_other == Some(true),
             ..told.line()
         })
     }

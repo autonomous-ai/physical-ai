@@ -25,22 +25,9 @@ pub const QUESTION: &str = include_str!("for_me.md");
 /// ([`super::call::run::Asking::talks`]). In the words above it let go of lines right after the lamp's own, 16 of 24;
 /// in these of none (Quiet 2's words, Bench M2 (b)'s count, #12992, 26 Dec).
 pub const YOURS_FIRST: &str = include_str!("for_me_yours.md");
-/// What it says instead when a noise is likelier than speech. Asked who somebody spoke to, the
-/// model named one for 20 of 20 noises of the lamp's motors, whatever it was told of the sound; asked so, for 4
-/// (core-loop-m2's words and count on #12964, 26 Dec). With nothing from the ears it is asked as ever.
-const OR_NOBODY: [(&str, &str); 2] = [
-    (
-        "Somebody in the room just said something. Decide who it was said to.",
-        "You just heard something in the room, written down as words. Decide who it was said to, or whether anybody said it at all.",
-    ),
-    (
-        "Answer with one word: lamp, person, phone, self, pet or radio.",
-        "Answer with one word: lamp, person, phone, self, pet, radio, or nobody when no person said it.",
-    ),
-];
 
-/// The question while somebody else speaks on beside whoever called the lamp: which words are the caller's.
-pub const WHOSE_WORDS: &str = include_str!("whose_words.md");
+/// A timed reading from the start of the line, with speech on either side of the name.
+pub const CALLER_WORDS: &str = include_str!("caller_words.md");
 /// The question at a pause.
 pub const AT_A_PAUSE: &str = include_str!("at_a_pause.md");
 /// The same for the talk's model, in the order a listener goes by: are the words whole as they stand, and only if not,
@@ -101,9 +88,9 @@ pub enum View {
 /// What was heard in a line's sound beside its words, by the lamp's two other models of sound.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Sounds {
-    /// How near the sound at the line's start came to the lamp's name, when it wasn't near enough
-    /// to call it ([`super::call::Call::nearly_named`]). None when nothing near it was heard.
-    pub nearly: Option<f32>,
+    /// The strongest hearing of the name: milliseconds from the first speech
+    /// (negative when heard just before it) and the detector's score.
+    pub name: Option<(i64, f32)>,
     /// It sounded like "stop" or "wait", and the lamp went still for it.
     pub stop: bool,
 }
@@ -139,15 +126,15 @@ pub(crate) struct Room {
     before: Vec<(u64, Who, Option<Called>)>,
     words: String,
     saying: Option<String>,
-    noise: Option<u8>,
+    person_sure: Option<u8>,
     oldest: Option<u64>,
     forgot_us: Option<u64>,
 }
 
 impl Sounds {
-    /// The value in the addressee question, in hundredths.
-    fn near_percent(self) -> Option<f32> {
-        self.nearly.map(|score| (score * 100.0).round())
+    /// Both facts as told in the question: milliseconds and hundredths.
+    fn name_heard(self) -> Option<(i64, f32)> {
+        self.name.map(|(at, score)| (at, (score * 100.0).round()))
     }
 }
 
@@ -164,12 +151,12 @@ impl Room {
             .partition_point(|(event, _, _)| now.oldest.is_some_and(|oldest| *event < oldest));
         self.forgot_us == now.forgot_us
             && self.asked_with(&now.words)
-            && self.noise == now.noise
+            && self.person_sure == now.person_sure
             && self.saying == now.saying
             && self.turned == now.turned
             && self.view == now.view
             && self.sounds.stop == now.sounds.stop
-            && self.sounds.near_percent() == now.sounds.near_percent()
+            && self.sounds.name_heard() == now.sounds.name_heard()
             && self.same_speakers(gone, now, same_source)
     }
 
@@ -213,7 +200,7 @@ impl Heard {
             who: self.who.clone(),
             words: self.words.clone(),
             saying: self.saying.clone(),
-            noise: noise_likelier(self.person_sure),
+            person_sure: self.person_sure,
             turned: self.turned,
             view: self.view,
             sounds: self.sounds,
@@ -355,7 +342,7 @@ pub enum To {
     Themselves,
     Pet,
     Radio,
-    /// No person said it. This one only of a line the ears said something of.
+    /// No person said it.
     Nobody,
     /// To the lamp, and it tells it to stop. This one and the next only of a line that sounded so.
     Stop,
@@ -500,11 +487,12 @@ fn in_the_room(heard: &Heard, with_calls: bool) -> String {
     if before.is_empty() {
         text.push_str("- nothing\n");
     }
-    if let Some(near) = heard.sounds.near_percent() {
-        let sure = crate::call::LEAST_SCORE * 100.0;
+    if let Some((at, score)) = heard.sounds.name_heard() {
+        let when = if at < 0 { "before" } else { "after" };
         let _ = writeln!(
             text,
-            "The start of what was just said sounded much like your name: {near} of 100, and from {sure} you are sure. So a name at the start of its words may be yours, written down wrong: that happens often. Or it was somebody's name that sounds like yours."
+            "{} ms {when} the start of this line, the sound detector scored your name {score} of 100. Someone may have called you there even if the words were written wrong. Your name can also sound like part of what people say to each other.",
+            at.unsigned_abs()
         );
     }
     if heard.sounds.stop {
@@ -574,14 +562,6 @@ pub fn told_at_a_pause(heard: &Heard, waited: &[Duration], quiet: Duration) -> S
     text
 }
 
-/// Only evidence for a noise changes the ordinary question about speech.
-/// Compare the same evidence when the final line follows a pause.
-pub(crate) fn noise_likelier(person_sure: Option<u8>) -> Option<u8> {
-    let person = person_sure?;
-    let noise = 100_u8.saturating_sub(person);
-    (noise > person).then_some(noise)
-}
-
 /// The whole ask.
 pub fn ask_of(heard: &Heard) -> Ask {
     asked_in(QUESTION, heard)
@@ -589,19 +569,15 @@ pub fn ask_of(heard: &Heard) -> Ask {
 
 /// The same, with the question in the words of `question`.
 fn asked_in(question: &str, heard: &Heard) -> Ask {
-    let (question, text) = (question.trim_end(), told(heard));
-    let Some(nobody) = noise_likelier(heard.person_sure) else {
-        return Ask::line(question, &text, Vec::new());
-    };
-    let question = OR_NOBODY
-        .iter()
-        .fold(question.to_owned(), |question, (as_ever, now)| {
-            question.replace(as_ever, now)
-        });
-    let sound = format!(
-        "By the sound alone you are {nobody} of 100 sure that nobody spoke just now, and that it was a noise, as your own motors make."
-    );
-    Ask::line(&question, &format!("{text}\n{sound}"), Vec::new())
+    let mut text = told(heard);
+    if let Some(person) = heard.person_sure {
+        let noise = 100_u8.saturating_sub(person);
+        let _ = write!(
+            text,
+            "\nBy sound alone, the ears put the chance that a person spoke at {person} in 100 and the chance that nobody spoke (a noise such as your own motors) at {noise} in 100."
+        );
+    }
+    Ask::line(question.trim_end(), &text, Vec::new())
 }
 
 /// The first word of `text`, once it is whole: something follows it, or the answer is `over`.
@@ -687,28 +663,36 @@ pub async fn finished(
     }
 }
 
-/// Which of `words`, all that was heard since the lamp's name was said while somebody else spoke on, are the caller's: from
-/// the first up to, not with, the second number. None while no others' follow, or they haven't finished. `another_voice`: by
-/// the sound somebody else than the caller speaks by now. It is told only where it was heard: with it the model found the
-/// caller's last word in 34 of 48 rows, without it in 20, and told so of one voice alone it cut 4 of 62 short (hear-m2 on
-/// #12964, 26 Dec).
-pub async fn whose_words(
+/// The caller's words in the exact reading hearing kept to cut. None while
+/// the caller may still be speaking or no other words follow.
+pub async fn caller_words(
     model: &dyn Model,
     words: &[&str],
-    another_voice: bool,
+    position: pai_msgs::NameInLine,
 ) -> Result<Option<(u16, u16)>, NoAnswer> {
     #[derive(Deserialize)]
     struct Answer {
         theirs: String,
         finished: bool,
     }
-    let sound = if another_voice {
-        "By the sound, another voice goes on after theirs.\n"
-    } else {
-        ""
+    let at = usize::from(position.word);
+    let word = words
+        .get(at)
+        .ok_or_else(|| NoAnswer("no word there".into()))?;
+    let voice = |other| match other {
+        Some(true) => "different",
+        Some(false) => "same",
+        None => "unknown",
     };
-    let heard = format!("{sound}Heard: \"{}\"", words.join(" "));
-    let ask = Ask::line(WHOSE_WORDS.trim_end(), &heard, Vec::new());
+    let heard = format!(
+        "Your name sounded near word {} (counting from one), {}.\nCompared with the caller, the first voice is {} and the latest voice is {}.\nHeard: {}",
+        at + 1,
+        quoted(word),
+        voice(position.before_other),
+        voice(position.after_other),
+        quoted(&words.join(" "))
+    );
+    let ask = Ask::line(CALLER_WORDS.trim_end(), &heard, Vec::new());
     let mut pieces = model.ask(ask);
     let mut text = String::new();
     loop {
@@ -727,7 +711,10 @@ pub async fn whose_words(
     let answer = answer.and_then(|(from, to)| text.get(from..=to));
     let answer: Answer = (answer.and_then(|answer| serde_json::from_str(answer).ok()))
         .ok_or_else(|| NoAnswer("no answer it can read".into()))?;
-    let (from, to) = where_they_stand(&answer.theirs, words)?;
+    if !answer.finished && answer.theirs.trim().is_empty() {
+        return Ok(None);
+    }
+    let (from, to) = where_they_stand(&answer.theirs, words, at)?;
     if to == words.len() || !answer.finished {
         return Ok(None);
     }
@@ -735,7 +722,7 @@ pub async fn whose_words(
 }
 
 /// Where the `copied` words stand in `words`, by their letters and figures alone.
-fn where_they_stand(copied: &str, words: &[&str]) -> Result<(usize, usize), NoAnswer> {
+fn where_they_stand(copied: &str, words: &[&str], name: usize) -> Result<(usize, usize), NoAnswer> {
     let bare = |word: &str| -> String {
         let kept = word.chars().filter(|c| c.is_alphanumeric());
         kept.flat_map(char::to_lowercase).collect()
@@ -745,15 +732,28 @@ fn where_they_stand(copied: &str, words: &[&str]) -> Result<(usize, usize), NoAn
     // A mark that stands alone among them is nobody's word.
     let all = words.iter().map(|word| bare(word)).enumerate();
     let all: Vec<(usize, String)> = all.filter(|(_, word)| !word.is_empty()).collect();
-    let at = (all.windows(copied.len().max(1))).position(|these| {
-        these
-            .iter()
-            .map(|(_, word)| word)
-            .eq(copied.iter().copied())
-    });
-    let at = at.ok_or_else(|| NoAnswer("other words".into()))?;
-    let next = all.get(at + copied.len());
-    Ok((all[at].0, next.map_or(words.len(), |(next, _)| *next)))
+    // A second call over the same radio can repeat the first verbatim.
+    // Use the sound only to disambiguate exact copies. Keep the original
+    // word indexes, including marks with no letters of their own.
+    let matches = all
+        .windows(copied.len().max(1))
+        .enumerate()
+        .filter_map(|(at, these)| {
+            if !these
+                .iter()
+                .map(|(_, word)| word)
+                .eq(copied.iter().copied())
+            {
+                return None;
+            }
+            let to = all
+                .get(at + copied.len())
+                .map_or(words.len(), |(next, _)| *next);
+            Some((all[at].0, to))
+        });
+    matches
+        .min_by_key(|&(from, to)| name.abs_diff(name.clamp(from, to - 1)))
+        .ok_or_else(|| NoAnswer("other words".into()))
 }
 
 /// The first whole word of the model's answer; what it may write after it isn't waited for.
@@ -823,16 +823,6 @@ mod tests {
         }
     }
 
-    /// Both wordings have the sentences that change once the ears have said how sure they are.
-    #[test]
-    fn either_question_can_say_that_nobody_spoke() {
-        for question in [QUESTION, YOURS_FIRST] {
-            for (as_ever, _) in OR_NOBODY {
-                assert_eq!(question.matches(as_ever).count(), 1, "{as_ever}");
-            }
-        }
-    }
-
     /// Asked once more, it is told what is new, behind the line and before what the ears say of it.
     #[test]
     fn that_nobody_has_answered_is_told_behind_the_line() {
@@ -846,7 +836,7 @@ mod tests {
             .unwrap()
             .to_owned();
         assert!(
-            asked.contains("said: \"The one on the box.\"\nNobody has answered it, for 3 s.\nBy the sound alone you are 97 of 100 sure that nobody spoke"),
+            asked.contains("said: \"The one on the box.\"\nNobody has answered it, for 3 s.\nBy sound alone, the ears put the chance that a person spoke at 3 in 100"),
             "{asked}"
         );
     }
@@ -858,6 +848,11 @@ mod tests {
         let words: Vec<&str> = heard.split_whitespace().collect();
         let said = |theirs: &str, finished: bool| {
             serde_json::json!({"theirs": theirs, "finished": finished}).to_string()
+        };
+        let name = pai_msgs::NameInLine {
+            word: 2,
+            before_other: None,
+            after_other: Some(true),
         };
         for (copied, theirs) in [
             ("Hey Lamp, who wrote Hamlet?", Ok(Some((1, 7)))),
@@ -871,16 +866,10 @@ mod tests {
             ("Hey Lamp, who wrote Macbeth?", Err("other words")),
             ("", Err("other words")),
         ] {
-            for another_voice in [true, false] {
-                let model = Scripted::new(vec![Turn::says(&[&said(copied, true)])]);
-                let answer = whose_words(&*model, &words, another_voice).await;
-                let theirs = theirs.map_err(|why: &str| NoAnswer(why.into()));
-                assert_eq!(answer, theirs, "{copied}");
-                let asked = model.asked();
-                assert_eq!(asked[0].messages[0]["content"], WHOSE_WORDS.trim_end());
-                let told = asked[0].messages[1]["content"].to_string();
-                assert_eq!(told.contains("another voice goes on"), another_voice);
-            }
+            let model = Scripted::new(vec![Turn::says(&[&said(copied, true)])]);
+            let answer = caller_words(&*model, &words, name).await;
+            let theirs = theirs.map_err(|why: &str| NoAnswer(why.into()));
+            assert_eq!(answer, theirs, "{copied}");
         }
         // They stopped in the middle of it, while others talk; or it isn't the answer that was asked for.
         let midway = said("Hey Lamp, who wrote Hamlet?", false);
@@ -896,10 +885,78 @@ mod tests {
         ] {
             let model = Scripted::new(vec![Turn::says(&[text])]);
             let theirs = theirs.map_err(|why: &str| NoAnswer(why.into()));
-            assert_eq!(whose_words(&*model, &words, true).await, theirs, "{text}");
+            assert_eq!(caller_words(&*model, &words, name).await, theirs, "{text}");
         }
         let cut = Scripted::new(vec![Turn::says(&["Hey Lamp,"]).ending(End::Failed)]);
-        assert!(whose_words(&*cut, &words, true).await.is_err());
+        assert!(caller_words(&*cut, &words, name).await.is_err());
+    }
+
+    /// The comparison is evidence even when only one voice was identified.
+    /// Nothing in it chooses either boundary on the caller's behalf.
+    #[tokio::test]
+    async fn the_request_before_a_call_can_belong_to_the_caller() {
+        let words = ["news", "What's", "the", "weather,", "hey", "Lamp?", "news"];
+        let comparisons = [
+            (Some(true), "different"),
+            (Some(false), "same"),
+            (None, "unknown"),
+        ];
+        for (before_other, before) in comparisons {
+            for (after_other, after) in comparisons {
+                let name = pai_msgs::NameInLine {
+                    word: 5,
+                    before_other,
+                    after_other,
+                };
+                let answer =
+                    serde_json::json!({"theirs":"What's the weather, hey Lamp?", "finished":true});
+                let model = Scripted::new(vec![Turn::says(&[&answer.to_string()])]);
+                let found = caller_words(&*model, &words, name).await;
+                assert_eq!(found, Ok(Some((1, 6))));
+                let asked = model.asked();
+                assert_eq!(asked.len(), 1);
+                assert_eq!(asked[0].messages[0]["content"], CALLER_WORDS.trim_end());
+                assert!(asked[0].words.contains(&format!(
+                    "first voice is {before} and the latest voice is {after}."
+                )));
+                assert!(asked[0].words.contains(&words.join(" ")));
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn a_mention_or_a_request_still_in_progress_does_not_cut_the_line() {
+        let name = pai_msgs::NameInLine {
+            word: 2,
+            before_other: None,
+            after_other: None,
+        };
+        for (text, copy, finished, result) in [
+            ("Bought a lamp yesterday.", "", false, Ok(None)),
+            (
+                "News Hey Lamp when is rain",
+                "Hey Lamp when is",
+                false,
+                Ok(None),
+            ),
+            (
+                "News Hey Lamp when is rain",
+                "Hey Lamp when is rain",
+                true,
+                Ok(None),
+            ),
+            (
+                "News Hey Lamp when is rain",
+                "Hey Lamp sunshine",
+                true,
+                Err(NoAnswer("other words".into())),
+            ),
+        ] {
+            let words: Vec<_> = text.split_whitespace().collect();
+            let answer = serde_json::json!({"theirs":copy, "finished":finished});
+            let model = Scripted::new(vec![Turn::says(&[&answer.to_string()])]);
+            assert_eq!(caller_words(&*model, &words, name).await, result);
+        }
     }
 
     const S: u64 = 1_000_000;
@@ -950,7 +1007,7 @@ mod tests {
                 ]),
             );
             let mut heard = Heard::of(&line, 102 * S, &world).unwrap();
-            heard.sounds.nearly = Some(near);
+            heard.sounds.name = Some((300, near));
             (heard.room(&world), told(&heard))
         };
         let (first, question) = room(3, 1, 0.581);
@@ -1229,26 +1286,34 @@ mod tests {
     /// heard at 0.59, and the model, told nothing of it, said the line was somebody else's.
     #[test]
     fn a_sound_near_its_name_is_told_and_no_other_line_changes() {
-        let line = |nearly| Heard {
-            sounds: Sounds {
-                nearly,
-                stop: false,
-            },
+        let line = |name| Heard {
+            sounds: Sounds { name, stop: false },
             ..logo()
         };
-        let (without, with) = (told(&line(None)), told(&line(Some(0.59))));
-        let near = "The start of what was just said sounded much like your name: 59 of 100, and from \
-                    90 you are sure. So a name at the start of its words may be yours, written down \
-                    wrong: that happens often. Or it was somebody's name that sounds like yours.\n";
-        assert!(with.contains(near), "{with}");
-        assert_eq!(with.replace(near, ""), without);
+        let without = told(&line(None));
+        for (ms, score, expected) in [
+            (
+                -120,
+                0.59,
+                "120 ms before the start of this line, the sound detector scored your name 59 of 100.",
+            ),
+            (
+                9130,
+                0.95,
+                "9130 ms after the start of this line, the sound detector scored your name 95 of 100.",
+            ),
+        ] {
+            let with = told(&line(Some((ms, score))));
+            let added = with.lines().find(|l| l.starts_with(expected)).unwrap();
+            assert_eq!(with.replace(&format!("{added}\n"), ""), without);
+        }
     }
 
     /// "Stop!" heard at 0.96 over a light show and written "So" (the test lamp, 26 Dec).
     #[test]
     fn a_sound_like_a_stop_is_told_and_no_other_line_changes() {
         let line = |stop| Heard {
-            sounds: Sounds { nearly: None, stop },
+            sounds: Sounds { name: None, stop },
             ..logo()
         };
         let (without, with) = (told(&line(false)), told(&line(true)));
@@ -1265,40 +1330,30 @@ mod tests {
         assert_eq!(with.replace(&format!("{added}\n"), ""), without);
     }
 
-    /// "Yeah." written of the lamp's own motors (26 Dec). The judge can still say nobody.
+    /// "Okay" might be a person or the sound of the lamp turning. The question stays the same.
     #[test]
-    fn only_evidence_for_noise_changes_the_question() {
-        let line = |person_sure| Heard {
-            person_sure,
-            ..logo()
-        };
-        let asked = |sure| {
-            let ask = ask_of(&line(sure));
-            let text = |n: usize| ask.messages[n]["content"].as_str().unwrap().to_owned();
-            (text(0), text(1))
-        };
-        let (question, without) = asked(None);
-        assert_eq!(question, QUESTION.trim_end());
-        for sure in 0..=100 {
-            let (question, with) = asked(Some(sure));
-            let noise = 100 - sure;
-            if noise <= sure {
-                assert_eq!(question, QUESTION.trim_end());
-                assert_eq!(with, without);
-                continue;
-            }
-            assert_eq!(
-                with,
-                format!(
-                    "{without}\nBy the sound alone you are {noise} of 100 sure that nobody spoke just now, and that it was a noise, as your own motors make."
-                )
-            );
-            for (as_ever, now) in OR_NOBODY {
-                assert!(
-                    QUESTION.contains(as_ever) && question.contains(now),
-                    "{now}"
+    fn the_ears_give_their_estimate_without_choosing_the_answers() {
+        for question in [QUESTION, YOURS_FIRST] {
+            let ask = |person_sure| {
+                let line = Heard {
+                    person_sure,
+                    ..logo()
+                };
+                let ask = asked_in(question, &line);
+                assert_eq!(ask.messages[0]["content"], question.trim_end());
+                ask.messages[1]["content"].as_str().unwrap().to_owned()
+            };
+            assert!(question.contains("nobody when no person said it"));
+            let without = ask(None);
+            assert_eq!(without, told(&logo()));
+            for person in 0..=100 {
+                let noise = 100 - person;
+                assert_eq!(
+                    ask(Some(person)),
+                    format!(
+                        "{without}\nBy sound alone, the ears put the chance that a person spoke at {person} in 100 and the chance that nobody spoke (a noise such as your own motors) at {noise} in 100."
+                    )
                 );
-                assert!(!question.contains(as_ever), "{as_ever}");
             }
         }
         assert_eq!(To::of("Nobody"), Some(To::Nobody));
@@ -1384,7 +1439,7 @@ mod tests {
     #[tokio::test]
     async fn a_stop_is_an_answer_only_where_the_sound_was_like_one() {
         let heard = |stop| Heard {
-            sounds: Sounds { nearly: None, stop },
+            sounds: Sounds { name: None, stop },
             ..logo()
         };
         for (word, to, kind) in [
@@ -1410,7 +1465,7 @@ mod tests {
             (false, Some("the fox crept closer".to_owned()), false),
         ] {
             let heard = Heard {
-                sounds: Sounds { nearly: None, stop },
+                sounds: Sounds { name: None, stop },
                 saying,
                 ..logo()
             };

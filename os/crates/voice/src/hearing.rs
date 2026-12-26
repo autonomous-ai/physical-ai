@@ -528,6 +528,7 @@ impl Hearing {
             since_us,
             who: open.who,
             sound: Some(HeardSound {
+                person_pending: false,
                 for_ms: u32::try_from(for_ms).unwrap_or(u32::MAX),
                 over_room_db: open.over_room_db,
                 heard_by: None,
@@ -606,6 +607,8 @@ impl Hearing {
         self.finals
             .push((waiting.request, Some(waiting.line.clone())));
         self.push(HearingLine {
+            name_in_line: None,
+            words_before_name: false,
             since_name: false,
             another_voice: false,
             line: waiting.line,
@@ -667,6 +670,8 @@ impl Hearing {
     ) {
         let (who, face) = apart(who);
         self.push(HearingLine {
+            name_in_line: None,
+            words_before_name: false,
             since_name: false,
             another_voice: false,
             line: line.to_owned(),

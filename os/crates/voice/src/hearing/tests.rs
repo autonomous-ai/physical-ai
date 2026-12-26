@@ -697,6 +697,7 @@ fn a_line_not_for_the_lamp_is_one_line_with_its_words_and_sound() {
     assert_eq!(
         last.sound,
         Some(HeardSound {
+            person_pending: false,
             for_ms: 3_000,
             over_room_db: Some(25),
             heard_by: None,
@@ -1664,6 +1665,8 @@ fn the_rest_ends_as_something_comes() {
 #[test]
 fn when_a_line_began_is_known_by_its_id() {
     let line = |line: &str, start_us: u64| HearingLine {
+        name_in_line: None,
+        words_before_name: false,
         since_name: false,
         another_voice: false,
         line: line.to_owned(),

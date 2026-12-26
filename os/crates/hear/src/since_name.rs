@@ -1,4 +1,4 @@
-//! What is said from the lamp's name on, while somebody else talks: heard by the better reader as it comes, with the time of
+//! The caller's line, including speech before the name: heard by the better reader as it comes, with the time of
 //! each word. The room's reader goes on with the line beside it, for this may turn out to be nobody's call.
 use crate::{
     stream::{Said, Service, Stream},
@@ -29,9 +29,10 @@ impl SinceName {
 
     /// More of the line's sound came. Until the connection is there, `sound` keeps it.
     pub fn hears(&mut self, samples: &[i16]) {
-        // One that takes no more ends, and [`SinceName::said`] tells so.
-        if let Some(live) = &mut self.live {
-            live.hear(samples);
+        // A gap would move every later word earlier. Drop this timed reading, even
+        // if the writer could catch up. The room's own reading still has the line.
+        if self.live.as_mut().is_some_and(|live| !live.hear(samples)) {
+            self.live = None;
         }
     }
 
@@ -40,7 +41,7 @@ impl SinceName {
         loop {
             let Some(live) = &mut self.live else {
                 let mut live = self.opening.join_next().await?.ok()??;
-                if !live.hear(sound.get(self.from..).unwrap_or_default()) {
+                if !live.start_with(sound.get(self.from..).unwrap_or_default()) {
                     return None;
                 }
                 self.live = Some(live);
@@ -69,4 +70,17 @@ impl SinceName {
             }
         }
     }
+}
+
+#[tokio::test]
+async fn no_cut_from_a_reading_that_lost_a_block() {
+    let mut reader = SinceName {
+        from: 0,
+        opening: JoinSet::new(),
+        live: Some(crate::stream::tests::with_full_queue().await),
+        words: Words::default(),
+    };
+    reader.hears(&[9; crate::turn::BLOCK]);
+    assert!(reader.live.is_none());
+    assert!(reader.said(&[]).await.is_none());
 }
