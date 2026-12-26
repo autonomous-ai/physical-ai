@@ -332,6 +332,9 @@ bàn tay nào gọi, ngay khi câu nói xong ([call.md](../call.md)). Nó đư�
 thế nào, những gì đã nói trước đó, cả lời của chính đèn, và câu vừa nói cùng với lời chính đèn đang nói lúc nghe câu ấy
 (`voice/saying`, [hợp đồng 0.356](../contract/0.356.md)). Giọng nói được gọi là
 "voice A" và "voice B", không bao giờ bằng mã hay tên.
+Khi trong tiếng của câu có âm giống "stop" hoặc "wait" (`stop/heard`) mà lời không nói rõ, nó được trả lời thêm `stop` hoặc `wait`,
+và được cho biết hai từ ấy nghĩa là gì: người ta chỉ muốn đèn dừng, hoặc chỉ muốn đèn chờ. Câu nào muốn nhiều hơn
+("Wait, what did she say?") là `lamp`. Nếu lúc ấy đèn đang nói, nó còn được trả lời `own`: đó là giọng của chính đèn vọng lại qua micro.
 Khi tai đã nói nó chắc bao nhiêu là có người nói (`person_sure`, [hợp đồng 0.306](../contract/0.306.md)), sau câu ấy nó
 được bảo điều nào dễ xảy ra hơn, người hay tiếng động như của động cơ đèn, và nó được trả lời thêm `nobody`.
 
