@@ -674,6 +674,10 @@ pub struct TalkState {
     /// that is over; this isn't.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub looking: Vec<TalkLook>,
+    /// The lamp keeps still for somebody, after words that may mean they might harm themselves (contract
+    /// 0.327): the body makes no move of its own then. While the old voice runs it is `voice/care`'s too.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub still: bool,
 }
 
 /// A look on the web that the talk owes somebody the end of.

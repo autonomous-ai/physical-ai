@@ -8357,6 +8357,7 @@ Fields of `TalkState` (`crates/msgs/src/brain_thought.rs`):
 | `withheld` | one of `care`, `forgot`, `sign_in` (may be absent) | — | It was told of words the record may not have, so its own may say them again (0.124). |
 | `forgot_us` | integer (may be absent) | µs | The newest forget that all the answer was told from knows of (contract 0.238). |
 | `looking` | list of object, see [`TalkLook`](#type-talklook) (may be absent) | — | What it looks up on the web for somebody, by the line that asked it, the oldest first (contract 0.315): from the look's start until what came is told, or let go of. |
+| `still` | boolean (may be absent) | — | The lamp keeps still for somebody, after words that may mean they might harm themselves (contract 0.327): the body makes no move of its own then. |
 
 Example values (made up from the type, not from a lamp):
 
@@ -8373,7 +8374,8 @@ Example values (made up from the type, not from a lamp):
       "line": "example",
       "since_us": 1
     }
-  ]
+  ],
+  "still": true
 }
 ```
 
