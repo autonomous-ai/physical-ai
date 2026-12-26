@@ -28,8 +28,8 @@ It keeps every timer and reminder, and says on `schedule/due` when one is due.
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `act/progress` | event | `pai-world` |
-| `robot/outcome` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-skills`, `pai-thought`, `pai-world` |
+| `act/progress` | event | `pai-cloud`, `pai-control`, `pai-mind`, `pai-skills`, `pai-world` |
+| `robot/outcome` | event | `pai-act`, `pai-mind`, `pai-skills`, `pai-thought`, `pai-world` |
 | `schedule/due` | – | `pai-mind`, `pai-skills`, `pai-voice`, `pai-world` |
 | `schedule/next` | – | `pai-world` |
 

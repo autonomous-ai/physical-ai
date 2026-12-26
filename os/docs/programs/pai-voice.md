@@ -89,7 +89,7 @@ From the hardware: microphone 2.
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `act/progress` | event | `pai-world` |
+| `act/progress` | event | `pai-cloud`, `pai-control`, `pai-mind`, `pai-skills`, `pai-world` |
 | `apps/said` | – | no program |
 | `chat/out` | – | `pai-cloud` |
 | `devices/ask` | – | `pai-cloud` |
@@ -100,7 +100,7 @@ From the hardware: microphone 2.
 | `mic1/audio` | – | `pai-control`, `pai-ears`, `pai-name` |
 | `mic2/audio` | – | `pai-eyes`, `pai-name`, `pai-selftest` |
 | `mic2/over_voice` | – | `pai-stop` |
-| `robot/outcome` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-skills`, `pai-thought`, `pai-world` |
+| `robot/outcome` | event | `pai-act`, `pai-mind`, `pai-skills`, `pai-thought`, `pai-world` |
 | `room/state` | – | no program |
 | `selftest/speaker` | – | `pai-selftest` |
 | `speaker1/play` | – | no program |

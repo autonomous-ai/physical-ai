@@ -16,8 +16,8 @@ macro_rules! eprintln {
 
 use pai_bus::{Bus, Declaration, Kind, Publisher, Subscriber};
 use pai_msgs::{
-    ActFor, ActNow, ActionKind, Drawn, DrawnMove, DrawnPath, Hand, HearingLine, LampDid, Light,
-    LightOutranked, LightReached, MessageOut, Pause, RequestedAudioContext,
+    ActFor, ActNow, ActProgress, ActionKind, Drawn, DrawnMove, DrawnPath, Hand, HearingLine,
+    LampDid, Light, LightOutranked, LightReached, MessageOut, Pause, RequestedAudioContext,
     RequestedAudioOperation, RobotOutcome, SkillEvent, SkillStage, Speech, Undone, Voice,
     VoiceState, Went,
 };
@@ -4117,7 +4117,7 @@ fn mark_words(bus: &Bus) -> [Option<Subscriber>; 3] {
     [
         subscribe(LightOutranked::TOPIC, LightOutranked::TYPE),
         subscribe(LightReached::TOPIC, LightReached::TYPE),
-        subscribe(RobotOutcome::TOPIC, RobotOutcome::TYPE),
+        subscribe(ActProgress::TOPIC, ActProgress::TYPE),
     ]
 }
 
@@ -4160,10 +4160,11 @@ fn watch_look(out: &mut Publisher, runner: &Runner) {
 fn mark_signs(watching: &mut Watching, out: &mut Publisher, now_us: u64) -> Outs {
     let mut said: Vec<(String, bool, Option<String>)> = Vec::new();
     let mut ended: Vec<RobotOutcome> = Vec::new();
-    if let Some([outranked, reached, outcomes]) = &mut watching.signs {
-        if let Some(outcomes) = outcomes {
-            while let Ok(Some(message)) = outcomes.recv(Duration::ZERO) {
-                ended.extend(message.parse::<RobotOutcome>().ok());
+    if let Some([outranked, reached, acts]) = &mut watching.signs {
+        if let Some(acts) = acts {
+            while let Ok(Some(message)) = acts.recv(Duration::ZERO) {
+                let act = message.parse::<ActProgress>().ok();
+                ended.extend(act.and_then(|act| act.end()));
             }
         }
         if let Some(outranked) = outranked {
@@ -6535,8 +6536,8 @@ impl Sent {
         Self {
             id: pai_ipc::actions_call::call_id("skill"),
             ends: bus
-                .subscribe_typed(RobotOutcome::TOPIC, &name, RobotOutcome::TYPE)
-                .map_err(|error| eprintln!("pai-skills: robot/outcome not subscribed to: {error}"))
+                .subscribe_typed(ActProgress::TOPIC, &name, ActProgress::TYPE)
+                .map_err(|error| eprintln!("pai-skills: act/progress not subscribed to: {error}"))
                 .ok(),
             layer: None,
             words: words.to_owned(),
@@ -6555,10 +6556,9 @@ impl Sent {
             .as_mut()
             .and_then(|ends| ends.recv(Duration::ZERO).ok().flatten())
         {
-            let Ok(told) = message.parse::<RobotOutcome>() else {
-                continue;
-            };
-            if told.ask == self.id {
+            let act = message.parse::<ActProgress>().ok();
+            let its = act.filter(|act| act.id == self.id);
+            if let Some(told) = its.and_then(|act| act.end()) {
                 return Some((told.outcome != Went::Did).then(|| self.not_done(told)));
             }
         }
@@ -13185,7 +13185,7 @@ mod tests {
             [
                 LightOutranked::TOPIC,
                 LightReached::TOPIC,
-                RobotOutcome::TOPIC,
+                ActProgress::TOPIC,
             ]
             .map(|topic| bus.subscribers(topic).unwrap().len())
         };

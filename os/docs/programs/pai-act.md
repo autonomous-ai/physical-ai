@@ -50,14 +50,14 @@ Turns. The lamp's own minds say what they want done; `pai-act` gives each device
 |---|---|---|
 | `act/library` | – | `pai-mind`, `pai-voice` |
 | `act/now` | – | `pai-body`, `pai-cloud`, `pai-control`, `pai-expression`, `pai-mind`, `pai-skills`, `pai-stop`, `pai-thought` |
-| `act/progress` | event | `pai-world` |
+| `act/progress` | event | `pai-cloud`, `pai-control`, `pai-mind`, `pai-skills`, `pai-world` |
 | `act/turns` | event | `pai-world` |
 | `body/request` | – | `pai-body` |
 | `body/stand_asked` | – | `pai-body`, `pai-posture` |
 | `light/request` | event | `pai-light` |
 | `policy/decisions` | event | no program |
 | `reports/request` | – | `pai-cloud` |
-| `robot/outcome` | event | `pai-cloud`, `pai-control`, `pai-mind`, `pai-skills`, `pai-thought`, `pai-world` |
+| `robot/outcome` | event | `pai-mind`, `pai-skills`, `pai-thought`, `pai-world` |
 
 ## Asks
 

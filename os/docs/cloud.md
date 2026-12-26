@@ -3246,7 +3246,7 @@ says `onboarding_page_supported: true` then, and `onboarding_page_version:
 - **try.** Done by the first Try line run after the page opened: the light
   turned on or to another colour (`light/state`; `how: "turn_blue"` for
   blue, else `"light"`), or a dance of `pai-act`'s library played to its
-  end (`robot/outcome`'s `act.NAME`, `did`; one cut short doesn't count; `how: "dance"`). A light already blue as the page
+  end (`act/progress`'s `act.NAME`, `done`; one cut short doesn't count; `how: "dance"`). A light already blue as the page
   opened isn't seen to turn blue; the dance still counts. The line names
   the colour set: "Blue it is! That's your first skill. Tap Next in the
   app." (a fixed map of the ten light colours, `warm` said "Warm white");
