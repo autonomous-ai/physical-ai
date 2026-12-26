@@ -258,6 +258,9 @@ The body sends `body_help` on its existing `diagnostics` report. The first obser
 (`since_us`) identifies one episode. Repeated reports keep it current. The mind asks the
 model for one short request in the person's language, using the joint and the help needed.
 The diagnostic text never supplies spoken words. The request waits through a call or mute.
+This turn carries words or silence only. Both parts of a streamed answer drop gesture
+and light cues before the voice or the actors receive them. A request for help with a
+joint cannot ask that joint to move.
 A quiet or recovered body withdraws the request. A stale report cannot start speech.
 Once heard, even partly, it stays available for questions while the body still asks.
 A model failure or a late answer leaves it pending. A model choosing silence ends

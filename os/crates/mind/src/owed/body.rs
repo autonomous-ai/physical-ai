@@ -8,7 +8,8 @@ use std::time::Instant;
 
 const PREFIX: &str = "body-help-";
 pub(super) const WHAT: &str = "ask for the help the lamp needs to move again";
-pub(super) const ASK: &str = "You are the desk lamp. Ask the person nearby for the help your body needs, in one brief natural sentence in their language. Use ordinary words for the part. Use only the reported action in its given order. A raised head needs gentle support. For heat, explicitly ask them to wait for cooling before any power change. Avoid pressure, force, guesses, codes and times. Body report follows.";
+pub(super) const TERMS: &str = "Home means the lamp's resting position, which needs to be set up again. A power cycle means turning the whole lamp off and back on. A supported head needs a gentle hold without pushing down. Heat means waiting for cooling before any power change.";
+pub(super) const ASK: &str = "Ask the person nearby for help in one brief natural sentence in their language. Speak as the desk lamp, in plain words, without gestures or stage directions. Name the part and ask for only the reported action, in order. Ask for a gentle touch when needed. Avoid force, guesses, codes and times.";
 
 impl Mind {
     pub(super) fn body_report(&self, report: &Diagnostic) {

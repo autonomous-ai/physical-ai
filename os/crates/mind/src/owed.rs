@@ -532,7 +532,12 @@ impl Mind {
             owed.sent_with = owed.all();
             return Some(match owed.written.clone() {
                 Some(written) => Wording::Again(written),
-                None => Wording::Ask(format!("{} {}", body::ASK, owed.item)),
+                None => Wording::Ask(format!(
+                    "{} {} Body report follows. {}",
+                    body::ASK,
+                    body::TERMS,
+                    owed.item
+                )),
             });
         }
         if owed.of != Of::Schedule {
@@ -694,7 +699,7 @@ impl Mind {
                 // fact even after a cut, without asking for another telling.
                 (Of::Body { seen }, _) => {
                     if seen.elapsed() < pai_msgs::BodyMotors::LASTS {
-                        notes.push(format!("Your body still needs help. For questions about it, the current report is {}", one.item));
+                        notes.push(format!("Your body still needs help. {} For questions about it, the current report is {}", body::TERMS, one.item));
                     }
                     continue;
                 }
@@ -1269,6 +1274,24 @@ mod tests {
             mind.owed_note("why", To::Room)
                 .unwrap()
                 .contains("head_pitch")
+        );
+    }
+
+    #[tokio::test]
+    async fn body_help_can_be_spoken_but_cannot_ask_the_stuck_body_to_move() {
+        let (room, mind, _) = lamp(vec![Turn::says(&[
+            "[nod] Could you gently center my head?",
+        ])]);
+        room.no_call.store(true, Ordering::SeqCst);
+        mind.body_report(&body(42, pai_msgs::HelpState::Asking));
+        let ask = room.asked.lock().unwrap()[0].clone();
+        let decision = worded(&mind, &ask).await;
+        assert!(decision.said);
+        assert!(decision.acts.is_empty());
+        assert_eq!(room.asked.lock().unwrap().len(), 1);
+        assert_eq!(
+            room.said.lock().unwrap()[0].trim(),
+            "Could you gently center my head?"
         );
     }
 

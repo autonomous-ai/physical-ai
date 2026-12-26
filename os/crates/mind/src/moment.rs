@@ -1109,7 +1109,17 @@ impl Mind {
         }
         let mut acts = Vec::new();
         let written = first.clone();
-        let (words, mut marked) = marks::split(&first, &library);
+        // A request for help with a stuck joint can be spoken or silent.
+        // It cannot ask that same body to perform the model's gestures.
+        let help = ids.iter().any(|id| Self::body_turn(id));
+        let split = |piece: &str| {
+            let (words, mut marked) = marks::split(piece, &library);
+            if help {
+                marked.retain(|(mark, _)| *mark == Marked::Quiet);
+            }
+            (words, marked)
+        };
+        let (words, mut marked) = split(&first);
         // It thought better of it: taken, so the stream isn't asked for it again, and what it
         // marked without words goes at once.
         let unsaid = marked.iter().any(|(mark, _)| *mark == Marked::Quiet);
@@ -1191,7 +1201,7 @@ impl Mind {
             )
             .await;
         }
-        let (words, mut marked) = marks::split(&rest.join(" "), &library);
+        let (words, mut marked) = split(&rest.join(" "));
         if current() {
             let within = Duration::from_millis(ASK_MS);
             let worded = !words.is_empty();
