@@ -24,7 +24,7 @@ use std::{
     path::Path,
     sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
         mpsc::{Receiver, RecvTimeoutError, SyncSender, channel, sync_channel},
     },
 };
@@ -57,7 +57,32 @@ pub const QUEUE: usize = 64;
 pub const FILL_PER_FIND: usize = 16;
 
 /// A question's vector on its way; nothing comes when it couldn't be made.
-type Asked = Receiver<std::result::Result<Vec<f32>, &'static str>>;
+type Asked = Receiver<std::result::Result<Computed, &'static str>>;
+
+/// An unused early result counts once, even if dropped before its worker
+/// finishes. Only a real lookup writes timings to the journal.
+struct Computed {
+    vector: Vec<f32>,
+    model_us: u128,
+    unused: Option<Arc<AtomicU64>>,
+    used: bool,
+}
+
+impl Drop for Computed {
+    fn drop(&mut self) {
+        if !self.used
+            && let Some(unused) = &self.unused
+        {
+            unused.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+}
+
+struct Lookup {
+    vector: Vec<f32>,
+    model_us: u128,
+    source: &'static str,
+}
 
 /// A kept thing's row id and its words, and its vector if it was made.
 type Made = (i64, String, Option<Vec<f32>>);
@@ -76,7 +101,7 @@ struct Prepared {
 
 struct Answer {
     from_model: Asked,
-    ready: Option<Vec<f32>>,
+    ready: Option<Computed>,
 }
 
 impl Prepared {
@@ -90,12 +115,45 @@ impl Prepared {
         }
     }
 
-    fn vector(&self) -> Option<Vec<f32>> {
+    /// Called only by the store, never by the watcher. A worker which
+    /// lost the race for the model leaves the normal begin path available.
+    fn available(&self) -> bool {
+        let Ok(mut answer) = self.answer.lock() else {
+            return false;
+        };
+        if answer.ready.is_some() {
+            return true;
+        }
+        match answer.from_model.try_recv() {
+            Ok(Ok(made)) => {
+                answer.ready = Some(made);
+                true
+            }
+            Err(std::sync::mpsc::TryRecvError::Empty) => true,
+            _ => false,
+        }
+    }
+
+    fn vector(&self) -> Option<Lookup> {
         let mut answer = self.answer.lock().ok()?;
         if answer.ready.is_none() {
             answer.ready = answer.from_model.recv().ok()?.ok();
         }
-        answer.ready.clone()
+        let made = answer.ready.as_mut()?;
+        let source = if made.used {
+            "repeat"
+        } else if made.unused.is_some() {
+            "early"
+        } else {
+            "asked"
+        };
+        let model_us = if made.used { 0 } else { made.model_us };
+        made.used = true;
+        Some(Lookup {
+            vector: made.vector.clone(),
+            model_us,
+            source,
+        })
     }
 }
 
@@ -112,6 +170,7 @@ pub struct Early {
     asking: Arc<AtomicBool>,
     running: Arc<AtomicBool>,
     pending: Pending,
+    unused: Arc<AtomicU64>,
 }
 
 impl std::fmt::Debug for Early {
@@ -150,6 +209,7 @@ impl Early {
             return;
         }
         let running = Lowered(self.running.clone());
+        let unused = self.unused.clone();
         let (embed, asking, words) = (self.embed.clone(), self.asking.clone(), words.to_owned());
         let (done, answer) = sync_channel(1);
         let started = std::thread::Builder::new()
@@ -166,8 +226,12 @@ impl Early {
                 let us = start.elapsed().as_micros();
                 drop(model);
                 drop(running);
-                let _ = done.send(result);
-                eprintln!("pai-memory: local question early=true model_us={us}");
+                let _ = done.send(result.map(|vector| Computed {
+                    vector,
+                    model_us: us,
+                    unused: Some(unused),
+                    used: false,
+                }));
             });
         if started.is_ok() {
             *pending = Some(Prepared::new(key, answer));
@@ -214,6 +278,7 @@ pub struct Local {
     /// The question begun last and its vector on its way ([`Semantic::begin`]).
     begun: Option<Prepared>,
     early: Pending,
+    unused: Arc<AtomicU64>,
     /// Separate entry to the same immutable model. A changed final question
     /// can start even if the model is finishing an obsolete prefix.
     early_embed: Arc<Mutex<Embed>>,
@@ -286,6 +351,7 @@ impl Local {
             failed: Default::default(),
             begun: None,
             early: Pending::default(),
+            unused: Arc::default(),
         }
     }
 
@@ -381,6 +447,10 @@ impl Local {
     /// A find's question, before any line the embedding thread has queued.
     /// One begun already ([`Semantic::begin`]) is waited for, not made twice.
     fn vector(&mut self, text: &str) -> Result<Vec<f32>> {
+        Ok(self.lookup(text)?.vector)
+    }
+
+    fn lookup(&mut self, text: &str) -> Result<Lookup> {
         if let Some(begun) = self.begun.take_if(|begun| begun.key == fingerprint(text))
             && let Some(vector) = begun.vector()
         {
@@ -389,9 +459,18 @@ impl Local {
         self.asking.store(true, Ordering::Release);
         let _asking = Lowered(self.asking.clone());
         // On the server's own thread: a panic here would end pai-memory.
-        embed_caught(&self.embed, text)
-            .and_then(|made| made.ok())
-            .ok_or_else(|| Error::new("semantic", "the words could not be embedded"))
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let mut model = lock_model(&self.embed);
+            let started = std::time::Instant::now();
+            model(text).ok().map(|vector| Lookup {
+                vector,
+                model_us: started.elapsed().as_micros(),
+                source: "direct",
+            })
+        }))
+        .ok()
+        .flatten()
+        .ok_or_else(|| Error::new("semantic", "the words could not be embedded"))
     }
 
     /// [`Self::vector`] waited on at most `within` (a turn's hits): the
@@ -410,7 +489,9 @@ impl Local {
             return Ok(None);
         };
         match vector.recv_timeout(within) {
-            Ok(vector) => vector.map(Some).map_err(|why| Error::new("semantic", why)),
+            Ok(vector) => vector
+                .map(|mut made| Some(std::mem::take(&mut made.vector)))
+                .map_err(|why| Error::new("semantic", why)),
             Err(RecvTimeoutError::Timeout) => Ok(None),
             Err(RecvTimeoutError::Disconnected) => Err(Error::new("semantic", "the model is gone")),
         }
@@ -440,8 +521,12 @@ impl Local {
             let us = start.elapsed().as_micros();
             drop(model);
             drop(lowered);
-            let _ = done.send(vector);
-            eprintln!("pai-memory: local question early=false model_us={us}");
+            let _ = done.send(vector.map(|vector| Computed {
+                vector,
+                model_us: us,
+                unused: None,
+                used: false,
+            }));
         });
         Some(vector)
     }
@@ -537,15 +622,18 @@ impl Semantic for Local {
         k: usize,
     ) -> Result<Vec<Vec<(u64, f32)>>> {
         let started = std::time::Instant::now();
-        let asked = self.vector(query)?;
+        let lookup = self.lookup(query)?;
         let wait = started.elapsed().as_micros();
         let scan = std::time::Instant::now();
         let found = (scopes.iter())
-            .map(|scope| self.closest(db, scope, &asked, days, k, true))
+            .map(|scope| self.closest(db, scope, &lookup.vector, days, k, true))
             .collect();
         eprintln!(
-            "pai-memory: local recall vector_wait_us={wait} scan_us={}",
-            scan.elapsed().as_micros()
+            "pai-memory: local recall source={} model_us={} vector_wait_us={wait} scan_us={} unused={}",
+            lookup.source,
+            lookup.model_us,
+            scan.elapsed().as_micros(),
+            self.unused.swap(0, Ordering::Relaxed)
         );
         found
     }
@@ -558,7 +646,7 @@ impl Semantic for Local {
         // An unchanged pause may be asked for again on the final reading.
         // Keep only that local vector, never a search result or a person.
         let early = self.early.lock().ok().and_then(|mut pending| {
-            pending.take_if(|prior| prior.key != key);
+            pending.take_if(|prior| prior.key != key || !prior.available());
             pending.clone()
         });
         self.begun = early.or_else(|| self.start(query).map(|rx| Prepared::new(key, rx)));
@@ -571,6 +659,7 @@ impl Semantic for Local {
             asking: self.asking.clone(),
             running: Arc::new(AtomicBool::new(false)),
             pending: self.early.clone(),
+            unused: self.unused.clone(),
         })
     }
 
@@ -1093,6 +1182,28 @@ mod tests {
             }
             assert!(local.early.lock().unwrap().is_none());
         }
+    }
+
+    #[test]
+    fn early_meaning_counts_only_unused_results_and_retries_a_failed_offer() {
+        let mut local = Local::new("test", Box::new(|s| Ok(vec![s.len() as f32])));
+        let early = local.early().unwrap();
+        early.heard(&partial("old"));
+        wait_for("done", || !early.running.load(Ordering::Acquire));
+        early.heard(&partial("new"));
+        wait_for("old dropped", || local.unused.load(Ordering::Relaxed) == 1);
+        local.begin("new");
+        assert_eq!(local.lookup("new").unwrap().source, "early");
+        local.begin("new");
+        assert_eq!(local.lookup("new").unwrap().source, "repeat");
+        early.clear();
+        assert_eq!(local.unused.load(Ordering::Relaxed), 1);
+        let (failed, rx) = sync_channel(1);
+        drop(failed);
+        *early.pending.lock().unwrap() = Some(Prepared::new(fingerprint("again"), rx));
+        local.begin("again");
+        assert_eq!(local.lookup("again").unwrap().source, "asked");
+        assert_eq!(local.unused.load(Ordering::Relaxed), 1);
     }
 
     #[test]

@@ -402,7 +402,10 @@ answer's path (`docs/brain-v3.md`, the hippocampus; `src/ahead.rs`).
   tokenizer are shared, so the final words can run while a different prefix
   finishes. The log gives model time (`model_us`), the wait for the question
   vector (`vector_wait_us`) and time comparing stored vectors (`scan_us`).
-  These are microseconds on the host, with no words or person IDs.
+  Each actual fused lookup logs one line. Times are host microseconds, with
+  zero model time for a repeated vector. `unused` counts completed early
+  vectors dropped unused since the previous report. Unused offers alone
+  write nothing. No words or person IDs are logged here.
 - **For whom:** only the person the line is placed on. `hearing/line`'s
   `who` is that person's slot, and the voice gives it only for the one seen
   saying the line (the contract). The slot must be the one person in view
