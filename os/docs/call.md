@@ -104,13 +104,15 @@ A line is called, in this order:
    spoke calls nothing by itself. No rule of this program's weighs the answer. **So a line it takes
    wrongly as the lamp's is answered.** `pai-mind` starts its answer on the settled verdict.
 
-**One for somebody else is asked about once more if nobody answers it.** Whoever isn't sure that they were meant waits a
+**With `--judge talk`, one for somebody else is asked about once more if nobody answers it.** Without it nothing waits: the
+stream's model alone says yes to nearly every line that nobody answered. Whoever isn't sure that they were meant waits a
 moment, and answers if nobody else does. So a line the model took for a person's, or for the phone, itself, a pet or a
 radio is not settled yet. As soon as anybody says a word, the lamp too, it is, as not called. When nobody has for 3.4 s, the time in
 which nine in ten questions of a real talk are answered (`among-themselves/people.py`), the same question is asked with one
-fact more: "Nobody has answered it, for 3 s." The model's word on that is the last. What waits for no such line: an answer to
-somebody else (it is told on the first word that this one is for others), and a line whose sound was like "stop", for which
-the lamp stands still until it is settled. The journal says "nobody had answered it: asked again".
+fact more: "Nobody has answered it, for 3 s." The model's word on that is the last. An answer to
+somebody else doesn't wait for such a line: the voice and the talk are told on `call/pause` that it was for others, also when
+that is known only after its end. A line whose sound was like "stop" isn't looked at so: the lamp stands still until it is
+settled. The lamp's own remarks wait, and so does its look at whoever spoke, up to 3.4 s and one more question. The journal says "nobody had answered it: asked again".
 
 **No answer is not a no.** With no key, no network, an error or a word it wasn't offered, nobody knows
 whom the line was said to: it isn't called, and the journal says so ("no answer", or "nobody could be asked"). The

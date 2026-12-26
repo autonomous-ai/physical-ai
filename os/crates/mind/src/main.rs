@@ -259,13 +259,16 @@ fn run(args: Args) -> Result<(), String> {
         Ok(record) => mind.recording(record),
         Err(error) => eprintln!("pai-mind: the day's record isn't kept: {error}"),
     }
+    // Counted with the talk's model asked first, and not with the stream's alone, which takes nearly every line that
+    // nobody answered (Bench M2 (b) on #12992, 26 Dec).
+    let answered_within = (talks.is_some()).then_some(pai_mind::call::ANSWERED_WITHIN);
     let asking = match asked_model(&args) {
         Ok(model) => Some(Asking {
             model,
             talks,
             runtime: runtime.handle().clone(),
             talk: Some(Arc::clone(&mind)),
-            answered_within: Some(pai_mind::call::ANSWERED_WITHIN),
+            answered_within,
         }),
         Err(why) => {
             eprintln!("pai-mind: nobody to ask whom a line was said to: {why}");

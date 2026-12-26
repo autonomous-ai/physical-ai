@@ -1281,8 +1281,8 @@ pub struct CallPause {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub theirs: Option<(u16, u16)>,
     /// Whether the line's words so far were said to somebody else, or by a radio (contract 0.389): said as that becomes
-    /// known, and again once later words of the line say otherwise. Never of what no person may have said at all. Absent:
-    /// nothing new of it.
+    /// known, and again once later words of the line say otherwise. Of a line that is over, too, while it waits whether
+    /// somebody else answers it. Never of what no person may have said at all. Absent: nothing new of it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub to_others: Option<bool>,
     pub at_us: u64,

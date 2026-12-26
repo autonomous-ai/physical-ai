@@ -227,12 +227,16 @@ async fn a_line_nobody_answers_is_asked_about_once_more_and_told_so() {
     ]);
     let within = Some(Duration::from_millis(1_500));
     let mut lamp = Lamp::looking_for_answers("answered", Some(model.clone()), None, None, within);
+    let mut pauses = lamp.bus.subscribe(CallPause::TOPIC, "test").unwrap();
     lamp.room();
     lamp.says("l-1", "Can it fly?");
     assert_eq!(lamp.settled("l-1").await.called.why, Some(CalledWhy::ForMe));
     let asked = model.asked();
     let told = |n: usize| asked[n].words.contains("Nobody has answered it, for 2 s.");
     assert_eq!((told(0), told(1)), (false, true));
+    // Meanwhile the voice knew that it needn't wait for the line.
+    let said = answer(&mut pauses).expect("told that it was for others");
+    assert_eq!((said.line.as_str(), said.to_others), ("l-1", Some(true)));
     lamp.says("l-2", "Did you feed the cat?");
     tokio::time::sleep(Duration::from_millis(300)).await;
     lamp.says("l-3", "This morning.");
@@ -1598,7 +1602,8 @@ async fn better_at_pause(name: &str, first: &str, better: &str, coming: bool, ju
 async fn the_talk_is_begun_at_the_pause_the_line_ends_at() {
     for (name, whole, sure, judgments, asks) in [
         ("pause-talk", "What time is it?", None, 1, 1),
-        ("pause-sure", "What time is it?", Some(99), 2, 1),
+        ("pause-sure", "What time is it?", Some(99), 1, 1),
+        ("pause-noise", "What time is it?", Some(5), 2, 1),
         ("pause-more", "What time is it in London?", None, 2, 2),
     ] {
         let model = Arc::new(AtAPause {

@@ -917,10 +917,6 @@ pub fn serve(
                     } else {
                         call.said_to_others(&line, others);
                         call.answered(&line, answer);
-                        // An answer to somebody else needn't wait until it is seen whether this one gets its own.
-                        if let Some(mind) = mind {
-                            mind.words_are_for_others(&line, others);
-                        }
                     }
                     if let Some((mind, to)) = mind.zip(to) {
                         mind.was_said_to(&line, to);
@@ -1126,6 +1122,10 @@ pub fn serve(
                 eprintln!("pai-call: line {id}: nobody could be asked whom it was said to");
                 call.answered(&id, Answer::NobodyKnows);
             }
+        }
+        // An answer to somebody else needn't wait until it is seen whether a line that is over gets its own.
+        for said in call.over_to_others() {
+            tell_pause(&mut pauses, asking, &said, now_us);
         }
         // Taken for somebody else's, and nobody has answered: asked once more, told so. The rest is told as it was then.
         for Unanswered { line, until_us } in call.nobody_answered() {

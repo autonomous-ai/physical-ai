@@ -49,7 +49,7 @@ pub use asked::{addressed, opens_with};
 
 use crate::{
     aloud::same_words,
-    for_me::{Room, Sounds},
+    for_me::{Room, Sounds, noise_likelier},
 };
 use pai_msgs::{
     CallKind, CallPause, CallVerdict, Called, CalledWhy, Finished, HearingLine, HearingWord,
@@ -355,6 +355,8 @@ pub struct Call {
     answered_within: Option<Duration>,
     /// Those nobody has answered, not yet asked about once more.
     unanswered: Vec<Unanswered>,
+    /// That a line which is over was for others, not yet said.
+    over_to_others: Vec<CallPause>,
 }
 
 impl Call {
@@ -443,6 +445,12 @@ impl Call {
     /// [`Call::take`].
     pub fn nobody_answered(&mut self) -> Vec<Unanswered> {
         std::mem::take(&mut self.unanswered)
+    }
+
+    /// The lines that are over and wait for somebody else's answer, each once, drained: an answer the lamp is giving goes
+    /// on beside them, as it does beside one still being said ([`Call::to_others`]).
+    pub fn over_to_others(&mut self) -> Vec<CallPause> {
+        std::mem::take(&mut self.over_to_others)
     }
 
     /// The open lines in which the lamp was called while somebody else spoke on, as they came, to ask the model whose words
@@ -852,7 +860,19 @@ impl Call {
         let due = now_us >= until_us.saturating_add(within.as_micros() as u64);
         if spoke {
             self.lines[index].others = Answered::NotLookedFor;
-        } else if line.others == Answered::Waits && due && !begun {
+            return;
+        }
+        if !line.to_others {
+            self.over_to_others.push(CallPause {
+                line: line.id.clone(),
+                until_us: *until_us,
+                finished: Finished::NotKnown,
+                theirs: None,
+                to_others: Some(true),
+                at_us: now_us,
+            });
+        }
+        if line.others == Answered::Waits && due && !begun {
             let unanswered = Unanswered {
                 line: heard.clone(),
                 until_us: *until_us,
@@ -860,6 +880,7 @@ impl Call {
             self.lines[index].others = Answered::Asked;
             self.unanswered.push(unanswered);
         }
+        self.lines[index].to_others = true;
     }
 
     /// A stop or a pause heard by the model (`stop/heard`), read at `now_us`.
@@ -1182,7 +1203,10 @@ impl Call {
             let same_source = before.face == heard.face && voice(before) == voice(heard);
             let same = match &pause.room {
                 Some(then) => room(sounds).is_some_and(|now| then.still_applies(&now, same_source)),
-                None => same_source && before.person_sure == heard.person_sure,
+                None => {
+                    same_source
+                        && noise_likelier(before.person_sure) == noise_likelier(heard.person_sure)
+                }
             };
             if told && !same {
                 line.reconsider = line.asked;
