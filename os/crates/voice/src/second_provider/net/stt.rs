@@ -39,18 +39,10 @@ const MOST_HELD: usize = 500;
 const QUEUE: usize = 300;
 const MAX_MESSAGE: usize = 1 << 20;
 
-/// V1's query for nova models, in its order, with the lamp's name as a
-/// key term as V1 boosts it: without it, on lamp-52e6 on 2026-10-15, "Hey
-/// Lamp" came back as "Palin", "Palan" and "Len", and the model took the
-/// question for other people's talk.
-/// The unit's own key terms follow the name ([`SecondConfig::stt_key_terms`]).
+/// V1's query for nova models, in its order, but for the key terms ([`built_url`]).
 /// With `fillers`, the service keeps "um" and "uh" in its words
 /// ([`SttStream::connect_hearing_fillers`]).
-fn query<'a>(
-    language: Option<&'a str>,
-    key_terms: &'a [String],
-    fillers: bool,
-) -> Vec<(&'static str, &'a str)> {
+fn query(language: Option<&str>, fillers: bool) -> Vec<(&'static str, &str)> {
     let mut query = vec![
         ("model", MODEL),
         ("encoding", "linear16"),
@@ -68,8 +60,6 @@ fn query<'a>(
     if fillers {
         query.push(("filler_words", "true"));
     }
-    query.push(("keyterm", crate::call_name::name()));
-    query.extend(key_terms.iter().map(|term| ("keyterm", term.as_str())));
     query
 }
 
@@ -89,6 +79,13 @@ pub(crate) fn url(
 /// query is the same for either model: Parakeet's socket takes Deepgram's
 /// parameters and answers in Deepgram's shape (hear-m2 on #12464, with the
 /// bench's Deepgram arm unchanged on it).
+///
+/// The first key term is the lamp's name, as V1 boosts it: without it, on lamp-52e6 on 2026-10-15,
+/// "Hey Lamp" came back as "Palin", "Palan" and "Len", and the model took the question for other
+/// people's talk. The second is the name as it is called, as in the reading at the line's end
+/// (`stt_upload`): ten calls the test lamp heard, each cut two ways and read by that way in, had the
+/// name 6 times of 20 without it and 12 with it (26 Dec). The unit's own follow
+/// ([`SecondConfig::stt_key_terms`]).
 fn built_url(
     proxy: Option<&str>,
     model: SttModel,
@@ -97,8 +94,14 @@ fn built_url(
     fillers: bool,
 ) -> Result<reqwest::Url> {
     let base = proxy.map_or_else(|| DEEPGRAM.to_owned(), |proxy| proxied(proxy, model));
-    reqwest::Url::parse_with_params(&base, query(language, key_terms, fillers))
-        .map_err(|_| Error::Url)
+    let mut url = reqwest::Url::parse_with_params(&base, query(language, fillers))
+        .map_err(|_| Error::Url)?;
+    let name = crate::call_name::name();
+    url.query_pairs_mut()
+        .append_pair("keyterm", name)
+        .append_pair("keyterm", &format!("Hey {name}"))
+        .extend_pairs(key_terms.iter().map(|term| ("keyterm", term)));
+    Ok(url)
 }
 
 /// Below this, a word's confidence marks it as one to doubt (Deepgram's
@@ -1831,17 +1834,18 @@ mod tests {
     #[test]
     fn robot_call_name_is_the_first_speech_hint() {
         crate::call_name::reachy();
-        let query = query(None, &[], false);
-        assert_eq!(
-            query.iter().find(|(key, _)| *key == "keyterm"),
-            Some(&("keyterm", "Reachy Mini"))
-        );
-        assert!(!query.contains(&("keyterm", "Lamp")));
+        let url = built_url(None, SttModel::Nova, None, &[], false).unwrap();
+        let terms: Vec<_> = url
+            .query_pairs()
+            .filter(|(key, _)| key == "keyterm")
+            .map(|(_, term)| term.into_owned())
+            .collect();
+        assert_eq!(terms, ["Reachy Mini", "Hey Reachy Mini"]);
     }
 
     const QUERY: &str = "model=nova-3-general&encoding=linear16&sample_rate=16000&channels=1\
         &language=en&smart_format=true&interim_results=true&endpointing=300&vad_events=true\
-        &keyterm=Lamp";
+        &keyterm=Lamp&keyterm=Hey+Lamp";
 
     /// The switch on: the real URL the route builds for a loopback service
     /// (its query included) passes; off, or for any other plain host, it
@@ -2072,7 +2076,11 @@ mod tests {
                 .filter(|(key, _)| key == "keyterm")
                 .map(|(_, value)| value.as_str())
                 .collect();
-            assert_eq!(terms, ["Lamp", "Hanoi"], "{stt_language:?}: {asked}");
+            assert_eq!(
+                terms,
+                ["Lamp", "Hey Lamp", "Hanoi"],
+                "{stt_language:?}: {asked}"
+            );
         }
         let _ = std::fs::remove_dir_all(&directory);
     }
@@ -2103,7 +2111,7 @@ mod tests {
         loaded.stt_key_terms = own.iter().map(|s| s.to_string()).collect();
         for (keyterm, before) in [(false, &[][..]), (true, crate::stop_words::KEY_TERMS)] {
             let stop = crate::stop_words::with_key_terms(loaded.clone(), keyterm);
-            let expected: Vec<&str> = ["Lamp"]
+            let expected: Vec<&str> = ["Lamp", "Hey Lamp"]
                 .into_iter()
                 .chain(before.iter().copied())
                 .chain(own)
@@ -2122,7 +2130,10 @@ mod tests {
         let config = proxy_second_json(&directory);
         let mut loaded = crate::second_config::load_from_path(&config).unwrap();
         loaded.stt_key_terms = vec!["Hanoi".into(), "desk lamp".into()];
-        assert_eq!(asked_terms(&loaded), ["Lamp", "Hanoi", "desk lamp"]);
+        assert_eq!(
+            asked_terms(&loaded),
+            ["Lamp", "Hey Lamp", "Hanoi", "desk lamp"]
+        );
         let _ = std::fs::remove_dir_all(&directory);
     }
 
