@@ -161,6 +161,10 @@ pub struct ActHeld {
     /// The request's own id.
     pub id: String,
     pub from: ActFrom,
+    /// What it asks for (contract 0.336). None for the answer to a line, which is no request, and for
+    /// a posture the body was asked for itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<ActionKind>,
     /// The line, touch or app's ask in which a person asked for it; none is the lamp's own idea.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub asked_by: Option<String>,

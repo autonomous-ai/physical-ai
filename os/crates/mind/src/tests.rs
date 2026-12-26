@@ -10128,6 +10128,7 @@ fn what_waits_for_the_voice_beside_an_answer_is_read_off_the_bus() {
     let held = |id: &str, asked_by: Option<&str>| ActHeld {
         id: id.to_owned(),
         from: ActFrom::Talk,
+        kind: None,
         asked_by: asked_by.map(str::to_owned),
         cause: None,
         what: None,

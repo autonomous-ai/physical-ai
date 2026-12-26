@@ -597,27 +597,38 @@ mod tests {
 
     impl Lamp {
         fn new(name: &str, script: &str) -> Self {
+            Self::with(name, script, true)
+        }
+
+        fn without_a_body(name: &str, script: &str) -> Self {
+            Self::with(name, script, false)
+        }
+
+        fn with(name: &str, script: &str, body: bool) -> Self {
             let root = PathBuf::from(format!("/tmp/pact-play-{name}-{}", std::process::id()));
             let _ = std::fs::remove_dir_all(&root);
             std::fs::create_dir_all(root.join("lib/acts")).unwrap();
             std::fs::write(root.join("lib/acts/sway.py"), "one").unwrap();
             let bus = Bus::new(root.join("bus")).unwrap();
-            let mut body = Server::bind_for_test(
-                &bus,
-                "body/move",
-                "pai_msgs/BodyMove",
-                "body",
-                &[pai_bus::Writer::new("pai-act.service", "root")],
-                pai_bus::caller::Caller {
-                    pid: 1,
-                    uid: 0,
-                    unit: Some("pai-act.service".into()),
-                },
-            )
-            .unwrap();
+            let served = body.then(|| {
+                Server::bind_for_test(
+                    &bus,
+                    "body/move",
+                    "pai_msgs/BodyMove",
+                    "body",
+                    &[pai_bus::Writer::new("pai-act.service", "root")],
+                    pai_bus::caller::Caller {
+                        pid: 1,
+                        uid: 0,
+                        unit: Some("pai-act.service".into()),
+                    },
+                )
+                .unwrap()
+            });
             let moves = Arc::new(Mutex::new(Vec::new()));
             let taken = Arc::clone(&moves);
             std::thread::spawn(move || {
+                let Some(mut body) = served else { return };
                 while let Ok(Some(asked)) = body.recv(Duration::from_secs(20)) {
                     taken.lock().unwrap().push(asked.body.clone());
                     let _ = body.reply(asked, Ok(json!({"accepted": true})));
@@ -780,6 +791,88 @@ mod tests {
         // Given back: the same light's claim again, over as it is asked.
         assert_eq!(lamp.lit.len(), 2, "{:?}", lamp.lit);
         assert!(lamp.lit[1].get("id").is_none_or(Value::is_null));
+    }
+
+    /// A `pai-act` that is gone tells no end of what it had. The next one does, by the last word it
+    /// kept: what waited never began, how the act went isn't known, and a move is the body's to end.
+    #[test]
+    fn what_the_last_one_left_open_is_ended_once_by_the_next() {
+        let mut lamp = Lamp::new("b8", SWAYS);
+        lamp.until("the list", |lamp| lamp.act.library.has("sway"));
+        lamp.ask("a1", "act", "sway");
+        lamp.until("its move", |lamp| lamp.moves() == 1);
+        let its = lamp.move_id(0);
+        lamp.until("it is told", |lamp| {
+            let now = lamp.act.turns.now();
+            now.head.now.is_some_and(|act| act.id == "a1")
+        });
+        lamp.turn();
+        assert_eq!(lamp.end_of("a1"), []);
+        let bus = Bus::new(lamp.root.join("bus")).unwrap();
+        let kept: ActNow = (bus.latest(ActNow::TOPIC).unwrap().unwrap().parse()).unwrap();
+        let of = |id: &str, kind| pai_msgs::ActHeld {
+            id: id.into(),
+            kind: Some(kind),
+            what: None,
+            ..kept.head.now.clone().unwrap()
+        };
+        let answer = pai_msgs::ActHeld {
+            kind: None,
+            ..of("line-1", ActionKind::Talk)
+        };
+        let kept = ActNow {
+            voice: pai_msgs::ActQueue {
+                now: Some(of("t1", ActionKind::Talk)),
+                waiting: vec![of("t2", ActionKind::Talk), answer],
+            },
+            skills: pai_msgs::ActQueue {
+                now: Some(of("s1", ActionKind::Skill)),
+                waiting: Vec::new(),
+            },
+            ..kept.clone()
+        };
+        // One that begins reads what the last one kept.
+        let next = Bus::new(lamp.root.join("next")).unwrap();
+        let mut last = next
+            .publisher_declared(ActNow::TOPIC, &ActNow::declaration(), "act")
+            .unwrap();
+        last.publish_json(pai_ipc::monotonic_us(), &kept).unwrap();
+        let begun = Act::open(&next, Box::new(|line| eprintln!("{line}"))).unwrap();
+        assert_eq!(begun.left, Some(kept.clone()));
+        lamp.act.left = Some(kept);
+        for _ in 0..5 {
+            lamp.turn();
+        }
+        let not_known = (Went::Failed, Some("not_known".to_owned()));
+        for ended in ["a1", "t1"] {
+            let told = lamp.end_of(ended);
+            assert_eq!(told, std::slice::from_ref(&not_known), "{ended}, told once");
+        }
+        let never = (Went::Dropped, Some("not_known".to_owned()));
+        assert_eq!(lamp.end_of("t2"), [never], "it waited");
+        for its in [its.as_str(), "s1", "line-1"] {
+            assert_eq!(
+                lamp.end_of(its),
+                [],
+                "{its}: the body's, pai-skills' and nobody's"
+            );
+        }
+    }
+
+    /// No body on this lamp, and no skills: nobody has the ask, so nobody else tells its end.
+    #[test]
+    fn an_ask_whose_part_is_not_there_ends_at_once() {
+        let mut lamp = Lamp::without_a_body("b9", SWAYS);
+        for (id, kind, what) in [
+            ("m1", "body", "nod"),
+            ("s1", "skill", "story"),
+            ("t1", "talk", "hello"),
+        ] {
+            lamp.ask(id, kind, what);
+            lamp.until("its end", |lamp| !lamp.end_of(id).is_empty());
+            let not_there = (Went::Dropped, Some("not_there".to_owned()));
+            assert_eq!(lamp.end_of(id), [not_there], "{id}, told once");
+        }
     }
 
     /// A body that dies tells no end. Once another one says `body/now`, the move it had ends as not

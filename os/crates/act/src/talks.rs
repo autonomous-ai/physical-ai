@@ -2,7 +2,8 @@
 //! talker's own, so no part tells the end of the talk its asker knows. `pai-act` does: at once when
 //! it wasn't said, else once every ask that carried its words has ended.
 //!
-//! - `mind/moment`'s answer names the first of those asks, and `mind/decision` all of them.
+//! - `mind/moment`'s answer names the first of those asks, and `mind/decision` all of them. A talk
+//!   whose answer didn't come is found by the decision, which names it as its cause.
 //! - The bus and the talker's answer come by different ways, in either order: what is heard while a
 //!   talk is being worded is kept until its answer is here.
 //! - A talk ends by its own asks alone. How another one went says nothing of it: a sentence dropped
@@ -15,19 +16,40 @@ use pai_msgs::{Actor, MindDecision, RobotOutcome, Went};
 /// Why a talk ended, when the part that could tell is gone.
 const NOT_KNOWN: &str = "not_known";
 
-/// A talk whose words the voice has.
+/// What the talker's answer said of a talk's words.
+pub(crate) enum Words {
+    /// The voice has them, or may have: the ask of the first.
+    Asked(String),
+    /// Whether there are any isn't known: no answer came.
+    Unknown,
+    /// None are to come.
+    None,
+}
+
+/// A talk whose words the voice has, or may have.
 struct Open {
     talk: Ended,
-    /// The first ask of its words.
-    say: String,
+    /// The first ask of its words, when the talker named it.
+    say: Option<String>,
     /// When the talker answered.
     answered_us: u64,
 }
 
-/// The asks of the voice one decision names, as it was heard.
+/// One decision: what it was about, the asks of the voice it names, or why it has none.
 struct Says {
+    of: String,
     asks: Vec<String>,
+    quiet: Option<String>,
     heard_us: u64,
+}
+
+impl Says {
+    fn is_of(&self, open: &Open) -> bool {
+        match &open.say {
+            Some(say) => self.asks.contains(say),
+            None => self.of == open.talk.ask,
+        }
+    }
 }
 
 /// A part that is asked, as its messages last named it.
@@ -72,26 +94,30 @@ impl Talks {
         self.wording += 1;
     }
 
-    /// The talker answered one, or didn't: `say` is the ask of its first words, when the voice has
-    /// them or may have.
-    pub fn answered(&mut self, talk: Ended, say: Option<String>, now_us: u64) {
+    /// The talker answered one, or didn't.
+    pub fn answered(&mut self, talk: Ended, words: Words, now_us: u64) {
         self.wording = self.wording.saturating_sub(1);
-        if let Some(say) = say {
-            self.open.push(Open {
-                talk,
-                say,
-                answered_us: now_us,
-            });
-        }
+        let say = match words {
+            Words::Asked(say) => Some(Some(say)),
+            Words::Unknown => Some(None),
+            Words::None => None,
+        };
+        self.open.extend(say.map(|say| Open {
+            talk,
+            say,
+            answered_us: now_us,
+        }));
         self.let_go();
     }
 
     /// `mind/decision`, said under `boot`.
     pub fn decided(&mut self, boot: &str, decision: MindDecision, now_us: u64) {
         self.talker.heard(boot, now_us);
-        if !self.idle() && !decision.says.is_empty() {
+        if !self.idle() {
             self.says.push(Says {
+                of: decision.cause_id,
                 asks: decision.says,
+                quiet: decision.quiet,
                 heard_us: now_us,
             });
         }
@@ -123,7 +149,11 @@ impl Talks {
     /// Its end, once each ask that carried its words has one: done when each was. Else as the first
     /// that wasn't, and cut when words before it were said.
     fn end_of(&self, open: &Open, now_us: u64) -> Option<RobotOutcome> {
-        let ends = (self.asks_of(open)?.into_iter())
+        let asks = match self.asks_of(open)? {
+            Ok(asks) => asks,
+            Err((went, why)) => return Some(open.talk.clone().outcome(went, why, now_us)),
+        };
+        let ends = (asks.into_iter())
             .map(|(ask, asked_us)| {
                 let told = self.ends.iter().find(|end| end.ask == ask).cloned();
                 // Only the voice that had it could tell its end.
@@ -145,21 +175,30 @@ impl Talks {
     }
 
     /// The asks that carried its words and by when each was asked: the first before the talker
-    /// answered, the others before it decided. None while the talker has yet to name them; one that
-    /// is gone names no more than the first.
-    fn asks_of<'a>(&'a self, open: &'a Open) -> Option<Vec<(&'a str, u64)>> {
-        let first = (open.say.as_str(), open.answered_us);
-        match self.says.iter().find(|says| says.asks.contains(&open.say)) {
-            Some(says) => Some(
-                (says.asks.iter())
-                    .map(|ask| match *ask == open.say {
-                        true => first,
-                        false => (ask.as_str(), says.heard_us),
-                    })
-                    .collect(),
-            ),
-            None => (self.talker.lost(open.answered_us)).then(|| vec![first]),
+    /// answered, the others before it decided; or how it ended without any. None while the talker has
+    /// yet to name them; one that is gone names no more than the first.
+    #[allow(clippy::type_complexity)]
+    fn asks_of<'a>(
+        &'a self,
+        open: &'a Open,
+    ) -> Option<Result<Vec<(&'a str, u64)>, (Went, &'a str)>> {
+        let first = (open.say.as_deref()).map(|say| (say, open.answered_us));
+        let Some(says) = self.says.iter().find(|says| says.is_of(open)) else {
+            let gone = self.talker.lost(open.answered_us);
+            return gone.then(|| match first {
+                Some(first) => Ok(vec![first]),
+                None => Err((Went::Failed, NOT_KNOWN)),
+            });
+        };
+        if says.asks.is_empty() {
+            let why = says.quiet.as_deref().unwrap_or(crate::NOT_SAID);
+            return Some(Err((Went::Dropped, why)));
         }
+        let asks = says.asks.iter().map(|ask| match first {
+            Some(first) if first.0 == ask => first,
+            _ => (ask.as_str(), says.heard_us),
+        });
+        Some(Ok(asks.collect()))
     }
 
     fn idle(&self) -> bool {
@@ -205,7 +244,7 @@ mod tests {
 
     fn worded(talks: &mut Talks, id: &str, say: &str) {
         talks.asked();
-        talks.answered(talk(id), Some(say.into()), 1);
+        talks.answered(talk(id), Words::Asked(say.into()), 1);
     }
 
     #[test]
@@ -237,7 +276,7 @@ mod tests {
         talks.decided("m1", decision(&["d-4-s1"]), 1);
         talks.ended(&end("d-4-s1", "cut", Some("stop"), Some("person")));
         assert!(talks.over(9).is_empty());
-        talks.answered(talk("68-0"), Some("d-4-s1".into()), 1);
+        talks.answered(talk("68-0"), Words::Asked("d-4-s1".into()), 1);
         let over = talks.over(9);
         assert_eq!(over[0].outcome, Went::Cut);
         assert_eq!(over[0].why.as_deref(), Some("stop"));
@@ -266,7 +305,7 @@ mod tests {
         let mut talks = Talks::default();
         talks.asked();
         talks.ended(&end("d-3-s1", "did", None, None));
-        talks.answered(talk("68-0"), None, 1);
+        talks.answered(talk("68-0"), Words::None, 1);
         assert!(talks.over(9).is_empty() && talks.ends.is_empty());
         talks.ended(&end("d-3-s1", "did", None, None));
         assert!(talks.ends.is_empty(), "nobody waits for it");
@@ -339,7 +378,7 @@ mod tests {
         assert!(talks.over(4).is_empty(), "the same voice");
         talks.voice("v2", 5);
         talks.asked();
-        talks.answered(talk("new"), Some("d-7-s1".into()), 6);
+        talks.answered(talk("new"), Words::Asked("d-7-s1".into()), 6);
         talks.decided("m1", decision(&["d-7-s1"]), 6);
         let over = talks.over(7);
         let lost = [
@@ -385,5 +424,35 @@ mod tests {
         talks.ended(&end("d-4-s1", "did", None, None));
         assert_eq!(went(&talks.over(9)[0]), ("68-0", Went::Did, None));
         assert!(talks.idle());
+    }
+
+    /// No answer came in time, so whether it was said wasn't known, and nobody told its end. The
+    /// decision names the talk it is about.
+    #[test]
+    fn a_talk_with_no_answer_ends_as_its_decision_says() {
+        let unsaid: MindDecision = serde_json::from_value(serde_json::json!({"id": "d-4",
+            "cause": "moment", "cause_id": "68-0", "said": false, "quiet": "late"}))
+        .unwrap();
+        for (decided, why) in [(decision(&["d-4-s1"]), None), (unsaid, Some("late"))] {
+            let mut talks = Talks::default();
+            talks.asked();
+            talks.answered(talk("68-0"), Words::Unknown, 1);
+            talks.decided("m1", decided, 2);
+            if why.is_none() {
+                assert!(talks.over(2).is_empty(), "it is being said");
+                talks.ended(&end("d-4-s1", "did", None, None));
+            }
+            let how = [Went::Did, Went::Dropped][usize::from(why.is_some())];
+            assert_eq!(went(&talks.over(3)[0]), ("68-0", how, why));
+        }
+        // Its talker is gone: nobody will ever say.
+        let mut talks = Talks::default();
+        talks.decided("m1", decision(&[]), 0);
+        talks.asked();
+        talks.answered(talk("69-0"), Words::Unknown, 1);
+        assert!(talks.over(1).is_empty());
+        talks.decided("m2", decision(&[]), 2);
+        let lost = ("69-0", Went::Failed, Some("not_known"));
+        assert_eq!(went(&talks.over(3)[0]), lost);
     }
 }

@@ -6788,7 +6788,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/ActNow` v1 · **Kind** latest · **Rate** at least every 1 s; each good for 3 s · **Seen** not seen on the lamp read
 
-What holds each device and what waits for it (stage 1, seam 1), from `pai-act.service` alone (`ActNow::WRITERS`): `head`, `voice` and `skills`, each `now` (an act, or null) and `waiting` (the next first). An act is `id`, `from`, `asked_by` (absent: the lamp's own idea), `cause`, `what` (a move's or a skill's name, absent for a talk, whose `what` is words) and `since_us` (its turn's start, or when it was asked while it waits). `posture` (contract 0.119) is the last `stand` or `fold` that was done, as an act, `since_us` when it was done; dropped once the lamp is the other way, and absent while none is known. Ids and names only
+What holds each device and what waits for it (stage 1, seam 1), from `pai-act.service` alone (`ActNow::WRITERS`): `head`, `voice` and `skills`, each `now` (an act, or null) and `waiting` (the next first). An act is `id`, `from`, `kind` (0.336; absent for the answer to a line, which is no ask), `asked_by` (absent: the lamp's own idea), `cause`, `what` (a move's or a skill's name, absent for a talk, whose `what` is words) and `since_us` (its turn's start, or when it was asked while it waits). `posture` (contract 0.119) is the last `stand` or `fold` that was done, as an act, `since_us` when it was done; dropped once the lamp is the other way, and absent while none is known. Ids and names only
 
 Fields of `ActNow` (`crates/msgs/src/brain_act.rs`):
 
@@ -6807,6 +6807,7 @@ Example values (made up from the type, not from a lamp):
     "now": {
       "id": "example",
       "from": "thought",
+      "kind": "body",
       "asked_by": "example",
       "cause": "example",
       "what": "example",
@@ -6816,6 +6817,7 @@ Example values (made up from the type, not from a lamp):
       {
         "id": "example",
         "from": "thought",
+        "kind": "body",
         "asked_by": "example",
         "cause": "example",
         "what": "example",
@@ -6827,6 +6829,7 @@ Example values (made up from the type, not from a lamp):
     "now": {
       "id": "example",
       "from": "thought",
+      "kind": "body",
       "asked_by": "example",
       "cause": "example",
       "what": "example",
@@ -6836,6 +6839,7 @@ Example values (made up from the type, not from a lamp):
       {
         "id": "example",
         "from": "thought",
+        "kind": "body",
         "asked_by": "example",
         "cause": "example",
         "what": "example",
@@ -6847,6 +6851,7 @@ Example values (made up from the type, not from a lamp):
     "now": {
       "id": "example",
       "from": "thought",
+      "kind": "body",
       "asked_by": "example",
       "cause": "example",
       "what": "example",
@@ -6856,6 +6861,7 @@ Example values (made up from the type, not from a lamp):
       {
         "id": "example",
         "from": "thought",
+        "kind": "body",
         "asked_by": "example",
         "cause": "example",
         "what": "example",
@@ -6866,6 +6872,7 @@ Example values (made up from the type, not from a lamp):
   "posture": {
     "id": "example",
     "from": "thought",
+    "kind": "body",
     "asked_by": "example",
     "cause": "example",
     "what": "example",
@@ -8174,6 +8181,7 @@ One act that holds a device, or waits for it.
 |---|---|---|---|
 | `id` | string | — | The request's own id. |
 | `from` | string, see [`ActFrom`](#type-actfrom) | — | — |
+| `kind` | string, see [`ActionKind`](#type-actionkind) (may be absent) | — | What it asks for (contract 0.336). |
 | `asked_by` | string (may be absent) | — | The line, touch or app's ask in which a person asked for it; none is the lamp's own idea. |
 | `cause` | string (may be absent) | — | — |
 | `what` | string (may be absent) | — | The move's or the skill's name. |

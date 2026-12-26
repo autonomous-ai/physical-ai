@@ -390,7 +390,11 @@ before that.
     of what the last one had: that is `failed`, `not_known`, or `cut` when words
     before it were said. A talker that began again names no more asks, so the
     last one's talk ends as its first words do. One the talker
-    gave no answer for may still be said, so nothing is told.
+    gave no answer for may still be said: it ends as `mind/decision`, which
+    names it as its cause, and the voice tell.
+  - An ask whose part never had it: `dropped`, `not_there`, `not_allowed` or `busy`.
+  - What the last `pai-act` left open, by the `act/now` it kept: `not_known`, what waited
+    `dropped`, a talk or an act under way `failed`.
   - A light that could not be sent: `failed`, `not_sent`.
   - A move the body took and can't tell the end of any more: `failed`, `not_known`, once `body/now`
     comes from another body than the one that took it, or has not been said for as long as it is

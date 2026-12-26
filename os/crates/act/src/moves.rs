@@ -33,7 +33,8 @@ impl Moves {
         });
     }
 
-    /// The body answered the ask `id`. One it refused, or never answered, ends by that.
+    /// The body answered the ask `id`, or didn't. One it refused ends by that, one it never had by
+    /// `pai-act`.
     pub fn answered(&mut self, id: &str, accepted: bool, now_us: u64) {
         if !accepted {
             self.over(id);
