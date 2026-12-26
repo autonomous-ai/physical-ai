@@ -24,7 +24,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 use tokio::sync::{mpsc, oneshot};
 
-/// How often `robot/online` is said again.
+/// How often the world is told whether the internet can be reached.
 const ONLINE_EVERY: Duration = Duration::from_secs(1);
 /// How often a wait for a part's end looks whether a newer line came.
 const LOOK_EVERY: Duration = Duration::from_millis(100);
@@ -473,6 +473,15 @@ enum Trouble {
     Said,
 }
 
+/// What the mind is told once the internet is there again, before how long ago it had to say that it wasn't.
+const BACK_ONLINE: &str = "The internet is there again. Tell them so, in a few words of your own. The last \
+you could say to them was that you couldn't reach it, and that was";
+
+/// Whether the internet can be reached, as the world has it.
+fn online(world: &serde_json::Value) -> Option<pai_msgs::SelfOnline> {
+    serde_json::from_value(world["self"]["online"].clone()).ok()
+}
+
 /// How a talk went.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Said {
@@ -777,6 +786,8 @@ impl Mind {
         let answers = line.line.clone();
         let said_us = line.said_us();
         let called = line.why != Some(CalledWhy::ForMe);
+        // What the lamp says of its own accord nobody waits for: it is said, or it isn't.
+        let asked = called && !line.is_note();
         let care = line.care && !line.is_note();
         let start_us = line.start_us;
         let (out, words) = mpsc::channel(16);
@@ -794,6 +805,7 @@ impl Mind {
             id: &id,
             answers: &answers,
             called,
+            asked,
             lines,
             marks: marks.clone(),
         };
@@ -1007,7 +1019,7 @@ impl Mind {
                 let failed = end.as_ref().is_none_or(|end| end.end == AnswerEnd::Failed);
                 if failed && place.is_some() {
                     trouble = Some(Trouble::Said);
-                } else if failed && talk.called && self.senses.care().is_none() {
+                } else if failed && talk.asked && self.senses.care().is_none() {
                     let limit = end.as_ref().and_then(|end| end.limit);
                     let begun = !(went_out.clone() + &text).trim().is_empty();
                     let (line, words) = self.trouble_of_the_model(begun, limit);
@@ -1090,7 +1102,7 @@ impl Mind {
             }
         };
         if let Some((Went::Failed, heard)) = went
-            && talk.called
+            && (talk.asked || place.is_some())
             && on()
         {
             let said = self
@@ -1102,7 +1114,7 @@ impl Mind {
         } else if let Some((Went::Did, _)) = went
             && trouble == Some(Trouble::Line(trouble::OFFLINE))
         {
-            self.say_when_online_again();
+            self.say_when_online_again(talk.answers);
         }
         match went {
             Some((Went::Dropped, _)) => Said::Unheard,
@@ -1139,8 +1151,8 @@ impl Mind {
 
     /// Why nothing answers now: the internet can't be reached, or only what the lamp asks there.
     fn trouble_now(&self) -> &'static str {
-        match self.senses.online() {
-            Some(false) => trouble::OFFLINE,
+        match (self.senses.world().as_ref()).and_then(online) {
+            Some(online) if !online.reached => trouble::OFFLINE,
             _ => trouble::SLOW,
         }
     }
@@ -1173,7 +1185,7 @@ impl Mind {
         );
         let said = self.say_line(talk.answers, talk.lines, words).await;
         if said && place.is_none() && line == trouble::OFFLINE {
-            self.say_when_online_again();
+            self.say_when_online_again(talk.answers);
         }
         said
     }
@@ -1186,6 +1198,7 @@ impl Mind {
             id: &id,
             answers: line,
             called: true,
+            asked: true,
             lines,
             marks: None,
         };
@@ -1211,25 +1224,58 @@ impl Mind {
         )
     }
 
-    /// The lamp said that it can't reach the internet and will be back: once it can again, it says so,
-    /// if somebody is there to hear it. Not when a line was said to it since: that one's answer shows it.
-    fn say_when_online_again(&self) {
+    /// The lamp could only say to `line` that it can't reach the internet: once it can again, it says so in
+    /// its own words, and may answer it now, if somebody is there. Not when a line was said to it since:
+    /// that one's answer shows it. Nor after a stop or a forget.
+    fn say_when_online_again(&self, line: &str) {
         let Some(mind) = self.me.upgrade() else {
             return;
         };
         let turn = self.newest.load(Ordering::SeqCst);
+        let (began_us, line) = (clock::now_us(), line.to_owned());
         tokio::spawn(async move {
-            while mind.senses.online() != Some(true) {
+            let here = loop {
                 tokio::time::sleep(ONLINE_EVERY).await;
-                if mind.newest.load(Ordering::SeqCst) != turn {
+                let over = mind.newest.load(Ordering::SeqCst) != turn
+                    || mind.senses.stopped_us() > began_us
+                    || mind.senses.shut_us() > began_us
+                    || mind.senses.forgot_us() > began_us;
+                if over {
                     return;
                 }
+                let world = mind.world().await;
+                if let Some(world) =
+                    world.filter(|world| online(world).is_some_and(|it| it.reached))
+                {
+                    break world["here"]["someone"] == true;
+                }
+            };
+            if !here {
+                return;
             }
-            let there = mind.world().await;
-            if there.is_some_and(|world| world["people_in_view"].as_u64().unwrap_or(0) > 0) {
-                let words = trouble::in_language(trouble::BACK_ONLINE, &mind.senses.place().1);
-                mind.say_line("", &[], words.to_owned()).await;
-            }
+            let ago = crate::ago(Duration::from_micros(
+                clock::now_us().saturating_sub(began_us),
+            ));
+            let asked = (mind.line_words(&line)).map_or_else(String::new, |words| {
+                format!(
+                    " They had asked: {}. Now you can answer that.",
+                    serde_json::json!(words)
+                )
+            });
+            let note = Line {
+                line: new_id("n"),
+                words: format!("{BACK_ONLINE} {ago}.{asked}"),
+                why: Some(CalledWhy::Computer),
+                who: None,
+                face: None,
+                start_us: clock::now_us(),
+                cut: None,
+                earlier: Vec::new(),
+                care: false,
+                was: None,
+                early: false,
+            };
+            mind.hear_aloud(note).await;
         });
     }
 
@@ -1276,6 +1322,7 @@ impl Mind {
             id: &id,
             answers: line,
             called: false,
+            asked: false,
             lines: &[],
             marks: None,
         };
@@ -1405,6 +1452,8 @@ struct Talk<'a> {
     answers: &'a str,
     /// Somebody called the lamp by that line, so they are told when it has no answer.
     called: bool,
+    /// Somebody called the lamp by it, so they wait for an answer.
+    asked: bool,
     /// Every line it answers.
     lines: &'a [String],
     marks: Option<WordMarks>,

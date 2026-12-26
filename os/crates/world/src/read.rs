@@ -11,9 +11,10 @@ use pai_msgs::{
     CallVerdict, CameraPermit, ConsentState, ControlGesture, ControlsState, ExpressionState, Faces,
     FacesAged, Hand, HeadPet, Health, HearingLine, HumanDoingNow, HumanFamiliar, HumanGesture,
     Light, LightShow, MemoryForgot, MemoryForgotOne, MicrophonePrivacy, MindState, NameHeard,
-    RoomActivity, RoomPresence, RoomState, SaidLine, ScheduleDue, ScheduleNext, SetupMeeting,
-    SetupZone, SoundClasses, Speech, StoodUp, StopHeard, SuddenSound, TaskSignIn, TaskStatus,
-    TasksProgress, TouchEvent, TouchState, VoiceMute, VoicePlayout, VoiceState, VoiceTurn,
+    Online, RoomActivity, RoomPresence, RoomState, SaidLine, ScheduleDue, ScheduleNext,
+    SetupMeeting, SetupZone, SoundClasses, Speech, StoodUp, StopHeard, SuddenSound, TaskSignIn,
+    TaskStatus, TasksProgress, TouchEvent, TouchState, VoiceMute, VoicePlayout, VoiceState,
+    VoiceTurn,
 };
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -124,6 +125,8 @@ pub enum Input {
     Work,
     /// `tasks/sign_in`: how far signing a person's computer in has come.
     SignIn,
+    /// `robot/online`: whether the internet can be reached.
+    Online,
     /// `consent/state`, from its one writer only: the seen-activity yes that
     /// [`Input::DoingNow`] is read under.
     Consent,
@@ -148,7 +151,7 @@ pub enum Input {
 }
 
 impl Input {
-    pub const ALL: [Input; 63] = [
+    pub const ALL: [Input; 64] = [
         Input::Faces,
         Input::Bodies,
         Input::Familiar,
@@ -204,6 +207,7 @@ impl Input {
         Input::Next,
         Input::Work,
         Input::SignIn,
+        Input::Online,
         Input::Consent,
         Input::Hand,
         Input::Motors,
@@ -264,6 +268,7 @@ impl Input {
             Input::Next => (ScheduleNext::TOPIC, ScheduleNext::TYPE),
             Input::Work => (TasksProgress::TOPIC, TasksProgress::TYPE),
             Input::SignIn => (TaskSignIn::TOPIC, TaskSignIn::TYPE),
+            Input::Online => (Online::TOPIC, Online::TYPE),
             Input::Consent => (ConsentState::TOPIC, ConsentState::TYPE),
             Input::Health => (Health::TOPIC, Health::TYPE),
             Input::Gesture => (BodyGesture::TOPIC, BodyGesture::TYPE),
@@ -584,6 +589,11 @@ pub fn feed(
         Input::SignIn => message.parse::<TaskSignIn>().map(|v| {
             if v.check().is_ok() {
                 world.sign_in(v);
+            }
+        }),
+        Input::Online => message.parse::<Online>().map(|v| {
+            if v.check().is_ok() {
+                world.online(&v, at);
             }
         }),
         Input::Next => message.parse::<ScheduleNext>().map(|v| {

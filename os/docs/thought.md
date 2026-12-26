@@ -373,7 +373,7 @@ without it, nobody was seen turned to it.
 
 It runs while it can think (`stream::awake`): **online, and with a fresh `world/state`**
 ([below](#what-the-lamp-feels-is-asked-for)). It never runs in either of these cases:
-- offline (`robot/online` says no);
+- offline (`world/state`'s `self.online`, 0.313, says no);
 - there's no fresh `world/state`.
 
 **A mute doesn't stop its thinking** (the PM's ruling, 08:50 on #12464, c7975499673, on the
@@ -682,7 +682,7 @@ second: whether it can think, and what it attends to. `pai-world` passes it on a
 ([act.md](act.md#a-lamp-nobody-can-think-for)) and `pai-attention` read it. No words.
 
 **Whether it can think** (`thinking.rs`, 0.119): `why` is `no_model` (no key), `offline`
-(`robot/online`), `no_world` (no fresh `world/state`) or `unanswered`: its last ask of the model
+(`self.online`, 0.313), `no_world` (no fresh `world/state`) or `unanswered`: its last ask of the model
 failed, the start's chat included, and none has been answered since. An answer it can't use is
 still an answer.
 

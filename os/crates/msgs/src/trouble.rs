@@ -11,14 +11,12 @@ pub const OFFLINE: &str = "Sorry, I can't reach the internet right now. I'll be 
 pub const SLOW: &str = "Sorry, my thoughts are slow just now. Ask me again in a moment.";
 /// The model's service has given all it gives for now ([`limit_until`] says when it does again).
 pub const LIMIT: &str = "I've hit my usage limit.";
-/// The internet is there again, for who was told that it wasn't.
-pub const BACK_ONLINE: &str = "I'm back online.";
 
 /// The languages of [`LINES`], English first.
 const LANGUAGES: [&str; 8] = ["en", "vi", "ja", "zh", "ko", "fr", "da", "es"];
 
 /// Each line in every language the lamp speaks, in the order of [`LANGUAGES`].
-const LINES: [[&str; 8]; 5] = [
+const LINES: [[&str; 8]; 4] = [
     [
         OFFLINE,
         "Xin lỗi, giờ mình không kết nối được internet. Mình sẽ quay lại sớm thôi.",
@@ -48,16 +46,6 @@ const LINES: [[&str; 8]; 5] = [
         "J'ai atteint ma limite d'utilisation.",
         "Jeg har nået min forbrugsgrænse.",
         "Llegué a mi límite de uso.",
-    ],
-    [
-        BACK_ONLINE,
-        "Mình kết nối lại rồi nhé.",
-        "またつながったよ。",
-        "我又连上网了。",
-        "다시 연결됐어요.",
-        "Je suis de nouveau connectée.",
-        "Jeg er online igen.",
-        "Ya estoy en línea otra vez.",
     ],
     [
         TURN_LOST,
@@ -282,7 +270,7 @@ mod tests {
     #[test]
     fn every_line_has_its_words_in_every_language() {
         for language in LANGUAGES {
-            assert_eq!(all(language).count(), 5);
+            assert_eq!(all(language).count(), LINES.len());
             assert!(all(language).all(|words| !words.trim().is_empty()));
         }
         assert_eq!(in_language(SLOW, "xx"), SLOW);

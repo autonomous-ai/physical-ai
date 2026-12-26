@@ -8,9 +8,9 @@ use pai_mind::model::{ChatModel, Model, Unset};
 use pai_mind::{door, route};
 use pai_msgs::memory_moment;
 use pai_msgs::{
-    ActRequest, Actor, CallVerdict, HearingLine, MemoryPages, MindDecision, Online, RobotOutcome,
-    SaidLine, SkillsChanged, TaskSignIn, TasksRequest, ThoughtListening, ThoughtStep, Went,
-    WorldEvent, WorldEventKind, WorldState,
+    ActRequest, Actor, CallVerdict, HearingLine, MemoryPages, MindDecision, RobotOutcome, SaidLine,
+    SkillsChanged, TaskSignIn, TasksRequest, ThoughtListening, ThoughtStep, Went, WorldEvent,
+    WorldEventKind, WorldState,
 };
 use pai_thought::describe::{Describer, Ended};
 use pai_thought::moment::{self, Moments};
@@ -456,15 +456,10 @@ fn fresh_latest(bus: &Bus, topic: &str) -> Option<Value> {
         .and_then(|message| message.json().ok())
 }
 
-/// The view from the newest world state and the online word.
+/// The view from the newest world state.
 fn view(bus: &Bus, known: &mut Known) -> View {
     let world = fresh_latest(bus, WorldState::TOPIC);
-    let online = bus
-        .latest(Online::TOPIC)
-        .ok()
-        .flatten()
-        .and_then(|message| message.parse::<Online>().ok())
-        .and_then(|online| online.online);
+    let online = (world.as_ref()).and_then(|world| world["self"]["online"]["reached"].as_bool());
     (known.online, known.world) = (online, world.is_some());
     let mut view = stream::view(world.as_ref(), online);
     let act = (bus.latest(pai_msgs::ActNow::TOPIC).ok().flatten())

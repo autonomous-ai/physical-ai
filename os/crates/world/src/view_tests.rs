@@ -5195,6 +5195,34 @@ fn a_reply_and_a_fixed_line_are_told_once() {
     assert_eq!(after[5..], [Outcome]);
 }
 
+/// `self.online` (contract 0.313): whether the internet is reached and since when, for as long as
+/// `pai-health` knows it and says so.
+#[test]
+fn whether_the_internet_is_reached_is_in_the_view_and_since_when() {
+    let mut run = Replay::new();
+    let held = |run: &mut Replay, at| {
+        let online = run.world.view(at, false).lamp.unwrap().online;
+        online.map(|online| (online.reached, online.since_us))
+    };
+    let says = |run: &mut Replay, at: u64, said: serde_json::Value| {
+        run.feed(Input::Online, "health", at, said);
+    };
+    assert_eq!(held(&mut run, T0), None);
+    let up = json!({"online": true, "from": "reach"});
+    says(&mut run, T0, up.clone());
+    says(&mut run, T0 + S, up.clone());
+    assert_eq!(held(&mut run, T0 + S), Some((true, T0)));
+    let down = json!({"online": false, "from": "reach"});
+    says(&mut run, T0 + 2 * S, down.clone());
+    says(&mut run, T0 + 4 * S, down);
+    assert_eq!(held(&mut run, T0 + 5 * S), Some((false, T0 + 2 * S)));
+    // Not said for three seconds, and said to be not known.
+    assert_eq!(held(&mut run, T0 + 8 * S), None);
+    says(&mut run, T0 + 9 * S, up);
+    says(&mut run, T0 + 10 * S, json!({"from": ""}));
+    assert_eq!(held(&mut run, T0 + 10 * S), None);
+}
+
 /// `self.sign_in` (contract 0.235): how far a sign-in is as `pai-tasks` said it last, gone when there is
 /// none, and none of it for a skill.
 #[test]

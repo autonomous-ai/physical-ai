@@ -835,10 +835,6 @@ pub trait Senses: Send + Sync + 'static {
     fn care_said(&self) -> Option<(String, std::time::Instant)> {
         None
     }
-    /// Whether the internet can be reached (`robot/online`): none by default, and while nobody knows.
-    fn online(&self) -> Option<bool> {
-        None
-    }
     /// The country the lamp is in, where that is known, and the code of the language it speaks:
     /// which line with a place to turn is its own.
     fn place(&self) -> (Option<String>, String) {
@@ -1176,7 +1172,7 @@ pub fn unseen(world: &Value) -> Option<String> {
 /// (0.179); how the lamp breathes and what it feels in numbers, as its feeling is told in words, with
 /// the line (0.175); and what [`now_note`] says in words, whose times are a clock's count. Taken out
 /// before the cut, so that they push nothing else out of it.
-const NOT_TOLD: [&str; 21] = [
+const NOT_TOLD: [&str; 22] = [
     "/signals",
     // Told in words, with its times ([`lately`]), as these two are, which have a part of it.
     "/happened",
@@ -1194,6 +1190,8 @@ const NOT_TOLD: [&str; 21] = [
     // Told in words ([`now::Now::meeting`]).
     "/self/meeting",
     "/self/sign_in",
+    // An answer shows that it is reached, and without it no model is told anything.
+    "/self/online",
     "/here/since_us",
     "/here/nobody_since_us",
     "/turn",

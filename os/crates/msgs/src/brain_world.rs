@@ -209,6 +209,17 @@ pub struct WorldSelf {
     /// How far signing a person's computer in has come (contract 0.235): absent while there is none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sign_in: Option<crate::TaskSignIn>,
+    /// Whether the internet can be reached (`robot/online`, contract 0.313): absent while nobody knows.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub online: Option<SelfOnline>,
+}
+
+/// Whether the lamp reaches the internet (`world/state`'s `self.online`, contract 0.313).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SelfOnline {
+    pub reached: bool,
+    /// Since when that is so, as `pai-world` was first told.
+    pub since_us: u64,
 }
 
 /// The light the lamp shows at rest (`world/state`'s `self.light`, from

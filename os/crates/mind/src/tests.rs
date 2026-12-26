@@ -9478,7 +9478,7 @@ async fn a_failed_model_is_told_to_who_called_the_lamp() {
     ] {
         let turns = vec![Turn::says(words.as_slice()).ending(end)];
         let room = Room::default();
-        *room.online.lock().unwrap() = online;
+        *room.world.lock().unwrap() = Some(reached(online, 1));
         let (mind, _, _, stage, _) = in_a_room(room, Some(Went::Did), turns);
         let asked = Line {
             why: Some(why),
@@ -9529,7 +9529,7 @@ async fn an_answer_that_could_not_be_said_is_told() {
         (0, Some(true), End::UsageLimit(i64::MAX / 2), trouble::LIMIT),
     ] {
         let room = Room::default();
-        *room.online.lock().unwrap() = online;
+        *room.world.lock().unwrap() = Some(reached(online, 1));
         let stage = Arc::new(Stage {
             says_end: Some(Went::Failed),
             heard: Some(heard),
@@ -9595,38 +9595,55 @@ async fn the_old_voice_still_words_a_failed_answer_itself() {
     }
 }
 
-/// Told that the internet is away and that it will be back, they are told once it is, if somebody is
-/// there. Not when they said something since: the answer shows it.
+/// `world/state` where the internet is reached, or not, or nobody knows, and `there` are in view.
+fn reached(online: Option<bool>, there: u8) -> Value {
+    json!({"people_in_view": there, "here": {"someone": there > 0},
+        "self": {"online": online.map(|reached| json!({"reached": reached, "since_us": 1}))}})
+}
+
+/// Told that the internet is away, they are told once it is back, in the model's own words, and what
+/// they had asked may be answered now, if somebody is there. Not when they said something since: the
+/// answer shows it. Nor when the model fails at it: nobody waits for that.
 #[tokio::test]
 async fn the_lamp_says_that_it_is_back_to_who_was_told_it_was_away() {
-    use pai_msgs::trouble::{BACK_ONLINE, OFFLINE};
-    for (there, asks_since, says) in [(1, false, true), (0, false, false), (1, true, false)] {
+    use pai_msgs::trouble::OFFLINE;
+    const BACK: &str = "I'm back! It's three.";
+    for (there, asks_since, fails, told) in [
+        (1, false, false, vec![OFFLINE, BACK]),
+        (1, false, true, vec![OFFLINE]),
+        (0, false, false, vec![OFFLINE]),
+        (1, true, false, vec![OFFLINE, "Three."]),
+    ] {
         let room = Room::default();
-        *room.online.lock().unwrap() = Some(false);
-        *room.world.lock().unwrap() = Some(json!({"people_in_view": there}));
-        let online = room.online.clone();
-        let turns = vec![Turn::says(&[]).ending(End::Failed), Turn::says(&["Three."])];
-        let (mind, _, _, stage, _) = in_a_room(room, Some(Went::Did), turns);
+        *room.world.lock().unwrap() = Some(reached(Some(false), there));
+        let next = match (asks_since, fails) {
+            (true, _) => Turn::says(&["Three."]),
+            (_, true) => Turn::says(&[]).ending(End::Failed),
+            _ => Turn::says(&[BACK]),
+        };
+        let turns = vec![Turn::says(&[]).ending(End::Failed), next];
+        let (mind, model, room, stage, _) = in_a_room(room, Some(Went::Did), turns);
         let called = |id| Line {
             why: Some(pai_msgs::CalledWhy::Name),
             ..said_ago(id, "what time is it", 0)
         };
         mind.hear_aloud(called("h-1.2-3")).await.expect("tried");
-        let said = |stage: &Stage| -> Vec<String> {
-            let pieces = stage.pieces.lock().unwrap();
-            pieces.iter().map(|(piece, _)| piece.text.clone()).collect()
-        };
-        assert_eq!(said(&stage), [OFFLINE]);
         if asks_since {
             mind.hear_aloud(called("h-1.2-4")).await.expect("answered");
         }
-        *online.lock().unwrap() = Some(true);
+        tokio::time::sleep(Duration::from_millis(1_200)).await;
+        *room.world.lock().unwrap() = Some(reached(Some(true), there));
         tokio::time::sleep(Duration::from_millis(1_500)).await;
-        let back = said(&stage)
-            .iter()
-            .filter(|said| *said == BACK_ONLINE)
-            .count();
-        assert_eq!(back, usize::from(says), "{there} {asks_since}");
+        let pieces = stage.pieces.lock().unwrap();
+        let said = pieces.iter().map(|(piece, _)| piece.text.as_str());
+        let said: Vec<&str> = said.filter(|said| !said.is_empty()).collect();
+        assert_eq!(said, told, "{there} {asks_since} {fails}");
+        if told.last() == Some(&BACK) {
+            let asked = model.asked()[1].messages.last().unwrap().to_string();
+            for part in ["The internet is there again", "what time is it", "s ago"] {
+                assert!(asked.contains(part), "{part}: {asked}");
+            }
+        }
     }
 }
 
@@ -9668,8 +9685,6 @@ struct Room {
     looks: AtomicU64,
     /// `pai-voice` runs, and says the line with a place to turn itself.
     old_voice: bool,
-    /// `robot/online`.
-    online: Arc<Mutex<Option<bool>>>,
 }
 
 impl Senses for Room {
@@ -9680,9 +9695,6 @@ impl Senses for Room {
             said: false,
             at_us: 1,
         })
-    }
-    fn online(&self) -> Option<bool> {
-        *self.online.lock().unwrap()
     }
     fn see(&self, _: u64) -> Result<see::Seen, &'static str> {
         self.looks.fetch_add(1, Ordering::SeqCst);

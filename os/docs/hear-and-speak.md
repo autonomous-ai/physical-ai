@@ -77,11 +77,11 @@ language), said once, as an answer to the line:
 
 | What fails | Who says it | What |
 |---|---|---|
-| The model refuses, gives no answer in time, or fails before a word | `pai-mind` | "My thoughts are slow just now", or that it can't reach the internet, by `robot/online` |
+| The model refuses, gives no answer in time, or fails before a word | `pai-mind` | "My thoughts are slow just now", or that it can't reach the internet, by `world/state`'s `self.online` |
 | The service's limit | `pai-mind` | that it is reached, and when it ends if the service says so |
 | The model breaks off in its answer | `pai-mind` | the half sentence ends, then that it couldn't answer |
 | The words can't be made into sound | `pai-mind`, once `robot/outcome` says `failed` | one of those same lines, whose sound `pai-speak` keeps |
-| The internet is back, after the lamp said it was away | `pai-mind` | that it is back, if somebody is in view and nobody said anything since |
+| The internet is back (`self.online`), after the lamp said it was away | `pai-mind` | that it is back, in the model's own words, and now perhaps the answer: if somebody is there and nobody said anything since |
 | No mind is there | `pai-act` ([act.md](act.md#with-no-mind)) | one of those lines, to who called it |
 | Words of self-harm, with any of these | the same two | the line with a place to turn, in place of all others |
 

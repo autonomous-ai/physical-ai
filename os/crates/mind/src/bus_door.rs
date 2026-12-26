@@ -1225,11 +1225,6 @@ impl Senses for BusSenses {
         care.newest.clone()
     }
 
-    fn online(&self) -> Option<bool> {
-        self.kept::<pai_msgs::Online>(pai_msgs::Online::TOPIC)?
-            .online
-    }
-
     fn care_said(&self) -> Option<(String, Instant)> {
         self.care.lock().ok()?.said.clone()
     }

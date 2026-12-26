@@ -34,6 +34,8 @@ pub const STAY_US: u64 = 60_000_000;
 pub const LIGHT_US: u64 = pai_msgs::LightShow::LASTS_MS * 1_000;
 /// `schedule/next`'s own life on the bus.
 pub const TIMERS_US: u64 = pai_msgs::ScheduleNext::LASTS.as_micros() as u64;
+/// `robot/online` is said each second: a `pai-health` that has said nothing for three knows nothing.
+const ONLINE_US: u64 = 3_000_000;
 /// `body/motors` is said each second: three periods old, `self.motors` is null.
 const MOTORS_US: u64 = BodyMotors::LASTS.as_micros() as u64;
 /// The body says `body/hand` at least every 100 ms: ten periods old, a hand
@@ -162,6 +164,8 @@ pub(crate) struct Grown {
     work: Option<Vec<pai_msgs::TaskWork>>,
     /// The newest sign-in of a person's computer, as `pai-tasks` last said it.
     sign_in: Option<pai_msgs::TaskSignIn>,
+    /// Whether the internet can be reached, and when `pai-health` last said it.
+    online: Option<(u64, pai_msgs::SelfOnline)>,
     /// The body's newest `body/motors`, and what each motor read when the lamp last stood up or
     /// folded.
     motors: Option<(u64, BodyMotors)>,
@@ -1030,6 +1034,16 @@ impl World {
         self.grown.sign_in = Some(said).filter(|said| said.id.is_some());
     }
 
+    /// `robot/online`, from `pai-health`: every second. Told by it that nobody knows, nothing is known.
+    pub fn online(&mut self, said: &pai_msgs::Online, at_us: u64) {
+        let was = self.grown.online.map(|(_, was)| was);
+        self.grown.online = said.online.map(|reached| {
+            let since_us =
+                (was.filter(|was| was.reached == reached)).map_or(at_us, |was| was.since_us);
+            (at_us, pai_msgs::SelfOnline { reached, since_us })
+        });
+    }
+
     /// `schedule/next`, from `pai-schedule`: every second.
     pub fn next(&mut self, said: pai_msgs::ScheduleNext, at_us: u64) {
         self.grown.timers = Some((at_us, said));
@@ -1531,6 +1545,9 @@ impl World {
                 tasks: grown.work.clone(),
                 meeting: grown.meeting.filter(pai_msgs::SetupMeeting::open),
                 sign_in: grown.sign_in.clone(),
+                online: (grown.online)
+                    .filter(|(at, _)| fresh(*at, ONLINE_US))
+                    .map(|(_, online)| online),
             }),
             touch,
             air,
