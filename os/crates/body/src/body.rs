@@ -12348,8 +12348,12 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // pose, was asked 2683 at once by a nod, and the lamp was let go.
         if standing.is_some() {
             for (index, joint) in ARM.into_iter().enumerate() {
-                arm_goals[index] =
-                    bus.eased(joint, arm_written[index], arm_goals[index], arm_rests);
+                // A stop can carry a fast gesture past the joint's window.
+                // Bound the combined goal before easing it. The independent
+                // check at the wire still refuses a bad write.
+                let (low, high) = bus.arm_windows[index];
+                let goal = arm_goals[index].clamp(low, high);
+                arm_goals[index] = bus.eased(joint, arm_written[index], goal, arm_rests);
             }
         }
         // A holder's limp base (`Asked::limp`): torque off on base yaw while
