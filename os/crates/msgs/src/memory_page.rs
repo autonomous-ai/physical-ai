@@ -151,8 +151,8 @@ pub struct Answer {
 pub struct One {
     /// Whose it is, in the page's words: "the person you live with".
     pub by: String,
-    /// Memory's id for them, on [`Page::AskedByAll`] alone: for a moment when they are the one there.
-    /// None for the person the lamp lives with, and for somebody it couldn't tell.
+    /// Memory's id for them: for a moment when they are the one there. None for somebody it couldn't tell,
+    /// and on [`Page::AskedByAll`] for the person the lamp lives with, whose own are on [`Page::Asked`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub person: Option<String>,
     pub text: String,
@@ -161,12 +161,25 @@ pub struct One {
     /// When it ends; none for one that holds until it is taken back.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub until_unix_ms: Option<u64>,
+    /// Whether it stays between the lamp and them: `text` is for a moment with them alone, and the page's line
+    /// has it without its words.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub secret: bool,
 }
 
 impl One {
     /// Its line on the page, with the line's end.
     pub fn line(&self) -> String {
-        format!("- {}: {}\n", self.by, self.text)
+        format!("- {}: {}\n", self.by, self.for_others())
+    }
+
+    /// Its words as anybody may be told them.
+    pub fn for_others(&self) -> &str {
+        if self.secret {
+            crate::memory_asked::TO_ITSELF
+        } else {
+            &self.text
+        }
     }
 }
 
@@ -293,6 +306,7 @@ mod tests {
             text: "Hum.".into(),
             at_unix_ms: 1,
             until_unix_ms: Some(2),
+            secret: false,
         };
         let mut asked = Answer {
             text: one.line(),
@@ -300,6 +314,10 @@ mod tests {
             ..Answer::default()
         };
         assert!(asked.check().is_ok());
+        asked.each[0].secret = true;
+        assert!(asked.check().is_err(), "its words are on no page");
+        asked.text = asked.each[0].line();
+        assert!(asked.check().is_ok() && !asked.text.contains("Hum."));
         asked.text.clear();
         assert!(asked.check().is_err());
     }

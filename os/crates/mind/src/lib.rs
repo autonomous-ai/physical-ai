@@ -31,6 +31,7 @@ mod guest;
 pub mod held;
 pub mod http;
 pub mod lately;
+mod let_off;
 pub mod library;
 pub mod looked;
 pub mod marks;
@@ -2158,6 +2159,7 @@ impl Mind {
             face_n,
             kept: Vec::new(),
             wishes: Vec::new(),
+            let_off: None,
             heard: false,
             stopped: None,
             text: String::new(),
@@ -2194,6 +2196,9 @@ impl Mind {
         } else {
             self.answer(turn, &line, &mut answer).await
         };
+        if let Some(asking) = answer.let_off.take() {
+            self.take_back_let_off(&line, asking, answer.wishes.clone());
+        }
         // Marked after its last word, or with no words at all. A cut answer's go with its words.
         if ended == ended::WHOLE && answer.stopped.is_none() {
             self.held.whole(&answer.id);
@@ -2414,6 +2419,7 @@ impl Mind {
         answer.several = first.several;
         answer.kept = first.kept;
         answer.wishes = first.wishes;
+        answer.let_off = self.ask_let_off(line, &answer.wishes);
         let mut ask = first.ask;
         // Something a round brought in that the person hasn't been told.
         let mut untold = false;
@@ -4572,6 +4578,8 @@ struct Answer {
     kept: Vec<(u64, String)>,
     /// Each wish it was told, in its order ([`acts::NOT_ANY_MORE`]).
     wishes: Vec<remembered::Wish>,
+    /// Which of them its line lets the lamp off, asked beside it ([`let_off`]).
+    let_off: Option<let_off::Asking>,
     /// The words that reached the door, as sent: what the line is journalled as answered with.
     text: String,
     /// Visible words reached the door: the person heard what the answer was doing.

@@ -187,6 +187,8 @@ pub fn last_told(of: &MemoryOfPerson, here_s: u32, zone: &LocalTime, now_ms: u64
 pub struct Wish {
     /// What takes it back.
     pub back: TakeBack,
+    /// Its words, as the talk is told them.
+    pub text: String,
     /// It is between the two of them.
     pub secret: bool,
     /// When it ends, if it does.
@@ -197,6 +199,7 @@ impl Wish {
     fn of(person: Option<&str>, one: &pai_msgs::memory_asked::Asked) -> Self {
         Self {
             back: TakeBack::of(person, one.id),
+            text: one.text.clone(),
             secret: one.secret,
             until_unix_ms: one.until_unix_ms,
         }
@@ -533,8 +536,13 @@ mod tests {
         // Both are memory's number 7: each is taken back as whose it is.
         assert_eq!(
             all.takes_back(Some("p-0123456789abcdef")),
-            [Some("p-0123456789abcdef"), None].map(|person| Wish {
+            [
+                (Some("p-0123456789abcdef"), "never tell me the weather"),
+                (None, "speak softly")
+            ]
+            .map(|(person, text)| Wish {
                 back: TakeBack::of(person, 7),
+                text: text.to_owned(),
                 secret: false,
                 until_unix_ms: None,
             })

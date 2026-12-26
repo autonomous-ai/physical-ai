@@ -66,16 +66,17 @@ answer or no page leaves a part out, and the stream starts without it. The journ
 parts it holds, never their words (`src/day.rs`).
 
 **What was asked of it stands in each moment too,** last, one line each and for as long as it is on the list:
-"What the person you live with asked of you at 14:10 on Saturday, and it holds: Speak to them only when they ask
-you something." (`day::holds`, contract 0.419). After the last of them: "See whether what you are about to say or
+"What the person you live with asked of you at 14:10 on Saturday 26 December 2026, and it holds: Speak to them
+only when they ask you something." (`day::holds`, contract 0.419). After the last of them: "See whether what you are about to say or
 do, and what you noted, is something they asked for since, or goes by this." In the opening alone, thousands of
 words above, it was gone by: with "don't talk to me unless I ask you something" on the list, the lamp made ten
 remarks in an hour (27 Dec). The skill question has the lines too, without that sentence. It isn't kept with a
-moment gone by. One asked for a time ends by the clock, any other when they take it back, which is the talk's to
-hear: asked to see it itself, the thinking spoke again in only 4 to 9 of 30 ("the quiet time is over").
+moment gone by. One asked for a time ends by the clock, any other when they take it back or let the lamp off, which
+is `pai-mind`'s to hear: asked to see it itself, the thinking spoke again in only 4 to 9 of 30 ("the quiet time is over").
 
 Somebody who doesn't live with the lamp has their own told while they are the one there (`Day::asked_beside`),
-as the talk has them.
+as the talk has them. What is between the lamp and whoever asked it has its words only in a moment with them alone
+in view; else, and in the opening, it is "Keep something they told you to yourself."
 
 **With nobody there, what each of them asked holds.** "Leave your light on when I go" may be a guest's,
 and it is meant for just the time when that guest isn't there. So while the world says that nobody is

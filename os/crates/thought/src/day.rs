@@ -99,7 +99,8 @@ impl Day {
 
     /// What was asked of it that holds beside whoever is in view in `world`: what the person it lives
     /// with asked and the room's, and somebody else's own while they are the one there, as the talk is
-    /// told it (contract 0.263).
+    /// told it (contract 0.263). What stays between the lamp and one of them has its words only while
+    /// that one alone is in view: the moment stands last before the lamp speaks, whoever hears it.
     pub fn asked_beside(&self, world: &serde_json::Value) -> Vec<One> {
         let people: Vec<pai_msgs::WorldPerson> =
             serde_json::from_value(world["people"].clone()).unwrap_or_default();
@@ -109,7 +110,15 @@ impl Day {
         };
         let theirs = |one: &&One| there.is_some() && one.person.as_ref() == there;
         let theirs = self.of_all.each.iter().filter(theirs);
-        self.each.iter().chain(theirs).cloned().collect()
+        let told = |one: &One| {
+            let alone = there.is_some() && one.person.as_ref() == there;
+            let text = if alone { &one.text } else { one.for_others() };
+            One {
+                text: text.to_owned(),
+                ..one.clone()
+            }
+        };
+        self.each.iter().chain(theirs).map(told).collect()
     }
 
     fn told_with(&self, how: &str, asked: &str) -> Option<String> {
@@ -133,7 +142,7 @@ impl Day {
 /// that wish on the list (the PM on #12992, 27 Dec). One taken back is on no list, so in no moment.
 pub fn holds(each: &[One], zone: Option<&LocalTime>, now_unix_ms: Option<u64>) -> Vec<String> {
     let told = |one: &One| {
-        let at = zone.map(|zone| pai_mind::time::at(zone, one.at_unix_ms));
+        let at = zone.map(|zone| pai_mind::time::dated(zone, one.at_unix_ms));
         let at = at.map_or_else(String::new, |at| format!(" at {at}"));
         let (by, text) = (&one.by, &one.text);
         format!("What {by} asked of you{at}, and it holds: {text}")
@@ -430,6 +439,7 @@ mod tests {
             text: "Hum.".into(),
             at_unix_ms,
             until_unix_ms: Some(at_unix_ms + 3_600_000),
+            secret: false,
         }
     }
 
@@ -446,7 +456,9 @@ mod tests {
         let each = [hum(), quiet];
         let zone = LocalTime::zone("UTC").unwrap();
         let told = |text: &str| {
-            format!("What somebody here asked of you at 14:10 on Saturday, and it holds: {text}")
+            format!(
+                "What somebody here asked of you at 14:10 on Saturday 26 December 2026, and it holds: {text}"
+            )
         };
         let speak = told("Speak only when asked.");
         assert_eq!(
@@ -492,6 +504,40 @@ mod tests {
         assert_eq!(whose(json!([ben, one("t2", None)])), ["somebody here"]);
         assert_eq!(whose(json!([one("t2", None)])), ["somebody here"]);
         assert_eq!(whose(json!([])), ["somebody here"]);
+    }
+
+    /// "Ben's party stays between us" is told in the moment to nobody but whoever asked it, alone.
+    #[test]
+    fn what_is_between_them_has_its_words_only_with_them_alone() {
+        let party = One {
+            person: Some("p-ana".into()),
+            text: "Keep Ben's party to yourself.".into(),
+            secret: true,
+            ..hum()
+        };
+        let day = Day {
+            each: vec![party],
+            ..Day::default()
+        };
+        let ana = json!({"track": "t1", "person": "p-ana", "known": true, "near": true,
+            "facing": true, "speaking": false, "here_s": 5});
+        let mut ben = ana.clone();
+        (ben["track"], ben["person"]) = (json!("t2"), json!("p-ben"));
+        let mut unknown = ana.clone();
+        (unknown["track"], unknown["person"], unknown["known"]) =
+            (json!("t3"), json!(null), json!(false));
+        for (people, whole) in [
+            (json!([ana]), true),
+            (json!([ana, ben]), false),
+            (json!([ana, unknown]), false),
+            (json!([unknown]), false),
+            (json!([ben]), false),
+            (json!([]), false),
+        ] {
+            let told = day.asked_beside(&json!({ "people": people }));
+            assert_eq!(told.len(), 1);
+            assert_eq!(told[0].text.contains("party"), whole, "{people}");
+        }
     }
 
     #[test]

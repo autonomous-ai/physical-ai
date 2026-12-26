@@ -19745,6 +19745,57 @@ async fn a_wish_that_changes_one_takes_its_place() {
     }
 }
 
+/// "You can talk to me again", answered "Sure!" with nothing called: what it lets the lamp off is taken back
+/// behind the answer, as whose it is, and nothing else is. Only for this once changes nothing, and so does no answer.
+#[tokio::test]
+async fn what_a_line_lets_the_lamp_off_is_taken_back() {
+    use pai_msgs::memory_asked::TakeBack;
+    let anas = || vec![json!(TakeBack::of(Some(ANA), 1))];
+    for (off, back) in [
+        ("1 over\n2 stands\n3 stands", anas()),
+        ("1 once\n2 stands\n3 stands", vec![]),
+        ("I don't know.", vec![]),
+    ] {
+        let (mind, model, _, stage) = remembering(
+            vec![Turn::says(&["Sure!"]), Turn::says(&[off]).let_off()],
+            Stage::default().answering(acts::MEMORY_FORGET, Ok(json!({"ok": true, "removed": 1}))),
+        );
+        hear(&mind, from("7", "You can talk to me again.")).await;
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let asked: Vec<Value> = stage.asked().into_iter().map(|asked| asked.2).collect();
+        assert_eq!(asked, back, "{off}");
+        let asked = model.asked();
+        let question = asked
+            .iter()
+            .find(|ask| ask.words.starts_with("It was asked:"));
+        let question = &question.expect("it is asked").words;
+        assert!(question.contains("\n1. "), "{question}");
+        assert!(
+            question.ends_with("Now they say to it: \"You can talk to me again.\""),
+            "{question}"
+        );
+        // The next line is told what came of it, as of any call.
+        assert_eq!(mind.held.did_for(&["l-1".to_owned()]).len(), back.len());
+    }
+}
+
+/// A program's note lets the lamp off nothing: nobody said it.
+#[tokio::test]
+async fn a_note_lets_the_lamp_off_nothing() {
+    let (mind, model, _, _) = remembering(
+        vec![Turn::says(&["Okay."]), Turn::says(&["1 over"]).let_off()],
+        Stage::default(),
+    );
+    hear(&mind, note("n-1", "The quiet time is over.")).await;
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    let asked = model.asked();
+    assert!(
+        !asked
+            .iter()
+            .any(|ask| ask.words.starts_with("It was asked:"))
+    );
+}
+
 /// A correction kept in nobody's place says so.
 #[test]
 fn a_correction_in_nothings_place_put_nothing_aside() {

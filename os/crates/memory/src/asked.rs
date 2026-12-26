@@ -112,7 +112,8 @@ fn kept_in(
 
 /// The page of it for the stream's opening (contract 0.263): what the lamp's `owner` asked, known by
 /// the typed name or by their own word ([`crate::told::owner_of`]), and what the room did, each line
-/// with whose it is. Their name is left out, as on every page ([`crate::pages::without`]). None when
+/// with whose it is. Their name is left out, as on every page ([`crate::pages::without`]), and so are the
+/// words of what is between the two of them: they are beside the line, for a moment with them alone. None when
 /// the store couldn't read one of them: without it, somebody's wish would seem taken back.
 pub fn page(
     store: &mut (impl Memory + ?Sized),
@@ -121,10 +122,11 @@ pub fn page(
 ) -> Option<Answer> {
     let mut theirs = Vec::new();
     for id in owner.map(owners_ids).unwrap_or_default() {
-        theirs.extend(kept(store, Some(&id), now_unix_ms, Asked::of_kept)?);
+        let kept = kept(store, Some(&id), now_unix_ms, Asked::of_kept)?;
+        theirs.extend(kept.into_iter().map(|one| (id.clone(), one)));
     }
-    theirs.sort_by_key(|(at_unix_ms, _)| *at_unix_ms);
-    let theirs = (theirs.into_iter()).map(|one| (OWNER.to_owned(), None, one));
+    theirs.sort_by_key(|(_, (at_unix_ms, _))| *at_unix_ms);
+    let theirs = (theirs.into_iter()).map(|(id, one)| (OWNER.to_owned(), Some(id), one));
     let rooms = kept(store, None, now_unix_ms, Asked::for_others)?;
     let rooms = (rooms.into_iter()).map(|one| ("somebody here".to_owned(), None, one));
     let lines = theirs.chain(rooms).collect();
@@ -194,6 +196,7 @@ fn written(
             },
             at_unix_ms,
             until_unix_ms: one.until_unix_ms,
+            secret: one.secret,
         };
         text.push_str(&line.line());
         each.push(line);

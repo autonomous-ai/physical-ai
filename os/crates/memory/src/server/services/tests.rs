@@ -522,9 +522,17 @@ fn what_was_asked_of_the_lamp_is_kept_for_that_person_until_they_take_it_back() 
         "Leave out the party."
     );
     assert_eq!(told(&mut store, None).last().unwrap(), hidden);
-    let theirs = page(&mut store, Some(&unnamed));
-    assert_eq!(theirs.matches("Leave out the party.").count(), 1);
-    assert!(theirs.contains(&format!("- somebody here: {hidden}")));
+    // The page's text is for the opening, whoever is there. Beside its line the owner's has its words, for a
+    // moment with them alone.
+    let theirs = crate::asked::page(&mut store, Some(&unnamed), NOW).unwrap();
+    assert_eq!(theirs.check(), Ok(()));
+    assert!(!theirs.text.contains("party"), "{}", theirs.text);
+    assert_eq!(theirs.text.matches(hidden).count(), 2, "{}", theirs.text);
+    let whole = theirs.each.iter().filter(|one| one.text.contains("party"));
+    let whole: Vec<_> = whole
+        .map(|one| (one.person.as_deref(), one.secret))
+        .collect();
+    assert_eq!(whole, [(Some(PERSON), true)]);
     let names = crate::told::Names::default();
     let all = crate::asked::page_of_all(&mut store, None, &names, NOW).unwrap();
     assert_eq!(all.text.matches(hidden).count(), 2, "{}", all.text);
