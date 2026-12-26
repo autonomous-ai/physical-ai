@@ -140,7 +140,7 @@ enum Judged {
 }
 
 /// What the mind says of this pause.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy)]
 enum Asked {
     /// Not asked, or it can't say: how it sounded decides.
     Nobody,
@@ -237,12 +237,7 @@ impl Turn {
     /// open. Nobody can say: how it sounded decides. A later answer about the same pause takes the place of each, and
     /// one about any other says nothing.
     pub fn judged(&mut self, until_us: u64, finished: Finished) {
-        eprintln!(
-            "DBG judged {finished:?} of {until_us}, in pause: {}",
-            self.in_pause(until_us).is_some()
-        );
         if let Some(open) = self.in_pause(until_us) {
-            eprintln!("DBG quiet {}", open.quiet);
             open.asked = match (finished, open.asked) {
                 (Finished::Yes, _) => Asked::Yes,
                 (Finished::No, _) => Asked::No,
@@ -369,10 +364,6 @@ impl Turn {
             Asked::Yes => true,
         };
         if over || longest {
-            eprintln!(
-                "DBG ended at quiet {} ends_at {ends_at} longest {longest} asked {:?}",
-                open.quiet, open.asked
-            );
             let spoke_us = open.spoke_us;
             self.judge.cancel();
             self.open = None;
