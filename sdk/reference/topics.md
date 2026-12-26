@@ -7653,6 +7653,7 @@ Fields of `HearingLine` (`crates/msgs/src/brain_v3.rs`):
 | `start_us` | integer | µs | When the person began it. |
 | `words` | string (may be absent) | — | What was said. |
 | `until_us` | integer (may be absent) | µs | On a line not final yet, at a pause: `words` are all that whoever began the line had said by this moment, and they have said nothing since. |
+| `unwritten` | boolean (may be absent) | — | With `until_us`: they went on after `words`, and nothing of it was written (contract 0.285). |
 | `sound` | object, see [`HeardSound`](#type-heardsound) (may be absent) | — | How it sounded, with the final line. |
 | `opened` | one of `person`, `touch`, `computer`, `typed` (may be absent) | — | Who opened the line: a fact, not a judgment (contract 0.114). |
 | `care` | boolean (may be absent) | — | It belongs to a care turn (contract 0.121): its words say a person might harm themselves, or ask who they can call soon after such words. |
@@ -7677,6 +7678,7 @@ Example values (made up from the type, not from a lamp):
   "start_us": 1,
   "words": "example",
   "until_us": 1,
+  "unwritten": true,
   "sound": {
     "for_ms": 1,
     "over_room_db": 1,

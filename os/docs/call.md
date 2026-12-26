@@ -245,7 +245,9 @@ answer goes to the voice on `call/pause`: the line ends there, or stays open. Af
 again while they stay quiet, and told how often it has waited and how long that has been. From then on it has a third
 answer beside "done" and "go on waiting" (`at_a_longer_pause.md`): it is time to say something. That ends the line as
 "done" does, and the talk answers the words there are ("Who wrote what?"), so nobody who trails off, or whose last word
-speech to text lost, stands before a silent lamp. The second is kept: a line over with the
+speech to text lost, stands before a silent lamp. If they went on after the words and speech to text wrote nothing for
+it (`unwritten`), it is told that too, from the first ask on: the last word of a whole sentence may be missing. The
+second is kept: a line over with the
 same words is settled by it. With no model in reach it says `not_known`, and the sound decides.
 
 ## A typed line
