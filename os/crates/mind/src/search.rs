@@ -57,9 +57,9 @@ weather, today's news, a score, opening hours, a price, who holds an office. One
 the place when it matters. The search doesn't know what day it is: \"now\" and \"today\" mean \
 nothing to it, so for how things stand now the query needs the day, the month and the year. It \
 doesn't know where you are either: for what differs from country to country, like a price, the \
-query names the country. Search at once when asked; never offer to search or ask first. \
-What it finds comes a little later, and you tell it then. Never search a place you guessed: if you \
-aren't sure which place they mean, ask first.";
+query names the country. Asked for such a thing you search at once, and don't offer to. The one \
+thing you ask first is which place they mean, when you can't tell: never search a place you guessed. \
+What it finds comes about a second later, and you tell it then.";
 
 /// What is added to [`DESCRIPTION`] while an area is set (`setup/place`). The area's name isn't told:
 /// it goes to the model with a search that is about here, and with no other line.
@@ -70,8 +70,8 @@ with no other place named.";
 /// What is added to [`DESCRIPTION`] where the call says itself what they hear meanwhile ([`say_of`]).
 /// The words and the call were two things of the model's: of 20 look-ups by voice it said 12 times that it
 /// looks, and in 5 of those it had called nothing (the test lamp, 26 Dec).
-pub const SAYS: &str = " While it looks they hear your `say`, so the call is all you write: words \
-that you are looking, with no call, look nothing up.";
+pub const SAYS: &str = " The few words that go with this call are its `say`, which they hear while it \
+looks, so you write none beside it: words that you are looking, with no call, look nothing up.";
 
 /// How the model is to tell what was found.
 pub const TELLING: &str = "Say what you found in a sentence or two. A price you find may be out of \
@@ -93,8 +93,9 @@ pub fn tool(placed: bool, says: bool) -> Value {
     if says {
         description.push_str(SAYS);
         properties["say"] = json!({"type": "string",
-            "description": "What they hear now: a few words of yours that you are looking, that fit \
-                what they asked. Nothing is found yet, so no answer and no guess."});
+            "description": "What they hear meanwhile: two to four words of yours. More than that is \
+                still being said when you have the answer, and holds it up. Nothing is found yet, so no \
+                answer and no guess."});
         required.push("say");
     }
     json!({"type": "function", "function": {
