@@ -809,7 +809,8 @@ pub struct SkillListed {
     /// (`tasks/request {skill}`), never on `skills/run`. Absent is no.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub page: bool,
-    /// When it last did what it is for, by the wall clock in milliseconds, whoever asked for it (contract 0.326). Absent for one that hasn't, and for a page, whose work is `pai-tasks`'.
+    /// When it last did what it is for, by the wall clock in milliseconds, whoever asked for it
+    /// (contract 0.326). Absent for one that hasn't, and for a page, whose work is `pai-tasks`'.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub did_ms: Option<u64>,
     /// Its own time, while it is on. Absent for a skill without a set time.

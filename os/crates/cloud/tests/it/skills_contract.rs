@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 use std::fs;
 use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 /// pai-skills' `skills/state` and `skills/catalog` on a bus of its own
 /// under `root`, answered from `root` as its state folder and from `folder`
