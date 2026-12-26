@@ -13,21 +13,27 @@ KINDS = {"phone": (PHONE, 0), "to oneself": (SELF, 0), "a pet": (PET, 0), "radio
 W, R = os.environ.get("W"), os.environ.get("R", "d"); Q = loop.question(f"{H}/wordings/{W}.md" if W else None)
 ROOT, KEY = os.environ["LAMP_SENSOR_RELAY_BASE"], os.environ["LAMP_SENSOR_RELAY_KEY"]; route, model = {"q": ("qwen/v1", "qwen/qwen4-35b-a3b"), "d": ("deepseek", "deepseek-flash")}[R]
 URL = re.sub(r"/v1/(deepseek|qwen/v1)/chat", f"/v1/{route}/chat", ROOT)
-def ask(text):
-    b = {"model": model, "messages": [{"role": "system", "content": Q}, {"role": "user", "content": text}], "temperature": 0, "max_tokens": 8} | ({"thinking": {"type": "disabled"}} if R == "d" else {"chat_template_kwargs": {"enable_thinking": False}})
-    for n in range(3):
-        try: return re.findall("[a-z]+", json.load(urllib.request.urlopen(urllib.request.Request(URL, json.dumps(b).encode(), {"Content-Type": "application/json", "User-Agent": "alone", "Authorization": "Bearer " + KEY}), timeout=40))["choices"][0]["message"]["content"].lower())[0]
-        except urllib.error.HTTPError as e:
-            if e.code in (402, 429): print("stopped", e.code); os._exit(1)
-            time.sleep(1)
-        except Exception: time.sleep(1)
-    return "none"
+def asker(R, W):
+    route, model = {"q": ("qwen/v1", "qwen/qwen4-35b-a3b"), "d": ("deepseek", "deepseek-flash")}[R]; Q = loop.question(f"{H}/wordings/{W}.md" if W else None); URL = re.sub(r"/v1/(deepseek|qwen/v1)/chat", f"/v1/{route}/chat", ROOT)
+    def ask(text):
+        b = {"model": model, "messages": [{"role": "system", "content": Q}, {"role": "user", "content": text}], "temperature": 0, "max_tokens": 8} | ({"thinking": {"type": "disabled"}} if R == "d" else {"chat_template_kwargs": {"enable_thinking": False}})
+        for n in range(3):
+            try: return re.findall("[a-z]+", json.load(urllib.request.urlopen(urllib.request.Request(URL, json.dumps(b).encode(), {"Content-Type": "application/json", "User-Agent": "alone", "Authorization": "Bearer " + KEY}), timeout=40))["choices"][0]["message"]["content"].lower())[0]
+            except urllib.error.HTTPError as e:
+                if e.code in (402, 429): print("stopped", e.code); os._exit(1)
+                time.sleep(1)
+            except Exception: time.sleep(1)
+        return "none"
+    return ask
+ask = asker(R, W); again = asker(os.environ.get("R2", R), os.environ.get("W2", W))  # who is asked once more
 def one(job):
     kind, before, line = job; rows, at = [], 0.0
     for who, words in before: at += 1.2 + loop.long_s(words); rows.append(loop.Row(who, words, at))
-    text = loop.told("today", rows, "A" if kind != "radio" else "D", line, at + 1.5 + loop.long_s(line)); first = ask(text)
+    text = loop.told("today", rows, "A" if kind != "radio" else "D", line, at + 1.5 + loop.long_s(line))
+    if os.environ.get("FIRST") and kind != "radio": h, e = text.rsplit("\n", 1); text = f"{h}\n{os.environ['FIRST']}\n{e}"
+    first = ask(text)
     if first == "lamp": return kind, line, first, first
-    head, ears = text.rsplit("\n", 1); return kind, line, first, ask(f"{head}\n{os.environ.get('SAY', 'Nobody has answered it, for 3 s.')}\n{ears}")
+    head, ears = text.rsplit("\n", 1); return kind, line, first, again(f"{head}\n{os.environ.get('SAY', 'Nobody has answered it, for 3 s.')}\n{ears}")
 jobs = [(k, b, l) for k, (ls, _) in KINDS.items() for b, l in ls] * int(os.environ.get("RUNS", 2))
 with cf.ThreadPoolExecutor(2) as x: out = list(x.map(one, jobs))
 print(route, W or "as built", "| kind | n | the lamp's at first | after the second look |")

@@ -113,6 +113,13 @@ def request():
     lines = "".join(f"\n- {line}" for line in by_itself())
     before = full_day.CLOCK.sub(full_day.NOW, before); assert before.count(full_day.MOMENT) == 1
     body["messages"][0]["content"] = before.replace(full_day.MOMENT, full_day.pages() + full_day.MOMENT) + full_day.recalled() + lines + aware + after
+    if os.environ.get("MOMENT"):  # Builder #2's d104bf3dbe
+        text, before_this = body["messages"][0]["content"], "- They ask for a happy wiggle."
+        assert text.count(before_this) == 1, "the opening has no such moment"
+        more = "- They ask what you told them about something. You call recall with its words, and then you tell them what you said.\n"
+        if os.environ["MOMENT"] == "1":
+            more += "- They ask what they wanted you to remember yesterday. You call recall with that day alone, and then you tell them all of it.\n"
+        body["messages"][0]["content"] = text.replace(before_this, more + before_this)
     return {**body, "model": os.environ["TALK"], "stream": False}
 
 
@@ -152,7 +159,7 @@ def play(line):
 def main():
     rows = []
     for run in range(int(os.environ.get("RUNS", "3"))):
-        for line in ASKED:
+        for line in os.environ["LINES"].split("|") if os.environ.get("LINES") else ASKED:
             row = {"run": run, "line": line}
             try:
                 row.update(play(line))
