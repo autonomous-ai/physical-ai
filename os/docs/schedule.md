@@ -27,6 +27,14 @@ Only `pai-tasks` can ask for `get_skill` with the store, id and delivery. It get
 It sends `ack_skill` after saving the task. If the answer is lost, the same occurrence keeps its task id on retry.
 The normal task result goes to the talker. No part says the instruction as a reminder.
 
+When the start is refused, `pai-tasks` sends the reason code in `skill_blocked` and tries the next pending skill.
+The talker reads `skill_news` for the person present and sends `skill_told` once they hear it.
+The refusal and its receipt belong to that occurrence. Both survive a restart. Neither completes the work.
+Once the agent can take the job, the usual acknowledgement advances the schedule and clears that news.
+
+Before the work is due, `schedule/next` gives the talker its name, time, repeat flag and id so the person can ask about it or cancel it.
+The full instruction stays in the private store.
+
 A weekday repeat uses Monday through Friday in the time zone where it was set.
 A repeat that fell due while the lamp was off comes up once on return and advances to the next future time after acknowledgement.
 The list shows the skill by name. Cancellation removes a future run and forgetting the person removes their schedules.
@@ -1637,7 +1645,7 @@ ask is said in plain ones ("You have a reminder." or "Your timer is done.",
 and the person's text), from a clip the voice rendered while its speech
 service answered ([offline.md](offline.md#timers-and-reminders-with-no-link)).
 
-`schedule/due` names the oldest alone, so with more than one due the mind reads the others from
+`schedule/due` names the oldest spoken item alone, so with more than one due the mind reads the others from
 `schedule/call` (`list`, `pending_only`) and has them all told in one telling. Each is still let go by
 itself: when the next one is the oldest, the model is asked whether the words already heard told it
 (and is given what else they were to tell, so that "the pasta" isn't taken for "the pasta sauce"),
@@ -1660,8 +1668,8 @@ Reminders skill asked for it. Both are gone.
 ## What is still to come
 
 `schedule/next` (`pai_msgs/ScheduleNext` version 1, **Latest**, each second and at once on a
-change, good for 3 seconds; contract [0.189](contract/0.189.md)) is the list of the timers and
-reminders still to come, the soonest first: `{items[<=16]{id, kind, text, person, set_unix_ms,
+change, good for 3 seconds; contracts [0.189](contract/0.189.md) and [0.329](contract/0.329.md)) lists upcoming
+timers, reminders and skills in order. The fields are `{items[<=16]{id, kind, text, person, set_unix_ms,
 due_unix_ms, due_local, again}, more}`. `more` counts those past the sixteenth. One that is due
 has left it and is `schedule/due`'s. An empty list says that none is set; while the storage
 worker doesn't progress nothing is said, so no old list is taken for today's.

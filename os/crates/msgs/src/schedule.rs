@@ -184,21 +184,22 @@ impl ScheduleDue {
     }
 }
 
-/// What a kept item is: a time from now, or a time of day.
+/// What the person wants at the given time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ScheduledKind {
     Timer,
     Reminder,
+    Skill,
 }
 
-/// A timer or reminder still to come (contract 0.189).
+/// A timer, reminder or skill still to come (contracts 0.189 and 0.329).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ScheduledItem {
     /// The number a change or a cancel names it by.
     pub id: u64,
     pub kind: ScheduledKind,
-    /// The person's own words for it.
+    /// The person's own words for a timer or reminder, or the name of a scheduled skill.
     pub text: String,
     /// Memory's id of who set it ([`crate::known::is_person_id`]). Absent when nobody could tell:
     /// it is everyone's.
@@ -214,7 +215,7 @@ pub struct ScheduledItem {
     pub again: bool,
 }
 
-/// The timers and reminders still to come, the soonest first. One that is due is
+/// Timers, reminders and skills still to come, the soonest first. One that is due is
 /// [`ScheduleDue`]'s. It holds people's words, so it stays on the lamp
 /// ([`crate::STAYS_ON_THE_LAMP`]) and no skill reads it. An empty list says that none is set.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

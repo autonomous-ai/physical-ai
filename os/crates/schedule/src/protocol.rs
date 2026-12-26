@@ -87,6 +87,22 @@ pub enum Request {
         id: u64,
         delivery: u64,
     },
+    /// A refused start stays due. Only the first refusal needs telling.
+    SkillBlocked {
+        store_id: String,
+        id: u64,
+        delivery: u64,
+        why: String,
+    },
+    SkillNews {
+        store_id: String,
+        after_id: u64,
+    },
+    SkillTold {
+        store_id: String,
+        id: u64,
+        delivery: u64,
+    },
     AckSkill {
         guard: Guard,
         id: u64,
@@ -152,7 +168,7 @@ impl Request {
     pub fn reads(&self) -> bool {
         matches!(
             self.name(),
-            "status" | "list" | "list_set" | "get" | "get_skill"
+            "status" | "list" | "list_set" | "get" | "get_skill" | "skill_news"
         )
     }
 
@@ -165,6 +181,9 @@ impl Request {
             Self::Set { .. } => "set",
             Self::SetSkill { .. } => "set_skill",
             Self::GetSkill { .. } => "get_skill",
+            Self::SkillBlocked { .. } => "skill_blocked",
+            Self::SkillNews { .. } => "skill_news",
+            Self::SkillTold { .. } => "skill_told",
             Self::AckSkill { .. } => "ack_skill",
             Self::Cancel { .. } => "cancel",
             Self::Snooze { .. } => "snooze",
