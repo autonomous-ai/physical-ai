@@ -67,11 +67,17 @@ pub(crate) struct Come {
     by: f32,
     /// As another height is gone to ([`Self::along`]): how much of it is left by the way there, eased.
     way: Option<f32>,
+    /// And how much of it there was as it set off, eased.
+    whole: f32,
 }
 
 impl Come {
     #[cfg(test)]
-    pub(crate) const WHOLE: Self = Self { by: 1.0, way: None };
+    pub(crate) const WHOLE: Self = Self {
+        by: 1.0,
+        way: None,
+        whole: 1.0,
+    };
 
     fn eased(by: f32) -> f32 {
         by * by * (3.0 - 2.0 * by)
@@ -98,6 +104,7 @@ impl Come {
         *self = Self {
             by: (self.at() + by).clamp(0.0, 1.0),
             way: None,
+            whole: 0.0,
         };
     }
 
@@ -106,18 +113,23 @@ impl Come {
     /// By its own time alone it was gone before the height had begun to come down, and a lamp asked
     /// lower first rose. Never quicker than that time, for a way that is short.
     pub(crate) fn along(&mut self, left: f32, step: f32) {
+        if self.way.is_none() {
+            self.whole = Self::eased(self.by);
+        }
         self.way = Some(self.way.unwrap_or(Self::eased(self.by)) * left);
         self.by = (self.by - step / EASE_SECONDS).max(0.0);
     }
 
-    /// Turned back on the way to another height before it got there: by `more` of the way than a step
-    /// before, so that the arm comes back as it went. What went by its own time stays gone.
-    pub(crate) fn back(&mut self, more: f32) {
-        let there = (Self::eased(self.at()) * more).min(1.0);
-        *self = Self {
-            by: 0.0,
-            way: Some(there),
-        };
+    /// Turned back to the height it came from before it was at the other: `left` of the way that was
+    /// there a step before is there now, and as much of what it had lost is still missing. So the arm
+    /// comes back as it went, and is in its seat as it is back at its height. Never quicker than
+    /// it settles by itself, for a way that is short: the rest of it comes after.
+    pub(crate) fn back(&mut self, left: f32, step: f32) {
+        let there = Self::eased(self.at());
+        let by_the_way = self.whole - (self.whole - there) * left;
+        let by_time = Self::eased((self.at() + step / (2.0 * EASE_SECONDS)).min(1.0));
+        self.way = Some(by_the_way.min(by_time));
+        self.by = 0.0;
     }
 
     pub(crate) fn is_out(&self) -> bool {
@@ -195,9 +207,9 @@ impl Breath {
         self.come.along(left, step);
     }
 
-    /// It turned back on that way, `more` as [`Come::back`] has it.
-    pub fn back(&mut self, more: f32) {
-        self.come.back(more);
+    /// It turned back on that way, `left` as [`Come::back`] has it.
+    pub fn back(&mut self, left: f32, step: f32) {
+        self.come.back(left, step);
     }
 
     /// How far under its asked height the arm is now, as a share of its way

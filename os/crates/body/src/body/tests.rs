@@ -5385,6 +5385,46 @@ fn asked_down_for_a_moment_it_keeps_its_seat() {
     }
 }
 
+/// Asked to another height and back at any moment, also on the very step it arrives, it never jumps into
+/// its seat (Reviewer 4 on #12964): it goes hardly quicker than as it gets up.
+#[test]
+fn turned_back_at_any_moment_it_never_jumps_into_its_seat() {
+    let sits = |_| {
+        let asked = breathes(None).map(|asked| crate::breath::Asked {
+            rest: Some(0.0),
+            ..asked
+        });
+        (Mood::Resting, asked, false)
+    };
+    // The most its shoulder's goal goes in one step within `seconds`.
+    let quickest = |seen: &At<u16>, seconds: std::ops::Range<u64>| {
+        let seen = seen
+            .iter()
+            .filter(|(at, _)| seconds.contains(&at.as_secs()));
+        let seen: Vec<_> = seen.map(|(_, shoulder)| *shoulder).collect();
+        let steps = seen.windows(2).map(|two| two[0].abs_diff(two[1]));
+        steps.max().unwrap()
+    };
+    // Spoken to, it gets up from its fold.
+    let spoken_to = |_| (Mood::Listening, None, false);
+    let (_, rises, _) = shifting_run(spoken_to, 25, false, |_| Some(1.0), None);
+    let rise = quickest(&rises, 0..20);
+    for lower in [0.5, 0.95] {
+        for back in (100..3_000).step_by(20) {
+            let height = move |at: Duration| {
+                let away = (18_000..18_000 + back).contains(&at.as_millis());
+                Some(if away { lower } else { 1.0 })
+            };
+            let (_, seen, _) = shifting_run(sits, 25, true, height, None);
+            let most = quickest(&seen, 18..24);
+            assert!(
+                most <= rise + rise / 2,
+                "to {lower}, back after {back} ms: {most} in a step, getting up {rise}"
+            );
+        }
+    }
+}
+
 /// #12872: the lamp's own thinking can have it sit another way (`shift`,
 /// contract 0.148). It leaves its posture, settles into another and keeps
 /// that one. Asked as it listens to someone, it waits until that is over, so

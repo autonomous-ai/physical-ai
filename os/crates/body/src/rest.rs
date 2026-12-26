@@ -102,9 +102,9 @@ impl Rest {
         self.leaving &= !self.come.is_out();
     }
 
-    /// It turned back on that way, `more` as [`Come::back`] has it.
-    pub fn back(&mut self, more: f32) {
-        self.come.back(more);
+    /// It turned back on that way, `left` as [`Come::back`] has it.
+    pub fn back(&mut self, left: f32, step: f32) {
+        self.come.back(left, step);
     }
 
     /// How far down each joint is now.

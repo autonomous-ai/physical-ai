@@ -8854,9 +8854,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let mut rest = crate::rest::Rest::new(standing.map_or(0, |up| up.idle_seed));
     // The height it goes to, and the one it was at a step ago, as the arm's way (`smooth`).
     let (mut going_to, mut lift_before) = (0.0f32, 0.0f32);
-    // The height it was at when it last stood still, where it sits and breathes as it does; and the one
-    // it went to from there.
-    let (mut sat_at, mut away_to) = (0.0f32, 0.0f32);
+    // The height it was at when it last stood still, where it sits and breathes as it does.
+    let mut sat_at = 0.0f32;
     // A shoulder and an elbow taken from a hand's hold into the lean: how
     // far from the pose they are, and whether the hand is above that.
     let mut lean_kept: [Option<(f32, bool)>; 2] = [None; 2];
@@ -11759,24 +11758,18 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             let way = |lift: f32| (going_to - lift).abs();
             let lift = smooth(stand);
             // What is kept where it is keeps all it has, and eases out by its own time after.
-            let before = std::mem::replace(&mut lift_before, lift);
-            let was = way(before);
-            if was == 0.0 {
-                sat_at = lift;
-            }
+            let was = way(std::mem::replace(&mut lift_before, lift));
             if (!kept || leaving.is_some()) && was > 0.0 {
                 // To another height: what it sat and breathed under the last one goes with the way there.
                 // Turned back on that way, as by a sleep of a moment, it comes back with it: gone for
                 // good on so short a way, the lamp stood up and sat down again.
+                let left = (way(lift) / was).min(1.0);
                 if going_to != sat_at {
-                    away_to = going_to;
-                    let left = (way(lift) / was).min(1.0);
                     breath.along(left, step);
                     rest.along(left, step);
                 } else {
-                    let more = ((lift - away_to) / (before - away_to)).max(1.0);
-                    breath.back(more);
-                    rest.back(more);
+                    breath.back(left, step);
+                    rest.back(left, step);
                 }
             } else if !kept || leaving.is_some() {
                 breath.step(
@@ -11794,6 +11787,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     Some(energy) if shifts && mood == Mood::Resting => rest.step(energy, step),
                     Some(_) => {}
                 }
+            }
+            if way(lift) == 0.0 {
+                sat_at = lift;
             }
             let (under, down) = (breath.under(), rest.down());
             for (index, goal) in arm_goals.iter_mut().enumerate() {
