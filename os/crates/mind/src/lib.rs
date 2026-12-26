@@ -3879,8 +3879,7 @@ impl Mind {
             Ok(Ok(seen)) => {
                 let world = self.world().await;
                 let there = there.map(|(there, _)| there);
-                let told =
-                    see::told(&seen.glimpse, part, line.said_us(), there, world.as_ref());
+                let told = see::told(&seen.glimpse, part, line.said_us(), there, world.as_ref());
                 let bytes = seen.jpeg.len();
                 answer.pictures.insert(call.id.clone(), seen.jpeg);
                 (told, bytes)

@@ -171,7 +171,10 @@ mod tests {
         assert_eq!(part_of(&json!({"say": "Hm."})), Ok(None));
         assert_eq!(ask_of(None), json!({"longest": 640}));
         let part = part_of(&json!({"closer": "bottom right"})).unwrap();
-        assert_eq!(ask_of(part), json!({"longest": 640, "part": "bottom right"}));
+        assert_eq!(
+            ask_of(part),
+            json!({"longest": 640, "part": "bottom right"})
+        );
         assert!(pai_msgs::camera_glimpse::asked(&ask_of(part)).is_some());
         let seen = Glimpse {
             width: 640,

@@ -428,7 +428,11 @@ mod tests {
     #[test]
     fn a_part_is_cut_from_the_frame_at_its_own_size() {
         let frame = jpeg(1280, 960);
-        for (name, red, blue) in [("left", true, false), ("right", false, true), ("top", true, true)] {
+        for (name, red, blue) in [
+            ("left", true, false),
+            ("right", false, true),
+            ("top", true, true),
+        ] {
             let part = Part::named(name);
             let (said, picture, _) = glimpse(&frame, 640, part, 5, 6).unwrap();
             assert_eq!((said.width, said.height, said.at_us), (640, 480, 5));

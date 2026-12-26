@@ -9237,10 +9237,8 @@ async fn the_talk_reads_the_picture_itself_and_no_record_has_it() {
 async fn the_talk_says_that_it_looks_and_leans_in_to_what_is_small() {
     let model = Scripted::new(vec![
         Turn::says(&[]).calling(see::NAME, json!({"say": "Let me look."})),
-        Turn::says(&["Hm, closer. "]).calling(
-            see::NAME,
-            json!({"say": "Let me look.", "closer": "right"}),
-        ),
+        Turn::says(&["Hm, closer. "])
+            .calling(see::NAME, json!({"say": "Let me look.", "closer": "right"})),
         Turn::says(&["It's by the plant."]),
     ]);
     let given = Given {
@@ -9262,9 +9260,8 @@ async fn the_talk_says_that_it_looks_and_leans_in_to_what_is_small() {
     let asked = model.asked();
     assert_eq!(asked[1].messages[2]["content"], "Let me look.");
     let had = |at: usize| asked[at].messages.last().unwrap()["content"].clone();
-    let told = |at: usize| {
-        serde_json::from_str::<Value>(had(at)[0]["text"].as_str().unwrap()).unwrap()
-    };
+    let told =
+        |at: usize| serde_json::from_str::<Value>(had(at)[0]["text"].as_str().unwrap()).unwrap();
     assert!(told(1).get("closer").is_none(), "{}", told(1));
     assert_eq!(told(2)["closer"], "right");
     for (at, jpeg) in [(1, "desk "), (2, "desk right")] {
