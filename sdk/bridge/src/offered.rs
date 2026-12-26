@@ -591,7 +591,10 @@ mod tests {
         );
         // A `lamp/` name of an old program is its `robot/` one here: the wire translates both ways.
         let gone: Vec<_> = (of("services").into_iter())
-            .filter(|name| !SERVICES.contains(&pai_bus::compat::topic_for(name, true)))
+            .filter(|name| {
+                let ours = pai_bus::compat::topic_for(name, true);
+                !(crate::services::Service::ALL.iter()).any(|service| service.name() == ours)
+            })
             .collect();
         assert!(
             gone.is_empty(),
