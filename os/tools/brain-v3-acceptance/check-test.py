@@ -3326,7 +3326,7 @@ def made_moments_test():
         r.add(19.5, "act/request", {"id": "s-1-0", "from": "thought", "action": {"kind": "act", "what": "happy_wiggle"}})
         r.add(21.0, "robot/outcome", {"who": "body", "what": "act", "ask": "s-1-0", "outcome": "did"})
         if told:
-            r.add(40.0, "world/events", {"kind": "music_began", "at_us": 40_000_000})
+            r.add(40.0, "world/state", {"heard": {"music_playing_s": 10}})
         r.add(40.0 + after_s, "act/request", {"id": "s-2-0", "from": who, "action": {"kind": "act", "what": act}})
         r.add(43.0 + after_s, "robot/outcome", {"who": "body", "what": "act", "ask": "s-2-0", "outcome": ended})
         r.files = {"cases.json": json.dumps({"cases": [{"moment": "pat", "act": "happy_wiggle"}, {"moment": "music", "act": "sway"}]})}

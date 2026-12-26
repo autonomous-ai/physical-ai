@@ -6130,7 +6130,9 @@ def moment_told(name, m):
     if name in ("drink", "eat", "yawn", "stretch", "celebrate"):
         field = {"drink": "drank_seen", "eat": "ate_seen"}.get(name, f"{name}_seen")
         return m.topic == "humans/doing_more" and (p.get(field) or 0) > 0
-    kind = {"laugh": "laughed", "music": "music_began", "leaves": "left", "back": "arrived"}[name]
+    if name == "music":
+        return m.topic == "world/state" and (p.get("heard") or {}).get("music_playing_s") is not None
+    kind = {"laugh": "laughed", "leaves": "left", "back": "arrived"}[name]
     return m.topic == "world/events" and p.get("kind") == kind
 
 
@@ -6142,7 +6144,7 @@ def scene_made_moments(messages, report, args, requests):
     """Each moment is told to the thinking, which has no skill and no trigger for it, and the act it asks for is played."""
     asks = [m for m in on(messages, "act/request") if m.payload.get("from") == "thought" and asks_move(m)]
     ends, before = on(messages, "robot/outcome"), 0
-    facts = sorted((m for topic in ("controls/pet", "humans/doing_more", "world/events") for m in on(messages, topic)), key=lambda m: m.n)
+    facts = sorted((m for topic in ("controls/pet", "humans/doing_more", "world/events", "world/state") for m in on(messages, topic)), key=lambda m: m.n)
     for case in the_cases(report, args):
         name, act = case["moment"], case["act"]
         told = next((m for m in facts if m.n > before and moment_told(name, m)), None)
@@ -6567,7 +6569,7 @@ def scene_seam_need_focus(messages, report, args, requests):
 # The changes in the room that are news to the stream (`WorldEventKind::starts_a_step`, `docs/thought.md`). `world/events` also tells how
 # a line is being spoken and how the room sounds: about 95 of those came in a minute of `seam-need-focus` (Brain Loop, #12831
 # c8031911183), and with them counted no history could ever grow too much.
-NEWS = ("arrived", "left", "face_came", "facing", "touch", "called", "laughed", "hand_raised", "sudden_sound", "music_began")
+NEWS = ("arrived", "left", "face_came", "facing", "touch", "called", "laughed", "hand_raised", "sudden_sound")
 
 
 def happened(messages, start_us, end_us):

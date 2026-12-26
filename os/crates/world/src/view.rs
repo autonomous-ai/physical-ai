@@ -1045,25 +1045,16 @@ impl World {
             return;
         }
         if score > MUSIC_ABOVE {
-            let held = |music: &MusicSeen| {
-                music.last.saturating_sub(music.since) >= WorldHeard::MUSIC_HELD_S * 1_000_000
-            };
             let music = playing.get_or_insert(MusicSeen {
                 since: at_us,
                 last: at_us,
                 missed: None,
                 styles: Vec::new(),
             });
-            let told = held(music);
             music.last = at_us;
             music.missed = None;
             if !styles.is_empty() {
                 music.styles = styles.to_vec();
-            }
-            if !told && held(music) {
-                let since = music.since;
-                self.grown
-                    .event_since(WorldEventKind::MusicBegan, at_us, None, since, None);
             }
         } else if let Some(music) = playing {
             let missed = *music.missed.get_or_insert(at_us);
