@@ -753,7 +753,7 @@ async fn a_step_is_published_and_kept_as_one_line() {
     assert!(
         asked[0]
             .words
-            .contains("It is 09:32 on Tuesday.\nA routine due now, from their page: - 09:30 mon-fri: coffee\nThe picture: {\"people_in_view\":1}")
+            .contains("It is 09:32 on Tuesday.\nA routine due now, from their page: - 09:30 mon-fri: coffee\nWhat your senses tell you of the room: {\"people_in_view\":1}")
     );
     // The history holds when it was and its record, without the picture; the next step is sent when.
     let history = stream.history();
@@ -4362,7 +4362,7 @@ async fn a_quiet_moment_says_nothing_new_and_tells_its_own_notes() {
     );
     assert!(
         words.contains(
-            "Notes you wrote in the last 10 minutes:\n  - 0 s ago: \"he likes green tea\"\n"
+            "Notes you asked to be kept in the last 10 minutes:\n  - 0 s ago: \"he likes green tea\"\n"
         ),
         "{words}"
     );
@@ -4382,7 +4382,7 @@ async fn a_quiet_moment_says_nothing_new_and_tells_its_own_notes() {
     stream.poll(10_000_000, &awake(), Fresh::default());
     until_said(&mut stream, 10_000_001, &awake()).await;
     let words = model.asked().last().unwrap().words.clone();
-    assert!(!words.contains("Notes you wrote"), "{words}");
+    assert!(!words.contains("Notes you asked to be kept"), "{words}");
 }
 
 /// Steps to which nothing new came and which do the same fold into one entry, with their count, their
@@ -5432,7 +5432,7 @@ async fn each_moment_carries_how_long_in_words() {
     let words = &model.asked()[0].words;
     assert!(
         words.contains(
-            "The picture: {\"people_in_view\":1}\nSomeone has been here with you for 1 min.\n"
+            "What your senses tell you of the room: {\"people_in_view\":1}\nSomeone has been here with you for 1 min.\n"
         ),
         "{words}"
     );
@@ -6753,6 +6753,91 @@ async fn what_was_looked_up_is_told_in_the_next_step_and_stays() {
     until_said(&mut stream, 6_000_000, &awake()).await;
     let newest = model.asked().last().unwrap().words.clone();
     assert!(!newest.contains("looked up"), "{newest}");
+}
+
+/// A look-up asked for is told until something comes of it, and beside it, or beside its lamp's voice or a move
+/// that failed, no moment says that nothing happened. A timer's line is nobody's to answer.
+#[tokio::test]
+async fn what_is_under_way_and_what_came_are_never_told_as_nothing() {
+    use crate::lookup::{Ask, Found};
+    use crate::stream::{Did, Said};
+    let head = RECORD.split("actions:").next().unwrap();
+    let asks = format!("{head}actions:\n- web_search: small blue bird\n");
+    let rests = format!("{head}actions: none\n");
+    let mut turns = vec![Turn::says(&[&asks])];
+    turns.extend((0..4).map(|_| Turn::says(&[&rests])));
+    let model = Scripted::new(turns);
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    stream.poll(1_000_000, &awake(), Fresh::default());
+    let out = until_said(&mut stream, 2_000_000, &awake()).await;
+    let [Out::Step(step, _)] = out.as_slice() else {
+        panic!("{out:?}");
+    };
+    let ask = Ask {
+        id: format!("{}-0", step.id),
+        words: "small blue bird".into(),
+        withheld: false,
+    };
+    // Each step as it starts, the last one's answer in.
+    let mut told = async |now_us: u64, fresh: Fresh| {
+        stream.poll(now_us, &awake(), fresh);
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        model.asked().last().unwrap().words.clone()
+    };
+    let looks = "you are looking up \"small blue bird\" on the web (nothing has come back yet)";
+    let words = told(10_000_000, Fresh::default()).await;
+    assert!(
+        words.contains(looks) && !words.contains("Nothing new"),
+        "{words}"
+    );
+    assert!(words.contains("No picture comes with this moment.\n"));
+    let came = Fresh {
+        found: vec![Found {
+            at_us: 19_000_000,
+            ask,
+            came: Err(crate::lookup::why::NOTHING),
+        }],
+        ..Fresh::default()
+    };
+    let words = told(20_000_000, came).await;
+    assert!(
+        words.contains("you looked up \"small blue bird\" on the web: nothing found")
+            && !words.contains(looks)
+            && !words.contains("Nothing new"),
+        "{words}"
+    );
+    let failed = Fresh {
+        did: vec![Did {
+            at_us: 29_000_000,
+            ask: "s1-0".into(),
+            what: "move.nod".into(),
+            went: "failed".into(),
+        }],
+        ..Fresh::default()
+    };
+    let words = told(30_000_000, failed).await;
+    assert!(
+        words.contains("move.nod (failed)") && !words.contains("Nothing new"),
+        "{words}"
+    );
+    let rang = Fresh {
+        said: vec![Said {
+            at_us: 39_000_000,
+            text: "Your tea is ready.".into(),
+            cut: false,
+            heard: None,
+            ask: None,
+            own: false,
+        }],
+        ..Fresh::default()
+    };
+    let words = told(40_000_000, rang).await;
+    assert!(
+        words.contains("Your tea is ready.")
+            && !words.contains("nobody has answered yet")
+            && words.contains("The last words here, 1 s ago, were said in your voice for a timer"),
+        "{words}"
+    );
 }
 
 /// A talk that tells a look-up names it by its words, and goes out with its id: the voice reads the pages
