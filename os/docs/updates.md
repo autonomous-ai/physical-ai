@@ -1427,9 +1427,12 @@ each under the quiet rule. A round
    Not run with `--apply off`.
 7. **The quiet moment.** Before anything is switched: the voice says on
    the bus that it is resting (`voice/state`, said once a second, at most
-   3 s old), nothing was heard or said (`hearing/line` with words, `voice/line`) and the
+   3 s old), it said nothing (`voice/line`), nobody was in the middle of a line of a
+   talk with it (`world/state`: a talk is open and the line isn't over) and the
    voice was in no other state for 45 s, and the program has watched that
-   long. Listening means it hears someone, so only resting is quiet. A
+   long. Only resting is quiet. People who talk to each other, or a television,
+   hold nothing up, nor does a `pai-world` that says nothing: the build that
+   mends it has to come through. A
    lamp asleep or muted for privacy says no state, only its mute
    (`gate/muted`, once a second, at most 3 s old, #3770): muted, with the
    reason `sleep` or none, is quiet at once, since its microphones are

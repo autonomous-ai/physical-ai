@@ -2330,11 +2330,10 @@ impl IntoIterator for Fates {
 /// What V1's anti-tip rule ([`crate::cog`]) did in a run.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize)]
 pub struct Tipping {
-    /// Times steps were cut short so the lamp would not lean back past
-    /// its ceiling; a run of such steps counts once.
+    /// Runs of steps cut short at the balance limit.
     pub cuts: u32,
-    /// The last such: its ceiling and how far back the step would have
-    /// leaned, mm.
+    /// Last limit and requested distance, in mm. Off axis for moves,
+    /// rearward for looks.
     pub ceiling_mm: f32,
     pub would_mm: f32,
     /// Gestures refused before they played, any frame of them over 22 mm
@@ -8802,7 +8801,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let mut turn_from: Option<f32> = None;
     // The reach-map shadow's memory (a reach map that only says): it speaks on a change.
     let mut reach_shadow = crate::reach_map::Shadow::default();
-    // a holding reach map: the map held the pose on the last step, or its hold is still being let go (`reach_release`).
+    // The reach map or balance limit held the pose, or it is still easing out of that hold.
     let mut reach_releasing = false;
     // Whether Expression asked a glance on the last step.
     let mut glanced = false;
@@ -12670,77 +12669,6 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             0..3 => commanded[index],
             _ => f32::from(arm_goals[index - 3]) - gesture_now[index],
         });
-        // V1's anti-tip rule (src/cog.rs, V1 `limit_lean_back`): no step
-        // leans the lamp back farther than 16 mm (V1's bound for where the
-        // eyes and the moods take it, `MAX_LEAN_BACK_MM`), or 22 mm while
-        // a gesture plays or it rises or folds (V1's for a commanded move,
-        // `max_cog_offset_mm`; folded, a lamp sits 18 to 20 mm back by this
-        // model). The step is cut short; one already past may only come
-        // forward. Every goal that moves the lamp is made here.
-        if goals != written || arm_goals != arm_written {
-            let arm_is = match (standing, report.last) {
-                (None, Some(last)) => ARM.map(|joint| last[joint.index()].position),
-                _ => arm_written,
-            };
-            let arm_to = if standing.is_some() {
-                arm_goals
-            } else {
-                arm_is
-            };
-            let by_id = |head: [u16; 3], arm: [u16; 2]| {
-                [head[2], arm[0], arm[1], head[1], head[0]].map(f32::from)
-            };
-            let (from, to) = (by_id(written, arm_is), by_id(goals, arm_to));
-            let ceiling = if gesturing || !upright {
-                cog::CLIP_MM
-            } else {
-                cog::LOOK_MM
-            };
-            let (cut, share) = cog::limit_lean_back(from, to, ceiling);
-            if share < 1.0 {
-                // Between two u16 poses, so never negative; not clamped to
-                // the seam: a count past 4,095 stays one, and the guard in
-                // `send_goals` refuses it.
-                let count = |value: f32| value.round() as u16;
-                let mut head = [count(cut[4]), count(cut[3]), count(cut[0])];
-                let mut arm = [count(cut[1]), count(cut[2])];
-                // Rounded, a step that would still lean past is not taken.
-                if cog::lean_back_mm(by_id(head, arm)) > ceiling.max(cog::lean_back_mm(from)) + 1e-6
-                {
-                    (head, arm) = (written, arm_is);
-                }
-                for index in 0..3 {
-                    // What follows the mood is held where the step stopped,
-                    // so nothing jumps once the rule lets go.
-                    commanded[index] -= f32::from(goals[index]) - f32::from(head[index]);
-                    velocity[index] = 0.0;
-                }
-                goals = head;
-                if let Some(up) = standing {
-                    arm_goals = arm;
-                    // The arm likewise: its way up or down is taken back to
-                    // where the step stopped, so the rise or fold does not
-                    // run on without it and jump once the rule lets go. A lamp at
-                    // its height is on no way: its arm is off by the gesture it
-                    // plays, which says nothing of how high the lamp stands.
-                    if !arm_rests && arm != arm_to && stand_velocity != 0.0 {
-                        stand = unsmooth(on_the_way(up, arm).0);
-                        stand_velocity = 0.0;
-                        home_now = home_with(home, standing, stand);
-                        (low, high) = bounds(home_now, stand, limits.stand_roll);
-                    }
-                }
-                if !tipping {
-                    report.tipping.cuts += 1;
-                    report.tipping.ceiling_mm = ceiling as f32;
-                    report.tipping.would_mm = cog::lean_back_mm(to) as f32;
-                }
-            }
-            // Held at the line, the next step may creep a count inside it:
-            // the run of cuts ends only once what is asked is a millimetre
-            // inside, so a lamp held there is counted once.
-            tipping = share < 1.0 || (tipping && cog::lean_back_mm(to) > ceiling - 1.0);
-        }
         // Whatever made them (the rise and the fold, a gesture starting or
         // ending, a hold let go, the rest, a shift), the arm's goals move at
         // most `ARM_GOAL_STEP` a step from the ones last written, unless they
@@ -12943,6 +12871,84 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // Let go at rest, nothing is asked: a goal would turn torque on.
         if rest_off.is_some() {
             (goals, arm_goals) = (written, arm_written);
+        }
+        // Judge the actual step after the joint windows, easing and reach map.
+        // A stop leaves the drawn path. Keep the recording's 22 mm in every
+        // direction as it comes to rest. An uncommanded look still has its
+        // own stricter limit to the rear.
+        if goals != written || arm_goals != arm_written {
+            let arm_is = match (standing, report.last) {
+                (None, Some(last)) => ARM.map(|joint| last[joint.index()].position),
+                _ => arm_written,
+            };
+            let arm_to = if standing.is_some() {
+                arm_goals
+            } else {
+                arm_is
+            };
+            let by_id = |head: [u16; 3], arm: [u16; 2]| {
+                [head[2], arm[0], arm[1], head[1], head[0]].map(f32::from)
+            };
+            let (from, to) = (by_id(written, arm_is), by_id(goals, arm_to));
+            let ceiling = if gesturing || !upright {
+                cog::CLIP_MM
+            } else {
+                cog::LOOK_MM
+            };
+            // A holder's direct pose shares the gesture offsets but has no
+            // recorded path. Keep its app reach and the rear guard (#8983).
+            let moving = gesturing && !posing;
+            let distance: fn([f32; 5]) -> f64 = if moving {
+                cog::off_axis_mm
+            } else {
+                cog::lean_back_mm
+            };
+            let (cut, share) = cog::limit_step(from, to, ceiling, distance);
+            if share < 1.0 {
+                // Between two u16 poses, so never negative; not clamped to
+                // the seam: a count past 4,095 stays one, and the guard in
+                // `send_goals` refuses it.
+                let count = |value: f32| value.round() as u16;
+                let mut head = [count(cut[4]), count(cut[3]), count(cut[0])];
+                let mut arm = [count(cut[1]), count(cut[2])];
+                // Rounded, a step that would still lean past is not taken.
+                if distance(by_id(head, arm)) > ceiling.max(distance(from)) + 1e-6 {
+                    (head, arm) = (written, arm_is);
+                }
+                for index in 0..3 {
+                    // What follows the mood is held where the step stopped,
+                    // so nothing jumps once the rule lets go.
+                    commanded[index] -= f32::from(goals[index]) - f32::from(head[index]);
+                    velocity[index] = 0.0;
+                }
+                // A stopped gesture can keep coasting behind the cut.
+                // Ease back from the last written step, as after a map hold.
+                reach_releasing |= moving && (arm != arm_to || head[0] != goals[0]);
+                goals = head;
+                if let Some(up) = standing {
+                    arm_goals = arm;
+                    // The arm likewise: its way up or down is taken back to
+                    // where the step stopped, so the rise or fold does not
+                    // run on without it and jump once the rule lets go. A lamp at
+                    // its height is on no way: its arm is off by the gesture it
+                    // plays, which says nothing of how high the lamp stands.
+                    if !arm_rests && arm != arm_to && stand_velocity != 0.0 {
+                        stand = unsmooth(on_the_way(up, arm).0);
+                        stand_velocity = 0.0;
+                        home_now = home_with(home, standing, stand);
+                        (low, high) = bounds(home_now, stand, limits.stand_roll);
+                    }
+                }
+                if !tipping {
+                    report.tipping.cuts += 1;
+                    report.tipping.ceiling_mm = ceiling as f32;
+                    report.tipping.would_mm = distance(to) as f32;
+                }
+            }
+            // Held at the line, the next step may creep a count inside it:
+            // the run of cuts ends only once what is asked is a millimetre
+            // inside, so a lamp held there is counted once.
+            tipping = share < 1.0 || (tipping && distance(to) > ceiling - 1.0);
         }
         still_steps = if goals != written || arm_goals != arm_written {
             0

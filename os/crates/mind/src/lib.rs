@@ -177,51 +177,18 @@ impl Line {
         self.why == Some(pai_msgs::CalledWhy::Computer)
     }
 
-    /// What an answer to `other`, this same line later, is told otherwise than one to it, as the journal
-    /// says it. Nothing when it is told the same: a talk is begun at a pause, before anybody knows that
-    /// the line ends there or that its name was heard, and what is only known by then and told to
-    /// nobody makes no other answer.
-    fn told_otherwise(&self, other: &Self) -> Option<&'static str> {
-        // Each by its name, so that a new one can't be left out unseen.
-        let Self {
-            line,
-            words,
-            why: _,
-            who,
-            face,
-            start_us,
-            cut,
-            earlier,
-            care,
-            was,
-            early,
-        } = self;
-        // When it ended is told to nobody.
-        let over = |was: &Option<LineWas>| (was.clone()).map(|was| (was.over, was.stop_sound));
-        [
-            (!aloud::same_words(words, &other.words), "other_words"),
-            (!self.called_as(other), "called_otherwise"),
-            (*earlier != other.earlier, "an_older_line"),
-            (*cut != other.cut, "the_last_answer"),
-            (over(was) != over(&other.was), "said_over"),
-            ((who, face) != (&other.who, &other.face), "a_face"),
-            (*early != other.early, "words_as_first_heard"),
-            (*care != other.care, "care"),
-            (
-                (line, start_us) != (&other.line, &other.start_us),
-                "another_line",
-            ),
-        ]
-        .into_iter()
-        .find_map(|(otherwise, what)| otherwise.then_some(what))
-    }
-
-    /// Whether an answer to `other` is told the same of how it was called ([`Self::why`]).
-    fn called_as(&self, other: &Self) -> bool {
-        self.why == other.why
-            || self.worded()
-                && self.is_note() == other.is_note()
-                && name_note(self) == name_note(other)
+    /// Whether an answer to `other` is told the same: all of the line but when it ended, and its words
+    /// but for their marks. A talk is begun at a pause, before anybody knows that the line ends there.
+    fn tells_as(&self, other: &Self) -> bool {
+        let told = |line: &Self| Self {
+            words: String::new(),
+            was: line.was.clone().map(|was| LineWas {
+                ended_us: None,
+                ..was
+            }),
+            ..line.clone()
+        };
+        aloud::same_words(&self.words, &other.words) && told(self) == told(other)
     }
 
     /// Whether words of it came.
@@ -2780,9 +2747,7 @@ impl Mind {
             }
             if call.name == acts::FORGET_ME {
                 let ask = answer.ask_id(at);
-                let (act, result) = self.forget_them(line, call, ask, turn, answer).await;
-                answer.acts.extend(act);
-                results.push(result);
+                results.push(self.forget_them(line, call, ask, turn, answer).await);
                 continue;
             }
             if call.name == app_phrases::START_APP {
@@ -2937,9 +2902,9 @@ impl Mind {
         ask: String,
         turn: u64,
         answer: &mut Answer,
-    ) -> (Option<Act>, Value) {
+    ) -> Value {
         let Some(person) = self.who_said(answer).await else {
-            return (None, forget_me::nobody());
+            return forget_me::nobody();
         };
         let asked = (answer.may_forget.as_ref()).filter(|asked| {
             asked.page.is_none() && asked.person == person && call.args["yes"] == true
@@ -2950,7 +2915,7 @@ impl Mind {
         };
         // It can't be undone: with anything said since the yes, it isn't done.
         if yes && (answer.out.is_closed() || self.newest.load(Ordering::SeqCst) != turn) {
-            return (None, acts::not_taken(rules::why::CUT));
+            return acts::not_taken(rules::why::CUT);
         }
         if !yes {
             let page = self.remembered(Some(person.clone())).await.person;
@@ -2962,7 +2927,7 @@ impl Mind {
                 said: false,
                 question: String::new(),
             });
-            return (None, forget_me::ask_first(page.map(|page| page.owner)));
+            return forget_me::ask_first(page.map(|page| page.owner));
         }
         let actors = self.actors.clone();
         let told =
@@ -2971,12 +2936,8 @@ impl Mind {
                 .unwrap_or_else(|_| serde_json::json!({"ok": false, "why": "failed"}));
         // The yes and what is said to it are kept no more than what went.
         answer.forgot |= told.get("gone").is_some();
-        let setting = match told["ok"] == true {
-            true => "accepted",
-            false => "not_all",
-        };
-        let act = Act::new("memory", acts::FORGET_ME, Some(setting.to_owned()));
-        (Some(act), told)
+        // As anything else asked of memory, it is no actor's act (`mind/decision`).
+        told
     }
 
     /// Which of `calls`, asked for `line`, were not done, for the line after one whose answer

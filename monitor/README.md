@@ -93,6 +93,10 @@ latency measured beside it is measured with it there.
 | `moments.js` | puts the messages together as moments, by their ids. No page and no network |
 | `page.js`, `sections.js`, `record.js`, `media.js`, `page.html`, `page.css` | the page |
 
+**What its agents did, and where the seconds went** (`agent/step`): each job from its hand-over to its end, its tools by
+name, and how long each call of a model took. Whose a model's call is isn't told by the robot, so with two jobs at once it
+stands beside them.
+
 A part of the world or an answer that is new on the bus shows by itself: the page draws what is there and has no list of
 its own to keep.
 
