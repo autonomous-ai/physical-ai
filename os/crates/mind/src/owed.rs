@@ -163,7 +163,7 @@ fn told_of(item: &Value) -> Value {
 
 /// How a talk is to be worded: what the model is asked, or the words themselves.
 pub(crate) enum Wording {
-    /// The recipient is no longer here when act gives the turn.
+    /// This turn is over or the recipient is no longer here when act gives it.
     Absent,
     Ask(String),
     /// The model's own words, written for an ask before this one and never heard.
@@ -276,24 +276,11 @@ fn audience(person: Option<&str>, world: &Value, private: bool) -> Option<bool> 
     }
 }
 
-fn told_to(work: &TaskWork, world: &Value, private: bool) -> Option<bool> {
+/// Whether the listener for this work is here. Both the thinking and the
+/// talker use this answer. `Some(false)` permits just the status, without
+/// the person's words. `None` means the news waits for someone else.
+pub fn told_to(work: &TaskWork, world: &Value, private: bool) -> Option<bool> {
     audience(work.person.as_deref(), world, private)
-}
-
-/// The thinking already reads these two facts. Only turn ownership, never
-/// a task's words, its id or the person's id, goes into the model's moment.
-pub fn waiting_turn(world: &Value, works: Option<&TasksProgress>) -> &'static str {
-    let work = works
-        .into_iter()
-        .flat_map(|w| &w.tasks)
-        .any(|w| w.untold.is_some() && told_to(w, world, false).is_some());
-    if work {
-        "The talker has news for someone here. Its turn includes any greeting that goes with the news.\n"
-    } else if world["signals"]["due"].is_object() {
-        "A timer or reminder is due. The talker’s turn includes any greeting that goes with it.\n"
-    } else {
-        ""
-    }
 }
 
 impl Of {
@@ -602,8 +589,11 @@ impl Mind {
         .ok()?;
         let mut all = self.owed.lock().ok()?;
         let index = all.iter().position(|one| one.request.id == id)?;
+        // Two asks may have crossed before act announced either. At the
+        // second grant the first turn may already have told this item.
+        self.settle_offers(&mut all, &world);
         let primary = &all[index];
-        if !primary.of.present(&world, private) {
+        if primary.said || primary.request.id != id || !primary.of.present(&world, private) {
             return Some(Wording::Absent);
         }
         let mut recipient = primary.of.person();
@@ -632,7 +622,6 @@ impl Mind {
         }
         let visit = visit(&world, recipient);
         let owed = &mut all[index];
-        owed.forget(self.senses.forgot_us());
         owed.theirs = false;
         owed.begun_us = clock::now_us();
         if owed.companions != companions {
@@ -966,35 +955,48 @@ impl Mind {
         (self.owed.lock()).is_ok_and(|owed| owed.iter().any(|one| one.begins == begins && one.said))
     }
 
+    /// Take each end once, even if the service that announced it went away.
+    /// A shared turn leaves the same heard words on each item for its own
+    /// had_it check. Each keeper still receives its own receipt.
+    fn settle_offers(&self, owed: &mut [Owed], world: &Value) {
+        let forgot = self.senses.forgot_us();
+        for index in 0..owed.len() {
+            let one = &mut owed[index];
+            one.forget(forgot);
+            if one.said || !(one.offered || one.theirs) {
+                continue;
+            }
+            let ask = &one.request.id;
+            let end = self.actors.outcome(ask, Instant::now());
+            let Some(end) = end.or_else(|| end_of(world, &one.begins, ask)) else {
+                continue;
+            };
+            let before = one.heard.len();
+            let companions = std::mem::take(&mut one.companions);
+            one.ended(&end);
+            if let Some(heard) = one.heard.get(before).cloned() {
+                for peer in owed.iter_mut().filter(|p| companions.contains(&p.begins)) {
+                    peer.heard.push(heard.clone());
+                    peer.written = None;
+                }
+            }
+        }
+    }
+
     /// Asks for the turn of the one whose asks begin with `begins`; or, once they had it, the ask it
     /// was said by.
     fn press(&self, begins: &str, world: &Value, at_act: &[String]) -> Option<String> {
         let mut owed = self.owed.lock().ok()?;
         let index = owed.iter().position(|one| one.begins == begins)?;
-        let one = &mut owed[index];
-        one.forget(self.senses.forgot_us());
-        if !one.said {
-            let ask = one.request.id.clone();
-            let end = self.actors.outcome(&ask, Instant::now());
-            if let Some(end) = end.or_else(|| end_of(world, &one.begins, &ask)) {
-                let before = one.heard.len();
-                let companions = std::mem::take(&mut one.companions);
-                one.ended(&end);
-                // Pass on exactly what reached the listener. Each other
-                // occurrence still gets its own had_it check and receipt.
-                if let Some(heard) = one.heard.get(before).cloned() {
-                    for peer in owed.iter_mut().filter(|p| companions.contains(&p.begins)) {
-                        peer.heard.push(heard.clone());
-                        peer.written = None;
-                    }
-                }
-            }
-        }
+        // Either heartbeat can be the last one for the other item. Settle
+        // all offers before deciding whose turn still covers this news.
+        self.settle_offers(&mut owed, world);
         let private = self.senses.private_room();
         let beside = owed.iter().any(|other| {
             other.begins != begins
                 && !other.said
-                && other.offered
+                && (other.offered || other.theirs)
+                && at_act.contains(&other.request.id)
                 && other.of.present(world, private)
                 && (other.of == Of::Schedule || !crate::moment::on_a_call(&*self.senses))
                 && (other.begun_us == 0 || other.companions.iter().any(|key| key == begins))
@@ -1759,6 +1761,85 @@ mod tests {
         assert!(!prompt.contains(ANA));
     }
 
+    #[test]
+    fn a_job_dropped_before_it_begins_cannot_keep_a_timer_from_ringing() {
+        for dropped in [false, true] {
+            let (room, mind, _) = lamp(Vec::new());
+            ana_there(&room);
+            mind.work(&works(Some(3)));
+            let work = room.asked.lock().unwrap()[0].id.clone();
+            // No more tasks/progress. In one case act still lists the
+            // dropped job, in the other even the outcome was lost.
+            if dropped {
+                *room.voice_asks.lock().unwrap() = vec![work];
+                *room.end.lock().unwrap() = Some((Went::Dropped, Some("muted")));
+            }
+            mind.due(&one(1));
+            let asks = room.asked.lock().unwrap();
+            assert_eq!(asks.len(), 2);
+            assert!(asks[1].id.starts_with("due-"));
+            assert_eq!(acks(&room), 0);
+        }
+    }
+
+    #[tokio::test]
+    async fn the_schedule_reads_a_shared_turns_end_without_a_work_heartbeat() {
+        let words = "The train is booked. It is time to call Ana.";
+        let (room, mind, model) = lamp(vec![Turn::says(&[words]), Turn::says(&["yes"])]);
+        ana_there(&room);
+        mind.work(&works(Some(3)));
+        let job = room.asked.lock().unwrap()[0].clone();
+        *room.voice_asks.lock().unwrap() = vec![job.id.clone()];
+        mind.due(&one(1));
+        assert_eq!(room.asked.lock().unwrap().len(), 1);
+        assert!(worded(&mind, &job).await.said);
+        *room.end.lock().unwrap() = Some((Went::Did, None));
+        mind.due(&one(1));
+        let timer = room.asked.lock().unwrap()[1].clone();
+        assert!(!worded(&mind, &timer).await.said);
+        assert!(
+            model.asked()[1]
+                .messages
+                .last()
+                .unwrap()
+                .to_string()
+                .contains(words)
+        );
+        *room.end.lock().unwrap() = Some((Went::Dropped, Some(crate::moment::quiet::UNSAID)));
+        mind.due(&one(1));
+        assert_eq!(acks(&room), 1);
+        assert_eq!(room.said.lock().unwrap()[..], [words]);
+    }
+
+    #[tokio::test]
+    async fn crossed_offers_recover_the_unheard_timer_at_the_second_grant() {
+        let (room, mind, model) = lamp(vec![
+            Turn::says(&["Your train. Call Ana."]),
+            Turn::says(&["no"]),
+            Turn::says(&["Call Ana."]),
+        ]);
+        ana_there(&room);
+        // Both asks went out before the first act/now. No heartbeat
+        // between a cut in the first turn and the second grant.
+        mind.work(&works(Some(3)));
+        mind.due(&one(1));
+        let asks = room.asked.lock().unwrap().clone();
+        assert_eq!(asks.len(), 2);
+        assert!(worded(&mind, &asks[0]).await.said);
+        *room.end.lock().unwrap() = Some((Went::Cut, None));
+        *room.heard.lock().unwrap() = Some(4);
+        assert!(worded(&mind, &asks[1]).await.said);
+        let judged = model.asked()[1].messages.last().unwrap().to_string();
+        assert!(
+            judged.contains("cut short") && !judged.contains("Call Ana."),
+            "{judged}"
+        );
+        assert_eq!(acks(&room), 0);
+        *room.end.lock().unwrap() = Some((Went::Did, None));
+        mind.due(&one(1));
+        assert_eq!(acks(&room), 1);
+    }
+
     #[tokio::test]
     async fn work_and_schedule_share_the_first_turn_and_keep_separate_receipts() {
         for schedule_first in [false, true] {
@@ -1779,9 +1860,10 @@ mod tests {
                 }
             };
             tell(schedule_first);
+            let first = room.asked.lock().unwrap()[0].clone();
+            *room.voice_asks.lock().unwrap() = vec![first.id.clone()];
             tell(!schedule_first);
             assert_eq!(room.asked.lock().unwrap().len(), 1);
-            let first = room.asked.lock().unwrap()[0].clone();
             assert!(worded(&mind, &first).await.said);
             let prompt = model.asked()[0].messages.last().unwrap().to_string();
             assert!(

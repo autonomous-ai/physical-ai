@@ -202,12 +202,6 @@ the line ends `, because a hand left you there`. A stand from 95% up is told as 
 **What was asked and still waits** is told last (`Now::waits`, from `act/now`'s three `waiting`): `Asked
 for and still waiting for its turn: dance (a person asked for it, for 4 s); look_up (your own
 idea, for 2 s).`, so it isn't asked again.
-**[Who greets them.](contract/0.310.md)** When work waits for someone here (`tasks/progress`’s `untold`) or a timer or reminder is due
-(`world/state`’s `signals.due`), the thinking hears that the [talker](mind.md) has the turn for the news and any greeting.
-A timer can ring with nobody there, so its notice says only that it is due and who has the turn.
-The notice carries no names, job details or reminder text. When the news belongs to someone else who is away, the
-thinking is free to welcome the person who came in.
-
 **A skill under way** is told after that, for as long as it is (`Stream::under_way`, from
 `tasks/progress`, contract 0.217): `Work of yours under way: be a storm (act-it-out, your own idea, for 12 s);
 look-for-things (a person asked for it, for 4 s).` Its own is told in its own words, any other by the skill's
