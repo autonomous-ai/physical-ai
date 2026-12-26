@@ -2,8 +2,8 @@ act/acts.rs LINE_MOST	plumbing	The most bytes one line of a script's has, severa
 act/acts.rs TAKES_IN	plumbing	How long a line to a script waits for room: a script whose buffer is full reads nothing, so pai-act must not wait on it.
 act/carried.rs FILES	plumbing	The files of os/acts and of the program that runs one, carried in pai-act as they are in the tree: build.rs lists them, nobody by hand.
 act/fold.rs Folds::due	safety	care for the motors: a lamp left standing folds when no model can choose and nobody is there; a person's stand wins; ruled c8023929506
-act/lib.rs VOICE_TELLS	plumbing	pai-voice's own two refusals whose end it tells itself, so pai-act tells no second one
 act/lib.rs ITS_NAME	plumbing	0.9 as before (it was pai-name's own bar), the mind's own while there is no mind to judge a line
+act/lib.rs VOICE_TELLS	plumbing	pai-voice's own two refusals whose end it tells itself, so pai-act tells no second one
 act/own_face.rs ANSWERS_WITHIN	plumbing	how long the eyes have to answer an ask, as every part has
 act/own_face.rs LOOKS_WITHIN	plumbing	the eyes' own 4 s to learn a face, and the answer's way back
 act/poses.rs EVERY_US	plumbing	How often a pose held is said to the body, which lets one go 1.5 s after it last heard it: pai-skills' own second, moved.
