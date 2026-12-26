@@ -2,18 +2,6 @@
   "model": "lamp-stream",
   "turns": [
     {
-      "when": "you said: \"Mercury.",
-      "first_ms": 1200,
-      "every_ms": 5,
-      "say": "seeing: him, at the desk\nlistening: nothing\nthe people: him, alone\nthe mood: calm\nawareness: he is here\nthought: this is easy\nhabits: nothing\naction selection: a dare\nlearning: nothing\nactions:\n- talk: dare them to ask you something harder"
-    },
-    {
-      "when": "you said: \"Twenty-eight.",
-      "first_ms": 1200,
-      "every_ms": 5,
-      "say": "seeing: him, at the desk\nlistening: nothing\nthe people: him, alone\nthe mood: calm\nawareness: he is here\nthought: this is easy\nhabits: nothing\naction selection: a dare\nlearning: nothing\nactions:\n- talk: dare them to ask you something harder"
-    },
-    {
       "again": true,
       "first_ms": 1500,
       "every_ms": 5,

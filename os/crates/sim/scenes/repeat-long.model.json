@@ -2,69 +2,64 @@
   "model": "lamp-mind",
   "turns": [
     {
-      "when": "something harder",
-      "first_ms": 300,
-      "say": "Ask me something harder."
+      "when": "let's play a game, think of an animal and i'll guess it",
+      "first_ms": 400,
+      "say": "Okay, I've got one. Start guessing!"
     },
     {
-      "when": "who came by this morning",
+      "when": "is it a bird",
       "first_ms": 400,
-      "say": "Your sister Nora, with the dog."
+      "say": "Yes, it is!"
     },
     {
-      "when": "how many legs has a spider",
+      "when": "can it fly",
       "first_ms": 400,
-      "say": "Eight."
+      "say": "No, it can't."
     },
     {
-      "when": "what did i have for lunch",
+      "when": "does it live where it is cold",
       "first_ms": 400,
-      "say": "Soup, you said. Too salty."
+      "say": "Yes, very cold."
     },
     {
-      "when": "which planet is closest to the sun",
+      "when": "is it a penguin",
       "first_ms": 400,
-      "say": "Mercury."
+      "say": "You got it!"
     },
     {
-      "when": "what colour was nora's coat",
+      "when": "now i think of a number from one to ten and you guess it",
       "first_ms": 400,
-      "say": "You didn't tell me that."
+      "say": "Is it seven?"
     },
     {
-      "when": "how many days has february this year",
+      "when": "no, lower",
       "first_ms": 400,
-      "say": "Twenty-eight."
+      "say": "Is it four?"
     },
     {
-      "when": "what did i lose today",
+      "when": "no, a bit higher",
       "first_ms": 400,
-      "say": "Your blue pen."
+      "say": "Five!"
     },
     {
-      "when": "what is seven times eight",
+      "when": "yes, five",
       "first_ms": 400,
-      "say": "Fifty-six."
+      "say": "I knew it!"
     },
     {
-      "when": "who called at noon",
+      "when": "tell me a riddle",
       "first_ms": 400,
-      "say": "The dentist."
+      "say": "What has hands but can't clap?"
     },
     {
-      "when": "what is the capital of peru",
+      "when": "don't tell me, i'm thinking",
       "first_ms": 400,
-      "say": "Lima."
+      "say": "Okay, take your time."
     },
     {
-      "when": "where did i leave my keys",
+      "when": "is it a clock",
       "first_ms": 400,
-      "say": "On the window sill, you said."
-    },
-    {
-      "when": "how do you spell rhythm",
-      "first_ms": 400,
-      "say": "R, h, y, t, h, m."
+      "say": "Yes, a clock!"
     },
     {
       "again": true,
