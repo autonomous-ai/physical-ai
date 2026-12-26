@@ -5206,6 +5206,7 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         goes_on: false,
         marked: 0,
         begun: Vec::new(),
+        moved: Vec::new(),
         sent_chars: 0,
         marks_out: None,
         forgot: false,
@@ -16075,7 +16076,7 @@ async fn what_its_words_left_undone_is_done_behind_them() {
         assert_eq!(asked.len(), asks);
         let shown = &asked[1].messages[asked[1].messages.len() - 2..];
         assert_eq!(shown[0]["content"], "Okay, no nuts.");
-        assert_eq!(shown[1], undone::shown(None, false)[0]);
+        assert_eq!(shown[1], undone::shown(None, false, &[])[0]);
         let remembers = |ask: &&(&str, String, Value)| ask.0 == "memory/remember";
         assert_eq!(stage.asked().iter().filter(remembers).count(), kept);
     }
@@ -16118,7 +16119,7 @@ async fn a_look_back_goes_on_until_nothing_is_left() {
         assert_eq!(names, [ACT_CALL.name, acts::MEMORY_REMEMBER.name]);
         let asked = model.asked();
         let last = |at: usize| asked[at].messages.last().unwrap().clone();
-        let fact = undone::shown(None, true)[0].clone();
+        let fact = undone::shown(None, true, &[])[0].clone();
         assert_eq!((asked.len(), last(1)), (3, fact.clone()));
         assert_eq!(last(2) == fact, !fails);
         // Each call stands once in the talk, and the look's own fact only at its end.
@@ -16133,6 +16134,25 @@ async fn a_look_back_goes_on_until_nothing_is_left() {
             .collect();
         assert_eq!(told[1..], [3, if fails { 2 } else { 3 }]);
     }
+}
+
+/// "One little wiggle": its mark had made it, the look back was told "so far: nothing", and it wiggled twice. It is told
+/// which moves were marked, one after the last word too, and not the one that a feeling brought by itself.
+#[tokio::test]
+async fn a_look_back_is_told_which_moves_its_marks_made() {
+    let model = Scripted::new(vec![
+        Turn::says(&["[feel sad] Oh. [nod] There. [sway]"]),
+        Turn::says(&["nothing"]).undone(),
+    ]);
+    let stage = Arc::new(Stage::default());
+    let mind = bare(&model, &stage);
+    mind.hear_aloud(line("l-1", "Give me a nod.")).await;
+    let asked = model.asked();
+    assert_eq!(asked.len(), 2);
+    let moves = ["nod".to_owned(), "sway".to_owned()];
+    let shown = undone::shown(Some("Oh. There."), false, &moves);
+    assert_eq!(asked[1].messages.last(), shown.last());
+    assert_eq!(mind.held.did_for(&["l-1".to_owned()]).moves, moves);
 }
 
 /// The decision says which acts a look back asked for, so that whoever counts them needn't guess (contract 0.416).
@@ -16253,7 +16273,7 @@ async fn the_last_exchange_is_told_with_what_was_done_in_it() {
     hear(&mind, line("l-2b", "Good.")).await;
     let asked = model.asked().last().unwrap().messages.clone();
     assert_eq!(asked.len(), 5, "{asked:?}");
-    assert_eq!(asked[3]["content"], undone::fact(true));
+    assert_eq!(asked[3]["content"], undone::fact(true, &[]));
     // Words that are held back take their calls with them, and so does a forget.
     for (id, held_back) in [("l-3", true), ("l-4", false)] {
         if held_back {

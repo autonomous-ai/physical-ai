@@ -136,6 +136,14 @@ pub fn voices(words: &str, marks: &[(Marked, usize)], goes_on: Option<&Marked>) 
     told
 }
 
+/// The acts that `marks` ask for, by name.
+pub fn moves(marks: &[Marked]) -> impl Iterator<Item = String> {
+    marks.iter().filter_map(|mark| match mark {
+        Marked::Act(name) => Some(name.clone()),
+        _ => None,
+    })
+}
+
 impl Marked {
     /// The feeling it names. None for calm, as for any other mark.
     pub fn felt(&self) -> Option<FeltKind> {
