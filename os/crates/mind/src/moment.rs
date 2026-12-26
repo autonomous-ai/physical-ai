@@ -28,6 +28,7 @@ use crate::remembered::alone_in_view;
 use crate::{Decision, Mind, Sayer, new_id, person_with, prompt_remembering};
 use pai_bus::Bus;
 use pai_bus::service::{Request, Server, Writer};
+use pai_msgs::memory_record::Withheld;
 use pai_msgs::{Impulse, ImpulseKind, MindMomentRequest};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -181,6 +182,8 @@ pub struct Talk {
     pub with: String,
     /// Work its agent could do, that it offers in words (contract 0.109): never started here.
     pub task: Option<String>,
+    /// The step that asked it was told of words the record may not have (contract 0.162).
+    pub withheld: Option<Withheld>,
     /// The newest forget that step knew of (contract 0.238).
     pub forgot_us: Option<u64>,
     /// When the step that chose it began, if it says so ([`pai_msgs::MindTalk::CHOSEN_US`]).
@@ -322,6 +325,7 @@ impl Mind {
             what: talk.what.clone(),
             with: with_it(&talk.args, &self.senses.acts()),
             task: talk.task.clone(),
+            withheld: talk.withheld,
             forgot_us: talk.forgot_us,
             chosen_us: (talk.args.get(pai_msgs::MindTalk::CHOSEN_US)).and_then(Value::as_u64),
             answers: talk.answers.as_ref().map(|line| Answers {
@@ -603,7 +607,7 @@ impl Mind {
         );
         system.push_str(&crate::learned_note(&learned));
         system.push_str(&self.lately(&own, &crate::Sayer::default(), world.as_ref(), &[]));
-        system.push_str(&self.saying_note(&own));
+        system.push_str(&crate::saying_note(world.as_ref()));
         let ids: Vec<String> = taken.iter().map(|impulse| impulse.id.clone()).collect();
         let wording = Wording {
             id: &id,
@@ -756,10 +760,9 @@ impl Mind {
         };
         // Neither an answer nor what somebody asked to be told.
         let own_words = talk.answers.is_none() && !due;
-        let (time, own, aware, (remembered, recalled), learned, had) = tokio::join!(
+        let (time, own, (remembered, recalled), learned, had) = tokio::join!(
             self.time(),
             self.last_lines(&answering),
-            self.aware(),
             self.remembered_and(person.clone(), self.recall(&id, &talk.what, person)),
             self.learned(),
             had
@@ -792,6 +795,10 @@ impl Mind {
             None
         };
         let cause = json!({"cause": cause, "cause_id": cause_id});
+        // Its words come before the world has what their step was told.
+        if let Some(why) = talk.withheld {
+            self.withhold(why);
+        }
         let mut telling = self.telling(&id, cause, care, knows_us);
         // Its words are a step's, which may have been asked before a forget and waited since.
         if let Some(forgot_us) = talk.forgot_us {
@@ -818,9 +825,9 @@ impl Mind {
         }
         system.push_str(&crate::learned_note(&learned));
         system.push_str(&self.lately(&own, &sayer, world.as_ref(), &[]));
-        let saying = self.saying_note(&own);
+        let saying = crate::saying_note(world.as_ref());
         system.push_str(&saying);
-        if let Some(aware) = aware {
+        if let Some(aware) = self.aware(world.as_ref()) {
             system.push_str(&crate::aware_note(&aware));
         }
         if talk.answers.is_some() {
@@ -929,7 +936,10 @@ impl Mind {
         let mut pieces = match plain {
             Some(words) => written_already(words),
             None => {
-                let tools = again.iter().map(|_| crate::search::tool()).collect();
+                let tools = match again {
+                    Some(_) => vec![self.search_tool().await],
+                    None => Vec::new(),
+                };
                 telling.ask(self.model.as_ref(), Ask::line(&system, &ask, tools))
             }
         };

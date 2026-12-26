@@ -513,7 +513,7 @@ pub struct Done {
     pub restart_speaker: bool,
     /// What setup keeps on the bus must be published again: a language
     /// (`setup/language`, #10709's A41), a voice (`setup/voice`) or a time zone
-    /// (`setup/zone`) was set.
+    /// (`setup/zone`) was set, or the area it stands in (`setup/place`) set or cleared.
     pub publish: bool,
     /// The journal's line: what changed, never a name.
     pub said: String,
@@ -619,7 +619,7 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_control: false,
                 restart_peek: false,
                 restart_speaker: false,
-                publish: false,
+                publish: true,
                 said: "the owner's place was set".into(),
             })
         }
@@ -1052,7 +1052,7 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_control: false,
                 restart_peek: false,
                 restart_speaker: false,
-                publish: false,
+                publish: true,
                 said: "the owner's place was cleared".into(),
             })
         }
@@ -1223,22 +1223,6 @@ pub fn turn_off_asker_may(line: &str) -> bool {
 /// wrote still gets its restart (Reviewer 3's P2 on #10737).
 pub fn reply_sent(out: &mut impl io::Write, reply: &Value) -> bool {
     writeln!(out, "{reply}").is_ok() && out.flush().is_ok()
-}
-
-/// What the voice (`keys::VOICE_UNIT`) may ask the helper: the language or
-/// the voice, one of them, `{"language": string}` or `{"voice": string}`,
-/// as the app's `language.set` and `voice.set` send them, and nothing else.
-/// The value is checked again as any change is.
-pub fn voice_asker_may(line: &str) -> bool {
-    serde_json::from_str::<Value>(line.trim_end_matches(['\n', '\r']))
-        .ok()
-        .and_then(|value| value.as_object().cloned())
-        .is_some_and(|object| {
-            object.len() == 1
-                && object.iter().all(|(key, value)| {
-                    matches!(key.as_str(), "language" | "voice") && value.is_string()
-                })
-        })
 }
 
 /// The reply to a restart or shutdown that `line` asks, read against

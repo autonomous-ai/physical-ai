@@ -1441,7 +1441,7 @@ def first_minute_test():
         r = Recording().world(4.0)
         state = {"watching_desk": True, "usage_reports": True, "volume": 50, "muted": False}
         def say(at):
-            r.add(at, "consent/state", {"seen_activity": {"allowed": state["watching_desk"]}}, source="voice")
+            r.add(at, "consent/state", {"seen_activity": {"allowed": state["watching_desk"]}}, source="setup")
             r.add(at, "reports/state", {"share": state["usage_reports"], "queued": 0}, source="cloud")
             r.add(at, "speaker/volume", {"volume": state["volume"], "muted": False}, source="volume")
         say(5.0)
@@ -1726,6 +1726,29 @@ def first_minute_test():
     expect("sleep-muted: asleep while muted fails", muted(asleep=True).run("sleep-muted"), 1, "FAIL awake-muted")
     expect("sleep-muted: no steps while muted fails", muted(every_s=200.0).run("sleep-muted"), 1, "FAIL thinks-muted")
     expect("sleep-muted: never muted doesn't make the case", muted(said=False).run("sleep-muted"), 1, "FAIL muted")
+
+    def told_to_sleep(muted=19.0, reason="sleep", woken=True, answered=True):
+        r = Recording().world(4.0).add(5.0, "gate/senses", {"open": True})
+        r.add(15.0, "voice/heard", {"text": "Hey Lamp, go to sleep.", "finished": True})
+        said = lambda: r.outcome(18.0, "d1-1", "l1", took_ms=2000)
+        if muted is None or muted > 18:
+            said()
+        if muted:
+            r.add(muted, "gate/muted", {"muted": True, "reason": reason}).add(muted + 0.1, "gate/senses", {"open": False, "why": "muted"})
+        if muted and muted < 18:
+            said()
+        if woken:
+            r.add(35.0, "gate/muted", {"muted": False}).add(35.1, "gate/senses", {"open": True})
+        r.add(38.0, "voice/heard", {"text": "Hey Lamp, what's the time?", "finished": True})
+        if answered:
+            r.outcome(41.0, "d2-1", "l2", took_ms=1000)
+        return r.run("told-to-sleep")
+    expect("told-to-sleep: passes", told_to_sleep(), 0, "PASS sleeps-after")
+    expect("told-to-sleep: muted over its own good night fails", told_to_sleep(muted=17.0), 1, "FAIL sleeps-after")
+    expect("told-to-sleep: never muted fails", told_to_sleep(muted=None), 1, "FAIL senses-shut")
+    expect("told-to-sleep: a plain mute fails", told_to_sleep(reason=None), 1, "FAIL sleeps-after")
+    expect("told-to-sleep: a hand that doesn't wake it fails", told_to_sleep(woken=False), 1, "FAIL a-hand-wakes-it")
+    expect("told-to-sleep: deaf afterwards fails", told_to_sleep(answered=False), 1, "FAIL answers-again")
 
     r = Recording().world(4.0)
     r.add(5.0, "world/events", {"kind": "arrived", "at_us": int(5 * S)})
@@ -2727,9 +2750,9 @@ def restarts_test():
     expect("made-timers-restarted: one restart of two shows nothing", timer(times=2), 1, "started again 1 time(s), not 2: nothing shown")
 
     def gate(boots=(1, 2), slip=False, asked=1, quiet=40.4, again=None, talks="speaking"):
-        r = Recording().world(4.0).add(10.0, "voice/mute", {"muted": False})
-        for at, name, said, boot in ((10.0, "gate/senses", {"open": True}, 1), (20.0, "voice/mute", {"muted": True}, 0), (20.3, "gate/senses", {"open": False}, 1),
-                                     (22.0, "gate/senses", {"open": slip}, boots[1]), (26.0, "voice/mute", {"muted": False}, 0),
+        r = Recording().world(4.0).add(10.0, "gate/muted", {"muted": False})
+        for at, name, said, boot in ((10.0, "gate/senses", {"open": True}, 1), (20.0, "gate/muted", {"muted": True}, 0), (20.3, "gate/senses", {"open": False}, 1),
+                                     (22.0, "gate/senses", {"open": slip}, boots[1]), (26.0, "gate/muted", {"muted": False}, 0),
                                      (26.4, "gate/senses", {"open": True}, boots[1]), (34.0, "voice/state", {"state": talks}, 0),
                                      (40.0, "controls/state", {"latest_stop": {"stamp": {"at_us": 40 * S}}}, 0)):
             r.add(at, name, said)
@@ -2962,11 +2985,11 @@ def made_new_lamp_test():
 def made_mutes_test():
     def run(shut=20.4, opens=26.4, slip=None, says=None, mutes=((20.0, 26.0),)):
         r = Recording().world(4.0)
-        r.add(10.0, "voice/mute", {"muted": False})
+        r.add(10.0, "gate/muted", {"muted": False})
         r.add(10.0, "gate/senses", {"open": True})
         for start, end in mutes:
-            r.add(start, "voice/mute", {"muted": True})
-            r.add(end, "voice/mute", {"muted": False})
+            r.add(start, "gate/muted", {"muted": True})
+            r.add(end, "gate/muted", {"muted": False})
         if shut:
             r.add(shut, "gate/senses", {"open": False, "why": "muted"})
         if slip:
@@ -3495,7 +3518,7 @@ def turns_test():
 
 
 def signals_test():
-    def run(lose=None, change=False, late=0.05, quick=False, stop=None, speed=1, small=None, hours=0):
+    def run(lose=None, change=False, late=0.05, quick=False, stop=None, speed=1, small=None, hours=0, saw=None, forget=None):
         said = [(10.0, "turn", "hearing/turn", {"line": "l1", "state": "begun"}), (12.0, "turn", "hearing/turn", {"line": "l1", "state": "ended", "words": True}),
                 (12.4, "verdict", "call/verdict", {"line": "l1", "settled": True}), (14.0, "touch", "controls/touch", {"name": "head", "contact_id": 3}),
                 (15.0, "faces", "humans/faces/tracked", {"faces": [{"id": "scene0"}], "age_ms": 0})]
@@ -3503,6 +3526,8 @@ def signals_test():
             said.insert(1, (10.1, "turn", "hearing/turn", {"line": "l1", "state": "goes_on"}))
         if stop:
             said.append((16.0, "stop_heard", "stop/heard", {"score": stop[0], "ago_ms": 0}))
+        if saw:
+            said.append((17.0, "mind", "mind/state", {"at_us": int(17.0 * S), "thinking": True, "saw": {"at_us": int(saw * S), "what": "a red mug"}}))
         r, now = Recording(), {}
         if speed != 1:   # the world said before the first message, or those before its first word aren't judged
             r.add(5.0, "world/state", {"signals": {"turn": {"line": "l0", "state": "ended"}}, "happened": {"n": 0, "entries": []}}, source="lamp_world")
@@ -3516,10 +3541,14 @@ def signals_test():
             held = {**payload, "line": "l9"} if change and name == "turn" else kept
             if name == "stop_heard":
                 held = {**payload, "score": stop[1]}
+            if name == "mind":   # the world leaves out what it noticed, as after a forget
+                held = {k: v for k, v in payload.items() if k != "saw"}
             now = {**now, name: {**held, "at_us": 1} if name in ("faces", "stop_heard") else held}
             r.add(at + late, "world/state", {"signals": now, "happened": {"n": 0, "entries": []}}, source="lamp_world")
         if hours:   # said, and the clock jumps on before the world has it
             r.add(16.0, "controls/touch", {"name": "head", "contact_id": 4})
+        if forget:
+            r.add(forget, "memory/forgot_one", {"at_us": int(forget * S)}, source="memory")
         r.add(20.0 * speed + 3600 * hours, "world/state", {"signals": now, "happened": {"n": 0, "entries": []}}, source="lamp_world")
         _, printed = r.run("thought-step", *(("--speed", str(speed)) if speed != 1 else ()))   # any scene: this check runs in all of them
         return int("FAIL signals-" in printed), printed
@@ -3535,6 +3564,9 @@ def signals_test():
     expect("signals-as-said: another number fails", run(stop=(0.95, 0.94)), 1, "1 of `stop/heard` never came")
     expect("signals-as-said: a face that shows nobody is left out of the look, passes", run(small=0.62), 0, "PASS signals-as-said: 4 message(s)")
     expect("signals-as-said: a sure one left out of the look fails", run(small=0.80), 1, "1 of `humans/faces/tracked` never came")
+    expect("signals-as-said: what the mind noticed before a forget goes with it, passes", run(saw=15.5, forget=16.5), 0, "PASS signals-as-said: 5 message(s)")
+    expect("signals-as-said: what it noticed after the forget must be there", run(saw=16.8, forget=16.5), 1, "1 of `mind/state` never came")
+    expect("signals-as-said: with no forget what it noticed must be there", run(saw=15.5), 1, "1 of `mind/state` never came")
     expect("signals-as-said: told three seconds late fails", run(late=3.0), 1, "FAIL signals-as-said")
     expect("signals-as-said: three of the scene's seconds at 10 times speed are 0.3 s of the lamp's, passes", run(late=3.0, speed=10), 0, "PASS signals-as-said")
     expect("signals-as-said: 25 of them at 10 times speed fails", run(late=25.0, speed=10), 1, "FAIL signals-as-said")

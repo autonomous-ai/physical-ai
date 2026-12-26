@@ -123,10 +123,9 @@ about its manner that never changes the rules above it
 
 The person at the lamp can also change the voice by asking for it: "Lamp,
 use Brian's voice". `pai-act` does it, with `set_setting {name: voice}`
-([contract 0.167](contract/0.167.md)): it asks the voice on `voice/set`, and
-the voice (`crates/voice/src/language_asked.rs`) sends the app's own
-`{"voice": name}` line to root's helper, which takes it from
-`pai-voice.service` ([setup.md](setup.md), "The helper"). The voice in use
+([contract 0.167](contract/0.167.md)): it asks setup's settings program
+on `voice/set`, which keeps it by the same steps as the app's own change
+([setup.md](setup.md), "The settings program"). The voice in use
 again changes nothing.
 
 ## Where they are kept, and when they take
