@@ -3008,3 +3008,82 @@ fn scheduled_skill_timeout_at_seven_then_off_at_seven_oh_one_is_told_once() {
     assert!(e.answer(news, &later).unwrap()["news"].is_null());
     assert_eq!(due(&e, &later).skill.unwrap().id, id);
 }
+
+#[test]
+fn installed_page_is_due_once_and_only_while_still_listed() {
+    use std::collections::BTreeMap;
+    let disk = Disk::default();
+    let pages = BTreeMap::from([(
+        "agenda".to_owned(),
+        pai_msgs::SkillTime::Weekdays {
+            time: "08:30".into(),
+        },
+    )]);
+    let mut e = open(disk.clone(), &now(0));
+    let spoken = schedule_skill(&mut e, &now(0), When::After { seconds: 7200 });
+    e.installed(Some(&pages), &now(0)).unwrap();
+    let id = e.next().items[0].id;
+    assert_ne!(spoken, id);
+    let rev = e.revision();
+    e.installed(Some(&pages), &now(500)).unwrap();
+    assert_eq!(e.revision(), rev);
+    let at = now(1_800_000);
+    e.tick(&at).unwrap();
+    assert_eq!(due(&e, &at).skill.unwrap().id, id);
+    let get = Request::GetSkill {
+        store_id: e.store_id().into(),
+        id,
+        delivery: 1,
+    };
+    let mut e = open(disk.clone(), &at);
+    assert!(due(&e, &at).skill.is_none());
+    assert!(e.answer(get.clone(), &at).is_err());
+    e.installed(Some(&pages), &at).unwrap();
+    let item = e.answer(get.clone(), &at).unwrap();
+    assert_eq!(item["work"]["skill"], "agenda");
+    assert!(item["person"].is_null());
+    e.installed(None, &at).unwrap();
+    assert!(e.answer(get.clone(), &at).is_err());
+    e.installed(Some(&pages), &at).unwrap();
+    e.answer(
+        Request::AckSkill {
+            guard: guard(&e),
+            id,
+            delivery: 1,
+        },
+        &at,
+    )
+    .unwrap();
+    let mut e = open(disk, &at);
+    e.installed(Some(&pages), &at).unwrap();
+    assert!(e.answer(get, &at).is_err());
+    assert!(due(&e, &at).skill.is_none());
+    assert_eq!(e.next().items.len(), 2);
+    e.installed(Some(&BTreeMap::new()), &at).unwrap();
+    assert_eq!(e.next().items.len(), 1);
+    assert_eq!(e.next().items[0].id, spoken);
+}
+
+#[test]
+fn installed_page_retimed_or_removed_withdraws_the_old_start() {
+    use std::collections::BTreeMap;
+    let mut e = open(Disk::default(), &now(0));
+    let pages = |time: &str| {
+        BTreeMap::from([(
+            "agenda".to_owned(),
+            pai_msgs::SkillTime::Daily { time: time.into() },
+        )])
+    };
+    let at = now(1_800_000);
+    e.installed(Some(&pages("08:30")), &now(0)).unwrap();
+    e.tick(&at).unwrap();
+    let id = due(&e, &at).skill.unwrap().id;
+    e.installed(Some(&pages("09:00")), &at).unwrap();
+    assert!(due(&e, &at).skill.is_none());
+    assert_ne!(e.next().items[0].id, id);
+    let later = now(3_600_000);
+    e.tick(&later).unwrap();
+    assert!(due(&e, &later).skill.is_some());
+    e.installed(Some(&BTreeMap::new()), &later).unwrap();
+    assert!(due(&e, &later).skill.is_none());
+}

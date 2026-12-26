@@ -364,6 +364,7 @@ fn tell(ask: &Ask, reply: &Value, began_us: u64) {
 
 fn work<C: Clock>(
     mut engine: Engine<Store>,
+    mut pages: crate::pages::Pages,
     clock: C,
     incoming: Receiver<Work>,
     current: Arc<Mutex<Report>>,
@@ -421,6 +422,7 @@ fn work<C: Clock>(
             Err(mpsc::RecvTimeoutError::Disconnected) => break,
         }
         let now = clock.sample()?;
+        pages.apply(&mut engine, &now)?;
         engine.tick(&now).map_err(io::Error::other)?;
         let next = report(&engine, now, requests)?;
         *current
@@ -784,11 +786,15 @@ fn serve_bound<C: Clock>(
     let server = bind_calls(&bus)?;
     let (owner_tx, owner_rx) = mpsc::sync_channel(REQUEST_QUEUE);
     let _stop_on_drop = StopOnDrop(stop.clone());
+    let pages = crate::pages::Pages::watch(&bus, stop.clone()).unwrap_or_else(|why| {
+        eprintln!("schedule: installed page times unavailable: {why}");
+        crate::pages::Pages::default()
+    });
     let owner_current = current.clone();
     let owner_stop = stop.clone();
     let owner = thread::Builder::new()
         .name("schedule-store".into())
-        .spawn(move || work(engine, clock, owner_rx, owner_current, owner_stop))?;
+        .spawn(move || work(engine, pages, clock, owner_rx, owner_current, owner_stop))?;
     let (clients_tx, clients_rx) = mpsc::sync_channel::<(UnixStream, Instant)>(CLIENT_QUEUE);
     let clients_rx = Arc::new(Mutex::new(clients_rx));
     let rejected = Arc::new(AtomicU64::new(0));
