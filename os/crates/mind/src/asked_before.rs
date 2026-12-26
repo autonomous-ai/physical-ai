@@ -105,10 +105,16 @@ fn first(text: &str) -> Option<String> {
 }
 
 impl Mind {
-    /// What the lamp brought up by itself today, oldest first; what may not be told of it is told as that.
-    pub(crate) async fn remarks(&self) -> Vec<Own> {
+    /// What the lamp brought up by itself since somebody came, by `world`, oldest first; what may not be told of
+    /// it is told as that.
+    pub(crate) async fn remarks(&self, world: Option<&Value>) -> Vec<Own> {
+        let here = world.map(|world| &world["here"]);
+        let visit_us = here.filter(|here| here["someone"] == true);
+        let visit_us = visit_us
+            .and_then(|here| here["since_us"].as_u64())
+            .unwrap_or(0);
         let senses = self.senses.clone();
-        let remarks = tokio::task::spawn_blocking(move || senses.own_remarks()).await;
+        let remarks = tokio::task::spawn_blocking(move || senses.own_remarks(visit_us)).await;
         let mut remarks = remarks.unwrap_or_default();
         for remark in &mut remarks {
             if let Some(secret) = self.untold(&remark.of) {

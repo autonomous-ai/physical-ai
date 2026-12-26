@@ -744,10 +744,6 @@ struct LineKept {
 pub const OWN_KEEPS: Duration = Duration::from_secs(600);
 pub const OWN_MOST: usize = 12;
 pub const OWN_CHARS: usize = 300;
-/// How long what the lamp brought up by itself is held against what it would bring up next ([`asked_before`]): a
-/// day, and of that all that whoever is there now was there for. Among [`OWN_MOST`] lines, its answers with
-/// them, a bag was forgotten after five minutes and brought up again.
-const REMARKS_KEEP: Duration = Duration::from_secs(24 * 60 * 60);
 
 pub use pai_msgs::status::ago;
 
@@ -976,8 +972,9 @@ pub trait Senses: Send + Sync + 'static {
     fn own_lines(&self) -> Vec<Own> {
         Vec::new()
     }
-    /// What the lamp brought up by itself today, oldest first, answers left out: none by default.
-    fn own_remarks(&self) -> Vec<Own> {
+    /// What the lamp brought up by itself since `visit_us`, when somebody came, oldest first, answers left out;
+    /// what it said to those before them is let go. None by default.
+    fn own_remarks(&self, _visit_us: u64) -> Vec<Own> {
         Vec::new()
     }
     /// The words of the line `line`, one the mind was handed or not (`hearing/line`): none by

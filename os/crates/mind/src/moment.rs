@@ -1018,7 +1018,7 @@ impl Mind {
         // Not the account of a sign-in: it has to be asked, and it goes into no other prompt.
         let own_ask = own_words && account.is_none();
         let remarks = match own_ask {
-            true => self.remarks().await,
+            true => self.remarks(world.as_ref()).await,
             false => Vec::new(),
         };
         let before =

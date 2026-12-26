@@ -356,7 +356,8 @@ struct SaidLately {
     forgets_one: Option<pai_bus::Subscriber>,
     forgets: Option<pai_bus::Subscriber>,
     kept: VecDeque<Kept>,
-    /// Those of them that answered nobody, for as long as the bus's day: what it brought up by itself.
+    /// Those of them that answered nobody, for as long as the visit they were said in
+    /// ([`Senses::own_remarks`]): what it brought up by itself.
     remarks: VecDeque<Kept>,
     /// When the newest forget came, of one thing or of everything: 0 before any.
     forgot_us: u64,
@@ -1307,16 +1308,13 @@ impl Senses for BusSenses {
         as_own(kept, now_us)
     }
 
-    fn own_remarks(&self) -> Vec<crate::Own> {
+    fn own_remarks(&self, visit_us: u64) -> Vec<crate::Own> {
         let Ok(mut said) = self.said.lock() else {
             return Vec::new();
         };
         said.read();
-        let now_us = crate::clock::now_us();
-        let day = crate::REMARKS_KEEP.as_micros() as u64;
-        said.remarks
-            .retain(|line| now_us.saturating_sub(line.at_us) < day);
-        as_own(&said.remarks, now_us)
+        said.remarks.retain(|line| line.at_us >= visit_us);
+        as_own(&said.remarks, crate::clock::now_us())
     }
 
     fn heard_words(&self, line: &str) -> Option<String> {
