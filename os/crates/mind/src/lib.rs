@@ -3607,6 +3607,14 @@ impl Mind {
             let ask = asked_first::all_told(&will, &told);
             reply = asked_first::yes_to_all(self.model.ask(ask)).await;
         }
+        // A question back and an early yes both leave the job open. Link the
+        // answer by its line. Only what the voice reports can count as heard.
+        if let For::Work { id, word } = asked.of
+            && tasks::answered(reply).is_none()
+            && let Ok(mut links) = self.readbacks.lock()
+        {
+            links.record(id, word, &line.line);
+        }
         match (asked.of.clone(), reply) {
             // The call itself tells the talk what to ask them, when it was too soon.
             (For::Call { call, .. } | For::Begun(call), Reply::Yes | Reply::TooSoon) => {
@@ -3636,10 +3644,7 @@ impl Mind {
             (For::Call { .. } | For::Begun(_), _) => None,
             // Whoever says no needn't know all of it. With more said since, that line has these words too, and
             // is asked about whole.
-            (For::Work { id, word }, Reply::TooSoon) => {
-                if let Ok(mut links) = self.readbacks.lock() {
-                    links.record(id, word, &line.line);
-                }
+            (For::Work { id, .. }, Reply::TooSoon) => {
                 let told = tasks::not_all_heard(&will, &judging.missing);
                 (self.newest.load(Ordering::SeqCst) == turn)
                     .then_some(Came::Agent(work::Answered { id, told }))

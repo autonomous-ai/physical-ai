@@ -20970,6 +20970,64 @@ async fn thanks_for_a_report_go_to_no_agent() {
     }
 }
 
+/// A question back leaves the job open. Compare exactly the words that
+/// reached the person, even when someone else got a different answer.
+#[tokio::test]
+async fn a_recipient_said_in_reply_to_a_question_back_counts_for_that_job() {
+    struct Clarified(Two, Mutex<Option<Own>>);
+    impl Senses for Clarified {
+        fn world(&self) -> Option<Value> {
+            self.0.world()
+        }
+        fn recall(&self, _: &str, _: &str) -> Vec<String> {
+            Vec::new()
+        }
+        fn own_lines(&self) -> Vec<Own> {
+            let mut own = self.0.own_lines();
+            own.extend(self.1.lock().unwrap().clone());
+            own
+        }
+    }
+    let word = crate::clock::now_us().saturating_sub(40_000_000);
+    let mail = "To ben@example.test. Bring the keys.";
+    for (spoken, missing, sent) in [
+        (mail, "no", 1),
+        ("To ben@example.test.", "yes", 0),
+        ("To ben@example.test.", "hm", 0),
+    ] {
+        let senses = Arc::new(Clarified(Two(word, false), Mutex::new(None)));
+        let handed = Handed::answering(Ok(()));
+        let model = Scripted::new(vec![
+            Turn::says(&[spoken]),
+            Turn::says(&["other"]),
+            Turn::says(&["Okay."]),
+            Turn::says(&["yes"]),
+            Turn::says(&[missing]),
+            Turn::says(&["All right."]),
+        ]);
+        let question = json!({"id": 7, "data": {"ask":mail, "say":["ben@example.test"]}});
+        let mind = Mind::with_tasks(
+            model.clone(),
+            senses.clone(),
+            Arc::new(Kept::default()),
+            Arc::new(Stage::default().answering(acts::WORK_WORD, Ok(question))),
+            handed.clone(),
+        );
+        hear(&mind, said_by("l-1", "Who does it go to?", Some(0))).await;
+        assert!(handed.asks().is_empty());
+        let mut part = senses.0.own_lines().pop().unwrap();
+        part.ago = Duration::from_secs(1);
+        part.text = spoken.to_owned();
+        part.of = vec!["l-1".into(), "d-reply-s1".into()];
+        *senses.1.lock().unwrap() = Some(part);
+        hear(&mind, said_by("l-2", "Yes.", Some(0))).await;
+        let given = model.asked();
+        let expected = crate::asked_first::all_told(mail, &format!("Shall I send it?\n{spoken}"));
+        assert_eq!(given[4].messages, expected.messages);
+        assert_eq!(handed.asks().len(), sent, "{missing}");
+    }
+}
+
 /// A yes to half a mail sends none (core-loop-m2 on #12964, 26 Dec: 0 of 20 such yeses were caught): the talk
 /// is told the whole of it and asks again. With nobody to say whether they were told all, none goes either.
 #[tokio::test]

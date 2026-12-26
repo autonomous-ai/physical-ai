@@ -252,7 +252,7 @@ pub enum Reply {
 }
 
 /// The voice names the decision's pieces and the line an answer was for.
-/// A second telling can be an answer to an early yes. Keep their IDs for
+/// A second telling can answer a clarification or an early yes. Keep their IDs for
 /// the life of the question. The words and the cuts belong to the voice.
 #[derive(Default)]
 pub(super) struct Readbacks {
@@ -318,9 +318,9 @@ impl Readbacks {
             for recipient in recipients(whole) {
                 say.retain(|to| !to.eq_ignore_ascii_case(recipient));
             }
-            parts.push(json!({"spoken":words, "cut":part.cut, "ago_ms":part.ago.as_millis()}));
+            parts.push(words);
         }
-        (say, json!(parts).to_string())
+        (say, parts.join("\n"))
     }
 }
 
@@ -1050,11 +1050,7 @@ mod tests {
         };
         let (missing, said) = read(&links, &lines);
         assert_eq!(missing, ["ben@example.test"]);
-        let parts: Value = serde_json::from_str(&said).unwrap();
-        assert_eq!(
-            parts,
-            json!([{"ago_ms":4000, "cut":true, "spoken":lines[3].text}])
-        );
+        assert_eq!(said, lines[3].text);
         lines[3].unheard.clear();
         assert_eq!(read(&links, &lines).0, required);
         lines[3].unheard = ".vn".into();
