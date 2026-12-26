@@ -304,13 +304,14 @@ Eighth's part, beside app views piece 2.
   private (the privacy switch closed, the microphone muted, or no reading
   of it), the voice offers no app tool, and pai-control refuses an
   `app.call` with its own reading too (`private`), as `apps.context` is held.
-  In a care turn (#7689, always on) and for the whole care hold after
-  it (the 30 minutes a skill's say not asked for waits; #8388 holds an app's
-  `say` the same way), every app tool is refused, reads such as
-  `get_progress` too (Heron: a cheerful answer about streaks doesn't belong
-  in that conversation, and a model told "not now" stays with the person).
-  It is not offered, and a call is answered "not now: nothing was done", as
-  `start_app` is. So is a call for a line
+  In a care turn (#7689, always on) nothing of an app is offered: no
+  tool, no `start_app`, no `app_help`, and reads such as `get_progress` are
+  not either (Heron: a cheerful answer about streaks doesn't belong in that
+  conversation). What an answer before it had promised of an app isn't asked
+  any more, and pai-control tells no app its phrase out of such a line. What
+  the person asks for plainly afterwards is done at once: they may want just
+  that. An app's own `say` waits the 30 minutes that a skill's does (#8388).
+  A call is answered "not now: nothing was done" for a line
   let in only as the conversation going on, or while the lamp waits on an
   answer (a read-back, a held forget, a skill's write). With
   `PAI_SIMPLE_CALL`, a line let in only because it began within 20 s of
@@ -414,7 +415,7 @@ moves the dates (Wed 25, Thu 26, Fri 27 Nov).
      `say`, its moves and its open `app.call`s (answered to the voice as
      stopped). It does not wait for the app to agree; the app is then told
      its session was stopped.
-   - **During the care hold** every app tool is refused, as in "Rules".
+   - **In a care turn** no app tool is offered, as in "Rules".
 4. **`lamp app eval` (Migrate's):** the developer's test file of
    phrasings, each with the expected tool and arguments (or none), run
    against the model and the route the lamp actually ships, never a
@@ -555,7 +556,7 @@ into the sections above:
   app's own, each tool a declared function, since `use_skill`'s section is
   full.
 - **The route:** the second route only, in the first build.
-- **The care hold:** every app tool refused for the whole hold, reads too.
+- **A care turn:** no app tool is offered in it, reads neither.
 - **The grant:** `hear`, plus the install page's "Lamp may pass what you say
   to this app for: <tool>" for a tool with a free-text field.
 - **The read-back:** a per-tool `confirm` line, reviewed by the Store; the

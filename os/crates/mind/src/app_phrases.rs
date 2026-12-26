@@ -60,7 +60,7 @@ pub fn functions(running: &[AppsTriggers], helps: &[AppsHelp]) -> Vec<Value> {
             .collect();
         let words = once(phrases.iter().map(|(phrase, _)| *phrase));
         let programs = once(phrases.iter().map(|(_, app)| *app));
-        functions.push(function(
+        let mut start = function(
             START_APP,
             &format!(
                 "Hands what they said to a program that is running on you, by one of the words it goes by. \
@@ -70,7 +70,11 @@ pub fn functions(running: &[AppsTriggers], helps: &[AppsHelp]) -> Vec<Value> {
             ),
             &[("words", words.as_slice()), ("app", programs.as_slice())],
             &["words"],
-        ));
+        );
+        // Without it the first of two was named for them (6 of 15, 26 December).
+        start["function"]["parameters"]["properties"]["app"]["description"] =
+            json!("Only when they said which program they mean. Leave it out otherwise.");
+        functions.push(start);
     }
     if !helps.is_empty() {
         let apps: Vec<&str> = helps.iter().map(|one| one.app.as_str()).collect();
