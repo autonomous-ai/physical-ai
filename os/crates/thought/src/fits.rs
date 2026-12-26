@@ -76,8 +76,6 @@ fn named<'a>(answer: &str, mut names: impl Iterator<Item = &'a str>) -> Option<&
 pub(crate) struct Fitting {
     /// Its number, for its id.
     pub n: u64,
-    /// When it was asked.
-    pub at_us: u64,
     /// The day and the facts it was told, for the question about the step.
     moment: String,
     page: String,
@@ -103,12 +101,10 @@ impl Fitting {
         page: &str,
         moment: String,
         n: u64,
-        at_us: u64,
     ) -> (Self, Ask) {
         let ask = asked(&opening(skills, page), &moment);
         let asking = Self {
             n,
-            at_us,
             moment,
             page: page.to_owned(),
             of: None,
