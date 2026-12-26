@@ -546,6 +546,7 @@ mod tests {
                         state: *state,
                         score: 0.9,
                         from: None,
+                        lips: None,
                     }),
                     follows: None,
                 })
@@ -876,6 +877,7 @@ mod tests {
                 state,
                 score: 0.03,
                 from: None,
+                lips: None,
             }),
             follows: None,
         };

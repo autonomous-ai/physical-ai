@@ -462,6 +462,7 @@ const UNKNOWN: Speaking = Speaking {
     state: SpeakingState::Unknown,
     score: 0.0,
     from: None,
+    lips: None,
 };
 
 /// The branch that returned this decision. Earlier gates take precedence;
@@ -626,6 +627,12 @@ impl Mouths {
         self.asd = Some(verdicts);
     }
 
+    /// How well face `id`'s lips fit the sound in its newest read second: told
+    /// as it is, whatever [`Mouths::judge`] makes of the mouth.
+    pub fn lips(&self, id: u32) -> Option<pai_msgs::LipsRead> {
+        self.asd.as_ref()?.newest(id)
+    }
+
     pub fn set_head_moved(&mut self, moved: Option<bool>, frame_age_ms: u64) {
         self.head_moved = moved.unwrap_or(true);
         let head = match moved {
@@ -708,6 +715,7 @@ impl Mouths {
                 },
                 score: verdict.share,
                 from: None,
+                lips: None,
             };
         }
         // With HEARD, a face is read speaking only while the voice hears a
@@ -970,6 +978,7 @@ impl Mouths {
                     state: SpeakingState::Yes,
                     score,
                     from: Some(SpeakingFrom::Mesh),
+                    lips: None,
                 };
             }
             // With the switch, a pair across which the head moved, or the
@@ -1040,6 +1049,7 @@ impl Mouths {
                 state,
                 score,
                 from: Some(SpeakingFrom::Mesh),
+                lips: None,
             };
         }
         if let Some(detail) = diagnostic {
@@ -1064,6 +1074,7 @@ impl Mouths {
             state,
             score,
             from: Some(SpeakingFrom::Corners),
+            lips: None,
         }
     }
 }

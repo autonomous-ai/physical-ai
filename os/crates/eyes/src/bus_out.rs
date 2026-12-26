@@ -489,7 +489,7 @@ fn message_observed(
             let to_the_right = face.marks[2].0 >= (face.marks[0].0 + face.marks[1].0) / 2.0;
             let speaking = ids.mouths.as_mut().map(|mouths| {
                 let open = opens.get(index).copied().flatten();
-                if largest == Some(index)
+                let said = if largest == Some(index)
                     && let Some(output) = diagnostic.as_deref_mut()
                 {
                     let (result, decision) =
@@ -504,6 +504,10 @@ fn message_observed(
                     result
                 } else {
                     mouths.judge(id, &face.marks, turn, open, now_us)
+                };
+                pai_msgs::Speaking {
+                    lips: mouths.lips(id),
+                    ..said
                 }
             });
             // The mouth and gaze can learn from the first picture. A reader
@@ -2445,6 +2449,47 @@ mod tests {
             Some(&mut detail),
         );
         assert!(detail.is_none(), "diagnostics never enable the judge");
+    }
+
+    /// Each face tells how its own lips fit the sound in its newest read second, as read, whatever its
+    /// mouth was judged; with none read, or once the camera closed, it says none.
+    #[test]
+    fn a_face_tells_how_its_lips_fit_the_newest_second_read() {
+        let verdicts = std::sync::Arc::new(crate::asd::Verdicts::default());
+        let mut mouths = speaking::Mouths::default();
+        mouths.set_asd(std::sync::Arc::clone(&verdicts));
+        let mut ids = Ids {
+            mouths: Some(mouths),
+            ..Ids::default()
+        };
+        let mut told = |now_us: u64| {
+            let looks = [
+                face(240.0, 120.0, 160.0, 200.0, 0.0),
+                face(40.0, 100.0, 120.0, 150.0, 0.0),
+            ];
+            (message(&looks, &[None, None], PICTURE, &mut ids, now_us)
+                .faces
+                .into_iter())
+            .map(|face| (face.id, face.speaking.unwrap()))
+            .collect::<Vec<_>>()
+        };
+        told(0);
+        assert!(told(250_000).iter().all(|(_, said)| said.lips.is_none()));
+        verdicts.record(1, 400_000, &[-3.0, -1.0]);
+        verdicts.record(1, 1_400_000, &[0.5, 1.5]);
+        let read = told(1_500_000);
+        assert_eq!(read[0].0, "f1");
+        assert_ne!(read[0].1.state, pai_msgs::SpeakingState::Yes);
+        assert_eq!(
+            read[0].1.lips,
+            Some(pai_msgs::LipsRead {
+                fit: 1.0,
+                end_us: 1_400_000
+            })
+        );
+        assert_eq!(read[1].1.lips, None);
+        verdicts.clear();
+        assert!(told(1_750_000).iter().all(|(_, said)| said.lips.is_none()));
     }
 
     #[test]

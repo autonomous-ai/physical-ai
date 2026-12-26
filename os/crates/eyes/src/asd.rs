@@ -1702,6 +1702,17 @@ impl Verdicts {
         (n > 0).then(|| sum / n as f32)
     }
 
+    /// Face `id`'s newest read second, as `humans/faces/tracked` tells it;
+    /// none without one kept ([`HISTORY_US`]).
+    pub fn newest(&self, id: u32) -> Option<pai_msgs::LipsRead> {
+        let history = self.history.lock().expect("history");
+        let (end_us, sum, n) = history.get(&id)?.iter().max_by_key(|(at, _, _)| *at)?;
+        Some(pai_msgs::LipsRead {
+            fit: sum / *n as f32,
+            end_us: *end_us,
+        })
+    }
+
     /// Face `id`'s verdict, if it is fresh at `now_us` ([`FRESH_US`]).
     pub fn of(&self, id: u32, now_us: u64) -> Option<Verdict> {
         self.by_face
