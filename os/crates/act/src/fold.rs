@@ -1,7 +1,7 @@
 //! A lamp nobody can think for folds once nobody is there (contract 0.119).
 //!
 //! The mind chooses how the lamp stands. While it can't think (`world/state`'s `signals.mind` says so, also
-//! of one that is gone, or there is no world), nobody would ever ask a standing lamp down. So `pai-act`
+//! of one that is gone), nobody would ever ask a standing lamp down. So `pai-act`
 //! asks `fold` in its place: a rule, kept because nobody is left to choose. Only with nobody
 //! there: a lamp whose model failed once doesn't fold in front of someone. Never against a person
 //! who had it stand. Once for each time the lamp stood up, and again once something else has had
@@ -21,11 +21,8 @@ pub struct Folds {
 }
 
 /// What keeps the mind from thinking, by a fresh `world/state`; none while it can, and while the
-/// world hasn't heard from it yet and so doesn't say. With no world the mind has nothing to think by.
-pub fn why(world: Option<&Value>) -> Option<String> {
-    let Some(world) = world else {
-        return Some(MindState::NO_WORLD.to_owned());
-    };
+/// world hasn't heard from it yet and so doesn't say.
+pub fn why(world: &Value) -> Option<String> {
     serde_json::from_value::<MindState>(world.get("signals")?.get("mind")?.clone())
         .ok()?
         .why
@@ -57,9 +54,11 @@ pub fn ask(why: &str, now_us: u64) -> ActRequest {
     }
 }
 
-/// Whether nobody is there by `world/state`'s own word. Not known counts as nobody.
+/// Whether nobody is there by `world/state`'s own word: `here` says so, and nobody is heard talking
+/// either, as no mind may be there to settle whom that was for. With the camera shut the world has no
+/// `here`: then nobody knows, and nothing is asked.
 pub fn nobody(world: &Value) -> bool {
-    crate::opening::from_world(world).is_none_or(|open| open == Opening::Away)
+    world["here"]["someone"] == false && crate::opening::from_world(world) == Some(Opening::Away)
 }
 
 impl Folds {
@@ -75,10 +74,9 @@ impl Folds {
     }
 
     /// Whether to ask the fold of a lamp nobody can think for, with the head free: `stand` is the
-    /// body's own word, `nobody` whether nobody is there, each none when nothing fresh says it, and
-    /// `act` is `act/now`. With either unknown nothing is asked: `pai-world` starting again with the
-    /// camera closed would fold the lamp in front of someone.
-    pub fn due(&mut self, stand: Option<Stand>, nobody: Option<bool>, act: &ActNow) -> bool {
+    /// body's own word, none when nothing fresh says it and then nothing is asked, `nobody` whether
+    /// nobody is there, and `act` is `act/now`.
+    pub fn due(&mut self, stand: Option<Stand>, nobody: bool, act: &ActNow) -> bool {
         if stand == Some(Stand::Folded) {
             self.asked = None;
         }
@@ -87,7 +85,7 @@ impl Folds {
             && act
                 .why_so("standing")
                 .is_some_and(|last| last.asked_by.is_some());
-        up && nobody == Some(true) && !theirs && self.asked.is_none()
+        up && nobody && !theirs && self.asked.is_none()
     }
 
     /// The fold went out as `id`: not again for this stand, unless [`Folds::over`].
@@ -136,43 +134,41 @@ mod tests {
         let act = ActNow::default();
         let mut folds = Folds::default();
         let up = Some(Stand::Standing);
-        assert!(!folds.due(up, Some(false), &act), "someone is there");
-        assert!(folds.due(up, Some(true), &act));
-        let fold = ask(&why(Some(&said(Some("unanswered")))).unwrap(), S);
+        assert!(!folds.due(up, false, &act), "someone is there");
+        assert!(folds.due(up, true, &act));
+        let fold = ask(&why(&said(Some("unanswered"))).unwrap(), S);
         assert_eq!(fold.check(), Ok(()));
         assert_eq!(fold.cause.as_deref(), Some("nobody-can-choose-unanswered"));
         folds.went(&fold.id);
-        assert!(folds.is(&fold.id) && !folds.due(up, Some(true), &act));
-        assert!(!folds.due(Some(Stand::Folding), Some(true), &act));
-        assert!(!folds.due(up, Some(true), &act), "the same stand, lower");
-        assert!(!folds.due(Some(Stand::Folded), Some(true), &act));
-        assert!(folds.due(up, Some(true), &act));
+        assert!(folds.is(&fold.id) && !folds.due(up, true, &act));
+        assert!(!folds.due(Some(Stand::Folding), true, &act));
+        assert!(!folds.due(up, true, &act), "the same stand, lower");
+        assert!(!folds.due(Some(Stand::Folded), true, &act));
+        assert!(folds.due(up, true, &act));
         // A stop, or another's move, came between: asked again after it.
         folds.over();
-        assert!(folds.due(up, Some(true), &act));
+        assert!(folds.due(up, true, &act));
     }
 
-    /// A mind that thinks chooses for itself. One gone is as one that can't, and so is one with no
-    /// world to think by; one the world hasn't heard from yet isn't known to be either.
+    /// A mind that thinks chooses for itself. One gone is as one that can't; one the world hasn't heard
+    /// from yet isn't known to be either.
     #[test]
     fn a_stream_that_thinks_is_left_to_choose_and_one_gone_is_not_waited_for() {
         let act = ActNow::default();
         let mut folds = Folds::default();
-        assert_eq!(why(Some(&said(None))), None);
-        assert_eq!(why(Some(&said(Some("gone")))).as_deref(), Some("gone"));
-        assert_eq!(why(None).as_deref(), Some("no_world"));
-        assert_eq!(
-            why(Some(&json!({"people_in_view": 0}))),
-            None,
-            "not known yet"
-        );
-        // How it stands, or who is there, isn't known: nothing is asked.
-        assert!(!folds.due(None, Some(true), &act));
-        assert!(!folds.due(Some(Stand::Standing), None, &act));
+        assert_eq!(why(&said(None)), None);
+        assert_eq!(why(&said(Some("gone"))).as_deref(), Some("gone"));
+        assert_eq!(why(&json!({"people_in_view": 0})), None, "not known yet");
+        // How it stands isn't known: nothing is asked.
+        assert!(!folds.due(None, true, &act));
         let world = |here: Value| json!({"here": here, "people_in_view": 0});
         assert!(nobody(&world(json!({"someone": false}))));
         assert!(!nobody(&world(json!({"someone": true}))));
-        assert!(nobody(&json!({})), "a world that doesn't know");
+        assert!(!nobody(&json!({})), "a world that doesn't know");
+        assert!(!nobody(&json!({"people_in_view": 0})), "the camera is shut");
+        let mut heard = world(json!({"someone": false}));
+        heard["someone_talking"] = json!(true);
+        assert!(!nobody(&heard), "somebody unseen is talking");
     }
 
     /// Someone the eyes can't see had it stand: it stays up for them, however the arm settles.
@@ -187,10 +183,7 @@ mod tests {
         };
         let mut folds = Folds::default();
         let up = Some(Stand::Standing);
-        assert!(!folds.due(up, Some(true), &stood(json!("line-3"))));
-        assert!(
-            folds.due(up, Some(true), &stood(json!(null))),
-            "its own idea"
-        );
+        assert!(!folds.due(up, true, &stood(json!("line-3"))));
+        assert!(folds.due(up, true, &stood(json!(null))), "its own idea");
     }
 }
