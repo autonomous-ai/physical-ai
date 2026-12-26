@@ -12,6 +12,8 @@ use pai_msgs::{
 #[derive(Clone, Debug, PartialEq)]
 pub enum Read {
     Words(String),
+    /// These are all it had when speech to text broke off, and nobody could read it whole: some may be wrong or missing.
+    Early(String),
     /// Read whole, with no words in it.
     Nothing,
     /// It couldn't be read, so what was said isn't known.
@@ -85,16 +87,20 @@ impl Told {
 
     fn over(&self, read: Read) -> (HearingLine, HearingTurn) {
         let words = match &read {
-            Read::Words(words) => kept(words),
+            Read::Words(words) | Read::Early(words) => kept(words),
             Read::Nothing | Read::Failed => None,
         };
         let turn = self.turn(Some(words.is_some()));
+        let sound = HeardSound {
+            early: words.is_some() && matches!(read, Read::Early(_)),
+            ..self.sound(self.spoke_us)
+        };
         let line = HearingLine {
             r#final: true,
             person_sure: self.person_sure,
             words_unknown: read == Read::Failed,
             words,
-            sound: Some(self.sound(self.spoke_us)),
+            sound: Some(sound),
             ..self.line()
         };
         (line, turn)
@@ -356,6 +362,7 @@ mod tests {
             (Read::Nothing, false),
             (Read::Words(" ".into()), false),
             (Read::Failed, true),
+            (Read::Early(" ".into()), false),
         ] {
             let mut lines = Lines::new("run".into());
             lines.began(1_000_000, HeardBy::Nova, OpenedBy::Person);

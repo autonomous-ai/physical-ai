@@ -68,7 +68,8 @@ acts on those; only the comparison reads them.
 5. **Its words** are said on the final line as soon as they are there. **Each line stands for itself:** a
    later line never waits for an earlier one's words.
 6. **The live reading failed:** the line's own sound, which `pai-hear` still has, is read whole in one request.
-   If that fails too, the line is final with `words_unknown`. The next line opens a new connection.
+   If that fails too, it is told with the words that were there before it broke off, marked `sound.early`, and with
+   `words_unknown` if there were none. The next line opens a new connection.
 
 ## The lamp's own voice
 

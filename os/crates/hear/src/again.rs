@@ -108,7 +108,7 @@ impl Again {
         let over = (self.over.iter_mut())
             .find(|over| over.line.line == line && over.line.again == Some(ReadAgain::Coming))?;
         let words = match read {
-            Read::Words(words) => crate::line::kept(&words),
+            Read::Words(words) | Read::Early(words) => crate::line::kept(&words),
             Read::Nothing => None,
             Read::Failed => {
                 over.line.again = Some(ReadAgain::NotRead);
