@@ -9490,6 +9490,7 @@ One skill in the stream's list: its name, what it does, the steps a `skills/run`
 | `page` | boolean (may be absent) | — | An agent does it by its page (contract 0.200): it is started as work (`tasks/request {skill}`), never on `skills/run`. |
 | `camera_waits` | boolean (may be absent) | — | It needs the camera, and its owner hasn't said yes to that (contract 0.206): started, it is refused with `camera_not_allowed`. |
 | `turned` | one of `on`, `off`, `off_until_tomorrow` (may be absent) | — | How it stands (contract 0.296). |
+| `by_itself` | boolean (may be absent) | — | It starts itself, as a warning does, so nobody picks its moment (contract CONTRACTNO). |
 | `on` | list of string (may be absent) | — | — |
 | `takes` | list of object, see [`SkillTakes`](#type-skilltakes) (may be absent) | — | What `skills/run` takes in `args` for it, checked there as listed here; none for a skill that takes nothing. |
 

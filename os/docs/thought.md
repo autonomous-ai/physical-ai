@@ -721,6 +721,20 @@ asleep it is aware of nothing. It is said before the step's acts are asked, and 
 voice answers somebody each moment says so: `They are talking with you, and your voice is answering them: "why is the sky
 blue?". It has said so far: "Blue light scatters"`. What to do about it is the model's to judge.
 
+## Does a skill fit this moment
+
+Which skill runs by itself, and when, is one question (contract CONTRACTNO), a short one of its own beside the steps (`fits.rs`, `deploy/robots/lamp/thought/fits.md`), so no step waits for it.
+
+- **What it is given:** each skill's own sentence on what it is for, the pages memory gives of the day (a wish of the person's is there), the day so far, and how things are now: how long they have sat, what is under way, who is there. No picture: what was seen comes as what happened. A skill that is turned off isn't on the list, nor one that starts by itself (`by_itself`, the smoke warning) or still waits for its owner's yes to the camera (`camera_waits`).
+- **When it is asked:** when what it would be told has changed since the last time, one question at a time. How long somebody has sat is told in whole minutes, so with somebody there that is about once a minute; with nothing new it isn't asked at all. The time of day and the lamp's own acts are told, but they are no change. There is no clock behind it, no pause after a skill and no count of a day.
+- **A skill with several kinds** (`posture`: the neck, the trunk, the arm) is asked about once more, which one (`fits-step.md`).
+- **What becomes of a pick:** it goes the way a step's own does, on `act/request` to `pai-act`, or on `tasks/request` for a skill that an agent does by its page. Its cause is the question's id, `<step>-fits`. From then on it is told as "picked for this moment, under way", and then with what became of it, so neither the next question nor a step asks for it again.
+- **What lets it go:** sleep, a forget, a fresh start.
+
+Its asks and answers are in the day's record with the cause `skills`. In the journal: `pai-thought: ID: the skill NAME fits this moment`.
+
+As one line of the step's long opening, the skills were hardly ever picked at their moment. Asked by itself, over 17 half days (2,533 questions), it started 58, 9 of them wrong (#12964 c8083112932). Without a fact it can't choose well: "have you eaten" needs when they last ate, which the world tells.
+
 ## `thought/step`
 
 `pai-thought` alone writes `thought/step` (contract 0.33, `pai_msgs::ThoughtStep`), one message per

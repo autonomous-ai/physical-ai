@@ -4244,7 +4244,7 @@ def main():
     expect("asked-while-writing: two lines alone aren't the case", asked_again(lines=2), 1, "FAIL lines")
     expect("reminder-asked: still pending fails", asked_as_due(done=False), 1, "FAIL done-in-the-schedule")
 
-    def welcome(pick=True, early=False, offered=True, let=True, said=1, back=True, turn=None, answer_s=375, why="for_me"):
+    def welcome(pick=True, early=False, said=1, back=True, turn="given", answer_s=375, why="for_me"):
         r = Recording()
         event = {"skill": "welcome-back", "why": "", "allowed": None}
         r.add(1, "world/events", {"kind": "left", "at_us": S})
@@ -4252,13 +4252,7 @@ def main():
             r.add(2, "skills/events", {**event, "stage": "triggered"})
         if back:
             r.add(360, "world/events", {"kind": "arrived", "at_us": 360 * S})
-        if offered:
-            r.add(363, "skills/events", {**event, "stage": "triggered"})
         if pick:
-            r.add(365, "thought/step", {"id": "s1", "actions": [{"kind": "skill", "what": "welcome-back"}]})
-        if let:
-            r.add(365.5, "skills/events", {**event, "stage": "answered", "allowed": True})
-        if turn:
             r.add(365.4, "act/request", {"id": "s1-0", "cause": "s1", "from": "thought", "at_us": int(365.4 * S),
                                          "action": {"kind": "skill", "what": "welcome-back"}})
             r.add(365.5, "act/turns", {"id": "s1-0", "from": "thought", "kind": "skill", "turn": turn, "why": None,
@@ -4275,16 +4269,14 @@ def main():
     expect("thought-welcome: an answer before it is over is no case", welcome(answer_s=366).run("thought-welcome"), 1, "FAIL case-after-the-hello")
 
     expect("thought-welcome: a pick given its turn passes, no `answered` said",
-           welcome(let=False, turn="given").run("thought-welcome"), 0, "PASS let-through")
-    expect("thought-welcome: a pick passed over fails", welcome(let=False, turn="passed").run("thought-welcome"), 1,
+           welcome().run("thought-welcome"), 0, "PASS let-through")
+    expect("thought-welcome: a pick passed over fails", welcome(turn="passed").run("thought-welcome"), 1,
            "FAIL let-through")
     expect("thought-welcome: passes", welcome().run("thought-welcome"), 0)
     expect("thought-welcome: nobody came back fails", welcome(back=False).run("thought-welcome"), 1, "FAIL came-back")
     expect("thought-welcome: the skill before the return fails", welcome(early=True).run("thought-welcome"), 1, "FAIL not-before")
-    expect("thought-welcome: no trigger on the return fails", welcome(offered=False).run("thought-welcome"), 1, "FAIL offered")
     expect("thought-welcome: a stream that never picks it fails",
-           welcome(pick=False, let=False, said=0).run("thought-welcome"), 1, "FAIL picked")
-    expect("thought-welcome: a pick not let through fails", welcome(let=False).run("thought-welcome"), 1, "FAIL let-through")
+           welcome(pick=False, said=0).run("thought-welcome"), 1, "FAIL picked")
     expect("thought-welcome: no hello said fails", welcome(said=0).run("thought-welcome"), 1, "FAIL said-once")
     expect("thought-welcome: two hellos fail", welcome(said=2).run("thought-welcome"), 1, "FAIL said-once")
 
