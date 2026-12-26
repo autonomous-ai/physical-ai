@@ -1310,8 +1310,11 @@ says so with no snooze is held (the action-claim check,
 (`crates/schedule/tests/it/tools.rs`).
 
 **Another timer or a retry?** Someone puts in a second egg and asks
-for another five minutes. Each request gets its own timer, even with
-the same label, duration and start time.
+for another five minutes on a new voice line.
+Each line gets its own timer, even with the same label, duration and
+start time. On a single line, “two egg timers, five minutes each” still
+makes one timer if both calls use the same label. Give them distinct
+labels, such as “first egg” and “second egg”, or ask separately.
 
 The voice sends the id of the line that asked as `cause`. A call can
 have a fresh act id when the same line comes through again. Schedule
