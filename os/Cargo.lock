@@ -3925,6 +3925,7 @@ dependencies = [
  "pai-env",
  "pai-ipc",
  "pai-msgs",
+ "pai-sound",
  "pai-voice",
  "reqwest",
  "rustix",
