@@ -808,6 +808,8 @@ pub enum ActFrom {
     /// A part of the lamp that has something of its own to say: set-up, of a new Wi-Fi (0.307); the eyes' promise and
     /// the app's page (0.326).
     Part,
+    /// A developer's program, by the bridge: its own words and no more (`voice/say`).
+    Program,
 }
 
 /// One act the lamp's mind wants done (`act/request`): the shared action layer's one way in.
@@ -1031,7 +1033,7 @@ impl ActRequest {
     pub fn source(&self) -> Option<&str> {
         match self.from {
             ActFrom::App => Some(Self::APP),
-            ActFrom::Skill | ActFrom::Computer | ActFrom::Part => {
+            ActFrom::Skill | ActFrom::Computer | ActFrom::Part | ActFrom::Program => {
                 self.action.args.get(Self::SOURCE)?.as_str()
             }
             _ => None,
@@ -1168,11 +1170,17 @@ impl ActRequest {
     pub fn check(&self) -> Result<(), Invalid> {
         check_id("id", &self.id)?;
         let said = self.from == ActFrom::Skill && self.action.args.contains_key(Self::SOURCE);
-        if said || matches!(self.from, ActFrom::Computer | ActFrom::Part) {
+        if said
+            || matches!(
+                self.from,
+                ActFrom::Computer | ActFrom::Part | ActFrom::Program
+            )
+        {
             let named = |source: &str| {
                 let own = match self.from {
                     ActFrom::Skill => source.starts_with("skill:"),
                     ActFrom::Part => source.starts_with("part:"),
+                    ActFrom::Program => source.starts_with("program:"),
                     _ => !Self::the_lamps(source),
                 };
                 own && !source.is_empty()
@@ -1182,7 +1190,7 @@ impl ActRequest {
             };
             if !self.source().is_some_and(named) {
                 return invalid(
-                    "a skill, a computer or a part names itself, and nobody else".into(),
+                    "a skill, a computer, a part or a program names itself, and nobody else".into(),
                 );
             }
         }

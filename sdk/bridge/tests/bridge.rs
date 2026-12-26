@@ -1767,6 +1767,113 @@ fn fake_stream(
     told
 }
 
+/// On a lamp without the old voice's socket a program's words are asked of `pai-act`, in the program's own name and
+/// as they are written; each end comes back in the words released programs know.
+#[tokio::test]
+async fn a_programs_words_go_through_pai_act_where_the_old_voice_is_gone() {
+    use pai_msgs::{ActFrom, ActRequest, ActionKind};
+    let lamp = Lamp::start(|_, _| {}).await;
+    let mut ends = [
+        "spoken",
+        "refused:shut",
+        "expired",
+        "unavailable",
+        "stopped",
+        "spoken",
+        "held",
+    ]
+    .into_iter();
+    let asks = pai_ipc::speak::fake_act(&lamp.bus, "pai-bridge.service", move |_| {
+        ends.next().unwrap()
+    });
+    let mut client = Client::connect(&lamp).await;
+    let mut say = async |request: Value| client.call("voice/say", request).await;
+    let asked = || asks.recv_timeout(WAIT).unwrap();
+
+    let old = json!({"skill": "kit-demo", "text": "How about a stretch?", "exact": false, "quiet": true,
+        "priority": 9, "expires_in_ms": 20_000});
+    assert_eq!(say(old).await, Ok(json!({"outcome": "spoken"})));
+    let ask = asked();
+    assert_eq!(
+        (ask.from, ask.action.kind),
+        (ActFrom::Program, ActionKind::Talk)
+    );
+    assert_eq!(ask.source(), Some("program:kit-demo"));
+    assert_eq!(ask.piece.as_ref().unwrap().text, "How about a stretch?");
+    let keys: Vec<_> = ask.action.args.keys().map(String::as_str).collect();
+    assert_eq!(
+        keys,
+        [ActRequest::SOURCE, ActRequest::BEGINS_BY],
+        "no priority"
+    );
+    let by_us = ask.action.args[ActRequest::BEGINS_BY].as_u64().unwrap();
+    assert!((19_000_000..=20_000_001).contains(&(by_us - ask.at_us)));
+
+    for told in [
+        json!({"outcome": "refused", "why": "the lamp is muted"}),
+        json!({"outcome": "expired"}),
+        json!({"outcome": "refused", "why": "not rendered: unavailable"}),
+        json!({"outcome": "unsaid", "why": "stopped"}),
+    ] {
+        assert_eq!(say(json!({"text": "Hello"})).await, Ok(told));
+        assert_eq!(asked().source(), Some("program:bridge"));
+    }
+    // What isn't words is refused here, and nobody is asked.
+    for (request, why) in [
+        (json!({"cue": "hum"}), "this lamp has no hum"),
+        (
+            json!({"note": "greet them"}),
+            "this lamp says a program's text, and nothing else of it",
+        ),
+        (
+            json!({"text": " "}),
+            "text is 1 to 900 bytes, with no control characters",
+        ),
+        (
+            json!({"text": "a\nb"}),
+            "text is 1 to 900 bytes, with no control characters",
+        ),
+        (
+            json!({"text": "Hi", "expires_in_ms": 0}),
+            "expires_in_ms is 1 to 3600000",
+        ),
+    ] {
+        assert_eq!(
+            say(request).await,
+            Ok(json!({"outcome": "refused", "why": why}))
+        );
+    }
+    assert!(asks.try_recv().is_err());
+    // The old voice's socket named by a program itself.
+    let path = Sockets::under(&lamp.run).say;
+    let line = json!({"path": path, "line": {"skill": "x", "text": "Hi", "exact": true, "expires_in_ms": 9_000}});
+    assert_eq!(
+        client.call("robot/socket", line).await,
+        Ok(json!({"lines": [{"outcome": "spoken"}]}))
+    );
+    assert_eq!(asked().source(), Some("program:x"));
+
+    // A program that leaves while its line waits: the line is taken back.
+    let mut ends = lamp.bus.subscribe("robot/outcome", "test").unwrap();
+    let held = tokio::time::timeout(
+        Duration::from_millis(400),
+        client.call("voice/say", json!({"text": "Later"})),
+    );
+    assert!(held.await.is_err());
+    let ask = asked();
+    drop(client);
+    let back = tokio::task::spawn_blocking(move || ends.recv(WAIT).unwrap())
+        .await
+        .unwrap()
+        .expect("taken back")
+        .json()
+        .unwrap();
+    assert_eq!(
+        (&back["ask"], &back["why"]),
+        (&json!(ask.id), &json!("withdrawn"))
+    );
+}
+
 #[tokio::test]
 async fn the_services_reach_the_lamps_sockets() {
     let lamp = Lamp::start(|_, _| {}).await;

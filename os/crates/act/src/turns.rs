@@ -2494,6 +2494,8 @@ impl Whose {
         let (skill, by) = match request.from {
             ActFrom::Skill => (source.strip_prefix("skill:")?, None),
             ActFrom::Part => (source.strip_prefix("part:")?, None),
+            // The name the voice has always had for them.
+            ActFrom::Program => ("bridge", None),
             ActFrom::Computer => (
                 "control",
                 Some(source.strip_prefix("control:").unwrap_or(source)),
@@ -2600,8 +2602,8 @@ fn drawn_move(request: &ActRequest) -> Option<&DrawnMove> {
 
 /// Whether an agent, a skill or a computer's program asks it, in work a person may have asked for.
 fn of_a_program(request: &ActRequest) -> bool {
-    use ActFrom::{Agent, Computer, Skill};
-    matches!(request.from, Agent | Computer | Skill)
+    use ActFrom::{Agent, Computer, Program, Skill};
+    matches!(request.from, Agent | Computer | Program | Skill)
 }
 
 /// A remark the lamp makes by itself, asked for by nobody.
@@ -2612,7 +2614,7 @@ fn own_remark(request: &ActRequest) -> bool {
         && !a_line(request)
 }
 
-/// What a skill, a part of the lamp or a computer has to say by itself, a reminder or a warning: it is owed
+/// What a skill, a part of the lamp, a computer or a program has to say by itself, a reminder or a warning: it is owed
 /// ([`ActFor::Owed`]), as the voice weighs it.
 fn a_line(request: &ActRequest) -> bool {
     has_its_words(request.from) && request.action.kind == ActionKind::Talk && !by_a_person(request)
@@ -2620,7 +2622,10 @@ fn a_line(request: &ActRequest) -> bool {
 
 /// Whether what `from` has to say comes with its words, or as a recording: `pai-mind` words nothing of it.
 pub(crate) fn has_its_words(from: ActFrom) -> bool {
-    matches!(from, ActFrom::Skill | ActFrom::Part | ActFrom::Computer)
+    matches!(
+        from,
+        ActFrom::Skill | ActFrom::Part | ActFrom::Computer | ActFrom::Program
+    )
 }
 
 /// When a talk begins at the latest, as its asker said.
