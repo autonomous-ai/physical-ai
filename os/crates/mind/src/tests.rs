@@ -12124,6 +12124,49 @@ fn in_a_room(room: Room, says_end: Option<Went>, turns: Vec<Turn>) -> InARoom {
     (mind, model, room, stage, kept)
 }
 
+/// Somebody else's line is open for as long as the voice may keep an answer: it has no moment to begin it, and ends it
+/// unheard, `expired`. Nothing has made it wrong, so the same words are said again until they are heard, and the model
+/// isn't asked anew. Not once somebody said something newer to the lamp, and not when nobody is there any more.
+#[tokio::test]
+async fn an_answer_the_voice_had_no_moment_for_is_said_once_it_has() {
+    let words = "It's three o'clock.";
+    for (ends, someone, said) in [
+        (vec![Some("expired"), Some("expired"), None], true, 3),
+        (vec![Some("expired")], false, 1),
+        (vec![Some("user_interrupted")], true, 1),
+        (vec![Some("expired"), Some("user_interrupted")], true, 2),
+    ] {
+        let (mind, model, room, stage, _) =
+            in_a_room(Room::default(), None, vec![Turn::says(&[words])]);
+        *room.world.lock().unwrap() = Some(json!({"here": {"someone": someone}}));
+        let voice = async {
+            for (n, why) in ends.iter().enumerate() {
+                let ask = loop {
+                    let ask = stage.said.lock().unwrap().get(n).map(|said| said.0.clone());
+                    match ask {
+                        Some(ask) => break ask,
+                        None => tokio::time::sleep(Duration::from_millis(5)).await,
+                    }
+                };
+                let end = json!({"ask": ask, "who": "voice", "what": "say", "at_us": 1, "took_ms": 1,
+                    "outcome": if why.is_some() { "dropped" } else { "did" }, "why": why});
+                stage.outcomes.keep(serde_json::from_value(end).unwrap());
+            }
+        };
+        let asked = mind.hear_aloud(said_ago("h-1.2-3", "what time is it?", 1));
+        let (heard, ()) = tokio::time::timeout(Duration::from_secs(20), async {
+            tokio::join!(asked, voice)
+        })
+        .await
+        .expect("it ends");
+        assert!(heard.is_some());
+        let asks = stage.said.lock().unwrap().clone();
+        assert_eq!(asks.len(), said, "{ends:?} {someone}");
+        assert!(asks.iter().all(|(_, text)| text == words), "{asks:?}");
+        assert_eq!(model.asked().len(), 1);
+    }
+}
+
 /// The stream's yes comes seconds late. A line begun since has its answer first: an older one never
 /// cuts it, and is answered after it (Reviewer 4 on #12831).
 #[tokio::test]
@@ -19299,4 +19342,81 @@ fn air_in_the_talk_separates_the_warm_base_from_the_room() {
 fn air_unavailable_is_told_to_the_talk() {
     let world = json!({"air_unavailable":"no_reading_now"});
     assert_eq!(told_world(&world)["air_unavailable"], "no_reading_now");
+}
+
+/// Runs an answer the voice finds no moment for, twenty times at most; `meanwhile` runs after the first.
+async fn waits_on(meanwhile: impl AsyncFn(&Arc<Mind>, &Room)) -> usize {
+    let (mind, _, room, stage, _) = in_a_room(
+        Room::default(),
+        None,
+        vec![
+            Turn::says(&["Your code is four two."]),
+            Turn::says(&["The pan is on fire!"]),
+        ],
+    );
+    *room.world.lock().unwrap() = Some(json!({"here": {"someone": true}}));
+    let voice = async {
+        let mut done = 0;
+        for _ in 0..200 {
+            let ask = stage
+                .said
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|s| s.1.contains("code"))
+                .nth(done)
+                .map(|s| s.0.clone());
+            if let Some(ask) = ask {
+                if done == 1 {
+                    meanwhile(&mind, &room).await;
+                }
+                done += 1;
+                let end = json!({"ask": ask, "who": "voice", "what": "say", "at_us": 1, "took_ms": 1,
+                    "outcome": "dropped", "why": "expired"});
+                stage.outcomes.keep(serde_json::from_value(end).unwrap());
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    };
+    let asked = mind.hear_aloud(said_ago("h-1.2-3", "what is my code?", 1));
+    tokio::select! { _ = asked => {}, () = voice => {} }
+    stage
+        .said
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|s| s.1.contains("code"))
+        .count()
+}
+
+#[tokio::test]
+async fn a_forget_ends_an_answer_that_waits_for_its_moment() {
+    let said = waits_on(async |_, room| {
+        room.forgot_us
+            .store(crate::clock::now_us(), Ordering::SeqCst);
+    })
+    .await;
+    assert!(said <= 2, "asked {said} times, after the forget too");
+}
+
+#[tokio::test]
+async fn an_answer_that_waits_is_not_told_to_somebody_who_came() {
+    let said = waits_on(async |_, room| {
+        *room.world.lock().unwrap() =
+            Some(json!({"here": {"someone": true}, "people": [{"track": "t-ben"}]}));
+    })
+    .await;
+    assert!(said <= 2, "asked {said} times, with only Ben there");
+}
+
+#[tokio::test]
+async fn a_wish_is_taken_while_an_answer_waits_for_its_moment() {
+    waits_on(async |mind, _| {
+        let talk = json!({"id": "s-7-1", "what": "tell them the pan is on fire"});
+        let talk = mind.talk_of(&serde_json::from_value(talk).unwrap());
+        let by = std::time::Instant::now() + Duration::from_secs(2);
+        let decision = mind.talk_by(talk, by, |_| {}).await;
+        assert!(decision.said, "quiet: {:?}", decision.quiet);
+    })
+    .await;
 }

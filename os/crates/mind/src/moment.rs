@@ -1547,7 +1547,7 @@ impl Mind {
     /// Whether what the person is doing holds the moment: on a call, read sure enough.
     async fn busy(&self) -> Option<&'static str> {
         // A person's answer is being said, by asks the voice doesn't know are one answer.
-        if self.speaking_aloud() {
+        if self.speaking_aloud() && !self.waits_for_its_moment() {
             return Some(quiet::SUPERSEDED);
         }
         let senses = self.senses.clone();

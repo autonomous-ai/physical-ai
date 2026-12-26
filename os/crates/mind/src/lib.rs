@@ -67,7 +67,7 @@ use pai_msgs::{AnswerOver, memory_record::Withheld};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 use tasks::{TaskAsk, Tasks};
 use tokio::sync::mpsc;
@@ -1131,6 +1131,8 @@ pub struct Mind {
     newest_start: AtomicU64,
     /// How many answers are being said by the mind's own asks ([`aloud`]).
     aloud: AtomicU64,
+    /// The answer being said has had no moment to begin ([`Mind::waits_for_its_moment`]).
+    no_moment: AtomicBool,
     /// One of those at a time.
     aloud_turn: tokio::sync::Mutex<()>,
     /// The lines with no answer heard yet.
@@ -1702,6 +1704,7 @@ impl Mind {
             newest: AtomicU64::new(0),
             newest_start: AtomicU64::new(0),
             aloud: AtomicU64::new(0),
+            no_moment: AtomicBool::new(false),
             aloud_turn: tokio::sync::Mutex::default(),
             waiting: std::sync::Mutex::default(),
             begun: std::sync::Mutex::default(),

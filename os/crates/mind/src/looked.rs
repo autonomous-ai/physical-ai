@@ -671,7 +671,7 @@ impl Mind {
 }
 
 /// Everybody in view, each by their face's number, which is never given to another, else by their track.
-fn in_view(world: &Value) -> Vec<String> {
+pub(crate) fn in_view(world: &Value) -> Vec<String> {
     let people = world["people"].as_array().into_iter().flatten();
     let who = |one: &Value| match one["face"]["n"].as_u64() {
         Some(n) => n.to_string(),

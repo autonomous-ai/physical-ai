@@ -60,7 +60,7 @@ SCENES += ("come-back", "made-returns", "photo-question", "photo-cut", "photo-ot
 SCENES += ("memory-put-right", "words-of-harm", "forget-everything", "unplug-asks")
 SCENES += ("asked-from-then-on",)
 SCENES += ("thought-hello-waits",)
-SCENES += ("made-touches", "made-slide", "made-company")
+SCENES += ("made-touches", "made-slide", "made-company", "made-beside")
 SCENES += ("thought-gave-way",)
 # Scenes whose checks are written but whose scene word the virtual lamp lacks yet. Checked here (check-test reads them),
 # not played: run-scene has no row for them until the word lands.
@@ -6105,6 +6105,39 @@ def scene_made_stops(messages, report, args, requests):
             wrong.append("didn't go on within 3 s of \"go on\"")
         one_case(report, f"stop-{number}", [f"{how}: {what}" for what in wrong], f"{how}, {case['after_s']} s after the ask: quiet after {took or 0:.1f} s")
     report.say("INFO", "quiet-after", f"longest {slowest:.1f} s")
+
+
+# How soon after the other voice is over an answer that waited for it begins.
+BESIDE_WITHIN_US = 3_000_000
+
+
+def scene_made_beside(messages, report, args, requests):
+    """Another voice begins before each answer is ready. The answer isn't said over it, and once it is over the answer is, whole and once."""
+    cases, lines, states = the_cases(report, args), heard_lines(messages), on(messages, "voice/state")
+    said, slowest = [m for m in on(messages, "voice/line") if m.payload.get("by") == "lamp"], 0
+    for number, case in enumerate(cases, 1):
+        name = f"beside-{number}"
+        ask = next((m for m in lines if case["question"].lower() in m.payload["text"].lower()), None)
+        if ask is None:
+            one_case(report, name, ["the question was never heard, so nothing is shown"], "")
+            continue
+        over = ask.at_us + int((case["after_s"] + case["sound_s"]) * 1e6)
+        mine, wrong = [m for m in said if case["answer"].rstrip(".") in m.payload["text"] and m.at_us > ask.at_us], []
+        whole = [m for m in mine if not m.payload.get("cut")]
+        if not whole:
+            wrong.append("never said" if not mine else "never said to its end")
+        elif len(whole) > 1:
+            wrong.append(f"said {len(whole)} times")
+        # A line is told as it ends, so when it began is the voice's state before that.
+        began = next((m.at_us for m in reversed(states) if whole and m.n < whole[0].n and m.payload.get("state") == "speaking"), None)
+        took = (began - over) / 1e6 if began else 0
+        if began and began < over - 200_000:
+            wrong.append(f"begun {-took:.1f} s before the other voice was over")
+        elif took > BESIDE_WITHIN_US / 1e6:
+            wrong.append(f"begun only {took:.1f} s after the other voice")
+        slowest = max(slowest, took)
+        one_case(report, name, [f"{case['sound_s']} s of another voice: {what}" for what in wrong], f"{case['sound_s']} s of another voice: said {took:.1f} s after it")
+    report.say("INFO", "said-after", f"longest {slowest:.1f} s")
 
 
 # What the talk is told of who set it and who is there as it is due (`pai-mind`, timers.rs).
