@@ -911,19 +911,22 @@ impl Mind {
         }
         // Its step was about a line that wasn't judged yet, or that an earlier moment had told. Said to
         // the lamp, the talk answers it, and what the stream has to say to it is no second answer. One
-        // the talk came to nothing with is still to be answered.
+        // the talk came to nothing with is still to be answered: by this one, once it is said.
+        let mut makes_up_for = None;
         if !due
             && let Some(line) = &talk.heard
             && self.is_the_talks(line, by).await
-            && !self.left_unanswered(line)
         {
-            let kept = Taken {
-                taken: vec![talk.id.clone()],
-                ..Taken::default()
-            };
-            return self
-                .quiet(&mut reply, kept, decide(false, Some(quiet::THE_TALKS)))
-                .await;
+            if !self.left_unanswered(line) {
+                let kept = Taken {
+                    taken: vec![talk.id.clone()],
+                    ..Taken::default()
+                };
+                return self
+                    .quiet(&mut reply, kept, decide(false, Some(quiet::THE_TALKS)))
+                    .await;
+            }
+            makes_up_for = Some(line.clone());
         }
         // What a person asked to be told doesn't wait for the end of their call, and the voice says it
         // after an answer it is saying now.
@@ -1145,10 +1148,11 @@ impl Mind {
         };
         // Marked as its first words are taken, not after the rest: another talk may come between.
         let mut reply = |taken: Taken| {
-            if taken.said
-                && let Some(answers) = &talk.answers
-            {
-                self.line_answered(&answers.line);
+            if taken.said {
+                let answers = talk.answers.as_ref().map(|answers| &answers.line);
+                for line in answers.into_iter().chain(&makes_up_for) {
+                    self.line_answered(line);
+                }
             }
             reply(taken);
         };

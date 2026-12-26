@@ -598,7 +598,7 @@ A line may be judged the lamp's only after the step that heard it. What that ste
 the line (`args.heard`, contract 0.233), and `pai-mind` doesn't say it once the line was said to the lamp:
 the talk answers that. The next moment tells why. So too one step later, in a moment that tells no new line: where the
 step says "for me", the newest line it had been told goes along (`name_the_line`). One the talk came to nothing with
-is still to be answered, and that is said.
+is still to be answered: that is said, and the line has its answer with it, so the step after says nothing to it.
 
 `tests/opening40.rs` reads forty answers Qwen 4 wrote with this opening, one for each of desk trial 3's
 synthetic cases (`tests/fixtures/opening40-qwen.jsonl`, written 23 Dec at the tip `4fcbcfb844`). It
