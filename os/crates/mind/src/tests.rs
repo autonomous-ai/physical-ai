@@ -2966,7 +2966,7 @@ async fn a_setting_is_asked_for_by_its_name_and_a_value_it_takes() {
 /// and not only something to agree to. A program's note, which can change none, isn't.
 #[tokio::test]
 async fn a_persons_line_is_told_which_settings_are_on() {
-    struct Set(Vec<(&'static str, bool)>);
+    struct Set(Vec<(&'static str, Stands)>);
     impl Senses for Set {
         fn world(&self) -> Option<Value> {
             Some(standing())
