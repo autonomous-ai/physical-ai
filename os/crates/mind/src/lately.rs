@@ -86,6 +86,7 @@ impl Mind {
             return Vec::new();
         };
         let message = |role: &str, line: &Own| json!({"role": role, "content": quoted(&line.text)});
+        let theirs = before.is_some();
         let mut talk: Vec<Value> = (before.map(|line| message("user", line)).into_iter())
             .chain([message("assistant", said)])
             .collect();
@@ -97,6 +98,13 @@ impl Mind {
             Some(_) => Vec::new(),
             None => self.held.did_for(&said.of),
         };
+        // To somebody else it is told that it was done, and not what another's wish was.
+        if !theirs {
+            // A job has its own check by ask and requester below.
+            did.iter_mut()
+                .filter(|(call, _)| call.name != crate::tasks::START_TASK)
+                .for_each(|(_, result)| crate::acts::unworded(result));
+        }
         if let Some(last) = talk.last_mut().filter(|_| !did.is_empty()) {
             let id = |at: usize| format!("before-{at}");
             if did

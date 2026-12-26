@@ -19744,7 +19744,8 @@ async fn a_correction_takes_the_old_ones_place() {
         if asks == 1 {
             let told = model.asked()[1].messages.last().unwrap()["content"].clone();
             let told: Value = serde_json::from_str(told.as_str().unwrap()).unwrap();
-            assert_eq!(told["put_aside"], "her sister is Eva", "{told}");
+            assert_eq!(told["was"], "her sister is Eva", "{told}");
+            assert_eq!(told["now"], "Her sister is Hannah.", "{told}");
         }
         if let Some(plainly) = asked.get(1) {
             assert_ne!(plainly.1, asked[0].1, "an ask of its own");
@@ -19971,8 +19972,9 @@ async fn a_secret_that_is_corrected_stays_one() {
             (&json!(op), &json!(words))
         );
         assert_eq!(asked[0].2["secret"] == true, secret);
-        // The old one goes once the new one is there.
-        assert_eq!(asked.len(), if secret { 2 } else { 1 });
+        // The old one goes with the same ask.
+        assert_eq!(asked.len(), 1);
+        assert_eq!(asked[0].2["takes"].is_object(), secret);
     }
 }
 
@@ -20072,7 +20074,7 @@ async fn a_wish_with_an_end_is_not_corrected_into_one_for_good() {
         *senses.ends.lock().unwrap() = old;
         hear(&mind, from("7", "make it nine")).await;
         let asked = stage.asked();
-        assert_eq!(asked.len(), if kept { 2 } else { 0 }, "{args}");
+        assert_eq!(asked.len(), usize::from(kept), "{args}");
         let told = model.asked()[1].messages.last().unwrap()["content"].clone();
         let told = told.as_str().unwrap();
         assert_eq!(told.contains("until_is_missing"), !kept, "{told}");
@@ -20164,42 +20166,26 @@ async fn a_forget_says_who_asked_it() {
     }
 }
 
-/// "From now on call me Doctor": the new one is kept, and only then the one it changes goes, as whose
-/// it is. A number that isn't on the list takes nobody's place, and what wasn't kept takes nothing back.
-/// One asked in the words it already has is still the old one, and stays.
+/// "From now on call me Doctor": memory is told in one ask what to keep and whose place it takes, as
+/// whose that is, so neither can be done without the other. A number that isn't on the list takes
+/// nobody's place, and the model is told that the old one holds.
 #[tokio::test]
 async fn a_wish_that_changes_one_takes_its_place() {
     use pai_msgs::memory_asked::TakeBack;
     let kept = || Ok(json!({"ok": true, "id": 9}));
-    let gone = || Ok(json!({"ok": true, "removed": 1}));
-    let failed = || Err("no_answer".to_owned());
-    for (number, keeps, takes, back, still) in [
+    for (number, keeps, takes, still) in [
+        (json!(1), kept(), Some(TakeBack::of(Some(ANA), 1)), false),
+        (json!(2), kept(), Some(TakeBack::of(None, 1)), false),
+        (json!(3), kept(), None, true),
+        (Value::Null, kept(), None, false),
         (
             json!(1),
-            kept(),
-            gone(),
+            Err("no_answer".to_owned()),
             Some(TakeBack::of(Some(ANA), 1)),
             false,
-        ),
-        (json!(2), kept(), gone(), Some(TakeBack::of(None, 1)), false),
-        (json!(3), kept(), gone(), None, true),
-        (Value::Null, kept(), gone(), None, false),
-        (
-            json!(1),
-            Ok(json!({"ok": true, "id": 1})),
-            gone(),
-            None,
-            false,
-        ),
-        (json!(1), failed(), gone(), None, false),
-        (
-            json!(1),
-            kept(),
-            failed(),
-            Some(TakeBack::of(Some(ANA), 1)),
-            true,
         ),
     ] {
+        let failed = keeps.is_err();
         let (mind, model, _, stage) = remembering(
             vec![
                 Turn::says(&[]).calling(
@@ -20208,22 +20194,154 @@ async fn a_wish_that_changes_one_takes_its_place() {
                 ),
                 Turn::says(&["Yes, Doctor!"]),
             ],
-            Stage::default()
-                .answering(acts::MEMORY_REMEMBER, keeps)
-                .answering(acts::MEMORY_FORGET, takes),
+            Stage::default().answering(acts::MEMORY_REMEMBER, keeps),
         );
         hear(&mind, from("7", "from now on call me Doctor")).await;
         let asked: Vec<Value> = stage.asked().into_iter().map(|asked| asked.2).collect();
+        assert_eq!(asked.len(), 1, "{asked:?}");
         assert_eq!(asked[0]["text"], "Call them Doctor.");
         assert!(asked[0].get("number").is_none(), "{asked:?}");
-        let backs: Vec<_> = back.iter().map(|back| json!(back)).collect();
-        assert_eq!(asked[1..], backs);
+        assert_eq!(asked[0].get("takes"), takes.map(|old| json!(old)).as_ref());
         let told = model.asked()[1].messages.last().unwrap()["content"].clone();
-        assert_eq!(
-            told.as_str().unwrap().contains("still_holds"),
-            still,
-            "{told}"
+        let told = told.as_str().unwrap();
+        assert_eq!(told.contains("still_holds"), still, "{told}");
+        assert_eq!(told.contains("no_answer"), failed, "{told}");
+    }
+}
+
+/// What it did to a wish or to a thing it kept is told with what was and what is now, for "no, the one before".
+/// Of a wish between the two of them neither is told, and of a forgotten thing never what it was.
+#[tokio::test]
+async fn a_deed_on_what_it_keeps_says_what_was_and_what_is_now() {
+    let wish = |number: Value| {
+        (
+            acts::FROM_NOW_ON,
+            json!({"text": "Sing.", "number": number}),
+        )
+    };
+    let kept = |id: u64, existing: bool| json!({"ok": true, "id": id, "existing": existing});
+    let gone = json!({"ok": true, "removed": 1});
+    let theirs = "Speak only when asked.";
+    let over = "it no longer holds";
+    for ((name, args), reply, effect, was, now) in [
+        (
+            wish(json!(1)),
+            kept(9, false),
+            None,
+            Some(theirs),
+            Some("Sing."),
+        ),
+        (wish(Value::Null), kept(9, false), None, None, Some("Sing.")),
+        // In the words of one that holds: of itself, and of another, whose place it takes.
+        (
+            wish(json!(1)),
+            kept(1, true),
+            Some("already"),
+            None,
+            Some("Sing."),
+        ),
+        (
+            wish(json!(1)),
+            kept(3, true),
+            None,
+            Some(theirs),
+            Some("Sing."),
+        ),
+        (wish(json!(2)), kept(9, false), None, None, None),
+        (
+            (acts::NOT_ANY_MORE, json!({"number": 1})),
+            gone.clone(),
+            None,
+            Some(theirs),
+            Some(over),
+        ),
+        (
+            (acts::NOT_ANY_MORE, json!({"number": 2})),
+            gone.clone(),
+            None,
+            None,
+            None,
+        ),
+        (
+            ("remember", json!({"text": "Her sister is Eva."})),
+            kept(9, false),
+            None,
+            None,
+            Some("Her sister is Eva."),
+        ),
+        (
+            (
+                acts::FORGET,
+                json!({"words": ["party"], "was": "the party"}),
+            ),
+            gone,
+            None,
+            None,
+            None,
+        ),
+    ] {
+        let what = format!("{name} {args}");
+        let stage = Stage::default()
+            .answering(acts::MEMORY_REMEMBER, Ok(reply.clone()))
+            .answering(acts::MEMORY_FORGET, Ok(reply));
+        let turns = vec![Turn::says(&[]).calling(name, args), Turn::says(&["Okay."])];
+        let (mind, model, _, _) = remembering(turns, stage);
+        hear(&mind, from("7", "do that")).await;
+        let told = model.asked()[1].messages.last().unwrap()["content"].clone();
+        let told: Value = serde_json::from_str(told.as_str().unwrap()).unwrap();
+        assert_eq!(told["effect"].as_str(), effect, "{what}: {told}");
+        assert_eq!(told["was"].as_str(), was, "{what}: {told}");
+        assert_eq!(told["now"].as_str(), now, "{what}: {told}");
+        assert_eq!(told["thing"].is_string(), now.is_some(), "{what}: {told}");
+    }
+}
+
+/// What a wish was goes along with the last exchange to the one it was with. Whoever else speaks next, known or
+/// not, is told with the call that it was done, and no old words.
+#[tokio::test]
+async fn an_old_wish_goes_along_to_the_one_who_asked_alone() {
+    for (face, told) in [(Some("7"), true), (None, false)] {
+        let (mind, model, senses, _) = remembering(
+            vec![
+                Turn::says(&["Singing, then."])
+                    .calling(acts::FROM_NOW_ON, json!({"text": "Sing.", "number": 1})),
+                Turn::says(&[]),
+                Turn::says(&["You're welcome."]),
+            ],
+            Stage::default().answering(acts::MEMORY_REMEMBER, Ok(json!({"ok": true, "id": 9}))),
         );
+        hear(&mind, from("7", "from now on, sing")).await;
+        let line_of = |theirs: bool, ago: u64, text: &str| Own {
+            ago: Duration::from_secs(ago),
+            theirs,
+            by: Sayer {
+                face: Some("7".into()),
+                person: Some(ANA.into()),
+                ..Sayer::default()
+            },
+            text: text.into(),
+            cut: false,
+            as_is: false,
+            of: vec!["l-1".into()],
+            unheard: String::new(),
+        };
+        *senses.own.lock().unwrap() = vec![
+            line_of(true, 2, "from now on, sing"),
+            line_of(false, 1, "Singing, then."),
+        ];
+        let next = Line {
+            face: face.map(str::to_owned),
+            ..line("l-2", "Thanks!")
+        };
+        hear(&mind, next).await;
+        let asked = model.asked().last().unwrap().messages.clone();
+        let came = asked.iter().find(|one| one["role"] == "tool");
+        let came = came.expect("the call and what came of it");
+        let came: Value = serde_json::from_str(came["content"].as_str().unwrap()).unwrap();
+        assert_eq!(came["ok"], true, "{came}");
+        for word in ["thing", "was", "now"] {
+            assert_eq!(came[word].is_string(), told, "{word}: {came}");
+        }
     }
 }
 
@@ -20232,7 +20350,7 @@ async fn a_wish_that_changes_one_takes_its_place() {
 fn a_correction_in_nothings_place_put_nothing_aside() {
     let kept = [(4, "her sister is Eva".to_owned())];
     assert_eq!(put_aside(&json!({"ok": true}), &kept), Value::Null);
-    let result = json!({"ok": true, "put_aside": 4});
+    let result = json!({"ok": true, "was": 4});
     assert_eq!(put_aside(&result, &kept), "her sister is Eva");
 }
 

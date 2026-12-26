@@ -5,7 +5,7 @@ use crate::Person;
 use crate::pages::without;
 use crate::server::Memory;
 use pai_msgs::known;
-use pai_msgs::memory_asked::{Asked, Keep, TakeBack};
+use pai_msgs::memory_asked::{Asked, KEEP, Keep, TakeBack};
 use pai_msgs::memory_page::{Answer, Page, Timed, newest};
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
@@ -22,11 +22,14 @@ fn scope(person: Option<&str>) -> Option<Person> {
 pub(crate) fn keep(body: &Value) -> Option<Value> {
     let ask: Keep = serde_json::from_value(body.clone()).ok()?;
     ask.check().ok()?;
-    let scope = scope(ask.person.as_deref())?;
-    Some(
-        json!({"op": "remember", "person": scope.as_str(), "once": true,
-        "at_unix_ms": ask.at_unix_ms, "text": ask.kept()}),
-    )
+    let whose = scope(ask.person.as_deref())?;
+    let mut line = json!({"op": KEEP, "person": whose.as_str(),
+        "at_unix_ms": ask.at_unix_ms, "text": ask.kept()});
+    if let Some(old) = &ask.takes {
+        let whose = scope(old.person.as_deref())?;
+        line["takes"] = json!({"person": whose.as_str(), "id": old.id});
+    }
+    Some(line)
 }
 
 /// `body`, a [`TakeBack`], as the store's own forget of that one; none for any other shape.
