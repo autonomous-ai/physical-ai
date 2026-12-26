@@ -541,7 +541,8 @@ A `look` names one of the tool's five places, and is the whole-arm look there (`
 list and sent to `pai-act` as `kind: call`; one the list refuses is left out, as a loose move is (0.195).
 
 An `act` names an act of the library (contract 0.197), as its file is called: `happy wiggle` is
-`happy_wiggle`. The opening ends with the list `pai-act` says on `act/library`, each name with what
+`happy_wiggle`. How a person wrote in the app that they would like the lamp to be (`setup/character`,
+[0.375](contract/0.375.md)) stands right after who it is, and a change of it is in the next step. The opening ends with the list `pai-act` says on `act/library`, each name with what
 it shows, and takes a newer one with no restart. The stream judges no name: `pai-act` refuses one it
 lacks, `unknown_act`, and the next moment says so. Five words are the body's and no file's: `stand`,
 `fold`, `shift`, `glance` and `turn away`.

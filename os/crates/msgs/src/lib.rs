@@ -146,6 +146,7 @@ pub use memory_told::{
 /// lamp (`thought/listening` and `call/verdict`, contract 0.53; `mind/turn`, 0.155), what the lamp
 /// remembers of the days (`memory/today`, `memory/week`), the voice's care line (`voice/care`,
 /// contract 0.186), the area a person set for where the lamp stands (`setup/place`, contract 0.302),
+/// how they wrote that they would like the lamp to be (`setup/character`, contract 0.375),
 /// and what the thinking noticed and the talk is saying (`mind/state`, `talk/state`, 0.162).
 /// A part that carries the bus off the lamp, the developer kit's bridge to
 /// laptops, never lists or forwards one, whether or not it is switched on.
@@ -182,6 +183,7 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
     VoiceSaying::TOPIC,
     ScheduleNext::TOPIC,
     SetupPlace::TOPIC,
+    SetupCharacter::TOPIC,
     MindState::TOPIC,
     TalkState::TOPIC,
 ];
@@ -343,6 +345,8 @@ mod setup_meeting;
 pub use setup_meeting::*;
 mod setup_voice;
 pub use setup_voice::*;
+mod setup_character;
+pub use setup_character::*;
 mod setup_place;
 mod setup_zone;
 pub use setup_place::*;
@@ -3983,6 +3987,7 @@ mod tests {
                 super::VoiceSaying::TOPIC,
                 super::ScheduleNext::TOPIC,
                 super::SetupPlace::TOPIC,
+                super::SetupCharacter::TOPIC,
                 super::MindState::TOPIC,
                 super::TalkState::TOPIC,
             ]

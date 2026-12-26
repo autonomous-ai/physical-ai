@@ -874,7 +874,8 @@ writer list, since a one-shot writer is never alive to be named
 ([setup.md](setup.md), "The owner's language on the bus"). `setup/zone`, the
 time zone a person gave, goes with it, for `pai-world`, and `setup/voice`, the
 voice the lamp speaks in, for `pai-mind`, as is `setup/place`, the area a
-person set in the app. The voice and
+person set in the app. `setup/character`, how they wrote that they would like
+the lamp to be, is for `pai-mind` and `pai-thought` (contract 0.375). The voice and
 the first stand still read the file.
 
 A caller may give a call up while it waits (`Client::call_while`, which

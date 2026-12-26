@@ -200,9 +200,10 @@ pub const SITTING_SLOT: &str = "{sitting}";
 /// `voice/care` (contract 0.186) is for the mind alone. `mind/state` and `talk/state`
 /// (contract 0.162) are what the thinking noticed, and what the talk is saying, in words.
 /// `tasks/request` (contract 0.217) is for `pai-tasks` alone.
-/// `setup/place` (contract 0.302) says where the lamp stands: for the mind alone.
+/// `setup/place` (contract 0.302) says where the lamp stands: for the mind alone. `setup/character`
+/// (contract 0.375) is a person's own words for how the lamp should be: for its two minds.
 /// `hear2/line` is `hearing/line` as `pai-hear` says it beside the old voice (contract 0.265).
-pub const NEVER_READ: [&str; 30] = [
+pub const NEVER_READ: [&str; 31] = [
     pai_msgs::ActLibrary::TOPIC,
     "tasks/step",
     pai_msgs::TasksProgress::TOPIC,
@@ -231,6 +232,7 @@ pub const NEVER_READ: [&str; 30] = [
     pai_msgs::VoiceCare::TOPIC,
     pai_msgs::ScheduleNext::TOPIC,
     pai_msgs::SetupPlace::TOPIC,
+    pai_msgs::SetupCharacter::TOPIC,
     pai_msgs::MindState::TOPIC,
     pai_msgs::TalkState::TOPIC,
 ];
