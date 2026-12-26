@@ -48,6 +48,8 @@ async fn hearing(listener: TcpListener, opened: mpsc::UnboundedSender<String>) {
         let opened = opened.clone();
         tokio::spawn(async move {
             let mut language = String::new();
+            // The refusal it never gives is the library's own type.
+            #[allow(clippy::result_large_err)]
             let asked = |request: &Request, answer: Response| {
                 language = language_of(&request.uri().to_string());
                 Ok(answer)
