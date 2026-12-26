@@ -4393,6 +4393,28 @@ fn the_decision_is_the_contracts_and_passes_its_checks() {
         serde_json::to_value(&said).unwrap(),
         serde_json::to_value(&decision).unwrap()
     );
+    // A name of the model's own, or a number no code has, is left out, and the decision isn't lost.
+    let long = "x".repeat(65);
+    for name in [
+        "Happy Dance",
+        "nod!",
+        "verbeugung für dich",
+        &long,
+        "volume.1e+20",
+        "",
+    ] {
+        let named = Decision {
+            acts: vec![Act::new("body", "move", Some(name.into()))],
+            ..decision.clone()
+        };
+        let said = bus_door::contract(&named).unwrap();
+        said.check().unwrap();
+        assert_eq!(
+            (said.acts.len(), &said.acts[0].setting),
+            (1, &None),
+            "{name}"
+        );
+    }
     let unknown = Decision {
         acts: vec![Act::new("memory", "remember", None)],
         ..decision
