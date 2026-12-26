@@ -308,8 +308,10 @@ def call(bus, case):
     # As sure as `pai-mind` takes it for its name (`mind/src/call.rs`, LEAST_SCORE, and NEAR_SCORE with words like it).
     heard = bus.on("name/heard", a - S // 2, e + 3 * S // 2, lambda b: not b.get("rising") and b.get("score", 1) >= 0.8)
     taken = bus.on("call/verdict", a - S // 2, z, lambda b: (b.get("called") or {}).get("why") == "name")
-    sure = [m for m in heard if m.body.get("score", 1) >= 0.9 or taken]
-    steps = [one(sure[:1], "name/heard", "heard")]
+    # One that says itself whether it is the name (`is_the_name`) is taken at its word.
+    sure = [m for m in heard if m.body.get("is_the_name", m.body.get("score", 1) >= 0.9 or bool(taken))]
+    weak = bus.on("name/heard", a - S // 2, e + 3 * S // 2)
+    steps = [by_whom(sure[:1], "name/heard") if sure else (WRONG, "only a weak sign of it" if weak else "not heard")]
     finals = bus.on("hearing/line", a - S // 2, min(e + 4 * S, max(e + S, z)), lambda b: b.get("final") and (b.get("words") or "").strip())
     # Taken from what it heard, its words would be compared with themselves.
     unknown = (UNSEEN, "what was really said isn't known")
@@ -1169,6 +1171,9 @@ def lamp_run(folder):
             row = json.loads(line)
         except ValueError:
             continue
+        # Sound and pictures come as their headers alone.
+        if row.get("t") in GAPS and not isinstance(row.get("b"), dict):
+            row["b"] = {}
         if isinstance(row.get("b"), dict) and row.get("at"):
             rows.append(row)
     # `at` is when the message reached the Mac that played the list, and the times inside one are the lamp's. The quickest tell how
