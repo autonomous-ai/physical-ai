@@ -3906,6 +3906,9 @@ def scene_thought_gave_way(messages, report, args, requests):
         return
     ends = [m for m in on(messages, "robot/outcome") if m.payload.get("who") == "voice"]
     gave = [m for m in ends if m.payload.get("outcome") == "dropped" and m.payload.get("why") == "user_interrupted"]
+    # Its line comes while the mind still has the words: `pai-act` ends the talk, and the voice never hears of it.
+    gave += [m for m in on(messages, "act/progress") if (m.payload.get("status"), m.payload.get("what"), m.payload.get("began"))
+             == ("stopped", "talk", False) and m.payload.get("why") == "superseded"]
     if not report.check(bool(gave), "gave-way", "the remark was let go unheard as he spoke" if gave
                         else "no words let go as he spoke: the remark came too early or too late, or it was said"):
         return
