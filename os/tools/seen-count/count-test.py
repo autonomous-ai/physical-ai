@@ -55,6 +55,11 @@ class Count(unittest.TestCase):
         self.assertIn("| lamp | drinking | 2 | 1 | 0 | 1 |", said)
         self.assertIn("| lamp | nothing | 2 | 1 | 1 | 1 |", said)
 
+    def test_a_kind_summed_over_its_labels(self):
+        _, groups = count.labels(count.WIRE.read_text())
+        row = dict(how="lamp", does="eating", seen={}, every=[{"tasting food": 0.2, "dining": 0.15, "drinking": 0.1}, {"eating chips": 0.4, "dining": 0.15}])
+        self.assertEqual([(one["how"], one["seen"]) for one in count.summed([row], groups)], [("lamp, summed", {"eating": 0.55})])
+
     def test_the_clips(self):
         clips = json.loads((HERE / "clips.json").read_text())["clips"]
         self.assertEqual(collections.Counter(one["does"] for one in clips), {"drinking": 30, "eating": 30, "celebrating": 20, "nothing": 20})

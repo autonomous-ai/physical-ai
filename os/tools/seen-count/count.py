@@ -72,6 +72,20 @@ def rate(right, of):
     return f"{100 * (middle - half) / (1 + z * z / of):.0f} to {100 * (middle + half) / (1 + z * z / of):.0f} %"
 
 
+def summed(rows, groups):
+    """The same rows, had each kind the sum of its labels' probabilities: the labels exclude each other, so that sum is how sure
+    the model is of the kind. The service tells each label at 0.3 or more by itself, and nothing of the others."""
+    def one(row):
+        answers = []
+        for labels in row["every"]:
+            kinds = collections.Counter()
+            for label, conf in labels.items():
+                kinds[groups.get(label)] += conf
+            answers.append([(kind, conf) for kind, conf in kinds.items() if conf > THRESHOLD])
+        return dict(row, how=row["how"] + ", summed", seen=read(answers, {kind: kind for kind in KINDS}))
+    return [one(row) for row in rows if "every" in row]
+
+
 def table(rows):
     out = ["| frames | what they do | clips | named right | nothing named | something else named as well or instead | 95 % |", "|---|---|---:|---:|---:|---:|---|"]
     for how in sorted({row["how"] for row in rows}):
@@ -122,13 +136,14 @@ async def run(args):
     await service.start()
     args.folder.mkdir(parents=True, exist_ok=True)
     part, of = map(int, args.part.split("/"))
-    recogniser, raw = service._action_recognizer, []
+    recogniser, raw, every = service._action_recognizer, [], []
     names = recogniser.class_names
     plain = recogniser._postprocess_probs
 
     def kept(probs):
         probs = plain(probs)
         raw.append([(names[i], round(float(probs[0][i]), 3)) for i in probs[0].argsort()[::-1][:3]])
+        every.append({name: round(float(prob), 3) for name, prob in zip(names, probs[0]) if name in wanted and prob >= 0.005})
         return probs
 
     recogniser._postprocess_probs = kept
@@ -149,7 +164,7 @@ async def run(args):
                 session = await service.create_session()
                 await session.start()
                 session.update_config(whitelist=wanted, threshold=THRESHOLD, person_detection_enabled=True, person_min_area_ratio=LEAST_AREA)
-                answers, raw[:] = [], []
+                answers, raw[:], every[:] = [], [], []
                 for at in moments(len(frames), fps, how):
                     look = cv2.resize(frames[at][:, x : x + wide], LOOK, interpolation=cv2.INTER_AREA)
                     look = cv2.imdecode(cv2.imencode(".jpg", look, [cv2.IMWRITE_JPEG_QUALITY, 80])[1], cv2.IMREAD_COLOR)
@@ -158,7 +173,7 @@ async def run(args):
                     answers.append([(one.class_name, round(one.conf, 3)) for one in (answer.actions if answer else [])])
                 await session.stop()
                 said = dict(id=row["id"], does=row["does"], how=how, seen=read(answers, groups), answers=answers, person=person is not None,
-                            pictured=len(raw), top=raw[-1] if raw else [], seconds=round(len(frames) / fps, 1))
+                            pictured=len(raw), top=raw[-1] if raw else [], every=list(every), seconds=round(len(frames) / fps, 1))
                 out.write(json.dumps(said) + "\n")
                 out.flush()
                 print(said["id"], how, said["seen"] or "nothing", "| surest at the end:", said["top"][:2], flush=True)
@@ -176,7 +191,8 @@ def main():
     parser.add_argument("--folder", type=pathlib.Path, default=pathlib.Path("clips"), help="the clips are kept here, out of the repo: people are in them")
     args = parser.parse_args()
     if args.table:
-        print(table([json.loads(line) for path in args.table for line in path.read_text().splitlines()]))
+        rows = [json.loads(line) for path in args.table for line in path.read_text().splitlines()]
+        print(table(rows + summed(rows, labels(WIRE.read_text())[1])))
     elif args.service and args.out:
         asyncio.run(run(args))
     else:

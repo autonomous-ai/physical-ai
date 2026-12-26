@@ -12,6 +12,8 @@ Push a branch named `NAME/seen-count-WHAT`, and `.github/workflows/lampos-seen-c
 - `lamp`: 1.2 s apart, as the lamp does. A clip of 3 s gives two or three pictures of the act. Before and after it the person stays as in the clip's first and last picture.
 - `whole`: spread over the clip, as if the act went on for the whole burst. The difference between the two is what the lamp's timing costs, and not the model.
 
+**`summed`** in the table is no lamp's: it is what the same answers would give, had each kind the sum of its labels. The model spreads one bite over "tasting food", "dining" and "eating chips", and the service tells only a label that has 0.3 by itself.
+
 **The clips** (`clips.json`): 30 of somebody drinking, 30 eating, 20 clapping, and 20 where none of it happens (talking, smiling, smoking). They are HMDB51's (Kuehne and others, 2011; CC BY 4.0), 2 to 5 s each, one person with the upper body in view. Each was looked at, and one that didn't show its word was left out before anything was counted. Only the address and checksum are kept here: people are in them. UniFormerV2's weights were trained on Kinetics-400, which is another set.
 
 **What it doesn't show:** a yawn, a stretch and how somebody sits have no clips here. The clips are from films, so their light and angle aren't a desk's. A lamp's own camera, the network and the service as it runs today aren't in it.
