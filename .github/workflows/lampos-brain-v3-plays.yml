@@ -74,19 +74,25 @@ jobs:
           export NODE_PATH="$RUNNER_TEMP/mobile/node_modules"
           export PHONE_ROOT="$HOME/.p"
           export SETUP_BIN="$PWD/os/target/release/phone-setup"
-          export PW_CHROMIUM="$(command -v google-chrome)"
-          if ! timeout 300 "$RUNNER_TEMP/mobile/node_modules/.bin/playwright" install --with-deps webkit; then
-            echo "WebKit unavailable. Record Chrome as the engine on both phone sizes."
-            export PW_FALLBACK=1
-          fi
-          first=$((201 + 10 * MACHINE))
-          node os/tools/setup-plays/phone-face.cjs "$first" "$((first+9))" 1
+          runner="$RUNNER_TEMP/mobile/node_modules/.bin/playwright"
+          timeout 360 "$runner" install --with-deps webkit chromium --only-shell || timeout 360 "$runner" install --with-deps webkit chromium --only-shell
+          # Each worker plays one fresh lamp at a time. Rotate engines, distribute
+          # both 10-case recovery groups and both slow groups across the machines.
+          seeds=$(python3 -I - <<'PY'
+          import json, os
+          plan = json.load(open("os/tools/brain-v3-acceptance/plays.json"))
+          print(" ".join(str(plan["first_seed"]+i) for i in range(plan["machines"]*plan["plays_each"])
+                         if (i//2 + 2*(i%2)) % plan["machines"] == int(os.environ["MACHINE"])))
+          PY
+          )
+          node os/tools/setup-plays/phone-face.cjs $seeds
       - name: keep the logs and the recordings
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: plays-${{ matrix.machine }}
           path: |
+            /home/runner/.p/**/*.png
             /home/runner/.p/**/phone-result.json
             /home/runner/.p/**/eyes.log
             /home/runner/.p/**/check.log
@@ -115,9 +121,9 @@ jobs:
           path: ${{ runner.temp }}/plays
       - name: the count
         run: |
-          python3 -I os/tools/setup-plays/count-face.py "$RUNNER_TEMP/plays" "$RUNNER_TEMP/face-results.json" | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 -I os/tools/setup-plays/count-face.py "$RUNNER_TEMP/plays" "$RUNNER_TEMP/evidence" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
-          name: combined-face-results
-          path: ${{ runner.temp }}/face-results.json
+          name: phone-evidence
+          path: ${{ runner.temp }}/evidence
           retention-days: 7
