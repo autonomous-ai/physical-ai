@@ -14,13 +14,9 @@ jobs:
       fail-fast: false
       matrix:
         build:
-          - {name: before, run: 51969729471, ref: 79bc71d372576486d42a049d7026284b8f325c0c}
-          - {name: mine, run: 51973727986, ref: 9147fa989e4d4ddd8e315d3bedf748435484403b}
           - {name: next, run: 51982235209, ref: 7d27dcac59dfe19901525b8548bfa8900912c667}
         scenes:
-          - answer-noise who-set-up photo-cut thought-hey
-          - seam-one-judge thought-skill-asked forget-everything first-hey
-          - thought-gave-way new-lamp see-unwatched reminder-asked
+          - reminder-asked
     env:
       GH_TOKEN: ${{ github.token }}
       SCENES: ${{ matrix.scenes }}
@@ -38,9 +34,26 @@ jobs:
           sudo timeout -k 10 180 apt-get update >/dev/null && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libasound2t64 >/dev/null
       - name: play
         run: |
-          for n in 1 2 3; do for s in $SCENES; do
-            had=$(ls "$HOME/.p"); python3 -B -I os/tools/brain-v3-acceptance/run-scene.py $s --root "$HOME/.p" --no-build >/dev/null 2>&1 || true
-            for d in $(ls "$HOME/.p"); do case " $(echo $had) " in *" $d "*) ;; *)
-              [ -f "$HOME/.p/$d/check.log" ] || continue
-              echo "CK $NAME $s $n $(grep -c '^FAIL' "$HOME/.p/$d/check.log") $(grep '^FAIL' "$HOME/.p/$d/check.log" | cut -c1-200 | tr '\n' '|')" ;; esac; done
-          done; done
+          cat > "$RUNNER_TEMP/look.py" <<'P'
+          import sys,json,base64
+          T={'schedule/due','act/request','act/progress','act/turns','act/now','voice/now','call/verdict','call/pause','hearing/line','hearing/turn','voice/line','mind/decision','voice/phrase','voice/state','gate/may_say'}
+          last={}; t0=None
+          for l in open(sys.argv[1]):
+              try: r=json.loads(l)
+              except ValueError: break
+              h=r.get('header')
+              if not h or 'payload_b64' not in r: continue
+              t0=t0 or h['at_us']
+              if h['topic'] not in T: continue
+              b=base64.b64decode(r['payload_b64']).decode()
+              p=json.loads(b)
+              k=json.dumps({x:y for x,y in p.items() if x not in('at_us','took_ms','now_us')})
+              if last.get(h['topic'])==k: continue
+              last[h['topic']]=k
+              if 'feel' in b[:200] and h['topic']=='act/request': continue
+              print('LOOK',r['n'],round((h['at_us']-t0)/1e6,2),h['topic'],h.get('source'),b[:460])
+          P
+          for s in $SCENES; do
+            python3 -B -I os/tools/brain-v3-acceptance/run-scene.py $s --root "$HOME/.p" --no-build 2>&1 | grep -E "^(FAIL|PASS|SHOW)" | cut -c1-250 | sed 's/^/LOOK /' || true
+            for d in $(ls -d "$HOME"/.p/rs-*); do python3 -B "$RUNNER_TEMP/look.py" $(ls $d/rec*.jsonl | head -1); ls $d; for f in $(find $d -name "*mind*log" -o -name "*speak*log" -o -name "pai-act*log" | head -5); do echo "LOOK FILE $f"; tail -60 $f | cut -c1-260 | sed 's/^/LOOK /'; done; done
+          done
