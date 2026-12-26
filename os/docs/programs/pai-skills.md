@@ -75,7 +75,7 @@ A skill's trigger starts nothing by itself. The run is kept as an offer, and the
 | `expression/rest_request` | – | `pai-expression` |
 | `messages/out` | – | `pai-cloud` |
 | `mind/moment` (the design's; not seen in the code) | – | `pai-mind`; by the design, not seen in the code: `pai-world` |
-| `robot/outcome` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-thought`, `pai-world` |
+| `robot/outcome` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-seen`, `pai-setup`, `pai-thought`, `pai-world` |
 | `skills/changed` | kept | `pai-mind`, `pai-thought` |
 | `skills/events` | – | `pai-mind`, `pai-peek`, `pai-stop` |
 | `skills/holds` | – | `pai-voice` |

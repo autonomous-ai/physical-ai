@@ -346,7 +346,7 @@ fn added_digest(name: &str) -> Option<&'static str> {
         // Ruling 1 of 23 Dec 2026: the mind moves from its crate's folder into the
         // product, as the B arm ran it. It judges each line too.
         "product/pai-mind.service" => {
-            Some("4bcf332181d3780935f256550b2de919fc2b569335206c17b1d193ea438cc409")
+            Some("8ee71803df866a28c13287f00d282b0344198cb3f82e7c3759c4a60ef1bab60c")
         }
         "product/pai-thought.service" => {
             Some("b20106768bc19b5ffb0f21d206ba6cc8c6970a45c5c6fe06d8c9a955db5f820c")
@@ -372,13 +372,13 @@ fn added_digest(name: &str) -> Option<&'static str> {
         // The programs in the old voice's place (#12964): the sound card, the words out of it, the words
         // into it, and the stop word.
         "product/pai-sound.service" => {
-            Some("d4b1dd4198d292b10d3382179f8e14938ada5dbece7e27907b17117b9f377405")
+            Some("0a7db5b3f5303fee90ebd3bbf77cf9618133d379d8d0541ec30385990fe5930d")
         }
         "product/pai-hear.service" => {
-            Some("223a7df38aab572f2b41827c58c0f183ebcaef3062a007655624d342066c007f")
+            Some("252f7e1ed7e81040771e0a0139e6873d647d2ddbfa11c5ea553b8fe805ad3ba0")
         }
         "product/pai-speak.service" => {
-            Some("a3306c6c4bfb820d0f9f3a1e49d2d184f4fd75bcff4a68a10fe82f389c656933")
+            Some("8c48d695ca18a2b3669952dd4d8602f862c143a397dbff443943141553aca589")
         }
         "product/pai-stop.service" => {
             Some("bb5ea0e75df2058aa69d558fc504cc7482f270fb4e86b71396a7ec1ddab6a437")

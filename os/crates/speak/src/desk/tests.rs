@@ -248,25 +248,26 @@ fn a_hold_keeps_the_lamps_own_and_never_a_persons() {
     room.desk.ask(ask("d"), line("t-d")).unwrap();
 }
 
-/// Muted, or the slide shut: what nobody has heard yet stays silent, whether it waits its turn or for its sound. What
-/// sounds goes to its end, and once the senses are open the next one is said.
+/// While the senses are shut, what waits its turn or its sound stays silent. What sounds ends if a person shut them,
+/// and goes on when they are shut by a fault. Once they are open the next one is said.
 #[test]
-fn while_the_senses_are_shut_nothing_begins() {
-    let mut room = Room::new();
-    room.desk.ask(ask("a"), line("t-a")).unwrap();
-    room.steps(4);
-    room.desk.ask(waits("b"), line("t-b")).unwrap();
-    room.desk.shut();
-    assert_eq!(
-        room.steps(100),
-        ["a: begun", "b: Dropped shut pai-gate 0", "a: Did - - 8"]
-    );
-    let mut room = Room::new();
-    room.desk.ask(ask("a"), line("t-a")).unwrap();
-    room.desk.shut();
-    assert_eq!(room.steps(100), ["a: Dropped shut pai-gate 0"]);
-    room.desk.ask(ask("b"), line("t-b")).unwrap();
-    assert_eq!(room.steps(100)[1..], ["b: begun", "b: Did - - 8"]);
+fn while_the_senses_are_shut_nothing_begins_and_a_mute_ends_what_sounds() {
+    for (muted, ends) in [
+        (
+            true,
+            ["a: Cut shut pai-gate 0", "b: Dropped shut pai-gate 0"],
+        ),
+        (false, ["b: Dropped shut pai-gate 0", "a: Did - - 8"]),
+    ] {
+        let mut room = Room::new();
+        room.desk.ask(ask("a"), line("t-a")).unwrap();
+        room.steps(4);
+        room.desk.ask(waits("b"), line("t-b")).unwrap();
+        room.desk.shut(muted);
+        assert_eq!(room.steps(100), ["a: begun", ends[0], ends[1]]);
+        room.desk.ask(ask("c"), line("t-c")).unwrap();
+        assert_eq!(room.steps(100)[3..], ["c: begun", "c: Did - - 8"]);
+    }
 }
 
 /// One that waits, and one whose words never come, are over once their time is.
