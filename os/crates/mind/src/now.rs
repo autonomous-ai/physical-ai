@@ -89,6 +89,8 @@ pub struct Now {
     pub desk: Option<pai_msgs::AtDesk>,
     /// Whether what its eyes see is dark, and since when (`seen.light`, contract 0.301).
     pub eyes: Option<pai_msgs::SeenLight>,
+    /// Why the lamp has no view now, and since when.
+    pub eyes_shut: Option<pai_msgs::EyesShut>,
     /// A hand pushing the body (`self.hand`), and since when.
     pub hand: Option<u64>,
     /// The light that shows, whose it is and since when (`self.light`), so the stream doesn't ask
@@ -200,6 +202,7 @@ impl Now {
             sitting: world["signals"]["desk"]["sitting_since_us"].as_u64(),
             desk: serde_json::from_value(world["signals"]["desk"].clone()).ok(),
             eyes: serde_json::from_value(world["seen"]["light"].clone()).ok(),
+            eyes_shut: serde_json::from_value(world["signals"]["eyes_shut"].clone()).ok(),
             hand,
             light: crate::light_of(world),
             told_to_wait: world["signals"]["told_to_wait"]["since_us"].as_u64(),
@@ -264,7 +267,18 @@ impl Now {
                 None => ".\n".to_owned(),
             });
         }
-        if let Some(light) = &self.eyes {
+        if let Some(shut) = self.eyes_shut {
+            use pai_msgs::EyesShutBy;
+            let why = match shut.why {
+                EyesShutBy::Desk => "They asked you not to watch their desk.",
+                EyesShutBy::Slide => "The privacy slide is closed.",
+                EyesShutBy::Mute => "You are muted.",
+            };
+            text.push_str(&format!(
+                "Your eyes have been shut for {}. {why} What you remember seeing before is not a view of the room now.\n",
+                long(shut.since_us)
+            ));
+        } else if let Some(light) = &self.eyes {
             text.push_str(&before_its_eyes(light, now_us));
         }
         if let Some(unseen) = &self.unseen {
