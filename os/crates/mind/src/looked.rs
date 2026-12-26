@@ -474,7 +474,10 @@ impl Mind {
             // Written before the lamp said something else: that may have been the answer.
             Next::Say(_) if since.iter().any(|line| !one.knew.contains(&line.text)) => None,
             Next::Say(words) => Some(words.clone()),
-            Next::Lost => Some(pai_msgs::TURN_LOST.to_owned()),
+            Next::Lost => {
+                let language = self.senses.place().1;
+                Some(pai_msgs::trouble::in_language(pai_msgs::TURN_LOST, &language).to_owned())
+            }
         };
         if let Some(said) = said {
             return Some((Wording::Again(said), care, None));
