@@ -4185,7 +4185,8 @@ frame's capture stamp and the model's id, on `humans/bodies/tracked`
 face is out of view: standing at the desk, a back turned) and the gestures
 (a raised hand) (`crates/eyes/src/bodies.rs`).
 
-- **Only while someone is at the lamp:** the eyes' own `room/presence`
+- **While someone is at the lamp,** and once a second after them until the place is
+  seen empty (contract 0.389, `Away::asks`): the eyes' own `room/presence`
   says `someone`, or `world/state`'s `here` does, of one the lamp only heard
   (contract 0.324), so that who calls from out of the picture is looked for;
   and the camera open. A sure body holds `someone` as a face
@@ -4210,8 +4211,8 @@ face is out of view: standing at the desk, a back turned) and the gestures
   on 2,704 of AMI's 6,263 looks against 2,672 (lamp-6baf's 70 such looks
   were all within 20 s of a face); that gate is gone, and the runs now go
   while `someone` holds. A silent person turned away whose shoulders are
-  not both seen is followed only until `someone` ends. With nobody there nothing is fitted, asked or
-  said. The bar has little to spare and is not proven beyond those looks:
+  not both seen is followed only until `someone` ends. With nobody there, once the place
+  is seen empty, nothing is fitted, asked or said. The bar has little to spare and is not proven beyond those looks:
   on lamp-6baf's empty desk both shoulders reached 0.3 on 395 of the 832
   looks, at most 0.132 of the frame apart against the 0.15 asked, and the
   bar was chosen on those same looks; many of AMI's looks have no MoveNet

@@ -823,6 +823,11 @@ impl BusOut {
         }
     }
 
+    /// Whether a body is looked for though nobody is at the lamp ([`crate::away::Away::asks`]).
+    pub fn asks_for_the_place(&mut self, now_us: u64) -> bool {
+        (self.presence.as_mut()).is_some_and(|presence| presence.away.asks(now_us))
+    }
+
     /// Whether somebody is at the lamp at `now_us`, so that their body is looked for: by the eyes'
     /// own `room/presence`, or by the world's word, which knows them by their voice alone too. One
     /// who calls from out of the picture is found by it.
@@ -2079,6 +2084,7 @@ mod tests {
                 someone: false,
                 someone_now: Some(false),
                 nobody_s: 0,
+                seen_empty: false,
                 by: None,
             })
         );
@@ -2089,6 +2095,7 @@ mod tests {
                 someone: false,
                 someone_now: Some(false),
                 nobody_s: 24,
+                seen_empty: false,
                 by: None,
             }
         );

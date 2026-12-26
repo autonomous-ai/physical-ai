@@ -222,8 +222,8 @@ claim}`, and answers its asker with what comes back
   `someone`: as `world/state`'s `here` says that somebody is there, they have their own light at once, as it was. A
   world that is silent for its 3 s or can't tell ends it too, so no light stays out on somebody the lamp doesn't see.
   `off` goes out over 30 s, as something falling asleep does.
-  `nobody`: it stays until `here` says that nobody is there and the eyes see enough to say so. In the dark, with the
-  camera shut or the world silent it stays, so none grows bright on somebody who fell asleep. A person's stop leaves
+  `nobody`: it stays until they have left the place and the eyes have seen it empty (`here.seen_empty`). Asleep at the
+  desk or in bed, in the dark, with the camera shut or the world silent it stays, so none grows bright on them. A person's stop leaves
   it too. While it shows, a step, a level or a colour they ask for goes from it and not from their own light under it.
   One asked for when it is for no one never shows (`dropped`): `someone` with somebody there, `nobody` with nobody. It counts nothing itself: whether a light is for them, and when, is
   the thinking's.

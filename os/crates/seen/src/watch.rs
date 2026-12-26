@@ -212,6 +212,7 @@ mod tests {
                 someone: true,
                 someone_now: None,
                 nobody_s: 0,
+                seen_empty: false,
                 by: Some(SeenBy::Face),
             },
             at,
@@ -315,6 +316,7 @@ mod tests {
                 someone: false,
                 someone_now: None,
                 nobody_s: 30,
+                seen_empty: false,
                 by: None,
             },
             S,
@@ -354,6 +356,7 @@ mod tests {
             someone,
             someone_now: Some(someone),
             nobody_s,
+            seen_empty: false,
             by: someone.then_some(SeenBy::Face),
         };
         let mut readings = all_clear(S);

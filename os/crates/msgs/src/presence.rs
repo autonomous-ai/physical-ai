@@ -47,6 +47,12 @@ pub struct RoomPresence {
     /// face since the eyes began looking, since they began. 0 while
     /// someone is there.
     pub nobody_s: u32,
+    /// The eyes have looked at the place itself since, in enough light, and there is no body in it
+    /// (contract 0.389). Without it nobody can be said to have gone: `someone` is false too for whoever
+    /// sleeps at the desk with their face down, once their body has held them as long as one does. It
+    /// stands until a face is seen or it grows dark.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub seen_empty: bool,
     /// What showed them: a face. A voice, from an older eyes' message alone. Absent when nobody is
     /// present or on older messages.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -85,7 +91,8 @@ impl RoomPresence {
     /// or 0.10 tall, 5 s"; `offline/presence-sources.txt`, part A).
     pub const NOW_WITHIN_S: u32 = 5;
     /// A sure body holds somebody at most this long after what showed them, their face or their
-    /// voice: a coat on a chair, or a poster, is not someone all night.
+    /// voice: a coat on a chair, or a poster, is not someone all night. Nor is what lies on the lamp's
+    /// pads for longer without moving, a cap or a cloth, a hand.
     pub const BODY_HOLDS_AT_MOST: Duration = Duration::from_secs(600);
 
     /// The newest replaces the one before, once a second, each good for

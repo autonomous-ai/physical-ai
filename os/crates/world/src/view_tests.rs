@@ -1280,8 +1280,10 @@ fn here_and_turn_are_facts_and_the_picture_judges_no_moment() {
             since_us,
             nobody_since_us: None,
             heard_us: None,
+            felt_us: None,
             unseen_since_us: (!someone).then_some(T0 - 300 * S),
             last_sign_us: (!someone).then_some(T0 - 300 * S),
+            seen_empty: false,
         })
     };
     assert_eq!(run.world.view(T0, false).here, here(false, T0));
@@ -5996,8 +5998,9 @@ fn who_says_something_to_the_lamp_from_out_of_sight_is_at_the_lamp() {
     let typed = json!({"opened": "typed"});
     says(&mut run, T0 + S, "l-typed", typed, json!({}));
     assert!(!see(&mut run, T0 + S, 101).someone);
-    // To the lamp, by somebody it doesn't see.
-    says(&mut run, T0 + 2 * S, "l-2", json!({}), json!({}));
+    // To the lamp, by somebody it doesn't see. A computer may have opened the line: a person says it.
+    let opened = json!({"opened": "computer"});
+    says(&mut run, T0 + 2 * S, "l-2", opened, json!({}));
     let here = see(&mut run, T0 + 2 * S, 102);
     assert_eq!((here.someone, here.heard_us), (true, Some(T0 + 2 * S)));
     assert!(run.kinds().contains(&WorldEventKind::Arrived));
@@ -6736,7 +6739,11 @@ fn how_long_a_head_was_down_is_known_once_it_is_up() {
     // A glance up, and back over the page.
     assert_eq!(down(930, "at_desk", 0, 930), Some((340, Some(900))));
     assert_eq!(down(960, "head_down", 0, 960), Some((340, None)));
-    assert_eq!(down(3_000, "head_down", 2_040, 3_000), Some((340, None)));
+    // The eyes say it once a second.
+    for s in 961..=3_000 {
+        let still = down(u64::from(s), "head_down", s - 960, s);
+        assert_eq!(still, Some((340, None)), "{s}");
+    }
     assert_eq!(down(3_060, "at_desk", 0, 3_060), Some((340, Some(3_000))));
     // Up for longer: the next is another.
     assert_eq!(down(3_300, "head_down", 0, 3_300), Some((3_300, None)));
@@ -7171,7 +7178,7 @@ fn air_passes_on_the_sensors_dust_and_the_bases_own_readings() {
     let air = run.world.view(T0 + 6 * S, false).air.unwrap();
     assert_eq!(
         serde_json::to_value(air).unwrap(),
-        json!({"feel":"unknown", "pm2_5_ug_m3":70.0})
+        json!({"feel":"unknown", "since_us": T0 + 5 * S, "pm2_5_ug_m3":70.0})
     );
     assert!(run.world.view(T0 + 21 * S, false).air.is_none());
 }
@@ -7237,4 +7244,134 @@ fn air_absence_needs_a_current_positive_report_even_when_another_part_is_worse()
     let empty = run.world.view(T0 + 23 * S, false);
     assert!(empty.air.is_none());
     assert_eq!(empty.air_unavailable, Some(NoReadingNow));
+}
+
+/// A hand on the lamp in a dark room is somebody: from the touch on, for as long as the hand lies there,
+/// and no longer than a voice from beside it. What pushes its body may be a shelf, and is nobody. With somebody in view it is
+/// theirs, and they are gone as they leave.
+#[test]
+fn a_hand_on_the_lamp_with_nobody_in_view_is_somebody() {
+    let lies = |on: bool| {
+        json!({"stamp": {"clock_id": "c", "at_us": 9, "sequence": 1}, "session_id": "s", "enabled": true,
+            "latest": [], "event_sequence": 0, "rejected_inputs": 0, "sources": [{"source": "head",
+                "name": "head", "reader_session_id": "r", "ready": true, "fault": null, "observed_us": 9,
+                "active_mask": u16::from(on), "active_names": on.then_some("head").into_iter().collect::<Vec<_>>(),
+                "armed": true, "active": on,
+                "contact_id": on.then_some(4), "began_us": on.then_some(1),
+                "held_us": on.then_some(8), "position": null, "toward_pad": null, "distance": 0.0,
+                "speed": 0.0}]})
+    };
+    let felt = |run: &mut Replay, at: u64, on: bool| {
+        run.feed(Input::Hands, "controls", at, lies(on));
+        assert_eq!(run.counts.unreadable, 0);
+    };
+    let mut run = Replay::new();
+    let see = |run: &mut Replay, at: u64, someone: bool, nobody_s: u64| {
+        run.presence(at, someone, u32::try_from(nobody_s).unwrap());
+        run.world.view(at, false).here.unwrap()
+    };
+    run.presence(T0, true, 0);
+    let mut gone = None;
+    for s in 1..=700 {
+        let (at, on) = (T0 + s * S, (300..=500).contains(&s));
+        felt(&mut run, at, on);
+        let here = see(&mut run, at, false, s);
+        if s == 299 {
+            assert!(!here.someone);
+        } else if on {
+            assert_eq!((here.someone, here.since_us), (true, T0 + 300 * S), "{s}");
+            assert_eq!((here.felt_us, here.heard_us), (Some(at), None));
+            assert_eq!((here.nobody_since_us, here.last_sign_us), (Some(T0), None));
+        } else if s > 500 && !here.someone && gone.is_none() {
+            gone = Some(s);
+            assert_eq!(
+                (here.felt_us, here.last_sign_us),
+                (None, Some(T0 + 500 * S))
+            );
+        }
+    }
+    assert_eq!(gone, Some(500 + 20 + 60));
+    // Somebody sits there with a hand on it, and leaves.
+    for s in 701..=720 {
+        felt(&mut run, T0 + s * S, true);
+        assert_eq!(see(&mut run, T0 + s * S, true, 0).felt_us, None);
+    }
+    felt(&mut run, T0 + 721 * S, false);
+    for s in 721..=790 {
+        let here = see(&mut run, T0 + s * S, false, s - 720);
+        assert_eq!(here.felt_us, None, "{s}");
+        assert_eq!(here.last_sign_us, Some(T0 + 720 * S), "{s}");
+    }
+    // One short touch, and none taken with touch switched off.
+    for enabled in [true, false] {
+        let mut run = Replay::new();
+        run.presence(T0, false, 100);
+        let touch = touch_event(TouchGesture::Tap, enabled);
+        run.feed(Input::Touch, "controls", T0 + S, touch);
+        let here = run.world.view(T0 + S, false).here.unwrap();
+        assert_eq!((here.someone, here.felt_us.is_some()), (enabled, enabled));
+    }
+    let pat = |resting: bool| {
+        json!({"stamp": {"clock_id": "c", "at_us": 9, "sequence": 9}, "session_id": "s",
+            "reader_session_id": "r", "enabled": true, "contact_id": 4, "began_us": 1, "petted_us": 5,
+            "observed_us": 9, "swaps": 3, "swaps_per_second": 2.0, "resting": resting, "ended": false})
+    };
+    // A long pat: the pads' own state counts no hand meanwhile. It rests at its end.
+    let mut run = Replay::new();
+    for s in 0..=100 {
+        let at = T0 + s * S;
+        run.presence(at, false, 100 + u32::try_from(s).unwrap());
+        felt(&mut run, at, false);
+        run.feed(Input::Pat, "controls", at, pat(s > 50));
+        let here = run.world.view(at, false).here.unwrap();
+        assert_eq!((here.someone, here.felt_us), (true, Some(at)), "{s}");
+    }
+    // A cap laid on its head, and a cat that has been stroked there and sleeps on: ten minutes, and what a
+    // stay is held after.
+    for cat in [false, true] {
+        let mut run = Replay::new();
+        let mut gone = None;
+        for s in 0..=1_000 {
+            let at = T0 + s * S;
+            run.presence(at, false, 100 + u32::try_from(s).unwrap());
+            felt(&mut run, at, !cat);
+            if cat {
+                run.feed(Input::Pat, "controls", at, pat(s >= 5));
+            }
+            if !run.world.view(at, false).here.unwrap().someone {
+                gone = gone.or(Some(s));
+            }
+        }
+        let last = 599 + if cat { 5 } else { 0 };
+        assert_eq!(gone, Some(last + 20 + 60), "cat: {cat}");
+    }
+    // The body gave way to something.
+    let mut run = Replay::new();
+    run.presence(T0, false, 100);
+    for s in 1..=5 {
+        let push = json!({"pushed": s > 1, "since_us": 1});
+        run.feed(Input::Hand, "body", T0 + s * S, push);
+        run.presence(T0 + s * S, false, 100 + u32::try_from(s).unwrap());
+    }
+    assert!(run.kinds().contains(&WorldEventKind::HandOn));
+    let here = run.world.view(T0 + 5 * S, false).here.unwrap();
+    assert_eq!((here.someone, here.felt_us), (false, None));
+}
+
+/// That the eyes have seen the place empty is passed on as they say it, whoever else is there by their
+/// voice, and is no word more than theirs.
+#[test]
+fn a_place_seen_empty_is_told_as_the_eyes_say_it() {
+    let mut run = Replay::new();
+    for (s, empty) in [(0, false), (30, false), (31, true), (32, false)] {
+        let at = T0 + s * S;
+        let mut said = json!({"someone": false, "someone_now": false, "nobody_s": 100 + s});
+        if empty {
+            said["seen_empty"] = json!(true);
+        }
+        run.feed(Input::Presence, "eyes", at, said);
+        assert_eq!(run.counts.unreadable, 0);
+        let here = run.world.view(at, false).here.unwrap();
+        assert_eq!((here.someone, here.seen_empty), (false, empty), "{s}");
+    }
 }
