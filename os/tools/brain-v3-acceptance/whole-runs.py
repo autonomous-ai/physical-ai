@@ -139,6 +139,9 @@ for folder in args:
     apart = sorted(x["at"] * 1000 - x["b"]["at_us"] for x in rows if x["t"] in ("act/request", "act/turns", "act/progress", "call/verdict") and x["b"].get("at_us"))
     if not apart: print(folder, "has no message with the lamp's own clock: left out"); continue
     apart = apart[len(apart) // 20]
+    # `pai-hear` says a finished line at once and again with better words a moment later (`again`: coming, then better): one line, its last words count.
+    better = {x["b"]["line"] for x in rows if x["t"] == "hearing/line" and x["b"].get("final") and x["b"].get("again") == "better"}
+    rows = [x for x in rows if not (x["t"] == "hearing/line" and x["b"].get("again") == "coming" and x["b"].get("line") in better)]
     told = [chain.Told(x["at"] * 1000 - apart, x["t"], x.get("by") or x.get("source"), x["b"]) for x in rows]
     bus, said = chain.Bus(told), said_of(folder, apart)
     body = any(m.body.get('status') == 'done' and (m.by == 'body' or 'body' in str(m.body.get('by'))) for m in bus.of['act/progress'])
