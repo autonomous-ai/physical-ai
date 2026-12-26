@@ -4,6 +4,12 @@
 use pai_msgs::{DeskWork, PostureRegion};
 use serde_json::Value;
 
+/// The sensor's comparison, in the same words for the talk, thinking and skill question.
+pub fn dust_comparison(times: f64) -> String {
+    let mark = pai_msgs::AirDust::DUSTY_ABOVE;
+    format!("about {times:.1} times the {mark} µg/m³ mark")
+}
+
 /// The base heats up. Keep its two measurements separate from the room's air in
 /// both models' pictures. Only `pai-air` knows the bands (contract 0.362).
 pub fn air_for_model(picture: &mut serde_json::Map<String, Value>) {
@@ -20,10 +26,9 @@ pub fn air_for_model(picture: &mut serde_json::Map<String, Value>) {
         air.insert("stuffiness_from_co2".into(), stuffiness);
     }
     if let Some(times) = air.remove("pm2_5_times_dust_mark").and_then(|v| v.as_f64()) {
-        let mark = pai_msgs::AirDust::DUSTY_ABOVE;
         air.insert(
             "pm2_5_vs_dust_mark".into(),
-            Value::from(format!("about {times:.1} times the {mark} µg/m³ mark")),
+            Value::from(dust_comparison(times)),
         );
     }
     if air.contains_key("dust") {

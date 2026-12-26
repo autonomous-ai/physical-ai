@@ -3161,7 +3161,7 @@ async fn the_lamps_own_doing_never_asks_whether_a_skill_fits() {
     }
     let told = model.asked().pop().unwrap();
     assert!(told.contains("Your body: rising, 60% up"), "{told}");
-    assert!(told.contains("The air is stuffy."), "{told}");
+    assert!(told.contains("Stuffiness from CO₂: stuffy."), "{told}");
 }
 
 /// What is measured anew with each look is no change: how they sit and for how long they were seen at
@@ -3341,11 +3341,23 @@ async fn who_has_just_left_the_desk_and_how_the_air_is_are_told_to_the_skill_que
         ),
         (
             air(json!({"feel": "stuffy", "co2_ppm": 1_300, "since_us": 60_000_000})),
-            "The air has been stuffy for 6 min.\n",
+            "Stuffiness from CO₂: stuffy for 6 min.\n",
         ),
         (
             air(json!({"feel": "very_stuffy"})),
-            "The air is very stuffy.\n",
+            "Stuffiness from CO₂: very stuffy.\n",
+        ),
+        (
+            air(json!({"feel": "fresh", "dust":"dusty"})),
+            "Stuffiness from CO₂: not stuffy.\nThe air is dusty.\n",
+        ),
+        (
+            air(json!({"feel": "unknown", "dust":"dusty"})),
+            "The air is dusty.\n",
+        ),
+        (
+            air(json!({"feel": "stuffy", "dust":"not_elevated"})),
+            "Stuffiness from CO₂: stuffy.\nFine dust is not elevated.\n",
         ),
         (unknown, ""),
     ] {
@@ -3364,6 +3376,80 @@ async fn who_has_just_left_the_desk_and_how_the_air_is_are_told_to_the_skill_que
             "" => assert!(!asked.contains("The air"), "{asked}"),
             told => assert!(asked.contains(told), "{asked}"),
         }
+    }
+}
+
+/// The same sample reaches the ordinary step and the skill question. The time
+/// since the CO₂ band changed cannot tell how long the dust has been there.
+#[tokio::test]
+async fn the_air_at_87_is_dusty_to_both_questions_even_with_good_co2() {
+    for (ppm, feel, ordinary, spoken) in [
+        (560, "fresh", "not_stuffy", "not stuffy"),
+        (900, "fine", "fine", "fine"),
+    ] {
+        let world = json!({"air":{"feel":feel,"co2_ppm":ppm,"since_us":60_000_000,
+            "dust":"dusty","pm2_5_ug_m3":87.0,
+            "pm2_5_times_dust_mark":pai_msgs::AirDust::times_mark(Some(87.0))}});
+        let picture: serde_json::Value = serde_json::from_str(&picture(&world)).unwrap();
+        let air = &picture["air"];
+        assert_eq!(air["stuffiness_from_co2"], ordinary);
+        assert_eq!(air["dust"], "dusty");
+        assert_eq!(air["pm2_5_ug_m3"], 87.0);
+        assert_eq!(air["co2_ppm"], ppm);
+        let dust = skill("dusty-air", "A word about dust.", &[], false);
+        let (model, mut stream) = Picks::stream(&[], &[dust]);
+        let view = View {
+            now: pai_mind::now::Now::of(&world),
+            world,
+            ..awake()
+        };
+        picked(&mut stream, 420_000_000, &view, Fresh::default()).await;
+        let asked = model.asked().pop().unwrap();
+        assert!(
+            asked.contains(&format!("Stuffiness from CO₂: {spoken} for 6 min.")),
+            "{asked}"
+        );
+        assert!(asked.contains(&format!("CO₂: {ppm} ppm.")), "{asked}");
+        assert!(asked.contains("The air is dusty."), "{asked}");
+        assert!(asked.contains("PM2.5: 87 µg/m³"), "{asked}");
+        assert!(
+            asked.contains(air["pm2_5_vs_dust_mark"].as_str().unwrap()),
+            "{asked}"
+        );
+        assert!(
+            !asked.contains("The air is fresh") && !asked.contains("The air is fine"),
+            "{asked}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn the_dust_band_changes_the_skill_question_but_each_new_number_does_not() {
+    let dust = skill("dusty-air", "A word about dust.", &[], false);
+    let (model, mut stream) = Picks::stream(&[], &[dust]);
+    for (n, (band, reading, asks)) in [
+        ("not_elevated", 20, 1),
+        ("dusty", 40, 2),
+        ("dusty", 45, 2),
+        ("not_elevated", 20, 3),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let world = json!({"air":{"feel":"fresh", "dust":band, "pm2_5_ug_m3":reading}});
+        let view = View {
+            now: pai_mind::now::Now::of(&world),
+            world,
+            ..awake()
+        };
+        picked(
+            &mut stream,
+            60_000_000 + n as u64 * 1_000_000,
+            &view,
+            Fresh::default(),
+        )
+        .await;
+        assert_eq!(model.asked().len(), asks, "step {n}: {:?}", model.asked());
     }
 }
 
