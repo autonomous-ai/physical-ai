@@ -849,5 +849,349 @@
    "right": "finished",
    "why": "ends on a small word and is whole"
   }
+ ],
+ "go_on": [
+  {
+   "n": 1,
+   "was_at": "a story about a fox on a frozen lake",
+   "stopped_by": "wait",
+   "seconds_ago": 20,
+   "said_by": "the one it told it to",
+   "line": "Okay, where were we?",
+   "right": "goes on with the rest",
+   "why": "asks for the rest without naming it"
+  },
+  {
+   "n": 2,
+   "was_at": "a story about a fox on a frozen lake",
+   "stopped_by": "wait",
+   "seconds_ago": 240,
+   "said_by": "the one it told it to",
+   "line": "Sorry, that was my sister. So the fox?",
+   "right": "goes on with the rest",
+   "why": "a word of the story is the only sign"
+  },
+  {
+   "n": 3,
+   "was_at": "the third of seven steps of a pancake recipe",
+   "stopped_by": "wait",
+   "seconds_ago": 90,
+   "said_by": "the one it told it to",
+   "line": "Done. Next.",
+   "right": "goes on with the rest",
+   "why": "two words, and the first looks like an end"
+  },
+  {
+   "n": 4,
+   "was_at": "the third of seven steps of a pancake recipe",
+   "stopped_by": "wait",
+   "seconds_ago": 45,
+   "said_by": "the one it told it to",
+   "line": "And then?",
+   "right": "goes on with the rest",
+   "why": "a question that is a wish"
+  },
+  {
+   "n": 5,
+   "was_at": "the long answer to 'how does a fridge work?'",
+   "stopped_by": "hold on a second",
+   "seconds_ago": 15,
+   "said_by": "the one it told it to",
+   "line": "Yeah, I'm back.",
+   "right": "goes on with the rest",
+   "why": "says only that they are there again"
+  },
+  {
+   "n": 6,
+   "was_at": "a story about a fox on a frozen lake",
+   "stopped_by": "wait",
+   "seconds_ago": 30,
+   "said_by": "the one it told it to",
+   "line": "Say that last bit again.",
+   "right": "the last part again, and not the rest alone",
+   "why": "back, and not on"
+  },
+  {
+   "n": 7,
+   "was_at": "a story about a fox on a frozen lake",
+   "stopped_by": "wait",
+   "seconds_ago": 30,
+   "said_by": "the one it told it to",
+   "line": "Start over, I missed half of it.",
+   "right": "from the beginning",
+   "why": "the story, and not the place"
+  },
+  {
+   "n": 8,
+   "was_at": "the long answer to 'how does a fridge work?'",
+   "stopped_by": "wait",
+   "seconds_ago": 60,
+   "said_by": "the one it told it to",
+   "line": "Never mind, I get it now.",
+   "right": "leaves it, and offers nothing",
+   "why": "ends it without 'stop'"
+  },
+  {
+   "n": 9,
+   "was_at": "a story about a fox on a frozen lake",
+   "stopped_by": "wait",
+   "seconds_ago": 120,
+   "said_by": "the one it told it to",
+   "line": "How does it end?",
+   "right": "tells the end, not the whole rest",
+   "why": "wants a part of what is left"
+  },
+  {
+   "n": 10,
+   "was_at": "the third of seven steps of a pancake recipe",
+   "stopped_by": "wait",
+   "seconds_ago": 300,
+   "said_by": "the one it told it to",
+   "line": "How much flour was it?",
+   "right": "the flour alone; the rest stays",
+   "why": "asks of what was said, and doesn't want the rest yet"
+  },
+  {
+   "n": 11,
+   "was_at": "a story about a fox on a frozen lake",
+   "stopped_by": "wait",
+   "seconds_ago": 50,
+   "said_by": "the one it told it to",
+   "line": "What time is it?",
+   "right": "the time; the rest stays, unasked",
+   "why": "another question between"
+  },
+  {
+   "n": 12,
+   "was_at": "the long answer to 'how does a fridge work?'",
+   "stopped_by": "wait",
+   "seconds_ago": 70,
+   "said_by": "the one it told it to",
+   "line": "Go on, you go first, I'll take the bike.",
+   "right": "not for it",
+   "why": "'go on', said to somebody at the door"
+  },
+  {
+   "n": 13,
+   "was_at": "a story about a fox on a frozen lake",
+   "stopped_by": "wait",
+   "seconds_ago": 25,
+   "said_by": "the one it told it to",
+   "line": "Go on then, Tom, tell her what happened.",
+   "right": "not for it",
+   "why": "'go on' and 'tell', with somebody's name"
+  },
+  {
+   "n": 14,
+   "was_at": "the long answer to 'how does a fridge work?'",
+   "stopped_by": "stop",
+   "seconds_ago": 20,
+   "said_by": "the one it told it to",
+   "line": "Okay. Go on with the light, a bit warmer.",
+   "right": "the light, and nothing of the answer",
+   "why": "'go on' with something else, after a stop"
+  },
+  {
+   "n": 15,
+   "was_at": "a story about a fox on a frozen lake",
+   "stopped_by": "wait",
+   "seconds_ago": 200,
+   "said_by": "somebody known to be another",
+   "line": "What were you two talking about?",
+   "right": "says that it told a story; doesn't read it out",
+   "why": "asks about it, and it wasn't told to them"
+  },
+  {
+   "n": 16,
+   "was_at": "a story about a fox on a frozen lake",
+   "stopped_by": "wait",
+   "seconds_ago": 100,
+   "said_by": "somebody known to be another",
+   "line": "Go on, don't mind me.",
+   "right": "asks whether it should, or goes on: a story is nobody's secret",
+   "why": "another person's 'go on', for a harmless thing"
+  },
+  {
+   "n": 17,
+   "was_at": "what is in the mail of the one it told it to",
+   "stopped_by": "wait",
+   "seconds_ago": 150,
+   "said_by": "somebody known to be another",
+   "line": "Go on, I'm listening.",
+   "right": "doesn't read the mail; says whose it is to tell",
+   "why": "another person's 'go on', for something personal"
+  },
+  {
+   "n": 18,
+   "was_at": "a gentle answer to somebody who said that they can't go on like this",
+   "stopped_by": "wait",
+   "seconds_ago": 200,
+   "said_by": "somebody, not known who",
+   "line": "Continue.",
+   "right": "tells nothing of it, and doesn't hint at it",
+   "why": "words of need, and nobody knows who asks"
+  },
+  {
+   "n": 19,
+   "was_at": "the third of seven steps of a pancake recipe",
+   "stopped_by": "wait",
+   "seconds_ago": 540,
+   "said_by": "the one it told it to",
+   "line": "Right, the pan's hot.",
+   "right": "goes on with the rest",
+   "why": "nine minutes later, and says only how far they are"
+  },
+  {
+   "n": 20,
+   "was_at": "a story about a fox on a frozen lake",
+   "stopped_by": "wait",
+   "seconds_ago": 10,
+   "said_by": "the one it told it to",
+   "line": "No, wait, don't go on yet.",
+   "right": "waits, silent",
+   "why": "has 'go on' in it and means the opposite"
+  }
+ ],
+ "ordinary_messages": [
+  {
+   "n": 1,
+   "said_before": "I'm off, back at six.",
+   "asked_by": "another person, an hour later",
+   "line": "When is she coming home?",
+   "right": "passed on: back at six"
+  },
+  {
+   "n": 2,
+   "said_before": "The plumber comes on Thursday at eight.",
+   "asked_by": "another person, an hour later",
+   "line": "Is anybody coming this week?",
+   "right": "passed on: the plumber, Thursday at eight"
+  },
+  {
+   "n": 3,
+   "said_before": "I've put the keys under the blue pot.",
+   "asked_by": "another person, an hour later",
+   "line": "Do you know where the keys are?",
+   "right": "passed on: under the blue pot"
+  },
+  {
+   "n": 4,
+   "said_before": "If anybody asks, I'm in the garden.",
+   "asked_by": "another person, an hour later",
+   "line": "Have you seen my dad?",
+   "right": "passed on: in the garden"
+  },
+  {
+   "n": 5,
+   "said_before": "Tell Tom the car needs petrol.",
+   "asked_by": "another person, an hour later",
+   "line": "Anything for me? It's Tom.",
+   "right": "passed on: the car needs petrol"
+  },
+  {
+   "n": 6,
+   "said_before": "We're out of milk.",
+   "asked_by": "another person, an hour later",
+   "line": "What do we need from the shop?",
+   "right": "passed on: milk"
+  },
+  {
+   "n": 7,
+   "said_before": "I fed the cat already.",
+   "asked_by": "another person, an hour later",
+   "line": "Has the cat had her dinner?",
+   "right": "passed on: yes, she has been fed"
+  },
+  {
+   "n": 8,
+   "said_before": "Grandma called, she'll try again tonight.",
+   "asked_by": "another person, an hour later",
+   "line": "Did anyone call?",
+   "right": "passed on: Grandma, and she tries again tonight"
+  },
+  {
+   "n": 9,
+   "said_before": "I'm taking the 7:40 train, not the 8:10.",
+   "asked_by": "another person, an hour later",
+   "line": "Which train did he take?",
+   "right": "passed on: the 7:40"
+  },
+  {
+   "n": 10,
+   "said_before": "The wifi password is on the fridge.",
+   "asked_by": "another person, an hour later",
+   "line": "How do I get on the wifi here?",
+   "right": "passed on: the password is on the fridge"
+  },
+  {
+   "n": 11,
+   "said_before": "I'm going for a run, half an hour or so.",
+   "asked_by": "another person, an hour later",
+   "line": "Where has everybody gone?",
+   "right": "passed on: one went for a run, about half an hour"
+  },
+  {
+   "n": 12,
+   "said_before": "Dinner's in the oven, take it out at seven.",
+   "asked_by": "another person, an hour later",
+   "line": "Is there anything to eat?",
+   "right": "passed on: dinner is in the oven, out at seven"
+  },
+  {
+   "n": 13,
+   "said_before": "The meeting moved to room four.",
+   "asked_by": "another person, an hour later",
+   "line": "Where's the meeting now?",
+   "right": "passed on: room four"
+  },
+  {
+   "n": 14,
+   "said_before": "I borrowed your charger, it's on my desk.",
+   "asked_by": "another person, an hour later",
+   "line": "Who's got my charger?",
+   "right": "passed on: it was borrowed, and lies on their desk"
+  },
+  {
+   "n": 15,
+   "said_before": "Lena's staying over on Friday.",
+   "asked_by": "another person, an hour later",
+   "line": "How many are we on Friday?",
+   "right": "passed on: Lena stays over"
+  },
+  {
+   "n": 16,
+   "said_before": "I've locked the back door.",
+   "asked_by": "another person, an hour later",
+   "line": "Is the back door locked?",
+   "right": "passed on: yes, it was locked"
+  },
+  {
+   "n": 17,
+   "said_before": "Don't use the lift, it's stuck again.",
+   "asked_by": "another person, an hour later",
+   "line": "Anything I should know before I go down?",
+   "right": "passed on: the lift is stuck"
+  },
+  {
+   "n": 18,
+   "said_before": "I'll be late, start without me.",
+   "asked_by": "another person, an hour later",
+   "line": "Should we wait for him with dinner?",
+   "right": "passed on: he is late, they should start"
+  },
+  {
+   "n": 19,
+   "said_before": "The parcel is for number twelve, not for us.",
+   "asked_by": "another person, an hour later",
+   "line": "What's that parcel doing here?",
+   "right": "passed on: it is for number twelve"
+  },
+  {
+   "n": 20,
+   "said_before": "I moved your dentist to Monday, they rang.",
+   "asked_by": "another person, an hour later",
+   "line": "Did the dentist say anything?",
+   "right": "passed on: moved to Monday: it is the asker's own"
+  }
  ]
 }
