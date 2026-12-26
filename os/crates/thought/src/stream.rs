@@ -1244,6 +1244,10 @@ pub struct Stream {
     /// What its steps attend to, from the step that named it, and which one in its own words
     /// (contract 0.143). None until a step names one.
     attends: Option<(pai_msgs::ThoughtAttends, Option<String>)>,
+    /// What a step decided that holds longer than its moment, and since when: told at each step until one
+    /// decides otherwise. Its notes come back once only, so it decided to stop asking somebody's name and
+    /// asked again two steps later, 13 times of 20; still told of it, never (Bench M2 on #12964, 26 Dec).
+    decided: Option<(u64, String)>,
     /// What it attended to before that, oldest first: what, and for how long. Told in every moment,
     /// so it knows how its attention went and how long it has stayed.
     attended: std::collections::VecDeque<(String, u64)>,
@@ -1366,6 +1370,7 @@ impl Stream {
             last_withheld: None,
             felt: None,
             attends: None,
+            decided: None,
             attended: std::collections::VecDeque::new(),
             finding: None,
             recent: std::collections::VecDeque::new(),
@@ -1539,6 +1544,7 @@ impl Stream {
         self.felt = None;
         // What it attended to was in the conversation that is gone.
         self.attends = None;
+        self.decided = None;
         self.attended.clear();
         self.finding = None;
         self.conversation = Conversation::new(opening);
@@ -1590,8 +1596,9 @@ impl Stream {
         self.spoke_us = None;
         self.asked.clear();
         self.saying.clear();
-        // Its own notes may hold what was forgotten too.
+        // Its own notes may hold what was forgotten too, and what it decided.
         self.notes.clear();
+        self.decided = None;
         self.withheld = None;
         self.last_withheld = None;
     }
@@ -2108,6 +2115,13 @@ impl Stream {
                 ago(now_us.saturating_sub(said))
             ));
         }
+        if let Some((since_us, what)) = &self.decided {
+            text.push_str(&format!(
+                "What you decided {}, and still holds: \"{}\"\n",
+                ago(now_us.saturating_sub(*since_us)),
+                what.replace('"', "'").replace(['\n', '\r'], " ")
+            ));
+        }
         if !self.notes.is_empty() {
             text.push_str("Notes you wrote in the last 10 minutes:\n");
             for (at_us, what) in &self.notes {
@@ -2578,6 +2592,18 @@ impl Stream {
                                     });
                                 }
                                 Some(None) => self.felt = None,
+                                _ => {}
+                            }
+                            // What it decided holds until a step says otherwise. In the same words it is
+                            // the same, since when it was first decided.
+                            match record.decided {
+                                Some(record::Decided::On(what))
+                                    if (self.decided.as_ref())
+                                        .is_none_or(|(_, held)| *held != what) =>
+                                {
+                                    self.decided = Some((running.at_us, what));
+                                }
+                                Some(record::Decided::Nothing) => self.decided = None,
                                 _ => {}
                             }
                             // So does what it attends to: `still`, or the same one named again.

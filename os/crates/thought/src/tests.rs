@@ -2663,6 +2663,61 @@ fn a_record_says_what_it_attends_to() {
     assert_eq!(record::parse(RECORD).unwrap().attending, None);
 }
 
+/// What a step decided is told at each step after it, since when, until one decides otherwise: its notes
+/// come back once only, and what it had made up its mind about was gone with them (Bench M2, #12964). A
+/// record without the line changes nothing, and a forget takes it.
+#[tokio::test]
+async fn what_it_decided_is_told_until_it_decides_otherwise() {
+    const STAY: &str = "I won't ask his \"name\" again";
+    let lines = [
+        Some(STAY),
+        Some("still"),
+        None,
+        Some(STAY),
+        Some("I let him work"),
+        Some("nothing"),
+        Some("Still."),
+        Some(STAY),
+        None,
+        None,
+    ];
+    let records = lines.map(|line| match line {
+        Some(line) => RECORD.replace("actions:", &format!("decided: {line}\nactions:")),
+        None => RECORD.to_owned(),
+    });
+    let model = Scripted::new(records.iter().map(|record| Turn::says(&[record])).collect());
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    for at in 1..=8 {
+        stream.poll(at * 1_000_000, &awake(), Fresh::default());
+        until_said(&mut stream, at * 1_000_000 + 1, &awake()).await;
+    }
+    // A step under way still has it, and the next one hasn't.
+    stream.forget_said();
+    for at in 9..=10 {
+        stream.poll(at * 1_000_000, &awake(), Fresh::default());
+        until_said(&mut stream, at * 1_000_000 + 1, &awake()).await;
+    }
+    let told: Vec<Option<(u64, String)>> = (model.asked().iter().take(10))
+        .map(|ask| {
+            let mut lines = ask.words.lines();
+            let said = lines.find_map(|line| line.strip_prefix("What you decided "))?;
+            let (ago, what) = said.split_once(" s ago, and still holds: ")?;
+            Some((ago.parse().unwrap(), what.to_owned()))
+        })
+        .collect();
+    let whats: Vec<Option<&str>> = (told.iter())
+        .map(|told| told.as_ref().map(|(_, what)| what.as_str()))
+        .collect();
+    let stay = Some("\"I won't ask his 'name' again\"");
+    let work = Some("\"I let him work\"");
+    let held = [None, stay, stay, stay, stay, work, None, None];
+    assert_eq!(whats[..8], held);
+    assert_eq!(whats[9], None);
+    // Decided again in the same words, it is the same decision, from when it was made.
+    let since: Vec<u64> = told[1..5].iter().flatten().map(|(ago, _)| *ago).collect();
+    assert!(since.is_sorted_by(|one, next| one < next), "{since:?}");
+}
+
 /// What a step attends to goes on, with the time and the picture of the step that named it, until
 /// another names something else (contract 0.143). A wake or a forget starts with none.
 #[tokio::test]

@@ -29,6 +29,29 @@ pub struct Record {
     pub lines: Vec<usize>,
     /// What the step attends to, when its `attending` line says ([`attending`]).
     pub attending: Option<Attending>,
+    /// What its `decided` line says ([`decided`]); none without the line, which changes nothing.
+    pub decided: Option<Decided>,
+}
+
+/// What a step's `decided` line says.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Decided {
+    /// What it decided before still holds.
+    Still,
+    /// This holds from now on, in its own words.
+    On(String),
+    /// Nothing it decided holds any more.
+    Nothing,
+}
+
+/// The `decided` line: `still` alone, nothing, or what was decided.
+fn decided(text: &str) -> Decided {
+    let words = cut(text);
+    match words.trim_end_matches('.') {
+        still if still.eq_ignore_ascii_case("still") => Decided::Still,
+        _ if empty(&words) => Decided::Nothing,
+        _ => Decided::On(words),
+    }
 }
 
 /// What a step's `attending` line says.
@@ -650,9 +673,13 @@ pub fn parse(text: &str) -> Result<Record, Refused> {
             "action selection" | "selection" => &mut record.answers.selection,
             "learning" => &mut record.answers.learning,
             "my notes" | "notes" => &mut record.answers.notes,
-            // No answer of the ten: a state the stream holds.
+            // No answers of the ten: states the stream holds.
             "attending" => {
                 record.attending = attending(rest);
+                continue;
+            }
+            "decided" => {
+                record.decided = Some(decided(rest));
                 continue;
             }
             "actions" => {

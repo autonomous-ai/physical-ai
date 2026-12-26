@@ -466,7 +466,7 @@ It never logs the moment or the answer's words.
 
 ## The record
 
-The model answers each moment with eleven short lines and the actions:
+The model answers each moment with twelve short lines and the actions:
 
 ```
 seeing: …
@@ -479,6 +479,7 @@ attending: …
 habits: …
 action selection: …
 learning: …
+decided: …
 my notes: …
 actions:
 - act: glance
@@ -518,6 +519,12 @@ quiet in 4 of 15 talks, against 0 of 15 (24 Dec, off the lamp).
 curious about, how the person seems, something to bring up. They come back once, at the next step,
 after the newest entry of the history; a forget drops them. They are not `note` actions, which
 `pai-memory` keeps.
+
+**`decided` is what it made up its mind about, to do or to leave, for longer than one moment.** The stream
+holds it and tells it at each step, with since when, until a step writes another one, or `nothing`; `still`,
+or no such line, keeps it. A wake and a forget let it go. Its notes alone come back once: it decided to stop
+asking somebody's name, and two steps later asked again in 13 of 20 answers; told that this still holds, in
+none, and it still took a name that was given (Bench M2 on #12964, 26 Dec, with the line put in by hand).
 
 **A step that speaks hands over a package** (`record::packaged`, contract 0.97): its move, light and
 feeling go in the talk's `args` as `moves`, `light` and `feeling`, and are no acts of
