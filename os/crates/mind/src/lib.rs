@@ -2232,8 +2232,8 @@ impl Mind {
         } else {
             self.answer(turn, &line, &mut answer).await
         };
-        if let Some(asking) = answer.let_off.take() {
-            self.take_back_let_off(turn, &line, asking, answer.wishes.clone());
+        if let Some((asking, wishes)) = answer.let_off.take() {
+            self.take_back_let_off(turn, &line, asking, wishes);
         }
         // Marked after its last word, or with no words at all. A cut answer's go with its words.
         if ended == ended::WHOLE && answer.stopped.is_none() {
@@ -2458,7 +2458,9 @@ impl Mind {
         answer.several = first.several;
         answer.kept = first.kept;
         answer.wishes = first.wishes;
-        answer.let_off = self.ask_let_off(turn, line, &answer.wishes);
+        // With the list it is asked of: the answer may be told a newer one, whose numbers are others.
+        answer.let_off = (self.ask_let_off(turn, line, &answer.wishes))
+            .map(|asking| (asking, answer.wishes.clone()));
         answer.work_read = first.work_read;
         let mut ask = first.ask;
         // Something a round brought in that the person hasn't been told.
@@ -4764,7 +4766,7 @@ struct Answer {
     /// Each wish it was told, in its order ([`acts::NOT_ANY_MORE`]).
     wishes: Vec<remembered::Wish>,
     /// Which of them its line lets the lamp off, asked beside it ([`let_off`]).
-    let_off: Option<let_off::Asking>,
+    let_off: Option<(let_off::Asking, Vec<remembered::Wish>)>,
     /// The numbered work this answer was offered, including its store.
     work_read: Option<Arc<pai_msgs::TasksProgress>>,
     /// The words that reached the door, as sent: what the line is journalled as answered with.
