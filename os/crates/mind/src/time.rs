@@ -123,7 +123,7 @@ fn said(zone: &LocalTime, unix_ms: u64) -> String {
 
 fn part_of_day(hour: i64) -> &'static str {
     match hour {
-        5..=11 => "in the morning",
+        MORNING..=11 => "in the morning",
         12..=16 => "in the afternoon",
         17..=20 => "in the evening",
         _ => "at night",
@@ -134,29 +134,51 @@ fn by_twelve(hour: i64) -> i64 {
     if hour % 12 == 0 { 12 } else { hour % 12 }
 }
 
-/// When something is due, as it is said aloud: "tomorrow, Thursday 24 December, twelve o'clock in the afternoon".
+/// The hour a day begins at for a person: what comes before belongs to the night of the evening before.
+const MORNING: i64 = 5;
+
+/// When something is due, as it is said aloud: "tomorrow, Thursday 24 December, twelve o'clock in the afternoon". The hours after
+/// midnight are told as the night they are in, "tonight, in the night from Wednesday to Thursday 24 December, midnight": whoever hears
+/// "tomorrow at twelve at night" thinks of the night after (Reviewer 1, #12964, 26 Dec).
 fn due_in_words(zone: &LocalTime, now_ms: u64, due_ms: u64) -> String {
-    let (today, days) = (zone.day(now_ms), zone.day(due_ms));
-    let ((this_year, ..), (year, month, day)) = (civil(today), civil(days));
-    let near = match days - today {
-        0 => "today, ",
-        1 => "tomorrow, ",
-        _ => "",
+    let at = |ms: u64| {
+        let minute_of_day = i64::from(zone.minute_of_day(ms));
+        (zone.day(ms), minute_of_day / 60, minute_of_day % 60)
     };
+    let ((today, hour_now, _), (days, hour, minute)) = (at(now_ms), at(due_ms));
+    let ((this_year, ..), (year, month, day)) = (civil(today), civil(days));
+    let weekday = |days: i64| DAYS[days.rem_euclid(7) as usize];
     let year = if year == this_year {
         String::new()
     } else {
         format!(" {year}")
     };
-    let minute_of_day = i64::from(zone.minute_of_day(due_ms));
-    let (hour, minute) = (minute_of_day / 60, minute_of_day % 60);
-    format!(
-        "{near}{} {day} {}{year}, {} {}",
-        DAYS[days.rem_euclid(7) as usize],
-        MONTHS[month - 1],
-        aloud(by_twelve(hour), minute),
-        part_of_day(hour)
-    )
+    let date = format!("{} {day} {}{year}", weekday(days), MONTHS[month - 1]);
+    let clock = aloud(by_twelve(hour), minute);
+    if hour < MORNING {
+        // By the evening each night begins with.
+        let this_night = if hour_now < MORNING { today - 1 } else { today };
+        let near = if days - 1 == this_night {
+            "tonight, "
+        } else {
+            ""
+        };
+        let clock = if (hour, minute) == (0, 0) {
+            "midnight"
+        } else {
+            clock.as_str()
+        };
+        return format!(
+            "{near}in the night from {} to {date}, {clock}",
+            weekday(days - 1)
+        );
+    }
+    let near = match days - today {
+        0 => "today, ",
+        1 => "tomorrow, ",
+        _ => "",
+    };
+    format!("{near}{date}, {clock} {}", part_of_day(hour))
 }
 
 /// Beside [`when_in_words`].
@@ -294,7 +316,8 @@ fn aloud(hour: i64, minute: i64) -> String {
     let hour_word = NUMBERS[hour as usize];
     match minute {
         0 => format!("{hour_word} o'clock"),
-        5 | 10 | 15 | 20 | 25 | 30 => format!("{} past {hour_word}", minute_words(minute)),
+        30 => format!("half past {hour_word}"),
+        5 | 10 | 15 | 20 | 25 => format!("{} past {hour_word}", minute_words(minute)),
         35 | 40 | 45 | 50 | 55 => format!(
             "{} to {}",
             minute_words(60 - minute),
@@ -332,6 +355,46 @@ fn minute_words(minute: i64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The hours after midnight are told as the night they are in, by whoever sets them the evening before, in the day or in that
+    /// very night: never as "tomorrow".
+    #[test]
+    fn the_hours_after_midnight_belong_to_the_evening_before() {
+        let zone = LocalTime::zone("Europe/Berlin").unwrap();
+        // Thursday 24 December 2026, 00:00.
+        let midnight = 1_798_066_800_000;
+        let (minute, hour) = (60_000, 3_600_000);
+        let night = "in the night from Wednesday to Thursday 24 December";
+        // Set on Wednesday at 20:00, at 08:00, and at ten past midnight.
+        for now in [
+            midnight - 4 * hour,
+            midnight - 16 * hour,
+            midnight + 10 * minute,
+        ] {
+            let half_past_one = due_in_words(&zone, now, midnight + 90 * minute);
+            assert_eq!(half_past_one, format!("tonight, {night}, half past one"));
+        }
+        let evening = midnight - 4 * hour;
+        assert_eq!(
+            due_in_words(&zone, evening, midnight),
+            format!("tonight, {night}, midnight")
+        );
+        // The night after, from the evening and from after midnight.
+        for now in [evening, midnight + 10 * minute] {
+            assert_eq!(
+                due_in_words(&zone, now, midnight + 24 * hour),
+                "in the night from Thursday to Friday 25 December, midnight"
+            );
+        }
+        assert_eq!(
+            due_in_words(&zone, midnight + 10 * minute, midnight + 5 * hour),
+            "today, Thursday 24 December, five o'clock in the morning"
+        );
+        assert_eq!(
+            due_in_words(&zone, evening, midnight - hour),
+            "today, Wednesday 23 December, eleven o'clock at night"
+        );
+    }
 
     /// What `pai-schedule` answers has its times in words, by the lamp's own zone and day, and nothing else of it changes.
     #[test]
@@ -373,7 +436,7 @@ mod tests {
         when_in_words(&mut listed, &zone, now_ms);
         assert_eq!(
             listed["result"],
-            json!({"items": [{"id": 1, "text": "tea", "when": "today, Wednesday 23 December, thirty past two in the afternoon"}],
+            json!({"items": [{"id": 1, "text": "tea", "when": "today, Wednesday 23 December, half past two in the afternoon"}],
                 "said_recently": [{"due_clock": "14:00"}]})
         );
         let refused = json!({"ok": false, "code": "bad_time"});
