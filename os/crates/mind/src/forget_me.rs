@@ -32,6 +32,8 @@ pub const FORGET_SESSIONS: Service = Service {
 /// Somebody was asked whether everything about them is to be forgotten.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Asked {
+    /// Some only for a personal page. A yes can never cross the two questions.
+    pub page: Option<String>,
     /// Memory's id of who was asked.
     pub person: String,
     /// The line the question answered.
@@ -58,7 +60,14 @@ pub async fn is_yes(model: &dyn Model, asked: &Asked, words: &str) -> bool {
         quoted(&asked.question),
         quoted(words)
     );
-    match crate::for_me::one_word(model, Ask::line(YES, &told, Vec::new())).await {
+    let question = if let Some(name) = &asked.page {
+        format!(
+            "Did you ask them to permanently remove the skill {name}, and did they clearly agree to that? A question, a wish to turn it off, a different subject or doubt is not consent. Answer with one word: yes or no."
+        )
+    } else {
+        YES.to_owned()
+    };
+    match crate::for_me::one_word(model, Ask::line(&question, &told, Vec::new())).await {
         Ok(word) => word.eq_ignore_ascii_case("yes"),
         Err(why) => {
             eprintln!(
@@ -87,6 +96,11 @@ pub fn tool() -> Value {
 
 /// Beside the next line, once they were asked.
 pub fn note(asked: &Asked, now_us: u64) -> String {
+    if let Some(name) = &asked.page {
+        return format!(
+            "You just asked whether to delete the personal skill {name} for good. Only if they agree call remove_skill with that exact skill and yes=true. Turning it off keeps it."
+        );
+    }
     let ago = crate::ago(Duration::from_micros(now_us.saturating_sub(asked.at_us)));
     format!(
         "(For you to know, not to answer: {ago} you asked whether to forget everything about them. \

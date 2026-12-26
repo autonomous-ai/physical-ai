@@ -566,6 +566,23 @@ impl Server {
         }
         // A recall asked `ahead`: what was kept for the line, never the store,
         // on the watcher's own clock (`crate::ahead::watch`).
+        // The talker gets one bit, never the setup name (0.298).
+        if op == Operation::Recall
+            && let Some(id) = request.body.get("is_owner")
+        {
+            let result = if request.caller.unit.as_deref() == Some(MIND.unit) {
+                let owner = self
+                    .who_set_up()
+                    .is_some_and(|(owner, _)| Some(owner.as_str()) == id.as_str());
+                Ok(serde_json::json!({"owner":owner}))
+            } else {
+                Err("not allowed".to_owned())
+            };
+            if self.services[index].1.reply(request, result).is_err() {
+                log("memory service reply failed");
+            }
+            return false;
+        }
         if op == Operation::Recall
             && let Some(ahead) = request.body.get("ahead").cloned()
         {

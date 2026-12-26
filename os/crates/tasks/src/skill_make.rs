@@ -1889,7 +1889,7 @@ pub struct MakeHandOvers {
     pub tries: Option<Arc<crate::make_try::Tries>>,
 }
 
-mod pages;
+pub(crate) mod pages;
 
 impl MakeHandOvers {
     /// The lamp's: [`MAKE_SOCKET`], the lamp's Hermes in its namespace
@@ -1926,6 +1926,14 @@ impl MakeHandOvers {
     /// The socket bound and served on a thread of its own until `stop`, the
     /// socket removed then.
     pub fn start(self, stop: Arc<AtomicBool>) -> std::io::Result<std::thread::JoinHandle<()>> {
+        self.start_reporting(stop, None)
+    }
+
+    pub(crate) fn start_reporting(
+        self,
+        stop: Arc<AtomicBool>,
+        finished: Option<std::sync::mpsc::SyncSender<pages::Completion>>,
+    ) -> std::io::Result<std::thread::JoinHandle<()>> {
         // What a pai-tasks stopped mid-make left, before any make of its own.
         sweep(&self.work);
         // A gateway make's session lives in Harness's daemon: ended as
@@ -1938,14 +1946,19 @@ impl MakeHandOvers {
             .name("tasks-skill-make".into())
             .spawn(move || {
                 let _binding = binding;
-                self.accept(&listener, &stop);
+                self.accept(&listener, &stop, pages::Book::reporting(finished));
             })?;
         Ok(served)
     }
 
-    fn accept(self, listener: &std::os::unix::net::UnixListener, stop: &AtomicBool) {
+    fn accept(
+        self,
+        listener: &std::os::unix::net::UnixListener,
+        stop: &AtomicBool,
+        pages: pages::Book,
+    ) {
         let this = Arc::new(self);
-        let pages = Arc::new(pages::Book::default());
+        let pages = Arc::new(pages);
         let running = Arc::new(AtomicBool::new(false));
         let open = Arc::new(AtomicUsize::new(0));
         while !stop.load(Ordering::Acquire) {

@@ -30,6 +30,7 @@ impl From {
 pub(super) struct Book {
     recent: Mutex<std::collections::VecDeque<(From, Value)>>,
     helper: PathBuf,
+    finished: Option<std::sync::mpsc::SyncSender<Completion>>,
 }
 
 impl Default for Book {
@@ -37,6 +38,7 @@ impl Default for Book {
         Self {
             recent: Default::default(),
             helper: MANAGE.into(),
+            finished: None,
         }
     }
 }
@@ -63,21 +65,22 @@ fn manage(socket: &Path, request: Value) -> Result<Value, String> {
 }
 
 impl MakeHandOvers {
-    fn page_runner(&self) -> Result<(&dyn Runner, bool), String> {
+    fn page_runner(&self) -> Result<(&dyn Runner, Option<&'static str>), String> {
         if let Some(g) = self.one_path.as_deref()
-            && matches!((g.pick)()?, MakeAgent::Gateway(_))
+            && let MakeAgent::Gateway(engine) = (g.pick)()?
         {
             g.ready()?;
-            return Ok((g, true));
+            return Ok((g, Some(engine.argument())));
         }
         self.runner.ready()?;
-        Ok((&*self.runner, false))
+        Ok((&*self.runner, None))
     }
 
     /// The agent's one turn. Same workspace, wrapper and answer reader as
     /// its other runs. No executable package examples or manifest instructions.
-    fn write_page(&self, words: &str) -> Result<String, String> {
-        let (runner, gateway) = self.page_runner()?;
+    fn write_page(&self, words: &str) -> Result<(String, &'static str), String> {
+        let (runner, engine) = self.page_runner()?;
+        let gateway = engine.is_some();
         let dir = if gateway {
             let dir = fresh_folder(&self.work, FOLDER_HEAD).map_err(|e| e.to_string())?;
             file_in(&dir.fd, RULES_FILE, words).map_err(|e| e.to_string())?;
@@ -102,11 +105,25 @@ impl MakeHandOvers {
         runner.run(&run, &|| {})?;
         answer_read(&dir.fd)
             .or_else(|| run.answer.get().and_then(|s| answer_held(s.clone())))
+            .map(|s| (s, engine.unwrap_or("hermes")))
             .ok_or_else(|| "The agent did not return a page.".into())
     }
 }
 
+/// Only the installer result and who asked. Never the wish or page.
+pub(crate) struct Completion {
+    pub cause: String,
+    pub person: Option<String>,
+    pub line_us: u64,
+    pub result: Result<String, String>,
+}
 impl Book {
+    pub(super) fn reporting(finished: Option<std::sync::mpsc::SyncSender<Completion>>) -> Self {
+        Self {
+            finished,
+            ..Default::default()
+        }
+    }
     pub(super) fn serve(
         &self,
         maker: &MakeHandOvers,
@@ -176,13 +193,22 @@ impl Book {
         book.push_front((from, json!({"request_id":id,"state":"making"})));
         book.truncate(HISTORY);
         drop(book);
-        if from == From::App {
-            reply(making)
-        }
+        reply(making);
         let mut answer = maker
             .write_page(words)
             .map_err(|_| "The agent couldn't write the skill.".to_owned())
-            .and_then(|page| manage(&self.helper, json!({"keep_page":page})))
+            .and_then(|(page, author)| {
+                let mut kept = manage(&self.helper, json!({"keep_page":page}))?;
+                kept["made_with"] = json!(author);
+                if let Some(skill) = kept["name"].as_str()
+                    && pai_msgs::is_id(id)
+                {
+                    eprintln!(
+                        "pai-tasks: page installed request_id={id} skill={skill} made_with={author}"
+                    );
+                }
+                Ok(kept)
+            })
             .unwrap_or_else(|why| json!({"state":"not_kept","why":why}));
         answer["request_id"] = json!(id);
         if let Some((_, entry)) = self
@@ -194,8 +220,31 @@ impl Book {
         {
             *entry = answer.clone();
         }
-        if from == From::Talk {
-            reply(answer)
+        if from == From::Talk
+            && let Some(tx) = &self.finished
+        {
+            let result = match (answer["state"].as_str(), answer["name"].as_str()) {
+                (Some("on"), Some(name)) => Ok(name.to_owned()),
+                _ => Err(answer["why"]
+                    .as_str()
+                    .unwrap_or("No confirmed installation.")
+                    .to_owned()),
+            };
+            let person = ask["person"]
+                .as_str()
+                .filter(|s| pai_msgs::known::is_person_id(s))
+                .map(str::to_owned);
+            if tx
+                .send(Completion {
+                    cause: id.into(),
+                    person,
+                    line_us: ask["line_us"].as_u64().unwrap_or_default(),
+                    result,
+                })
+                .is_err()
+            {
+                eprintln!("pai-tasks: stopped before the page result could be told");
+            }
         }
     }
 }
@@ -244,7 +293,9 @@ mod tests {
             caller: |_| false,
             tries: None,
         };
+        let (tx, rx) = std::sync::mpsc::sync_channel(1);
         let book = Book {
+            finished: Some(tx),
             helper: dir.path().join("manager"),
             ..Default::default()
         };
@@ -273,8 +324,10 @@ mod tests {
         };
         let make = json!({"make":{"request_id":"one","words":"Make a movie skill."}});
         let made = json!({"made":{"request_id":"one"}});
-        assert_eq!(call(From::Talk, &make)["state"], "on");
+        assert_eq!(call(From::Talk, &make)["making"], true);
+        assert_eq!(rx.try_recv().unwrap().result.unwrap(), "movie");
         assert_eq!(call(From::Talk, &make)["name"], "movie");
+        assert!(rx.try_recv().is_err());
         assert_eq!(call(From::App, &made)["state"], "none");
         assert_eq!(call(From::App, &make)["making"], true);
         assert_eq!(call(From::App, &made)["state"], "not_kept");

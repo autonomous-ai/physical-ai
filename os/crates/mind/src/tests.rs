@@ -14049,20 +14049,10 @@ fn what_it_remembers_is_memorys_own_answer() {
 #[tokio::test]
 async fn skill_wishes_use_the_persons_words_and_the_named_package() {
     use crate::tasks as A;
-    for (op, args, words, work) in [
-        (
-            A::MAKE_SKILL,
-            json!({}),
-            "Make a blue sunset skill.",
-            "Make a blue sunset skill.",
-        ),
-        (
-            A::REMOVE_SKILL,
-            json!({"skill":"blue-sunset"}),
-            "Remove it.",
-            "blue-sunset",
-        ),
-    ] {
+    let work = "When I come home, show blue.";
+    let op = A::MAKE_SKILL;
+    for words in [work, "Yes, please."] {
+        let args = json!({"wish":work});
         let handed = Handed::answering(Ok(()));
         let (mind, _, _) = tasked(
             vec![Turn::says(&[]).calling(op, args), Turn::says(&["Okay."])],
@@ -14390,5 +14380,48 @@ async fn a_yes_to_a_question_nobody_heard_forgets_nothing() {
         };
         hear(&mind, yes).await;
         assert_eq!(stage.asked().is_empty(), unheard);
+    }
+}
+
+#[tokio::test]
+async fn removing_a_page_takes_the_owners_second_answer_for_that_page_only() {
+    for (owner, yes, skill, count) in [
+        (true, "yes", "movie", 1),
+        (true, "no", "movie", 0),
+        (true, "yes", "another", 0),
+        (false, "yes", "movie", 0),
+    ] {
+        let calls = |name: &str, yes: bool| {
+            Turn::says(&[]).calling(tasks::REMOVE_SKILL, json!({"skill":name,"yes":yes}))
+        };
+        let mut turns = vec![
+            calls("movie", false),
+            Turn::says(&["Delete movie for good? "]),
+            calls(skill, true),
+        ];
+        if owner && skill == "movie" {
+            turns.push(Turn::says(&[yes]));
+        }
+        turns.push(Turn::says(&["Okay."]));
+        let handed = Handed::answering(Ok(()));
+        let stage = Stage::default().answering(acts::CHECK_OWNER, Ok(json!({"owner":owner})));
+        let mind = Mind::with_tasks(
+            Scripted::new(turns),
+            Arc::new(Remembers::default()),
+            Arc::new(Kept::default()),
+            Arc::new(stage),
+            handed.clone(),
+        );
+        hear(&mind, from("7", "Remove movie.")).await;
+        assert!(handed.asks().is_empty());
+        hear(
+            &mind,
+            Line {
+                line: "l-2".into(),
+                ..from("7", "Yes, please.")
+            },
+        )
+        .await;
+        assert_eq!(handed.asks().len(), count, "{owner}, {yes}, {skill}");
     }
 }

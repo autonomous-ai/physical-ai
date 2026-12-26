@@ -607,6 +607,9 @@ struct State {
     session_id: String,
     revision: u64,
     next_task_id: u64,
+    /// Agent makes awaiting the same spoken receipt as other work (0.298).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pages: Vec<TaskWork>,
     next_read_id: u64,
     next_observation_id: u64,
     next_claim_id: u64,
@@ -1935,6 +1938,7 @@ impl<P: Persistence> Engine<P> {
                 session_id: session_id.into(),
                 revision: 0,
                 next_task_id: 1,
+                pages: Vec::new(),
                 next_read_id: 1,
                 next_observation_id: 1,
                 next_claim_id: 1,
@@ -2814,6 +2818,41 @@ impl<P: Persistence> Engine<P> {
 
     /// Whoever asked for work `id` heard its word `word` ([`TaskWork::untold`]): kept as [`Request::Told`]
     /// keeps it, once.
+    pub(crate) fn page_finished(
+        &mut self,
+        page: crate::skill_make::pages::Completion,
+        now: &Clock,
+    ) -> Result<(), Error> {
+        let mut next = self.state.clone();
+        next_audit(&mut next, now)?;
+        let id = take(&mut next.next_task_id)?;
+        let (status, details) = match page.result {
+            Ok(name) => (
+                WorkStatus::Done,
+                format!("The personal skill {name} is now on."),
+            ),
+            Err(why) => (
+                WorkStatus::Failed,
+                format!("The skill was not installed. {why}"),
+            ),
+        };
+        next.pages.push(TaskWork {
+            id,
+            status,
+            waits_for: None,
+            ask: None,
+            line_us: page.line_us,
+            cause: Some(page.cause),
+            skill: None,
+            person: page.person,
+            goal: Some("Create a personal skill".into()),
+            note: shown(&details),
+            why: None,
+            untold: Some(1),
+        });
+        self.save(next)
+    }
+
     fn work_told(
         &mut self,
         store_id: &str,
@@ -2826,6 +2865,15 @@ impl<P: Persistence> Engine<P> {
         }
         let mut next = self.state.clone();
         let at = next_audit(&mut next, now)?;
+        if let Some(position) = next
+            .pages
+            .iter()
+            .position(|page| page.id == id && page.untold == Some(word))
+        {
+            next.pages.remove(position);
+            self.save(next)?;
+            return self.reply(json!({"id":id,"word":word,"told":true}));
+        }
         let task = &mut next.tasks[find(&self.state, id)?];
         let told = match word {
             TaskWork::NEVER_BEGAN => &mut task.dispatch.told,
@@ -3840,11 +3888,29 @@ impl<P: Persistence> Engine<P> {
                 untold,
             })
         });
+        // Keep running work in view for pai-act. Old finished and already
+        // heard tasks may yield their slot to an as yet unheard answer.
+        let mut tasks: Vec<_> = tasks.collect();
+        for page in &self.state.pages {
+            if forgotten.is_some_and(|mark| mark.hides(self.store_id(), page.id, false)) {
+                continue;
+            }
+            if tasks.len() >= pai_msgs::TASK_STATUS_MOST_TASKS {
+                let Some(old) = tasks
+                    .iter()
+                    .position(|w| w.status != WorkStatus::Started && w.untold.is_none())
+                else {
+                    break;
+                };
+                tasks.remove(old);
+            }
+            tasks.push(page.clone());
+        }
+        tasks.sort_unstable_by_key(|w| w.id);
         TasksProgress {
             store_id: self.state.store_id.clone(),
-            // The loop that tells it knows when it began.
             since_us: None,
-            tasks: tasks.collect(),
+            tasks,
         }
     }
 
@@ -4945,6 +5011,47 @@ mod tests {
     /// Work somebody asked for aloud says which of its words nobody told them: its question, then its
     /// end, each until it was told. A stopped one has none, nor one nobody asked for, a program's or
     /// a forgotten one.
+    #[test]
+    fn page_results_stay_until_the_person_hears_them() {
+        let (mut engine, _) = opened();
+        for (n, result) in [Ok("movie".to_owned()), Err("skill name in use".to_owned())]
+            .into_iter()
+            .enumerate()
+        {
+            let page = crate::skill_make::pages::Completion {
+                cause: format!("line-{n}"),
+                person: None,
+                line_us: 1,
+                result,
+            };
+            engine.page_finished(page, &clock(10 + n as u64)).unwrap();
+        }
+        let progress = engine.progress(&clock(20), &BTreeSet::new(), None);
+        progress.check().unwrap();
+        assert_eq!(progress.tasks.len(), 2);
+        assert!(
+            progress.tasks[0]
+                .note
+                .as_ref()
+                .unwrap()
+                .contains("movie is now on")
+        );
+        assert!(
+            progress.tasks[1]
+                .note
+                .as_ref()
+                .unwrap()
+                .contains("name in use")
+        );
+        engine
+            .work_told(&progress.store_id, progress.tasks[0].id, 1, &clock(21))
+            .unwrap();
+        assert_eq!(
+            engine.progress(&clock(22), &BTreeSet::new(), None).tasks,
+            progress.tasks[1..]
+        );
+    }
+
     #[test]
     fn a_word_nobody_told_them_is_named_until_it_was() {
         let (mut engine, _) = opened();
