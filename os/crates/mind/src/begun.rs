@@ -725,6 +725,12 @@ impl Mind {
             system.push_str(repair::CUT_NOTE);
         }
         let mut tools = acts::tools(&acts, &read.settings, &read.skills);
+        // In a care turn the lamp answers the person itself: an act of its own is not offered
+        // either. A gesture still rides in the words, as a mark ([marks]), and look, the light and
+        // sleep have their own functions, untouched here.
+        if line.care {
+            tools.retain(|tool| tool["function"]["name"] != acts::ACT);
+        }
         // A program's note is only worded: nobody asked for anything to be forgotten or
         // changed, or to stop.
         if line.is_note() {
