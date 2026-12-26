@@ -2497,7 +2497,7 @@ fn owner<C: Clock>(
         Arc<Mutex<Report>>,
         Option<Publisher>,
         Option<crate::forgets::Forgets>,
-        Receiver<crate::skill_make::pages::Completion>,
+        Receiver<crate::skill_make::pages::Update>,
     ),
     // When to stop, and the file keeping the newest sign-in id (#5198).
     // And the index of the sessions the lamp started (#6274), and the
@@ -3630,7 +3630,7 @@ fn owner<C: Clock>(
         // Work is told before it is handed over, below: whoever takes its
         // acts knows it by then.
         if let Ok(page) = page_results.try_recv()
-            && let Err(error) = engine.page_finished(page, &clock.sample()?)
+            && let Err(error) = engine.page_update(page, &clock.sample()?)
         {
             eprintln!("pai-tasks: could not keep the page result: {}", error.code);
         }
@@ -6507,7 +6507,7 @@ fn serve_with_port<C: Clock, A: Adapter>(
     stop: Arc<AtomicBool>,
     (port, page_results): (
         Option<crate::skill_task::SkillPort>,
-        Receiver<crate::skill_make::pages::Completion>,
+        Receiver<crate::skill_make::pages::Update>,
     ),
     make_adapter: impl FnOnce(&str) -> io::Result<A>,
 ) -> io::Result<()> {

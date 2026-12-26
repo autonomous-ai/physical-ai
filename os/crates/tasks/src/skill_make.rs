@@ -1932,7 +1932,7 @@ impl MakeHandOvers {
     pub(crate) fn start_reporting(
         self,
         stop: Arc<AtomicBool>,
-        finished: Option<std::sync::mpsc::SyncSender<pages::Completion>>,
+        finished: Option<std::sync::mpsc::SyncSender<pages::Update>>,
     ) -> std::io::Result<std::thread::JoinHandle<()>> {
         // What a pai-tasks stopped mid-make left, before any make of its own.
         sweep(&self.work);

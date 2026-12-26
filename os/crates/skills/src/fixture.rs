@@ -111,13 +111,15 @@ pub fn fixture(mode: &str) -> ExitCode {
                 &clock(),
             )
             .unwrap();
-            let end = rx.recv_timeout(Duration::from_secs(70)).unwrap();
-            engine.page_finished(end, &clock()).unwrap();
-            let seen = engine.progress(&clock(), &Default::default(), None);
-            seen.check().unwrap();
-            progress
-                .publish_json(pai_ipc::monotonic_us(), &seen)
-                .unwrap();
+            for _ in 0..2 {
+                let end = rx.recv_timeout(Duration::from_secs(70)).unwrap();
+                engine.page_update(end, &clock()).unwrap();
+                let seen = engine.progress(&clock(), &Default::default(), None);
+                seen.check().unwrap();
+                progress
+                    .publish_json(pai_ipc::monotonic_us(), &seen)
+                    .unwrap();
+            }
         }
         loop {
             let Some(msg) = starts.recv(Duration::from_secs(90)).unwrap() else {

@@ -518,10 +518,13 @@ def test_every_act_of_the_lamp_has_its_line(capsys):
         ("peek", {}),
         ("confused", {}),
         ("playful", {}),
-        ("happy_wiggle", {"size": 0.5}),
+        ("delight", {"size": 0.5, "speed": 0.8}),
         ("delight", {"size": 0.6, "speed": 1.6}),
         ("droop", {"size": 0.5}),
-        ("sad", {"size": 0.6}),
+        ("doze", {}),
+        ("recoil", {}),
+        ("shrink", {}),
+        ("hide", {}),
     ],
 )
 def test_a_medium_feelings_move_is_seen_and_fits_every_lamp(name, args):
@@ -536,5 +539,7 @@ def test_a_medium_feelings_move_is_seen_and_fits_every_lamp(name, args):
                 farthest = max(farthest, *(abs(count) for frame in line["drawn"]["frames"] for count in frame))
                 script.say({"id": line["id"], "went": "did"})
         assert script.run.wait(10) == 0
-    # Who watched the films saw 11 degrees and more, and not 3 to 6 (#12872). `playful` goes 10.5.
-    assert farthest * 360 / 4096 >= 10
+    # Who watched the films saw 11 degrees and more, and not 3 to 6 (#12872). `playful` stays as its designer
+    # drew it (the PM, 26 Dec, #12964), which is 10.5 on the axis that goes farthest.
+    seen = 10.5 if name == "playful" else 11
+    assert farthest * 360 / 4096 >= seen

@@ -35,6 +35,12 @@ pub(super) fn change(
         .filter(|s| s.len() <= PAGE_BYTES && !s.contains('\0'))
         .ok_or(NOT_A_REQUEST)?;
     let (name, description, _) = crate::front_matter(page)?;
+    if pai_services::skill_secrets::carries_secret(page) {
+        return Err("Remove the key or token from the skill file before installing it.".into());
+    }
+    if !pai_services::skill_secrets::names_in(page).is_empty() {
+        return Err(pai_services::skill_secrets::PAGE_NEEDS_KEY.into());
+    }
     if !skill_name_ok(&name) || name_reserved(&name) {
         return Err("invalid page name".into());
     }
@@ -80,6 +86,17 @@ mod tests {
             "---\nname: movie\ndescription: Film time, lower the light.\n---\nDim the light.";
         assert!(put(&page.replace("movie", "../bad")).is_err());
         assert!(put(&page.replace("Dim the light.", "")).is_err());
+        assert_eq!(
+            put(&format!(
+                "{page}\nUse the WEATHER_API_KEY environment variable."
+            ))
+            .unwrap_err(),
+            pai_services::skill_secrets::PAGE_NEEDS_KEY
+        );
+        let secret = "example1234567890example1234";
+        let refused = put(&format!("{page}\nKey: {secret}")).unwrap_err();
+        assert!(!refused.contains(secret));
+        assert!(!root.join("movie").exists());
         assert_eq!(put(page).unwrap()["state"], "on");
         let skill = load(&root.join("movie")).unwrap();
         assert!(skill.page && skill.enabled && skill.triggers.is_empty());
