@@ -3468,7 +3468,7 @@ async fn the_talker_is_told_what_the_stream_is_aware_of() {
         hear(&mind, line("l-26", "morning")).await;
         let system = &model.asked()[0].system;
         assert!(
-            system.contains("\n- 5 s ago, you said: \"What kind?\""),
+            system.contains("\n- 5 s ago, you asked: \"What kind?\""),
             "{system}"
         );
         // With no step it is told that it sees nothing yet, or it makes up what it is asked about.
@@ -3538,7 +3538,7 @@ fn the_talker_is_told_what_the_lamp_said_and_when_until_a_forget() {
     assert_eq!(
         told,
         "\n\nWhat was said and what happened lately, oldest first:\n\
-         - 2 min ago, you said: \"What 'kind'?\"\n- 0 s ago, you said: \"Oh, a long one\" (cut short)"
+         - 2 min ago, you asked: \"What 'kind'?\"\n- 0 s ago, you said: \"Oh, a long one\" (cut short)"
     );
     // Of a talk cut short, what was heard of it, whichever of the two the voice tells first.
     let mut ends = pai_ipc::act_ends::ActEnds::on(&bus, "voice").unwrap();
@@ -4031,7 +4031,7 @@ async fn the_talker_is_told_what_was_said_to_it_before_this_line() {
     );
     assert!(
         asked[1].system.contains(
-            "\n- 5 s ago, you said: \"What kind?\"\n- 0 s ago, someone said: \"I got a new plant\""
+            "\n- 5 s ago, you asked: \"What kind?\"\n- 0 s ago, someone said: \"I got a new plant\""
         ),
         "{}",
         asked[1].system

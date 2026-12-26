@@ -2558,7 +2558,7 @@ impl Mind {
         self.talk_knows(&line.line, answer.telling.known());
         let mut system = prompt(&self.senses.acts(), world.as_ref(), None, &[]);
         let now = Sayer::seen(line.face.as_deref(), world.as_ref());
-        system.push_str(&self.lately(&own, &now, world.as_ref(), &[&line.line]));
+        system.push_str(&self.lately(&own, &now, world.as_ref(), &[&line.line], false));
         // That cut alone: these words may be cut in on too, and the next line is told of that one.
         let cut = self.actors.cut(&self.spoken.recent());
         let ended = match self

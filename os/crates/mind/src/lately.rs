@@ -15,6 +15,12 @@ const SOMEONE: &str = "someone said";
 /// The same, once that face has gone out of view: not known to be the one speaking now, nor not to be.
 const SOMEONE_GONE: &str = "someone, whose face has gone out of view since, said";
 
+/// Told right behind the lamp's last words when they were a question. The moments it is taught by
+/// have the same rule in general (`marks::note`). With that alone, two answers in a row asked in 68
+/// of 90 chances; with this too, in 29 (26 Dec, #12992).
+pub(crate) const ASKED: &str = "Your last words were a question, and now they have spoken. This time \
+you ask nothing: you say what you think of it.";
+
 /// For whom the list is told, and from what.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Told<'a> {
@@ -23,6 +29,9 @@ pub struct Told<'a> {
     pub world: Option<&'a Value>,
     /// The lines being answered, which the model is given by themselves.
     pub answering: &'a [&'a str],
+    /// Whether a person has just spoken, and nothing hard: only then is it told [`ASKED`]. Somebody
+    /// who may be hurt is asked what has to be known.
+    pub spoke: bool,
     /// What was before this was forgotten, though the world may not know of it yet.
     pub forgot_us: u64,
     /// Whether whoever is here may be told every word said here (`PAI_PRIVATE_ROOM`). Elsewhere words
@@ -39,11 +48,13 @@ impl Mind {
         now: &Sayer,
         world: Option<&Value>,
         answering: &[&str],
+        spoke: bool,
     ) -> String {
         let told = Told {
             now: Some(now),
             world,
             answering,
+            spoke,
             forgot_us: self.senses.forgot_us(),
             private_room: self.senses.private_room(),
             now_us: crate::clock::now_us(),
@@ -66,6 +77,7 @@ impl Mind {
             now: Some(now),
             world,
             answering: &[],
+            spoke: false,
             // Nothing from before then, as nothing from before a forget.
             forgot_us: now_us.saturating_sub(since_us).max(self.senses.forgot_us()),
             private_room: self.senses.private_room(),
@@ -84,10 +96,18 @@ fn note_with(own: &[Own], told: &Told<'_>, mind: Option<&Mind>) -> String {
     // Words of a care turn, and the lamp's answers to them, are whoever's said them to tell: one entry
     // stands for them all, before somebody else.
     let mut stands: Vec<Sayer> = Vec::new();
+    // With anybody's hard words in the list it may have to ask.
+    let hard = |line: &Own| mind.is_some_and(|mind| mind.said_in_need(&line.of).is_some());
+    let asked = just_asked(own, told).filter(|_| !own.iter().any(hard));
     let lines = own.iter().filter_map(|line| {
         let in_need = mind.and_then(|mind| mind.said_in_need(&line.of));
         let Some(by) = in_need else {
-            return Some((line.ago, own_line(line, told)));
+            let mut words = own_line(line, told);
+            if asked.is_some_and(|asked| std::ptr::eq(asked, line)) {
+                words.push('\n');
+                words.push_str(ASKED);
+            }
+            return Some((line.ago, words));
         };
         match is_now(&by, told) {
             Some(false) if stands.contains(&by) => None,
@@ -120,11 +140,31 @@ fn note_with(own: &[Own], told: &Told<'_>, mind: Option<&Mind>) -> String {
     text
 }
 
+/// The lamp's own question, when it was the last thing said before the one who speaks now, and not
+/// known to have been for somebody else.
+fn just_asked<'a>(own: &'a [Own], told: &Told<'_>) -> Option<&'a Own> {
+    if !told.spoke {
+        return None;
+    }
+    let last = own.iter().rev().min_by_key(|line| line.ago)?;
+    let before = (own.iter().rev().filter(|line| line.theirs)).min_by_key(|line| line.ago);
+    let anothers = before.is_some_and(|line| is_now(&line.by, told) == Some(false));
+    (is_question(last) && !anothers).then_some(last)
+}
+
+/// Whether `line` is the lamp's, heard to its end, and ends by asking something.
+fn is_question(line: &Own) -> bool {
+    line.lamps() && !line.cut && line.text.trim_end().ends_with('?')
+}
+
 fn own_line(line: &Own, told: &Told<'_>) -> String {
     if line.as_is {
         return line.text.clone();
     }
     let words = quoted(&line.text);
+    if is_question(line) {
+        return format!("you asked: \"{words}\"");
+    }
     if !line.theirs {
         return crate::held::you_said(&words, &quoted(&line.unheard), line.cut);
     }
@@ -388,6 +428,7 @@ mod tests {
             now: Some(&Sayer::seen(Some("a"), Some(world))),
             world: Some(world),
             answering,
+            spoke: false,
             forgot_us: forgot_s * S,
             private_room: true,
             now_us: 1_000 * S,
@@ -524,6 +565,68 @@ mod tests {
         );
         assert_eq!(words(&Sayer::default(), false), ["theirs, to the lamp"]);
         assert_eq!(words(&speaks, true).len(), 5);
+    }
+
+    #[test]
+    fn a_question_of_its_own_is_told_as_one_and_that_it_asks_nothing_now_only_when_they_answer_it()
+    {
+        let world = world(&[]);
+        let line = |ago: u64, theirs: bool, face: &str, text: &str| Own {
+            ago: Duration::from_secs(ago),
+            theirs,
+            by: match theirs {
+                true => Sayer::seen(Some(face), Some(&world)),
+                false => Sayer::default(),
+            },
+            text: text.to_owned(),
+            cut: false,
+            as_is: false,
+            of: Vec::new(),
+            unheard: String::new(),
+        };
+        let told = |own: &[Own], spoke: bool| {
+            let now = Sayer::seen(Some("a"), Some(&world));
+            let told = Told {
+                now: Some(&now),
+                world: Some(&world),
+                spoke,
+                ..Told::default()
+            };
+            note(own, &told)
+        };
+        let first = line(20, true, "a", "I bought a plant.");
+        let asked = line(9, false, "", "Ooh! What kind?");
+        let both = [first.clone(), asked.clone()];
+        assert_eq!(
+            told(&both, true),
+            format!(
+                "\n\nWhat was said and what happened lately, oldest first:\n\
+                 - 20 s ago, they said: \"I bought a plant.\"\n\
+                 - 9 s ago, you asked: \"Ooh! What kind?\"\n{ASKED}"
+            )
+        );
+        // A program's note, or somebody who may be hurt: the question is told, and it may ask.
+        let text = told(&both, false);
+        assert!(
+            text.contains("you asked:") && !text.contains(ASKED),
+            "{text}"
+        );
+        let without = [
+            // Somebody else had been asked.
+            vec![line(20, true, "b", "I bought a plant."), asked.clone()],
+            // Taken up since, by them or by itself.
+            vec![asked.clone(), line(3, true, "a", "A fern.")],
+            vec![asked.clone(), line(3, false, "", "I like ferns.")],
+            // Cut short, they may not have heard that it asked.
+            vec![Own {
+                cut: true,
+                ..asked.clone()
+            }],
+        ];
+        for own in without {
+            let text = told(&own, true);
+            assert!(!text.contains(ASKED), "{text}");
+        }
     }
 
     #[test]
@@ -669,6 +772,7 @@ mod tests {
             now: Some(&Sayer::seen(Some("f9"), Some(&world))),
             world: Some(&world),
             answering: &[],
+            spoke: false,
             forgot_us: 0,
             private_room: true,
             now_us: begun + 1_579 * S,

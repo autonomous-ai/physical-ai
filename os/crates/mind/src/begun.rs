@@ -849,14 +849,15 @@ impl Mind {
         // What still waits for its answer is in the talk below, and what nobody heard was never said.
         let mut own = read.own;
         own.retain(|one| !left.open.iter().any(|open| one.of.contains(&open.line)));
-        system.push_str(&self.lately(&own, &now, world, &answering));
-        system.push_str(&aware_note(read.aware.as_deref().unwrap_or(SEES_NOTHING)));
-        system.push_str(who_note(&line.line, line.face.as_deref(), line.why, world));
         // Such words themselves come with how to answer them.
         let hard = match line.care {
             true => String::new(),
             false => self.hard_note(&now, world),
         };
+        let spoke = !line.is_note() && !line.care && hard.is_empty();
+        system.push_str(&self.lately(&own, &now, world, &answering, spoke));
+        system.push_str(&aware_note(read.aware.as_deref().unwrap_or(SEES_NOTHING)));
+        system.push_str(who_note(&line.line, line.face.as_deref(), line.why, world));
         system.push_str(&hard);
         let told = (left.held.as_ref()).is_some_and(|cut| cut.tells_the_sound(line.was.as_ref()));
         system.push_str(&over_note(line, told));

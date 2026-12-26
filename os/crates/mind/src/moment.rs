@@ -711,7 +711,7 @@ impl Mind {
             &recalled.lines,
         );
         system.push_str(&learned);
-        system.push_str(&self.lately(&own, &crate::Sayer::default(), world.as_ref(), &[]));
+        system.push_str(&self.lately(&own, &crate::Sayer::default(), world.as_ref(), &[], false));
         system.push_str(&crate::saying_note(world.as_ref()));
         let ids: Vec<String> = taken.iter().map(|impulse| impulse.id.clone()).collect();
         let wording = Wording {
@@ -1027,7 +1027,7 @@ impl Mind {
         }
         system.push_str(&learned);
         system.push_str(&crate::photo::note(world.as_ref()));
-        let lately = self.lately(&own, &sayer, world.as_ref(), &[]);
+        let lately = self.lately(&own, &sayer, world.as_ref(), &[], false);
         system.push_str(&lately);
         // Not the account of a sign-in: it has to be asked, and it goes into no other prompt.
         let own_ask = own_words && account.is_none();
