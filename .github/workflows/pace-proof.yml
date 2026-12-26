@@ -31,3 +31,34 @@ jobs:
       - name: Run the setting keepers and the two ways of asking
         if: success() || failure()
         run: cargo test --locked -p pai-speak -p pai-setup -p pai-msgs -p pai-sim -p pai-act -p pai-mind -p pai-volume --no-fail-fast -- --test-threads=3
+  plays:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CARGO_PROFILE_RELEASE_OPT_LEVEL: 1
+      CARGO_PROFILE_RELEASE_LTO: "false"
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: 16
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq libasound2-dev libclang-dev
+      - name: Posture and pace
+        run: |
+          mkdir -m 700 "$HOME/.p"
+          python3 -IB os/tools/brain-v3-acceptance/run-scene.py made-posture-switch --seed 5 --root "$HOME/.p"
+      - name: Names and other wishes
+        if: success() || failure()
+        run: python3 -IB os/tools/brain-v3-acceptance/run-scene.py made-wishes --seed 1 --no-build --root "$HOME/.p"
+      - name: Hand off to the keepers
+        if: success() || failure()
+        run: python3 -IB os/tools/brain-v3-acceptance/run-scene.py made-settings --seed 3 --no-build --root "$HOME/.p"
+      - name: Counts and diagnostics
+        if: always()
+        run: grep -E '^(VOLUME |CASE |FAIL )|pai-volume:|robot/outcome.*refused' "$HOME"/.p/*/*.log || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: settings-scenes
+          path: ~/.p/rs-*/
+          retention-days: 2
