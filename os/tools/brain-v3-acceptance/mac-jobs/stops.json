@@ -1,0 +1,344 @@
+{
+  "first5": {
+    "caller": "78ba382f03",
+    "service": "e8b620c8cb",
+    "close_told": false,
+    "watch_exit_on_stop": 0,
+    "trials": [
+      {
+        "case": 1,
+        "passed": false,
+        "dispatch": [
+          "accepted"
+        ],
+        "started": true,
+        "launches": 1,
+        "close_requests": 0,
+        "exact_close": false,
+        "seconds": null,
+        "signal": null,
+        "cleanup_only": true,
+        "replies": [
+          "started",
+          "remote"
+        ],
+        "missed": [
+          "work",
+          "one_close",
+          "told",
+          "exact_close"
+        ]
+      },
+      {
+        "case": 2,
+        "passed": false,
+        "dispatch": [
+          "accepted"
+        ],
+        "started": true,
+        "launches": 1,
+        "close_requests": 0,
+        "exact_close": false,
+        "seconds": null,
+        "signal": null,
+        "cleanup_only": true,
+        "replies": [
+          "started",
+          "remote"
+        ],
+        "missed": [
+          "work",
+          "one_close",
+          "told",
+          "exact_close"
+        ]
+      },
+      {
+        "case": 3,
+        "passed": false,
+        "dispatch": [
+          "accepted"
+        ],
+        "started": true,
+        "launches": 1,
+        "close_requests": 0,
+        "exact_close": false,
+        "seconds": null,
+        "signal": null,
+        "cleanup_only": true,
+        "replies": [
+          "started",
+          "remote"
+        ],
+        "missed": [
+          "work",
+          "one_close",
+          "told",
+          "exact_close"
+        ]
+      },
+      {
+        "case": 4,
+        "passed": false,
+        "dispatch": [
+          "accepted"
+        ],
+        "started": true,
+        "launches": 1,
+        "close_requests": 0,
+        "exact_close": false,
+        "seconds": null,
+        "signal": null,
+        "cleanup_only": true,
+        "replies": [
+          "started",
+          "remote"
+        ],
+        "missed": [
+          "work",
+          "one_close",
+          "told",
+          "exact_close"
+        ]
+      },
+      {
+        "case": 5,
+        "passed": false,
+        "dispatch": [
+          "accepted"
+        ],
+        "started": true,
+        "launches": 1,
+        "close_requests": 0,
+        "exact_close": false,
+        "seconds": null,
+        "signal": null,
+        "cleanup_only": true,
+        "replies": [
+          "started",
+          "remote"
+        ],
+        "missed": [
+          "work",
+          "one_close",
+          "told",
+          "exact_close"
+        ]
+      }
+    ]
+  },
+  "lamp5": {
+    "caller": "78ba382f03",
+    "service": "e8b620c8cb",
+    "close_told": true,
+    "watch_exit_on_stop": 0,
+    "trials": [
+      {
+        "case": 1,
+        "passed": true,
+        "dispatch": [
+          "accepted"
+        ],
+        "started": true,
+        "launches": 1,
+        "close_requests": 1,
+        "exact_close": true,
+        "seconds": 2.007,
+        "signal": 15,
+        "cleanup_only": false,
+        "replies": [
+          "started",
+          "stopped"
+        ],
+        "missed": []
+      },
+      {
+        "case": 2,
+        "passed": true,
+        "dispatch": [
+          "accepted"
+        ],
+        "started": true,
+        "launches": 1,
+        "close_requests": 1,
+        "exact_close": true,
+        "seconds": 1.584,
+        "signal": 15,
+        "cleanup_only": false,
+        "replies": [
+          "started",
+          "stopped"
+        ],
+        "missed": []
+      },
+      {
+        "case": 3,
+        "passed": true,
+        "dispatch": [
+          "accepted"
+        ],
+        "started": true,
+        "launches": 1,
+        "close_requests": 1,
+        "exact_close": true,
+        "seconds": 1.774,
+        "signal": 15,
+        "cleanup_only": false,
+        "replies": [
+          "started",
+          "stopped"
+        ],
+        "missed": []
+      },
+      {
+        "case": 4,
+        "passed": true,
+        "dispatch": [
+          "accepted"
+        ],
+        "started": true,
+        "launches": 1,
+        "close_requests": 1,
+        "exact_close": true,
+        "seconds": 1.94,
+        "signal": 15,
+        "cleanup_only": false,
+        "replies": [
+          "started",
+          "stopped"
+        ],
+        "missed": []
+      },
+      {
+        "case": 5,
+        "passed": true,
+        "dispatch": [
+          "accepted"
+        ],
+        "started": true,
+        "launches": 1,
+        "close_requests": 1,
+        "exact_close": true,
+        "seconds": 1.834,
+        "signal": 15,
+        "cleanup_only": false,
+        "replies": [
+          "started",
+          "stopped"
+        ],
+        "missed": []
+      }
+    ]
+  },
+  "verified5": {
+    "caller": "78ba382f03",
+    "service": "e8b620c8cb",
+    "close_told": true,
+    "watch_exit_on_stop": 4,
+    "trials": [
+      {
+        "case": 1,
+        "passed": true,
+        "dispatch": [
+          "accepted"
+        ],
+        "started": true,
+        "launches": 1,
+        "close_requests": 1,
+        "exact_close": true,
+        "seconds": 1.692,
+        "signal": 15,
+        "cleanup_only": false,
+        "replies": [
+          "started",
+          "stopped"
+        ],
+        "missed": []
+      },
+      {
+        "case": 2,
+        "passed": true,
+        "dispatch": [
+          "accepted"
+        ],
+        "started": true,
+        "launches": 1,
+        "close_requests": 1,
+        "exact_close": true,
+        "seconds": 1.83,
+        "signal": 15,
+        "cleanup_only": false,
+        "replies": [
+          "started",
+          "stopped"
+        ],
+        "missed": []
+      },
+      {
+        "case": 3,
+        "passed": true,
+        "dispatch": [
+          "accepted"
+        ],
+        "started": true,
+        "launches": 1,
+        "close_requests": 1,
+        "exact_close": true,
+        "seconds": 1.797,
+        "signal": 15,
+        "cleanup_only": false,
+        "replies": [
+          "started",
+          "stopped"
+        ],
+        "missed": []
+      },
+      {
+        "case": 4,
+        "passed": true,
+        "dispatch": [
+          "accepted"
+        ],
+        "started": true,
+        "launches": 1,
+        "close_requests": 1,
+        "exact_close": true,
+        "seconds": 1.798,
+        "signal": 15,
+        "cleanup_only": false,
+        "replies": [
+          "started",
+          "stopped"
+        ],
+        "missed": []
+      },
+      {
+        "case": 5,
+        "passed": false,
+        "dispatch": [
+          "prepared"
+        ],
+        "started": false,
+        "launches": 0,
+        "close_requests": 0,
+        "exact_close": false,
+        "seconds": null,
+        "signal": null,
+        "cleanup_only": false,
+        "replies": [
+          "unconfirmed",
+          "nothing_running"
+        ],
+        "missed": [
+          "started_once",
+          "files",
+          "work",
+          "one_close",
+          "told",
+          "one_dispatch",
+          "exact_close"
+        ]
+      }
+    ]
+  }
+}
