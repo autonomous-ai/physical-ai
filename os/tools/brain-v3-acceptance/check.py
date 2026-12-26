@@ -4970,8 +4970,8 @@ def scene_made_wishes20(messages, report, args, requests):
         wrong.append("not removed")
     model=[r["body"] for r in requests if r.get("body",{}).get("tools")]
     results=[m["content"] for r in model for m in r["messages"] if m["role"]=="tool"]
-    if case["part"]=="talk" and not any(name in str(x) and '"on"' in str(x) for x in results):
-        wrong.append("no confirmed install returned to talk")
+    if case["part"]=="talk" and not any('"making"' in str(x) for x in results):
+        wrong.append("writer receipt missing")
     if not any(name in str(x) and '"off"' in str(x) for x in results):
         wrong.append("no shared switch reply")
     if not any(t["function"]["name"]=="start_skill" and name in str(t["function"]) for r in model for t in r["tools"]):
@@ -4987,6 +4987,10 @@ def scene_made_wishes20(messages, report, args, requests):
     decisions=[a.get("verb") for p in on(messages,"mind/decision") for a in p.payload.get("acts",[])]
     if "remove_skill" not in decisions or (case["part"]=="talk" and "make_skill" not in decisions):
         wrong.append("missing decision")
+    if not any("ask_them_first" in str(x) for x in results):
+        wrong.append("no question before removal")
+    if case["part"]=="talk" and not any(name+" is now on" in str(p.payload) for p in on(messages,"tasks/progress")):
+        wrong.append("no installation result on work record")
     if case["part"]=="talk" and not any("skill is on" in m.payload["text"] for m in lines_of_its_own(messages)):
         wrong.append("no spoken confirmation")
     one_case(report,f"{case['part']} | {name}",wrong,f"lamp showed {case['colour']} at {case['level']}, off and removed")

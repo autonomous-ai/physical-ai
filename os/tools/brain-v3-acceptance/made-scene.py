@@ -676,16 +676,28 @@ def wishes20(seed):
         f"I'd like a skill called {label} that lights up {effect} when I say {label}. That tells us {use}.",
         f"Create the {label} skill. Hearing {label} should turn your light {effect} to show {use}.",
     )[(int(seed)-1)%5]
-    events, turns = [(4, "arrive"), (7, "sit")], []
-    def ask(t,key,tool,**arguments):
-        events.append((t,"say Hey Lamp, "+key))
-        turns.extend([dict(when=key,calls=[dict(name=tool,arguments=arguments)]),dict(role="tool",say="Your new skill is on." if tool=="make_skill" else "Okay.")])
+    events, turns = [(4, "arrive"), (5,"known "+ANA), (7,"sit")], []
+    def speak(t,words):
+        events.append((t,f"speak {at(t+2)} Hey Lamp, {words}"))
+    def ask(t,key,tool,say="Okay.",**arguments):
+        speak(t,key)
+        turns.extend([dict(when=key,calls=[dict(name=tool,arguments=arguments)]),dict(role="tool",say=say)])
     if part=="talk":
-        ask(13,wish,"make_skill")
-    ask(26,label+".","start_skill",skill=name,task=label+".")
-    ask(39,"turn it off.","turn_skills",skills=[name],to="off")
-    ask(51,"remove it.","remove_skill",skill=name)
-    events.append((62,"end"))
+        if int(seed)%4==1:
+            speak(11,wish)
+            turns.append(dict(when=wish,say="Should I make that a skill?"))
+            key="Yes, please."
+        else:
+            key=wish
+        ask(22,key,"make_skill","My agent is writing it.",wish=wish)
+        turns.append(dict(when="is now on",say="Your new skill is on."))
+    ask(40,label+".","start_skill",skill=name,task=label+".")
+    ask(54,"turn it off.","turn_skills",skills=[name],to="off")
+    ask(68,"remove it.","remove_skill",f"Delete {label} for good?",skill=name)
+    speak(82,"yes, delete it.")
+    turns.extend([dict(when="yes, delete it",calls=[dict(name="remove_skill",arguments=dict(skill=name,yes=True))]),
+                  dict(when="they said:",say="Yes"),dict(role="tool",say="It is gone.")])
+    events.append((96,"end"))
     turns.append(dict(again=True,say="Okay."))
     return events,turns,[dict(part=part,skill=name,colour=colour,level=level,seconds=seconds,wish=wish)]
 
