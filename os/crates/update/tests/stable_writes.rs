@@ -1235,6 +1235,12 @@ const EDITED: &[(&str, &str, &str)] = &[
         "StartLimitIntervalSec=600\nStartLimitBurst=5\n",
         "# Started again for as long as it takes (docs/keeper.md, \"Restart limits\"): nobody says which part is down while it is gone.\nStartLimitIntervalSec=0\n",
     ),
+    // That it sits is told in its own words, and it asks for no line (contract 0.325).
+    (
+        "product/pai-body.service",
+        "once an hour; a seat says one line (#7281).\n",
+        "once an hour (#7281).\n",
+    ),
 ];
 
 // `text` with each `(old, new)` made, each `old` found exactly once.

@@ -332,6 +332,7 @@ pub use heat::*;
 mod account;
 pub use account::*;
 mod setup_language;
+pub mod setup_lines;
 pub use setup_language::*;
 mod setup_meeting;
 pub use setup_meeting::*;

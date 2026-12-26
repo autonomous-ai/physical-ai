@@ -890,7 +890,7 @@ pub fn answer(lamp: &mut impl Lamp, kind: &str, data: &Value) -> Result<Option<V
             Ok(None)
         }
         // The app's voice preview (#7485), with PAI_CHOSEN_VOICE=on too:
-        // checked here, then said by the voice's say service, nothing kept.
+        // checked here, then said once, nothing kept.
         crate::settings::PREVIEW_KIND if on(lamp, kind) => {
             let changes = lamp.changes().ok_or_else(|| not_here(kind))?;
             changes.start_preview(data)?;

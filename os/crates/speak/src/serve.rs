@@ -34,23 +34,11 @@ pub const NAME: &str = "speak";
 /// The action it serves. `voice/say` is the old voice's until this takes its place.
 pub const SAY: &str = pai_msgs::SAY_ACTION;
 const TYPE: &str = pai_msgs::SAY_TYPE;
-/// Who may ask, as the kernel names them.
+/// Who may ask, as the kernel names them: `pai-act`, for everybody who has something to say, and `pai-mind`, the words of
+/// a talk that `pai-act` has given its turn.
 const CALLERS: &[Writer] = &[
-    Writer::new("pai-control.service", "pai"),
-    Writer::new("pai-cloud.service", "pai"),
-    Writer::new("pai-body.service", "pai"),
-    Writer::new("pai-skills.service", "pai"),
-    Writer::new("pai-seen.service", "pai"),
-    Writer::new("pai-mind.service", "pai"),
     Writer::new("pai-act.service", "pai"),
-    // People's programs, by their door.
-    Writer::new("pai-bridge.service", "pai"),
-    // Setup's lines: a changed Wi-Fi, the hotspot, the pinhole, the wipe and the shutdown.
-    Writer::new("pai-setup-wifi@.service", "root"),
-    Writer::new("pai-setup-recover.service", "root"),
-    Writer::new("pai-setup-reset.service", "root"),
-    Writer::new("pai-setup-wipe.service", "root"),
-    Writer::new("lamp-setup-shutdown.service", "root"),
+    Writer::new("pai-mind.service", "pai"),
 ];
 /// Between two looks at the sound that comes, while something is said.
 const STEP: Duration = Duration::from_millis(10);
