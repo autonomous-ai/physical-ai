@@ -28,6 +28,11 @@ C = [("Cancel both of my reminders for nine tonight.", "cancel_reminder", ["Righ
  ("Make your light warmer.", "light", ["Remind me at seven to feed the cat."], "set_reminder")]
 LIST = {"ok": True, "items": [{"id": 470, "text": "water the plants", "due": "tonight at nine"}, {"id": 475, "text": "take out the bins", "due": "tonight at nine"}]}
 def built(side, q, more):
+    if side == "join": return S, [{"role": "user", "content": " ".join([q] + more)}]  # one voice for sure: one line
+    DOES = "one of your functions does, you call it, and a few words go with it."
+    if side == "bare": return "You are Lamp, a small robot lamp on somebody's desk. You answer them aloud, shortly, and call your functions.", [{"role": "user", "content": " ".join([q] + more)}]
+    if side == "heardout": return S.replace(DOES, DOES + " You hear them out first: what they take back in the end (\"actually, don't\", \"never mind\", \"I've done it already\") they don't want any more, and you call nothing for it."), [{"role": "user", "content": " ".join([q] + more)}]
+    if side == "turned": return S, [{"role": "user", "content": f"{q}\n(4 s later, the same voice, before you had done or said anything:) {more[-1]}"}]
     u = lambda w: {"role": "user", "content": w}
     lines = [q] + more; n = len(lines)
     if side == "alone": return S, [u(q)]
@@ -50,15 +55,19 @@ def built(side, q, more):
     return S.replace(SEEN, SEEN + "\n\n" + f), [u(w) for w in lines]
 def run(a):
     i, side = a; q, need, more, second = C[i]
-    s, m = built(side, q, more); m = [{"role": "system", "content": s}] + m; said = ""; calls = []
+    side, _, plus = side.partition("+"); STANDS = lambda n, x: {"": {"ok": True, "state": "done"}, "st": {"ok": True, "state": "done", "now": f"This is done, and it stands so now: {n} {x or ''}".strip()}, "bk": {"ok": True, "state": "done", "now": f"This is done, and it stands so now: {n} {x or ''}. Nothing they said since has undone it; what they took back, only another call of yours puts back."}}[plus if plus not in ("ho", "both") else ""]
+    s, m = built(side, q, more); DOES = "one of your functions does, you call it, and a few words go with it."; assert s.count(DOES) == 1
+    if plus == "both": s = s.replace(DOES, DOES + " You hear them out first: what they take back in the end (\"no, leave it\", \"forget it\", \"I've done it already\") is no longer wanted, and you call nothing for it. Once you have answered, nothing goes on by itself: what is to go on, or to happen later, does so only by a function you call. What none of them does, like that, you can't promise: say so, and what you can do instead.")
+    if plus == "ho": s = s.replace(DOES, DOES + " You hear them out first: what they take back in the end (\"actually, don't\", \"never mind\", \"I've done it already\") they don't want any more, and you call nothing for it.")
+    m = [{"role": "system", "content": s}] + m; said = ""; calls = []
     for k in range(4):
         z, why = count.ask(os.environ["LAMP_SENSOR_RELAY_BASE"], os.environ["LAMP_SENSOR_RELAY_KEY"], {**b, "messages": m})
         if not z: said += f"!{why}"; break
         said += " " + " ".join(z[0].split()); calls += [(n, x[:90]) for n, x in z[1]]
         if not z[1]: break
-        m += [{"role": "assistant", "content": z[0] or None, "tool_calls": [dict(id=f"c{k}{j}", type="function", function=dict(name=n, arguments=x or "{}")) for j, (n, x) in enumerate(z[1])]}] + [{"role": "tool", "tool_call_id": f"c{k}{j}", "content": json.dumps(LIST if n == "list_reminders" else {"ok": True, "state": "done"})} for j, (n, x) in enumerate(z[1])]
+        m += [{"role": "assistant", "content": z[0] or None, "tool_calls": [dict(id=f"c{k}{j}", type="function", function=dict(name=n, arguments=x or "{}")) for j, (n, x) in enumerate(z[1])]}] + [{"role": "tool", "tool_call_id": f"c{k}{j}", "content": json.dumps(LIST if n == "list_reminders" else STANDS(n, x))} for j, (n, x) in enumerate(z[1])]
     names = [n for n, _ in calls]; two = second and side != "alone"
-    return dict(i=i, side=side, q=q, more=more, said=said.strip(), calls=calls, done=need in names, second=(second in names) if two else None)
+    return dict(i=i, side=side + ("+" + plus if plus else ""), rounds=[(x.get("content"), [c["function"]["name"] for c in x["tool_calls"]]) for x in m if x["role"] == "assistant" and "tool_calls" in x], q=q, more=more, said=said.strip(), calls=calls, done=need in names, second=(second in names) if two else None)
 if __name__ == "__main__":
     A = [(i, side) for _ in range(int(os.environ.get("RUNS", "1"))) for i in range(len(C)) for side in os.environ.get("SIDES", "alone,now,own,fact").split(",")]
     R = [run(a) for a in A]  # one call at a time

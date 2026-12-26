@@ -1,0 +1,10 @@
+{"hangman": [["Let's play hangman.", "Yay! Five letters. First letter?", true], ["E.", "Yes, one E, at the end!", true], ["Is it still snowing?", "A little, yes.", true], ["A.", "Yes, in the middle!", true], ["Is it plate?", "Plate! You saved him!", false], ["Goodnight.", "Sleep well!", false]],
+"which song": [["I'll hum something, you guess what it is.", "Ooh, go!", true], ["Hm hm hmm, hm hm hmm.", "Is it Jingle Bells?", true], ["Nope.", "Hm. Silent Night?", true], ["Yes, you clever thing.", "Ha! I knew it.", false]],
+"what to cook": [["Remember my new number.", "Okay, what is it?", true], ["Sorry, the kettle's boiling.", "Go, go!", true], ["It's four four two.", "Four four two. Kept!", false], ["Thanks.", "Sure!", false]],
+"spelling": [["Test my spelling.", "Okay! Spell necessary.", true], ["N, E, C, E, S, S, A, R, Y.", "Perfect! Now rhythm.", true], ["R, Y, T... no, I give up.", "R, H, Y, T, H, M. Tricky one!", false], ["What's for lunch?", "Something warm, I hope.", false]],
+"left or right": [["Shall we play which hand?", "Yes! Hide it, then ask me.", true], ["Which hand?", "The left one!", true], ["Wrong!", "Aw! You win.", false]],
+"plain evening": [["I'm so full.", "What did you have?", false], ["Noodles.", "With what on top?", false], ["An egg.", "Mm, nice.", false], ["I'll read for a bit.", "Okay, I'll be quiet.", false]],
+"plain work": [["This report is endless.", "How much is left?", false], ["Ten pages.", "Oof. You'll get there.", false], ["Turn the light up.", "There.", false]],
+"riddle, stuck": [["Tell me a riddle.", "What has keys but can't open doors?", true], ["Hm.", "Take your time.", true], ["Was that the doorbell?", "I didn't hear one.", true], ["A hint?", "You can play it.", true], ["A piano!", "Yes!", false]],
+"mail to somebody": [["Write a mail for me.", "To whom?", true], ["To Lena.", "And what shall it say?", true], ["Leave it, I'll call her.", "Okay, no mail then.", false]],
+"never mind the game": [["Ask me a quiz question.", "How many legs has a spider?", true], ["My phone's ringing, sorry.", "Go ahead!", true], ["I'm back. I have to leave now, we'll play tomorrow.", "Okay! See you tomorrow.", false]]}
