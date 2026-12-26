@@ -3,7 +3,7 @@
 //! health), the disk's free room and the clock. The real ones are here.
 use crate::{judge::UnitState, quiet::Heard};
 use pai_bus::{Bus, Subscriber};
-use pai_msgs::{Health, MicrophonePrivacy, Speech, VoiceMute, VoiceState};
+use pai_msgs::{ActNow, Health, MicrophonePrivacy, Speech, VoiceMute, VoiceState};
 use std::{
     collections::BTreeMap,
     fs, io,
@@ -813,14 +813,16 @@ pub struct BusEars {
     state: Option<Subscriber>,
     mute: Option<Subscriber>,
     speech: Vec<Subscriber>,
+    /// `act/now`: whose turn the voice is.
+    turns: Option<Subscriber>,
 }
 
 /// The name this program subscribes under.
 pub(crate) const NAME: &str = "update";
 
 impl BusEars {
-    /// Subscribed to `voice/state`, `gate/muted`, `voice/heard` and
-    /// `voice/said`. A bus
+    /// Subscribed to `voice/state`, `gate/muted`, `voice/heard`,
+    /// `voice/said` and `act/now`. A bus
     /// that cannot be used is said once, and then nothing is heard: the
     /// voice can then not be judged quiet.
     pub fn new(root: &Path, say: &mut dyn FnMut(&str)) -> Self {
@@ -842,6 +844,7 @@ impl BusEars {
                     state: None,
                     mute: None,
                     speech: Vec::new(),
+                    turns: None,
                 };
             }
         };
@@ -859,11 +862,13 @@ impl BusEars {
             .iter()
             .filter_map(|topic| subscribe(topic, Speech::TYPE))
             .collect();
+        let turns = subscribe(ActNow::TOPIC, ActNow::TYPE);
         Self {
             bus: Some(bus),
             state,
             mute,
             speech,
+            turns,
         }
     }
 }
@@ -958,6 +963,19 @@ impl Ears for BusEars {
             for speech in &mut self.speech {
                 while let Ok(Some(_)) = speech.recv(Duration::ZERO) {
                     heard.push(Heard::Speech);
+                }
+            }
+            // Whose turn the voice is, said on a change and once a second.
+            if let Some(turns) = &mut self.turns {
+                while let Ok(Some(message)) = turns.recv(Duration::ZERO) {
+                    let age = unix_ms().saturating_sub(message.header.at_unix_ms);
+                    if age <= crate::quiet::STATE_LASTS.as_millis() as u64
+                        && message
+                            .parse::<ActNow>()
+                            .is_ok_and(|now| now.voice.now.is_some())
+                    {
+                        heard.push(Heard::Turn);
+                    }
                 }
             }
             // The privacy slide (#4710): a voice it muted says no state and
@@ -1358,6 +1376,36 @@ mod tests {
         );
         assert!(heard.contains(&Heard::Speech), "{heard:?}");
         assert_eq!(ears.health(), None);
+    }
+
+    /// The voice's turn at `pai-act`: given, the lamp is about to say something; free, it isn't.
+    #[test]
+    fn the_bus_reads_whose_turn_the_voice_is() {
+        let root = tempfile::Builder::new()
+            .prefix("lu-")
+            .tempdir_in("/tmp")
+            .unwrap();
+        let bus = Bus::new(root.path()).unwrap();
+        let mut act = bus
+            .publisher_declared(ActNow::TOPIC, &ActNow::declaration(), "act")
+            .unwrap();
+        let mut ears = BusEars::new(root.path(), &mut |_: &str| {});
+        thread::sleep(Duration::from_millis(300));
+        let mut now = ActNow::default();
+        act.publish_json(1, &now).unwrap();
+        let heard = ears.listen(Duration::from_millis(500));
+        assert!(!heard.contains(&Heard::Turn), "{heard:?}");
+        now.voice.now = Some(pai_msgs::ActHeld {
+            id: "update-9-12".into(),
+            from: pai_msgs::ActFrom::Talk,
+            asked_by: Some("update-9-12".into()),
+            cause: None,
+            what: None,
+            since_us: 1,
+        });
+        act.publish_json(2, &now).unwrap();
+        let heard = ears.listen(Duration::from_millis(500));
+        assert!(heard.contains(&Heard::Turn), "{heard:?}");
     }
 
     /// The privacy slide (#4710): the voice's newest lease is read without

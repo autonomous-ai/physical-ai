@@ -877,10 +877,11 @@ the app's Update now takes a build that waits for a quiet moment at once.
   and refusals, the room on the disk, the reset and boot holds, the minute's
   watch and its put-back), but no quiet moment: it gives the voice up to
   10 s for 3 s of quiet (`round.waiting` `give_way`), then switches, quiet
-  or not. With someone near, the voice ends its own reply and says once, in
-  the owner's language, "I'm updating now. I'll be back in a minute." (vi
-  "Mình cập nhật phần mềm nhé, một phút nữa mình quay lại."); a line heard
-  meanwhile goes to the mind as any other does. Nobody near, or
+  or not. With someone there, `pai-mind` tells them once, in its own words,
+  that the lamp is being updated and comes back (`docs/mind.md`), and a line
+  heard meanwhile is answered by a talk that knows it. The turn `pai-act`
+  gives for that (`act/now`) is no quiet, so the switch waits, within the
+  10 s, for words the model is still writing. Nobody there, or
   the lamp asleep or muted: nothing is said, and it switches as soon as the
   voice is quiet (at once when muted).
 - **What the app reads.** `update.status`'s `round` gains `waiting`
@@ -907,8 +908,8 @@ Tests: pai-cloud's
 `a_bare_now_from_anywhere_else_is_a_plain_check`) and the round's
 `update_now_takes_over_a_wait_for_quiet_and_switches_within_ten_seconds_while_someone_talks`,
 `update_now_from_the_start_waits_only_for_the_voices_moment` and
-`without_update_now_a_talking_room_is_still_waited_for`; pai-voice's
-`coordinator::give_way::tests`.
+`without_update_now_a_talking_room_is_still_waited_for`; pai-mind's
+`an_update_a_person_asked_for_is_told_before_the_lamp_goes`.
 
 ### The lamp's agents (#6240, `engines`)
 

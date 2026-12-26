@@ -312,6 +312,15 @@ fn run(args: Args) -> Result<(), String> {
             .map_err(|error| format!("tasks/progress thread: {error}"))?;
     }
     {
+        let (mind, bus) = (mind.clone(), bus.clone());
+        std::thread::Builder::new()
+            .name("mind-update".into())
+            .spawn(move || {
+                pai_mind::owed::serve_update(&bus, &mind, &AtomicBool::new(false));
+            })
+            .map_err(|error| format!("update/status thread: {error}"))?;
+    }
+    {
         let bus = bus.clone();
         let senses: Arc<dyn pai_mind::Senses> =
             Arc::new(BusSenses::reading(bus.clone(), asks.clone()));
