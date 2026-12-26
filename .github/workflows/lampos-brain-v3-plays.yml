@@ -66,29 +66,36 @@ jobs:
             sudo timeout -k 10 180 apt-get update && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libasound2t64
           fi
           ! ldd os/target/release/pai-* 2>/dev/null | grep "not found"
-      - name: play
+      - name: run each phone with its own lamp
         env:
           MACHINE: ${{ matrix.machine }}
         run: |
-          python3 -I - <<'PY'
-          import json, os, subprocess, sys
+          npm install --prefix "$RUNNER_TEMP/mobile" --ignore-scripts --no-audit --no-fund playwright@1.66.0
+          export NODE_PATH="$RUNNER_TEMP/mobile/node_modules"
+          export PHONE_ROOT="$HOME/.p"
+          export SETUP_BIN="$PWD/os/target/release/phone-setup"
+          runner="$RUNNER_TEMP/mobile/node_modules/.bin/playwright"
+          timeout 360 "$runner" install --with-deps webkit chromium --only-shell || timeout 360 "$runner" install --with-deps webkit chromium --only-shell
+          # Each worker plays one fresh lamp at a time. Rotate engines, distribute
+          # both 10-case recovery groups and both slow groups across the machines.
+          seeds=$(python3 -I - <<'PY'
+          import json, os
           plan = json.load(open("os/tools/brain-v3-acceptance/plays.json"))
-          each = int(plan["plays_each"])
-          first = int(plan["first_seed"]) + int(os.environ["MACHINE"]) * each
-          for seed in range(first, first + each):
-              print(f"::group::{plan['scene']}, number {seed}", flush=True)
-              subprocess.run([sys.executable, "-B", "-I", "os/tools/brain-v3-acceptance/run-scene.py", plan["scene"], "--seed", str(seed),
-                              "--root", os.path.expanduser("~/.p"), "--no-build"])
-              print("::endgroup::", flush=True)
+          print(" ".join(str(plan["first_seed"]+i) for i in range(plan["machines"]*plan["plays_each"])
+                         if (i//2 + 2*(i%2)) % plan["machines"] == int(os.environ["MACHINE"])))
           PY
+          )
+          node os/tools/setup-plays/phone.cjs $seeds
       - name: keep the logs and the recordings
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: plays-${{ matrix.machine }}
           path: |
+            /home/runner/.p/**/*.png
+            /home/runner/.p/**/phone-result.json
+            /home/runner/.p/**/setup/meeting.json
             /home/runner/.p/**/check.log
-            /home/runner/.p/**/chain.json
             /home/runner/.p/**/cases.json
             /home/runner/.p/**/made.scene
             /home/runner/.p/**/sim.log
@@ -114,17 +121,9 @@ jobs:
           path: ${{ runner.temp }}/plays
       - name: the count
         run: |
-          python3 -I - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
-          import json, os, subprocess, sys
-          plan = json.load(open("os/tools/brain-v3-acceptance/plays.json"))
-          row = ["--row", plan["row"]] if plan.get("row") else []
-          sys.stdout.flush()
-          subprocess.run([sys.executable, "-I", "os/tools/brain-v3-acceptance/count-plays.py", os.environ["RUNNER_TEMP"] + "/plays",
-                          "--planned", str(int(plan["machines"]) * int(plan["plays_each"])), "--build", plan.get("build") or "?"] + row)
-          kept = [os.path.join(folder, name) for folder, _, names in os.walk(os.environ["RUNNER_TEMP"] + "/plays") for name in names if name == "chain.json"]
-          if kept:
-              print("\n```")
-              sys.stdout.flush()
-              subprocess.run([sys.executable, "-I", "os/tools/brain-v3-acceptance/chain.py"] + sorted(kept))
-              print("```")
-          PY
+          python3 -I os/tools/setup-plays/count.py "$RUNNER_TEMP/plays" "$RUNNER_TEMP/evidence" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: phone-evidence
+          path: ${{ runner.temp }}/evidence
+          retention-days: 7

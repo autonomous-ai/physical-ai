@@ -801,9 +801,16 @@ KINDS = {"asleep": asleep, "timers-restarted": timers_restarted, "forgets-restar
 
 def make(kind, seed, folder):
     # Some have a page of yesterday's too, some the thinking's own script.
-    # Asleep there are five things to see, one after another by the number: none is left to luck.
-    draw = ASLEEP[(int(seed) - 1) % len(ASLEEP)] if kind == "asleep" else random.Random(f"{kind}-{seed}")
-    events, turns, cases, yesterday, thoughts = (*KINDS[kind](draw), None, None)[:5]
+    if kind == "new-lamp" and os.path.isfile(os.path.join(folder, "phone.json")):
+        import runpy
+        phone = runpy.run_path(os.path.join(os.path.dirname(__file__), "../setup-plays/phone-scenes.py"))
+        with open(os.path.join(folder, "phone.json")) as file:
+            events, turns, cases = phone["scenario"](int(seed), json.load(file))
+        yesterday = thoughts = None
+    else:
+        # Asleep there are five things to see, one after another by the number: none is left to luck.
+        draw = ASLEEP[(int(seed) - 1) % len(ASLEEP)] if kind == "asleep" else random.Random(f"{kind}-{seed}")
+        events, turns, cases, yesterday, thoughts = (*KINDS[kind](draw), None, None)[:5]
     events.sort(key=lambda event: event[0])
     with open(os.path.join(folder, "made.scene"), "w") as out:
         out.write(f"# Made by made-scene.py: {kind}, number {seed}.\n" + "".join(f"{at(when)} {what}\n" for when, what in events))

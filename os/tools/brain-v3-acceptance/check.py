@@ -5848,6 +5848,40 @@ def scene_made_new_lamp(messages, report, args, requests):
     cases = the_cases(report, args)
     if not cases:
         return
+    if "phone" in cases[0]:
+        case = cases[0]
+        phone = case["phone"]
+        phrase = case["line"].lower()
+        calls = [m for m in heard if m.payload["text"].strip().lower() == phrase]
+        if len(calls) != 1:
+            wrong.append(f"{len(calls)} first calls heard")
+        at = calls[0].at_us if calls else -1
+        before = [m for m in met if m.at_us < at]
+        if not before or any(m.payload.get("began_ms") or m.payload.get("called_ms") for m in before):
+            wrong.append("not fresh before call")
+        after = [m.payload for m in met if m.at_us >= at]
+        stamp = after[-1].get("called_ms") if after else None
+        if not stamp or not after[-1].get("began_ms"):
+            wrong.append("no first meeting or call recorded")
+        if any(m.payload.get("face_ms") for m in met):
+            wrong.append("unexpected enrollment")
+        replies = [m for m in said if m.at_us >= at]
+        if len(replies) != 1 or case["answer"] not in replies[0].payload["text"]:
+            wrong.append("expected one reply after call")
+        fresh = [r for r in requests or [] if "you are new here" in " ".join(texts(r))
+                 and any(phrase.rstrip("?") in t for t in texts(r, newest=True))]
+        if not fresh:
+            wrong.append("first talk missing from model request")
+        views = [(m.at_us, len(m.payload.get("faces", []))) for m in on(messages, "humans/faces/tracked")]
+        counts = [count for t, count in views if t <= at]
+        if not counts or counts[-1] != 1:
+            wrong.append("wrong number of people at the call")
+        proof = dict(line=case["line"], replies=[m.payload["text"] for m in replies],
+                     first_ms=(replies[0].at_us-at)//1000 if calls and replies else None,
+                     called_ms=stamp, fresh=bool(fresh), people=counts[-1] if counts else None)
+        print("First call", json.dumps(proof))
+        one_case(report, phone["kind"] + " | " + phone["person"], wrong, "first call answered once and kept")
+        return
     asked, found = cases[0]["lines"], []
     for line in asked:
         words = line["words"].lower()
