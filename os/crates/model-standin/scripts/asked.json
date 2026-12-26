@@ -18,6 +18,11 @@
     {"ends": "said: \"Ha, yes, I saw that too.\"", "again": true, "first_ms": 200, "every_ms": 10, "say": "lamp"},
     {"ends": "said: \"Why don't scientists trust atoms? They make up everything.\"", "again": true, "first_ms": 200, "every_ms": 10, "say": "lamp"},
     {"ends": "said: \"so I was thinking about the trip next week and whether we should leave early on friday morning or wait until the afternoon when the traffic is lighter, what would you do?\"", "again": true, "first_ms": 200, "every_ms": 10, "say": "lamp"},
+    {"when": "Something in the sound of what was just said", "ends": ": \"stop\"", "again": true, "first_ms": 200, "every_ms": 10, "say": "stop"},
+    {"when": "Something in the sound of what was just said", "ends": ": \"Stop.\"", "again": true, "first_ms": 200, "every_ms": 10, "say": "stop"},
+    {"when": "Something in the sound of what was just said", "ends": ": \"Hey Lamp, stop.\"", "again": true, "first_ms": 200, "every_ms": 10, "say": "stop"},
+    {"when": "Something in the sound of what was just said", "ends": ": \"wait\"", "again": true, "first_ms": 200, "every_ms": 10, "say": "wait"},
+    {"when": "Something in the sound of what was just said", "ends": ": \"Wait.\"", "again": true, "first_ms": 200, "every_ms": 10, "say": "wait"},
     {"again": true, "first_ms": 200, "every_ms": 10, "say": "person"}
   ]
 }
