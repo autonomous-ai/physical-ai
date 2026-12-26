@@ -57,6 +57,7 @@ SCENES += ("memory-put-right", "words-of-harm", "forget-everything")
 SCENES += ("asked-from-then-on",)
 SCENES += ("thought-hello-waits",)
 SCENES += ("made-touches", "made-slide", "made-company")
+SCENES += ("made-skills",)
 # Scenes whose checks are written but whose scene word the virtual lamp lacks yet. Checked here (check-test reads them),
 # not played: run-scene has no row for them until the word lands.
 WAITING = (# The speech split's rows that need `touch`, `type` and `stt … down`, which come with Builder 2b's PRs.
@@ -5761,6 +5762,50 @@ def scene_made_new_lamp(messages, report, args, requests):
     if not met[-1].payload.get("called_ms"):
         wrong.append("never known as called by its name")
     one_case(report, "new-lamp", wrong, f"{sum(line['first_talk'] for line in asked)} line(s) in its first talk, {sum(not line['first_talk'] for line in asked)} after")
+
+
+SKILL_SAID_WITHIN_US = 15_000_000
+SKILLS_QUESTION = "these are your skills, each with what it is for"
+
+
+def scene_made_skills(messages, report, args, requests):
+    """Each skill the thinking picks by itself goes its whole way once: asked of `pai-act`, let through, run, worded by the talk from its own
+    note, and said. After that the question itself tells that it was done."""
+    asks = [r for r in args.thought_requests or [] if any(SKILLS_QUESTION in t for t in texts(r))]
+    said = [m for m in on(messages, "robot/outcome") if m.payload.get("who") == "skills" and m.payload.get("what") == "say"]
+    cases, own = the_cases(report, args), set()
+    for case in cases:
+        skill, wrong, took = case["skill"], [], None
+        heard = next((m for m in heard_lines(messages) if case["words"].lower() in m.payload["text"].lower()), None)
+        if heard is None:
+            one_case(report, skill, ["his words were never heard: nothing is shown"], "")
+            continue
+        picks = [m for m in on(messages, "act/request") if m.payload.get("from") == "thought" and act_kind(m) == "skill"
+                 and (m.payload.get("action") or {}).get("what") == skill]
+        if len(picks) != 1:
+            wrong.append(f"asked for {len(picks)} time(s)")
+        for pick in picks[:1]:
+            if pick.at_us < heard.at_us:
+                wrong.append("asked for before he spoke")
+            turns = [m.payload.get("turn") for m in on(messages, "act/turns") if m.payload.get("id") == pick.payload.get("id")]
+            wrong += [] if "given" in turns else [f"its turn: {turns or 'none'}"]
+            runs = [m for m in on(messages, "skills/run/request") if m.payload.get("skill") == skill]
+            wrong += [] if len(runs) == 1 else [f"run {len(runs)} time(s)"]
+            its = [m for m in said if m.payload.get("cause") == pick.payload.get("cause")]
+            own.update(id(m) for m in its)
+            ends = [m.payload.get("outcome") for m in its]
+            wrong += [] if ends == ["did"] else [f"its line ended {ends or 'nowhere'}"]
+            took = (its[0].at_us - heard.at_us) / 1e6 if its else None
+            wrong += [f"said only {took:.1f} s after his words"] if took and took > SKILL_SAID_WITHIN_US / 1e6 else []
+        worded = [r for r in requests or [] if any(case["note"].lower() in t for t in texts(r, newest=True))]
+        wrong += [] if worded else ["the talk was never given its note"]
+        last = next(texts(asks[-1]), "") if asks else ""
+        told = next((line for line in last.split("\n") if line.startswith(f"- {skill}:")), None)
+        if told is None or "you last did it" not in told:
+            wrong.append("the last question doesn't tell that it was done" if told else "the question doesn't offer it")
+        one_case(report, skill, wrong, f"{case['with']}: said once, {took or 0:.1f} s after his words, and the question tells it was done")
+    more = [m for m in said if id(m) not in own]
+    report.check(not more, "nothing-else", "no other skill said anything" if not more else f"{len(more)} more line(s) of a skill ({ns(more)})")
 
 
 def scene_made_stops(messages, report, args, requests):

@@ -3205,6 +3205,37 @@ def made_wishes_test():
     expect("made-wishes: one not kept is bad", run(kept=False), 1, "ended [False]")
 
 
+def made_skills_test():
+    note = "Suggest a sip of water in one short, warm line"
+
+    def run(picks=1, turn="given", runs=1, ends=("did",), noted=True, did=True, more=False, after_s=3.0):
+        r = Recording().world(4.0).add(20.0, "voice/heard", {"text": "my throat is dry", "finished": True})
+        for n in range(picks):
+            r.add(21.0 + n, "act/request", {"id": f"s-1-fits-{n}", "from": "thought", "cause": "s-1-fits", "action": {"kind": "skill", "what": "sip-of-water"}})
+            r.add(21.1 + n, "act/turns", {"id": f"s-1-fits-{n}", "turn": turn})
+        for n in range(runs):
+            r.add(21.2 + n, "skills/run/request", {"id": f"act-{n}", "cause": "s-1-fits", "skill": "sip-of-water"})
+        for n, end in enumerate(ends):
+            r.add(20.0 + after_s + n, "robot/outcome", {"who": "skills", "what": "say", "ask": f"say-{n}", "cause": "s-1-fits", "outcome": end})
+        if more:
+            r.add(40.0, "robot/outcome", {"who": "skills", "what": "say", "ask": "say-9", "cause": "other", "outcome": "did"})
+        question = lambda told: "You are a lamp, and these are your skills, each with what it is for:\n- sip-of-water: Suggests a sip." + told
+        ask = lambda at_s, system, user: json.dumps({"body": {"messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}, "scene_us": int(at_s * 1e6)}) + "\n"
+        r.files = {"cases.json": json.dumps({"cases": [{"skill": "sip-of-water", "words": "my throat is dry", "note": note, "line": "x", "with": "alone at the desk"}]}),
+                   "asked.jsonl": ask(21.5, "You are a lamp.", note + "." if noted else "Something else."),
+                   "thought.jsonl": ask(20.5, question(""), "Now:") + ask(50.0, question(" You last did it 27 s ago." if did else ""), "Now:")}
+        return r.world(60.0).run("made-skills", "--cases", "{dir}/cases.json", "--asked", "{dir}/asked.jsonl", "--thought-asked", "{dir}/thought.jsonl")
+    expect("made-skills: the whole way once is right", run(), 0, "CASE ok sip-of-water: alone at the desk: said once, 3.0 s after his words")
+    expect("made-skills: never picked is bad", run(picks=0, runs=0, ends=()), 1, "asked for 0 time(s)")
+    expect("made-skills: picked twice is bad", run(picks=2), 1, "asked for 2 time(s)")
+    expect("made-skills: passed over is bad", run(turn="passed", runs=0, ends=()), 1, "its turn: ['passed']")
+    expect("made-skills: said twice is bad", run(ends=("did", "did")), 1, "its line ended ['did', 'did']")
+    expect("made-skills: said late is bad", run(after_s=16.0), 1, "said only 16.0 s after his words")
+    expect("made-skills: worded from another note is bad", run(noted=False), 1, "the talk was never given its note")
+    expect("made-skills: not told that it was done is bad", run(did=False), 1, "the last question doesn't tell that it was done")
+    expect("made-skills: a line nobody picked is bad", run(more=True), 1, "FAIL nothing-else")
+
+
 def made_new_lamp_test():
     lines = [{"words": "who are you", "answer": "I'm Lamp.", "first_talk": True}, {"words": "good morning", "answer": "Good morning to you.", "first_talk": False}]
 
@@ -4452,6 +4483,7 @@ def main():
     made_settings_test()
     made_settings_more_test()
     made_wishes_test()
+    made_skills_test()
     made_new_lamp_test()
     made_stops_test()
     made_touches_test()
