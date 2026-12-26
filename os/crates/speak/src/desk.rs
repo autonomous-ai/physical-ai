@@ -308,6 +308,14 @@ impl Desk {
             self.owed.take_if(|owed| !owed.settled);
             return;
         };
+        match turn.words {
+            Some(false) => self.wordless = Some(turn.line.clone()),
+            Some(true) => {
+                self.wordless.take_if(|line| *line == turn.line);
+            }
+            // Nobody has read what came last. Without a word so far it stays a noise.
+            None => {}
+        }
         if turn.state != TurnState::Ended {
             if self.newest.as_ref() != Some(&turn.line) {
                 self.newest = Some(turn.line.clone());
@@ -317,14 +325,6 @@ impl Desk {
                 self.goes_on = Some(turn.line.clone());
             } else {
                 self.goes_on.take_if(|line| *line == turn.line);
-            }
-            match turn.words {
-                Some(false) => self.wordless = Some(turn.line.clone()),
-                Some(true) => {
-                    self.wordless.take_if(|line| *line == turn.line);
-                }
-                // It goes on, and nobody has read that part yet. Without a word so far it stays a noise.
-                None => {}
             }
             self.talks = Some(turn);
             return;
