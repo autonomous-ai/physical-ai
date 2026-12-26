@@ -228,6 +228,8 @@ enum Told {
         line: String,
         until_us: Option<u64>,
         answer: Answer,
+        /// Somebody else, and not nobody.
+        others: bool,
     },
     /// Which words of a line are the caller's, or that they may still be speaking.
     Theirs {
@@ -363,13 +365,16 @@ impl Asking {
                         line,
                         until_us,
                         answer: Answer::NobodyKnows,
+                        others: false,
                     });
                     return;
                 }
             };
             let after = began.elapsed().as_millis();
+            let mut others = false;
             let answer = match answer {
                 Ok((to, named)) => {
+                    others = to.for_others();
                     eprintln!("pai-call: line {line} was said to: {to:?} (asked, {after} ms)");
                     if let Some(mind) = &mind {
                         mind.was_said_to(&line, to);
@@ -394,6 +399,7 @@ impl Asking {
                 line,
                 until_us,
                 answer,
+                others,
             });
         });
         true
@@ -543,6 +549,7 @@ fn whose(
             Err(_) => Finished::NotKnown,
         },
         theirs: said.unwrap_or_default(),
+        to_others: None,
         at_us: now_us,
     }
 }
@@ -812,11 +819,14 @@ pub fn serve(
                     line,
                     until_us: Some(until_us),
                     answer,
+                    others,
                 } => {
                     // Of a pause before, the talk begun since is another.
                     let newest = call.answered_at_a_pause(&line, until_us, answer);
                     let now_us = clock_now();
-                    if let Some(said) = call.is_nobodys(&line, until_us, now_us) {
+                    let held = call.is_nobodys(&line, until_us, now_us);
+                    let news = call.to_others(&line, until_us, others, now_us);
+                    if let Some(said) = news.or(held) {
                         let _ = pauses.publish_json(now_us, &said);
                     }
                     if newest

@@ -5,8 +5,8 @@
 //! ended it. No clock of its own: whoever holds it says what time it is.
 use crate::talk::{How, Refused, Talk};
 use pai_msgs::{
-    ActFor, CallKind, CallVerdict, GateHold, GateStop, HearingTurn, LineSource, MindCause,
-    MindDecision, Output, SaidLine, SpeakerPlayed, StopBy, TalkPiece, TurnState, Voice,
+    ActFor, CallKind, CallPause, CallVerdict, GateHold, GateStop, HearingTurn, LineSource,
+    MindCause, MindDecision, Output, SaidLine, SpeakerPlayed, StopBy, TalkPiece, TurnState, Voice,
     VoiceSaying, Went,
 };
 
@@ -104,6 +104,8 @@ pub struct Desk {
     newest: Option<String>,
     /// The line of a voice that was speaking already before somebody asked. An answer doesn't wait for it.
     goes_on: Option<String>,
+    /// The line whose words so far are said to somebody else, or by a radio, as the mind has it: nor for that.
+    to_others: Option<String>,
     /// The lines of which it isn't known yet whether anything was said, and to whom.
     unsettled: Vec<String>,
     /// No mind is there to say to whom a line was said.
@@ -281,7 +283,7 @@ impl Desk {
     /// settled the lamp says nothing ([`Desk::quiet`]).
     pub fn talks(&mut self, turn: Option<HearingTurn>) {
         let Some(turn) = turn else {
-            (self.talks, self.newest, self.goes_on) = (None, None, None);
+            (self.talks, self.newest, self.goes_on, self.to_others) = (None, None, None, None);
             self.unsettled.clear();
             // Nobody will say of a line only half heard whom it was for.
             self.owed.take_if(|owed| !owed.settled);
@@ -307,6 +309,17 @@ impl Desk {
             Some(false) => self.settled(&turn.line, false),
             Some(true) if self.nobody_judges => self.settled(&turn.line, true),
             Some(true) => {}
+        }
+    }
+
+    /// Whom the words of a line still being said are for, where the mind can say it by then.
+    pub fn so_far(&mut self, said: &CallPause) {
+        match said.to_others {
+            Some(true) => self.to_others = Some(said.line.clone()),
+            Some(false) => {
+                self.to_others.take_if(|line| *line == said.line);
+            }
+            None => {}
         }
     }
 
@@ -379,10 +392,13 @@ impl Desk {
         if saying.ended_by.is_some() || saying.ask.gives_way {
             return false;
         }
-        // What a person asked for, or is owed, waits for no voice that was there already. What the lamp says of its own
-        // accord does, a talk that it begins itself too.
+        // What a person asked for, or is owed, waits for no voice that was there already, nor for people who talk to each
+        // other. What the lamp says of its own accord does, a talk that it begins itself too.
         let own = saying.ask.whose == ActFor::Own;
-        let there_already = |line: &String| !own && self.goes_on.as_ref() == Some(line);
+        let there_already = |line: &String| {
+            let beside = [&self.goes_on, &self.to_others];
+            !own && beside.into_iter().flatten().any(|one| one == line)
+        };
         // It may begin in a pause of the very line it answers.
         let talks = self.talks.as_ref().is_some_and(|turn| {
             let pauses = saying.answers(&turn.line) && turn.state == TurnState::Pausing;

@@ -254,6 +254,15 @@ impl To {
         self == Self::Lamp
     }
 
+    /// Somebody said it, and not to the lamp. Never where the model doubts that anybody did ([`Self::Nobody`]): with ears
+    /// that doubt it, it takes most first halves meant for the lamp for nobody's (hear-m2 on #12964, 26 Dec).
+    pub fn for_others(self) -> bool {
+        matches!(
+            self,
+            Self::Person | Self::Phone | Self::Themselves | Self::Pet | Self::Radio
+        )
+    }
+
     /// The stop or the pause it asks of the lamp.
     pub fn asks(self) -> Option<CallKind> {
         match self {

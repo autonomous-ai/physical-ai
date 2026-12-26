@@ -188,6 +188,8 @@ struct Line {
     ended_us: Option<u64>,
     /// What the model said of it, once asked.
     answer: Option<Answer>,
+    /// Its words so far were said to somebody else, as was told last ([`Call::to_others`]).
+    to_others: bool,
     /// How its words open.
     opening: asked::Opening,
     /// Who opened it, when its words are read (contract 0.114): typed on the
@@ -328,6 +330,7 @@ impl Call {
             over_a_move: self.acts(since_us) || asked.is_some_and(|heard| !heard.of_words),
             ended_us: None,
             answer: None,
+            to_others: false,
             opening: asked::Opening::default(),
             opened: None,
             asked: asked.map(|heard| heard.kind),
@@ -517,6 +520,7 @@ impl Call {
         }
         Some(CallPause {
             theirs: None,
+            to_others: None,
             line: line.id.clone(),
             until_us,
             finished,
@@ -538,9 +542,46 @@ impl Call {
         self.pauses.retain(|asked| *asked != line.id);
         Some(CallPause {
             theirs: None,
+            to_others: None,
             line: line.id.clone(),
             until_us,
             finished: Finished::NotKnown,
+            at_us: now_us,
+        })
+    }
+
+    /// Whether the words at that pause were said to `others`, when that is news of the line: an answer the lamp is giving
+    /// needn't wait for people who talk to each other, or for a radio (contract 0.388).
+    pub fn to_others(
+        &mut self,
+        line: &str,
+        until_us: u64,
+        others: bool,
+        now_us: u64,
+    ) -> Option<CallPause> {
+        let line = self.lines.iter_mut().find(|known| known.id == line)?;
+        let pause = (line.pause.as_ref()).filter(|pause| pause.until_us == until_us)?;
+        let known = matches!(pause.to, ToWhom::Said(_)) && !line.heard && line.ended_us.is_none();
+        if !known || line.to_others == others {
+            return None;
+        }
+        line.to_others = others;
+        // Whether they have finished is as it was said last.
+        let finished = if others || pause.unwaited {
+            Finished::NotKnown
+        } else if !pause.waited.is_empty() {
+            Finished::No
+        } else if pause.asked {
+            Finished::Asked
+        } else {
+            Finished::NotKnown
+        };
+        Some(CallPause {
+            line: line.id.clone(),
+            until_us,
+            finished,
+            theirs: None,
+            to_others: Some(others),
             at_us: now_us,
         })
     }
@@ -572,6 +613,7 @@ impl Call {
             pause.said_us = Some(now_us);
             Some(CallPause {
                 theirs: None,
+                to_others: None,
                 line: line.id.clone(),
                 until_us: pause.until_us,
                 finished: Finished::Asked,
@@ -589,6 +631,7 @@ impl Call {
         pause.unwaited = true;
         (!line.heard && line.ended_us.is_none()).then(|| CallPause {
             theirs: None,
+            to_others: None,
             line: line.id.clone(),
             until_us,
             finished: Finished::NotKnown,
