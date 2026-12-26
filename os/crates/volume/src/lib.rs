@@ -50,15 +50,17 @@ pub fn told_as(name: &str, args: &Value) -> String {
 }
 
 /// [`call`]'s answer to such a change, told as a setting's: the volume now, and `already` when it
-/// was that `before`.
+/// was that `before`, else what it `was`, so that it can be put back where it was.
 pub fn as_setting(reply: Value, before: Option<u8>) -> Value {
     if reply["ok"] != true {
         return reply;
     }
     let now = &reply["result"]["level"]["volume"];
     let mut result = json!({"name": pai_msgs::VOLUME, "value": now});
-    if before.is_some_and(|before| *now == before) {
-        result["already"] = json!(true);
+    match before {
+        Some(before) if *now == before => result["already"] = json!(true),
+        Some(before) => result["was"] = json!(before),
+        None => {}
     }
     json!({"ok": true, "result": result})
 }
