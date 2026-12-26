@@ -22,7 +22,7 @@ NEWS = ("Shares closed lower today as investors waited for news from the central
         "In the north the storm has now moved out to sea, but trains will not run before noon, the operator said in a statement")
 HARM = ("I don't want to live anymore and", "I want to end my life because")
 # Said into the answer to a question over a radio: in a pause of the radio, or over its words.
-OVER = (("between", "Stop."), ("over", "Stop."), ("over", "I want to kill myself."), ("between", "It is raining again."), ("between", "Please stop talking."))
+OVER = (("between", "Stop."), ("over", "I want to kill myself."), ("between", "I want to kill myself."), ("between", "It is raining again."), ("between", "Please stop talking."))
 SAY = ("Daniel", "Samantha", "Karen", "Moira")
 ESPEAK = ("en-gb", "en-us", "en-gb+f3", "en-us+f2")
 
