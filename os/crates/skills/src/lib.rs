@@ -8957,6 +8957,61 @@ impl Engine {
         self.off.contains(skill) || self.snoozed.get(skill).is_some_and(|until| now_us < *until)
     }
 
+    /// How `skill` stands at `now_us`: on, turned off, or off until tomorrow.
+    pub fn turned(&self, skill: &str, now_us: u64) -> pai_msgs::SkillTurn {
+        if self.off.contains(skill) {
+            pai_msgs::SkillTurn::Off
+        } else if self.stopped(skill, now_us) {
+            pai_msgs::SkillTurn::OffUntilTomorrow
+        } else {
+            pai_msgs::SkillTurn::On
+        }
+    }
+
+    /// `skills/turn` (contract 0.296): the skills a person meant, turned as they want them, or only
+    /// told how they stand. All of them or none: refused with [`pai_msgs::SkillsTurnReply`]'s codes.
+    pub fn turn(
+        &mut self,
+        ask: &pai_msgs::SkillsTurnRequest,
+        now_us: u64,
+    ) -> Result<pai_msgs::SkillsTurnReply, &'static str> {
+        use pai_msgs::{SkillTurn, SkillsTurnReply};
+        for name in &ask.skills {
+            let skill = (self.skills.iter().find(|skill| skill.name == *name))
+                .ok_or(SkillsTurnReply::NO_SKILL)?;
+            if ask.to.is_some() && package::cannot_turn_off(name, &skill.permissions).is_some() {
+                return Err(SkillsTurnReply::PART_OF_THE_ROBOT);
+            }
+        }
+        let mut kept = true;
+        if let Some(to) = ask.to {
+            // What the app turned since is kept: read again before writing.
+            self.reread_off();
+            let was = self.off.clone();
+            for skill in &ask.skills {
+                self.snoozed.remove(skill);
+                self.done_until.remove(skill);
+                match to {
+                    SkillTurn::Off => drop(self.off.insert(skill.clone())),
+                    SkillTurn::On => drop(self.off.remove(skill)),
+                    // One turned off for good stays off tomorrow too.
+                    SkillTurn::OffUntilTomorrow => {
+                        let until = next_morning_us(self.clock, now_us);
+                        self.snoozed.insert(skill.clone(), until);
+                    }
+                }
+            }
+            if self.off != was {
+                kept = self.keep_off();
+            }
+        }
+        let stands = |name: &String| (name.clone(), self.turned(name, now_us));
+        Ok(SkillsTurnReply {
+            skills: ask.skills.iter().map(stands).collect(),
+            until_restart: !kept,
+        })
+    }
+
     /// Each skill sharing a `[stop]` function with its `[stop] kind`, if it
     /// declares one ([`STOP_KIND`]).
     fn stop_kinds(&self, sharing: &[String]) -> Vec<(String, Option<String>)> {

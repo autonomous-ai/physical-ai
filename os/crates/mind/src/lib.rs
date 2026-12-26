@@ -13,6 +13,7 @@
 //! with the contract's names and shapes, until they are.
 pub mod acts;
 pub mod aloud;
+pub mod app_phrases;
 pub mod app_tools;
 mod begun;
 pub mod bus_door;
@@ -803,10 +804,10 @@ pub trait Senses: Send + Sync + 'static {
     fn brief(&self, _skill: &str) -> Option<String> {
         None
     }
-    /// The skills the agent does by their page (`skills/brief`, contract 0.200): none by default,
-    /// or while `pai-skills` doesn't answer.
-    fn paged(&self) -> Vec<tasks::Paged> {
-        Vec::new()
+    /// The skills the agent does by their page (contract 0.200) and those a person can turn off or
+    /// on (0.296), from one `skills/brief`: none by default, or while `pai-skills` doesn't answer.
+    fn skills_listed(&self) -> acts::Listed {
+        acts::Listed::default()
     }
     /// What a web search finds for `query` (`web_search`, [`search`]), as the model is told it,
     /// or why it found nothing: pai-cloud's search on the lamp; none by default.
@@ -943,10 +944,6 @@ pub trait Senses: Send + Sync + 'static {
     /// default.
     fn shut_us(&self) -> u64 {
         0
-    }
-    /// Whether a running app took the line `line` ([`held::Calls::taken`]): false by default.
-    fn taken(&self, _line: &str) -> bool {
-        false
     }
 }
 
@@ -1796,6 +1793,7 @@ impl Mind {
             marks_out: marks,
             forgot: false,
             heeded: false,
+            handed_on: false,
             names_it: false,
             pictures: Default::default(),
             telling: self.telling(
@@ -2006,6 +2004,10 @@ impl Mind {
             if let Some(stopped) = answer.stopped {
                 return stopped;
             }
+            // The program that took the line speaks for itself.
+            if answer.handed_on {
+                return ended::WHOLE;
+            }
             answer.after_acts = true;
             if self.newest.load(Ordering::SeqCst) != turn {
                 return quiet::SUPERSEDED;
@@ -2045,10 +2047,10 @@ impl Mind {
                 }));
             }
             // What an app says is data: from its answer on, nothing is called ([`app_tools`]).
-            if calls
-                .iter()
-                .any(|call| apps.iter().any(|app| app.function == call.name))
-            {
+            if calls.iter().any(|call| {
+                call.name == app_phrases::APP_HELP
+                    || apps.iter().any(|app| app.function == call.name)
+            }) {
                 ask.tools.clear();
             }
         }
@@ -2543,10 +2545,13 @@ impl Mind {
                 Some(rules::why::SUPERSEDED)
             } else if answer.ask_first && tasks::hands_over(&call.name)
                 || answer.pictured
-                    && (call.name == acts::FORGET
+                    && ([acts::FORGET, app_phrases::START_APP].contains(&call.name.as_str())
                         || apps.iter().any(|app| app.function == call.name))
             {
                 Some(tasks::ASK_FIRST)
+            } else if line.care && call.name == app_phrases::START_APP {
+                // The program would speak in the lamp's place, and the answer would end there.
+                Some(app_phrases::ANSWER_THEM)
             } else if rules::is_held(&call.name, &rules::hold(self.world().await.as_ref())) {
                 Some(rules::why::HELD)
             } else {
@@ -2585,6 +2590,17 @@ impl Mind {
                     .think_back(line, person, &call.args, &mut answer.kept)
                     .await;
                 results.push(found);
+                continue;
+            }
+            if call.name == app_phrases::START_APP {
+                let (act, took, result) = self.start_app(line, call).await;
+                answer.acts.extend(act);
+                answer.handed_on |= took;
+                results.push(result);
+                continue;
+            }
+            if call.name == app_phrases::APP_HELP {
+                results.push(self.app_help(call).await);
                 continue;
             }
             if let Some(app) = apps.iter().find(|app| app.function == call.name) {
@@ -2926,9 +2942,9 @@ impl Mind {
             .unwrap_or_default()
     }
 
-    async fn paged(&self) -> Vec<tasks::Paged> {
+    async fn skills_listed(&self) -> acts::Listed {
         let senses = self.senses.clone();
-        tokio::task::spawn_blocking(move || senses.paged())
+        tokio::task::spawn_blocking(move || senses.skills_listed())
             .await
             .unwrap_or_default()
     }
@@ -2958,6 +2974,50 @@ impl Mind {
         })
         .await
         .unwrap_or_default()
+    }
+
+    /// The running apps' own phrases, and what the installed ones say about themselves.
+    async fn app_phrases(&self) -> (Vec<pai_msgs::AppsTriggers>, Vec<pai_msgs::AppsHelp>) {
+        let actors = self.actors.clone();
+        tokio::task::spawn_blocking(move || {
+            actors
+                .apps()
+                .map(|apps| (apps.phrases(), apps.helps()))
+                .unwrap_or_default()
+        })
+        .await
+        .unwrap_or_default()
+    }
+
+    /// `line` handed to a running program by its own phrase: its act for the decision when one was
+    /// asked, whether it took the line, and what the model is told.
+    async fn start_app(&self, line: &Line, call: &Call) -> (Option<Act>, bool, Value) {
+        let (actors, line, args) = (self.actors.clone(), line.line.clone(), call.args.clone());
+        let failed = |why: &str| (None, false, serde_json::json!({"ok": false, "why": why}));
+        let (asked, took, told) = tokio::task::spawn_blocking(move || match actors.apps() {
+            Some(apps) => app_phrases::start(apps, &line, &args),
+            None => failed("not_there"),
+        })
+        .await
+        .unwrap_or_else(|_| failed("failed"));
+        (
+            asked.map(|app| Act::new("apps", "start", Some(app))),
+            took,
+            told,
+        )
+    }
+
+    /// What an installed program says about itself, as the model is told it.
+    async fn app_help(&self, call: &Call) -> Value {
+        let (actors, args) = (self.actors.clone(), call.args.clone());
+        tokio::task::spawn_blocking(move || {
+            let apps = actors.apps()?;
+            Some(app_phrases::help(apps, &args))
+        })
+        .await
+        .ok()
+        .flatten()
+        .unwrap_or_else(|| serde_json::json!({"ok": false, "why": "failed"}))
     }
 
     /// A running app's tool the model called: its act for the decision when the app was asked, and
@@ -3315,6 +3375,9 @@ struct Answer {
     /// What the person asks from then on was kept, or taken back, at this line's ask
     /// ([`acts::is_a_wish`]): the line has its answer, words or none.
     heeded: bool,
+    /// A running program took its line ([`app_phrases::START_APP`]): it answers, and nothing more is
+    /// said here.
+    handed_on: bool,
     /// This line asked memory to forget something, whatever memory answered. Kept, the line itself
     /// would be something of it: asked again, memory would forget that and the lamp say it was done.
     names_it: bool,

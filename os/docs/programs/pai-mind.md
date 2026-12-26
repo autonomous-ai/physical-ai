@@ -35,9 +35,10 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `act/now` | – | `pai-act` |
 | `act/request` | event | `pai-attention`, `pai-expression`, `pai-gate`, `pai-thought` |
 | `apps/called` | – | `pai-control` |
+| `apps/help` | – | `pai-control` |
 | `apps/took` | – | `pai-control` |
 | `apps/tools` | – | `pai-control` |
-| `apps/trigger` | – | `pai-voice` |
+| `apps/triggers` | – | `pai-control` |
 | `body/lease` | kept | `pai-body` |
 | `body/now` | – | `pai-body` |
 | `body/posture` | kept | `pai-posture` |
@@ -82,6 +83,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 |---|---|---|
 | `act/request` | event | `pai-act`, `pai-body`, `pai-light`, `pai-skills`, `pai-thought`, `pai-voice` |
 | `apps/call` | – | `pai-control` |
+| `apps/trigger` | – | `pai-control` |
 | `call/pause` | event | `pai-voice` |
 | `call/verdict` | kept | `pai-act`, `pai-body`, `pai-cloud`, `pai-eyes`, `pai-gate`, `pai-tasks`, `pai-thought`, `pai-voice`, `pai-world` |
 | `hearing/line` | event | `pai-body`, `pai-eyes`, `pai-memory`, `pai-setup`, `pai-skills`, `pai-thought`, `pai-update`, `pai-world` |

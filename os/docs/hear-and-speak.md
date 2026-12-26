@@ -166,7 +166,8 @@ programs' pages; each reader's code is read before its topic goes.
 | `voice/mute`: the button, the head, the app and a paired computer mute the lamp and lift it | `gate/mute`, which is in the contract and not in the code. The askers move to it, and the kept record with them, so that a lamp muted today stays muted. (Quiet 2) |
 | `voice/privacy`, `voice/camera_permit` | `gate/senses`, from `pai-gate.service` ([brain-v3-contract.md](brain-v3-contract.md)). `pai-bridge` changes the sender it trusts in the same build; until then it counts silence as closed |
 | Lines nobody said aloud (typed, a touch, a paired computer): `chat/in`, `attachments/arrived`, `devices/answer`; and `chat/out`, `devices/ask` | Straight to `pai-mind`, with no voice between. (Builder 2b) |
-| `apps/triggers`, `apps/trigger`, `apps/context`, `apps/said`, `apps/help`, `apps/took`: a program's phrase, its live line, what it said aloud | `pai-mind`, beside the programs' tools it has already |
+| `apps/triggers`, `apps/trigger`, `apps/took`, `apps/help`: a program's phrase, and how it is used | `pai-mind`: there, with the voice's part out (`start_app`, `app_help`, contract [0.303](contract/0.303.md), `third/program-phrases`) |
+| `apps/context`, `apps/said`: a program's live line, what it said aloud | `pai-mind`, beside the programs' tools it has already |
 | `speaker/audio`: a paired computer's sound | `pai-speak`, with its ask on the socket |
 | `selftest/speaker/request`, `selftest/speaker` | `pai-speak` |
 | `voice/now` | Nobody, once the code of its two readers, `pai-act` and `pai-mind`, is gone: an answer is an ask of `pai-act`'s, and it knows its own |
