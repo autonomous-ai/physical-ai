@@ -1419,9 +1419,11 @@ impl Senses for BusSenses {
                 .filter(Glimpse::check)
                 .map(|glimpse| Seen { glimpse, jpeg })
                 .ok_or(why::AWAY),
-            Some(Err(error)) if error.to_string().contains(NONE) => {
-                Err(refused(self.world().as_ref(), self.consents().as_ref()))
-            }
+            Some(Err(error)) if error.to_string().contains(NONE) => Err(refused(
+                self.world().as_ref(),
+                self.consents().as_ref(),
+                they_asked,
+            )),
             _ => Err(why::AWAY),
         }?;
         // One from the way there. A camera that gives no newer one is told as none by the eyes, once
