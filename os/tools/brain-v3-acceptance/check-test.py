@@ -322,6 +322,19 @@ def task_fails_scene(ended="failed", told="failed", twice=False, tellings=1, sta
     return r
 
 
+def task_long_scene(knows=True, reads=True, cut=True):
+    r = Recording().world(0.5).add(10.0, "voice/heard", {"text": "Hey Lamp, ask the agent to list the trains.", "finished": True})
+    note = "1. 05:40, train SE7." + (" And so on…" if cut else " 12. 22:00, train SP3.")
+    r.add(20.0, "tasks/progress", {"tasks": [{"id": 1, "status": "done", "note": note, "untold": 1}]})
+    told_of_work(r, 22.1, 1)
+    all_of = "1. 05:40, train SE7. 12. 22:00, train SP3."
+    telling = f'Something the person asked for has a word for them: {{"text":"{all_of if knows else note}"}}'
+    asked = [[{"role": "user", "content": telling}],
+             [{"role": "user", "content": "Hey Lamp, read me the whole list."}, {"role": "tool", "content": all_of if reads else "no_answer"}]]
+    r.files = {"asked.jsonl": "\n".join(json.dumps({"scene_us": 23 * S, "body": {"messages": m}}) for m in asked)}
+    return r
+
+
 def expect(name, got, status, needle=None):
     code, printed = got
     ok = code == status and (needle is None or needle in printed)
@@ -4488,6 +4501,10 @@ def main():
     expect("task-fails: told twice fails", task_fails_scene(tellings=2).run("task-fails", "--asked", "{dir}/asked.jsonl"), 1, "FAIL work-told-once")
     expect("task-fails: asked to tell it as done fails", task_fails_scene(stands="is done").run("task-fails", "--asked", "{dir}/asked.jsonl"), 1, "FAIL tells-that-it-failed")
     expect("task-fails: ended twice fails", task_fails_scene(twice=True).run("task-fails", "--asked", "{dir}/asked.jsonl"), 1, "FAIL run-failed")
+    for why, given, says in (("passes", {}, "PASS read-whole"), ("told from its beginning fails", {"knows": False}, "FAIL told-knowing-all"),
+                             ("its end never read fails", {"reads": False}, "FAIL read-whole"),
+                             ("a list that isn't cut fails", {"cut": False}, "FAIL topic-has-its-beginning")):
+        expect(f"task-long: {why}", task_long_scene(**given).run("task-long", "--asked", "{dir}/asked.jsonl"), int(bool(given)), says)
     expect("task: no outcome from the tasks fails", task_scene(ended=None).run("task"), 1, "FAIL task-did")
     expect("task: a result nobody owes them fails", task_scene(work_told=None).run("task"), 1, "FAIL work-owed")
     expect("task: a result nobody told fails", task_scene(work_told=0).run("task"), 1, "FAIL work-told-once")
