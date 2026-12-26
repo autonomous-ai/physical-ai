@@ -17,7 +17,7 @@ use crate::{
 use pai_bus::{Bus, Publisher, Subscriber, Writer, monotonic_us};
 use pai_msgs::{
     Audio, CallPause, CallVerdict, Diagnostic, Finished, GateSenses, HeardBy, HearingLine,
-    HearingTurn, Level, MicrophoneSound, SpeakerPlayed,
+    HearingTurn, Level, MicrophoneSound, SetupLanguage, SpeakerPlayed,
 };
 use std::{
     io,
@@ -100,6 +100,8 @@ struct Reading {
 struct Ear {
     runtime: Handle,
     services: Services,
+    /// The language the settings file names, for a lamp whose owner chose none.
+    language: String,
     whole: Whole,
     turn: Turn,
     beside: Beside,
@@ -159,6 +161,25 @@ impl Ear {
         if let Err(error) = self.says.publish_json(monotonic_us(), &line) {
             log(&format!("{}: {error}", self.topics.line));
         }
+    }
+
+    /// The owner chose the lamp's language: every line from the next on is heard in it.
+    fn speaks(&mut self, set: &SetupLanguage) -> io::Result<()> {
+        let chosen = set.language.as_ref().filter(|_| set.other_than_english());
+        let language = chosen.unwrap_or(&self.language);
+        if *language == self.services.live.language {
+            return Ok(());
+        }
+        log(&format!("lines are heard in {language}"));
+        self.services.live.language.clone_from(language);
+        self.services.whole.language.clone_from(language);
+        self.whole = Whole::new(&self.services.whole)?;
+        // The one that is open already was told the language before.
+        if let Some(next) = self.next.take() {
+            next.abort();
+            self.ready();
+        }
+        Ok(())
     }
 
     /// A connection for the next line, unless there is one.
@@ -482,6 +503,8 @@ pub fn serve(
     let mut plain = bus.subscribe_typed(PLAIN, NAME, Audio::TYPE)?;
     let writers = SpeakerPlayed::WRITERS;
     let mut played = from(bus, SpeakerPlayed::TOPIC, SpeakerPlayed::TYPE, writers)?;
+    // Kept, and said by programs that end once they have: nobody there to check.
+    let mut language = bus.subscribe_typed(SetupLanguage::TOPIC, NAME, SetupLanguage::TYPE)?;
     let whole = Whole::new(&services.whole)?;
     let (tells, told) = mpsc::unbounded_channel();
     let somebody = {
@@ -492,6 +515,7 @@ pub fn serve(
     };
     let mut ear = Ear {
         runtime: runtime.clone(),
+        language: services.live.language.clone(),
         services,
         whole,
         turn,
@@ -530,6 +554,13 @@ pub fn serve(
             if let Ok(says) = message.parse::<GateSenses>() {
                 let until = Instant::now() + GateSenses::LASTS;
                 open_until = (says.open && !message.expired).then_some(until);
+            }
+        }
+        while let Some(message) = language.recv(Duration::ZERO)? {
+            if let Ok(set) = message.parse::<SetupLanguage>()
+                && set.check().is_ok()
+            {
+                ear.speaks(&set)?;
             }
         }
         let now = Instant::now();
