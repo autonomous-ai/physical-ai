@@ -1325,6 +1325,8 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                 "serve",
                 "--state-dir",
                 &d("state"),
+                "--skills-dir",
+                &d("skills"),
                 "--listen",
                 &listen,
                 "--admin-socket",

@@ -522,6 +522,10 @@ jobs:
         if: matrix.part == 3 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py who-set-up --root "$HOME/.lampsim" --no-build
         continue-on-error: true
+      - name: "a skill from the store: it starts with its owner's yes, and not before"
+        if: matrix.part == 3 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py skill-yes --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
       - name: "shall I remember you, talked over: nobody was asked, and it asks again"
         if: matrix.part == 3 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py photo-cut --root "$HOME/.lampsim" --no-build
