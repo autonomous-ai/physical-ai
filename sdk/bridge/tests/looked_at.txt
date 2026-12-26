@@ -127,6 +127,7 @@ eyes/light: luma dark
 eyes/near: size
 gate/ask_stop/reply: said
 gate/ask_stop/request: line said_us
+gate/may_say: may ends_before_us
 gate/mute/reply: muted kept
 gate/mute/request: muted reason muted_by by
 gate/muted: muted reason muted_by control hears_name
