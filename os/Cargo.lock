@@ -4047,6 +4047,7 @@ dependencies = [
  "pai-mind",
  "pai-model-standin",
  "pai-msgs",
+ "pai-world",
  "serde",
  "serde_json",
  "signal-hook",
