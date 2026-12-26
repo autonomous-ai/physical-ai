@@ -172,7 +172,7 @@ programs' pages; each reader's code is read before its topic goes.
 | `voice/now` | Nobody, once the code of its two readers, `pai-act` and `pai-mind`, is gone: an answer is an ask of `pai-act`'s, and it knows its own |
 | `voice/progress`, `voice/timing`, `voice/activity`, `voice/sound`, `voice/level`, `light/reached` | `pai-light` and `pai-expression`, from `hearing/turn`, `voice/state` and `speaker/played` |
 | `voice/heard` | Its readers read `hearing/line` (contract 0.290), and `pai-skills` tells it to the skills. For released programs `pai-bridge` makes the old message from it (the laptop team) |
-| `voice/state`, `voice/line` | Stay, with today's fields. `listening` and `thinking` no longer come on `voice/state`; `pai-bridge` can make them from `hearing/turn` |
+| `voice/state`, `voice/line` | Stay, with today's fields. `listening` and `thinking` no longer come on `voice/state`; `pai-bridge` can make them from `hearing/turn`. On the lamp `pai-world` puts them together, in `world/state`'s `self.doing` (contract 0.305) |
 | `voice/turn` | Goes: `call/verdict` says whether a line was the lamp's, and its readers read that (contract 0.290) |
 | `voice/exchange`, `voice/decision` | Go: they tell of the old brain. `mind/decision` tells of the new one |
 | `voice/turn_record` | Goes: it is off on every lamp |

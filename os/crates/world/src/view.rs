@@ -6,12 +6,13 @@
 //! not said here.
 use crate::changes::Changes;
 use crate::contract::{
-    BodyPosture, FocusSeen, GateHold, HearingTurn, Impulse, Impulses, LastAct, LineSeen,
-    RobotOutcome, SelfPosture, TurnState, Waiting, WorldAir, WorldEvent, WorldEventKind, WorldFace,
-    WorldFocus, WorldHeard, WorldHere, WorldHold, WorldPerson, WorldPlace, WorldSeen, WorldSelf,
-    WorldTouch, WorldTurn, WorldView, to_code,
+    Actor, BodyPosture, FocusSeen, GateHold, HearingTurn, Impulse, Impulses, LastAct, LineSeen,
+    RobotOutcome, SelfDoing, SelfPosture, TurnState, Waiting, WorldAir, WorldEvent, WorldEventKind,
+    WorldFace, WorldFocus, WorldHeard, WorldHere, WorldHold, WorldPerson, WorldPlace, WorldSeen,
+    WorldSelf, WorldTouch, WorldTurn, WorldView, to_code,
 };
-use crate::outcome::Outcomes;
+use crate::open_line::OpenLine;
+use crate::outcome::{LISTENING, Outcomes};
 use crate::{World, same};
 use pai_msgs::{
     ActionDone, AirState, BodyGesture, BodyMotors, ConsentState, DoingNow, Faces, HappenedFace,
@@ -1189,8 +1190,36 @@ impl World {
         self.grown.drawn = Some((at_us, light));
     }
 
+    /// What the lamp is doing: what its actors do, and that it listens while somebody says a line.
+    fn doing(&self, now_us: u64) -> Vec<SelfDoing> {
+        let mut doing = self.grown.outcomes.doing();
+        let listens = |one: &SelfDoing| one.who == Actor::Voice && one.what == LISTENING;
+        let since_us = self.open_line.as_ref().and_then(|line| line.since(now_us));
+        if let Some(since_us) = since_us.filter(|_| !doing.iter().any(listens)) {
+            // After what its voice says it does: both are so while somebody talks over the lamp.
+            let voices = doing.iter().filter(|one| one.who == Actor::Voice).count();
+            doing.insert(
+                voices,
+                SelfDoing {
+                    who: Actor::Voice,
+                    what: LISTENING.into(),
+                    since_us,
+                    asked_by: None,
+                },
+            );
+        }
+        doing
+    }
+
+    /// The hearing is gone: nobody will say what becomes of a line it was at.
+    pub fn hearing_gone(&mut self) {
+        self.open_line = None;
+    }
+
     /// `hearing/turn`: a pause begun is news.
     pub fn hearing_turn(&mut self, turn: &HearingTurn, at_us: u64) {
+        let open = self.of_a_talk(at_us);
+        self.open_line = OpenLine::told(self.open_line.take(), turn, open, at_us);
         let was = self.grown.turn.map(|(_, was)| was.state);
         self.grown.turn = Some((
             at_us,
@@ -1526,7 +1555,7 @@ impl World {
             here,
             turn,
             lamp: Some(WorldSelf {
-                doing: grown.outcomes.doing(),
+                doing: self.doing(now_us),
                 last: grown.last.iter().cloned().collect(),
                 passed: grown.passed.iter().cloned().collect(),
                 mood,

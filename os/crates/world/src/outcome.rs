@@ -35,6 +35,8 @@ pub const REPLY_KEPT_US: u64 = 60_000_000;
 pub const DECIDED_KEPT: usize = 16;
 /// At most this many replies waiting for their line.
 pub const REPLIES_KEPT: usize = 16;
+/// What the voice does while somebody says a line to it, in `self.doing`.
+pub const LISTENING: &str = "listening";
 
 /// The body door's operations whose busy refusal the body tells itself on
 /// `robot/outcome` (#11816). Any other refusal of them (a malformed move
@@ -101,7 +103,7 @@ impl Outcomes {
             && voice != Voice::Resting
         {
             let what = match voice {
-                Voice::Listening => "listening",
+                Voice::Listening => LISTENING,
                 Voice::Thinking => "thinking",
                 _ => "speaking",
             };
