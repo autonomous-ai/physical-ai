@@ -374,32 +374,6 @@ fn only_lamp_clouds_processes_are_the_asker() {
     }
 }
 
-/// The language asked out loud: pai-voice's processes, by
-/// their cgroup only, never pai-cloud's or pai-skills' as it.
-#[test]
-fn only_lamp_voices_processes_are_the_voice_asker() {
-    for cgroup in [
-        "0::/pai.slice/pai-voice.slice/pai-voice.service\n",
-        "1:name=systemd:/pai.slice/pai-voice.slice/pai-voice.service\n0::/\n",
-    ] {
-        assert!(keys::from_voice_asker(cgroup), "{cgroup}");
-        assert!(!keys::from_asker(cgroup), "{cgroup}");
-        assert!(!keys::from_turn_off_asker(cgroup), "{cgroup}");
-    }
-    for cgroup in [
-        "0::/pai.slice/pai-parts.slice/pai-cloud.service\n",
-        "0::/pai.slice/pai-parts.slice/pai-skills.service\n",
-        "0::/system.slice/pai-voice.service\n",
-        "0::/user.slice/user-1001.slice/user@1001.service/app.slice/pai-voice.service\n",
-        "0::/pai.slice/pai-voice.slice/pai-voice.service2\n",
-        "",
-    ] {
-        assert!(!keys::from_voice_asker(cgroup), "{cgroup}");
-    }
-    const UNIT: &str = include_str!("../../../../crates/voice/pai-voice.service");
-    assert!(UNIT.lines().any(|line| line == "Slice=pai-voice.slice"));
-}
-
 /// The unplug's turn-off (#5747): pai-skills' processes are the change
 /// helper's one other peer, by their cgroup only, never pai-cloud's as
 /// it nor it as pai-cloud.

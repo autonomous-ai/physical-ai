@@ -76,6 +76,11 @@ tượng trưng vào vị trí trống. Đến khi xóa nhật ký, đèn vẫn 
 cùng đích. Khi khôi phục, đèn không dừng slice vì có thể vẫn có dịch vụ
 đang chạy bên trong.
 
+Khi không còn giọng nói cũ, một câu chuyện đi qua `pai-hear`, `pai-mind`, `pai-speak` và `pai-sound`. Vòng cập nhật
+nào khởi động lại một trong số đó sẽ chờ yên lặng một lần, trước khi phần đầu tiên của nó khởi động lại, rồi
+tất cả khởi động lại cùng lúc đó; khi trả về bản cũ thì chờ giữa hai lượt nói. Khi `pai-speak` không chạy thì
+không ai bị cắt lời, nên vòng đó không chờ.
+
 ## Giữ nguyên tệp đã cài khi đổi cấu trúc kho mã
 
 Trình cập nhật so sánh toàn bộ nội dung tệp, kể cả chú thích. Vì vậy, đổi

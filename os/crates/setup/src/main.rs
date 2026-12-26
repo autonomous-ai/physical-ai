@@ -40,6 +40,11 @@ usage: pai-setup COMMAND [OPTIONS]
       The owner's language on the bus (setup/language, kept): the code the
       configuration's language file names, or none. Run at each start of the
       lamp (pai-setup-language.service). Without --enable, only printed.
+  settings --config FILE [--bus-root PATH] [--enable]
+      Stays running (pai-setup-settings.service): says the lamp's yeses
+      (consent/state) as the consent folder holds them, and keeps a setting
+      a person asked for (voice/set, from pai-act): whether the lamp looks at
+      them, its language, its voice. Without --enable, only printed.
   meeting --config FILE [--bus-root PATH] [--seconds N] [--clock-file FILE --boot-id ID] [--enable]
       What a new lamp has met (setup/meeting, kept): read from pai-world,
       kept beside the setup marker, and ended once all of it has come true.
@@ -271,6 +276,9 @@ fn run() -> Result<bool, Box<dyn std::error::Error>> {
     }
     if command == "language" {
         return publish_language(given);
+    }
+    if command == "settings" {
+        return settings(given);
     }
     if command == "meeting" {
         return meeting(given);
@@ -738,14 +746,12 @@ fn change(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std::erro
         return Err("change takes --config, --bus-root and --enable".into());
     }
     let config = serve_config(&config_path)?;
-    // Only pai-cloud may ask on the socket, as for the keys, pai-skills
-    // for the unplug's turn-off alone (#5747), and pai-voice for the
-    // language or the voice asked out loud alone: any other peer is refused
+    // Only pai-cloud may ask on the socket, as for the keys, and pai-skills
+    // for the unplug's turn-off alone (#5747): any other peer is refused
     // before its line is read.
     let not_the_cloud = pai_setup::keys::socket_peer_refused();
     let turn_off_only = not_the_cloud && pai_setup::keys::peer_is_turn_off_asker();
-    let voice_only = not_the_cloud && !turn_off_only && pai_setup::keys::peer_is_voice_asker();
-    if not_the_cloud && !turn_off_only && !voice_only {
+    if not_the_cloud && !turn_off_only {
         let mut out = io::stdout().lock();
         writeln!(out, "{}", serde_json::json!({"refused": NOT_THE_CLOUD}))?;
         out.flush()?;
@@ -767,16 +773,6 @@ fn change(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std::erro
         eprintln!(
             "pai-setup: change refused: {} may ask the turn-off only",
             pai_setup::keys::TURN_OFF_UNIT
-        );
-        return Ok(true);
-    }
-    if voice_only && !change::voice_asker_may(&line) {
-        let mut out = io::stdout().lock();
-        writeln!(out, "{}", serde_json::json!({"refused": NOT_THE_CLOUD}))?;
-        out.flush()?;
-        eprintln!(
-            "pai-setup: change refused: {} may ask the language or the voice only",
-            pai_setup::keys::VOICE_UNIT
         );
         return Ok(true);
     }
@@ -878,17 +874,7 @@ fn change(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std::erro
             Some(root) => Bus::new(root),
             None => Bus::from_environment(),
         }
-        .and_then(|bus| {
-            // First: a place a person cleared isn't told on because something else failed.
-            pai_setup::place_topic::publish(&bus, &config)?;
-            let language = pai_setup::language_topic::publish(&bus, &config.language)?;
-            pai_setup::voice_topic::publish(
-                &bus,
-                &config.language,
-                Path::new(pai_setup::keys::FOLDER),
-            )?;
-            Ok((language, pai_setup::zone_topic::publish(&bus, &config)?))
-        });
+        .and_then(|bus| pai_setup::language_topic::publish_all(&bus, &config));
         match published {
             Ok((language, zone)) => eprintln!(
                 "pai-setup: change: published on the bus: the language {}, the time zone {}",
@@ -1199,14 +1185,36 @@ fn publish_language(
         Some(root) => Bus::new(root)?,
         None => Bus::from_environment()?,
     };
-    let language = pai_setup::language_topic::publish(&bus, &config.language)?;
-    pai_setup::voice_topic::publish(&bus, &config.language, Path::new(pai_setup::keys::FOLDER))?;
-    let zone = pai_setup::zone_topic::publish(&bus, &config)?;
-    pai_setup::place_topic::publish(&bus, &config)?;
+    let (language, zone) = pai_setup::language_topic::publish_all(&bus, &config)?;
     println!(
         "{}",
         serde_json::json!({"enabled": true, "language": language.language, "zone": zone.zone})
     );
+    Ok(true)
+}
+
+/// `settings`: the part of setup that stays running
+/// (`pai-setup-settings.service`, [`pai_setup::settings`]), until the bus ends.
+/// Without `--enable`, only the yeses as they would be said.
+fn settings(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std::error::Error>> {
+    let (mut options, enabled) = options(given)?;
+    let config_path = PathBuf::from(options.remove("--config").ok_or("--config is required")?);
+    let bus_root = options.remove("--bus-root");
+    if !options.is_empty() {
+        return Err("settings takes --config, --bus-root and --enable".into());
+    }
+    let config = serve_config(&config_path)?;
+    let by_default = pai_msgs::consent::noticing_by_default();
+    if !enabled {
+        let yeses = pai_msgs::ConsentState::read(&config.consent, by_default);
+        println!("{}", serde_json::json!({"enabled": false, "yeses": yeses}));
+        return Ok(true);
+    }
+    let bus = match bus_root {
+        Some(root) => Bus::new(root)?,
+        None => Bus::from_environment()?,
+    };
+    pai_setup::settings::run(&bus, &config, by_default)?;
     Ok(true)
 }
 

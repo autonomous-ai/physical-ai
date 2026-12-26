@@ -8,12 +8,12 @@ use crate::contract::{
 use pai_bus::{Message, Notice, Subscriber, monotonic_us};
 use pai_msgs::{
     ActProgress, ActTurn, ActionDone, AirState, Bodies, BodyGesture, BodyMotors, BodyNow,
-    CallVerdict, CameraPermit, ConsentState, ControlGesture, ControlsState, ExpressionState, Faces,
-    FacesAged, Hand, HeadPet, Health, HearingLine, HumanDoingNow, HumanFamiliar, HumanGesture,
+    CallVerdict, ConsentState, ControlGesture, ControlsState, ExpressionState, Faces, FacesAged,
+    GateSenses, Hand, HeadPet, Health, HearingLine, HumanDoingNow, HumanFamiliar, HumanGesture,
     Light, LightShow, MemoryForgot, MemoryForgotOne, MicrophonePrivacy, MindState, NameHeard,
     RoomActivity, RoomPresence, SaidLine, ScheduleDue, ScheduleNext, SetupMeeting, SetupZone,
-    SoundClasses, Speech, StoodUp, StopHeard, SuddenSound, TaskSignIn, TaskStatus, TasksProgress,
-    TouchEvent, TouchState, VoiceMute, VoicePlayout, VoiceState,
+    SoundClasses, Speech, StoodUp, StopHeard, SuddenSound, TalkState, TaskSignIn, TaskStatus,
+    TasksProgress, TouchEvent, TouchState, VoiceMute, VoiceNow, VoicePlayout, VoiceState,
 };
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -131,6 +131,10 @@ pub enum Input {
     Motors,
     /// Brain v3: `mind/state`, what the mind says of itself (contract 0.152).
     Mind,
+    /// Brain v3: `talk/state`, the talk's answer so far (contract 0.162).
+    Talk,
+    /// `voice/now`, the line the voice answers now.
+    Answers,
     /// Brain v3: `humans/gestures`, a hand raised to the lamp.
     HandRaised,
     /// Brain v3: `ears/sudden`, a sound that rose out of the room's quiet.
@@ -145,7 +149,7 @@ pub enum Input {
 }
 
 impl Input {
-    pub const ALL: [Input; 60] = [
+    pub const ALL: [Input; 62] = [
         Input::Faces,
         Input::Bodies,
         Input::Familiar,
@@ -202,6 +206,8 @@ impl Input {
         Input::Hand,
         Input::Motors,
         Input::Mind,
+        Input::Talk,
+        Input::Answers,
         Input::HandRaised,
         Input::Sudden,
         Input::LightShow,
@@ -224,8 +230,9 @@ impl Input {
             Input::Turns if cfg!(target_os = "linux") => Some(ActTurn::WRITERS),
             Input::Progress if cfg!(target_os = "linux") => Some(ActProgress::WRITERS),
             Input::StopHeard if cfg!(target_os = "linux") => Some(StopHeard::WRITERS),
-            Input::Camera if cfg!(target_os = "linux") => Some(CameraPermit::WRITERS),
+            Input::Camera if cfg!(target_os = "linux") => Some(GateSenses::WRITERS),
             Input::Mind if cfg!(target_os = "linux") => Some(MindState::WRITERS),
+            Input::Talk if cfg!(target_os = "linux") => Some(TalkState::WRITERS),
             _ => None,
         }
     }
@@ -239,6 +246,8 @@ impl Input {
             Input::Posture => return (BodyPosture::TOPIC, None),
             Input::Motors => return (BodyMotors::TOPIC, None),
             Input::Mind => return (MindState::TOPIC, None),
+            Input::Talk => return (TalkState::TOPIC, None),
+            Input::Answers => (VoiceNow::TOPIC, VoiceNow::TYPE),
             Input::HearingTurn => return (HearingTurn::TOPIC, None),
             Input::HearingLine => return (HearingLine::TOPIC, None),
             Input::Outcome => return (RobotOutcome::TOPIC, None),
@@ -276,7 +285,7 @@ impl Input {
             Input::Press => (ControlGesture::TOPIC, ControlGesture::TYPE),
             Input::Hands => (TouchState::TOPIC, TouchState::TYPE),
             Input::StopHeard => (StopHeard::TOPIC, StopHeard::TYPE),
-            Input::Camera => (CameraPermit::TOPIC, CameraPermit::TYPE),
+            Input::Camera => (GateSenses::TOPIC, GateSenses::TYPE),
             Input::OwnLight => (Light::TOPICS[0], Light::TYPE),
             Input::BodyNow => (BodyNow::TOPIC, BodyNow::TYPE),
             Input::Desk => (RoomActivity::TOPIC, RoomActivity::TYPE),
@@ -465,8 +474,9 @@ pub fn feed(
             }
         }),
         Input::Camera => message
-            .parse::<CameraPermit>()
-            .map(|v| world.signals.camera(&v, at)),
+            .parse::<GateSenses>()
+            .map(|v| world.signals.camera(&v, at))
+            .inspect_err(|_| world.signals.camera_gone()),
         Input::BodyNow => message.parse::<BodyNow>().map(|v| {
             if v.check().is_ok() {
                 world.signals.body_now(&v, at);
@@ -502,6 +512,12 @@ pub fn feed(
         Input::Mind => message
             .parse::<MindState>()
             .map(|v| world.signals.mind(v, at)),
+        Input::Talk => message
+            .parse::<TalkState>()
+            .map(|v| world.signals.talk(v, at)),
+        Input::Answers => message
+            .parse::<VoiceNow>()
+            .map(|v| world.signals.answers(&v, at)),
         Input::HandRaised => message
             .parse::<HumanGesture>()
             .map(|v| world.gesture_seen(&v, at)),
