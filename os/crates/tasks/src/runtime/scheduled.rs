@@ -192,7 +192,7 @@ impl LocalRuns {
             }
             Some((_, Some(act))) => act,
             None => ActRequest::scheduled_skill(
-                pai_ipc::actions_call::call_id("due"),
+                pai_ipc::call_id::call_id("due"),
                 work.cause.clone().ok_or("missing_cause")?,
                 work.skill.clone(),
                 work.at_us,
