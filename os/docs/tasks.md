@@ -8168,7 +8168,8 @@ used only to say it.
   `tasks/progress` the work then waits for the person, with the question as its
   `note` and its number in `asks`, so it is told as above. After 25 minutes
   with no answer it is `no_answer`: a run quiet for longer is taken for stuck.
-  What of it they have to hear as it stands comes in `say` ([0.328](contract/0.328.md)).
+  What of it they have to hear as it stands comes in `say` ([0.328](contract/0.328.md)),
+  and what it leaves out, for them to hear if they ask, in `more` ([0.368](contract/0.368.md)).
 - **Work typed in the app** is answered there. A thread of the voice
   (`crates/voice/src/task_news.rs`) reads `list`, `get_task` and
   `get_observation` every 10 s while such work is open, and gives what came of

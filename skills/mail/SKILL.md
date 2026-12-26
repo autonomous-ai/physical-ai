@@ -31,7 +31,8 @@ there are many, say how many and tell the first ones.
   somebody else has an address of their own: they hear where it would go, so take the one they say then.
 - Write it as they would, in their words and in the language they write to that person in, short, with no more than they
   told you. The subject is yours to choose.
-- It is read to them and goes on their yes. If they want it otherwise, change it and call it again. If they don't want
+- It is read to them and goes on their yes. One to `["me"]` alone is asked by its subject and length, and the robot reads
+  it to them if they want to hear it. If they want it otherwise, change it and call it again. If they don't want
   it, leave it.
 
 Then say in a few words that it is sent, or that it isn't, and why. If nobody can tell whether it went, say that, and

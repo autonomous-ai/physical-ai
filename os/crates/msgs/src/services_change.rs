@@ -46,8 +46,12 @@ impl ServicesChangeRequest {
 /// What a change would do.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct WouldDo {
-    /// All of it, in words for the person.
+    /// What they are asked, in words for the person: all of it, but for `more`.
     pub read_back: String,
+    /// What that leaves out, for them to hear first if they ask: the text of a mail that goes to the
+    /// linked account's own address alone (contract 0.368).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub more: Option<String>,
     /// The linked account it is made in.
     pub account: String,
     /// The addresses in it that something goes to. Whoever says yes has to have heard each.

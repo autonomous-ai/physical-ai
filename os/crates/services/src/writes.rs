@@ -92,6 +92,25 @@ impl Pending {
             _ => Vec::new(),
         }
     }
+
+    /// What the lamp's agent has the person asked, and what that leaves out for them to hear if they
+    /// ask. All of it is in the question, but for the text of a mail to the linked account's own address
+    /// alone: nobody else gets it (contract 0.368).
+    pub fn asked(&self) -> (String, Option<String>) {
+        let own = |one: &String| one.eq_ignore_ascii_case(&self.account);
+        match &self.action {
+            Action::Mail(out) if out.to.iter().chain(&out.cc).all(own) => (
+                format!(
+                    "Send an email to {}, the address that is linked here. Subject: \"{}\". It is {} characters long.",
+                    self.account,
+                    out.subject,
+                    out.text.chars().count(),
+                ),
+                Some(out.text.clone()),
+            ),
+            _ => (self.read_back.clone(), None),
+        }
+    }
 }
 
 /// Which account a link is, by what a replacement link changes and a
@@ -1884,6 +1903,18 @@ mod tests {
             "{}",
             said.read_back
         );
+        // To them alone it is asked by its subject and length, with its text at hand.
+        let (asked, more) = said.asked();
+        for told in ["ana@example.test", "\"Shopping\"", "5 characters"] {
+            assert!(asked.contains(told), "{asked}");
+        }
+        assert!(!asked.contains("Bread"), "{asked}");
+        assert_eq!(more.as_deref(), Some("Bread"));
+        // With anybody else in it, all of it is asked.
+        mine["cc"] = json!(["bo@example.test"]);
+        let both = prepare_at("gmail", &mine, &entry, &at_0645()).unwrap();
+        assert_eq!(both.asked(), (both.read_back.clone(), None));
+        mine["cc"] = json!([]);
         let none = prepare_at("gmail", &mine, &Entry::default(), &at_0645());
         assert!(none.unwrap_err().contains("own address"));
         // Nobody else is ever put for a name.

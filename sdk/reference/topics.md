@@ -6731,7 +6731,7 @@ Topics no group above takes.
 | [`mind/turn`](#topic-mind-turn) | `pai_msgs/MindTurn` | event | as it happens | not seen on the lamp read | One thing the mind took up (contract 0.155), from `pai-mind.service` alone (`MindTurn::WRITERS`): `id` (its `act/request`s' `cause`), `at_us`, `began_us`, `half` (`talk` or `think`; absent for line… |
 | [`relay/near`](#topic-relay-near) | `pai_msgs/RelayNear` | latest | at least every 10 s; each good for 30 s | not seen on the lamp read | Which of the relay's services have a nearer address now (contract 0.309): `read_us` (when the relay said so), and `chat`, `speech`, `listening`, each an `https` address, left out at the relay's own. |
 | [`seen/opt_in`](#topic-seen-opt_in) | `pai_msgs/SeenOptIn` | latest | at least every 1 s; each good for 3 s | not seen on the lamp read | Whether the owner's opt-in to seen activity stands as `pai-seen` holds it (#6543, seen.md): `on`, yes or no, with no name, time or word; no fresh value is no. |
-| [`services/change/reply`](#topic-services-change-reply) | `pai_msgs/ServicesChangeReply` | event | as it happens | not seen on the lamp read | `{would}`, what a yes would do: `read_back`, all of it in words, its `account` and the addresses it `goes_to`. |
+| [`services/change/reply`](#topic-services-change-reply) | `pai_msgs/ServicesChangeReply` | event | as it happens | not seen on the lamp read | `{would}`, what a yes would do: `read_back`, all of it in words, its `account`, the addresses it `goes_to`, and `more`, what `read_back` leaves out of a mail to themselves alone (contract 0.368). |
 | [`services/change/request`](#topic-services-change-request) | `pai_msgs/ServicesChangeRequest` | event | as it happens | not seen on the lamp read | One change in a linked account, asked by `pai-control` for an agent whose skill may write there (contract 0.328): `{line, args, agreed}`. |
 | [`services/linked/reply`](#topic-services-linked-reply) | `pai_msgs/ServicesLinkedReply` | event | as it happens | not seen on the lamp read | `{linked: [{name, ended?}]}` from `pai-services`: each service once, by the name a person says, `ended` when it has to be linked again. |
 | [`services/linked/request`](#topic-services-linked-request) | `pai_msgs/ServicesLinkedRequest` | event | as it happens | not seen on the lamp read | A person asked which of their accounts are linked (contract 0.191): `pai-mind` asks, and `pai-control` for an agent with the line its work was asked for in (0.207), `{line}` |
@@ -7951,7 +7951,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/ServicesChangeReply` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
-`{would}`, what a yes would do: `read_back`, all of it in words, its `account` and the addresses it `goes_to`. Or `{done}`, what the service said of it. Or `{why}`, why it isn't done, with `unsure` when it may be all the same. One of the three
+`{would}`, what a yes would do: `read_back`, all of it in words, its `account`, the addresses it `goes_to`, and `more`, what `read_back` leaves out of a mail to themselves alone (contract 0.368). Or `{done}`, what the service said of it. Or `{why}`, why it isn't done, with `unsure` when it may be all the same. One of the three
 
 Fields of `ServicesChangeReply` (`crates/msgs/src/services_change.rs`):
 
@@ -7968,6 +7968,7 @@ Example values (made up from the type, not from a lamp):
 {
   "would": {
     "read_back": "example",
+    "more": "example",
     "account": "example",
     "goes_to": [
       "example"
@@ -8003,6 +8004,7 @@ Example values (made up from the type, not from a lamp):
   "args": {},
   "agreed": {
     "read_back": "example",
+    "more": "example",
     "account": "example",
     "goes_to": [
       "example"
@@ -9901,7 +9903,8 @@ What a change would do.
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
-| `read_back` | string | — | All of it, in words for the person. |
+| `read_back` | string | — | What they are asked, in words for the person: all of it, but for `more`. |
+| `more` | string (may be absent) | — | What that leaves out, for them to hear first if they ask: the text of a mail that goes to the linked account's own address alone (contract 0.368). |
 | `account` | string | — | The linked account it is made in. |
 | `goes_to` | list of string (may be absent) | — | The addresses in it that something goes to. |
 

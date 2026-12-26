@@ -54,6 +54,18 @@ pub(crate) fn answered(reply: Reply) -> Option<&'static str> {
         Reply::TooSoon | Reply::Other => return None,
     })
 }
+
+/// What the talk is told of a `question` that still waits, once they said something that answers none, and
+/// which leaves out `more`.
+pub(crate) fn more_of_it(question: &str, more: &str) -> String {
+    format!(
+        "waits for an answer, which it hasn't got yet. It asked {}. The whole text, for when they want to \
+         hear it first: {}",
+        json!(question),
+        json!(more)
+    )
+}
+
 /// What the talk is told of a yes given before they had heard all of the agent's `question`, and which
 /// addresses of it they have to hear to the letter and haven't, `missing`.
 pub(crate) fn not_all_heard(question: &str, missing: &[String]) -> String {

@@ -222,6 +222,9 @@ pub enum Request {
         /// (contract 0.328).
         #[serde(default)]
         say: Vec<String>,
+        /// What it leaves out, for them to hear if they ask (contract 0.368).
+        #[serde(default)]
+        more: Option<String>,
     },
     /// What became of its question `word`: their answer, or that it waits.
     Asked {

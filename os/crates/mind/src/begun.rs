@@ -728,23 +728,25 @@ impl Mind {
         let (actors, senses) = (self.actors.clone(), self.senses.clone());
         let judge = tokio::task::spawn_blocking(move || {
             let (own, now_us) = (senses.own_lines(), clock::now_us());
-            let mut missing = Vec::new();
+            let (mut missing, mut more) = (Vec::new(), None);
             if let For::Work { id, word } = asked.of {
-                let (question, say) = crate::owed::question(actors.as_ref(), id, word)?;
-                asked.whether = format!("\"{}\"", question.replace('"', "'"));
-                missing = crate::owed::not_heard(say, &asked.told(&own, now_us));
-                asked.will = Some(question);
+                let asks = crate::owed::question(actors.as_ref(), id, word)?;
+                asked.whether = format!("\"{}\"", asks.whole.replace('"', "'"));
+                missing = crate::owed::not_heard(asks.say, &asked.told(&own, now_us));
+                asked.will = Some(asks.whole);
+                more = asks.more;
             }
             let judge = crate::asked_first::to_judge(&asked, &own, &words, now_us)?;
             let told = asked.told(&own, now_us);
-            Some((judge, missing, asked.will.map(|will| (will, told))))
+            Some((judge, missing, asked.will.map(|will| (will, told)), more))
         });
-        let (judge, missing, will) = judge.await.ok().flatten()?;
+        let (judge, missing, will, more) = judge.await.ok().flatten()?;
         let pieces = self.model.ask(judge);
         Some(Judging {
             pieces,
             missing,
             will,
+            more,
         })
     }
 
