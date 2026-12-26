@@ -160,6 +160,7 @@ mod tests {
             words: words.into(),
             from,
             to,
+            goes_on: false,
         }
     }
 

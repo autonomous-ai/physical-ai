@@ -464,6 +464,7 @@ mod tests {
             words: words.to_owned(),
             from: samples(from_s),
             to: to_s.map(samples),
+            goes_on: false,
         }
     }
 

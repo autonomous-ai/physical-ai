@@ -3,7 +3,8 @@
 //!
 //! Its state alone, with no clock and no thread. Whoever holds it asks the service for what
 //! [`Talk::to_ask`] gives, hands the sound back, and says [`Talk::way`]'s blocks on `speaker/play`.
-use crate::{cut::Cut, way::Way};
+use crate::cut::{Cut, Piece};
+use crate::way::Way;
 use pai_msgs::{
     AnswerEnd, Audio, PhrasesEnd, PlayedEnd, SpeakerPlayed, TalkPiece, VoicePhrase, VoiceSaying,
     WordMark,
@@ -50,6 +51,8 @@ pub enum How {
 #[derive(Debug, Default)]
 struct Part {
     words: String,
+    /// Its sentence goes on in the next one.
+    goes_on: bool,
     /// What has come of its sound and waits for the part before it.
     waits: Vec<i16>,
     /// How much of its sound came.
@@ -112,7 +115,7 @@ impl Talk {
     /// One recording in place of words: its sound comes as the first part's.
     pub fn recording(id: &str) -> Self {
         let mut talk = Self::new(id);
-        talk.part(String::new());
+        talk.parts.push(Part::default());
         talk.asked = 1;
         talk.written = Some(true);
         talk
@@ -140,8 +143,8 @@ impl Talk {
             let after = self.marks.partition_point(|kept| kept.at <= mark.at);
             self.marks.insert(after, mark);
         }
-        for words in self.cut.words(&piece.text) {
-            self.part(words);
+        for part in self.cut.words(&piece.text) {
+            self.part(part);
         }
         if let Some(ended) = piece.ended {
             let whole = ended == AnswerEnd::Whole;
@@ -155,9 +158,10 @@ impl Talk {
         Ok(())
     }
 
-    fn part(&mut self, words: String) {
+    fn part(&mut self, Piece { words, goes_on }: Piece) {
         self.parts.push(Part {
             words,
+            goes_on,
             ..Part::default()
         });
     }
@@ -270,6 +274,7 @@ impl Talk {
                     words: part.words.clone(),
                     from,
                     to: part.over.then_some(to),
+                    goes_on: part.goes_on,
                 });
             }
             // Where the next one begins isn't known before this one has all its sound.

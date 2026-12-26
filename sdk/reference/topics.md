@@ -3349,7 +3349,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/VoiceSaying` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
-A piece of what `pai-speak` says, most often a sentence, and where it lies in the ask's sound: `of` (the ask), `at` (the characters of its words before it), `words`, and the samples `from` and `to`, as `speaker/played` counts them; `to` once all its sound has come. Said before any of it is heard. Read by `pai-stop` and `pai-name`. It stays on the lamp (brain-v3-contract.md, 0.286)
+A piece of what `pai-speak` says, most often a sentence, and where it lies in the ask's sound: `of` (the ask), `at` (the characters of its words before it), `words`, and the samples `from` and `to`, as `speaker/played` counts them; `to` once all its sound has come; `goes_on` when it is only the first words of a sentence. Said before any of it is heard. Read by `pai-stop` and `pai-name`. It stays on the lamp (brain-v3-contract.md, 0.286)
 
 - **Published by:** `pai-speak`: each piece of what it says and where it lies in its sound, as that begins to come and once more with its end (brain-v3-contract.md)
 - **Listened to by:** pai-stop, pai-name
@@ -3363,6 +3363,7 @@ Fields of `VoiceSaying` (`crates/msgs/src/phrase.rs`):
 | `words` | string | — | Its own. |
 | `from` | integer | — | The sample of the ask's sound that its own begins at. |
 | `to` | integer (may be absent) | — | The sample it ends before; none while its sound is still coming. |
+| `goes_on` | boolean (may be absent) | — | Its sentence goes on in the next piece: the first words of an answer are made into sound by themselves, so that they are heard sooner. Where this one ends, no sentence does. |
 
 Example values (made up from the type, not from a lamp):
 

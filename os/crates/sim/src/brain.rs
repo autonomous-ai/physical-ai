@@ -1182,6 +1182,7 @@ fn tell_sound(
                         words: its.take(characters as usize).collect(),
                         from: samples(phrase_after_us(at)),
                         to: Some(samples(phrase_after_us(at + characters))),
+                        goes_on: false,
                     };
                     let _ = sound.sentences.publish_json(now_us, &sentence);
                 }

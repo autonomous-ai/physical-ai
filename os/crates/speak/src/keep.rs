@@ -124,7 +124,7 @@ pub fn parts(line: &str) -> Vec<String> {
     let mut cut = Cut::default();
     let mut parts = cut.words(line);
     parts.extend(cut.rest());
-    parts
+    parts.into_iter().map(|part| part.words).collect()
 }
 
 fn samples(bytes: &[u8]) -> Option<Vec<i16>> {

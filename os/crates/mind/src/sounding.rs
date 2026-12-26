@@ -40,7 +40,8 @@ impl Sounding {
     }
 
     /// The sentence that sounds at `now_us`: how many characters of the answer's words there are up
-    /// to its end, and how long until then. None while nothing sounds, or its end isn't known yet.
+    /// to its end, and how long until then. None while nothing sounds, or its end isn't known yet, as
+    /// while its first words sound, which are a piece by themselves.
     pub fn ends(&self, now_us: u64) -> Option<(u32, Duration)> {
         if self.to == 0 || now_us > self.end_us + JOIN_US {
             return None;
@@ -50,7 +51,8 @@ impl Sounding {
         let into_us = us(self.to).saturating_sub(self.end_us.saturating_sub(now_us));
         let this = (self.sentences.iter())
             .filter(|one| one.of == self.of)
-            .find(|one| one.to.is_none_or(|to| us(to) > into_us))?;
+            .find(|one| one.to.is_none_or(|to| us(to) > into_us))
+            .filter(|one| !one.goes_on)?;
         let left_us = us(this.to?) - into_us;
         let characters = this.at + this.words.chars().count() as u32;
         Some((characters, Duration::from_micros(left_us)))
@@ -72,6 +74,7 @@ mod tests {
             words: "é".repeat(characters),
             from: ms.0 * MS,
             to: ms.1.map(|ms| ms * MS),
+            goes_on: false,
         }
     }
 
@@ -127,6 +130,22 @@ mod tests {
             ..played("a-1", 2_500, 109 * S)
         });
         assert_eq!(sounding.ends(109 * S), None);
+    }
+
+    /// "Okay, I'm watching your" made room for another program's line, and nine seconds later came "desk
+    /// again." (the test lamp, 26 Dec 23:30): the first words of a sentence are no end of one.
+    #[test]
+    fn the_first_words_of_a_sentence_are_no_end_of_it() {
+        let mut sounding = Sounding::default();
+        sounding.plays(played("a-1", 500, 101 * S));
+        sounding.sentence(VoiceSaying {
+            goes_on: true,
+            ..sentence("a-1", 0, 24, (0, Some(900)))
+        });
+        sounding.sentence(sentence("a-1", 24, 11, (900, Some(1_700))));
+        assert_eq!(sounding.ends(101 * S), None);
+        sounding.plays(played("a-1", 1_000, 101 * S + 500_000));
+        assert_eq!(sounding.ends(101 * S + 500_000), ends(35, 700));
     }
 
     #[test]

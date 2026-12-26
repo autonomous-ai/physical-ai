@@ -12344,6 +12344,7 @@ fn the_end_of_a_sentence_is_known_though_nobody_asked_while_it_sounded() {
             words: "Then the fox slept. ".into(),
             from: from_ms * MS,
             to: Some(to_ms * MS),
+            goes_on: false,
         };
         sentences
             .publish_json(bus.now().monotonic_us, &one)

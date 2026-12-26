@@ -156,6 +156,10 @@ pub struct VoiceSaying {
     /// The sample it ends before; none while its sound is still coming.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub to: Option<u64>,
+    /// Its sentence goes on in the next piece: the first words of an answer are made into sound by
+    /// themselves, so that they are heard sooner. Where this one ends, no sentence does.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub goes_on: bool,
 }
 
 impl VoiceSaying {
