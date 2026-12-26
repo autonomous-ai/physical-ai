@@ -8839,7 +8839,8 @@ fn a_job_refused_before_dispatch_still_has_a_call() {
         args: json!({"task":"private request"}),
     };
     let result = json!({"ok":false, "why":tasks::UNDER_WAY, "going":["private work"]});
-    mind.held.did("l-1", 1, vec![(call, result)]);
+    mind.held
+        .did("l-1", 1, vec![("d-1-a1".into(), call, result)]);
     let own = [Own {
         ago: Duration::ZERO,
         theirs: false,
