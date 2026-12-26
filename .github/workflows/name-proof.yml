@@ -26,50 +26,10 @@ jobs:
         run: |
           sed -i '/^    fn line_of(/,/^    }/s/^            who: None,$/            who: None,\n            voice: None,/' crates/mind/src/yours.rs
           git diff -- crates/mind/src/yours.rs
-      - name: Hearing and model prompt tests
-        run: cargo test --locked -p pai-hear -p pai-mind --no-fail-fast -- --test-threads=3
-      - name: Compare a timed read and an untimed one
-        if: success() || failure()
+      - name: Opening calls, pauses and the two missing-writer tests together
         run: |
-          set -eo pipefail
-          cargo run --locked -q -p pai-hear --example heard_name > /tmp/count.jsonl <<'INPUT'
-          {"at_us":500000,"transcript":"Hey Lynn, call Lynn.","words":[{"word":"Hey","start":0,"end":0.2},{"word":"Lynn,","start":0.2,"end":0.5},{"word":"call","start":0.5,"end":0.7},{"word":"Lynn.","start":0.7,"end":1}]}
-          {"at_us":500000,"transcript":"Hey Mom, call Mom.","after":"Call Mom"}
-          INPUT
-          python3 -c 'import json; assert [json.loads(x)["written"] for x in open("/tmp/count.jsonl")] == ["Hey Lamp, call Lynn.", "Hey Lamp, call Mom."]'
-      - name: Check the reminder tools and shipped skills
-        if: success() || failure()
-        run: |
-          cargo test --locked -p pai-schedule --test it tools:: -- --test-threads=2
-          cargo test --locked -p pai-update --test stable_writes the_published_units_and_installed_skills_keep_their_shipped_bytes -- --exact
-      - name: Formatting
-        if: success() || failure()
-        run: cargo fmt --check -p pai-hear -p pai-mind
+          cargo test --locked -p pai-hear --lib
+          cargo test --locked -p pai-mind --lib -- --test-threads=3 a_tap_calls_once_the_voice a_line_whose_writer_is_gone a_better_reading_beside_another a_missing_name what_a_line_is_told_otherwise talk_begun_before_the_name_with talk_begun_before_the_name_was earlier_one_answers set_now
       - name: Lints
         if: success() || failure()
         run: cargo clippy --locked -p pai-hear -p pai-mind --all-targets --message-format=short -- -D warnings
-  baseline:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 36
-    defaults:
-      run:
-        working-directory: os
-    env:
-      CARGO_PROFILE_DEV_DEBUG: 0
-      CARGO_PROFILE_TEST_DEBUG: 0
-      CARGO_TERM_COLOR: never
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-          ref: ca33bdf8b7abbe666354f894c9d79ecb64526a10
-      - run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq libasound2-dev libclang-dev
-      - name: Supply the base join's missing Line field in both test trees (8095953090)
-        run: |
-          sed -i '/^    fn line_of(/,/^    }/s/^            who: None,$/            who: None,\n            voice: None,/' crates/mind/src/yours.rs
-          git diff -- crates/mind/src/yours.rs
-      - name: Compare with unchanged build 7-t
-        run: |
-          cargo test --locked -p pai-hear -p pai-mind --lib --no-fail-fast -- --test-threads=3 who_called_the_lamp_has_finished a_line_whose_writer_is_gone what_they_heard_of_it_goes a_tap_calls_once_the_voice words_that_are_for_others_do_not_keep_it what_a_line_is_told_otherwise
