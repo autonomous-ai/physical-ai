@@ -398,7 +398,7 @@ fn what_is_said_again_is_one_thing_of_the_last_time_for_whoever_said_it() {
 #[test]
 fn what_the_talk_keeps_is_kept_whole_or_not_at_all() {
     let _turn = one_store_at_a_time();
-    let dir = PathBuf::from(format!("/tmp/lmw{}", std::process::id()));
+    let dir = PathBuf::from(format!("/tmp/lmholds{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     let scratch = Scratch(dir.clone());
     fs::DirBuilder::new().mode(0o700).create(&dir).unwrap();
