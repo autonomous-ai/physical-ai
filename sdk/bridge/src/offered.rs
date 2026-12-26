@@ -5,7 +5,7 @@
 use crate::channels::{CLIENT_TYPE, UNDECLARED, never_offered};
 
 /// The lamp's topics that programs are offered, in order.
-pub const OFFERED: [&str; 172] = [
+pub const OFFERED: [&str; 171] = [
     "account/state",
     "act/now",
     "act/progress",
