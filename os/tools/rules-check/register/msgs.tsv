@@ -1,3 +1,4 @@
+msgs/act_holds.rs ActHolds::ENDS_KEPT	plumbing	how many told ends a part's list keeps for who asks late, so that the message has a size; an open ask is never left out for it
 msgs/agent_step.rs AGENT_STEP_MOST_AGENT_BYTES	plumbing	an agent's id is a UUID or Harness's cloud id: longer is no id, and is left out
 msgs/agent_step.rs AGENT_STEP_MOST_NAME_BYTES	plumbing	a tool's plain name: longer is more than a name, and is left out, never cut
 msgs/arbitration.rs Claim::SOURCE_MOST	plumbing	The longest name an asker may have in a claim: the check's own 64, now named so that pai-act checks a name the same way.

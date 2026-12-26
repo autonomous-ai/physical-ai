@@ -356,6 +356,10 @@ fn outcome_told(outcome: &RobotOutcome, run: &str, now_us: u64, fresh: &mut Fres
     if outcome.who == Actor::Voice && matches!(outcome.outcome, Went::Did | Went::Cut) {
         return;
     }
+    // An end can be told twice (contract 0.336), and it is one act.
+    if fresh.did.iter().any(|did| did.ask == outcome.ask) {
+        return;
+    }
     let mut went = named(&outcome.outcome);
     if let Some(why) = &outcome.why {
         went.push_str(&format!(", {why}"));
@@ -1587,7 +1591,11 @@ mod tests {
         }))
         .unwrap();
         danced.check().unwrap();
-        outcome_told(&danced, "run", 9, &mut fresh);
+        // Told twice, it was done once.
+        for _ in 0..2 {
+            outcome_told(&danced, "run", 9, &mut fresh);
+        }
+        assert_eq!(fresh.did.len(), 8);
         assert_eq!(
             fresh.did.last().unwrap().went,
             "did; its light failed, not_reached, your ask"

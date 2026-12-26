@@ -851,6 +851,25 @@ impl Outcomes {
         self.ends.tell(value.at_us, value)
     }
 
+    /// `ask` is the body's from here on, until its end is told: before it plays and before the yes.
+    /// Whether its asker still waits for one.
+    fn takes(
+        &self,
+        ask: &BodyMoveRequest,
+        name: &str,
+        now: u64,
+        deadline: std::time::Instant,
+    ) -> bool {
+        let held = pai_msgs::ActHeldAsk {
+            id: ask.id.clone(),
+            cause: ask.cause.clone(),
+            who: Actor::Body,
+            what: named(name),
+            at_us: self.scene.as_ref().map_or(now, |scene| scene.now().0),
+        };
+        self.ends.holds().takes(held, deadline)
+    }
+
     /// The move of `active`, which began to play at `since`: told once for each ask.
     fn started(&mut self, active: &Active, since: u64) {
         let ask = (active.ask.id.as_str(), active.ask.cause.as_deref());
@@ -1231,7 +1250,13 @@ impl Door {
                                     .until
                                     .store(ask.claim.until_us, Ordering::Release);
                                 deadlines[index].owner.store(key, Ordering::Release);
-                                if send.try_send(motion).is_err() {
+                                let in_time = outcomes.borrow().takes(
+                                    &ask,
+                                    motion.0.name,
+                                    now,
+                                    request.deadline,
+                                );
+                                if !in_time || send.try_send(motion).is_err() {
                                     deadlines[index].finish(key);
                                     return Err(REFUSED);
                                 }

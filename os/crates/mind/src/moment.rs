@@ -1394,16 +1394,41 @@ pub fn serve(
         crate::bus_door::SOURCE,
         &callers(),
     )?;
-    serve_on(server, mind, runtime, stop)
+    // What the last one was wording is nobody's now: a talk that is off the list with no decision
+    // told was lost with it (contract 0.336).
+    let (holds, _) = pai_ipc::act_ends::Holds::on(bus, crate::bus_door::SOURCE)?;
+    holds.clear()?;
+    serve_with(server, mind, runtime, stop, Some(holds))
+}
+
+/// A talk on the mind's list, struck off once its decision is told, however that went.
+struct Worded(pai_ipc::act_ends::Holds, String);
+
+impl Drop for Worded {
+    fn drop(&mut self) {
+        if let Err(error) = self.0.over(&self.1) {
+            eprintln!("pai-mind: a talk still stands on the list: {error}");
+        }
+    }
 }
 
 /// [`serve`] on a server already bound: the tests' seam, as a test names its caller through the
 /// bus's `bind_private_for_test` (off Linux no kernel names one).
 pub fn serve_on(
+    server: Server,
+    mind: Arc<Mind>,
+    runtime: tokio::runtime::Handle,
+    stop: &AtomicBool,
+) -> io::Result<()> {
+    serve_with(server, mind, runtime, stop, None)
+}
+
+fn serve_with(
     mut server: Server,
     mind: Arc<Mind>,
     runtime: tokio::runtime::Handle,
     stop: &AtomicBool,
+    holds: Option<pai_ipc::act_ends::Holds>,
 ) -> io::Result<()> {
     let (done_tx, done_rx) = std::sync::mpsc::channel::<(Request, Result<Value, String>)>();
     while !stop.load(Ordering::SeqCst) {
@@ -1440,6 +1465,23 @@ pub fn serve_on(
                 continue;
             }
         };
+        let talk = asked.talk.as_ref().map(|talk| talk.id.clone());
+        let held = holds.as_ref().zip(talk).map(|(holds, id)| {
+            let ask = pai_msgs::ActHeldAsk {
+                id: id.clone(),
+                cause: None,
+                who: pai_msgs::Actor::Voice,
+                what: "talk".to_owned(),
+                at_us: pai_bus::monotonic_us(),
+            };
+            let in_time = holds.takes(ask, request.deadline);
+            (Worded(holds.clone(), id), in_time)
+        });
+        if held.as_ref().is_some_and(|(_, in_time)| !in_time) {
+            // Its asker takes it for nobody's by now.
+            let _ = server.reply(request, Err("too_late".into()));
+            continue;
+        }
         // The choice's deadline, from its ask's stamp on the bus: the request's own expiry, less
         // the life the choice gave the call, is when it was sent.
         let sent = request
@@ -1450,6 +1492,7 @@ pub fn serve_on(
         let by = sent + Duration::from_millis(u64::from(asked.deadline_ms));
         let (mind, done) = (mind.clone(), done_tx.clone());
         runtime.spawn(async move {
+            let _held = held;
             let mut request = Some(request);
             let answer = move |taken: Taken| {
                 if let Some(request) = request.take() {

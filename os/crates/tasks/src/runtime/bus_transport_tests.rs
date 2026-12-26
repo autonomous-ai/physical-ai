@@ -323,19 +323,34 @@ fn each_run_ask_ends_with_one_outcome() {
 }
 
 /// Work begun before the tasks part began again ends its ask as it ends, once, under the ask's own id.
+/// An ask that never became work ends as the part begins.
 #[test]
 fn work_from_before_a_restart_ends_its_ask() {
     let dir = tempfile::tempdir_in("/tmp").unwrap();
     let bus = Bus::new(dir.path()).unwrap();
     let mut acts = pai_ipc::act_ends::subscribe(&bus, "test").unwrap();
     let (mut bridge, current) = fixture(&bus);
-    let (owner, _asked) = mpsc::sync_channel(1);
-    bridge.take_up(vec![crate::engine::OpenAsk {
+    let (owner, begun) = mpsc::sync_channel(1);
+    let left = ["d-0", "d-1"].map(|id| pai_msgs::ActHeldAsk {
+        id: id.into(),
+        cause: Some("l-7".into()),
+        who: Actor::Tasks,
+        what: "run".into(),
+        at_us: 4,
+    });
+    let open = vec![crate::engine::OpenAsk {
         ask: "d-1".into(),
         cause: Some("l-7".into()),
         task: 7,
         line_us: 5,
-    }]);
+    }];
+    bridge.take_up(open, left.into());
+    let end: pai_msgs::ActProgress = acts.recv(WAIT).unwrap().unwrap().parse().unwrap();
+    assert_eq!(
+        (end.id.as_str(), end.status, end.why.as_deref()),
+        ("d-0", pai_msgs::ActStatus::Failed, Some("not_known"))
+    );
+    let never = end;
     let is = |state| {
         let mut report = current.lock().unwrap();
         report.actions.insert(7, (state, None));
@@ -352,6 +367,14 @@ fn work_from_before_a_restart_ends_its_ask() {
         ("d-1", Some("l-7"), Some(7), pai_msgs::ActStatus::Done)
     );
     assert!(acts.recv(Duration::from_millis(20)).unwrap().is_none());
+    // Asked again after its end, under its own number: it is told that end again, and nothing is begun.
+    let mut around = Around::on(&bus);
+    around.gate(&[]);
+    around.ask("d-0", "talk", Some("l-7"));
+    bridge.tick(&owner, &current);
+    let again: pai_msgs::ActProgress = acts.recv(WAIT).unwrap().unwrap().parse().unwrap();
+    assert_eq!(again, never);
+    assert!(begun.try_recv().is_err());
 }
 
 /// What a start is weighed by, said as its writers say it.

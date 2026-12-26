@@ -2190,6 +2190,8 @@ struct RunAsk {
     answer: mpsc::Sender<serde_json::Value>,
     /// As it reached the main loop.
     since: Instant,
+    /// Until when its asker waits for the answer.
+    deadline: Instant,
 }
 
 /// The program's side of the impulses: what is raised, the `skills/run`
@@ -2263,6 +2265,7 @@ impl ImpulseSide {
                                 body: request.body.clone(),
                                 answer,
                                 since: Instant::now(),
+                                deadline: request.deadline,
                             };
                             if asks_in.send(ask).is_err() {
                                 return;
@@ -2393,6 +2396,25 @@ impl ImpulseSide {
         let at_us = clock::stamp_us().max(1);
         let told = pai_skills::impulses::dropped_outcome(id, what, why, by, at_us);
         self.tell_outcome(at_us, &told);
+    }
+
+    /// `ask` is this part's from here on, until its end is told. Whether its asker still waits.
+    fn takes(&self, ask: &RunAsk) -> bool {
+        if ask.body["id"]
+            .as_str()
+            .is_none_or(|id| !pai_msgs::is_id(id))
+        {
+            return true;
+        }
+        let asked = Asked::of(&ask.body, ask.body["impulse"].as_str());
+        let held = pai_msgs::ActHeldAsk {
+            id: asked.ask,
+            cause: asked.cause.filter(|cause| pai_msgs::is_id(cause)),
+            who: pai_msgs::Actor::Skills,
+            what: "run".into(),
+            at_us: clock::stamp_us().max(1),
+        };
+        self.outcomes.holds().takes(held, ask.deadline)
     }
 
     /// A `skills/run` ask refused (`answer` not `accepted`), told at once:
@@ -3356,7 +3378,15 @@ fn impulse_turn(engine: &mut Engine, runs: &mut Runs, out: &mut Publisher, runne
             }
         }
         let mut asks = std::mem::take(&mut side.waiting);
-        asks.extend(side.asks.try_iter());
+        while let Ok(ask) = side.asks.try_recv() {
+            if side.takes(&ask) {
+                asks.push(ask);
+                continue;
+            }
+            let answer = json!({"accepted": false, "why": "too_late"});
+            side.told_refused(&ask.body, &answer);
+            let _ = ask.answer.send(answer);
+        }
         for ask in asks {
             if side.waits(&ask, runs) {
                 side.waiting.push(ask);
@@ -6511,11 +6541,11 @@ impl RunOver {
     }
 }
 
-/// A move of the run's asked of `pai-act`, which tells its one end on `robot/outcome` under the ask's
+/// A move of the run's asked of `pai-act`, which tells its one end on `act/progress` under the ask's
 /// id. A move that waits for its turn is under way too.
 struct Sent {
     id: String,
-    /// `robot/outcome`, subscribed to before the ask.
+    /// `act/progress`, subscribed to before the ask.
     ends: Option<Subscriber>,
     /// The `pai-act` that took it, by the boot `act/now` is said under, once it is known.
     layer: Option<String>,
@@ -6533,8 +6563,7 @@ impl Sent {
         let name = format!("skills_move_{number}");
         Self {
             id: pai_ipc::actions_call::call_id("skill"),
-            ends: bus
-                .subscribe_typed(ActProgress::TOPIC, &name, ActProgress::TYPE)
+            ends: pai_ipc::act_ends::subscribe(bus, &name)
                 .map_err(|error| eprintln!("pai-skills: act/progress not subscribed to: {error}"))
                 .ok(),
             layer: None,

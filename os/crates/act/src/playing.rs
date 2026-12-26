@@ -575,6 +575,7 @@ impl Playing {
 mod tests {
     use super::*;
     use pai_bus::{Bus, service::Server};
+    use pai_ipc::act_ends::ActEnds;
     use pai_msgs::{ActLibrary, ActSort, ActStatus, GateStop, RobotOutcome};
     use serde_json::{Value, json};
     use std::path::PathBuf;
@@ -674,7 +675,7 @@ mod tests {
             std::thread::sleep(Duration::from_millis(2));
         }
 
-        fn until(&mut self, what: &str, so: impl Fn(&Self) -> bool) {
+        fn until(&mut self, what: &str, mut so: impl FnMut(&Self) -> bool) {
             let from = Instant::now();
             while !so(self) {
                 assert!(from.elapsed() < Duration::from_secs(15), "never: {what}");
@@ -823,7 +824,11 @@ mod tests {
         let kept = ActNow {
             voice: pai_msgs::ActQueue {
                 now: Some(of("t1", ActionKind::Talk)),
-                waiting: vec![of("t2", ActionKind::Talk), answer],
+                waiting: vec![
+                    of("t2", ActionKind::Talk),
+                    of("t3", ActionKind::Talk),
+                    answer,
+                ],
             },
             skills: pai_msgs::ActQueue {
                 now: Some(of("s1", ActionKind::Skill)),
@@ -839,6 +844,14 @@ mod tests {
         last.publish_json(pai_ipc::monotonic_us(), &kept).unwrap();
         let begun = Act::open(&next, Box::new(|line| eprintln!("{line}"))).unwrap();
         assert_eq!(begun.left, Some(kept.clone()));
+        // One it had ended, with no time left to say on `act/now` that it is gone.
+        let its_end = Ended {
+            ask: "t3".to_owned(),
+            cause: None,
+            who: pai_msgs::Actor::Voice,
+            what: "talk".to_owned(),
+        };
+        lamp.act.end(its_end, Went::Dropped, "busy", 9);
         lamp.act.left = Some(kept);
         for _ in 0..5 {
             lamp.turn();
@@ -850,6 +863,8 @@ mod tests {
         }
         let never = (Went::Dropped, Some("not_known".to_owned()));
         assert_eq!(lamp.end_of("t2"), [never], "it waited");
+        let busy = (Went::Dropped, Some("busy".to_owned()));
+        assert_eq!(lamp.end_of("t3"), [busy], "as it was told, and no other");
         for its in [its.as_str(), "s1", "line-1"] {
             assert_eq!(
                 lamp.end_of(its),
@@ -875,37 +890,129 @@ mod tests {
         }
     }
 
-    /// A body that dies tells no end. Once another one says `body/now`, the move it had ends as not
-    /// known, an act's as a move asked by itself, and the lamp's next move goes.
+    fn body_door(bus: &Bus) -> Server {
+        let caller = pai_bus::caller::Caller {
+            pid: 1,
+            uid: 0,
+            unit: Some("pai-act.service".into()),
+        };
+        let from = [pai_bus::Writer::new("pai-act.service", "root")];
+        Server::bind_for_test(bus, "body/move", "pai_msgs/BodyMove", "body", &from, caller).unwrap()
+    }
+
+    fn a_move(asked: &pai_bus::service::Request) -> pai_msgs::ActHeldAsk {
+        pai_msgs::ActHeldAsk {
+            id: asked.body["id"].as_str().unwrap().to_owned(),
+            cause: asked.body["cause"].as_str().map(str::to_owned),
+            who: pai_msgs::Actor::Body,
+            what: "move.nod".to_owned(),
+            at_us: 1,
+        }
+    }
+
+    /// A body that dies tells no end: the next one ends what it left, by its list. A move asked by
+    /// itself and an act's end once, and the lamp's next move goes. Whether its yes arrived makes no
+    /// difference.
     #[test]
     fn a_move_whose_body_started_again_ends() {
-        let mut lamp = Lamp::new("b7", SWAYS);
-        let bus = Bus::new(lamp.root.join("bus")).unwrap();
-        let body = || {
-            let (now, plays) = (pai_ipc::monotonic_us(), pai_msgs::BodyNow::declaration());
-            let mut said = bus
-                .publisher_declared(pai_msgs::BodyNow::TOPIC, &plays, "body")
-                .unwrap();
-            let nothing = json!({"ask": null, "reflex": null, "since_us": now});
-            said.publish_json(now, &nothing).unwrap();
-        };
-        lamp.until("the list", |lamp| lamp.act.library.has("sway"));
-        body();
-        for (id, kind, what, sent) in [("m1", "body", "nod", 1), ("a1", "act", "sway", 2)] {
-            lamp.ask(id, kind, what);
-            lamp.until("its move", |lamp| lamp.moves() == sent);
-            let its = lamp.move_id(sent - 1);
+        for (name, says_yes) in [("yes", true), ("noyes", false)] {
+            let mut lamp = Lamp::without_a_body(name, SWAYS);
+            let bus = Bus::new(lamp.root.join("bus")).unwrap();
+            let mut door = body_door(&bus);
+            let starts = || ActEnds::on(&bus, "body").unwrap();
+            let mut body = Some(starts());
+            lamp.until("the list", |lamp| lamp.act.library.has("sway"));
+            for (id, kind, what) in [("m1", "body", "nod"), ("a1", "act", "sway")] {
+                lamp.ask(id, kind, what);
+                let mut asked = None;
+                lamp.until("its move", |_| {
+                    asked = door.recv(Duration::ZERO).unwrap();
+                    asked.is_some()
+                });
+                let asked = asked.unwrap();
+                let its = a_move(&asked);
+                let move_id = its.id.clone();
+                let ends = body.as_ref().unwrap();
+                assert!(ends.holds().takes(its, asked.deadline));
+                if says_yes {
+                    door.reply(asked, Ok(json!({"accepted": true}))).unwrap();
+                }
+                let waited = std::time::Instant::now();
+                while waited.elapsed() < crate::ACT_WAIT + Duration::from_millis(300) {
+                    lamp.turn();
+                }
+                assert_eq!(lamp.end_of(&move_id), [], "its body has it");
+                drop(body.take());
+                body = Some(starts());
+                lamp.until("its end", |lamp| !lamp.end_of(id).is_empty());
+                let not_known = (Went::Failed, Some("not_known".to_owned()));
+                assert_eq!(lamp.end_of(&move_id), [not_known], "told once");
+                lamp.until("the head is free", |lamp| {
+                    lamp.act.turns.now().head.now.is_none()
+                });
+            }
+        }
+    }
+
+    /// The yes to a move never came. What became of it is known all the same, whatever the order in
+    /// which its body did, told and struck off, and the asker looked (Rooms A's cases, for 0.336).
+    #[test]
+    fn a_move_with_no_answer_ends_as_it_went() {
+        #[derive(Clone, Copy, Debug, PartialEq)]
+        enum Body {
+            NeverHadIt,
+            DidItBeforeTheLook,
+            DoesItAfterTheLook,
+        }
+        let cases = [
+            (Body::NeverHadIt, Went::Dropped),
+            (Body::DidItBeforeTheLook, Went::Did),
+            (Body::DoesItAfterTheLook, Went::Did),
+        ];
+        for (nth, (how, went)) in cases.into_iter().enumerate() {
+            let mut lamp = Lamp::without_a_body(&format!("n{nth}"), SWAYS);
+            let bus = Bus::new(lamp.root.join("bus")).unwrap();
+            let mut door = body_door(&bus);
+            let mut body = ActEnds::on(&bus, "body").unwrap();
+            lamp.ask("m1", "body", "nod");
+            let mut asked = None;
+            lamp.until("the move", |_| {
+                asked = door.recv(Duration::ZERO).unwrap();
+                asked.is_some()
+            });
+            let asked = asked.unwrap();
+            let its = a_move(&asked);
+            let did = Ended {
+                ask: its.id.clone(),
+                cause: its.cause.clone(),
+                who: its.who,
+                what: its.what.clone(),
+            }
+            .outcome(Went::Did, "", 5);
+            if how != Body::NeverHadIt {
+                assert!(body.holds().takes(its, asked.deadline));
+            }
+            if how == Body::DidItBeforeTheLook {
+                body.tell(5, &did).unwrap();
+            }
+            // The asker's thread looks while its loop is busy elsewhere: nothing is read meanwhile.
+            std::thread::sleep(crate::ACT_WAIT + Duration::from_millis(200));
             for _ in 0..20 {
                 lamp.turn();
             }
-            assert_eq!(lamp.end_of(&its), [], "its body is there");
-            body();
-            lamp.until("its end", |lamp| !lamp.end_of(id).is_empty());
-            let not_known = (Went::Failed, Some("not_known".to_owned()));
-            assert_eq!(lamp.end_of(&its), [not_known], "told once");
-            lamp.until("the head is free", |lamp| {
-                lamp.act.turns.now().head.now.is_none()
-            });
+            if how == Body::DoesItAfterTheLook {
+                assert_eq!(lamp.end_of("m1"), [], "its body has it");
+                body.tell(5, &did).unwrap();
+            }
+            for _ in 0..20 {
+                lamp.turn();
+            }
+            let ends = lamp.end_of("m1");
+            assert_eq!(ends.len(), 1, "{how:?}: {ends:?}");
+            assert_eq!(ends[0].0, went, "{how:?}");
+            assert!(lamp.act.turns.now().head.now.is_none(), "{how:?}");
+            // One that is taken past its time says so, and isn't done.
+            assert!(!body.holds().takes(a_move(&asked), asked.deadline));
         }
     }
 

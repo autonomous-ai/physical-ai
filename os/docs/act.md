@@ -95,7 +95,9 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
   - `world/state`'s `signals.mind`: whether the mind can think
     ([below](#a-lamp-nobody-can-think-for));
   - `world/state`, and `light/state`, the person's own light: what a `dim` goes down from;
-  - `call/verdict` from `pai-mind` alone, and the ends on `act/progress`.
+  - `call/verdict` from `pai-mind` alone, and the ends on `act/progress`;
+  - `act/holds/<part>`, what each part has: when a call got no answer, and while a talk is open
+    ([0.336](contract/0.336.md)). Held, its part tells the end. Ended already, that is its end. On no list, with no end told since, it ends here.
 - **It writes:** `body/move`, `light/request`, the talker's `mind/moment`
   `talk`, `skills/run`, `tasks/stop`, plus `act/turns`, what became of each request,
   `act/now`, what holds the head, the voice and the skills and what waits for
@@ -384,19 +386,21 @@ before that.
     `say`). `did` when each was, else as the first that wasn't, so one cut by
     a stop is `cut`, by the `person`, and one whose rest was dropped is `cut`
     too. It ends by its own asks alone: how another talk went says nothing of
-    it. A voice that began again (another `boot` on `voice/now`) tells no end
-    of what the last one had: that is `failed`, `not_known`, or `cut` when words
-    before it were said. A talker that began again names no more asks, so the
-    last one's talk ends as its first words do. One the talker
-    gave no answer for may still be said: it ends as `mind/decision`, which
-    names it as its cause, and the voice tell.
-  - An ask whose part never had it: `dropped`, `not_there`, `not_allowed` or `busy`.
+    it. An ask no voice has (`act/holds/<part>`) and whose end wasn't told is
+    `not_known`: the talk is `failed`, or `cut` when words before it were said.
+    A talker that hasn't the talk any more and told no decision names no more
+    asks, so it ends as its first words do. One the talker gave no answer for
+    may still be said: it ends as `mind/decision`, which names it as its cause,
+    and the voice tell.
+  - An ask no part has once its time for an answer is over, and whose end wasn't told: `dropped`,
+    `no_answer`, `not_there`, `not_allowed` or `busy` (0.336). One a part has is taken, though its yes
+    never came. One the voice says no to, the voice ends.
+  - A light asked for that nobody has when its claim is over: `dropped`, `no_answer`.
   - What the last `pai-act` left open, by the `act/now` it kept: `not_known`, what waited
     `dropped`, a talk or an act under way `failed`.
   - A light that could not be sent: `failed`, `not_sent`.
-  - A move the body took and can't tell the end of any more: `failed`, `not_known`, once `body/now`
-    comes from another body than the one that took it, or has not been said for as long as it is
-    good for. A body that is stopped ends its moves itself; one that dies doesn't.
+  - Not a move the body took: a body that is stopped ends its moves itself, and one that died leaves
+    them on its list, where the next one ends them as it starts: `failed`, `not_known`. So do the other parts.
   - Work that never reached `pai-tasks`' run: `dropped`, `run`, with its code. Work that did, it tells.
   - What `pai-skills`, `pai-actions` and `pai-body` take or refuse, they tell:
     a move refused at the body's door ends as `dropped`, with the reply's why.
