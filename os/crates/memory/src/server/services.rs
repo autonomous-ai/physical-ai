@@ -490,8 +490,8 @@ impl Server {
                 }
                 (true, Some(page), Some(pages)) => match page {
                     Page::Asked => {
-                        let owner = pages.owner_name();
-                        crate::asked::page(store, owner.as_deref(), clock())
+                        let owner = self.who_set_up();
+                        crate::asked::page(store, owner.as_ref(), clock())
                             .ok_or_else(|| "failed".to_owned())
                     }
                     Page::AskedByAll => {

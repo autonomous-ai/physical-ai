@@ -484,13 +484,28 @@ fn what_was_asked_of_the_lamp_is_kept_for_that_person_until_they_take_it_back() 
         Operation::Remember,
         keep(Some(&ana), "Call me Ana, not Banana."),
     );
-    let page = |store: &mut Days, owner| crate::asked::page(store, owner, NOW).unwrap().text;
+    let page = |store: &mut Days, owner: Option<&crate::told::Owner>| {
+        crate::asked::page(store, owner, NOW).unwrap().text
+    };
+    let typed = (ana.clone(), Some("Ana".to_owned()));
     let rooms = "- somebody here: Keep answers short.\n";
     assert_eq!(
-        page(&mut store, Some("Ana")),
+        page(&mut store, Some(&typed)),
         format!("- the person you live with: Call me the person, not Banana.\n{rooms}")
     );
     assert_eq!(page(&mut store, None), rooms);
+    // Known by their own word (contract 0.366), with a name for the eyes or none; and what they asked
+    // before the eyes knew their face stands there too.
+    let theirs = "- the person you live with: Never tell them the weather.\n\
+                  - the person you live with: Be a pirate.\n";
+    let unnamed = (PERSON.to_owned(), None);
+    assert_eq!(page(&mut store, Some(&unnamed)), format!("{theirs}{rooms}"));
+    let named = (PERSON.to_owned(), Some("Ana".to_owned()));
+    let both = page(&mut store, Some(&named));
+    assert!(
+        both.contains(theirs) && both.contains("Call me the person"),
+        "{both}"
+    );
     // One for a time is told until the clock is past it, and by nobody after.
     let quiet = Keep::of(Some(&ana), NOW, "Say nothing until noon.").unwrap();
     let quiet = serde_json::to_value(quiet.until(Some(NOW + 60_000))).unwrap();
@@ -498,7 +513,7 @@ fn what_was_asked_of_the_lamp_is_kept_for_that_person_until_they_take_it_back() 
     for (at, holds) in [(NOW, true), (NOW + 59_999, true), (NOW + 60_000, false)] {
         let list = crate::asked::list(&mut store, Some(&ana), at).unwrap();
         let theirs = list.iter().any(|one| one.text == "Say nothing until noon.");
-        let page = crate::asked::page(&mut store, Some("Ana"), at).unwrap();
+        let page = crate::asked::page(&mut store, Some(&typed), at).unwrap();
         assert_eq!(
             (theirs, page.text.contains("Say nothing until noon.")),
             (holds, holds)
