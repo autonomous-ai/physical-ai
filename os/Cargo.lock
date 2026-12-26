@@ -3159,6 +3159,7 @@ dependencies = [
  "libc",
  "pai-body",
  "pai-bus",
+ "pai-care",
  "pai-env",
  "pai-expression",
  "pai-ipc",
