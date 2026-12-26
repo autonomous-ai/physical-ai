@@ -5,6 +5,10 @@ use std::collections::{BTreeMap, VecDeque};
 
 /// Two prints with a cosine under this are two voices' (`docs/same-voice.md`, on lamp-4ace's recordings).
 pub const DIFFERENT_BELOW: f32 = 0.30;
+/// And from this one on they are one voice's. Between the two the model can't tell, and nothing is said. On a lamp's `mic2`
+/// (26 Dec 2026, 34 lines, 11 computer voices) two voices were 0.44 alike or less in 95 of 100 pairs, one voice 0.37 or
+/// more in 90.
+pub const SAME_FROM: f32 = 0.45;
 /// How many prints are kept: as many as `world/state` tells of what happened, so a number lasts as long as a line anybody
 /// can still be told with it.
 const KEPT: usize = pai_msgs::WorldHappened::ENTRIES_MOST;
@@ -21,7 +25,8 @@ pub struct Lately {
 impl Lately {
     /// Whose voice `print` is: the likest of those heard lately, or, plainly another than all of them, a new one. A voice
     /// is as like as all its lines are, on average: held against its likest line, the next person is taken for it more
-    /// often the longer somebody talks (Reviewer 4 on #12964, 26 Dec). None for a print that can't be held against them.
+    /// often the longer somebody talks (Reviewer 4 on #12964, 26 Dec). None where that isn't plain either way, and for a
+    /// print that can't be held against them.
     pub fn number(&mut self, print: Vec<f32>, now_us: u64) -> Option<u64> {
         let mut voices: BTreeMap<u64, (f32, f32)> = BTreeMap::new();
         for (voice, kept) in &self.prints {
@@ -34,7 +39,8 @@ impl Lately {
             .map(|(voice, (sum, lines))| (voice, sum / lines))
             .max_by(|(_, a), (_, b)| a.total_cmp(b));
         let voice = match likest {
-            Some((voice, like)) if like >= DIFFERENT_BELOW => voice,
+            Some((voice, like)) if like >= SAME_FROM => voice,
+            Some((_, like)) if like >= DIFFERENT_BELOW => return None,
             None if !self.prints.is_empty() => return None,
             _ => {
                 self.newest = now_us.max(self.newest.saturating_add(1));
@@ -71,6 +77,16 @@ mod tests {
         assert_eq!(lately.number(at(90.0), 200), Some(200));
         assert_eq!(lately.number(at(10.0), 300), Some(100));
         assert_eq!(lately.number(at(95.0), 400), Some(200));
+    }
+
+    /// 0.30 is 72.5 degrees here, and 0.45 is 63.3.
+    #[test]
+    fn a_print_neither_plainly_the_voice_nor_plainly_another_has_no_number() {
+        let mut lately = Lately::default();
+        assert_eq!(lately.number(at(0.0), 100), Some(100));
+        assert_eq!(lately.number(at(68.0), 200), None);
+        assert_eq!(lately.number(at(62.0), 300), Some(100));
+        assert_eq!(lately.number(at(-75.0), 400), Some(400));
     }
 
     #[test]
