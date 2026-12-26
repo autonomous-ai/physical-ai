@@ -18733,6 +18733,33 @@ async fn everything(
     (stage, given.collect())
 }
 
+/// Whoever speaks after the answer cannot become the person who set the lamp up.
+#[tokio::test]
+async fn the_setup_answer_is_theirs_even_when_somebody_else_spoke_last() {
+    for (words, judged, yes) in [("Yes, I did.", "yes", true), ("No, I didn't.", "no", false)] {
+        let stage = Stage::default().answering(acts::MEMORY_REMEMBER, Ok(json!({"ok": true})));
+        let (mind, _, senses, stage) = remembering(
+            vec![
+                Turn::says(&[]).calling(crate::set_up::NAME, json!({})),
+                Turn::says(&["Was it you who set me up? "]),
+                Turn::says(&["One moment."]),
+                Turn::says(&[judged]),
+                Turn::says(&["I see."]),
+            ],
+            stage,
+        );
+        senses.nobodys.store(true, Ordering::SeqCst);
+        hear(&mind, from("7", "Hello.")).await;
+        hear(&mind, ana_then_ben(words, "What's the time?")).await;
+        let asks = stage.asked();
+        assert_eq!(asks.len(), 1, "{words}");
+        assert_eq!(
+            asks[0].2,
+            json!({"op": "set_up", "person": ANA, "yes": yes})
+        );
+    }
+}
+
 /// Who set the lamp up (contract 0.366): while nobody knows, the talk is told so and may ask whoever it
 /// knows. Their own yes is kept under memory's id of them, and so is their no; a yes nobody asked for,
 /// somebody else's, or one to something else keeps nothing. Once it is known there is nothing to ask.
