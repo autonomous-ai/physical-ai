@@ -3361,6 +3361,71 @@ mod tests {
 
     /// #3987: a recall, legacy or with #2176's fields, carries a kept
     /// thing's day as `kept` does, and none on an undated one.
+    /// "What did I tell you to remember yesterday?" shares no word with what it asks for: what was
+    /// kept is found by its day, beside the talk that has the word. By no other day, by no words
+    /// alone, and never what is another person's own.
+    #[test]
+    fn what_was_kept_is_found_by_its_day_whatever_the_words() {
+        const DAY: u64 = 86_400_000;
+        let (_scratch, mut store) = Scratch::new("kept-by-its-day");
+        let (sam, mia) = ("p-0123456789abcdef", "p-fedcba9876543210");
+        let send = |store: &mut Days, request: Value| -> Value {
+            let line = answer(store, request.to_string().as_bytes(), NOW).line;
+            let told: Value = serde_json::from_str(&line).unwrap();
+            assert_eq!(told["ok"], true, "{request} {told}");
+            told
+        };
+        let kept = |person: Option<&str>, at: u64, text: &str| {
+            let mut keep = json!({"op":"remember","at_unix_ms":at,"text":text});
+            if let Some(person) = person {
+                keep["person"] = json!(person);
+            }
+            keep
+        };
+        let said = |at: u64, heard: &str| json!({"op":"append","at_unix_ms":at,"heard":heard,"said":"Okay."});
+        let yesterday = NOW - DAY;
+        for request in [
+            kept(None, yesterday - DAY, "The plumber has the spare key"),
+            said(yesterday, "remember that the blue box is Lan's"),
+            kept(None, yesterday + 1, "The blue box is Lan's"),
+            kept(Some(sam), yesterday + 2, "Water the fern on Sundays"),
+            kept(Some(mia), yesterday + 3, "The gift is under the stairs"),
+            said(yesterday + 4, "how tall is a giraffe"),
+            kept(None, NOW, "Buy oat milk"),
+        ] {
+            send(&mut store, request);
+        }
+        let find = |store: &mut Days, person: &str, days: Option<(&str, &str)>, first: bool| {
+            let mut ask = json!({"op":"recall","person":person,"query":"remember","fused":true,
+                "with_room":true,"limit":200,"max_bytes":32768,"recall_v2":true,"stem":true,
+                "told_first":true,"words_first":first});
+            if let Some((from, to)) = days {
+                ask["day_from"] = json!(from);
+                ask["day_to"] = json!(to);
+            }
+            let found = send(store, ask);
+            let words = |entry: &Value| {
+                let words = entry["text"].as_str().or(entry["heard"].as_str());
+                words.unwrap().to_owned()
+            };
+            let entries = found["entries"].as_array().unwrap();
+            entries.iter().map(words).collect::<Vec<_>>()
+        };
+        let talk = "remember that the blue box is Lan's";
+        let (rooms, sams) = ("The blue box is Lan's", "Water the fern on Sundays");
+        let one = Some(("2026-10-12", "2026-10-12"));
+        // At once by words, and again with the meaning.
+        for first in [true, false] {
+            assert_eq!(find(&mut store, sam, one, first), [talk, rooms, sams]);
+        }
+        assert_eq!(
+            find(&mut store, sam, Some(("2026-10-12", "2026-10-13")), false),
+            [talk, rooms, sams, "Buy oat milk"]
+        );
+        // With no day, the words alone find.
+        assert_eq!(find(&mut store, sam, None, false), [talk]);
+    }
+
     #[test]
     fn recall_returns_the_day_attached_to_a_dated_fact() {
         let (_scratch, mut store) = Scratch::new("recall-event-day");

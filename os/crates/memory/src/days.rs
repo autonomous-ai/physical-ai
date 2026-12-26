@@ -1465,8 +1465,10 @@ impl Days {
     /// Best first, each with whose scope it is in and its number: a row's own
     /// in the whole store, as each scope counts its ids by itself. With a
     /// question, words, names and, with `fused`, meaning rank them together;
-    /// with none, the newest first. With `words_first`, words and names alone,
-    /// and the question's meaning is begun for the next. Whether there was more.
+    /// with none, the newest first. What was kept on the days asked for is found
+    /// beside what the question finds ([`Self::kept_on`]). With `words_first`,
+    /// words and names alone, and the question's meaning is begun for the next.
+    /// Whether there was more.
     pub(crate) fn recall_with_room(
         &mut self,
         person: &Person,
@@ -1485,7 +1487,12 @@ impl Days {
                 self.meaning_begins(query);
                 vec![Vec::new(); scopes.len()]
             }
-            Some(query) if wider.fused => self.meant_in(&scopes, query, ask.limit),
+            Some(query) if wider.fused => {
+                let first = ask.day.map(|day| day.to_string());
+                let last = wider.last_day.or(ask.day).map(|day| day.to_string());
+                let days = first.as_deref().zip(last.as_deref());
+                self.meant_in(&scopes, query, days, ask.limit)
+            }
             _ => vec![Vec::new(); scopes.len()],
         };
         let mut any_more = false;
@@ -1496,27 +1503,34 @@ impl Days {
             let (found, more, _) =
                 self.find_more_fused(scope, ask, &[], false, false, wider, meant)?;
             any_more |= more;
-            let mut numbers = Vec::new();
-            for record in found {
-                let number: u64 = self.db.query_row(
-                    "SELECT rid FROM entries WHERE person=?1 AND id=?2",
-                    params![scope.as_str(), record.id],
-                    |r| r.get(0),
-                )?;
-                let Some(entry) = record.legacy() else {
-                    continue;
-                };
-                numbers.push(number);
-                all.insert(
-                    number,
-                    Numbered {
+            // With no question, the days' own read has them already.
+            let kept = match query {
+                Some(_) => self.kept_on(scope, ask, wider)?,
+                None => Vec::new(),
+            };
+            for list in [found, kept] {
+                let mut numbers = Vec::new();
+                for record in list {
+                    let number: u64 = self.db.query_row(
+                        "SELECT rid FROM entries WHERE person=?1 AND id=?2",
+                        params![scope.as_str(), record.id],
+                        |r| r.get(0),
+                    )?;
+                    let Some(entry) = record.legacy() else {
+                        continue;
+                    };
+                    numbers.push(number);
+                    all.insert(
                         number,
-                        scope: scope.clone(),
-                        entry,
-                    },
-                );
+                        Numbered {
+                            number,
+                            scope: scope.clone(),
+                            entry,
+                        },
+                    );
+                }
+                ranked.push(numbers);
             }
-            ranked.push(numbers);
         }
         let order = if query.is_some() {
             let lists: Vec<&[u64]> = ranked.iter().map(Vec::as_slice).collect();
@@ -1532,6 +1546,43 @@ impl Days {
             .filter_map(|number| all.remove(number))
             .collect();
         Ok((found, any_more))
+    }
+
+    /// What was kept in `person`'s scope on the days asked for, the newest first;
+    /// none when no day is asked, or as [`Wider::second`] has it. "What did I tell
+    /// you to remember yesterday?" shares no word with what it asks for: the day
+    /// finds it. By the same rules as the read of a day with no question.
+    fn kept_on(&self, person: &Person, ask: &Ask<'_>, wider: Wider) -> Result<Vec<Record>> {
+        let Some(first) = ask.day.filter(|_| wider.second) else {
+            return Ok(Vec::new());
+        };
+        let last = wider.last_day.unwrap_or(first);
+        let guest = wider.guest && person.as_str() == Person::EVERYONE;
+        let not_ids = serde_json::to_string(wider.not_ids).expect("ids are JSON");
+        let ids = self
+            .db
+            .prepare_cached(
+                "SELECT e.id FROM entries e WHERE e.person=?1 AND e.kind='kept' AND e.active=1 AND e.day BETWEEN ?2 AND ?3 AND coalesce(e.category,'')!='talk' AND (NOT ?4 OR EXISTS (SELECT 1 FROM speakers s WHERE s.rid=e.rid AND s.speaker=?5)) AND e.id NOT IN (SELECT value FROM json_each(?6)) ORDER BY e.at_unix_ms DESC,e.id DESC LIMIT ?7",
+            )?
+            .query_map(
+                params![
+                    person.as_str(),
+                    first.to_string(),
+                    last.to_string(),
+                    guest,
+                    pai_msgs::known::GUEST_SPEAKER,
+                    not_ids,
+                    ask.limit
+                ],
+                |r| r.get(0),
+            )?
+            .collect::<rusqlite::Result<Vec<u64>>>()?;
+        ids.into_iter()
+            .map(|id| {
+                self.record(person, id)?
+                    .ok_or_else(|| bad("a kept record is missing"))
+            })
+            .collect()
     }
 
     /// Who is known to have said the room's line `number`; a guest is nobody.

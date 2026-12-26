@@ -395,11 +395,12 @@ impl Semantic for Local {
         db: &Connection,
         scopes: &[&Person],
         query: &str,
+        days: Option<(&str, &str)>,
         k: usize,
     ) -> Result<Vec<Vec<(u64, f32)>>> {
         let asked = self.vector(query)?;
         (scopes.iter())
-            .map(|scope| self.closest(db, scope, &asked, k, true))
+            .map(|scope| self.closest(db, scope, &asked, days, k, true))
             .collect()
     }
 
@@ -499,7 +500,8 @@ impl Local {
                 }
             },
         };
-        self.closest(db, person, &asked, k, exchanges).map(Some)
+        self.closest(db, person, &asked, None, k, exchanges)
+            .map(Some)
     }
 
     /// What was made since the last find.
@@ -532,7 +534,8 @@ impl Local {
         );
     }
 
-    /// `person`'s lines closest to `asked`, a question's vector. Every line of
+    /// `person`'s lines closest to `asked`, a question's vector, of the `days`
+    /// from the first to the last when there are any. Every line of
     /// theirs is read once, and what has no vector yet is found on the way:
     /// a person waits for this in every answer.
     fn closest(
@@ -540,6 +543,7 @@ impl Local {
         db: &Connection,
         person: &Person,
         asked: &[f32],
+        days: Option<(&str, &str)>,
         k: usize,
         exchanges: bool,
     ) -> Result<Vec<(u64, f32)>> {
@@ -550,8 +554,15 @@ impl Local {
         // scope ever holds far more.
         let mut found = Vec::new();
         let mut missing = Vec::new();
-        let mut lines = db.prepare_cached("SELECT e.rid,e.id,e.kind='kept',v.vector,v.vector IS NULL AND (e.kind='kept' OR e.heard!='') FROM entries e LEFT JOIN semantic_vectors v ON v.rid=e.rid AND v.model=?2 WHERE e.person=?1 AND (e.kind='kept' OR (?3 AND e.kind='exchange')) AND e.active=1")?;
-        let mut lines = lines.query(params![person.as_str(), self.model, self.exchanges])?;
+        let mut lines = db.prepare_cached("SELECT e.rid,e.id,e.kind='kept',v.vector,v.vector IS NULL AND (e.kind='kept' OR e.heard!='') FROM entries e LEFT JOIN semantic_vectors v ON v.rid=e.rid AND v.model=?2 WHERE e.person=?1 AND (e.kind='kept' OR (?3 AND e.kind='exchange')) AND e.active=1 AND (?4 IS NULL OR e.day BETWEEN ?4 AND ?5)")?;
+        let (first, last) = days.unzip();
+        let mut lines = lines.query(params![
+            person.as_str(),
+            self.model,
+            self.exchanges,
+            first,
+            last
+        ])?;
         while let Some(line) = lines.next()? {
             if let ValueRef::Blob(vector) = line.get_ref(3)? {
                 // Exchanges are compared only when asked for.
@@ -568,13 +579,14 @@ impl Local {
         // ponytail: one lookup per held vector, a turn's line or a find's
         // fill (at most QUEUE) until the next write.
         let exchanges = self.exchanges && exchanges;
-        let mut held = db.prepare_cached("SELECT id FROM entries WHERE rid=?1 AND person=?2 AND active=1 AND (kind='kept' OR (?4 AND kind='exchange')) AND (text=?3 OR (kind='exchange' AND heard=?3))")?;
+        let mut held = db.prepare_cached("SELECT id FROM entries WHERE rid=?1 AND person=?2 AND active=1 AND (kind='kept' OR (?4 AND kind='exchange')) AND (text=?3 OR (kind='exchange' AND heard=?3)) AND (?5 IS NULL OR day BETWEEN ?5 AND ?6)")?;
         for (rid, text, vector) in &self.held {
             if let (Some(vector), Some(id)) = (
                 vector,
-                held.query_row(params![rid, person.as_str(), text, exchanges], |r| {
-                    r.get::<_, u64>(0)
-                })
+                held.query_row(
+                    params![rid, person.as_str(), text, exchanges, first, last],
+                    |r| r.get::<_, u64>(0),
+                )
                 .optional()?,
             ) {
                 found.push((id, asked.cosine(&bytes_of(vector))));
