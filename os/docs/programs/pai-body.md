@@ -38,13 +38,13 @@
 | `eyes/near` | – | `pai-eyes` |
 | `gate/hold` | kept | `pai-gate` |
 | `gate/muted` | kept | `pai-gate` |
+| `hearing/line` | event | `pai-mind`, `pai-voice` |
+| `hearing/turn` | kept | `pai-voice` |
 | `name/heard` | – | `pai-name` |
 | `robot/pause` | – | – |
 | `robot/selftest` | – | `pai-selftest` |
-| `room/state` | – | `pai-voice` |
 | `voice/care` | – | `pai-voice` |
-| `voice/heard` | – | `pai-voice` |
-| `voice/said` | – | `pai-voice` |
+| `voice/line` | – | `pai-voice` |
 | `voice/state` | – | `pai-voice` |
 | `world/state` | kept | `pai-world` |
 

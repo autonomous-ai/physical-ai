@@ -11,8 +11,8 @@
 use crate::scene::{Clock, Slide};
 use pai_bus::{Bus, Publisher};
 use pai_msgs::{
-    Audio, ClockStamp, LineBy, LineSource, MicrophonePrivacy, Room, RoomState, SaidLine, Voice,
-    VoiceEvent, VoiceMute, VoiceProgress, VoiceState, VoiceTiming,
+    Audio, ClockStamp, LineBy, LineSource, MicrophonePrivacy, SaidLine, Voice, VoiceEvent,
+    VoiceMute, VoiceProgress, VoiceState, VoiceTiming,
 };
 use pai_volume::sound::{Mixer, Volume};
 use serde_json::{Value, json};
@@ -171,13 +171,14 @@ fn standing(
     // The voice's software mute, never on here: a computer's camera, microphone and speaker open only on its word.
     // A scene that mutes says it itself, and this says none meanwhile.
     let mut mute = bus.publisher_declared(VoiceMute::TOPIC, &VoiceMute::declaration(), "voice")?;
-    // What pai-expression reads of the voice (`voice/progress`, every 100 ms, as the product's catalogue asks) and of the room (`room/state`, once a
-    // second): a voice at rest, ready to listen, in a quiet room. With them it grants a skill's rest, as on a lamp.
+    // What pai-expression reads of the voice (`voice/progress`, every 100 ms, as the product's catalogue asks): a voice at rest, ready to
+    // listen. With it, and a quiet room as pai-world has it, it grants a skill's rest, as on a lamp.
     let mut expression = if for_expression {
-        Some((
-            bus.publisher_declared(VoiceProgress::TOPIC, &VoiceProgress::declaration(), "voice")?,
-            bus.publisher_declared(RoomState::TOPIC, &RoomState::declaration(), "voice")?,
-        ))
+        Some(bus.publisher_declared(
+            VoiceProgress::TOPIC,
+            &VoiceProgress::declaration(),
+            "voice",
+        )?)
     } else {
         None
     };
@@ -186,8 +187,8 @@ fn standing(
     thread::spawn(move || {
         // When the mute was last said: by the clock, not by the loop, which a slow disk stretches.
         let mut muted_said_us = 0;
-        // When the voice's timing and the room were last said to pai-expression, by the bus's clock.
-        let (mut timing_said_us, mut room_said_us) = (None, None);
+        // When the voice's timing was last said to pai-expression, by the bus's clock.
+        let mut timing_said_us = None;
         for sequence in 1_u64.. {
             lease.say();
             let at_us = pai_ipc::monotonic_us();
@@ -198,7 +199,7 @@ fn standing(
                 // Paced by the host's clock, stamped on the bus's, as the lease is.
                 let _ = mute.publish_json(lease.now_us(), &json!({"muted": false}));
             }
-            if let Some((progress, room)) = expression.as_mut() {
+            if let Some(progress) = expression.as_mut() {
                 // On the bus's clock, which on a scene is the scene's: pai-expression steps on it, and refused a timing
                 // stamped by the host's as the future's, so it asked nothing of the head and no feeling showed there.
                 let at_us = lease.now_us();
@@ -226,14 +227,6 @@ fn standing(
                         ring: pai_msgs::RingTurn::default(),
                     };
                     let _ = progress.publish_json(at_us, &said);
-                }
-                if expression_due(room_said_us, at_us, 1_000_000) {
-                    room_said_us = Some(at_us);
-                    let quiet = RoomState {
-                        state: Room::Quiet,
-                        another_voice: None,
-                    };
-                    let _ = room.publish_json(at_us, &quiet);
                 }
             }
             {
@@ -1413,15 +1406,13 @@ mod tests {
                 thread::sleep(Duration::from_millis(10));
             }
             thread::sleep(Duration::from_millis(1500));
-            for topic in [VoiceProgress::TOPIC, RoomState::TOPIC] {
-                let said = || bus.latest(topic).ok().flatten().is_some();
-                // A busy machine may need longer to say it.
-                let deadline = std::time::Instant::now() + Duration::from_secs(10);
-                while asked && !said() && std::time::Instant::now() < deadline {
-                    thread::sleep(Duration::from_millis(20));
-                }
-                assert_eq!(said(), asked, "{topic}, asked {asked}");
+            let said = || bus.latest(VoiceProgress::TOPIC).ok().flatten().is_some();
+            // A busy machine may need longer to say it.
+            let deadline = std::time::Instant::now() + Duration::from_secs(10);
+            while asked && !said() && std::time::Instant::now() < deadline {
+                thread::sleep(Duration::from_millis(20));
             }
+            assert_eq!(said(), asked, "asked {asked}");
             let _ = std::fs::remove_dir_all(&dir);
         }
     }

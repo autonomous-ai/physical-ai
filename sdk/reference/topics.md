@@ -3360,7 +3360,7 @@ Example values (made up from the type, not from a lamp):
 Where a piece of the lamp's words, most often a sentence, lies in its answer's sound: `request`, `at` (the characters of the answer's words before it) and `characters` (its own), `from_ms`, and `to_ms` once all its sound has come. No words. The voice says it with `PAI_BUS=on`; read by `pai-stop` and `pai-name` (brain-v3-contract.md, 0.236)
 
 - **Published by:** the voice: where each sentence of its answer lies in that answer's sound, as it begins to come and once more with its end; no words (brain-v3-contract.md)
-- **Listened to by:** pai-stop, pai-name
+- **Listened to by:** pai-stop, pai-name, pai-mind
 
 Fields of `VoiceSentence` (`crates/msgs/src/phrase.rs`):
 
@@ -6032,7 +6032,7 @@ Fields of `WorldState` (`crates/msgs/src/world.rs`):
 | `facing_lamp` | integer | — | Faces in view turned to the lamp. |
 | `someone_talking` | boolean | — | A person's line is being heard now, or ended within the last 2 s. |
 | `talking_to` | one of `lamp`, `each_other`, `unknown` | — | — |
-| `voices_recent` | integer | — | Voices heard in the last 60 s, as far as can be told: 0 none, 1 one, 2 two or more (the voice's `room/state` saw another voice). |
+| `voices_recent` | integer | — | Voices heard in the last 60 s, as far as can be told: 0 none, 1 one, 2 two or more, which nothing tells since the old voice went. |
 | `lamp_last_spoke_ms_ago` | integer (may be absent) | — | How long ago the lamp's newest words ended. |
 | `lamp_last_spoke_kind` | one of `answer`, `reminder`, `greeting`, `other` (may be absent) | — | — |
 | `conversation_open` | boolean | — | A turn is under way, the 20 s window after the lamp's words is open, or a call was let out within its 15 s carry. |

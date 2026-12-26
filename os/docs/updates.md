@@ -1419,7 +1419,7 @@ each under the quiet rule. A round
    Not run with `--apply off`.
 7. **The quiet moment.** Before anything is switched: the voice says on
    the bus that it is resting (`voice/state`, said once a second, at most
-   3 s old), nothing was heard or said (`voice/heard`, `voice/said`) and the
+   3 s old), nothing was heard or said (`hearing/line` with words, `voice/line`) and the
    voice was in no other state for 45 s, and the program has watched that
    long. Listening means it hears someone, so only resting is quiet. A
    lamp asleep or muted for privacy says no state, only its mute
