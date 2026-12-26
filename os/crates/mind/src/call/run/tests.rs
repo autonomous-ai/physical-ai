@@ -237,6 +237,9 @@ async fn a_line_nobody_answers_is_asked_about_once_more_and_told_so() {
     // Meanwhile the voice knew that it needn't wait for the line.
     let said = answer(&mut pauses).expect("told that it was for others");
     assert_eq!((said.line.as_str(), said.to_others), ("l-1", Some(true)));
+    // The two waits and the gap between lines outlast one world snapshot.
+    // Give the next exchange a live room, as pai-world does on the lamp.
+    lamp.room();
     lamp.says("l-2", "Did you feed the cat?");
     tokio::time::sleep(Duration::from_millis(300)).await;
     lamp.says("l-3", "This morning.");
@@ -471,7 +474,10 @@ async fn a_mention_under_a_sure_sound_goes_to_the_judge() {
         let settled = lamp.settled(id).await;
         assert_eq!(settled.called.why, why, "{settled:?}");
         assert!(!settled.name_confirmed);
-        assert!(model.asked().last().unwrap().words.contains(text));
+        let asks = model.asked();
+        let seen = &asks.last().unwrap().words;
+        assert!(seen.contains("sound detector scored your name 99 of 100"));
+        assert!(seen.contains(text));
     }
     assert_eq!(model.asked().len(), 2);
 }
@@ -526,7 +532,7 @@ async fn how_near_its_name_was_heard_is_told_with_the_question() {
     assert_eq!(called.why, Some(CalledWhy::ForMe));
     lamp.says("l-2", "Can you pass me that?");
     lamp.settled("l-2").await;
-    let near = "sounded much like your name: 59 of 100";
+    let near = "sound detector scored your name 59 of 100";
     let told: Vec<bool> = (model.asked().iter())
         .map(|ask| ask.words.contains(near))
         .collect();
@@ -1927,7 +1933,10 @@ async fn how_near_its_name_was_heard_is_told_at_a_pause_too() {
     assert!(lamp.settled("l-1").await.called.open);
     let told = |model: &Scripted| -> Vec<bool> {
         (model.asked().iter())
-            .map(|ask| ask.words.contains("sounded much like your name: 59 of 100"))
+            .map(|ask| {
+                ask.words
+                    .contains("sound detector scored your name 59 of 100")
+            })
             .collect()
     };
     assert_eq!((told(&to_whom), told(&finished)), (vec![true], vec![false]));

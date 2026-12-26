@@ -286,6 +286,7 @@ fn as_said(word: &HearingWord) -> HearingLine {
         start_us: word.from_us,
         words: word.words.clone(),
         until_us: None,
+        words_before_name: false,
         since_name: false,
         another_voice: false,
         person_sure: None,
@@ -526,7 +527,7 @@ impl Asking {
             return false;
         };
         let sounds = Sounds {
-            nearly: None,
+            name: None,
             stop: true,
         };
         let heard = Heard {

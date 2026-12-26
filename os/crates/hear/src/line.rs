@@ -65,6 +65,7 @@ impl Told {
 
     fn line(&self) -> HearingLine {
         HearingLine {
+            words_before_name: false,
             since_name: false,
             another_voice: false,
             line: self.line.clone(),
@@ -216,6 +217,11 @@ impl Lines {
         self.open.as_ref().map(|told| told.by)
     }
 
+    /// Voice heard at the beginning, if the voice service could tell.
+    pub fn first_voice(&self) -> Option<u64> {
+        self.open.as_ref()?.voice
+    }
+
     /// The open line's id.
     pub fn open(&self) -> Option<&str> {
         self.open.as_ref().map(|told| told.line.as_str())
@@ -254,6 +260,7 @@ impl Lines {
         Some(HearingLine {
             words: Some(kept(words)?),
             until_us: Some(until_us),
+            words_before_name: false,
             since_name: true,
             another_voice,
             ..told.line()

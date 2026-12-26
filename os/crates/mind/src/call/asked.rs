@@ -105,6 +105,11 @@ pub struct Opening {
 }
 
 pub fn opening(text: &str) -> Opening {
+    opening_at(text, false)
+}
+
+/// The reader may have timed words before the detector heard the name.
+pub(super) fn opening_at(text: &str, words_before_name: bool) -> Opening {
     let words = plain(text);
     let mut words = words
         .iter()
@@ -115,8 +120,20 @@ pub fn opening(text: &str) -> Opening {
     Opening {
         nearly: greets && next.is_none_or(|word| word.starts_with("la")),
         names: greets && next.is_some_and(|word| NAMES.contains(&word)),
-        mention: pai_msgs::address::needs_judge(text),
+        mention: pai_msgs::address::needs_judge_at(text, words_before_name),
     }
+}
+
+/// Where a call heard in the sound stands among the words. Use the same address
+/// as the opening check. A mention alone locates nothing, nor do two possible calls.
+/// Only the greeting and name can go in the system note, never the surrounding speech.
+pub(crate) fn within(text: &str) -> Option<String> {
+    let words = plain(text);
+    let mut calls = words
+        .windows(2)
+        .filter(|pair| GREETINGS.contains(&pair[0].as_str()) && NAMES.contains(&pair[1].as_str()));
+    let pair = calls.next()?;
+    (calls.next().is_none() && !opening(text).names).then(|| pair.join(" "))
 }
 
 /// Only a word explicitly identified by the judge stands for the name.

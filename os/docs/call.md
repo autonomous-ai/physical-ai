@@ -124,8 +124,9 @@ A line with no word in it is settled at once as not called: there is nothing to 
 in it, or a tap, still calls it. A sound that cut the lamp's answer is asked about all the same
 (the mind starts on its verdict), for that asks no call, only no stop. A tap that comes while a line waits for its
 answer is for the next line, never this one. `score` is the
-best hearing of the name in the line's window, at the bar or not, so a near
-miss shows: real calls scored 0.56 to 0.93 on the base microphone on
+strongest hearing of the name in the line. When the judge is asked, it sees
+the score even for a strong detection, and where the sound began in milliseconds
+relative to the start of the line. Real calls scored 0.56 to 0.93 on the base microphone on
 21 Dec, against the 0.9 bar. When a line with such a miss ends, the journal
 says what kind of opening its words have ("a greeting and another word"),
 never the words.

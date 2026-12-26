@@ -1015,6 +1015,12 @@ pub struct HearingLine {
     /// another voice has spoken in the line since. [`CallPause`] answers it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub until_us: Option<u64>,
+    /// On the whole line, including a pause: its reader already had words
+    /// in the sound before a sure hearing of the name. Absent when unknown
+    /// and on the separate reading from the name on. Says nothing of whose
+    /// words they were.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub words_before_name: bool,
     /// With `until_us`, but at no pause (contract 0.331): somebody was speaking already as the lamp's name was said, and
     /// `words` are what was heard from the name on until that moment, whoever said it. [`CallPause::theirs`] answers it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -1182,6 +1188,9 @@ impl HearingLine {
             && (self.r#final || self.words.is_none() || until_us == 0)
         {
             return invalid("until_us is a moment, of an open line's words".into());
+        }
+        if self.since_name && self.words_before_name {
+            return invalid("words_before_name belongs to the whole line".into());
         }
         if self.since_name && self.until_us.is_none() {
             return invalid("since_name is of the words until until_us".into());

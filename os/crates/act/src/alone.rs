@@ -73,7 +73,12 @@ impl Alone {
     /// The lamp's name was heard, begun at `began_us`: in the newest line, or before the next.
     pub fn named(&mut self, began_us: u64) {
         match self.line.as_mut() {
-            Some(line) if line.opened_by(began_us) => {
+            Some(line)
+                if !line.judged
+                    && !line.ours
+                    && line.how != How::Over
+                    && line.opened_by(began_us) =>
+            {
                 line.named = true;
                 line.reconsider();
             }
@@ -86,10 +91,10 @@ impl Alone {
         if !heard.r#final {
             return;
         }
-        let needs_judge = heard
-            .words
-            .as_deref()
-            .is_some_and(pai_msgs::address::needs_judge);
+        let needs_judge = pai_msgs::address::needs_judge_at(
+            heard.words.as_deref().unwrap_or_default(),
+            heard.words_before_name,
+        );
         if let Some(line) = self.line.as_mut().filter(|line| line.id == heard.line) {
             line.harm |= heard.harm;
             if heard.words.is_some() {
@@ -330,6 +335,19 @@ mod tests {
     }
 
     #[test]
+    fn a_finished_line_cannot_claim_the_next_call_in_its_lead_in() {
+        let mut alone = Alone::default();
+        alone.heard(&line("a", json!({})), NOW);
+        alone.over("a");
+        alone.named(NOW - 100_000);
+        alone.heard(
+            &line("b", json!({"start_us":NOW,"words":"Hey, mom!"})),
+            NOW + 100_000,
+        );
+        assert!(alone.waits(NOW + 100_000));
+    }
+
+    #[test]
     fn a_late_sound_counts_but_a_mention_needs_the_mind() {
         let end = NOW + 9_000_000;
         for sound_first in [true, false] {
@@ -344,6 +362,14 @@ mod tests {
             assert!(!alone.waits(end));
             alone.heard(&line("a", json!({"words":"Caleb, can you hear me?"})), end);
             assert!(alone.waits(end));
+            alone.heard(
+                &line(
+                    "a",
+                    json!({"words":"Both lamps are broken.", "words_before_name":true}),
+                ),
+                end,
+            );
+            assert!(!alone.waits(end));
             alone.heard(&line("a", json!({"words":"The lamp was on."})), end);
             assert!(!alone.waits(end));
             alone.heard(&line("b", json!({"start_us":end})), end);

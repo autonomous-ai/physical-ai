@@ -620,6 +620,7 @@ fn waits(line: &str) -> Vec<(String, bool, Option<CallKind>)> {
 /// A line over, begun at `start_us`, with its words.
 fn final_line(line: &str, words: &str, start_us: u64) -> HearingLine {
     HearingLine {
+        words_before_name: false,
         since_name: false,
         another_voice: false,
         line: line.into(),
@@ -682,6 +683,7 @@ fn a_stop_belongs_to_the_line_first_said_with_its_words() {
         assert_eq!(said(&mut call, 100 * S), [], "nothing is known of it yet");
         call.voice(Voice::Listening, 100 * S + 500 * MS);
         let line = HearingLine {
+            words_before_name: false,
             since_name: false,
             another_voice: false,
             line: "l-1".into(),
@@ -743,13 +745,16 @@ fn a_call_by_the_name_is_a_start_by_the_model_or_by_the_words() {
 }
 
 #[test]
-fn only_a_hearing_under_the_bar_is_nearly_the_name() {
+fn the_judge_gets_the_score_and_its_place_also_above_the_bar() {
     for (score, nearly) in [(0.899, Some(0.899)), (0.9, None)] {
         let mut call = Call::new();
         begun(&mut call, "l-1", 100 * S);
         assert_eq!(call.nearly_named("l-1"), None);
         call.heard(score, 100 * S, 0);
         assert_eq!(call.nearly_named("l-1"), nearly);
+        assert_eq!(call.sounds("l-1").name, Some((0, score)));
+        call.heard(0.97, 109 * S + 37 * MS, 1);
+        assert_eq!(call.sounds("l-1").name, Some((9037, 0.97)));
     }
 }
 
@@ -1520,6 +1525,7 @@ fn a_typed_line_is_called_at_once() {
     for words in ["do a happy wiggle", "stop", "wait"] {
         let mut call = Call::new();
         let line = HearingLine {
+            words_before_name: false,
             since_name: false,
             another_voice: false,
             line: "l-typed-1".into(),
@@ -1853,6 +1859,7 @@ fn words_since_the_name_call_no_line_that_was_open_before_it() {
     let heard = HearingLine {
         r#final: false,
         until_us: Some(107 * S),
+        words_before_name: false,
         since_name: true,
         another_voice: false,
         person_sure: None,
@@ -3289,6 +3296,66 @@ fn the_name_after_the_radio_still_calls_the_lamp() {
         call.words(&final_line("l-1", words, 100 * S), 111 * S);
         let verdict = settled_of(&mut call, 111 * S);
         assert_eq!(verdict.called.why, Some(CalledWhy::Name), "{words}");
+        assert!(call.to_ask().is_empty());
+    }
+}
+
+/// A detector can hear its name inside a sentence even when no word
+/// was written "lamp". The judge gets the sound and the whole sentence.
+#[test]
+fn a_sound_after_earlier_words_needs_an_address_or_a_verdict() {
+    for (words, reply) in [
+        ("We're having lamb tonight.", Answer::NotForIt),
+        ("Both lamps are broken.", Answer::NotForIt),
+        ("Look at the lamplight.", Answer::NotForIt),
+        ("Hey mom, turn the lamp on.", Answer::NotForIt),
+        ("Hey Lamb, pass the bread.", Answer::NotForIt),
+        (
+            "In the news today. Caleb, what time is it?",
+            Answer::ForTheLamp,
+        ),
+    ] {
+        for early in [false, true] {
+            let mut call = Call::new();
+            begun(&mut call, "l-1", 100 * S);
+            call.heard(0.95, 109 * S, 0);
+            if early {
+                assert_eq!(why(&mut call, 109 * S), Some(CalledWhy::Name));
+            }
+            let end = HearingLine {
+                words_before_name: true,
+                ..final_line("l-1", words, 100 * S)
+            };
+            call.words(&end, 111 * S);
+            assert_eq!(said(&mut call, 111 * S), waits("l-1"), "{words}");
+            assert_eq!(call.sounds("l-1").name, Some((9000, 0.95)));
+            assert_eq!(
+                call.if_for_me("l-1", 111 * S).unwrap().called.why,
+                Some(CalledWhy::ForMe)
+            );
+            answer(&mut call, "l-1", reply);
+            let verdict = settled_of(&mut call, 112 * S);
+            assert_eq!(verdict.called.open, reply == Answer::ForTheLamp, "{words}");
+            assert!(!verdict.name_confirmed);
+        }
+    }
+    for words in [
+        "What's the weather, hey Lamp?",
+        "In tonight’s news, Hey Lamp, when is sunset?",
+    ] {
+        let mut call = Call::new();
+        begun(&mut call, "l-1", 100 * S);
+        call.heard(0.95, 109 * S, 0);
+        let end = HearingLine {
+            words_before_name: true,
+            ..final_line("l-1", words, 100 * S)
+        };
+        call.words(&end, 111 * S);
+        assert_eq!(
+            settled_of(&mut call, 111 * S).called.why,
+            Some(CalledWhy::Name),
+            "{words}"
+        );
         assert!(call.to_ask().is_empty());
     }
 }

@@ -188,6 +188,15 @@ impl Line {
         self
     }
 
+    /// The name verdict can come before the words. A greeting within a sentence
+    /// never calls the lamp by itself. Only locate a call the judge already heard.
+    fn call_within(&self) -> Option<String> {
+        if self.is_note() || self.why != Some(pai_msgs::CalledWhy::Name) {
+            return None;
+        }
+        call::within(&self.words)
+    }
+
     /// Whether nobody said it: a note the lamp or one of its programs wrote (an app's `voice/say`
     /// to be worded, a hello, a task's news), which the voice hands over as any line.
     pub fn is_note(&self) -> bool {

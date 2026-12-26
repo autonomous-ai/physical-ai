@@ -161,6 +161,7 @@ impl WithRadio {
 #[test]
 fn who_called_the_lamp_has_finished_though_a_radio_talks_on() {
     let mut with = WithRadio::new("beside-radio");
+    knows_the_voices(&with.bus);
     let from_us = with.room.clock.unwrap();
     with.speaks(RADIO, 4_000);
     let said_us = with.calls(CALLER, 3_000);
@@ -178,6 +179,7 @@ fn who_called_the_lamp_has_finished_though_a_radio_talks_on() {
     assert_eq!(radio[0].words.as_deref(), Some("better words and more"));
     let (radio, theirs) = (&radio[0], &theirs[0]);
     assert_eq!(count(theirs), "call 6");
+    assert!(!theirs.words_before_name);
     assert!(theirs.start_us.abs_diff(from_us + 4_000_000) <= 50_000);
     let for_ms = u64::from(theirs.sound.as_ref().unwrap().for_ms);
     assert!(for_ms.abs_diff(3_000) <= 50, "{for_ms}");
@@ -281,7 +283,11 @@ fn a_name_in_the_middle_of_ones_own_words_cuts_nothing() {
             let line: HearingLine = message.parse().unwrap();
             if line.since_name {
                 assert!(!line.another_voice, "it is one voice");
-                assert_eq!(with.reads(&line), Finished::No);
+                assert!(!line.words_before_name);
+                // Even a verdict that all the words since the name are a
+                // complete call cannot throw away this speaker's question.
+                let count = line.words.as_ref().unwrap().split_whitespace().count();
+                with.says(&line, Finished::Yes, Some((0, count as u16)));
             } else if line.until_us.is_some() {
                 with.says(&line, Finished::Yes, None);
             }
@@ -289,6 +295,7 @@ fn a_name_in_the_middle_of_ones_own_words_cuts_nothing() {
         }
     }
     let over = over.unwrap();
+    assert!(over.words_before_name);
     assert!(over.line.ends_with("-line-1"), "{}", over.line);
     assert!(u64::from(over.sound.unwrap().for_ms) >= 6_000);
 }
