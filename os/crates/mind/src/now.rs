@@ -300,7 +300,10 @@ impl Now {
             |one: &pai_msgs::SelfUnwell| waits && one.part == "body" && !one.says.is_empty();
         if waits {
             let needs = match self.unwell.iter().find(|one| its_own(one)) {
-                Some(body) => format!("What you need, as you would say it: {}", body.says),
+                Some(body) => format!(
+                    "What is wrong with you, and what you need, as you would say it: {}",
+                    body.says
+                ),
                 None => {
                     "What you need is somebody who sets you upright with their hands.".to_owned()
                 }
