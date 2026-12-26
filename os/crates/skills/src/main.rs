@@ -3470,18 +3470,21 @@ fn as_heard(line: &HearingLine, message: &pai_bus::Message) -> Option<pai_bus::M
     Some(message)
 }
 
-/// Whether anybody is there, out of a `world/state`, as a skill reads it on `room/presence`: seen or
-/// heard. The eyes' own word of that name is sight alone (contract 0.324), and somebody beside the lamp
+/// Whether anybody is there, out of a `world/state`, as a skill reads it on `room/presence`: seen,
+/// heard, or felt by their hand on it. The eyes' own word of that name is sight alone (contract 0.324), and somebody beside the lamp
 /// is there too. Nobody is there from their last sign on, though the world holds a stay a minute longer:
 /// a skill that watches an empty desk has to know who comes within that minute.
 fn as_presence(message: &pai_bus::Message) -> Option<pai_bus::Message> {
     let world = message.parse::<pai_msgs::WorldView>().ok()?;
     let here = world.here?;
     let gone_us = (here.last_sign_us).or((!here.someone).then_some(here.since_us));
-    // With somebody else in view, that one is seen.
-    let by = match here.heard_us.is_some() && world.state.people_in_view == 0 {
-        true => SeenBy::Voice,
-        false => SeenBy::Face,
+    // With somebody else in view, that one is seen. A hand on it is neither a face nor a voice: whoever
+    // it was, they were at the lamp, and not only heard near it.
+    let by = match (here.felt_us, here.heard_us) {
+        _ if world.state.people_in_view > 0 => Some(SeenBy::Face),
+        (Some(_), _) => None,
+        (None, Some(_)) => Some(SeenBy::Voice),
+        (None, None) => Some(SeenBy::Face),
     };
     let presence = RoomPresence {
         someone: gone_us.is_none(),
@@ -3490,7 +3493,7 @@ fn as_presence(message: &pai_bus::Message) -> Option<pai_bus::Message> {
             let gone_s = message.header.at_us.saturating_sub(gone_us) / 1_000_000;
             u32::try_from(gone_s).unwrap_or(u32::MAX)
         }),
-        by: gone_us.is_none().then_some(by),
+        by: by.filter(|_| gone_us.is_none()),
     };
     let mut message = message.clone();
     message.header.topic = RoomPresence::TOPIC.to_owned();
@@ -10773,12 +10776,16 @@ mod tests {
         let any = receive(&mut told, Duration::from_secs(5)).unwrap();
         // A world that doesn't say whether anybody is there tells nothing of it.
         assert!(as_presence(&any).is_none());
-        for (heard, line) in [
+        let at_it = "someone was at the lamp for 1 min, at ten";
+        for (heard, felt, line) in [
             (
                 true,
+                false,
                 "someone was heard near the lamp, not seen, for 1 min, at ten",
             ),
-            (false, "someone was at the lamp for 1 min, at ten"),
+            (false, false, at_it),
+            (false, true, at_it),
+            (true, true, at_it),
         ] {
             let mut visits = pai_skills::visits::Visits::default();
             let mut here = |at_us: u64, someone: bool, since_us: u64| {
@@ -10786,7 +10793,8 @@ mod tests {
                 message.header.at_us = at_us;
                 let mut view: serde_json::Value = any.parse().unwrap();
                 view["here"] = json!({"someone": someone, "since_us": since_us,
-                    "heard_us": (heard && someone).then_some(since_us)});
+                    "heard_us": (heard && someone).then_some(since_us),
+                    "felt_us": (felt && someone).then_some(since_us)});
                 message.payload = serde_json::to_vec(&view).unwrap();
                 let said = as_presence(&message).unwrap();
                 assert_eq!(said.header.topic, "room/presence");

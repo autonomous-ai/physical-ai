@@ -494,6 +494,7 @@ impl Grown {
             since_us: self.unseen_since.take().unwrap_or(at_us),
             nobody_since_us: self.left_us.take(),
             heard_us: None,
+            felt_us: None,
             unseen_since_us: None,
             last_sign_us: None,
         });
@@ -924,6 +925,9 @@ impl World {
     /// against a fresh reading is a `hand_on` or `hand_off` event; after a
     /// silence the first reading starts again, and only a push is told.
     pub fn hand(&mut self, hand: &pai_msgs::Hand, at_us: u64) {
+        if hand.pushed {
+            self.somebody_felt(at_us);
+        }
         let was = self
             .grown
             .hand
@@ -950,6 +954,7 @@ impl World {
         if !touch.enabled {
             return;
         }
+        self.somebody_felt(at_us);
         self.grown.touch = Some((at_us, touch.gesture));
         self.grown.shown(at_us);
         self.grown.event(WorldEventKind::Touch, at_us, None);
@@ -1757,17 +1762,19 @@ impl World {
             self.presence
                 .is_some_and(|(at, _)| fresh(at, crate::PRESENCE_US))
         });
-        let heard = self.heard_here;
+        let unseen = self.unseen_here;
         let last_sign_us = (self.unseen_since)
-            .filter(|_| !heard.is_some_and(|heard| heard.here(now_us)))
-            .map(|since| heard.map_or(since, |heard| since.max(heard.last_us())));
+            .filter(|_| !unseen.is_some_and(|unseen| unseen.here(now_us)))
+            .map(|since| unseen.map_or(since, |unseen| since.max(unseen.last_us())));
+        let still = unseen.filter(|unseen| unseen.here(now_us));
         let here = here.map(|here| WorldHere {
             // As long as they are there themselves, whoever else is.
-            heard_us: (self
-                .heard_here
-                .filter(|heard| here.someone && heard.here(now_us)))
-            .map(|heard| heard.said_us())
-            .filter(|said| *said >= here.since_us),
+            heard_us: (still.filter(|_| here.someone))
+                .and_then(|still| still.heard_us())
+                .filter(|heard| *heard >= here.since_us),
+            felt_us: (still.filter(|_| here.someone))
+                .and_then(|still| still.felt_us())
+                .filter(|felt| *felt >= here.since_us),
             unseen_since_us: self.unseen_since,
             last_sign_us,
             ..here

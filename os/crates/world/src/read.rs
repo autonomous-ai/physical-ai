@@ -475,8 +475,8 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
             .parse::<ControlGesture>()
             .map(|v| world.signals.press(&v)),
         Input::Hands => message.parse::<TouchState>().map(|v| {
-            if v.check().is_ok() {
-                world.signals.held(&v, at);
+            if v.check().is_ok() && world.signals.held(&v, at) {
+                world.somebody_felt(at);
             }
         }),
         Input::StopHeard => message.parse::<StopHeard>().map(|v| {

@@ -216,7 +216,8 @@ impl Signals {
         self.now.press = Some(press.clone());
     }
 
-    pub fn held(&mut self, state: &TouchState, at_us: u64) {
+    /// Whether a hand is on it, in any of the places it feels one.
+    pub fn held(&mut self, state: &TouchState, at_us: u64) -> bool {
         let heard = at_us.saturating_sub(self.held_at) <= lasts(&TouchState::declaration());
         self.held_at = at_us;
         let held = state.sources.iter();
@@ -244,6 +245,7 @@ impl Signals {
             let since_us = hand.map(|_| at_us);
             self.now.head = Some(HeadFelt { hand, since_us });
         }
+        !self.now.held.is_empty()
     }
 
     pub fn sudden(&mut self, sound: &SuddenSound, at_us: u64) {
