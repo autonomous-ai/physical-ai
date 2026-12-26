@@ -17,6 +17,6 @@ pub mod volume;
 /// A device that isn't there is tried again this often.
 const AGAIN: std::time::Duration = std::time::Duration::from_millis(250);
 
-fn log(line: &str) {
+pub fn log(line: &str) {
     eprintln!("pai-sound: {line}");
 }

@@ -95,12 +95,24 @@ pub enum AgentKind {
 #[serde(deny_unknown_fields)]
 pub struct Voice {
     pub microphone: Option<String>,
+    pub microphone_level: Option<CardLevel>,
     pub speaker: Option<String>,
 }
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Ears {
     pub device: Option<String>,
+    pub level: Option<CardLevel>,
+}
+
+/// How sensitive a microphone's sound card is set, before the microphone is opened. Without one the card stays as it
+/// is. The card is named, as a microphone's own name can be an alias, and on another board one for another card.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CardLevel {
+    pub card: String,
+    /// In the card's own steps.
+    pub steps: u16,
 }
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -309,6 +321,15 @@ impl RobotFile {
                 return Err("invalid device setting".into());
             }
         }
+        let ears = self.ears.as_ref().and_then(|ears| ears.level.as_ref());
+        for level in [self.voice.microphone_level.as_ref(), ears]
+            .into_iter()
+            .flatten()
+        {
+            if !plain(&level.card) || level.card.contains([':', ',', ' ']) {
+                return Err("a level's card must be a sound card's own name".into());
+            }
+        }
         if let Some(light) = &self.light {
             if light.pixels.is_some_and(|n| !(1..=159).contains(&n)) {
                 return Err("light.pixels must be in 1..=159".into());
@@ -333,6 +354,30 @@ id = "reachy-mini"
 name = "Reachy Mini"
 [voice]
 "#;
+
+    #[test]
+    fn a_level_names_its_card() {
+        let with = |voice: &str| parse(&format!("{MINIMAL}\n{voice}"));
+        let level = |card: &str, steps: u16| {
+            Some(CardLevel {
+                card: card.into(),
+                steps,
+            })
+        };
+        let both = "microphone_level = { card = \"mic\", steps = 110 }\n[ears]\nlevel = { card = \"room\", steps = 4 }";
+        let robot = with(both).unwrap();
+        assert_eq!(robot.voice.microphone_level, level("mic", 110));
+        assert_eq!(robot.ears.unwrap().level, level("room", 4));
+        for bad in [
+            "microphone_level = 110",
+            "microphone_level = { steps = 110 }",
+            "microphone_level = { card = \"\", steps = 110 }",
+            "microphone_level = { card = \"plug:mic\", steps = 110 }",
+            "microphone_level = { card = \"mic\", steps = -1 }",
+        ] {
+            assert!(with(bad).is_err(), "{bad}");
+        }
+    }
 
     #[test]
     fn product_lamp_declares_every_part() {

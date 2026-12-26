@@ -8,6 +8,8 @@ publish.workspace = true
 [dependencies]
 pai-env = { path = "../pai-env" }
 pai-ipc = { path = "../ipc" }
+# How sensitive this robot's room microphone is set.
+pai-microphone-level = { path = "../microphone-level" }
 serde_json.workspace = true
 hound.workspace = true
 pai-msgs = { path = "../msgs" }

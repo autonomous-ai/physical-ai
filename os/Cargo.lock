@@ -3203,6 +3203,7 @@ dependencies = [
  "pai-bus",
  "pai-env",
  "pai-ipc",
+ "pai-microphone-level",
  "pai-msgs",
  "rustfft",
  "serde_json",
@@ -3462,6 +3463,14 @@ dependencies = [
  "tokio",
  "unicode-normalization",
  "webpki-roots 1.0.9",
+]
+
+[[package]]
+name = "pai-microphone-level"
+version = "0.1.0"
+dependencies = [
+ "alsa",
+ "pai-robot-file",
 ]
 
 [[package]]
@@ -3919,6 +3928,7 @@ dependencies = [
  "pai-bus",
  "pai-env",
  "pai-ipc",
+ "pai-microphone-level",
  "pai-msgs",
  "pai-ring-loop",
  "pai-turn-owner",

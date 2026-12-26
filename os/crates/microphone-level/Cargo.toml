@@ -1,0 +1,15 @@
+[package]
+name = "pai-microphone-level"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+pai-robot-file = { path = "../robot-file" }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+alsa = "=0.12.1"
+
+[lints]
+workspace = true

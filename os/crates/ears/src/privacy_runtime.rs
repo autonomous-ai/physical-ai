@@ -722,6 +722,8 @@ pub(super) fn run(arguments: &Arguments) -> io::Result<()> {
         let mut failures = 0u64;
         let mut retry_at = 0u64;
         let mut reported = 0u64;
+        let mut level =
+            pai_microphone_level::Level::installed(|robot| robot.ears.and_then(|ears| ears.level));
         let mut unpermitted = Unpermitted::default();
         loop {
             let fence = shared.publication.generation();
@@ -775,7 +777,12 @@ pub(super) fn run(arguments: &Arguments) -> io::Result<()> {
             if pai_ipc::monotonic_us() >= retry_at {
                 match owner.tick_export_while(
                     pai_ipc::monotonic_us,
-                    || Device::open(&arguments.device, arguments.bus.as_deref()),
+                    || {
+                        if !pai_ears::bus_input::is_bus_device(&arguments.device) {
+                            level.set().iter().for_each(|says| log(says));
+                        }
+                        Device::open(&arguments.device, arguments.bus.as_deref())
+                    },
                     shared.speaking.load(Ordering::Acquire),
                     || seen_fence == shared.publication.generation(),
                     |samples, permit, sequence, captured_at_us| {

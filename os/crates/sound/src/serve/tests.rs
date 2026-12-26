@@ -27,6 +27,8 @@ struct Lamp {
     /// The newest card's failures, and whether one opens.
     faults: Arc<Mutex<SoftFaults>>,
     there: Arc<AtomicBool>,
+    /// How often the microphone was made ready.
+    prepared: Arc<AtomicU64>,
     stop: Arc<AtomicBool>,
     program: Option<thread::JoinHandle<io::Result<()>>>,
     senses: Publisher,
@@ -71,6 +73,7 @@ impl Lamp {
             out: Arc::default(),
             faults: Arc::default(),
             there: Arc::new(AtomicBool::new(true)),
+            prepared: Arc::default(),
             stop: Arc::default(),
             program: None,
         }
@@ -80,6 +83,7 @@ impl Lamp {
         let (bus, name) = (self.bus.clone(), self.name.clone());
         let (stop, out) = (self.stop.clone(), self.out.clone());
         let (faults, there) = (self.faults.clone(), self.there.clone());
+        let prepared = self.prepared.clone();
         self.program = Some(thread::spawn(move || {
             let open = || {
                 if !there.load(Ordering::Relaxed) {
@@ -95,7 +99,10 @@ impl Lamp {
                     ahead: RENDER_SAMPLES * 2,
                 })
             };
-            serve::<ScriptedCapture>(&bus, &name, open, &stop)
+            let prepare = move || {
+                prepared.fetch_add(1, Ordering::Relaxed);
+            };
+            serve::<ScriptedCapture>(&bus, &name, prepare, open, &stop)
         }));
         until("the program reads its asks", || {
             let reads = |topic| !self.bus.subscribers(topic).unwrap().is_empty();
@@ -342,6 +349,11 @@ fn with_the_gate_shut_the_microphone_is_closed_and_the_speaker_plays() {
     );
     lamp.gate(true);
     until("it opens anew", || lamp.microphone.counts().0 == 2);
+    assert_eq!(
+        lamp.prepared.load(Ordering::Relaxed),
+        2,
+        "before each opening"
+    );
     // The next sound says that some is missing before it.
     let mut next = None;
     until("it hears anew", || {

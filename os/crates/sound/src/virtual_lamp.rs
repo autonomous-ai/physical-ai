@@ -166,7 +166,8 @@ mod tests {
         let stop = AtomicBool::new(false);
         let name = root.to_str().unwrap();
         thread::scope(|scope| {
-            let runs = scope.spawn(|| serve::<BusMicrophone>(&bus, name, || speaker(&bus), &stop));
+            let runs =
+                scope.spawn(|| serve::<BusMicrophone>(&bus, name, || {}, || speaker(&bus), &stop));
             let words: Vec<i16> = (1..=4_800).collect();
             let bytes = |samples: &[i16]| -> Vec<u8> {
                 samples.iter().flat_map(|s| s.to_le_bytes()).collect()

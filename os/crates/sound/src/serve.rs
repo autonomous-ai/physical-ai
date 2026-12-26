@@ -97,6 +97,7 @@ impl Microphone {
 pub fn serve<D: CaptureDevice>(
     bus: &Bus,
     microphone: &str,
+    prepare_microphone: impl FnMut() + Send,
     open_speaker: impl FnMut() -> io::Result<Card> + Send,
     stop: &AtomicBool,
 ) -> io::Result<()> {
@@ -170,8 +171,16 @@ pub fn serve<D: CaptureDevice>(
             let heard = |block| {
                 let _ = tells.send(Told::Heard(Box::new(block)));
             };
-            microphone::run::<D>(microphone, gate, &reference, heard, microphone_counts, over)
-                .map_err(|error| io::Error::other(error.to_string()))
+            microphone::run::<D>(
+                microphone,
+                prepare_microphone,
+                gate,
+                &reference,
+                heard,
+                microphone_counts,
+                over,
+            )
+            .map_err(|error| io::Error::other(error.to_string()))
         };
         let result = (|| {
             let reader = named("speaker-play").spawn_scoped(scope, reader)?;

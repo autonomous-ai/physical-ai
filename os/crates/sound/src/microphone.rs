@@ -134,9 +134,10 @@ impl<D: CaptureDevice> Microphone<D> {
     }
 }
 
-/// Hears for `heard` until `stop`. An error is the canceller's, and only a fresh start mends it.
+/// Hears for `heard` until `stop`, with `prepare` before each opening. An error is the canceller's, and only a fresh start mends it.
 pub fn run<D: CaptureDevice>(
     name: &str,
+    mut prepare: impl FnMut(),
     gate: &Gate,
     from_card: &Receiver<FromCard>,
     mut heard: impl FnMut(Block),
@@ -170,6 +171,7 @@ pub fn run<D: CaptureDevice>(
                 continue;
             }
             tried = Some(Instant::now());
+            prepare();
             match Microphone::open(name) {
                 Ok(open) => {
                     counts.open.store(true, Ordering::Relaxed);

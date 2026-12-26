@@ -95,10 +95,20 @@ fn run(args: &Args) -> io::Result<()> {
     if args.microphone == virtual_lamp::MICROPHONE {
         let root = args.root.to_str();
         let root = root.ok_or_else(|| io::Error::other("the bus's directory has no plain name"))?;
-        return serve::<virtual_lamp::BusMicrophone>(&bus, root, speaker, &stop);
+        return serve::<virtual_lamp::BusMicrophone>(&bus, root, || {}, speaker, &stop);
     }
     #[cfg(target_os = "linux")]
-    return serve::<lamp::Microphone>(&bus, &args.microphone, speaker, &stop);
+    return {
+        let mut level =
+            pai_microphone_level::Level::installed(|robot| robot.voice.microphone_level);
+        serve::<lamp::Microphone>(
+            &bus,
+            &args.microphone,
+            || level.set().iter().for_each(|says| pai_sound::log(says)),
+            speaker,
+            &stop,
+        )
+    };
     #[cfg(not(target_os = "linux"))]
     Err(io::Error::other(format!(
         "{} needs the lamp's Linux",

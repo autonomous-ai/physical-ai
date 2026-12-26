@@ -51,8 +51,8 @@ Omit absent parts. Use the names from step 1 to override audio defaults.
 | `id` | Match the folder. Start with a lowercase letter or digit. Use lowercase ASCII letters, digits, hyphens and underscores. |
 | `name` | Display name. For IDs other than `lamp`, Voice matches this name in transcripts. The acoustic wake detector is separate. |
 | `schema` | Optional. Defaults to `1`, the only supported version. |
-| `[voice]` | Required. `microphone` and `speaker` are ALSA names. |
-| `[ears]` | `device` selects the listening input. |
+| `[voice]` | Required. `microphone` and `speaker` are ALSA names. `microphone_level = { card = "mic", steps = 110 }` is how sensitive the microphone's sound card is set: the card's own name (`/proc/asound/cards`, no alias) and its own steps (`amixer -c CARD scontents`). `pai-sound` sets it before each opening. Too high, and the robot's own voice is cut off at the top, which no canceller can take away. Without it the card stays as it is. |
+| `[ears]` | `device` selects the listening input. `level = { card = "room", steps = 4 }` is the same for it, set by `pai-ears`. |
 | `[eyes]` | `usb` identifies a USB camera, e.g. `"01da:5875"`. For Reachy's camera use `driver = "rpicam"` and omit `usb`. |
 | `[body]` | `program` gives the body program path. `device` selects hardware such as a serial port. |
 | `[light]` | `pixels` is 1–159. `spi` is a device such as `"/dev/spidev3.0"`. |
