@@ -5597,26 +5597,16 @@ fn said(out: &[Out]) -> Vec<&pai_msgs::ActRequest> {
         .collect()
 }
 
-/// What it keeps is asked of nobody and told to it at every step, until they turn to it or speak to
-/// it; then its voice has it, once.
+/// What it keeps is asked of nobody and told to it at every step, until they turn to it; then its
+/// voice has it, once.
 #[tokio::test]
-async fn what_it_keeps_is_said_the_moment_they_turn_or_speak() {
-    let turned = Fresh {
-        turned: true,
-        ..Fresh::default()
-    };
-    let spoke = Fresh {
-        called: vec![(
-            "line-3".into(),
-            pai_msgs::Called {
-                open: true,
-                why: Some(pai_msgs::CalledWhy::Name),
-            },
-        )],
-        ..Fresh::default()
-    };
+async fn what_it_keeps_is_said_the_moment_they_turn() {
     let view = awake();
-    for fresh in [turned, spoke] {
+    {
+        let fresh = Fresh {
+            turned: true,
+            ..Fresh::default()
+        };
         let (model, mut stream, out) = keeping(&awake()).await;
         let [Out::Step(step, _)] = out.as_slice() else {
             panic!("{out:?}");
@@ -5718,33 +5708,55 @@ async fn what_it_keeps_is_gone_when_they_leave_or_it_forgets() {
     }
 }
 
-/// A person's stop or mute ends what it chose to say before it, also when it comes as a line for the
-/// lamp. What it chose after a stop stays.
+/// What it chose is over once a word went between them, whoever said it, and at a person's stop or
+/// mute; they may turn to the lamp with it. What it chose after such a thing stays.
 #[tokio::test]
-async fn a_stop_or_a_mute_ends_what_it_keeps() {
-    let after = |at_us, how| {
+async fn a_word_a_stop_or_a_mute_ends_what_it_keeps() {
+    use crate::stream::Said;
+    let after = |at_us, why| {
         let mut fresh = Fresh::default();
-        fresh.quieted(at_us, how);
+        fresh.is_over(at_us, why);
         fresh
     };
-    let mut line = Fresh::default();
-    line.judged(
-        serde_json::from_value(json!({
+    let line = |kind: Option<&str>| {
+        let mut verdict = json!({
             "line": "line-3", "called": {"open": true, "why": "name"}, "waited_ms": 900,
-            "at_us": 2_500_000, "kind": "stop", "ended_us": 1_900_000, "settled": true,
-        }))
-        .unwrap(),
-    );
-    for (fresh, how) in [
-        (after(1_900_000, "stopped you"), Some("stopped")),
-        (after(2_400_000, "muted you"), Some("muted")),
-        (line, Some("stopped")),
-        (after(900_000, "stopped you"), None),
+            "at_us": 2_500_000, "ended_us": 1_900_000, "settled": true,
+        });
+        if let Some(kind) = kind {
+            verdict["kind"] = json!(kind);
+        }
+        let mut fresh = Fresh::default();
+        fresh.judged(serde_json::from_value(verdict).unwrap());
+        fresh
+    };
+    let said_one = |at_us| Fresh {
+        said: vec![Said {
+            at_us,
+            text: "It's five o'clock.".into(),
+            cut: false,
+            own: false,
+        }],
+        ..Fresh::default()
+    };
+    for (fresh, why) in [
+        (after(1_900_000, "they stopped you"), "they stopped you"),
+        (after(2_400_000, "they muted you"), "they muted you"),
+        (line(Some("stop")), "they stopped you"),
+        (line(None), "they spoke to you"),
+        (said_one(2_400_000), "you have spoken since"),
+        (after(900_000, "they stopped you"), ""),
+        (said_one(900_000), ""),
     ] {
+        let stays = why.is_empty();
         let (model, mut stream, _) = keeping(&awake()).await;
-        let out = stream.poll(2_500_000, &awake(), fresh.clone());
+        let with_it = Fresh {
+            turned: !stays,
+            ..fresh.clone()
+        };
+        let out = stream.poll(2_500_000, &awake(), with_it);
         assert!(said(&out).is_empty(), "{fresh:?}: {out:?}");
-        assert_eq!(stream.keeps_to_say(), how.is_none(), "{fresh:?}");
+        assert_eq!(stream.keeps_to_say(), stays, "{fresh:?}");
         let turned = Fresh {
             turned: true,
             ..Fresh::default()
@@ -5753,9 +5765,9 @@ async fn a_stop_or_a_mute_ends_what_it_keeps() {
         let mut out = stream.poll(3_000_000, &awake(), turned);
         tokio::time::sleep(Duration::from_millis(20)).await;
         out.extend(stream.poll(3_100_000, &awake(), Fresh::default()));
-        assert_eq!(said(&out).len(), usize::from(how.is_none()), "{fresh:?}");
-        if let Some(how) = how {
-            let let_go = format!("talk say hello (let go, they {how} you)");
+        assert_eq!(said(&out).len(), usize::from(stays), "{fresh:?}");
+        if !stays {
+            let let_go = format!("talk say hello (let go, {why})");
             let told = all_told(&stream, &model);
             assert!(told.contains(&let_go), "{let_go}: {told}");
         }

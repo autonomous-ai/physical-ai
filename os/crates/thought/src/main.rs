@@ -841,7 +841,7 @@ fn run(args: Args) -> Result<(), String> {
                     }
                     fresh.turned |= event.kind == WorldEventKind::Facing;
                     if event.kind == WorldEventKind::Muted {
-                        fresh.quieted(event.at_us, "muted you");
+                        fresh.is_over(event.at_us, "they muted you");
                     }
                     if event.kind.is_of_a_line() {
                         fresh.once.push(event_told(&event));
@@ -858,7 +858,7 @@ fn run(args: Args) -> Result<(), String> {
             }
             for message in take(&mut stops) {
                 if let Some(stop) = pai_msgs::GateStop::read(&message) {
-                    fresh.quieted(stop.said(), "stopped you");
+                    fresh.is_over(stop.said(), "they stopped you");
                 }
             }
             // A line heard is told in the next step and starts none itself (#12464

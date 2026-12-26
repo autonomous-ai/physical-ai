@@ -270,9 +270,9 @@ pub struct Fresh {
     /// Somebody turned to the lamp, as the world tells it (`facing`): a turn that held, not a face that
     /// swept past.
     pub turned: bool,
-    /// A person's newest stop or mute, and when they asked it: what the stream chose to say before it
-    /// isn't said after it.
-    pub quieted: Option<Quieted>,
+    /// The newest thing a person did that ends what the stream keeps to say: a stop, a mute, or a word to
+    /// the lamp.
+    pub over: Option<Over>,
     /// The talk's model answered a person's line (`mind/decision`): after a failed step, the way to
     /// a model is open again.
     pub model_answered: bool,
@@ -284,28 +284,32 @@ impl Fresh {
     /// Takes `pai-call`'s word on a line: a call at once, a "not called" only once it is settled.
     /// An early one is no no: the stream itself may still take that line as for the lamp.
     pub fn judged(&mut self, verdict: pai_msgs::CallVerdict) {
-        // The line itself comes before `pai-gate`'s word on it, and a stop is no turn to the lamp.
+        // The line itself comes before `pai-gate`'s word on it.
         if verdict.kind == Some(pai_msgs::CallKind::Stop) {
-            self.quieted(verdict.ended_us.unwrap_or(verdict.at_us), "stopped you");
+            self.is_over(
+                verdict.ended_us.unwrap_or(verdict.at_us),
+                "they stopped you",
+            );
+        } else if verdict.called.open {
+            self.is_over(verdict.at_us, "they spoke to you");
         }
         if !verdict.line.is_empty() && (verdict.settled || verdict.called.open) {
             self.called.push((verdict.line, verdict.called));
         }
     }
 
-    /// A person stopped or muted the lamp at `at_us`: `how`, as the stream is told it.
-    pub fn quieted(&mut self, at_us: u64, how: &'static str) {
-        self.quieted = self.quieted.max(Some(Quieted { at_us, how }));
+    /// What the stream chose to say before `at_us` is over: `why`, as it is told it.
+    pub fn is_over(&mut self, at_us: u64, why: &'static str) {
+        self.over = self.over.max(Some(Over { at_us, why }));
     }
 }
 
-/// A person's stop or mute.
+/// Something that ends what the stream chose to say before it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub struct Quieted {
-    /// When they asked it, on the host's monotonic clock.
+pub struct Over {
+    /// On the host's monotonic clock.
     pub at_us: u64,
-    /// What they did, as a moment tells it after "they".
-    pub how: &'static str,
+    pub why: &'static str,
 }
 
 /// One line with words that a person said, as `hearing/line` gives it.
@@ -997,8 +1001,8 @@ pub struct Stream {
     /// What it keeps to say until somebody turns to it: the ask as its voice will have it. One, the
     /// newest: it is told it at every step, so a step that says another means that one.
     to_say: Option<pai_msgs::ActRequest>,
-    /// A person's newest stop or mute ([`Fresh::quieted`]).
-    quieted: Option<Quieted>,
+    /// The newest thing that ends it ([`Fresh::over`]).
+    over: Option<Over>,
     /// The `note`s its own published steps wrote, with when, oldest first.
     notes: std::collections::VecDeque<(u64, String)>,
     /// When the last whole step ended: a moment with nothing new says how long ago.
@@ -1143,7 +1147,7 @@ impl Stream {
             starting: Vec::new(),
             saying: Vec::new(),
             to_say: None,
-            quieted: None,
+            over: None,
             before_waking: Vec::new(),
             before_waking_cause: None,
             summary_failed_at: None,
@@ -1573,14 +1577,19 @@ impl Stream {
         self.to_say.is_some()
     }
 
-    /// What it keeps to say until somebody turns to it, once that is settled: they are turned to the lamp
-    /// or spoke to it (`to_the_lamp`), and its voice is asked, which weighs it as any talk of the
-    /// stream's, knowing when it was chosen; or it is let go and told why: a person stopped or muted the
-    /// lamp since it was chosen, or nobody is here any more.
-    fn kept_until_turned(&mut self, view: &View, to_the_lamp: bool, now_us: u64) -> Option<Out> {
+    /// What it keeps to say until somebody turns to it, once that is settled. They `turned`, and its voice
+    /// is asked, which weighs it as any talk of the stream's, knowing when it was chosen. Or it is let go
+    /// and told why: since it was chosen a word went between them, or a person stopped or muted the lamp,
+    /// or nobody is here any more.
+    fn kept_until_turned(&mut self, view: &View, turned: bool, now_us: u64) -> Option<Out> {
         let chosen_us = self.to_say.as_ref()?.at_us;
-        let quieted = self.quieted.filter(|quieted| chosen_us < quieted.at_us);
-        if to_the_lamp && quieted.is_none() {
+        let over = self.over.filter(|over| chosen_us < over.at_us);
+        let spoke = self.spoke_us.is_some_and(|said| chosen_us < said);
+        let why = over
+            .map(|over| over.why)
+            .or(spoke.then_some("you have spoken since"))
+            .or((view.nobody_here).then_some("they went without turning to you"));
+        if turned && why.is_none() {
             let mut say = self.to_say.take()?;
             say.at_us = now_us;
             self.saying.push(Saying {
@@ -1590,10 +1599,6 @@ impl Stream {
             });
             return Some(Out::Say(Box::new(say)));
         }
-        let why = match quieted {
-            Some(quieted) => Some(quieted.how),
-            None => view.nobody_here.then_some("went without turning to you"),
-        };
         if let Some(why) = why
             && let Some(kept) = self.to_say.take()
         {
@@ -1601,7 +1606,7 @@ impl Stream {
                 at_us: now_us,
                 ask: kept.id,
                 what: "say".to_owned(),
-                went: format!("let go, they {why}"),
+                went: format!("let go, {why}"),
             };
             self.keep_act(now_us, let_go);
         }
@@ -2047,8 +2052,8 @@ impl Stream {
             // Whatever wait a failed step left is over.
             self.due_us = None;
         }
-        let to_the_lamp = fresh.turned || fresh.called.iter().any(|(_, called)| called.open);
-        self.quieted = self.quieted.max(fresh.quieted);
+        let turned = fresh.turned;
+        self.over = self.over.max(fresh.over);
         let kept_before = self.to_say.is_some();
         for (line, called) in std::mem::take(&mut fresh.called) {
             self.called.retain(|(of, _)| *of != line);
@@ -2456,8 +2461,8 @@ impl Stream {
             self.due_us = Some(now_us + wait.as_micros() as u64);
         }
         // One turned to the lamp as the step ends has what it keeps at once.
-        let to_the_lamp = to_the_lamp || !kept_before && view.faced;
-        out.extend(self.kept_until_turned(view, to_the_lamp, now_us));
+        let turned = turned || !kept_before && view.faced;
+        out.extend(self.kept_until_turned(view, turned, now_us));
         // A summary waiting is swapped in between two steps, before the next starts: a stream
         // that never stops has no other quiet moment.
         self.summarise(changed, &mut out);
