@@ -10,7 +10,7 @@ cử động gì. Unit sản phẩm khởi động nó sau khi thiết lập.
  humans/familiar ──────┤
  room/presence ────────┤
  name/heard ───────────┤
- hearing/line, call/verdict, voice/state, voice/line, voice/playout
+ hearing/line, call/verdict, voice/state, voice/line, voice/playout, speaker/played
  gate/muted, gate/senses ───► pai-world ──► world/state  (khi thay đổi, và mỗi giây một lần)
  tasks/status ─────────┤                         │
  schedule/due ─────────┤                         ├─► Policy (bước 3, công tắc riêng)
@@ -33,7 +33,7 @@ một lần, mỗi giá trị có hiệu lực 3 giây.
 | `someone_talking` | Một câu của người được nghe trong 2 giây gần nhất, hoặc điểm tiếng nói của tai từ 0,6 trở lên trong một khoảng nghe không có giọng của chính đèn | `hearing/line`, `ears/classes` |
 | `talking_to` | `lamp` khi câu mới nhất có người nói thành tiếng là dành cho đèn; `each_other` khi câu đó không dành cho đèn và có từ hai người trong tầm nhìn; `unknown` trong các trường hợp còn lại, và 30 giây sau khi câu được phán quyết. Câu gõ và câu của máy tính không cho biết gì về căn phòng | `hearing/line`, và `call/verdict` đã chốt của nó |
 | `voices_recent` | 0 khi không có câu nào được nói thành tiếng trong 60 giây, 1 khi có | `hearing/line` |
-| `lamp_last_spoke_ms_ago` | Lời mới nhất của đèn kết thúc cách đây bao lâu; 0 khi giọng nói báo đang nói (trạng thái được phát trong 3 giây). Vắng mặt cho đến khi đèn đã nói | `voice/playout`, `voice/state` rời `speaking`, `voice/line` của một câu trả lời |
+| `lamp_last_spoke_ms_ago` | Lời mới nhất của đèn kết thúc cách đây bao lâu; 0 khi giọng nói báo đang nói (trạng thái được phát trong 3 giây). Vắng mặt cho đến khi đèn đã nói | `voice/playout`, `speaker/played` khớp mã yêu cầu với một `voice/line` có lời, `voice/state` rời `speaking`, `voice/line` của một câu trả lời |
 | `lamp_last_spoke_kind` | `answer` (trả lời một yêu cầu), `reminder` (một câu không có yêu cầu, trong 60 giây sau một lời nhắc đến hạn), `greeting` (không còn từ khi lời chào của giọng nói trên `voice/arrival` bị bỏ, #2825: không chương trình nào gửi `voice/arrival`, và pai-world không còn đọc nó, 21/12/2026), `other` | `voice/line`, `schedule/due` |
 | `conversation_open` | Đèn đang nghe một câu mà nó biết là dành cho mình, đang nghĩ câu trả lời hoặc đang nói (theo trạng thái giọng nói phát trong 3 giây), cửa sổ đang mở, một lời gọi được cho qua trong 15 giây mang theo của nó (cho đến khi pai-mind nói câu chứa lời gọi đó không dành cho đèn), hoặc có người đang nói một câu thuộc cuộc trò chuyện đó: câu bắt đầu khi cuộc trò chuyện đang mở, hoặc câu trong đó đèn được gọi. Câu như vậy giữ cuộc trò chuyện mở cho đến khi `call/verdict` cho biết câu dành cho ai (contract 0.318). Mọi câu khác, kể cả của tivi, không mở gì | `voice/state`, `name/heard`, `hearing/turn`, `call/verdict` |
 | `window_left_ms` | Phần còn lại của cửa sổ 20 giây của giọng nói sau lời mới nhất của đèn, đúng như pai-voice chạy nó với `PAI_SIMPLE_CALL`: sau câu trả lời và sau cả lời nhắc của chính đèn (chủ sản phẩm, #9133). 20.000 khi đèn đang nói, 0 khi đã đóng. Giọng nói mất đi hoặc khởi động lại thì cửa sổ của nó mất theo | như `lamp_last_spoke_ms_ago` |
