@@ -542,3 +542,71 @@ fn a_hand_that_is_gone_is_soon_said_no_more() {
         assert!(went.off.abs() <= 1.0, "{} at {at}: {went:?}", clip.name);
     }
 }
+
+/// Hands nobody chose: any of ten moves, any joint, moment, length and firmness.
+#[test]
+#[ignore = "says how each went"]
+fn how_random_hands_went() {
+    let all = cases();
+    let find = |name: &str| all.iter().find(|case| case.name == name).unwrap().clone();
+    let moves: [&'static Clip; 10] = [
+        &clips::EXCITED,
+        &clips::LAUGH,
+        &clips::HAPPY,
+        &clips::SURPRISED,
+        &clips::DANCE_HYPE,
+        &clips::DANCE_GROOVE,
+        &clips::HEADSHAKE,
+        &clips::STRETCHING,
+        &clips::NOD,
+        &clips::CONFUSED,
+    ];
+    let joints = [
+        ("pitch", "nobody, a quick move", 150),
+        ("roll", "two fingers on the rim, the roll at 0.6, +70", 200),
+        ("base", "nobody, the base in a headshake", 200),
+    ];
+    let from: u64 = std::env::var("PAI_FROM").unwrap().parse().unwrap();
+    let (mut late, mut frozen, mut back, mut n) = (Vec::new(), Vec::new(), 0.0f32, [0; 3]);
+    for mix in from..from + 250 {
+        let mut state = mix.wrapping_mul(0x9e37_79b9_7f4a_7c15);
+        let mut pick = |below: u64| {
+            state = state.wrapping_add(0x9e37_79b9_7f4a_7c15);
+            let mut z = state;
+            z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+            z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+            (z ^ (z >> 31)) % below
+        };
+        let (clip, j) = (moves[pick(10) as usize], pick(3) as usize);
+        let (joint, name, least) = joints[j];
+        let (at, long, more) = (pick(2_500), 300 + pick(3_000), least + pick(250));
+        let went = play(
+            &Case {
+                clip,
+                hand: Some((at, long, more as f32, 0.0)),
+                lags: 0.08,
+                ..find(name)
+            },
+            Some(300.0),
+        );
+        n[j] += 1;
+        let what = format!("{joint} {} at {at} for {long} +{more}", clip.name);
+        if !went.felt.is_some_and(|ms| (0..=400).contains(&ms)) {
+            late.push(format!("{what}: felt {:?}", went.felt));
+        }
+        if went.still_said > 4_000 || went.off.abs() > 2.0 {
+            frozen.push(format!(
+                "{what}: said {} ms, off {:.0}",
+                went.still_said, went.off
+            ));
+        }
+        back = back.max(went.arm_back);
+    }
+    println!(
+        "RANDOM {n:?} pitch, roll, base: late {} {:?} | frozen {} {:?} | the arm back by at most {back}",
+        late.len(),
+        &late[..late.len().min(4)],
+        frozen.len(),
+        &frozen[..frozen.len().min(6)]
+    );
+}
