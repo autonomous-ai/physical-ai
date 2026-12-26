@@ -12361,19 +12361,10 @@ fn every_wellbeing_line_shares_one_hour_gap_and_six_a_day() {
     );
 }
 
-/// #9608: V1 spaces all its air lines by one 30-minute cooldown
-/// (`environment_settings.go`, `cooldown_s` 1800), so every air skill that
-/// speaks of the air's comfort joins one `[apart] group = "air"` of 30
-/// minutes, with no day's most. Smoky air, an alarm at any hour, is not in
-/// it.
+/// The skills still using an air trigger share the existing spacing.
 #[test]
-fn every_air_line_shares_one_thirty_minute_gap() {
-    for name in [
-        "stuffy-air",
-        "dusty-air",
-        "room-temperature",
-        "room-humidity",
-    ] {
+fn the_remaining_timed_air_lines_share_their_gap() {
+    for name in ["stuffy-air", "room-temperature", "room-humidity"] {
         let skill = load(&skills_root().join(name)).unwrap();
         assert_eq!(
             (skill.apart, skill.apart_per_day),
@@ -16358,4 +16349,27 @@ fn an_unsaid_posture_line_comes_again_at_the_next_reading_while_still_bad() {
             assert_eq!(runs, [30], "heard, it waits the hour");
         }
     }
+}
+
+#[test]
+fn dusty_air_waits_for_a_pick_and_speaks_once_when_picked() {
+    let skill = load(&skills_root().join("dusty-air")).unwrap();
+    assert!(skill.triggers.is_empty() && skill.apart.is_none());
+    assert!(!skill.unpicked());
+    assert!(matches!(
+        pai_skills::moment::told(&skill),
+        Some(pai_skills::moment::Told::Authors(_))
+    ));
+    let mut engine = Engine::new(vec![skill]);
+    assert!(
+        engine
+            .observe("air/state", 1, br#"{"dust":"dusty"}"#, None)
+            .is_empty()
+    );
+    let picked = engine.run_now("dusty-air", 2).unwrap();
+    assert!(
+        matches!(picked.calls.as_slice(), [Call::Words(_)]),
+        "{:?}",
+        picked.calls
+    );
 }
