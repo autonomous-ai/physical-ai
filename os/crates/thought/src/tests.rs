@@ -5021,71 +5021,17 @@ fn piecemeal(listening: &str, actions: &str) -> Turn {
     }
 }
 
-/// Polls every 5 ms until the step ends: what came, and each line's answer, each with the poll it
-/// came in.
-async fn outs_until_the_step(
-    stream: &mut Stream,
-    now_us: u64,
-) -> (Vec<(usize, Out)>, Vec<(usize, pai_msgs::ThoughtListening)>) {
-    let (mut seen, mut heard) = (Vec::new(), Vec::new());
+/// Polls every 5 ms until the step ends, and gives it.
+async fn the_step(stream: &mut Stream, now_us: u64) -> pai_msgs::ThoughtStep {
     for n in 0..400 {
-        let outs = stream.poll(now_us + n as u64, &awake(), Fresh::default());
-        heard.extend(stream.lines_answered().into_iter().map(|said| (n, said)));
-        for out in outs {
-            let ended = matches!(out, Out::Step(..) | Out::Failed(..) | Out::Refused(..));
-            seen.push((n, out));
-            if ended {
-                return (seen, heard);
+        for out in stream.poll(now_us + n, &awake(), Fresh::default()) {
+            if let Out::Step(step, _) = out {
+                return *step;
             }
         }
         tokio::time::sleep(Duration::from_millis(5)).await;
     }
-    panic!("no step ended: {seen:?}");
-}
-
-/// Each answer as its line, whether it was for the lamp, and whether a step gave it.
-fn told_of(heard: &[(usize, pai_msgs::ThoughtListening)]) -> Vec<(&str, bool, bool)> {
-    heard
-        .iter()
-        .map(|(_, said)| (said.line.as_str(), said.for_me, said.step.is_some()))
-        .collect()
-}
-
-/// The line that started a step, said "for me" in its `listening` line: its yes goes out on
-/// `thought/listening` as soon as that line is whole, before the rest of the record (the PM's
-/// 17:34 plan on #12464, A3; Hearing's shape and rules), and once.
-#[tokio::test]
-async fn a_yes_for_the_line_that_started_the_step_goes_out_before_the_record() {
-    let model = Scripted::new(vec![piecemeal(
-        "for me: he asks the time",
-        "- talk: tell him the time\n",
-    )]);
-    let mut stream = Stream::new(model, "opening".into());
-    stream.poll(1_000_000, &awake(), called("what time is it?"));
-    let (outs, heard) = outs_until_the_step(&mut stream, 1_000_001).await;
-    assert_eq!(told_of(&heard), [("line-3", true, true)]);
-    assert_eq!(heard[0].1.step.as_deref(), Some("1"));
-    assert_eq!(heard[0].1.check(), Ok(()));
-    let (ended_at, _) = outs.last().unwrap();
-    assert!(
-        heard[0].0 < *ended_at,
-        "the yes before the record: {heard:?}"
-    );
-}
-
-/// A no is said too, with the record and never before it: `pai-call` waits for the stream's word
-/// on a line, not for a clock.
-#[tokio::test]
-async fn a_no_goes_out_with_the_record() {
-    let model = Scripted::new(vec![piecemeal(
-        "not for me: he talks on the phone",
-        "- body: glance\n",
-    )]);
-    let mut stream = Stream::new(model, "opening".into());
-    stream.poll(1_000_000, &awake(), called("hello?"));
-    let (outs, heard) = outs_until_the_step(&mut stream, 1_000_001).await;
-    assert_eq!(told_of(&heard), [("line-3", false, true)]);
-    assert_eq!(heard[0].0, outs.last().unwrap().0);
+    panic!("no step ended");
 }
 
 /// Two lines told in one step, the second its cause.
@@ -5096,155 +5042,23 @@ fn two_lines() -> Fresh {
     both
 }
 
-/// Of several lines, the model names the ones that were for it by their numbers. One it leaves out
-/// was not judged: its answer names no step, and it is not the model's no (Reviewer 4 on #12824).
+/// What a step does for a line it took as said to the lamp is the voice's to do, whichever of several
+/// it names by its number: they are told by number, so it can.
 #[tokio::test]
-async fn of_several_lines_only_the_named_ones_are_judged() {
-    for (listening, want) in [
-        (
-            "for me (2): hello",
-            [("line-2", false, false), ("line-3", true, true)],
-        ),
-        (
-            "for me (1): he wants it",
-            [("line-2", true, true), ("line-3", false, false)],
-        ),
-        (
-            "for me (1, 2): both",
-            [("line-2", true, true), ("line-3", true, true)],
-        ),
-        // It names none of them, so nobody can say which.
-        (
-            "for me: hello",
-            [("line-2", false, false), ("line-3", false, false)],
-        ),
-        // A no is of all it heard.
-        (
-            "not for me: they talk",
-            [("line-2", false, true), ("line-3", false, true)],
-        ),
+async fn what_a_step_does_for_a_line_said_to_the_lamp_is_left_to_the_voice() {
+    for (listening, acts) in [
+        ("for me: he wants a nod", "- body: nod (asked)\n"),
+        ("for me (1): he wants it", "- talk: say you have no hands\n"),
     ] {
-        let model = Scripted::new(vec![piecemeal(listening, "- body: nod\n")]);
+        let model = Scripted::new(vec![piecemeal(listening, acts)]);
         let mut stream = Stream::new(model.clone(), "opening".into());
         stream.poll(1_000_000, &awake(), two_lines());
-        let (_, mut heard) = outs_until_the_step(&mut stream, 1_000_001).await;
-        heard.sort_by(|a, b| a.1.line.cmp(&b.1.line));
-        assert_eq!(told_of(&heard), want, "{listening}");
-        assert!(heard.iter().all(|(_, said)| said.check().is_ok()));
-        // Told by number, so it can.
-        assert!(
-            model.asked()[0]
-                .words
-                .contains("  - 0 s ago: 1: \"pass me that\"\n  - 0 s ago: 2: \"hello lamp\"\n"),
-            "{}",
-            model.asked()[0].words
-        );
+        let step = the_step(&mut stream, 1_000_001).await;
+        assert!(step.actions.is_empty(), "{listening}: {step:?}");
+        let told = "  - 0 s ago: 1: \"pass me that\"\n  - 0 s ago: 2: \"hello lamp\"\n";
+        let asked = &model.asked()[0].words;
+        assert!(asked.contains(told), "{asked}");
     }
-}
-
-/// An act a person asked for says its line was for the lamp, though the talker does it: that yes is
-/// what the talker starts on.
-#[tokio::test]
-async fn an_asked_act_says_its_line_was_for_the_lamp() {
-    let model = Scripted::new(vec![piecemeal(
-        "for me: he wants a nod",
-        "- body: nod (asked)\n",
-    )]);
-    let mut stream = Stream::new(model, "opening".into());
-    stream.poll(1_000_000, &awake(), two_lines());
-    let (outs, mut heard) = outs_until_the_step(&mut stream, 1_000_001).await;
-    let Some((_, Out::Step(step, _))) = outs.last() else {
-        panic!("a step: {outs:?}");
-    };
-    assert!(step.actions.is_empty());
-    heard.sort_by(|a, b| a.1.line.cmp(&b.1.line));
-    assert_eq!(
-        told_of(&heard),
-        [("line-2", false, false), ("line-3", true, true)]
-    );
-}
-
-/// A record with no `listening` line judged nothing: its answer is nobody's, not the model's no
-/// (Reviewer 4 on #12824).
-#[tokio::test]
-async fn a_record_that_says_nothing_of_what_it_heard_judges_no_line() {
-    let model = Scripted::new(vec![Turn::says(&[
-        "seeing: a man\nactions:\n- body: nod\n",
-    ])]);
-    let mut stream = Stream::new(model, "opening".into());
-    stream.poll(1_000_000, &awake(), called("hello?"));
-    let (outs, heard) = outs_until_the_step(&mut stream, 1_000_001).await;
-    assert!(matches!(outs.last(), Some((_, Out::Step(..)))), "{outs:?}");
-    assert_eq!(told_of(&heard), [("line-3", false, false)]);
-}
-
-/// Of two lines, the yes goes to the one the step says was for it, not to the newest.
-#[tokio::test]
-async fn the_yes_is_the_line_named_for_the_lamp() {
-    let model = Scripted::new(vec![piecemeal(
-        "for me (1): he wants it",
-        "- talk: say you have no hands\n",
-    )]);
-    let mut stream = Stream::new(model, "opening".into());
-    stream.poll(1_000_000, &awake(), two_lines());
-    let (outs, mut heard) = outs_until_the_step(&mut stream, 1_000_001).await;
-    let Some((_, Out::Step(step, _))) = outs.last() else {
-        panic!("a step: {outs:?}");
-    };
-    assert!(step.actions.is_empty());
-    heard.sort_by(|a, b| a.1.line.cmp(&b.1.line));
-    assert_eq!(
-        told_of(&heard),
-        [("line-2", true, true), ("line-3", false, false)]
-    );
-}
-
-/// A step that fails on the way keeps its lines, so nothing is said of them until the next one
-/// answers.
-#[tokio::test]
-async fn a_line_whose_step_failed_waits_for_the_next() {
-    let failed = Turn::says(&[]).ending(End::Failed);
-    let model = Scripted::new(vec![
-        failed,
-        piecemeal("not for me: a call", "- body: nod\n"),
-    ]);
-    let mut stream = Stream::new(model, "opening".into());
-    stream.poll(1_000_000, &awake(), called("hello?"));
-    let (outs, heard) = outs_until_the_step(&mut stream, 1_000_001).await;
-    assert!(
-        matches!(outs.last(), Some((_, Out::Failed(..)))),
-        "{outs:?}"
-    );
-    assert!(heard.is_empty(), "{heard:?}");
-    let (_, heard) = outs_until_the_step(&mut stream, 60_000_000).await;
-    assert_eq!(told_of(&heard), [("line-3", false, true)]);
-}
-
-/// A line no step will see gets its no with no step: heard asleep, or let go by a forget.
-#[tokio::test]
-async fn a_line_let_go_untold_gets_a_no() {
-    let model = Scripted::new(vec![piecemeal("for me: hello", "- body: nod\n")]);
-    let mut stream = Stream::new(model, "opening".into());
-    let asleep = View {
-        awake: false,
-        ..awake()
-    };
-    stream.poll(1_000_000, &asleep, heard("good night"));
-    let said = stream.lines_answered();
-    assert_eq!(said.len(), 1);
-    assert_eq!(
-        (said[0].line.as_str(), said[0].for_me, &said[0].step),
-        ("line-3", false, &None)
-    );
-    assert_eq!(said[0].check(), Ok(()));
-    // Told to a step a forget then cuts: its half answer is dropped, and the line gets its no.
-    stream.poll(2_000_000, &awake(), called("forget that"));
-    assert!(stream.lines_answered().is_empty());
-    assert!(matches!(stream.afresh("opening".into()), Some(Out::Cut(_))));
-    stream.poll(2_000_001, &awake(), Fresh::default());
-    let said = stream.lines_answered();
-    assert_eq!(said.len(), 1);
-    assert!(!said[0].for_me && said[0].step.is_none());
 }
 
 /// The day's record has each step's text as sent and its whole answer, under the step's own id; a line

@@ -640,29 +640,12 @@ parser gives the note `args.keep`.
 - **Asked once:** a memory that isn't there or refuses loses the picture; the journal says why, never
   its words.
 
-## `thought/listening`
+## What was said to the lamp
 
-Every line `pai-thought` is given gets one answer on `thought/listening`
-(`pai_msgs::ThoughtListening`, contract 0.53 and 0.114), yes or no: `{step, line, for_me, at_us}`. No
-words. `pai-mind` calls the line on a yes.
-
-- **A yes:** the step's `listening` answer starts with `for me` (`stream::listened`), and the line is the
-  only one the step was told, one it names, or one a `talk` or an act marked `(asked)` of the step
-  answers. It is a yes whether the step then talks or not: he says thanks, and the lamp nods.
-- **Which of several:** a moment numbers its lines when it tells more than one, and the model names
-  those that were for it: `for me (1, 3): ...`. A `talk` that names no line answers the newest of them.
-- **A no:** the step's `listening` answer says anything else.
-- **Not judged:** a "for me" that leaves a line out says nothing of it, and neither does a record with no
-  `listening` line. Its answer names no `step`, so a reader can tell it from the model's no.
-- **When:** just before the step's record. A yes for the line that started the step goes out sooner
-  (the PM's 17:34 plan on #12464, A3): the call watches its answer as it streams in, and says it as
-  soon as the `listening` line is whole. One said by someone turned to the lamp starts a step, called
-  or not. It can't be taken back, and needn't be: `pai-mind`'s judge settles the line on it and `pai-mind`
-  starts its answer on that verdict, whatever becomes of the step.
-- **A step that failed on the way** keeps its lines, and nothing is said of them until the next step
-  answers.
-- **A line no step will see** gets its no with no `step`: heard while it can't think, let go by a forget, or
-  let go as too many waited.
+Whether a line was for the lamp `pai-mind` judges, and tells on `call/verdict`. A step still says it for itself, at the start of
+its `listening` answer (`for me`, `stream::listened`), and only this program goes by it: what a step does for such a line is the
+voice's to do, and is left out (`its_own`). A moment numbers its lines when it tells more than one, and the model names those that
+were for it: `for me (1, 3): ...`. A `talk` that names no line answers the newest of them.
 
 ## What the lamp feels is asked for
 

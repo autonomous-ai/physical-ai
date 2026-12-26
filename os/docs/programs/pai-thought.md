@@ -52,7 +52,6 @@ The stream: one conversation with a model that goes on all day. As soon as one s
 | `act/request` | event | `pai-act`, `pai-body`, `pai-light`, `pai-mind`, `pai-skills`, `pai-voice` |
 | `mind/state` | kept | `pai-world` |
 | `tasks/request` | event | `pai-tasks` |
-| `thought/listening` | – | no program |
 | `thought/step` | event | by the design, not seen in the code: `pai-mind` |
 
 ## Asks

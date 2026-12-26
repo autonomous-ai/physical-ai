@@ -194,8 +194,8 @@ pub const SITTING_SLOT: &str = "{sitting}";
 /// is the twentieth (contract 0.33): the stream's steps, in words, for the
 /// readers its row names alone. `hearing/line` is the twenty-first (contract
 /// 0.42): the words of every line heard in the room, said to the lamp or not,
-/// for the lamp's own thought. `thought/listening` and `call/verdict` are the
-/// twenty-second and twenty-third (contract 0.53): that someone spoke, when,
+/// for the lamp's own thought. `call/verdict` is the twenty-second
+/// (contract 0.53): that someone spoke, when,
 /// and whether it was to the lamp. `act/request` is the twenty-fourth: the acts the lamp's mind
 /// asks of `pai-act`, a talk's or a note's words among them. `mind/turn` is the twenty-fifth
 /// (contract 0.155), for `call/verdict`'s reason. `memory/today` and `memory/week` are the next two:
@@ -207,7 +207,7 @@ pub const SITTING_SLOT: &str = "{sitting}";
 /// `tasks/request` (contract 0.217) is for `pai-tasks` alone.
 /// `setup/place` (contract 0.302) says where the lamp stands: for the mind alone.
 /// `hear2/line` is `hearing/line` as `pai-hear` says it beside the old voice (contract 0.265).
-pub const NEVER_READ: [&str; 37] = [
+pub const NEVER_READ: [&str; 36] = [
     pai_msgs::ActLibrary::TOPIC,
     "tasks/step",
     pai_msgs::TasksProgress::TOPIC,
@@ -234,7 +234,6 @@ pub const NEVER_READ: [&str; 37] = [
     pai_msgs::ThoughtStep::TOPIC,
     pai_msgs::HearingLine::TOPIC,
     pai_msgs::HearingLine::BESIDE,
-    pai_msgs::ThoughtListening::TOPIC,
     pai_msgs::CallVerdict::TOPIC,
     pai_msgs::ActRequest::TOPIC,
     pai_msgs::MindTurn::TOPIC,

@@ -400,55 +400,6 @@ impl ThoughtStep {
     }
 }
 
-/// Whether the stream took a line as said to the lamp (`thought/listening`):
-/// one answer, yes or no, for every line `pai-thought` was given, said just
-/// before the record of the step that was told it. A yes for the line that
-/// started a step goes as soon as the model has said it. No words, so a reader needs none of `thought/step`'s.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ThoughtListening {
-    /// The step that says so (`thought/step`'s `id`). None when no step
-    /// judged the line, and `for_me` is then false: no step will see it (heard
-    /// asleep, or let go by a forget or as too many waited), or the one that
-    /// was told it and others said nothing of it. That is no yes, and not the
-    /// model's no.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub step: Option<String>,
-    /// The line (`hearing/line`'s `line`).
-    pub line: String,
-    /// The step's `listening` answer says it was said to the lamp: the only
-    /// line it was told, one it names, or one its `talk` answers.
-    pub for_me: bool,
-    pub at_us: u64,
-}
-
-impl ThoughtListening {
-    pub const TYPE: &str = "pai_msgs/ThoughtListening";
-    pub const VERSION: u32 = 1;
-    pub const TOPIC: &str = "thought/listening";
-    /// The one unit a reader takes it from, as [`ThoughtStep::WRITERS`]: it
-    /// decides that a line is answered.
-    pub const WRITERS: &[pai_bus::Writer] = ThoughtStep::WRITERS;
-
-    pub fn declaration() -> Declaration {
-        Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
-    }
-
-    pub fn check(&self) -> Result<(), Invalid> {
-        match &self.step {
-            Some(step) => check_id("step", step)?,
-            None if self.for_me => {
-                return invalid("only a step says a line was for the lamp".into());
-            }
-            None => {}
-        }
-        check_id("line", &self.line)?;
-        if self.at_us == 0 {
-            return invalid("at_us is 0".into());
-        }
-        Ok(())
-    }
-}
-
 /// What the lamp attends to when nothing asks for its head (contract 0.143): kept until a step names
 /// another. [`MindState`] carries it. No words: what the thing is stays on `thought/step`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -1313,7 +1264,6 @@ pub fn brain_thought_topics() -> Vec<(&'static str, Declaration)> {
     vec![
         (ThoughtStep::TOPIC, ThoughtStep::declaration()),
         (ActRequest::TOPIC, ActRequest::declaration()),
-        (ThoughtListening::TOPIC, ThoughtListening::declaration()),
         (MindState::TOPIC, MindState::declaration()),
         (TalkState::TOPIC, TalkState::declaration()),
     ]

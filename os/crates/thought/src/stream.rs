@@ -36,7 +36,7 @@ use pai_mind::model::{Ask, Model, Piece};
 pub use pai_mind::now::{Chosen, Now, Posture, Waiting, for_how_long};
 pub use pai_msgs::StepCause as Cause;
 use pai_msgs::memory_record::Withheld;
-use pai_msgs::{ActionKind, ThoughtListening, ThoughtStep};
+use pai_msgs::{ActionKind, ThoughtStep};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -923,46 +923,20 @@ impl Conversation {
 pub(crate) struct Call {
     task: JoinHandle<()>,
     answer: oneshot::Receiver<Result<String, String>>,
-    /// Said once, as soon as the answer's `listening` line is complete and says "for me": the
-    /// lines it names.
-    for_me: Option<oneshot::Receiver<Vec<usize>>>,
 }
 
 impl Call {
     pub(crate) fn start(model: &Arc<dyn Model>, ask: Ask, within: Duration) -> Self {
-        Self::watching(model, ask, within, false)
-    }
-
-    /// [`Self::start`], watching the answer as it comes for a `listening` line that says "for
-    /// me" when `listen` is so.
-    fn watching(model: &Arc<dyn Model>, ask: Ask, within: Duration, listen: bool) -> Self {
         let (tx, answer) = oneshot::channel();
-        let (heard, for_me) = if listen {
-            let (heard, for_me) = oneshot::channel();
-            (Some(heard), Some(for_me))
-        } else {
-            (None, None)
-        };
         let model = Arc::clone(model);
         let task = tokio::spawn(async move {
-            let said = match tokio::time::timeout(within, whole(model, ask, heard)).await {
+            let said = match tokio::time::timeout(within, whole(model, ask)).await {
                 Ok(said) => said,
                 Err(_) => Err("no whole answer in time".to_owned()),
             };
             let _ = tx.send(said);
         });
-        Self {
-            task,
-            answer,
-            for_me,
-        }
-    }
-
-    /// The lines the answer's `listening` line has just said were for the lamp: once.
-    fn heard_for_me(&mut self) -> Option<Vec<usize>> {
-        let named = self.for_me.as_mut()?.try_recv().ok()?;
-        self.for_me = None;
-        Some(named)
+        Self { task, answer }
     }
 
     /// The answer once it has come.
@@ -983,26 +957,12 @@ impl Drop for Call {
 }
 
 /// The model's whole text for `ask`.
-async fn whole(
-    model: Arc<dyn Model>,
-    ask: Ask,
-    mut for_me: Option<oneshot::Sender<Vec<usize>>>,
-) -> Result<String, String> {
+async fn whole(model: Arc<dyn Model>, ask: Ask) -> Result<String, String> {
     let mut pieces = model.ask(ask);
     let mut text = String::new();
     while let Some(piece) = pieces.recv().await {
         match piece {
-            Piece::Text(words) => {
-                text.push_str(&words);
-                // Watched no more once the `listening` line has come, whatever it says.
-                if for_me.is_some()
-                    && let Some(said) = listened(&text)
-                    && let Some(heard) = for_me.take()
-                    && let Listened::ForMe(named) = said
-                {
-                    let _ = heard.send(named);
-                }
-            }
+            Piece::Text(words) => text.push_str(&words),
             Piece::Calls(_) => {}
             Piece::Done => return Ok(text),
             Piece::Failed(why) => return Err(why),
@@ -1030,9 +990,6 @@ struct Running {
     seen_at_us: Option<u64>,
     /// That picture as it was sent, to ask where a thing it names is ([`Stream::find`]).
     newest: Option<(u64, String)>,
-    /// The line that started this step, for its early "for me" (`thought/listening`); none for a
-    /// clock step or one an event started.
-    early_line: Option<String>,
     /// Whose words it was told that the day's record may not have ([`Stream::withheld`]).
     withheld: Option<Withheld>,
     /// The newest forget that all it was told from knows of.
@@ -1203,10 +1160,6 @@ pub struct Stream {
     let_go: usize,
     /// The newest change's id since the last whole step.
     cause_id: Option<String>,
-    /// The lines given to the stream that `thought/listening` has said nothing of yet.
-    unanswered: Vec<String>,
-    /// What to say on `thought/listening`, until [`Stream::lines_answered`] takes it.
-    answers: Vec<ThoughtListening>,
     /// The day's record of what each step was given and answered, with the model's name.
     record: Option<(DayRecord, String)>,
     /// The steps are told of a line of self-harm (contract 0.121), or may be: their rows have ids and
@@ -1307,47 +1260,10 @@ impl Stream {
             seen_counts: (0, 0),
             let_go: 0,
             cause_id: None,
-            unanswered: Vec::new(),
-            answers: Vec::new(),
             record: None,
             withheld: None,
             carried_us: None,
             polled_us: 0,
-        }
-    }
-
-    /// What to say on `thought/listening` since the last look, for `poll`'s caller to send before
-    /// what `poll` gave: each line given to the stream gets one answer, yes or no.
-    pub fn lines_answered(&mut self) -> Vec<ThoughtListening> {
-        std::mem::take(&mut self.answers)
-    }
-
-    /// Says whether `line` was for the lamp, once: a line already answered stays as it was.
-    fn answer_line(&mut self, step: Option<String>, line: &str, for_me: bool, at_us: u64) {
-        if let Some(at) = self.unanswered.iter().position(|id| id == line) {
-            self.answers.push(ThoughtListening {
-                step,
-                line: self.unanswered.remove(at),
-                for_me,
-                at_us,
-            });
-        }
-    }
-
-    /// A no for each line no step will see any more: neither waiting for one nor told in the one
-    /// under way (let go asleep, by a forget, or as too many waited).
-    fn answer_lines_let_go(&mut self, at_us: u64) {
-        let running = self.running.as_ref().map(|step| step.line_ids.as_slice());
-        let gone: Vec<String> = self
-            .unanswered
-            .iter()
-            .filter(|id| {
-                !self.line_ids.contains(id) && !running.is_some_and(|told| told.contains(id))
-            })
-            .cloned()
-            .collect();
-        for line in gone {
-            self.answer_line(None, &line, false, at_us);
         }
     }
 
@@ -2134,13 +2050,6 @@ impl Stream {
             about
         });
         self.pending = false;
-        // Early only for a line that started the step (Hearing's rule 1): what a clock step says
-        // of a line still goes out just before the record.
-        let early_line = match (cause, &cause_id) {
-            (Cause::Change, Some(id)) if self.line_ids.contains(id) => Some(id.clone()),
-            _ => None,
-        };
-        let listen = early_line.is_some();
         self.running = Some(Running {
             id,
             cause,
@@ -2153,11 +2062,10 @@ impl Stream {
             seeing,
             seen_at_us,
             newest: seen_at_us.zip(urls.pop()),
-            early_line,
             withheld: self.withheld,
             forgot_us,
             about,
-            call: Call::watching(&self.model, ask, STEP_WITHIN, listen),
+            call: Call::start(&self.model, ask, STEP_WITHIN),
         });
     }
 
@@ -2166,14 +2074,7 @@ impl Stream {
     pub fn poll(&mut self, now_us: u64, view: &View, fresh: Fresh) -> Vec<Out> {
         self.polled_us = now_us;
         self.found();
-        for line in &fresh.line_ids {
-            if !self.unanswered.contains(line) {
-                self.unanswered.push(line.clone());
-            }
-        }
-        let out = self.step(now_us, view, fresh);
-        self.answer_lines_let_go(now_us);
-        out
+        self.step(now_us, view, fresh)
     }
 
     fn step(&mut self, now_us: u64, view: &View, fresh: Fresh) -> Vec<Out> {
@@ -2345,16 +2246,6 @@ impl Stream {
         if changed && self.running.is_some() {
             self.pending = true;
         }
-        // The early "for me", before the rest of the record (Hearing's rules 1 and 2: the line
-        // that started the step, and a yes alone).
-        if let Some(running) = self.running.as_mut()
-            && let Some(named) = running.call.heard_for_me()
-            && let Some(line) = running.early_line.take()
-            && ForMe::of(&running.line_ids, &named).has(&line)
-        {
-            let step = step_id(&self.run, running.id);
-            self.answer_line(Some(step), &line, true, now_us);
-        }
         if let Some(running) = self.running.as_mut()
             && let Some(said) = running.call.taken()
         {
@@ -2378,24 +2269,8 @@ impl Stream {
                     let record = record::parse(&text).and_then(|record| {
                         answered(record, &running.line_ids, running.cause, &running.cause_id)
                     });
-                    // Each line it was told gets its answer, a record refused or not: the model
-                    // did hear it.
-                    let step = step_id(&self.run, running.id);
-                    let acts: &[record::Action] = match &record {
-                        Ok(record) => &record.actions,
-                        Err(_) => &[],
-                    };
                     let said = listened(&format!("{text}\n"));
-                    for line in &running.line_ids {
-                        let its = judged(line, &running.line_ids, said.as_ref(), acts);
-                        self.answer_line(
-                            its.is_some().then(|| step.clone()),
-                            line,
-                            its == Some(true),
-                            now_us,
-                        );
-                    }
-                    // The lines judged, what answers them is left out before the rest is packaged:
+                    // What answers a line that is the voice's is left out before the rest is packaged:
                     // the step's move and light would go with its talk.
                     let mut theirs = Vec::new();
                     let record = record.map(|record| {
@@ -2994,37 +2869,9 @@ impl<'a> ForMe<'a> {
         })
     }
 
-    fn has(&self, line: &str) -> bool {
-        self.0.iter().any(|its| *its == line)
-    }
-
     fn newest(&self) -> Option<String> {
         self.0.last().map(|line| (*line).clone())
     }
-}
-
-/// Whether a step took `line`, one of those it was `told`, as said to the lamp, from what its
-/// `listening` said and the lines its talks and its asked acts answer. None when it didn't say, and
-/// that is not a no: a record with no `listening` line judged none, and of several lines, a "for
-/// me" leaves out the ones it doesn't name.
-fn judged(
-    line: &str,
-    told: &[String],
-    said: Option<&Listened>,
-    acts: &[record::Action],
-) -> Option<bool> {
-    // Waiting with too many others to be shown to the model.
-    let unseen = told.len().saturating_sub(MOST_PER_MOMENT);
-    if told[..unseen].iter().any(|id| id == line) {
-        return None;
-    }
-    let named = match said? {
-        Listened::ForMe(named) => named,
-        Listened::NotForMe => return Some(false),
-    };
-    // An act a person asked for names its line as a talk does (contract 0.113).
-    let answered = acts.iter().any(|act| act.answers.as_deref() == Some(line));
-    (answered || ForMe::of(told, named).has(line)).then_some(true)
 }
 
 /// The picture of now, compact, from `world/state`'s JSON: the fields that say who is here and

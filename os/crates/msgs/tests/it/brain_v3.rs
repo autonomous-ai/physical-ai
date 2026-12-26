@@ -2748,43 +2748,6 @@ fn a_thought_step_is_an_event_from_one_writer_that_stays_on_the_lamp() {
     assert_eq!(ThoughtStep::WRITERS.len(), 1);
 }
 
-/// The brain's word on one line, with none of its words: from the step's own writer.
-#[test]
-fn a_thought_listening_says_of_one_line_whether_it_was_for_the_lamp() {
-    let read: ThoughtListening = contract(
-        json!({"step": "s-1", "line": "l-7", "for_me": true, "at_us": 5}),
-        &["line", "for_me", "at_us"],
-    );
-    assert_eq!(read.check(), Ok(()));
-    // A line no step will see gets its no without one.
-    let let_go: ThoughtListening = contract(
-        json!({"line": "l-7", "for_me": false, "at_us": 5}),
-        &["line", "for_me", "at_us"],
-    );
-    assert_eq!((let_go.check(), &let_go.step), (Ok(()), &None));
-    assert_eq!(ThoughtListening::declaration().kind, Kind::Event);
-    declared("thought/listening", ThoughtListening::declaration());
-    assert_eq!(ThoughtListening::WRITERS, ThoughtStep::WRITERS);
-    for bad in [
-        ThoughtListening {
-            step: Some(String::new()),
-            ..read.clone()
-        },
-        // A yes is a step's alone.
-        ThoughtListening {
-            step: None,
-            ..read.clone()
-        },
-        ThoughtListening {
-            line: String::new(),
-            ..read.clone()
-        },
-        ThoughtListening { at_us: 0, ..read },
-    ] {
-        assert!(bad.check().is_err(), "{bad:?}");
-    }
-}
-
 /// What the lamp attends to, kept, with none of the step's words (0.143).
 #[test]
 fn a_thought_attends_is_kept_and_has_no_words() {

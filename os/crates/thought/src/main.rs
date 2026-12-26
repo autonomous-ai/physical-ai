@@ -9,8 +9,8 @@ use pai_mind::{door, route};
 use pai_msgs::memory_moment;
 use pai_msgs::{
     ActRequest, Actor, CallVerdict, HearingLine, MemoryPages, MindDecision, Online, RobotOutcome,
-    SaidLine, SkillsChanged, TaskSignIn, TasksRequest, ThoughtListening, ThoughtStep, Went,
-    WorldEvent, WorldEventKind, WorldState,
+    SaidLine, SkillsChanged, TaskSignIn, TasksRequest, ThoughtStep, Went, WorldEvent,
+    WorldEventKind, WorldState,
 };
 use pai_thought::describe::{Describer, Ended};
 use pai_thought::moment::{self, Moments};
@@ -736,14 +736,6 @@ fn run(args: Args) -> Result<(), String> {
         .rescan_every(Duration::ZERO)
         .publisher_declared(TasksRequest::TOPIC, &TasksRequest::declaration(), SOURCE)
         .map_err(|error| format!("{}: {error}", TasksRequest::TOPIC))?;
-    // Whether a line was for the lamp, for `pai-call`: no words, beside the record.
-    let mut listening = bus
-        .publisher_declared(
-            ThoughtListening::TOPIC,
-            &ThoughtListening::declaration(),
-            SOURCE,
-        )
-        .map_err(|error| format!("{}: {error}", ThoughtListening::TOPIC))?;
     // What it says back to the world: whether it can think, and what it attends to when nothing asks
     // for the head (contract 0.152). No words.
     let mut back = bus
@@ -756,7 +748,6 @@ fn run(args: Args) -> Result<(), String> {
     if args.clock.is_some() {
         out.stamp_monotonic_clock();
         back.stamp_monotonic_clock();
-        listening.stamp_monotonic_clock();
         acts.stamp_monotonic_clock();
     }
     for signal in [signal_hook::consts::SIGTERM, signal_hook::consts::SIGINT] {
@@ -1178,16 +1169,6 @@ fn run(args: Args) -> Result<(), String> {
                     }
                 };
             }
-            // Before the record, so a line's answer is there when its talk is weighed.
-            for heard in stream.lines_answered() {
-                if let Err(error) = listening.publish_json(now, &heard) {
-                    eprintln!(
-                        "pai-thought: step {}: {} not published: {error}",
-                        heard.step.as_deref().unwrap_or("none"),
-                        ThoughtListening::TOPIC
-                    );
-                }
-            }
             for said in said {
                 match &said {
                     Out::Step(..) | Out::Refused(..) => thinking.asked(true),
@@ -1314,7 +1295,6 @@ fn run(args: Args) -> Result<(), String> {
             if alive_us.is_none_or(|at| now.saturating_sub(at) >= ALIVE_EVERY_US) {
                 let _ = out.alive();
                 let _ = acts.alive();
-                let _ = listening.alive();
                 alive_us = Some(now);
             }
         }
