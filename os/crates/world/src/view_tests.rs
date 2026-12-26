@@ -7190,8 +7190,8 @@ fn air_absence_needs_a_current_positive_report_even_when_another_part_is_worse()
     assert_eq!(empty.air_unavailable, Some(NoReadingNow));
 }
 
-/// A hand on the lamp in a dark room is somebody, whichever way it feels them: from the touch on, for as
-/// long as the hand lies there, and no longer than a voice from beside it. With somebody in view it is
+/// A hand on the lamp in a dark room is somebody: from the touch on, for as long as the hand lies there,
+/// and no longer than a voice from beside it. What pushes its body may be a shelf, and is nobody. With somebody in view it is
 /// theirs, and they are gone as they leave.
 #[test]
 fn a_hand_on_the_lamp_with_nobody_in_view_is_somebody() {
@@ -7205,55 +7205,46 @@ fn a_hand_on_the_lamp_with_nobody_in_view_is_somebody() {
                 "held_us": on.then_some(8), "position": null, "toward_pad": null, "distance": 0.0,
                 "speed": 0.0}]})
     };
-    let pushes = |on: bool| json!({"pushed": on, "since_us": 1});
-    let feel = |run: &mut Replay, sense: Input, at: u64, on: bool| match sense {
-        Input::Hands => run.feed(sense, "controls", at, lies(on)).counts.unreadable,
-        _ => run.feed(sense, "body", at, pushes(on)).counts.unreadable,
+    let felt = |run: &mut Replay, at: u64, on: bool| {
+        run.feed(Input::Hands, "controls", at, lies(on));
+        assert_eq!(run.counts.unreadable, 0);
     };
-    for n in [Input::Hands, Input::Hand] {
-        let felt = |run: &mut Replay, at: u64, on: bool| assert_eq!(feel(run, n, at, on), 0);
-        let mut run = Replay::new();
-        let see = |run: &mut Replay, at: u64, someone: bool, nobody_s: u64| {
-            run.presence(at, someone, u32::try_from(nobody_s).unwrap());
-            assert_eq!(run.counts.unreadable, 0);
-            run.world.view(at, false).here.unwrap()
-        };
-        run.presence(T0, true, 0);
-        let mut gone = None;
-        for s in 1..=700 {
-            let (at, on) = (T0 + s * S, (300..=500).contains(&s));
-            felt(&mut run, at, on);
-            let here = see(&mut run, at, false, s);
-            if s == 299 {
-                assert!(!here.someone);
-            } else if on {
-                assert_eq!(
-                    (here.someone, here.since_us),
-                    (true, T0 + 300 * S),
-                    "{n:?}, {s}"
-                );
-                assert_eq!((here.felt_us, here.heard_us), (Some(at), None));
-                assert_eq!((here.nobody_since_us, here.last_sign_us), (Some(T0), None));
-            } else if s > 500 && !here.someone && gone.is_none() {
-                gone = Some(s);
-                assert_eq!(
-                    (here.felt_us, here.last_sign_us),
-                    (None, Some(T0 + 500 * S))
-                );
-            }
+    let mut run = Replay::new();
+    let see = |run: &mut Replay, at: u64, someone: bool, nobody_s: u64| {
+        run.presence(at, someone, u32::try_from(nobody_s).unwrap());
+        run.world.view(at, false).here.unwrap()
+    };
+    run.presence(T0, true, 0);
+    let mut gone = None;
+    for s in 1..=700 {
+        let (at, on) = (T0 + s * S, (300..=500).contains(&s));
+        felt(&mut run, at, on);
+        let here = see(&mut run, at, false, s);
+        if s == 299 {
+            assert!(!here.someone);
+        } else if on {
+            assert_eq!((here.someone, here.since_us), (true, T0 + 300 * S), "{s}");
+            assert_eq!((here.felt_us, here.heard_us), (Some(at), None));
+            assert_eq!((here.nobody_since_us, here.last_sign_us), (Some(T0), None));
+        } else if s > 500 && !here.someone && gone.is_none() {
+            gone = Some(s);
+            assert_eq!(
+                (here.felt_us, here.last_sign_us),
+                (None, Some(T0 + 500 * S))
+            );
         }
-        assert_eq!(gone, Some(500 + 20 + 60), "{n:?}");
-        // Somebody sits there with a hand on it, and leaves.
-        for s in 701..=720 {
-            felt(&mut run, T0 + s * S, true);
-            assert_eq!(see(&mut run, T0 + s * S, true, 0).felt_us, None);
-        }
-        felt(&mut run, T0 + 721 * S, false);
-        for s in 721..=790 {
-            let here = see(&mut run, T0 + s * S, false, s - 720);
-            assert_eq!(here.felt_us, None, "{n:?}, {s}");
-            assert_eq!(here.last_sign_us, Some(T0 + 720 * S), "{n:?}, {s}");
-        }
+    }
+    assert_eq!(gone, Some(500 + 20 + 60));
+    // Somebody sits there with a hand on it, and leaves.
+    for s in 701..=720 {
+        felt(&mut run, T0 + s * S, true);
+        assert_eq!(see(&mut run, T0 + s * S, true, 0).felt_us, None);
+    }
+    felt(&mut run, T0 + 721 * S, false);
+    for s in 721..=790 {
+        let here = see(&mut run, T0 + s * S, false, s - 720);
+        assert_eq!(here.felt_us, None, "{s}");
+        assert_eq!(here.last_sign_us, Some(T0 + 720 * S), "{s}");
     }
     // One short touch, and none taken with touch switched off.
     for enabled in [true, false] {
@@ -7264,4 +7255,28 @@ fn a_hand_on_the_lamp_with_nobody_in_view_is_somebody() {
         let here = run.world.view(T0 + S, false).here.unwrap();
         assert_eq!((here.someone, here.felt_us.is_some()), (enabled, enabled));
     }
+    // A long pat: the pads' own state counts no hand meanwhile. It rests at its end.
+    let mut run = Replay::new();
+    for s in 0..=100 {
+        let at = T0 + s * S;
+        let pat = json!({"stamp": {"clock_id": "c", "at_us": 9, "sequence": 9}, "session_id": "s",
+            "reader_session_id": "r", "enabled": true, "contact_id": 4, "began_us": 1, "petted_us": 5,
+            "observed_us": 9, "swaps": 3, "swaps_per_second": 2.0, "resting": s > 50, "ended": false});
+        run.presence(at, false, 100 + u32::try_from(s).unwrap());
+        felt(&mut run, at, false);
+        run.feed(Input::Pat, "controls", at, pat);
+        let here = run.world.view(at, false).here.unwrap();
+        assert_eq!((here.someone, here.felt_us), (true, Some(at)), "{s}");
+    }
+    // The body gave way to something.
+    let mut run = Replay::new();
+    run.presence(T0, false, 100);
+    for s in 1..=5 {
+        let push = json!({"pushed": s > 1, "since_us": 1});
+        run.feed(Input::Hand, "body", T0 + s * S, push);
+        run.presence(T0 + s * S, false, 100 + u32::try_from(s).unwrap());
+    }
+    assert!(run.kinds().contains(&WorldEventKind::HandOn));
+    let here = run.world.view(T0 + 5 * S, false).here.unwrap();
+    assert_eq!((here.someone, here.felt_us), (false, None));
 }

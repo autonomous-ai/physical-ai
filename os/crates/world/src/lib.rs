@@ -235,7 +235,7 @@ impl World {
         self.who_is_here(at_us);
     }
 
-    /// A hand is on the lamp. With somebody in view it is taken for theirs, and they are the eyes' to
+    /// Its pads feel a hand. With somebody in view it is taken for theirs, and they are the eyes' to
     /// follow.
     pub fn somebody_felt(&mut self, at_us: u64) {
         if self.unseen_since.is_some() {

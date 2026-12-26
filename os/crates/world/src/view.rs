@@ -926,11 +926,9 @@ impl World {
 
     /// `body/hand`, from the body: whether a hand pushes it. A change seen
     /// against a fresh reading is a `hand_on` or `hand_off` event; after a
-    /// silence the first reading starts again, and only a push is told.
+    /// silence the first reading starts again, and only a push is told. It makes a stay longer and begins
+    /// none: by its motors' load the body can't tell a hand from what it bumped into.
     pub fn hand(&mut self, hand: &pai_msgs::Hand, at_us: u64) {
-        if hand.pushed {
-            self.somebody_felt(at_us);
-        }
         let was = self
             .grown
             .hand
@@ -976,7 +974,12 @@ impl World {
     /// A hand that pats the head (`controls/pet`): the newest touch is a pat from now on, and as new as
     /// its last stroke.
     pub fn patted(&mut self, pet: &pai_msgs::HeadPet, at_us: u64) {
-        if !pet.enabled || pet.resting || pet.ended {
+        if !pet.enabled || pet.ended {
+            return;
+        }
+        // The pads' own state counts no hand that pats, and one that rests is still there.
+        self.somebody_felt(at_us);
+        if pet.resting {
             return;
         }
         let pat = WorldTouch {
