@@ -55,12 +55,10 @@ pub mod kit;
 pub mod lan;
 mod service_call;
 mod services_linked;
-mod services_read;
 pub mod status;
 pub mod timer_tool;
 pub use service_call::{ServiceCall, ServiceResult};
 pub use services_linked::*;
-pub use services_read::*;
 
 mod act_progress;
 pub use act_progress::*;
@@ -177,7 +175,6 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
     TaskSignIn::TOPIC,
     VoiceCare::TOPIC,
     ScheduleNext::TOPIC,
-    ServicesOffered::TOPIC,
 ];
 
 /// The fields that never leave the lamp though their topic does: what the lamp
@@ -3930,7 +3927,6 @@ mod tests {
                 super::TaskSignIn::TOPIC,
                 super::VoiceCare::TOPIC,
                 super::ScheduleNext::TOPIC,
-                super::ServicesOffered::TOPIC,
             ]
         );
         assert_eq!(super::HumanSeems::TOPIC, "humans/seems");

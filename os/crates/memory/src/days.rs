@@ -2731,6 +2731,15 @@ impl Days {
         self.forget_set_aside()?;
         Ok(count)
     }
+    /// Whether the room has words with nobody beside them: said while the lamp saw nobody it knew, so
+    /// they stay when somebody has theirs forgotten ([`Self::forget_said`]).
+    pub fn said_unseen(&self) -> Result<bool> {
+        Ok(self.db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM entries e WHERE e.person=?1 AND (e.kind='kept' OR e.heard!='') AND NOT EXISTS (SELECT 1 FROM speakers s WHERE s.rid=e.rid))",
+            [Person::EVERYONE],
+            |r| r.get(0),
+        )?)
+    }
     pub fn forget_last(&mut self, person: &Person, only: Option<Kind>) -> Result<Option<Removed>> {
         self.forget_mark(person)?;
         let kind = only.map(|k| match k {

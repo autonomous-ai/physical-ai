@@ -92,13 +92,13 @@ pub fn tools() -> Vec<Value> {
     vec![
         function(
             MAKE_SKILL,
-            "Only when the person asks you to make a reusable skill. Your agent writes the page from their own words. Their request is permission. Say it is on only if state is on. Otherwise tell them why.",
-            json!({"type":"object","properties":{},"additionalProperties":false}),
+            "When they request a reusable skill or agree to your offer to make one, give your agent the full wish in their words, including what to do and when. For one-off work, timers and reminders use their own tools. When making, tell them the agent is writing it. The result comes separately.",
+            json!({"type":"object","properties":{"wish":{"type":"string","description":"The whole request including the original words before any confirmation."}},"required":["wish"],"additionalProperties":false}),
         ),
         function(
             REMOVE_SKILL,
             "Remove a personal skill only when explicitly asked to delete it. If unsure which, ask. To turn a skill off use turn_skills instead.",
-            json!({"type":"object","properties":{"skill":{"type":"string","description":"Exact personal skill ID"}},"required":["skill"],"additionalProperties":false}),
+            json!({"type":"object","properties":{"skill":{"type":"string","description":"Exact personal skill ID"},"yes":{"type":"boolean","description":"Only after the owner answered your removal question with a clear yes."}},"required":["skill"],"additionalProperties":false}),
         ),
         function(
             START_TASK,
@@ -279,8 +279,6 @@ pub fn short_code(code: &str) -> String {
 
 /// The longest `pai-act` takes for one ask about work: a copy of its `tasks::TASK_LIMIT`.
 const TASK_LIMIT: Duration = Duration::from_millis(3_500);
-/// The existing agent deadline plus both socket round trips.
-const PAGE_LIMIT: Duration = Duration::from_secs(610);
 
 /// Long work asked of `pai-act` (`act/ask`), which asks pai-tasks. The ask's id is the act's, so
 /// `robot/outcome` names it. A skill is asked of pai-tasks itself (`tasks/request`).
@@ -367,13 +365,12 @@ impl Tasks for ActTasks {
         use std::os::unix::net::UnixStream;
         let request = match what {
             MAKE_SKILL => {
-                json!({"make":{"request_id":ask.cause.as_ref().unwrap_or(&ask.id),"words":work}})
+                json!({"make":{"request_id":ask.cause.as_ref().unwrap_or(&ask.id),"words":work,"person":ask.person,"line_us":ask.line_us}})
             }
             REMOVE_SKILL => json!({"remove_page":work}),
             _ => return Err("bad_request".into()),
         };
-        // The call is private. A reply means the installer finished, never
-        // just that a worker accepted the request.
+        // A make returns a receipt. Its end is told as work, even after another line.
         let call = || -> std::io::Result<Value> {
             // A simulated talker uses the scene's socket. Keep the simulated
             // unit identities for acts, just as the product uses its units.
@@ -385,8 +382,7 @@ impl Tasks for ActTasks {
             };
             let mut stream = UnixStream::connect(socket)?;
             stream.set_write_timeout(Some(TASK_LIMIT))?;
-            // The agent's own maximum work time plus the helper round trip.
-            stream.set_read_timeout(Some(PAGE_LIMIT))?;
+            stream.set_read_timeout(Some(TASK_LIMIT))?;
             writeln!(stream, "{request}")?;
             let mut reply = String::new();
             BufReader::new(stream.take(8192)).read_line(&mut reply)?;
@@ -398,12 +394,21 @@ impl Tasks for ActTasks {
         } else if what == MAKE_SKILL && answer["state"] == "on" && answer["name"].is_string() {
             Ok(json!({"ok":true,"state":"on","name":answer["name"]}))
         } else {
-            Err(if what == REMOVE_SKILL {
-                "not_removed"
-            } else {
-                "not_kept"
+            if what == MAKE_SKILL && answer["making"] == true {
+                return Ok(json!({"ok":true,"state":"making"}));
             }
-            .into())
+            let reason = answer["refused"]
+                .as_str()
+                .or_else(|| answer["why"].as_str())
+                .unwrap_or("No confirmed change.");
+            let reason = if reason == "no such personal page" {
+                "That is not a personal page. Use the app to remove an older skill."
+            } else {
+                reason
+            };
+            Ok(
+                json!({"ok":false,"why":if what==REMOVE_SKILL {"not_removed"} else {"not_kept"},"error":reason}),
+            )
         }
     }
 
