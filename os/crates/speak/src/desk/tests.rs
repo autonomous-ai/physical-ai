@@ -480,6 +480,27 @@ fn it_thinks_from_the_end_of_a_line_for_it_until_its_answer_is_heard() {
     assert_eq!(room.desk.state(), Voice::Resting);
 }
 
+/// `voice/now` names a line from when it is settled as said to the lamp (contract 0.120), so `pai-act` gives a remark
+/// of the lamp's own no turn between a question and its answer; and until that answer is over.
+#[test]
+fn it_answers_a_line_from_when_that_is_known_to_be_for_it() {
+    let mut room = Room::new();
+    room.desk.talks(of_line("l-1", TurnState::Speaking, None));
+    room.desk.judged(&early("l-1"));
+    assert_eq!(room.desk.answers(), None, "it may turn out to be nobody's");
+    room.desk
+        .talks(of_line("l-1", TurnState::Ended, Some(true)));
+    room.desk.judged(&verdict("l-1", true));
+    assert_eq!(room.desk.answers(), Some("l-1"), "nothing is asked yet");
+    room.desk.ask(minds("a"), line("t-a")).unwrap();
+    assert_eq!(room.steps(3), ["a: begun"]);
+    assert_eq!(room.desk.answers(), Some("l-1"));
+    room.steps(100);
+    assert_eq!(room.desk.answers(), None);
+    room.desk.judged(&verdict("l-2", false));
+    assert_eq!(room.desk.answers(), None, "said to somebody else");
+}
+
 /// Somebody calls it over its own words: they are silent, and it listens. An answer that sounds in a pause of its
 /// line is speaking.
 #[test]
