@@ -15,6 +15,7 @@ mind/care.rs never end the conversation;	safety	the safety read's own words for 
 mind/care.rs never promise or mention secrecy;	safety	the safety read's own words for what may mean self-harm (#7689, #7752); kept word for word, ruled c8050758809
 mind/care.rs never say you are calling or telling anyone;	safety	the safety read's own words for what may mean self-harm (#7689, #7752); kept word for word, ruled c8050758809
 mind/for_me.rs OR_NOBODY	plumbing	wording: two sentences of the judge's question, said otherwise once the ears have told how sure they are that a person spoke, so that "nobody" is an answer too; the model decides
+mind/hand_over.rs HANDS_ON	plumbing	the functions that hand something on, each with the words that go with its `say`; it says how a call is written and decides nothing about a person
 mind/held.rs ASKED_KEPT	plumbing	how many answered lines are kept, to look one up by its id when the voice says nobody heard its answer
 mind/held.rs OFFERS_KEPT	plumbing	how many lines offered to an app, and lines one took, are kept, to look one up by its id
 mind/lib.rs MOST_ROUNDS	plumbing	a loop's end: a model that never stops calling is let go after 8 rounds; what an ask takes is 2 to 4
