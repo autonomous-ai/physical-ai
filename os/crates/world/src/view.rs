@@ -415,6 +415,8 @@ impl Grown {
         if told.any(|act| act.ask == outcome.ask) {
             return;
         }
+        // The voice told its words even when the ask was one piece of a larger act.
+        self.happened.finish_say(outcome);
         // A piece of an act (contract 0.197): what the lamp did is the act, which has its own end.
         let of_an_act = outcome.cause.as_ref();
         if of_an_act.is_some_and(|cause| self.acts.contains(cause)) {
@@ -2183,22 +2185,14 @@ pub fn wire(mut view: WorldView) -> serde_json::Result<Vec<u8>> {
     }
 }
 
-/// The same entries: each has its own number, and none changes once told but to say who said it, or that nobody in view
-/// did. A forget that took none of them is a change too: whoever waits for it learns that it is known here.
+/// A second reading or a cut can change the words without changing the entry's number.
+/// A forget matters even when it took no entries. The camera clock alone is no news.
 fn happened_same(a: Option<&WorldHappened>, b: Option<&WorldHappened>) -> bool {
-    let numbers = |list: Option<&WorldHappened>| {
-        let by = |told: &pai_msgs::Happened| {
-            let heard = told.heard.as_ref();
-            heard.map(|heard| (heard.face.is_some(), heard.unseen))
-        };
-        list.map(|list| {
-            (list.entries.iter())
-                .map(|told| (told.n, by(told)))
-                .collect::<Vec<_>>()
-        })
-    };
-    let forgot = |list: Option<&WorldHappened>| list.and_then(|list| list.forgot_us);
-    numbers(a) == numbers(b) && forgot(a) == forgot(b)
+    match (a, b) {
+        (Some(a), Some(b)) => a.entries == b.entries && a.forgot_us == b.forgot_us,
+        (None, None) => true,
+        _ => false,
+    }
 }
 
 /// The same was heard: everything but how long ago, or for how long, and in
