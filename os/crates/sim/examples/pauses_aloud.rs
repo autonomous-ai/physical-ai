@@ -275,7 +275,7 @@ fn at_a_door(
 /// One address for the judge's two questions: at a pause it is asked for "done" or "middle", else whom a line was for.
 /// It is told how long they have been silent after each "middle". The real model let 195 of 200 whole lines go within
 /// 4 s, and half-said ones later (hear-m2): this one says "done" once it has said "middle" after 4 s.
-fn door(pause: SocketAddr, silent: SocketAddr, whom: SocketAddr) -> io::Result<SocketAddr> {
+fn door([pause, waits, silent, whom]: [SocketAddr; 4]) -> io::Result<SocketAddr> {
     at_a_door(move |mut asks| {
         let head = request(&mut asks)?;
         let text = String::from_utf8_lossy(&head);
@@ -283,8 +283,11 @@ fn door(pause: SocketAddr, silent: SocketAddr, whom: SocketAddr) -> io::Result<S
             .match_indices(" s you said middle")
             .filter_map(|(at, _)| text[..at].rsplit(' ').next()?.parse::<f64>().ok())
             .any(|quiet| quiet >= 4.0);
+        // At a longer pause the question is another one: whether to wait on, ask, or whether it was whole after all.
+        let longer = text.contains("s of silence now");
         let to = match text.contains("middle") {
             true if long => silent,
+            true if longer => waits,
             true => pause,
             false => whom,
         };
@@ -557,7 +560,8 @@ fn main() -> io::Result<()> {
         Standin::start_at(script, here, token.clone(), record)
     };
     let answers = |words: Vec<String>, yes: &str, no: &str| {
-        let said = |words: String| json!({"ends": format!("said: \"{words}\""), "again": true, "first_ms": 300, "say": yes});
+        // What a radio said just before the name may come with it, as the name's beginning isn't known to the word.
+        let said = |words: String| json!({"ends": format!("{words}\""), "again": true, "first_ms": 300, "say": yes});
         let mut turns: Vec<Value> = words.into_iter().map(said).collect();
         turns.push(json!({"again": true, "first_ms": 300, "say": no}));
         turns
@@ -592,7 +596,8 @@ fn main() -> io::Result<()> {
     )?;
     let pause = judge(answers(done, "done", "middle"), "pause")?;
     let silent = judge(answers(Vec::new(), "done", "done"), "silent")?;
-    let asked = door(pause.address(), silent.address(), whom.address())?;
+    let waits = judge(answers(Vec::new(), "wait", "wait"), "waits")?;
+    let asked = door([&pause, &waits, &silent, &whom].map(Standin::address))?;
 
     // Speech to text and text to speech.
     let words = Arc::new(Mutex::new((Vec::new(), Vec::new())));
@@ -1055,7 +1060,8 @@ fn main() -> io::Result<()> {
             .collect();
         let own = whole(clip);
         // Its line: the one with all its words and no other's; else the last that has any of them.
-        let line = finals.iter().find(|(_, words)| *words == own);
+        let line = (finals.iter())
+            .find(|(_, words)| *words == own || clip.behind.is_some() && words.ends_with(&own));
         let whole = line.is_some();
         let some = |words: &String| clip.parts.iter().any(|part| words.contains(&part.words));
         let line = line.or_else(|| finals.iter().rev().find(|(_, words)| some(words)));
