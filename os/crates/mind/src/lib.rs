@@ -470,6 +470,18 @@ impl Sayer {
 }
 
 impl Sayer {
+    /// Somebody of the world's `people`.
+    fn in_view(one: &Value) -> Self {
+        let person = one["person"].as_str();
+        Self {
+            face: None,
+            face_n: one["face"]["n"].as_u64(),
+            person: person
+                .filter(|id| pai_msgs::known::is_person_id(id))
+                .map(str::to_owned),
+        }
+    }
+
     /// The one person in view: whom the lamp's own words are for. Nobody can say with another there.
     fn alone(world: Option<&Value>) -> Self {
         let people = world.and_then(|world| world["people"].as_array());
@@ -1223,6 +1235,8 @@ pub struct Mind {
     which: std::sync::Mutex<Option<tasks::AskedWhich>>,
     /// What somebody was asked for their yes to, for the lines after it ([`asked_first::note`]).
     asked_first: std::sync::Mutex<Vec<Asked>>,
+    /// What the talk waits for from somebody, for the thinking ([`asked_first::Waits`]).
+    pub waits_for: Arc<asked_first::Waits>,
     /// The reminder or timer that is due, and the ended work they weren't told of ([`owed`]).
     owed: std::sync::Mutex<Vec<owed::Owed>>,
     /// The work there is, as `tasks/progress` said it last ([`work`]).
@@ -1753,6 +1767,7 @@ impl Mind {
             untold: std::sync::Mutex::default(),
             which: std::sync::Mutex::default(),
             asked_first: std::sync::Mutex::default(),
+            waits_for: Arc::default(),
             owed: std::sync::Mutex::default(),
             works: std::sync::Mutex::default(),
             owed_line_us: AtomicU64::new(0),
@@ -1882,6 +1897,7 @@ impl Mind {
             if !self.place.holds(std::time::Instant::now()) {
                 state.in_need_us = None;
             }
+            state.waits_for = self.waits_for.now();
             state.at_us = clock::now_us().max(1);
             // Sent under the lock, so an older word never comes after a newer one.
             if let Ok(publishing) = self.publishing.lock() {
@@ -1933,6 +1949,13 @@ impl Mind {
     /// forgotten.
     pub fn talk_again(&self) {
         let forgot_us = self.senses.forgot_us();
+        if self.waits_for.waits() {
+            self.waits_for.look(self.senses.world().as_ref());
+        }
+        let told_us = (self.talk.lock()).map_or(0, |talk| talk.forgot_us.unwrap_or(0));
+        if told_us < forgot_us {
+            self.waits_for.let_go();
+        }
         self.talk(|state| {
             if state.forgot_us.unwrap_or(0) < forgot_us {
                 state.forget();
@@ -2266,6 +2289,7 @@ impl Mind {
         // The line that asks to forget something names it, so it isn't kept either.
         if answer.forgot {
             self.held.forget(clock::now_us());
+            self.waits_for.let_go();
             self.talk(pai_msgs::TalkState::forget);
         } else if !answer.names_it
             && !(unheard && (ended == quiet::SUPERSEDED || self.waits(&line.line)))
@@ -2283,6 +2307,22 @@ impl Mind {
                 _ => (by, words),
             });
             self.journal(&line, said_by.collect(), said);
+        }
+        if line.care {
+            self.waits_for.let_go();
+        } else if self.waits_for.asks()
+            && answer.said
+            && ended == ended::WHOLE
+            && !line.is_note()
+            && !(answer.forgot || answer.names_it || answer.telling.sign_in().is_some())
+        {
+            let from = Sayer {
+                person: self.still_known(&answer),
+                ..Sayer::seen(line.face.as_deref(), world.as_ref())
+            };
+            let (they, lamp) = (line.all_words(), answer.text.clone());
+            let model = self.model.clone();
+            tokio::spawn((self.waits_for.clone()).answered(model, from, they, lamp));
         }
         let decision = Decision {
             id,
