@@ -20327,7 +20327,8 @@ async fn an_old_wish_goes_along_to_the_one_who_asked_alone() {
         };
         *senses.own.lock().unwrap() = vec![
             line_of(true, 2, "from now on, sing"),
-            line_of(false, 1, "Singing, then."),
+            // The reply follows the question just heard.
+            line_of(false, 0, "Singing, then."),
         ];
         let next = Line {
             face: face.map(str::to_owned),
