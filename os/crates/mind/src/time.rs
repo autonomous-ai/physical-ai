@@ -158,7 +158,9 @@ fn due_in_words(zone: &LocalTime, now_ms: u64, due_ms: u64) -> String {
     let date = format!("{} {day} {}{year}", weekday(days), MONTHS[month - 1]);
     let clock = aloud(by_twelve(hour), minute);
     // Told the right hour alone, the talk did the sum itself and said another, 4 of 4 (Bench M2's count, #12964, 26 Dec).
-    let changed = match zone.offset_minutes_at(due_ms) - zone.offset_minutes_at(now_ms) {
+    // Of one whose time is past there is nothing to add up.
+    let ahead = due_ms.max(now_ms);
+    let changed = match zone.offset_minutes_at(ahead) - zone.offset_minutes_at(now_ms) {
         0 => "",
         ..0 => ", as the clocks go back before that",
         1.. => ", as the clocks go forward before that",
@@ -390,6 +392,9 @@ mod tests {
         ] {
             assert_eq!(due_in_words(&zone, now, now + hours * hour), said);
         }
+        // Due before the clocks went back, and read after that.
+        let past = due_in_words(&zone, 1_792_884_600_000 + 2 * hour, 1_792_884_600_000);
+        assert!(!past.contains("clocks"), "{past}");
         // Half a year ahead it is the date that counts.
         let april = due_in_words(
             &zone,
