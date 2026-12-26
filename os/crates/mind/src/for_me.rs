@@ -352,9 +352,15 @@ pub fn told(heard: &Heard) -> String {
 /// The same at a pause, with how long it has been silent. Of what was said before, the last thing somebody said and the
 /// lamp's answer to it: with all of it, the longer the talk was, the more often the model went on waiting for somebody who
 /// had finished. And never that it was asked before: told that it had waited, it waited on (the second trial, 26 Dec: "Hey
-/// Lamp, what's seven times eight?" stood for 24 s).
+/// Lamp, what's seven times eight?" stood for 24 s). Nor is it told the mark that speech to text wrote at that pause: it
+/// writes one wherever the sound ends, also after "what's the capital of", and the model took it for the sentence's end,
+/// though the question says that the marks say nothing (hear-m2's count on #12964, 26 Dec). The line keeps its marks.
 pub fn told_at_a_pause(heard: &Heard, quiet: Duration) -> String {
     let mut heard = heard.clone();
+    // What speech to text sets for a sentence, never a sign that is read aloud, like the % of "15%".
+    let mark = |c: char| c.is_whitespace() || ".?!,;:…。？！，؟".contains(c);
+    let unmarked = heard.words.trim_end_matches(mark).len();
+    heard.words.truncate(unmarked);
     heard
         .before
         .sort_by_key(|said| std::cmp::Reverse(said.ago_s));
@@ -913,10 +919,31 @@ mod tests {
              Said before, oldest first:\n\
              - 40 s ago, somebody said: \"Hey Lamp, how do I say thank you in Japanese?\"\n\
              - 33 s ago, you said: \"Arigatou!\"\n\
-             Just now, somebody said: \"Hey Lamp, what's seven times eight?\"\n\
+             Just now, somebody said: \"Hey Lamp, what's seven times eight\"\n\
              Then silence, 1.9 s by now.\n\
              By the sound alone you are 100 of 100 sure that a person spoke just now."
         );
+    }
+
+    /// Half a sentence that got a question mark is told as the same half without one, with the marks inside it and every
+    /// word as heard. Whom a whole line was for is still asked with its mark.
+    #[test]
+    fn at_a_pause_the_mark_written_there_is_not_told() {
+        let line = |words: &str| Heard {
+            words: words.into(),
+            ..logo()
+        };
+        let told_of = |words: &str| told_at_a_pause(&line(words), Duration::from_millis(700));
+        let half = "Hey, Lamp. What's the capital of";
+        let told_half = told_of(half);
+        assert!(told_half.contains(&quoted(half)), "{told_half}");
+        for mark in ["?", ".", "...", "…", ", ", "？"] {
+            assert_eq!(told_of(&format!("{half}{mark}")), told_half);
+        }
+        for words in ["What's 15%", "Is it in C++", "How much is 20 $"] {
+            assert!(told_of(words).contains(&quoted(words)), "{words}");
+        }
+        assert!(told(&line("The capital of?")).contains("of?\""));
     }
 
     #[tokio::test]

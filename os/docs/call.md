@@ -261,7 +261,9 @@ and whom did they say it to (`for_me.md`; not of a line its name or a hand has c
 answer goes to the voice on `call/pause`: the line ends there, or stays open. After a "no" it is asked
 again while they stay quiet. The question is the same each time: what would a good friend who heard this do now, `answer`,
 `ask` or `wait`? It is told how long it has been silent, and the last exchange before it, never that it has waited already:
-told so, it waited on, and "Hey Lamp, what's seven times eight?" stood for 24 s (26 Dec). `answer` and `ask` both end the
+told so, it waited on, and "Hey Lamp, what's seven times eight?" stood for 24 s (26 Dec). Nor is it told the mark at
+the end of the words: speech to text writes one wherever the sound ends, and "what's the capital of?" was let go at 0.7 s
+in 39 of 56 asks, without the mark in 10 (26 Dec). The line keeps its marks. `answer` and `ask` both end the
 line, and the talk answers the words there are ("Who wrote what?"), so nobody who trails off, or whose last word
 speech to text lost, stands before a silent lamp. The second is kept: a line over with the
 same words is settled by it. With no model in reach it says `not_known`, and the sound decides.
