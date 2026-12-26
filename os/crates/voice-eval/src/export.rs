@@ -814,6 +814,7 @@ const BUS_TOPICS: &[&str] = &[
     "hearing/heard",
     "hearing/line",
     "hearing/turn",
+    "hearing/word",
     "humans/bodies/tracked",
     "humans/doing",
     "humans/doing_more",

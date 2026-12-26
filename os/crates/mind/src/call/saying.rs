@@ -1,0 +1,245 @@
+//! What the lamp itself was saying as something was heard: its own words by when they sounded, from what `pai-speak` tells of
+//! them (`voice/saying`) and what the speaker played of it (`speaker/played`). Its last line is told of only once it is over
+//! (`voice/line`), so whoever judges what was heard over its voice wouldn't know that voice was its own.
+use super::{LINE_LONGEST_US, SUBSCRIBER, run::MOST_AT_ONCE};
+use pai_bus::{Bus, Subscriber};
+use pai_msgs::{SpeakerPlayed, VoiceSaying};
+use std::collections::VecDeque;
+use std::time::Duration;
+
+/// How many pieces of its words are kept, each most often a sentence: more than sound in the longest line.
+const PIECES_KEPT: usize = 128;
+
+pub(super) struct Saying {
+    says: Subscriber,
+    played: Subscriber,
+    own: Own,
+}
+
+impl Saying {
+    pub(super) fn on(bus: &Bus) -> std::io::Result<Self> {
+        Ok(Self {
+            says: bus.subscribe_typed(VoiceSaying::TOPIC, SUBSCRIBER, VoiceSaying::TYPE)?,
+            played: bus.subscribe_typed(SpeakerPlayed::TOPIC, SUBSCRIBER, SpeakerPlayed::TYPE)?,
+            own: Own::default(),
+        })
+    }
+
+    /// Takes in what was told since.
+    pub(super) fn read(&mut self) {
+        for _ in 0..MOST_AT_ONCE {
+            let Ok(Some(message)) = self.says.recv(Duration::ZERO) else {
+                break;
+            };
+            if let Ok(piece) = message.parse::<VoiceSaying>()
+                && piece.check().is_ok()
+            {
+                self.own.says(piece);
+            }
+        }
+        for _ in 0..MOST_AT_ONCE {
+            let Ok(Some(message)) = self.played.recv(Duration::ZERO) else {
+                break;
+            };
+            if let Ok(played) = message.parse::<SpeakerPlayed>()
+                && played.check().is_ok()
+            {
+                self.own.sounded(&played);
+            }
+        }
+    }
+
+    /// Its words that sounded between then; none when none did.
+    pub(super) fn between(&self, from_us: u64, until_us: u64) -> Option<String> {
+        self.own.between(from_us, until_us)
+    }
+}
+
+#[derive(Default)]
+struct Own {
+    pieces: VecDeque<VoiceSaying>,
+    played: VecDeque<Played>,
+}
+
+/// The samples `from` to `to` of an ask's sound, and when they sounded.
+struct Played {
+    of: String,
+    from: u64,
+    to: u64,
+    start_us: u64,
+    end_us: u64,
+}
+
+impl Own {
+    /// A piece is told as its sound begins to come, and once more with its end.
+    fn says(&mut self, piece: VoiceSaying) {
+        let known =
+            (self.pieces.iter_mut()).find(|known| known.of == piece.of && known.at == piece.at);
+        if let Some(known) = known {
+            *known = piece;
+            return;
+        }
+        self.pieces.push_back(piece);
+        if self.pieces.len() > PIECES_KEPT {
+            self.pieces.pop_front();
+        }
+    }
+
+    fn sounded(&mut self, played: &SpeakerPlayed) {
+        let Some(of) = played.of.clone() else { return };
+        if played.to <= played.from || played.end_us <= played.start_us {
+            return;
+        }
+        self.played.push_back(Played {
+            of,
+            from: played.from,
+            to: played.to,
+            start_us: played.start_us,
+            end_us: played.end_us,
+        });
+        // No line, open or just over, began longer ago than two of the longest.
+        let old_us = played.end_us.saturating_sub(2 * LINE_LONGEST_US);
+        while self
+            .played
+            .front()
+            .is_some_and(|first| first.end_us < old_us)
+        {
+            self.played.pop_front();
+        }
+    }
+
+    fn between(&self, from_us: u64, until_us: u64) -> Option<String> {
+        let sounded: Vec<(&str, u64, u64)> = (self.played.iter())
+            .filter(|played| played.start_us < until_us && played.end_us > from_us)
+            .map(|played| {
+                let at = |us: u64| {
+                    let into_us = us.clamp(played.start_us, played.end_us) - played.start_us;
+                    let lasts_us = played.end_us - played.start_us;
+                    played.from + (played.to - played.from) * into_us / lasts_us
+                };
+                (played.of.as_str(), at(from_us), at(until_us))
+            })
+            .collect();
+        let mut heard: Vec<&str> = Vec::new();
+        for piece in &self.pieces {
+            let letters = piece.words.len() as u64;
+            let mut from = 0;
+            for word in piece.words.split_inclusive(char::is_whitespace) {
+                let (begins, ends) = (from, from + word.len() as u64);
+                from = ends;
+                // Each letter as long as the next. While its sound still comes nobody knows its end: all of it then.
+                let lies = |letter: u64| {
+                    let to = piece.to?;
+                    Some(piece.from + (to - piece.from) * letter / letters)
+                };
+                let begins = lies(begins).unwrap_or(piece.from);
+                let ends = lies(ends).unwrap_or(u64::MAX);
+                let sounds = |(of, from, to): &(&str, u64, u64)| {
+                    *of == piece.of && *from < ends && *to > begins
+                };
+                if sounded.iter().any(sounds) {
+                    heard.push(word.trim());
+                }
+            }
+        }
+        heard.retain(|word| !word.is_empty());
+        (!heard.is_empty()).then(|| heard.join(" "))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const S: u64 = 1_000_000;
+
+    fn piece(at: u32, words: &str, from: u64, to: Option<u64>) -> VoiceSaying {
+        VoiceSaying {
+            of: "say-1".into(),
+            at,
+            words: words.into(),
+            from,
+            to,
+        }
+    }
+
+    /// The sound of `say-1` from its second `from_s` on, for `lasts_s`, heard from `at_us` on.
+    fn sounds(own: &mut Own, from_s: u64, lasts_s: u64, at_us: u64) {
+        own.sounded(&SpeakerPlayed {
+            of: Some("say-1".into()),
+            from: from_s * 24_000,
+            to: (from_s + lasts_s) * 24_000,
+            start_us: at_us,
+            end_us: at_us + lasts_s * S,
+            level: 0.5,
+            coming: Vec::new(),
+            ended: None,
+        });
+    }
+
+    #[test]
+    fn its_words_are_told_by_when_they_sounded() {
+        let mut own = Own::default();
+        // Eight words of four letters and a space, one every half second.
+        let words = "once upon that time some tiny owls flew";
+        own.says(piece(0, words, 0, None));
+        own.says(piece(0, words, 0, Some(4 * 24_000)));
+        own.says(piece(40, "Then came rain", 4 * 24_000, Some(6 * 24_000)));
+        sounds(&mut own, 0, 3, 100 * S);
+        // The lamp was still for two seconds, and went on.
+        sounds(&mut own, 3, 3, 105 * S);
+        assert_eq!(own.between(90 * S, 100 * S), None);
+        assert_eq!(own.between(103 * S, 105 * S), None, "it was still");
+        let first = own.between(100 * S + 600_000, 101 * S + 400_000);
+        assert_eq!(first.as_deref(), Some("upon that"));
+        let over_the_gap = own.between(102 * S + 600_000, 105 * S + 400_000);
+        assert_eq!(over_the_gap.as_deref(), Some("tiny owls"));
+        let last = own.between(105 * S + 600_000, 120 * S);
+        assert_eq!(last.as_deref(), Some("flew Then came rain"));
+    }
+
+    /// The speaker tells of it 20 ms at a time: a line's worth of that is kept.
+    #[test]
+    fn a_minute_of_its_sound_in_small_stretches_is_kept_and_an_old_one_is_not() {
+        let mut own = Own::default();
+        own.says(piece(0, "once upon", 0, Some(60 * 24_000)));
+        for n in 0..3_000 {
+            own.sounded(&SpeakerPlayed {
+                of: Some("say-1".into()),
+                from: n * 480,
+                to: (n + 1) * 480,
+                start_us: 100 * S + n * 20_000,
+                end_us: 100 * S + (n + 1) * 20_000,
+                level: 0.5,
+                coming: Vec::new(),
+                ended: None,
+            });
+        }
+        let first = own.between(100 * S, 101 * S);
+        assert_eq!(first.as_deref(), Some("once"));
+        let last = own.between(159 * S, 160 * S);
+        assert_eq!(last.as_deref(), Some("upon"));
+        sounds(&mut own, 0, 1, 100 * S + 3 * LINE_LONGEST_US);
+        assert_eq!(own.played.len(), 1);
+    }
+
+    #[test]
+    fn a_piece_whose_sound_still_comes_is_told_whole_and_another_asks_sound_is_none_of_its() {
+        let mut own = Own::default();
+        own.says(piece(0, "once upon a time", 0, None));
+        own.sounded(&SpeakerPlayed {
+            of: Some("hum".into()),
+            from: 0,
+            to: 24_000,
+            start_us: 50 * S,
+            end_us: 51 * S,
+            level: 0.5,
+            coming: Vec::new(),
+            ended: None,
+        });
+        assert_eq!(own.between(50 * S, 51 * S), None);
+        sounds(&mut own, 0, 1, 100 * S);
+        let all = own.between(100 * S, 101 * S);
+        assert_eq!(all.as_deref(), Some("once upon a time"));
+    }
+}

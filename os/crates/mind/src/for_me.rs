@@ -101,6 +101,8 @@ pub struct Heard {
     pub sounds: Sounds,
     /// How sure the ears are that a person spoke in it, in hundredths (`hearing/line`'s `person_sure`).
     pub person_sure: Option<u8>,
+    /// What the lamp itself was saying as the line was heard: its last words aren't among those before until it is over.
+    pub saying: Option<String>,
 }
 
 impl Heard {
@@ -175,6 +177,7 @@ impl Heard {
             who,
             sounds: Sounds::default(),
             person_sure: line.person_sure,
+            saying: None,
         })
     }
 }
@@ -328,7 +331,21 @@ pub fn told(heard: &Heard) -> String {
         );
     }
     let who = voices.told(&heard.who);
-    let _ = write!(text, "Just now, {who} said: {}", quoted(&heard.words));
+    let words = quoted(&heard.words);
+    // Right beside the line: further up it brought little (hear-m2's count on #12964, 26 Dec).
+    let _ = match (&heard.saying, &heard.who) {
+        (None, _) => write!(text, "Just now, {who} said: {words}"),
+        (Some(own), Who::Somebody) => write!(
+            text,
+            "Just now, while you yourself were saying {}, your microphone heard: {words}",
+            quoted(own)
+        ),
+        (Some(own), _) => write!(
+            text,
+            "Just now, while you yourself were saying {}, {who} said: {words}",
+            quoted(own)
+        ),
+    };
     text
 }
 
@@ -464,6 +481,7 @@ mod tests {
             ],
             sounds: Sounds::default(),
             person_sure: None,
+            saying: None,
         }
     }
 
@@ -666,6 +684,7 @@ mod tests {
             before: vec![before(4, Who::Lamp, "Shall I dim the light a little?")],
             sounds: Sounds::default(),
             person_sure: None,
+            saying: None,
         };
         assert_eq!(
             told(&heard),
@@ -761,6 +780,28 @@ mod tests {
         }
         assert_eq!(To::of("Nobody"), Some(To::Nobody));
         assert!(!To::Nobody.for_lamp());
+    }
+
+    /// A piece of its own story with a "stop" over it: whose words are whose is told right beside them.
+    #[test]
+    fn what_the_lamp_was_saying_itself_is_told_beside_the_line() {
+        let line = |who, saying: Option<&str>| Heard {
+            who,
+            saying: saying.map(str::to_owned),
+            ..logo()
+        };
+        let own = Some("and then the little fox");
+        let last = |heard: &Heard| told(heard).lines().last().unwrap().to_owned();
+        assert_eq!(
+            last(&line(Who::Somebody, own)),
+            "Just now, while you yourself were saying \"and then the little fox\", your microphone heard: \"The one on the box.\""
+        );
+        assert_eq!(
+            last(&line(voice("v9"), own)),
+            "Just now, while you yourself were saying \"and then the little fox\", voice C said: \"The one on the box.\""
+        );
+        let without = last(&line(Who::Somebody, None));
+        assert_eq!(without, "Just now, somebody said: \"The one on the box.\"");
     }
 
     #[test]
@@ -864,6 +905,7 @@ mod tests {
             ],
             sounds: Sounds::default(),
             person_sure: Some(100),
+            saying: None,
         };
         assert_eq!(
             told_at_a_pause(&heard, Duration::from_millis(1_900)),

@@ -1692,7 +1692,7 @@ fn a_name_the_whole_words_take_back_is_judged_like_any_line() {
         let mut call = Call::new();
         begun(&mut call, "l-1", 100 * S);
         if sound {
-            call.heard(0.99, 100 * S);
+            call.heard(0.99, 100 * S, 1);
         }
         so_far(&mut call, "l-1", "Hey Lam, can you", 101 * S);
         assert!(take(&mut call, 101 * S)[0].called.open);
@@ -1958,6 +1958,106 @@ fn a_stop_word_is_known_by_its_lines_words_or_by_nobody_having_spoken() {
     begun(&mut call, "l-1", 100 * S + 100 * MS);
     words(&mut call, "l-1", "Top.", 102 * S);
     assert!(!call.sounds("l-1").stop);
+}
+
+/// What stands in the sound around the word heard at `word_us`.
+fn around(word_us: u64, words: Option<&str>) -> HearingWord {
+    HearingWord {
+        word_us,
+        from_us: word_us - 2 * S,
+        until_us: word_us,
+        words: words.map(str::to_owned),
+        words_unknown: false,
+    }
+}
+
+/// A word is settled by what stands in its own sound: a stop, a "wait" or neither, also while a radio's line goes on for
+/// however long, and when it was let go already. It names no line.
+#[test]
+fn a_stop_word_is_judged_by_the_sound_it_was_heard_in_and_waits_for_no_line() {
+    let heard_us = 100 * S + 300 * MS;
+    for (answer, kind) in [
+        (Answer::Asks(CallKind::Stop), Some(CallKind::Stop)),
+        (Answer::Asks(CallKind::Pause), Some(CallKind::Pause)),
+        (Answer::NobodyKnows, Some(CallKind::Stop)),
+        (Answer::NotForIt, None),
+        (Answer::ForTheLamp, None),
+    ] {
+        for (open, let_go) in [(true, false), (false, false), (false, true)] {
+            let mut call = Call::new();
+            call.voice(Voice::Speaking, 90 * S);
+            if open {
+                begun(&mut call, "l-1", 95 * S);
+            }
+            stop_heard(&mut call, None, heard_us);
+            if let_go {
+                call.listened(heard_us);
+                assert_eq!(call.settled_us(), heard_us);
+            }
+            assert!(call.word_read(&around(heard_us, Some("the fox Stop")), heard_us + 500 * MS));
+            // The ears go on, or begin again: it is asked about.
+            call.listened(heard_us + S);
+            call.nobody_listens(heard_us + S);
+            said(&mut call, heard_us + S);
+            assert_eq!(call.settled_us(), heard_us - 1, "{answer:?}");
+            call.word_judged(heard_us, answer, heard_us + S);
+            let told = take(&mut call, heard_us + S);
+            let of = |one: &CallVerdict| (one.line.clone(), one.kind, one.called.open);
+            let is: Vec<_> = kind
+                .map(|kind| (String::new(), Some(kind), false))
+                .into_iter()
+                .collect();
+            assert_eq!(
+                told.iter().map(of).collect::<Vec<_>>(),
+                is,
+                "{answer:?} {open}"
+            );
+            if kind == Some(CallKind::Stop) {
+                assert_eq!(
+                    told[0].ended_us,
+                    Some(heard_us),
+                    "nothing asked since is stopped"
+                );
+            }
+            assert_eq!(call.settled_us(), heard_us, "{answer:?}");
+        }
+    }
+}
+
+/// No words in that sound: nobody spoke, and nobody is asked. It couldn't be read: a stop. The line it was said in told
+/// first what it was: it isn't asked again.
+#[test]
+fn a_stop_words_sound_with_nothing_to_ask_about_asks_nobody() {
+    let heard_us = 100 * S + 300 * MS;
+    let mut call = over_its_words();
+    stop_heard(&mut call, None, heard_us);
+    assert!(!call.word_read(&around(heard_us, None), heard_us + S));
+    assert_eq!(said(&mut call, heard_us + S), []);
+    assert_eq!(call.settled_us(), heard_us);
+
+    let mut call = over_its_words();
+    stop_heard(&mut call, None, heard_us);
+    let unknown = HearingWord {
+        words_unknown: true,
+        ..around(heard_us, None)
+    };
+    assert!(!call.word_read(&unknown, heard_us + S));
+    let stop = Some(CallKind::Stop);
+    assert_eq!(
+        said(&mut call, heard_us + S),
+        [(String::new(), false, stop)]
+    );
+    assert_eq!(call.settled_us(), heard_us);
+
+    let mut call = over_its_words();
+    stop_heard(&mut call, None, heard_us);
+    call.turn("l-1", TurnState::Ended, 101 * S);
+    words(&mut call, "l-1", "Wait.", 102 * S);
+    let pause = Some(CallKind::Pause);
+    assert_eq!(said(&mut call, 102 * S), [("l-1".into(), false, pause)]);
+    assert!(!call.word_read(&around(heard_us, Some("Wait")), 102 * S));
+    assert_eq!(said(&mut call, 103 * S), []);
+    assert_eq!(call.settled_us(), heard_us);
 }
 
 /// Two words in a row: the first is known, the second not yet.

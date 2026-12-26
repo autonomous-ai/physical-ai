@@ -38,12 +38,13 @@
 //! opened has that one alone.
 mod asked;
 pub mod run;
+mod saying;
 pub use asked::opens_with;
 
 use crate::{aloud::same_words, for_me::Sounds};
 use pai_msgs::{
-    CallKind, CallPause, CallVerdict, Called, CalledWhy, Finished, HearingLine, NameHeard,
-    OpenedBy, OverWhat, StopOver, TurnState, Voice,
+    CallKind, CallPause, CallVerdict, Called, CalledWhy, Finished, HearingLine, HearingWord,
+    NameHeard, OpenedBy, OverWhat, StopOver, TurnState, Voice,
 };
 use std::collections::VecDeque;
 
@@ -209,6 +210,8 @@ struct Word {
     at_us: u64,
     /// The line it was said in, once that has begun.
     line: Option<String>,
+    /// The model is asked what it was, by the sound it was heard in.
+    asked: bool,
 }
 
 /// A stop or a pause a model heard before its line had begun.
@@ -283,7 +286,7 @@ impl Call {
         // The line it was the start of asked it.
         let asked = self.before_a_line.take_if(|heard| since_us <= heard.at_us);
         for word in &mut self.words {
-            if word.line.is_none() && since_us <= word.at_us {
+            if word.line.is_none() && !word.asked && since_us <= word.at_us {
                 word.line = Some(line.to_owned());
             }
         }
@@ -542,6 +545,7 @@ impl Call {
             self.words.push_back(Word {
                 at_us: word_us,
                 line: open.map(|index| self.lines[index].id.clone()),
+                asked: false,
             });
         }
         match open {
@@ -570,7 +574,7 @@ impl Call {
     /// before then is in a line that has begun, or in none. A word in none was no word: nobody spoke.
     pub fn listened(&mut self, until_us: u64) {
         self.words
-            .retain(|word| word.line.is_some() || word.at_us > until_us);
+            .retain(|word| word.line.is_some() || word.asked || word.at_us > until_us);
         self.before_a_line.take_if(|heard| heard.at_us <= until_us);
     }
 
@@ -580,7 +584,8 @@ impl Call {
         let lines = &self.lines;
         let waits = |word: &Word| {
             let line = word.line.as_ref();
-            line.is_none_or(|id| lines.iter().any(|line| line.id == *id && !line.heard))
+            !word.asked
+                && line.is_none_or(|id| lines.iter().any(|line| line.id == *id && !line.heard))
         };
         let Some(newest_us) = (self.words.iter().filter(|word| waits(word)))
             .map(|word| word.at_us)
@@ -609,6 +614,46 @@ impl Call {
         self.say(String::new(), word_us, CallKind::Stop, now_us);
         if let Some(said) = self.more.last_mut() {
             said.ended_us = Some(word_us);
+        }
+    }
+
+    /// What stands in the sound a stop word was heard in (`hearing/word`), read at `now_us`. True when the model is to be asked
+    /// what the word was ([`Self::word_judged`]). It is no line: whoever spoke says the rest in lines of their own. With no
+    /// words in it nobody spoke; and where nobody could read it, it was a stop.
+    pub fn word_read(&mut self, heard: &HearingWord, now_us: u64) -> bool {
+        let word_us = heard.word_us;
+        self.before_a_line.take_if(|word| word.at_us == word_us);
+        // The line it was said in told first what it was.
+        if (self.lines.iter()).any(|line| line.has(word_us) && line.word_is_known()) {
+            return false;
+        }
+        self.words.retain(|word| word.at_us != word_us);
+        if heard.words.is_none() && !heard.words_unknown {
+            return false;
+        }
+        // Also when it was let go already, as the ears were past it before they were told of it.
+        self.words.push_back(Word {
+            at_us: word_us,
+            line: None,
+            asked: true,
+        });
+        if heard.words_unknown {
+            self.word_judged(word_us, Answer::NobodyKnows, now_us);
+        }
+        !heard.words_unknown
+    }
+
+    /// What the word heard at `word_us` was, by the model: a stop, a pause, or neither. With no answer it was a stop.
+    pub fn word_judged(&mut self, word_us: u64, answer: Answer, now_us: u64) {
+        self.words.retain(|word| word.at_us != word_us);
+        match answer {
+            Answer::Asks(CallKind::Pause) => {
+                self.say(String::new(), word_us, CallKind::Pause, now_us);
+            }
+            Answer::Asks(CallKind::Stop) | Answer::NobodyKnows => {
+                self.a_stop_nobody_judged(word_us, now_us);
+            }
+            Answer::Asks(CallKind::Start) | Answer::ForTheLamp | Answer::NotForIt => {}
         }
     }
 
@@ -1162,6 +1207,11 @@ impl Line {
         // Called, and nothing in it is held for any more: they are talking to the lamp.
         let called = self.asked.is_none() && self.called.is_some_and(|(called, _)| called.open);
         self.settled || said || called && self.judged
+    }
+
+    /// Whether what sounded at `at_us` was in it.
+    fn has(&self, at_us: u64) -> bool {
+        self.start_us <= at_us && self.ended_us.is_none_or(|ended_us| at_us <= ended_us)
     }
 
     /// Whether a name begun at `began_us` can be this line's opening: not one
