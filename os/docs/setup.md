@@ -899,7 +899,7 @@ app's slider. Read from the code on 6 Nov, before this switch:
 
 - Nothing in lampOS sets or stores it. alsa-lib makes the control at the
   first open of `device_speaker` (`pai-cmedia-speaker.service`'s `aplay`)
-  at its loudest, 100 %, and `pai-actions` keeps no level of its own
+  at its loudest, 100 %, and `pai-voice` keeps no level of its own
   (`crates/actions/src/sound.rs`). The only level kept across a boot is
   the image's ALSA state: `alsa-utils`' own `alsa-restore.service` stores
   every control at a clean shutdown and restores it at boot. So a level

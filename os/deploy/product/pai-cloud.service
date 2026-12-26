@@ -20,7 +20,7 @@ ConditionPathExists=/etc/pai/voice/credential
 ConditionPathExists=/var/lib/lampos-update/state.json
 # After the owner's language is on the bus (setup/language, published at boot by pai-setup-language, #10709's
 # A41), so the app's first system.info as the lamp starts never says `en` for want of it.
-After=network-online.target pai-actions.service pai-setup-language.service
+After=network-online.target pai-setup-language.service
 Wants=network-online.target
 # Started again for as long as it takes (docs/keeper.md, "Restart limits"): the app can't reach the lamp while it is gone.
 StartLimitIntervalSec=0
@@ -434,13 +434,12 @@ StandardError=journal
 SyslogIdentifier=pai-cloud
 NoNewPrivileges=yes
 ProtectSystem=strict
-# The bus (the microphones, health and the light, the app's photos for the eyes) and pai-actions'
-# socket (the volume);
+# The bus (the microphones, health and the light, the app's photos for the eyes);
 # pai-voice's app-make socket, for a skill typed in the app (#2813);
 # pai-tasks' app route, for Harness signed in from the app with PAI_TASKS_SIGN_IN_APP=on (#5198);
 # pai-control's admin socket, while developer access is on; and pai-voice's say socket, for
 # the app's onboarding pages said done (#6076); and the apps' staging folder, where an install's package waits for the helper (#7415, #7956).
-ReadWritePaths=/run/pai-bus /run/pai-actions -/run/pai-attachments -/run/pai-skills -/run/pai-app-make -/run/pai-services -/run/pai-tasks -/run/pai-control -/run/pai-say -/var/lib/pai-apps-staging
+ReadWritePaths=/run/pai-bus -/run/pai-attachments -/run/pai-skills -/run/pai-app-make -/run/pai-services -/run/pai-tasks -/run/pai-control -/run/pai-say -/var/lib/pai-apps-staging
 ProtectHome=yes
 PrivateTmp=yes
 # No capability is needed (Fourth on #1404): the broker, the ping and the bus. Netlink is for `iw`,

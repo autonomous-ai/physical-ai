@@ -415,3 +415,19 @@ fn a_pattern_brings_the_light_it_is_seen_in() {
         assert!(pattern(kind, light(false, "red", had)).is_none());
     }
 }
+
+/// What was once heard wrong, still told by the one tool: "make it white" went to brighter
+/// (#1316), "a little warm" to the colour (#6456), "a touch softer" to the volume (#1367), and
+/// "turn yourself down" to the light (#1712).
+#[test]
+fn the_one_tool_tells_a_colour_a_step_and_the_voice_apart() {
+    let [tool] = catalog().try_into().unwrap();
+    for fact in [
+        "white and warm are colours, not brightness",
+        "one step in tone, also for \"a little warm\" or \"a bit cooler\"",
+        "a light too bright, harsh or not soft enough",
+        "\"Turn yourself up\" or \"down\" is your voice, not your light.",
+    ] {
+        assert!(tool.description.contains(fact), "{fact}");
+    }
+}

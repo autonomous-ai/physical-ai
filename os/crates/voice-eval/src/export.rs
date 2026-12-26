@@ -132,7 +132,6 @@ const POLICY_KEYS: &[&str] = &[
 const PARTS: &[&str] = &[
     "pai-act",
     "pai-act-run",
-    "pai-actions",
     "pai-air",
     "pai-air-clock",
     "pai-app",

@@ -420,13 +420,7 @@ pub const ROBOT_TOOLS: [RobotTool; 18] = [
     RobotTool {
         name: "set_setting",
         line: |_| "Change one of your settings. Only when asked.",
-        parts: &[
-            "pai-actions",
-            "pai-voice",
-            "pai-control",
-            "pai-tasks",
-            "pai-eyes",
-        ],
+        parts: &["pai-voice", "pai-control", "pai-tasks", "pai-eyes"],
         answers: ToolAnswers::Result,
         callers: ASKED,
         inputs: |_| {

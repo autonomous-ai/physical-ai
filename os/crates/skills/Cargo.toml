@@ -77,8 +77,7 @@ pai-world = { path = "../world" }
 # `the_body_takes_a_look_sent_as_pai_skills_and_no_other`), as is a test's
 # eyes on the bus, which names its caller itself (`Server::bind_private_for_test`).
 pai-bus = { path = "../bus", features = ["test-seam"] }
-# pai-actions on `actions/call` in a test, its answers named as its unit's
-# (`pai_ipc::actions_call::fake_actions`, `calls_for_test`; #10709).
+# A test's eyes on the bus (`pai_ipc::eyes_who::fake_eyes`).
 pai-ipc = { path = "../ipc", features = ["test-seam"] }
 tempfile = "3"
 hound.workspace = true

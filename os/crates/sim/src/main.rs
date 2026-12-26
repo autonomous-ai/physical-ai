@@ -553,7 +553,7 @@ struct VoicePlan {
     eyes: bool,
     /// pai-tasks' sockets' folder, when the real pai-tasks serves it (`--tasks-outside`): the voice hands spoken work to it.
     tasks_folder: Option<PathBuf>,
-    /// The real pai-skills, pai-actions and pai-schedule run beside pai-sim (`--services-outside`, the container): only then are the voice's skills and
+    /// The real pai-skills and pai-schedule run beside pai-sim (`--services-outside`, the container): only then are the voice's skills and
     /// schedule switches set, as a voice with nothing behind them would offer functions that fail.
     services_outside: bool,
     /// `--faces=...who`: the eyes on the run's bus (`eyes/who`, `eyes/known`) the voice asks to remember, forget and say who is at the lamp (who_here.rs).
@@ -1862,8 +1862,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     }
     if let Some(port) = kit_port {
         let run = pai_sim::kit::run_folder(dir)?;
-        // The lamp's own schedule, expression and controls, where they are beside pai-sim (kit_parts.rs): before pai-actions,
-        // which offers the timers when the schedule answers.
+        // The lamp's own schedule, expression and controls, where they are beside pai-sim (kit_parts.rs).
         if !pai_sim::real_voice::services_outside(args) {
             // One publisher of `controls/state`: the one started above, or pai-sim itself on a scene's clock.
             let kit_controls = controls.is_none() && scene_clock.is_none();
@@ -1895,18 +1894,8 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                 extras.push((part.name, child));
             }
         }
-        // What the container's entrypoint starts for itself (it never passes `--kit`): the lamp's own pai-actions, and stand-ins for the
+        // What the container's entrypoint starts for itself (it never passes `--kit`): the lamp's own expression, and stand-ins for the
         // think sockets (kit_stand_ins.rs). The picture with no camera asked for is the stand-in eyes' (`kit_card` above).
-        if !pai_sim::real_voice::services_outside(args) {
-            match pai_sim::kit::actions(&bin, &bus_root, dir)? {
-                Some((program, given)) => {
-                    children.push(watched_group(program).args(given).spawn_part()?)
-                }
-                None => eprintln!(
-                    "pai-sim: no pai-actions beside pai-sim: light_colour and the other actions are off"
-                ),
-            }
-        }
         if !pai_sim::real_voice::services_outside(args) {
             match pai_sim::kit::expression(&bin, &bus_root, dir, &boot_id)? {
                 Some((program, mut given)) => {

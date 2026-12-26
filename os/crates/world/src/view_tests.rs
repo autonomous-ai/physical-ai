@@ -872,7 +872,7 @@ fn a_doors_refusal_is_told_and_the_actions_and_tasks_say_their_own() {
         Input::Action,
         "actions",
         T0,
-        done("actions", "light_on", "done", None, 1),
+        done("actions", "volume_up", "done", None, 1),
     );
     run.feed(
         Input::Action,
@@ -916,7 +916,7 @@ fn a_doors_refusal_is_told_and_the_actions_and_tasks_say_their_own() {
         Input::Action,
         "voice",
         T0,
-        done("actions", "light_off", "done", None, 6),
+        done("actions", "volume_down", "done", None, 6),
     );
     assert_eq!(run.counts.unreadable, 1);
     let outcomes = run.world.take_outcomes();

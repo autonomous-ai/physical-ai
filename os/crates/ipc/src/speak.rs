@@ -135,7 +135,7 @@ impl Line<'_> {
 fn back(bus: &Bus, asker: &str, of: &ActRequest) -> io::Result<Result<(), String>> {
     let source = of.source().unwrap_or_default();
     let args = Args::from([(ActRequest::SOURCE.to_owned(), json!(source))]);
-    let id = crate::actions_call::call_id(asker);
+    let id = crate::call_id::call_id(asker);
     let back = request(of.from, &id, (ActionKind::Withdraw, &of.id), args, None)?;
     asked_of_act(bus, asker, &back, ANSWERS_WITHIN)
 }
@@ -205,7 +205,7 @@ pub fn follow(
     until: Instant,
     look: impl FnMut(bool) -> Look,
 ) -> io::Result<Ended> {
-    let asked = line.asked(&crate::actions_call::call_id(asker))?;
+    let asked = line.asked(&crate::call_id::call_id(asker))?;
     said(bus, asker, &asked, until, look)
 }
 
@@ -218,7 +218,7 @@ pub fn ask_for_a_program(
     until: Instant,
     left: &dyn Fn() -> bool,
 ) -> io::Result<Ended> {
-    let id = crate::actions_call::call_id(asker);
+    let id = crate::call_id::call_id(asker);
     let args = whose(format!("program:{}", line.program), line.waits);
     let piece = Some(whole(&id, line.words));
     let says = (ActionKind::Talk, "say");
@@ -283,7 +283,7 @@ fn said(
 
 /// [`ask`] by one that doesn't wait to hear how it goes: whether it is taken, or why not.
 pub fn leave(bus: &Bus, asker: &str, line: &Line) -> io::Result<Result<(), String>> {
-    let asked = line.asked(&crate::actions_call::call_id(asker))?;
+    let asked = line.asked(&crate::call_id::call_id(asker))?;
     asked_of_act(bus, asker, &asked, ANSWERS_WITHIN)
 }
 

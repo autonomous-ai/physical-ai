@@ -230,7 +230,7 @@ type Ending = (Duration, Went, Option<&'static str>);
 /// The parts the action layer has an act done by, as the played actors are scripted.
 const BODY_MOVE: acts::Service = part("body/move");
 const SKILLS_RUN: acts::Service = part("skills/run");
-const ACTIONS_CALL: acts::Service = part("actions/call");
+const ACT_CALL: acts::Service = part("act/call");
 
 const fn part(name: &'static str) -> acts::Service {
     acts::Service {
@@ -395,7 +395,7 @@ impl acts::Actors for Stage {
         let part = match request.action.kind {
             pai_msgs::ActionKind::Act | pai_msgs::ActionKind::Body => BODY_MOVE,
             pai_msgs::ActionKind::Skill => SKILLS_RUN,
-            pai_msgs::ActionKind::Call => ACTIONS_CALL,
+            pai_msgs::ActionKind::Call => ACT_CALL,
             other => panic!("the talker asks for no {other:?}"),
         };
         let mut asked = json!(request);
@@ -2601,16 +2601,13 @@ fn quieter_asked() -> Value {
 }
 
 #[tokio::test]
-async fn a_setting_is_changed_through_pai_actions_and_its_outcome_worded() {
+async fn a_setting_is_changed_by_its_owner_and_its_outcome_worded() {
     let stage = Stage {
         settings: vec![volume_down()],
         ..Stage::default()
     }
-    .answering(
-        ACTIONS_CALL,
-        Ok(json!({"ok": true, "result": {"volume": 40}})),
-    )
-    .ending(ACTIONS_CALL, Duration::from_millis(5), Went::Did, None);
+    .answering(ACT_CALL, Ok(json!({"ok": true, "result": {"volume": 40}})))
+    .ending(ACT_CALL, Duration::from_millis(5), Went::Did, None);
     // No words before the act: what it came to is worded in a second call.
     let (mind, model, kept, stage) = acting(
         vec![
@@ -2624,7 +2621,7 @@ async fn a_setting_is_changed_through_pai_actions_and_its_outcome_worded() {
     assert_eq!(
         stage.asked(),
         [(
-            "actions/call",
+            "act/call",
             format!("{}-a1", decision.id),
             act_asked(
                 &format!("{}-a1", decision.id),
@@ -2700,8 +2697,8 @@ async fn a_person_has_their_own_face_learned_and_forgotten() {
             settings: acts::settings(),
             ..Stage::default()
         }
-        .answering(ACTIONS_CALL, Ok(json!({"ok": true})))
-        .ending(ACTIONS_CALL, Duration::from_millis(5), Went::Did, None)
+        .answering(ACT_CALL, Ok(json!({"ok": true})))
+        .ending(ACT_CALL, Duration::from_millis(5), Went::Did, None)
     };
     let turns = |name: &str, args: &Value| {
         vec![
@@ -2756,7 +2753,7 @@ async fn a_refused_setting_is_told_as_not_done_with_what_it_still_is() {
             settings: acts::settings(),
             ..Stage::default()
         }
-        .answering(ACTIONS_CALL, reply)
+        .answering(ACT_CALL, reply)
     };
     let refused = json!({"ok": false, "why": "not_kept", "result": still});
     let (mind, model, _, _) = acting(turns(), lamp(Ok(refused)));
@@ -2783,8 +2780,8 @@ async fn a_setting_is_asked_for_by_its_name_and_a_value_it_takes() {
             settings: acts::settings(),
             ..Stage::default()
         }
-        .answering(ACTIONS_CALL, Ok(json!({"ok": true})))
-        .ending(ACTIONS_CALL, Duration::from_millis(5), Went::Did, None)
+        .answering(ACT_CALL, Ok(json!({"ok": true})))
+        .ending(ACT_CALL, Duration::from_millis(5), Went::Did, None)
     };
     let turns = |name: &str, value: &str| {
         let args = json!({"name": name, "value": value});
@@ -2916,11 +2913,8 @@ async fn words_before_acts_that_all_did_are_the_whole_answer_in_one_call() {
         settings: vec![volume_down()],
         ..Stage::default()
     }
-    .answering(
-        ACTIONS_CALL,
-        Ok(json!({"ok": true, "result": {"volume": 40}})),
-    )
-    .ending(ACTIONS_CALL, Duration::from_millis(5), Went::Did, None);
+    .answering(ACT_CALL, Ok(json!({"ok": true, "result": {"volume": 40}})))
+    .ending(ACT_CALL, Duration::from_millis(5), Went::Did, None);
     let (mind, model, kept, _) = acting(
         vec![
             Turn::says(&["Sure, a little quieter."]).calling("set_setting", quieter_asked()),
@@ -2966,9 +2960,9 @@ async fn words_before_an_act_that_did_not_do_it_are_followed_by_a_second_call() 
             settings: vec![volume_down()],
             ..Stage::default()
         }
-        .answering(ACTIONS_CALL, Ok(reply));
+        .answering(ACT_CALL, Ok(reply));
         if let Some(went) = went {
-            stage = stage.ending(ACTIONS_CALL, Duration::from_millis(5), went, None);
+            stage = stage.ending(ACT_CALL, Duration::from_millis(5), went, None);
         }
         let (mind, model, _, _) = acting(
             vec![
@@ -4032,11 +4026,8 @@ fn stepping(turns: Vec<Turn>) -> (Arc<Mind>, Arc<Scripted>, Arc<Kept>, Arc<Stage
         settings: vec![volume_down()],
         ..Stage::default()
     }
-    .answering(
-        ACTIONS_CALL,
-        Ok(json!({"ok": true, "result": {"volume": 40}})),
-    )
-    .ending(ACTIONS_CALL, Duration::from_millis(5), Went::Did, None);
+    .answering(ACT_CALL, Ok(json!({"ok": true, "result": {"volume": 40}})))
+    .ending(ACT_CALL, Duration::from_millis(5), Went::Did, None);
     acting(turns, stage)
 }
 
@@ -4349,6 +4340,31 @@ async fn the_chat_door_takes_a_caller_in_no_service_only_when_opened_to_it() {
     }
 }
 
+/// #5215: the said lines are exactly what a setting done, or already so, says, each once: the
+/// volume's and the light's together, whichever part serves each.
+#[test]
+fn the_said_lines_are_every_short_and_already_line_once() {
+    use pai_ipc::settled::{SAID_LINES, already_say, is_short, short_say};
+    // The light is one tool: its few words go by what was asked of it (`pai-light`'s `calls`).
+    let light = [
+        "on", "off", "blue", "brighter", "dimmer", "warmer", "cooler",
+    ];
+    let mut said: Vec<&str> = acts::settings()
+        .iter()
+        .filter_map(|setting| setting["name"].as_str().map(str::to_owned))
+        .chain(light.map(|to| format!("light_{to}")))
+        // The volume's two steps are the setting's values, said by `pai-voice`.
+        .chain(["volume_up", "volume_down"].map(str::to_owned))
+        .filter(|name| is_short(name))
+        .flat_map(|name| [short_say(&name), already_say(&name)])
+        .collect();
+    said.sort_unstable();
+    said.dedup();
+    let mut listed = SAID_LINES.to_vec();
+    listed.sort_unstable();
+    assert_eq!(listed, said);
+}
+
 #[test]
 fn the_settings_are_what_each_part_offers() {
     let names: Vec<String> = acts::settings()
@@ -4415,7 +4431,7 @@ async fn no_scope_the_gate_holds_holds_an_act_in_a_persons_turn() {
             settings: vec![volume_down()],
             ..Stage::default()
         }
-        .answering(ACTIONS_CALL, Ok(json!({"ok": true})))
+        .answering(ACT_CALL, Ok(json!({"ok": true})))
         .answering(BODY_MOVE, Ok(json!({"accepted": true})));
         let (mind, model, _, stage) = acting_in(
             world,
@@ -4429,7 +4445,7 @@ async fn no_scope_the_gate_holds_holds_an_act_in_a_persons_turn() {
         );
         let (decision, _) = hear(&mind, line("l-41", "nod and turn it down")).await;
         let asked: Vec<_> = stage.asked().into_iter().map(|(name, _, _)| name).collect();
-        assert_eq!(asked, ["body/move", "actions/call"], "{scope}");
+        assert_eq!(asked, ["body/move", "act/call"], "{scope}");
         assert_eq!(decision.acts.len(), 2, "{scope}");
         assert!(
             told_of(&model).iter().all(|told| told["why"] != "held"),
@@ -4463,7 +4479,7 @@ async fn the_gates_own_hold_never_holds_a_persons_line() {
 
 #[tokio::test]
 async fn only_the_lamps_own_settings_reach_the_model() {
-    // R11, R12: pai-actions may offer more one day; an act in a person's name never reaches the
+    // R11, R12: more may be offered one day; an act in a person's name never reaches the
     // model through it, and is refused if the model names it anyway.
     let send = json!({"name": "send_message", "description": "Send a message.",
                       "parameters": {"type": "object", "properties": {"to": {"type": "string"}}}});
@@ -4854,7 +4870,7 @@ async fn a_hold_that_begins_between_two_acts_of_a_persons_turn_holds_neither() {
             settings: vec![volume_down()],
             ..Stage::default()
         }
-        .answering(ACTIONS_CALL, Ok(json!({"ok": true}))),
+        .answering(ACT_CALL, Ok(json!({"ok": true}))),
     );
     let model = Scripted::new(vec![
         Turn::says(&[])
@@ -4866,7 +4882,7 @@ async fn a_hold_that_begins_between_two_acts_of_a_persons_turn_holds_neither() {
     let mind = Mind::new(model.clone(), Arc::new(senses), kept, stage.clone());
     let (decision, _) = hear(&mind, line("l-45", "turn it down and nod")).await;
     let asked: Vec<_> = stage.asked().into_iter().map(|(name, _, _)| name).collect();
-    assert_eq!(asked, ["actions/call", "body/move"]);
+    assert_eq!(asked, ["act/call", "body/move"]);
     assert_eq!(decision.acts.len(), 2);
     assert!(told_of(&model).iter().all(|told| told["why"] != "held"));
 }
@@ -5683,8 +5699,7 @@ async fn a_line_with_no_words_is_a_quiet_whole_answer_on_the_chat_door() {
     );
 }
 
-/// Timers and reminders go by `actions/call`, to `pai-actions` and on to Schedule, as today's voice
-/// sends them: the model is given `set_timer` and `set_reminder` from pai-actions' own catalog, and
+/// Timers and reminders go to Schedule: the model is given `set_timer` and `set_reminder` from its catalog, and
 /// a "remind me in one minute" never goes to `skills/run` (the main test lamp's A/B, 20 Dec:
 /// `skill:remind ... not_runnable`).
 #[tokio::test]
@@ -5710,10 +5725,7 @@ async fn a_timer_is_the_schedules_act_never_a_skill() {
         settings: acts::settings(),
         ..Stage::default()
     }
-    .answering(
-        ACTIONS_CALL,
-        Ok(json!({"ok": true, "result": {"at": "14:31"}})),
-    );
+    .answering(ACT_CALL, Ok(json!({"ok": true, "result": {"at": "14:31"}})));
     let (mind, model, _, stage) = acting(
         vec![
             Turn::says(&[]).calling("set_timer", json!({"label": "stretch", "seconds": 60})),
@@ -5725,7 +5737,7 @@ async fn a_timer_is_the_schedules_act_never_a_skill() {
     assert_eq!(out.concat(), "I'll remind you in a minute.");
     let asked = stage.asked();
     assert_eq!(asked.len(), 1);
-    assert_eq!(asked[0].0, "actions/call");
+    assert_eq!(asked[0].0, "act/call");
     assert_eq!(
         asked[0].2,
         act_asked(
@@ -6238,7 +6250,7 @@ async fn a_skill_is_turned_off_for_the_person_who_says_so() {
         let [(service, _, body)] = sent.as_slice() else {
             panic!("{sent:?}")
         };
-        assert_eq!(*service, ACTIONS_CALL.name);
+        assert_eq!(*service, ACT_CALL.name);
         let ask: pai_msgs::ActRequest = serde_json::from_value(body.clone()).unwrap();
         assert_eq!(ask.action.what, acts::TURN_SKILLS);
         assert_eq!(json!(ask.action.args), args);
@@ -7037,7 +7049,7 @@ async fn a_start_with_no_work_asks_nothing() {
     );
 }
 
-/// Every setting `pai-actions` offers fits an act with all its arguments, a repeated reminder's
+/// Every setting offered fits an act with all its arguments, a repeated reminder's
 /// nine too.
 #[test]
 fn every_setting_fits_an_act() {
@@ -11213,8 +11225,8 @@ async fn what_was_asked_beside_a_program_is_still_told() {
             settings: acts::settings(),
             ..Stage::default()
         }
-        .answering(ACTIONS_CALL, Ok(json!({"ok": true})))
-        .ending(ACTIONS_CALL, Duration::from_millis(5), Went::Did, None);
+        .answering(ACT_CALL, Ok(json!({"ok": true})))
+        .ending(ACT_CALL, Duration::from_millis(5), Went::Did, None);
         let (mind, model, _, stage) = acting(turns, stage);
         let words = "Start my English lesson, and what time is it in Paris?";
         let (_, out) = hear(&mind, line("l-1", words)).await;

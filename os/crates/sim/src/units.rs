@@ -21,10 +21,6 @@ use std::sync::{Mutex, PoisonError};
 /// stands for: read from the very file a lamp installs, so the two can't
 /// drift.
 const PARTS: &[(&str, &str)] = &[
-    (
-        "pai-actions",
-        include_str!("../../../deploy/product/pai-actions.service"),
-    ),
     // The developer kit's door (`--kit`, the container): a program's asks reach the other parts from this unit,
     // and the body lets a program's move play on through a hold by it, as on a lamp.
     (

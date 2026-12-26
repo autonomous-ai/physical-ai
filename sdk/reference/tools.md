@@ -264,7 +264,7 @@ Look up the moves you can make, and what is set up and allowed on you: whether y
 
 ## `set_setting`
 
-Done by `pai-actions`, `pai-voice`, `pai-control`, `pai-tasks`, `pai-eyes`.
+Done by `pai-voice`, `pai-control`, `pai-tasks`, `pai-eyes`.
 
 Change one of your settings. Only when asked.
 

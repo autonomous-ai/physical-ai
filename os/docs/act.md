@@ -218,8 +218,8 @@ before that.
   the act it is `behind`; or `refused` with `why`, always a code: the
   part's own, or for a call that failed `not_there`, `no_answer`,
   `not_allowed` or `busy`, else `refused`. How it ended is on
-  `robot/outcome` under the same id. `kind: call` is a setting of
-  `pai-actions`' (`what` its name, `args` its arguments). A talk, a note
+  `robot/outcome` under the same id. `kind: call` is a setting
+  or a function by its name (`what` its name, `args` its arguments). A talk, a note
   and a marked act don't come this way (`not_carried`). Each part has its own
   thread, so a talk being worded holds up no move the talker asks meanwhile.
 - **The talker asks every act here** that a person asks it for: a move, a skill, a
@@ -403,7 +403,7 @@ before that.
     comes from another body than the one that took it, or has not been said for as long as it is
     good for. A body that is stopped ends its moves itself; one that dies doesn't.
   - Work that never reached `pai-tasks`' run: `dropped`, `run`, with its code. Work that did, it tells.
-  - What `pai-skills`, `pai-actions` and `pai-body` take or refuse, they tell:
+  - What `pai-skills` and `pai-body` take or refuse, they tell:
     a move refused at the body's door ends as `dropped`, with the reply's why.
 - **When `pai-act` itself is gone** (it died, or hangs), its `act/now` runs out after 3 s. `pai-body` then ends
   the move under way and `pai-voice` what it is saying, each by itself (contract 0.151).
@@ -439,8 +439,8 @@ before that.
   `already_set`.
 - **A `call`** is a setting by its name, and goes to the part that serves it
   (`pai_msgs::Actor::of_ask`): a light to `pai-light` on `light/call`, a
-  timer or a reminder to `pai-schedule` on `schedule/call`, any other to
-  `pai-actions` on `actions/call`. `remember_face` and `forget_face` go to `pai-eyes` on
+  timer or a reminder to `pai-schedule` on `schedule/call`, the volume to `pai-voice` on `volume/call`.
+  A name nobody has is refused here as `unknown_function`, with `error` in words. `remember_face` and `forget_face` go to `pai-eyes` on
   `eyes/who`, the forget by memory's id of who said the line (contract 0.202); so does `keep_photo_face`, for the face
   they asked about (0.268). `turn_skills {skills, to?}`, a skill turned off, on or off until tomorrow, or only asked
   about, goes to `pai-skills` on `skills/turn` ([contract 0.296](contract/0.296.md)). `set_setting {name, value}` goes to the program

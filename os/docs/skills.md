@@ -251,10 +251,7 @@ chance, as a snooze does). Tests
 (`crates/skills/tests/it/holds.rs`).
 
 Services: the action layer (`act/ask`, for a light the person keeps: the step
-names its run, so it ranks as whoever asked for it), the actions part (volume,
-and the schedule tools; on its private bus service `actions/call` where pai-actions can name
-pai-skills as its caller, `pai-skills.service` as `pai` on a lamp, else on
-`/run/pai-actions/call.sock`; #10709), Schedule, Tasks (work handed to Claude
+names its run, so it ranks as whoever asked for it), Schedule, Tasks (work handed to Claude
 Code or Codex), Memory, the eyes (the bus's `voice/camera_permit` for the
 camera, taken from `pai-voice.service` alone, eyes.md "When the camera is
 open"; not the eyes' who asks, the faces it knows, which the eyes take from their
@@ -813,18 +810,11 @@ skills".)
   run lasts that long, and a pose longer than a light's
   `for` keeps that light on until the pose ends too. A tool called again
   while its run is under way holds the run's poses again (and nothing
-  else), so each look comes with the head down over the page. `light` is a `light_colour` call (or `light_dimmer` calls) to the
-  actions part: on `actions/call` where pai-actions can name pai-skills as
-  its caller (`pai-skills.service` as `pai`, on a lamp), else on its
-  `call.sock` (`--actions-socket`, default `/run/pai-actions/call.sock`; the
-  simulator, the virtual lamp, a Mac; #10709), the same JSON either way.
-  The journal says which at the start (`pai-skills: the actions part is
-  asked on ...`). Each call is waited for up to two seconds. On the bus a
-  call that fails is said with the bus's error (`the actions part was not
-  reached (timed out)`, `(not allowed)` or `(not connected)`, with no service
-  socket), and an
-  answer may be up to a bus message's 60,000 bytes (`pai_bus::MOST_BYTES`)
-  where the socket reads at most 8,193.
+  else), so each look comes with the head down over the page. `light` is
+  asked of the ring (below). A light the person keeps (`keep = true`) is asked
+  through `pai-act` on `act/ask`, as a `call` of the `light` tool,
+  `from: skill` with the run's ask as `cause`
+  (`crates/skills/src/acts.rs`), and each is waited for up to two seconds.
 - **`say`** and **`sound`** are asked of `pai-act` as a `talk` in the skill's
   own name (`from: skill`, `skill:NAME`, [brain-v3-contract.md](brain-v3-contract.md)):
   a note for the talker to word, a `text` said as written, or a sound's file. It
@@ -3566,10 +3556,7 @@ core = []       # a core skill's alone (kind = "core"): its core-only grants
   not additional reads made available to a skill. Private limit definitions
   are validated before replacing the accepted batch. Revocation stops new
   caps while allowing cleanup of the service's already-owned exact tokens. The
-  `light` tool, and the actions part's own light functions (`light_colour`,
-  `light_brighter`, `light_dimmer`, `light_off`), are called only with
-  `light`, and the actions part for
-  any other only when `actions` names it: a `remind` step's `set_reminder`
+  `light` tool is called only with `light`, and the actions part only when `actions` names it: a `remind` step's `set_reminder`
   or `set_timer` (#6066), or a `run.py`'s. A
   skill that loaded makes only what it declared; this check holds that
   whatever made the call.

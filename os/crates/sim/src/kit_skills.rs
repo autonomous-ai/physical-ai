@@ -155,7 +155,6 @@ fn arguments(bus_root: &Path, dir: &Path, boot_id: &str) -> Vec<String> {
         ("--dir", at("skills")),
         ("--bus-root", bus_root.display().to_string()),
         ("--say-socket", at("say.sock")),
-        ("--actions-socket", at(crate::ACTIONS_SOCKET)),
         ("--tools-dir", at("skills-tools")),
         ("--state-dir", at("skills-state")),
         ("--dev-dir", at("skills-dev")),
@@ -227,7 +226,6 @@ mod tests {
         assert!(given.contains("--boot-id boot-1"), "{given}");
         assert!(given.contains("--dir /l/skills --bus-root /b"), "{given}");
         assert!(given.contains("--dev-dir /l/skills-dev"), "{given}");
-        assert!(given.contains("--actions-socket /l/actions/call.sock"));
         assert!(!given.contains("--tasks-socket"));
     }
 

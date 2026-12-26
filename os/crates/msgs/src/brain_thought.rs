@@ -196,7 +196,7 @@ impl StepAction {
             }
             self.strength()?;
         }
-        // How many a setting takes is `pai-actions`' to say, which checks each of its own.
+        // How many a setting takes is its program's to say, which checks each of its own.
         if self.kind != ActionKind::Call && self.args.len() > ThoughtStep::ARGS_MOST {
             return invalid(format!(
                 "{} args: at most {}",
@@ -408,7 +408,7 @@ impl ThoughtStep {
         }
         for action in &self.actions {
             if action.kind == ActionKind::Call {
-                return invalid("a step asks no call of pai-actions' own".into());
+                return invalid("a step asks no call by name".into());
             }
             if action.kind == ActionKind::Feel {
                 return invalid("a step says what it feels in its answers".into());

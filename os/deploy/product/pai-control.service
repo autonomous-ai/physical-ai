@@ -15,7 +15,7 @@ Description=lampOS control (pai-control)
 PartOf=pai.target
 # Not before setup has finished (#806). The target's own condition holds back none of its parts.
 ConditionPathExists=/var/lib/pai-setup/done
-After=local-fs.target network-online.target pai-speak.service pai-body.service pai-actions.service pai-skills-manage.socket pai-apps-manage.socket
+After=local-fs.target network-online.target pai-speak.service pai-body.service pai-skills-manage.socket pai-apps-manage.socket
 StartLimitIntervalSec=600
 StartLimitBurst=5
 # The apps' manage helper socket and folders (#7415, #8131): a round that adds the apps' part enables the socket into
@@ -65,7 +65,7 @@ Environment=PAI_CONTROL_RUN_SOCKET_USER=pai
 # is open (tested). Since the eyes' sight file went (#10152), a snapshot reads one frame of this file too (the camera
 # grant, the ring's blink drawn, never while private; tested): that read waits on the PM's ruling, asked on its PR.
 # Hidden again, the folder leaves pai-control no camera at all (docs/control.md, "The camera").
-ExecStart=/opt/pai/control/current/pai-control serve --state-dir /var/lib/pai-control --admin-socket /run/pai-control/admin.sock --mood-socket /run/pai-body/mood.sock --lease-socket /run/pai-body/lease.sock --say-socket /run/pai-say/say.sock --actions-socket /run/pai-actions/call.sock --manage-socket /run/pai-skills-manage/manage.sock --apps-manage-socket /run/pai-apps-manage/manage.sock --bus-root /run/pai-bus
+ExecStart=/opt/pai/control/current/pai-control serve --state-dir /var/lib/pai-control --admin-socket /run/pai-control/admin.sock --mood-socket /run/pai-body/mood.sock --lease-socket /run/pai-body/lease.sock --say-socket /run/pai-say/say.sock --manage-socket /run/pai-skills-manage/manage.sock --apps-manage-socket /run/pai-apps-manage/manage.sock --bus-root /run/pai-bus
 # The app's Connect SDK switch: the owner's setting is read again, and the network's door shut or opened, with no other
 # socket touched and no restart, so the robot's own agent keeps its body (docs/control.md, "The owner's developer
 # setting"). It ends well only once the door is as the setting says.

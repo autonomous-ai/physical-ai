@@ -255,7 +255,7 @@ pub enum Ask {
         by: AskedBy,
         priority: Priority,
     },
-    /// A setting of `pai-actions`' own, or a change of `pai-schedule`'s, by its name.
+    /// A change of the volume, of the light, or of a timer or reminder, by its name.
     Call {
         /// Whose it is, when it isn't the lamp's own ([`ActRequest::source`]).
         source: Option<String>,
