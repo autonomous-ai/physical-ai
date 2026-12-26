@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 /// it was over, and a danger was a remark. It was right in 45 of 59 such moments, and in 38 of 40 with
 /// two (tests-9674's, 26 Dec).
 const GOES_ON: &str = include_str!("guest.md");
-const CANT_WAIT: &str = include_str!("guest-wait.md");
+pub(crate) const CANT_WAIT: &str = include_str!("guest-wait.md");
 
 /// Whom a line was said to, as the question is told it. None of what no person said.
 fn whom(to: Option<To>) -> Option<&'static str> {
@@ -116,7 +116,12 @@ impl Mind {
     }
 
     /// The model's yes or no to one of a guest's two questions, or none by `until`.
-    async fn guest_word(&self, question: &str, asked: String, until: Instant) -> Option<String> {
+    pub(crate) async fn guest_word(
+        &self,
+        question: &str,
+        asked: String,
+        until: Instant,
+    ) -> Option<String> {
         let ask = Ask::line(question.trim_end(), &asked, Vec::new());
         let word = tokio::time::timeout_at(until.into(), one_word(&*self.model, ask)).await;
         match word {
