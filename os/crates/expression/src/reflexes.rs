@@ -175,6 +175,7 @@ fn ask(act: &str, hand_us: u64, now_us: u64) -> ActRequest {
         task: None,
         work: None,
         piece: None,
+        withheld: None,
     }
 }
 
