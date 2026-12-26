@@ -646,7 +646,7 @@ const EDITED: &[(&str, &str, &str)] = &[
         "product/pai-services.service",
         "Environment=PAI_SKILL_SECRETS=on\n",
         "Environment=PAI_SKILL_SECRETS=on\n\
-         # Which accounts are linked, and a read in one, answered to pai-mind on the bus (docs/contract/0.191.md, 0.273.md).\n\
+         # Which accounts are linked, by name alone, answered to pai-mind on the bus (services/linked, docs/contract/0.191.md).\n\
          # In the private room whoever asks is the owner, as in pai-voice.service.\n\
          Environment=PAI_PRIVATE_ROOM=on\n",
     ),
@@ -654,7 +654,7 @@ const EDITED: &[(&str, &str, &str)] = &[
         "product/pai-services.service",
         "ProtectSystem=strict\n",
         "ProtectSystem=strict\n\
-         # The bus, for services/linked, services/read and services/offered.\n\
+         # The bus, for services/linked alone.\n\
          ReadWritePaths=-/run/pai-bus\n",
     ),
     // The voice has no `PAI_DESK_TIME` any more (contract 0.170); a comment only.

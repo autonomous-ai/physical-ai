@@ -327,7 +327,7 @@ pub const ROBOT_TOOLS: [RobotTool; 17] = [
                     "seconds": {"type": "integer", "minimum": 1, "description": "From now."},
                     "time": time(""),
                     "day": {"type": "string",
-                            "description": "today, tomorrow or YYYY-MM-DD. Left out: the next time it is that time."},
+                            "description": "today, tomorrow or YYYY-MM-DD. Left out: the next time it is that time, or with change the date it has."},
                     "every": {"type": "string", "enum": ["daily", "weekly", "interval"]},
                     "weekday": {"type": "string", "enum": ["monday", "tuesday", "wednesday", "thursday", "friday",
                                                            "saturday", "sunday"], "description": "For weekly."},

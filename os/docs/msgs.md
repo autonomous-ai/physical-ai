@@ -359,9 +359,6 @@ writes it, and every reader takes it from nobody else
 | `VoiceSetReply` | `voice/set/reply` | event | none / none | What it is once kept: `{value, changed, note?}`, `changed` false when it was so already, `note` what else the person will notice. Refused with a short code when it was not kept: `not_kept`, `not_confirmed` (kept, and not said on the bus), `they_use_a_voice_of_their_own_changed_in_the_app` |
 | `ServicesLinkedRequest` | `services/linked/request` (private service `services/linked`) | event | none / none | A person asked which of their accounts are linked (contract [0.191](contract/0.191.md)): `pai-mind` asks, and `pai-control` for an agent with the line its work was asked for in (0.207), `{line}` |
 | `ServicesLinkedReply` | `services/linked/reply` | event | none / none | `{linked: [{name, ended?}]}` from `pai-services`: each service once, by the name a person says, `ended` when it has to be linked again. No address and no key. Refused `not_the_owner` when nobody can tell that it is their owner who asks |
-| `ServicesOffered` | `services/offered` | latest | none / none | The function that reads the accounts linked now (contract [0.273](contract/0.273.md)): `{read?: {description, parameters}}` from `pai-services`. Empty while nothing can be read. It stays on the lamp |
-| `ServicesReadRequest` | `services/read/request` (private service `services/read`) | event | none / none | One read in a linked account, asked by `pai-mind` for a person's line: `{line, args}`, `args` as that function takes them |
-| `ServicesReadReply` | `services/read/reply` | event | none / none | `{result}`, what the account holds, or `{why}`, why nothing was read, in words a person can be told. One of the two |
 
 Version 1 refuses a `Consent` that is both allowed and a kept no, a kept no
 with no file, and an empty or over-long `by` (`check()`). `ConsentFollow`

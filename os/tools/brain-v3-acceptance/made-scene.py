@@ -408,7 +408,10 @@ def reminders(draw, now_s=None):
     draw.shuffle(asks)
     # The first one set has the store's first number, which putting it off names.
     asks.insert(0, (f"set a timer of twenty seconds for the {put_off}.", "set_timer", {"text": put_off, "seconds": 20}))
-    asks += [(f"make the reminder to {moved[0]} {clock(when[moved[0]])}.", "move_reminder", {"text": moved[0], "time": clock(when[moved[0]])}),
+    # Moved over midnight it needs its day: with none it stays on its date (`pai-schedule`).
+    day = lambda s: time.strftime("%Y-%m-%d", time.localtime(s))
+    other_day = {"day": day(when[moved[0]])} if day(first + 3600) != day(when[moved[0]]) else {}
+    asks += [(f"make the reminder to {moved[0]} {clock(when[moved[0]])}.", "move_reminder", {"text": moved[0], "time": clock(when[moved[0]]), **other_day}),
              (f"stop reminding me to {off[0]}.", "cancel_reminder", {"text": off[0]})]
     events, turns, at_s = [(4, "arrive"), (7, "sit")], [], 14.0
     for number, (words, name, arguments) in enumerate(asks):
