@@ -1725,7 +1725,7 @@ this room" until someone asks to be recognised.
 - **The score, in the journal.** Each check with a face in view, outside a
   remembering, says two lines, at most every two seconds (with
   `PAI_FACE_REFOUND=on`, also at a forced check above):
-  `recognition best 0.343 height 0.152 width 0.114 turn -0.18 across 0.712 prints age 86400 s (near at 0.1, same at 0.363)`,
+  `recognition best 0.341 height 0.152 width 0.114 turn -0.18 across 0.712 prints age 86400 s (near at 0.1, same at 0.363)`,
   the best cosine against anyone's kept prints (`none` with nobody remembered
   or no face near enough), the largest face's height and width as shares of
   the picture's (the near face the print was read from, whenever there is a
@@ -1737,7 +1737,7 @@ this room" until someone asks to be recognised.
   per print; `none` with the best), the near gate and the threshold. No
   name, no id: only numbers, always on (#3126; width, turn, across and age #7424).
   Beside it, the sticky plan's T0 line (`who::recognition_told`):
-  `recognition best 0.343 height 0.152 (near at 0.1, same at 0.363) second 0.120 eyes 14.2 px turned -12 deg score 0.91 print 152 ms path held`,
+  `recognition best 0.341 height 0.152 (near at 0.1, same at 0.363) second 0.120 eyes 14.2 px turned -12 deg score 0.91 print 152 ms path held`,
   the best likeness and the largest face's height again, then `second` (the
   best cosine against anyone else's prints), `eyes` (the near face's eye
   distance in pixels), `turned` (its turn in degrees), `score` (the

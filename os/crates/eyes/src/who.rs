@@ -7849,7 +7849,7 @@ mod tests {
     #[test]
     fn the_recognition_line_has_numbers_only() {
         let line = recognition_told(&RecognitionMeasures {
-            best: Some(0.343),
+            best: Some(0.341),
             second: Some(0.12),
             tallest: 0.2,
             eyes_px: Some(14.25),
@@ -7860,7 +7860,7 @@ mod tests {
         });
         assert_eq!(
             line,
-            "pai-eyes: recognition best 0.343 height 0.200 (near at 0.1, same at 0.363) second 0.120 eyes 14.2 px turned -12 deg score 0.91 print 152 ms path held"
+            "pai-eyes: recognition best 0.341 height 0.200 (near at 0.1, same at 0.363) second 0.120 eyes 14.2 px turned -12 deg score 0.91 print 152 ms path held"
         );
         let none = recognition_told(&RecognitionMeasures::default());
         assert!(

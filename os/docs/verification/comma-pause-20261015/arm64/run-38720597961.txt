@@ -3851,7 +3851,7 @@ lampOS — build and test on Linux ARM64 (2/4)	UNKNOWN STEP	2026-10-15T10:38:05.
 lampOS — build and test on Linux ARM64 (2/4)	UNKNOWN STEP	2026-10-15T10:38:06.2093960Z         PASS [   0.213s] (   8/1155) lamp-actions::schedule real_engine_failure_before_or_after_snapshot_commit_is_never_confirmed
 lampOS — build and test on Linux ARM64 (2/4)	UNKNOWN STEP	2026-10-15T10:38:06.2132385Z         PASS [   0.004s] (   9/1155) lamp-actions::server its_report_says_what_it_can_do_and_how_much_it_did
 lampOS — build and test on Linux ARM64 (2/4)	UNKNOWN STEP	2026-10-15T10:38:10.3380169Z         PASS [   4.125s] (  10/1155) lamp-actions::server the_light_is_offered_when_its_owner_appears_and_withdrawn_when_it_goes
-lampOS — build and test on Linux ARM64 (2/4)	UNKNOWN STEP	2026-10-15T10:38:10.3437447Z         PASS [   0.004s] (  11/1155) lamp-air tests::a_cold_reading_keeps_its_sign_and_the_name_is_text
+lampOS — build and test on Linux ARM64 (2/4)	UNKNOWN STEP	2026-10-15T10:38:10.3417447Z         PASS [   0.004s] (  11/1155) lamp-air tests::a_cold_reading_keeps_its_sign_and_the_name_is_text
 lampOS — build and test on Linux ARM64 (2/4)	UNKNOWN STEP	2026-10-15T10:38:10.3450797Z         PASS [   0.003s] (  12/1155) lamp-air tests::not_known_yet_is_absent_and_a_bad_crc_is_no_value
 lampOS — build and test on Linux ARM64 (2/4)	UNKNOWN STEP	2026-10-15T10:38:10.3483778Z         PASS [   0.003s] (  13/1155) lamp-air tests::the_crc_is_sensirions
 lampOS — build and test on Linux ARM64 (2/4)	UNKNOWN STEP	2026-10-15T10:38:10.3518232Z         PASS [   0.003s] (  14/1155) lamp-audio capture::tests::a_failed_discard_is_reported_and_the_handle_is_still_gone
