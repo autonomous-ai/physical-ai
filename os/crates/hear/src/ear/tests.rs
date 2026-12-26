@@ -218,9 +218,9 @@ impl Room {
         assert_eq!(within, Ok(Some(())));
     }
 
-    /// `ms` of sound, as fast as it is taken, of which nobody says whose it is.
+    /// `ms` of sound, as fast as it is taken, that isn't the lamp's own.
     fn hears(&mut self, ms: u64, loud: bool) {
-        self.hears_of(ms, loud, None);
+        self.hears_of(ms, loud, Some(false));
     }
 
     /// The same, with whether it was the lamp's own.
@@ -488,6 +488,8 @@ fn the_lamps_own_speech_is_no_line() {
     let mut room = Room::new("own");
     room.senses(true);
     room.hears_of(1_000, true, Some(true));
+    // Nor is what it says before anybody can tell whose it is.
+    room.hears_of(1_000, true, None);
     room.hears(700, false);
     let none = room.lines.recv(Duration::from_millis(300)).unwrap();
     assert!(none.is_none());

@@ -179,10 +179,13 @@ impl Turn {
     }
 
     /// The next block, heard from `at_us` on. `own`: whether what is left in it is the lamp's own sound, where that is
-    /// known (`mic2/audio`, contract 0.266). Its own speech is nobody's: it begins no line and keeps none open.
+    /// known (`mic2/audio`, contract 0.266). Its own speech is nobody's: it begins no line and keeps none open. Of what
+    /// isn't known whose it is, it isn't known that anybody spoke: that begins no line either, but one that is open
+    /// goes on by it, as whoever speaks in it may still do so.
     pub fn hear(&mut self, at_us: u64, block: &[i16; BLOCK], own: Option<bool>) -> Step {
         let score = score(&mut self.vad, block);
-        let score = if own == Some(true) { 0.0 } else { score };
+        let nobodys = own == Some(true) || own.is_none() && self.open.is_none();
+        let score = if nobodys { 0.0 } else { score };
         self.scored(at_us, block, score)
     }
 
@@ -457,6 +460,28 @@ mod tests {
         assert!(!beside.speaks(1_360_000), "it is gone");
         beside.forget();
         assert!(!beside.speaks(1_060_000));
+    }
+
+    /// The lamp's first words, before anybody can tell them from a person's, begin no line. A line that a person began
+    /// goes on through such sound, and only the lamp's own ends it.
+    #[test]
+    fn sound_that_may_be_anybodys_begins_no_line_and_keeps_one_open() {
+        let mut heard = Heard::new(None);
+        let mut speech = |blocks: usize, own| -> Vec<Step> {
+            let steps = (0..blocks).map(|_| {
+                heard.at += 1;
+                heard.turn.hear(heard.at * BLOCK_US, &[1; BLOCK], own)
+            });
+            let told = |step: &Step| !matches!(step, Step::Quiet | Step::Goes);
+            steps.filter(told).collect()
+        };
+        assert_eq!(speech(200, None), []);
+        assert!(matches!(speech(10, Some(false))[..], [Step::Began { .. }]));
+        assert_eq!(speech(200, None), []);
+        assert!(matches!(
+            speech(60, Some(true))[..],
+            [Step::Pauses { .. }, Step::Ended { .. }]
+        ));
     }
 
     #[test]

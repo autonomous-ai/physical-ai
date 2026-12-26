@@ -66,8 +66,10 @@ acts on those; only the comparison reads them.
 ## The lamp's own voice
 
 The canceller leaves scraps of it in the sound, and the detector hears them as speech. A block that `pai-sound` says is
-the lamp's own counts as none: it begins no line and keeps none open, and nothing else changes. Sound of which nobody
-knows whose it is counts as before.
+the lamp's own counts as none: it begins no line and keeps none open, and nothing else changes. While the lamp speaks and
+the canceller hasn't lined up the speaker with the microphone yet, and for 0.3 s after its last word, nobody knows whose
+the sound is. Then nobody knows that a person spoke: such sound begins no line, and only keeps one open that a person
+began. The old voice counted it so too.
 
 Counted on the test lamp's own recordings (25 December, `mic2`, the lamp telling a story for 204 s):
 
@@ -77,6 +79,14 @@ Counted on the test lamp's own recordings (25 December, `mic2`, the lamp telling
 | Somebody speaks over it, 90 sentences: lines at no sentence | 22 | 1 |
 | Sentences with a line at them | 73 | 63 |
 | Of those, about how many by chance (the first recording has a line at that time too) | 35 | 4 |
+
+And what "not known begins no line" does, on the same three recordings (`lines_of`, 26 December):
+
+| | Before | Now |
+|---|---:|---:|
+| 32 answers of about 8 s, each as the first after a start, nobody else in the room: how many open a line | 8 | 5 |
+| Of those lines, 150 ms and longer | 5 | 1 |
+| Somebody speaks over it, 90 sentences: how many have a line at them | 63 | 58 |
 
 ## Two microphones
 
