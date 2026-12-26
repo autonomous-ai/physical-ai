@@ -205,8 +205,7 @@ its topic goes.
 ## When the old voice may go
 
 Every row needs a head that is on the lamp. Then `pai-voice` is deleted, not before (the PM, 26 Dec 2026, #12964). "In" is
-the first build that has it, asked of git: `7-f` is `first/build-7-f`, and "over 7-f" is `hearing-dec-22/for-build-7` or
-`for-build-7-feeling`, joined onto it. The state of 26 December, 15:50; what isn't here and turns out to be missing gets a row.
+the first build that has it, asked of git: `7-g` is `first/build-7-g`. The state of 26 December, 16:00; what isn't here and turns out to be missing gets a row.
 
 | What | Head | In | Who |
 |---|---|---|---|
@@ -229,36 +228,38 @@ the first build that has it, asked of git: `7-f` is `first/build-7-f`, and "over
 | What it says when something fails; `robot/online` | `brain-loop/never-silent-trial` `a89e9f07a2` | 7-f | Brain Loop |
 | What it needs when its body is stuck | none yet | no | Arena |
 | What other programs have it say: setup, a computer, a skill | `mirror/one-door-6` `1d92c8a3f7` | 7-f | Mirror PM |
-| The same for the camera's promise, the app's page and its trial of a voice; the body asks for no line, its own words are told to the mind (0.321) | `hearing-dec-22/their-lines-through-act` | over 7-f | Hearing, Bus |
-| "Speak Spanish", "use another voice": hearing in that language | `radio/hears-the-set-language` `670455030e` | no | Radio |
+| The same for the camera's promise, the app's page and its trial of a voice; the body asks for no line, its own words are told to the mind (0.321) | `hearing-dec-22/their-lines-through-act` | 7-f | Hearing, Bus |
+| "Speak Spanish", "use another voice": hearing in that language | `90d900d20e` | 7-f | Radio |
 | "Hm?" to a tap, the sounds of falling asleep and waking | `touch/sounds-of-touch` `d5746e551f` | no | Touch; as acts, a new head comes |
 | "Shall I remember you?" | `welcome/photo-question-3` `6428ce3070` | no | Welcome |
 | "I'm updating" | `tests-9674/updates-by-act-6a` `6187c0c8cf` | no | tests-9674 |
 | An update waits for the end of a talk | `world/update-waits-for-the-talk` `3984ec33a4` | 7-f | World, and Hearing in the swap |
-| A paired computer's turn (`turn.start`) | `hear-2/own-key-over-6` `408401f7ae`; `pai-control`'s half with Mirror PM | no | Hear 2, Mirror PM |
-| A person's own key for speech to text | `hear-2/own-key-over-6` `408401f7ae` | no | Hear 2 |
+| A paired computer's turn (`turn.start`) | `mirror/turn-on-build-7` `cb738be3dc` | 7-f | Hear 2, Mirror PM |
+| A person's own key for speech to text | `hear-2/own-key-over-6` `408401f7ae` | 7-f | Hear 2 |
 | The nearest server, in all three programs | `bench-m2/near-with-own-key` `ec38eb5b6e` | no | Bench M2 |
 | The self-test of the loudspeaker (`pai-selftest` → `pai-sound`) | `echo/speaker-check-in-sound` `d03ff5da1c` | 7-f | Echo |
-| The end-of-turn model's own place; the three programs and `pai-stop` in the product; the move from the old system | `hearing-dec-22/three-in-the-product` | over 7-f | Hearing |
+| The end-of-turn model's own place; the three programs and `pai-stop` in the product; the move from the old system | `hearing-dec-22/three-in-the-product` | no | Hearing |
 | A `pai-speak` that dies in mid-sentence | `hearing-dec-22/speak-starts` `525b5125bc` | 7-f | Hearing |
 | "Stop" with no mind there; "wait" | `fourth/stop-over-6b` `e54cf02755` | 7-f | Builder 4 |
 | No program is given up on, and a missing one is told | `bus/joined-5` `e5530bbb83` | 6-b | Bus |
 | Its own voice begins no line; the volume's folder | `hearing-dec-22/not-known-is-nobody` `468522361e` | 7-f | Hearing |
 | Every word whole; is there a person in the sound | `hear-2/three-on-6` `ed9c3631f6` | 7-f | Hear 2, Sounds |
-| A line is one voice's words: the radio beside somebody, a second person | `hear-2/whose-voice` `c9a815aed1`, `radio/heard-beside-2` `20368996c5` | no | Hear 2, Radio |
-| Who said a line (`who`, `face`, `faced`), so that nothing personal is kept while nobody is known | `world/a-talk-stays-open-6`, being built | no | World |
+| A line is one voice's words: the radio beside somebody, a second person | `hear-2/whose-voice` `c9a815aed1`, `radio/whose-words` `94893aa925` | no | Hear 2, Radio |
+| Who said a line (`who`, `face`, `faced`), so that nothing personal is kept while nobody is known | `world/a-talk-stays-open-6`, being built | 7-f | World |
 | What people's own programs read: `voice/heard`, `voice/said`, `voice/mute`, `room/state`, the camera's picture | `blue/bridge-joined-2` | no | the laptop team |
 | What people's own programs have it say | `blue/voice-say` | no | the laptop team |
-| The half hour after somebody said that they are in need: no greeting, no news, no words of a skill or a program that nobody asked for | `brain-loop/in-need-holds` `51dce3377c`, over 0.339 | no | Brain Loop |
-| "Forget everything about me" also takes the logs the lamp kept past a restart (`/var/lib/pai-journal`: setup's, the last two boots', a fault's last lines) | `stage/kept-logs` `7a351c314a` | no | Stage |
-| Those logs end an hour after the first talk, by setup's own record; the last lines of a hearing, a mind or a voice that failed are kept | `hearing-dec-22/logs-without-the-old-voice` | over 7-f | Hearing |
-| A mute ends what sounds, whoever's words they are, and nothing begins; a microphone that can't hear is no writer | `hearing-dec-22/muted-before-it-sounds` `adc95e4b17` | over 7-f | Hearing |
-| The connection to its voice is open before the first words | `hearing-dec-22/voice-ready-early` `0bc56874e4` | over 7-f | Hearing |
-| An app's live line while it runs ("set 2 of 3"): `apps/context`, which no other program reads | none yet (0.365) | no | the laptop team or Hearing |
-| How the air is, dust and all | `results/air` `ec70dcf77c` (0.362) | no | the Playground's results |
-| Which part of it is unwell, all of them, by names a person knows | none yet | no | World |
+| The half hour after somebody said that they are in need: no greeting, no news, no words of a skill or a program that nobody asked for | `brain-loop/in-need-7f` `eb08095454` | no | Brain Loop |
+| "Forget everything about me" also takes the logs the lamp kept past a restart (`/var/lib/pai-journal`: setup's, the last two boots', a fault's last lines) | `stage/kept-logs` `83c5433420` | no | Stage |
+| Those logs end an hour after the first talk, by setup's own record; the last lines of a hearing, a mind or a voice that failed are kept | `hearing-dec-22/logs-without-the-old-voice` | 7-f | Hearing |
+| A mute ends what sounds, whoever's words they are, and nothing begins; a microphone that can't hear is no writer | `hearing-dec-22/muted-before-it-sounds` `d940665537` | 7-f | Hearing |
+| The connection to its voice is open before the first words | `hearing-dec-22/voice-ready-early` `0036615509` | 7-f | Hearing |
+| The character somebody wrote for it in the app (`/etc/pai/setup/character`) | none yet | no | Mood 2 |
+| Which model and which agent it runs on, when asked | none yet | no | Stage |
+| That two or more voices spoke in the last minute (`voices_recent`) | with 0.354, none yet | no | World |
+| How the air is, dust and all; that it has no air sensor, or can't feel the air now | `results/air` `ec70dcf77c` (0.362) | no | the Playground's results |
+| Which part of it is unwell, all of them, in words for people; that it can't get up by itself | none yet (0.369) | no | Bus, World |
 | What it lately read or wrote in somebody's mail and calendar: it is the agent's work now, told with all other work (`tasks/progress`), until the lamp starts again | with "Mail and calendar" above | no | Builder 2b |
-| How a feeling sounds, in its sentence | `hearing-dec-22/feeling-on-every-sentence` `200d0a4363` | over 7-f | Mood 2, Hearing |
+| How a feeling sounds, in its sentence | `hearing-dec-22/feeling-on-every-sentence` `200d0a4363` | no | Mood 2, Hearing |
 | Its account was signed out (`account/state`): a fact of the world, and one more reason in "never silent" | none yet | no | World, Brain Loop |
 | "Keep the light on", as a rule of the room that `light-out` reads (`memory/rules`) | none yet; `pai-memory` says it | no | Builder #2 |
 | The body keeps still beside somebody after words of self-harm: the talk asks `pai-act` for stillness, and nobody else gets the body meanwhile | none yet | no | Brain Loop, Bus |
@@ -269,7 +270,8 @@ the first build that has it, asked of git: `7-f` is `first/build-7-f`, and "over
 have no reader or no writer. Most are in the rows above, or go with the old voice because their readers have another
 source; the last rows but one are facts that nobody would have carried on.
 
-Not coming back on purpose: what somebody writes to it in the app (`chat/in`; it is switched off in the product), the daily count of what it cost, the fixed first walk through what it can do, the desk's height and
+Not coming back on purpose: what somebody writes to it in the app (`chat/in`; it is switched off in the product), an app's live line while it runs
+("set 2 of 3", `apps/context`: the product refuses it, so no program can say one; a new feature on a later day), the daily count of what it cost, the fixed first walk through what it can do, the desk's height and
 the water bottle, talks saved to the account, and the old checks of finished words.
 
 ## The order
