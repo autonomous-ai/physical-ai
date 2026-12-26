@@ -426,13 +426,9 @@ A begun talk that isn't used is one more call of the model, thrown away. The jou
 line), `answered` (the line had its answer already), `no_words` (its second reading found none), `said_on` (begun at a pause,
 and then the person went on: a new one is begun with all their words), `asked_again` (nobody could say at the pause whether it
 was for the lamp, and that is asked once more with the same words: a new one is begun too), `a_forget`,
-`who_said_it` (the eyes know by now who it is), `something_said` (the lamp or
+`another_line` (an older line waits with it now), `who_said_it` (the eyes know by now who it is), `something_said` (the lamp or
 a person said more meanwhile; the oldest of the last lines falling out, by number or by age, is no news) or `the_care_line` (who
-says the line with a place to turn has changed), or what of the line itself the model would be told otherwise:
-`other_words`, `called_otherwise` (its name was heard, and isn't in its words: how it was called makes no other answer
-where the model is told the same), `an_older_line` (one waits with it now, or no longer), `the_last_answer` (cut meanwhile),
-`said_over`, `a_face`, `words_as_first_heard`, `care` or `another_line`. After all of these from `a_forget` on the line is
-asked anew:
+says the line with a place to turn has changed). After the last five the line is asked anew:
 
     pai-mind: line h-1.2-3: the talk begun beside the question is thrown away: not_called
     pai-mind: line h-1.2-4: its talk was begun beside the question, 640 ms ago
