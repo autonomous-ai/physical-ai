@@ -10664,6 +10664,33 @@ async fn a_stop_for_the_due_timer_after_the_good_night_ends_the_ring_and_the_lam
     }
 }
 
+/// A program's note that comes while the good night is being said waits for its end: the good night is
+/// said whole, and the lamp sleeps.
+#[tokio::test]
+async fn a_note_in_the_middle_of_the_good_night_takes_no_sleep_back() {
+    let turns = vec![
+        Turn::says(&[]).calling(acts::GO_TO_SLEEP, json!({})),
+        Turn::says(&["Good night.", " Tap my head to wake me."]).every(Duration::from_millis(300)),
+        Turn::says(&["Your build is done."]),
+    ];
+    let (mind, model, _, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
+    (stage.replies.lock().unwrap()).insert(acts::GATE_MUTE.name, Ok(json!({})));
+    let noted = async {
+        asked_times(&model, 2).await;
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let mut note = said_ago("n-1", "say that the build is done", 0);
+        note.why = Some(pai_msgs::CalledWhy::Computer);
+        mind.hear_aloud(note).await
+    };
+    tokio::join!(
+        mind.hear_aloud(said_ago("h-1.2-3", "go to sleep", 1)),
+        noted
+    );
+    let asked = stage.asked();
+    let mutes = asked.iter().filter(|(service, ..)| *service == "gate/mute");
+    assert_eq!(mutes.count(), 1);
+}
+
 /// A timer due in the middle of the good night: the lamp makes room for it, says the rest of its good
 /// night after it, and only then sleeps.
 #[tokio::test]
@@ -12056,9 +12083,8 @@ async fn the_sound_that_cut_the_answer_is_told_once_its_verdict_is_settled() {
     }
 }
 
-/// A note and a person's line are never answered as one. A line still being answered as a note comes
-/// has its own answer after it; a note a person speaks over is not kept, told or journalled as words
-/// of theirs.
+/// A note and a person's line are never answered as one. A note waits for the end of a line's answer; a
+/// line ends a note, which is not kept, told or journalled as words of theirs.
 #[tokio::test]
 async fn a_note_and_a_persons_line_are_never_one() {
     let note = || Line {
@@ -12086,13 +12112,27 @@ async fn a_note_and_a_persons_line_are_never_one() {
             tokio::join!(mind.hear_aloud(keys), then(note()));
         }
         let asked: Vec<String> = model.asked().iter().map(|ask| ask.words.clone()).collect();
-        let (last, before) = asked.split_last().unwrap();
-        assert!(last.contains("where are my keys?"), "{asked:?}");
-        let both = |words: &&String| words.contains("keys") && words.contains("poem");
-        assert_eq!(asked.iter().find(both), None);
-        assert!(
-            before.iter().any(|words| words.contains("poem")),
+        let of = |words: &String| (words.contains("keys"), words.contains("poem"));
+        let (line, note) = ((true, false), (false, true));
+        let in_order = if note_first {
+            [note, line]
+        } else {
+            [line, note]
+        };
+        assert_eq!(
+            asked.iter().map(of).collect::<Vec<_>>(),
+            in_order,
             "{asked:?}"
+        );
+        let pieces = format!("{:?}", stage.said.lock().unwrap());
+        let whole = if note_first {
+            "Two. And more."
+        } else {
+            "One. And more."
+        };
+        assert!(
+            pieces.contains(whole),
+            "the line's answer is said whole: {pieces}"
         );
         // Kept off the answer's path, so a moment after it.
         tokio::time::sleep(Duration::from_millis(200)).await;

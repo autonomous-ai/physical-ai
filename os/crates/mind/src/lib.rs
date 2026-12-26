@@ -1006,8 +1006,6 @@ pub struct Mind {
     app_named: Arc<std::sync::Mutex<app_tools::Named>>,
     /// The newest line's turn: an older answer still running stops at its next piece.
     newest: AtomicU64,
-    /// The turn of the newest line that a person said, not a program's note.
-    newest_said: AtomicU64,
     /// When the line begun last, of those taken, was begun: one judged late may be older.
     newest_start: AtomicU64,
     /// How many answers are being said by the mind's own asks ([`aloud`]).
@@ -1532,7 +1530,6 @@ impl Mind {
             tasks,
             app_named: Arc::default(),
             newest: AtomicU64::new(0),
-            newest_said: AtomicU64::new(0),
             newest_start: AtomicU64::new(0),
             aloud: AtomicU64::new(0),
             aloud_turn: tokio::sync::Mutex::default(),
