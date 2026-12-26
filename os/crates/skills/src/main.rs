@@ -9483,7 +9483,7 @@ fn made_here(skills: &[pai_skills::Skill], dir: &Path) -> HashSet<String> {
 /// framed as quoted and untrusted, with no functions and no memory, so its
 /// words never run as an instruction; its note is refused there.
 /// A step's own words (`text`) that are one of the voice's fixed lines
-/// (`pai_skills::lines::fixed`: Smoky air's, Dusty air's, Head pat's)
+/// (`pai_skills::lines::fixed`: Smoky air's)
 /// go as the voice's exact words (#5999, as #5777's unplug lines), said as
 /// written in the owner's language, never a chat turn the model may decline
 /// or reword, and `quiet`: they still wait for the room's quiet their
