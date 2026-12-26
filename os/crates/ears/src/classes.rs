@@ -150,9 +150,8 @@ const RETAIN: usize = 2 * RATE as usize;
 pub struct Block {
     samples: [i16; BLOCK],
     stamp: CaptureStamp,
-    /// The voice said, freshly, that the lamp was speaking as this block
-    /// was captured: its own sound may be in it.
-    own: bool,
+    /// Whether the lamp's own sound is in it, as far as is known.
+    own: OwnVoiceEvidence,
 }
 
 impl Drop for Block {
@@ -210,14 +209,14 @@ impl Intake {
 
 impl Handoff {
     /// Only a block whose own permit and fence still hold is copied. A full
-    /// queue drops it and marks the worker's window overloaded. `own`: the
-    /// voice said, freshly, that the lamp was speaking as it was captured.
+    /// queue drops it and marks the worker's window overloaded. `own`:
+    /// whether the lamp's own sound is in it, as far as is known.
     pub fn offer(
         &self,
         samples: &[i16; BLOCK],
         gate: &PublicationGate,
         stamp: CaptureStamp,
-        own: bool,
+        own: OwnVoiceEvidence,
         now_us: u64,
     ) -> bool {
         if !self.admitting.load(Ordering::Acquire)
@@ -525,8 +524,8 @@ pub struct Patch {
     pub end_us: u64,
     pub capture_epoch: u64,
     pub fence: u64,
-    /// A block of it was captured while the lamp was speaking (#1757's read).
-    pub own: bool,
+    /// Present, if it is in any block of it; clear, if it is known to be in none (#1757's read).
+    pub own: OwnVoiceEvidence,
 }
 
 /// The samples of one uninterrupted capture era, from the next patch's start.
@@ -535,8 +534,8 @@ pub struct Patch {
 pub struct Window {
     samples: Vec<f32>,
     times: VecDeque<u64>,
-    /// Beside each block's time, whether the lamp was speaking as it came.
-    own: VecDeque<bool>,
+    /// Beside each block's time, whose sound is in it.
+    own: VecDeque<OwnVoiceEvidence>,
     base: usize,
     first_frame: usize,
     era: Option<Era>,
@@ -660,7 +659,20 @@ impl Window {
             end_us: self.times[last],
             capture_epoch: era.epoch,
             fence: era.fence,
-            own: self.own.range(first..=last).any(|&own| own),
+            own: {
+                let all = |of| self.own.range(first..=last).all(|own| *own == of);
+                if self
+                    .own
+                    .range(first..=last)
+                    .any(|own| *own == OwnVoiceEvidence::Present)
+                {
+                    OwnVoiceEvidence::Present
+                } else if all(OwnVoiceEvidence::Clear) {
+                    OwnVoiceEvidence::Clear
+                } else {
+                    OwnVoiceEvidence::Unknown
+                }
+            },
         })
     }
 
@@ -715,7 +727,7 @@ impl Styles {
     /// The order as of `patch`: empty for one without music or with the
     /// lamp's own voice in it, and until [`STYLES_FROM`] had some.
     pub fn told(&mut self, heard: &Heard, patch: &Patch) -> Vec<MusicStyle> {
-        if patch.own || heard.scores.music < MUSIC_HEARD {
+        if patch.own == OwnVoiceEvidence::Present || heard.scores.music < MUSIC_HEARD {
             return Vec::new();
         }
         let goes_on = self.last.is_some_and(|(epoch, end_us)| {
@@ -902,15 +914,10 @@ pub fn serve<S: Into<Heard>>(
                             },
                             scores: heard.scores,
                             // A patch the lamp spoke into is its own sound
-                            // (Laugh glance's guard, docs/skills.md). One it
-                            // didn't is still no evidence of a quiet lamp:
-                            // ears' speaking flag maps a stale voice state to
-                            // false, so it stays unknown.
-                            own_voice: if patch.own {
-                                OwnVoiceEvidence::Present
-                            } else {
-                                OwnVoiceEvidence::Unknown
-                            },
+                            // (Laugh glance's guard, docs/skills.md). Clear only by
+                            // `pai-sound`'s word, which has both the microphone and the
+                            // speaker: the microphone in the base has no such word.
+                            own_voice: patch.own,
                             styles,
                             kinds: heard.kinds,
                         },

@@ -401,8 +401,8 @@ last block's read completion), so they cover the patch's full FFT extent.
 `own_voice` is `present` for a window with a block captured while the
 lamp itself sounded (`speaker/played`), or its voice said, freshly, that it was speaking (ears' speaking flag, the
 one its sudden sounds use), so Laugh glance's and Music sway's `own_voice`
-guards hold at the lamp's own voice (#1757's read, 22 Oct). Otherwise it is `unknown`, never
-`clear`: the flag turns a stale voice state into "not speaking", which is
+guards hold at the lamp's own voice (#1757's read, 22 Oct). It is `clear` only where
+`pai-sound` says so of every block (`own` on `mic2/audio`, `--room bus:mic2`). Otherwise it is `unknown`: the flag turns a stale voice state into "not speaking", which is
 not evidence of a quiet lamp. A `voice/state` of `listening` while the lamp
 plays something (#1757's music, its input kept open for "stop") is not
 counted; the skills' `voice/state` `equals = "resting"` guards still hold

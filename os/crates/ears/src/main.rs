@@ -8,11 +8,13 @@ use std::{
 
 mod privacy_runtime;
 
-const USAGE: &str = "usage: pai-ears [--device ALSA_NAME] [--rise-db DB] [--bus-root ABSOLUTE_DIR]\n       pai-ears check [--rise-db DB] FILE...";
+const USAGE: &str = "usage: pai-ears [--device ALSA_NAME] [--room bus:mic2] [--rise-db DB] [--bus-root ABSOLUTE_DIR]\n       pai-ears check [--rise-db DB] FILE...";
 const HELP: &str = "Listens to the room microphone and says how loud the room is. See docs/ears.md.
 
   --device    the room microphone (plug:device_micro1); bus:mic1 reads mic1/audio off the bus instead
               (a developer's computer beside pai-sim --microphone; privacy route on or no-slide only)
+  --room      bus:mic2: hear the room by mic2/audio, the microphone in the head with the lamp's own sound taken out
+              (pai-sound's), and only pass the one above on; without it the room is heard by --device
   --rise-db   how far over the room's quiet a sound must rise to be sudden, 10 to 60 (30)
   --bus-root  the bus's directory (PAI_BUS_ROOT, or /run/pai-bus)
 
@@ -55,12 +57,14 @@ fn log(line: &str) {
 #[derive(Debug, PartialEq)]
 struct Arguments {
     device: String,
+    /// The room is heard by `mic2/audio`.
+    room: bool,
     rise_db: f32,
     bus: Option<std::path::PathBuf>,
 }
 
 fn parse(mut arguments: impl Iterator<Item = String>) -> Result<Option<Arguments>, String> {
-    let (mut device, mut rise, mut bus) = (None, None, None);
+    let (mut device, mut room, mut rise, mut bus) = (None, false, None, None);
     while let Some(option) = arguments.next() {
         if option == "--help" || option == "-h" {
             return Ok(None);
@@ -70,6 +74,7 @@ fn parse(mut arguments: impl Iterator<Item = String>) -> Result<Option<Arguments
             .ok_or_else(|| format!("{option} needs a value"))?;
         let twice = match option.as_str() {
             "--device" if !value.is_empty() => device.replace(value).is_some(),
+            "--room" if value == pai_ears::room_input::ROOM => std::mem::replace(&mut room, true),
             "--rise-db" => rise.replace(rise_db(&value)?).is_some(),
             "--bus-root" => {
                 let path = std::path::PathBuf::from(&value);
@@ -86,6 +91,7 @@ fn parse(mut arguments: impl Iterator<Item = String>) -> Result<Option<Arguments
     }
     Ok(Some(Arguments {
         device: device.unwrap_or_else(|| "plug:device_micro1".to_owned()),
+        room,
         rise_db: rise.unwrap_or(Settings::default().rise_db),
         bus,
     }))
@@ -222,6 +228,11 @@ mod serve {
         if pai_ears::bus_input::is_bus_device(&arguments.device) {
             return Err(io::Error::other(
                 "--device bus:mic1 needs PAI_PRIVACY_CONTROLS=on or no-slide (the lamp's own privacy owner reads it)",
+            ));
+        }
+        if arguments.room {
+            return Err(io::Error::other(
+                "--room bus:mic2 needs PAI_PRIVACY_CONTROLS=on or no-slide",
             ));
         }
         log("the sound classes need PAI_PRIVACY_CONTROLS=on; no classifier runs");
@@ -470,16 +481,18 @@ mod tests {
             of("").unwrap().unwrap(),
             Arguments {
                 device: "plug:device_micro1".into(),
+                room: false,
                 rise_db: 30.0,
                 bus: None,
             }
         );
         assert_eq!(
-            of("--device hw:2,0 --rise-db 25 --bus-root /run/pai-bus")
+            of("--device hw:2,0 --room bus:mic2 --rise-db 25 --bus-root /run/pai-bus")
                 .unwrap()
                 .unwrap(),
             Arguments {
                 device: "hw:2,0".into(),
+                room: true,
                 rise_db: 25.0,
                 bus: Some("/run/pai-bus".into()),
             }
@@ -488,6 +501,8 @@ mod tests {
         for refused in [
             "--bus-root relative",
             "--device a --device b",
+            "--room bus:mic1",
+            "--room bus:mic2 --room bus:mic2",
             "--loud 3",
             "--rise-db 5",
             "--rise-db loud",
