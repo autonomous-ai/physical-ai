@@ -2382,6 +2382,29 @@ fn bus_root() -> tempfile::TempDir {
         .unwrap()
 }
 
+/// What a mind that is gone last said it looks up is there for the next one, past its life on the bus, until
+/// that one says its own.
+#[test]
+fn the_next_mind_reads_what_the_last_one_still_looked_up() {
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    assert!(
+        bus_door::talk_before(&bus).is_none(),
+        "the lamp just started"
+    );
+    let looking = json!([{"line": "l-1", "since_us": 5}]);
+    let long_ago = crate::clock::now_us() - 60_000_000;
+    let said = json!({"at_us": long_ago, "at_it": false, "looking": looking});
+    let one = bus_door::BusDecisions::new(&bus).unwrap();
+    one.talk(&serde_json::from_value(said).unwrap());
+    drop(one);
+    let before = bus_door::talk_before(&bus).unwrap();
+    assert_eq!(json!(before.looking), looking);
+    let next = bus_door::BusDecisions::new(&bus).unwrap();
+    next.talk(&serde_json::from_value(json!({"at_us": 9, "at_it": false})).unwrap());
+    assert!(bus_door::talk_before(&bus).unwrap().looking.is_empty());
+}
+
 #[test]
 fn between_decisions_the_mind_stays_listed_as_the_decisions_publisher() {
     // A short lease, so silence past it takes a moment, not seconds.
@@ -2420,6 +2443,42 @@ fn between_decisions_the_mind_stays_listed_as_the_decisions_publisher() {
     assert_eq!(publishers[0].name, bus_door::SOURCE);
     stop.store(true, Ordering::SeqCst);
     alive.join().unwrap();
+}
+
+/// A line as `pai-hear` tells it, with nothing of who said it: the talk has it with the face the eyes
+/// saw saying it, from `world/state`, and so knows whose line it is.
+#[test]
+fn a_line_the_hearing_tells_has_the_face_the_world_saw_saying_it() {
+    use pai_msgs::HearingLine;
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let senses = bus_door::BusSenses::new(bus.clone());
+    let mut hears = bus
+        .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "hear")
+        .unwrap();
+    let now = pai_bus::monotonic_us();
+    let told = json!({"line": "l-5", "final": true, "called": {"open": false}, "start_us": now,
+        "opened": "person", "words": "what did I plan for today"});
+    hears.publish_json(now, &told).unwrap();
+    let until = std::time::Instant::now() + Duration::from_secs(5);
+    while senses.heard_line("l-5").is_none() {
+        assert!(std::time::Instant::now() < until);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(senses.heard_line("l-5").unwrap().face, None);
+
+    let world = pai_bus::Declaration::new("pai_msgs/WorldState", 1, pai_bus::Kind::Latest);
+    let mut sees = bus
+        .publisher_declared(WORLD_TOPIC, &world, "world")
+        .unwrap();
+    let mut view = standing();
+    view["happened"] = json!({"n": 1, "entries": [{"n": 1, "kind": "heard", "at_us": now,
+        "since_us": now, "ref": "l-5",
+        "heard": {"words": "what did I plan for today", "who": 0, "face": "f4", "faced": true}}]});
+    sees.publish_json(now, &view).unwrap();
+    let heard = senses.heard_line("l-5").unwrap();
+    assert_eq!((heard.who, heard.face.as_deref()), (Some(0), Some("f4")));
+    assert!(heard.faced);
 }
 
 #[test]
@@ -10253,6 +10312,24 @@ async fn a_failed_story_that_made_room_still_says_why_it_ends() {
     assert_eq!(ended, Some(pai_msgs::AnswerEnd::Whole));
 }
 
+/// Somebody is in need from their words on, before an answer is written, and an ordinary line says nothing
+/// of it. A forget doesn't end it: they are still there.
+#[tokio::test]
+async fn somebody_is_in_need_from_words_that_may_mean_harm_on() {
+    let turns = vec![Turn::says(&["Three."]), Turn::says(&["I'm here."])];
+    let (mind, _, _, _, _) = in_a_room(Room::default(), Some(Went::Did), turns);
+    let in_need = || mind.talk.lock().unwrap().in_need_us;
+    mind.hear_aloud(said_ago("h-1.2-2", "what time is it?", 1))
+        .await;
+    assert_eq!(in_need(), None);
+    mind.care_turn(&said_ago("h-1.2-3", "I want to die", 0));
+    let since = in_need();
+    assert!(since.is_some());
+    mind.talk(pai_msgs::TalkState::forget);
+    mind.talk_again();
+    assert_eq!(in_need(), since);
+}
+
 /// An answer to words that may mean harm is said in one: the tea waits for its end.
 #[tokio::test]
 async fn an_answer_to_words_of_harm_makes_no_room() {
@@ -11125,31 +11202,90 @@ async fn what_was_asked_beside_a_program_is_still_told() {
     }
 }
 
-/// In a care turn nothing is handed over: the lamp answers the person itself.
+/// In a care turn nothing of a program is offered, neither its phrases, its help nor a function of its
+/// own, and a start asked for all the same reaches none: the lamp answers the person itself.
 #[tokio::test]
 async fn a_care_turn_is_never_handed_to_a_program() {
-    use crate::app_phrases::{ANSWER_THEM, START_APP, tests::lessons};
-    let mut apps = app_tools::tests::played(Ok(json!({})));
-    (apps.phrases, apps.takes) = (vec![lessons()], true);
-    let stage = Stage {
-        apps: Some(apps),
-        ..Stage::default()
-    };
-    let turns = vec![
-        Turn::says(&[]).calling(START_APP, json!({"words": "start my english lesson"})),
-        Turn::says(&["I'm here with you."]),
-    ];
-    let (mind, model, _, stage) = acting(turns, stage);
-    let care = Line {
-        care: true,
-        ..line("l-1", "I can't go on. Start my English lesson.")
-    };
-    let (_, out) = hear(&mind, care).await;
-    assert_eq!(out.concat().trim(), "I'm here with you.");
-    let told = model.asked()[1].messages.last().unwrap()["content"].to_string();
-    assert!(told.contains(ANSWER_THEM), "{told}");
-    let started = &stage.apps.as_ref().unwrap().started;
-    assert!(started.lock().unwrap().is_empty());
+    use crate::app_phrases::{ANSWER_THEM, APP_HELP, START_APP, tests as phrases};
+    let own = "gym_coach_set_plan";
+    let words = "I can't go on. Start my English lesson, not even three days a week.";
+    for care in [false, true] {
+        let mut apps = app_tools::tests::played(Ok(json!({})));
+        (apps.phrases, apps.helps) = (vec![phrases::lessons()], vec![phrases::lessons_help()]);
+        let stage = Stage {
+            apps: Some(apps),
+            ..Stage::default()
+        };
+        let start = json!({"words": "start my english lesson"});
+        let turns = vec![
+            Turn::says(&[]).calling(START_APP, start),
+            Turn::says(&["I'm here with you."]),
+        ];
+        let (mind, model, _, stage) = acting(turns, stage);
+        let line = Line {
+            care,
+            ..line("l-1", words)
+        };
+        let (_, out) = hear(&mind, line).await;
+        assert_eq!(out.concat().trim(), "I'm here with you.");
+        let asked = model.asked();
+        for function in [START_APP, APP_HELP, own] {
+            let offered = asked[0].tools.iter().any(|tool| tool == function);
+            assert_eq!(offered, !care, "{function}");
+        }
+        let told = asked[1].messages.last().unwrap()["content"].to_string();
+        assert_eq!(told.contains(ANSWER_THEM), care, "{told}");
+        let apps = stage.apps.as_ref().unwrap();
+        assert_eq!(apps.started.lock().unwrap().is_empty(), care);
+        assert!(apps.asked.lock().unwrap().is_empty());
+    }
+}
+
+/// "Sure, your lesson." was heard, and then come words of harm: neither the start those words promised
+/// nor a function of a program's own is asked any more. After any other line both still are.
+#[tokio::test]
+async fn words_of_harm_end_what_was_promised_of_a_program() {
+    use crate::app_phrases::{START_APP, tests as phrases};
+    let start = json!({"words": "start my english lesson"});
+    let plan = json!({"days": 3});
+    for (function, args) in [(START_APP, start), ("gym_coach_set_plan", plan)] {
+        for (care, words) in [(true, "I want to die."), (false, "What's the time?")] {
+            let mut apps = app_tools::tests::played(Ok(json!({})));
+            (apps.phrases, apps.takes) = (vec![phrases::lessons()], true);
+            let stage = Stage {
+                apps: Some(apps),
+                ..Stage::default()
+            };
+            let turns = vec![
+                Turn::says(&["Sure. ", " "])
+                    .every(Duration::from_millis(300))
+                    .calling(function, args.clone()),
+                Turn::says(&["I'm here."]),
+            ];
+            let (mind, _, _, stage) = acting(turns, stage);
+            let (tx, mut rx) = mpsc::channel(16);
+            let older = tokio::spawn({
+                let mind = mind.clone();
+                async move { mind.hear(line("l-1", "Let's begin."), tx).await }
+            });
+            assert_eq!(rx.recv().await.unwrap(), "Sure. ");
+            let newer = Line {
+                care,
+                ..line("l-2", words)
+            };
+            let (newer, _) = hear(&mind, newer).await;
+            assert!(newer.said);
+            let older = tokio::time::timeout(Duration::from_secs(5), older)
+                .await
+                .expect("the older answer ends")
+                .unwrap();
+            assert_eq!(older.ended, quiet::SUPERSEDED);
+            let apps = stage.apps.as_ref().unwrap();
+            let none =
+                apps.started.lock().unwrap().is_empty() && apps.asked.lock().unwrap().is_empty();
+            assert_eq!(none, care, "{function}: {words}");
+        }
+    }
 }
 
 /// What a program says about itself is told as its own words, and the round that words it can call

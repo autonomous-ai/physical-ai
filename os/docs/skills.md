@@ -53,9 +53,10 @@ actions are **services**, one JSON line in and one out on a socket.
 
 Topics a skill can read today: `humans/faces/tracked` (faces, a passing id,
 whether turned to the lamp). For legacy messages, a skill can read
-a face's `pitch` and `looking` only while `consent/state` holds the
+a face's `pitch` and `looking`, and how its lips fit the sound (`speaking`'s
+`lips`), only while `consent/state` holds the
 face-expressions yes; without it (none heard, run out or a no) `pai-skills`
-takes both out before any skill's trigger, condition or watch sees the faces,
+takes them out before any skill's trigger, condition or watch sees the faces,
 `Faces::for_skills`,
 #7442. Other topics include `voice/heard`, `voice/said`, `voice/state`,
 `room/state`, `room/presence` (whether anyone is at the lamp, with the
