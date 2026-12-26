@@ -111,7 +111,12 @@ pub(crate) fn ask(bus: &Bus, voice: &mut Voice, ask: turns::Ask) -> Replied {
             let mut body = match whose {
                 None => json!(*piece),
                 // All its words are there: the voice says them as theirs, not as a talk of the lamp's.
-                Some(turns::Whose { skill, by, file }) => {
+                Some(turns::Whose {
+                    skill,
+                    by,
+                    file,
+                    voice,
+                }) => {
                     let left_us = begins_by_us.map_or(holds_us, |by_us| {
                         by_us.saturating_sub(pai_ipc::monotonic_us())
                     });
@@ -123,6 +128,9 @@ pub(crate) fn ask(bus: &Bus, voice: &mut Voice, ask: turns::Ask) -> Replied {
                     line["expires_in_ms"] = json!((left_us / 1_000).max(1));
                     if let Some(by) = by {
                         line["by"] = json!(by);
+                    }
+                    if let Some(voice) = voice {
+                        line["voice"] = json!(voice);
                     }
                     line
                 }

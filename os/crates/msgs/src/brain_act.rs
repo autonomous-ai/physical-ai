@@ -368,6 +368,8 @@ impl ActAskReply {
         pai_bus::Writer::new(Self::PARTS[2], "root"),
         pai_bus::Writer::new(Self::PARTS[3], "root"),
         pai_bus::Writer::new(Self::PARTS[4], "root"),
+        // The eyes' promise: what they look for, said before they look.
+        pai_bus::Writer::new("pai-seen.service", "pai"),
     ];
     /// Set-up's own: a changed Wi-Fi, the hotspot, the pinhole, the wipe and the shutdown.
     pub const PARTS: [&str; 5] = [
@@ -388,7 +390,7 @@ impl ActAskReply {
     /// the voice for what a person said, the app's for the app, `pai-control` for a computer, an
     /// agent, or the person at a computer (`app`, the volume), `pai-bridge` for a developer's program,
     /// or as the app for the volume, the timers and the light of the programs already out, and
-    /// `pai-tasks` for an agent, and set-up for itself. No unit is named off a lamp, where one user runs them all.
+    /// `pai-tasks` for an agent, and set-up, the eyes and the app's page for themselves. No unit is named off a lamp, where one user runs them all.
     pub fn may_ask(unit: Option<&str>, from: ActFrom) -> bool {
         match unit {
             None => true,
@@ -398,7 +400,8 @@ impl ActAskReply {
             Some(Self::DOOR) => {
                 matches!(from, ActFrom::App | ActFrom::Agent | ActFrom::Computer)
             }
-            Some(Self::APP) => from == ActFrom::App,
+            // For the person at the app, and for what its pages have to say.
+            Some(Self::APP) => matches!(from, ActFrom::App | ActFrom::Part),
             Some(Self::BRIDGE) => matches!(from, ActFrom::App | ActFrom::Computer),
             // An instance of a template has its own number: every unit but `pai-tasks` that may ask at all is a part.
             Some("pai-tasks.service") => from == ActFrom::Agent,

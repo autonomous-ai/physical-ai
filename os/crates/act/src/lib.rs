@@ -1031,9 +1031,18 @@ impl Act {
                 });
                 Ok(true)
             }
-            // A long talk's turn has run out while the voice still says it: the voice has it until its
-            // end is told.
-            turns::Withdrawn::Holds(turns::Device::Voice) | turns::Withdrawn::Over
+            // Whoever's words the voice has. A long talk's turn has run out while the voice still says
+            // it: the voice has it until its end is told.
+            turns::Withdrawn::Holds(turns::Device::Voice)
+                if turns::has_its_words(request.from) || self.pieces.sent(id) =>
+            {
+                self.parts.send(turns::Ask::Hush {
+                    id: request.id.clone(),
+                    of: id.to_owned(),
+                });
+                Ok(true)
+            }
+            turns::Withdrawn::Over
                 if request.from == pai_msgs::ActFrom::Talk && self.pieces.sent(id) =>
             {
                 self.parts.send(turns::Ask::Hush {
@@ -3424,12 +3433,13 @@ mod tests {
     }
 
     /// What the voice is asked when `unit` has something to say, as `from` and under the name `source`: words, or the
-    /// recording `file`.
+    /// recording `file`, with `more` of its args. Once the voice says it, it is taken back.
     fn at_the_voice(
         unit: &'static str,
         from: &'static str,
         source: &'static str,
         file: Option<&'static str>,
+        more: Value,
     ) -> Value {
         use pai_bus::action;
         let root = std::path::PathBuf::from(format!("/tmp/act-line-{from}-{}", std::process::id()));
@@ -3465,13 +3475,20 @@ mod tests {
         let speaks = thread::spawn(move || {
             let goal = voice.recv_goal(Duration::from_secs(9)).unwrap().unwrap();
             let heard = (goal.call_id.clone(), goal.body.clone());
-            voice.accept(goal).unwrap();
+            let says = voice.accept(goal).unwrap();
+            let back = voice.recv_cancel(Duration::from_secs(9)).unwrap().unwrap();
+            assert_eq!(back.goal_id, says);
+            let cut = json!({"outcome": "cut"});
+            (voice.finish(&says, action::Outcome::Cancelled, &cut)).unwrap();
             heard
         });
         let ask_bus = bus.clone();
         let asker = thread::spawn(move || {
             let mut body = json!({"id": "p1", "at_us": now, "from": from, "action": {"kind": "talk", "what": "say",
                 "args": {"source": source, "start_before_us": now + 9_000_000}}});
+            for (arg, value) in more.as_object().unwrap() {
+                body["action"]["args"][arg] = value.clone();
+            }
             match file {
                 Some(file) => body["action"]["args"]["file"] = json!(file),
                 None => {
@@ -3482,13 +3499,18 @@ mod tests {
             let mut client =
                 Client::new_private(&ask_bus, ActAskReply::SERVICE, ActAskReply::STEM, "skills")
                     .unwrap();
-            client.call("p1", &body, Duration::from_secs(5)).unwrap()
+            let back = json!({"id": "w1", "at_us": now, "from": from,
+                "action": {"kind": "withdraw", "what": "p1", "args": {"source": source}}});
+            [("p1", body), ("w1", back)]
+                .map(|(id, ask)| client.call(id, &ask, Duration::from_secs(5)).unwrap())
         });
         while !asker.is_finished() {
             act.poll(pai_ipc::monotonic_us());
             thread::sleep(Duration::from_millis(1));
         }
-        assert_eq!(asker.join().unwrap()["turn"], json!("given"), "{from}");
+        for answer in asker.join().unwrap() {
+            assert_eq!(answer["turn"], json!("given"), "{from}: {answer}");
+        }
         let (id, said) = speaks.join().unwrap();
         let _ = std::fs::remove_dir_all(&root);
         assert_eq!(id, "p1");
@@ -3504,21 +3526,39 @@ mod tests {
     /// begin at the latest.
     #[test]
     fn whoever_has_a_line_to_say_has_it_said_whole_in_its_own_name() {
-        let said = at_the_voice("pai-skills.service", "skill", "skill:tea", None);
+        let said = at_the_voice("pai-skills.service", "skill", "skill:tea", None, json!({}));
         assert_eq!(
             (&said["skill"], &said["text"], &said["exact"]),
             (&json!("tea"), &json!("Time for tea."), &json!(true))
         );
-        let said = at_the_voice("pai-control.service", "computer", "control:c_1", None);
+        let said = at_the_voice(
+            "pai-control.service",
+            "computer",
+            "control:c_1",
+            None,
+            json!({}),
+        );
         assert_eq!(
             (&said["skill"], &said["by"], &said["text"]),
             (&json!("control"), &json!("c_1"), &json!("Time for tea."))
         );
         let lost = "/opt/pai/voice/notices/wifi-lost.en-US.wav";
-        let said = at_the_voice("pai-setup-wifi@.service", "part", "part:wifi", Some(lost));
+        let said = at_the_voice(
+            "pai-setup-wifi@.service",
+            "part",
+            "part:wifi",
+            Some(lost),
+            json!({}),
+        );
         assert_eq!(
             (&said["skill"], &said["file"], &said["text"]),
             (&json!("wifi"), &json!(lost), &Value::Null)
+        );
+        let hers = json!({"voice": "Sarah"});
+        let said = at_the_voice("pai-cloud.service", "part", "part:app", None, hers);
+        assert_eq!(
+            (&said["skill"], &said["voice"], &said["exact"]),
+            (&json!("app"), &json!("Sarah"), &json!(true))
         );
     }
 

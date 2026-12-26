@@ -27,7 +27,7 @@ It says what it is given, at once, stops when told, and tells what was heard.
 
 | It reads | For |
 |---|---|
-| `speak/say` (it serves it; `pai-act` asks, and until they have moved `pai-body`, `pai-cloud` and `pai-seen`) | The words: a line, a talk in pieces as they are written, with marks, or a recording by its file. What a skill, a paired computer or set-up has to say comes through `pai-act` |
+| `speak/say` (it serves it; `pai-act` asks, and `pai-mind` with the words of a talk `pai-act` gave its turn; nobody else may) | The words: a line, a talk in pieces as they are written, with marks, or a recording by its file. What a skill, a paired computer, set-up, the eyes or the app has to say comes through `pai-act` |
 | `gate/hold`, scope `speak` or `all` | The gate says no: it ends its words and takes none |
 | `act/request`, a stop, from `pai-gate` | Somebody said or pressed stop, or laid a hand on its head while it speaks: it ends its words |
 | `hearing/turn` | Somebody begins a line: from then on it is silent, until it is known what the line was. A line without words was nothing, and it goes on |

@@ -377,7 +377,7 @@ fn a_refused_voice_is_told_and_the_next_one_speaks() {
 fn a_named_voice_says_its_line_alone() {
     let mut lamp = Lamp::speaking_at(vec![service(), service()]);
     let line = |voice: &str| {
-        json!({"skill": "app-preview", "text": "Hello.", "exact": true, "voice": voice,
+        json!({"skill": "app", "text": "Hello.", "exact": true, "voice": voice,
             "expires_in_ms": 9_000})
     };
     let nobodys = lamp.goal("c-1", line("Nobody"));

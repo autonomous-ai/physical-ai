@@ -2411,6 +2411,8 @@ pub struct Whose {
     pub by: Option<String>,
     /// The recording it plays in place of words.
     pub file: Option<String>,
+    /// The voice its words are said in, in place of the lamp's own.
+    pub voice: Option<String>,
 }
 
 impl Whose {
@@ -2429,6 +2431,7 @@ impl Whose {
             skill: skill.to_owned(),
             by: by.map(str::to_owned),
             file: request.file().map(str::to_owned),
+            voice: request.voice().map(str::to_owned),
         })
     }
 }
@@ -2532,11 +2535,12 @@ fn own_remark(request: &ActRequest) -> bool {
 /// What a skill, a part of the lamp or a computer has to say by itself, a reminder or a warning: it is owed
 /// ([`ActFor::Owed`]), as the voice weighs it.
 fn a_line(request: &ActRequest) -> bool {
-    matches!(
-        request.from,
-        ActFrom::Skill | ActFrom::Part | ActFrom::Computer
-    ) && request.action.kind == ActionKind::Talk
-        && !by_a_person(request)
+    has_its_words(request.from) && request.action.kind == ActionKind::Talk && !by_a_person(request)
+}
+
+/// Whether what `from` has to say comes with its words, or as a recording: `pai-mind` words nothing of it.
+pub(crate) fn has_its_words(from: ActFrom) -> bool {
+    matches!(from, ActFrom::Skill | ActFrom::Part | ActFrom::Computer)
 }
 
 /// When a talk begins at the latest, as its asker said.

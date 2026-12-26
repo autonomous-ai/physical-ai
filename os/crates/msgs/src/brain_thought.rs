@@ -642,7 +642,8 @@ pub enum ActFrom {
     Gate,
     /// An agent, or a script it runs, doing the work [`ActRequest::task`] (0.188).
     Agent,
-    /// A part of the lamp that has something of its own to say: set-up, of a new Wi-Fi (0.307).
+    /// A part of the lamp that has something of its own to say: set-up, of a new Wi-Fi (0.307); the eyes' promise and
+    /// the app's page (0.326).
     Part,
 }
 
@@ -779,6 +780,8 @@ impl ActRequest {
     /// [`Self::file`]'s place in the args, and the most bytes it has.
     pub const FILE: &str = "file";
     pub const FILE_MOST: usize = 512;
+    /// [`Self::voice`]'s place in the args.
+    pub const VOICE: &str = "voice";
 
     pub const TYPE: &str = "pai_msgs/ActRequest";
     pub const VERSION: u32 = 1;
@@ -936,6 +939,12 @@ impl ActRequest {
         self.action.args.get(Self::FILE)?.as_str()
     }
 
+    /// The voice a part's words are said in, by its name, in place of the lamp's own (`args.voice`): somebody listens to
+    /// one before they choose it.
+    pub fn voice(&self) -> Option<&str> {
+        self.action.args.get(Self::VOICE)?.as_str()
+    }
+
     /// The end of the work `task`, as its own door asks it: all it has under way goes back.
     pub fn work_over(task: u64, at_us: u64) -> Self {
         Self {
@@ -1030,6 +1039,13 @@ impl ActRequest {
                     "a recording is played for a skill, a computer or a part, by its whole path"
                         .into(),
                 );
+            }
+        }
+        if self.action.args.contains_key(Self::VOICE) && self.action.kind == ActionKind::Talk {
+            let one = |name| matches!(crate::chosen_voice::fit_voice(name), Ok(Some(_)));
+            if self.from != ActFrom::Part || self.piece.is_none() || !self.voice().is_some_and(one)
+            {
+                return invalid("a part's own words are said in a voice of the lamp's".into());
             }
         }
         let stop = self.action.kind == ActionKind::Stop;
@@ -1226,7 +1242,24 @@ mod tests {
             (right.source(), right.file()),
             (Some("part:wifi"), Some("/notices/lost.wav"))
         );
+        let mut hers = act(
+            "part",
+            "talk",
+            serde_json::json!({"source": "part:page", "voice": "Sarah"}),
+        );
+        let wordless = hers.clone();
+        hers.piece =
+            serde_json::from_value(serde_json::json!({"talk": "p-1", "n": 1, "text": "Hi."}))
+                .unwrap();
+        assert_eq!((hers.check(), hers.voice()), (Ok(()), Some("Sarah")));
+        let mut nobodys = hers.clone();
+        (nobodys.action.args).insert(ActRequest::VOICE.into(), "Nobody".into());
+        let mut the_minds = hers;
+        the_minds.from = ActFrom::Talk;
         for wrong in [
+            wordless,
+            nobodys,
+            the_minds,
             act("part", "body", lost.clone()),
             act("talk", "talk", lost),
             act("part", "talk", serde_json::json!({"source": "skill:tea"})),
@@ -1243,7 +1276,9 @@ mod tests {
         ] {
             assert!(wrong.check().is_err(), "{wrong:?}");
         }
-        for unit in crate::ActAskReply::PARTS {
+        for unit in
+            (crate::ActAskReply::PARTS.into_iter()).chain(["pai-seen.service", "pai-cloud.service"])
+        {
             assert!(crate::ActAskReply::may_ask(Some(unit), ActFrom::Part));
             assert!(!crate::ActAskReply::may_ask(Some(unit), ActFrom::Agent));
         }
