@@ -7570,7 +7570,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/GateHold` v1 · **Kind** latest · **Rate** at least every 1 s; each good for 3 s · **Seen** not seen on the lamp read
 
-What every actor and the choice hold: at most 16 `scopes`, each a `GateScope` (`own`, `speak`, `move`, `light`, `all`; a scope this version does not know is passed over and the known ones still hold), `why` (always when any; `maybe_stop` with `move`: the lamp may have been told to stop, contract 0.67 and 0.308), and then `word_us`, the newest word it holds for (0.338). Readers ask `holds(act, output)`: only the lamp's own acts are ever held; what is owed or a person asked never is, and every act the mind calls in answer to a person's line is a person's (contract 0.9)
+What every actor and the choice hold: at most 16 `scopes`, each a `GateScope` (`own`, `speak`, `move`, `light`, `all`; a scope this version does not know is passed over and the known ones still hold), `why` (always when any; `maybe_stop` with `move`: the lamp may have been told to stop, contract 0.67 and 0.308), and then `word_us`, the newest word it holds for (0.338). `told_to_wait` (0.346): the lamp was told to wait, in which `line` and `since_us`, and nobody has spoken to it or touched it since; nothing is held for it. Readers ask `holds(act, output)`: only the lamp's own acts are ever held; what is owed or a person asked never is, and every act the mind calls in answer to a person's line is a person's (contract 0.9)
 
 Fields of `GateHold` (`crates/msgs/src/brain_world.rs`):
 
@@ -7579,6 +7579,9 @@ Fields of `GateHold` (`crates/msgs/src/brain_world.rs`):
 | `scopes` | list of string | — | What is held, by `GateScope`'s names (`own`, `speak`, `move`, `light`, `all`); none when nothing is. |
 | `why` | string (may be absent) | — | Why, as a short code; always given when anything is held. |
 | `word_us` | integer (may be absent) | µs | With `GateHold::MAYBE_STOP`, the newest word it holds for (`crate::StopHeard::word_us`, contract 0.338), until `stop/settled` has reached it. |
+| `told_to_wait` | `ToldToWait` (may be absent) | — | The lamp was told to wait, and nobody has spoken to it or touched it since (contract 0.346). Nothing is held for it: what it was at is over (`StopBy::Wait`), and whoever acts knows why. |
+| `told_to_wait.line` | string | — | The line it was said in, or, before any line began, `said-<at_us>` as `GateStop.id` has it. |
+| `told_to_wait.since_us` | integer | µs | When it was said. |
 
 Example values (made up from the type, not from a lamp):
 

@@ -38,5 +38,6 @@ fn told(by: StopBy) -> &'static str {
     match by {
         StopBy::Said => "a person told you to stop, and all you were doing ended",
         StopBy::Touch => "a person stopped you by hand, and all you were doing ended",
+        StopBy::Wait => "a person told you to wait, and what you were doing was cut short",
     }
 }

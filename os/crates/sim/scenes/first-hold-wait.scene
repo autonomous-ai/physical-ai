@@ -1,7 +1,7 @@
 # The hold (PM 13:16, 26 Dec 11:43): while the lamp answers a long question, somebody begins a line, a stop or a wait is
 # heard in its sound with no word named, and its words come 3.4 s later, longer than any clock would have held it, and
-# say "wait": held at once and until then, the hold lifts at the wait, the lamp stays quiet until "go on", then goes on. Run
-# it with `pai-sim run DIR --brain --mind-script first-pause.model.json`.
+# say "wait": held at once and until then, the hold lifts at the wait, which ends what runs; the lamp knows that it was told
+# to wait and stays quiet until "go on", then goes on. Run it with `pai-sim run DIR --brain --mind-script first-pause.model.json`.
 0:05 arrive
 0:08 sit
 0:15 say Hey Lamp, tell me about the history of lamps.

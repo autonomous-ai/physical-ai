@@ -2613,10 +2613,7 @@ impl Mind {
 
     /// Each call asked of its actor, in order, off the answer's task: what the model is told of
     /// each. Before each ask the rules are checked again (`rules`): once the answer is cut or a
-    /// newer line has come, nothing more is asked, and the gate is asked of each act as a person's
-    /// (`GateHold::holds`), which no scope holds (contract 0.9). The hold is read afresh before
-    /// each act (a local read of the newest world view), so the gate's own answer is the one at
-    /// that act.
+    /// newer line has come, nothing more is asked.
     async fn act(
         &self,
         turn: u64,
@@ -2703,8 +2700,6 @@ impl Mind {
             } else if line.care && call.name == app_phrases::START_APP {
                 // The program would speak in the lamp's place, and the answer would end there.
                 Some(app_phrases::ANSWER_THEM)
-            } else if rules::is_held(&call.name, &rules::hold(self.world().await.as_ref())) {
-                Some(rules::why::HELD)
             } else {
                 None
             };
