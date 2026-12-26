@@ -3723,6 +3723,16 @@ impl<P: Persistence> Engine<P> {
             .any(|task| task.dispatch.state == DispatchState::Queued)
     }
 
+    /// The worker may check readiness for this task, but has no permission
+    /// to send it. A stop or expiry can still remove it from the queue.
+    pub(crate) fn next_launch(&self) -> Option<(u64, &Launch)> {
+        self.state
+            .tasks
+            .iter()
+            .find(|t| t.dispatch.state == DispatchState::Queued)
+            .map(|task| (task.id, &task.launch))
+    }
+
     pub fn begin_launch(&mut self, now: &Clock) -> Result<Option<LaunchJob>, Error> {
         self.tick(now)?;
         if self.active() {

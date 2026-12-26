@@ -83,8 +83,11 @@ where. `tell` is that they asked to be told as it ends ([0.363](contract/0.363.m
 it is kept with the work and told with it on `tasks/progress`. The ask's id is
 the work's number: the same ask again is the same work,
 after a restart too (`Request::Start`). One is handed over at a time; the next
-`waits_for` its `turn`, over a restart of pai-tasks too. The
-thinking's ask waits for `call/verdict` on its line; one not said to the lamp,
+`waits_for` its `turn`, over a restart of pai-tasks too. The task stays
+queued while the worker checks the agent's readiness. The person can still
+stop it. The owner checks that the same task is first before committing
+the handover. A readiness answer for a stopped task cannot start the next one.
+The thinking's ask waits for `call/verdict` on its line; one not said to the lamp,
 or with no line, is the lamp's own, refused while `gate/hold` or the world
 holds its moves (`held`, `world_holds`). That it began is on `tasks/progress`,
 where the work's `ask` is the ask's id; its one end, or why it didn't begin, is
@@ -2809,7 +2812,7 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     (`{"alias":"office","engine":"claude","agents":["hermes","openclaw"]}`).
     An OpenClaw launch on a computer found from the machines (project
     `MACHINES_PROJECT`) never waits for the lamp's Gateway
-    (`gateway::launch_with` and the cold-launch hold skip it). Tests:
+    (`gateway::not_ready_for` and the cold-launch hold skip it). Tests:
     `engine::tests::a_computer_runs_an_agent_named_only_while_it_is_known_to_have_it`,
     `gateway::tests::an_openclaw_launch_on_a_computer_never_waits_for_the_lamps_gateway`. The default is passed to Harness by its name
     (`harness new <engine>` in the lamp's folder, as Harness starts that
@@ -6774,7 +6777,7 @@ With a session built:
   is read from its run. The routing is one variant of the production backend
   (`runtime::Production::Direct`): the lamp's OpenClaw turns go to the direct
   session, every other call to the Harness backend inside it. The
-  tasks-harness worker's wait (`gateway::launch_with`) stays the same, but its
+  tasks-harness worker's wait (`gateway::not_ready_for`) stays the same, but its
   probe is the session's readiness (`Direct::gateway`, a
   `gateway::Probe`), not the port. The launch waits for the session to be
   ready, at most 60 s (`gateway::READY_WITHIN`). Not ready by then, it is `not_sent`
