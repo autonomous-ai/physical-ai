@@ -3239,7 +3239,12 @@ impl Stream {
                     self.again.retain(|again| !running.again.contains(again));
                     self.taken(running.took);
                     let record = record::parse(&text).and_then(|record| {
-                        answered(record, &running.line_ids, running.cause, &running.cause_id)
+                        // Its better words are a line's too. Only by itself, so that the numbers of the
+                        // new lines stay as they were told ([`ForMe`]).
+                        let better = (running.again.iter()).rfind(|(_, _, words)| words.is_some());
+                        let better = better.map(|(_, line, _)| line);
+                        let (told, cause) = (&running.line_ids, running.cause);
+                        answered(record, told, better, cause, &running.cause_id)
                     });
                     // Each line it was told gets its answer, a record refused or not: the model
                     // did hear it.
@@ -3738,15 +3743,18 @@ pub fn refused(why: &str) -> bool {
 /// The line each action of a step would answer, in its `answers`: a talk's, a task's, and an act's
 /// that a person asked for (`(asked)`). The model may name a talk's in its args
 /// (`{"answers": "line-9"}`), and it must be a line this moment told. With none named, it is the
-/// line the step is about ([`about`]). None in a moment that told no line. What becomes of them is
-/// [`its_own`]'s.
+/// line the step is about ([`about`]). In a moment that told no new line it is the one it was told
+/// `better` words of ([`Fresh::again`]), if it was. None in one that told neither. What becomes of
+/// them is [`its_own`]'s.
 fn answered(
     mut record: record::Record,
     told: &[String],
+    better: Option<&String>,
     cause: Cause,
     cause_id: &Option<String>,
 ) -> Result<record::Record, Refused> {
-    let started_by_a_line = about(told, cause, cause_id, &record.answers.listening);
+    let started_by_a_line =
+        about(told, cause, cause_id, &record.answers.listening).or_else(|| better.cloned());
     for (n, action) in record.actions.iter_mut().enumerate() {
         if action.kind == record::Kind::Task {
             action.answers = started_by_a_line.clone();
@@ -3761,7 +3769,9 @@ fn answered(
             continue;
         }
         match action.args.remove("answers") {
-            Some(Value::String(line)) if told.contains(&line) => action.answers = Some(line),
+            Some(Value::String(line)) if told.contains(&line) || better == Some(&line) => {
+                action.answers = Some(line);
+            }
             Some(_) => return Err(Refused("a talk answering a line the moment didn't tell")),
             None => action.answers = started_by_a_line.clone(),
         }

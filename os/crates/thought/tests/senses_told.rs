@@ -872,6 +872,7 @@ fn senses(at_us: u64, second: u64) -> Vec<Sense> {
 #[rustfmt::skip]
 const UNTOLD: &[(&str, &[&str])] = &[
     ("contract 0.390: for whoever waits until somebody has gone, a light, and for no model", &["room/presence seen_empty"]),
+    ("contract 0.265: the thinking reads the better words from hearing/line itself, beside this view", &["hearing/line again"]),
     ("whose message it is and when it was made: its readers match and order by it", &[
         "body/gesture source", "body/posture at_us", "controls/pet contact_id", "controls/pet observed_us",
         "controls/pet reader_session_id", "controls/pet session_id", "controls/pet stamp.at_us",
@@ -987,7 +988,6 @@ const THE_THINKING_ALONE: &[(&str, &[&str])] = &[
 /// What a model should be told and isn't yet, with who tells it and in which contract.
 #[rustfmt::skip]
 const NOT_YET: &[(&str, &[&str])] = &[
-    ("World: a second reading brought other words, and the thinking goes on with the first", &["hearing/line again"]),
     ("Sounds, 0.370: what was heard, by name", &[
         "ears/classes kinds[].name", "ears/classes kinds[].score", "ears/classes scores.door",
         "ears/classes scores.footsteps",

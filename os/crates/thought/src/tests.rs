@@ -7228,6 +7228,37 @@ async fn a_line_read_again_after_it_was_told_is_told_as_that() {
     }
 }
 
+/// What a step says to a line's better words names that line, as what it says to a new one does: the talk may
+/// have it by then, and it is no second answer.
+#[tokio::test]
+async fn what_it_says_to_better_words_names_their_line() {
+    let says = "listening: she asks for the weather\nactions:\n- talk: It looks like rain.\n";
+    let mut turns = vec![Turn::says(&[NOTED]), Turn::says(&[NOTED])];
+    turns.push(Turn::says(&[says]));
+    turns.extend(vec![Turn::says(&[NOTED]); 3]);
+    let model = Scripted::new(turns);
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    stream.poll(1_000_000, &awake(), heard_words("l-1", FIRST));
+    asks_until(&mut stream, &model, 1).await;
+    stream.poll(80_000_000, &awake(), read_again("l-1", Some(HEY)));
+    let (began, mut at) = (Instant::now(), 80_000_000);
+    let step = loop {
+        assert!(began.elapsed() < Duration::from_secs(3), "no step spoke");
+        at += 30_000_000;
+        let out = stream.poll(at, &awake(), Fresh::default());
+        let step = out.into_iter().find_map(|out| match out {
+            Out::Step(step, _) if !step.actions.is_empty() => Some(step),
+            _ => None,
+        });
+        if let Some(step) = step {
+            break step;
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    };
+    let named = step.actions[0].args.get(pai_msgs::MindTalk::HEARD);
+    assert_eq!(named, Some(&json!("l-1")), "{:?}", step.actions);
+}
+
 /// A step that was told of a line and failed tells it again, with the words it has by then, and not that
 /// it was read a second time. After a forget no second reading brings a line back.
 #[tokio::test]
