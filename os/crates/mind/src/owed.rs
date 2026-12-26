@@ -33,15 +33,18 @@ use crate::model::Ask;
 use crate::timers::To;
 use crate::work::GOES_ON;
 use crate::{Mind, clock};
+use pai_bus::Bus;
 use pai_msgs::{
     ActFrom, ActRequest, ActionKind, RobotOutcome, ScheduleDue, ScheduleNotice, StepAction,
     TaskWords, TaskWork, TasksProgress, WaitsFor, Went, WorkStatus,
 };
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
+use std::io;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
+use tokio::runtime::Handle;
 
 /// What the ask of `pai-act` says of it: that there is one, and none of the person's words.
 const WHAT: &str = "tell the person that what they asked to be told of is due";
@@ -1039,12 +1042,7 @@ impl Mind {
 
 /// Reads `schedule/due` until `stop`, and has what was looked up told ([`crate::looked`]). What the lamp
 /// is to do itself is done `on` the answers' runtime ([`crate::yours`]).
-pub fn serve(
-    bus: &pai_bus::Bus,
-    mind: &Arc<Mind>,
-    on: &tokio::runtime::Handle,
-    stop: &AtomicBool,
-) -> std::io::Result<()> {
+pub fn serve(bus: &Bus, mind: &Arc<Mind>, on: &Handle, stop: &AtomicBool) -> io::Result<()> {
     const READ_EVERY: Duration = Duration::from_millis(500);
     let mut dues = subscribe(bus)?;
     while !stop.load(Ordering::SeqCst) {
