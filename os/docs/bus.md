@@ -436,7 +436,7 @@ features that carry the vision sockets onto topics, F1):
   closed topics (F2, #10152's plan), whose publisher names each reader by
   the kernel before it sends, are where it closes.
 - **The cost** is one small `/proc` read per datagram, on top of the
-  `recvmsg`: `gate/senses`' one a second.
+  `recvmsg`: `gate/senses`' two a second.
 
 On ordinary topics, writer checks do not restrict readers. Any group
 member may still subscribe and read the
@@ -669,7 +669,7 @@ An [action](#actions) is built from a service and topics, and no new Brain v3 pa
 | `world/doing` | latest | 1 s, good for 3 s; cleared at once on a lapse | `pai-world` (merged on the branch) | `pai-mind` alone. In `STAYS_ON_THE_LAMP` and pai-skills' `NEVER_READ`: never off the lamp, never read by a skill |
 | `voice/level` | latest | 20 ms while a face shows, good for 250 ms | `pai-voice` (not yet: with `pai-light`, contract 0.23) | `pai-light` alone. In `STAYS_ON_THE_LAMP` and pai-skills' `NEVER_READ`: never off the lamp, never read by a skill |
 | `memory/ahead` | latest | 1 s | `pai-memory` (draft #11841) | `pai-mind` |
-| `gate/senses`, `gate/hold` | latest | 1 s, each good for 3 s | `pai-gate` (merged on the branch, with its unit). The gate starts shut and opens only on a reading that says open | every sense; every actor and the choice |
+| `gate/senses`, `gate/hold` | latest | 0.5 s, good for 1.5 s; and 1 s, good for 3 s | `pai-gate` (merged on the branch, with its unit). The gate starts shut and opens only on a reading that says open | every sense; every actor and the choice |
 
 **Its asks**, each a service as `pai_bus::service` makes one: `<name>/request` carries `<stem>Request` and `<name>/reply` carries `<stem>Reply`, both version 1 events.
 

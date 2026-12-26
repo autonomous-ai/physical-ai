@@ -2,7 +2,7 @@
 //! (`pai-sim scene-clock`), its `gate/senses` and `gate/hold` are stamped
 //! as that clock's and at its time, so the scene's checks see one clock
 //! (`one-clock`, `docs/brain-v3-acceptance.md`).
-use pai_bus::Bus;
+use pai_bus::{Bus, Publisher, Subscriber};
 use pai_msgs::{
     ActRequest, ClockStamp, ControlsState, GateAskStopRequest, GateHold, GateSenses, GateStop,
     HoldTier, PrivacySwitch, StopBy,
@@ -156,11 +156,9 @@ fn on_a_lamp_its_senses_say_which_clock_they_were_given_on() {
     assert!(!said.parse::<GateSenses>().unwrap().open);
 }
 
-/// The eyes' camera goes by this word: the slide closed is said at once, not
-/// with the next second's.
-#[test]
-fn the_slide_closed_shuts_the_senses_at_once() {
-    let root = root("gsn");
+/// A gate that heard its slide open, and what hears its word.
+fn opened(prefix: &str) -> (tempfile::TempDir, Running, Subscriber, Publisher) {
+    let root = root(prefix);
     let bus = Bus::new(root.path().join("bus")).unwrap();
     let mut senses = bus
         .subscribe_typed(GateSenses::TOPIC, "test", GateSenses::TYPE)
@@ -168,7 +166,7 @@ fn the_slide_closed_shuts_the_senses_at_once() {
     let mut controls = bus
         .publisher_declared(ControlsState::TOPIC, &ControlsState::declaration(), "test")
         .unwrap();
-    let _gate = Running(
+    let gate = Running(
         Command::new(env!("CARGO_BIN_EXE_pai-gate"))
             .env_clear()
             .arg("--bus-root")
@@ -190,6 +188,64 @@ fn the_slide_closed_shuts_the_senses_at_once() {
         let now = pai_bus::monotonic_us();
         controls.publish_json(now, &slide(false, now)).unwrap();
     }
+    (root, gate, senses, controls)
+}
+
+/// A gate stopped on purpose shuts the senses as it goes: its last open is not waited out.
+#[test]
+fn a_gate_that_is_stopped_shuts_the_senses_at_once() {
+    let (_root, mut gate, mut senses, _controls) = opened("gst");
+    let from = Instant::now();
+    let pid = gate.0.id().to_string();
+    assert!(Command::new("kill").arg(pid).status().unwrap().success());
+    let shut = loop {
+        let said = senses.recv(Duration::from_secs(2)).unwrap();
+        let said: GateSenses = said.expect("no shut said").parse().unwrap();
+        if !said.open {
+            break said;
+        }
+    };
+    println!("a stopped gate's shut: {:?}", from.elapsed());
+    assert_eq!(shut.why.as_deref(), Some(GateSenses::STOPPING));
+    assert!(from.elapsed() < GateSenses::LASTS);
+    // Named by the kernel only while it runs, so it is still there as its word comes.
+    assert!(gate.0.try_wait().unwrap().is_none(), "gone too soon");
+    assert!(gate.0.wait().unwrap().success());
+}
+
+/// A shut is said three times at once, for one lost on a full queue, and an open twice a second.
+#[test]
+fn a_shut_is_said_three_times_and_an_open_twice_a_second() {
+    let (_root, _gate, mut senses, mut controls) = opened("gsa");
+    let mut said_in = |open: bool, within: Duration| {
+        let from = Instant::now();
+        let mut said = 0;
+        while let Some(left) = within.checked_sub(from.elapsed()) {
+            if let Some(word) = senses.recv(left).unwrap() {
+                said += usize::from(word.parse::<GateSenses>().unwrap().open == open);
+            }
+        }
+        said
+    };
+    let mut tell = |closed: bool| {
+        let now = pai_bus::monotonic_us();
+        controls.publish_json(now, &slide(closed, now)).unwrap();
+    };
+    tell(true);
+    assert!(said_in(false, Duration::from_millis(400)) >= 3);
+    tell(false);
+    // The controls' word is good for less than this: said again meanwhile.
+    let mut opens = said_in(true, Duration::from_millis(700));
+    tell(false);
+    opens += said_in(true, Duration::from_millis(700));
+    assert!((2..=4).contains(&opens), "{opens}");
+}
+
+/// The eyes' camera goes by this word: the slide closed is said at once, not
+/// with the next second's.
+#[test]
+fn the_slide_closed_shuts_the_senses_at_once() {
+    let (_root, _gate, mut senses, mut controls) = opened("gsn");
     let mut took = Vec::new();
     for turn in 0..20 {
         let closed = turn % 2 == 0;

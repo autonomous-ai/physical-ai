@@ -128,9 +128,10 @@ robot. See [the capture contract](camera-runtime.md) for lifetime and faults.
 
 Only while the gate says so. `pai-gate` says on `gate/senses`
 (`pai_msgs::GateSenses`) whether the lamp's senses may take anything in: at
-once on a change, and once a second. The eyes open the camera on the first
-`open` and close it on a shut, or when the gate has said nothing for 3 s, the
-life of its word ([brain-v3-contract.md](brain-v3-contract.md), "A person's
+once on a change, a shut three times 20 ms apart, and twice a second. The eyes
+open the camera on the first `open` and close it on a shut, or when the gate has
+said nothing for 1.5 s, the life of its word (`GateSenses::LASTS`;
+[brain-v3-contract.md](brain-v3-contract.md), "A person's
 mute, and what the senses may take"). What shuts the gate is the privacy
 slide, a slide that can't be read, a person's mute and a lamp put to sleep.
 A word of the gate's that can't be read is a shut. The eyes' `pai-eyes: camera
@@ -142,7 +143,9 @@ left (`pai-thought`, `pai-world`, `pai-bridge`). What is different now:
 
 - A voice that stops or starts again no longer closes the camera.
 - A gap in the microphone's sound no longer closes it: that is no privacy.
-- A gate that dies closes it after 3 s; the voice's silence did after 1.5 s.
+- A gate that dies closes it after 1.5 s, as the voice's silence did. One stopped
+  on purpose says shut as it goes (`gate_stopping`). A slide closed within the
+  1.5 s after a crash is not seen: the voice read it itself.
 - With the controls gone, so that nobody reads the slide, the gate shuts after
   1 s. The voice's own reading ran out after 50 ms.
 - On a lamp whose slide the voice alone reads (`PAI_PRIVACY_CONTROLS` unset) the
@@ -152,7 +155,7 @@ Before #10152 the grant came as datagrams on the eyes' own socket,
 `/run/pai-eyes/permit.sock`. A unit from before it still passes
 `--permit-socket` to the eyes, which is taken once and ignored. The eyes
 subscribe as they start; after a start the camera opens with the gate's next
-word, within a second. No unit in the repository names the socket
+word, within half a second. No unit in the repository names the socket
 (`no_unit_names_the_permit_socket`).
 
 **Only the gate is heard there.** Any part in the bus's group
@@ -180,12 +183,12 @@ pai-bus: gate/senses: a message from pai-skills.service as uid 990 refused: this
 The topic's kept file (`latest`), which any group member can write, is never
 read by the eyes: a grant comes only as a datagram. There is no switch:
 every lamp has the check, as it had on the socket (#10556). The check reads
-one small file in `/proc` per datagram, about one a second. Credentials are
+one small file in `/proc` per datagram, about two a second. Credentials are
 attached when the datagram is sent, but the unit is read when it is
 received. A gate that says shut and is gone before the eyes read it names no
-unit, so that word is dropped and the camera closes on the 3 s. Only a stop
-that ends the process that fast can do this; a mute leaves the gate
-running. The eyes' unit must not hide other users' processes
+unit, so that word is dropped and the camera closes on the 1.5 s. So a gate that
+is stopped says its shut three times and stays 20 ms after each; a mute leaves
+the gate running. The eyes' unit must not hide other users' processes
 (`ProtectProc=invisible`), or no sender would be named and the camera would
 never open. Off Linux no sender is named, so nothing is heard. The simulator
 and the virtual lamp don't run pai-eyes; their stand-in eyes

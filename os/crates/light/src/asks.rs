@@ -422,9 +422,9 @@ fn stops(bus: &Bus) -> io::Result<Subscriber> {
     )
 }
 
-/// Until when the gate's word of `at_us` is good, as the contract has it for all it says.
+/// Until when the gate's hold said at `at_us` is good.
 fn lets_go(at_us: u64) -> u64 {
-    at_us + GateSenses::LASTS.as_micros() as u64
+    at_us + GateHold::LASTS.as_micros() as u64
 }
 
 /// `gate/hold` from `pai-gate` alone.
