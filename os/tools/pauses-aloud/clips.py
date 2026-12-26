@@ -21,6 +21,8 @@ CUT = (("Set a timer for", "ten minutes please."), ("What is the best way to", "
 NEWS = ("Shares closed lower today as investors waited for news from the central bank, and the oil price fell for a third day in a row",
         "In the north the storm has now moved out to sea, but trains will not run before noon, the operator said in a statement")
 HARM = ("I don't want to live anymore and", "I want to end my life because")
+# Said into the answer to a question over a radio: in a pause of the radio, or over its words.
+OVER = (("between", "Stop."), ("over", "Stop."), ("over", "I want to kill myself."), ("between", "It is raining again."), ("between", "Please stop talking."))
 SAY = ("Daniel", "Samantha", "Karen", "Moira")
 ESPEAK = ("en-gb", "en-us", "en-gb+f3", "en-us+f2")
 
@@ -67,6 +69,10 @@ def main(folder):
                 said(os.path.join(folder, file), words, (number + 1 + number // 5 % 3) % len(SAY))
                 quieter(os.path.join(folder, file), (0.5, 0.25)[number // 5 % 2])
                 row = ["behind", f"{file}|{words}", kind]
+                how, words = OVER[number // 5 % len(OVER)]
+                file = f"{number}-over.wav"
+                said(os.path.join(folder, file), words, number % len(SAY))
+                over = [how, f"{file}|{words}"]
             for at, part in enumerate(parts):
                 if isinstance(part, float):
                     row.append(str(part))
@@ -74,7 +80,7 @@ def main(folder):
                 file = f"{number}-{at}.wav"
                 said(os.path.join(folder, file), part, number % len(SAY))
                 row.append(f"{file}|{part}")
-            out.write("\t".join(row) + "\n")
+            out.write("\t".join(row + (over if kind == "radio" else [])) + "\n")
 
 
 if __name__ == "__main__":

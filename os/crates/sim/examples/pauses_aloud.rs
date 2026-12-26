@@ -3,7 +3,8 @@
 //! pai-controls on one bus. Made from Hear 2's `answers_aloud`. CLIPS holds `clips.tsv`, a line for each ask:
 //! `KIND<TAB>FILE.wav|WORDS<TAB>SECONDS<TAB>FILE.wav|WORDS ...`: what is said, each part after that much silence,
 //! 16 kHz mono 16-bit. A line may begin with a voice behind it all, `behind<TAB>FILE.wav|WORDS`: it talks from 4 s
-//! before the ask to 12 s after it, as a radio does.
+//! before the ask to 12 s after it, as a radio does. Its last part may be `over<TAB>FILE.wav|WORDS`, said a second into the
+//! answer (with `PAUSES_SAID` set), or `between<TAB>...`, the same while the voice behind makes a pause.
 //!
 //! Stood in for: speech to text (word by word, by where in the ask the sound it got lies; the voice behind is heard
 //! where the asker is silent), text to speech (a tone as long as the words), the models (scripted: an ask's own words
@@ -48,6 +49,8 @@ struct Clip {
     gaps: Vec<f64>,
     /// Who talks behind it all.
     behind: Option<Part>,
+    /// What is said into its answer, and whether the voice behind makes a pause for it.
+    over: Option<(Part, bool)>,
 }
 
 /// How long the voice behind talks before the ask and after it, in blocks.
@@ -126,6 +129,31 @@ impl Ask {
         }
         ask.blocks = sound.chunks_exact(320).map(<[i16]>::to_vec).collect();
         ask
+    }
+}
+
+impl Ask {
+    /// `said` from block `at` on, in a pause of the voice behind or over it: the block it is over at.
+    fn also(&mut self, said: &Part, pause: bool, at: usize) -> usize {
+        let sound = samples(&said.sound);
+        let from = at + if pause { 25 } else { 0 };
+        let last = from + loudness(&sound).iter().rposition(|loud| *loud > 300.0).unwrap_or(0);
+        if pause {
+            for block in self.blocks.iter_mut().take(last + 25).skip(at) {
+                block.fill(0);
+            }
+        }
+        for (block, more) in self.blocks.iter_mut().skip(from).zip(sound.chunks(320)) {
+            for (sample, more) in block.iter_mut().zip(more) {
+                *sample = sample.saturating_add(*more);
+            }
+        }
+        let covered = if pause { at..=last + 25 } else { from..=last };
+        self.words.retain(|(word, _)| !covered.contains(word));
+        let words = placed(&sound, &said.words).into_iter();
+        self.words.extend(words.map(|(word, text)| (from + word, text)));
+        self.words.sort_by_key(|(word, _)| *word);
+        last
     }
 }
 
@@ -329,8 +357,13 @@ fn clips(folder: &Path) -> io::Result<Vec<Clip>> {
             parts: vec![part(line, of.next().ok_or_else(|| bad(line))?)?],
             gaps: vec![0.0],
             behind,
+            over: None,
         };
         while let (Some(gap), Some(next)) = (of.next(), of.next()) {
+            if ["over", "between"].contains(&gap) {
+                clip.over = Some((part(line, next)?, gap == "between"));
+                continue;
+            }
             clip.gaps.push(gap.parse().map_err(|_| bad(line))?);
             clip.parts.push(part(line, next)?);
         }
@@ -495,7 +528,7 @@ fn main() -> io::Result<()> {
     let token = pai_model_standin::fresh_token()?;
     let here = SocketAddr::from(([127, 0, 0, 1], 0));
     let turns: Vec<Value> = (1..=asks.len() * 3)
-        .map(|n| json!({"first_ms": 400, "every_ms": 30, "say": format!("This is answer {n}. It has a second sentence.")}))
+        .map(|n| json!({"first_ms": 400, "every_ms": 30, "say": format!("This is answer {n}. It has a second sentence. A third one comes after that. Then it says one more, and is over.")}))
         .collect();
     let script = |value: Value| Script::parse(&value.to_string()).map_err(io::Error::other);
     let mind = Standin::start_at(
@@ -779,6 +812,8 @@ fn main() -> io::Result<()> {
     let rising = Arc::new(Mutex::new(rising));
     // Somebody says "stop" into each answer over a radio: heard by its sound, its words never written down.
     let stops = std::env::var_os("PAUSES_STOP").is_some();
+    // Or says something into it, as the clip has it.
+    let says = std::env::var_os("PAUSES_SAID").is_some();
     let mut stop =
         bus.publisher_declared(StopHeard::TOPIC, &StopHeard::declaration(), "stop")?;
     let mut counts: std::collections::BTreeMap<String, Vec<Went>> =
@@ -792,7 +827,7 @@ fn main() -> io::Result<()> {
         }
         let from = Instant::now();
         let written_before = written(&mind);
-        let ask = Ask::of(clip);
+        let mut ask = Ask::of(clip);
         let sound: Vec<i16> = ask.blocks.concat();
         *words.lock().unwrap() = (loudness(&sound), ask.words.clone());
         // When the ask's last loud sound was over; a voice behind it goes on meanwhile.
@@ -803,8 +838,31 @@ fn main() -> io::Result<()> {
         let named = called.then_some(ask.parts[0].0 + 40);
         let (of, feed) = (ended.clone(), feed.clone());
         let (names, risings) = (name.clone(), rising.clone());
+        // Asked for as its answer sounds; then when it was over.
+        let over = Arc::new(Mutex::new((false, None::<Instant>)));
+        let (saying, tell) = (over.clone(), words.clone());
+        let (into, blocks) = (
+            clip.over.as_ref().map(|(part, pause)| {
+                let part = Part {
+                    words: part.words.clone(),
+                    sound: part.sound.clone(),
+                };
+                (part, *pause)
+            }),
+            ask.blocks.len(),
+        );
         thread::spawn(move || {
-            for (n, block) in ask.blocks.iter().enumerate() {
+            let mut said_last = None;
+            for n in 0..blocks {
+                if said_last.is_none()
+                    && saying.lock().unwrap().0
+                    && let Some((part, pause)) = &into
+                {
+                    said_last = Some(ask.also(part, *pause, n));
+                    let sound: Vec<i16> = ask.blocks.concat();
+                    *tell.lock().unwrap() = (loudness(&sound), ask.words.clone());
+                }
+                let block = &ask.blocks[n];
                 if Some(n + 10) == named {
                     let first = NameHeard {
                         score: 0.7,
@@ -837,6 +895,9 @@ fn main() -> io::Result<()> {
                 );
                 if n == last {
                     *of.lock().unwrap() = Some(Instant::now());
+                }
+                if Some(n) == said_last {
+                    saying.lock().unwrap().1 = Some(Instant::now());
                 }
             }
         });
@@ -872,6 +933,9 @@ fn main() -> io::Result<()> {
                     .map_err(io::Error::other)?;
                 stopped = Some((Instant::now(), sound));
             }
+            if says && began.is_some_and(|began| ended.elapsed().as_secs_f64() > began + 1.0) {
+                over.lock().unwrap().0 = true;
+            }
             if quiet.0.elapsed() > BETWEEN && began.is_some() {
                 break;
             }
@@ -882,6 +946,21 @@ fn main() -> io::Result<()> {
                 number + 1,
                 quiet.0.saturating_duration_since(at).as_millis(),
                 (quiet.1 - sound) / 1_000
+            );
+        }
+        if says && let (Some((part, pause)), Some(at)) = (&clip.over, over.lock().unwrap().1) {
+            let ms = |to: Instant| to.saturating_duration_since(at).as_millis();
+            println!(
+                "SAID {:3} {} {:?}: sound until {} ms after it | {:?}",
+                number + 1,
+                if *pause { "between" } else { "over" },
+                part.words,
+                ms(quiet.0),
+                told.0.lock().unwrap().iter()
+                    .filter(|(when, topic, value)| *when >= at - Duration::from_secs(2)
+                        && (*topic == "call/verdict" || *topic == "robot/outcome" || value["final"] == true))
+                    .map(|(when, _, value)| format!("{} {value}", ms(*when)))
+                    .collect::<Vec<_>>(),
             );
         }
         // The lines with words that ended, each by when, from the last word.
