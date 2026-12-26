@@ -65,6 +65,7 @@ impl Told {
 
     fn line(&self) -> HearingLine {
         HearingLine {
+            name_in_line: None,
             words_before_name: false,
             since_name: false,
             another_voice: false,
@@ -259,6 +260,7 @@ impl Lines {
         Some(HearingLine {
             words: Some(kept(words)?),
             until_us: Some(until_us),
+            name_in_line: None,
             words_before_name: false,
             since_name: true,
             another_voice,
