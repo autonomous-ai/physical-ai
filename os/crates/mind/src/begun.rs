@@ -711,17 +711,29 @@ impl Mind {
         let (mut own, now_us) = (self.senses.own_lines(), clock::now_us());
         own.extend(said.cloned());
         let forgot_us = self.senses.forgot_us();
-        let open = self.asked_first.lock().map(|open| open.clone());
-        let mut open = open.unwrap_or_default();
+        let mut open = self
+            .asked_first
+            .lock()
+            .map(|mut open| {
+                // Keep the receipt with this occurrence, including when the reply
+                // is about something else and the question stays open.
+                open.retain_mut(|asked| {
+                    if let Some(cut) = line.cut.as_ref().filter(|cut| cut.line == asked.line) {
+                        if cut.unheard || cut.heard == 0 {
+                            return false;
+                        }
+                        let (heard, rest) = crate::held::split(&asked.question, cut.heard);
+                        asked.partial |= !rest.is_empty();
+                        asked.question = heard.to_owned();
+                    }
+                    true
+                });
+                open.clone()
+            })
+            .unwrap_or_default();
         open.retain(|asked| {
             asked.at_us > forgot_us
                 && !self.held.nobody_heard(&asked.line)
-                && line.cut.as_ref().is_none_or(|cut| {
-                    cut.line != asked.line
-                        || (!cut.unheard
-                            && !asked.question.is_empty()
-                            && crate::held::split(&asked.question, cut.heard).1.is_empty())
-                })
                 && asked.stands(&own, now_us)
         });
         let world = self.senses.world();
@@ -778,12 +790,20 @@ impl Mind {
             let judge = crate::asked_first::to_judge(&asked, &own, &words, now_us)?;
             let (missing, told) =
                 read_back.unwrap_or_else(|| (Vec::new(), asked.told(&own, now_us)));
-            Some((judge, missing, asked.will.map(|will| (will, told)), last))
+            let partial = asked.partial || asked.interrupted(&own);
+            Some((
+                judge,
+                missing,
+                asked.will.map(|will| (will, told)),
+                last,
+                partial,
+            ))
         });
-        let (judge, missing, will, last) = judge.await.ok().flatten()?;
+        let (judge, missing, will, last, partial) = judge.await.ok().flatten()?;
         let pieces = self.model.ask(judge);
         let asks = last.map(|last| self.model.ask(last));
         Some(Judging {
+            partial,
             pieces,
             missing,
             will,

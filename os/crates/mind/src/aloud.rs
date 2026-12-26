@@ -575,13 +575,14 @@ impl Said {
         }
     }
 
-    /// A stop after the final word can still have played the whole question.
-    pub(crate) fn played_all(self, words: &str) -> bool {
-        match self {
-            Self::Whole => true,
-            Self::Cut(Some(n)) => crate::held::split(words, n).1.is_empty(),
-            Self::Nothing | Self::Unheard | Self::Cut(None) => false,
-        }
+    /// Until the voice publishes its line, only these words are evidence.
+    pub(crate) fn heard(self, words: &str) -> Option<&str> {
+        let heard = match self {
+            Self::Whole => words.trim(),
+            Self::Cut(Some(n)) => crate::held::split(words, n).0,
+            Self::Nothing | Self::Unheard | Self::Cut(None) => return None,
+        };
+        (!heard.is_empty()).then_some(heard)
     }
 }
 

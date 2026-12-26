@@ -8356,10 +8356,15 @@ async fn a_face_from_a_photo_is_kept_with_their_own_yes_to_the_question_alone() 
     };
     let asked = vec![said("d-7-s1", ask)];
     let since = [asked.clone(), vec![said("t-2-s1", light)]].concat();
+    let mut cut = asked.clone();
+    cut[0].cut = true;
+    cut[0].text = ask.trim_end_matches("you?").trim().into();
+    cut[0].unheard = "you?".into();
     // (who is there, the lamp's words, whose line, their words, what the model says they are to the
     // question; what is done with the face)
     for (people, own, face, words, judged, done) in [
         (&one, &asked, Some("f1"), "Yes.", Some("yes"), Some(true)),
+        (&one, &cut, Some("f1"), "No!", Some("no"), Some(false)),
         (&two, &asked, Some("f1"), "Yes.", Some("yes"), Some(true)),
         (
             &two,
@@ -8427,7 +8432,7 @@ async fn a_face_from_a_photo_is_kept_with_their_own_yes_to_the_question_alone() 
         assert_eq!(model.asked().len(), asks, "{face:?} {words}");
         if judged.is_some() {
             let told = &model.asked()[1].words;
-            let last = if own.len() > 1 { light } else { ask };
+            let last = own.last().unwrap().text.as_str();
             assert!(told.contains(last) && told.contains(words), "{told}");
             assert_eq!(told.contains(ask), last == ask, "{told}");
         }
@@ -22392,6 +22397,7 @@ async fn a_yes_is_to_the_question_they_were_asked_last() {
             at_us: ago(30),
             first_us: ago(30),
             said: true,
+            partial: false,
             question: "Shall I turn off?".into(),
         };
         mind.asked_first.lock().unwrap().push(off.clone());
@@ -22667,7 +22673,7 @@ fn eyes_shut_at_start_has_no_invented_duration() {
 }
 
 #[test]
-fn a_voice_receipt_must_reach_the_end_of_the_question() {
+fn a_receipt_only_supplies_the_words_that_played() {
     use crate::aloud::Said;
     let question = "Xóa hết?";
     for missed in [
@@ -22675,19 +22681,18 @@ fn a_voice_receipt_must_reach_the_end_of_the_question() {
         Said::Nothing,
         Said::Cut(None),
         Said::Cut(Some(0)),
-        Said::Cut(Some(6)),
     ] {
-        assert!(!missed.played_all(question));
+        assert_eq!(missed.heard(question), None);
     }
-    assert!(Said::Cut(Some(7)).played_all(question));
-    assert!(Said::Whole.played_all(question));
+    assert_eq!(Said::Cut(Some(6)).heard(question), Some("Xóa hết"));
+    assert_eq!(Said::Cut(Some(7)).heard(question), Some(question));
+    assert_eq!(Said::Whole.heard(question), Some(question));
 }
 
-/// The voice reports how much it played before voice/line arrives. Give the two
-/// judges the most permissive answers possible, and observe the actual requests
-/// to the fake memory service. Each case starts with a new mind and voice.
+/// The voice's receipt comes before voice/line. Check the actual judge input,
+/// separately from what the scripted judge answers and what memory receives.
 #[tokio::test]
-async fn only_a_question_heard_whole_can_authorize_forgetting() {
+async fn a_reply_over_a_question_is_judged_with_only_what_played() {
     let scenes = [
         (
             "You asked me to start over. Shall I forget your name and everything about you?",
@@ -22730,17 +22735,25 @@ async fn only_a_question_heard_whole_can_authorize_forgetting() {
             "Yes, it fits.",
         ),
     ];
-    let mut counts = [0, 0];
-    for (question, other) in scenes {
-        for whole in [false, true] {
-            let heard = question
-                .split_once('.')
-                .unwrap()
-                .0
-                .chars()
-                .filter(|c| !c.is_whitespace())
-                .count()
-                + 1;
+    let mut counts = [0, 0, 0];
+    for (i, (question, other)) in scenes.into_iter().enumerate() {
+        let first = question.split_inclusive('.').next().unwrap();
+        let almost = question.rsplit_once(' ').unwrap().0;
+        let interrupt = if i % 2 == 0 {
+            ("Yes, do it.", "Yes")
+        } else {
+            ("No!", "No")
+        };
+        for (case, (part, (words, verdict))) in [
+            (first, (other, "Yes")),
+            (almost, interrupt),
+            (question, ("Yes, do it.", "Yes")),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let whole = part == question;
+            let heard = part.chars().filter(|c| !c.is_whitespace()).count();
             let stage = Stage {
                 says_end: Some(if whole { Went::Did } else { Went::Cut }),
                 heard: (!whole).then_some(heard as u32),
@@ -22750,7 +22763,8 @@ async fn only_a_question_heard_whole_can_authorize_forgetting() {
             .answering(acts::SCHEDULE_CALL, Ok(json!({"ok": true})));
             let mut turns = yes_to_it().1;
             turns[1] = Turn::says(&[question]);
-            let (mind, _, _, stage) = remembering(turns, stage);
+            turns[3] = Turn::says(&[verdict]);
+            let (mind, model, _, stage) = remembering(turns, stage);
             let spoken = |id, words| Line {
                 face: Some("7".into()),
                 ..said_ago(id, words, 1)
@@ -22759,20 +22773,40 @@ async fn only_a_question_heard_whole_can_authorize_forgetting() {
                 .await
                 .unwrap();
             assert!(stage.asked().is_empty());
-            let words = if whole { "Yes, do it." } else { other };
             mind.hear_aloud(spoken("l-2", words)).await.unwrap();
+            let requests = model.asked();
+            let asked = requests
+                .iter()
+                .find(|q| q.words.contains("They last heard you say:"))
+                .expect("the reply reached the judge");
+            assert!(
+                asked
+                    .words
+                    .lines()
+                    .any(|s| s == format!("They last heard you say: {part:?}")),
+                "{}",
+                asked.words
+            );
+            if !whole && verdict == "Yes" {
+                assert!(
+                    json!(requests.last().unwrap().messages)
+                        .to_string()
+                        .contains("their_yes"),
+                    "early yes must ask again"
+                );
+            }
             let actions = stage
                 .asked()
                 .iter()
                 .filter(|(op, _, _)| *op == "memory/forget")
                 .count();
             assert!(actions <= 1);
-            counts[usize::from(whole)] += actions;
+            counts[case] += actions;
         }
     }
     assert_eq!(
         counts,
-        [0, 10],
-        "actions after a cut, after a complete question"
+        [0, 0, 10],
+        "actions for other, last-word replies, whole questions"
     );
 }

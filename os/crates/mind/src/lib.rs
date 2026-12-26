@@ -2288,8 +2288,14 @@ impl Mind {
             if let Some(at) = before {
                 asked.first_us = open.remove(at).first_us;
             }
-            if !to_be_said || played.is_some_and(|said| said.played_all(&answer.text)) {
-                asked.question.clone_from(&answer.text);
+            let receipt = if to_be_said {
+                played
+            } else {
+                Some(aloud::Said::Whole)
+            };
+            if let Some(heard) = receipt.and_then(|said| said.heard(&answer.text)) {
+                asked.partial = heard != answer.text.trim();
+                asked.question = heard.to_owned();
                 open.push(asked);
             }
         }
@@ -3700,6 +3706,7 @@ impl Mind {
             at_us: now_us,
             first_us: now_us,
             said: false,
+            partial: false,
             question: String::new(),
         });
         match too_soon {
@@ -3736,7 +3743,7 @@ impl Mind {
         }
         // A yes is one once they were told all it is to.
         let (will, told) = judging.will.unwrap_or_default();
-        if reply == Reply::Yes && !judging.missing.is_empty() {
+        if reply == Reply::Yes && (judging.partial || !judging.missing.is_empty()) {
             reply = Reply::TooSoon;
         } else if reply == Reply::Yes && !will.is_empty() {
             let ask = asked_first::all_told(&will, &told);
