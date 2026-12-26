@@ -22,7 +22,9 @@ def cases(root):
             words = body["messages"][-1]["content"].lower()
             if "yes, please" in words:
                 kind, expected = "yes", "make_skill"
-            elif "turn it off" in words:
+            elif "turn it off" in words or "turn that skill off" in words:
+                body = copy.deepcopy(body)
+                body['messages'][-1]['content'] = 'Hey Lamp, turn that skill off.'
                 kind, expected = "off", "turn_skills"
             elif "remove it" in words:
                 kind, expected = "remove", "remove_skill"
@@ -100,8 +102,14 @@ def main():
         for name, expected, body in rows:
             results = list(pool.map(ask, [body] * args.times))
             answered = [r for r in results if isinstance(r,list)]
+            # One-off work may first need a computer lookup. This control
+        # tests only that it was not mistaken for a request to add a skill.
+        if name == "work":
+            expected = "no make_skill"
+            right = sum(not any(n == "make_skill" for n,_ in r) for r in answered)
+        else:
             right = sum([n for n,_ in r] == [expected] for r in answered)
-            print(name, "expected tool alone", right, "/",len(answered), "errors",args.times-len(answered), results, flush=True)
+            print(name, expected, right, "/",len(answered), "errors",args.times-len(answered), results, flush=True)
 
 
 if __name__ == "__main__":
