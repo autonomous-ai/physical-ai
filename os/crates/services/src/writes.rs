@@ -487,7 +487,7 @@ fn addresses(args: &Value, key: &str) -> Result<Vec<String>, String> {
     checked(listed(args, key)?)
 }
 
-/// Whom a mail goes to: [`addresses`], where `me` is the linked account's own, which no agent is told.
+/// Whom a mail goes to: [`addresses`], where `me` is the linked account's own, which no agent is told (contract 0.368).
 fn mailed_to(args: &Value, key: &str, entry: &Entry) -> Result<Vec<String>, String> {
     let mut given = listed(args, key)?;
     for one in given.iter_mut().filter(|one| one.as_str() == "me") {
