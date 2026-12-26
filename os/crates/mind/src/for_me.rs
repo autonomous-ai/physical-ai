@@ -237,13 +237,16 @@ impl Heard {
         for entry in entries().rev() {
             let (speaker, words, called) = match (&entry.heard, &entry.said) {
                 (Some(heard), _) if entry.r#ref.as_ref() != Some(&line.line) => {
+                    // A sound without words cannot make or break a change of speaker.
+                    let Some(words) = heard.words.as_ref().filter(|s| !s.trim().is_empty()) else {
+                        continue;
+                    };
                     let previous = heard.sound.and_then(|sound| sound.voice);
                     let speaker = who_said(heard.face.as_deref(), previous, world);
                     let changed = previous.zip(next_voice).is_some_and(|(a, b)| a != b)
                         && speaker != next_who;
                     next_voice = previous;
                     next_who = speaker.clone();
-                    let Some(words) = &heard.words else { continue };
                     let called = entry
                         .r#ref
                         .as_deref()
@@ -1110,12 +1113,18 @@ mod tests {
             "said":{"text":"Which one?","by":"lamp","answers":"l-1"}});
         let unknown = serde_json::json!({"kind":"heard","at_us":82*S,"ref":"l-2",
             "heard":{"words":"Yes?","faced":false}});
+        let cough = serde_json::json!({"kind":"heard","at_us":82*S,"ref":"l-2",
+            "heard":{"faced":false,"sound":{"for_ms":250,"voice":8}}});
+        let noise = serde_json::json!({"kind":"heard","at_us":82*S,"ref":"l-2",
+            "heard":{"faced":false}});
         for (previous, current, between, changed) in [
             (Some(7), Some(7), None, false),
             (None, Some(8), None, false),
             (Some(7), None, None, false),
             (Some(7), Some(8), Some(said), false),
             (Some(7), Some(8), Some(unknown), false),
+            (Some(7), Some(7), Some(cough), false),
+            (Some(7), Some(8), Some(noise), true),
             (Some(7), Some(8), None, true),
         ] {
             for words in ["Stop.", "Wait."] {
