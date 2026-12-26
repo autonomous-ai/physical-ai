@@ -2,10 +2,8 @@
 grants = []
 
 [[do]]
-on = "leaned_in"
 task = { task = "One short, kind line, the way a friend would, that it might be a good moment to sit back for a bit; nothing about their body, back, neck or looks, and nothing about health.", run = "scripts/agent.py" }
 
 [[do]]
-on = "leaned_in"
 body = { look_at = "face" }
 say = "They have been leaning in toward the desk for a while. In one short, kind line, the way a friend would, say it might be a good moment to sit back for a bit. Say nothing about their body, back, neck or looks, and nothing about health."

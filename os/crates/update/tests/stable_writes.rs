@@ -494,7 +494,7 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // faq's knowledge says which agent and model it runs on are read with the talk's `status`. Text only.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "bcf7ef841330775e4812e7284852f8795900925f6c4f7ac90fc2a325c4ef89fc",
+            "a6c356a88335d20e65425e0d67449de2f41f3b3b7f8b4ffa4874341e7672ae00",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.

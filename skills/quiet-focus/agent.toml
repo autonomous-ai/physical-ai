@@ -2,10 +2,8 @@
 grants = []
 
 [[do]]
-on = "looked_up"
 task = { task = "One short, warm line of a few words, the way a friend would, that you noticed their focus and it is nicely done; ask nothing, suggest nothing, and nothing about their body or looks, the time, or health.", run = "scripts/agent.py" }
 
 [[do]]
-on = "looked_up"
 body = { look_at = "face" }
 say = "They have just looked up after being quietly focused on their work for a good while. In one short, warm line of a few words, the way a friend would, say you noticed and it's nicely done. Only that: ask nothing of them and suggest nothing to do, and say nothing about their body or looks, the time, or health."

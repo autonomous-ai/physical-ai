@@ -8,11 +8,3 @@ task = { task = "One short, friendly line suggesting a sip of water; no lecture,
 body = { look_at = "face" }
 light = { colour = "blue", level = 2, for = "6s", pattern = { kind = "breathe", period = "6s" } }
 say = "{sitting} They have sat at the desk for about half an hour. Suggest a sip of water in one short, warm line, the way a friend would: no lecture, nothing about health."
-
-[[present.do]]
-task = { task = "One short, friendly line suggesting a sip of water; no lecture, nothing about health.", run = "scripts/agent.py" }
-
-[[present.do]]
-body = { look_at = "face" }
-light = { colour = "blue", level = 2, for = "6s", pattern = { kind = "breathe", period = "6s" } }
-say = "{sitting} They have been at the desk a while. Suggest a sip of water in one short, warm line, the way a friend would: no lecture, nothing about health."
