@@ -120,8 +120,6 @@ class topics:
     """The cloud's reply under the same `req_id`: `list` (the owner's devices), `state` (`height_cm`, `online`, `today_ml`, `sips_today`, `goal_ml`, each only when the cloud has it), `command` (`ok`, `ref`…"""
     devices_ask = Topic("devices/ask")
     """One question or command by its `req_id`: `list`, `state` of a `device_id`, or a `command` to a desk, `goto_height` (60 to 132 cm) or `stop`."""
-    devices_event = Topic("devices/event")
-    """A device's own news from the cloud (`hydrate.sip`, `desk.height`): `device_id`, `device_type` (`desk` or `hydrate`), `event`, `at` and a small `data`."""
     diagnostics = Topic("diagnostics")
     """One part's health (`diagnostics`): its level, the part, what is the matter for a person, and a few facts that explain the level."""
     ears_classes = Topic("ears/classes")
@@ -161,7 +159,7 @@ class topics:
     gate_senses = Topic("gate/senses")
     """Whether the senses may take anything in: `open`, `why` (always when shut)"""
     hearing_turn = Topic("hearing/turn")
-    """Where a person's line is: `line`, `state` (`speaking`, `pausing`, `ended`, `resumed`), `since_us`, and `request`, the voice's own number for the line, when known."""
+    """Where a person's line is: `line`, `state` (`speaking`, `pausing`, `ended`, `resumed`, and `goes_on`: a voice that was speaking before somebody asked and speaks on, a radio say), `since_us`, and `re`…"""
     humans_bodies_tracked = Topic("humans/bodies/tracked")
     """The body in view (`crates/msgs/src/bodies.rs`): `stamp`, the frame's capture time as its `camera/image` says it (wall-clock seconds), so a reader pairs a body with that frame; `bodies`, none or one…"""
     humans_doing = Topic("humans/doing")
@@ -330,7 +328,7 @@ class topics:
     speaker_volume = Topic("speaker/volume")
     """The speaker's volume as everyone sees it: `volume` 0–100 of the lamp's allowed range, `muted` exactly at 0."""
     speaker1_play = Topic("speaker1/play")
-    """The sound the VOICE plays, put on the bus instead of into a sound card (`pai-voice --speaker-device bus:speaker1`, for a developer's computer beside pai-sim): the voice publishes it and a simulator…"""
+    """The sound the VOICE plays, put on the bus instead of into a sound card (`pai-sound --speaker bus:speaker1`, for a developer's computer beside pai-sim): the voice publishes it and a simulator plays it."""
     stop_heard = Topic("stop/heard")
     """A stop word heard in what the microphone hears, by `pai-stop` alone (`WRITERS`): `score` when it reached the bar, 0 to 1, `ago_ms`, how long before this was sent, `word_us` (0.338), when that was o…"""
     tasks_engines = Topic("tasks/engines")
@@ -415,6 +413,8 @@ class topics:
     """No longer sent: read talking_to in world/state: lamp when the last words were for the robot, each_other when they weren't and two or more people are in view, else unknown."""
     brain_events = Topic("brain/events")
     """No longer sent: read tasks/status, which holds the list of tasks and changes when one of them does."""
+    devices_event = Topic("devices/event")
+    """No longer sent: nothing on the robot sent it, and nothing replaces it."""
     expression_light = Topic("expression/light")
     """No longer sent: read light/drawn for the light the ring is showing."""
     eyes_camera_closed = Topic("eyes/camera_closed")

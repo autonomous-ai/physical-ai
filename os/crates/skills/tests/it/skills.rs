@@ -7130,13 +7130,7 @@ impl ToolProgram {
         let (kept, showing) = (called.clone(), bus.clone());
         let (moved, moves) = mpsc::channel();
         let (pose, posed) = mpsc::channel();
-        let outcomes = bus
-            .publisher_declared(
-                pai_msgs::RobotOutcome::TOPIC,
-                &pai_msgs::RobotOutcome::declaration(),
-                "act",
-            )
-            .unwrap();
+        let outcomes = pai_ipc::act_ends::ActEnds::on(&bus, "act").unwrap();
         let outcomes = std::sync::Mutex::new(outcomes);
         std::thread::spawn(move || {
             let mut shown = showing
@@ -11110,15 +11104,15 @@ fn guard_mode_texts_a_visit_on_messages_out_and_ends_on_the_askers_face() {
     };
     shown(&mut events, "a renewal taken again");
     bus.publisher_declared(
-        pai_msgs::RobotOutcome::TOPIC,
-        &pai_msgs::RobotOutcome::declaration(),
+        pai_msgs::ActProgress::TOPIC,
+        &pai_msgs::ActProgress::declaration(),
         "ring",
     )
     .unwrap()
     .publish_json(
         1,
-        &serde_json::json!({"ask": mark.id, "who": "light", "what": "light.blue",
-                "outcome": "cut", "why": "stopped", "at_us": 1, "took_ms": 1}),
+        &serde_json::json!({"id": mark.id, "kind": "light", "what": "light.blue",
+                "status": "stopped", "why": "stopped", "at_us": 1, "took_ms": 1}),
     )
     .unwrap();
     watch_said(&mut events, &not_shown("stopped"), "the ring ended it");

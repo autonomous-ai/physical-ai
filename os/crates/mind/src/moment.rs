@@ -507,6 +507,8 @@ struct Wording<'a> {
     again: Option<crate::looked::AskedFor>,
     /// Only written now, and kept for the turn that tells it ([`Mind::word_ahead`]).
     ahead: bool,
+    /// The feeling the lamp holds as it is asked.
+    held: Option<pai_msgs::FeltKind>,
 }
 
 /// The id of the ask that says part `n` of decision `id`'s words.
@@ -664,6 +666,7 @@ impl Mind {
             telling,
             again: None,
             ahead: false,
+            held: crate::holds(world.as_ref()),
         };
         let said = self.say_moment(wording, current, decide, &mut reply);
         said.await
@@ -972,6 +975,7 @@ impl Mind {
             telling,
             again,
             ahead,
+            held: crate::holds(world.as_ref()),
         };
         // Marked as its first words are taken, not after the rest: another talk may come between.
         let mut reply = |taken: Taken| {
@@ -1010,6 +1014,7 @@ impl Mind {
             mut telling,
             again,
             ahead,
+            mut held,
         } = wording;
         let deadline = by.checked_sub(MARGIN).unwrap_or(by);
         let nothing = Taken {
@@ -1169,6 +1174,10 @@ impl Mind {
         let mut acts = Vec::new();
         let written = first.clone();
         let (words, mut marked) = marks::split(&first, &library);
+        // The body keeps still beside somebody in need: the words of a danger go without a move.
+        if in_need {
+            marked.retain(|(mark, _)| *mark == Marked::Quiet);
+        }
         // It thought better of it: taken, so the stream isn't asked for it again, and what it marked
         // without words goes at once. Left out for a talk of others, its gestures go with the words.
         let unsaid = marked.iter().any(|(mark, _)| *mark == Marked::Quiet);
@@ -1208,8 +1217,9 @@ impl Mind {
             let decision = decide(false, Some(quiet::SUPERSEDED));
             return self.quiet(reply, nothing, decision).await;
         }
-        let mut feeling = marks::at_words(&words, &mut marked, &library);
-        let said = self.say(id, 1, words, &marked, to, within).await;
+        let voices = marks::voices(&words, &marked, None);
+        let mut feeling = marks::at_words(&words, &mut marked, &library, &mut held);
+        let said = (self.say(id, 1, words, (&marked, voices), to, within)).await;
         // No answer from the voice: whether it took the words isn't known, and the answer may only
         // have been lost, so the reservation is kept: at most a hello not said, never two
         // (Reviewer 4's P3 on #12215). Refused, or taken late and stopped: let go.
@@ -1257,8 +1267,9 @@ impl Mind {
             let within = Duration::from_millis(ASK_MS);
             let worded = !words.is_empty();
             let more = words.clone();
-            let last = marks::at_words(&words, &mut marked, &library);
-            let said = self.say(id, 2, words, &marked, to, within);
+            let voices = marks::voices(&words, &marked, feeling.as_ref());
+            let last = marks::at_words(&words, &mut marked, &library, &mut held);
+            let said = self.say(id, 2, words, (&marked, voices), to, within);
             let said = if worded {
                 said.await
             } else {
@@ -1332,7 +1343,7 @@ impl Mind {
         id: &str,
         n: u32,
         text: String,
-        marked: &[(Marked, usize)],
+        (marked, voices): (&[(Marked, usize)], Vec<pai_msgs::WordMark>),
         to: SaidFor<'_>,
         within: Duration,
     ) -> Result<String, String> {
@@ -1345,7 +1356,7 @@ impl Mind {
             SaidFor::Line(_) | SaidFor::Own => None,
         };
         let acts = self.senses.acts();
-        let marks: Vec<pai_msgs::WordMark> = marked
+        let mut marks: Vec<pai_msgs::WordMark> = marked
             .iter()
             .take(pai_msgs::WordMark::MOST)
             .enumerate()
@@ -1354,8 +1365,12 @@ impl Mind {
                 id: format!("m{}", nth + 1),
                 at: u32::try_from(*at).unwrap_or(u32::MAX),
                 voice: mark.voice(&acts),
+                holds: false,
             })
+            .chain(voices)
             .collect();
+        marks.sort_by_key(|mark| mark.at);
+        marks.truncate(pai_msgs::WordMark::MOST);
         let said = crate::aloud::Asked {
             ask: call_id.clone(),
             at: Instant::now(),
@@ -1505,16 +1520,41 @@ pub fn serve(
         crate::bus_door::SOURCE,
         &callers(),
     )?;
-    serve_on(server, mind, runtime, stop)
+    // What the last one was wording is nobody's now: a talk that is off the list with no decision
+    // told was lost with it (contract 0.336).
+    let (holds, _) = pai_ipc::act_ends::Holds::on(bus, crate::bus_door::SOURCE)?;
+    holds.clear()?;
+    serve_with(server, mind, runtime, stop, Some(holds))
+}
+
+/// A talk on the mind's list, struck off once its decision is told, however that went.
+struct Worded(pai_ipc::act_ends::Holds, String);
+
+impl Drop for Worded {
+    fn drop(&mut self) {
+        if let Err(error) = self.0.over(&self.1) {
+            eprintln!("pai-mind: a talk still stands on the list: {error}");
+        }
+    }
 }
 
 /// [`serve`] on a server already bound: the tests' seam, as a test names its caller through the
 /// bus's `bind_private_for_test` (off Linux no kernel names one).
 pub fn serve_on(
+    server: Server,
+    mind: Arc<Mind>,
+    runtime: tokio::runtime::Handle,
+    stop: &AtomicBool,
+) -> io::Result<()> {
+    serve_with(server, mind, runtime, stop, None)
+}
+
+fn serve_with(
     mut server: Server,
     mind: Arc<Mind>,
     runtime: tokio::runtime::Handle,
     stop: &AtomicBool,
+    holds: Option<pai_ipc::act_ends::Holds>,
 ) -> io::Result<()> {
     let (done_tx, done_rx) = std::sync::mpsc::channel::<(Request, Result<Value, String>)>();
     while !stop.load(Ordering::SeqCst) {
@@ -1551,6 +1591,23 @@ pub fn serve_on(
                 continue;
             }
         };
+        let talk = asked.talk.as_ref().map(|talk| talk.id.clone());
+        let held = holds.as_ref().zip(talk).map(|(holds, id)| {
+            let ask = pai_msgs::ActHeldAsk {
+                id: id.clone(),
+                cause: None,
+                who: pai_msgs::Actor::Voice,
+                what: "talk".to_owned(),
+                at_us: pai_bus::monotonic_us(),
+            };
+            let in_time = holds.takes(ask, request.deadline);
+            (Worded(holds.clone(), id), in_time)
+        });
+        if held.as_ref().is_some_and(|(_, in_time)| !in_time) {
+            // Its asker takes it for nobody's by now.
+            let _ = server.reply(request, Err("too_late".into()));
+            continue;
+        }
         // The choice's deadline, from its ask's stamp on the bus: the request's own expiry, less
         // the life the choice gave the call, is when it was sent.
         let sent = request
@@ -1561,6 +1618,7 @@ pub fn serve_on(
         let by = sent + Duration::from_millis(u64::from(asked.deadline_ms));
         let (mind, done) = (mind.clone(), done_tx.clone());
         runtime.spawn(async move {
+            let _held = held;
             let mut request = Some(request);
             let answer = move |taken: Taken| {
                 if let Some(request) = request.take() {

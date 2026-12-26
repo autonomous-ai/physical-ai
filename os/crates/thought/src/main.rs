@@ -8,9 +8,9 @@ use pai_mind::model::{ChatModel, Model, Unset};
 use pai_mind::{door, route};
 use pai_msgs::memory_moment;
 use pai_msgs::{
-    ActRequest, Actor, CallVerdict, HearingLine, MemoryPages, MindCause, MindDecision, Online,
-    ReadAgain, RobotOutcome, SaidLine, SetupCharacter, SkillsChanged, TaskSignIn, TasksRequest,
-    ThoughtListening, ThoughtStep, Went, WorldEvent, WorldEventKind, WorldState,
+    ActProgress, ActRequest, Actor, CallVerdict, HearingLine, MemoryPages, MindCause, MindDecision,
+    Online, ReadAgain, RobotOutcome, SaidLine, SetupCharacter, SkillsChanged, TaskSignIn,
+    TasksRequest, ThoughtListening, ThoughtStep, Went, WorldEvent, WorldEventKind, WorldState,
 };
 use pai_thought::describe::{Describer, Ended};
 use pai_thought::moment::{self, Moments};
@@ -334,8 +334,11 @@ fn ask_act(acts: &mut Publisher, now: u64, act: &ActRequest) -> Option<stream::D
 fn ask_start(starts: &mut Publisher, now: u64, start: &TasksRequest) -> Option<stream::Did> {
     let checked = start.check().map_err(|why| why.to_string());
     let error = ask(starts, TasksRequest::READER, now, checked, start).err()?;
-    let (topic, skill) = (TasksRequest::TOPIC, &start.skill);
-    Some(lost(topic, now, &start.id, skill, &error))
+    let (topic, what) = (
+        TasksRequest::TOPIC,
+        start.skill.as_ref().unwrap_or(&start.words),
+    );
+    Some(lost(topic, now, &start.id, what, &error))
 }
 
 /// Publishes `what` once it is `checked`; an error too when `reader`, the one that carries it out, took
@@ -449,6 +452,10 @@ fn outcome_told(outcome: &RobotOutcome, run: &str, now_us: u64, fresh: &mut Fres
     if outcome.who == Actor::Voice && matches!(outcome.outcome, Went::Did | Went::Cut) {
         return;
     }
+    // An end can be told twice (contract 0.336), and it is one act.
+    if fresh.did.iter().any(|did| did.ask == outcome.ask) {
+        return;
+    }
     let mut went = named(&outcome.outcome);
     if let Some(why) = &outcome.why {
         went.push_str(&format!(", {why}"));
@@ -540,6 +547,7 @@ fn line_told(message: &Message, world: Option<&Value>, now_us: u64) -> Option<To
     let heard = line.words.map(|text| stream::Heard {
         at_us: now_us,
         line: line.line.clone(),
+        read: text.clone(),
         text,
         // Its own `called` says only a name, a touch or typed: the rest is `pai-call`'s to say.
         to_lamp: line.called.open.then_some(true),
@@ -893,7 +901,8 @@ fn run(args: Args) -> Result<(), String> {
     let mut sign_ins = subscribe(TaskSignIn::TOPIC, TaskSignIn::TYPE)?;
     let mut sign_in = TaskSignIn::default();
     // What the body and the light did, for each moment's last minute (the PM's 12:25 on #12464).
-    let mut outcomes = subscribe(RobotOutcome::TOPIC, RobotOutcome::TYPE)?;
+    let mut went = pai_ipc::act_ends::subscribe(&bus, SOURCE)
+        .map_err(|error| format!("{}: {error}", ActProgress::TOPIC))?;
     // A person's stop: after the gate's three seconds only the stream's judgement keeps the lamp quiet.
     let mut stops = pai_thought::stops::listen(&bus, SOURCE)
         .map_err(|error| format!("{}: {error}", ActRequest::TOPIC))?;
@@ -1107,9 +1116,10 @@ fn run(args: Args) -> Result<(), String> {
             {
                 eprintln!("pai-thought: step {id}: let go, a person stopped the lamp");
             }
-            for message in take(&mut outcomes) {
-                if let Ok(outcome) = message.parse::<RobotOutcome>()
-                    && outcome.check().is_ok()
+            for message in take(&mut went) {
+                if let Ok(act) = message.parse::<ActProgress>()
+                    && act.check().is_ok()
+                    && let Some(outcome) = act.end()
                 {
                     let heard = outcome.heard_when_cut();
                     fresh.cut.extend(heard.map(|heard| (outcome.ask.clone(), heard)));
@@ -1897,7 +1907,11 @@ mod tests {
         }))
         .unwrap();
         danced.check().unwrap();
-        outcome_told(&danced, "run", 9, &mut fresh);
+        // Told twice, it was done once.
+        for _ in 0..2 {
+            outcome_told(&danced, "run", 9, &mut fresh);
+        }
+        assert_eq!(fresh.did.len(), 8);
         assert_eq!(
             fresh.did.last().unwrap().went,
             "did; its light failed, not_reached, your ask"

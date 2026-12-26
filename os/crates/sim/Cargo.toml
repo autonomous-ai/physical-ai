@@ -72,14 +72,7 @@ pai-tasks = { path = "../tasks" }
 # The tasks stand-in's run, played against the action layer's own client (`tasks/run/tests.rs`): tested
 # against, never linked into pai-sim.
 pai-act = { path = "../act" }
-# The mind reads the keys' `second.json` too: a test of real_voice.rs holds the file to it.
-pai-mind = { path = "../mind" }
 # A stand-in on a test bus: a private service's caller is named only by a test.
 pai-bus = { path = "../bus", features = ["test-seam"] }
 # body_entrances.rs: who sent a SIGTERM to a test (the origin's pid), which the runner's orphan cleanup cannot say.
 signal-hook = { version = "=0.4.4", default-features = false, features = ["iterator", "extended-siginfo"] }
-# The argv pai-sim gives `pai-voice serve` must be one the voice parses (a test of real_voice.rs), and
-# the voice's own names for a look's paths, held to the stand-in eyes' (eyes.rs), and its real keeper taking a
-# stand-in frame: tested against, never linked into pai-sim. This adds pai-voice to pai-sim's test build
-# (`cargo test -p pai-sim` compiles it); nothing else here depends on it.
-pai-voice = { path = "../voice" }

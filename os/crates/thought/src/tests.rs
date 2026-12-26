@@ -532,6 +532,7 @@ fn the_picture_says_of_here_that_somebody_is_and_no_time() {
         since_us: 1,
         nobody_since_us: Some(2),
         heard_us: Some(3),
+        felt_us: Some(6),
         unseen_since_us: Some(4),
         last_sign_us: Some(5),
     };
@@ -618,11 +619,47 @@ fn worded(at_us: u64, words: &str) -> Fresh {
         heard: vec![crate::stream::Heard {
             at_us,
             line: format!("line-{at_us}"),
+            read: words.into(),
             text: words.into(),
             to_lamp: None,
         }],
         line_ids: vec![format!("line-{at_us}")],
         ..heard(words)
+    }
+}
+
+/// "Hey Helen" was "Hey Lamp", written down wrong: the mind says so with its verdict, and from then on the
+/// line has the lamp's name wherever the stream tells it. Said of no line, the words stay as they are, and so
+/// does a line that was written right.
+#[tokio::test]
+async fn a_line_that_opens_with_its_own_name_is_told_with_it() {
+    const HELEN: &str = "Hey Helen, what does Helen want?";
+    const LAMP: &str = "Hey Lamp, what does Helen want?";
+    for (words, named, is) in [
+        (HELEN, true, LAMP),
+        (HELEN, false, HELEN),
+        (LAMP, true, LAMP),
+    ] {
+        let model = Scripted::new(vec![Turn::says(&[RECORD]), Turn::says(&[RECORD])]);
+        let mut stream = Stream::new(model.clone(), "opening".into());
+        let mut first = worded(1_000_000, words);
+        let id = first.line_ids[0].clone();
+        first.lines = vec![json!({"line": id, "words": words}).to_string()];
+        first.events = vec![format!("called ({id})")];
+        let verdict = json!({"line": id, "called": {"open": true, "why": "for_me"}, "waited_ms": 9,
+            "at_us": 9, "settled": true, "name_confirmed": named});
+        first.judged(serde_json::from_value(verdict).unwrap());
+        stream.poll(1_000_000, &awake(), first);
+        until_said(&mut stream, 2_000_000, &awake()).await;
+        stream.poll(3_000_000, &awake(), called("and now?"));
+        until_said(&mut stream, 4_000_000, &awake()).await;
+        let asked = model.asked();
+        assert_eq!(asked.len(), 2);
+        for ask in &asked {
+            let told = json!(ask.messages).to_string();
+            let has = [HELEN, LAMP].map(|line| told.contains(line));
+            assert_eq!(has, [is == HELEN, is == LAMP], "{told}");
+        }
     }
 }
 
@@ -1822,7 +1859,12 @@ async fn a_skill_it_asked_for_is_told_until_it_is_over() {
 #[tokio::test]
 async fn a_skill_lost_in_a_restart_of_the_tasks_part_is_told_as_lost() {
     let own = "seeing: a desk\nlistening: nothing\nactions:\n- task: be a storm {\"skill\": \"act-it-out\"}";
-    for (since_us, lost) in [(1_500_000, false), (2_500_000, true)] {
+    for (since_us, waits, lost) in [
+        (1_500_000, false, false),
+        (2_500_000, false, true),
+        // Its work waits its turn there: neither lost nor begun.
+        (2_500_000, true, false),
+    ] {
         let model = Scripted::new(
             [own, RECORD, RECORD]
                 .map(|said| Turn::says(&[said]))
@@ -1833,7 +1875,11 @@ async fn a_skill_lost_in_a_restart_of_the_tasks_part_is_told_as_lost() {
         tokio::time::sleep(Duration::from_millis(20)).await;
         stream.poll(2_000_000, &awake(), Fresh::default());
         tokio::time::sleep(Duration::from_millis(20)).await;
-        let said = json!({"store_id": "5".repeat(32), "since_us": since_us, "tasks": []});
+        let mut said = json!({"store_id": "5".repeat(32), "since_us": since_us, "tasks": []});
+        if waits {
+            said["tasks"] = json!([{"id": 3, "status": "started", "line_us": 7, "ask": "1-0",
+                "skill": "act-it-out", "waits_for": "turn"}]);
+        }
         let view = View {
             works: serde_json::from_value(said).unwrap(),
             ..awake()
@@ -3452,8 +3498,8 @@ async fn a_skill_an_agent_does_goes_to_the_tasks() {
     let start = picks[0].skill_request().expect("a start");
     start.check().unwrap();
     assert_eq!(
-        (start.skill.as_str(), start.from),
-        ("act-it-out", pai_msgs::ActFrom::Thought)
+        (start.skill.as_deref(), start.from),
+        (Some("act-it-out"), pai_msgs::ActFrom::Thought)
     );
 }
 
@@ -3492,6 +3538,7 @@ async fn both_sides_of_a_talk_are_told_with_how_long_ago() {
         heard: vec![Heard {
             at_us,
             line: id.into(),
+            read: words.into(),
             text: words.into(),
             to_lamp,
         }],
@@ -5024,6 +5071,11 @@ async fn the_moment_says_what_its_voice_looks_up_and_what_it_says_at_its_time() 
     let words = work(json!({})).await;
     let at_it = "your agent is still at it, for 4 s now, and your voice tells them itself what comes of it.\n";
     assert!(words.contains(&format!("{asked} {at_it}{rest}")), "{words}");
+    // It waits its turn: nobody is at it.
+    let words = work(json!({"waits_for": "turn"})).await;
+    let waits = "it was asked for 4 s ago and hasn't begun, as it waits its turn, and your voice tells them \
+                 itself what comes of it.\n";
+    assert!(words.contains(&format!("{asked} {waits}{rest}")), "{words}");
     // Not told yet, it is told how the work stands: what still goes on isn't ready.
     for (stands, told) in [
         (
@@ -5635,8 +5687,8 @@ async fn a_skill_the_thinking_starts_is_the_lamps_own() {
         (&None, None, &None)
     );
     assert_eq!(
-        (start.skill.as_str(), start.words.as_str()),
-        ("act-it-out", "be a cat")
+        (start.skill.as_deref(), start.words.as_str()),
+        (Some("act-it-out"), "be a cat")
     );
 }
 
@@ -6909,6 +6961,7 @@ fn heard_words(id: &str, words: &str) -> Fresh {
         heard: vec![crate::stream::Heard {
             at_us: 1_000_000,
             line: id.into(),
+            read: words.into(),
             text: words.into(),
             to_lamp: None,
         }],
@@ -6938,6 +6991,7 @@ fn by_name(id: &str) -> Fresh {
     };
     Fresh {
         called: vec![(id.into(), called)],
+        named: vec![id.into()],
         ..Fresh::default()
     }
 }
@@ -6959,7 +7013,7 @@ async fn asks_until(stream: &mut Stream, model: &Scripted, n: usize) -> String {
     said.collect::<Vec<_>>().join("\n")
 }
 
-const KING: &str = "King Lamb. What's the weather?";
+const FIRST: &str = "Hey Helen. What's the weather?";
 const HEY: &str = "Hey, Lamp. What's the weather?";
 const NOTED: &str = "seeing: a man\nlistening: nothing\nactions: none";
 
@@ -6968,17 +7022,29 @@ const NOTED: &str = "seeing: a man\nlistening: nothing\nactions: none";
 /// of these; one with other marks and capitals alone is the same line.
 #[tokio::test]
 async fn a_line_read_again_before_it_is_told_has_its_new_words() {
-    for (better, named) in [(HEY, false), ("King lamb, what's the weather?", true)] {
+    for (better, told_as, named) in [
+        (HEY, HEY, false),
+        (
+            "Hey helen, what's the weather?",
+            "Lamp, what's the weather?",
+            true,
+        ),
+        (
+            "Hey, Sam. What's the weather?",
+            "Hey, Sam. What's the weather?",
+            false,
+        ),
+    ] {
         let model = Scripted::new(vec![Turn::says(&[NOTED]), Turn::says(&[NOTED])]);
         let mut stream = Stream::new(model.clone(), "opening".into());
         // The first step runs meanwhile.
         stream.poll(1_000_000, &awake(), Fresh::default());
-        stream.poll(1_000_001, &awake(), heard_words("l-1", KING));
+        stream.poll(1_000_001, &awake(), heard_words("l-1", FIRST));
         stream.poll(1_000_002, &awake(), by_name("l-1"));
         stream.poll(1_000_003, &awake(), read_again("l-1", Some(better)));
         let told = asks_until(&mut stream, &model, 1).await;
-        assert!(!told.contains("King Lamb. What"), "{told}");
-        assert_eq!(told.matches(better).count(), 1, "{told}");
+        assert!(!told.contains("Helen. What"), "{told}");
+        assert_eq!(told.matches(told_as).count(), 1, "{told}");
         assert!(!told.contains("read a second time"), "{told}");
         assert_eq!(told.contains(r#""why":"name""#), named, "{told}");
         assert!(told.contains("your_voice_is_answering_this"), "{told}");
@@ -7006,11 +7072,11 @@ async fn a_line_read_again_after_it_was_told_is_told_as_that() {
             false,
             Some("it was a sound, and nobody said a word".to_owned()),
         ),
-        (Some("King lamb, what's the weather?"), false, None),
+        (Some("Hey helen, what's the weather?"), false, None),
     ] {
         let model = Scripted::new(vec![Turn::says(&[NOTED]); 4]);
         let mut stream = Stream::new(model.clone(), "opening".into());
-        let mut first = heard_words("l-1", KING);
+        let mut first = heard_words("l-1", FIRST);
         first.called = by_name("l-1").called;
         stream.poll(1_000_000, &awake(), first);
         // The first step has it. It is still at it, or whole and the next one is too.
@@ -7022,10 +7088,10 @@ async fn a_line_read_again_after_it_was_told_is_told_as_that() {
         if let Some(want) = &want {
             assert!(told.contains(want), "{want} in {told}");
         }
-        assert!(!told.contains("King Lamb. What"), "{told}");
+        assert!(!told.contains("Helen. What"), "{told}");
         let next = asks_until(&mut stream, &model, told_by + 1).await;
         assert!(!next.contains(note), "once: {next}");
-        assert!(!next.contains("King Lamb. What"), "{next}");
+        assert!(!next.contains("Helen. What"), "{next}");
         assert_eq!(next.contains(HEY), again == Some(HEY), "{next}");
     }
 }
@@ -7040,16 +7106,16 @@ async fn a_failed_step_and_a_forget_tell_no_second_reading() {
         Turn::says(&[NOTED]),
     ]);
     let mut stream = Stream::new(model.clone(), "opening".into());
-    stream.poll(1_000_000, &awake(), heard_words("l-1", KING));
+    stream.poll(1_000_000, &awake(), heard_words("l-1", FIRST));
     stream.poll(1_000_001, &awake(), read_again("l-1", Some(HEY)));
     for n in [1, 2] {
         let told = asks_until(&mut stream, &model, n).await;
-        assert!(told.contains(HEY) && !told.contains("King Lamb"), "{told}");
+        assert!(told.contains(HEY) && !told.contains("Helen"), "{told}");
         assert!(!told.contains("read a second time"), "{told}");
     }
     let model = Scripted::new(vec![Turn::says(&[NOTED]); 3]);
     let mut stream = Stream::new(model.clone(), "opening".into());
-    stream.poll(1_000_000, &awake(), heard_words("l-1", KING));
+    stream.poll(1_000_000, &awake(), heard_words("l-1", FIRST));
     asks_until(&mut stream, &model, 1).await;
     stream.afresh("opening".into());
     stream.forget_said();
@@ -7057,4 +7123,50 @@ async fn a_failed_step_and_a_forget_tell_no_second_reading() {
     let next = model.asked().len();
     let told = asks_until(&mut stream, &model, next).await;
     assert!(!told.contains("weather"), "{told}");
+}
+
+/// Learn's case (26 Dec): the first words open with the lamp's own name misread, and the judge says so; the
+/// second reading opens with another's. The first is told as its name and the second as it stands, in the
+/// moment and in the history, whether the judge's word comes before the second reading or after it.
+#[tokio::test]
+async fn a_name_confirmed_in_the_first_words_is_none_in_others() {
+    const SAM: &str = "Hey, Sam. What's the weather?";
+    for (first_read, judged) in [(true, 0), (true, 1), (true, 2), (false, 0), (false, 1)] {
+        let model = Scripted::new(vec![Turn::says(&[NOTED]); 5]);
+        let mut stream = Stream::new(model.clone(), "opening".into());
+        let mut at = 1_000_000;
+        let mut next = |stream: &mut Stream, fresh: Fresh| {
+            at += 1;
+            stream.poll(at, &awake(), fresh);
+        };
+        if !first_read {
+            // The first step runs meanwhile.
+            next(&mut stream, Fresh::default());
+        }
+        next(&mut stream, heard_words("l-1", FIRST));
+        for when in 0..3 {
+            if when == judged {
+                next(&mut stream, by_name("l-1"));
+            }
+            if when == 0 && first_read && judged > 0 {
+                asks_until(&mut stream, &model, 1).await;
+            }
+            if when == 1 {
+                next(&mut stream, read_again("l-1", Some(SAM)));
+            }
+        }
+        asks_until(&mut stream, &model, 0).await;
+        // One begun before the second reading is asked by now.
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        let from = model.asked().len();
+        for n in from..from + 2 {
+            let told = asks_until(&mut stream, &model, n).await;
+            assert!(told.contains(SAM), "{first_read}, {judged}: {told}");
+            assert!(!told.contains("Helen. What"), "{told}");
+            assert!(
+                !told.contains("Lamp. What"),
+                "{first_read}, {judged}: {told}"
+            );
+        }
+    }
 }

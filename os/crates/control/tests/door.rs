@@ -3214,24 +3214,12 @@ async fn a_tried_runs_say_is_answered_at_once_while_the_voice_holds_its_turn() {
     );
 }
 
-/// #8180 (First's condition): a tried run's `say` is checked as the voice
-/// checks an exact line: one the voice would refuse (empty, blank, over
-/// its bound, a control character) is refused, never counted, so the try
-/// fails (pai-tasks' `SAID_NOTHING`). The bound is the voice's own.
+/// #8180 (First's condition): a tried run's `say` that the lamp wouldn't say (empty, blank, too long, a control character)
+/// is refused, never counted, so the try fails (pai-tasks' `SAID_NOTHING`).
 #[tokio::test]
-async fn a_tried_runs_say_the_voice_would_refuse_fails_the_try() {
-    let most = pai_voice::say::MOST_WORDS_BYTES;
-    assert_eq!(pai_control::protocol::SAY_MAX_BYTES, most);
-    // The line pai-control sends the voice for a computer's exact say.
-    let line = |text: &str| {
-        json!({"skill": "control", "text": text, "expires_in_ms": 30000, "exact": true, "by": "c_1"})
-            .to_string()
-    };
+async fn a_tried_runs_say_the_lamp_would_refuse_fails_the_try() {
+    let most = pai_control::protocol::SAY_MAX_BYTES;
     let refused = ["", "   ", &"a".repeat(most + 1), "one\ntwo"];
-    for text in refused {
-        assert!(pai_voice::say::parse(&line(text)).is_err(), "{text:?}");
-    }
-    assert!(pai_voice::say::parse(&line(&"a".repeat(most))).is_ok());
     let lamp = lamp_made(
         "run-try-say-refused",
         |events| Box::new(pai_control::parts::Lamp::new(events)),

@@ -72,8 +72,7 @@ impl RoomPresence {
     /// one late message never reads as not known.
     pub const LASTS: Duration = Duration::from_secs(3);
     /// A face lost or a voice gone quiet for less than this is someone who
-    /// looked away or paused, not someone who left: the voice's Arrival
-    /// forgives the same 20 s (`crates/voice/src/speak_up.rs`).
+    /// looked away or paused, not someone who left.
     pub const SOMEONE_WITHIN_S: u32 = 20;
     /// `someone_now`'s window: a face or voice within this long is someone
     /// at the lamp now. Past it, nobody is seen now, though `someone` may
@@ -85,7 +84,8 @@ impl RoomPresence {
     /// or 0.10 tall, 5 s"; `offline/presence-sources.txt`, part A).
     pub const NOW_WITHIN_S: u32 = 5;
     /// A sure body holds somebody at most this long after what showed them, their face or their
-    /// voice: a coat on a chair, or a poster, is not someone all night.
+    /// voice: a coat on a chair, or a poster, is not someone all night. Nor is what lies on the lamp's
+    /// pads for longer without moving, a cap or a cloth, a hand.
     pub const BODY_HOLDS_AT_MOST: Duration = Duration::from_secs(600);
 
     /// The newest replaces the one before, once a second, each good for

@@ -17,12 +17,13 @@ lamp's voice, and has no switch. A line with no words is said as one with no wor
 |---|---|---|
 | `mic2/audio` | `pai-voice` today, `pai-sound` later | the sound, with the lamp's own voice taken out, and with each block whether what is left was the lamp's own (`own`, contract 0.266: yes, no or not known). `pai-voice` never says it |
 | `mic1/audio` | `pai-ears` | the plain microphone in the base: the words of a line said while the lamp was silent (below) |
-| `speaker/played` | `pai-sound` | until when the lamp itself sounded |
+| `speaker/played` | `pai-sound` | until when the lamp itself sounded: which microphone a line is read from, and that a voice beside the lamp's words can't be heard to pause in them (below) |
 | `gate/senses` | `pai-gate` | shut, or not said for 1.5 s: it takes nothing in, ends its open line without words, and forgets the sound it holds |
 | `call/verdict` | `pai-mind` | a line called, or a talk going on: which speech to text hears it (below); and that it has a second reading's words |
-| `call/pause` | `pai-mind` | whether the person has finished (contract 0.249) |
+| `call/pause` | `pai-mind` | whether the person has finished (contract 0.249), and which words are theirs where others talk on (contract 0.331) |
 | `world/state` | `pai-world` | whether a talk with the lamp is open: who hears the next line |
-| `name/heard` | `pai-name` | something like the lamp's name in the open line: it is read again from its pause on, or at once if it pauses |
+| `ears/level` | `pai-ears` | how loud a line was over the room's own quiet |
+| `name/heard` | `pai-name` | something like the lamp's name in the open line: it is read again from its pause on, or at once if it pauses. In a line that was open already, somebody calls beside a voice that goes on (below) |
 | `stop/heard` | `pai-stop` | a "stop" or "wait" over something of the lamp's: its sound is read by itself ([contract 0.356](contract/0.356.md)) |
 | `mic2/over_voice` | `pai-sound` | what is said over the lamp's voice (below), and the sound such a word was heard in |
 | `relay/near` | `pai-cloud` | where the relay has a nearer server for speech to text (contract 0.309, below) |
@@ -48,7 +49,7 @@ acts on those; only the comparison reads them.
 | `person_sure` | `pai-hear`, from `pai-ears` | nobody |
 | `sound.for_ms`, `sound.heard_by`, `sound.early` | `pai-hear` | `pai-voice` |
 | `sound.voice`, whose voice it was | `pai-hear`, from `pai-same-voice` | `pai-voice` |
-| `sound.over_room_db` | whoever needs it, from `ears/level` | `pai-voice` copies it |
+| `sound.over_room_db` | `pai-hear`, from `ears/level`: the loudest 100 ms of the line over the room's own quiet, by when they sounded, so a single short word has it too. Absent where the lamp itself spoke | `pai-voice` copies it |
 | `called` | `pai-mind`, on `call/verdict`. `pai-hear` always says "not called" | `pai-voice` |
 | `who`, `face`, `faced` | `pai-world`, which has the faces and their times | `pai-voice` joins them |
 | `care`, `harm` | `pai-hear`, by the one check all programs share (`pai-care`); `pai-mind` checks again and answers | `pai-voice`, by the same check |
@@ -68,8 +69,9 @@ acts on those; only the comparison reads them.
    message, of which Parakeet kept 0.12 s: "Hey Lamp" was lost, and no answer ever reached the end.
    If nobody speaks after that, these are the line's words, and nothing is asked for a second time.
 4. **It ends** when the mind says the person has finished. When it says they haven't, no quiet ends the line, however
-   long. While it has said nothing, the line stays open for as long as it does at most by its sound (1.5 s): a model
-   that hangs said nothing for 8 s, and nor did the lamp. With no words, no mind, or a mind that can't say, how it sounded decides: Smart Turn, or the quiet alone.
+   long. While it says that it is asking (`asked`, [contract 0.377](contract/0.377.md)), the line waits for the
+   answer: a model that takes a moment cuts nobody off. While it has said nothing at all, the line stays open for as long
+   as it does at most by its sound (1.5 s). With no words, no mind, or a mind that can't say, how it sounded decides: Smart Turn, or the quiet alone.
    Whether there is a mind to ask, `pai-hear` sees by who reads its lines. Beside the old voice nobody does.
 5. **Its words** are said on the final line as soon as they are there. **Each line stands for itself:** a
    later line never waits for an earlier one's words.
@@ -83,6 +85,22 @@ open, and as long for the words of a whole line; else the relay's own address is
 doesn't tell its last words, is a live reading that failed, as in 6. Each time it is left alone until the relay has
 been asked again. Only the relay's own address gives way to it, never one the settings pin elsewhere. How a program
 reads `relay/near` and leaves a server that failed is one piece for all three that use it (`pai_ipc::near`).
+
+## Called beside a radio, or while others talk
+
+Then the line is open since before the call and grows quiet for nobody, so no pause ends what the caller says (contract
+[0.331](contract/0.331.md)).
+
+1. **`name/heard` in an open line, too late to be its opening:** somebody was speaking already. From the name on Nova hears
+   along on a connection of its own ([since_name.rs](../crates/hear/src/since_name.rs)) and says when each word was spoken.
+2. **The mind is asked whose words they are** (`hearing/line` with `since_name`), one question at a time, with more words each time.
+   With them goes whether another voice speaks by now than the one that called (`another_voice`), once `pai-same-voice` could tell.
+3. **Once it says where the caller's words end** (`call/pause` with `theirs`), the line is cut there
+   ([called_beside.rs](../crates/hear/src/ear/called_beside.rs)): what came before, the caller's, and what goes on beside them.
+4. **What goes on** is told as `goes_on` until it ends. An answer doesn't wait for it. While the lamp itself sounds, hearing nothing
+   of that voice is no pause: the canceller takes a softer one out with the lamp's.
+
+A voice that begins only after the name is not in this yet.
 
 ## The lamp's own voice
 

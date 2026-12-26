@@ -641,7 +641,6 @@ impl Real {
             withheld: None,
             forgot_us: None,
             drawn: None,
-            work: None,
             piece: None,
             said_us: None,
             caller: None,
@@ -1276,10 +1275,10 @@ impl Lamp for Real {
         }
     }
 
-    fn devices_down(&mut self, kind: &str, data: &Value, now_ms: u64) -> bool {
+    fn devices_down(&mut self, kind: &str, data: &Value) -> bool {
         match (self.devices.as_mut(), self.bus.as_ref()) {
             (Some(link), Some(bus)) => {
-                link.down(bus, kind, data, now_ms);
+                link.down(bus, kind, data);
                 true
             }
             _ => false,

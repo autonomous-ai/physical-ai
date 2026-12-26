@@ -67,6 +67,13 @@ impl Nearer {
     }
 }
 
+impl std::fmt::Debug for Service {
+    /// Never its key, nor its address, which may hold one.
+    fn fmt(&self, to: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        to.write_str("speech to text")
+    }
+}
+
 impl Service {
     /// The same service at the nearer server, while one is named that hasn't failed.
     pub fn nearer(&self) -> Option<(Self, Nearer)> {

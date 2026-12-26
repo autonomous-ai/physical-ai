@@ -62,7 +62,8 @@ pub fn asks_on() -> bool {
         .with(std::cell::Cell::get)
         .unwrap_or_else(|| pai_env::var(ASKS_ENVIRONMENT).as_deref() == Ok("on"))
 }
-#[cfg(test)]
+/// For this test's thread alone; another crate's test too, with the `share-fixture` feature.
+#[cfg(any(test, feature = "share-fixture"))]
 pub fn set_asks_here(on: Option<bool>) {
     ASKS_OVERRIDE.with(|slot| slot.set(on));
 }

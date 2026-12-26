@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # native-sim-bundle.sh BIN_DIR OS_ARCH OUT_DIR: packs the binaries and built-in skills of the native virtual lamp, and what
-# native-sim.sh needs to fetch its agent (OpenClaw's lockfile, lamp-mcp's source; pai-tasks and pai-voice built with
+# native-sim.sh needs to fetch its agent (OpenClaw's lockfile, lamp-mcp's source; pai-tasks and the voice's programs built with
 # sim-paths and the forwarder example), into OUT_DIR/lamp-sim-OS_ARCH.tar.gz (and its .sha256), then runs the unpacked bundle with the
 # developer kit and says its size and start time. Used by .github/workflows/lampos-sim-bundle.yml.
 set -euo pipefail
@@ -48,7 +48,7 @@ pack() {
   (cd "$out" && { sha256sum "$asset.tar.gz" 2>/dev/null || shasum -a 256 "$asset.tar.gz"; } > "$asset.tar.gz.sha256")
 }
 platform=${name#lamp-sim-}
-pack voice "$platform" pai-voice pai-same-voice
+pack voice "$platform" pai-sound pai-speak pai-hear pai-turn-end
 pack full "$platform" pai-memory
 
 # The bundle as a developer gets it: unpacked elsewhere, nothing from the build beside it. (Silent: nobody listens here, and no voice model is fetched.)

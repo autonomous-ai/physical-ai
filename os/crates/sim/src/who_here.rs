@@ -22,24 +22,9 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// The voice's word that it has eyes to ask (`pai-voice`'s `known_faces::ENVIRONMENT`; the simulator does not link the voice): its
-/// presence turns the face asks on, and its value, the old socket's path, is no longer read (#10152).
-pub const ENVIRONMENT: &str = "PAI_EYES_WHO_SOCKET";
-
-/// The voice's environment without the eyes, for a run where recognition did not start: told of eyes nothing serves, the voice would
-/// offer `remember_my_face`, `forget_my_face` and "who is there" and each would fail.
-pub fn not_told(set: &mut Vec<(String, String)>) {
-    set.retain(|(name, _)| name != ENVIRONMENT);
-}
-
 /// The folder the prints are in, under the lamp's folder.
 pub fn folder(dir: &Path) -> PathBuf {
     dir.join("faces")
-}
-
-/// What the voice is told in [`ENVIRONMENT`]: the old socket's path, which nothing serves; the voice asks the run's bus.
-pub fn socket_of(dir: &Path) -> PathBuf {
-    folder(dir).join("who.sock")
 }
 
 /// `pai-sim forget-faces DIR`: removes every print, name and file `--faces=who` kept. Nothing else of the lamp's folder is touched.
@@ -678,18 +663,6 @@ mod tests {
             ask(&mut recognition, &root, r#"{"known_wait":null}"#, 0.5).contains("not_understood")
         );
         let _ = std::fs::remove_dir_all(root);
-    }
-
-    #[test]
-    fn a_voice_whose_recognition_did_not_start_is_not_told_of_a_socket() {
-        let pair = |name: &str, value: &str| (name.to_owned(), value.to_owned());
-        let mut set = vec![
-            pair("PAI_BUS", "on"),
-            pair(ENVIRONMENT, "/d/faces/who.sock"),
-            pair("PAI_SAY", "on"),
-        ];
-        not_told(&mut set);
-        assert_eq!(set, vec![pair("PAI_BUS", "on"), pair("PAI_SAY", "on")]);
     }
 
     #[test]
