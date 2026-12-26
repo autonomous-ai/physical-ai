@@ -5833,7 +5833,7 @@ fn who_comes_as_another_leaves_has_not_said_their_line() {
             } else {
                 ("f3", "no")
             };
-            let faces = [face_json(face, 0.3, true, Some(mouth))];
+            let faces = [lips_json(face, 0.3, true, mouth, now)];
             run.feed(Input::Faces, "eyes", now, json!({ "faces": faces }));
         }
     }
@@ -5850,6 +5850,66 @@ fn who_comes_as_another_leaves_has_not_said_their_line() {
     assert_eq!((heard.face.as_deref(), heard.person), (Some("f1"), None));
     // For the stay it is one person, as a face lost and found again is.
     assert_eq!(view.here.unwrap().since_us, T0);
+}
+
+/// Rebrand, #12964: Ana speaks for 4 s and leaves view in the middle of it, and one other face comes.
+/// Her stay goes on with it, which is a guess, and no reason to give it her words: only the eyes'
+/// own word that it is her again is.
+#[test]
+fn who_comes_as_somebody_leaves_did_not_say_their_words() {
+    let known = |face: &str, person: &str| {
+        vec![crate::known::KnownFace {
+            face: face.into(),
+            person: person.into(),
+        }]
+    };
+    let (ana, bo) = ("p-0123456789abcdef", "p-fedcba9876543210");
+    let told = |comes: Option<&str>| {
+        let mut run = Replay::new();
+        run.presence(T0 - S, true, 0);
+        let line = |whole: bool| {
+            let mut line = json!({"line": "l-1", "final": whole, "called": {"open": false},
+                "start_us": T0, "opened": "person"});
+            if whole {
+                line["words"] = json!("I'm off, see you later");
+                line["sound"] = json!({"for_ms": 4_000});
+            }
+            line
+        };
+        run.feed(Input::HearingLine, "hear", T0, line(false));
+        for fifth in 0..=22 {
+            let at = T0 + fifth * 200 * MS;
+            at_the_line(&mut run, "l-1", "speaking", T0, at.min(T0 + 4 * S));
+            // The first second is read at 2 s, and nothing after it.
+            let mouth = |mouth: &'static str| if fifth < 10 { "unknown" } else { mouth };
+            let mut faces = vec![lips_json("f2", 0.4, false, mouth("no"), T0 + S)];
+            match fifth {
+                0..=10 => faces.push(lips_json("f1", 0.2, true, mouth("yes"), T0 + S)),
+                13.. => faces.push(face_json("f3", 0.2, true, Some("no"))),
+                _ => {}
+            }
+            run.presence(at, true, 0);
+            run.feed(Input::Faces, "eyes", at, json!({ "faces": faces }));
+            run.world.known_faces(match (fifth, comes) {
+                (0..=10, _) => known("f1", ana),
+                (17.., Some(person)) => known("f3", person),
+                _ => vec![],
+            });
+        }
+        let over = T0 + 4_500 * MS;
+        run.feed(Input::HearingLine, "hear", over, line(true));
+        assert_eq!(run.counts.unreadable, 0);
+        let list = run.world.view(over, false).happened.unwrap();
+        let mut lines = list.entries.into_iter().filter_map(|entry| entry.heard);
+        let line = lines.next().unwrap();
+        (line.face, line.who, line.person)
+    };
+    // She has left: her place is somebody else's now.
+    for comes in [Some(bo), None] {
+        assert_eq!(told(comes), (Some("f1".into()), None, None), "{comes:?}");
+    }
+    let again = (Some("f3".into()), Some(1), Some(ana.into()));
+    assert_eq!(told(Some(ana)), again);
 }
 
 /// Whoever the eyes saw saying it is the eyes' to follow: with nobody seen any more they are gone as

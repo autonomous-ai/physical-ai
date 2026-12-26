@@ -453,21 +453,26 @@ impl Grown {
         }
     }
 
-    /// The faces in view, nearest first, each with how its lips fit the sound. One taken for a lost face by
-    /// the time alone goes on with that one's stay, and has said none of its words.
+    /// The faces in view, nearest first, each with how its lips fit the sound.
     pub(crate) fn mouths(&self) -> Vec<Mouth> {
         let faces = self.faces.iter().flat_map(|(_, faces)| faces);
-        let itself = |id: &str| {
-            let kept = self.kept(id).filter(|kept| kept.guessed)?;
-            Some(kept.face.clone())
-        };
         faces
-            .map(|face| Mouth {
-                id: face.id.clone(),
-                track: itself(&face.id).unwrap_or_else(|| face.track.clone()),
-                lips: face.lips,
+            .filter_map(|face| {
+                Some(Mouth {
+                    id: face.id.clone(),
+                    face: self.kept(&face.id)?.face.clone(),
+                    lips: face.lips,
+                })
             })
             .collect()
+    }
+
+    /// Which of the lamp's people `face` is, by what the eyes say of it: another of their faces when a
+    /// name or a print said so, and never by a guess.
+    pub(crate) fn whose(&self, face: &str) -> String {
+        let kept = self.tracks.iter().find(|kept| kept.face == face);
+        let told = kept.filter(|kept| !kept.guessed).map(|kept| &kept.track);
+        told.map_or(face, String::as_str).to_owned()
     }
 
     /// The start of the eyes' publisher a look came from, and whether it is another than before: that one counts
@@ -693,17 +698,16 @@ impl Grown {
             return;
         }
         let (face, track) = (now.face.clone(), before.track.clone());
-        if now.track == track {
-            for kept in self.tracks.iter_mut().filter(|kept| kept.face == face) {
-                kept.guessed = false;
-            }
-        }
         self.goes_on_as(&face, &track);
     }
 
-    /// `face` is told as `track` from now on. Their stay goes on if they were away for less than
-    /// [`STAY_US`]. Not while that one is in view: two faces in one look are two people.
+    /// `face` is told as `track` from now on, by a name or a print: a guess that said so already is none
+    /// any more. Their stay goes on if they were away for less than [`STAY_US`]. Not while that one is
+    /// in view: two faces in one look are two people.
     fn goes_on_as(&mut self, face: &str, track: &str) {
+        for kept in &mut self.tracks {
+            kept.guessed &= kept.face != face || kept.track != track;
+        }
         let Some(now) = self.tracks.iter().find(|kept| kept.face == face) else {
             return;
         };
@@ -1340,8 +1344,9 @@ impl World {
     /// The line being said, and who the eyes see saying it so far.
     pub(crate) fn who_speaks(&mut self, now_us: u64) {
         if let Some((line, start_us, paused_us)) = self.signals.being_said() {
+            let whose = |face: &str| self.grown.whose(face);
             self.mouths
-                .saying(&line, start_us, paused_us.unwrap_or(now_us));
+                .saying(&line, start_us, paused_us.unwrap_or(now_us), whose);
         }
     }
 
@@ -1354,13 +1359,15 @@ impl World {
         }
         let spoke_us = line.sound.map(|sound| u64::from(sound.for_ms) * 1_000);
         let end_us = spoke_us.map_or(at_us, |spoke| line.start_us.saturating_add(spoke));
-        if let Some((face, who)) = line.face.clone().zip(line.who) {
-            self.mouths.said(&line.line, SaidBy::Face(face, who));
+        if let Some(face) = line.face.clone() {
+            let by = SaidBy::Face(face, line.who);
+            self.mouths.said(&line.line, line.start_us, end_us, by);
         } else if line.r#final {
-            self.mouths.saying(&line.line, line.start_us, end_us);
+            let whose = |face: &str| self.grown.whose(face);
+            self.mouths.saying(&line.line, line.start_us, end_us, whose);
         }
         if let Some(SaidBy::Face(face, who)) = self.mouths.said_by(&line.line) {
-            (line.face, line.who) = (Some(face.clone()), Some(*who));
+            (line.face, line.who) = (Some(face.clone()), *who);
         }
         line.faced |= line.r#final && self.mouths.faced(line.start_us, end_us);
     }
@@ -1371,7 +1378,7 @@ impl World {
         if let Some(line) = signals.line.as_mut()
             && let Some(SaidBy::Face(face, who)) = self.mouths.said_by(&line.line)
         {
-            (line.face, line.who) = (Some(face.clone()), Some(*who));
+            (line.face, line.who) = (Some(face.clone()), *who);
         }
         signals
     }
