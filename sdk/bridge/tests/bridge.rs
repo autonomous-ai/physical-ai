@@ -1534,6 +1534,55 @@ async fn a_lamp_without_pai_actions_lists_and_refuses() {
     );
 }
 
+/// The lasting light a program publishes on `light/command` is asked of `pai-act`, whole, and a no
+/// is told to the program, with its why.
+#[tokio::test]
+async fn a_programs_lasting_light_is_asked_and_a_no_is_told() {
+    use pai_msgs::{ActAskReply, Light, LightShow};
+    let lamp = Lamp::start(|bus, _| {
+        let declared = LightShow::declaration();
+        let mut show = bus
+            .publisher_declared(LightShow::TOPIC, &declared, "light")
+            .unwrap();
+        show.publish_json(pai_bus::monotonic_us(), &json!({}))
+            .unwrap();
+    })
+    .await;
+    let mut answers = [
+        json!({"turn": "given", "result": {}}),
+        json!({"turn": "refused", "why": "bad_request"}),
+    ]
+    .into_iter();
+    let act = pai_ipc::private_call::fake_server(
+        &lamp.root.join("bus"),
+        (ActAskReply::SERVICE, ActAskReply::STEM),
+        "pai-act.service",
+        2,
+        move |_| answers.next(),
+    );
+    let mut client = Client::connect(&lamp).await;
+    client.send(advertise(1, Light::TOPICS[0], None)).await;
+    let light = |on: bool| json!({"on": on, "colour": "warm", "level": 2});
+    client.publish(1, light(false)).await;
+    // Once the first is asked: of two that come together only the newer is.
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    client.publish(1, light(true)).await;
+    assert_eq!(
+        status(&mut client).await,
+        "light/command: refused: bad_request"
+    );
+    let asked = act.join().unwrap();
+    let args: Vec<_> = asked.iter().map(|ask| &ask["action"]["args"]).collect();
+    assert_eq!(
+        args,
+        [
+            &json!({"light": light(false)}),
+            &json!({"light": light(true)})
+        ]
+    );
+    assert!(lamp.bus.latest(Light::TOPICS[0]).unwrap().is_none());
+}
+
 /// `camera/image` said now as `publisher` says it, for `path` of `size`,
 /// captured 5 ms before: its stamp.
 fn say_image(publisher: &mut pai_bus::Publisher, path: &Path, size: (u32, u32)) -> f64 {

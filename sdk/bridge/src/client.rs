@@ -704,10 +704,31 @@ impl Client {
                         .err()
                         .map(|why| format!("{}: {why}", publisher.topic()))
                 }
-                Ok(value) => publisher
-                    .publish_json(pai_bus::monotonic_us(), &value)
-                    .err()
-                    .map(|error| format!("{}: {error}", publisher.topic())),
+                Ok(value) => {
+                    // The lasting light is `pai-act`'s to ask too, but for an older lamp's.
+                    let asked = if publisher.topic() == pai_msgs::Light::TOPICS[0] {
+                        let out = self.out.clone();
+                        let tell = Box::new(move |why: &str| {
+                            let why = format!("{}: {why}", pai_msgs::Light::TOPICS[0]);
+                            let said = wire::status(wire::WARNING, &why).to_string();
+                            // A program that doesn't read holds no other's light up.
+                            let _ = out.try_send(Out::protocol(Message::text(said)));
+                        });
+                        let root = self.shared.config.bus.root();
+                        self.shared.lasting.take(root, &value, tell)
+                    } else {
+                        Ok(false)
+                    };
+                    match asked {
+                        Ok(true) => None,
+                        Ok(false) => publisher
+                            .publish_json(pai_bus::monotonic_us(), &value)
+                            .err()
+                            .map(|error| error.to_string()),
+                        Err(why) => Some(why),
+                    }
+                    .map(|why| format!("{}: {why}", publisher.topic()))
+                }
             },
         };
         if let Some(fault) = fault {

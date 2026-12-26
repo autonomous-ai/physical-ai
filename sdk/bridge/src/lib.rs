@@ -164,6 +164,8 @@ pub(crate) struct Shared {
     pub dancing: dance::Dancing,
     /// The program's gesture that plays now ([`gestures`]).
     pub(crate) gestures: Arc<gestures::Book>,
+    /// The lasting light programs ask for ([`light`]).
+    pub(crate) lasting: light::Lasting,
     /// This run's id, `sessionId` in `serverInfo`.
     pub session: String,
     /// The deployed apps.
@@ -187,6 +189,7 @@ impl Shared {
             slow: slow::Jobs::default(),
             dancing: dance::Dancing::default(),
             gestures: Arc::default(),
+            lasting: light::Lasting::default(),
             session,
             apps: apps::Apps::default(),
             lamp,
