@@ -264,6 +264,20 @@ impl To {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NoAnswer(pub String);
 
+impl NoAnswer {
+    /// It answered, with another word than those asked for.
+    const ANOTHER_WORD: &str = "another word";
+    /// It was over with no word at all.
+    const NOTHING_WRITTEN: &str = "nothing written";
+    /// It asked for an act.
+    const A_CALL: &str = "a call";
+
+    /// Whether the model answered, though with nothing that can be used: it is in reach.
+    pub fn in_reach(&self) -> bool {
+        [Self::ANOTHER_WORD, Self::NOTHING_WRITTEN, Self::A_CALL].contains(&self.0.as_str())
+    }
+}
+
 /// "voice A", "voice B" …, in the order they are first told.
 #[derive(Default)]
 struct Voices(HashMap<String, usize>);
@@ -428,7 +442,7 @@ pub async fn ask(model: &dyn Model, heard: &Heard) -> Result<To, NoAnswer> {
             To::Own => heard.sounds.stop && heard.saying.is_some(),
             to => heard.sounds.stop || to.asks().is_none(),
         })
-        .ok_or_else(|| NoAnswer("another word".into()))
+        .ok_or_else(|| NoAnswer(NoAnswer::ANOTHER_WORD.into()))
 }
 
 /// Only after the call is known to be for the lamp. Asking about spelling
@@ -471,7 +485,7 @@ pub async fn finished(
     match one_word(model, ask).await?.to_ascii_lowercase().as_str() {
         word if yes.contains(&word) => Ok(true),
         word if word == no => Ok(false),
-        _ => Err(NoAnswer("another word".into())),
+        _ => Err(NoAnswer(NoAnswer::ANOTHER_WORD.into())),
     }
 }
 
@@ -490,10 +504,10 @@ pub(crate) async fn one_word(model: &dyn Model, ask: Ask) -> Result<String, NoAn
             Piece::Done => {
                 return match first_word(&text, true) {
                     Some(word) => Ok(word.to_owned()),
-                    None => Err(NoAnswer("nothing written".into())),
+                    None => Err(NoAnswer(NoAnswer::NOTHING_WRITTEN.into())),
                 };
             }
-            Piece::Calls(_) => return Err(NoAnswer("a call".into())),
+            Piece::Calls(_) => return Err(NoAnswer(NoAnswer::A_CALL.into())),
             Piece::Failed(why) => return Err(NoAnswer(why)),
             Piece::UsageLimit(_) => return Err(NoAnswer(crate::model::USAGE_LIMIT_WHY.into())),
         }
@@ -981,6 +995,7 @@ mod tests {
             let said = finished(&*model, &logo(), waited, ms(1_100)).await;
             let answer = answer.map_err(|why: &str| NoAnswer(why.into()));
             assert_eq!(said, answer, "{pieces:?}");
+            assert!(said.err().is_none_or(|why| why.in_reach()), "{pieces:?}");
             let asked = &model.asked()[0];
             let (question, silence) = match waited {
                 [] => (AT_A_PAUSE, ""),
@@ -990,6 +1005,13 @@ mod tests {
             assert_eq!(asked.words, told(&logo()) + silence);
             assert!(asked.tools.is_empty());
         }
+    }
+
+    #[tokio::test]
+    async fn a_model_that_broke_off_is_out_of_reach() {
+        let model = Scripted::new(vec![Turn::says(&[]).ending(End::Failed)]);
+        let why = finished(&*model, &logo(), &[], Duration::ZERO).await;
+        assert!(!why.unwrap_err().in_reach());
     }
 
     #[tokio::test]
