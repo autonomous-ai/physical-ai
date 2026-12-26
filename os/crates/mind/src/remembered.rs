@@ -183,15 +183,20 @@ pub struct Found {
     pub more: Option<bool>,
 }
 
-/// How much of it a [`RECALL`] brought, as the model is told it: memory says that (contract 0.239), and
-/// not told so the lamp asked for the same whole day up to nine times (core-loop-m2, 26 Dec).
-fn how_much(more: Option<bool>, words: bool) -> Option<&'static str> {
-    Some(match (more?, words) {
-        (false, false) => "This is all that memory has of these days.",
-        (false, true) => "This is all that these words find. Other words may find more.",
-        (true, false) => "Memory has more of these days: fewer days, or words, bring the rest.",
-        (true, true) => "These words find more than this: days, or other words, bring the rest.",
-    })
+/// How much of what was asked for a [`RECALL`] brought, as the model is told it: memory says that
+/// (contract 0.239), and not told so the lamp asked for the same whole day up to nine times
+/// (core-loop-m2, 26 Dec). What was kept on a day comes with the day, whatever the words.
+fn how_much(more: bool, words: bool, days: bool) -> &'static str {
+    match (more, words, days) {
+        (false, true, true) => {
+            "This is everything that you were asked to keep on these days, and all of what was said \
+             then that these words find."
+        }
+        (false, false, _) => "This is all that memory has of these days.",
+        (false, true, false) => "This is all that these words find. Other words may find more.",
+        (true, false, _) => "Memory has more of these days: fewer days, or words, bring the rest.",
+        (true, true, _) => "These words find more than this: days, or other words, bring the rest.",
+    }
 }
 
 /// Why nothing came of a [`RECALL`], as the model is told it.
@@ -303,7 +308,8 @@ impl Mind {
             Ok(asked) => asked,
             Err(why) => return json!({"ok": false, "why": why}),
         };
-        let (senses, words) = (self.senses.clone(), !asked.words.is_empty());
+        let senses = self.senses.clone();
+        let (words, days) = (!asked.words.is_empty(), asked.days.is_some());
         let found = tokio::task::spawn_blocking(move || senses.think_back(&asked)).await;
         let found = found.unwrap_or(Err(why::AWAY));
         // Its words are never logged: only of how many days they are.
@@ -314,8 +320,8 @@ impl Mind {
             Ok(found) => {
                 kept.extend(found.kept);
                 let mut told = json!({"ok": true, "found": found.lines});
-                if let Some(how_much) = how_much(found.more, words) {
-                    told["how_much"] = how_much.into();
+                if let Some(more) = found.more {
+                    told["how_much"] = how_much(more, words, days).into();
                 }
                 told
             }
@@ -338,19 +344,25 @@ mod tests {
         }]
     }
 
-    /// The model hears whether what came is all there is, by days and by words; nothing where memory
-    /// didn't say.
+    /// The model hears whether what came is all there is: by days, by words, and by both, where
+    /// everything kept on those days is there whatever the words.
     #[test]
     fn how_much_came_is_told_as_memory_says_it() {
-        assert_eq!(how_much(None, true), None);
-        for (more, words, told) in [
-            (false, false, "all that memory has of these days"),
-            (false, true, "all that these words find"),
-            (true, false, "more of these days"),
-            (true, true, "find more than this"),
+        for (more, words, days, told) in [
+            (false, false, true, "all that memory has of these days"),
+            (false, true, false, "all that these words find"),
+            (
+                false,
+                true,
+                true,
+                "everything that you were asked to keep on these days",
+            ),
+            (true, false, true, "more of these days"),
+            (true, true, false, "find more than this"),
+            (true, true, true, "find more than this"),
         ] {
-            let said = how_much(Some(more), words).unwrap();
-            assert!(said.contains(told), "{more} {words}: {said}");
+            let said = how_much(more, words, days);
+            assert!(said.contains(told), "{more} {words} {days}: {said}");
         }
     }
 
