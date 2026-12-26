@@ -46,7 +46,7 @@ PICK_ANSWERED = "thanks, i will"
 SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", "thought-reply-over",
            "thought-v1-moves", "thought-saw", "thought-feelings", "thought-feeling-acts", "thought-skill", "thought-skill-asked", "thought-skill-twice", "thought-tools",
            "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-lets-go", "thought-finds-thing", "thought-learned",
-           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "setting-not-kept", "power-gone", "made-timers", "made-stories", "made-mutes", "made-updates", "made-settings", "made-settings-more", "made-wishes", "made-new-lamp", "made-stops", "made-forgets", "made-reminders", "made-forgets-more",
+           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "setting-not-kept", "power-gone", "made-timers", "made-stories", "made-mutes", "made-updates", "made-settings", "made-settings-more", "made-setting-row", "made-wishes", "made-new-lamp", "made-stops", "made-forgets", "made-reminders", "made-forgets-more",
            "made-timers-restarted", "made-timers-steps", "made-forgets-restarted", "made-forgets-nothing", "made-gate", "made-arrivals",
            "seam-need-focus", "seam-looks-line", "idle-sitting", "idle-feeling", "idle-shift", "repeat-focus", "repeat-quiet", "repeat-long", "mind-arrives", "mind-bang", "mind-both-know", "mind-quiet-talk", "seam-one-judge", "seam-stand-fold", "seam-offer-yes", "seam-asked-stop",
            "living-heard", "cut-by-sound", "cut-then-go-on", "skill-dance", "skill-dance-stop", "skill-dance-mind-gone", "skill-start", "skill-start-stop", "skill-look", "act-dance", "act-dance-called", "act-dance-stop", "act-dance-wait", "go-on-after-wait", "act-nod-called", "act-asks-doing", "act-two-marks", "answer-noise", "act-added",
@@ -6247,6 +6247,49 @@ def scene_made_settings(messages, report, args, requests):
 
 
 scene_made_settings_more = scene_made_settings
+
+
+
+def scene_made_setting_row(messages, report, args, requests):
+    """No credit for what the lamp said, only what the keeper or the next request shows."""
+    lines = heard_lines(messages)
+
+    def replies(words):
+        return [json.loads(t) for r in requests or [] if asked_last(r, "tool", words.lower())
+                for t in texts(r, newest=True) if t.startswith("{")]
+
+    for number, case in enumerate(the_cases(report, args), 1):
+        kind, words, want = case["kind"], case["words"], case["want"]
+        key = f"{kind} | {number} {words}"
+        line = next((m for m in lines if words.lower() in m.payload["text"].lower()), None)
+        if line is None:
+            one_case(report, key, ["not heard"], "")
+            continue
+        reply = replies(words)
+        seen = str(reply)[:320]
+        if kind == "pace":
+            result = reply[0].get("result", {}) if len(reply) == 1 else {}
+            right = (result.get("value") == want and reply[0].get("ok") is True
+                     and reply[0].get("state") == "done" and not result.get("already"))
+        elif kind == "light":
+            until = min((m.recv_us for m in lines if m.recv_us > line.recv_us), default=float("inf"))
+            was = setting_now(messages, "light", line.recv_us)
+            now = setting_now(messages, "light", min(until, line.recv_us + SETTING_KEPT_US * args.speed))
+            seen = f"{was} -> {now}"
+            right = None not in (was, now) and was != now and light_as_asked(want, was, now)
+        elif kind == "posture":
+            query = replies(case["read"])
+            seen += f" then {query}"
+            right = reply == query == [{"ok": True, "state": "done", "result": {"skills": {"sit-back": want}}}]
+        else:
+            asks = [r for r in requests or [] if r.get("body", r).get("tools") and asked_last(r, "user", case["read"])]
+            kept = [{name for name in ("Teddy", "Captain", "River") if any(
+                f"call them {name.lower()}." in part for t in texts(r) for part in t.splitlines()
+                if part.startswith("- (") or "it still holds:" in part)} for r in asks]
+            seen += f" then {kept}"
+            right = (len(reply) == 1 and reply[0].get("ok") is True and kept
+                     and all(names == ({want} if want else set()) for names in kept))
+        one_case(report, key, [] if right else [f"wanted {want}, got {seen}"], seen)
 
 
 def scene_made_wishes(messages, report, args, requests):

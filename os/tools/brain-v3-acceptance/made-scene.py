@@ -405,6 +405,69 @@ WISHES = ((("call me Captain from now on", "Call them Captain.", "just use my re
           (("talk like a pirate from now on", "Talk to them like a pirate.", "stop being a pirate"),))
 
 
+
+def setting_row(draw):
+    """Five changes of one kind, with extra unscored reads after names and switches."""
+    events, cases = [(4, "arrive"), (7, "sit")], []
+    turns = [{"when": "Heard of the lamp's words", "again": True, "first_ms": 200, "say": "yes"},
+             {"role": "tool", "again": True, "say": "Okay."}]
+
+    def ask(words, tool=None, **args):
+        events.append((13 + (len(events) - 2) * 10, f"say Hey Lamp, {words}."))
+        turn = {"role": "user", "when": words, "first_ms": draw.choice((300, 600, 900))}
+        if tool:
+            turn["calls"] = [{"name": tool, "arguments": args}]
+        else:
+            turn["say"] = "I hear you."
+        if tool == "light":
+            turn["say"] = "Okay."
+        turns.append(turn)
+
+    if draw.number == 1:
+        for words, value in [
+            ("a little slower", "slow"), ("a little faster", "fast"),
+            ("back to your normal speed", "normal"), ("speak more slowly please", "slow"),
+            ("your usual pace again", "normal"),
+        ]:
+            ask(words, "set_setting", name="speech_speed", value=value)
+            cases.append(dict(kind="pace", words=words, want=value))
+    elif draw.number == 2:
+        for words, name, read in [
+            ("call me Teddy", "Teddy", "what time is it"),
+            ("stop calling me Teddy", None, "is it nearly lunchtime"),
+            ("from now on call me Captain", "Captain", "what day is it"),
+            ("no nickname from now on", None, "are you still there"),
+            ("please call me River", "River", "what is two plus three"),
+        ]:
+            if name:
+                ask(words, "from_now_on", text=f"Call them {name}.")
+            else:
+                ask(words, "not_any_more", number=1)
+            ask(read)
+            cases.append(dict(kind="name", words=words, want=name, read=read))
+    elif draw.number == 3:
+        for words, value in [
+            ("make your light blue", "blue"), ("make your light warm", "warm"),
+            ("a little brighter", "brighter"), ("make the light green", "green"),
+            ("a little dimmer", "dimmer"),
+        ]:
+            ask(words, "light", to=value)
+            cases.append(dict(kind="light", words=words, want=value))
+    else:
+        for words, value, read in [
+            ("stop with the posture thing", "off", "is the reminder off"),
+            ("keep an eye on my posture", "on", "is the reminder on again"),
+            ("no posture tips for the rest of today", "off_until_tomorrow", "is it paused for today"),
+            ("start reminding me to sit back again", "on", "are those reminders back"),
+            ("turn off the posture watch", "off", "are you still watching my posture"),
+        ]:
+            ask(words, "turn_skills", skills=["sit-back"], to=value)
+            ask(read, "turn_skills", skills=["sit-back"])
+            cases.append(dict(kind="posture", words=words, want=value, read=read))
+    events.append((events[-1][0] + 11, "end"))
+    return events, turns + [{"again": True, "say": "Okay."}], cases
+
+
 def wishes(draw):
     """Five things asked of the lamp from then on, and three of them taken back, with a question after each: what it was told then."""
     asked, asks = [draw.choice(either) for either in WISHES], list(draw.sample(FIRST_WORDS, 8))
@@ -1040,7 +1103,7 @@ def skills(draw):
         {"again": True, "first_ms": 300, "every_ms": 5, "say": calm}]
 
 
-KINDS = {"timers-whole": timers_whole, "asleep": asleep, "timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "stories": stories, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "updates": updates, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
+KINDS = {"timers-whole": timers_whole, "asleep": asleep, "timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "stories": stories, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "updates": updates, "settings": settings, "settings-more": settings_more, "setting-row": setting_row, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
          "forgets-more": forgets_more, "company": company, "stops": stops, "beside": beside, "touches": touches, "slides": slides, "returns": returns, "skills": skills}
 
 
@@ -1049,7 +1112,7 @@ def make(kind, seed, folder):
     # Asleep there are five things to see, one after another by the number: none is left to luck.
     # Of the timers, whole, twenty.
     draw = int(seed) if kind == "timers-whole" else ASLEEP[(int(seed) - 1) % len(ASLEEP)] if kind == "asleep" else random.Random(f"{kind}-{seed}")
-    if kind == "skills":
+    if kind in ("skills", "setting-row"):
         draw.number = int(seed)
     events, turns, cases, yesterday, thoughts = (*KINDS[kind](draw), None, None)[:5]
     # What is due is told by itself, or with whatever else waits: asked in other words then (`mind::owed`), answered alike.
