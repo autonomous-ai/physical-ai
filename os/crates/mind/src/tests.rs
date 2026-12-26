@@ -10916,8 +10916,7 @@ async fn a_question_whose_answer_had_not_begun_is_told_with_the_next_line() {
             says_end: Some(Went::Did),
             ..Stage::default()
         }
-        .answering(acts::SCHEDULE_CALL, Ok(json!({"ok": true, "result": {}})))
-        .answering(ACTIONS_CALL, Ok(json!({"ok": true, "result": {}})));
+        .answering(acts::SCHEDULE_CALL, Ok(json!({"ok": true, "result": {}})));
         let (stage, room) = (Arc::new(stage), Arc::new(Room::default()));
         let model = Scripted::new(vec![
             Turn::says(&[]).calling(name, args),
