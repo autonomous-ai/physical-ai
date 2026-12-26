@@ -1141,7 +1141,7 @@ impl BusOut {
             while let Ok(Some(line)) = presence.heard.recv(Duration::ZERO) {
                 let counts = if presence.addressed {
                     (line.parse::<CallVerdict>())
-                        .is_ok_and(|verdict| verdict.settled && verdict.called.open)
+                        .is_ok_and(|verdict| verdict.said_aloud_to_the_lamp())
                 } else {
                     (line.parse::<HearingLine>()).is_ok_and(|line| line.said_aloud().is_some())
                 };
@@ -1999,19 +1999,34 @@ mod tests {
         turns.publish_json(3 * s, &held).unwrap();
         look(&mut out, 4 * s, &mut last);
         assert_eq!(last.map(|now| now.someone), Some(false), "{last:?}");
+        // Sent by a computer, or typed: said to it, and by nobody in the room.
+        for why in ["computer", "typed"] {
+            let sent = verdict(json!({"open": true, "why": why}));
+            turns.publish_json(4 * s, &sent).unwrap();
+            look(&mut out, 4 * s + s / 2, &mut last);
+            assert_eq!(last.map(|now| now.someone), Some(false), "{why}: {last:?}");
+        }
         // Said to the lamp: someone, by voice.
         let answered = verdict(json!({"open": true, "why": "for_me"}));
         turns.publish_json(5 * s, &answered).unwrap();
         look(&mut out, 6 * s, &mut last);
-        assert_eq!(
-            last,
-            Some(RoomPresence {
-                someone: true,
-                someone_now: Some(true),
-                nobody_s: 0,
-                by: Some(pai_msgs::SeenBy::Voice),
-            })
-        );
+        let by_voice = Some(RoomPresence {
+            someone: true,
+            someone_now: Some(true),
+            nobody_s: 0,
+            by: Some(pai_msgs::SeenBy::Voice),
+        });
+        assert_eq!(last, by_voice);
+        // A minute later nobody is, until somebody out of its sight says "stop".
+        for at in 7..90 {
+            look(&mut out, at * s, &mut last);
+        }
+        assert_eq!(last.map(|now| now.someone), Some(false), "{last:?}");
+        let mut stop = verdict(json!({"open": false}));
+        stop["kind"] = json!("stop");
+        turns.publish_json(90 * s, &stop).unwrap();
+        look(&mut out, 91 * s, &mut last);
+        assert_eq!(last, by_voice);
         std::fs::remove_dir_all(&root).unwrap();
     }
 

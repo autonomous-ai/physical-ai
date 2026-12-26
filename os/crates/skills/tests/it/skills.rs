@@ -11576,11 +11576,14 @@ fn guard_mode_pauses_under_the_persons_light_until_they_ask_again() {
         say(presence, true);
         say(presence, false);
     };
+    // Each time a line of its own.
+    let begun = std::cell::Cell::new(0);
     let speak = |heard: &mut pai_bus::Publisher| {
+        begun.set(begun.get() + 1);
         let asked = heard
             .publish_json(
                 1,
-                &heard_line("Lamp, keep an eye on things while I'm out", 1),
+                &heard_line("Lamp, keep an eye on things while I'm out", begun.get()),
             )
             .unwrap();
         assert_eq!(asked.delivered, 1, "the words reached pai-skills");

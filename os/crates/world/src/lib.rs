@@ -231,20 +231,28 @@ impl World {
 
     /// A line as it is said and when it is over (`hearing/line`): its time alone.
     fn heard(&mut self, line: &HearingLine, at_us: u64) {
-        if line.said_aloud().is_none() {
-            return;
-        }
-        self.heard_at = Some(at_us);
+        let words = line.said_aloud().is_some();
         if line.r#final {
-            self.line_heard_at = Some(at_us);
-            // Read a second time, it is the same line: judged already, or still waiting.
-            if line.again.is_some_and(|again| again != ReadAgain::Coming) {
-                return;
+            match line.again {
+                // It waits for its judgment from here on, also with no words yet: the second reading
+                // may find what the first one missed, as after a call by name.
+                None | Some(ReadAgain::Coming) if words || line.again.is_some() => {
+                    self.pending.retain(|pending| *pending != line.line);
+                    self.pending.push_back(line.line.clone());
+                    if self.pending.len() > PENDING_MOST {
+                        self.pending.pop_front();
+                    }
+                }
+                // Read a second time and nobody said a word: there is no line to judge.
+                Some(_) if !words => self.pending.retain(|pending| *pending != line.line),
+                // The same line, judged already or still waiting.
+                _ => {}
             }
-            self.pending.retain(|pending| *pending != line.line);
-            self.pending.push_back(line.line.clone());
-            if self.pending.len() > PENDING_MOST {
-                self.pending.pop_front();
+        }
+        if words {
+            self.heard_at = Some(at_us);
+            if line.r#final {
+                self.line_heard_at = Some(at_us);
             }
         }
     }
@@ -252,17 +260,16 @@ impl World {
     /// Whom a line said aloud was for (`call/verdict`), once that is settled.
     fn judged(&mut self, verdict: &CallVerdict, at_us: u64) {
         let line = self.pending.iter().position(|line| *line == verdict.line);
-        let Some(line) = line.filter(|_| verdict.settled) else {
+        let Some((line, to_it)) = line.zip(verdict.to_the_lamp()) else {
             return;
         };
         self.pending.remove(line);
-        self.verdict = Some((at_us, verdict.called.open));
-        match verdict.called.open {
-            true => self.talk.for_the_lamp(at_us),
-            false => {
-                let over = verdict.over.contains(&OverWhat::Words);
-                self.talk.for_somebody_else(at_us, over);
-            }
+        self.verdict = Some((at_us, to_it));
+        if to_it {
+            self.talk.for_the_lamp(at_us);
+        } else {
+            let over = verdict.over.contains(&OverWhat::Words);
+            self.talk.for_somebody_else(at_us, over);
         }
     }
 

@@ -292,6 +292,59 @@ fn a_reminder_said_opens_the_window_for_a_reply() {
     assert!(after.conversation_open);
 }
 
+/// "Stop" and "wait" open no answer, and are said to the lamp all the same: with two in view nobody is
+/// talking to the other, and two in a minute make no busy room.
+#[test]
+fn a_stop_or_a_wait_is_said_to_the_lamp() {
+    for kind in [pai_msgs::CallKind::Stop, pai_msgs::CallKind::Pause] {
+        let mut world = World::new();
+        let two = faces(vec![face("f1", false), face("f2", false)]);
+        world.faces(&two, T0);
+        world.snapshot(T0, false);
+        let quiet = T0 + 301 * S;
+        assert_eq!(world.snapshot(quiet, false).room, Room::Quiet);
+        for (id, at) in [(1, 0), (2, 20)] {
+            let at = quiet + at * S;
+            world.faces(&two, at);
+            world.heard(&heard("stop", true, id), at);
+            let stop = pai_msgs::CallVerdict {
+                kind: Some(kind),
+                ..judged(id, false)
+            };
+            world.judged(&stop, at + S);
+            let now = world.snapshot(at + S, false);
+            assert_eq!((now.talking_to, now.room), (TalkingTo::Lamp, Room::Quiet));
+        }
+    }
+}
+
+/// The first reader found no words in a call, the second did (`pai-hear`): its judgment counts.
+#[test]
+fn a_line_whose_words_only_the_second_reading_found_is_judged() {
+    let mut world = World::new();
+    let two = faces(vec![face("f1", false), face("f2", false)]);
+    world.faces(&two, T0);
+    let line = |id: u64, words: Option<&str>, again: ReadAgain| HearingLine {
+        words: words.map(str::to_owned),
+        again: Some(again),
+        ..heard("", true, id)
+    };
+    world.heard(&line(1, None, ReadAgain::Coming), T0 + S);
+    world.heard(
+        &line(1, Some("what time is it"), ReadAgain::Better),
+        T0 + 2 * S,
+    );
+    world.judged(&judged(1, true), T0 + 3 * S);
+    let now = world.snapshot(T0 + 3 * S, false);
+    assert_eq!(now.talking_to, TalkingTo::Lamp);
+    // Nobody said a word: what comes of it tells nothing of the room.
+    world.heard(&line(2, None, ReadAgain::Coming), T0 + 4 * S);
+    world.heard(&line(2, None, ReadAgain::None), T0 + 5 * S);
+    world.judged(&judged(2, false), T0 + 6 * S);
+    let now = world.snapshot(T0 + 6 * S, false);
+    assert_eq!(now.talking_to, TalkingTo::Lamp);
+}
+
 #[test]
 fn two_people_talking_with_each_other() {
     let mut world = World::new();

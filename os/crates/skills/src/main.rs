@@ -3332,7 +3332,7 @@ fn as_heard(line: &HearingLine, message: &pai_bus::Message) -> Option<pai_bus::M
     let words = line.said_aloud().filter(|_| !line.care)?;
     let speech = (line.r#final || line.until_us.is_some()).then(|| Speech {
         text: words.to_owned(),
-        finished: line.r#final,
+        finished: line.said_whole().is_some(),
         locale: None,
         request: Some(line.start_us),
     })?;
@@ -3341,6 +3341,24 @@ fn as_heard(line: &HearingLine, message: &pai_bus::Message) -> Option<pai_bus::M
     message.header.type_name = Some(Speech::TYPE.to_owned());
     message.payload = serde_json::to_vec(&speech).ok()?;
     Some(message)
+}
+
+/// Whether the finished line `id` is told to the skills for the first time. One read a second time is
+/// said again until the mind has it, and a skill that starts on its words starts once.
+fn first_told(id: &str) -> bool {
+    /// More than are ever being read a second time at once.
+    const LINES_KEPT: usize = 16;
+    static TOLD: Mutex<std::collections::VecDeque<String>> =
+        Mutex::new(std::collections::VecDeque::new());
+    let mut told = TOLD.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    if told.iter().any(|told| told == id) {
+        return false;
+    }
+    if told.len() == LINES_KEPT {
+        told.pop_front();
+    }
+    told.push_back(id.to_owned());
+    true
 }
 
 /// One message to the skills, and the runs it starts, or asks the Policy
@@ -3363,14 +3381,18 @@ fn observe(
         let Ok(line) = message.parse::<HearingLine>() else {
             return;
         };
-        let mut newest = NEWEST_HEARD
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        *newest = (*newest).max(Some(line.start_us));
-        drop(newest);
+        if line.said_aloud().is_some() {
+            let mut newest = NEWEST_HEARD
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            *newest = (*newest).max(Some(line.start_us));
+        }
         let Some(said) = as_heard(&line, message) else {
             return;
         };
+        if line.said_whole().is_some() && !first_told(&line.line) {
+            return;
+        }
         heard = said;
         &heard
     } else {
@@ -7018,7 +7040,7 @@ fn rest_with(last: &mut Sent, bus: &Bus, stops: Stops) -> Option<Stopped> {
     }
 }
 
-/// When the newest line heard began (`hearing/line`), as the main loop read it: the bus keeps no
+/// When the newest line with words in it began (`hearing/line`), as the main loop read it: the bus keeps no
 /// latest of an event topic. Read before each call (#2179).
 static NEWEST_HEARD: Mutex<Option<u64>> = Mutex::new(None);
 
@@ -10349,6 +10371,36 @@ mod tests {
             (true, None),
             "asked by voice"
         );
+    }
+
+    /// A line the better reader reads again is said as final two times and more, until the mind has it:
+    /// a skill is told its finished words once, those that count.
+    #[test]
+    fn a_line_read_a_second_time_is_finished_once_for_a_skill() {
+        let dir = tempfile::tempdir_in("/tmp").unwrap();
+        let bus = Bus::new(dir.path().join("bus")).unwrap();
+        let mut voice = bus
+            .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
+            .unwrap();
+        let mut heard =
+            (bus.subscribe_typed(HearingLine::TOPIC, "test", HearingLine::TYPE)).unwrap();
+        let mut finished = Vec::new();
+        for (words, again) in [
+            ("movie dime", "coming"),
+            ("movie time", "better"),
+            ("movie time", "better"),
+        ] {
+            let line = json!({"line": "l-read-again", "final": true, "called": {"open": false},
+                "start_us": 1, "words": words, "opened": "person", "again": again});
+            voice.publish_json(pai_ipc::monotonic_us(), &line).unwrap();
+            let message = receive(&mut heard, Duration::from_secs(5)).unwrap();
+            let line: HearingLine = message.parse().unwrap();
+            let speech: Speech = as_heard(&line, &message).unwrap().parse().unwrap();
+            if speech.finished && first_told(&line.line) {
+                finished.push(speech.text);
+            }
+        }
+        assert_eq!(finished, ["movie time"]);
     }
 
     /// #5288's gate: a line on `hearing/line`, an event the bus keeps no

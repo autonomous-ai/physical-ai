@@ -1182,6 +1182,22 @@ impl CallVerdict {
     /// from `pai-mind` alone, which judges it, as the lamp's user `pai`.
     pub const WRITERS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-mind.service", "pai")];
 
+    /// Whether the line was said to the lamp, once that is settled; none before. A stop or a wait was,
+    /// though it asks for no answer and so opens nothing (`called.open` is false).
+    pub fn to_the_lamp(&self) -> Option<bool> {
+        let halts = matches!(self.kind, Some(CallKind::Stop | CallKind::Pause));
+        self.settled.then_some(self.called.open || halts)
+    }
+
+    /// Whether somebody in the room said it aloud to the lamp: not one typed, nor a computer's.
+    pub fn said_aloud_to_the_lamp(&self) -> bool {
+        let aloud = !matches!(
+            self.called.why,
+            Some(CalledWhy::Computer | CalledWhy::Typed)
+        );
+        aloud && self.to_the_lamp() == Some(true)
+    }
+
     /// Kept: the newest verdict stays, so a reader that is busy or starts
     /// late still finds the line's. One for each line, and none between.
     pub fn declaration() -> Declaration {
