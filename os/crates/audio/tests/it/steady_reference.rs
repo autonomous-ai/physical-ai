@@ -28,6 +28,7 @@
 use pai_audio::{
     CAPTURE_SAMPLES, CaptureBlock, EchoProcessor, RENDER_SAMPLES, Reference, RenderBlock,
     drift::{Controller, Resampler, TARGET_FRAMES},
+    duplex::own_or_after,
     steady::{HOLD_FRAMES, SteadyReference},
 };
 use std::{collections::VecDeque, f64::consts::PI};
@@ -687,6 +688,58 @@ fn holding_the_echo_makes_no_more_of_the_lamp_a_person() {
     let (steady, _) = taken_for_a_person(Reference::Steady);
     eprintln!("a person's: as given {as_given}, steady {steady}, of {of}");
     assert!(steady <= as_given, "{steady} for {as_given} of {of}");
+}
+
+/// In the moment its echo moves, neither the old place nor the new one explains the lamp's voice, and the canceller lets
+/// it through. By the evidence at one place alone that was somebody else's for longer than a line needs to begin, 60 ms,
+/// and the lamp heard scraps of itself as words. The person who does speak over it is still heard, each time.
+#[test]
+fn a_move_of_its_echo_makes_no_person_of_the_lamp() {
+    let scene = Scene {
+        seconds: 60.0,
+        ..scene(moving_delay, Reference::Steady)
+    };
+    let sound = Sound::new(&scene);
+    let mut echo = EchoProcessor::with_reference(false, scene.reference);
+    let mut voice = VoiceSide::new();
+    let (mut at_one_place, mut looked_for) = (Runs::default(), Runs::default());
+    let mut over = [0usize; OVERLAPS.len()];
+    for block in 0..sound.blocks() {
+        let (render, end) = voice.next(&sound.lamp_pcm, block);
+        echo.render(&render).unwrap();
+        echo.capture(&sound.capture(block), 5).unwrap();
+        let own = echo.whose();
+        let person = (0..5).any(|before| sound.person_talks(end - f64::from(before) * 0.1));
+        let alone = end > WARM_UP && sound.lamp_talks(end) && !person;
+        let evidence = echo.evidence().unwrap();
+        at_one_place.add(alone && own_or_after(&evidence) == Some(false));
+        looked_for.add(alone && own == Some(false));
+        if let Some(at) = OVERLAPS
+            .iter()
+            .position(|&from| (from..from + OVERLAP_SECONDS).contains(&end))
+        {
+            over[at] += usize::from(own == Some(false));
+        }
+    }
+    eprintln!("at one place {at_one_place:?}, looked for {looked_for:?}, a person's {over:?}");
+    assert!(at_one_place.longest >= 6, "{at_one_place:?}");
+    assert!(looked_for.longest < 6, "{looked_for:?}");
+    assert!(over.iter().all(|&blocks| blocks >= 30), "{over:?}");
+}
+
+/// How often something held for a block, and for how many on end.
+#[derive(Debug, Default)]
+struct Runs {
+    all: usize,
+    now: usize,
+    longest: usize,
+}
+impl Runs {
+    fn add(&mut self, holds: bool) {
+        self.all += usize::from(holds);
+        self.now = if holds { self.now + 1 } else { 0 };
+        self.longest = self.longest.max(self.now);
+    }
 }
 
 /// What the steady reference costs per 10 ms block on this machine: its
