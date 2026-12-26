@@ -3416,6 +3416,15 @@ pub fn turn(
         .1
         .map_err(|why| format!("{name} does not load, so it can't be turned off or on: {why}"))?;
     let failed = |path: &Path, error: io::Error| format!("{}: {error}", path.display());
+    if !off
+        && skills
+            .join(name)
+            .join(pages::WAITING)
+            .try_exists()
+            .map_err(|why| why.to_string())?
+    {
+        return Err(pages::WHY.into());
+    }
     let off_file = state.join(super::OFF_FILE);
     let on_file = state.join(super::ON_FILE);
     let toml = skills.join(name).join("skill.toml");
@@ -4205,6 +4214,7 @@ pub fn asked(
                 lock_wait,
                 only("keep_page"),
                 only("remove_page"),
+                pushes.is_some_and(|p| matches!(p.asker, Asker::App | Asker::Any)),
             )
         }
         _ if pushes.is_some_and(|p| p.asker == Asker::Tasks) || line.len() as u64 > ASKED_MOST => {

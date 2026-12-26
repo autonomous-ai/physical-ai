@@ -425,6 +425,7 @@ impl Uploads {
                         let (kept, journal) = uploads.run_until(&id, retry_until);
                         if let Ok(kept) = &kept
                             && kept["state"] != "on"
+                            && !waiting_for_key(kept)
                         {
                             uploads.asking(&kind, kept["sha256"].as_str().unwrap_or_default());
                         }
@@ -442,6 +443,8 @@ impl Uploads {
                 eprintln!(
                     "pai-cloud: a skill from a file: {}",
                     match &result {
+                        Ok(Some(page)) if waiting_for_key(page) =>
+                            "saved off, awaiting a key".to_owned(),
                         Ok(_) => "installed".to_owned(),
                         Err(why) => format!("not on: {}", journaled(why)),
                     }
@@ -561,6 +564,10 @@ impl Uploads {
         let mut journal = Vec::new();
         let result = self.kept(id, retry_until, &mut journal);
         journal.push(match &result {
+            Ok(page) if waiting_for_key(page) => {
+                "a skill from a file: saved off, awaiting a key".to_owned()
+            }
+            Ok(page) if page["state"] == "on" => "a skill from a file: installed".to_owned(),
             Ok(_) => "a skill from a file: kept; the lamp asks about it aloud".to_owned(),
             Err(why) => format!("a skill from a file: not added: {}", journaled(why)),
         });
@@ -600,16 +607,19 @@ impl Uploads {
         if let Some(socket) = &self.pages {
             // The paired app supplies the page only. In particular the
             // manifest of a package can never give the page a grant.
-            if toml
+            let keys = toml
                 .as_deref()
-                .is_some_and(|text| !pai_services::skill_secrets::needed_of_toml(text).is_empty())
-            {
-                return Err(pai_services::skill_secrets::PAGE_NEEDS_KEY.into());
-            }
-            let reply = exchange(socket, &json!({"keep_page":card}))?;
+                .map(pai_services::skill_secrets::needed_of_toml)
+                .unwrap_or_default();
+            let page = if keys.is_empty() {
+                json!(card)
+            } else {
+                json!({"upload":card,"keys":keys})
+            };
+            let reply = exchange(socket, &json!({"keep_page":page}))?;
             let mut page = reply
                 .get("done")
-                .filter(|p| p["state"] == "on")
+                .filter(|p| p["state"] == "on" || waiting_for_key(p))
                 .cloned()
                 .ok_or_else(|| {
                     reply["refused"]
@@ -695,7 +705,7 @@ impl Uploads {
     /// never asked is `failure` with why (left off: [`LEFT_OFF`] and
     /// pai-voice's why, [`left_off`]).
     pub fn settle(&self, mut kept: Value) -> Result<Option<Value>, String> {
-        if kept["state"] == "on" {
+        if kept["state"] == "on" || waiting_for_key(&kept) {
             return Ok(Some(kept));
         }
         let sha256 = kept["sha256"].as_str().unwrap_or_default().to_owned();
@@ -881,6 +891,10 @@ pub fn decoded(data: &Value, id: &str) -> Result<(Vec<u8>, String), String> {
         return Err(MISMATCH.into());
     }
     Ok((bytes, format))
+}
+
+fn waiting_for_key(receipt: &Value) -> bool {
+    receipt["state"] == "off" && receipt["waiting_for"] == "key"
 }
 
 /// The file's `skill.toml` (none for a bare `SKILL.md`) and `SKILL.md`, or
