@@ -418,9 +418,10 @@ impl Owed {
 
 impl Owed {
     /// What a line's own call is told of it, and of what is due with it ([`Mind::owed_note`]).
+    /// Told "if this answer doesn't tell them, you do", it told stopped work it was asked about at once in 6 of 20, not in
+    /// 19 (Bench M2's count on #12992, 26 Dec).
     fn note(&self) -> Option<String> {
-        const AFTER: &str =
-            "If this answer doesn't tell them, you do, in a line of its own, once it is over.";
+        const AFTER: &str = "It is yours to tell them: now, if they ask about it, else in a line of its own once this answer is over.";
         if self.item["kind"] == WORK {
             let stands = self.item["stands"].as_str()?;
             // Work that never began has no last word of its own, only why.
