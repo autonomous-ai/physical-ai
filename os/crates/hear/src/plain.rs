@@ -149,6 +149,11 @@ impl Plain {
             .map(|line| all(line.other))
     }
 
+    /// Until when the lamp itself sounded last; 0 while it hasn't.
+    pub fn lamp_us(&self) -> u64 {
+        self.lamp_us
+    }
+
     /// Whether the lamp itself sounded after `from_us`.
     pub fn lamp_sounded_since(&self, from_us: u64) -> bool {
         self.lamp_us > from_us

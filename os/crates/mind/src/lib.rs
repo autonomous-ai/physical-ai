@@ -1183,6 +1183,8 @@ pub struct Mind {
     line_ends: std::sync::Mutex<std::collections::VecDeque<(String, moment::LineEnd)>>,
     /// Whom the lines nothing called were said to, by the judge, newest last ([`guest`]).
     said_to: std::sync::Mutex<std::collections::VecDeque<(String, for_me::To)>>,
+    /// The line whose words so far are for others ([`Mind::words_are_for_others`]).
+    for_others: std::sync::Mutex<Option<String>>,
     /// The last answer to a line as far as it is written, as the world is told it (`talk/state`,
     /// contract 0.162), and when it began.
     talk: std::sync::Mutex<pai_msgs::TalkState>,
@@ -1721,6 +1723,7 @@ impl Mind {
             named: std::sync::Mutex::default(),
             line_ends: std::sync::Mutex::default(),
             said_to: std::sync::Mutex::default(),
+            for_others: std::sync::Mutex::default(),
             talk: std::sync::Mutex::default(),
             just_said: std::sync::Mutex::default(),
             line_ended: tokio::sync::Notify::new(),
@@ -2872,7 +2875,7 @@ impl Mind {
         let pending = || {
             let newer = self.senses.voice_line();
             let said_to =
-                |(turn, _): &(pai_msgs::HearingTurn, bool)| self.senses.said_to(&turn.line);
+                |(turn, _): &(pai_msgs::HearingTurn, bool)| self.said_to_by_now(&turn.line);
             newer_line_pending(
                 newer.as_ref(),
                 newer.as_ref().and_then(said_to),

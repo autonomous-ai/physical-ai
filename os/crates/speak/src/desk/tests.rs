@@ -1,6 +1,6 @@
 use super::*;
 use crate::stand_in::Sound;
-use pai_msgs::{AnswerEnd, Called, CalledWhy, MaySay};
+use pai_msgs::{AnswerEnd, Called, CalledWhy, Finished, MaySay};
 use serde_json::json;
 
 const S: u64 = 1_000_000;
@@ -532,6 +532,83 @@ fn beside_that_voice_it_counts_whose_the_words_are_and_not_what_they_are() {
             said,
             "{whose:?}, a talk: {talk}"
         );
+    }
+}
+
+/// People talk to each other, or a television goes on after a pause, while the lamp answers. It waits until the mind can say
+/// that those words aren't for it, and goes on then. For words of the same line that are, it stops again.
+#[test]
+fn an_answer_goes_on_once_the_words_beside_it_are_known_to_be_for_others() {
+    let so_far = |line: &str, others| CallPause {
+        line: line.to_owned(),
+        until_us: S,
+        finished: Finished::NotKnown,
+        theirs: None,
+        to_others: others,
+        at_us: S,
+    };
+    let mut room = Room::new();
+    room.desk.ask(for_somebody("a"), line("t-a")).unwrap();
+    assert_eq!(room.steps(4), ["a: begun"]);
+    room.desk.talks(of_line("l-2", TurnState::Speaking, None));
+    room.steps(20);
+    let heard = room.heard();
+    // Of another line, or nothing new: it says nothing of this one.
+    for said in [so_far("l-1", Some(true)), so_far("l-2", None)] {
+        room.desk.so_far(&said);
+        room.steps(20);
+        assert_eq!(room.heard(), heard);
+    }
+    room.desk.so_far(&so_far("l-2", Some(true)));
+    room.desk.talks(of_line("l-2", TurnState::Resumed, None));
+    room.steps(20);
+    let more = room.heard();
+    assert!(more > heard, "it goes on");
+    room.desk.so_far(&so_far("l-2", Some(false)));
+    room.steps(20);
+    let stopped = room.heard();
+    room.steps(20);
+    assert_eq!(room.heard(), stopped, "they speak to it");
+    // The line is over, and was for the lamp after all.
+    room.desk
+        .talks(of_line("l-2", TurnState::Ended, Some(true)));
+    room.desk.judged(&verdict("l-2", true));
+    let told = room.steps(4);
+    assert!(
+        matches!(told, [_, end] if end.starts_with("a: Cut user_interrupted person")),
+        "{told:?}"
+    );
+}
+
+/// On the phone, they turn to the lamp in the middle of the same line and call it: it is silent at once, and what is said late
+/// of the words before that changes nothing (Rooms A on #12992, 26 Dec).
+#[test]
+fn a_call_in_words_that_were_for_others_silences_it() {
+    let others = CallPause {
+        line: "l-2".into(),
+        until_us: S,
+        finished: Finished::NotKnown,
+        theirs: None,
+        to_others: Some(true),
+        at_us: S,
+    };
+    let mut room = Room::new();
+    room.desk.ask(for_somebody("a"), line("t-a")).unwrap();
+    room.steps(4);
+    room.desk.talks(of_line("l-2", TurnState::Speaking, None));
+    room.desk.so_far(&others);
+    let before = room.heard();
+    room.steps(10);
+    assert!(room.heard() > before, "it goes on");
+    room.desk.judged(&early("l-2"));
+    for late in [None, Some(&others)] {
+        if let Some(said) = late {
+            room.desk.so_far(said);
+        }
+        room.steps(10);
+        let heard = room.heard();
+        room.steps(20);
+        assert_eq!(room.heard(), heard);
     }
 }
 

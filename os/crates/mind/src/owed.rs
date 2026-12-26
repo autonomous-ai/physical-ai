@@ -1100,7 +1100,7 @@ impl Mind {
             let ended = turn.state == pai_msgs::TurnState::Ended;
             let ago = clock::now_us().saturating_sub(turn.since_us);
             let soon = ago < crate::NEWER_LINE_WORDS_WITHIN.as_micros() as u64;
-            match self.senses.said_to(&turn.line) {
+            match self.said_to_by_now(&turn.line) {
                 Some(SaidTo::Others | SaidTo::ToHalt) => false,
                 Some(SaidTo::TheLamp) => soon && answer_counts(&turn.line),
                 None if ended => soon && turn.words != Some(false),
@@ -3511,6 +3511,25 @@ mod tests {
         *room.line.lock().unwrap() = Some(turn("l-1", "goes_on"));
         mind.due(&one(1));
         assert_eq!(room.asked.lock().unwrap().len(), 1);
+    }
+
+    /// People talk to each other, or a television goes on: what is owed waits only until that is known of their words.
+    #[tokio::test]
+    async fn words_that_are_for_others_do_not_keep_it() {
+        let (room, mind, _) = lamp(Vec::new());
+        *room.line.lock().unwrap() = Some(turn("l-1", "speaking"));
+        let asked = || {
+            mind.due(&one(1));
+            room.asked.lock().unwrap().len()
+        };
+        mind.words_are_for_others("l-0", true);
+        assert_eq!(asked(), 0, "nobody knows of these yet");
+        // They call the lamp after all.
+        mind.words_are_for_others("l-1", true);
+        mind.words_are_for_others("l-1", false);
+        assert_eq!(asked(), 0);
+        mind.words_are_for_others("l-1", true);
+        assert_eq!(asked(), 1);
     }
 
     /// In a room whose sound never ends it is told all the same.

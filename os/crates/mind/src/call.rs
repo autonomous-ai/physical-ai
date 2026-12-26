@@ -213,6 +213,8 @@ struct Line {
     ended_us: Option<u64>,
     /// What the model said of it, once asked.
     answer: Option<Answer>,
+    /// Its words so far were said to somebody else, as was told last ([`Call::to_others`]).
+    to_others: bool,
     /// How its words open.
     opening: asked::Opening,
     /// Who opened it, when its words are read (contract 0.114): typed on the
@@ -353,6 +355,7 @@ impl Call {
             over_a_move: self.acts(since_us) || asked.is_some_and(|heard| !heard.of_words),
             ended_us: None,
             answer: None,
+            to_others: false,
             opening: asked::Opening::default(),
             opened: None,
             asked: asked.map(|heard| heard.kind),
@@ -547,6 +550,7 @@ impl Call {
         }
         Some(CallPause {
             theirs: None,
+            to_others: None,
             line: line.id.clone(),
             until_us,
             finished,
@@ -568,11 +572,58 @@ impl Call {
         self.pauses.retain(|asked| *asked != line.id);
         Some(CallPause {
             theirs: None,
+            to_others: None,
             line: line.id.clone(),
             until_us,
             finished: Finished::NotKnown,
             at_us: now_us,
         })
+    }
+
+    /// Whether the words at that pause were said to `others`, when that is news of the line: an answer the lamp is giving
+    /// needn't wait for people who talk to each other, or for a radio (contract 0.389).
+    pub fn to_others(
+        &mut self,
+        line: &str,
+        until_us: u64,
+        others: bool,
+        now_us: u64,
+    ) -> Option<CallPause> {
+        let line = self.lines.iter_mut().find(|known| known.id == line)?;
+        let pause = (line.pause.as_ref()).filter(|pause| pause.until_us == until_us)?;
+        // One that called the lamp is for the lamp, whatever was asked of its words before that.
+        let others = others && !line.calls();
+        let known = line.calls() || matches!(pause.to, ToWhom::Said(_));
+        if !known || line.heard || line.ended_us.is_some() || line.to_others == others {
+            return None;
+        }
+        line.to_others = others;
+        // Whether they have finished is as it was said last.
+        let finished = if others || pause.unwaited {
+            Finished::NotKnown
+        } else if !pause.waited.is_empty() {
+            Finished::No
+        } else if pause.asked {
+            Finished::Asked
+        } else {
+            Finished::NotKnown
+        };
+        Some(CallPause {
+            line: line.id.clone(),
+            until_us,
+            finished,
+            theirs: None,
+            to_others: Some(others),
+            at_us: now_us,
+        })
+    }
+
+    /// The lamp was called in `line` just now, whose words before that were said to others: they aren't any more
+    /// ([`Self::to_others`]). Whoever called is answered, and nothing goes on over them (Rooms A on #12992, 26 Dec).
+    pub fn called_after_all(&mut self, line: &str, now_us: u64) -> Option<CallPause> {
+        let open = self.lines.iter().find(|known| known.id == line)?;
+        let until_us = open.pause.as_ref().filter(|_| open.calls())?.until_us;
+        self.to_others(line, until_us, false, now_us)
     }
 
     /// The model's service has the question about that pause: from now on an answer is being written.
@@ -602,6 +653,7 @@ impl Call {
             pause.said_us = Some(now_us);
             Some(CallPause {
                 theirs: None,
+                to_others: None,
                 line: line.id.clone(),
                 until_us: pause.until_us,
                 finished: Finished::Asked,
@@ -619,6 +671,7 @@ impl Call {
         pause.unwaited = true;
         (!line.heard && line.ended_us.is_none()).then(|| CallPause {
             theirs: None,
+            to_others: None,
             line: line.id.clone(),
             until_us,
             finished: Finished::NotKnown,
@@ -1535,6 +1588,11 @@ impl Line {
             to_ask.push(self.id.clone());
         }
         self.waits = true;
+    }
+
+    /// It called the lamp, as was said of it.
+    fn calls(&self) -> bool {
+        self.called.is_some_and(|(called, _)| called.open)
     }
 
     /// It asked for a stop or a pause, and that was said.
