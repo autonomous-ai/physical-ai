@@ -219,11 +219,19 @@ pub struct ScheduledItem {
     /// it is everyone's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub person: Option<String>,
+    /// When a timer was first set, if a change replaced it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first_set_unix_ms: Option<i64>,
+    /// When this item was set, including a replacement.
     pub set_unix_ms: i64,
     /// When it comes next, a snooze counted.
     pub due_unix_ms: i64,
     /// The same on the lamp's own wall clock and calendar: `2026-12-25T15:00`.
     pub due_local: String,
+    /// Occurrences left out in the series' own calendar, including any
+    /// specific time. Older builds have no exceptions.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub left_out: Vec<String>,
     /// It comes again after that.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub again: bool,

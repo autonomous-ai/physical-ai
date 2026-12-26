@@ -55,9 +55,15 @@ pub(crate) fn lasts(name: &str) -> bool {
     .contains(&name)
 }
 
-/// Whether what came of such a call leaves nothing to tell: it was taken, and nothing is to be asked or worded.
+/// Whether what came of such a call leaves nothing to tell: it was taken and changed something, and nothing is to be
+/// asked or worded.
 pub(crate) fn is_done(result: &Value) -> bool {
-    result["ok"] == true && result["next"].is_null() && result[crate::acts::CLOSEST].is_null()
+    // A handoff can still be waiting for its start, including behind an open question.
+    result["ok"] == true
+        && result["state"] != "asked"
+        && result["next"].is_null()
+        && result[crate::acts::CLOSEST].is_null()
+        && crate::acts::changed(result)
 }
 
 #[cfg(test)]

@@ -110,6 +110,8 @@ pub struct BusSenses {
     pages: Arc<Mutex<crate::pages::Pages>>,
     /// `search/ask`'s client, made at the first search.
     search: Mutex<Option<Client>>,
+    /// `thought/found`'s client, made at the first find of the thinking's to tell.
+    found: Mutex<Option<Client>>,
     /// `tasks/targets`' client, made at the first question about the computer.
     computers: Mutex<Option<Client>>,
     /// `services/linked`'s client, made at the first question about the accounts.
@@ -361,7 +363,7 @@ struct SaidLately {
     forgets_one: Option<pai_bus::Subscriber>,
     forgets: Option<pai_bus::Subscriber>,
     kept: VecDeque<Kept>,
-    /// Those of them that answered nobody, for as long as the visit they were said in
+    /// Those of them that answered nobody, until somebody else comes
     /// ([`Senses::own_remarks`]): what it brought up by itself.
     remarks: VecDeque<Kept>,
     /// What was heard right after each of those, till the next: when, its line and its words. An answer is there
@@ -820,6 +822,7 @@ impl BusSenses {
             computers: Mutex::new(None),
             accounts: Mutex::new(None),
             eyes: Mutex::new(None),
+            found: Mutex::new(None),
             consents,
             calls: AtomicU64::new(0),
             briefs: Mutex::new((None, Briefs::default())),
@@ -882,6 +885,21 @@ impl BusSenses {
         use crate::search::{SERVER, SERVICE, TYPE};
         #[cfg(all(target_os = "linux", not(test)))]
         let client = Client::new_private_from(&self.asks, SERVICE, TYPE, SOURCE, &[SERVER]);
+        // Off Linux no reply's sender is named, and a test answers for itself: a named server's reply
+        // would never be taken.
+        #[cfg(not(all(target_os = "linux", not(test))))]
+        let client = {
+            let _ = SERVER;
+            Client::new_private(&self.asks, SERVICE, TYPE, SOURCE)
+        };
+        client
+    }
+
+    /// `thought/found`'s client: replies taken only from `pai-thought`'s unit.
+    fn found_client(&self) -> io::Result<Client> {
+        use pai_msgs::thought_found::{SERVER, SERVICE, TYPE};
+        #[cfg(all(target_os = "linux", not(test)))]
+        let client = Client::new_private_from(&self.asks, SERVICE, TYPE, SOURCE, SERVER);
         // Off Linux no reply's sender is named, and a test answers for itself: a named server's reply
         // would never be taken.
         #[cfg(not(all(target_os = "linux", not(test))))]
@@ -1423,13 +1441,13 @@ impl Senses for BusSenses {
         as_own(kept, now_us)
     }
 
-    fn own_remarks(&self, visit_us: u64) -> Vec<crate::Own> {
+    fn own_remarks(&self, company_us: u64) -> Vec<crate::Own> {
         let Ok(mut said) = self.said.lock() else {
             return Vec::new();
         };
         said.read();
-        said.remarks.retain(|line| line.at_us >= visit_us);
-        said.next.retain(|(at_us, ..)| *at_us >= visit_us);
+        said.remarks.retain(|line| line.at_us >= company_us);
+        said.next.retain(|(at_us, ..)| *at_us >= company_us);
         let now_us = crate::clock::now_us();
         let mut own = as_own(&said.remarks, now_us);
         own.extend(said.next.iter().map(|(at_us, line, words)| crate::Own {
@@ -1554,6 +1572,17 @@ impl Senses for BusSenses {
             },
         )
         .unwrap_or(Err(search::why::UNAVAILABLE))
+    }
+
+    fn thinking_found(&self, id: &str) -> Option<Value> {
+        let found = lent(
+            &self.found,
+            || self.found_client(),
+            |client| client.call(&crate::new_id("found"), &json!({"id": id}), RECALL_LIMIT),
+        )?;
+        found
+            .inspect_err(|error| eprintln!("pai-mind: {id}: its pages can't be told: {error}"))
+            .ok()
     }
 
     fn see(&self, since_us: u64, they_asked: bool) -> Result<crate::see::Seen, &'static str> {

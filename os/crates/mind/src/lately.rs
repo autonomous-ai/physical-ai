@@ -86,6 +86,7 @@ impl Mind {
             return Vec::new();
         };
         let message = |role: &str, line: &Own| json!({"role": role, "content": quoted(&line.text)});
+        let theirs = before.is_some();
         let mut talk: Vec<Value> = (before.map(|line| message("user", line)).into_iter())
             .chain([message("assistant", said)])
             .collect();
@@ -93,12 +94,52 @@ impl Mind {
         // a "Thanks!" the light went warmer again, 12 times of 12, and a second timer was set, 8 of 12; with its calls 0
         // of 72 (27 Dec). An answer whose words are told as others ([`Mind::untold`]) goes without them: they are as much
         // of it as its words are.
-        let did = match self.untold(&said.of) {
+        let mut did = match self.untold(&said.of) {
             Some(_) => Vec::new(),
             None => self.held.did_for(&said.of),
         };
+        // To somebody else it is told that it was done, and not what another's wish was.
+        if !theirs {
+            // A job has its own check by ask and requester below.
+            did.iter_mut()
+                .filter(|(call, _)| call.name != crate::tasks::START_TASK)
+                .for_each(|(_, result)| crate::acts::unworded(result));
+        }
         if let Some(last) = talk.last_mut().filter(|_| !did.is_empty()) {
             let id = |at: usize| format!("before-{at}");
+            if did
+                .iter()
+                .any(|(call, _)| call.name == crate::tasks::START_TASK)
+            {
+                let jobs = world
+                    .and_then(|w| self.current_work(w).or_else(|| crate::work::of(w)))
+                    .unwrap_or_default();
+                let to = if self.senses.private_room() {
+                    crate::timers::To::Room
+                } else {
+                    crate::timers::To::One(now.person.as_deref())
+                };
+                let asker = before
+                    .filter(|line| line.of.iter().any(|id| said.of.contains(id)))
+                    .and_then(|line| line.by.person.as_deref());
+                for (call, result) in &mut did {
+                    if call.name != crate::tasks::START_TASK {
+                        continue;
+                    }
+                    if let Some(change) = crate::work::job_change(result, &jobs, to, asker) {
+                        *result = change;
+                    } else {
+                        // The call must stay beside the promise, even at an unnamed
+                        // speaker's "Thanks!". Neither side may repeat the private work.
+                        call.args = json!({});
+                        *result = if result["ask"].is_string() {
+                            json!({"state":"asked"})
+                        } else {
+                            json!({"ok":false})
+                        };
+                    }
+                }
+            }
             let calls = did.iter().enumerate().map(|(at, (call, _))| {
                 json!({"id": id(at), "type": "function",
                     "function": {"name": call.name, "arguments": call.args.to_string()}})
@@ -464,7 +505,10 @@ fn act_in_words(act: &HappenedAct, list: &WorldHappened) -> Option<String> {
     let name = act.what.strip_prefix("act.").unwrap_or(&act.what);
     let why = (act.why.as_deref()).map_or_else(String::new, |why| format!(" ({why})"));
     let went = match act.outcome {
-        Went::Did => format!("you did {name}"),
+        Went::Did => match act.effect.and_then(pai_msgs::Effect::in_words) {
+            Some(effect) => format!("you did {name}, {effect}"),
+            None => format!("you did {name}"),
+        },
         Went::Cut => format!("your {name} was cut short{why}"),
         Went::Failed => format!("your {name} didn't work{why}"),
         Went::Dropped => format!("your {name} didn't start{why}"),
@@ -528,6 +572,27 @@ mod tests {
             now_us: 1_000 * S,
         };
         note(own, &told)
+    }
+
+    /// "Did you turn it down?" is answered by what came of it, not by its having been asked.
+    #[test]
+    fn an_act_that_changed_nothing_is_told_so() {
+        let dimmer = |effect: Value| {
+            let world = world(&[went(990, "light", "light.dimmer", "did", effect)]);
+            told(&[], &world, &[], 0)
+        };
+        for (effect, behind) in [
+            (json!({}), ""),
+            (json!({"effect": "changed"}), ""),
+            (
+                json!({"effect": "already"}),
+                ", and nothing changed: it was so already",
+            ),
+        ] {
+            let told = dimmer(effect);
+            let line = format!("you did light.dimmer{behind}\n");
+            assert!(format!("{told}\n").contains(&line), "{told}");
+        }
     }
 
     #[test]

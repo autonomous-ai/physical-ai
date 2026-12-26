@@ -169,6 +169,7 @@ pub fn dropped_outcome(
         who: pai_msgs::Actor::Skills,
         what: what.to_owned(),
         outcome: pai_msgs::Went::Dropped,
+        effect: None,
         why: Some(why.to_owned()),
         by: by.map(str::to_owned),
         by_ask: None,

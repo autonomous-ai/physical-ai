@@ -325,6 +325,10 @@ fn each_run_ask_ends_with_one_outcome() {
             ),
             ("mind-1-d-1-t0", Actor::Tasks, "run", went, why),
         );
+        assert_eq!(
+            told.effect,
+            (went == Went::Did).then_some(pai_msgs::Effect::Changed)
+        );
         // The confirm's cause, carried to its outcome.
         assert_eq!((told.cause.as_deref(), told.by), (Some("l-7"), None));
     }
@@ -352,12 +356,15 @@ fn work_from_before_a_restart_ends_its_ask() {
         task: 7,
         line_us: 5,
     }];
+    let received = left[1].at_us;
     bridge.take_up(open, left.into());
+    assert_eq!(bridge.asks["tasks/request/d-1"].began_us, received);
     let end: pai_msgs::ActProgress = acts.recv(WAIT).unwrap().unwrap().parse().unwrap();
     assert_eq!(
         (end.id.as_str(), end.status, end.why.as_deref()),
         ("d-0", pai_msgs::ActStatus::Failed, Some("not_known"))
     );
+    assert_eq!(end.effect, None);
     let never = end;
     let is = |state| {
         let mut report = current.lock().unwrap();
@@ -375,6 +382,7 @@ fn work_from_before_a_restart_ends_its_ask() {
         ("d-1", Some("l-7"), Some(7), pai_msgs::ActStatus::Done)
     );
     assert!(acts.recv(Duration::from_millis(20)).unwrap().is_none());
+    assert_eq!(end.effect, Some(pai_msgs::Effect::Changed));
     // Asked again after its end, under its own number: it is told that end again, and nothing is begun.
     let mut around = Around::on(&bus);
     around.gate(&[]);
@@ -538,6 +546,14 @@ fn a_skill_asked_for_ends_once_as_its_work_does() {
     around.ask("d-1", "talk", Some("l-1"));
     around.ask("d-2", "talk", Some("l-2"));
     bridge.tick(&owner, &current);
+    // Taken and recorded before the owner answers. A replay before
+    // confirmation, and one afterwards, both leave one run to follow.
+    let receipts = || pai_ipc::act_ends::held(&bus, "tasks").unwrap().unwrap();
+    let taken = receipts();
+    assert!(taken.has("d-1") && taken.has("d-2"));
+    around.ask("d-1", "talk", Some("l-1"));
+    bridge.tick(&owner, &current);
+    assert_eq!(receipts(), taken);
     let began = json!({"ok": true, "id": 12, "revision": 3});
     rx.recv().unwrap().response.send(Ok(began)).unwrap();
     let refused = EngineError {
@@ -551,6 +567,12 @@ fn a_skill_asked_for_ends_once_as_its_work_does() {
     let skill_off = Some("skill_off".to_owned());
     assert_eq!(end(WAIT), Some(("d-2".into(), Went::Dropped, skill_off)));
     assert_eq!(bridge.active.len(), 1, "the report doesn't know it yet");
+    around.ask("d-1", "talk", Some("l-1"));
+    bridge.tick(&owner, &current);
+    assert!(rx.try_recv().is_err());
+    let now = receipts();
+    assert!(now.has("d-1") && !now.has("d-2"));
+    assert_eq!(now.end_of("d-2").unwrap().why.as_deref(), Some("skill_off"));
     {
         let mut report = current.lock().unwrap();
         report.summary["revision"] = json!(3);

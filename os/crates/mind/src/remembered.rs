@@ -187,7 +187,7 @@ pub fn last_told(of: &MemoryOfPerson, here_s: u32, zone: &LocalTime, now_ms: u64
 pub struct Wish {
     /// What takes it back.
     pub back: TakeBack,
-    /// Its words, as the talk is told them.
+    /// Its words, as they were told.
     pub text: String,
     /// It is between the two of them.
     pub secret: bool,
@@ -538,7 +538,7 @@ mod tests {
             all.takes_back(Some("p-0123456789abcdef")),
             [
                 (Some("p-0123456789abcdef"), "never tell me the weather"),
-                (None, "speak softly")
+                (None, "speak softly"),
             ]
             .map(|(person, text)| Wish {
                 back: TakeBack::of(person, 7),

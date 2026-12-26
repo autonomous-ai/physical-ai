@@ -510,7 +510,7 @@ export type ActHeld = { id: string; from: ActFrom; kind?: ActionKind | null; ask
 export type ActNow = { head: ActQueue; voice: ActQueue; skills: ActQueue; posture?: ActHeld | null };
 
 /** How one act goes: that it waits, its start, or its end. */
-export type ActProgress = { id: string; status: ActStatus; kind: ActSort; what: string; cause?: string | null; asked_by?: string | null; from?: OutcomeFrom | null; task?: number | null; heard?: number | null; why?: string | null; by?: string | null; by_ask?: string | null; began?: boolean; undone?: Array<Undone>; at_us: number; took_ms: number };
+export type ActProgress = { id: string; status: ActStatus; kind: ActSort; what: string; cause?: string | null; asked_by?: string | null; from?: OutcomeFrom | null; task?: number | null; heard?: number | null; effect?: Effect | null; why?: string | null; by?: string | null; by_ask?: string | null; began?: boolean; undone?: Array<Undone>; at_us: number; took_ms: number };
 
 /** One device's turn, and those waiting behind it, the next first. */
 export type ActQueue = { now?: ActHeld | null; waiting: Array<ActHeld> };
@@ -769,6 +769,9 @@ export type DrawnMove = { step_ms: number; frames: Array<Array<number>>; hand_ov
 
 /** How a `DrawnMove` goes from one frame to the next. */
 export type DrawnPath = "smooth" | "straight";
+
+/** What an act that was done changed (`RobotOutcome::effect`, contract 0.420), as the part that did it saw. */
+export type Effect = "changed" | "already" | "partly" | "nothing";
 
 /** The level kept now. */
 export type Energy = { level: number; chosen: boolean };
@@ -1178,7 +1181,7 @@ export type RingMarkDrawn = { source: string; clock_id: string; at_us: number };
 export type RingTurn = { face?: RingFace | null; offline?: boolean; hidden?: boolean; tapped?: boolean; accent?: RingAccent | null };
 
 /** How one act went (`robot/outcome`): an actor that takes an ask ends it with exactly one of these, whose `ask` is that ask's id. */
-export type RobotOutcome = { ask: string; cause?: string | null; who: Actor; what: string; outcome: Went; why?: string | null; by?: string | null; by_ask?: string | null; from?: OutcomeFrom | null; at_us: number; took_ms: number; undone?: Array<Undone>; heard?: number | null };
+export type RobotOutcome = { ask: string; cause?: string | null; who: Actor; what: string; outcome: Went; effect?: Effect | null; why?: string | null; by?: string | null; by_ask?: string | null; from?: OutcomeFrom | null; at_us: number; took_ms: number; undone?: Array<Undone>; heard?: number | null };
 
 /** What the room sounds like. */
 export type Room = "unknown" | "quiet" | "busy";

@@ -2400,7 +2400,10 @@ impl<P: Persistence> Engine<P> {
                 let latest = task.observations.last();
                 let state = match task.dispatch.state {
                     DispatchState::Queued => "queued",
-                    DispatchState::Attempting | DispatchState::Pending => "starting",
+                    DispatchState::Attempting => "starting",
+                    // A creation key without an agent id can never be followed.
+                    // End the watch as uncertain, leaving the dispatch intact.
+                    DispatchState::Pending => "failed",
                     DispatchState::Uncertain if checking(task) => "checking",
                     DispatchState::Cancelled => "cancelled",
                     DispatchState::Accepted => match latest {
@@ -2420,7 +2423,10 @@ impl<P: Persistence> Engine<P> {
                     .code
                     .as_ref()
                     .filter(|why| state == "failed" && pai_msgs::is_code(why))
-                    .cloned();
+                    .cloned()
+                    .or_else(|| {
+                        (task.dispatch.state == DispatchState::Pending).then(|| "uncertain".into())
+                    });
                 (task.id, (state, latest.map(|o| o.id), why))
             })
             .collect()
@@ -4343,9 +4349,12 @@ impl<P: Persistence> Engine<P> {
         let end = newest.filter(|seen| settled(seen) && !again);
         let mut waits_for = None;
         let mut status = match (&task.dispatch.state, end.map(|seen| seen.state.as_str())) {
-            // It may be under way there: looked for, not failed.
-            _ if checking(task) => WorkStatus::Started,
-            (DispatchState::Queued, _) => {
+            // The owner has taken it. Only the agent can confirm its start.
+            // A launch being checked might already be running remotely.
+            (state, _)
+                if matches!(state, DispatchState::Queued | DispatchState::Attempting)
+                    || checking(task) =>
+            {
                 waits_for = Some(WaitsFor::Turn);
                 WorkStatus::Started
             }
@@ -4353,7 +4362,7 @@ impl<P: Persistence> Engine<P> {
             (DispatchState::NotSent | DispatchState::Invalidated, _) | (_, Some("failed")) => {
                 WorkStatus::Failed
             }
-            (DispatchState::Uncertain, _) => WorkStatus::Unsure,
+            (DispatchState::Uncertain | DispatchState::Pending, _) => WorkStatus::Unsure,
             (_, Some("idle")) => WorkStatus::Done,
             (_, Some("needs-input")) => {
                 waits_for = Some(WaitsFor::Person);
@@ -6363,6 +6372,63 @@ mod tests {
         assert_eq!(engine.state.tasks.len(), 2);
     }
 
+    /// The task owner can take a job well before its agent confirms it.
+    #[test]
+    fn taking_a_job_is_not_an_agent_start() {
+        for (reply, status, waits) in [
+            (
+                LaunchOutcome::Created {
+                    agent_id: AGENT.into(),
+                },
+                WorkStatus::Started,
+                None,
+            ),
+            (
+                LaunchOutcome::Pending {
+                    creation_id: "creation-key-00000001".into(),
+                },
+                WorkStatus::Unsure,
+                None,
+            ),
+            (
+                LaunchOutcome::NotSent {
+                    code: "offline".into(),
+                },
+                WorkStatus::Failed,
+                None,
+            ),
+            (
+                LaunchOutcome::Uncertain {
+                    code: "timeout".into(),
+                },
+                WorkStatus::Started,
+                Some(WaitsFor::Turn),
+            ),
+        ] {
+            let (mut engine, _) = opened();
+            let ask = start(&engine, "a-1", "write a list", Some("computer 1"));
+            engine.handle(&ask, &clock(1000), true).unwrap();
+            let id = engine.begin_launch(&clock(1100)).unwrap().unwrap().task_id;
+            let read = |engine: &Engine<Memory>, ms| {
+                let report = engine.progress(&clock(ms), &BTreeSet::new(), None);
+                report.check().unwrap();
+                let job = &report.tasks[0];
+                assert_eq!(job.ask.as_deref(), Some("a-1"));
+                (job.status, job.waits_for)
+            };
+            assert_eq!(
+                read(&engine, 4000),
+                (WorkStatus::Started, Some(WaitsFor::Turn))
+            );
+            engine.finish_launch(id, reply, &clock(4100)).unwrap();
+            assert_eq!(read(&engine, 4200), (status, waits));
+            if status == WorkStatus::Unsure {
+                assert_eq!(engine.action_states()[&id].0, "failed");
+                assert_eq!(engine.action_states()[&id].2.as_deref(), Some("uncertain"));
+            }
+        }
+    }
+
     /// Two pieces of work are asked for, and `pai-tasks` ends while the first is being handed over.
     /// The second, which can't have begun, keeps its place and is handed over by the next one. A
     /// start still looked for at a computer holds no other.
@@ -6385,7 +6451,10 @@ mod tests {
             let on = Some("computer 1".to_owned());
             (ask.to_owned(), WorkStatus::Started, waits_for, on)
         };
-        let both = [work("a-1", None), work("a-2", Some(WaitsFor::Turn))];
+        let both = [
+            work("a-1", Some(WaitsFor::Turn)),
+            work("a-2", Some(WaitsFor::Turn)),
+        ];
         assert_eq!(stands(&engine, 1_000), both);
         let other_boot = {
             let kept = Memory::default();
@@ -6406,7 +6475,7 @@ mod tests {
         assert_eq!(engine.state.tasks.len(), 2);
         let next = engine.begin_launch(&clock(1_700)).unwrap().unwrap();
         assert_eq!(next.launch.prompt, "book a table");
-        assert_eq!(stands(&engine, 1_700)[1], work("a-2", None));
+        assert_eq!(stands(&engine, 1_700), both);
         // It is this session's now, and a third finds the store sound.
         drop(engine);
         let third = "4".repeat(32);

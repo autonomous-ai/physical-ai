@@ -448,6 +448,9 @@ fn outcome_told(outcome: &RobotOutcome, run: &str, now_us: u64, fresh: &mut Fres
         return;
     }
     let mut went = named(&outcome.outcome);
+    if let Some(effect) = outcome.effect.and_then(pai_msgs::Effect::in_words) {
+        went.push_str(&format!(", {effect}"));
+    }
     if let Some(why) = &outcome.why {
         went.push_str(&format!(", {why}"));
     }
@@ -892,6 +895,11 @@ fn run(args: Args) -> Result<(), String> {
     let mut glimpses = pai_thought::glimpse::Glimpses::start(args.bus_root.clone(), SOURCE);
     // What a step asks to know, on the host's clock as every ask is.
     let mut lookups = pai_thought::lookup::Lookups::start(asks.clone(), SOURCE);
+    // Not served, the voice words a find by the step's own words, as it words any other talk.
+    if let Err(error) = lookups.shelf.clone().serve(&asks, SOURCE) {
+        let service = pai_msgs::thought_found::SERVICE;
+        eprintln!("pai-thought: {service} can't be served: {error}");
+    }
     // Pictures go only while the camera may be open, as the gate says it to the eyes.
     let mut permits = pai_thought::glimpse::permits(&bus, SOURCE)
         .map_err(|error| format!("{}: {error}", pai_msgs::GateSenses::TOPIC))?;
@@ -2008,6 +2016,10 @@ mod tests {
                 "dropped",
                 Some("busy"),
             ),
+            RobotOutcome {
+                effect: Some(pai_msgs::Effect::Already),
+                ..ended("run-6-9", "light", "light.dimmer", "did", None)
+            },
             ended("run-5-0", "skills", "dance", "cut", Some("stop")),
             ended("run-5-1", "voice", "say", "dropped", Some("not_said")),
             ended("run-5-2", "voice", "say", "did", None),
@@ -2032,6 +2044,10 @@ mod tests {
                 ("light.blue", "did, your ask"),
                 ("light.pink", "did"),
                 ("move.look_at_face", "dropped, busy, your ask"),
+                (
+                    "light.dimmer",
+                    "did, and nothing changed: it was so already, your ask",
+                ),
                 ("dance", "cut, stop, your ask"),
                 ("say", "dropped, not_said, your ask"),
                 ("set_timer", "failed, no_answer"),
@@ -2080,7 +2096,7 @@ mod tests {
         for _ in 0..2 {
             outcome_told(&danced, "run", 9, &mut fresh);
         }
-        assert_eq!(fresh.did.len(), 8);
+        assert_eq!(fresh.did.len(), 9);
         assert_eq!(
             fresh.did.last().unwrap().went,
             "did; its light failed, not_reached, your ask"

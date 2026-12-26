@@ -113,7 +113,7 @@ impl Mind {
         tokio::spawn(async move {
             let over = asking.await.unwrap_or_default();
             for at in over {
-                let Some(back) = wishes.get(at).map(|wish| json!(wish.back)) else {
+                let Some(wish) = wishes.get(at) else {
                     continue;
                 };
                 let id = format!("{line}-over{}", at + 1);
@@ -123,7 +123,9 @@ impl Mind {
                     args: json!({"number": at + 1}),
                 };
                 let mut call = shown.clone();
-                call.args[acts::TAKES] = back;
+                call.args[acts::TAKES] = json!(wish.back);
+                call.args[acts::WAS] = json!(wish.text);
+                call.args[acts::BETWEEN_US] = json!(wish.secret);
                 let (actors, cause) = (Arc::clone(&mind.actors), line.clone());
                 let result = tokio::task::spawn_blocking(move || {
                     acts::act(actors.as_ref(), &[], &call, &id, &cause).1
