@@ -3456,19 +3456,21 @@ async fn a_row_knows_no_more_of_a_forget_than_all_it_was_told_from() {
 /// Nothing the lamp said before is held against it.
 #[tokio::test]
 async fn a_talk_is_held_against_what_the_lamp_said_since_it_was_chosen() {
-    let ask = async |chosen_s: Option<u64>, turns: Vec<Turn>| {
+    let ask = async |what: &str, task: Option<&str>, chosen_s: Option<u64>, turns: Vec<Turn>| {
         let model = Scripted::new(turns);
         let stage = Arc::new(Stage::default());
-        let mind = Mind::new(
+        let tasks = Handed::answering(Ok(()));
+        let mind = Mind::with_tasks(
             model.clone(),
             Arc::new(AskedWhatKind(0.into())),
             Arc::new(Kept::default()),
             stage.clone(),
+            tasks,
         );
         let talk = mind.talk_of(&pai_msgs::MindTalk {
-            task: None,
+            task: task.map(str::to_owned),
             id: "s-2-1".into(),
-            what: "ask what kind".into(),
+            what: what.into(),
             answers: None,
             withheld: None,
             forgot_us: None,
@@ -3486,23 +3488,45 @@ async fn a_talk_is_held_against_what_the_lamp_said_since_it_was_chosen() {
         (decision.quiet, asked, stage.said.lock().unwrap().len())
     };
     // The lamp asked "What kind?" 5 s ago.
-    let held = "They heard: \"What kind?\"\nThe thought: \"ask what kind\"";
-    let (quiet, asked, said) = ask(Some(6), vec![Turn::says(&["Yes."])]).await;
-    assert_eq!(quiet.as_deref(), Some(moment::quiet::UNSAID));
-    assert_eq!((asked, said), (vec![held.to_owned()], 0));
-    for word in ["no", "Maybe"] {
-        let turns = vec![Turn::says(&[word]), Turn::says(&["Which one?"])];
-        let (quiet, asked, said) = ask(Some(6), turns).await;
-        assert_eq!((quiet, said), (None, 1), "{word}");
+    let kind = "ask what kind";
+    let held = "It said: \"What kind?\"\nThe thought: \"ask what kind\"";
+    // The work it offers is held against them too, and a sign-in's question in its own words.
+    let offers = "It said: \"What kind?\"\nThe thought: \"ask what kind\nIt offers work your agent \
+                  could do, not started yet: look for a cake. Say what it is in a few words and ask \
+                  if you should.\"";
+    let sign_in = format!(
+        "It said: \"What kind?\"\nThe thought: \"{}\"",
+        crate::sign_in::question("someone@example.com")
+    );
+    for (what, task, held) in [
+        (kind, None, held),
+        (kind, Some("look for a cake."), offers),
+        (pai_msgs::MindTalk::SIGN_IN, None, sign_in.as_str()),
+    ] {
+        let (quiet, asked, said) = ask(what, task, Some(6), vec![Turn::says(&["Yes."])]).await;
+        assert_eq!(
+            quiet.as_deref(),
+            Some(moment::quiet::ALREADY_SAID),
+            "{what}"
+        );
+        assert_eq!((asked, said), (vec![held.to_owned()], 0), "{what}");
+    }
+    // One that writes on and on leaves the time the wording needs.
+    let late = Turn::says(&["y"; 40]).every(Duration::from_millis(100));
+    for word in [Turn::says(&["no"]), Turn::says(&["Maybe"]), late] {
+        let turns = vec![word.clone(), Turn::says(&["Which one?"])];
+        let (quiet, asked, said) = ask(kind, None, Some(6), turns).await;
+        assert_eq!((quiet, said), (None, 1), "{word:?}");
         let worded = format!(
             "{} ask what kind\nSince you chose it, you said, 5 s ago: \"What kind?\"\n\
              If it is better left unsaid now, write only [quiet].",
             moment::TALK_ASK
         );
-        assert_eq!(asked, [held.to_owned(), worded], "{word}");
+        assert_eq!(asked, [held.to_owned(), worded], "{word:?}");
     }
     for chosen_s in [Some(4), None] {
-        let (quiet, asked, said) = ask(chosen_s, vec![Turn::says(&["Which one?"])]).await;
+        let (quiet, asked, said) =
+            ask(kind, None, chosen_s, vec![Turn::says(&["Which one?"])]).await;
         assert_eq!((quiet, said, asked.len()), (None, 1, 1), "{chosen_s:?}");
         assert!(asked[0].starts_with(moment::TALK_ASK), "{asked:?}");
         assert!(!asked[0].contains("Since you chose it"), "{asked:?}");
