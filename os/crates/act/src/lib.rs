@@ -122,8 +122,7 @@ struct Answer {
     talk: Option<Ended>,
     /// The talk whose first piece it answers for: told here when the voice never took it.
     say: Option<Ended>,
-    /// The work for the agent, or the setting, it answers for: told here as far as its program
-    /// doesn't ([`Replied::ends`]).
+    /// What was asked of any other part: told here as far as that part doesn't ([`Replied::ends`]).
     work: Option<Ended>,
 }
 
@@ -146,8 +145,8 @@ struct Replied {
     result: Option<Value>,
     /// Of a talk, once the talker answered.
     worded: Option<Worded>,
-    /// Of work for the agent, a setting, or a move the body was never asked: how the ask ended, when
-    /// its program tells no end of it.
+    /// How the ask ended, when its part tells no end of it: work for the agent, a setting, and anything
+    /// asked of a part that isn't there.
     ends: Option<Went>,
 }
 
@@ -183,7 +182,8 @@ impl Replied {
     /// The call itself failed: its code, as `pai-mind` names them for its model.
     fn failed(error: &io::Error) -> Self {
         Self::refused(match error.kind() {
-            io::ErrorKind::NotConnected => "not_there",
+            // Nobody else is there to tell how it went.
+            io::ErrorKind::NotConnected => return Self::refused("not_there").ended(Went::Failed),
             io::ErrorKind::TimedOut => NO_ANSWER,
             io::ErrorKind::PermissionDenied => "not_allowed",
             io::ErrorKind::WouldBlock => "busy",
@@ -228,16 +228,7 @@ impl Ended {
             ActionKind::Talk => (Actor::Voice, "talk".to_owned()),
             ActionKind::Skill => (Actor::Skills, named("run", Some(what))),
             ActionKind::Timer => (Actor::Schedule, "set_timer".to_owned()),
-            ActionKind::Call => {
-                let args = json!(request.action.args);
-                let who = Actor::of_ask(what, &args);
-                let on = match what {
-                    pai_msgs::SET_SETTING => args["name"].as_str(),
-                    _ => args["to"].as_str().filter(|_| who == Actor::Light),
-                };
-                let name = RobotOutcome::act(what, on);
-                (who, name.unwrap_or_else(|| "call".to_owned()))
-            }
+            ActionKind::Call => called(what, &json!(request.action.args)),
             ActionKind::Task => (Actor::Tasks, "task".to_owned()),
             ActionKind::Feel
             | ActionKind::Note
@@ -284,6 +275,18 @@ impl Ended {
             heard: None,
         }
     }
+}
+
+/// Whose a function `name` is, and how its end names it.
+fn called(name: &str, args: &Value) -> (pai_msgs::Actor, String) {
+    use pai_msgs::Actor;
+    let who = Actor::of_ask(name, args);
+    let on = match name {
+        pai_msgs::SET_SETTING => args["name"].as_str(),
+        _ => args["to"].as_str().filter(|_| who == Actor::Light),
+    };
+    let what = pai_msgs::RobotOutcome::act(name, on);
+    (who, what.unwrap_or_else(|| "call".to_owned()))
 }
 
 /// The action layer on the bus.
@@ -1288,15 +1291,21 @@ impl Act {
                     .and_then(|request| {
                         self.lights.publish_json(pai_ipc::monotonic_us(), &request)
                     });
+                let failed = sent.is_err();
                 if let Err(error) = sent {
                     (self.note)(format!("act/request {id}: light not sent: {error}"));
-                    let ended = Ended {
-                        ask: id,
-                        cause,
-                        who: pai_msgs::Actor::Light,
-                        what: "light".to_owned(),
-                    };
-                    self.end(ended, Went::Failed, "not_sent", now_us);
+                }
+                let ended = Ended {
+                    ask: id,
+                    cause,
+                    who: pai_msgs::Actor::Light,
+                    what: "light".to_owned(),
+                };
+                match failed {
+                    true => self.end(ended, Went::Failed, "not_sent", now_us),
+                    // A light given back goes to the ring with no id, so the ring tells no end of it.
+                    false if back && !mood => self.end(ended, Went::Did, "", now_us),
+                    false => {}
                 }
             }
             turns::Ask::Act(request) => self.begin(*request, now_us),
@@ -2357,6 +2366,30 @@ fn part(name: &str, bus: Bus, answers: Sender<Answer>) -> Sender<turns::Ask> {
                     what: pai_msgs::RobotOutcome::act(pai_msgs::RobotOutcome::MOVE, Some(name))
                         .unwrap_or_else(|| pai_msgs::RobotOutcome::MOVE.to_owned()),
                 }),
+                turns::Ask::Skill { cause, skill, .. } => Some(Ended {
+                    ask: id.clone(),
+                    cause: cause.clone(),
+                    who: pai_msgs::Actor::Skills,
+                    what: pai_msgs::RobotOutcome::act("run", Some(skill))
+                        .unwrap_or_else(|| "run".to_owned()),
+                }),
+                turns::Ask::Timer { cause, .. } => Some(Ended {
+                    ask: id.clone(),
+                    cause: cause.clone(),
+                    who: pai_msgs::Actor::Schedule,
+                    what: "set_timer".to_owned(),
+                }),
+                turns::Ask::Call {
+                    name, args, cause, ..
+                } => {
+                    let (who, what) = called(name, &json!(args));
+                    Some(Ended {
+                        ask: id.clone(),
+                        cause: cause.clone(),
+                        who,
+                        what,
+                    })
+                }
                 _ => None,
             };
             let clients = Clients {
@@ -2613,7 +2646,11 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
                 },
                 Err(error) => {
                     *clients.mind = None;
-                    Replied::failed(&error)
+                    let not_there = error.kind() == io::ErrorKind::NotConnected;
+                    Replied {
+                        worded: not_there.then_some(Worded::Unsaid),
+                        ..Replied::failed(&error)
+                    }
                 }
             }
         }
@@ -4843,6 +4880,61 @@ mod tests {
             (over.ask.as_str(), over.outcome, over.why.as_deref()),
             ("p-2", Went::Cut, Some("withdrawn"))
         );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// What is asked of a part that isn't there ends all the same, once and with why: the thinking took a
+    /// move for made that no body had (Pipeline on #12964, 8089385012). A light given back ends too.
+    #[test]
+    fn what_a_part_that_isnt_there_was_asked_ends_and_says_why() {
+        let root = std::path::PathBuf::from(format!("/tmp/pact-gone-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let (topic, kind) = (pai_msgs::RobotOutcome::TOPIC, pai_msgs::RobotOutcome::TYPE);
+        let mut ends = bus.subscribe_typed(topic, "test", kind).unwrap();
+        let mut act = Act::open(&bus, Box::new(|_| {})).unwrap();
+        let gate = turns::Gate {
+            senses_open: Some(true),
+            hold: Some(serde_json::from_value(json!({"scopes": []})).unwrap()),
+            ..turns::Gate::default()
+        };
+        let gone = (Went::Failed, Some("not_there"));
+        for (n, kind, what, args, told, end) in [
+            (1, "body", "look_up", json!({}), "move.look_up", gone),
+            (2, "skill", "tea", json!({}), "run.tea", gone),
+            (3, "timer", "tea", json!({"seconds": 60}), "set_timer", gone),
+            (
+                4,
+                "talk",
+                "say hello",
+                json!({}),
+                "talk",
+                (Went::Dropped, Some("not_there")),
+            ),
+            (5, "light", "settle", json!({}), "light", (Went::Did, None)),
+        ] {
+            let request: ActRequest = serde_json::from_value(json!({
+                "id": format!("g-{n}"), "at_us": 5, "cause": "g", "from": "thought",
+                "action": {"kind": kind, "what": what, "args": args}
+            }))
+            .unwrap();
+            let taken = act.weigh(&request, &gate, 7);
+            assert!(matches!(taken, turns::Taken::Given(_)), "{n}: {taken:?}");
+            act.taken(&request, taken, 7);
+            let until = std::time::Instant::now() + Duration::from_secs(5);
+            let ended: pai_msgs::RobotOutcome = loop {
+                act.read(7);
+                if let Some(end) = ends.recv(Duration::from_millis(20)).unwrap() {
+                    break end.parse().unwrap();
+                }
+                assert!(std::time::Instant::now() < until, "{kind}: no end told");
+            };
+            assert_eq!((&*ended.ask, &*ended.what), (&*request.id, told));
+            assert_eq!((ended.outcome, ended.why.as_deref()), end, "{kind}");
+            act.read(8);
+            assert!(ends.recv(Duration::ZERO).unwrap().is_none(), "{kind}: once");
+        }
         let _ = std::fs::remove_dir_all(&root);
     }
 
