@@ -2508,7 +2508,7 @@ fn the_product_tells_once_that_a_skills_read_service_is_not_linked() {
 fn the_product_takes_a_skills_keys_in_the_app() {
     let name = "PAI_SKILL_SECRETS";
     let switch = format!("Environment={name}=on");
-    let owners: [(&str, &[&str]); 4] = [
+    let owners: [(&str, &[&str]); 3] = [
         ("pai-services.service", &["Environment=PAI_SERVICES=on"]),
         (
             "pai-cloud.service",
