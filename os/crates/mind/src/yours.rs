@@ -172,9 +172,7 @@ fn words(
         format!(
             "{what} {when} Would doing it now still serve their original purpose at the time they meant? \
             If so, do it and tell them what came of it. If that time has passed for good, tell them what you missed. \
-            If unsure, including whether you'd be doing it twice, ask them first. \
-            A move or light change in square brackets happens here and now, even in an apology or a question. \
-            When you only mean to mention an action, use plain words for it."
+            If unsure, including whether you'd be doing it twice, ask them first."
         )
     } else {
         "Do it now as they asked it. Then tell them what came of it if they asked to be told or would want \
@@ -465,7 +463,6 @@ mod tests {
         assert!(unknown.contains("don't know how late"));
         for line in [train, light, unknown] {
             assert!(line.contains("original purpose") && !line.contains("Do it now"));
-            assert!(line.contains("square brackets happens here and now"));
         }
     }
 }
