@@ -455,6 +455,9 @@ impl Client {
             return;
         };
         let held = match channel.source {
+            Source::Bus if channel.topic == pai_msgs::ImageRef::TOPIC => {
+                self.shared.feeds.image(self.shared.camera()).map(Some)
+            }
             Source::Bus if channel.topic == pai_msgs::BodyGesture::TOPIC => self
                 .shared
                 .feeds
@@ -467,6 +470,17 @@ impl Client {
                 .map(Some),
             Source::Camera => self.shared.feeds.camera(self.shared.camera()).map(Some),
             Source::Mood => self.shared.feeds.mood(&self.shared.config.bus).map(Some),
+            Source::Talk(topic) => self
+                .shared
+                .feeds
+                .talk(&self.shared.config.bus, topic, self.shared.camera().gate)
+                .map(Some),
+            Source::Mute => self
+                .shared
+                .feeds
+                .mute(&self.shared.config.bus, self.shared.camera().gate)
+                .map(Some),
+            Source::Room => self.shared.feeds.room(&self.shared.config.bus).map(Some),
             Source::Made(_) | Source::AppLog => Ok(None),
         };
         let feed = match held {
@@ -551,10 +565,34 @@ impl Client {
             self.status(wire::ERROR, &why).await;
             return;
         }
+        // Programs no longer publish it: it is the lamp's controls' own.
+        if channel.topic == pai_msgs::ControlsState::TOPIC {
+            let why = format!(
+                "{} is the controls' own topic: no client publishes on it",
+                channel.topic
+            );
+            self.status(wire::ERROR, &why).await;
+            return;
+        }
+        // The gate's alone: a reader of the kept word would take a client's as the gate's.
+        if [
+            pai_msgs::GateSenses::TOPIC,
+            pai_msgs::VoiceMute::GATE_TOPIC,
+            pai_msgs::GateHold::TOPIC,
+        ]
+        .contains(&channel.topic.as_str())
+        {
+            let why = format!(
+                "{} is the gate's own topic: no client publishes on it",
+                channel.topic
+            );
+            self.status(wire::ERROR, &why).await;
+            return;
+        }
         // What stays on the lamp is told by the lamp's own parts alone: one
         // a client wrote would be taken as theirs (the voice's "why did you
         // do that?" reads what the lamp did).
-        if pai_msgs::stays_on_the_lamp(&channel.topic) {
+        if crate::channels::never_offered(&channel.topic) {
             let why = format!(
                 "{} stays on the lamp: no client publishes on it",
                 channel.topic
@@ -684,10 +722,31 @@ impl Client {
                         .err()
                         .map(|why| format!("{}: {why}", publisher.topic()))
                 }
-                Ok(value) => publisher
-                    .publish_json(pai_bus::monotonic_us(), &value)
-                    .err()
-                    .map(|error| format!("{}: {error}", publisher.topic())),
+                Ok(value) => {
+                    // The lasting light is `pai-act`'s to ask too, but for an older lamp's.
+                    let asked = if publisher.topic() == pai_msgs::Light::TOPICS[0] {
+                        let out = self.out.clone();
+                        let tell = Box::new(move |why: &str| {
+                            let why = format!("{}: {why}", pai_msgs::Light::TOPICS[0]);
+                            let said = wire::status(wire::WARNING, &why).to_string();
+                            // A program that doesn't read holds no other's light up.
+                            let _ = out.try_send(Out::protocol(Message::text(said)));
+                        });
+                        let root = self.shared.config.bus.root();
+                        self.shared.lasting.take(root, &value, tell)
+                    } else {
+                        Ok(false)
+                    };
+                    match asked {
+                        Ok(true) => None,
+                        Ok(false) => publisher
+                            .publish_json(pai_bus::monotonic_us(), &value)
+                            .err()
+                            .map(|error| error.to_string()),
+                        Err(why) => Some(why),
+                    }
+                    .map(|why| format!("{}: {why}", publisher.topic()))
+                }
             },
         };
         if let Some(fault) = fault {
