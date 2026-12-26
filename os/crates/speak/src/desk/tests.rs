@@ -176,6 +176,7 @@ fn an_end_names_who_ended_it_and_what_was_heard() {
     let all = GateHold {
         scopes: vec!["speak".to_owned()],
         why: None,
+        word_us: None,
     };
     type End = Box<dyn Fn(&mut Desk)>;
     let ends: [(End, &str); 5] = [
@@ -229,6 +230,7 @@ fn a_hold_keeps_the_lamps_own_and_never_a_persons() {
         Some(GateHold {
             scopes: vec![scope.to_owned()],
             why: None,
+            word_us: None,
         })
     };
     room.desk.hold(hold("move"));
@@ -335,6 +337,7 @@ fn silence_as_an_answer_is_held_by_nothing() {
     room.desk.hold(Some(GateHold {
         scopes: vec!["all".to_owned()],
         why: None,
+        word_us: None,
     }));
     assert_eq!(room.desk.ask(ask("words"), line("t1")), Err("held"));
     let nothing = piece("t2", 1, "", Some(AnswerEnd::Whole));
@@ -555,6 +558,7 @@ fn it_thinks_no_longer_once_no_answer_comes() {
             room.desk.hold(Some(GateHold {
                 scopes: vec!["all".to_owned()],
                 why: None,
+                word_us: None,
             }));
             assert!(room.desk.ask(minds("a"), line("t-a")).is_err());
         }),
@@ -639,6 +643,7 @@ fn a_maybe_stop_holds_its_words_and_doesnt_end_them() {
     let hold = |scope: &str| GateHold {
         scopes: vec![scope.to_owned()],
         why: Some(GateHold::MAYBE_STOP.to_owned()),
+        word_us: None,
     };
     // Whoever asked for them: a story somebody wanted is what they stop.
     for whose in [ActFor::Own, ActFor::Owed, ActFor::Person] {
@@ -664,20 +669,29 @@ fn a_maybe_stop_holds_its_words_and_doesnt_end_them() {
 /// they were heard. So does a sound like it that nobody could read, whose line has no words. What was asked since goes on.
 #[test]
 fn a_wait_ends_the_words_it_was_said_over() {
-    let mut room = Room::new();
-    room.desk.ask(ask("a"), line("t-a")).unwrap();
-    room.steps(4);
-    room.desk.talks(of_line("l-2", TurnState::Speaking, None));
-    room.desk
-        .talks(of_line("l-2", TurnState::Ended, Some(true)));
-    room.desk.judged(&CallVerdict {
-        kind: Some(CallKind::Pause),
-        ..verdict("l-2", false)
-    });
-    let told = room.steps(100);
-    assert_eq!(told, ["a: begun", "a: Cut user_interrupted person 0"]);
-    // Nobody answers a wait: it doesn't think of one.
-    assert_eq!(room.desk.state(), Voice::Resting);
+    for (words, waited_ms, ends) in [(true, 0, true), (false, 0, true), (false, 1, false)] {
+        let mut room = Room::new();
+        room.desk.ask(ask("a"), line("t-a")).unwrap();
+        room.steps(4);
+        room.desk.talks(of_line("l-2", TurnState::Speaking, None));
+        room.desk
+            .talks(of_line("l-2", TurnState::Ended, Some(words)));
+        room.desk.judged(&CallVerdict {
+            kind: Some(CallKind::Pause),
+            waited_ms,
+            ..verdict("l-2", false)
+        });
+        let end = if ends {
+            "a: Cut user_interrupted person 0"
+        } else {
+            "a: Did - - 8"
+        };
+        assert_eq!(room.steps(100), ["a: begun", end]);
+        // Nobody answers a wait: it doesn't think of one.
+        if ends && words {
+            assert_eq!(room.desk.state(), Voice::Resting);
+        }
+    }
 }
 
 /// A line that may wait begins once nobody talks, and holds up no answer.

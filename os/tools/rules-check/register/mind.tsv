@@ -6,6 +6,7 @@ mind/aloud.rs READ_EVERY	plumbing	the reader thread's longest wait for one messa
 mind/app_phrases.rs TAKEN_WITHIN	plumbing	how long a start is waited on; pai-control lets go of an offer after the same time
 mind/bus_door.rs READ_EVERY	plumbing	how often a thread that keeps a topic read looks at it, or whether anyone still needs it; an answer reads for itself at once
 mind/bus_door.rs THINK_WITHIN	plumbing	how long a recall the model itself asked for is waited on, so that a memory that is stuck holds up no answer for good; nine in ten come in 0.44 s on the bench
+mind/call/saying.rs PIECES_KEPT	plumbing	how many pieces of the lamp's own words are kept beside the sound they lie in, so that memory has an end; more than sound in the longest line, and nothing is decided by it
 mind/care.rs If someone says they might harm themselves, or that they don't want to live, directly, indirectly or in passing:	safety	the safety read's own words for what may mean self-harm (#7689, #7752); kept word for word, ruled c8050758809
 mind/care.rs Never argue, lecture or diagnose;	safety	the safety read's own words for what may mean self-harm (#7689, #7752); kept word for word, ruled c8050758809
 mind/care.rs When a note says the lamp says that line itself, don't say it:	safety	the safety read's own words for what may mean self-harm (#7689, #7752); kept word for word, ruled c8050758809

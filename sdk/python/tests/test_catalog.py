@@ -47,7 +47,7 @@ def test_the_catalog_is_the_reference_but_what_stays_on_the_robot():
     assert set(TOPICS) <= named
     # pai_msgs::STAYS_ON_THE_LAMP but robot/did (retired: no page), and the five private asks'
     # requests and replies (mind/hear, skills/brief, skills/open, skills/turn, camera/ring).
-    assert catalog()["stays_on_the_robot"] == 27 and catalog()["two_program_only"] == 10
+    assert catalog()["stays_on_the_robot"] == 29 and catalog()["two_program_only"] == 10
     assert len(kept_home) == catalog()["stays_on_the_robot"] + catalog()["two_program_only"]
     assert set(catalog()["services"]) == headings("services.md", "##")
 

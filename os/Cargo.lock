@@ -3160,6 +3160,7 @@ dependencies = [
  "libc",
  "pai-body",
  "pai-bus",
+ "pai-care",
  "pai-env",
  "pai-expression",
  "pai-ipc",
@@ -3687,7 +3688,12 @@ version = "0.1.0"
 dependencies = [
  "hound",
  "libc",
+ "pai-bus",
+ "pai-env",
+ "pai-msgs",
  "rustfft",
+ "serde_json",
+ "signal-hook",
  "tract-onnx",
 ]
 
@@ -3894,6 +3900,7 @@ dependencies = [
  "pai-tasks",
  "pai-update",
  "pai-voice",
+ "pai-world",
  "regex",
  "ring",
  "rustix",

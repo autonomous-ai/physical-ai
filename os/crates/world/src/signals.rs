@@ -2,11 +2,11 @@
 //! its writer would no longer say is left out, by the time the writer itself gives it.
 use pai_msgs::{
     Activity, AtDesk, Bodies, BodyNow, CallKind, CallVerdict, ControlGesture, ControlIntent,
-    ControlsState, DeskWork, FacesAged, GateSenses, HandHeld, HeadPet, HearingLine, HearingTurn,
-    HumanDoing, HumanDoingMore, HumanPosture, LastSeen, Light, MindState, NameHeard, NameSaid,
-    PatNow, RoomActivity, SaidAt, ScheduleDue, SeenAtWork, SeenMore, SlideSaid, StoodUp, StopAsked,
-    StopBy, StopHeard, SuddenSound, TalkState, TouchEvent, TouchState, TurnState, VoiceMute,
-    VoiceNow, WorldSignals, WorldTalk,
+    ControlsState, DeskWork, FacesAged, GateSenses, HandHeld, HeadFelt, HeadPet, HearingLine,
+    HearingTurn, HumanDoing, HumanDoingMore, HumanPosture, LastSeen, Light, MindState, NameHeard,
+    NameSaid, PatNow, RoomActivity, SaidAt, ScheduleDue, SeenAtWork, SeenMore, SlideSaid, StoodUp,
+    StopAsked, StopBy, StopHeard, SuddenSound, TalkState, TouchEvent, TouchSource, TouchState,
+    TurnState, VoiceMute, VoiceNow, WorldSignals, WorldTalk,
 };
 
 /// The newest of each, and when those that run out were said.
@@ -107,6 +107,17 @@ impl Signals {
         }
     }
 
+    /// The line somebody is saying now, since when, and when they paused, if they do: none once its turn
+    /// has ended.
+    pub fn being_said(&self) -> Option<(String, u64, Option<u64>)> {
+        let line = self.now.line.as_ref()?;
+        let turn = self.now.turn.as_ref().filter(|turn| turn.line == line.line);
+        let state = turn.map(|turn| turn.state);
+        let paused_us = turn.map(|turn| turn.since_us);
+        let paused_us = paused_us.filter(|_| state == Some(TurnState::Pausing));
+        (state != Some(TurnState::Ended)).then(|| (line.line.clone(), line.start_us, paused_us))
+    }
+
     /// Memory forgot at `at_us`, or the voice was gone or begun again then: the line begun before
     /// goes, however often it is said again.
     pub fn lines_over(&mut self, at_us: u64) {
@@ -188,8 +199,16 @@ impl Signals {
         }
     }
 
-    pub fn touch(&mut self, touch: &TouchEvent) {
+    pub fn touch(&mut self, touch: &TouchEvent, at_us: u64) {
         self.now.touch = Some(touch.clone());
+        // One so short that no state had it: the head has been free only since it left.
+        if touch.enabled
+            && touch.source == TouchSource::Head
+            && let Some(head) = &mut self.now.head
+            && head.hand == Some(false)
+        {
+            head.since_us = Some(at_us);
+        }
     }
 
     pub fn press(&mut self, press: &ControlGesture) {
@@ -197,6 +216,7 @@ impl Signals {
     }
 
     pub fn held(&mut self, state: &TouchState, at_us: u64) {
+        let heard = at_us.saturating_sub(self.held_at) <= lasts(&TouchState::declaration());
         self.held_at = at_us;
         let held = state.sources.iter();
         // `held_us` is the controls' own word for a hand that counts: it lasts through the short gap a
@@ -210,6 +230,19 @@ impl Signals {
                 began_us: source.began_us,
             })
             .collect();
+        let pads = (state.sources.iter()).find(|source| source.source == TouchSource::Head);
+        let pads = pads.filter(|pads| state.enabled && pads.ready && pads.armed);
+        // Pressed, and no hand that counts: the body pushed its head against something.
+        let hand = pads.and_then(|pads| match (pads.held_us, pads.active) {
+            (Some(_), _) => Some(true),
+            (None, Some(false)) => Some(false),
+            (None, _) => None,
+        });
+        // After a silence nobody knows who was there meanwhile: the time begins anew.
+        if !heard || self.now.head.is_none_or(|head| head.hand != hand) {
+            let since_us = hand.map(|_| at_us);
+            self.now.head = Some(HeadFelt { hand, since_us });
+        }
     }
 
     pub fn sudden(&mut self, sound: &SuddenSound, at_us: u64) {
@@ -458,6 +491,7 @@ impl Signals {
         now.slide = now.slide.filter(|_| controls);
         if !holds(self.held_at, lasts(&TouchState::declaration())) {
             now.held.clear();
+            now.head = Some(HeadFelt::default());
         }
         let mute = holds(self.mute_at, lasts(&VoiceMute::declaration()));
         now.mute = now.mute.filter(|_| mute);
@@ -490,6 +524,14 @@ impl Signals {
             .filter(|stood| holds(stood.at_us, us(StoodUp::LASTS)));
         let pat = holds(self.pat_at, lasts(&HeadPet::declaration()));
         now.pat = now.pat.filter(|_| pat);
+        // A hand that pats counts towards no sleep, so the pads' own state has none (`held`): it is
+        // there all the same, from when it came.
+        if let Some(pat) = now.pat {
+            now.head = Some(HeadFelt {
+                hand: Some(true),
+                since_us: Some(pat.began_us),
+            });
+        }
         // Gone from the moment its last word ran out, so that it is one state and not a new one at
         // every look. One never heard is given as long from the start, and isn't known till then.
         let since_us = now.mind.as_ref().map_or(begun_us, |_| self.mind_at);
@@ -506,6 +548,7 @@ impl Signals {
         now.talk = self.talk_at(now_us);
         if holds(self.talk_at, us(TalkState::LASTS)) {
             now.looking.clone_from(&self.talk.looking);
+            now.in_need_us = self.talk.in_need_us;
         }
         now
     }

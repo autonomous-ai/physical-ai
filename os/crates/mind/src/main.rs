@@ -180,6 +180,7 @@ fn run(args: Args) -> Result<(), String> {
         pai_mind::clock::run_on(reading, boot).map_err(|error| format!("clock: {error}"))?;
         eprintln!("pai-mind: on the clock in {} (boot {boot})", file.display());
     }
+    let before = pai_mind::bus_door::talk_before(&bus);
     let decisions =
         Arc::new(BusDecisions::new(&bus).map_err(|error| format!("mind/decision: {error}"))?);
     {
@@ -212,6 +213,9 @@ fn run(args: Args) -> Result<(), String> {
         Arc::new(BusActors::with_outcomes(asks.clone(), outcomes).with_skills(args.skills.clone())),
         Arc::new(tasks),
     );
+    if let Some(before) = before {
+        mind.take_up(&before);
+    }
     {
         let mind = mind.clone();
         std::thread::Builder::new()

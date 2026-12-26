@@ -38,7 +38,7 @@
 | `eyes/near` | – | `pai-eyes` |
 | `gate/hold` | kept | `pai-gate` |
 | `gate/muted` | kept | `pai-gate` |
-| `hearing/line` | event | `pai-mind`, `pai-voice` |
+| `hearing/line` | event | `pai-hear`, `pai-mind`, `pai-voice` |
 | `name/heard` (the design's; not seen in the code) | – | `pai-name` |
 | `robot/pause` | – | – |
 | `robot/selftest` | – | `pai-selftest` |
@@ -60,7 +60,7 @@ From the hardware: the servos' own readings.
 | `body/lease` | kept | `pai-act`, `pai-mind`, `pai-stop` |
 | `body/limits` | – | `pai-posture`, `pai-skills`, `pai-voice` |
 | `body/motors` | – | `pai-world` |
-| `body/now` | – | `pai-act`, `pai-mind`, `pai-stop`, `pai-world` |
+| `body/now` | – | `pai-act`, `pai-stop`, `pai-world` |
 | `body/unplug_state` | – | `pai-expression`, `pai-skills`, `pai-voice` |
 | `robot/outcome` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-seen`, `pai-setup`, `pai-skills`, `pai-thought`, `pai-world` |
 

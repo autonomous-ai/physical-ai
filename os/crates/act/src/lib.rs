@@ -67,9 +67,6 @@ pub const SOURCE: &str = "pai-act";
 /// How it names itself on the bus, as a publisher and a caller: a bus name
 /// is `[a-z][a-z0-9_]`.
 pub const BUS_NAME: &str = "act";
-/// How sure `pai-name` is when a line with its name is the lamp's, while no mind judges it: the same as
-/// the mind's own (`LEAST_SCORE`).
-const ITS_NAME: f32 = 0.9;
 /// The talker's service and the skills', with the types they are declared as.
 pub const MIND_MOMENT_SERVICE: &str = "mind/moment";
 pub const MIND_MOMENT_TYPE: &str = "pai_msgs/MindMoment";
@@ -1322,9 +1319,11 @@ impl Act {
                         what: what.unwrap_or_else(|| pai_msgs::RobotOutcome::MOVE.to_owned()),
                     });
                 }
-                if let turns::Ask::Timer { by, .. } | turns::Ask::Call { by, .. } = &mut ask {
-                    let line = by.line.as_deref();
-                    by.person = line.and_then(|line| said_by(line, self.world_seen.as_ref()?));
+                if let turns::Ask::Timer { by, .. } | turns::Ask::Call { by, .. } = &mut ask
+                    && let Some((line, world)) = by.line.as_deref().zip(self.world_seen.as_ref())
+                {
+                    by.person = said_by(line, world);
+                    by.face = face_that_said(line, world);
                 }
                 self.parts.send(ask);
             }
@@ -1456,6 +1455,7 @@ impl Act {
                 .map(|(_, scopes)| GateHold {
                     scopes: scopes.clone(),
                     why: None,
+                    word_us: None,
                 }),
             world_holds: self
                 .world_at
@@ -1473,6 +1473,9 @@ impl Act {
                 .as_ref()
                 .filter(|(at, _)| fresh(*at))
                 .and_then(|(_, ask)| ask.clone()),
+            in_need: (self.world_at.as_ref().filter(|(at, _)| fresh(*at)))
+                .and(self.world_seen.as_ref())
+                .is_some_and(|world| world["signals"]["in_need_us"].is_u64()),
         }
     }
 
@@ -1533,7 +1536,7 @@ impl Act {
             // Once for each hearing, as soon as it is surely the name: it is told again as it gets
             // surer (contract 0.342), and a second time would be taken for the next line's.
             if let Ok(name) = message.parse::<pai_msgs::NameHeard>()
-                && name.score >= ITS_NAME
+                && name.score >= pai_msgs::NameHeard::ITS_NAME
                 && (name.hearing == 0 || name.hearing != self.named)
             {
                 self.named = name.hearing;
@@ -2632,9 +2635,16 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
         } => {
             let given = json!(args);
             if settings::is_asked_here(&name, &given) {
-                let person = by.person.as_deref();
+                let (person, face) = (by.person.as_deref(), by.face.as_ref());
                 if pai_msgs::is_their_face(&name) {
-                    return own_face::call(bus, &mut clients.kept.eyes, &id, &name, &given, person);
+                    return own_face::call(
+                        bus,
+                        &mut clients.kept.eyes,
+                        &id,
+                        &name,
+                        &given,
+                        (person, face),
+                    );
                 }
                 if name == pai_msgs::TURN_SKILLS {
                     return settings::turn_skills(bus, &mut clients.kept.skills, &id, &given);
@@ -2906,6 +2916,19 @@ fn said_by(line: &str, world: &Value) -> Option<String> {
     pai_msgs::known::is_person_id(person).then(|| person.to_owned())
 }
 
+/// The eyes' passing id of the face that said the heard line `line`, as it was then, and from when to
+/// when it did, by `world/state` (contract 0.351). None when nobody can tell. Never the id it has by now:
+/// ids are joined by place, and whose face it is the eyes tell by the print they read as it spoke.
+fn face_that_said(line: &str, world: &Value) -> Option<(String, [u64; 2])> {
+    let entries = world["happened"]["entries"].as_array()?;
+    let entry =
+        (entries.iter().rev()).find(|entry| entry["ref"] == line && entry["heard"].is_object())?;
+    let (heard, from_us) = (&entry["heard"], entry["since_us"].as_u64()?);
+    let for_us = heard["sound"]["for_ms"].as_u64()?.saturating_mul(1_000);
+    let to_us = from_us.saturating_add(for_us);
+    Some((heard["face"].as_str()?.to_owned(), [from_us, to_us]))
+}
+
 /// The switch the voice and `pai-skills` read too (`docs/switches.md`).
 const PRIVATE_ROOM: &str = "PAI_PRIVATE_ROOM";
 
@@ -2930,13 +2953,9 @@ fn judged(message: &pai_bus::Message) -> Option<pai_msgs::CallVerdict> {
 
 /// Whether the stream's timer is the talker's to set: every line said to the lamp goes to the talker,
 /// which sets what it asks by itself, and the stream hears the same line and may ask it too. One only
-/// the stream could tell was for the lamp (`for_me`) does as well, since 24 Dec. A program's note
-/// asks for none.
+/// the stream could tell was for the lamp (`for_me`) does as well, since 24 Dec.
 fn talker_has_it(request: &ActRequest, called: Option<(pai_msgs::CalledWhy, u64)>) -> bool {
-    use pai_msgs::CalledWhy;
-    called.is_some_and(|(why, at_us)| {
-        why != CalledWhy::Computer && request.at_us.saturating_sub(at_us) <= TALKERS_LINE_US
-    })
+    called.is_some_and(|(_, at_us)| request.at_us.saturating_sub(at_us) <= TALKERS_LINE_US)
 }
 
 /// The stream's timers: those just asked, and those set and still running.
@@ -3546,7 +3565,7 @@ mod tests {
             let mut client =
                 Client::new_private(&bus, ActAskReply::SERVICE, ActAskReply::STEM, "mind").unwrap();
             let asked = json!({"id": "c1", "at_us": 1, "cause": "l1", "asked_by": "l1",
-                "from": "talk", "action": {"kind": "body", "what": "nod"}});
+                "from": "talk", "action": {"kind": "body", "what": "look_up"}});
             client.call("c1", &asked, Duration::from_secs(20)).unwrap()
         });
         let (from, waits) = (std::time::Instant::now(), Duration::from_secs(8));
@@ -4270,8 +4289,8 @@ mod tests {
             (Some((CalledWhy::Name, 17_000_000)), true),
             (Some((CalledWhy::Window, 17_000_000)), true),
             (Some((CalledWhy::Name, 4_000_000)), false),
-            // A program's note, which asks no timer.
-            (Some((CalledWhy::Computer, 17_000_000)), false),
+            // A person's, in a turn a computer opened.
+            (Some((CalledWhy::Computer, 17_000_000)), true),
         ] {
             assert_eq!(talker_has_it(&timer, called), talkers, "{called:?}");
         }
@@ -4348,9 +4367,25 @@ mod tests {
             assert_eq!(said_by(line, &world), None, "{line}");
         }
         assert_eq!(said_by("l1", &json!({})), None);
+        // Whose face said it, by the id it had then.
+        let world = json!({"people": [{"face": {"n": 1, "ids": ["f2", "f7"]}}, {"face": {"n": 2, "ids": ["f3"]}}],
+            "happened": {"n": 2, "entries": [
+                {"n": 1, "since_us": 5_000, "kind": "heard", "ref": "l1", "heard": {"words": "one", "face": "f2", "sound": {"for_ms": 2}}},
+                {"n": 2, "since_us": 9_000, "kind": "heard", "ref": "l2", "heard": {"words": "two", "face": "f1", "sound": {"for_ms": 3}}},
+                {"n": 3, "since_us": 9_000, "kind": "heard", "ref": "l3", "heard": {"words": "yes"}}]}});
+        let face = |line| face_that_said(line, &world);
+        assert_eq!(
+            (face("l1"), face("l2")),
+            (
+                Some(("f2".into(), [5_000, 7_000])),
+                Some(("f1".into(), [9_000, 12_000]))
+            )
+        );
+        assert_eq!((face("l3"), face("l4")), (None, None));
         let by = turns::AskedBy {
             line: Some("l1".into()),
             person: Some(ana.into()),
+            face: None,
         };
         assert_eq!(
             caller(&by, true),
@@ -4416,12 +4451,13 @@ mod tests {
             hold: Some(GateHold {
                 scopes: Vec::new(),
                 why: None,
+                word_us: None,
             }),
             ..turns::Gate::default()
         };
         let nod: ActRequest = serde_json::from_value(
             json!({"id": "9-0", "at_us": 5, "cause": "9", "from": "thought",
-            "action": {"kind": "body", "what": "nod"}}),
+            "action": {"kind": "body", "what": "look_up"}}),
         )
         .unwrap();
         let taken = act.weigh(&nod, &open, second + 2);
@@ -4743,6 +4779,7 @@ mod tests {
             hold: Some(GateHold {
                 scopes: Vec::new(),
                 why: None,
+                word_us: None,
             }),
             ..turns::Gate::default()
         };
@@ -4833,6 +4870,7 @@ mod tests {
             hold: Some(GateHold {
                 scopes: Vec::new(),
                 why: None,
+                word_us: None,
             }),
             ..turns::Gate::default()
         };
@@ -4947,6 +4985,7 @@ mod tests {
             hold: Some(GateHold {
                 scopes: Vec::new(),
                 why: None,
+                word_us: None,
             }),
             ..turns::Gate::default()
         };
@@ -5057,11 +5096,11 @@ mod tests {
             .unwrap()
         };
         for (id, kind, what, why) in [
-            ("9-0", "body", "nod", "busy"),
+            ("9-0", "body", "look_up", "busy"),
             ("9-1", "talk", "greet him", "held"),
             ("9-2", "skill", "dance", "busy"),
             ("9-3", "light", "warm", "held"),
-            ("9-4", "body", "nod", "seen"),
+            ("9-4", "body", "look_up", "seen"),
             ("9-5", "note", "he likes tea", "held"),
         ] {
             act.taken(&request(id, kind, what), turns::Taken::Passed(why), 7);
@@ -5090,7 +5129,7 @@ mod tests {
         assert_eq!(
             told,
             [
-                ("9-0", "move.nod", "busy"),
+                ("9-0", "move.look_up", "busy"),
                 ("9-1", "talk", "held"),
                 ("9-2", "run.dance", "busy"),
                 ("9-3", "light", "held"),
@@ -5421,6 +5460,7 @@ mod tests {
             hold: Some(GateHold {
                 scopes: Vec::new(),
                 why: None,
+                word_us: None,
             }),
             ..turns::Gate::default()
         };
@@ -5527,6 +5567,7 @@ mod tests {
             hold: Some(GateHold {
                 scopes: scope.map(str::to_owned).into_iter().collect(),
                 why: None,
+                word_us: None,
             }),
             ..turns::Gate::default()
         };
@@ -5617,6 +5658,7 @@ mod tests {
             hold: Some(GateHold {
                 scopes: Vec::new(),
                 why: None,
+                word_us: None,
             }),
             ..turns::Gate::default()
         };

@@ -26,6 +26,8 @@ pub struct Settings {
     /// Live, by the model the room's lines go to.
     pub live: Service,
     pub by: HeardBy,
+    /// Live, by the better one, for a talk's lines: where the room's go to another (the product owner's split).
+    pub talk: Option<Service>,
     /// For a whole line.
     pub whole: Service,
 }
@@ -52,10 +54,11 @@ pub fn read(file: &Path, key_file: Option<&Path>, own: Option<&Path>) -> io::Res
     } else {
         base.to_owned()
     };
-    // Under the split the room's lines go to Parakeet.
+    // Under the split the room's lines go to Parakeet, and a talk's to Nova.
+    let nova = "ws/audio/transcriptions";
     let (by, live) = match set.stt_model.as_deref() {
         Some("parakeet" | "split") => (HeardBy::Parakeet, "ws/parakeet/audio/transcriptions"),
-        None | Some("" | "nova") => (HeardBy::Nova, "ws/audio/transcriptions"),
+        None | Some("" | "nova") => (HeardBy::Nova, nova),
         Some(_) => {
             return Err(io::Error::other(
                 "stt_model is \"nova\", \"parakeet\" or \"split\"",
@@ -76,6 +79,7 @@ pub fn read(file: &Path, key_file: Option<&Path>, own: Option<&Path>) -> io::Res
     let lamps = Settings {
         live: service(format!("{socket}/{live}")),
         by,
+        talk: (by == HeardBy::Parakeet).then(|| service(format!("{socket}/{nova}"))),
         whole: service(format!("{base}/audio/transcriptions")),
     };
     Ok(match own.and_then(theirs) {
@@ -113,6 +117,7 @@ impl Settings {
         Self {
             live: at(LIVE, self.live),
             by: HeardBy::Nova,
+            talk: None,
             whole: at(WHOLE, self.whole),
         }
     }
@@ -161,6 +166,12 @@ mod tests {
             let set = set(name, more).unwrap();
             assert_eq!((set.by, set.live.address.as_str()), (by, live));
             assert_eq!(set.live.key, "the-key");
+            let talk = set.talk.map(|talk| (talk.address, talk.language));
+            let split = (
+                "wss://example.com/ai/ws/audio/transcriptions".to_owned(),
+                "vi".to_owned(),
+            );
+            assert_eq!(talk, (by == HeardBy::Parakeet).then_some(split));
             assert!(set.whole.address.ends_with("/audio/transcriptions"));
             assert_eq!(set.live.language, if name == "split" { "vi" } else { "en" });
         }

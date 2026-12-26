@@ -104,6 +104,7 @@ mod tests {
         GateHold {
             scopes: scopes.iter().map(|scope| scope.to_string()).collect(),
             why: (!scopes.is_empty()).then(|| "hearing".into()),
+            word_us: None,
         }
     }
 

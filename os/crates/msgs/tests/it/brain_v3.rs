@@ -547,9 +547,11 @@ fn a_line_has_its_words_and_says_why_exactly_when_called() {
         ("typed", OpenedBy::Typed),
     ] {
         let line: HearingLine = serde_json::from_value(json!({"line": "l", "final": false,
-            "called": {"open": false}, "start_us": 1, "opened": opened}))
+            "called": {"open": false}, "start_us": 1, "words": "good", "opened": opened}))
         .unwrap();
         assert_eq!((line.opened, line.check()), (Some(read_as), Ok(())));
+        // Who opened it is not who said it: only a typed one nobody said aloud.
+        assert_eq!(line.said_aloud().is_some(), opened != "typed", "{opened}");
     }
     let not_called: HearingLine = serde_json::from_value(
         json!({"line": "l", "final": false, "called": {"open": false}, "start_us": 1}),
@@ -600,6 +602,13 @@ fn a_line_has_its_words_and_says_why_exactly_when_called() {
             "called": {"open": false}, "who": "alice", "start_us": 1}))
         .is_err()
     );
+    // They said it and have left: their place is somebody else's, their face isn't.
+    let left = HearingLine {
+        who: None,
+        face: Some("f3".into()),
+        ..read.clone()
+    };
+    left.check().unwrap();
     for bad in [
         HearingLine {
             called: Called {
@@ -664,12 +673,7 @@ fn a_line_has_its_words_and_says_why_exactly_when_called() {
             faced: true,
             ..read.clone()
         },
-        // The face of nobody, and an id that is no code.
-        HearingLine {
-            who: None,
-            face: Some("f3".into()),
-            ..read.clone()
-        },
+        // An id that is no code.
         HearingLine {
             who: Some(0),
             face: Some("A face".into()),
@@ -1319,7 +1323,8 @@ fn the_worlds_events_the_notes_and_the_gate_are_the_contracts() {
     assert_eq!(
         GateHold {
             scopes: vec![],
-            why: None
+            why: None,
+            word_us: None,
         }
         .check(),
         Ok(())
@@ -1782,6 +1787,7 @@ fn ids_and_lists_are_bounded() {
     let hold = GateHold {
         scopes: scopes(GateHold::SCOPES_MOST),
         why: Some("sleep".into()),
+        word_us: None,
     };
     assert_eq!(hold.check(), Ok(()));
     let more = GateHold {
@@ -1816,6 +1822,41 @@ fn ids_and_lists_are_bounded() {
     );
     assert!(busy(WorldSelf::LIST_MOST + 1, 0).check().is_err());
     assert!(busy(0, WorldSelf::LIST_MOST + 1).check().is_err());
+    let ill = |parts: usize, says: &str| WorldView {
+        lamp: Some(WorldSelf {
+            unwell: vec![
+                SelfUnwell {
+                    part: "eyes".into(),
+                    level: Level::Warn,
+                    says: says.into(),
+                    since_us: 1,
+                };
+                parts
+            ],
+            ..lamp.clone()
+        }),
+        ..view.clone()
+    };
+    let longest = "x".repeat(WorldSelf::SAYS_MOST);
+    assert_eq!(ill(WorldSelf::LIST_MOST, &longest).check(), Ok(()));
+    assert!(ill(WorldSelf::LIST_MOST + 1, "").check().is_err());
+    assert!(ill(1, &format!("{longest}x")).check().is_err());
+    assert!(ill(1, "two\nlines").check().is_err());
+}
+
+/// What is the matter with the lamp is for its own mind: no skill is given it and it doesn't leave.
+#[test]
+fn what_is_not_well_stays_on_the_lamp() {
+    let said = json!({"self": {"health": "warn:eyes",
+        "unwell": [{"part": "eyes", "level": "warn", "says": "the camera does not open", "since_us": 1}]}});
+    let payload = serde_json::to_vec(&said).unwrap();
+    let left = json!({"self": {"health": "warn:eyes"}});
+    for cut in [
+        WorldView::for_skills(WorldView::TOPIC, &payload),
+        pai_msgs::leaving_the_lamp(WorldView::TOPIC, &payload),
+    ] {
+        assert_eq!(serde_json::from_slice::<Value>(&cut).unwrap(), left);
+    }
 }
 
 /// The verdict's `by` is a name and its model's answers are bounded.
@@ -2002,8 +2043,20 @@ fn a_move_may_be_sent_whole() {
         };
         assert!(ask.check().is_err(), "level {level}");
     }
-    for name in ["peek", "tilt", "perk_up", "bob", "lean"] {
-        assert!(BodyMoveRequest::NAMED.contains(&name), "{name}");
+    // The body's own by name; every other move is an act of the library's, and comes drawn (0.357).
+    for name in ["nod", "peek", "lean", "delight", "music_jazz", "idle"] {
+        assert!(!BodyMoveRequest::is_own(name), "{name}");
+    }
+    for name in [
+        "stand",
+        "shift",
+        "look_up",
+        "aim_desk",
+        "look",
+        "glance",
+        "turn away",
+    ] {
+        assert!(BodyMoveRequest::is_own(name), "{name}");
     }
 }
 
@@ -2162,6 +2215,7 @@ fn no_scope_holds_what_is_owed_or_what_a_person_asked() {
     let hold = |scopes: &[&str]| GateHold {
         scopes: scopes.iter().map(|s| s.to_string()).collect(),
         why: Some("asleep".into()),
+        word_us: None,
     };
     for scope in GateScope::EVERY {
         assert_eq!(GateScope::parse(scope.as_str()), Some(scope));
@@ -2193,7 +2247,8 @@ fn no_scope_holds_what_is_owed_or_what_a_person_asked() {
     assert!(
         !GateHold {
             scopes: vec![],
-            why: None
+            why: None,
+            word_us: None,
         }
         .holds(ActFor::Own, Output::Speak)
     );
@@ -3734,4 +3789,41 @@ fn both_minds_ask_for_a_skill_and_who_asked_goes_with_their_line() {
         assert_eq!(good(change.clone()), taken, "{change}");
     }
     declared("tasks/request", TasksRequest::declaration());
+}
+
+/// Contract 0.324: the hearing can't know who said a line. `world/state` has it, in `signals.line` while
+/// the line is open and in `happened` once it is over; what the line says of it itself stands.
+#[test]
+fn a_line_is_read_with_who_the_eyes_saw_saying_it() {
+    let line = |whole: bool| -> HearingLine {
+        serde_json::from_value(
+            json!({"line": "l-2", "final": whole, "called": {"open": false},
+            "start_us": 5, "words": "and mine"}),
+        )
+        .unwrap()
+    };
+    let heard = |id: &str, who: u8, face: &str| {
+        json!({"n": who, "kind": "heard", "at_us": 9, "since_us": 9, "ref": id,
+            "heard": {"words": "and mine", "who": who, "face": face, "faced": true}})
+    };
+    let open = json!({"signals": {"line": {"line": "l-2", "who": 0, "face": "f7"}}});
+    let seen = line(false).as_seen_in(&open);
+    seen.check().unwrap();
+    assert_eq!((seen.who, seen.face.as_deref()), (Some(0), Some("f7")));
+    let over = json!({"signals": {"line": {"line": "l-3", "who": 0, "face": "f9"}},
+        "happened": {"entries": [heard("l-1", 0, "f1"), heard("l-2", 1, "f2"),
+            {"n": 3, "kind": "judged", "ref": "l-2", "judged": {"open": true}}]}});
+    let seen = line(true).as_seen_in(&over);
+    seen.check().unwrap();
+    assert_eq!((seen.who, seen.face.as_deref()), (Some(1), Some("f2")));
+    assert!(seen.faced);
+    // Not there, or said by the line itself.
+    assert_eq!(line(true).as_seen_in(&json!({})), line(true));
+    let own = HearingLine {
+        who: Some(3),
+        face: Some("f3".into()),
+        ..line(true)
+    };
+    let seen = own.as_seen_in(&over);
+    assert_eq!((seen.who, seen.face.as_deref()), (Some(3), Some("f3")));
 }

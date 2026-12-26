@@ -414,6 +414,7 @@ fn face(id: &str, height: f32, state: Option<pai_msgs::SpeakingState>) -> pai_ms
             state,
             score: 0.9,
             from: None,
+            lips: None,
         }),
         follows: None,
     }
