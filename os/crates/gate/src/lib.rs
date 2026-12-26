@@ -133,8 +133,7 @@ impl Gate {
         let first = self.touch_seen.is_none();
         let seen = self.touch_seen.replace(press.clone()).flatten();
         // A press on a lamp muted or put to sleep wakes it (the voice's): no stop.
-        let resting = self.slide_closed || self.mute != Some(Mute::Open);
-        if first || press.is_none() || press == seen || resting {
+        if first || press.is_none() || press == seen || self.resting() {
             return None;
         }
         Some(self.stopped(
@@ -185,7 +184,7 @@ impl Gate {
         let asks = fresh
             && touch.enabled
             && touch.source != TouchSource::Primary
-            && touch.intent(speaks, self.mute != Some(Mute::Open)) == Some(TouchIntent::Stop);
+            && touch.intent(speaks, self.resting()) == Some(TouchIntent::Stop);
         let stopped_by_it =
             (self.stop.as_ref()).is_some_and(|stop| stop.said() >= touch.began_us.max(1));
         (asks && !stopped_by_it).then(|| {
@@ -196,6 +195,11 @@ impl Gate {
                 now_us,
             )
         })
+    }
+
+    /// Whether the lamp is asleep or muted, by the slide or by a person: a hand wakes it then.
+    fn resting(&self) -> bool {
+        self.slide_closed || self.mute != Some(Mute::Open)
     }
 
     /// `voice/state` read at `now_us`.
