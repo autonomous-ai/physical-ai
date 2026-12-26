@@ -9,6 +9,21 @@ pub const MAX_REPLY_BYTES: usize = 8192;
 pub const DEFAULT_PAGE_SIZE: u16 = 8;
 pub const MAX_PAGE_SIZE: u16 = 8;
 
+/// Stable refusal codes on the private handoff and in previously stored
+/// notices. The same handoff serves multiple agents, including Hermes.
+pub const AGENT_NOT_READY: &str = "openclaw_gateway_not_ready";
+pub const NOT_HANDED_OVER: &str = "not_sent";
+
+/// The fact behind a scheduled refusal, for the person hearing about it.
+/// No transport name, and no suggestion that the job was a message.
+pub fn start_fact(code: &str) -> &str {
+    match code {
+        AGENT_NOT_READY => "the agent that does the job wasn't ready",
+        NOT_HANDED_OVER => "the job was never handed to the agent",
+        _ => code,
+    }
+}
+
 /// A compare-and-set guard prevents a timed-out or reordered mutation from
 /// being performed twice. Reusing the exact most recent mutation returns its
 /// original durable receipt; otherwise the caller must read the current state.

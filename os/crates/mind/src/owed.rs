@@ -860,6 +860,7 @@ impl Mind {
             else {
                 return;
             };
+            let why = news["why"].as_str().map(pai_schedule::protocol::start_fact);
             let missed = news["missed"] == true;
             let stage = if missed { "missed" } else { "waiting" };
             let begins = format!("{stage}-{store}-{id}-{delivery}-");
@@ -869,7 +870,7 @@ impl Mind {
             }
             if !self.owes(&begins) {
                 let theirs = missed || there == Some(true);
-                let stands = if missed && news["why"].is_string() {
+                let stands = if missed && why.is_some() {
                     "was missed because it could not start in time"
                 } else if missed {
                     "was missed while the lamp was off"
@@ -877,7 +878,7 @@ impl Mind {
                     "is still waiting to start"
                 };
                 let item = json!({"kind":WORK,"stands":stands,"missed":missed,
-                    "asked":theirs.then_some(&news["skill"]), "text":news["why"],
+                    "asked":theirs.then_some(&news["skill"]), "text":why,
                     "local":news["local"],"late_by_ms":news["late_by_ms"]});
                 let one = Owed::new(Of::Waiting { person }, begins.clone(), item);
                 self.owe(waiting, Some(one.before(world, at_act)));
@@ -888,8 +889,8 @@ impl Mind {
             {
                 // The ask may be waiting for its turn. Give it the cause
                 // that still holds, keeping the same ask and hearing receipt.
-                if one.item["text"] != news["why"] {
-                    one.item["text"] = news["why"].clone();
+                if one.item["text"].as_str() != why {
+                    one.item["text"] = json!(why);
                     one.written = None;
                 }
                 one.item["late_by_ms"] = news["late_by_ms"].clone();
@@ -1725,7 +1726,7 @@ mod tests {
 
     #[test]
     fn scheduled_skill_refusal_is_not_a_power_loss() {
-        let mut item = json!({"missed":true,"asked":"agenda","text":"agent_not_ready"});
+        let mut item = json!({"missed":true,"asked":"agenda","text":"the agent wasn't ready"});
         assert_eq!(plain(&item), "I couldn't start agenda in time.");
         item["text"] = Value::Null;
         assert_eq!(plain(&item), "I missed agenda while I was off.");
@@ -1794,6 +1795,36 @@ mod tests {
                 && !prompt.contains("while off"),
             "{prompt}"
         );
+    }
+
+    #[tokio::test]
+    async fn scheduled_skill_names_the_obstacle_without_the_transport_code() {
+        for (code, fact) in [
+            (
+                "openclaw_gateway_not_ready",
+                "the agent that does the job wasn't ready",
+            ),
+            ("not_sent", "the job was never handed to the agent"),
+        ] {
+            for missed in [true, false] {
+                let (room, mind, model) = lamp(vec![Turn::says(&["The calendar couldn't start."])]);
+                room.missed.store(missed, Ordering::SeqCst);
+                *room.waiting_reason.lock().unwrap() = Some(code.into());
+                let mut due = one(1);
+                let work = due.oldest.take();
+                due.pending = 0;
+                due.missed_skill = missed;
+                if !missed {
+                    due.skill = work;
+                }
+                ana_there(&room);
+                mind.due(&due);
+                let ask = room.asked.lock().unwrap()[0].clone();
+                assert!(worded(&mind, &ask).await.said);
+                let prompt = model.asked()[0].messages.last().unwrap().to_string();
+                assert!(prompt.contains(fact) && !prompt.contains(code), "{prompt}");
+            }
+        }
     }
 
     #[tokio::test]
