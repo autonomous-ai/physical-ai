@@ -55,7 +55,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `mind/moment` | – | by the design, not seen in the code: `pai-skills` |
 | `name/heard` | – | `pai-name` |
 | `name/near` | – | `pai-name` |
-| `robot/outcome` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-schedule`, `pai-skills`, `pai-tasks`, `pai-voice`, `pai-world` |
+| `robot/outcome` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-schedule`, `pai-skills`, `pai-speak`, `pai-tasks`, `pai-voice`, `pai-world` |
 | `robot/pause` | – | – |
 | `schedule/due` | – | `pai-schedule` |
 | `skills/changed` | kept | `pai-skills` |
@@ -67,9 +67,9 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `voice/care` | – | `pai-voice` |
 | `voice/line` | – | `pai-voice` |
 | `voice/link` | – | `pai-voice` |
-| `voice/now` | – | `pai-voice` |
+| `voice/now` | – | `pai-speak`, `pai-voice` |
 | `voice/playout` | – | `pai-voice` |
-| `voice/say` | – | by the design, not seen in the code: `pai-gate` |
+| `voice/say` (the design's; not seen in the code) | – | by the design, not seen in the code: `pai-gate` |
 | `voice/sentence` | event | `pai-voice` |
 | `voice/state` | – | `pai-voice` |
 | `voice/turn` | – | `pai-voice` |
@@ -94,7 +94,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 
 | It answers | Asked by |
 |---|---|
-| `mind/hear` | `pai-voice` |
+| `mind/hear` | `pai-cloud`, `pai-voice` |
 | `mind/moment` | `pai-act` |
 
 | It asks | Answered by |
@@ -116,7 +116,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `tasks/status` (not yet) | `pai-tasks` |
 | `tasks/targets` | `pai-tasks` |
 | `tasks/work_told` | `pai-tasks` |
-| `voice/say` | `pai-voice` |
+| `voice/say` (the design's; not seen in the code) | `pai-voice` |
 
 ## Its code and tests
 

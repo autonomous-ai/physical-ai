@@ -62,7 +62,6 @@ impl Replay {
     fn feed(&mut self, input: Input, source: &str, at: u64, value: Value) -> &mut Self {
         let message = message(input, source, at, value);
         let clock = Clock {
-            boot: None,
             now_us: at,
             now_unix_ms: 1_900_000_000_000,
         };
@@ -963,7 +962,7 @@ fn an_act_whose_first_piece_is_passed_over_is_told_once() {
         one: vec![false; ears.len()],
         also: false,
     };
-    crate::read::look_on(&mut world, &mut ears, Some(&none), None, &mut counts, &now);
+    crate::read::look_on(&mut world, &mut ears, Some(&none), &mut counts, &now);
     assert_eq!(counts.received, 0);
     // Told which have one, it reads them all.
     let ready = pai_bus::ready_or(
@@ -972,7 +971,7 @@ fn an_act_whose_first_piece_is_passed_over_is_told_once() {
         std::time::Duration::ZERO,
     )
     .unwrap();
-    crate::read::look_on(&mut world, &mut ears, Some(&ready), None, &mut counts, &now);
+    crate::read::look_on(&mut world, &mut ears, Some(&ready), &mut counts, &now);
     // Each end is on both topics, and taken from one.
     assert_eq!((counts.received, counts.unreadable), (5, 0));
     let lamp = world.view(at, false).lamp.unwrap();
@@ -1550,7 +1549,6 @@ fn the_eyes_beginning_again_is_no_new_person() {
         let mut again = message(Input::Faces, "eyes", at, json!({ "faces": faces }));
         again.header.boot = "00000000000000ff".into();
         let clock = Clock {
-            boot: None,
             now_us: at,
             now_unix_ms: 1_900_000_000_000,
         };
@@ -1590,7 +1588,6 @@ fn an_old_number_given_again_is_here_since_it_came() {
     let mut again = message(Input::Faces, "eyes", at, faces);
     again.header.boot = "00000000000000ff".into();
     let clock = Clock {
-        boot: None,
         now_us: at,
         now_unix_ms: 1_900_000_000_000,
     };
@@ -2410,7 +2407,30 @@ fn a_line_said_turned_to_the_lamp_is_told_once_and_any_other_is_not() {
     assert_eq!(events.len(), 1, "{events:?}");
     assert_eq!(events[0].r#ref.as_deref(), Some("l-1"));
     assert!(events[0].kind.starts_a_step() && events[0].check().is_ok());
-    assert!(line("l-2", true, false, T0 + 300 * MS).is_empty());
+    // Its second reading is the same line, however often it is said: nobody spoke then.
+    assert!(line("l-1", true, true, T0 + 9 * S).is_empty(), "read again");
+    assert!(line("l-2", true, false, T0 + 10 * S).is_empty());
+    let said_at = |run: &Replay| run.world.grown.spoke_at;
+    assert_eq!(said_at(&run), Some(T0 + 10 * S));
+    let better = json!({"line": "l-1", "final": true, "called": {"open": false},
+        "start_us": T0, "words": "better", "again": "better"});
+    run.feed(Input::HearingLine, "voice", T0 + 20 * S, better);
+    assert_eq!(said_at(&run), Some(T0 + 10 * S));
+}
+
+/// The judge says an old verdict again when it has the line's second reading: the newest stays the
+/// one of the line after it.
+#[test]
+fn a_verdict_said_again_for_a_second_reading_is_not_the_newest() {
+    let mut run = Replay::new();
+    run.feed(Input::Verdict, "call", T0, verdict("l-1", true, true, T0));
+    let newer = verdict("l-2", false, true, T0 + S);
+    run.feed(Input::Verdict, "call", T0 + S, newer);
+    let mut had = verdict("l-1", true, true, T0);
+    had["again"] = json!("had");
+    run.feed(Input::Verdict, "call", T0 + 2 * S, had);
+    let signals = run.world.view(T0 + 2 * S, false).signals.unwrap();
+    assert_eq!(signals.verdict.unwrap().line, "l-2");
 }
 
 /// Whether the room is quiet or busy comes from what is said in it and whom that was for, so it is
@@ -2932,7 +2952,6 @@ fn an_id_from_before_the_eyes_began_again_is_nobodys() {
     let mut again = message(Input::Faces, "eyes", T0 + 2 * S, two("f3"));
     again.header.boot = "00000000000000ff".into();
     let clock = Clock {
-        boot: None,
         now_us: T0 + 2 * S,
         now_unix_ms: 1_900_000_000_000,
     };
@@ -3976,7 +3995,6 @@ fn what_is_stamped_since_its_program_started_is_taken_as_it_comes() {
     let came = |run: &mut Replay, input: Input, source: &str, now_us: u64, value: Value| {
         let message = message(input, source, 5 * S, value);
         let clock = Clock {
-            boot: None,
             now_us,
             now_unix_ms: 1_900_000_000_000,
         };
@@ -4492,7 +4510,6 @@ fn it_says_which_forget_it_knows_of() {
         run.feed(Input::HearingLine, "voice", at + MS, said("l-1", at + MS));
         let message = message(input, "memory", at, json!({}));
         let clock = Clock {
-            boot: None,
             now_us: at + 30 * MS,
             now_unix_ms: 1_900_000_000_000,
         };
@@ -4729,7 +4746,7 @@ fn the_view_has_what_was_said_for_the_programs_that_act_by_it() {
             T0,
             json!({"score": 0.5, "ago_ms": 80}),
         )
-        .feed(Input::Camera, "voice", T0, json!({"allowed": true}))
+        .feed(Input::Camera, "gate", T0, json!({"open": true}))
         .feed(
             Input::BodyNow,
             "body",
@@ -4780,6 +4797,15 @@ fn the_view_has_what_was_said_for_the_programs_that_act_by_it() {
         assert_eq!(left["people"][0]["track"], "f2");
         assert_eq!(left["focus"], json!({"track": "f2", "why": "heard"}));
     }
+
+    // The gate's shut, and a word of it that can't be read, close the camera at once.
+    for shut in [json!({"open": false, "why": "slide"}), json!({"open": 1})] {
+        run.feed(Input::Camera, "gate", T0 + MS, json!({"open": true}))
+            .feed(Input::Camera, "gate", T0 + 2 * MS, shut.clone());
+        let now = run.world.view(T0 + 2 * MS, false).signals.unwrap();
+        assert!(!now.camera, "{shut}");
+    }
+    run.feed(Input::Camera, "gate", T0 + 3 * MS, json!({"open": true}));
 
     run.feed(Input::NameHeard, "name", T0 + 90 * MS, name(130));
     let later = run.world.view(T0 + 4 * S, false).signals.unwrap();

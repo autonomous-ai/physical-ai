@@ -26,7 +26,7 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 
 | Topic | Kind | Written by |
 |---|---|---|
-| `act/progress` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-schedule`, `pai-voice` |
+| `act/progress` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-schedule`, `pai-speak`, `pai-voice` |
 | `act/turns` | event | `pai-act` |
 | `actions/done` | – | – |
 | `air/state` | – | `pai-air` |
@@ -48,6 +48,7 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 | `expression/state` | kept | `pai-expression` |
 | `gate/hold` | kept | `pai-gate` |
 | `gate/muted` | kept | `pai-gate` |
+| `gate/senses` | kept | `pai-gate` |
 | `hearing/line` | event | `pai-mind`, `pai-voice` |
 | `hearing/turn` | kept | `pai-voice` |
 | `humans/bodies/tracked` | – | `pai-eyes` |
@@ -69,7 +70,7 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 | `name/nearing` | – | `pai-name` |
 | `name/rising` | – | `pai-name` |
 | `robot/health` | – | – |
-| `robot/outcome` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-schedule`, `pai-skills`, `pai-tasks`, `pai-voice` |
+| `robot/outcome` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-schedule`, `pai-skills`, `pai-speak`, `pai-tasks`, `pai-voice` |
 | `room/activity` | – | `pai-eyes` |
 | `room/presence` | – | `pai-eyes` |
 | `room/stood_up` | – | `pai-eyes` |
@@ -82,10 +83,8 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 | `tasks/progress` | kept | `pai-tasks` |
 | `tasks/sign_in` | kept | `pai-tasks` |
 | `tasks/status` | – | `pai-tasks` |
-| `voice/camera_permit` | – | `pai-voice` |
 | `voice/line` | – | `pai-voice` |
 | `voice/playout` | – | `pai-voice` |
-| `voice/privacy` | – | `pai-voice` |
 | `voice/said` | – | `pai-voice` |
 | `voice/say` (the design's; not seen in the code) | – | by the design, not seen in the code: `pai-gate` |
 | `voice/state` | – | `pai-voice` |

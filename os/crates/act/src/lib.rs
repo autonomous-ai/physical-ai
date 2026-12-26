@@ -104,10 +104,12 @@ const ACT_WAIT: Duration = Duration::from_millis(1_500);
 /// holds the lamp for safety and privacy counts only from `pai-gate`.
 pub const GATE_HOLD_WRITERS: &[pai_bus::Writer] =
     &[pai_bus::Writer::new("pai-gate.service", "pai")];
-/// The one writer of `voice/phrase` (each marked phrase as it begins to
-/// sound, and each speech as it ends) and of `voice/now`: `pai-voice`.
-pub const VOICE_PHRASE_WRITERS: &[pai_bus::Writer] =
-    &[pai_bus::Writer::new("pai-voice.service", "root")];
+/// Who says `voice/phrase` (each marked phrase as it begins to sound, and each speech as it ends) and `voice/line`:
+/// `pai-speak`, and `pai-voice` until it goes, which alone says `voice/now`. Only one of them runs.
+pub const VOICE_PHRASE_WRITERS: &[pai_bus::Writer] = &[
+    pai_bus::Writer::new("pai-voice.service", "root"),
+    pai_bus::Writer::new("pai-speak.service", "pai"),
+];
 
 /// What the asks' thread sends back: an act, taken or refused by its part.
 struct Answer {
@@ -467,7 +469,7 @@ impl Act {
             // holds the head, the lamp's own minds wait for it.
             lease: one_writer(bus, BodyLease::TOPIC, BodyLease::TYPE, BodyLease::WRITERS)?,
             plays: one_writer(bus, BodyNow::TOPIC, BodyNow::TYPE, BodyNow::WRITERS)?,
-            // The phrases the lamp speaks, as they begin (`pai-voice` alone).
+            // The phrases the lamp speaks, as they begin (the program that speaks alone).
             spoken: one_writer(
                 bus,
                 pai_msgs::VoicePhrase::TOPIC,
@@ -1386,7 +1388,7 @@ impl Act {
             }
         }
         while let Ok(Some(message)) = self.verdicts.recv(Duration::ZERO) {
-            if let Ok(verdict) = message.parse::<pai_msgs::CallVerdict>() {
+            if let Some(verdict) = judged(&message) {
                 self.record.verdict(&verdict, now_us);
                 if let Some(why) = verdict.called.why {
                     self.called = Some((why, verdict.at_us));
@@ -2659,6 +2661,13 @@ fn caller(by: &turns::AskedBy, private_room: bool) -> Value {
         "everyone": private_room})
 }
 
+/// What the mind made of a line. None for one that only says that the line's second reading was had (contract
+/// 0.265): the call it tells of again may be older than the last one.
+fn judged(message: &pai_bus::Message) -> Option<pai_msgs::CallVerdict> {
+    let verdict: pai_msgs::CallVerdict = message.parse().ok()?;
+    verdict.again.is_none().then_some(verdict)
+}
+
 /// Whether the stream's timer is the talker's to set: every line said to the lamp goes to the talker,
 /// which sets what it asks by itself, and the stream hears the same line and may ask it too. One only
 /// the stream could tell was for the lamp (`for_me`) does as well, since 24 Dec. A program's note
@@ -3299,8 +3308,8 @@ mod tests {
         .unwrap();
         let mut voice = action::Server::bind_private_for_test(
             &bus,
-            "voice/say",
-            "pai_msgs/Say",
+            pai_msgs::SAY_ACTION,
+            pai_msgs::SAY_TYPE,
             "voice",
             &[pai_bus::Writer::new("pai-act.service", "root")],
             caller("pai-act.service"),
@@ -3497,6 +3506,28 @@ mod tests {
 
     /// The stream's timer is set by `pai-actions`, but not when the talker had
     /// the line: it sets that one itself.
+    #[test]
+    fn a_second_reading_had_is_no_newer_call() {
+        let root = std::env::temp_dir().join(format!("pai-act-had-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let bus = Bus::new(&root).unwrap();
+        let topic = pai_msgs::CallVerdict::TOPIC;
+        let mut verdicts = bus.subscribe(topic, "test").unwrap();
+        let declared = pai_msgs::CallVerdict::declaration();
+        let mut call = bus.publisher_declared(topic, &declared, "test").unwrap();
+        let mut verdict = json!({"line": "l-1", "called": {"open": true, "why": "name"}, "score": 0.9,
+            "waited_ms": 40, "at_us": 6, "settled": true});
+        call.publish_json(1, &verdict).unwrap();
+        verdict["again"] = json!("had");
+        call.publish_json(2, &verdict).unwrap();
+        let mut read = || {
+            let message = verdicts.recv(Duration::from_secs(5)).unwrap().unwrap();
+            judged(&message).map(|verdict| verdict.line)
+        };
+        assert_eq!((read(), read()), (Some("l-1".to_owned()), None));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
     #[test]
     fn a_timer_is_asked_once_by_the_stream_or_by_the_talker() {
         use pai_msgs::CalledWhy;
@@ -3887,6 +3918,17 @@ mod tests {
         let unit = include_str!("../../../deploy/product/pai-expression.service");
         let user = unit.lines().find_map(|line| line.strip_prefix("User="));
         assert_eq!(Some(EXPRESSION[0].user), user);
+    }
+
+    /// The same of the program that speaks, or no phrase of its would be counted.
+    #[test]
+    fn the_program_that_speaks_is_named_as_its_unit_has_it() {
+        let unit = include_str!("../../speak/pai-speak.service");
+        let user = unit.lines().find_map(|line| line.strip_prefix("User="));
+        let mut writers = VOICE_PHRASE_WRITERS.iter();
+        let speaks = writers.find(|writer| writer.unit == "pai-speak.service");
+        assert_eq!(speaks.map(|writer| writer.user), user);
+        assert!(user.is_some());
     }
 
     /// A feeling is asked of `pai-expression` with the step it is felt by, on a lamp a person has just

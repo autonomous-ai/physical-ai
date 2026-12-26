@@ -271,8 +271,8 @@ A `[[while]]` condition takes `topic`, `field`, `equals`, `not_equals`,
 `above`, `below`, `for`, `present = true` or `faces_at_most` (1 to 8) on
 `humans/faces/tracked`, `unknown = "holds"` or `unknown = "holds_stale"`
 (#6543: also holds on a value that has run out), and `drops_kept = true` (#6543, #7668: only on `voice/privacy`,
-a field's test without `for` or `unknown`; the slide is told by pai-skills on
-a change, never subscribed, and its closing drops every chance the skill
+a field's test without `for` or `unknown`; the word for whether the lamp may see and hear,
+which pai-skills reads on `gate/senses` and tells on a change, never subscribed, and its closing drops every chance the skill
 keeps for its `wait`, and a `rise` forgets what it read before).
 
 ### Steps: the actions

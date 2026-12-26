@@ -314,6 +314,11 @@ impl Call {
         self.take_back_pauses();
     }
 
+    /// Whether `line` is one of those remembered.
+    pub fn knows(&self, line: &str) -> bool {
+        self.lines.iter().any(|known| known.id == line)
+    }
+
     /// The lines to ask the model about, each once: their words are in, and neither the name nor a
     /// hand calls them. Drained, so ask after each [`Call::take`].
     pub fn to_ask(&mut self) -> Vec<String> {

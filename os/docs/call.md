@@ -249,7 +249,10 @@ The voice says the words so far of a line still open when whoever began it pause
 `until_us`). The judge then asks two short questions at once: have they finished (`at_a_pause.md`),
 and whom did they say it to (`for_me.md`; not of a line its name or a hand has called). The first
 answer goes to the voice on `call/pause`: the line ends there, or stays open. After a "no" it is asked
-again while they stay quiet, and told how often it has waited and how long that has been. The second is kept: a line over with the
+again while they stay quiet, and told how often it has waited and how long that has been. From then on it has a third
+answer beside "done" and "go on waiting" (`at_a_longer_pause.md`): it is time to say something. That ends the line as
+"done" does, and the talk answers the words there are ("Who wrote what?"), so nobody who trails off, or whose last word
+speech to text lost, stands before a silent lamp. The second is kept: a line over with the
 same words is settled by it. With no model in reach it says `not_known`, and the sound decides.
 
 ## A typed line

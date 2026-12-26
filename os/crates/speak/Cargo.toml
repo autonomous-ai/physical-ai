@@ -1,0 +1,39 @@
+[package]
+name = "pai-speak"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+# Words into sound (docs/hear-and-speak.md): it says what it is given, stops
+# when told, and tells what was heard.
+[[bin]]
+name = "pai-speak"
+path = "src/main.rs"
+
+[dependencies]
+pai-msgs = { path = "../msgs" }
+pai-bus = { path = "../bus" }
+pai-env = { path = "../pai-env" }
+pai-ipc = { path = "../ipc" }
+serde.workspace = true
+hound.workspace = true
+rustix = { version = "1.1", features = ["fs"] }
+signal-hook = "0.4"
+serde_json.workspace = true
+base64 = "=0.22.1"
+# The voice's service: the versions and the TLS that pai-voice and pai-surround have.
+reqwest = { version = "0.13", default-features = false, features = ["stream", "rustls-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+webpki-roots = "1"
+tokio = { version = "=1.53.1", features = ["rt", "time", "macros", "net", "sync", "io-util"] }
+
+[dev-dependencies]
+pai-bus = { path = "../bus", features = ["test-seam"] }
+# What it must sound like, until the old voice is gone.
+pai-sound = { path = "../sound" }
+pai-voice = { path = "../voice" }
+tempfile = "3"
+
+[lints]
+workspace = true

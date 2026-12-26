@@ -270,9 +270,13 @@ pub struct Fresh {
 
 impl Fresh {
     /// Takes `pai-call`'s word on a line: a call at once, a "not called" only once it is settled.
-    /// An early one is no no: the stream itself may still take that line as for the lamp.
+    /// An early one is no no: the stream itself may still take that line as for the lamp. That a line's second
+    /// reading was had (contract 0.265) is nothing new about it.
     pub fn judged(&mut self, verdict: pai_msgs::CallVerdict) {
-        if !verdict.line.is_empty() && (verdict.settled || verdict.called.open) {
+        if verdict.again.is_none()
+            && !verdict.line.is_empty()
+            && (verdict.settled || verdict.called.open)
+        {
             self.called.push((verdict.line, verdict.called));
         }
     }
@@ -1374,8 +1378,8 @@ impl Stream {
         self.finding = None;
     }
 
-    /// The camera's permission was taken back (a no on `voice/camera_permit`, or no yes for its
-    /// `LIFESPAN`): the stream sees nothing from now. Every picture goes, and a step whose ask
+    /// The camera's permission was taken back (a shut on `gate/senses`, or no word for its
+    /// `LASTS`): the stream sees nothing from now. Every picture goes, and a step whose ask
     /// carries one is let go at once, its moment's words and events kept for the next step, so
     /// nothing more with a picture leaves the lamp (blue's privacy read on #12668). Says the step
     /// let go.

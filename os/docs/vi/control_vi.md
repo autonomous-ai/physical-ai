@@ -229,8 +229,8 @@ công tắc `PAI_EYES_FAST_STREAM` cũng đã bị bỏ.
   khung hình cho biết `width`, `height` thật và `age_ms` (từ lúc chụp đến
   lúc gửi).
 - **Công tắc riêng tư và tắt tiếng đều chặn camera.** Không thấy gì khi công
-  tắc riêng tư đang bật (`private`, theo `voice/privacy`, hoặc khi lease của
-  nó ngừng đến) hay khi đèn đang tắt tiếng (`refused: the lamp is muted`,
+  tắc riêng tư đang bật (`private`, theo `gate/senses`, hoặc khi cổng
+  ngừng nói) hay khi đèn đang tắt tiếng (`refused: the lamp is muted`,
   `voice/mute` vì bất kỳ lý do nào): được hỏi trước khi một luồng bắt đầu,
   trước mỗi ảnh và hỏi lại sau khi đã đọc khung, nên luồng đang chạy kết thúc
   ngay bằng `camera.ended`. **Chưa nghe được thì coi là đóng:** sau khi

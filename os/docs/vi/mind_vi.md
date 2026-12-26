@@ -323,6 +323,8 @@ Một câu có nói với đèn hay không là một câu hỏi ngắn riêng ch
 bàn tay nào gọi, ngay khi câu nói xong ([call.md](../call.md)). Nó được cho biết ai đang trong tầm nhìn, người nói quay về đèn
 thế nào, những gì đã nói trước đó, cả lời của chính đèn, và câu vừa nói. Giọng nói được gọi là
 "voice A" và "voice B", không bao giờ bằng mã hay tên.
+Khi tai đã nói nó chắc bao nhiêu là có người nói (`person_sure`, [hợp đồng 0.306](../contract/0.306.md)), sau câu ấy nó
+được bảo điều nào dễ xảy ra hơn, người hay tiếng động như của động cơ đèn, và nó được trả lời thêm `nobody`.
 
 Khi trả lời một câu được coi là nói với đèn mà trong lời không có tên đèn, đèn cũng được cho biết điều đó (`name_note`): nếu
 cả câu chỉ là một cái tên hoặc một từ ngắn thì rất có thể người ta đã nói "Lamp" và bị ghi sai; họ không hề nói từ đã ghi. Câu nào nói nhiều hơn thì

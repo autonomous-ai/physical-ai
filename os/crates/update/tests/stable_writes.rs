@@ -575,6 +575,15 @@ const OLD_NAMES: &str = concat!(
 /// piece of its replayed historical bytes, and what replaces it. Each piece
 /// is there exactly once, so an edit never matches by accident.
 const EDITED: &[(&str, &str, &str)] = &[
+    // The room's plain microphone for pai-hear (docs/pai-hear.md, 26 Dec).
+    (
+        "product/pai-ears.service",
+        "# mic1's capture level, pinned (#694, 21 Oct): --rise-db 30 and the quiet in docs/ears.md were measured at the C-Media\n",
+        "# mic1/audio on the bus for pai-hear (docs/pai-hear.md): a line said while the lamp is silent is read from it. As long as the\n\
+         # senses are open, as mic2/audio is, and never written down (the PM's yes on #12964, 26 Dec, 8078792052).\n\
+         Environment=PAI_BUS_AUDIO=on\n\
+         # mic1's capture level, pinned (#694, 21 Oct): --rise-db 30 and the quiet in docs/ears.md were measured at the C-Media\n",
+    ),
     // 0.173: the timers and reminders are pai-schedule's own.
     (
         "product/pai-actions.service",
@@ -1050,6 +1059,17 @@ const EDITED: &[(&str, &str, &str)] = &[
          # lamp-52e6 (row-6893h), the head's roll still at ROLL_SPEED 300; V1 ran its servos at acceleration 254, and a cap there made\n\
          # its tracking worse (55 -> 71 degrees). Each servo still runs at the lower of 150 and its own EEPROM cap (#7946). Before:\n\
          # --speed 300, Tuning::SPEED_CAP then (24 Oct; energy level 1, Tuning::ENERGY_SPEED_CAP is 800 for the levels above): ",
+    ),
+    // The room's microphone opens by the gate's word, no longer by the voice's (contract 0.294).
+    (
+        "product/pai-ears.service",
+        "After=sound.target local-fs.target pai-voice.service\n",
+        "After=sound.target local-fs.target pai-gate.service\n",
+    ),
+    (
+        "product/pai-ears.service",
+        "Voice leases the microphones from it and Ears captures only under that lease.",
+        "and Ears captures only while pai-gate says that the senses are open (gate/senses).",
     ),
     // The programs the lamp is deaf, blind or still without are never given up on, and expected by pai-health.
     (
