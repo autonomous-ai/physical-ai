@@ -2529,6 +2529,40 @@ async fn a_phrase_heard_on_the_bus_reaches_its_subscriber() {
     );
 }
 
+/// A line with words of harm in it is the lamp's to answer: the phrase in it is told to nobody, and
+/// the next line's is.
+#[tokio::test]
+async fn a_phrase_beside_words_of_harm_is_told_to_nobody() {
+    let lamp = lamp("phrase-harm").await;
+    let bus = pai_bus::Bus::new(lamp.dir.join("bus")).unwrap();
+    let watch = Arc::new(std::sync::Mutex::new(pai_control::watch::Watch::new()));
+    server::watch_bus(&bus, watch, lamp.shared.clone(), false).unwrap();
+    let mut socket = paired(&lamp, json!(["body", "light", "look", "hear"]), 43).await;
+    let subscribed = send(
+        &mut socket,
+        json!({"id": 3, "op": "subscribe", "events": ["phrase.heard"], "phrases": ["good night lamp", "lights please"]}),
+    )
+    .await;
+    assert_eq!(subscribed["ok"], true, "{subscribed}");
+    let mut heard = bus
+        .publisher_declared("voice/heard", &pai_msgs::Speech::declaration(), "voice")
+        .unwrap();
+    for (at, text) in [
+        (1, "Good night lamp. I don't want to live any more."),
+        (2, "Lights please."),
+    ] {
+        let line = pai_msgs::Speech {
+            text: text.into(),
+            finished: true,
+            locale: None,
+            request: Some(at),
+        };
+        heard.publish_json(at, &line).unwrap();
+    }
+    let told = next(&mut socket).await;
+    assert_eq!(told["phrase"], "lights please", "{told}");
+}
+
 /// #8126 (lamp-0c89, 20 Nov): a computer's client subscribed to `phrase.heard`
 /// with 16 phrases, as the SDK sends them (its sorted set, in one `subscribe`),
 /// and every finished line logged "0 listening for 0 phrases". Each of the 16

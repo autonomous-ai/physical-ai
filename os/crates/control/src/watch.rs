@@ -444,7 +444,10 @@ impl Watch {
                 },
             )],
             "voice/heard" => match (payload["text"].as_str(), payload["finished"].as_bool()) {
-                (Some(text), Some(true)) if !text.trim().is_empty() => {
+                // Words of harm are the lamp's to answer: no program hears its phrase in them.
+                (Some(text), Some(true))
+                    if !text.trim().is_empty() && !pai_care::said_harm(text) =>
+                {
                     vec![Out::Heard(text.to_owned())]
                 }
                 _ => Vec::new(),
