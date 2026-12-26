@@ -2,6 +2,7 @@
 //! one that was called. The live way takes sound hardly faster than it was spoken; this one took 0.91 s for a line of
 //! 12 s (hear-m2 on #12831, 25 Dec).
 use crate::{net, stream::Service};
+use reqwest::header::HeaderValue;
 use std::{io, time::Duration};
 
 const CONNECT: Duration = Duration::from_secs(5);
@@ -13,7 +14,7 @@ const STALL: Duration = Duration::from_secs(10);
 pub struct Whole {
     client: reqwest::Client,
     url: String,
-    key: String,
+    key: HeaderValue,
 }
 
 impl Whole {
@@ -35,10 +36,13 @@ impl Whole {
             .read_timeout(STALL)
             .build()
             .map_err(|_| io::Error::other("speech to text: no web client"))?;
+        let mut key = HeaderValue::from_str(&format!("{} {}", service.signs, service.key))
+            .map_err(|_| io::Error::other("speech to text: the key can't be sent"))?;
+        key.set_sensitive(true);
         Ok(Self {
             client,
             url: url.to_string(),
-            key: service.key.clone(),
+            key,
         })
     }
 
@@ -46,7 +50,7 @@ impl Whole {
     pub async fn read(&self, sound: &[i16]) -> io::Result<Option<String>> {
         let failed = |why: &str| io::Error::other(format!("speech to text, a whole line: {why}"));
         let asked = (self.client.post(&self.url))
-            .bearer_auth(&self.key)
+            .header("authorization", self.key.clone())
             .header("content-type", "audio/wav")
             .body(wav(sound)?)
             .send();
@@ -121,6 +125,7 @@ mod tests {
         let service = Service {
             address,
             key: "the-key".into(),
+            signs: "Bearer",
             language: "en".into(),
             terms: vec!["Hey Lamp".into()],
         };
