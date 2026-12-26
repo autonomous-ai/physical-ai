@@ -370,10 +370,10 @@ impl Desk {
         }
     }
 
-    /// The senses are shut, by the slide or because a person muted the lamp: nobody's words begin, also those that were
-    /// asked for before. What sounds already goes to its end, as `pai-act` has it.
+    /// The senses are shut, by the slide or because a person muted the lamp: whoever's words these are, they end, and
+    /// none begin that were asked for before.
     pub fn shut(&mut self) {
-        for saying in self.asks.iter_mut().filter(|one| one.begun.is_none()) {
+        for saying in &mut self.asks {
             saying.end("shut", Some(GATE.to_owned()));
         }
     }

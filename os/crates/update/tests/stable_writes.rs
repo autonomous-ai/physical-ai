@@ -1203,6 +1203,43 @@ const EDITED: &[(&str, &str, &str)] = &[
         "After=local-fs.target pai-voice.service\n",
         "After=local-fs.target pai-speak.service\n",
     ),
+    // `pai-light` takes the ring from the waking face, no longer the voice (#12964).
+    (
+        "product/pai-waking.service",
+        concat!(
+            "# The waking face (#1681, lampOS/docs/ring-choreography.md, \"The waking face\"): from power-on until the\n",
+            "# voice asks for the ring, the asleep face's warm glow opening up the ring like an eye; pale and slow if no\n",
+            "# voice has asked within 5 minutes. On in the product (#2848), after cold power-ons 3 of 3 on lamp-06c1 (#2847).\n",
+        ),
+        concat!(
+            "# The waking face (#1681, lampOS/docs/ring-choreography.md, \"The waking face\"): from power-on until\n",
+            "# pai-light asks for the ring, the asleep face's warm glow opening up the ring like an eye; pale and slow if it\n",
+            "# hasn't asked within 5 minutes. On in the product (#2848), after cold power-ons 3 of 3 on lamp-06c1 (#2847).\n",
+        ),
+    ),
+    (
+        "product/pai-waking.service",
+        "Description=lampOS: the waking face, the ring's light until the voice takes it\n",
+        "Description=lampOS: the waking face, the ring's light until pai-light takes it\n",
+    ),
+    (
+        "product/pai-waking.service",
+        concat!(
+            "Type=simple\n",
+            "# Root: the ring's device, as the voice opens it.\n",
+        ),
+        concat!(
+            "# exec: it has started once its folder is there. pai-light starts right after it and is shown that folder only as it\n",
+            "# starts: without it, it could not ask for the ring, and the ring would stay with this face.\n",
+            "Type=exec\n",
+            "# Root: the ring's device is root's.\n",
+        ),
+    ),
+    (
+        "product/pai-waking.service",
+        "# The release socket the voice asks on, /run/pai-waking/release.sock; gone when it ends.\n",
+        "# The release socket pai-light asks on, /run/pai-waking/release.sock; gone when it ends.\n",
+    ),
     // Nobody makes a print of a voice in the product (#12964).
     (
         "product/pai-services.service",

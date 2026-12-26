@@ -19,7 +19,7 @@ use pai_speak::{
 use serde_json::{Value, json};
 use std::{
     io::{Read, Write},
-    net::TcpListener,
+    net::{TcpListener, TcpStream},
     path::Path,
     sync::{
         Arc, Mutex,
@@ -29,21 +29,36 @@ use std::{
     time::{Duration, Instant},
 };
 
+/// One request, whole.
+fn request(stream: &mut TcpStream) -> Vec<u8> {
+    let mut got = Vec::new();
+    while !(got.ends_with(b"}}") || got.starts_with(b"GET ") && got.ends_with(b"\r\n\r\n")) {
+        let mut some = [0; 1_024];
+        let n = stream.read(&mut some).unwrap();
+        assert!(n > 0, "it went in the middle of its request");
+        got.extend(&some[..n]);
+    }
+    got
+}
+
 /// Each request is answered with half a second of sound, all of one value: how many came before, and
 /// 50 in Rachel's voice.
 fn service() -> String {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let at = format!("http://{}", listener.local_addr().unwrap());
     thread::spawn(move || {
-        for (nth, mut stream) in listener.incoming().flatten().enumerate() {
-            let mut got = Vec::new();
-            while !got.ends_with(b"}}") {
-                let mut some = [0; 1_024];
-                let n = stream.read(&mut some).unwrap();
-                got.extend(&some[..n]);
+        let mut asked = 0;
+        for mut stream in listener.incoming().flatten() {
+            let got = request(&mut stream);
+            // Its connection is opened as somebody begins to speak.
+            if got.starts_with(b"GET ") {
+                let head = "HTTP/1.1 200 OK\r\ncontent-length: 0\r\nconnection: close\r\n\r\n";
+                stream.write_all(head.as_bytes()).unwrap();
+                continue;
             }
+            asked += 1;
             let rachel = String::from_utf8_lossy(&got).contains("21m00Tcm4TlvDq8ikWAM");
-            let value = if rachel { 50 } else { nth as u8 + 1 };
+            let value = if rachel { 50 } else { asked };
             let sound = [value, 0].repeat(12_000);
             let head = format!(
                 "HTTP/1.1 200 OK\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
@@ -455,33 +470,91 @@ fn a_named_voice_says_its_line_alone() {
     assert_eq!(*lamp.heard.lock().unwrap(), [100]);
 }
 
-/// Muted once a line was asked for and before it is heard: it stays silent, and its asker is told why.
+/// As somebody begins to speak the voice's connection is opened, once for the line, and the answer's first sentence is
+/// asked on it.
 #[test]
-fn a_line_not_heard_yet_stays_silent_once_the_lamp_is_muted() {
+fn the_connection_is_open_before_there_are_words() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let at = format!("http://{}", listener.local_addr().unwrap());
+    let (tell, asked) = std::sync::mpsc::channel();
+    // It takes this one connection alone.
+    thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        for sound in [Vec::new(), [7, 0].repeat(12_000)] {
+            let got = String::from_utf8_lossy(&request(&mut stream)).into_owned();
+            tell.send(got.lines().next().unwrap_or_default().to_owned())
+                .unwrap();
+            let head = format!("HTTP/1.1 200 OK\r\ncontent-length: {}\r\n\r\n", sound.len());
+            stream.write_all(head.as_bytes()).unwrap();
+            stream.write_all(&sound).unwrap();
+        }
+    });
+    let mut lamp = Lamp::speaking_at(vec![at]);
+    let declared = HearingTurn::declaration();
+    let mut hears = (lamp
+        .bus
+        .publisher_declared(HearingTurn::TOPIC, &declared, "hear"))
+    .unwrap();
+    let mut says = |state, words| {
+        let turn = HearingTurn {
+            line: "l-9".to_owned(),
+            state,
+            since_us: 1,
+            request: None,
+            words,
+        };
+        hears.publish_json(monotonic_us(), &turn).unwrap();
+    };
+    says(TurnState::Speaking, None);
+    says(TurnState::Pausing, None);
+    let within = Duration::from_secs(20);
+    assert_eq!(
+        asked.recv_timeout(within).unwrap(),
+        "GET /elevenlabs/models HTTP/1.1"
+    );
+    // Until its answer was read and the connection is free again.
+    thread::sleep(Duration::from_millis(300));
+    says(TurnState::Ended, Some(false));
+    let line = json!({"skill": "x", "text": "Hello.", "exact": true, "expires_in_ms": 9_000});
+    lamp.goal("c-1", line).unwrap();
+    assert_eq!(lamp.outcome().outcome, pai_msgs::Went::Did);
+    assert!(asked.recv_timeout(within).unwrap().starts_with("POST "));
+}
+
+/// Muted before a line is heard, it stays silent; muted while one sounds, it ends there. Its asker is told why. The gate
+/// that only begins anew ends nothing.
+#[test]
+fn a_mute_ends_what_the_lamp_says_and_lets_nothing_begin() {
     let mut lamp = Lamp::new();
     let declared = GateSenses::declaration();
     let mut gate = (lamp
         .bus
         .publisher_declared(GateSenses::TOPIC, &declared, "gate"))
     .unwrap();
-    let mut says = |open: bool| {
+    let mut says = |why: Option<&str>| {
         let senses = GateSenses {
-            open,
-            why: (!open).then(|| "muted".to_owned()),
+            open: why.is_none(),
+            why: why.map(str::to_owned),
         };
         gate.publish_json(monotonic_us(), &senses).unwrap();
     };
-    let line = || json!({"skill": "app", "text": "Hello.", "exact": true, "expires_in_ms": 9_000});
-    says(false);
-    lamp.goal("c-1", line()).unwrap();
+    let line =
+        |text: &str| json!({"skill": "app", "text": text, "exact": true, "expires_in_ms": 9_000});
+    says(Some("muted"));
+    lamp.goal("c-1", line("Hello.")).unwrap();
     let end = lamp.outcome();
-    assert_eq!(
-        (end.outcome, end.why.as_deref()),
-        (pai_msgs::Went::Dropped, Some("shut"))
-    );
+    let shut = |end: &RobotOutcome| (end.outcome, end.why.clone());
+    let why = Some("shut".to_owned());
+    assert_eq!(shut(&end), (pai_msgs::Went::Dropped, why.clone()));
     assert!(lamp.heard.lock().unwrap().is_empty());
-    says(true);
-    lamp.goal("c-2", line()).unwrap();
+    says(None);
+    lamp.goal("c-2", line("One two three. Four five six."))
+        .unwrap();
+    lamp.soon(|heard| !heard.is_empty());
+    says(Some("muted"));
+    assert_eq!(shut(&lamp.outcome()), (pai_msgs::Went::Cut, why));
+    says(Some(GateSenses::STOPPING));
+    lamp.goal("c-3", line("Hello.")).unwrap();
     assert_eq!(lamp.outcome().outcome, pai_msgs::Went::Did);
 }
 

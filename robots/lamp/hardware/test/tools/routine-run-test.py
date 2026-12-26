@@ -107,5 +107,16 @@ check("--no-voice: steps ran", any(e.startswith("script ring_pixels") for e in e
 rc, ev, doc, out = run("", ["--only", "ring"])
 check("--only ring: just ring_pixels", [s["check"] for s in doc["steps"]] == ["ring_pixels"])
 
+# 6. The unit that holds the speaker, on today's stable build, the renamed one, and one without the old voice.
+for units, holds in (((), "lamp-voice"), (("pai.target", "pai-voice.service", "pai-sound.service"), "pai-voice"),
+                     (("pai.target", "pai-sound.service"), "pai-sound")):
+    with tempfile.TemporaryDirectory() as tmp:
+        for unit in units:
+            open(os.path.join(tmp, unit), "w").close()
+        for script, name in (("routine-run.py", "speaker_unit"), ("factory-voice.py", "voice_unit")):
+            code = f"import runpy; print(runpy.run_path({os.path.join(HERE, script)!r})[{name!r}]())"
+            said = subprocess.run([sys.executable, "-B", "-c", code], text=True, capture_output=True, env=dict(os.environ, UNITS=tmp))
+            check(f"{script}: {holds} holds the speaker", said.stdout.strip() == holds)
+
 print(f"{fails} failed" if fails else "all passed")
 sys.exit(1 if fails else 0)
