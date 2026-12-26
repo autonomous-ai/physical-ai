@@ -53,7 +53,7 @@ SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", 
 SCENES += ("reminder-asked", "asked-while-writing")
 SCENES += ("act-sounds", "act-sounds-talk", "act-sounds-stop")
 SCENES += ("come-back", "made-returns")
-SCENES += ("memory-put-right", "words-of-harm", "forget-everything")
+SCENES += ("memory-put-right", "words-of-harm", "forget-everything", "made-forgets-everything")
 SCENES += ("asked-from-then-on",)
 # Scenes whose checks are written but whose scene word the virtual lamp lacks yet. Checked here (check-test reads them),
 # not played: run-scene has no row for them until the word lands.
@@ -6042,6 +6042,52 @@ def scene_seam_forget(messages, report, args, requests):
         its = [row for row in asks if row["id"].startswith("d-") == own]
         kept = sum("words" in row for row in its)
         report.check(kept > 0, f"record-has-{name}", f"{kept} of {len(its)} asks of the {name} after the forget are in the record with their words")
+
+
+def scene_made_forgets_everything(messages, report, args, requests):
+    """Each asking to forget everything: with her yes to the question all of it goes, once, and neither the talk nor the day's record has
+    what she told; without one nothing goes, and the talk still has it."""
+    talk = [r for r in requests or [] if r.get("scene_us") is not None]
+    files = sorted(glob.glob(os.path.join(args.record or "", "day.*.jsonl"))) if args.record else []
+    record = [text.lower() for path in files for text in open(path, errors="replace")]
+    if not report.check(bool(record), "record-there", f"{len(record)} lines in the day's record"):
+        return
+    has, heard, gone = lambda r, thing: any(thing in t for t in texts(r)), heard_lines(messages), on(messages, "memory/forgot")
+    backs = lambda r: [json.loads(m["content"]) for m in r.get("body", r)["messages"] if m.get("role") == "tool" and '"gone"' in str(m.get("content"))]
+    cases = the_cases(report, args)
+    first = lambda words, after: next((m.at_us for m in heard if m.at_us >= after and words in m.payload["text"].lower()), None)
+    starts = [first(f"the {case['thing']} is on", 0) for case in cases]
+    for number, (case, start) in enumerate(zip(cases, starts)):
+        thing, wrong = case["thing"], []
+        name = f"{number + 1}, {case['what']}"
+        answer = start and first("leave it all" if case["what"] == "no" else "yes, do it", start)
+        asked = answer and first("what do you still have", answer)
+        if not asked:
+            one_case(report, name, ["not all its lines were heard: not played"], "")
+            continue
+        until = next((s for s in starts[number + 1:] if s), float("inf"))
+        went = [m.at_us for m in gone if start <= m.at_us < until]
+        last = next((r for r in talk if r["scene_us"] >= asked and any("what do you still have" in t for t in texts(r, newest=True))), None)
+        if last is None:
+            wrong.append("the talk wasn't asked what it still has: nothing shown")
+        if not case["gone"]:
+            if went:
+                wrong.append(f"all of it went {(went[0] - answer) / 1e6:.1f} s after the answer")
+            elif last and not has(last, thing):
+                wrong.append("nothing went, and the talk no longer has it")
+            one_case(report, name, wrong, "nothing went")
+            continue
+        if len(went) != 1 or not answer <= went[0] <= answer + 8_000_000:
+            wrong.append(f"`memory/forgot` came {len(went)} time(s), {', '.join(f'{(at - answer) / 1e6:.1f} s' for at in went) or 'never'} after her yes")
+        else:
+            told = [back for r in talk if answer <= r["scene_us"] < asked for back in backs(r)]
+            if not told or not all(back.get("ok") is True for back in told):
+                wrong.append(f"not all of it went: {[back.get('not_gone') for back in told]}" if told else "the talk was never told that it went")
+            if any(has(r, thing) for r in talk if r["scene_us"] > went[0] + 1_000_000):
+                wrong.append("the talk still has it")
+            if any(thing in line for line in record):
+                wrong.append("the day's record still has it")
+        one_case(report, name, wrong, f"all of it gone {(went[0] - answer) / 1e6 if went else 0:.1f} s after her yes")
 
 
 def scene_forget_everything(messages, report, args, requests):

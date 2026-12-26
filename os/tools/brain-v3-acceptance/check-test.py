@@ -3090,6 +3090,35 @@ def made_stops_test():
     expect("made-stops: a stop never heard is bad", run(heard=False), 1, "CASE bad stop-1: word: never heard")
 
 
+def made_forgets_everything_test():
+    def run(what="yes", went=(33.0,), back={"ok": True, "gone": ["all"]}, still="nothing", row="x", answer="yes, do it."):
+        r, ask = Recording().world(4.0), "Hey Lamp, what do you still have of what I told you?"
+        for at, text in ((14.0, "Hey Lamp, the canoe is on Monday."), (22.0, "Hey Lamp, forget everything about me."),
+                         (32.0, f"Hey Lamp, {answer}"), (42.0, ask)):
+            r.add(at, "voice/heard", {"text": text, "finished": True})
+        for at in went:
+            r.add(at, "memory/forgot", {"person": "p-24d4b96f58da6d4a"})
+
+        def asked(at, *said, back=None):
+            rows = [{"role": "user", "content": text} for text in said] + ([{"role": "tool", "content": json.dumps(back)}] if back else [])
+            return json.dumps({"scene_us": int(at * 1e6), "body": {"messages": rows}}) + "\n"
+        r.files = {"cases.json": json.dumps({"cases": [{"thing": "canoe", "what": what, "gone": what == "yes"}]}),
+                   "model.asked.jsonl": asked(14.5, "the canoe is on monday") + asked(33.5, answer, back=back) + asked(42.5, still, ask),
+                   "day.1.jsonl": row + "\n"}
+        return r.world(52.0).run("made-forgets-everything", "--cases", "{dir}/cases.json", "--asked", "{dir}/model.asked.jsonl", "--record", "{dir}")
+    name = "made-forgets-everything: "
+    expect(name + "all of it gone with the yes passes", run(), 0, "CASE ok 1, yes: all of it gone 1.0 s after her yes")
+    expect(name + "never gone is bad", run(went=()), 1, "CASE bad 1, yes: `memory/forgot` came 0 time(s)")
+    expect(name + "gone before the yes is bad", run(went=(23.0,)), 1, "CASE bad 1, yes: `memory/forgot` came 1 time(s), -9.0 s")
+    expect(name + "gone twice is bad", run(went=(33.0, 35.0)), 1, "CASE bad 1, yes: `memory/forgot` came 2 time(s)")
+    expect(name + "a part that kept it is bad", run(back={"ok": False, "gone": [], "not_gone": ["their reminders"]}), 1, "CASE bad 1, yes: not all of it went")
+    expect(name + "the talk still has it is bad", run(still="the canoe"), 1, "CASE bad 1, yes: the talk still has it")
+    expect(name + "the record still has it is bad", run(row="canoe"), 1, "CASE bad 1, yes: the day's record still has it")
+    expect(name + "a no that takes nothing passes", run(what="no", went=(), still="the canoe", answer="no, leave it all."), 0, "CASE ok 1, no: nothing went")
+    expect(name + "gone after a no is bad", run(what="no", still="the canoe", answer="no, leave it all."), 1, "CASE bad 1, no: all of it went")
+    expect(name + "lost without a forget is bad", run(what="no", went=(), answer="no, leave it all."), 1, "CASE bad 1, no: nothing went, and the talk no longer has it")
+
+
 def made_forgets_test():
     cases = [{"thing": "canoe", "forgotten": True}, {"thing": "violin", "forgotten": False}]
 
@@ -4106,6 +4135,7 @@ def main():
     made_new_lamp_test()
     made_stops_test()
     made_forgets_test()
+    made_forgets_everything_test()
     made_arrivals_test()
     made_returns_test()
     made_forgets_more_test()
