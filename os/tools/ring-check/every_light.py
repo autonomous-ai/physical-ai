@@ -115,10 +115,12 @@ _, high = span(film, 0)
 first = next((at for at, frame in film if light(frame) > 1.2 * green_high), None)
 row("called: it lifts", high > 1.3 * green_high, f"{told(film)}; brighter after {first} s")
 film = play("thinks", 3)
-where = [max(range(32), key=lambda n: sum(frame[n])) for frame in late(film, 1)]
+where = sorted({max(range(32), key=lambda n: sum(frame[n])) for frame in late(film, 1)})
+# The widest arc it never was brightest in: a point that goes round leaves none that a person would see as one.
+gap = max(((after - at - 1) % 32 for at, after in zip(where, where[1:] + where[:1])), default=32) if len(where) > 1 else 31
 uneven = [max(map(sum, frame)) / max(1, light(frame)) for frame in late(film, 1)]
-row("it thinks: a point goes round", len(set(where)) >= 24 and min(uneven) > 1.5,
-    f"{len(set(where))} of 32 places, the point {min(uneven or [0]):.1f} times the ring's light")
+row("it thinks: a point goes round", gap < 4 and min(uneven) > 1.5,
+    f"brightest at {len(where)} of 32 places, at most {gap} passed over, {min(uneven or [0]):.1f} times the ring's light")
 film = play("speaks", 4)
 low, high = span(film, 1)
 row("it speaks: the ring goes with its voice", high > 1.5 * max(1, low), told(film, 1))

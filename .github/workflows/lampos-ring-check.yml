@@ -31,4 +31,9 @@ jobs:
       - working-directory: os
         run: sudo bash tools/ring-check/run.sh target/debug /tmp/ring_device
       - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: film
+          path: /tmp/tmp.*/film
+      - if: always()
         run: sudo journalctl -u pai-light -u pai-gate -u pai-sound -u rest -u ring_device --no-pager | tail -80

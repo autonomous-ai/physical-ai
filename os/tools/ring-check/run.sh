@@ -26,4 +26,5 @@ python3 -B -c "import sys; sys.path.insert(0, 'tools/brain-v3-arm'); import arm;
 systemctl daemon-reload
 systemctl start pai-light
 systemctl is-active pai-light
+echo "the film: $work/film"
 python3 -B -u tools/ring-check/every_light.py "$work/scene" "$work/film"
