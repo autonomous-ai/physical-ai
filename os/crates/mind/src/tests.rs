@@ -723,19 +723,22 @@ async fn a_care_turn_is_answered_and_not_journalled() {
 }
 
 /// "Forget about the party" is memory's to do (contract 0.105), and the line that asked it, which
-/// names the party, isn't journalled. Nor is one that found nothing: it would be found the next time.
+/// names the party, isn't journalled, whatever memory answers. One that found nothing would be found
+/// the next time, and so would one that memory asked back about, or didn't take.
 #[tokio::test]
 async fn a_forget_asks_memory_and_its_own_line_is_not_journalled() {
     let call = json!({"words": ["recheck party"]});
-    for removed in [2, 0] {
+    for answer in [
+        json!({"ok": true, "removed": 2}),
+        json!({"ok": true, "removed": 0}),
+        json!({"ok": false, "error": "too_much"}),
+        json!({"ok": false, "error": "storage"}),
+    ] {
         let model = Scripted::new(vec![
             Turn::says(&[]).calling("forget", call.clone()),
             Turn::says(&["Okay."]),
         ]);
-        let stage = Arc::new(Stage::default().answering(
-            acts::MEMORY_FORGET,
-            Ok(json!({"ok": true, "removed": removed})),
-        ));
+        let stage = Arc::new(Stage::default().answering(acts::MEMORY_FORGET, Ok(answer.clone())));
         let senses = Given {
             world: Some(standing()),
             recalled: Vec::new(),
@@ -757,7 +760,7 @@ async fn a_forget_asks_memory_and_its_own_line_is_not_journalled() {
             json!({"op": "forget_about", "about": [["recheck", "party"]]})
         );
         tokio::time::sleep(Duration::from_millis(100)).await;
-        assert!(stage.journalled.lock().unwrap().is_empty(), "{removed}");
+        assert!(stage.journalled.lock().unwrap().is_empty(), "{answer}");
     }
 }
 
@@ -4336,7 +4339,7 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         forgot: false,
         heeded: false,
         wishes: Vec::new(),
-        nothing_of_it: false,
+        names_it: false,
         telling: crate::record::Telling::default(),
         pictures: Default::default(),
     };

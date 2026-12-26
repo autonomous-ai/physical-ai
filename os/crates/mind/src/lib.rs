@@ -1778,7 +1778,7 @@ impl Mind {
             marks_out: marks,
             forgot: false,
             heeded: false,
-            nothing_of_it: false,
+            names_it: false,
             pictures: Default::default(),
             telling: self.telling(
                 &id,
@@ -1883,7 +1883,7 @@ impl Mind {
         // The line that asks to forget something names it, so it isn't kept either.
         if answer.forgot {
             self.held.forget(clock::now_us());
-        } else if !answer.nothing_of_it
+        } else if !answer.names_it
             && !(unheard && (ended == quiet::SUPERSEDED || self.waits(&line.line)))
         {
             // One still to be answered is kept with that answer.
@@ -2621,7 +2621,7 @@ impl Mind {
                     if calls[at].name == acts::FORGET {
                         self.let_go_of_hard();
                         answer.forgot |= result["ok"] == true;
-                        answer.nothing_of_it |= result["why"] == acts::NOTHING_FOUND;
+                        answer.names_it = true;
                     }
                     answer.heeded |= acts::is_a_wish(&calls[at].name) && result["ok"] == true;
                     answer.acts.extend(act);
@@ -3286,9 +3286,9 @@ struct Answer {
     /// What the person asks from then on was kept, or taken back, at this line's ask
     /// ([`acts::is_a_wish`]): the line has its answer, words or none.
     heeded: bool,
-    /// Memory had nothing of what this line asked it to forget. Kept, the line itself would be
-    /// something of it: asked again, memory would forget that and the lamp say it was done.
-    nothing_of_it: bool,
+    /// This line asked memory to forget something, whatever memory answered. Kept, the line itself
+    /// would be something of it: asked again, memory would forget that and the lamp say it was done.
+    names_it: bool,
     /// Its rows of the day's record.
     telling: record::Telling,
 }
