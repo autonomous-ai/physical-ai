@@ -17,7 +17,7 @@ def end_of(act):
     went = {"done": "did", "failed": "failed"}.get(act["status"]) or ("cut" if act.get("began", True) else "dropped")
     end = {"ask": act.get("id"), "cause": act.get("cause"), "who": _WHO.get(act.get("kind")), "what": act.get("what"),
            "outcome": went, "why": act.get("why"), "by": act.get("by"), "at_us": act.get("at_us"), "took_ms": act.get("took_ms")}
-    end.update({name: act[name] for name in ("by_ask", "from", "undone", "heard") if name in act})
+    end.update({name: act[name] for name in ("by_ask", "from", "undone", "heard", "effect", "changes") if name in act})
     return end
 
 
