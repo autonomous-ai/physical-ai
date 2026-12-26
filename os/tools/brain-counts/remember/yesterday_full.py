@@ -76,14 +76,22 @@ def under(day, lines):
     return day + "".join(f"\n  - {line}" for line in lines)
 
 
+def how_much(args):
+    """HOW_MUCH=1: Builder #2's 15069dbe80, whether memory has more than this."""
+    if not os.environ.get("HOW_MUCH"):
+        return {}
+    return {"how_much": "This is all that these words find. Other words may find more." if args.get("words")
+            else "This is all that memory has of these days."}
+
+
 def remembered(args):
     """What the `recall` that `args` ask for comes to."""
     first = args.get("from") or args.get("to")
     if first:
         if first <= YESTERDAY <= (args.get("to") or first):
-            return {"ok": True, "found": [under(THAT_DAY, [*KEPT, *TALK, *(full_day.line(e) for e in full_day.DAY["entries"] if e["at"][:10] == YESTERDAY)])]}
+            return {"ok": True, "found": [under(THAT_DAY, [*KEPT, *TALK, *(full_day.line(e) for e in full_day.DAY["entries"] if e["at"][:10] == YESTERDAY)])], **how_much(args)}
         return {"ok": False, "why": "nothing_found"}
-    return {"ok": True, "found": by_itself()} if args.get("words") else {"ok": False, "why": "nothing_named"}
+    return {"ok": True, "found": by_itself(), **how_much(args)} if args.get("words") else {"ok": False, "why": "nothing_named"}
 
 
 def by_itself():
