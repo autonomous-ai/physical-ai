@@ -486,8 +486,9 @@ impl acts::Actors for Stage {
             return Err("cut".to_owned());
         }
         let first = format!("{}-s1", piece.talk);
-        // One with no words is no talk: it says that its line gets none.
+        // pai-speak finishes even a silent answer (silence_as_an_answer_is_held_by_nothing).
         if piece.has_nothing() {
+            self.say_ends(&first, cause);
             return Ok(());
         }
         if piece.n == 1 {
@@ -5207,6 +5208,8 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         marks_out: None,
         forgot: false,
         heeded: false,
+        chose_quiet: false,
+        lookup_started: false,
         handed_on: false,
         wishes: Vec::new(),
         names_it: false,
@@ -6348,12 +6351,16 @@ async fn whose_job_it_is_then_is_kept_with_it() {
 /// fails did nothing of it: then it is told as a reminder is.
 #[tokio::test]
 async fn come_due_the_lamp_does_it_and_tells_what_came_of_it() {
-    for fails in [false, true] {
-        let text = "at ten, dim your light";
-        let answer = match fails {
-            true => Turn::says(&[]).ending(End::Failed),
-            false => Turn::says(&["It's dimmed now."]),
-        };
+    let light = "at ten, dim your light";
+    let bed = "at eleven, if I'm still at the desk, tell me to go to bed";
+    for (text, answer, fails) in [
+        (light, Turn::says(&[]).ending(End::Failed), true),
+        (light, Turn::says(&[]), true),
+        (bed, Turn::says(&[]), true),
+        (bed, Turn::says(&["[quiet]"]).ending(End::Failed), true),
+        (bed, Turn::says(&["[qui", "et]"]), false),
+        (light, Turn::says(&["It's dimmed now."]), false),
+    ] {
         let model = Scripted::new(vec![answer]);
         let stage = Stage {
             says_end: Some(Went::Did),
@@ -6400,12 +6407,146 @@ async fn come_due_the_lamp_does_it_and_tells_what_came_of_it() {
             asked.tools.iter().any(|tool| tool == see::NAME),
             "as a line of theirs"
         );
-        if !fails {
-            assert_eq!(stage.said.lock().unwrap()[0].1, "It's dimmed now. ");
+        if !fails && text == bed {
+            assert!(stage.said.lock().unwrap().is_empty());
+        } else if !fails {
+            assert_eq!(
+                stage.said.lock().unwrap()[0].1.trim_end(),
+                "It's dimmed now."
+            );
             // The next occurrence of a repeated one is done anew.
             mind.due_yours(&yours_due(2), &on);
             tokio::time::sleep(Duration::from_millis(100)).await;
             assert_eq!(model.asked().len(), 2);
+        }
+    }
+}
+
+/// A search has its own telling. The silent round after it owes no failure. A rejected
+/// search with the same empty answer still leaves the job unfinished.
+#[tokio::test]
+async fn a_scheduled_search_owns_its_result_even_without_an_intro() {
+    for query in ["train to York", ""] {
+        let model = Scripted::new(vec![
+            Turn::says(&[]).calling(search::NAME, json!({"query": query})),
+            Turn::says(&[]),
+        ]);
+        let stage = Arc::new(
+            Stage {
+                says_end: Some(Went::Did),
+                ..Stage::default()
+            }
+            .answering(acts::SCHEDULE_CALL, Ok(schedule_has("check the train"))),
+        );
+        let mind = Mind::new(
+            model,
+            Arc::new(Aware(None)),
+            Arc::new(Kept::default()),
+            stage.clone(),
+        );
+        let on = tokio::runtime::Handle::current();
+        let due = yours_due(1);
+        let ack = || stage.asked().iter().any(|(_, _, body)| body["op"] == "ack");
+        let failed = || mind.said_instead(due.clone()).oldest.is_some();
+        let mut told = false;
+        for _ in 0..200 {
+            mind.due_yours(&due, &on);
+            if failed() || ack() {
+                break;
+            }
+            mind.tell_found();
+            if !told && let Some(request) = stage.requests.lock().unwrap().first() {
+                assert!(!ack());
+                stage.say_ends(&request.id, "found");
+                told = true;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert_eq!(
+            (told, ack(), failed()),
+            if query.is_empty() {
+                (false, false, true)
+            } else {
+                (true, true, false)
+            }
+        );
+    }
+}
+
+/// A due job is a person's request. Even behind a brief gesture and a claim, it can still call the
+/// lasting setting. A question on that same job waits for an answer.
+#[tokio::test]
+async fn a_missed_job_gets_the_same_look_behind_its_words() {
+    for (words, dim) in [
+        ("[dim] I missed it. I've dimmed it now.", true),
+        ("I've dimmed it now.", true),
+        ("Shall I dim it now?", false),
+    ] {
+        let look = Turn::says(&["nothing"]).undone();
+        let look = if dim {
+            look.calling("light", json!({"to": "dimmer"}))
+        } else {
+            look
+        };
+        let model = Scripted::new(vec![Turn::says(&[words]), look]);
+        let mut job = schedule_has("dim your light");
+        job["missed"] = json!(true);
+        job["asked_ago_ms"] = json!(3_600_000);
+        job["due_ago_ms"] = json!(240_000);
+        let stage = Stage {
+            settings: acts::settings(),
+            says_end: Some(Went::Did),
+            ..Stage::default()
+        }
+        .answering(acts::SCHEDULE_CALL, Ok(job))
+        .answering(ACT_CALL, Ok(json!({"ok": true, "result": {"ok": true}})));
+        let stage = Arc::new(stage);
+        let mind = Mind::new(
+            model.clone(),
+            Arc::new(Room {
+                world: Mutex::new(Some(json!({"people": [{
+                    "track": "f1", "ids": ["f1"], "person": "p-00000000000000aa",
+                    "face": {"n": 1, "ids": ["f1"]}
+                }]}))),
+                ..Room::default()
+            }),
+            Arc::new(Kept::default()),
+            stage.clone(),
+        );
+        let on = tokio::runtime::Handle::current();
+        let due = yours_due(1);
+        for _ in 0..200 {
+            mind.due_yours(&due, &on);
+            if stage.asked().iter().any(|(_, _, body)| body["op"] == "ack") {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        let asks = model.asked();
+        assert_eq!(asks.len(), 2, "{words}");
+        let shown = &asks[1].messages;
+        let claim = shown[shown.len() - 2]["content"].as_str().unwrap();
+        assert!(
+            claim.contains(if dim { "dimmed it now" } else { "Shall I dim" }),
+            "{claim}"
+        );
+        assert_eq!(shown.last().unwrap()["content"], undone::NOTHING);
+        assert!(asks[1].tools.iter().any(|tool| tool == "light"));
+        let calls = stage.asked();
+        let ack = calls
+            .iter()
+            .position(|(_, _, body)| body["op"] == "ack")
+            .unwrap();
+        let lights: Vec<_> = calls
+            .iter()
+            .enumerate()
+            .filter(|(_, (_, _, body))| body["action"]["what"] == "light")
+            .map(|(i, (_, _, body))| (i, &body["action"]["args"]))
+            .collect();
+        assert_eq!(lights.len(), usize::from(dim), "{words}: {calls:?}");
+        if dim {
+            assert!(lights[0].0 < ack);
+            assert_eq!(lights[0].1, &json!({"to": "dimmer"}));
         }
     }
 }
@@ -6541,7 +6682,7 @@ async fn muted_as_it_begins_the_lamps_own_job_is_done_once_it_is_open() {
     assert_eq!((model.asked().len(), acks()), (2, 1));
     assert_ne!(line(), first);
     let said = stage.said.lock().unwrap().clone();
-    assert_eq!(said.last().unwrap().1, "A film is on. ");
+    assert_eq!(said.last().unwrap().1.trim_end(), "A film is on.");
 }
 
 /// One that was missed waits for Ana, who is away. Ben's, due since, is done at its time all the same, and
