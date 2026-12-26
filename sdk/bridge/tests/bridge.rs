@@ -1779,6 +1779,8 @@ async fn a_programs_words_go_through_pai_act_where_the_old_voice_is_gone() {
         "expired",
         "unavailable",
         "stopped",
+        "refused:held",
+        "world_holds",
         "spoken",
         "held",
     ]
@@ -1809,11 +1811,15 @@ async fn a_programs_words_go_through_pai_act_where_the_old_voice_is_gone() {
     let by_us = ask.action.args[ActRequest::BEGINS_BY].as_u64().unwrap();
     assert!((19_000_000..=20_000_001).contains(&(by_us - ask.at_us)));
 
+    let held = json!({"outcome": "refused",
+        "why": "held: the lamp is not taking lines nobody asked for just now"});
     for told in [
         json!({"outcome": "refused", "why": "the lamp is muted"}),
         json!({"outcome": "expired"}),
         json!({"outcome": "refused", "why": "not rendered: unavailable"}),
         json!({"outcome": "unsaid", "why": "stopped"}),
+        held.clone(),
+        held,
     ] {
         assert_eq!(say(json!({"text": "Hello"})).await, Ok(told));
         assert_eq!(asked().source(), Some("program:bridge"));

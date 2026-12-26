@@ -2619,8 +2619,8 @@ fn own_remark(request: &ActRequest) -> bool {
         && !a_line(request)
 }
 
-/// What a skill, a part of the lamp, a computer or a program has to say by itself, a reminder or a warning: it is owed
-/// ([`ActFor::Owed`]), as the voice weighs it.
+/// What a skill, a part of the lamp, a computer or a program has to say by itself, a reminder or a warning: it waits
+/// its turn. It is owed ([`ActFor::Owed`]), as the voice weighs it, but a program's, which nobody has weighed.
 fn a_line(request: &ActRequest) -> bool {
     has_its_words(request.from) && request.action.kind == ActionKind::Talk && !by_a_person(request)
 }
@@ -2678,7 +2678,7 @@ pub(crate) fn held(request: &ActRequest, gate: &Gate) -> Option<&'static str> {
     // anything has said that the quiet is over.
     let act = if by_a_person(request) || request.answers_a_call() {
         ActFor::Person
-    } else if a_line(request) {
+    } else if a_line(request) && request.from != ActFrom::Program {
         ActFor::Owed
     } else {
         ActFor::Own
@@ -4464,6 +4464,56 @@ mod tests {
             turns.withdraw("c", ActFrom::Skill),
             Withdrawn::Waited(_)
         ));
+    }
+
+    /// Nobody weighed a program's line before it was asked, so what holds the lamp's own words holds it: as it is asked,
+    /// and as its turn comes. A skill's, weighed with its run, is owed.
+    #[test]
+    fn a_hold_keeps_a_programs_line() {
+        let line = |id: &str, from: &str| {
+            let mut line = req(id, id, from, "talk", "say");
+            let source = (ActRequest::SOURCE.to_owned(), json!(format!("{from}:x")));
+            line.action.args.extend([source]);
+            line
+        };
+        let holds = |scope: &str| GateHold {
+            scopes: vec![scope.to_owned()],
+            why: None,
+        };
+        for (scope, kept) in [
+            ("own", true),
+            ("speak", true),
+            ("all", true),
+            ("move", false),
+            ("light", false),
+        ] {
+            let by_gate = Gate {
+                hold: Some(holds(scope)),
+                ..open()
+            };
+            let by_world = Gate {
+                world_holds: vec![scope.to_owned()],
+                ..open()
+            };
+            for (gate, why) in [(&by_gate, "held"), (&by_world, "world_holds")] {
+                let why = kept.then_some(why);
+                let asked = line("k1", "program");
+                assert_eq!(held(&asked, gate), why, "{scope}");
+                assert_eq!(held(&line("s1", "skill"), gate), None, "{scope}");
+                let taken = Turns::new().request(&asked, gate, &judged, 3);
+                assert_eq!(taken == Taken::Passed(why.unwrap_or("")), kept, "{scope}");
+
+                let mut turns = Turns::new();
+                turns.answering(Some(("line-2", 2)));
+                assert_eq!(turns.request(&asked, &open(), &judged, 3), Taken::Waits);
+                turns.answering(None);
+                let done = turns.poll(gate, &judged, 9);
+                let [(Some(_), taken)] = &done[..] else {
+                    panic!("{scope}: {done:?}")
+                };
+                assert_eq!(*taken == Taken::Passed(why.unwrap_or("")), kept, "{scope}");
+            }
+        }
     }
 
     /// A program's line is told by the program's own name, and never as a paired computer's.

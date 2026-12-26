@@ -56,7 +56,7 @@ Socket: `/run/pai-say/say.sock`
 | `skill` | string | Who asks: `bridge` unless given. |
 | `cue` | string | In place of words: `hum`, the lamp's short hum. Through `pai-act` it is refused, with why. |
 
-Response: The voice's outcome: `{"outcome":"spoken"}` once played whole; `dropped` (with `why`) when begun and not finished; `expired`; `refused` (with `why`) when it cannot be said now (paused, muted); `unsaid` (with `why`).
+Response: The voice's outcome: `{"outcome":"spoken"}` once played whole; `dropped` (with `why`) when begun and not finished; `expired`; `refused` (with `why`) when it cannot be said now (paused, muted, or held while the lamp says nothing by itself, as while it sleeps); `unsaid` (with `why`).
 
 ```python
 pai.call("voice/say", {"text": "Hello"})
