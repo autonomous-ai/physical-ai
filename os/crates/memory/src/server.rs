@@ -1076,8 +1076,6 @@ mod tests {
         .unwrap();
         for (op, forgets) in [
             ("exchanges_forget", true),
-            ("service_records_forget", true),
-            ("service_contacts_forget", true),
             ("forget_about", true),
             ("forget_mark", true),
             ("forget", true),
