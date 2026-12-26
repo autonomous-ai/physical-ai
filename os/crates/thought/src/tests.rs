@@ -5754,3 +5754,32 @@ async fn the_come_back_counts_requests() {
     let out = json!({"cases": cases, "talks": talks});
     std::fs::write(file("COUNT_OUT"), serde_json::to_vec_pretty(&out).unwrap()).unwrap();
 }
+
+#[tokio::test]
+async fn a_waiting_turn_is_the_listeners_without_their_news() {
+    let rest = "seeing: a desk\nlistening: nothing\nactions: none";
+    let model = Scripted::new(vec![Turn::says(&[rest])]);
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let mut view = awake();
+    let ana = "p-0000000000000001";
+    view.world = json!({"people":[{"person":ana}]});
+    let work = json!({
+        "store_id": "5".repeat(32),
+        "tasks": [{
+            "id": 2, "line_us": 10, "person": ana, "cause": "l-1", "status": "done",
+            "untold": 2, "goal": "secret job", "note": "secret result"
+        }]
+    });
+    view.works = Some(serde_json::from_value(work).unwrap());
+    stream.poll(1_000_000, &view, Fresh::default());
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    let prompt = &model.asked()[0].words;
+    assert!(prompt.contains("The talker has news"), "{prompt}");
+    assert!(!prompt.contains(ana) && !prompt.contains("secret"));
+    let waiting =
+        |world: &serde_json::Value| pai_mind::owed::waiting_turn(world, view.works.as_ref());
+    assert!(waiting(&json!({"people":[{"person":"p-0000000000000002"}]})).is_empty());
+    assert!(waiting(&json!({"people":[]})).is_empty());
+    assert!(!waiting(&json!({"signals":{"due":{"id":1}},"people":[{}]})).is_empty());
+    assert!(pai_mind::owed::waiting_turn(&view.world, None).is_empty());
+}

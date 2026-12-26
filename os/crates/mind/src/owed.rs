@@ -1671,6 +1671,138 @@ mod tests {
         *room.world.lock().unwrap() = json!({"people": [{"person": ANA}], "voices_recent": 0});
     }
 
+    #[tokio::test]
+    async fn the_return_is_the_listeners_own_and_checked_when_the_turn_begins() {
+        let (room, mind, model) = lamp(vec![Turn::says(&["Hello. The night train costs less."])]);
+        ana_there(&room);
+        let news = works(Some(3));
+        mind.work(&news);
+        let request = room.asked.lock().unwrap()[0].clone();
+        let visitor = json!({"people":[{"person":"p-0000000000000013","here_s":3,"away_s":1}]});
+        *room.world.lock().unwrap() = visitor.clone();
+        assert!(matches!(
+            mind.owed_wording(&request.id).await,
+            Some(Wording::Absent)
+        ));
+        assert!(mind.owed_note("l-1", To::Room).is_none());
+        assert_eq!(told_to(&news.tasks[0], &visitor, true), None);
+        assert!(model.asked().is_empty());
+        *room.world.lock().unwrap() = json!({"people":[{"person":ANA,"here_s":3,"away_s":7200}]});
+        assert!(worded(&mind, &request).await.said);
+        let prompt = model.asked()[0].messages.last().unwrap().to_string();
+        assert!(
+            prompt.contains("back in view for 3 s after 2 h away"),
+            "{prompt}"
+        );
+        assert!(!prompt.contains(ANA));
+    }
+
+    #[tokio::test]
+    async fn work_and_schedule_share_the_first_turn_and_keep_separate_receipts() {
+        for schedule_first in [false, true] {
+            let words = "Hello! The night train is cheapest and it's time to call Ana.";
+            let (room, mind, model) = lamp(vec![Turn::says(&[words]), Turn::says(&["yes"])]);
+            let news = works(Some(3));
+            room.shut.store(true, Ordering::SeqCst);
+            mind.work(&news);
+            mind.due(&one(1));
+            assert!(room.asked.lock().unwrap().is_empty());
+            ana_there(&room);
+            room.shut.store(false, Ordering::SeqCst);
+            let tell = |due| {
+                if due {
+                    mind.due(&one(1));
+                } else {
+                    mind.work(&news);
+                }
+            };
+            tell(schedule_first);
+            tell(!schedule_first);
+            assert_eq!(room.asked.lock().unwrap().len(), 1);
+            let first = room.asked.lock().unwrap()[0].clone();
+            assert!(worded(&mind, &first).await.said);
+            let prompt = model.asked()[0].messages.last().unwrap().to_string();
+            assert!(
+                prompt.contains("call Ana") && prompt.contains("trains to Hanoi"),
+                "{prompt}"
+            );
+            tell(!schedule_first);
+            assert_eq!(room.asked.lock().unwrap().len(), 1);
+            *room.end.lock().unwrap() = Some((Went::Did, None));
+            tell(schedule_first);
+            tell(!schedule_first);
+            let second = room.asked.lock().unwrap().last().unwrap().clone();
+            assert_ne!(first.id, second.id);
+            assert!(!worded(&mind, &second).await.said);
+            assert!(
+                model.asked()[1]
+                    .messages
+                    .last()
+                    .unwrap()
+                    .to_string()
+                    .contains(words)
+            );
+            *room.end.lock().unwrap() = Some((Went::Dropped, Some(crate::moment::quiet::UNSAID)));
+            tell(!schedule_first);
+            assert_eq!(acks(&room), 1);
+            assert_eq!(
+                room.told
+                    .lock()
+                    .unwrap()
+                    .iter()
+                    .filter(|t| t["word"] == 3)
+                    .count(),
+                1
+            );
+            assert_eq!(room.said.lock().unwrap()[..], [words]);
+        }
+    }
+
+    #[tokio::test]
+    async fn two_jobs_do_not_include_another_persons_or_lose_a_cut_word() {
+        let (room, mind, model) = lamp(vec![
+            Turn::says(&["Your train. Your poem is ready."]),
+            Turn::says(&["no"]),
+            Turn::says(&["Your poem is ready."]),
+        ]);
+        ana_there(&room);
+        let mut news = works(Some(3));
+        let job = news.tasks[0].clone();
+        news.tasks.push(TaskWork {
+            id: 13,
+            goal: Some("a poem".into()),
+            note: Some("poem written".into()),
+            ..job.clone()
+        });
+        news.tasks.push(TaskWork {
+            id: 14,
+            person: Some("p-0000000000000013".into()),
+            goal: Some("someone else's plan".into()),
+            ..job
+        });
+        mind.work(&news);
+        let first = room.asked.lock().unwrap()[0].clone();
+        assert!(worded(&mind, &first).await.said);
+        let prompt = model.asked()[0].messages.last().unwrap().to_string();
+        assert!(
+            prompt.contains("a poem") && !prompt.contains("someone else's plan"),
+            "{prompt}"
+        );
+        *room.end.lock().unwrap() = Some((Went::Cut, None));
+        *room.heard.lock().unwrap() = Some(4);
+        mind.work(&news);
+        assert!(room.told.lock().unwrap().is_empty());
+        news.tasks.remove(0);
+        mind.work(&news);
+        let second = room.asked.lock().unwrap().last().unwrap().clone();
+        assert!(worded(&mind, &second).await.said);
+        let heard = model.asked()[1].messages.last().unwrap().to_string();
+        assert!(
+            heard.contains("cut short") && !heard.contains("poem is ready"),
+            "{heard}"
+        );
+    }
+
     /// Ended work is owed as a reminder is: asked for with none of its words, worded by the model,
     /// and `pai-tasks` is told once they heard it, not before.
     #[tokio::test]
