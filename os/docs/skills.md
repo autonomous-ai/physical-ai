@@ -3535,8 +3535,7 @@ core = []       # a core skill's alone (kind = "core"): its core-only grants
   what it lacks: `pai-skills: not loaded: /var/lib/pai/skills/x: not
   permitted: a [[while]] reads voice/state, and voice/state is not in
   [permissions] topics`. A topic in `NEVER_READ` is no skill's to read,
-  whatever it lists (#7267). Among them: `tasks/step`, an agent's
-  steps ([tasks.md](tasks.md), "An agent's steps"); `voice/decision`, the
+  whatever it lists (#7267). Among them: `voice/decision`, the
   tools a turn called for what was said; `robot/did`, what the lamp did and
   why (#7757); `voice/exchange`, a turn's exchange with the model, its
   tools in order and its stages' times (#9211); `tasks/engines`, the engines'

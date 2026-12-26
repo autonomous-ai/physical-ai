@@ -302,56 +302,6 @@ impl TaskStatus {
     }
 }
 
-/// The most bytes of a step's tool name.
-pub const TASK_STEP_MOST_TOOL_BYTES: usize = 40;
-/// The most bytes of a call's or an error's result, cut on a whole
-/// character.
-pub const TASK_STEP_MOST_RESULT_BYTES: usize = 120;
-/// The most bytes of a reply's text (the agent's answer) and of the task's
-/// prompt (step 0), cut on a whole character (#9211).
-pub const TASK_STEP_MOST_ANSWER_BYTES: usize = 4_096;
-
-/// One step an agent took on a task handed over (`tasks/step`, #7267), from
-/// the engine's own session transcript: the tool it called and the start
-/// of its result; step 0 is the task's prompt as handed over, and a reply
-/// is the agent's answer (#9211). Nobody on the lamp
-/// says it since `pai-peek` went (#12964). On the bus `args` and
-/// `result` are always empty ([`TaskStep::without_words`], #9211).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct TaskStep {
-    /// The task's number, as `tasks/status` and `voice/decision` give it.
-    pub task: u64,
-    /// Who has the work, as `tasks/status` names it.
-    pub engine: String,
-    /// The step's number in the task, from 1; 0 is the task's prompt
-    /// (#9211).
-    pub n: u32,
-    /// When the engine wrote it, in milliseconds since 1970 UTC.
-    pub at_unix_ms: u64,
-    /// A call, its reply, or an error.
-    pub kind: StepKind,
-    /// The tool called, at most [`TASK_STEP_MOST_TOOL_BYTES`]: required for
-    /// a call, empty allowed for a reply or an error.
-    pub tool: String,
-    /// The start of its arguments, at most [`TASK_STEP_MOST_RESULT_BYTES`],
-    /// cut on a whole character (`crate::cut_whole_chars`).
-    pub args: String,
-    /// The start of its result, at most [`TASK_STEP_MOST_RESULT_BYTES`]; a
-    /// reply's text or a prompt at most [`TASK_STEP_MOST_ANSWER_BYTES`];
-    /// cut on a whole character (`crate::cut_whole_chars`).
-    pub result: String,
-    /// Whether the call succeeded, when the transcript says.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub ok: Option<bool>,
-    /// The store whose task it is, as `tasks/status` names it: a store
-    /// made again counts its tasks from 1 again, so the number alone may
-    /// name another store's task (the Reviewer's P2 on #9130). Absent from
-    /// a pai-tasks before it; a reader that routes a step privately
-    /// takes one without it as no task's.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub store_id: Option<String>,
-}
-
 /// Whether `id` is a store's id: 32 lowercase hexadecimal characters.
 pub(crate) fn store_named(id: &str) -> bool {
     id.len() == 32
@@ -665,77 +615,6 @@ impl TaskSignIn {
     }
 }
 
-/// What a [`TaskStep`] is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum StepKind {
-    Call,
-    Reply,
-    Error,
-    /// Step 0: the task's prompt as pai-tasks handed it over (#9211,
-    /// `VERSION` 2).
-    Prompt,
-}
-
-impl TaskStep {
-    pub const TYPE: &str = "pai_msgs/TaskStep";
-    /// 2 since #9211: step 0, `prompt`.
-    pub const VERSION: u32 = 2;
-    pub const TOPIC: &str = "tasks/step";
-
-    /// One a step, as it is read: no period is promised.
-    pub fn declaration() -> Declaration {
-        Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
-    }
-
-    /// The same step with no words: its tool, number, kind, time and
-    /// `ok` only, as it goes on the bus (#9211).
-    pub fn without_words(&self) -> Self {
-        Self {
-            args: String::new(),
-            result: String::new(),
-            ..self.clone()
-        }
-    }
-
-    pub fn check(&self) -> Result<(), Invalid> {
-        if self.task == 0 || (self.n == 0) != (self.kind == StepKind::Prompt) {
-            return Err(Invalid(
-                "a task's number is positive, and a step's too but the prompt's, 0".into(),
-            ));
-        }
-        if !engine_named(&self.engine) {
-            return Err(Invalid(
-                "an engine is 1..32 lowercase letters, digits or underscores".into(),
-            ));
-        }
-        if self.at_unix_ms > MOST_UNIX_MS {
-            return Err(Invalid("a time is within years 1970 through 9999".into()));
-        }
-        if self.store_id.as_deref().is_some_and(|id| !store_named(id)) {
-            return Err(Invalid(
-                "a store_id is 32 lowercase hexadecimal characters".into(),
-            ));
-        }
-        // A call names its tool; a reply or an error may not. A reply's
-        // text and the prompt may be longer than a call's result (#9211).
-        let most_result = match self.kind {
-            StepKind::Reply | StepKind::Prompt => TASK_STEP_MOST_ANSWER_BYTES,
-            StepKind::Call | StepKind::Error => TASK_STEP_MOST_RESULT_BYTES,
-        };
-        if (self.kind == StepKind::Call && self.tool.is_empty())
-            || self.tool.len() > TASK_STEP_MOST_TOOL_BYTES
-            || self.result.len() > most_result
-            || self.args.len() > TASK_STEP_MOST_RESULT_BYTES
-        {
-            return Err(Invalid(format!(
-                "a call's tool is 1..{TASK_STEP_MOST_TOOL_BYTES} bytes (a reply's or an error's at most that), its args and result at most {TASK_STEP_MOST_RESULT_BYTES}, a reply's or a prompt's text at most {TASK_STEP_MOST_ANSWER_BYTES}"
-            )));
-        }
-        Ok(())
-    }
-}
-
 /// The most engines [`TaskEngines`] lists: the lamp's own (OpenClaw,
 /// Hermes, Codex, Claude Code), with room for the next ones.
 pub const TASK_ENGINES_MOST: usize = 8;
@@ -845,7 +724,6 @@ impl TaskEngines {
 pub fn tasks_topics() -> Vec<(&'static str, Declaration)> {
     vec![
         (TaskStatus::TOPIC, TaskStatus::declaration()),
-        (TaskStep::TOPIC, TaskStep::declaration()),
         (TasksProgress::TOPIC, TasksProgress::declaration()),
         (TasksRequest::TOPIC, TasksRequest::declaration()),
         (TaskSignIn::TOPIC, TaskSignIn::declaration()),

@@ -1324,7 +1324,6 @@ are unchanged.
 | `tasks/progress` | latest, no period, no lifespan | `pai-tasks serve --progress` (contract 0.184): the work started since the lamp's start, open or ended, each with its number, how it stands (`started`, `done`, `failed`, `unsure`: nobody can tell whether it began ([0.281](contract/0.281.md)), `stopped`; `waits_for`: `person`), when the line that asked for it ended (`line_us`), that line's id, the ask that started it (`ask`), memory's id of who asked, what it is for (`goal`) its own last word (`note`: what it asks, or what came of it) and that word's number while who asked aloud has not been told it (`untold`, contract 0.261). Work from before the lamp's start stays while who asked aloud is owed it, its `line_us` 0. `why` is the reason of work that failed before its agent had it. Told before the work is handed over. `since_us` is when that `pai-tasks` began. It stays on the lamp, and no skill reads it ([tasks.md](tasks.md#who-asked-for-the-work-tasksprogress)) |
 | `tasks/sign_in` | latest, no period, no lifespan | `pai-tasks serve --sign-in-by-code` (contract 0.235): how far signing a person's computer in has come, `none`, `starting`, `code`, `asking`, `answered`, `done` or `failed` with why; never its code or the account | `pai-world` |
 | `tasks/status` | latest, no period, no lifespan | `pai-tasks serve --progress` | The voice's task news, for a task newly settled (#560, [tasks.md](tasks.md), "Telling") |
-| `tasks/step` | event, no period, no lifespan | Nobody on the lamp: `pai-tasks` said it for `pai-peek`'s monitor mode alone, and both went on 26 Dec 2026 (#12964); the virtual lamp's stand-in says it | One step an agent took on a task ([msgs.md](msgs.md), `TaskStep`), never a skill's to read. `pai-control` passes one on as `task.progress` |
 | `tasks/engines` | latest, no period, no lifespan | `pai-tasks serve --progress` (#10724 step 1): the lamp's default agent (the engine choice) and each direct engine's `ready`, `why` (a fixed list) and `since_unix_ms`, at start and on each change, looked at every 250 ms without reading a file ([tasks.md](tasks.md#brain-data-on-the-bus-10724-steps-1-2)) | `pai-mind`, for which agent it runs on, when somebody asks ([mind.md](mind.md), `status`); `pai-bus latest tasks/engines`. Names and numbers only, never the gateway's words. No skill may read it (`pai-skills` `NEVER_READ`) |
 | `agent/step` | event, no period, no lifespan | `pai-tasks serve`, `pai-skills` and `pai-cloud`, always (contract [0.340](contract/0.340.md)): one step of an agent's job, said once it is done by whoever did it: the words handed over, a tool or a phase it went on to, a question for leave, a skill started or called, a model asked, a stop, its end. Which job and which task, a name, how it went, milliseconds and bytes; never a word, a tool's arguments or its result ([tasks.md](tasks.md#what-an-agents-job-does-agentstep)). Off the job's path: a step tries a 64-step queue (`pai_ipc::receipts`), and a full queue or a slow bus drops the step, never the job. No skill may read it (`pai-skills` `NEVER_READ`) | Robot Monitor: "What its agents did, and where the seconds went" |
 
@@ -1334,16 +1333,6 @@ in the tasks part and are read from its socket only when the lamp will speak
 ([tasks.md](tasks.md#progress-on-the-bus-serve---progress-732)). One value
 holds every task, so a subscriber that starts late has them all. Without
 `--progress` the topic is never made.
-
-The [`TaskStep` message](msgs.md#the-tasks-contract) (#7267) is one step an
-agent took: the task's number, its engine, the step's number, when, its kind
-(`call`, `reply`, `error`, or `prompt` for step 0, the task's prompt,
-#9211), the tool called (at most 40 bytes), and whether it succeeded when
-the transcript says. Its arguments and result (a call's or an error's at
-most 120 bytes, a reply's or the prompt's at most 4,096, cut on a whole
-character) are words, so on the bus they are always empty (#9211). Nobody on the
-lamp says it since `pai-peek` went (26 Dec 2026). The task's number is the same one
-`tasks/status` and `voice/decision` give.
 
 ## Optional skills topic (seventh builder, 2026-10-16)
 
