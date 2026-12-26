@@ -209,8 +209,9 @@ pub fn serve<D: CaptureDevice>(
                         &report(gate, refused, speaker_counts, microphone_counts),
                     );
                     let _ = says.alive();
-                    if !microphone_counts.open.load(Ordering::Relaxed) {
-                        // Closed isn't gone.
+                    if !gate.is_open() {
+                        // Closed isn't gone. One that should hear and can't is: whoever waits for its sound has to
+                        // know that none comes.
                         let _ = ears.sound.alive();
                         let _ = ears.over_voice.alive();
                     }
