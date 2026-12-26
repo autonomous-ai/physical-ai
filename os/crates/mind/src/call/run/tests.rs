@@ -448,7 +448,7 @@ async fn a_stop_written_as_another_word_is_asked_about_and_told_as_it_sounded() 
 #[tokio::test]
 async fn a_tap_calls_once_the_voice_is_gone_in_the_middle_of_its_words() {
     let model = Scripted::new(vec![Turn::says(&["person"]), Turn::says(&["person"])]);
-    let mut lamp = Lamp::new("gone", Some(model));
+    let mut lamp = Lamp::new("voice-gone", Some(model));
     lamp.room();
     let mut voice = (lamp.bus)
         .publisher_declared(VoiceState::TOPIC, &VoiceState::declaration(), "voice")
@@ -1613,7 +1613,7 @@ async fn a_judge_that_began_since_judges_the_line_by_its_second_reading() {
 #[tokio::test]
 async fn a_line_whose_writer_is_gone_waits_for_no_second_reading() {
     let talker = Scripted::new(vec![Turn::says(&["Ten."]), Turn::says(&["Twice."])]);
-    let mut lamp = Lamp::with_talker("gone", None, Some(talker.clone()));
+    let mut lamp = Lamp::with_talker("reader-gone", None, Some(talker.clone()));
     let answering = lamp.answering();
     lamp.room();
     let words = "Hey Lamp, what time is it?";
