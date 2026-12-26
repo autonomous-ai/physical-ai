@@ -145,6 +145,11 @@ def a_stop(topic, payload):
     return {"id": payload.get("id"), "by": action.get("what"), "at_us": payload.get("at_us"), "said_us": payload.get("said_us")}
 
 
+def its_name(m):
+    """Whether a `name/heard` is one the lamp comes for: over, and as sure as `pai-mind` asks (`mind/src/call.rs`, LEAST_SCORE)."""
+    return not m.payload.get("rising") and m.payload.get("score", 1) >= 0.9
+
+
 def read(path):
     messages = []
     with open(path, encoding="utf-8") as lines:
@@ -2786,7 +2791,7 @@ def scene_act_turns(messages, report, args, requests):
     if need(report, laughs, "laughed", "`world/events` laughed"):
         lean = stream_ask("lean", laughs[0].at_us)
         if need(report, [lean] if lean else [], "lean-asked", "the stream's lean on `act/request` after the laugh"):
-            call = next((m for m in on(messages, "name/heard") if m.at_us >= lean.at_us), None)
+            call = next((m for m in on(messages, "name/heard") if m.at_us >= lean.at_us and its_name(m)), None)
             if need(report, [call] if call else [], "the-call", "a `name/heard` after the lean was asked"):
                 out = went.get(lean.payload.get("id"))
                 cut = out is not None and out.payload.get("outcome") == "cut" and 0 <= out.at_us - call.at_us <= CUT_WITHIN_US * args.speed

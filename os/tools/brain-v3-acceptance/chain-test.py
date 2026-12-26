@@ -182,7 +182,11 @@ class Chain(unittest.TestCase):
                 (10, "gate/hold", "gate", {"scopes": ["speak", "move"]}), (10.2, "voice/state", "speak", {"state": "resting"}), world(30)]
         cases = chain.cases_of(bus(rows), [(10.0, "call", "Hey Lamp, stop.")], 0)
         self.assertEqual((len(cases[1]), len(cases[4]), len(cases[5])), (1, 0, 0))
-        self.assertEqual(chain.follow(1, bus(rows + [(1, "stop/heard", "stop", {})]), cases[1][0])[0][0], chain.UNSEEN)
+        # Nobody heard its sound: on a lamp that is the fault itself, and a scene had no sound to hear.
+        self.assertEqual(chain.follow(1, bus(rows + [(1, "stop/heard", "stop", {})]), cases[1][0])[0], (chain.WRONG, "not heard"))
+        scene = bus(rows + [(1, "stop/heard", "stop", {})])
+        scene.scene = True
+        self.assertEqual(chain.follow(1, scene, chain.cases_of(scene, [(10.0, "call", "Hey Lamp, stop.")], 0)[1][0])[0][0], chain.UNSEEN)
 
     def test_a_hand_on_the_head_breaks_where_it_breaks(self):
         tap, stop = (lambda b: b.get("gesture") == "touch"), (lambda b: (b.get("action") or {}).get("kind") == "stop")
@@ -231,8 +235,7 @@ class Chain(unittest.TestCase):
         face = lambda *ids: {"faces": [{"id": i} for i in ids]}
         def told(at, faces=("f1",), stand="standing", co2=640, **more):
             return at, "world/state", "lamp_world", {"signals": {"faces": face(*faces)}, "self": {"posture": {"stand": stand}}, "air": {"co2_ppm": co2}, **more}
-        sound = [(n * .02, f"{mic}/audio", "voice", {}) for n in range(3100) for mic in ("mic1", "mic2")]
-        rows = sound + [(n * .1, "camera/image", "eyes", {}) for n in range(620)]
+        rows = [(n * .1, "camera/image", "eyes", {}) for n in range(620)]
         rows += [(n * .2, "humans/faces/tracked", "eyes", face("f1") if n < 150 else face()) for n in range(310)]
         rows += [(n, "body/posture", "posture", {"stand": "standing"}) for n in range(62)] + [(n * 5, "air/state", "air", {"co2_ppm": 640}) for n in range(13)]
         rows += [(n, "ears/classes", "ears", {"scores": {"laughter": 0.95 if n == 40 else 0.0}, "own_voice": "clear"}) for n in range(62)]
@@ -245,8 +248,6 @@ class Chain(unittest.TestCase):
             return chain.follow(13, messages, cases[0])
         self.breaks(13, follow(rows))
         hole = lambda topic, a, z: [m for m in rows if m[1] != topic or not a < m[0] < z]
-        self.breaks(13, follow(hole("mic1/audio", 20, 20.5)), "the first microphone's sound comes without a gap")
-        self.breaks(13, follow(hole("mic2/audio", 20, 20.5)), "the second's too")
         self.breaks(13, follow(hole("camera/image", 20, 23)), "the pictures come without a gap")
         world = lambda change: [change(m) if m[1] == "world/state" else m for m in rows]
         put = lambda m, **new: (*m[:3], {**m[3], **new})
@@ -256,6 +257,70 @@ class Chain(unittest.TestCase):
         self.breaks(13, follow(world(lambda m: put(m, self={"posture": {"stand": "folded"}}))), "how it stands is in the world")
         # The senses were shut: what they don't give shows nothing.
         self.assertEqual(follow(world(lambda m: put(m, privacy="closed")))[0][0], chain.UNSEEN)
+
+    def test_a_lines_sound_breaks_where_it_breaks(self):
+        rows = [(n * .02, f"{mic}/audio", "voice", {}) for n in range(1000) for mic in ("mic1", "mic2")]
+        rows += [(12, "hearing/line", "hear", {"line": "l1", "final": True, "words": "what day is it", "start_us": 10 * S}), world(30)]
+        def follow(these):
+            messages = bus(these)
+            return chain.follow(15, messages, chain.cases_of(messages, None, 0)[15][0])
+        self.breaks(15, follow(rows))
+        hole = lambda topic, a, z: [m for m in rows if m[1] != topic or not a < m[0] < z]
+        self.breaks(15, follow(hole("mic1/audio", 9.6, 9.8)), "the first microphone's sound is whole, from half a second before it to its last word")
+        self.breaks(15, follow(hole("mic2/audio", 11, 11.2)), "the second's too")
+        self.breaks(15, follow(hole("mic2/audio", 13, 15)))
+
+    def test_a_look_breaks_where_it_breaks(self):
+        rows = [(9, "hearing/line", "hear", {"line": "l1", "final": True, "words": "what is this"}), (9.5, "camera/image", "eyes", {}),
+                (10, "mind/decision", "mind", {"id": "d1", "cause": "line", "cause_id": "l1", "said": True, "says": ["d1-s1"]}),
+                (10.1, "camera/glimpse/done", "eyes", {"unit": "pai-mind.service", "status": "ok"}), end(14, "speak", "d1-s1"), world(40)]
+        def follow(these):
+            messages = bus(these)
+            return chain.follow(16, messages, chain.cases_of(messages, None, 0)[16][0])
+        self.breaks(16, follow(rows))
+        self.breaks(16, follow([(8, *m[1:]) if m[1] == "camera/image" else m for m in rows]), "the picture is younger than a second")
+        self.breaks(16, follow([m for m in rows if m[0] != 14] + [end(14, "speak", "d1-s1", "stopped")]), "what it sees is said, to its end")
+
+    def test_a_skill_asked_of_the_tasks_breaks_where_it_breaks(self):
+        ask = (10, "tasks/request", "mind", {"id": "d1-a1", "from": "talk", "skill": "tea", "words": "make the tea game", "cause": "l1"})
+        rows = [(9.9, "act/turns", "act", {"id": "d1-a1", "cause": "l1", "from": "talk", "kind": "skill", "turn": "given"}), ask,
+                (10.2, "tasks/progress", "tasks", {"tasks": [{"id": 1, "status": "started", "ask": "d1-a1"}]}), world(40)]
+        def follow(these):
+            messages = bus(these)
+            return chain.follow(17, messages, next(case for case in chain.cases_of(messages, None, 0)[17] if case["id_of"] == "d1-a1"))
+        self.breaks(17, follow(rows))
+        self.breaks(17, follow(rows + [(10.1, *ask[1:])]), "one request for one ask")
+        self.breaks(17, follow([m for m in rows if m is not ask] + [(*ask[:3], {**ask[3], "id": "other"})]),
+                    "one request for one ask", "with who asked and what for")
+        self.breaks(17, follow([m for m in rows if m is not ask] + [(*ask[:3], {k: v for k, v in ask[3].items() if k != "cause"})]), "with who asked and what for")
+        self.breaks(17, follow([(*m[:3], {"tasks": [{"id": 1, "status": "started"}]}) if m[1] == "tasks/progress" else m for m in rows]), "the tasks take it, under that ask")
+
+    def test_memorys_pages_break_where_they_break(self):
+        rows = [(1, "memory/week", "memory", {"days": []}), (2, "memory/people/p_0123", "memory", {"about": []}),
+                (9, "hearing/line", "hear", {"line": "l1", "final": True, "words": "how was my week"}),
+                (10, "mind/decision", "mind", {"id": "d1", "cause": "line", "cause_id": "l1", "said": True}), world(40)]
+        def follow(these):
+            messages = bus(these)
+            return chain.follow(18, messages, chain.cases_of(messages, None, 0)[18][0])
+        self.breaks(18, follow(rows))
+        self.breaks(18, follow([(20, *m[1:]) if m[1] == "memory/week" else m for m in rows]), "the days before are told")
+        self.assertEqual(follow([(*m[:2], "mind", m[3]) if m[1].startswith("memory/people") else m for m in rows])[1][0], chain.OLD)
+
+    def test_its_name_is_heard_as_the_lamp_takes_it(self):
+        first = "its name is heard, by the sound"
+        name = lambda **said: called(but(CALL, "name/heard", **said))
+        self.assertEqual([name(score=score)[0][0] for score in (0.95, 0.5)], [chain.RIGHT, chain.WRONG])
+        self.breaks(4, name(rising=True), first)
+        # Nearly its name is its name when the words say so too, and the verdict tells that it was taken so.
+        named = but(CALL, "call/verdict", called={"open": True, "why": "name"})
+        for messages, right in ((but(named, "name/heard", score=0.85), True), (but(but(named, "call/verdict", called={"open": True, "why": "for_me"}), "name/heard", score=0.85), False)):
+            self.assertEqual(called(messages)[0][0] == chain.RIGHT, right)
+
+    def test_a_lamp_muted_meanwhile_shows_nothing_of_its_words(self):
+        silent = [m for m in CALL if m[1] not in ("voice/line", "voice/state", "act/progress")]
+        self.assertIn((chain.WRONG, "nothing said"), called(silent, topics={m[1] for m in CALL}))
+        muted = called(silent + [(11.5, "voice/mute", "speak", {"muted": True})], topics={m[1] for m in CALL})
+        self.assertFalse([why for how, why in muted if how == chain.WRONG and why in ("nothing said", "never", "no end told")])
 
     def test_a_look_up_breaks_where_it_breaks(self):
         rows = [(9, "hearing/line", "hear", {"line": "l1", "final": True, "words": "who won"}),
