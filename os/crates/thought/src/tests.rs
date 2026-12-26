@@ -7451,7 +7451,7 @@ async fn eyes_shut_replaces_an_old_focus_and_even_a_recent_picture() {
     let mut stream = Stream::new(model.clone(), "opening".into());
     stream.poll(1_000_000, &awake(), Fresh::default());
     tokio::time::sleep(Duration::from_millis(20)).await;
-    let world = json!({"signals":{"eyes_shut":{"why":"desk","since_us":1_000_001}}});
+    let world = json!({"signals":{"camera":true, "eyes_shut":{"why":"desk","since_us":1_000_001}}});
     let view = crate::stream::view(Some(&world), Some(true));
     let mut asked = called("What colour is my mouse?");
     asked.frames.push(Frame {
@@ -7465,8 +7465,11 @@ async fn eyes_shut_replaces_an_old_focus_and_even_a_recent_picture() {
     assert!(stream.eyes(2_000_000).unwrap().contains("the mug"));
     let asks = model.asked();
     let last = &asks.last().unwrap();
-    assert!(last.words.contains("You stopped watching their desk"));
-    assert!(last.words.contains("You can't open them yourself"));
+    assert!(last.words.contains("You have no picture now"));
+    assert!(
+        last.words
+            .contains("only their word begins it again, not you")
+    );
     assert!(
         last.words
             .contains("your voice takes that one picture and answers")
@@ -7480,7 +7483,7 @@ async fn eyes_shut_by_the_gate_never_offers_the_talk_a_picture() {
     for reason in ["slide", "mute", "desk"] {
         let model = Scripted::new(vec![Turn::says(&[RECORD])]);
         let mut stream = Stream::new(model.clone(), "opening".into());
-        let world = json!({"signals":{"eyes_shut":{"why":reason}}});
+        let world = json!({"signals":{"camera":reason=="desk", "eyes_shut":{"why":reason}}});
         let mut view = crate::stream::view(Some(&world), Some(true));
         // The direct gate reader can hear the close before the world does.
         view.closed = true;
