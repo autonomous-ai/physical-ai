@@ -6803,7 +6803,7 @@ async fn what_is_under_way_and_what_came_are_never_told_as_nothing() {
     assert!(
         words.contains("you looked up \"small blue bird\" on the web: nothing found")
             && !words.contains(looks)
-            && !words.contains("Nothing new"),
+            && !words.contains("since your last step"),
         "{words}"
     );
     let failed = Fresh {
@@ -6817,7 +6817,7 @@ async fn what_is_under_way_and_what_came_are_never_told_as_nothing() {
     };
     let words = told(30_000_000, failed).await;
     assert!(
-        words.contains("move.nod (failed)") && !words.contains("Nothing new"),
+        words.contains("move.nod (failed)") && !words.contains("since your last step"),
         "{words}"
     );
     let rang = Fresh {

@@ -787,6 +787,16 @@ impl Happening {
         }
     }
 
+    /// Whether a step is told something by it: all but a move or light of its own that went as it asked, and
+    /// what it left to its voice.
+    fn is_told(&self) -> bool {
+        match &self.what {
+            What::Act(act) => self.is_news() || !act.did.went.starts_with("did"),
+            What::Left { .. } => false,
+            What::Said(_) | What::World(_) | What::Heard(_) | What::Found(_) => true,
+        }
+    }
+
     /// Its room, in characters.
     fn size(&self) -> usize {
         let size = |text: &str| text.chars().count().min(SAID_CHARS);
@@ -2615,8 +2625,11 @@ impl Stream {
             && self.lines.is_empty()
             && again.is_empty()
             && self.let_go == 0
-            // An answer, a move that failed or what a search brought is told below as what has happened.
-            && happened.is_empty()
+            // Said over an answer, a move that failed or what a look-up brought, it was untrue: they stand below.
+            && self.looking.is_empty()
+            && !(self.past.iter())
+                .filter(|past| since.is_none_or(|after| past.came_us > after))
+                .any(Happening::is_told)
             // An unanswered call carries its own elapsed time below. The last step
             // may have ended just now even when nobody has stirred for a while.
             && self.unanswered(view, now_us).is_none()

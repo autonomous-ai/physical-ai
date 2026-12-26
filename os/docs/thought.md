@@ -289,9 +289,9 @@ stream saw before:** beside them, the moment gives the `seeing` answer of the la
 that was shown one (`What you saw before, 3 s ago: "…"`, by when that picture was taken; a step
 shown none says the same on `thought/step`, as `last_saw`, contract 0.123), so what is new in front of it is
 what differs. A moment with a new picture never says "Nothing new". If nothing was heard or
-happened (nothing is told under `What has happened since` either: an answer, a move that failed, what a look-up brought), it says `Nothing heard or happened since your last step (3 s ago); only the picture is
+happened, it says `Nothing heard or happened since your last step (3 s ago); only the picture is
 new.` (the PM's 21:18 on #12464, item 1: "it doesn't start anything"; pictures held up to the
-camera went unremarked). **A long quiet with someone there** is told too: `Nothing has been said
+camera went unremarked). It isn't said over an answer, a move that failed, a look-up under way or what one brought (`Happening::is_told`): they stand below it, under `What has happened since`. **A long quiet with someone there** is told too: `Nothing has been said
 for 12 min.`, once no words have been heard or said for `QUIET_TOLD_AFTER` = 10 s and someone is
 in view. **Having spoken last** is told too: `You spoke last, 6 s ago, and nobody has answered yet.`,
 while the lamp's own words are the last said, so it can leave the others their turn. Of a line a timer, a skill or a computer had it say, it is told that instead: nobody owes an answer to one. A moment with no picture says so: `No picture comes with this moment.`, and what `world/state` gives is headed `What your senses tell you of the room:`, never "the picture". A line with no
