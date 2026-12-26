@@ -160,7 +160,7 @@ by a model, with the words as backup, and `pai-call` decides.
   [0.308](contract/0.308.md)): `pai-gate` holds the lamp's own moves and words, and the
   voice goes quiet, at once, by `stop/heard` itself. The line's words then say it once: a
   stop, a pause for a "wait", or a line like any other. Such a verdict has `stop_sound`,
-  and that ends the hold. With no words it is a pause.
+  and that ends the hold. With no word in the sound it was none (a click); where nobody could read it, it is a pause.
   **Where the words name neither** ("So." for a "Stop!" over a light show, the test lamp, 26 Dec),
   they are something else, or they are written wrong. Neither the sound nor the words can tell: the
   name said by itself scores as high as a stop does. So the model that is asked whom the line was said

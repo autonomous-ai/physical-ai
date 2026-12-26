@@ -558,10 +558,9 @@ impl Call {
         let pause = line.pause.take();
         let Some(words) = heard.words.as_deref() else {
             line.wordless = true;
-            // It cut an answer and there was no word in it, so no stop either: after a click the
-            // answer never went on (the test lamp, 25 Dec 19:06). Where that is not known, what the
-            // model heard stands.
-            if line.unsure && heard.cut_answer && !heard.words_unknown {
+            // There was no word in it, so no stop either: after a click the answer never went on
+            // (the test lamp, 25 Dec 19:06). Where that is not known, what the model heard stands.
+            if line.unsure && !heard.words_unknown {
                 self.was_no_stop(index);
             }
             self.was_a_pause(index, now_us);
