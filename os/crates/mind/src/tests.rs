@@ -12819,57 +12819,32 @@ async fn a_line_of_early_words_is_told_as_one() {
     }
 }
 
-/// Twenty calls confirmed by the name detector, including a talk begun at a pause
-/// and the same line in the next turn's history.
+/// A bare reply still starts beside the judge. The greeting waits only if
+/// the spelling of an address could change.
 #[tokio::test]
-async fn calls_reach_the_talk_and_its_history_by_the_lamps_name() {
-    use pai_msgs::CalledWhy::Name;
-    for written in ["Lynn", "ma'am", "Matt", "mom", "Helen"] {
-        for (early, words, expected) in [
-            (false, format!("{written}."), "Lamp."),
-            (
-                false,
-                format!("Hey {written}, what time is it?"),
-                "Hey Lamp, what time is it?",
-            ),
-            (true, format!("Hey, {written}!"), "Hey, Lamp!"),
-            (true, format!("Hey {written}"), "Hey Lamp"),
+async fn a_short_answer_starts_without_waiting_for_a_name() {
+    use pai_msgs::CalledWhy::{ForMe, Name};
+    let (mind, _, _) = lamp(Vec::new());
+    for why in [ForMe, Name] {
+        for (words, started) in [
+            ("Yes.", true),
+            ("Louder.", true),
+            ("Hey Lamp!", true),
+            ("Hey Lynn!", false),
+            ("Hey, no, the other one.", false),
         ] {
-            let (mind, model, _) = lamp(vec![Turn::says(&["Yes?"]), Turn::says(&["It's Friday."])]);
             let first = Line {
-                why: Some(Name),
-                ..line("l-1", &words)
+                why: Some(why),
+                ..line("l-1", words)
             };
-            if early {
-                mind.begin(first.clone(), &tokio::runtime::Handle::current());
-            }
-            hear(&mind, first).await;
-            hear(&mind, line("l-2", "What day is it?")).await;
-            let asks = model.asked();
-            assert_eq!(asks.len(), 2, "{words}");
-            assert_eq!(asks[0].words, expected);
-            assert!(
-                asks[1].system.contains(&format!("said: \"{expected}\"")),
-                "{words}"
-            );
-            for ask in asks {
-                assert!(!ask.words.contains(written), "{words}");
-                for message in ask.messages {
-                    let text = message.to_string();
-                    assert!(
-                        !text
-                            .split(|c: char| !c.is_alphanumeric() && c != '\'')
-                            .any(|word| word == written),
-                        "{words}"
-                    );
-                }
-                assert!(!ask.system.contains("written down wrong"), "{words}");
-            }
+            mind.begin(first, &tokio::runtime::Handle::current());
+            assert_eq!(mind.has_a_talk_begun("l-1"), started, "{words}");
+            mind.drop_begun("l-1", "test");
         }
     }
 }
 
-/// Where there is no address to restore, the words stay intact.
+/// Without confirmation, the words stay intact and the talk still gets the original note.
 #[tokio::test]
 async fn a_missing_name_leaves_the_request_intact() {
     use pai_msgs::CalledWhy::{ForMe, Name, Touch, Typed};
@@ -12878,11 +12853,17 @@ async fn a_missing_name_leaves_the_request_intact() {
     for (words, why, told) in [
         ("Hey Lamp, what time is it?", Name, None),
         ("What time is it?", Name, sure),
+        ("Louder.", Name, sure),
+        ("Yes.", Name, sure),
+        ("Hey, no, the other one.", Name, sure),
+        ("Hey Helen.", Name, sure),
+        ("Hey Halen, what time is it?", Name, sure),
         ("Lamp, what time is it?", Name, None),
         ("So, hey Lamp, what time is it?", Name, None),
         ("Hey, hey Lamp, what time is it?", Name, None),
         ("What time is it, Lamp?", Name, None),
         ("Helen.", ForMe, maybe),
+        ("Hey, ma'am.", ForMe, maybe),
         ("Hi, Anna.", ForMe, maybe),
         ("Hey, no, the other one.", ForMe, maybe),
         ("Hey, louder!", ForMe, maybe),

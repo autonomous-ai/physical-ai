@@ -134,6 +134,26 @@ fn a_line_nothing_calls_is_asked_about_and_settled_by_the_answer() {
     }
 }
 
+/// A sound starts the turn at once. The spelling question holds only
+/// the settled verdict, even when the judge cannot answer it.
+#[test]
+fn a_name_by_sound_starts_at_once_and_keeps_its_verdict() {
+    for said in [Answer::ByName, Answer::ForTheLamp, Answer::NobodyKnows] {
+        let mut call = Call::new();
+        begun(&mut call, "l-1", 100 * S);
+        call.heard(0.99, 100 * S);
+        let early = take(&mut call, 101 * S);
+        assert_eq!(early[0].kind, Some(CallKind::Start));
+        words(&mut call, "l-1", "Hey Lynn.", 102 * S);
+        assert!(call.take_for_talk(102 * S, |_| true).is_empty());
+        assert!(call.take(103 * S).is_empty());
+        answer(&mut call, "l-1", said);
+        let settled = settled_of(&mut call, 104 * S);
+        assert_eq!(settled.called.why, Some(CalledWhy::Name));
+        assert!(call.take(105 * S).is_empty());
+    }
+}
+
 /// The judge sees the actual addressee before the talk gets a line.
 #[test]
 fn another_persons_name_is_not_a_call_to_the_lamp() {
@@ -146,10 +166,7 @@ fn another_persons_name_is_not_a_call_to_the_lamp() {
     answer(&mut call, "l-1", Answer::NotForIt);
     let verdict = settled_of(&mut call, 103 * S);
     assert_eq!(crate::aloud::ours(&verdict), None);
-    assert_eq!(
-        addressed(heard.words.as_deref().unwrap(), verdict.called.why),
-        words
-    );
+    assert_eq!(heard.words.as_deref(), Some(words));
 }
 
 /// The lamp's words a moment ago, a line over them, a call just before: each is for the model to

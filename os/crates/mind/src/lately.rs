@@ -164,10 +164,10 @@ fn in_words(
         let since = Duration::from_micros(told.now_us.saturating_sub(entry.at_us));
         let called = called_by(entry, line, list);
         let why = called.and_then(|call| call.why);
-        let why = mind
+        let confirmed = mind
             .zip(id)
-            .map_or(why, |(mind, id)| mind.name_in(id, words, why));
-        let words = crate::call::addressed(words, why);
+            .is_some_and(|(mind, id)| mind.name_in(id, words, why));
+        let words = crate::call::addressed(words, confirmed);
         // The mind may already have the verdict while the world's copy is still unjudged.
         let has = |line: &Own| {
             since < OWN_KEEPS
@@ -480,7 +480,7 @@ mod tests {
     }
 
     #[test]
-    fn the_worlds_copy_uses_the_settled_address_and_keeps_other_peoples_names() {
+    fn the_worlds_verdict_alone_does_not_identify_a_word() {
         let world = world(&[
             heard(900, "l-1", "Hey Lynn", json!({})),
             json!({"kind": "judged", "at_us": 901 * S, "ref": "l-1", "judged": {"open": true, "why": "name"}}),
@@ -498,10 +498,10 @@ mod tests {
             ),
         ]);
         let text = told(&[], &world, &[], 0);
-        assert_eq!(text.matches("Hey Lamp").count(), 2, "{text}");
-        assert_eq!(text.matches("Lynn").count(), 1, "{text}");
+        assert!(!text.contains("Hey Lamp"), "{text}");
+        assert_eq!(text.matches("Lynn").count(), 2, "{text}");
         assert!(text.contains("not to you: \"Hey Lynn, can you pass me that?\""));
-        assert!(!text.contains("Helen"));
+        assert!(text.contains("Helen"));
     }
 
     #[test]

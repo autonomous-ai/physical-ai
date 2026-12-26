@@ -175,6 +175,9 @@ impl Asking {
         let heard = Heard { sounds, ..heard };
         let until_us = line.until_us;
         let (model, line, told) = (Arc::clone(&self.model), line.line.clone(), told.clone());
+        let by_sound = talk
+            .as_ref()
+            .is_some_and(|line| line.why == Some(pai_msgs::CalledWhy::Name));
         let talk = self.talk.clone().zip(talk);
         self.runtime.spawn(async move {
             let began = Instant::now();
@@ -188,7 +191,13 @@ impl Asking {
                 }
             };
             let answer = tokio::select! {
-                answer = for_me::ask(&*model, &heard) => answer,
+                answer = async {
+                    if by_sound {
+                        for_me::confirm_name(&*model, &heard).await
+                    } else {
+                        for_me::ask(&*model, &heard).await
+                    }
+                } => answer,
                 () = over => {
                     eprintln!("pai-call: line {line}: a stop or a mute ended the question");
                     let _ = told.send(Told::ToWhom {
@@ -546,7 +555,14 @@ pub fn serve(bus: &Bus, asking: Option<&Asking>, stop: &AtomicBool) -> std::io::
             }
         }
         let now_us = clock_now();
-        let verdicts = call.take(now_us);
+        let verdicts = call.take_for_talk(now_us, |id| {
+            asking.is_some_and(|ask| ask.talk.is_some())
+                && over.iter().any(|line| {
+                    line.r#final
+                        && line.line == id
+                        && line.words.as_deref().and_then(super::address).is_some()
+                })
+        });
         for pause in call.pauses_to_ask() {
             let (line, until_us) = (&pause.line, pause.until_us);
             let sounds = call.sounds(&line.line);
@@ -631,11 +647,14 @@ pub fn serve(bus: &Bus, asking: Option<&Asking>, stop: &AtomicBool) -> std::io::
                 if verdict.settled { "settled: " } else { "" },
                 verdict.waited_ms
             );
-            // The addressee stays ForMe on the wire. Only the talker needs to
+            // The reason stays as it was on the wire. Only the talker needs to
             // know which address the judge confirmed. A superseded pause has
             // no say, nor does a no or a stop.
             if verdict.settled
-                && verdict.called.why == Some(pai_msgs::CalledWhy::ForMe)
+                && matches!(
+                    verdict.called.why,
+                    Some(pai_msgs::CalledWhy::ForMe | pai_msgs::CalledWhy::Name)
+                )
                 && let Some(mind) = asking.and_then(|asking| asking.talk.as_ref())
                 && call
                     .lines

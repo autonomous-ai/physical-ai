@@ -1,7 +1,7 @@
 //! What a line's words ask, whole: a stop, a pause, or the lamp's name first.
 //! The backup for when no model heard it. A line that says anything more is
 //! none of these: "stop the timer" is a request, for the brain.
-use pai_msgs::{CallKind, CalledWhy};
+use pai_msgs::CallKind;
 use std::borrow::Cow;
 
 /// The words that stop, alone or among [`WITH_IT`].
@@ -117,10 +117,10 @@ pub fn opening(text: &str) -> Opening {
     }
 }
 
-/// The name is a fact of the verdict. A line can be for the lamp without naming it.
+/// Only a word explicitly identified by the judge stands for the name.
 /// Keep the greeting, marks and the rest of the line verbatim.
-pub(crate) fn addressed(text: &str, why: Option<CalledWhy>) -> Cow<'_, str> {
-    if why != Some(CalledWhy::Name) {
+pub(crate) fn addressed(text: &str, confirmed: bool) -> Cow<'_, str> {
+    if !confirmed {
         return text.into();
     }
     let Some(range) = address(text) else {
@@ -145,13 +145,15 @@ pub(crate) fn address(text: &str) -> Option<std::ops::Range<usize>> {
     while SOUNDS.contains(&first.to_lowercase().as_str()) {
         first = word();
     }
-    let greeting = GREETINGS.contains(&first.to_lowercase().as_str());
-    let name = if greeting { word() } else { first };
+    // Without a greeting a short reply may be everything that was written down.
+    if !GREETINGS.contains(&first.to_lowercase().as_str()) {
+        return None;
+    }
+    let name = word();
     // A greeting followed straight by a sentence has no separate address.
     if name.is_empty()
         || name == "Lamp"
         || GREETINGS.contains(&name.to_lowercase().as_str())
-        || (!greeting && rest.contains(char::is_alphanumeric))
         || (!rest.trim().is_empty()
             && !rest
                 .trim_start()
@@ -200,29 +202,27 @@ mod tests {
 
     #[test]
     fn only_the_opening_address_changes() {
-        use CalledWhy::{ForMe, Name, Touch, Typed};
-
         assert_eq!(
-            addressed("Um, hey, ma’am! Tell Lynn.", Some(Name)),
+            addressed("Um, hey, ma’am! Tell Lynn.", true),
             "Um, hey, Lamp! Tell Lynn."
         );
         assert_eq!(
-            addressed("Hey Helen, call mom.", Some(Name)),
+            addressed("Hey Helen, call mom.", true),
             "Hey Lamp, call mom."
         );
         for words in [
+            "Yes.",
+            "Louder.",
             "Hey Lamp, call Lynn",
             "Hey, call Lynn.",
             "Call mom.",
             "What time is it?",
             "Hey",
         ] {
-            assert_eq!(addressed(words, Some(Name)), words);
-        }
-        for why in [None, Some(Touch), Some(Typed)] {
-            assert_eq!(addressed("Hey Lynn", why), "Hey Lynn");
+            assert_eq!(addressed(words, true), words);
         }
         for words in [
+            "Hey Lynn",
             "Yes.",
             "Hey, play.",
             "Hello there!",
@@ -232,7 +232,7 @@ mod tests {
             "Hey, no, the other one.",
             "Hey, louder!",
         ] {
-            assert_eq!(addressed(words, Some(ForMe)), words);
+            assert_eq!(addressed(words, false), words);
         }
     }
 

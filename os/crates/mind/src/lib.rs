@@ -158,8 +158,8 @@ impl Line {
     /// The hearing, including the copy the judge uses, stays as it was.
     fn for_talk(mut self, mind: &Mind) -> Self {
         let restore = |id: &str, words: &mut String, why| {
-            let why = mind.name_in(id, words, why);
-            if let std::borrow::Cow::Owned(fixed) = call::addressed(words, why) {
+            let confirmed = mind.name_in(id, words, why);
+            if let std::borrow::Cow::Owned(fixed) = call::addressed(words, confirmed) {
                 *words = fixed;
             }
         };
@@ -1810,25 +1810,18 @@ impl Mind {
 
     /// A second reading may have given the same line quite different words.
     /// The judge confirmed only the address it was shown.
-    fn name_in(
-        &self,
-        id: &str,
-        words: &str,
-        why: Option<pai_msgs::CalledWhy>,
-    ) -> Option<pai_msgs::CalledWhy> {
+    fn name_in(&self, id: &str, words: &str, why: Option<pai_msgs::CalledWhy>) -> bool {
         use pai_msgs::CalledWhy::{ForMe, Name};
-        if why == Some(ForMe)
+        matches!(why, Some(ForMe | Name))
             && self
                 .named
                 .lock()
                 .is_ok_and(|names| names.iter().any(|name| name == id))
-            && let Some(heard) = self.senses.heard_line(id)
-            && let Some(original) = heard.words
-            && aloud::same_words(&original, words)
-        {
-            return Some(Name);
-        }
-        why
+            && self
+                .senses
+                .heard_line(id)
+                .and_then(|heard| heard.words)
+                .is_some_and(|original| aloud::same_words(&original, words))
     }
 
     /// Keeps when somebody last said words to the lamp: a program's note is nobody's.

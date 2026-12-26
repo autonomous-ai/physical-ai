@@ -164,8 +164,10 @@ impl Mind {
     pub fn begin(self: &Arc<Self>, line: Line, runtime: &tokio::runtime::Handle) {
         // If the word we would send depends on who they called, wait for that
         // one answer. A real person's name goes only to the judge.
-        if line.why == Some(pai_msgs::CalledWhy::ForMe)
-            && crate::call::address(&line.words).is_some()
+        if matches!(
+            line.why,
+            Some(pai_msgs::CalledWhy::ForMe | pai_msgs::CalledWhy::Name)
+        ) && crate::call::address(&line.words).is_some()
         {
             self.drop_begun(&line.line, "awaiting_address");
             return;

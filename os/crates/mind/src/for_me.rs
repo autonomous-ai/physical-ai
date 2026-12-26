@@ -307,8 +307,8 @@ pub fn told(heard: &Heard) -> String {
             "Something in the sound of what was just said was much like \"stop\" or \"wait\", so \
              you went still. Its words may be written down wrong then. If they told you to stop \
              what you were at, answer stop, and if they told you to wait, answer wait. Your name \
-             said by itself can sound like that too, as can a request that only has the \
-             word in it. For anything else answer as ever.\n",
+             said by itself can sound like that too, and then it is lamp, as is a request that \
+             only has the word in it. For anything else answer as ever.\n",
         );
     }
     let who = voices.told(&heard.who);
@@ -372,6 +372,28 @@ pub async fn ask(model: &dyn Model, heard: &Heard) -> Result<To, NoAnswer> {
         .filter(|to| *to != To::Named || crate::call::address(&heard.words).is_some())
         .filter(|to| heard.sounds.stop || to.asks().is_none())
         .ok_or_else(|| NoAnswer("another word".into()))
+}
+
+/// The detector heard Lamp. The transcript may have lost the name entirely,
+/// leaving an ordinary request or reply as the first word after the greeting.
+pub async fn confirm_name(model: &dyn Model, heard: &Heard) -> Result<To, NoAnswer> {
+    let Some(range) = crate::call::address(&heard.words) else {
+        return Ok(To::Lamp);
+    };
+    let question = "They called you by your name, Lamp. Speech to text sometimes writes \
+                    the name as another word, sometimes leaves it out entirely. \
+                    Answer named if the proposed word stands for Lamp. \
+                    If it belongs to the rest of the sentence or you are unsure, answer lamp.";
+    let words = format!(
+        "Transcript: {}\nProposed word after the greeting: {}",
+        quoted(&heard.words),
+        quoted(&heard.words[range])
+    );
+    let word = one_word(model, Ask::line(question, &words, Vec::new())).await?;
+    match To::of(&word) {
+        Some(to @ (To::Named | To::Lamp)) => Ok(to),
+        _ => Err(NoAnswer("another word".into())),
+    }
 }
 
 /// Asks, of a line whose speaker has said nothing for `quiet`, whether they have finished. `waited`:

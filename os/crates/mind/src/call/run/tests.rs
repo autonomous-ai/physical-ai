@@ -195,15 +195,36 @@ async fn the_judge_tells_a_name_call_from_a_request_and_from_a_real_person() {
 }
 
 #[tokio::test]
-async fn twenty_name_calls_by_the_judge_reach_the_talk_and_the_next_turn() {
+async fn twenty_calls_by_sound_and_twenty_by_words_reach_the_talk_and_the_next_turn() {
+    twenty_calls("sound", CalledWhy::Name).await;
+    twenty_calls("words", CalledWhy::ForMe).await;
+}
+
+async fn heard_the_name(names: &mut pai_bus::Publisher) {
+    names
+        .publish_json(monotonic_us(), &json!({"score": 0.99, "ago_ms": 0}))
+        .unwrap();
+    // Read before the line it opens, never during the previous line.
+    tokio::time::sleep(Duration::from_millis(30)).await;
+}
+
+async fn twenty_calls(room: &str, why: CalledWhy) {
     let model = Scripted::new((0..20).map(|_| Turn::says(&["named"])).collect());
     let talker = Scripted::new((0..20).map(|_| Turn::says(&["Yes?"])).collect());
-    let mut lamp = Lamp::with_talker("names", Some(model), Some(talker.clone()));
+    let mut lamp = Lamp::with_talker(room, Some(model.clone()), Some(talker.clone()));
+    let mut names = lamp
+        .bus
+        .publisher_declared(
+            pai_msgs::NameHeard::TOPIC,
+            &pai_msgs::NameHeard::declaration(),
+            "name",
+        )
+        .unwrap();
     let mut n = 0;
     let mut last = None;
     for written in ["Lynn", "ma'am", "Matt", "mom", "Helen"] {
         for (words, expected) in [
-            (format!("{written}."), "Lamp."),
+            (format!("Hi {written}."), "Hi Lamp."),
             (
                 format!("Hey {written}, what time is it?"),
                 "Hey Lamp, what time is it?",
@@ -213,10 +234,18 @@ async fn twenty_name_calls_by_the_judge_reach_the_talk_and_the_next_turn() {
         ] {
             n += 1;
             let id = format!("l-{n}");
+            if why == CalledWhy::Name {
+                heard_the_name(&mut names).await;
+            }
             lamp.room();
             lamp.says(&id, &words);
             let verdict = lamp.settled(&id).await;
-            assert_eq!(verdict.called.why, Some(CalledWhy::ForMe));
+            assert_eq!(verdict.called.why, Some(why));
+            assert_eq!(
+                verdict.kind,
+                (why == CalledWhy::Name).then_some(CallKind::Start)
+            );
+            assert!(model.asked()[n - 1].words.contains(written));
             let mind = lamp.mind.as_ref().unwrap();
             let heard = mind.senses.heard_line(&id).unwrap();
             let line = aloud::line_of(heard, &verdict).unwrap();
@@ -227,16 +256,59 @@ async fn twenty_name_calls_by_the_judge_reach_the_talk_and_the_next_turn() {
             let ask = &asks[n - 1];
             assert_eq!(ask.words, expected);
             assert!(!ask.system.contains(&words));
+            for message in &ask.messages {
+                assert!(
+                    !message
+                        .to_string()
+                        .split(|c: char| !c.is_alphanumeric() && c != '\'')
+                        .any(|word| word == written),
+                    "{words}"
+                );
+            }
             if let Some(before) = last {
                 assert!(ask.system.contains(&format!("said: \"{before}\"")));
             }
             last = Some(expected);
-            assert_eq!(
-                mind.name_in(&id, "A different reading.", verdict.called.why),
-                Some(CalledWhy::ForMe)
-            );
+            assert!(!mind.name_in(&id, "A different reading.", verdict.called.why));
         }
     }
+}
+
+#[tokio::test]
+async fn a_name_heard_but_left_out_takes_no_other_word_with_it() {
+    let model = Scripted::new(vec![Turn::says(&["lamp"]), Turn::says(&["unclear"])]);
+    let talker = Scripted::new((0..4).map(|_| Turn::says(&["Okay."])).collect());
+    let mut lamp = Lamp::with_talker("omitted", Some(model.clone()), Some(talker.clone()));
+    let mut names = lamp
+        .bus
+        .publisher_declared(
+            pai_msgs::NameHeard::TOPIC,
+            &pai_msgs::NameHeard::declaration(),
+            "name",
+        )
+        .unwrap();
+    for (id, words, questions) in [
+        ("l-1", "Louder.", 0),
+        ("l-2", "Yes.", 0),
+        ("l-3", "Hey, no, the other one.", 1),
+        ("l-4", "Hey, play.", 2),
+    ] {
+        heard_the_name(&mut names).await;
+        lamp.room();
+        lamp.says(id, words);
+        let verdict = lamp.settled(id).await;
+        assert_eq!(verdict.called.why, Some(CalledWhy::Name));
+        assert_eq!(model.asked().len(), questions);
+        let mind = lamp.mind.as_ref().unwrap();
+        let line = aloud::line_of(mind.senses.heard_line(id).unwrap(), &verdict).unwrap();
+        crate::tests::hear(mind, line).await;
+        assert_eq!(talker.asked().last().unwrap().words, words);
+    }
+    assert!(
+        model.asked()[0]
+            .words
+            .contains("Proposed word after the greeting: \"no\"")
+    );
 }
 
 /// A sound near the name, not near enough to call, is told to the model with the line it opened, and
