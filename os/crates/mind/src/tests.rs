@@ -16674,3 +16674,163 @@ async fn words_of_harm_on_a_line_read_again_are_answered_once() {
     stop.store(true, Ordering::SeqCst);
     serving.join().unwrap().unwrap();
 }
+
+/// `schedule/due` with one thing the lamp does itself, and nothing to be said.
+fn yours_due(delivery: u64) -> pai_msgs::ScheduleDue {
+    let due: pai_msgs::ScheduleDue = serde_json::from_value(json!({
+        "stamp": {"sequence": 1, "at_us": 5, "clock_id": "boot-1"}, "store_id": "0a1b2c3d".repeat(4),
+        "revision": 7, "enabled": true, "ready": true, "pending": 0, "waiting_for_clock": 0,
+        "yours": {"id": 4, "delivery": delivery, "due_unix_ms": 1_000, "late": false}}))
+    .unwrap();
+    due.check().unwrap();
+    due
+}
+
+/// `pai-schedule`'s answer to whatever is asked of it: it has one thing the lamp does itself.
+fn schedule_has(text: &str) -> Value {
+    json!({"ok": true, "store_id": "0a1b2c3d".repeat(4), "revision": 7, "id": 4,
+        "local": "2026-12-28T19:00", "person": "p-00000000000000aa", "set_unix_ms": 1_000,
+        "item": {"id": 4, "delivery": 1, "kind": "reminder", "text": text, "you_do_it": true}})
+}
+
+/// Whose job it is then goes with the call: the lamp's own is kept by `pai-schedule` as that, with who
+/// asked; one to be reminded of goes the way it went. Refused, the model is told why, and nothing of it
+/// is done at once.
+#[tokio::test]
+async fn whose_job_it_is_then_is_kept_with_it() {
+    for (yours, refused) in [(true, false), (true, true), (false, false)] {
+        let mut args = json!({"text": "look up what's on at eight", "time": "19:00"});
+        if yours {
+            args["yours"] = json!(true);
+        }
+        let model = Scripted::new(vec![
+            Turn::says(&[]).calling("set_reminder", args),
+            Turn::says(&["At seven, then."]),
+        ]);
+        let reply = match refused {
+            true => json!({"ok": false, "error": "full", "message": "There are already 128."}),
+            false => schedule_has("look up what's on at eight"),
+        };
+        let stage = Stage {
+            settings: (pai_schedule::tools::catalog()
+                .iter()
+                .map(|tool| json!(tool)))
+            .collect(),
+            ..Stage::default()
+        };
+        let stage = Arc::new(stage.answering(acts::SCHEDULE_CALL, Ok(reply)));
+        let senses = Given {
+            world: Some(standing()),
+            recalled: vec![],
+            recall_wait: Duration::ZERO,
+        };
+        let kept = Arc::new(Kept::default());
+        let mind = Mind::new(model.clone(), Arc::new(senses), kept.clone(), stage.clone());
+        hear(
+            &mind,
+            said_by("l-7", "At seven, look up what's on at eight", Some(1)),
+        )
+        .await;
+        let sets: Vec<Value> = (stage.asked().into_iter())
+            .filter(|(service, _, body)| {
+                *service == acts::SCHEDULE_CALL.name && body["op"] == "set_yours"
+            })
+            .map(|(_, _, body)| body)
+            .collect();
+        assert_eq!(sets.len(), usize::from(yours && !refused));
+        let went = stage
+            .asked()
+            .iter()
+            .any(|(service, ..)| *service == ACTIONS_CALL.name);
+        assert_eq!(went, !yours, "a reminder of theirs goes as it did");
+        if let [set] = sets.as_slice() {
+            assert_eq!(set["text"], "look up what's on at eight");
+            assert_eq!(
+                (&set["when"]["kind"], &set["when"]["time"]),
+                (&json!("at"), &json!("19:00"))
+            );
+        }
+        if yours {
+            let told = &told_of_acts(&model)[0];
+            assert_eq!(told["ok"], !refused);
+            assert_eq!(told["error"] == "full", refused);
+            let acts = kept.all().pop().unwrap().acts;
+            let setting = if refused { "full" } else { "accepted" };
+            assert_eq!(
+                acts,
+                [Act::new("schedule", "set_reminder", Some(setting.into()))]
+            );
+        }
+    }
+}
+
+/// Come due, the lamp does it as the line of theirs it is, with all its functions, and once. It waits
+/// while something is being said, and `pai-schedule` lets it go when the answer is over. A model that
+/// fails did nothing of it: then it is told as a reminder is.
+#[tokio::test]
+async fn come_due_the_lamp_does_it_and_tells_what_came_of_it() {
+    for fails in [false, true] {
+        let text = "at ten, dim your light";
+        let answer = match fails {
+            true => Turn::says(&[]).ending(End::Failed),
+            false => Turn::says(&["It's dimmed now."]),
+        };
+        let model = Scripted::new(vec![answer]);
+        let stage = Stage {
+            says_end: Some(Went::Did),
+            ..Stage::default()
+        };
+        let stage = Arc::new(stage.answering(acts::SCHEDULE_CALL, Ok(schedule_has(text))));
+        let mind = Mind::new(
+            model.clone(),
+            Arc::new(Aware(None)),
+            Arc::new(Kept::default()),
+            stage.clone(),
+        );
+        let on = tokio::runtime::Handle::current();
+        let due = yours_due(1);
+        let told = |op: &str| {
+            let asked = stage.asked();
+            asked.iter().filter(|(_, _, body)| body["op"] == op).count()
+        };
+        mind.aloud.store(1, Ordering::SeqCst);
+        mind.due_yours(&due, &on);
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert!(model.asked().is_empty(), "something is being said");
+        mind.aloud.store(0, Ordering::SeqCst);
+        let mut instead = false;
+        for _ in 0..200 {
+            mind.due_yours(&due, &on);
+            instead = mind.said_instead(due.clone()).oldest.is_some();
+            if told("ack") > 0 || instead {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert_eq!((told("ack") > 0, instead), (!fails, fails));
+        assert_eq!((model.asked().len(), told("get")), (1, 1), "once");
+        let asked = &model.asked()[0];
+        assert!(
+            asked.words.contains(&format!("{:?}", text)),
+            "{}",
+            asked.words
+        );
+        assert!(
+            asked
+                .words
+                .contains("they asked you to do this at this time")
+        );
+        assert!(asked.tools.iter().any(|tool| tool == search::NAME));
+        assert!(
+            asked.tools.iter().any(|tool| tool == see::NAME),
+            "as a line of theirs"
+        );
+        if !fails {
+            assert_eq!(stage.said.lock().unwrap()[0].1, "It's dimmed now.");
+            // The next occurrence of a repeated one is done anew.
+            mind.due_yours(&yours_due(2), &on);
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            assert_eq!(model.asked().len(), 2);
+        }
+    }
+}

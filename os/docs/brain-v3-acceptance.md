@@ -78,6 +78,8 @@ As scene 3, with the same checks, but the scripted model never answers (every tu
 
 **Asked of as it falls due (`reminder-asked`):** due at 0:20, while the person says "Hey Lamp, is it time for the call?" from 0:19 to 0:22. The line is answered first, and that answer tells it. Its checks: `due-in-the-line` (else the scene didn't make the case); `answered-first` (the lamp's first words after that answer the line); `told-once` (it says nothing more); `done-in-the-schedule`. The model is scripted, its yes to "do they know by now?" too, so what the real model answers is another test's.
 
+**What the lamp does itself at a time (`yours-later`):** at 0:12 it is asked to stop watching the desk in twenty seconds ([0.382](contract/0.382.md)). Its checks: `not-before` (nothing changes until it is due); `did-it`; `once`; `told` (what came of it is said once); `the-reminder-too` (a reminder due at the same moment is said as well); `done-in-the-schedule`. The model is scripted: whether the real one gives `yours` is `whose_job.py`'s count.
+
 ### 6. A lean nobody answers ends there: `company-unanswered`
 
 The lamp's own want for company (decision 4, piece 8; [mood.md](mood.md)). The person sits and works, turned from the lamp, and never talks. Company builds over three waking hours with no talk. Then the lamp leans, then looks, and nobody looks back, so it ends there. The scene is `crates/sim/scenes/company-unanswered.scene`: 3 h 45 min of desk, played fast. Company starts at nothing when pai-mood starts and reaches 0.75 after three hours, so the want ends a little after 3:00, leaving about 44 min to show the rest. Company builds only while the lamp is awake (step 0 makes the clock).

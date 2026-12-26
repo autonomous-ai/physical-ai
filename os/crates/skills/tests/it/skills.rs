@@ -15358,6 +15358,7 @@ say = "Something is waiting."
             pending,
             waiting_for_clock: 0,
             skill: None,
+            yours: None,
             missed_skill: false,
             oldest: (pending > 0 && ready && enabled).then_some(ScheduleNotice {
                 id: 188,

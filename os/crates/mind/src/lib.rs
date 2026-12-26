@@ -55,6 +55,7 @@ pub mod time;
 pub mod timers;
 pub mod typed;
 pub mod work;
+pub mod yours;
 
 use acts::Actors;
 use model::{Ask, Call, Model, Piece};
@@ -1166,6 +1167,8 @@ pub struct Mind {
     owed: std::sync::Mutex<Vec<owed::Owed>>,
     /// The work there is, as `tasks/progress` said it last ([`work`]).
     works: std::sync::Mutex<Option<pai_msgs::TasksProgress>>,
+    /// What is due and the lamp does itself ([`yours`]).
+    doing: std::sync::Mutex<Option<yours::Doing>>,
     /// What is looked up on the web and not told yet ([`looked`]).
     looked: looked::LookedUp,
     /// The newest line `pai-schedule` knows was said to the lamp ([`owed`]).
@@ -1655,6 +1658,7 @@ impl Mind {
             owed: std::sync::Mutex::default(),
             works: std::sync::Mutex::default(),
             owed_line_us: AtomicU64::new(0),
+            doing: std::sync::Mutex::default(),
             looked: looked::LookedUp::default(),
             person_line_us: AtomicU64::new(0),
         })
@@ -2927,6 +2931,19 @@ impl Mind {
             {
                 let ask = answer.ask_id(at);
                 let (act, result) = self.task_call(tasks, call, ask, line, answer, turn).await;
+                answer.acts.extend(act);
+                results.push(result);
+                continue;
+            }
+            if yours::is(call) {
+                let (actors, ask, call) = (self.actors.clone(), answer.ask_id(at), call.clone());
+                let person = person_of(line, self.world().await.as_ref());
+                let set = move || yours::set(actors.as_ref(), &ask, &call, person.as_deref());
+                let set = tokio::task::spawn_blocking(set).await;
+                let (act, result) = set.map_or_else(
+                    |_| (None, serde_json::json!({"ok": false, "error": "failed"})),
+                    |(act, result)| (Some(act), result),
+                );
                 answer.acts.extend(act);
                 results.push(result);
                 continue;

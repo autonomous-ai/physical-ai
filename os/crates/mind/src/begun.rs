@@ -744,6 +744,7 @@ impl Mind {
         }
         // A program's note has no question that eyes could answer: the thinking saw for itself.
         if !line.is_note() {
+            crate::yours::offer(&mut tools);
             tools.push(crate::forget_me::tool());
             tools.extend(crate::see::tool());
             tools.extend(acts::turn_skills(&read.turnable));

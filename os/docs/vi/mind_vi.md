@@ -232,6 +232,13 @@ Khi dịch vụ giọng nói không liên lạc được (`voice/link`), câu n�
 Cho đến khi được nghe trọn, lần gọi trả lời một câu của người được cho biết nó đã đến hạn, nên "trà của
 tôi xong chưa?" có câu trả lời.
 
+**Việc chính đèn làm vào một giờ hẹn** (`yours.rs`; hợp đồng [0.382](../contract/0.382.md)): "bảy giờ thì tra xem tám giờ có gì".
+Các hàm đặt hẹn giờ hay lời nhắc có `yours`, dùng khi chính đèn là người làm việc đó. Lời gọi ấy do chính bộ óc gửi tới
+`schedule/call` (`set_yours`). Đến giờ (`yours` trên `schedule/due`), lời ấy được trả lời như chính câu nói của họ, với mọi
+hàm mà một câu nói có. Nó chỉ bắt đầu khi không ai đang nói và đèn không đang nói gì, nhường cho câu mới hơn, và kết quả
+được kể như mọi câu trả lời. `pai-schedule` chỉ được báo khi câu trả lời đã xong và điều tra được đã kể, nên nếu khởi động
+lại giữa chừng thì nó được làm lại. Nếu mô hình lỗi, nó được nói như một lời nhắc.
+
 ## Luật của nó
 
 Kiểm tra trong mã, trước mọi yêu cầu, không bao giờ để cho prompt

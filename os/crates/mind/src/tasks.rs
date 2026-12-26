@@ -176,7 +176,7 @@ pub(crate) fn offer_skills(tools: &mut Vec<Value>, pages: &[Paged]) {
                 Some("set_reminder" | "repeat_reminder")
             ) && let Some(Value::String(description)) = function.get_mut("description")
             {
-                description.push_str(" It only says those words to them then. What you are to do for them at that time, such as read or find something, is start_skill with its when.");
+                description.push_str(" What one of your skills does is no reminder: that is start_skill with its when.");
             }
         }
     }

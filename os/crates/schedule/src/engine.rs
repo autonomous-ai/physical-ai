@@ -28,12 +28,15 @@ mod stored;
 /// 3: a scheduled skill or a Monday-to-Friday repeat.
 /// 4: an installed page's own time, started only while the page is on.
 /// 5: one repeat on a list of local days.
-/// 6: the inclusive last day of a repeat.
+/// 6: the inclusive last day of a repeat, and what the talk does itself at a time, whose words an older
+/// reader would only say.
 const SCHEMA: u32 = 6;
 
 /// Write the oldest schema whose readers understand the whole schedule.
 fn written_schema(state: &State) -> u32 {
-    if state.items.iter().any(|i| i.until.is_some()) {
+    let said = state.said.iter().filter_map(|said| said.again.as_deref());
+    let mut items = state.items.iter().chain(said);
+    if items.any(|i| i.until.is_some() || i.text.yours()) {
         return 6;
     }
     if state
@@ -212,6 +215,10 @@ enum Content {
         words: String,
         cause: String,
     },
+    /// What the talk does itself then, in the person's words.
+    Yours {
+        yours: String,
+    },
 }
 
 impl Content {
@@ -223,21 +230,26 @@ impl Content {
                 words,
                 cause: cause.clone(),
             },
+            Request::SetYours { .. } => Self::Yours { yours: words },
             _ => Self::Speech(words),
         }
     }
+    /// The talk's, to say or to do: not a skill.
     fn spoken(&self) -> bool {
-        matches!(self, Self::Speech(_))
+        matches!(self, Self::Speech(_) | Self::Yours { .. })
+    }
+    fn yours(&self) -> bool {
+        matches!(self, Self::Yours { .. })
     }
     fn label(&self) -> &str {
         match self {
-            Self::Speech(text) => text,
+            Self::Speech(text) | Self::Yours { yours: text } => text,
             Self::Skill { skill, .. } | Self::Installed { skill, .. } => skill,
         }
     }
     fn valid(&self) -> bool {
         match self {
-            Self::Speech(text) => valid_text(text),
+            Self::Speech(text) | Self::Yours { yours: text } => valid_text(text),
             Self::Installed { skill, schedule } => {
                 pai_msgs::is_skill(skill) && time::skill_when(schedule).is_ok()
             }
@@ -671,7 +683,9 @@ impl State {
             }
             let receipt_revision = guard.revision.checked_add(1).ok_or_else(invalid)?;
             let body = match &receipt.request {
-                Request::Set { text, person, .. } | Request::SetSkill { text, person, .. } => {
+                Request::Set { text, person, .. }
+                | Request::SetSkill { text, person, .. }
+                | Request::SetYours { text, person, .. } => {
                     let item = self.items.last().ok_or_else(invalid)?;
                     if item.id != self.next_id - 1
                         || item.request_id != guard.request_id
@@ -1396,6 +1410,9 @@ impl<P: Persistence> Engine<P> {
         if let Some(day) = &item.until {
             view["until"] = json!(day);
         }
+        if item.text.yours() {
+            view["you_do_it"] = json!(true);
+        }
         view
     }
 
@@ -1448,18 +1465,16 @@ impl<P: Persistence> Engine<P> {
             .state
             .items
             .iter()
-            .filter(|item| item.pending.is_some() && item.text.spoken())
+            .filter(|item| item.pending.is_some() && item.text.spoken() && !item.text.yours())
             .count();
         let ready = ready && !self.failed;
-        let oldest = |speech| {
+        let oldest = |of: fn(&Content) -> bool| {
             ready
                 .then(|| {
                     self.state
                         .items
                         .iter()
-                        .filter(|i| {
-                            self.active(i) && i.pending.is_some() && i.text.spoken() == speech
-                        })
+                        .filter(|i| self.active(i) && i.pending.is_some() && of(&i.text))
                         // By the occurrence each stands for: after time off, a
                         // repeat's newest missed one, not its stored deadline.
                         .min_by_key(|i| (Self::shown(i, now).unix_ms, i.id))
@@ -1484,8 +1499,9 @@ impl<P: Persistence> Engine<P> {
             ready,
             pending: pending as u32,
             waiting_for_clock: waiting as u32,
-            oldest: oldest(true),
-            skill: oldest(false),
+            oldest: oldest(|text| text.spoken() && !text.yours()),
+            skill: oldest(|text| !text.spoken()),
+            yours: oldest(Content::yours),
             missed_skill: ready
                 && self.pages_live
                 && self.state.items.iter().any(|i| i.missed.is_some()),
@@ -1515,6 +1531,7 @@ impl<P: Persistence> Engine<P> {
             due_unix_ms: item.effective().unix_ms,
             due_local: item.effective().local.chars().take(LOCAL_MINUTE).collect(),
             again: item.deadline.repeat.is_some(),
+            yours: item.text.yours(),
         });
         ScheduleNext {
             items: items.collect(),
@@ -1750,7 +1767,12 @@ impl<P: Persistence> Engine<P> {
                     .ok_or_else(|| {
                         err("not_found", "That reminder or timer is no longer active.")
                     })?;
-                let reply = self.reply(json!({"item":self.item_view(item,now)}));
+                let mut reply = self.reply(json!({"item":self.item_view(item,now)}));
+                if item.text.yours() {
+                    // The talk does it as whoever asked, and tells them when they had.
+                    reply["person"] = json!(item.person);
+                    reply["set_unix_ms"] = json!(item.created_unix_ms);
+                }
                 // The voice reads each occurrence it offers.
                 self.read_for_offer(&[*id], now);
                 return Ok(reply);
@@ -1776,6 +1798,9 @@ impl<P: Persistence> Engine<P> {
                 text, when, person, ..
             }
             | Request::SetSkill {
+                text, when, person, ..
+            }
+            | Request::SetYours {
                 text, when, person, ..
             } => {
                 let content = Content::new(&request, text);

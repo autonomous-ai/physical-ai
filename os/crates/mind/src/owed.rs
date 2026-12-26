@@ -34,8 +34,8 @@ use crate::timers::To;
 use crate::work::GOES_ON;
 use crate::{Mind, clock};
 use pai_msgs::{
-    ActFrom, ActRequest, ActionKind, RobotOutcome, ScheduleDue, StepAction, TaskWords, TaskWork,
-    TasksProgress, WaitsFor, Went, WorkStatus,
+    ActFrom, ActRequest, ActionKind, RobotOutcome, ScheduleDue, ScheduleNotice, StepAction,
+    TaskWords, TaskWork, TasksProgress, WaitsFor, Went, WorkStatus,
 };
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -987,14 +987,23 @@ impl Mind {
         let oldest = due.oldest.as_ref()?.id;
         let listed = self.schedule(&json!({"op": "list", "pending_only": true}));
         let items = listed.ok()?["items"].as_array()?.clone();
-        let others = items.into_iter().filter(|item| item["id"] != oldest);
+        // What the lamp does itself is no news of theirs ([`crate::yours`]).
+        let others = items
+            .into_iter()
+            .filter(|item| item["id"] != oldest && item["you_do_it"] != true);
         Some(others.collect())
     }
 
     /// Tells `pai-schedule` that the one that is due was said, which lets it go. Refused (it changed
     /// meanwhile), it is told again at the next heartbeat.
     fn heard(&self, due: &ScheduleDue, ask: &str) {
-        let Some(notice) = &due.oldest else { return };
+        if let Some(notice) = &due.oldest {
+            self.had(due, notice, ask);
+        }
+    }
+
+    /// The same of `notice`.
+    pub(crate) fn had(&self, due: &ScheduleDue, notice: &ScheduleNotice, ask: &str) {
         let guard = json!({"store_id": due.store_id, "revision": due.revision, "request_id": ask});
         let said = json!({"op": "ack", "guard": guard, "id": notice.id,
             "delivery": notice.delivery});
@@ -1016,7 +1025,7 @@ impl Mind {
 
     /// One call of `pai-schedule`, under an id no other has: the bus keeps the answer to an id, a
     /// refusal too, and gives it back to the next call that has it.
-    fn schedule(&self, body: &Value) -> Result<Value, String> {
+    pub(crate) fn schedule(&self, body: &Value) -> Result<Value, String> {
         static CALLS: AtomicU64 = AtomicU64::new(0);
         let call = CALLS.fetch_add(1, Ordering::SeqCst);
         let id = format!("due-call-{}-{call}", clock::now_us());
@@ -1028,8 +1037,14 @@ impl Mind {
     }
 }
 
-/// Reads `schedule/due` until `stop`, and has what was looked up told ([`crate::looked`]).
-pub fn serve(bus: &pai_bus::Bus, mind: &Arc<Mind>, stop: &AtomicBool) -> std::io::Result<()> {
+/// Reads `schedule/due` until `stop`, and has what was looked up told ([`crate::looked`]). What the lamp
+/// is to do itself is done `on` the answers' runtime ([`crate::yours`]).
+pub fn serve(
+    bus: &pai_bus::Bus,
+    mind: &Arc<Mind>,
+    on: &tokio::runtime::Handle,
+    stop: &AtomicBool,
+) -> std::io::Result<()> {
     const READ_EVERY: Duration = Duration::from_millis(500);
     let mut dues = subscribe(bus)?;
     while !stop.load(Ordering::SeqCst) {
@@ -1038,7 +1053,8 @@ pub fn serve(bus: &pai_bus::Bus, mind: &Arc<Mind>, stop: &AtomicBool) -> std::io
             Ok(Some(message)) => {
                 let due = message.parse::<ScheduleDue>().ok();
                 if let Some(due) = due.filter(|due| due.check().is_ok()) {
-                    mind.due(&due);
+                    mind.due_yours(&due, on);
+                    mind.due(&mind.said_instead(due));
                 }
             }
             Ok(None) => {}

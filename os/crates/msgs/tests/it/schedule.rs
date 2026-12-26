@@ -29,6 +29,7 @@ fn due() -> ScheduleDue {
         pending: 2,
         waiting_for_clock: 1,
         skill: None,
+        yours: None,
         missed_skill: false,
         oldest: Some(notice()),
     }

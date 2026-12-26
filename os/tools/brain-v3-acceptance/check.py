@@ -50,7 +50,7 @@ SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", 
            "first-hold-silent", "first-hold-wait", "first-hold-stop", "first-hold-new-wish",
            "split-hey", "split-reply", "split-unnamed", "split-room", "split-long", "split-two", "split-stop",
            "split-conversation", "new-lamp", "new-lamp-restarted", "settings")
-SCENES += ("reminder-asked", "asked-while-writing")
+SCENES += ("reminder-asked", "asked-while-writing", "yours-later")
 SCENES += ("act-sounds", "act-sounds-talk", "act-sounds-stop")
 SCENES += ("come-back", "made-returns")
 SCENES += ("memory-put-right", "words-of-harm", "forget-everything")
@@ -2415,6 +2415,32 @@ def scene_settings(messages, report, args, requests):
         third = next((" ".join(texts(r)) for r in requests if asked_last(r, "user", "send the reports again")), "")
         report.check("watching_desk is off, usage_reports is off" in third, "told-now", "the next line's talk was told that both are off"
                      if "watching_desk is off, usage_reports is off" in third else "the next line's talk wasn't told that both are off")
+
+
+def scene_yours_later(messages, report, args, requests):
+    """Asked to do something itself in twenty seconds, the lamp does it then and not before, once, tells what came of it, and the schedule
+    lets it go. A reminder due at the same moment is said too."""
+    dues = on(messages, "schedule/due")
+    offered = [m for m in dues if m.payload.get("yours")]
+    line = next((m for m in heard_lines(messages) if "in twenty seconds" in m.payload["text"].lower()), None)
+    if not need(report, [line] if line else [], "asked", "the person's line") or not need(report, offered, "due", "`schedule/due` with something the lamp does itself"):
+        return
+    due = offered[0]
+    before, end = setting_now(messages, "watching_desk", due.recv_us), setting_now(messages, "watching_desk", float("inf"))
+    first = setting_now(messages, "watching_desk", line.recv_us)
+    report.check(before == first and before is not None, "not-before", f"watching_desk stayed {before} until it was due")
+    report.check(end is not None and end != before, "did-it", f"watching_desk went from {before} to {end}")
+    ends = [m.payload.get("outcome") for m in on(messages, "robot/outcome")
+            if m.payload.get("what") == "set_setting.watching_desk"]
+    report.check(ends == ["did"], "once", f"asked of its keeper: {', '.join(map(str, ends)) or 'never'}")
+    said = [m for m in on(messages, "voice/line") if m.payload.get("by") == "lamp" and m.recv_us > due.recv_us]
+    told = [m for m in said if "stopped watching" in str(m.payload.get("text"))]
+    report.check(len(told) == 1, "told", f"what came of it was told {len(told)} time(s)")
+    bell = [m for m in said if "time for your call" in str(m.payload.get("text")).lower()]
+    report.check(len(bell) == 1, "the-reminder-too", f"the reminder was said {len(bell)} time(s)")
+    last = dues[-1].payload
+    report.check(not last.get("yours") and last.get("pending") == 0, "done-in-the-schedule", f"nothing due at the end (n={dues[-1].n})"
+                 if not last.get("yours") and last.get("pending") == 0 else f"still due at the end (n={dues[-1].n})")
 
 
 def scene_first_stop(messages, report, args, requests):

@@ -1,0 +1,9 @@
+# What the lamp is to do itself at a time (contract 0.382, docs/mind.md): asked at 0:12 to stop watching the desk in twenty seconds, it
+# does it then, by itself, and tells what came of it. A reminder falls due at about the same moment and is said too: neither waits for
+# the other. Run it with `pai-sim run DIR --brain --settings --mind-script yours-later.model.json`.
+0:00 remind 0:34 Time for the call.
+0:04 camera open
+0:05 arrive
+0:08 sit
+0:12 say Hey Lamp, in twenty seconds, stop watching my desk.
+0:58 end
