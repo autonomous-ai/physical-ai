@@ -963,7 +963,7 @@ impl Call {
                 kind,
                 settled: false,
                 over: Vec::new(),
-                stop_sound: called.open && line.stop_at_us.is_some(),
+                stop_sound: line.stop_at_us.is_some(),
                 ended_us: None,
                 again: None,
             });
