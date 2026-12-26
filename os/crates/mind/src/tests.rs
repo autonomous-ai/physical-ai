@@ -16152,31 +16152,6 @@ async fn what_they_ask_from_now_on_is_kept_as_theirs() {
     }
 }
 
-/// A wish that holds whoever is there is kept as the room's, whoever asked it, and only when the model
-/// says that it is one.
-#[tokio::test]
-async fn a_wish_for_everybody_is_kept_as_the_rooms() {
-    for (field, all) in [
-        (json!(true), true),
-        (json!(false), false),
-        (json!(null), false),
-    ] {
-        let args = json!({"text": "Keep the light on.", "for_everybody": field});
-        let (mind, _, _, stage) = remembering(
-            vec![
-                Turn::says(&[]).calling(acts::FROM_NOW_ON, args),
-                Turn::says(&["Okay."]),
-            ],
-            Stage::default().answering(acts::MEMORY_REMEMBER, Ok(json!({"ok": true, "id": 9}))),
-        );
-        hear(&mind, from("7", "leave your light on when I go out")).await;
-        let keep: pai_msgs::memory_asked::Keep =
-            serde_json::from_value(stage.asked()[0].2.clone()).unwrap();
-        assert_eq!(keep.check(), Ok(()));
-        assert_eq!(keep.person.as_deref(), (!all).then_some(ANA));
-    }
-}
-
 /// A wish that memory would hold without its end is not kept, and the model is told why: without its
 /// end it can say the opposite.
 #[tokio::test]

@@ -451,13 +451,48 @@ fn of_an_answer_the_thinking_has_the_one_person_alone() {
     assert_eq!((alone.today, alone.week), Default::default());
 }
 
-/// A wish kept for everybody is told on the page for the thinking, whoever asked it, until it is taken
-/// back or ends: "keep your light on" among them, which `memory/rules` says nothing of. So is what the
-/// voice before Brain v3 kept, without its mark.
+/// With nobody there the thinking has what each of them asked, with whose it is: by the name the eyes
+/// have, and the owner's without theirs. Another's list and a forget change it as they change their own.
 #[test]
-fn a_wish_for_everybody_is_on_the_thinkings_page_for_as_long_as_it_holds() {
+fn what_each_of_them_asked_is_on_one_page_for_a_room_with_nobody_in_it() {
+    const BEN: &str = "p-fedcba9876543210";
+    let mut lamp = Lamp::new("of-all");
+    let mai = pai_msgs::known::person_id("Mai");
+    let names = Names::from([(BEN.to_owned(), "Ben".to_owned())]);
+    let owner = (mai.clone(), "Mai".to_owned());
+    let page = |lamp: &mut Lamp| {
+        let page = crate::asked::page_of_all(&mut lamp.store, Some(&owner), &names, NOW).unwrap();
+        assert!(page.check().is_ok());
+        assert_eq!(page.page, "asked_by_all");
+        let mut lines: Vec<_> = page.text.lines().map(str::to_owned).collect();
+        lines.sort();
+        lines
+    };
+    assert!(page(&mut lamp).is_empty());
+    lamp.keep(None, "No music at night.");
+    lamp.keep(Some(&mai), "Call me Mai.");
+    lamp.keep(Some(BEN), "The light stays on when they are out.");
+    lamp.keep(Some(PERSON), "Hum.");
+    assert_eq!(
+        page(&mut lamp),
+        [
+            "- Ben: The light stays on when they are out.",
+            "- somebody you couldn't tell: No music at night.",
+            "- somebody you have no name for: Hum.",
+            "- the person you live with: Call me the person."
+        ]
+    );
+    lamp.ask(json!({"op": "forget_person", "person": BEN}));
+    assert_eq!(page(&mut lamp).len(), 3);
+}
+
+/// The room's wish is told on the page for the thinking until it is taken back or ends: "keep your light
+/// on" among them, which `memory/rules` says nothing of. So is what the voice before Brain v3 kept,
+/// without its mark.
+#[test]
+fn the_rooms_wish_is_on_the_thinkings_page_for_as_long_as_it_holds() {
     use pai_msgs::memory_asked::{Keep, TakeBack};
-    let mut lamp = Lamp::new("everybody");
+    let mut lamp = Lamp::new("rooms-wish");
     let page = |lamp: &mut Lamp, at| crate::asked::page(&mut lamp.store, None, at).unwrap().text;
     let wish = |lamp: &mut Lamp, person, until| -> u64 {
         let keep = Keep::of(person, NOW, "Keep the light on.").unwrap();

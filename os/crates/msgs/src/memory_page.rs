@@ -6,7 +6,8 @@
 //! is private: only the server subscribes, and the reply goes to that caller
 //! alone, as `memory/person`'s does.
 //!
-//! The ask is `{"page": "yesterday" | "today" | "place" | "self" | "learned" | "moments" | "asked"}`, or
+//! The ask is `{"page": "yesterday" | "today" | "place" | "self" | "learned" | "moments" | "asked" |
+//! "asked_by_all"}`, or
 //! `{"page": "person" | "learned", "who": SLOT}`. The answer is `{"page", "day", "text"}`:
 //! `day` is the page's local day (`YYYY-MM-DD`) for a day's page, else null,
 //! and `text` is the page as written, its newest lines when it is longer than
@@ -20,6 +21,11 @@
 //! then on (contract 0.263, [`crate::memory_asked`]), one `- what they asked` a line, until it is taken
 //! back. Answered from the store. Each one asked for a time stands in `timed` as well ([`Timed`]), with
 //! when it was said and when it ends: it leaves the page then, which is asked for again.
+//!
+//! `asked_by_all` is the same of everybody, each line with whose it is, by name where the lamp has one:
+//! for a moment with nobody there, when what one of them asked must hold too. `pai-thought.service`
+//! alone may ask for it, and gives it only to a question whose answer is a skill's name, so nothing on
+//! it is said aloud.
 //!
 //! `learned` is `pai-learn`'s list of what it has learned about the people
 //! the lamp talks with (contract 0.100), one `- sentence` a line: with `who`, one person's, and
@@ -56,6 +62,8 @@ pub enum Page {
     Moments,
     /// What was asked of the lamp from then on (contract 0.263).
     Asked,
+    /// What everybody asked of it, for a moment with nobody there (contract 0.263).
+    AskedByAll,
     /// One person's page, by memory's id for them (`owner` for the owner).
     Person(String),
 }
@@ -73,6 +81,7 @@ impl Page {
             ("learned", 1) => Some(Self::Learned),
             ("moments", 1) => Some(Self::Moments),
             ("asked", 1) => Some(Self::Asked),
+            ("asked_by_all", 1) => Some(Self::AskedByAll),
             ("person" | "learned", 2) => {
                 let who = ask.get("who")?.as_str()?;
                 let of = if page == "person" {
@@ -96,6 +105,7 @@ impl Page {
             Self::Learned | Self::LearnedOf(_) => "learned",
             Self::Moments => "moments",
             Self::Asked => "asked",
+            Self::AskedByAll => "asked_by_all",
             Self::Person(_) => "person",
         }
     }
@@ -130,7 +140,7 @@ pub struct Answer {
     pub day: Option<String>,
     /// The page, or its newest lines; empty when there is none.
     pub text: String,
-    /// Of [`Page::Asked`], the ones on it that were asked for a time.
+    /// Of [`Page::Asked`] and [`Page::AskedByAll`], the ones on it that were asked for a time.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub timed: Vec<Timed>,
 }

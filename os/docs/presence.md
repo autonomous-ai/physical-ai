@@ -449,13 +449,13 @@ comes, whatever the hour.
 
 **"Keep the light on."** Said to the lamp ("keep the light on", "don't turn
 your light off when I leave"), it is kept by the talk's `from_now_on` as a
-wish for everybody (`for_everybody`), whoever says it, since the light is one
-thing everyone at the lamp shares and it goes out only when nobody is there
-(the first builder, 19 Oct). It stands under "What they asked of you", which
-the thinking reads as it weighs whether `light-out` fits the moment, and the
-skill's own sentence says that it isn't for then. No field and no condition
+wish of whoever says it. The light is one thing everyone at the lamp shares, and
+it goes out only when nobody is there (the first builder, 19 Oct): then the
+thinking has what each of them asked as it weighs whether `light-out` fits the
+moment, a guest's too (contract 0.263), and the skill's own sentence says that it
+isn't for then. No field and no condition
 says it a second time. The wish holds after a reboot. "You can turn your
-light off again" takes it back, whoever asks (`not_any_more`). A person who asks for their
+light off again" takes it back, from whoever asked it (`not_any_more`). A person who asks for their
 light while it is out gets it at once (the person's `light/command` is over
 any skill's ask); said into a dark lamp, "keep the light on" is a voice
 heard, so `someone` comes back and the skill's ask ends with it.

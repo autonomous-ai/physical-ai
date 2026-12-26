@@ -477,7 +477,7 @@ impl Pages {
                 None => (None, None),
             },
             // The store's own ([`crate::asked::page`]).
-            Page::Asked => {
+            Page::Asked | Page::AskedByAll => {
                 return Err(io::Error::new(io::ErrorKind::InvalidInput, "not a file"));
             }
             Page::Place => (None, Some(self.root.join("place.md"))),

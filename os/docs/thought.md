@@ -56,11 +56,10 @@ in `/etc/pai/voice` belong to root, and it reads `/etc/pai/voice` read-only.
 
 ## A step
 
-**The day's parts.** At start, after the bus opens, `pai-thought` asks `pai-memory` for three pages
+**The day's parts.** At start, after the bus opens, `pai-thought` asks `pai-memory` for four pages
 through its private `memory/page` (contract 0.40): the owner's page (`{"page": "person", "who":
 "owner"}`), what was asked of the lamp from then on (`{"page": "asked"}`, contract 0.263: "don't talk
-to me unless I ask you", each line with whose it is; what somebody else it knows asked is told to the talk
-alone) and yesterday's (`{"page": "yesterday"}`), 500 ms each, taking the reply from
+to me unless I ask you", each line with whose it is), what each of them asked (`{"page": "asked_by_all"}`, below) and yesterday's (`{"page": "yesterday"}`), 500 ms each, taking the reply from
 `pai-memory.service` alone. The owner page supplies structured routines only. The opening includes
 what was asked and yesterday's events just before the record. No memory, no
 answer or no page leaves a part out, and the stream starts without it. The journal says which
@@ -71,6 +70,13 @@ you live with asked of you at 14:10 on Saturday, and it holds: Say nothing to th
 2026-12-26T15:10)" (`day::holds`). In the opening alone it was gone by. It isn't kept with a moment gone
 by. One without an end stays in the opening alone: let off in soft words, it isn't always taken back,
 and told in each moment it might keep the lamp silent for good.
+
+**With nobody there, what each of them asked holds.** "Leave your light on when I go" may be a guest's,
+and it is meant for just the time when that guest isn't there. So while the world says that nobody is
+here, the question whether a skill fits (0.326) has everybody's wishes in place of the opening's, each
+with whose it is, by name where the lamp has one (`day::Day::told_alone`). That question alone has
+them, never a step: it is answered with a skill's name or none, so nothing one of them asked is said to
+another, whoever comes in meanwhile.
 
 **Asked again when a page changes** (contract 0.115), never on a clock. `pai-memory` says on
 `memory/pages` how often each page was written, on a change and each second. `pai-thought` reads

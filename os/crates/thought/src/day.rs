@@ -71,6 +71,8 @@ pub struct Day {
     pub asked: String,
     /// Those of them that were asked for a time: once the first of these ends, the list is another.
     pub timed: Vec<Timed>,
+    /// What everybody asked of it, for a moment with nobody there ([`Self::told_alone`]).
+    pub of_all: Answer,
     /// Yesterday's page, with its day, empty for none.
     pub yesterday: Option<(String, String)>,
     /// Whether memory answered for all of it: an empty page from memory is an answer, no reply is
@@ -81,10 +83,25 @@ pub struct Day {
 impl Day {
     /// The day's parts as text for the opening, or none when memory gave nothing.
     pub fn told(&self) -> Option<String> {
+        self.told_with(pai_msgs::memory_asked::TOLD, &self.asked)
+    }
+
+    /// The same with what everybody asked, for the question whether a skill fits while nobody is there.
+    /// For that one alone: its answer is a skill's name, so nothing one of them asked is told to another.
+    pub fn told_alone(&self) -> Option<String> {
+        self.told_with(pai_msgs::memory_asked::TOLD_ALONE, &self.of_all.text)
+    }
+
+    /// Whether something on one of the lists was asked for a time that is over by now.
+    pub fn one_ended(&self, now_unix_ms: Option<u64>) -> bool {
+        one_ended(&self.timed, now_unix_ms) || one_ended(&self.of_all.timed, now_unix_ms)
+    }
+
+    fn told_with(&self, how: &str, asked: &str) -> Option<String> {
         let mut parts = Vec::new();
-        let asked = self.asked.trim();
+        let asked = asked.trim();
         if !asked.is_empty() {
-            parts.push(format!("{}\n{asked}", pai_msgs::memory_asked::TOLD));
+            parts.push(format!("{how}\n{asked}"));
         }
         if let Some((day, page)) = &self.yesterday
             && !page.trim().is_empty()
@@ -210,12 +227,14 @@ pub fn ask_on(mut client: Client, log: &mut dyn FnMut(&str)) -> Day {
     .map(|answer| routines(&answer.text))
     .unwrap_or_default();
     let asked = one(Page::Asked, &format!("opening-asked-{stamp}")).unwrap_or_default();
+    let of_all = one(Page::AskedByAll, &format!("opening-asked-by-all-{stamp}"));
     let yesterday = one(Page::Yesterday, &format!("opening-yesterday-{stamp}"))
         .and_then(|answer| answer.day.map(|day| (day, answer.text)));
     Day {
         routines,
         asked: asked.text,
         timed: asked.timed,
+        of_all: of_all.unwrap_or_default(),
         yesterday,
         answered,
     }
@@ -340,6 +359,7 @@ mod tests {
             routines: Vec::new(),
             asked: "- the person you live with: Speak only when asked.\n".into(),
             timed: Vec::new(),
+            of_all: Answer::default(),
             yesterday: Some((
                 "2026-12-21".into(),
                 "# 2026-12-21\n\n- 09:05 a note\n".into(),
@@ -369,6 +389,7 @@ mod tests {
             routines: Vec::new(),
             asked: "\n".into(),
             timed: Vec::new(),
+            of_all: Answer::default(),
             yesterday: Some(("2026-12-21".into(), String::new())),
             answered: true,
         };
@@ -440,12 +461,12 @@ mod tests {
         .unwrap();
         let memory = std::thread::spawn(move || {
             let mut asked = Vec::new();
-            while asked.len() < 6 {
+            while asked.len() < 8 {
                 let Ok(Some(request)) = server.recv(Duration::from_secs(5)) else {
                     break;
                 };
                 let answer = match request.body["page"].as_str() {
-                    Some("person") if asked.len() < 3 => {
+                    Some("person") if asked.len() < 4 => {
                         json!({"page": "person", "day": null, "text": "Mai.\n"})
                     }
                     Some("person") => {
@@ -453,6 +474,9 @@ mod tests {
                     }
                     Some("asked") => {
                         json!({"page": "asked", "day": null, "text": "- somebody here: Hum.\n", "timed": [hum()]})
+                    }
+                    Some("asked_by_all") => {
+                        json!({"page": "asked_by_all", "day": null, "text": "- Ana: Keep the lamp lit.\n"})
                     }
                     _ => {
                         json!({"page": "yesterday", "day": "2026-12-21", "text": "- 09:05 a note\n"})
@@ -491,9 +515,11 @@ mod tests {
             [
                 Page::Person("owner".into()).ask(),
                 Page::Asked.ask(),
+                Page::AskedByAll.ask(),
                 Page::Yesterday.ask(),
                 Page::Person("owner".into()).ask(),
                 Page::Asked.ask(),
+                Page::AskedByAll.ask(),
                 Page::Yesterday.ask()
             ]
         );
@@ -511,11 +537,35 @@ mod tests {
                 routines: Vec::new(),
                 asked: "- somebody here: Hum.\n".into(),
                 timed: vec![hum()],
+                of_all: Answer {
+                    page: "asked_by_all".into(),
+                    text: "- Ana: Keep the lamp lit.\n".into(),
+                    ..Answer::default()
+                },
                 yesterday: Some(("2026-12-21".into(), "- 09:05 a note\n".into())),
                 answered: true,
             }
         );
         assert!(logged.is_empty(), "{logged:?}");
+        // What somebody else asked is told only for a moment with nobody there.
+        assert!(!day.told().unwrap().contains("Ana"));
+        assert_eq!(
+            day.told_alone().unwrap(),
+            "What each of them asked of you, until they take it back. Nobody is there now, and it \
+             holds all the same.\n- Ana: Keep the lamp lit.\n\n\
+             Your page for yesterday, 2026-12-21:\n- 09:05 a note"
+        );
+        // One of theirs that is over is another list too.
+        let ends = hum().until_unix_ms;
+        let day = Day {
+            timed: Vec::new(),
+            of_all: Answer {
+                timed: vec![hum()],
+                ..Answer::default()
+            },
+            ..day
+        };
+        assert!(!day.one_ended(Some(ends - 1)) && day.one_ended(Some(ends)));
     }
 
     /// Contract 0.115: memory says its counts each second. A count that isn't had is asked for, one
@@ -567,6 +617,7 @@ mod tests {
             routines: Vec::new(),
             asked: String::new(),
             timed: Vec::new(),
+            of_all: Answer::default(),
             yesterday: Some(("2026-12-22".into(), "- 09:05 a note".into())),
             answered: true,
         };

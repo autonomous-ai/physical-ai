@@ -1298,6 +1298,9 @@ fn a_steps_note_is_on_todays_page_and_only_the_stream_reads_it() {
             );
             let place = page.call("place", &json!({"page": "place"}), WAIT).unwrap();
             assert_eq!(place["text"], "");
+            // What each of them asked is the thinking's alone: the talk would say it aloud.
+            let all = page.call("all", &json!({"page": "asked_by_all"}), WAIT);
+            assert_eq!(all.is_ok(), unit == THOUGHT.unit);
             // All that is told before a talk is the talk's alone.
             let told = pai_msgs::MemoryTold::ask(None);
             assert_eq!(page.call("told", &told, WAIT).is_ok(), unit == MIND.unit);

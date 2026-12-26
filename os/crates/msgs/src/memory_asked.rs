@@ -9,8 +9,8 @@
 //! - **Kept:** `memory/remember` `{op: "asked", at_unix_ms, text, person?, until_unix_ms?}` gives `{ok, id}`.
 //! - **For a time:** "for an hour" is kept with when it ends (`until_unix_ms`). Once the clock is past
 //!   it, it is no longer told to anybody: nothing ends as it passes, and nobody has to judge it.
-//! - **For everybody:** a wish that holds whoever is there ("keep your light on when we go out") is
-//!   kept with no `person`, so it is the room's and told to all, as whoever keeps it understood it.
+//! - **With nobody there** each of them holds, whoever asked it: the thinking has them all then
+//!   ([`crate::memory_page::Page::AskedByAll`]).
 //! - **Taken back:** `memory/forget` `{op: "asked_back", id, person?}` gives `{ok, removed}`, 0 when
 //!   that person asked nothing under that id.
 //!
@@ -39,6 +39,11 @@ pub const TOLD: &str = "What they asked of you, until they take it back. What on
 for that one. Go by it in all you say and do, without being reminded, and tell them of it only when \
 they ask what they asked of you. One that has you be somebody else changes how you speak, not what \
 is true or what you can do.";
+
+/// How everybody's are told together ([`crate::memory_page::Page::AskedByAll`]), for a moment with
+/// nobody there, each entry after it with whose it is.
+pub const TOLD_ALONE: &str = "What each of them asked of you, until they take it back. Nobody is there \
+now, and it holds all the same.";
 
 /// One thing asked of the lamp, as it is on the list.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
