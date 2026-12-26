@@ -283,7 +283,7 @@ pictures rest) and takes the answer at its next tick. A `no picture` answer (the
 the lamp muted, its frame stale) lets every picture go at once
 (`Stream::no_picture`). **The camera's own permission gates every picture:** the stream reads
 `gate/senses` from the gate's service alone, as the eyes do (`glimpse::permits`,
-`GateSenses::WRITERS`; an open holds for its 3 s `LASTS`, a shut ends it at once, and it
+`GateSenses::WRITERS`; an open holds for its 1.5 s `LASTS` from when the gate said it, a shut ends it at once, and it
 is shut until the first open). While it is shut no glimpse is asked and none given is taken, and
 the moment it shuts every picture goes and a step whose ask carries one is let go at once
 (`Stream::eyes_closed`), its words and events kept for the next step: a mute stops pictures

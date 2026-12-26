@@ -1066,7 +1066,7 @@ fn run(args: Args) -> Result<(), String> {
             view.knows_us = knows_us;
             view.awake &= stepping;
             for message in take(&mut permits) {
-                permit.said(&message, std::time::Instant::now());
+                permit.said(&message, &bus.now(), std::time::Instant::now());
             }
             let eyes_open = permit.open(std::time::Instant::now());
             if eyes_were_open

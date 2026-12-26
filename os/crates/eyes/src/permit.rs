@@ -14,7 +14,7 @@
 //! by its unit and uid only. A sender the kernel could not name (off Linux,
 //! or one gone before its datagram was read) is refused too. The topic's kept
 //! file, which any group member could write, is never read: after the eyes
-//! start, the camera opens with the gate's next word, within a second.
+//! start, the camera opens with the gate's next word, within half a second.
 //!
 //! Until 26 Dec 2026 the voice gave this grant on `voice/camera_permit`
 //! (#10152), which it still says for its other readers.
@@ -407,10 +407,10 @@ mod tests {
         assert_eq!(permit.refused(), 0);
     }
 
-    /// A yes lasts 3 s from when the gate gave it, by its stamp, not from
-    /// when the eyes read it: one read 2.9 s after it was given, still inside
-    /// its lifespan, is taken (a new hold), and has run out 0.1 s later. Read
-    /// as fresh, it would have held the camera up to 5.9 s after it was given.
+    /// A yes lasts 1.5 s from when the gate gave it, by its stamp, not from
+    /// when the eyes read it: one read 1.2 s after it was given, still inside
+    /// its lifespan, is taken (a new hold), and has run out 0.3 s later. Read
+    /// as fresh, it would have held the camera up to 2.7 s after it was given.
     #[test]
     fn a_grant_is_as_old_as_its_stamp_not_its_reading() {
         let root = Root::new();
@@ -419,12 +419,12 @@ mod tests {
         if root.bus().this_boot().is_none() {
             return; // no boot id here: no stamp on this clock to age by.
         }
-        let given = pai_bus::monotonic_us().saturating_sub(2_900_000);
+        let given = pai_bus::monotonic_us().saturating_sub(1_200_000);
         say_at(&mut gate, true, given);
         until("taken", || permit.hold.load(Ordering::Relaxed) == 1);
         assert_eq!(permit.refused(), 0);
-        std::thread::sleep(Duration::from_millis(250));
-        assert!(!permit.holds(), "a yes given 3.15 s ago still holds");
+        std::thread::sleep(Duration::from_millis(400));
+        assert!(!permit.holds(), "a yes given 1.6 s ago still holds");
         assert_eq!(permit.held(), None);
         // A yes given now holds, as always, as another hold.
         say(&mut gate, true);
@@ -447,7 +447,7 @@ mod tests {
             seq: 1,
             at_us: 1_000_000,
             at_unix_ms: 1,
-            expires_ms: Some(3_000),
+            expires_ms: Some(1_500),
             clock: clock.map(str::to_owned),
         };
         let now = Now {
