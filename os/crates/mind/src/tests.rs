@@ -10884,6 +10884,7 @@ async fn a_stop_for_the_due_timer_after_the_good_night_ends_the_ring_and_the_lam
             tokio::time::sleep(Duration::from_millis(400)).await;
             if noted {
                 let mut note = said_ago("n-1", "say that the build is done", 0);
+                note.why = Some(pai_msgs::CalledWhy::Computer);
                 note.note = true;
                 tokio::spawn({
                     let mind = mind.clone();
@@ -10918,6 +10919,7 @@ async fn a_note_in_the_middle_of_the_good_night_takes_no_sleep_back() {
         asked_times(&model, 2).await;
         tokio::time::sleep(Duration::from_millis(100)).await;
         let mut note = said_ago("n-1", "say that the build is done", 0);
+        note.why = Some(pai_msgs::CalledWhy::Computer);
         note.note = true;
         mind.hear_aloud(note).await
     };
