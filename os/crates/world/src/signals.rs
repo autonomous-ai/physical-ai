@@ -2,10 +2,10 @@
 //! its writer would no longer say is left out, by the time the writer itself gives it.
 use pai_msgs::{
     Activity, AtDesk, Bodies, BodyNow, CallKind, CallVerdict, ControlGesture, ControlIntent,
-    ControlsState, FacesAged, GateSenses, HandHeld, HeadPet, HearingLine, HearingTurn, Light,
-    MindState, NameHeard, NameSaid, PatNow, RoomActivity, SaidAt, ScheduleDue, SlideSaid, StoodUp,
-    StopAsked, StopBy, StopHeard, SuddenSound, TalkState, TouchEvent, TouchState, TurnState,
-    VoiceMute, VoiceNow, WorldSignals, WorldTalk,
+    ControlsState, FacesAged, GateHold, GateSenses, HandHeld, HeadPet, HearingLine, HearingTurn,
+    Light, MindState, NameHeard, NameSaid, PatNow, RoomActivity, SaidAt, ScheduleDue, SlideSaid,
+    StoodUp, StopAsked, StopBy, StopHeard, SuddenSound, TalkState, TouchEvent, TouchState,
+    TurnState, VoiceMute, VoiceNow, WorldSignals, WorldTalk,
 };
 
 /// The newest of each, and when those that run out were said.
@@ -18,6 +18,7 @@ pub struct Signals {
     slide_at: u64,
     held_at: u64,
     camera_at: u64,
+    hold_at: u64,
     mind_at: u64,
     /// The talk's newest word, when it came, and since when it is about that line.
     talk: TalkState,
@@ -212,6 +213,12 @@ impl Signals {
         self.now.mute = Some(*mute);
     }
 
+    /// The gate's word of a "wait" said to the lamp.
+    pub fn hold(&mut self, hold: &GateHold, at_us: u64) {
+        self.hold_at = at_us;
+        self.now.told_to_wait.clone_from(&hold.told_to_wait);
+    }
+
     /// The gate's word: whether the lamp's senses, so its camera too, may be open.
     pub fn camera(&mut self, senses: &GateSenses, at_us: u64) {
         self.now.camera = senses.check().is_ok() && senses.open;
@@ -352,6 +359,8 @@ impl Signals {
         }
         let mute = holds(self.mute_at, lasts(&VoiceMute::declaration()));
         now.mute = now.mute.filter(|_| mute);
+        now.told_to_wait
+            .take_if(|_| !holds(self.hold_at, us(GateHold::LASTS)));
         now.camera &= holds(self.camera_at, us(GateSenses::LASTS));
         let body = holds(self.body_at, us(BodyNow::LASTS));
         now.sits_since_us = now.sits_since_us.filter(|_| body);

@@ -37,6 +37,10 @@ pub struct WorldSignals {
     pub verdict: Option<CallVerdict>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stop: Option<StopAsked>,
+    /// The lamp was told to wait, and nobody has spoken to it or touched it since (`gate/hold`,
+    /// contract 0.346).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub told_to_wait: Option<crate::ToldToWait>,
     /// `pai-stop`'s newest hearing. Whether it stops the lamp is `pai-gate`'s.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stop_heard: Option<SaidAt<StopHeard>>,
@@ -194,6 +198,9 @@ impl WorldSignals {
     pub(crate) fn check(&self) -> Result<(), Invalid> {
         if let Some(stop) = &self.stop {
             check_id("signals.stop.id", &stop.id)?;
+        }
+        if let Some(told) = &self.told_to_wait {
+            check_id("signals.told_to_wait.line", &told.line)?;
         }
         if let Some(mind) = &self.mind {
             mind.check()?;

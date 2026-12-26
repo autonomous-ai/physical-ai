@@ -36,6 +36,9 @@ pub struct Now {
     /// The light that shows, whose it is and since when (`self.light`), so the stream doesn't ask
     /// for the one it already has.
     pub light: Option<pai_msgs::WorldLight>,
+    /// When it was told to wait, while nobody has spoken to it or touched it since
+    /// (`signals.told_to_wait`, contract 0.346).
+    pub told_to_wait: Option<u64>,
     /// What was asked and still waits for its turn, from `act/now` ([`Now::waits`]).
     pub waiting: Vec<Waiting>,
     /// What a new lamp has not met yet (`self.meeting`, contract 0.212).
@@ -134,6 +137,7 @@ impl Now {
             sitting: world["signals"]["desk"]["sitting_since_us"].as_u64(),
             hand,
             light: crate::light_of(world),
+            told_to_wait: world["signals"]["told_to_wait"]["since_us"].as_u64(),
             waiting: Vec::new(),
             meeting: serde_json::from_value(lamp["meeting"].clone()).ok(),
         }
@@ -206,6 +210,12 @@ impl Now {
             if let Some(what) = what {
                 text.push_str(&format!("Someone {what}, for {}.\n", long(*since)));
             }
+        }
+        if let Some(since) = self.told_to_wait {
+            text.push_str(&format!(
+                "Someone told you to wait, {} ago, and nobody spoke to you after that until now.\n",
+                long(since)
+            ));
         }
         if let Some(posture) = &self.posture {
             text.push_str(&format!(

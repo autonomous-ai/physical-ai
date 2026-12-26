@@ -997,6 +997,10 @@ pub enum StopBy {
     /// A press the controls read as a stop (`controls/state`'s
     /// `latest_stop`).
     Touch,
+    /// A line `pai-mind` judged a "wait" (`kind: "pause"`, contract 0.346). It ends what a stop ends:
+    /// the lamp stands at ease, and what it was at can be asked for again. Nothing is held after it,
+    /// work for an agent goes on, and `gate/hold` says that the lamp was told to wait.
+    Wait,
 }
 
 /// A person's stop (contract 0.57), as `pai-gate` alone asks it on
@@ -1011,7 +1015,7 @@ pub enum StopBy {
 pub struct GateStop {
     /// The stop's id: the line's for a stop said on a line, `said-<at_us>`
     /// (the verdict's) for one said before any line began, `touch-<n>` for a
-    /// press.
+    /// press, and `wait-` before either of the first two for a "wait".
     pub id: String,
     pub by: StopBy,
     /// When the gate took it, on the host's monotonic clock.
@@ -1042,6 +1046,7 @@ impl GateStop {
         let what = match self.by {
             StopBy::Said => Self::SAID,
             StopBy::Touch => Self::TOUCH,
+            StopBy::Wait => Self::WAIT,
         };
         crate::ActRequest {
             id: self.id.clone(),
@@ -1075,6 +1080,7 @@ impl GateStop {
         let by = match request.action.what.as_str() {
             Self::SAID => StopBy::Said,
             Self::TOUCH => StopBy::Touch,
+            Self::WAIT => StopBy::Wait,
             _ => return None,
         };
         Some(Self {
@@ -1093,6 +1099,7 @@ impl GateStop {
 
     const SAID: &str = "said";
     const TOUCH: &str = "touch";
+    const WAIT: &str = "wait";
 
     pub fn check(&self) -> Result<(), Invalid> {
         check_id("id", &self.id)?;
@@ -1333,6 +1340,19 @@ pub struct GateHold {
     /// contract 0.338), until `stop/settled` has reached it. `pai-mind` finds here a word it never read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub word_us: Option<u64>,
+    /// The lamp was told to wait, and nobody has spoken to it or touched it since (contract 0.346).
+    /// Nothing is held for it: what it was at is over ([`StopBy::Wait`]), and whoever acts knows why.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub told_to_wait: Option<ToldToWait>,
+}
+
+/// A "wait" said to the lamp (`gate/hold`, and `world/state`'s signals).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ToldToWait {
+    /// The line it was said in, or, before any line began, `said-<at_us>` as [`GateStop::id`] has it.
+    pub line: String,
+    /// When it was said.
+    pub since_us: u64,
 }
 
 impl GateHold {
@@ -1371,6 +1391,9 @@ impl GateHold {
         }
         if self.word_us.is_some() && self.why.as_deref() != Some(Self::MAYBE_STOP) {
             return invalid("only what may be a stop is held for a word".into());
+        }
+        if let Some(told) = &self.told_to_wait {
+            check_id("told_to_wait.line", &told.line)?;
         }
         match &self.why {
             Some(why) => check_code("why", why),
