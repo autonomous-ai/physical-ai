@@ -5978,7 +5978,7 @@ mod tests {
     }
 
     /// On a lamp put to sleep a talk goes that a person set to sound at its time, and a warning, and no other.
-    /// Muted, those don't either. The thinking can't say that a talk is one.
+    /// Muted, those don't either. Only a follow-up for the same call carries its receipt.
     #[test]
     fn a_sleeping_lamp_rings_and_says_nothing_else() {
         let due = |rings: bool, from: &str| {
@@ -5996,7 +5996,16 @@ mod tests {
             };
             Turns::new().request(request, &gate, &unjudged, 0) != Taken::Passed("shut")
         };
+        let mut again = due(true, "thought");
+        again.action.what = pai_msgs::MindTalk::WAKE_AGAIN.into();
+        again.asked_by = None;
+        assert!(!goes(&again, MaySay::Set));
+        again
+            .action
+            .args
+            .insert(pai_msgs::MindTalk::RANG_US.into(), json!(1));
         for (request, asleep) in [
+            (again, true),
             (due(true, "talk"), true),
             (due(false, "talk"), false),
             (due(true, "thought"), false),

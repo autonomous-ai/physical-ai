@@ -1675,6 +1675,22 @@ impl Mind {
             let before = one.heard.len();
             let companions = std::mem::take(&mut one.companions);
             one.ended(&end);
+            // Delivery, not settlement: a cut, a person's stop, or an answer that included
+            // the reminder may also settle it. None of those is an unanswered call.
+            if one.of.rings()
+                && end.outcome == Went::Did
+                && end.heard != Some(0)
+                && end.at_us > forgot
+                && !one.sent.is_empty()
+                && let Some(due_unix_ms) = one.item["due_unix_ms"].as_i64()
+            {
+                self.talk(|state| {
+                    state.rang = Some(pai_msgs::Rang {
+                        at_us: end.at_us,
+                        due_unix_ms,
+                    });
+                });
+            }
             if let Some(heard) = one.heard.get(before).cloned() {
                 for peer in owed.iter_mut().filter(|p| companions.contains(&p.begins)) {
                     peer.heard.push(heard.clone());
@@ -2068,7 +2084,7 @@ mod tests {
             let Stands(local, late_ms) = *self.0.stands.lock().unwrap();
             let item = |id: u64, text: &str| {
                 json!({"id": id, "delivery": 1, "kind": "reminder", "text": text,
-                    "local": local, "late": late_ms != Some(0), "late_by_ms": late_ms})
+                    "due_unix_ms": 1_000, "local": local, "late": late_ms != Some(0), "late_by_ms": late_ms})
             };
             let (mut ana, mut cat) = (item(4, "call Ana"), item(5, "feed the cat"));
             if self.0.named_reminders.load(Ordering::SeqCst) {
@@ -2242,6 +2258,81 @@ mod tests {
         );
         assert_eq!(told["guard"]["revision"], 7);
         assert_eq!(room.asked.lock().unwrap().len(), 3, "not asked again");
+    }
+
+    #[tokio::test]
+    async fn wake_again_needs_one_completed_unanswered_call_and_spends_it_once() {
+        let (room, mind, model) = lamp(vec![
+            Turn::says(&["Time to wake up."]),
+            Turn::says(&["Rise and shine!"]),
+        ]);
+        mind.due(&one(1));
+        let req = room.asked.lock().unwrap()[0].clone();
+        assert!(worded(&mind, &req).await.said);
+        assert!(mind.talk.lock().unwrap().rang.is_none());
+        *room.end.lock().unwrap() = Some((Went::Did, None));
+        mind.due(&one(1));
+        let rang = mind.talk.lock().unwrap().rang.unwrap();
+        assert_eq!(rang.at_us, 1);
+        let again = |id: &str, at: u64| {
+            let talk: pai_msgs::MindTalk = serde_json::from_value(json!({
+                "id":id, "what":"wake_again", "args":{"rang_us":at,"chosen_us":3}
+            }))
+            .unwrap();
+            mind.talk_by(
+                mind.talk_of(&talk),
+                Instant::now() + Duration::from_secs(3),
+                |_| {},
+            )
+        };
+        assert!(!again("stirred", 1).await.said);
+        *room.world.lock().unwrap() = json!({"signals":{"rang":rang}});
+        assert!(!again("another", 2).await.said);
+        assert!(again("wake-1", 1).await.said);
+        assert!(!again("wake-2", 1).await.said);
+        assert_eq!(room.said.lock().unwrap().len(), 2);
+        assert_eq!(model.asked().len(), 2);
+        assert_eq!(acks(&room), 1);
+    }
+
+    #[tokio::test]
+    async fn a_movement_during_wake_wording_stops_the_call() {
+        let (room, mind, model) = lamp(vec![
+            Turn::says(&["Wake up."]).every(Duration::from_millis(100)),
+        ]);
+        let rang = pai_msgs::Rang {
+            at_us: 1,
+            due_unix_ms: 1000,
+        };
+        mind.talk(|state| state.rang = Some(rang));
+        *room.world.lock().unwrap() = json!({"signals":{"rang":rang}});
+        let talk: pai_msgs::MindTalk = serde_json::from_value(json!({
+            "id":"follow", "what":"wake_again", "args":{"rang_us":1,"chosen_us":3}
+        }))
+        .unwrap();
+        let by = Instant::now() + Duration::from_secs(3);
+        let words = mind.talk_by(mind.talk_of(&talk), by, |_| {});
+        let movement = async {
+            while model.asked().is_empty() && Instant::now() < by {
+                tokio::task::yield_now().await;
+            }
+            *room.world.lock().unwrap() = json!({"signals":{}});
+        };
+        let (decision, ()) = tokio::join!(words, movement);
+        assert_eq!(model.asked().len(), 1);
+        assert!(!decision.said && room.said.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn wake_again_never_follows_an_unheard_call() {
+        let (room, mind, _) = lamp(vec![Turn::says(&["Good morning."])]);
+        mind.due(&one(1));
+        let req = room.asked.lock().unwrap()[0].clone();
+        assert!(worded(&mind, &req).await.said);
+        *room.heard.lock().unwrap() = Some(0);
+        *room.end.lock().unwrap() = Some((Went::Did, None));
+        mind.due(&one(1));
+        assert!(mind.talk.lock().unwrap().rang.is_none());
     }
 
     /// Two are due: one telling is asked for both. The second is said again only when what they
