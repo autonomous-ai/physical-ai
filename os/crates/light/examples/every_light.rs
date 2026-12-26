@@ -160,20 +160,25 @@ impl Says {
         let asks = match scene {
             "called" => Some((json!({"on": true, "colour": "green", "level": 4}), None)),
             "thinks" => Some((
-                json!({"on": true, "colour": "warm", "level": 3}),
-                Some(json!("circle")),
+                json!({"on": true, "colour": "warm", "level": Light::BRIGHTEST}),
+                Some(json!({"kind": "circle", "period_ms": 1_150, "low": 1})),
             )),
             _ => None,
         };
         if let Some((light, pattern)) = asks {
             let declared = Some(LightRequest::declaration());
-            self.say(LightRequest::TOPIC, declared, "expression", |_, now| {
+            let ask = |now: u64| {
                 let mut ask = json!({"light": light, "id": "ask-1", "cause": "called", "claim": {"source": "expression",
                     "priority": "idle", "clock_id": boot, "until_us": now + 400_000}});
-                if let Some(pattern) = pattern {
-                    ask["pattern"] = pattern;
+                if let Some(pattern) = &pattern {
+                    ask["pattern"] = pattern.clone();
                 }
                 ask
+            };
+            let read: LightRequest = serde_json::from_value(ask(monotonic_us()))?;
+            read.check().map_err(io::Error::other)?;
+            self.say(LightRequest::TOPIC, declared, "expression", |_, now| {
+                ask(now)
             })?;
         }
         let line = if scene == "offline" {
