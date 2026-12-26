@@ -22810,3 +22810,50 @@ async fn a_reply_over_a_question_is_judged_with_only_what_played() {
         "actions for other, last-word replies, whole questions"
     );
 }
+
+#[tokio::test]
+async fn a_cut_after_the_question_leaves_a_yes_to_the_skill_available() {
+    const FOLD: &str = "prepare_to_unplug";
+    for (heard, rest, allowed) in [
+        ("Shall I turn off?", " I'm a bit tired anyway.", true),
+        ("Shall I turn off? I'm", " a bit tired anyway.", true),
+        ("Shall I turn", " off? I'm a bit tired anyway.", false),
+        ("Ready?", " Shall I turn off?", false),
+        ("I'm a bit tired.", " Shall I turn off?", false),
+    ] {
+        let stage = Stage {
+            skills: json!({
+                "tools":[{"name":FOLD,"description":"When told you're being unplugged."}],
+                "skills":{FOLD:"prepare-unplug"},
+                "asks_then":{FOLD:"whether to turn yourself off"}
+            }),
+            says_end: Some(Went::Cut),
+            heard: Some(heard.chars().filter(|c| !c.is_whitespace()).count() as u32),
+            ..Stage::default()
+        }
+        .answering(SKILLS_RUN, Ok(json!({"accepted":true})))
+        .ending(SKILLS_RUN, Duration::from_millis(5), Went::Did, None);
+        let turns = vec![
+            Turn::says(&[]).calling(FOLD, json!({})),
+            Turn::says(&[&format!("{heard}{rest}")]),
+            Turn::says(&["Okay."]),
+            Turn::says(&["Yes"]),
+            Turn::says(&["Okay."]),
+        ];
+        let (mind, _, _, stage) = remembering(turns, stage);
+        for (id, words) in [("l-1", "I'm unplugging you."), ("l-2", "Yes.")] {
+            mind.hear_aloud(Line {
+                face: Some("7".into()),
+                ..said_ago(id, words, 1)
+            })
+            .await
+            .unwrap();
+        }
+        let yeses = stage
+            .asked()
+            .iter()
+            .filter(|(_, _, body)| body["action"]["args"]["said_yes"] == true)
+            .count();
+        assert_eq!(yeses, usize::from(allowed), "{heard} | {rest}");
+    }
+}

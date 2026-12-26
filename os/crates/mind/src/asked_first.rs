@@ -189,11 +189,32 @@ impl Asked {
         ago.map_or(self.at_us, |ago| now_us.saturating_sub(ago))
     }
 
+    /// A remark can follow the question in the same answer. Count through
+    /// the last question, or through the entire answer if the person must
+    /// hear consequences as well. With no boundary, keep the whole answer.
+    pub fn missing_end(&self, heard: &str, left: &str) -> bool {
+        if left.trim().is_empty() {
+            return false;
+        }
+        if self.will.is_some() {
+            return true;
+        }
+        let mark = ['?', '？', '؟'];
+        let left = left.trim_start();
+        // The cut can fall exactly between the last word and its punctuation.
+        let at_mark = left.starts_with(mark);
+        let after = left.trim_start_matches(mark);
+        !(at_mark || heard.contains(mark)) || after.contains(mark)
+    }
+
     pub fn interrupted(&self, own: &[crate::Own]) -> bool {
         !matches!(self.of, For::Work { .. })
-            && own
-                .iter()
-                .any(|part| part.lamps() && part.cut && self.asked_in(part))
+            && own.iter().any(|part| {
+                part.lamps()
+                    && part.cut
+                    && self.asked_in(part)
+                    && self.missing_end(&part.text, &part.unheard)
+            })
     }
 
     /// A cut with no known boundary is no evidence. An agent's separate readback
@@ -999,6 +1020,20 @@ mod tests {
             partial: false,
             question: "Shall I turn off?".into(),
         };
+        assert!(asked.missing_end("Shall I turn", "off?"));
+        assert!(asked.missing_end("Ready?", "Shall I turn off?"));
+        assert!(asked.missing_end("Shall I", "turn off"));
+        assert!(!asked.missing_end("Shall I turn off", "? I'll wait."));
+        assert!(!asked.missing_end("Tắt nhé?", "Tôi sẽ chờ."));
+        assert!(!asked.missing_end("关灯吗？", "我在这里。"));
+        let mut required = asked.clone();
+        required.will = Some("Your photos go too.".into());
+        assert!(required.missing_end("Shall I forget you?", "Your photos go too."));
+        let mut after = own(50, "Shall I turn off?", "l-1");
+        after.cut = true;
+        after.unheard = "I'll wait.".into();
+        assert!(!asked.interrupted(std::slice::from_ref(&after)));
+        assert!(required.interrupted(&[after]));
         let told =
             |own: &[crate::Own]| json!(to_judge(&asked, own, "Yes.", now_us).unwrap().messages);
         let before = own(90, "Good morning.", "m-1");

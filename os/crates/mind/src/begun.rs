@@ -723,7 +723,7 @@ impl Mind {
                             return false;
                         }
                         let (heard, rest) = crate::held::split(&asked.question, cut.heard);
-                        asked.partial |= !rest.is_empty();
+                        asked.partial |= asked.missing_end(heard, rest);
                         asked.question = heard.to_owned();
                     }
                     true

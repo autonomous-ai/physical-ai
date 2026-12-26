@@ -2294,7 +2294,7 @@ impl Mind {
                 Some(aloud::Said::Whole)
             };
             if let Some(heard) = receipt.and_then(|said| said.heard(&answer.text)) {
-                asked.partial = heard != answer.text.trim();
+                asked.partial = asked.missing_end(heard, &answer.text.trim()[heard.len()..]);
                 asked.question = heard.to_owned();
                 open.push(asked);
             }
