@@ -234,6 +234,8 @@ enum Told {
         /// Asked once more, as nobody had answered it.
         again: bool,
     },
+    /// Whether a line's words so far were for the lamp, as somebody still says it.
+    SoFar { line: String, for_it: bool },
     /// Which words of a line are the caller's, or that they may still be speaking.
     Theirs {
         line: String,
@@ -432,6 +434,45 @@ impl Asking {
             });
         });
         Some(room)
+    }
+
+    /// Asks whom `line` is said to by its words so far, while they speak on. The talk's own model is asked, not the judge:
+    /// of 28 lines between people the judge took 20 for the lamp's before they were whole, and this one none or one
+    /// (#12992, 26 Dec). The judge has the last word. False when there is nothing to ask with.
+    fn ask_so_far(
+        &self,
+        bus: &Bus,
+        line: &HearingLine,
+        now_us: u64,
+        told: &mpsc::Sender<Told>,
+        (sounds, saying): (Sounds, Option<String>),
+    ) -> bool {
+        let (Some(mind), Some(heard)) = (&self.talk, heard_in_the_room(bus, line, now_us)) else {
+            return false;
+        };
+        let heard = Heard {
+            sounds,
+            saying,
+            ..heard
+        };
+        let (model, line, told) = (Arc::clone(&mind.model), line.line.clone(), told.clone());
+        self.runtime.spawn(async move {
+            let began = Instant::now();
+            let to = for_me::ask(&*model, &heard).await;
+            let for_it = to.as_ref().is_ok_and(|to| to.for_lamp());
+            // How many words, never which.
+            eprintln!(
+                "pai-call: line {line}, {} words so far, seems for the lamp: {} (asked, {} ms)",
+                heard.words.split_whitespace().count(),
+                match &to {
+                    Ok(_) => for_it.to_string(),
+                    Err(why) => format!("no answer ({})", why.0),
+                },
+                began.elapsed().as_millis()
+            );
+            let _ = told.send(Told::SoFar { line, for_it });
+        });
+        true
     }
 
     /// Asks which words of `line` whoever called the lamp in it said, as others speak on beside them.
@@ -921,6 +962,7 @@ pub fn serve(
                     }
                 }
                 Told::Taken { line, until_us } => call.taken(&line, until_us),
+                Told::SoFar { line, for_it } => call.answered_so_far(&line, for_it, clock_now()),
                 Told::Theirs {
                     line,
                     until_us,
@@ -1019,6 +1061,16 @@ pub fn serve(
                 let nobody = Err(NoAnswer("nobody to ask".into()));
                 let until_us = line.until_us.unwrap_or(now_us);
                 let _ = pauses.publish_json(now_us, &whose(line.line, until_us, nobody, now_us));
+            }
+        }
+        for line in call.so_far_to_ask() {
+            let line = as_seen(bus, line);
+            let (from_us, until_us) = said_from(&line, now_us);
+            let told_with = (call.sounds(&line.line), own.between(from_us, until_us));
+            let asked = asking
+                .is_some_and(|asking| asking.ask_so_far(bus, &line, now_us, &told, told_with));
+            if !asked {
+                call.answered_so_far(&line.line, false, now_us);
             }
         }
         for pause in call.pauses_to_ask() {

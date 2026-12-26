@@ -143,15 +143,16 @@ impl Said {
 }
 
 /// The line being said that calls the lamp, whoever says it and wherever they stand: the camera
-/// needn't see them. By its verdict it is called by its name, a hand or its words; or a conversation
-/// is open and the last line judged wasn't for somebody else.
+/// needn't see them. By its verdict it is called by its name, a hand or its words, or its words so far
+/// sound as if they were for the lamp ([`pai_msgs::CallVerdict::seems_for_it`], until it is settled); or a
+/// conversation is open and the last line judged wasn't for somebody else.
 pub fn call(view: &WorldView) -> Option<&str> {
     let signals = view.signals.as_ref()?;
     let turn = (signals.turn.as_ref()).filter(|turn| turn.may_ask())?;
     let called = signals.verdict.as_ref().is_some_and(|verdict| {
         // One that only came in the window after its words was called by nothing.
         let by_itself = verdict.called.why != Some(CalledWhy::Window);
-        verdict.line == turn.line && verdict.called.open && by_itself
+        verdict.line == turn.line && (verdict.seems_for_it || verdict.called.open && by_itself)
     });
     (called || view.state.conversation_open && !last_to_others(view)).then_some(turn.line.as_str())
 }
@@ -971,6 +972,30 @@ mod tests {
             assert!(!calls(true, true, Some("window"), state), "to each other");
         }
         assert!(!calls(true, false, Some("name"), "ended"));
+        // One that only seems for the lamp so far has the light as well, also among people who talk to each other,
+        // and until it is settled: that it was for somebody else ends it.
+        for (seems, state, lit) in [
+            (true, "speaking", true),
+            (true, "pausing", true),
+            (false, "speaking", false),
+        ] {
+            let mut view = json!({
+                "people_in_view": 0, "known_in_view": 0, "facing_lamp": 0,
+                "someone_talking": true, "talking_to": "unknown", "voices_recent": 0,
+                "conversation_open": false, "window_left_ms": 0, "tasks_running": 0,
+                "privacy": "open", "muted": false, "quiet_hours": false, "room": "quiet",
+                "at_ms": 1, "seq": 1,
+                "signals": {"turn": {"line": "now", "state": state, "since_us": 1},
+                    "verdict": {"line": "now", "waited_ms": 0, "at_us": 1, "called": {"open": false}}},
+            });
+            let verdict = &mut view["signals"]["verdict"];
+            verdict[if seems { "seems_for_it" } else { "settled" }] = json!(true);
+            let view: WorldView = serde_json::from_value(view).unwrap();
+            view.check().unwrap();
+            let said = Said::of(&view);
+            assert_eq!(said.call.is_some(), lit, "{seems} {state}");
+            assert_eq!(said.for_it, None, "it thinks of nothing yet");
+        }
         // Which it thinks of, once that is judged: over or not, by its name, a hand or its words.
         for state in ["speaking", "ended"] {
             for (why, of) in [
