@@ -484,14 +484,18 @@ struct Asked {
     cause: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     person: Option<String>,
+    /// The ask that started it, by which its asker knows it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    ask: Option<String>,
 }
 
-/// When the line that asked for work ended (now, when no line is named), and
-/// who said it.
+/// When the line that asked for work ended (now, when no line is named), who
+/// said it, and the ask that started it.
 fn asked_by(
     line_us: Option<u64>,
     cause: &Option<String>,
     person: &Option<String>,
+    ask: Option<&str>,
 ) -> Result<Asked, Error> {
     let now_us = pai_bus::monotonic_us();
     if line_us.is_some_and(|line| line > now_us)
@@ -509,6 +513,7 @@ fn asked_by(
         owed: true,
         cause: cause.clone(),
         person: person.clone(),
+        ask: ask.map(str::to_owned),
     })
 }
 
@@ -2710,7 +2715,7 @@ impl<P: Persistence> Engine<P> {
                 person,
                 ..
             } => {
-                let asked = asked_by(*line_us, cause, person)?;
+                let asked = asked_by(*line_us, cause, person, Some(&guard.request_id))?;
                 if !pai_msgs::is_id(skill) {
                     return Err(err("bad_skill", "A skill is named by its name."));
                 }
@@ -2741,9 +2746,10 @@ impl<P: Persistence> Engine<P> {
                 cause,
                 line_us,
                 person,
+                ask,
                 ..
             } => {
-                let asked = asked_by(*line_us, cause, person)?;
+                let asked = asked_by(*line_us, cause, person, ask.as_deref())?;
                 let task = &mut next.tasks[find(&self.state, *id)?];
                 if task.dispatch.state != DispatchState::Prepared
                     || task.prepared_digest != *prepared_digest
@@ -4119,7 +4125,7 @@ impl<P: Persistence> Engine<P> {
                 id: task.id,
                 status,
                 waits_for,
-                ask: (task.skill.as_ref()).map(|_| task.prepare_request_id.clone()),
+                ask: asked.ask.clone(),
                 line_us: if before {
                     TaskWork::BEFORE_THIS_START
                 } else {
@@ -5196,13 +5202,14 @@ mod tests {
                 .prepared_digest
                 .clone(),
             session_id: engine.session_id().into(),
+            ask: None,
             cause: None,
             claim: None,
             line_us: None,
             person: None,
         }
     }
-    /// Who asked and when is told before the hand-over, and how it stands
+    /// Who asked, by which ask, and when is told before the hand-over, and how it stands
     /// after it; another boot's work is not.
     #[test]
     fn started_work_is_told_with_who_asked_and_when() {
@@ -5215,6 +5222,7 @@ mod tests {
         );
         let mut yes = confirmation(&engine, id);
         let Request::Confirm {
+            ask,
             cause,
             line_us,
             person,
@@ -5223,6 +5231,7 @@ mod tests {
         else {
             unreachable!()
         };
+        *ask = Some("ask-1".into());
         *cause = Some("line-1".into());
         *person = Some("p-0123456789abcdef".into());
         *line_us = Some(u64::MAX);
@@ -5239,7 +5248,7 @@ mod tests {
             id,
             status: WorkStatus::Started,
             waits_for: None,
-            ask: None,
+            ask: Some("ask-1".into()),
             line_us: 7,
             cause: Some("line-1".into()),
             skill: None,
@@ -11389,7 +11398,7 @@ mod tests {
         let (mut engine, memory) = opened();
         let id = accepted(&mut engine, 10);
         let index = find(&engine.state, id).unwrap();
-        engine.state.tasks[index].asked = Some(asked_by(Some(1), &None, &None).unwrap());
+        engine.state.tasks[index].asked = Some(asked_by(Some(1), &None, &None, None).unwrap());
         let look = |engine: &mut Engine<Memory>, at: u64, seen: Observation| {
             assert!(engine.watch(&clock(at)).unwrap(), "{at}");
             let job = engine.begin_observation(&clock(at)).unwrap().unwrap();

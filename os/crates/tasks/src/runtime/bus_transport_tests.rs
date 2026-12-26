@@ -308,7 +308,10 @@ fn each_run_ask_ends_with_one_outcome() {
         while !client.is_finished() {
             bridge.tick(&owner, &current);
             if let Ok(work) = rx.try_recv() {
-                assert!(matches!(work.request, Request::Confirm { .. }));
+                // The work is told by the ask that started it.
+                assert!(
+                    matches!(&work.request, Request::Confirm { ask: Some(ask), .. } if ask == "mind-1-d-1-t0")
+                );
                 let answer = match refused {
                     Some(code) => Err(EngineError {
                         code,

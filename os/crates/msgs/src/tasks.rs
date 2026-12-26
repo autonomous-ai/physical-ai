@@ -392,8 +392,10 @@ pub struct TaskWork {
     pub status: WorkStatus,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub waits_for: Option<WaitsFor>,
-    /// The ask that started it, for a skill (`tasks/request`'s id): how its
-    /// asker knows that it began.
+    /// The ask that started it, by which its asker knows that it began and
+    /// what became of it: `tasks/request`'s id for a skill, else the
+    /// `tasks/run` goal's, which is the `act/ask`'s (contract 0.217). None
+    /// for work from a program that names none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ask: Option<String>,
     /// When the line that asked for it ended, on the bus's clock; with no
