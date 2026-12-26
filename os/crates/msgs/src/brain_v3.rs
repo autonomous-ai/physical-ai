@@ -1372,7 +1372,7 @@ pub struct CallVerdict {
     /// A sound alone can give `why: name`, even on a settled verdict.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub name_confirmed: bool,
-    /// While it is still being said, its words so far sound as if they were for the lamp (contract 0.399): a sign for the
+    /// While it is still being said, its words so far sound as if they were for the lamp (contract 0.399). A sign for the
     /// light alone, which shows it until the line is settled, or said again without it, as the judge has it for somebody else.
     /// It calls nothing: `called.open` is false, and nobody acts on it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
