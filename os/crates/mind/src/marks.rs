@@ -88,12 +88,9 @@ impl Marked {
     fn gesture(&self, acts: &ActLibrary) -> Option<Self> {
         let Self::Feel(name) = self else { return None };
         let kind = pai_msgs::FeelAsk::named(name)??;
-        let nearest = pai_expression::gesture::nearest(kind.dials());
-        let name = *nearest.first()?;
-        acts.acts
-            .iter()
-            .any(|act| act.name == name)
-            .then(|| Self::Act(name.to_owned()))
+        let has = |name: &str| acts.acts.iter().any(|act| act.name == name);
+        let nearest = pai_expression::gesture::nearest_there(kind.dials(), has);
+        nearest.first().map(|name| Self::Act((*name).to_owned()))
     }
 
     /// Only acts and lights go with a voice cue. A feeling has no phrase to wait for.

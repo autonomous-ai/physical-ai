@@ -1623,7 +1623,6 @@ fn a_pause_a_stop_or_a_lost_pai_act_cuts_the_answer_at_once() {
                     waited_ms: 0,
                     at_us,
                     kind: Some(pai_msgs::CallKind::Pause),
-                    unsure: false,
                     settled: false,
                     over: Vec::new(),
                     stop_sound: false,
@@ -1679,9 +1678,9 @@ fn a_pause_a_stop_or_a_lost_pai_act_cuts_the_answer_at_once() {
 }
 
 /// In a busy room nothing said over the start of an answer makes a line. A
-/// stop that `pai-stop` hears then cuts the answer, and its verdict names no
-/// line: the voice makes one of the word, so that its words are judged. A
-/// pause that is a line's own makes no second one.
+/// stop that `pai-stop` hears then cuts the answer, as `pai-gate` holds the
+/// lamp for it: the voice makes a line of the word, so that its words are
+/// judged. A pause that is a line's own makes no second one.
 #[test]
 fn a_word_that_stops_a_kept_answer_is_a_line_of_its_own() {
     use crate::receipt_history::SPOKEN_PAUSE;
@@ -1690,15 +1689,30 @@ fn a_word_that_stops_a_kept_answer_is_a_line_of_its_own() {
         let root = PathBuf::from(format!("/tmp/lv-kept-stop-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
-        let mut call = pai_bus::Bus::new(&root)
-            .unwrap()
+        let bus = pai_bus::Bus::new(&root).unwrap();
+        let mut call = bus
             .publisher_declared(
                 pai_msgs::CallVerdict::TOPIC,
                 &pai_msgs::CallVerdict::declaration(),
                 "call",
             )
             .unwrap();
+        let mut gate = bus
+            .publisher_declared(
+                pai_msgs::GateHold::TOPIC,
+                &pai_msgs::GateHold::declaration(),
+                "gate",
+            )
+            .unwrap();
         let says: Says = Box::new(move |at_us| {
+            if line.is_empty() {
+                let hold = pai_msgs::GateHold {
+                    scopes: vec!["move".into()],
+                    why: Some(pai_msgs::GateHold::MAYBE_STOP.into()),
+                };
+                gate.publish_json(at_us, &hold).unwrap();
+                return;
+            }
             let verdict = pai_msgs::CallVerdict {
                 line: line.into(),
                 called: pai_msgs::Called {
@@ -1709,7 +1723,6 @@ fn a_word_that_stops_a_kept_answer_is_a_line_of_its_own() {
                 waited_ms: 0,
                 at_us,
                 kind: Some(pai_msgs::CallKind::Pause),
-                unsure: true,
                 settled: false,
                 over: Vec::new(),
                 stop_sound: false,

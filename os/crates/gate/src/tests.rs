@@ -331,7 +331,6 @@ fn judged(line: &str, kind: Option<CallKind>, at_us: u64) -> CallVerdict {
         waited_ms: 300,
         at_us,
         kind,
-        unsure: false,
         settled: false,
         over: Vec::new(),
         stop_sound: false,
@@ -449,89 +448,86 @@ fn only_a_fresh_verdict_of_kind_stop_stops() {
     assert_eq!(held(&gate, 10 * S + FRESH_US), (vec![], None));
 }
 
-/// A hearing that couldn't say "stop" from "wait" (contract 0.67): the body
-/// is held at once, no stop is said, and the line's words end it: "stop" as
-/// a stop, "wait" or anything else at once, no words by itself.
-#[test]
-fn a_hearing_unsure_of_its_word_holds_the_body_until_the_words_tell() {
-    let unsure = |line: &str, kind: Option<CallKind>, at_us: u64| CallVerdict {
-        unsure: true,
+/// What `pai-stop` hears, over `words` and a `move`.
+fn word(words: bool, r#move: bool) -> StopHeard {
+    StopHeard {
+        score: 0.93,
+        ago_ms: 0,
+        word: None,
+        over: pai_msgs::StopOver { words, r#move },
+    }
+}
+
+/// A verdict that says what the word heard in `line` was.
+fn told(line: &str, kind: Option<CallKind>, at_us: u64) -> CallVerdict {
+    CallVerdict {
+        stop_sound: true,
         ..judged(line, kind, at_us)
-    };
-    let pause = Some(CallKind::Pause);
-    let known = |line: &str, at_us: u64| CallVerdict {
-        settled: true,
-        ..judged(line, None, at_us)
-    };
+    }
+}
+
+/// A stop word heard over something to stop (contract 0.308): the lamp's
+/// moves and words are held at once, no stop is said, and what the mind makes of the line's words ends
+/// it: "stop" as a stop, "wait" or anything else at once, no words by itself.
+#[test]
+fn a_word_that_may_be_a_stop_holds_the_body_until_the_words_tell() {
     let body = (
         vec!["move".to_owned(), "speak".to_owned()],
         Some("maybe_stop".to_owned()),
     );
-    let heard = |line: &str| {
+    let heard = || {
         let mut gate = read_unmuted();
-        assert_eq!(gate.verdict(&unsure(line, pause, 10 * S), 10 * S), None);
+        gate.heard(&word(false, true), 10 * S);
         assert_eq!(held(&gate, 10 * S), body);
         gate
     };
-    // No words: for as long as a stop holds, and the same hearing read
-    // again holds no longer.
-    let mut gate = heard("line-1");
-    gate.verdict(&unsure("line-1", pause, 10 * S), 10 * S + 500_000);
+    // No words: for as long as a stop holds.
+    let gate = heard();
     assert_eq!(held(&gate, 10 * S + HOLDS_US - 1), body);
     assert_eq!(held(&gate, 10 * S + HOLDS_US), (vec![], None));
-    // Its words are read and the model is asked about them: that lifts nothing yet.
-    let mut gate = heard("line-1");
-    assert_eq!(gate.verdict(&judged("line-1", None, 11 * S), 11 * S), None);
-    assert_eq!(held(&gate, 11 * S), body);
-    // No stop: lifted at once, and not held by the hearing read again.
-    assert_eq!(gate.verdict(&known("line-1", 11 * S), 11 * S), None);
-    assert_eq!(held(&gate, 11 * S), (vec![], None));
-    gate.verdict(&unsure("line-1", pause, 10 * S), 10 * S + 900_000);
-    assert_eq!(held(&gate, 11 * S), (vec![], None));
+    // "Wait", or anything else: lifted at once. A line with no such word in it
+    // lifts nothing, nor one the model is still being asked about.
+    for kind in [None, Some(CallKind::Pause), Some(CallKind::Start)] {
+        let mut gate = heard();
+        let other = judged("line-1", None, 10 * S + 200_000);
+        assert_eq!(gate.verdict(&other, 10 * S + 200_000), None);
+        assert_eq!(held(&gate, 10 * S + 200_000), body);
+        assert_eq!(gate.verdict(&told("line-2", kind, 11 * S), 11 * S), None);
+        assert_eq!(held(&gate, 11 * S), (vec![], None), "{kind:?}");
+    }
     // "Stop": a stop.
-    let mut gate = heard("line-1");
-    let stop = judged("line-1", Some(CallKind::Stop), 11 * S);
+    let mut gate = heard();
+    let stop = told("line-1", Some(CallKind::Stop), 11 * S);
     assert!(gate.verdict(&stop, 11 * S).is_some());
     let all = (vec!["all".to_owned()], Some("stop".to_owned()));
     assert_eq!(held(&gate, 11 * S), all);
     assert_eq!(held(&gate, 11 * S + HOLDS_US - 1), all);
-    // Heard before its line began: the line's first verdict, unsure too,
-    // lifts nothing; another line's doesn't either; its words do.
-    let mut gate = heard("");
-    gate.verdict(&judged("line-1", None, 10 * S + 50_000), 10 * S + 50_000);
-    assert_eq!(held(&gate, 10 * S + 50_000), body);
-    gate.verdict(&unsure("line-2", None, 10 * S + 100_000), 10 * S + 100_000);
-    gate.verdict(&known("line-1", 10 * S + 200_000), 10 * S + 200_000);
-    assert_eq!(held(&gate, 10 * S + 200_000), body);
-    gate.verdict(&known("line-2", 11 * S), 11 * S);
-    assert_eq!(held(&gate, 11 * S), (vec![], None));
-    // A pause whose word was told holds no body.
-    let mut gate = read_unmuted();
-    gate.verdict(&judged("line-3", pause, 20 * S), 20 * S);
-    assert_eq!(held(&gate, 20 * S), (vec![], None));
+    // Over its words alone the body is held too; over nothing it is a word of a talk.
+    for (over, holds) in [(word(true, false), true), (word(false, false), false)] {
+        let mut gate = read_unmuted();
+        gate.heard(&over, 20 * S);
+        assert_eq!(!held(&gate, 20 * S).0.is_empty(), holds, "{over:?}");
+    }
 }
 
+/// With no mind there nobody can say that it was a "wait": it was a stop, once,
+/// as old as the word. With nothing heard, a mind that is gone stops nothing.
 #[test]
-fn a_stop_holds_everything_and_a_maybe_its_moves_and_words() {
+fn a_word_nobody_can_judge_is_a_stop() {
     let mut gate = read_unmuted();
-    assert!(
-        gate.verdict(&judged("line-1", Some(CallKind::Stop), 10 * S), 10 * S)
-            .is_some()
-    );
-    assert_eq!(held(&gate, 11 * S).0, vec!["all".to_owned()]);
-    // One that may be a stop holds what it would do and say by itself.
-    let maybe = CallVerdict {
-        unsure: true,
-        ..judged("line-2", Some(CallKind::Pause), 14 * S)
-    };
-    assert_eq!(gate.verdict(&maybe, 14 * S), None);
-    assert_eq!(
-        held(&gate, 14 * S),
-        (
-            vec!["move".to_owned(), "speak".to_owned()],
-            Some("maybe_stop".to_owned())
-        )
-    );
+    assert_eq!(gate.unjudged(9 * S), None);
+    gate.heard(&word(false, true), 10 * S);
+    let stop = gate.unjudged(10 * S + 20_000).unwrap();
+    assert_eq!((stop.by, stop.said()), (StopBy::Said, 10 * S));
+    assert!(stop.check().is_ok());
+    assert_eq!(held(&gate, 10 * S + 20_000).0, vec!["all".to_owned()]);
+    assert_eq!(gate.unjudged(10 * S + 40_000), None);
+    // One the mind had judged, or whose hold was over, is none.
+    gate.heard(&word(true, false), 20 * S);
+    gate.verdict(&told("line-1", None, 21 * S), 21 * S);
+    assert_eq!(gate.unjudged(21 * S), None);
+    gate.heard(&word(true, false), 30 * S);
+    assert_eq!(gate.unjudged(30 * S + HOLDS_US), None);
 }
 
 #[test]
@@ -585,22 +581,6 @@ fn a_settled_verdict_is_no_second_stop() {
     said.line = "l-1".into();
     said.settled = true;
     assert_eq!(gate.verdict(&said, 5_500_000), None);
-}
-
-/// "Wait", heard first as what may be a stop: its settled pause lets the body
-/// go again, and stops nothing.
-#[test]
-fn a_settled_pause_ends_the_hold_of_an_unsure_one() {
-    let mut gate = read_unmuted();
-    let pause = Some(CallKind::Pause);
-    let mut unsure = judged("line-1", pause, 10 * S);
-    unsure.unsure = true;
-    assert_eq!(gate.verdict(&unsure, 10 * S), None);
-    assert_eq!(held(&gate, 10 * S).0, ["move", "speak"]);
-    let mut settled = judged("line-1", pause, 10 * S + 1_000);
-    settled.settled = true;
-    assert_eq!(gate.verdict(&settled, 10 * S + 1_000), None);
-    assert!(held(&gate, 10 * S + 1_000).0.is_empty());
 }
 
 fn asked(line: &str, said_us: u64) -> GateAskStopRequest {
@@ -686,7 +666,7 @@ fn gate_mute(muted: bool, sleep: bool, by: pai_msgs::GateMuteBy) -> pai_msgs::Ga
 fn by_ask(stood: &mute::Record, ask: &pai_msgs::GateMuteRequest) -> mute::Record {
     assert_eq!(ask.check(), Ok(()));
     let next = stood.after(ask, 5);
-    assert_eq!(next.says().check(), Ok(()));
+    assert_eq!(next.says(false).check(), Ok(()));
     next
 }
 
@@ -698,13 +678,13 @@ fn an_ask_is_kept_as_what_it_is() {
     for by in [GateMuteBy::Head, GateMuteBy::Button] {
         let sleep = by_ask(&none, &gate_mute(true, true, by));
         assert_eq!(sleep.mute(), Mute::PutToSleep);
-        assert_eq!(sleep.says().muted_by, Some(MutedBy::Sleep));
-        assert!(!sleep.says().control);
+        assert_eq!(sleep.says(false).muted_by, Some(MutedBy::Sleep));
+        assert!(!sleep.says(false).control);
     }
     let mut guard = gate_mute(true, false, GateMuteBy::Button);
     guard.muted_by = Some(MutedBy::RestartGuard);
     let guard = by_ask(&none, &guard);
-    assert_eq!(guard.says().muted_by, Some(MutedBy::RestartGuard));
+    assert_eq!(guard.says(false).muted_by, Some(MutedBy::RestartGuard));
     assert_eq!(guard.mute(), Mute::Muted);
     let mut wrong = gate_mute(false, false, GateMuteBy::Button);
     wrong.muted_by = Some(MutedBy::Button);
@@ -727,10 +707,13 @@ fn a_computer_never_lifts_a_persons_mute() {
         carried,
     ] {
         let both = by_ask(&persons, &computer(true));
-        assert!(both.says().control && both.says().muted_by.is_some());
+        assert!(both.says(false).control && both.says(false).muted_by.is_some());
         assert_eq!(both.mute(), persons.mute());
         let left = by_ask(&both, &computer(false));
-        assert_eq!((left.mute(), left.says().control), (persons.mute(), false));
+        assert_eq!(
+            (left.mute(), left.says(false).control),
+            (persons.mute(), false)
+        );
         for by in [GateMuteBy::Head, GateMuteBy::Button, GateMuteBy::App] {
             assert_eq!(
                 by_ask(&both, &gate_mute(false, false, by)).mute(),
@@ -742,13 +725,16 @@ fn a_computer_never_lifts_a_persons_mute() {
     }
     // Its own first, then a person's sleep.
     let held = by_ask(&none, &computer(true));
-    assert_eq!((held.says().muted_by, held.says().control), (None, true));
+    assert_eq!(
+        (held.says(false).muted_by, held.says(false).control),
+        (None, true)
+    );
     assert_eq!(by_ask(&held, &computer(false)).mute(), Mute::Open);
     let both = by_ask(&held, &gate_mute(true, true, GateMuteBy::Head));
     assert_eq!(by_ask(&both, &computer(false)).mute(), Mute::PutToSleep);
     let plain = by_ask(&none, &gate_mute(true, false, GateMuteBy::Button));
     let sleep = by_ask(&plain, &gate_mute(true, true, GateMuteBy::Head));
-    assert_eq!(sleep.says().muted_by, Some(MutedBy::Button));
+    assert_eq!(sleep.says(false).muted_by, Some(MutedBy::Button));
 }
 
 /// Contract 0.19: a mute stands though it can't be written, says so, and is written once it can be. A
@@ -779,4 +765,129 @@ fn a_mute_stands_before_it_is_kept_and_a_lift_only_once_it_is() {
         (standing.now().mute(), read(&kept_in)),
         (Mute::Open, Mute::Open)
     );
+}
+
+/// With the slide closed the lamp is asleep, whoever muted it or nobody; the button's plain mute stays
+/// one, and a computer's stands beside it.
+#[test]
+fn a_closed_slide_is_a_sleep_and_never_takes_the_place_of_a_plain_mute() {
+    use pai_msgs::GateMuteBy;
+    let open = mute::Record::open();
+    let sleep = by_ask(&open, &gate_mute(true, true, GateMuteBy::Head));
+    let plain = by_ask(&open, &gate_mute(true, false, GateMuteBy::Button));
+    let computers = by_ask(&open, &gate_mute(true, false, GateMuteBy::Computer));
+    for (record, asleep, control) in [
+        (&open, true, false),
+        (&sleep, true, false),
+        (&plain, false, false),
+        (&computers, true, true),
+    ] {
+        let says = record.says(true);
+        assert_eq!(says.check(), Ok(()), "{record:?}");
+        assert_eq!(
+            (says.muted, says.asleep(), says.control),
+            (true, asleep, control),
+            "{record:?}"
+        );
+    }
+    // Opened, a sleep is over, whoever asked for it; nothing else is lifted.
+    assert_eq!(
+        sleep.opened(2).map(|record| record.mute()),
+        Some(Mute::Open)
+    );
+    assert!(
+        [&open, &plain, &computers]
+            .iter()
+            .all(|record| record.opened(2).is_none())
+    );
+}
+
+/// Only a slide that was read closed is opened: not one first read open, nor one that couldn't be read
+/// and is open as before. While it can't be read, it is as it was.
+#[test]
+fn a_slide_is_opened_once_and_only_from_closed() {
+    let mut gate = read_unmuted();
+    assert_eq!(gate.slide_closed(), None);
+    let mut read = |level: Option<bool>| {
+        gate.controls(&controls(Some(switch(level)), false), S);
+        (gate.slide_closed(), gate.opened())
+    };
+    assert_eq!(read(Some(false)), (Some(false), false));
+    assert_eq!(read(None), (Some(false), false));
+    assert_eq!(read(Some(false)), (Some(false), false));
+    assert_eq!(read(Some(true)), (Some(true), false));
+    assert_eq!(read(None), (Some(true), false));
+    assert_eq!(read(Some(false)), (Some(false), true));
+    assert_eq!(read(Some(false)), (Some(false), false));
+}
+
+/// A tap on the head, its hand there from `began_us`.
+fn touch(began_us: u64, observed_us: u64, enabled: bool) -> TouchEvent {
+    serde_json::from_value(serde_json::json!({
+        "stamp": stamp(7, observed_us), "session_id": "controls",
+        "reader_session_id": "reader", "enabled": enabled, "source": "head",
+        "name": "head", "contact_id": 3, "gesture": "tap", "when_speaking": "stop",
+        "when_quiet": "attend", "when_asleep": null, "began_us": began_us,
+        "observed_us": observed_us, "released_us": observed_us, "active_mask": 0,
+        "active_names": [], "position": null, "toward_pad": null, "distance": 0.0,
+        "speed": 0.0,
+    }))
+    .unwrap()
+}
+
+/// A hand on the head: a stop while the lamp speaks, once for each hand, and none in the quiet.
+#[test]
+fn a_hand_on_the_head_stops_the_lamp_while_it_speaks() {
+    let hand = |began_us: u64, observed_us: u64, enabled: bool| -> TouchEvent {
+        let mut hand = touch(began_us, observed_us, enabled);
+        hand.gesture = pai_msgs::TouchGesture::Touch;
+        hand.when_quiet = TouchIntent::Notice;
+        hand.released_us = None;
+        hand.active_mask = 2;
+        hand.active_names = vec!["head-2".into()];
+        assert!(hand.check().is_ok(), "{hand:?}");
+        hand
+    };
+    let speaking = |voice: Voice, at_us: u64| {
+        let mut gate = read_unmuted();
+        gate.voice(VoiceState::of(voice), at_us);
+        gate
+    };
+    let mut gate = speaking(Voice::Speaking, 10 * S);
+    let stop = (gate.touched(&hand(10 * S, 10 * S + 60_000, true), 10 * S + 70_000)).unwrap();
+    assert_eq!((stop.by, stop.said_us), (StopBy::Touch, Some(10 * S)));
+    assert!(stop.check().is_ok(), "{stop:?}");
+    assert_eq!(held(&gate, 11 * S).1.as_deref(), Some("stop"));
+    // The same hand told again, and as it is let go, asks nothing more.
+    assert_eq!(
+        gate.touched(&hand(10 * S, 10 * S + 60_000, true), 10 * S + 80_000),
+        None
+    );
+    assert_eq!(
+        gate.touched(&touch(10 * S, 10 * S + 200_000, true), 10 * S + 210_000),
+        None
+    );
+    // Another hand is another stop.
+    gate.voice(VoiceState::of(Voice::Speaking), 70 * S);
+    assert!(
+        gate.touched(&hand(70 * S, 70 * S + 60_000, true), 70 * S + 70_000)
+            .is_some()
+    );
+    // In the quiet, with a voice that says nothing any more, with touch off, read late or asleep: no stop.
+    let of = |gate: &mut Gate, enabled, late| {
+        gate.touched(
+            &hand(20 * S, 20 * S + 60_000, enabled),
+            20 * S + 70_000 + late,
+        )
+    };
+    assert_eq!(of(&mut speaking(Voice::Resting, 20 * S), true, 0), None);
+    assert_eq!(of(&mut speaking(Voice::Speaking, 10 * S), true, 0), None);
+    assert_eq!(of(&mut speaking(Voice::Speaking, 20 * S), false, 0), None);
+    assert_eq!(
+        of(&mut speaking(Voice::Speaking, 20 * S), true, FRESH_US),
+        None
+    );
+    let mut muted = speaking(Voice::Speaking, 20 * S);
+    muted.muted(Mute::PutToSleep);
+    assert_eq!(of(&mut muted, true, 0), None);
 }

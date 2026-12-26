@@ -17,7 +17,7 @@ class topics:
     act_ask_reply = Topic("act/ask/reply")
     """`turn` (`given`, `waits` or `refused`), `behind` (the ask it waits behind), `why` (a short code, only when refused), and the part's own `next` and `result` as they came."""
     act_ask_request = Topic("act/ask/request")
-    """The private ask `act/ask` (stem `pai_msgs/ActAsk`, stage 1's seam 1), from `pai-mind`, and for an agent's work from `pai-control` or `pai-tasks`, to `pai-act`: an `ActRequest` as on `act/request`,…"""
+    """The private ask `act/ask` (stem `pai_msgs/ActAsk`, stage 1's seam 1), from `pai-mind`, for an agent's work from `pai-control` or `pai-tasks`, and for what they have to say from `pai-skills`, `pai-c`…"""
     act_now = Topic("act/now")
     """What holds each device and what waits for it (stage 1, seam 1), from `pai-act.service` alone (`ActNow::WRITERS`): `head`, `voice` and `skills`, each `now` (an act, or null) and `waiting` (the next…"""
     act_progress = Topic("act/progress")
@@ -28,6 +28,8 @@ class topics:
     """Optional v2 capability and closed-prefix counters for one observation publisher boot, including loss, rejection, unknown source intervals and the quiet tail."""
     actions_done = Topic("actions/done")
     """A direct socket's terminal reply or Body intake: fixed server/caller class, operation, outcome/reason, elapsed microseconds and a server-assigned request count."""
+    agent_step = Topic("agent/step")
+    """One step of an agent's job, said once done by whoever did it (contract 0.340): `what` (`handed`, `doing`, `asked_leave`, `skill_start`, `skill_call`, `model_call`, `stopped`, `ended`), `engine` (`o`…"""
     air_state = Topic("air/state")
     """The air at the lamp's sensor, from pai-air (air.md): particles under 1, 2.5, 4 and 10 µm (µg/m³), humidity and temperature inside the base (warmed by the lamp, not the room's), carbon dioxide (ppm)…"""
     apps_call = Topic("apps/call")
@@ -61,7 +63,7 @@ class topics:
     body_gesture = Topic("body/gesture")
     """What became of one of the body's gestures: its `name` (the clip's, the body's own `idle` and shifts included) and `state`, `began`, `over` (played out, replaced, or the run stopped) or `dropped` (a…"""
     body_hand = Topic("body/hand")
-    """Whether a hand is pushing the lamp now, as the body feels it (`pushed`), and when that push began on the body's own clock (`since_us`, 0 when not pushed); said with every step pai-body passes on th…"""
+    """Whether a hand is pushing the lamp now, as the body feels it (`pushed`), and when that push began on the body's own clock (`since_us`, 0 when not pushed); `wanted`, left out otherwise: the body can…"""
     body_joint_states = Topic("body/joint_states")
     """Each joint's `name`, `position` (rad), `velocity` (rad/s), and `effort`, which here is the share of its full strength each servo reports (0 to 1), not newton metres."""
     body_lease = Topic("body/lease")
@@ -79,7 +81,7 @@ class topics:
     body_now = Topic("body/now")
     """What the body's head and arm really play (stage 1, seam 1), from `pai-body.service` alone (`BodyNow::WRITERS`): `ask`, the id of the `body/move` ask that plays, or null; `reflex`, `called` while th…"""
     body_posture = Topic("body/posture")
-    """Where the lamp's own body is (`pai-posture`): `stand` (`folded`, `rising`, `standing`, `folding`), `share` from folded 0 to standing 100, `aim` (`yaw_rad`, `pitch_rad`, finite, within a turn), `mov`…"""
+    """Where the lamp's own body is (`pai-posture`): `stand` (`folded`, `rising`, `standing`, `folding`), `share` from folded 0 to standing 100, `waits_for_hand` (left out otherwise: it lies as it fell an…"""
     body_request = Topic("body/request")
     """body/request"""
     body_stand_asked = Topic("body/stand_asked")
@@ -90,18 +92,6 @@ class topics:
     """Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts."""
     body_unplug_state = Topic("body/unplug_state")
     """body/unplug_state"""
-    brain_calls = Topic("brain/calls")
-    """A call between the lamp and its brain, said once answered (#10724 steps 4, 6): `kind` (`skill_call`, `skill_start`, `harness_ps`, `harness_machines`, `harness_login`, `harness_engines`), `caller` (…"""
-    brain_config = Topic("brain/config")
-    """The brain's setup by its files (#10724 step 6): `engines` (each `engine` with `config`, `guidance` (absent where none is written), `skills`, `memory` (absent where none is kept), each a `BrainFile`…"""
-    brain_cut = Topic("brain/cut")
-    """An abort sent to a direct engine's run (#10724 step 5): `engine`, `agent` (the turn's id, absent when not a plain id), `reason` (`stop`, `cancel`, `stuck`, `switch`), `outcome` (`ok`, `failed`), `m`…"""
-    brain_reply = Topic("brain/reply")
-    """A turn's end coming back (#10724 step 3): `engine`, `agent`, `hop` (the turn's, or `harness_show`, `harness_wait`), `outcome` (`answered`, `failed`, `aborted`, `stopped`, `lost` for a direct turn,…"""
-    brain_run = Topic("brain/run")
-    """A run's step as it goes (#10724 step 3): `engine`, `agent`, `hop` (the turn's, or `harness_watch`), `phase` (`queued`, `thinking`, `tool`, `writing`, `done`, `failed`, `aborted`, or the `harness wa`…"""
-    brain_turn = Topic("brain/turn")
-    """A turn handed to the brain (#10724 step 3): `engine` (`openclaw`, `hermes`, `codex`, `claude`, or `harness` for a Harness call), `agent` (the turn's agent id, 1..64 of `A-Za-z0-9-_`, absent where t…"""
     camera_decoded = Topic("camera/decoded")
     """The vision split's announce (contract 0.13, vision-split.md), from the ring's holder (`pai-eyes` until step 11, then `pai-eyes-capture`) to the vision programs: `gen` (the ring's generation, from 1…"""
     camera_image = Topic("camera/image")
@@ -114,8 +104,6 @@ class topics:
     """A text the person sent from the Autonomous app (messages.md): the `run_id` `pai-cloud` acked it with, the app's `session_id` if it gave one, the text, and `speak` (say the reply aloud too; off unle…"""
     chat_out = Topic("chat/out")
     """A piece of the lamp's answer: the `run_id` it answers (none only for task news), the `session_id`, the `ChatPart` (`delta`, `final`, `error`, `task_news`) and its text"""
-    cloud_model_calls = Topic("cloud/model_calls")
-    """A request pai-cloud's forwarder answered (#10724 step 5): `route` (`chat`, `responses`, `messages`, `count_tokens`, `gemini`, `models`, `search`, `other`), `status` (the HTTP status written, 0 for…"""
     consent_state = Topic("consent/state")
     """The lamp's yeses, as their one always-running writer reads the consent folder: `face_expressions`, `room_sounds` and `seen_activity`, each a `Consent` with `allowed` (exactly `pai_msgs::consent::al`…"""
     controls_gesture = Topic("controls/gesture")
@@ -245,13 +233,7 @@ class topics:
     mind_moment_request = Topic("mind/moment/request")
     """The ask `mind/moment` (stem `pai_msgs/MindMoment`), from `pai-choice`: 1 to 32 `impulses` by id, `opening`, `deadline_ms`, and a step's `talk` (`MindTalk`: `id`, `what` 1 to 480 bytes, a step's own…"""
     name_heard = Topic("name/heard")
-    """The lamp's name was heard in what its microphone hears: how sure the listener was, from 0 to 1, and how many milliseconds before this was sent the name began."""
-    name_near = Topic("name/near")
-    """Diagnostic event from `pai-name --near` with the peak score and time since crossing its threshold."""
-    name_nearing = Topic("name/nearing")
-    """The first sign of a hearing at `pai-name --nearing`'s bar, while the word is still being said (contract 0.259)."""
-    name_rising = Topic("name/rising")
-    """The same hearing's first sign, as soon as the score reaches the listener's bar and while the name is still being said: the score so far, and how long ago it reached the bar."""
+    """Something like the lamp's name was heard in what its microphone hears (contract 0.342): `hearing`, which one it is, `score`, how sure `pai-name` is, from 0 to 1, how many milliseconds before this w…"""
     output_caps = Topic("output/caps")
     """Actions session, persisted revision and up to eight source-owned light/volume ceilings"""
     peek_monitor = Topic("peek/monitor")
@@ -351,8 +333,6 @@ class topics:
     """The sound the VOICE plays, put on the bus instead of into a sound card (`pai-voice --speaker-device bus:speaker1`, for a developer's computer beside pai-sim): the voice publishes it and a simulator…"""
     stop_heard = Topic("stop/heard")
     """A stop word heard in what the microphone hears, by `pai-stop` alone (`WRITERS`): `score` when it reached the bar, 0 to 1, `ago_ms`, how long before this was sent, and `word` (`stop` or `pause`), ab…"""
-    tasks_approvals = Topic("tasks/approvals")
-    """An engine's exec approval prompt decided by pai-tasks' fence policy, said as decided (#10724 step 5): `engine` (`openclaw`, `hermes`), `decision` (`allow_once`, `deny`), `at_unix_ms`."""
     tasks_engines = Topic("tasks/engines")
     """The lamp's own engines' health and readiness and the engine choice (#10724 step 1, tasks.md): `default`, the lamp's default agent as last read (absent until one is read), and for each engine with a…"""
     tasks_status = Topic("tasks/status")

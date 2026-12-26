@@ -14,7 +14,7 @@ export const topics = Object.freeze({
   account_state: new Topic("account/state"),
   /** `turn` (`given`, `waits` or `refused`), `behind` (the ask it waits behind), `why` (a short code, only when refused), and the part's own `next` and `result` as they came. */
   act_ask_reply: new Topic("act/ask/reply"),
-  /** The private ask `act/ask` (stem `pai_msgs/ActAsk`, stage 1's seam 1), from `pai-mind`, and for an agent's work from `pai-control` or `pai-tasks`, to `pai-act`: an `ActRequest` as on `act/request`,… */
+  /** The private ask `act/ask` (stem `pai_msgs/ActAsk`, stage 1's seam 1), from `pai-mind`, for an agent's work from `pai-control` or `pai-tasks`, and for what they have to say from `pai-skills`, `pai-c`… */
   act_ask_request: new Topic("act/ask/request"),
   /** What holds each device and what waits for it (stage 1, seam 1), from `pai-act.service` alone (`ActNow::WRITERS`): `head`, `voice` and `skills`, each `now` (an act, or null) and `waiting` (the next… */
   act_now: new Topic("act/now"),
@@ -26,6 +26,8 @@ export const topics = Object.freeze({
   actions_coverage: new Topic("actions/coverage"),
   /** A direct socket's terminal reply or Body intake: fixed server/caller class, operation, outcome/reason, elapsed microseconds and a server-assigned request count. */
   actions_done: new Topic("actions/done"),
+  /** One step of an agent's job, said once done by whoever did it (contract 0.340): `what` (`handed`, `doing`, `asked_leave`, `skill_start`, `skill_call`, `model_call`, `stopped`, `ended`), `engine` (`o`… */
+  agent_step: new Topic("agent/step"),
   /** The air at the lamp's sensor, from pai-air (air.md): particles under 1, 2.5, 4 and 10 µm (µg/m³), humidity and temperature inside the base (warmed by the lamp, not the room's), carbon dioxide (ppm)… */
   air_state: new Topic("air/state"),
   /** A tool call the model made, as checked by whoever answered the line, the voice or `pai-mind`: its own `call` id (`app-<boot>-<request>-<n>`, never reused), the `app`, the tool's `name` and its chec… */
@@ -58,7 +60,7 @@ export const topics = Object.freeze({
   body_gaze_command: new Topic("body/gaze_command"),
   /** What became of one of the body's gestures: its `name` (the clip's, the body's own `idle` and shifts included) and `state`, `began`, `over` (played out, replaced, or the run stopped) or `dropped` (a… */
   body_gesture: new Topic("body/gesture"),
-  /** Whether a hand is pushing the lamp now, as the body feels it (`pushed`), and when that push began on the body's own clock (`since_us`, 0 when not pushed); said with every step pai-body passes on th… */
+  /** Whether a hand is pushing the lamp now, as the body feels it (`pushed`), and when that push began on the body's own clock (`since_us`, 0 when not pushed); `wanted`, left out otherwise: the body can… */
   body_hand: new Topic("body/hand"),
   /** Each joint's `name`, `position` (rad), `velocity` (rad/s), and `effort`, which here is the share of its full strength each servo reports (0 to 1), not newton metres. */
   body_joint_states: new Topic("body/joint_states"),
@@ -76,7 +78,7 @@ export const topics = Object.freeze({
   body_move_request: new Topic("body/move/request"),
   /** What the body's head and arm really play (stage 1, seam 1), from `pai-body.service` alone (`BodyNow::WRITERS`): `ask`, the id of the `body/move` ask that plays, or null; `reflex`, `called` while th… */
   body_now: new Topic("body/now"),
-  /** Where the lamp's own body is (`pai-posture`): `stand` (`folded`, `rising`, `standing`, `folding`), `share` from folded 0 to standing 100, `aim` (`yaw_rad`, `pitch_rad`, finite, within a turn), `mov`… */
+  /** Where the lamp's own body is (`pai-posture`): `stand` (`folded`, `rising`, `standing`, `folding`), `share` from folded 0 to standing 100, `waits_for_hand` (left out otherwise: it lies as it fell an… */
   body_posture: new Topic("body/posture"),
   /** body/request */
   body_request: new Topic("body/request"),
@@ -88,18 +90,6 @@ export const topics = Object.freeze({
   body_unplug_request: new Topic("body/unplug_request"),
   /** body/unplug_state */
   body_unplug_state: new Topic("body/unplug_state"),
-  /** A call between the lamp and its brain, said once answered (#10724 steps 4, 6): `kind` (`skill_call`, `skill_start`, `harness_ps`, `harness_machines`, `harness_login`, `harness_engines`), `caller` (… */
-  brain_calls: new Topic("brain/calls"),
-  /** The brain's setup by its files (#10724 step 6): `engines` (each `engine` with `config`, `guidance` (absent where none is written), `skills`, `memory` (absent where none is kept), each a `BrainFile`… */
-  brain_config: new Topic("brain/config"),
-  /** An abort sent to a direct engine's run (#10724 step 5): `engine`, `agent` (the turn's id, absent when not a plain id), `reason` (`stop`, `cancel`, `stuck`, `switch`), `outcome` (`ok`, `failed`), `m`… */
-  brain_cut: new Topic("brain/cut"),
-  /** A turn's end coming back (#10724 step 3): `engine`, `agent`, `hop` (the turn's, or `harness_show`, `harness_wait`), `outcome` (`answered`, `failed`, `aborted`, `stopped`, `lost` for a direct turn,… */
-  brain_reply: new Topic("brain/reply"),
-  /** A run's step as it goes (#10724 step 3): `engine`, `agent`, `hop` (the turn's, or `harness_watch`), `phase` (`queued`, `thinking`, `tool`, `writing`, `done`, `failed`, `aborted`, or the `harness wa`… */
-  brain_run: new Topic("brain/run"),
-  /** A turn handed to the brain (#10724 step 3): `engine` (`openclaw`, `hermes`, `codex`, `claude`, or `harness` for a Harness call), `agent` (the turn's agent id, 1..64 of `A-Za-z0-9-_`, absent where t… */
-  brain_turn: new Topic("brain/turn"),
   /** The vision split's announce (contract 0.13, vision-split.md), from the ring's holder (`pai-eyes` until step 11, then `pai-eyes-capture`) to the vision programs: `gen` (the ring's generation, from 1… */
   camera_decoded: new Topic("camera/decoded"),
   /** The absolute path of the newest frame's file, its width, height and encoding, and when it was captured. */
@@ -112,8 +102,6 @@ export const topics = Object.freeze({
   chat_in: new Topic("chat/in"),
   /** A piece of the lamp's answer: the `run_id` it answers (none only for task news), the `session_id`, the `ChatPart` (`delta`, `final`, `error`, `task_news`) and its text */
   chat_out: new Topic("chat/out"),
-  /** A request pai-cloud's forwarder answered (#10724 step 5): `route` (`chat`, `responses`, `messages`, `count_tokens`, `gemini`, `models`, `search`, `other`), `status` (the HTTP status written, 0 for… */
-  cloud_model_calls: new Topic("cloud/model_calls"),
   /** The lamp's yeses, as their one always-running writer reads the consent folder: `face_expressions`, `room_sounds` and `seen_activity`, each a `Consent` with `allowed` (exactly `pai_msgs::consent::al`… */
   consent_state: new Topic("consent/state"),
   /** Original release time, duration, source and gesture, with an explicit Stop, SoftwareMute or Pet intent and shadow/enabled status */
@@ -242,14 +230,8 @@ export const topics = Object.freeze({
   mind_moment_reply: new Topic("mind/moment/reply"),
   /** The ask `mind/moment` (stem `pai_msgs/MindMoment`), from `pai-choice`: 1 to 32 `impulses` by id, `opening`, `deadline_ms`, and a step's `talk` (`MindTalk`: `id`, `what` 1 to 480 bytes, a step's own… */
   mind_moment_request: new Topic("mind/moment/request"),
-  /** The lamp's name was heard in what its microphone hears: how sure the listener was, from 0 to 1, and how many milliseconds before this was sent the name began. */
+  /** Something like the lamp's name was heard in what its microphone hears (contract 0.342): `hearing`, which one it is, `score`, how sure `pai-name` is, from 0 to 1, how many milliseconds before this w… */
   name_heard: new Topic("name/heard"),
-  /** Diagnostic event from `pai-name --near` with the peak score and time since crossing its threshold. */
-  name_near: new Topic("name/near"),
-  /** The first sign of a hearing at `pai-name --nearing`'s bar, while the word is still being said (contract 0.259). */
-  name_nearing: new Topic("name/nearing"),
-  /** The same hearing's first sign, as soon as the score reaches the listener's bar and while the name is still being said: the score so far, and how long ago it reached the bar. */
-  name_rising: new Topic("name/rising"),
   /** Actions session, persisted revision and up to eight source-owned light/volume ceilings */
   output_caps: new Topic("output/caps"),
   /** Whether pai-peek runs in monitor mode (`on`), said by pai-peek every 5 s while it runs (on once its words socket listens; off at start in any other mode and when it stops), read by the voice and pa… */
@@ -344,8 +326,6 @@ export const topics = Object.freeze({
   speaker1_play: new Topic("speaker1/play"),
   /** A stop word heard in what the microphone hears, by `pai-stop` alone (`WRITERS`): `score` when it reached the bar, 0 to 1, `ago_ms`, how long before this was sent, and `word` (`stop` or `pause`), ab… */
   stop_heard: new Topic("stop/heard"),
-  /** An engine's exec approval prompt decided by pai-tasks' fence policy, said as decided (#10724 step 5): `engine` (`openclaw`, `hermes`), `decision` (`allow_once`, `deny`), `at_unix_ms`. */
-  tasks_approvals: new Topic("tasks/approvals"),
   /** The lamp's own engines' health and readiness and the engine choice (#10724 step 1, tasks.md): `default`, the lamp's default agent as last read (absent until one is read), and for each engine with a… */
   tasks_engines: new Topic("tasks/engines"),
   /** How each piece of work handed over is going (tasks.md): the store, the run of the tasks part that counted the changes (counts begin again at each run), and for each task its engine, `AgentState`, s… */

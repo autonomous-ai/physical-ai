@@ -105,7 +105,7 @@ const DIAGNOSTIC_SHUTDOWN_GRACE: Duration = Duration::from_millis(750);
 /// The workers' shared grace on a stop without audio diagnostics, as `serve`
 /// always runs. A worker not gone by then is killed and reaped.
 const SHUTDOWN_GRACE: Duration = Duration::from_millis(300);
-/// `TimeoutStopSec` of `deploy/product/pai-voice.service`: systemd kills
+/// `TimeoutStopSec` of `crates/voice/pai-voice.service`: systemd kills
 /// what is left of the voice this long after its SIGTERM. Checked against
 /// the unit by a test.
 #[cfg(test)]
@@ -4513,7 +4513,7 @@ thread_local! {
     /// `TEST_CAMERA_FOLLOWS_EYES`: the process's environment is shared.
     static TEST_SIMPLE_CALL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// A loop test's lamp's name heard at the start of this many of the
-    /// next lines begun offline, as `name/rising` would tell it (#9697
+    /// next lines begun offline, as `name/heard` would tell it (#9697
     /// c7650733667): the loop reads hearings only from the bus.
     static TEST_NAMED_LINES: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
     /// A loop test's room busy with other people's talk, for the busy-room
@@ -5003,19 +5003,14 @@ fn conversation_with_gate_inner(
     // (`run_source`), not here.
     #[cfg(not(test))]
     if lifetime.continuous() {
-        // The memory's nightly pass through the relay, with
-        // PAI_MEMORY_NIGHTLY=on (`nightly`): while nobody is talking, with
-        // the slide open; never said.
-        crate::nightly::start_from_environment();
+        crate::nightly::chapters_from_environment();
         // The memory's night through the relay, with PAI_MEMORY_TIERS
         // (`tiers_night`): idle, at night, with the slide open; never said.
         crate::tiers_night::start_from_environment();
-        // What those two cost is counted for the day, with
+        // What it costs is counted for the day, with
         // PAI_VOICE_DAY_TALLY=on (`day_tally`, #7347): numbers only.
         crate::day_tally::start_from_environment();
     }
-    // No turn is open once this loop is left, however it is left.
-    let _talk_ends = crate::nightly::TalkEnds;
     leases.keep(rig, owner, &mut stalls)?;
     // A legacy level for diagnostics only, with a separate room estimate,
     // the speech blocks of the turn in hand and of the moment before it,
@@ -5068,8 +5063,9 @@ fn conversation_with_gate_inner(
     let mut rising_in = rig
         .call_wait_blocks
         .is_some()
-        .then(|| crate::bus_out::NameIn::from_environment_on(pai_msgs::NameHeard::RISING_TOPIC))
-        .flatten();
+        .then(crate::bus_out::NameIn::from_environment)
+        .flatten()
+        .map(crate::bus_out::NameIn::rising);
     leases.keep(rig, owner, &mut stalls)?;
     // A pause said over the lamp, as `pai-call` judged it.
     let mut pauses = crate::pause_in::PauseIn::from_environment();
@@ -5112,8 +5108,9 @@ fn conversation_with_gate_inner(
     let mut asker_shadow: Option<(u64, u64, u64)> = None;
     let mut asker_named = asker_first
         .is_some()
-        .then(|| crate::bus_out::NameIn::from_environment_on(pai_msgs::NameHeard::RISING_TOPIC))
-        .flatten();
+        .then(crate::bus_out::NameIn::from_environment)
+        .flatten()
+        .map(crate::bus_out::NameIn::rising);
     if asker_first.is_some() {
         eprintln!(
             "pai-voice: asker first{}: for {} s while an answer is awaited, speech more than {:.0} dB under the asker's takes no turn; {}",
@@ -5127,7 +5124,7 @@ fn conversation_with_gate_inner(
             if asker_named.is_some() {
                 "the lamp's name said in it still does"
             } else {
-                "the lamp's name is not heard here (no name/rising on the bus)"
+                "the lamp's name is not heard here (no name/heard on the bus)"
             }
         );
     }
@@ -5157,7 +5154,7 @@ fn conversation_with_gate_inner(
             json!({"kind":"call_wait_policy","at_us":monotonic_us(),
                 "wait_ms":u64::from(blocks) * 10,
                 "most_speech_ms":u64::from(crate::activity::CALL_SPEECH_BLOCKS) * 10,
-                "basis":"the first sign of the lamp's name from pai-name on the bus (name/rising) in an utterance that is only that so far"}),
+                "basis":"the first sign of the lamp's name from pai-name on the bus (name/heard) in an utterance that is only that so far"}),
         )?;
     }
     // The end sent early, if that is switched on: the request is ended to
@@ -5870,7 +5867,7 @@ fn conversation_with_gate_inner(
                 // that its words say what it was.
                 let mut said = Vec::new();
                 if spoken_pause
-                    && asked.no_line
+                    && asked.by_its_sound
                     && !(stop || muted || gap_cut || head_stop)
                     && let Some(undecided) = admission.undecided()
                 {
@@ -8861,8 +8858,6 @@ fn conversation_with_gate_inner(
             && (answer_owed.is_some() || says.as_ref().is_some_and(crate::say::Says::mind_answers));
         let phase = voice_phase(snapshot, origin, held, listen_first)
             .or(answering.then_some(crate::ring_wire::RingPhase::Waiting));
-        // The memory's nightly pass begins nothing during a person's turn.
-        crate::nightly::talk(answering || persons_turn(snapshot, reply.as_ref()));
         if let Some(talk) = talk.as_mut() {
             talk.voice(
                 crate::bus_out::voice_of(phase),
@@ -10822,11 +10817,6 @@ fn observe_prospective_heard(
         ));
     }
     let activity = detector.push_heard(observation, probability, own);
-    // Speech heard: whoever is at the lamp has a day for the nightly pass
-    // (`PAI_MEMORY_NIGHTLY`); off, one load.
-    if !matches!(activity, Activity::Quiet | Activity::Fault(_)) {
-        crate::nightly::stir();
-    }
     // Speech heard stops the memory's night at once (`PAI_MEMORY_TIERS`).
     if !matches!(activity, Activity::Quiet | Activity::Fault(_)) {
         crate::tiers_night::stir();
@@ -12026,7 +12016,7 @@ fn commit_written_turn(
     Ok(snapshot)
 }
 
-/// The first sign of the lamp's name as it is said (`name/rising`), for a
+/// The first sign of the lamp's name as it is said (`name/heard`), for a
 /// call's wait (#782): an utterance that is only the call so far waits for
 /// the rest, and the record says so. When the name began, if it was heard.
 fn hear_the_call(
@@ -13999,7 +13989,7 @@ mod tests {
     /// with either grace stays within half of the timeout.
     #[test]
     fn every_bounded_step_of_a_stop_stays_inside_the_units_stop_timeout() {
-        let unit = include_str!("../../../deploy/product/pai-voice.service");
+        let unit = include_str!("../../../crates/voice/pai-voice.service");
         assert!(
             unit.lines()
                 .any(|line| line == format!("TimeoutStopSec={}s", UNIT_STOP_TIMEOUT.as_secs())),

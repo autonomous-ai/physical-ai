@@ -590,8 +590,7 @@ pinhole's short press", below); the ring shows setup's white from 1 s to 4 s
 and the red only from 4 s, and a release from 4 s to under 5 s does nothing.
 Let go after, `reset-now` first says
 `pai_msgs::RESET_STARTING`, "Factory reset starting.", in the owner's
-language from the voice's speech cache (so with no network too), through the
-say service as the shutdown's last words (`reset::said_then_reset`,
+language, asked of `pai-act` as the shutdown's last words are (`reset::said_then_reset`,
 `shutdown::say_through`), waited for at most `reset::SAY_WITHIN` (6 s); only
 then the journal, the marker, the stop and the wipe. A line not said (no
 voice, the privacy switch, a pause, not in time) is journalled and the reset
@@ -617,10 +616,10 @@ follows the rule agreed on #2060, so a reset is all or nothing:
   journalled, the marker stays and nothing is wiped. `reset-now`,
   `resume-reset` and `check` exit 2 with the reason in the journal.
   `watch-reset` keeps watching instead: each 5 s hold is logged as refused and
-  the person is told "Nothing was wiped. Update me, then reset again." through
-  the voice's say service (skill `reset`, `docs/speaking-first.md`). That is
-  the reset's only line to the person: words for the voice's model, so said
-  only while the lamp has a network and `PAI_SAY=on`, with no recording.
+  the person is told "Nothing was wiped. Update me, then reset again.", asked
+  of `pai-act` (`from: part`, `part:reset`) and said as written. That is
+  the reset's only line to the person: its sound is made on the network, so it is
+  said only while the lamp has one, with no recording.
 - A bad known value, an empty `wipe`, or JSON that doesn't read is still
   refused (`reset::Refused::Bad`), as before.
 
@@ -993,7 +992,7 @@ request itself, whoever connects: exactly one of `{"person_name": s}`,
 `{"display_name": s}`, `{"timezone": s}`, `{"language": s}`,
 `{"owner_place": …}` or `{"control": bool}` (the table below).
 Without `--enable` every request is refused, "changes after setup are off",
-and nothing is written. **`pai-cloud`, and two other peers by cgroup, may
+and nothing is written. **`pai-cloud`, and three other peers by cgroup, may
 ask:** the socket's group lets
 a `pai` process connect, and the helper then takes its peer's credentials
 (`SO_PEERCRED`) and refuses any peer outside `pai-cloud.service`'s cgroup,
@@ -1003,7 +1002,12 @@ helper does). The second peer is `pai-skills.service`, by its cgroup
 (`keys::TURN_OFF_CGROUP`), for the unplug's turn-off alone (#5747,
 unplug.md step 7): its line is read, and only exactly `{"shutdown":"lamp"}`
 is taken (`change::turn_off_asker_may`); any other line from it, a restart
-or a setting included, gets the same refusal with nothing changed. A
+or a setting included, gets the same refusal with nothing changed. The
+third is `pai-mind.service`, by its cgroup (`keys::MIND_CGROUP`), for the
+person's "forget everything about me" (contract
+[0.297](contract/0.297.md)): only exactly `{"owner_place": null}` is taken
+(`change::mind_asker_may`), so it can have the town cleared and set none;
+`PAI_SETTINGS_CHANGE` does not gate it. A
 language or a voice asked out loud at the lamp ("Lamp, speak Spanish from now
 on", "use Brian's voice") does not come here: `pai-act` asks the settings
 program for it (below). Neither restarts anything, so a person may change
@@ -1252,10 +1256,9 @@ new network until a reboot. Nothing tried again. The lost line was silent
 because the `wifi_lost` clip is not rendered yet. Now it is said in plain words
 when the voice lacks the clip.
 
-**The lamp says what happened**, through the voice's say service (`PAI_SAY`,
-`speaking-first.md`) from the skill `wifi`, never the network's name or
-password. The two lines said while online go as `text`, words for the voice's
-model: "I'm on the new Wi-Fi now."; "I couldn't join that one, so I've gone
+**The lamp says what happened**, asked of `pai-act` as a part's own line
+(`from: part`, `part:wifi`, [brain-v3-contract.md](brain-v3-contract.md)), never the network's name or
+password. The two lines said while online are said as written: "I'm on the new Wi-Fi now."; "I couldn't join that one, so I've gone
 back to the old Wi-Fi.". With neither network back, "I can't reach any Wi-Fi.
 If you changed your Wi-Fi's name or password, push a paperclip into the hole
 marked reset on the back of my base and hold it for five seconds. That erases
@@ -1296,17 +1299,13 @@ no network the voice cannot reach its model, so this one line is never words
 for it. It is recorded once at build time in the lamp's own voice and played
 by the voice:
 
-- **Asked** as `{"skill":"wifi","recording":"wifi_lost","priority":7,"expires_in_ms":60000}`.
-  The say service takes only the names it knows (`wifi_lost` and
-  `wifi_recovering`), and only from
-  the Wi-Fi helper: the socket's peer must be root (`SO_PEERCRED`, read on
-  Linux), so a skill, under any name, is refused ("recording is asked by the
-  Wi-Fi helper only") and cannot say there is no Wi-Fi while the lamp is
-  online (`say::Caller`). Its samples are
-  played as a skill's sound is (`play_skill_sound`): a turn of the lamp's own,
-  on the head cue's speaker path at the recorded level, with the same gates
-  (not paused, muted, speaking, listening or owing an answer; 15 s after the
-  last turn; one sound in 30 s). Nothing goes to the provider.
+- **Asked** of `pai-act` as a `talk` with `args.file`, the recording's whole path
+  (`SayService::play_recording`). The recordings are in English. A lamp that speaks another
+  language has the words said in its own (`pai_msgs::setup_lines`), and plays the
+  recording only if they are not. `pai-act` takes a part's line only from set-up's
+  own units, run as root, so no skill can say there is no Wi-Fi while the lamp is
+  online. `pai-speak` plays it, from its own folders alone, in its turn as words
+  are. Nothing goes to the provider.
 - **Where it lives:** the failure notice `wifi_lost` (`failure-notices.md`) in
   `/opt/pai/voice/notices`, placed by `lamp-update install` from
   `deploy/product/models.json` (#1844): `manifest.json` names `wifi-lost.en-US.wav`
@@ -1618,7 +1617,7 @@ its only way back once its package carries the unit.
   `"recovery": true` while it runs with its switch on, so the app names the
   hotspot only to a lamp that will open one (Fourteen's ecm-sds-mobile#50).
 - **Spoken** (#3743, the words agreed with Sixth): as the hotspot first opens
-  for a loss, `recover` asks the voice's say service for the recording
+  for a loss, `recover` asks `pai-act` to have the voice play the recording
   `wifi_recovering`, "I can't reach my Wi-Fi, so I've opened setup. I'll
   keep trying it, or set my Wi-Fi again in the app." (`recover::SAY_OPENED`).
   It names no control and sends nobody to the reset, and says that the lamp

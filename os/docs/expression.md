@@ -315,8 +315,11 @@ A `medium` or a `big` feeling (`felt.strength`) makes one move as it
 begins (`crates/expression/src/moves.rs`, the living lamp, #12872). A `small` one makes none.
 
 - **Which, at `big`:** one of v1's recorded gestures, the one nearest to the feeling's dials
-  (`gesture::nearest`) that wasn't the last one played. A gesture's warmth and direction are
-  authored, its energy is how fast the recording goes. Where nearly everyone who watched one took
+  (`gesture::nearest`) that wasn't the last one played. At either strength it is one that `pai-act` has
+  (`act/library`). When an act was taken out, the feeling takes the nearest there is that shows it
+  (`gesture::nearest_there`, `nearest_at_medium_there`): one that sits nearest to another feeling is passed
+  over, and with none left the feeling has its posture and its light alone. A gesture's warmth and
+  direction are authored, its energy is how fast the recording goes. Where nearly everyone who watched one took
   it for another feeling it sits at that feeling: `happy_wiggle` is excited's, `laugh` amused's,
   `excited` and `playful` playful's and happy's, and `sad` sleepy's. Sadness, surprise, joy and fright
   have one drawn for each (`droop`, `startle`, `delight` and `cower`, contract 0.164: `gesture::OURS`): v1's
@@ -625,7 +628,7 @@ legacy observation age; it does not convert transcripts into audio timing.
 | `gate/senses` / `GateSenses` | With `serve --head-touch` or rest requests, read at intake and final planning, never subscribed: the switch is open only when the last word said has the slide open, or a lamp with no slide; anything else, however late, is the privacy switch closed, and a tap gets no look up. A mute alone closes no switch. A successful read with nothing ever said is open; an envelope or I/O read error is closed, including at the final planning boundary ([alive.md](alive.md); #711; [privacy-switch.md](privacy-switch.md)) |
 | `expression/feel` / `FeelAsk` (a private service it answers) | `pai-act`, for the mind, and a person's own root shell for a test: what the lamp is to feel ([mood.md](mood.md)) |
 | `robot/pause` / `Pause` | The keeper, read as the body reads it ([keeper.md](keeper.md)): paused, nothing new is sent (below) |
-| `world/state` / `WorldView` | `pai-world`, taken from it alone: `room`, whose fresh quiet permits optional nods, sway and rest, and whose unknown, busy or expired state suppresses them; `hold`, what the gate holds, asked of `GateHold::holds` for the lamp's own acts by output (`own` and `all` hold its own moves and light, `move` its moves, `light` its light; what a person does is never held, and the requests go on, below); and `here.someone`, whose turn from no to yes is an arrival, for the light's first answer ([alive.md](alive.md)); and its `signals`, where every sense comes from (below) |
+| `world/state` / `WorldView` | `pai-world`, taken from it alone: `room`, whose fresh quiet permits optional nods, sway and rest, and whose unknown, busy or expired state suppresses them; `hold`, what the gate holds, asked of `GateHold::holds` for the lamp's own acts by output (`own` and `all` hold its own moves and light, `move` its moves, `light` its light; what a person does is never held, and the requests go on, below); and `here.someone` rising or a new `happened` entry for a face joining someone in `people`, for the light's first answer ([alive.md](alive.md)); and its `signals`, where every sense comes from (below) |
 | `expression/rest_request` | A skill's rest asked for |
 | `body/unplug_request`, `body/unplug_state` | Only with `PAI_UNPLUG=on`: the unplug's ask and the body's state ([unplug.md](unplug.md)) |
 

@@ -9,7 +9,7 @@ export declare const topics: {
   readonly account_state: Topic<"account/state", AccountState>;
   /** `turn` (`given`, `waits` or `refused`), `behind` (the ask it waits behind), `why` (a short code, only when refused), and the part's own `next` and `result` as they came. */
   readonly act_ask_reply: Topic<"act/ask/reply", ActAskReply>;
-  /** The private ask `act/ask` (stem `pai_msgs/ActAsk`, stage 1's seam 1), from `pai-mind`, and for an agent's work from `pai-control` or `pai-tasks`, to `pai-act`: an `ActRequest` as on `act/request`,… */
+  /** The private ask `act/ask` (stem `pai_msgs/ActAsk`, stage 1's seam 1), from `pai-mind`, for an agent's work from `pai-control` or `pai-tasks`, and for what they have to say from `pai-skills`, `pai-c`… */
   readonly act_ask_request: Topic<"act/ask/request", unknown>;
   /** What holds each device and what waits for it (stage 1, seam 1), from `pai-act.service` alone (`ActNow::WRITERS`): `head`, `voice` and `skills`, each `now` (an act, or null) and `waiting` (the next… */
   readonly act_now: Topic<"act/now", ActNow>;
@@ -21,6 +21,8 @@ export declare const topics: {
   readonly actions_coverage: Topic<"actions/coverage", ActionCoverage>;
   /** A direct socket's terminal reply or Body intake: fixed server/caller class, operation, outcome/reason, elapsed microseconds and a server-assigned request count. */
   readonly actions_done: Topic<"actions/done", ActionDone>;
+  /** One step of an agent's job, said once done by whoever did it (contract 0.340): `what` (`handed`, `doing`, `asked_leave`, `skill_start`, `skill_call`, `model_call`, `stopped`, `ended`), `engine` (`o`… */
+  readonly agent_step: Topic<"agent/step", AgentStep>;
   /** The air at the lamp's sensor, from pai-air (air.md): particles under 1, 2.5, 4 and 10 µm (µg/m³), humidity and temperature inside the base (warmed by the lamp, not the room's), carbon dioxide (ppm)… */
   readonly air_state: Topic<"air/state", AirState>;
   /** A tool call the model made, as checked by whoever answered the line, the voice or `pai-mind`: its own `call` id (`app-<boot>-<request>-<n>`, never reused), the `app`, the tool's `name` and its chec… */
@@ -53,7 +55,7 @@ export declare const topics: {
   readonly body_gaze_command: Topic<"body/gaze_command", unknown>;
   /** What became of one of the body's gestures: its `name` (the clip's, the body's own `idle` and shifts included) and `state`, `began`, `over` (played out, replaced, or the run stopped) or `dropped` (a… */
   readonly body_gesture: Topic<"body/gesture", BodyGesture>;
-  /** Whether a hand is pushing the lamp now, as the body feels it (`pushed`), and when that push began on the body's own clock (`since_us`, 0 when not pushed); said with every step pai-body passes on th… */
+  /** Whether a hand is pushing the lamp now, as the body feels it (`pushed`), and when that push began on the body's own clock (`since_us`, 0 when not pushed); `wanted`, left out otherwise: the body can… */
   readonly body_hand: Topic<"body/hand", Hand>;
   /** Each joint's `name`, `position` (rad), `velocity` (rad/s), and `effort`, which here is the share of its full strength each servo reports (0 to 1), not newton metres. */
   readonly body_joint_states: Topic<"body/joint_states", JointState>;
@@ -71,7 +73,7 @@ export declare const topics: {
   readonly body_move_request: Topic<"body/move/request", BodyMoveRequest>;
   /** What the body's head and arm really play (stage 1, seam 1), from `pai-body.service` alone (`BodyNow::WRITERS`): `ask`, the id of the `body/move` ask that plays, or null; `reflex`, `called` while th… */
   readonly body_now: Topic<"body/now", BodyNow>;
-  /** Where the lamp's own body is (`pai-posture`): `stand` (`folded`, `rising`, `standing`, `folding`), `share` from folded 0 to standing 100, `aim` (`yaw_rad`, `pitch_rad`, finite, within a turn), `mov`… */
+  /** Where the lamp's own body is (`pai-posture`): `stand` (`folded`, `rising`, `standing`, `folding`), `share` from folded 0 to standing 100, `waits_for_hand` (left out otherwise: it lies as it fell an… */
   readonly body_posture: Topic<"body/posture", BodyPosture>;
   /** body/request */
   readonly body_request: Topic<"body/request", unknown>;
@@ -83,18 +85,6 @@ export declare const topics: {
   readonly body_unplug_request: Topic<"body/unplug_request", unknown>;
   /** body/unplug_state */
   readonly body_unplug_state: Topic<"body/unplug_state", unknown>;
-  /** A call between the lamp and its brain, said once answered (#10724 steps 4, 6): `kind` (`skill_call`, `skill_start`, `harness_ps`, `harness_machines`, `harness_login`, `harness_engines`), `caller` (… */
-  readonly brain_calls: Topic<"brain/calls", BrainCall>;
-  /** The brain's setup by its files (#10724 step 6): `engines` (each `engine` with `config`, `guidance` (absent where none is written), `skills`, `memory` (absent where none is kept), each a `BrainFile`… */
-  readonly brain_config: Topic<"brain/config", BrainConfig>;
-  /** An abort sent to a direct engine's run (#10724 step 5): `engine`, `agent` (the turn's id, absent when not a plain id), `reason` (`stop`, `cancel`, `stuck`, `switch`), `outcome` (`ok`, `failed`), `m`… */
-  readonly brain_cut: Topic<"brain/cut", BrainCut>;
-  /** A turn's end coming back (#10724 step 3): `engine`, `agent`, `hop` (the turn's, or `harness_show`, `harness_wait`), `outcome` (`answered`, `failed`, `aborted`, `stopped`, `lost` for a direct turn,… */
-  readonly brain_reply: Topic<"brain/reply", BrainReply>;
-  /** A run's step as it goes (#10724 step 3): `engine`, `agent`, `hop` (the turn's, or `harness_watch`), `phase` (`queued`, `thinking`, `tool`, `writing`, `done`, `failed`, `aborted`, or the `harness wa`… */
-  readonly brain_run: Topic<"brain/run", BrainRun>;
-  /** A turn handed to the brain (#10724 step 3): `engine` (`openclaw`, `hermes`, `codex`, `claude`, or `harness` for a Harness call), `agent` (the turn's agent id, 1..64 of `A-Za-z0-9-_`, absent where t… */
-  readonly brain_turn: Topic<"brain/turn", BrainTurn>;
   /** The vision split's announce (contract 0.13, vision-split.md), from the ring's holder (`pai-eyes` until step 11, then `pai-eyes-capture`) to the vision programs: `gen` (the ring's generation, from 1… */
   readonly camera_decoded: Topic<"camera/decoded", CameraDecoded>;
   /** The absolute path of the newest frame's file, its width, height and encoding, and when it was captured. */
@@ -107,8 +97,6 @@ export declare const topics: {
   readonly chat_in: Topic<"chat/in", ChatIn>;
   /** A piece of the lamp's answer: the `run_id` it answers (none only for task news), the `session_id`, the `ChatPart` (`delta`, `final`, `error`, `task_news`) and its text */
   readonly chat_out: Topic<"chat/out", ChatOut>;
-  /** A request pai-cloud's forwarder answered (#10724 step 5): `route` (`chat`, `responses`, `messages`, `count_tokens`, `gemini`, `models`, `search`, `other`), `status` (the HTTP status written, 0 for… */
-  readonly cloud_model_calls: Topic<"cloud/model_calls", ModelCall>;
   /** The lamp's yeses, as their one always-running writer reads the consent folder: `face_expressions`, `room_sounds` and `seen_activity`, each a `Consent` with `allowed` (exactly `pai_msgs::consent::al`… */
   readonly consent_state: Topic<"consent/state", ConsentState>;
   /** Original release time, duration, source and gesture, with an explicit Stop, SoftwareMute or Pet intent and shadow/enabled status */
@@ -237,14 +225,8 @@ export declare const topics: {
   readonly mind_moment_reply: Topic<"mind/moment/reply", MindMomentReply>;
   /** The ask `mind/moment` (stem `pai_msgs/MindMoment`), from `pai-choice`: 1 to 32 `impulses` by id, `opening`, `deadline_ms`, and a step's `talk` (`MindTalk`: `id`, `what` 1 to 480 bytes, a step's own… */
   readonly mind_moment_request: Topic<"mind/moment/request", MindMomentRequest>;
-  /** The lamp's name was heard in what its microphone hears: how sure the listener was, from 0 to 1, and how many milliseconds before this was sent the name began. */
+  /** Something like the lamp's name was heard in what its microphone hears (contract 0.342): `hearing`, which one it is, `score`, how sure `pai-name` is, from 0 to 1, how many milliseconds before this w… */
   readonly name_heard: Topic<"name/heard", NameHeard>;
-  /** Diagnostic event from `pai-name --near` with the peak score and time since crossing its threshold. */
-  readonly name_near: Topic<"name/near", NameHeard>;
-  /** The first sign of a hearing at `pai-name --nearing`'s bar, while the word is still being said (contract 0.259). */
-  readonly name_nearing: Topic<"name/nearing", NameHeard>;
-  /** The same hearing's first sign, as soon as the score reaches the listener's bar and while the name is still being said: the score so far, and how long ago it reached the bar. */
-  readonly name_rising: Topic<"name/rising", NameHeard>;
   /** Actions session, persisted revision and up to eight source-owned light/volume ceilings */
   readonly output_caps: Topic<"output/caps", OutputCaps>;
   /** Whether pai-peek runs in monitor mode (`on`), said by pai-peek every 5 s while it runs (on once its words socket listens; off at start in any other mode and when it stops), read by the voice and pa… */
@@ -344,8 +326,6 @@ export declare const topics: {
   readonly speaker1_play: Topic<"speaker1/play", { audio: Audio; pcm_b64: string }>;
   /** A stop word heard in what the microphone hears, by `pai-stop` alone (`WRITERS`): `score` when it reached the bar, 0 to 1, `ago_ms`, how long before this was sent, and `word` (`stop` or `pause`), ab… */
   readonly stop_heard: Topic<"stop/heard", StopHeard>;
-  /** An engine's exec approval prompt decided by pai-tasks' fence policy, said as decided (#10724 step 5): `engine` (`openclaw`, `hermes`), `decision` (`allow_once`, `deny`), `at_unix_ms`. */
-  readonly tasks_approvals: Topic<"tasks/approvals", TaskApproval>;
   /** The lamp's own engines' health and readiness and the engine choice (#10724 step 1, tasks.md): `default`, the lamp's default agent as last read (absent until one is read), and for each engine with a… */
   readonly tasks_engines: Topic<"tasks/engines", TaskEngines>;
   /** How each piece of work handed over is going (tasks.md): the store, the run of the tasks part that counted the changes (counts begin again at each run), and for each task its engine, `AgentState`, s… */
@@ -477,7 +457,7 @@ export type AccountState = { signed_out: boolean; for_s?: number };
 export type ActAskReply = { turn: string; behind?: string | null; why?: string | null; next?: string | null; result?: unknown | null };
 
 /** Who asks for an act on `ActRequest`: the lamp's own minds, which `pai-act` ranks (the design's row 19, the PM's 09:39 and 10:05 on #12464). */
-export type ActFrom = "thought" | "attention" | "expression" | "talk" | "app" | "computer" | "skill" | "gate" | "agent";
+export type ActFrom = "thought" | "attention" | "expression" | "talk" | "app" | "computer" | "skill" | "gate" | "agent" | "part";
 
 /** One act that holds a device, or waits for it. */
 export type ActHeld = { id: string; from: ActFrom; asked_by?: string | null; cause?: string | null; what?: string | null; since_us: number };
@@ -531,6 +511,12 @@ export type Actor = "voice" | "body" | "light" | "actions" | "skills" | "tasks" 
 
 /** How an agent stands, as Harness last listed it (`harness ps`). */
 export type AgentState = "working" | "idle" | "needs_input" | "starting" | "installing" | "stopped" | "offline" | "failed" | "unknown" | "missing";
+
+/** One step of an agent's job (`agent/step`). */
+export type AgentStep = { what: AgentStepKind; engine?: string | null; agent?: string | null; name?: string; outcome: string; bytes_in: number; bytes_out: number; ms: number; at_unix_ms: number };
+
+/** What was done. */
+export type AgentStepKind = "handed" | "doing" | "asked_leave" | "skill_start" | "skill_call" | "model_call" | "stopped" | "ended";
 
 /** Where a line's recall ahead of the turn is. */
 export type AheadState = "recalling" | "ready" | "none";
@@ -627,37 +613,7 @@ export type BodyNow = { ask?: string | null; reflex?: string | null; other?: boo
 export type BodyOffsets = { base_yaw: number; shoulder: number; elbow: number; head_roll: number; head_pitch: number };
 
 /** Where the lamp's own body is (`body/posture`), from the joints' raw angles and the body's folded and standing poses. */
-export type BodyPosture = { stand: Stand; share: number; aim: Aim; moving: boolean; at_us: number; since_us?: number; asked?: AskedStand | null; by_hand?: boolean };
-
-/** A call between the lamp and its brain, said once it answered (`brain/calls`): the service keeps its own transport, which checks its caller; this is its receipt. */
-export type BrainCall = { kind: BrainCallKind; caller: string; outcome: string; bytes_in: number; bytes_out: number; ms: number; at_unix_ms: number };
-
-/** Which call a `BrainCall` receipt is of (#10724 steps 4 and 6). */
-export type BrainCallKind = "skill_call" | "skill_start" | "harness_ps" | "harness_machines" | "harness_login" | "harness_engines";
-
-/** The brain's setup on the lamp, a kept value (`brain/config`, #10724 step 6): each engine's settings, guidance, skills and memory by their files, and pai-tasks' own evidence (its store, the mirrors'… */
-export type BrainConfig = { engines: Array<BrainSetup>; store: BrainFile; dropped: number; not_published: number };
-
-/** A brain's run cut by the lamp (`brain/cut`, #10724 step 5): the abort pai-tasks sent its engine (OpenClaw's `chat.abort`, Hermes' `/v1/runs/{id}/stop`, a Codex or Claude Code process group's signal… */
-export type BrainCut = { engine: string; agent?: string | null; reason: string; outcome: string; ms: number; at_unix_ms: number };
-
-/** A file or folder a brain is given or keeps, by its path: a topic names the file, never its content (the owner's rule, #10724). */
-export type BrainFile = { path: string; there: boolean; size: number; modified_unix_ms: number };
-
-/** Which hop a mirror is of: a turn of the lamp's own engine handed over directly (`pai-tasks`' `direct`: a spoken task, a skill's `do.task` run or a make), or one of pai-tasks' Harness calls (the Lea… */
-export type BrainHop = "spoken" | "skill_task" | "make" | "harness_new" | "harness_reply" | "harness_show" | "harness_wait" | "harness_watch" | "harness_close";
-
-/** A turn's end coming back from its engine (`brain/reply`), or a Harness read of an agent's result (`show`, `wait`). */
-export type BrainReply = { engine: string; agent?: string | null; hop: BrainHop; outcome: string; bytes: number; ms: number; tools_done: number; at_unix_ms: number };
-
-/** A run's step as it goes (`brain/run`): its phase changed, a tool started or finished; or a Harness `watch` event. */
-export type BrainRun = { engine: string; agent: string; hop: BrainHop; phase: string; tool?: string; running: boolean; tools_done: number; at_unix_ms: number };
-
-/** What one engine is given and keeps on the lamp. */
-export type BrainSetup = { engine: string; config: BrainFile; guidance?: BrainFile | null; skills: BrainFile; memory?: BrainFile | null };
-
-/** A turn handed to an engine (`brain/turn`): the hop, how many bytes of words went in, and how long the hand-over took. */
-export type BrainTurn = { engine: string; agent?: string | null; hop: BrainHop; outcome: string; bytes: number; ms: number; at_unix_ms: number };
+export type BodyPosture = { stand: Stand; share: number; aim: Aim; moving: boolean; at_us: number; since_us?: number; asked?: AskedStand | null; by_hand?: boolean; waits_for_hand?: boolean };
 
 export type ButtonControlState = { name: string; pressed: boolean; armed: boolean; held_us?: number | null; tier: HoldTier };
 
@@ -752,6 +708,9 @@ export type Doing = "drinking" | "eating" | "break" | "none";
 /** One activity newly seen: an event, once each time, for Policy and logs. */
 export type DoingSeen = { what: Doing; confidence: number };
 
+/** What was seen since `pai-seen` began to count, for `HumanDoing::seen`. */
+export type DoingsSeen = { looked_s: number; drank: boolean; ate: boolean; break: boolean };
+
 /** A light over time, sent whole as a drawn move is, so that a script needn't send each picture in time: the ring at each step, blended from one to the next. */
 export type DrawnLight = { step_ms: number; frames: Array<Array<Array<number>>> };
 
@@ -807,7 +766,7 @@ export type ExpressionSleepClaim = { skill: string; on: boolean };
 export type ExpressionState = { stamp: ClockStamp; enabled: boolean; turn?: number | null; request?: number | null; behaviours: Array<string>; missing: Array<string>; warnings: Array<string>; body: boolean; light: boolean; asleep?: boolean | null; mood?: Mood | null };
 
 /** The mean luma of the eyes' picture (BT.601, 0 black to 255 white). */
-export type EyesLight = { luma: number };
+export type EyesLight = { luma: number; dark?: boolean | null };
 
 /** The near face's height as a share of the picture's, 0 to 1. */
 export type EyesNear = { size: number };
@@ -866,7 +825,7 @@ export type Gesture = "tap" | "double_tap" | "multi_tap" | "long_press" | "pet";
 export type GestureState = "began" | "over" | "dropped";
 
 /** Whether a hand is pushing the lamp now (`body/hand`), as the body feels it: a head or base joint that met resistance and is held where it gave way, for as long as it is held. */
-export type Hand = { pushed: boolean; since_us: number };
+export type Hand = { pushed: boolean; since_us: number; wanted?: boolean };
 
 /** Where a hand-over stands (`VoiceDecision::stage`). */
 export type HandStage = "prepared" | "started" | "declined";
@@ -909,7 +868,7 @@ export type HeatLevel = "ok" | "warm" | "hot";
 export type HoldTier = "none" | "mute" | "extended_mute";
 
 /** The sitting's timers: how long the person has not been seen drinking, eating or taking a break, and the last thing seen. */
-export type HumanDoing = { drank_s_ago: number; ate_s_ago: number; break_s_ago: number; last: Doing; confidence: number };
+export type HumanDoing = { drank_s_ago: number; ate_s_ago: number; break_s_ago: number; last: Doing; confidence: number; seen?: DoingsSeen | null };
 
 /** The sitting's other timers (#6543): how long the person has not been seen tired or at desk work, the desk work last seen, and how often tiredness, a drink, eating and celebrating were newly seen. */
 export type HumanDoingMore = { tired_s_ago: number; tired_seen: number; drank_seen: number; ate_seen: number; desk_work_s_ago: number; desk_work: DeskWork; desk_s?: number; celebrate_seen?: number; yawn_seen?: number; yawn_s_ago?: number; stretch_seen?: number; stretch_s_ago?: number };
@@ -1046,9 +1005,6 @@ export type MindMomentRequest = { impulses: Array<string>; opening: Opening; dea
 /** A step's `talk` (contract 0.33): what to say, never the words, from `pai-choice`, which asks it only while speech is open, one at a time. */
 export type MindTalk = { id: string; what: string; answers?: string | null; args?: Record<string, unknown>; task?: string | null; withheld?: Withheld | null; forgot_us?: number | null };
 
-/** A brain's model call or web search through pai-cloud's forwarder (`cloud/model_calls`, #10724 step 5), said once answered. */
-export type ModelCall = { route: string; status: number; bytes_in: number; ms: number; at_unix_ms: number };
-
 /** What the lamp feels and how it breathes, as `pai-expression` holds it: `expression/state`'s `mood`, which `pai-world` passes on whole as `world/state`'s `self.mood`. */
 export type Mood = { energy: number; warmth: number; breath: MoodBreath; felt?: Felt | null };
 
@@ -1067,8 +1023,8 @@ export type MuteReason = "sleep";
 /** Who or what muted the voice, for the app to tell them apart (`mic.get`'s `muted_by`, #4332): a mute the restart guard put on after a fault is not one the person chose. */
 export type MutedBy = "sleep" | "button" | "restart_guard" | "unreadable";
 
-/** The lamp's name was heard in what its microphone hears (`name/heard`): "Hey Lamp" or "Lamp ơi", as a sound, by a part that listens for nothing else. */
-export type NameHeard = { score: number; ago_ms: number };
+/** Something like the lamp's name was heard in what its microphone hears (`name/heard`): "Hey Lamp" or "Lamp ơi", as a sound, by a part that listens for nothing else, and how sure that part is. */
+export type NameHeard = { hearing?: number; score: number; ago_ms: number; rising?: boolean };
 
 /** Why the lamp has no answer from the cloud. */
 export type NoAnswer = "timeout" | "away" | "unlisted" | "busy" | "cancelled";
@@ -1299,7 +1255,7 @@ export type SpeakerCheckRequest = { id: string; occasion: string };
 export type SpeakerPlay = { of?: string | null; from: number; last?: boolean; drop?: boolean };
 
 /** What of an ask was heard, and when (`speaker/played`): about every 20 ms while it sounds, and as it ends. */
-export type SpeakerPlayed = { of?: string | null; from: number; to: number; start_us: number; end_us: number; level: number; ended?: PlayedEnd | null };
+export type SpeakerPlayed = { of?: string | null; from: number; to: number; start_us: number; end_us: number; level: number; coming?: Array<number>; ended?: PlayedEnd | null };
 
 /** A passive observation, never a request to change the mixer. */
 export type SpeakerState = { stamp: ClockStamp; session_id: string; mute_generation: number; volume_raw?: number | null; muted: boolean };
@@ -1334,7 +1290,10 @@ export type StepKind = "call" | "reply" | "error" | "prompt";
 export type StoodUp = { sitting_s: number; side?: Side | null };
 
 /** "Stop", "wait" or "hold on" was heard in what the microphone hears (`stop/heard`, #828): by `pai-stop`, the stop model (`stop.onnx`) as its own sense (contract 0.50). */
-export type StopHeard = { score: number; ago_ms: number; word?: StopWord | null };
+export type StopHeard = { score: number; ago_ms: number; word?: StopWord | null; over?: StopOver };
+
+/** What a stop word was said over (`StopHeard::over`). */
+export type StopOver = { words: boolean; move: boolean };
 
 /** What a stop word asks: "stop" ends it, "wait" and "hold on" pause it. */
 export type StopWord = "stop" | "pause";
@@ -1350,9 +1309,6 @@ export type SuddenSound = { peak_db: number; floor_db: number; loud_ms: number; 
 
 /** To whom the talking near the lamp is, as the voice's verdicts on its lines show it. */
 export type TalkingTo = "lamp" | "each_other" | "unknown";
-
-/** An engine's approval prompt answered (`tasks/approvals`, #10724 step 5): OpenClaw's `exec.approval.resolve` or Hermes' `/v1/runs/{id}/approval`, decided at once by pai-tasks' fence policy (allow on… */
-export type TaskApproval = { engine: string; decision: string; at_unix_ms: number };
 
 /** The lamp's own engines' health and readiness and the engine choice (`tasks/engines`, #10724 step 1): the lamp's default agent now and, for each engine with a session in pai-tasks, whether it is rea… */
 export type TaskEngines = { default?: string | null; engines: Array<EngineReadiness> };

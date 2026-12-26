@@ -4,7 +4,7 @@
 
     PAI_RELAY_KEY=... os/tools/look-count/run.sh OUT.jsonl
 
-It takes 10 to 20 minutes, one question after the other: the relay allows a lamp one search a second and 30 a minute.
+It takes some five minutes, one question after the other, and waits between them: the proxy takes 30 searches a minute from a lamp, and refuses the rest.
 
 | Real | Stood in for |
 |---|---|
@@ -18,6 +18,9 @@ It takes 10 to 20 minutes, one question after the other: the relay allows a lamp
 - **`PAI_LOOK_ZONE`** is the time zone a person has set on the lamp (`Asia/Ho_Chi_Minh`). Without it the lamp has none, as before setup, and prices come from any country: of the first two hundreds, that is how two were wrong (26 Dec).
 - **`places.json`** is a second list: 20 questions whose answer hangs on the country, 20 on the town, and none names it.
 - **`rounds.json`** is a third: 12 questions the web hardly answers, three times each. It shows how many looks one question takes, and how often the lamp tells the same half answer.
+- **`meanwhile.json`** is a fourth: 22 questions, and what the lamp says by itself (`meanwhile`) while the web is asked. In ten that is the answer already, and what is found should be left at that (`turns_quiet`: `unsaid`). In eight it is wrong, in two it is no answer and in two it was cut short (`unheard`: what it never got to say): what is found has to be told.
+- **`here.json`** is for the area a person set in the app, which **`PAI_LOOK_AREA`** stands in for ("Thao Dien, Thu Duc"; without it none is set): 14 questions about here that name no place, 10 about another place, 8 about none, 2 about the room itself, which no search can answer, and 2 whose answer hangs on the country alone. A look's `query` begins with the area in the first, and in no other: the country's name the country.
+- **`known.json`** is a fifth: 20 facts the model knows. A look is a wait for nothing.
 
 ## What comes out
 

@@ -1,17 +1,7 @@
-# Topics a person reads to find a fault (`pai-bus record`, `pai-bus tap`), and
-# no lamp program, skill or app does. They are the slow brain's copies: each
-# call it makes is also said on a topic, in numbers, ids and codes, never
-# words (#10724). The PM's answer on #11876, 21 Dec 2026: kept, and they go
-# with the voice's own deciding code once the mind has replaced it. A row that
-# excuses no orphan fails the check: take it out in that change.
+# Topics no lamp program, skill or app reads, and a person does: at the Robot
+# Monitor (`monitor/`), or to find a fault (`pai-bus record`, `pai-bus tap`).
+# A row that excuses no orphan fails the check: take it out in that change.
 #
 # NAME<TAB>what it shows
-brain/calls	a skill's call or start, once answered
-brain/config	each agent's settings, skills and memory, by their files
-brain/cut	a stop sent to an agent
-brain/reply	an agent's turn coming back
-brain/run	a run as it goes: its phase, and its tools' names
-brain/turn	a turn handed to an agent
-cloud/model_calls	a model call or a search through pai-cloud
-tasks/approvals	an agent's question for a yes, answered
+agent/step	what an agent's job did, step by step, and where its seconds went: shown by Robot Monitor, "What its agents did, and where the seconds went"
 thought/step	what the thinking saw, heard and thought, a record for each step: read on the lamp by the live check, by the virtual lamp's scenes and by a person who looks for a fault. It never leaves the lamp, and goes once `mind/turn` (0.155) is said

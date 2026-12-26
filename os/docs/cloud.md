@@ -3272,10 +3272,9 @@ says `onboarding_page_supported: true` then, and `onboarding_page_version:
 - **done.** `{"page": "done"}`: "You're a skill master now! Keep exploring,
   just say Hey Lamp anytime. Have fun!", once.
 - **The line.** Every line is in `crate::onboarding_page`, one constant
-  each. Handed to the voice's say action (`voice/say` on the bus, which
-  takes `pai-cloud.service` as `pai`; no longer `say.sock`), skill
-  `onboarding-app`, let go after 30 s:
-  as written (`exact`, no chat) for an English owner; as a note said in the
+  each. Asked of `pai-act` as a part's line (`part:app`, contract 0.325),
+  let go after 30 s:
+  as written (no chat) for an English owner; as a note said in the
   person's language otherwise, these lines having no translation. Only
   once nobody is talking and no other line is playing (the say service's
   gates), never waited for here.
@@ -3849,14 +3848,14 @@ adds the key itself (`pai_cloud::hermes_llm`).
   Hermes's are. Shown only in tests
   (`hermes_llm::tests::either_engines_switch_serves_the_forwarder`,
   `hermes_llm::tests::the_product_unit_turns_on_both_switches`).
-- **Receipts** (#10724 step 5): each request answered is said on
-  `cloud/model_calls` after the answer's end: its route (`chat`,
+- **A step of its job:** each request answered is a `model_call` on
+  `agent/step`, said after the answer's end: its route (`chat`,
   `responses`, `messages`, `count_tokens`, `gemini`, `models`, `search`, `other`), the
-  HTTP status written, the body's bytes and the milliseconds; never a body,
+  HTTP status written (`ok`, or `http_429` and the like), the body's bytes and the milliseconds; never a body,
   a query, a token or a key. A 64-receipt queue and one worker
   (`pai_ipc::receipts`, started at pai-cloud's start with its bus) keep
   it off the request's path; without a bus, nothing is said
-  (`hermes_llm::tests::each_answered_request_is_said_on_model_calls_without_its_words`).
+  (`hermes_llm::tests::each_answered_request_is_a_step_without_its_words`).
 - **Where:** `127.0.0.1:7741`, loopback only, and a peer that isn't loopback
   is never answered. 7741 is used by no other lampOS part and by neither of
   Hermes' own ports (8642, 8645).

@@ -31,6 +31,9 @@ Environment=PAI_EARS_CLASSES_MODEL=/opt/pai/ears/models/yamnet.onnx
 # PAI_NOTICING_BY_DEFAULT: its why and rules are its row in docs/switches.md (#7767). The same line in pai-seen,
 # pai-eyes, pai-ears, pai-skills, pai-cloud, pai-setup, lamp-setup-change@ and pai-voice.
 Environment=PAI_NOTICING_BY_DEFAULT=on
+# mic1/audio on the bus for pai-hear (docs/pai-hear.md): a line said while the lamp is silent is read from it. As long as the
+# senses are open, as mic2/audio is, and never written down (the PM's yes on #12964, 26 Dec, 8078792052).
+Environment=PAI_BUS_AUDIO=on
 # mic1's capture level, pinned (#694, 21 Oct): --rise-db 30 and the quiet in docs/ears.md were measured at the C-Media
 # card's `Mic` capture 4 (-8 dB), lamp-4ace's. lamp-75c9 was left at 20 (+8 dB) and its quiet read 16 dB louder,
 # -37.6 against -53.6 at 4. Said once in the journal at each start; a lamp without the card starts ears all the same.

@@ -107,32 +107,7 @@ pub const NEVER_BY_VOICE: &str = " It needs keys added in the app. Never ask for
 /// pai-services, pai-cloud, pai-skills and pai-tasks: `on` only.
 pub const SECRETS_ENVIRONMENT: &str = pai_services::skill_secrets::ENVIRONMENT;
 
-/// Whether `text` carries a value that looks like a key or a token
-/// ([`looks_secret`]): a run outside a link whole, and in a link or a path
-/// (a run with a `/`) each `/`-separated part past its scheme and host,
-/// each split again on `:` (a bot's `bot<id>:<token>`), so a key in a
-/// webhook's or a bot's link is found too. Never says which.
-pub fn carries_secret(text: &str) -> bool {
-    text.split(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.' | ':' | '/')))
-        .any(|run| {
-            if !run.contains('/') {
-                return looks_secret(run);
-            }
-            let path = match run.split_once("://") {
-                Some((_, rest)) => rest.split_once('/').map_or("", |(_, path)| path),
-                None => run,
-            };
-            path.split(['/', ':']).any(looks_secret)
-        })
-}
-
-/// One part that looks like a key or a token: at least 24 of
-/// `A-Z a-z 0-9 _ - . :` with at least four letters and four digits.
-fn looks_secret(part: &str) -> bool {
-    let letters = part.chars().filter(char::is_ascii_alphabetic).count();
-    let digits = part.chars().filter(char::is_ascii_digit).count();
-    part.len() >= 24 && letters >= 4 && digits >= 4
-}
+pub use pai_services::skill_secrets::carries_secret;
 
 /// The most trigger phrases put in the tool's note.
 pub const MOST_TRIGGERS: usize = 8;

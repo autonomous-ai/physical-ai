@@ -4,6 +4,7 @@
 //! the bus: that somebody was heard, from what just happened as `pai-world` lists it.
 pub mod learner;
 pub mod list;
+pub mod night;
 
 use pai_msgs::{WorldEventKind, WorldHappened};
 

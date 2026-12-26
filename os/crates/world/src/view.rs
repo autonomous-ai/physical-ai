@@ -12,12 +12,13 @@ use crate::contract::{
     WorldTouch, WorldTurn, WorldView, to_code,
 };
 use crate::outcome::Outcomes;
+use crate::signals::us;
 use crate::{World, same};
 use pai_msgs::{
-    ActionDone, AirState, BodyGesture, BodyMotors, ConsentState, DoingNow, Faces, HappenedFace,
-    Health, HumanDoingNow, HumanGesture, HumanGestureKind, Level, Light, LightOwner, LightShow,
-    MusicStyle, SpeakingState, SuddenSound, TouchEvent, Voice, WorldDoing, WorldHappened,
-    WorldLight, WorldSignals, WorldState, consent,
+    ActionDone, AirState, BodyGesture, BodyMotors, ConsentState, DoingNow, EyesLight, Faces,
+    HappenedFace, Health, HumanDoingNow, HumanGesture, HumanGestureKind, Level, Light, LightOwner,
+    LightShow, MusicStyle, SeenLight, SpeakingState, SuddenSound, TouchEvent, Voice, WorldDoing,
+    WorldHappened, WorldLight, WorldSignals, WorldState, consent,
 };
 use std::collections::VecDeque;
 
@@ -127,6 +128,13 @@ struct FaceKept {
     guessed: bool,
 }
 
+/// Whether what the eyes see is dark, by their own word, and when they last said so.
+#[derive(Clone, Copy, Debug)]
+struct LightSeen {
+    seen: SeenLight,
+    said_us: u64,
+}
+
 /// Music in the room: its times, and its likeliest styles.
 #[derive(Clone, Debug)]
 struct MusicSeen {
@@ -215,6 +223,8 @@ pub(crate) struct Grown {
     scored_at: Option<u64>,
     /// When the eyes last said a raised hand.
     hand_raised_at: Option<u64>,
+    /// Whether what the eyes see is dark.
+    light_seen: Option<LightSeen>,
     /// When a short sudden sound was last heard.
     sudden_at: Option<u64>,
     /// When a person's words were last heard (`hearing/line`), said to the lamp or not.
@@ -938,6 +948,31 @@ impl World {
         self.grown.hand_raised_at = Some(at_us);
     }
 
+    /// How light the eyes' picture is (`eyes/light`). When it turned is known only while they look
+    /// on: had the camera been shut between, nobody saw it.
+    pub fn eyes_light(&mut self, light: &EyesLight, at_us: u64) {
+        let Some(dark) = light.dark else { return };
+        let looked_on = |said: u64| at_us.saturating_sub(said) <= us(EyesLight::LASTS);
+        let was = self.grown.light_seen.filter(|was| looked_on(was.said_us));
+        let seen = match was.map(|was| was.seen) {
+            Some(was) if was.dark == dark => was,
+            Some(was) => SeenLight {
+                dark,
+                since_us: Some(at_us),
+                before_us: was.since_us,
+            },
+            None => SeenLight {
+                dark,
+                since_us: None,
+                before_us: None,
+            },
+        };
+        self.grown.light_seen = Some(LightSeen {
+            seen,
+            said_us: at_us,
+        });
+    }
+
     /// A sound that rose out of the room's quiet (`ears/sudden`, which says
     /// none while the lamp speaks). Only a short one, as the startle takes
     /// it: a knock, a clap, something dropped, and not a voice beginning or
@@ -1059,6 +1094,32 @@ impl World {
         }
     }
 
+    /// `humans/doing`: taken only while the seen-activity yes holds, as [`Self::doing_now`].
+    pub fn last_seen_doing(&mut self, doing: &pai_msgs::HumanDoing, at_us: u64) {
+        if self.seen_activity(at_us) {
+            self.signals.doing(doing, at_us);
+        }
+    }
+
+    /// `humans/doing_more`: the same.
+    pub fn seen_doing_more(&mut self, doing: &pai_msgs::HumanDoingMore, at_us: u64) {
+        if self.seen_activity(at_us) {
+            self.signals.doing_more(doing, at_us);
+        }
+    }
+
+    /// `humans/posture`: the same.
+    pub fn how_they_sit(&mut self, posture: &pai_msgs::HumanPosture, at_us: u64) {
+        if self.seen_activity(at_us) {
+            self.signals.posture(posture, at_us);
+        }
+    }
+
+    /// When today began, by the lamp's own zone.
+    pub fn today(&mut self, began_us: u64) {
+        self.signals.today(began_us);
+    }
+
     /// Whether the seen-activity yes holds at `now_us`: said, yes, and said
     /// within [`CONSENT_US`].
     fn seen_activity(&self, now_us: u64) -> bool {
@@ -1068,6 +1129,7 @@ impl World {
     }
 
     fn drop_doing(&mut self) {
+        self.signals.doing_gone();
         self.grown.doing_now = None;
         self.grown.doing_since = None;
     }
@@ -1189,8 +1251,42 @@ impl World {
         self.grown.drawn = Some((at_us, light));
     }
 
-    /// `hearing/turn`: a pause begun is news.
+    /// The hearing is gone, or began again: nobody will say what becomes of a line it was at. One whose
+    /// words are there waits for the mind alone.
+    pub fn hearing_gone(&mut self) {
+        let pending = &self.pending;
+        (self.open_lines).hearing_gone(|line| pending.iter().any(|whole| whole == line));
+    }
+
+    /// Which start of the hearing says the turns.
+    pub fn hearing_boot(&mut self, boot: &str) {
+        if self.hearing_boot != boot {
+            boot.clone_into(&mut self.hearing_boot);
+        }
+    }
+
+    /// The start of the hearing that still owes the words of a line that has ended. Another start
+    /// never says them, and says nothing at all before somebody speaks.
+    pub fn owed_by_hearing(&self) -> Option<&str> {
+        let whole = |line: &str| self.pending.iter().any(|pending| pending == line);
+        (self.open_lines.owes_words(whole)).then_some(self.hearing_boot.as_str())
+    }
+
+    /// The mind is gone, or began again: it judges each line once, so nobody will say whom one that
+    /// has ended was for. One still being said the new one judges.
+    pub fn mind_gone(&mut self) {
+        self.open_lines.mind_gone();
+    }
+
+    /// `hearing/turn`: a pause begun is news. The hearing says a line's end again once its words are
+    /// read, and somebody may be in their next one by then: that one is the room's turn.
     pub fn hearing_turn(&mut self, turn: &HearingTurn, at_us: u64) {
+        let open = self.of_a_talk(at_us);
+        self.open_lines.told(turn, open, at_us);
+        if self.open_lines.another_is_said(&turn.line, at_us) {
+            return;
+        }
+        self.signals.turn(turn, at_us);
         let was = self.grown.turn.map(|(_, was)| was.state);
         self.grown.turn = Some((
             at_us,
@@ -1207,6 +1303,10 @@ impl World {
     /// `hearing/line`, once it is over: news when someone was turned to the
     /// lamp as it was said, as the line itself says (`faced`, contract 0.141).
     pub fn hearing_line(&mut self, line: &LineSeen, at_us: u64) {
+        // Its second reading, or the voice telling it again: nobody spoke then.
+        if self.grown.happened.was_heard(&line.line) {
+            return;
+        }
         if line.worded {
             self.grown.spoke(at_us);
         }
@@ -1243,6 +1343,11 @@ impl World {
 
     /// `call/verdict`: whether a line was for the lamp, once it is settled.
     pub fn verdict(&mut self, verdict: &pai_msgs::CallVerdict, at_us: u64) {
+        // One said again for the line's second reading: another line may have been judged since.
+        if verdict.again.is_some() {
+            return;
+        }
+        self.called(verdict, at_us);
         self.judged(verdict, at_us);
         self.grown.happened.judged(verdict);
         self.signals.verdict(verdict);
@@ -1253,6 +1358,7 @@ impl World {
     pub fn forget(&mut self, at_us: u64, told_us: u64) {
         self.grown.happened.forget(at_us);
         self.signals.lines_over(at_us);
+        self.signals.doing_gone();
         // Never later than what was let go of.
         let told_us = told_us.min(at_us);
         // What others wrote says which forget it knows of by memory's own time too.
@@ -1521,6 +1627,10 @@ impl World {
                 .face_at
                 .map(|(at, _)| if in_view { 0 } else { ago(at) }),
             face_at: grown.face_at.filter(|_| !in_view).map(|(_, place)| place),
+            light: grown
+                .light_seen
+                .filter(|light| fresh(light.said_us, us(EyesLight::LASTS)))
+                .map(|light| light.seen),
         };
         let seen = (seen != WorldSeen::default()).then_some(seen);
         let mut view = WorldView {
@@ -1752,11 +1862,12 @@ fn heard_same(a: Option<&WorldHeard>, b: Option<&WorldHeard>) -> bool {
 /// The same was seen: everything but how long ago.
 fn seen_same(a: Option<&WorldSeen>, b: Option<&WorldSeen>) -> bool {
     let kinds = |seen: Option<&WorldSeen>| {
-        seen.map_or((false, false, false), |seen| {
+        seen.map_or((false, false, false, None), |seen| {
             (
                 seen.raised_hand_ms_ago.is_some(),
                 seen.face_ms_ago.is_some(),
                 seen.face_at.is_some(),
+                seen.light,
             )
         })
     };

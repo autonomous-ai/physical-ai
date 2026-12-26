@@ -164,6 +164,99 @@ impl People {
     }
 }
 
+/// The one learned page for a moment, only while that person is alone in view.
+/// The private read runs beside the usual look at who arrived. No step waits for it.
+pub struct Learned {
+    ask: Arc<dyn Fn(String) -> Option<String> + Send + Sync>,
+    mark: Option<(String, u64, String)>,
+    who: Option<String>,
+    note: Option<String>,
+    reading: Option<JoinHandle<Option<String>>>,
+    /// An older read can still finish after a change or forget. Drain it without using it.
+    obsolete: bool,
+}
+
+impl Learned {
+    pub fn new(services: &Bus) -> Self {
+        let services = services.clone();
+        Self::asking(move |id| {
+            let client = Client::new_private_from(
+                &services,
+                memory_page::SERVICE,
+                memory_page::TYPE,
+                "thought",
+                &[crate::day::MEMORY],
+            )
+            .ok()?;
+            Self::read(client, id)
+        })
+    }
+
+    fn read(mut client: Client, id: String) -> Option<String> {
+        let call = format!("thought-learned-{}", pai_bus::monotonic_us());
+        let page = memory_page::Page::LearnedOf(id);
+        let reply = client.call(&call, &page.ask(), crate::day::WAIT).ok()?;
+        crate::day::page_of(&page, &reply)?;
+        Some(pai_mind::learned_note(&pai_mind::bus_door::learned_lines(
+            &reply,
+        )))
+    }
+
+    fn asking(ask: impl Fn(String) -> Option<String> + Send + Sync + 'static) -> Self {
+        Self {
+            ask: Arc::new(ask),
+            mark: None,
+            who: None,
+            note: None,
+            reading: None,
+            obsolete: false,
+        }
+    }
+
+    pub fn forget(&mut self) {
+        self.who = None;
+        self.note = None;
+        self.obsolete = self.reading.is_some();
+    }
+
+    /// Use the whole view, including visitors without ids. A missing page is an empty answer.
+    /// A failed read retries when memory speaks again, as for the opening's pages.
+    pub fn follow(&mut self, world: &Value, heard: Option<&pai_msgs::MemoryPages>) {
+        let who = pai_mind::remembered::alone_in_view(Some(world));
+        let mut changed = self.who != who;
+        if let Some(pages) = heard {
+            let mark = (pages.run.clone(), pages.pages.learned, pages.forgot.clone());
+            if self.mark.as_ref() != Some(&mark) {
+                changed = true;
+                self.mark = Some(mark);
+            }
+        }
+        if changed {
+            self.forget();
+            self.who = who;
+        }
+        if let Some(id) = &self.who
+            && self.reading.is_none()
+            && self.note.is_none()
+            && (changed || heard.is_some() || self.obsolete)
+        {
+            let (ask, id) = (self.ask.clone(), id.clone());
+            self.obsolete = false;
+            self.reading = Some(tokio::task::spawn_blocking(move || ask(id)));
+        }
+    }
+
+    pub async fn ready(&mut self) -> Option<&str> {
+        if self.reading.as_ref().is_some_and(JoinHandle::is_finished) {
+            let reading = self.reading.take().expect("finished");
+            if !self.obsolete {
+                self.note = reading.await.ok().flatten();
+            }
+        }
+        self.note.as_deref().filter(|note| !note.is_empty())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -171,6 +264,156 @@ mod tests {
     use std::sync::Mutex;
 
     const ANA: &str = "p-0123456789abcdef";
+
+    #[tokio::test]
+    async fn the_stream_asks_for_the_same_page_and_words_as_the_talker() {
+        use memory_page::{Page, SERVICE, TYPE};
+        use pai_bus::Writer;
+        use pai_bus::service::{Caller, Server};
+        let root = tempfile::Builder::new()
+            .prefix("tl")
+            .tempdir_in("/tmp")
+            .unwrap();
+        let bus = Bus::new(root.path()).unwrap();
+        let caller = |unit: &str| Caller {
+            pid: std::process::id(),
+            uid: 0,
+            unit: Some(unit.to_owned()),
+        };
+        let mut server = Server::bind_private_for_test(
+            &bus,
+            SERVICE,
+            TYPE,
+            "memory",
+            &[Writer::new("pai-thought.service", "root")],
+            caller("pai-thought.service"),
+        )
+        .unwrap();
+        let service = std::thread::spawn(move || {
+            for text in ["- Likes tea.", "- Likes coffee."] {
+                let req = server.recv(Duration::from_secs(3)).unwrap().unwrap();
+                assert_eq!(req.body, Page::LearnedOf(ANA.into()).ask());
+                server
+                    .reply(req, Ok(json!({"page":"learned","text":text})))
+                    .unwrap();
+            }
+        });
+        const NAMED: &[Writer] = &[Writer::new("pai-memory.service", "root")];
+        let mut list = Learned::asking(move |id| {
+            let client = Client::new_private_from_naming(
+                &bus,
+                SERVICE,
+                TYPE,
+                "thought",
+                NAMED,
+                Box::new(move |_| Some(caller("pai-memory.service"))),
+            )
+            .unwrap();
+            Learned::read(client, id)
+        });
+        let world = json!({"people":[{"person":ANA}]});
+        for (n, text) in [(1, "Likes tea."), (2, "Likes coffee.")] {
+            let began = std::time::Instant::now();
+            list.follow(&world, Some(&mark(n)));
+            let first = finish(&mut list).await.unwrap();
+            let elapsed = began.elapsed();
+            assert_eq!(first, pai_mind::learned_note(&[text.into()]));
+            let began = std::time::Instant::now();
+            list.follow(&world, None);
+            assert_eq!(list.ready().await, Some(first.as_str()));
+            eprintln!(
+                "list {n} through private bus {elapsed:?}, reused {:?}",
+                began.elapsed()
+            );
+        }
+        service.join().unwrap();
+    }
+
+    fn mark(learned: u64) -> pai_msgs::MemoryPages {
+        pai_msgs::MemoryPages {
+            run: "a".into(),
+            forgot: "1".into(),
+            pages: pai_msgs::PageCounts {
+                learned,
+                ..Default::default()
+            },
+            at_us: 1,
+        }
+    }
+
+    async fn finish(list: &mut Learned) -> Option<String> {
+        tokio::time::timeout(Duration::from_secs(3), async {
+            while list.reading.as_ref().is_some_and(|ask| !ask.is_finished()) {
+                tokio::task::yield_now().await;
+            }
+            list.ready().await.map(str::to_owned)
+        })
+        .await
+        .unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_persons_list_follows_only_them_and_the_latest_correction() {
+        let alone = json!({"people":[{"person":ANA}]});
+        let mut list = Learned::asking({
+            let replies = Mutex::new(vec![None, Some("corrected".into()), Some("first".into())]);
+            move |id| {
+                assert_eq!(id, ANA);
+                replies.lock().unwrap().pop().unwrap()
+            }
+        });
+        list.follow(&alone, Some(&mark(1)));
+        assert_eq!(finish(&mut list).await.as_deref(), Some("first"));
+        list.follow(&alone, Some(&mark(1)));
+        assert!(list.reading.is_none());
+        assert_eq!(list.ready().await, Some("first"));
+        list.follow(&alone, Some(&mark(2)));
+        assert_eq!(finish(&mut list).await.as_deref(), Some("corrected"));
+        list.follow(
+            &json!({"people":[{"person":ANA}, {"track":"visitor"}]}),
+            None,
+        );
+        assert_eq!(list.ready().await, None);
+        list.follow(&json!({"people":[{"track":"visitor"}]}), None);
+        assert!(list.reading.is_none());
+        list.follow(&alone, None);
+        assert_eq!(
+            finish(&mut list).await,
+            None,
+            "a failed read has no fallback"
+        );
+        list.follow(&alone, None);
+        assert!(list.reading.is_none(), "wait for memory before retrying");
+    }
+
+    #[tokio::test]
+    async fn a_late_answer_cannot_cross_a_change_of_person_or_a_forget() {
+        const BEN: &str = "p-00000000000000bb";
+        let alone = |id| json!({"people":[{"person":id}]});
+        for next in [ANA, BEN] {
+            let (release, wait) = std::sync::mpsc::channel();
+            let wait = Mutex::new(Some(wait));
+            let mut list = Learned::asking(move |id| {
+                if let Some(wait) = wait.lock().unwrap().take() {
+                    assert_eq!(id, ANA);
+                    wait.recv_timeout(Duration::from_secs(3)).unwrap();
+                    return Some("obsolete".into());
+                }
+                assert_eq!(id, next);
+                Some("fresh".into())
+            });
+            list.follow(&alone(ANA), None);
+            assert_eq!(list.ready().await, None, "the read cannot hold up the step");
+            if next == ANA {
+                list.forget();
+            }
+            list.follow(&alone(next), None);
+            release.send(()).unwrap();
+            assert_eq!(finish(&mut list).await, None);
+            list.follow(&alone(next), None);
+            assert_eq!(finish(&mut list).await.as_deref(), Some("fresh"));
+        }
+    }
 
     fn of(about: &str) -> MemoryOfPerson {
         MemoryOfPerson {

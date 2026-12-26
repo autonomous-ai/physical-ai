@@ -62,7 +62,7 @@ pub const RECOVERING: &str = "recovering";
 /// so it is only ever [`RECORDING_OPENED`], recorded at build time in the
 /// lamp's own voice; this is its transcript. Under 10 s, so any loader
 /// takes the clip.
-pub const SAY_OPENED: &str = "I can't reach my Wi-Fi, so I've opened setup. I'll keep trying it, or set my Wi-Fi again in the app.";
+pub const SAY_OPENED: &str = pai_msgs::setup_lines::WIFI_RECOVERING;
 /// [`SAY_OPENED`]'s recording, by the name the say service takes, the
 /// failure notice `wifi_recovering` (`docs/failure-notices.md`).
 pub const RECORDING_OPENED: &str = "wifi_recovering";

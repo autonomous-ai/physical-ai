@@ -424,7 +424,7 @@ pub struct WorldTurn {
 /// `world/state` with Brain v3's additions: today's [`WorldState`], and
 /// beside it the people, whether someone is here, their line, the lamp itself, the touch, the air
 /// and the holds, each absent until `pai-world` fills it. The same topic,
-/// type and declaration as [`WorldState`]. The words are in `happened` and `memory` alone, which
+/// type and declaration as [`WorldState`]. The words are in `happened` and `signals.line` alone, which
 /// stay on the lamp, as `signals` does.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WorldView {
@@ -540,6 +540,23 @@ pub struct WorldSeen {
     /// tell which way they went (contract 0.115). Absent while one is in view.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub face_at: Option<WorldPlace>,
+    /// Whether what its eyes see is dark (contract 0.301). Absent while they don't look.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub light: Option<SeenLight>,
+}
+
+/// Whether what the eyes see is dark, by their own word (`eyes/light`'s `dark`), and since when, as
+/// far as they saw it turn. It is the picture that is dark, not always the room.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SeenLight {
+    pub dark: bool,
+    /// When it turned so. Absent when the eyes didn't see it turn: it was so when they began to
+    /// look, and nobody knows since when.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since_us: Option<u64>,
+    /// When it had turned the other way before that. Absent when they didn't see that one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before_us: Option<u64>,
 }
 
 impl WorldSeen {
@@ -559,7 +576,7 @@ impl WorldView {
     pub const NEWS_MOST: usize = 200;
     /// The field of `self` that stays on the lamp, as a dotted path.
     pub const FELT: &str = "self.mood.felt";
-    /// The parts that stay on the lamp whole: the words, the memory, and what the senses said.
+    /// The parts that stay on the lamp whole: the words, and what the senses said.
     pub const HAPPENED: &str = "happened";
     /// Memory's id for each of the people ([`WorldPerson::person`]).
     pub const PERSON: &str = "people.person";
@@ -567,7 +584,6 @@ impl WorldView {
     pub const FACE: &str = "people.face";
     /// Which line the one attended to says ([`WorldFocus::line`]).
     pub const FOCUS_LINE: &str = "focus.line";
-    pub const MEMORY: &str = "memory";
     pub const SIGNALS: &str = "signals";
     /// The timers and reminders still to come (contract 0.189): what people asked for, in their words.
     pub const TIMERS: &str = "self.timers";
@@ -582,7 +598,6 @@ impl WorldView {
         use std::borrow::Cow;
         let private = [
             Self::HAPPENED,
-            Self::MEMORY,
             Self::SIGNALS,
             Self::PERSON,
             Self::FACE,

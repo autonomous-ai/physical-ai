@@ -6,22 +6,24 @@ use alsa::{
     Direction, ValueOr,
     pcm::{Access, Format, HwParams, PCM},
 };
-use pai_bus::{Bus, Message, Notice, Subscriber};
+use pai_bus::{Bus, Message, Notice, Subscriber, service::Server};
 #[cfg(target_os = "linux")]
 use pai_ears::{BLOCK, RATE};
 use pai_ears::{
     Settings,
-    classes::Classified,
+    classes::{Classified, Model},
     privacy::{Capture, CaptureOwner, Emission, PublicationGate, SensesGate},
+    somebody,
 };
 use pai_msgs::{
-    Audio, Diagnostic, GateSenses, Level, RoomSound, SoundClasses, SuddenSound, Voice, VoiceState,
+    Audio, Diagnostic, GateSenses, Level, RoomSound, Somebody, SoundClasses, SuddenSound, Voice,
+    VoiceState,
 };
 use std::{
     io,
     path::Path,
     sync::{
-        Arc,
+        Arc, OnceLock,
         atomic::{AtomicBool, Ordering},
         mpsc::{self, Receiver, SyncSender, TryRecvError, TrySendError},
     },
@@ -509,16 +511,15 @@ impl RoomSoundsYes {
 /// thread, never on capture or the pump; capture only offers blocks. On a
 /// lamp with no slide (`route`, `PAI_PRIVACY_CONTROLS=no-slide`) only while
 /// the person's yes (`yes`, asked every `YES_EVERY_US`) holds (the lead's
-/// decision, First on #1722 at 07:33): with none, the thread loads no model
-/// and capture's blocks are refused before anything is copied; a yes starts
-/// it, the first loading the model, and a no drops its window, says
-/// `privacy` and waits for the next, all with no restart. On no route but
+/// decision, First on #1722 at 07:33): with none, capture's blocks are
+/// refused before anything is copied; a yes starts it, and a no drops its
+/// window, says `privacy` and waits for the next, all with no restart. On no route but
 /// `on` and `no-slide`: no thread, no model, no handoff for capture and no
 /// publisher for the pump.
 fn start_classes(
     route: Option<&str>,
     yes: impl FnOnce() -> RoomSoundsYes,
-    model: Option<String>,
+    model: Arc<OneModel>,
     shared: &Arc<Shared>,
 ) -> io::Result<(
     Option<pai_ears::classes::Handoff>,
@@ -545,7 +546,6 @@ fn start_classes(
     thread::Builder::new()
         .name("ears-classes".into())
         .spawn(move || {
-            let mut loaded = None;
             let mut said_yes = None;
             loop {
                 if worker_shared.stop.load(Ordering::Acquire) {
@@ -569,21 +569,14 @@ fn start_classes(
                     said_yes = Some(true);
                     log("a yes to room sounds: the classifier runs");
                 }
-                // Loaded at the first yes, and kept after.
-                let scorer = loaded.get_or_insert_with(|| {
-                    pai_ears::classes::model_from(model.as_deref())
-                        .inspect_err(|error| log(&format!("ears/classes says invalid_model: {error}")))
-                        .ok()
-                });
+                let scorer = model.get();
                 intake.admit(true);
                 let ended = pai_ears::classes::serve(
                     &intake,
                     &worker_shared.publication,
                     &worker_shared.stop,
                     pai_ipc::monotonic_us,
-                    scorer
-                        .as_ref()
-                        .map(|model| |features: &[f32]| model.score(features)),
+                    scorer.map(|model| |features: &[f32]| model.score(features)),
                     |classified| {
                         // A stalled pump drops results; they would go stale.
                         let _ = send_classes.try_send(classified);
@@ -600,6 +593,68 @@ fn start_classes(
         "ears/classes scores mic1 locally; at most one patch of one capture era (under 2 s) is held in memory, none written",
     );
     Ok((Some(handoff), Some(receive_classes)))
+}
+
+/// The one model of [`start_classes`]' thread and [`start_somebody`]'s, loaded by whichever needs it
+/// first and kept after.
+struct OneModel {
+    path: Option<String>,
+    loaded: OnceLock<Option<Model>>,
+}
+
+impl OneModel {
+    fn new(path: Option<String>) -> Arc<Self> {
+        Arc::new(Self {
+            path,
+            loaded: OnceLock::new(),
+        })
+    }
+
+    fn get(&self) -> Option<&Model> {
+        self.loaded
+            .get_or_init(|| {
+                pai_ears::classes::model_from(self.path.as_deref())
+                    .inspect_err(|error| log(&format!("ears/classes says invalid_model: {error}")))
+                    .ok()
+            })
+            .as_ref()
+    }
+}
+
+/// How long a wait for a call lasts before the stop is looked at again.
+const STOP_SEEN: Duration = Duration::from_secs(1);
+/// The pause after a call that could not be received or answered, so that a broken socket never
+/// keeps the thread spinning.
+const AFTER_A_FAULT: Duration = Duration::from_millis(100);
+
+/// `ears/somebody` on a thread of its own, so that a long line's sound never holds up the room's:
+/// answered only while the microphones are open. It needs no yes to room sounds, so its model is
+/// loaded without one: it is given what the hearing took as a line, never the room, and keeps
+/// nothing (the PM on #12964, 26 Dec 08:14).
+fn start_somebody(bus: &Bus, model: Arc<OneModel>, shared: Arc<Shared>) -> io::Result<()> {
+    let mut server = Server::bind_private(
+        bus,
+        Somebody::SERVICE,
+        Somebody::TYPE,
+        NAME,
+        Somebody::CALLERS,
+    )?;
+    thread::Builder::new()
+        .name("ears-somebody".into())
+        .spawn(move || {
+            let frontend = pai_ears::classes::Frontend::new();
+            let model = model.get();
+            while !shared.stop.load(Ordering::Acquire) {
+                let open = || shared.publication.live(pai_ipc::monotonic_us());
+                if let Err(error) =
+                    somebody::serve_one(&mut server, &frontend, model, open, STOP_SEEN)
+                {
+                    log(&format!("{}: {error}", Somebody::SERVICE));
+                    thread::sleep(AFTER_A_FAULT);
+                }
+            }
+        })?;
+    Ok(())
 }
 
 /// How long the route may go with no open word from the gate before it is
@@ -695,12 +750,18 @@ pub(super) fn run(arguments: &Arguments) -> io::Result<()> {
     });
     let (send_input, input) = mpsc::sync_channel(CAPACITY);
     let (output, receive_output) = mpsc::sync_channel(CAPACITY);
+    let model = OneModel::new(pai_env::var("PAI_EARS_CLASSES_MODEL").ok());
     let (classes, receive_classes) = start_classes(
         pai_env::var("PAI_PRIVACY_CONTROLS").ok().as_deref(),
         || room_sounds_yes(&arguments.device, &bus),
-        pai_env::var("PAI_EARS_CLASSES_MODEL").ok(),
+        model.clone(),
         &shared,
     )?;
+    if classes.is_some()
+        && let Err(error) = start_somebody(&bus, model, shared.clone())
+    {
+        log(&format!("{} isn't served: {error}", Somebody::SERVICE));
+    }
     let pump_shared = shared.clone();
     let worker = thread::Builder::new()
         .name("ears-privacy-bus".into())
@@ -863,8 +924,13 @@ mod tests {
     fn classes_start_nothing_off_their_routes() {
         let shared = Arc::new(Shared::new(false));
         for route in [None, Some("off"), Some("ON")] {
-            let (handoff, receiver) =
-                start_classes(route, || panic!("asked for a yes"), None, &shared).unwrap();
+            let (handoff, receiver) = start_classes(
+                route,
+                || panic!("asked for a yes"),
+                OneModel::new(None),
+                &shared,
+            )
+            .unwrap();
             assert!(handoff.is_none() && receiver.is_none(), "{route:?}");
         }
         assert_eq!(
@@ -899,7 +965,7 @@ mod tests {
         let (handoff, receiver) = start_classes(
             Some("no-slide"),
             || RoomSoundsYes::Topic(follow),
-            None,
+            OneModel::new(None),
             &shared,
         )
         .unwrap();

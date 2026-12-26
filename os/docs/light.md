@@ -1,9 +1,8 @@
 # pai-light: which light the ring shows at rest
 
 `pai-light` (`crates/light`) takes every light asked of the lamp and settles
-which one its ring shows while the lamp rests. The voice draws it. It is the
-first step of the ring's move out of the voice ([brain-v3.md](brain-v3.md)):
-`pai-light` decides, and the voice still holds the SPI.
+which one its ring shows while the lamp rests. It draws the ring too
+("Who draws the ring" below).
 
 | | Topic | What |
 |---|---|---|
@@ -19,8 +18,52 @@ first step of the ring's move out of the voice ([brain-v3.md](brain-v3.md)):
 | out | `robot/outcome` | how each request with an `id`, and each `light/call`, ended, once |
 | out | `act/progress` | the same end, by the same call; and before it `started`, once, as the ring first shows the light |
 
-It has no ring, motor, camera, microphone or speaker of its own, and it keeps
-nothing on disk.
+It has no motor, camera, microphone or speaker of its own.
+
+## Who draws the ring
+
+`pai-light` does, with `--draws CEILING` in its unit (contract 0.285), or it
+stays dark. The ring never has two writers:
+
+- Its unit says `Conflicts=pai-voice.service`: the old voice, which drew the
+  ring before, can't run beside it. `arm.py` puts the two on a test lamp only
+  one in place of the other (`--new-voice`).
+- Each start of it opens the ring like an eye: its unit wants
+  `pai-waking.service`, whose face shows until `pai-light` asks for the ring
+  ([ring-choreography.md](ring-choreography.md), "The waking face").
+- While something else has the ring's device, `pai-light` says so once, asks
+  again each second and draws nothing.
+
+What it draws (`crates/light/src/ring.rs`):
+
+| The lamp | The ring | From |
+|---|---|---|
+| rests, listens or thinks | its own light, as settled below | `light/show`, read by the loop |
+| is spoken to and can't reach the internet | the offline breath | `hearing/turn`, `robot/online` |
+| speaks | the speaking face, as loud as its voice sounds | `voice/state`, `speaker/played` |
+| has its privacy slide closed | the red breath, or the look the person chose | `gate/senses`, `why: "slide"` |
+| was put to sleep | the person's light, else the asleep face | `gate/senses`, `why: "put_to_sleep"` |
+| is muted another way, or the gate says nothing | dark; on a lamp without a slide the asleep face | `gate/senses` |
+
+- **The gate's word lasts as long as it says** (`GateSenses::LASTS`). Without a
+  newer one no light says that the lamp hears.
+- **It has a thread of its own,** so that a slow write to the ring never holds
+  up an ask. If that thread dies the program ends too, and systemd starts it
+  again. While the ring isn't drawn, `diagnostics` says so.
+- **It keeps the person's light** in `/var/lib/pai/light`, where the voice did.
+- **What it can open.** It runs as `pai`, with one right more
+  (`CAP_DAC_OVERRIDE`), as the ring's device, that folder and the waking
+  face's socket are root's. Of `/etc`, `/run` and `/var/lib` it sees only what
+  it uses, and of the devices only the ring's.
+- **A press on the button** (`controls/touch_state`) is felt as a hand on the
+  head is: the ring warms and brightens at once and fades again, however short
+  the press. The two brightest lights have no room for more, so for either
+  touch they turn amber or white for that moment, whichever is farther from
+  their own colour.
+- **Not there yet:** the point that goes round while it thinks, as
+  `pai-expression` learns that from the old voice's `voice/state`; and the
+  listening face on a tap's "hm?", which nobody says on the bus without the
+  old voice.
 
 ## Which light wins
 

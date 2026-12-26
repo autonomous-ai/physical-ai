@@ -8,12 +8,13 @@ use crate::contract::{
 use pai_bus::{Message, Notice, Subscriber, monotonic_us};
 use pai_msgs::{
     ActProgress, ActTurn, ActionDone, AirState, Bodies, BodyGesture, BodyMotors, BodyNow,
-    CallVerdict, ConsentState, ControlGesture, ControlsState, ExpressionState, Faces, FacesAged,
-    GateSenses, Hand, HeadPet, Health, HearingLine, HumanDoingNow, HumanFamiliar, HumanGesture,
-    Light, LightShow, MemoryForgot, MemoryForgotOne, MindState, NameHeard, RoomActivity,
-    RoomPresence, SaidLine, ScheduleDue, ScheduleNext, SetupMeeting, SetupZone, SoundClasses,
-    Speech, StoodUp, StopHeard, SuddenSound, TalkState, TaskSignIn, TaskStatus, TasksProgress,
-    TouchEvent, TouchState, VoiceMute, VoiceNow, VoicePlayout, VoiceState,
+    CallVerdict, ConsentState, ControlGesture, ControlsState, ExpressionState, EyesLight, Faces,
+    FacesAged, GateSenses, Hand, HeadPet, Health, HearingLine, HumanDoing, HumanDoingMore,
+    HumanDoingNow, HumanFamiliar, HumanGesture, HumanPosture, Light, LightShow, MemoryForgot,
+    MemoryForgotOne, MindState, NameHeard, RoomActivity, RoomPresence, SaidLine, ScheduleDue,
+    ScheduleNext, SetupMeeting, SetupZone, SoundClasses, SpeakerPlayed, Speech, StoodUp, StopHeard,
+    SuddenSound, TalkState, TaskSignIn, TaskStatus, TasksProgress, TouchEvent, TouchState,
+    VoiceMute, VoiceNow, VoicePlayout, VoiceState,
 };
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -39,9 +40,6 @@ pub enum Input {
     Familiar,
     Presence,
     /// The first sign of the lamp's name, while it is still being said.
-    NameRising,
-    /// `name/nearing`: something like the name, from its first sign (contract 0.259).
-    NameNearing,
     NameHeard,
     /// The slide, and a press that says stop.
     Controls,
@@ -65,6 +63,7 @@ pub enum Input {
     Said,
     Line,
     Playout,
+    Played,
     Mute,
     Senses,
     Tasks,
@@ -111,6 +110,12 @@ pub enum Input {
     /// Brain v3: `humans/doing_now`, for `open` and `world/doing` only
     /// (contract 0.5, #10529).
     DoingNow,
+    /// `humans/doing`: when the one at the desk was last seen drinking, eating or on a break, for
+    /// `signals.desk` alone (contract 0.314).
+    Doing,
+    /// `humans/doing_more` and `humans/posture`, for the same.
+    DoingMore,
+    HowTheySit,
     /// `setup/zone`: the time zone a person gave the lamp.
     Zone,
     /// `setup/meeting`: what a new lamp has met.
@@ -139,6 +144,8 @@ pub enum Input {
     HandRaised,
     /// Brain v3: `ears/sudden`, a sound that rose out of the room's quiet.
     Sudden,
+    /// Brain v3: `eyes/light`, whether what the eyes see is dark (contract 0.301).
+    EyesLight,
     /// Brain v3: `light/show`, the light at rest and who asked for it, from
     /// `pai-light` alone (contract 0.115).
     LightShow,
@@ -149,13 +156,11 @@ pub enum Input {
 }
 
 impl Input {
-    pub const ALL: [Input; 62] = [
+    pub const ALL: [Input; 65] = [
         Input::Faces,
         Input::Bodies,
         Input::Familiar,
         Input::Presence,
-        Input::NameNearing,
-        Input::NameRising,
         Input::NameHeard,
         Input::Controls,
         Input::Press,
@@ -171,6 +176,7 @@ impl Input {
         Input::Said,
         Input::Line,
         Input::Playout,
+        Input::Played,
         Input::Mute,
         Input::Senses,
         Input::Tasks,
@@ -197,6 +203,9 @@ impl Input {
         Input::GateHold,
         Input::Focus,
         Input::DoingNow,
+        Input::Doing,
+        Input::DoingMore,
+        Input::HowTheySit,
         Input::Zone,
         Input::Meeting,
         Input::Next,
@@ -210,6 +219,7 @@ impl Input {
         Input::Answers,
         Input::HandRaised,
         Input::Sudden,
+        Input::EyesLight,
         Input::LightShow,
         Input::LightDrawn,
         Input::LightState,
@@ -230,10 +240,11 @@ impl Input {
             Input::Turns if cfg!(target_os = "linux") => Some(ActTurn::WRITERS),
             Input::Progress if cfg!(target_os = "linux") => Some(ActProgress::WRITERS),
             Input::StopHeard if cfg!(target_os = "linux") => Some(StopHeard::WRITERS),
+            Input::Played if cfg!(target_os = "linux") => Some(SpeakerPlayed::WRITERS),
             Input::Camera if cfg!(target_os = "linux") => Some(GateSenses::WRITERS),
             Input::Mind if cfg!(target_os = "linux") => Some(MindState::WRITERS),
-            Input::Senses if cfg!(target_os = "linux") => Some(GateSenses::WRITERS),
             Input::Talk if cfg!(target_os = "linux") => Some(TalkState::WRITERS),
+            Input::Senses if cfg!(target_os = "linux") => Some(GateSenses::WRITERS),
             _ => None,
         }
     }
@@ -263,6 +274,9 @@ impl Input {
             Input::ForgotOne => (MemoryForgotOne::TOPIC, MemoryForgotOne::TYPE),
             Input::Mood => (ExpressionState::TOPIC, ExpressionState::TYPE),
             Input::DoingNow => (HumanDoingNow::TOPIC, HumanDoingNow::TYPE),
+            Input::Doing => (HumanDoing::TOPIC, HumanDoing::TYPE),
+            Input::DoingMore => (HumanDoingMore::TOPIC, HumanDoingMore::TYPE),
+            Input::HowTheySit => (HumanPosture::TOPIC, HumanPosture::TYPE),
             Input::Zone => (SetupZone::TOPIC, SetupZone::TYPE),
             Input::Meeting => (SetupMeeting::TOPIC, SetupMeeting::TYPE),
             Input::Next => (ScheduleNext::TOPIC, ScheduleNext::TYPE),
@@ -277,6 +291,7 @@ impl Input {
             Input::Hand => (Hand::TOPIC, Hand::TYPE),
             Input::HandRaised => (HumanGesture::TOPIC, HumanGesture::TYPE),
             Input::Sudden => (SuddenSound::TOPIC, SuddenSound::TYPE),
+            Input::EyesLight => (EyesLight::TOPIC, EyesLight::TYPE),
             Input::LightShow => (LightShow::TOPIC, LightShow::TYPE),
             Input::LightDrawn => (LIGHT_DRAWN, Light::TYPE),
             Input::LightState => (Light::TOPICS[1], Light::TYPE),
@@ -294,13 +309,12 @@ impl Input {
             Input::Pat => (HeadPet::TOPIC, HeadPet::TYPE),
             Input::Familiar => (HumanFamiliar::TOPIC, HumanFamiliar::TYPE),
             Input::Presence => (RoomPresence::TOPIC, RoomPresence::TYPE),
-            Input::NameRising => (NameHeard::RISING_TOPIC, NameHeard::TYPE),
-            Input::NameNearing => (NameHeard::NEARING_TOPIC, NameHeard::TYPE),
             Input::NameHeard => (NameHeard::TOPIC, NameHeard::TYPE),
             Input::VoiceState => (VoiceState::TOPIC, VoiceState::TYPE),
             Input::Said => (Speech::TOPICS[1], Speech::TYPE),
             Input::Line => (SaidLine::TOPIC, SaidLine::TYPE),
             Input::Playout => (VoicePlayout::TOPIC, VoicePlayout::TYPE),
+            Input::Played => (SpeakerPlayed::TOPIC, SpeakerPlayed::TYPE),
             Input::Mute => (VoiceMute::GATE_TOPIC, VoiceMute::TYPE),
             Input::Senses => (GateSenses::TOPIC, GateSenses::TYPE),
             Input::Tasks => (TaskStatus::TOPIC, TaskStatus::TYPE),
@@ -374,6 +388,10 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
     if message.publisher_restarted && input == Input::VoiceState {
         world.voice_gone(at);
     }
+    // A mind begun again too fast to have been gone: it says how its talk stands each second.
+    if message.publisher_restarted && matches!(input, Input::Talk | Input::Verdict) {
+        world.mind_gone();
+    }
     let read = match input {
         Input::Senses => return senses(world, message, clock, counts),
         Input::Faces => message.parse::<FacesAged>().map(|v| {
@@ -394,12 +412,6 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
                 world.signals.controls(&v, at);
             }
         }),
-        Input::NameRising => message
-            .parse::<NameHeard>()
-            .map(|v| world.signals.name(&v, false, at)),
-        Input::NameNearing => message
-            .parse::<NameHeard>()
-            .map(|v| world.signals.nearly_name(&v, at)),
         Input::Familiar => message
             .parse::<HumanFamiliar>()
             .map(|v| world.familiar(&v, at)),
@@ -407,8 +419,7 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
             .parse::<RoomPresence>()
             .map(|v| world.presence(&v, at)),
         Input::NameHeard => message.parse::<NameHeard>().map(|v| {
-            world.signals.name(&v, true, at);
-            world.name_heard(at);
+            world.signals.name(&v, at);
         }),
         Input::VoiceState => message
             .parse::<VoiceState>()
@@ -418,6 +429,11 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
         Input::Playout => message
             .parse::<VoicePlayout>()
             .map(|v| world.playout(&v, at)),
+        Input::Played => message.parse::<SpeakerPlayed>().map(|v| {
+            if v.check().is_ok() {
+                world.played(&v, at);
+            }
+        }),
         Input::Mute => message.parse::<VoiceMute>().map(|v| {
             world.signals.mute(&v, at);
             world.mute(&v, at);
@@ -509,13 +525,16 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
         Input::HandRaised => message
             .parse::<HumanGesture>()
             .map(|v| world.gesture_seen(&v, at)),
+        Input::EyesLight => message
+            .parse::<EyesLight>()
+            .map(|v| world.eyes_light(&v, at)),
         Input::Sudden => message.parse::<SuddenSound>().map(|v| {
             world.signals.sudden(&v, at);
             eprintln!("pai-world: a sudden sound: {}", world.sudden(&v, at));
         }),
         // Said by the voice (`pai-voice`'s `hearing.rs`).
         Input::HearingTurn => message.parse::<HearingTurn>().map(|v| {
-            world.signals.turn(&v, at);
+            world.hearing_boot(&message.header.boot);
             world.hearing_turn(&v, at);
         }),
         Input::HearingLine => message
@@ -558,6 +577,19 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
         Input::DoingNow => message
             .parse::<HumanDoingNow>()
             .map(|v| world.doing_now(&v, at)),
+        Input::Doing => message.parse::<HumanDoing>().map(|v| {
+            if v.check().is_ok() {
+                world.last_seen_doing(&v, at);
+            }
+        }),
+        Input::DoingMore => message
+            .parse::<HumanDoingMore>()
+            .map(|v| world.seen_doing_more(&v, at)),
+        Input::HowTheySit => message.parse::<HumanPosture>().map(|v| {
+            if v.check().is_ok() {
+                world.how_they_sit(&v, at);
+            }
+        }),
         Input::Zone => message.parse::<SetupZone>().map(|v| {
             if v.check().is_ok() {
                 world.zone(v);
@@ -658,6 +690,8 @@ pub fn gone(world: &mut World, input: Input, now_us: u64) {
     match input {
         Input::VoiceState => world.voice_gone(now_us),
         Input::Camera => world.signals.camera_gone(),
+        Input::HearingTurn => world.hearing_gone(),
+        Input::Verdict | Input::Talk => world.mind_gone(),
         _ => {}
     }
 }
@@ -725,7 +759,13 @@ pub fn look_on(
             .rev()
             .find(|notice| matches!(notice, Notice::SourceGone | Notice::SourceBack))
             == Some(Notice::SourceGone);
-        if gone_now {
+        // A hearing begun again too fast to have been gone, in the middle of a line.
+        let another = input == Input::HearingTurn
+            && ready.is_none()
+            && world.owed_by_hearing().is_some_and(|owes| {
+                (subscriber.sources()).is_ok_and(|all| all.iter().all(|one| one.boot != owes))
+            });
+        if gone_now || another {
             gone(world, input, now().0);
         }
     }

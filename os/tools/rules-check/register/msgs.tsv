@@ -1,8 +1,11 @@
+msgs/agent_step.rs AGENT_STEP_MOST_AGENT_BYTES	plumbing	an agent's id is a UUID or Harness's cloud id: longer is no id, and is left out
+msgs/agent_step.rs AGENT_STEP_MOST_NAME_BYTES	plumbing	a tool's plain name: longer is more than a name, and is left out, never cut
 msgs/arbitration.rs Claim::SOURCE_MOST	plumbing	The longest name an asker may have in a claim: the check's own 64, now named so that pai-act checks a name the same way.
 msgs/arbitration.rs DrawnLight::LEAST_STEP_MS	plumbing	a drawn light's shortest step, as a drawn move's
 msgs/arbitration.rs DrawnLight::MOST_FRAMES	plumbing	the most frames that go in one message of the bus with all 32 pixels drawn
 msgs/arbitration.rs DrawnLight::MOST_MS	plumbing	as long as a claim may hold (Claim::MOST_US)
 msgs/arbitration.rs LightPattern::CIRCLE_DEFAULT_MS	signal	the pace of the point that says the lamp thinks, as the ring has always drawn it
+msgs/brain_act.rs ActAskReply::PARTS	plumbing	the names of set-up's own units, which may ask to have something said and nothing else
 msgs/brain_act.rs ActAskReply::TURNS	plumbing	the contract's codes for what became of an ask
 msgs/brain_act.rs ActNow::EVERY	plumbing	how often the topic is said
 msgs/brain_act.rs ActNow::LASTS	plumbing	how long a message is good for once its writer is gone
@@ -11,6 +14,7 @@ msgs/brain_asks.rs BodyMoveRequest::WORDS	plumbing	The words a step may ask the 
 msgs/brain_asks.rs TalkPiece::MOST_BYTES	plumbing	The size limit of one piece on the bus, as any voice/say's; a longer text goes in more pieces
 msgs/brain_happened.rs WorldHappened::ENTRIES_MOST	plumbing	a bound on the message's size: past it the oldest entry goes
 msgs/brain_happened.rs WorldHappened::WORDS_MOST	plumbing	a bound on the message's size, in bytes of words: past it the oldest entry goes
+msgs/brain_thought.rs ActRequest::FILE_MOST	plumbing	a bound on the message's size, in bytes of a recording's path
 msgs/brain_thought.rs ActRequest::POSES	plumbing	The names of the poses the body can hold for an asker; one it doesn't have is refused.
 msgs/brain_thought.rs MindState::EVERY	plumbing	how often the topic is said
 msgs/brain_thought.rs MindState::LASTS	plumbing	how long a message is good for once its writer is gone
@@ -31,6 +35,7 @@ msgs/brain_world.rs GateSenses::EVERY	plumbing	How often the gate's word is said
 msgs/changed.rs EVERY	plumbing	how often the topics here are said, beside on a change
 msgs/changed.rs MemoryPages::EVERY	plumbing	how often the topic is said
 msgs/changed.rs SkillsChanged::EVERY	plumbing	how often the topic is said
+msgs/eyes_light.rs EyesLight::LASTS	plumbing	the lifespan `eyes/light` has always been declared with, by name, so that the reader and the writer have one
 msgs/faced.rs FACED_BEFORE_US	plumbing	looks are 250 to 600 ms apart, so a short line still has one; moved from pai-world's view.rs
 msgs/faced.rs FACED_KEPT	plumbing	a bound on memory: the looks kept; moved from pai-world's view.rs
 msgs/head_settle.rs CAMERA_TURN	signal	how far a turn moves the camera's picture, as measured on four lamps; it was `pai-body`'s `PRODUCT_TURN`, and the eyes use it too
@@ -61,10 +66,14 @@ msgs/schedule.rs ScheduleNext::MOST	plumbing	a bound on the message, as every li
 msgs/setting.rs CODES	plumbing	the codes of LANGUAGES, for the settings' table
 msgs/setting.rs LANGUAGES	plumbing	the languages the lamp speaks, setup's own codes: what a setting may be, never matched against a person's words
 msgs/setting.rs VOICES	plumbing	the names of the lamp's voices, for the settings' table
+msgs/setup_lines.rs LANGUAGES	plumbing	the languages the lamp speaks, naming the columns of LINES; never matched against a person's words
+msgs/setup_lines.rs LINES	plumbing	set-up's own words for when there may be no internet, in each language the lamp speaks: said, never matched; they were pai-voice's
 msgs/skills_turn.rs SkillTurn::WORDS	plumbing	the three states a skill can be asked to stand in, as the talk's function lists them
 msgs/skills_turn.rs SkillsTurnRequest::MOST	plumbing	a bound on the message's size: as many names as one ask may carry
 msgs/sound_classes.rs SOUND_KINDS_MOST	plumbing	the message's size: the top few by name (PM, 25 Dec); every score is beside its name and no bar keeps one back
 msgs/speaker_play.rs SpeakerPlay::SAMPLES_MOST	plumbing	a bound on the message's size: 100 ms, as a computer's sound to the speaker has
+msgs/speaker_play.rs SpeakerPlayed::COMING_MOST	plumbing	How much one message may carry; nothing is decided by it
+msgs/speaker_play.rs SpeakerPlayed::STRETCH	plumbing	The length of sound one level tells of, as the message is said
 msgs/status.rs OF	plumbing	the names of the parts the function reads; the model picks one
 msgs/tasks.rs TASK_WORK_MOST_CHARS	plumbing	How long the words of one piece of work may be on tasks/progress and in the world, sixteen of them at most; a longer one says that it is cut, and the whole answer is in tasks/read
 msgs/tasks.rs TaskWork::BEFORE_THIS_START	plumbing	the `line_us` of work from before the lamp's start, whose clock is gone

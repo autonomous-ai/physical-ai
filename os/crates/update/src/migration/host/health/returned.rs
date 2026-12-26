@@ -92,7 +92,7 @@ fn restored(
             continue;
         }
         // Reuse the same readiness and clean-exit rules as forward capture.
-        let normalized = row.replacen(&format!("Id={name}"), &format!("Id={}", candidate(name)), 1);
+        let normalized = row.replacen(&format!("Id={name}"), &format!("Id={}", new_name(name)), 1);
         decision(&normalized, text).map_err(|why| format!("{name}: {why}"))?;
     }
     if !left.is_empty() {

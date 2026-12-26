@@ -17,6 +17,7 @@
 //! installed only when it is signed with the Store's key ([`store_keys`]:
 //! the build's [`BUILD_STORE_KEY`], else the factory's [`STORE_KEY`]),
 //! checked before anything is written.
+mod pages;
 use super::{Skill, SkillKind, load, load_each, plain_name, version_ok};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use pai_update::fetch::Channel;
@@ -2105,6 +2106,8 @@ pub struct Pushes<'a> {
 /// Which part asked the manage helper, by its unit ([`asker_of`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Asker {
+    /// The agent can add and remove personal pages only.
+    Tasks,
     /// `pai-cloud` (the owner's app): the Store's requests and the app's
     /// off and on.
     App,
@@ -3413,6 +3416,15 @@ pub fn turn(
         .1
         .map_err(|why| format!("{name} does not load, so it can't be turned off or on: {why}"))?;
     let failed = |path: &Path, error: io::Error| format!("{}: {error}", path.display());
+    if !off
+        && skills
+            .join(name)
+            .join(pages::WAITING)
+            .try_exists()
+            .map_err(|why| why.to_string())?
+    {
+        return Err(pages::WHY.into());
+    }
     let off_file = state.join(super::OFF_FILE);
     let on_file = state.join(super::ON_FILE);
     let toml = skills.join(name).join("skill.toml");
@@ -3921,7 +3933,9 @@ pub fn from_an_asker(cgroup: &str) -> bool {
 /// if any: pai-control's own requests are not the app's, and the voice's
 /// yes to a skill's task is the voice's alone.
 pub fn asker_of(cgroup: &str) -> Option<Asker> {
-    if from_one_of(cgroup, &[CONTROL]) {
+    if from_one_of(cgroup, &["/pai.slice/pai-parts.slice/pai-tasks.service"]) {
+        Some(Asker::Tasks)
+    } else if from_one_of(cgroup, &[CONTROL]) {
         Some(Asker::Control)
     } else if from_one_of(cgroup, &[BRIDGE]) {
         // Asked only while the kit is on: the caller checks it (`kit_folder`).
@@ -4166,7 +4180,14 @@ pub fn asked(
     }
     let mut line = String::new();
     // A request past its bound, or not UTF-8, is no request.
-    let _ = io::BufReader::new(input.take(ASKED_MOST)).read_line(&mut line);
+    let page_peer =
+        pushes.is_some_and(|p| matches!(p.asker, Asker::Tasks | Asker::App | Asker::Any));
+    let limit = if page_peer {
+        pages::LINE_BYTES
+    } else {
+        ASKED_MOST
+    };
+    let _ = io::BufReader::new(input.take(limit)).read_line(&mut line);
     let request: Option<serde_json::Value> = serde_json::from_str(line.trim_end()).ok();
     let only = |key: &str| {
         request
@@ -4184,6 +4205,21 @@ pub fn asked(
         .find_map(|key| only(key).map(|value| (*key, value)));
     let bridge = pushes.is_some_and(|pushes| pushes.asker == Asker::Bridge);
     let done: Result<serde_json::Value, String> = match pushed_asked {
+        _ if page_peer && (only("keep_page").is_some() || only("remove_page").is_some()) => {
+            let dev = pushes.as_ref().unwrap().dev;
+            pages::change(
+                skills,
+                state,
+                dev,
+                lock_wait,
+                only("keep_page"),
+                only("remove_page"),
+                pushes.is_some_and(|p| matches!(p.asker, Asker::App | Asker::Any)),
+            )
+        }
+        _ if pushes.is_some_and(|p| p.asker == Asker::Tasks) || line.len() as u64 > ASKED_MOST => {
+            Err(NOT_A_REQUEST.into())
+        }
         // The developer kit's own skills (pai-bridge), only in developer
         // mode: the caller gives `kit` then alone.
         _ if kit_asked.is_some() => kit_answer(skills, state, pushes, kit_asked, lock_wait),
@@ -4309,7 +4345,9 @@ pub fn asked(
         }
         Err(why) => serde_json::json!({ "refused": why }),
     };
-    eprintln!("pai-skills: asked: {answer}");
+    if only("keep_page").is_none() && only("remove_page").is_none() {
+        eprintln!("pai-skills: asked: {answer}");
+    }
     writeln!(output, "{answer}")?;
     output.flush()?;
     Ok(done.is_ok())
@@ -4645,7 +4683,7 @@ mod tests {
             ),
             (
                 "pai-voice.service",
-                include_str!("../../../deploy/product/pai-voice.service"),
+                include_str!("../../../crates/voice/pai-voice.service"),
             ),
         ] {
             let slice = text

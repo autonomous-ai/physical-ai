@@ -21,8 +21,7 @@ pub struct Verdicts(VecDeque<(String, bool, Option<u64>)>);
 
 impl Verdicts {
     /// The newest verdict on a line. A no is one only once it is settled (contract 0.114): before
-    /// that the stream may still call the line, and a pause it is still unsure of ("Hey Lamp" itself
-    /// can sound like a stop) decides nothing.
+    /// that the stream may still call the line.
     pub fn judged(&mut self, verdict: CallVerdict) {
         self.0.retain(|(line, ..)| *line != verdict.line);
         if !verdict.settled && !verdict.called.open {
@@ -225,25 +224,22 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    /// An ask is not lost to a pause that turns out to be the lamp's name (24 Dec, three calls on
-    /// the test lamp).
+    /// An ask is not lost to an early verdict that nobody called the line.
     #[test]
-    fn a_pause_that_may_be_no_stop_leaves_its_line_undecided() {
+    fn a_line_the_stream_may_still_call_is_undecided() {
         let mut lines = Verdicts::default();
-        for (open, unsure, settled, called, why) in [
-            (false, true, false, None, "in doubt"),
-            (true, false, false, Some(true), "it was the name"),
-            (false, true, false, None, "in doubt again: it isn't lost"),
-            (false, false, false, None, "the stream may still take it"),
-            (false, false, true, Some(false), "settled: not for the lamp"),
-            (true, false, true, Some(true), "a settled call is a call"),
+        for (open, settled, called, why) in [
+            (false, false, None, "the stream may still take it"),
+            (true, false, Some(true), "called"),
+            (false, true, Some(false), "settled: not for the lamp"),
+            (true, true, Some(true), "a settled call is a call"),
         ] {
             let of = match open {
                 true => json!({"open": true, "why": "name"}),
                 false => json!({"open": false}),
             };
             let verdict = json!({"line": "l-1", "called": of, "waited_ms": 250, "at_us": 1,
-                "kind": unsure.then_some("pause"), "unsure": unsure, "settled": settled});
+                "settled": settled});
             lines.judged(serde_json::from_value(verdict).unwrap());
             assert_eq!(lines.called("l-1"), called, "{why}");
         }

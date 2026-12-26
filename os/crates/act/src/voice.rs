@@ -34,7 +34,9 @@ impl Voice {
         let client = match self.client.take() {
             Some(client) => client,
             // How a talk went comes on `robot/outcome`: what the goals say of it isn't listened to.
-            None => Client::asking_private(bus, "voice/say", "pai_msgs/Say", BUS_NAME)?,
+            None => {
+                Client::asking_private(bus, pai_msgs::SAY_ACTION, pai_msgs::SAY_TYPE, BUS_NAME)?
+            }
         };
         Ok(self.client.insert(client))
     }
@@ -104,8 +106,35 @@ pub(crate) fn ask(bus: &Bus, voice: &mut Voice, ask: turns::Ask) -> Replied {
             begins_by_us,
             priority,
             holds_us,
+            whose,
         } => {
-            let mut body = json!(*piece);
+            let mut body = match whose {
+                None => json!(*piece),
+                // All its words are there: the voice says them as theirs, not as a talk of the lamp's.
+                Some(turns::Whose {
+                    skill,
+                    by,
+                    file,
+                    voice,
+                }) => {
+                    let left_us = begins_by_us.map_or(holds_us, |by_us| {
+                        by_us.saturating_sub(pai_ipc::monotonic_us())
+                    });
+                    let mut line = match file {
+                        Some(file) => json!({"file": file}),
+                        None => json!({"text": piece.text, "marks": piece.marks, "exact": true}),
+                    };
+                    line["skill"] = json!(skill);
+                    line["expires_in_ms"] = json!((left_us / 1_000).max(1));
+                    if let Some(by) = by {
+                        line["by"] = json!(by);
+                    }
+                    if let Some(voice) = voice {
+                        line["voice"] = json!(voice);
+                    }
+                    line
+                }
+            };
             body["cause"] = json!(cause);
             body["claim"] = json!(claim_for(priority, holds_us));
             if let Some(line) = answers {
@@ -194,6 +223,7 @@ mod tests {
             begins_by_us: Some(pai_ipc::monotonic_us() + 9_000_000),
             priority: pai_msgs::Priority::Person,
             holds_us: 1_000_000,
+            whose: None,
         }
     }
 
@@ -210,8 +240,8 @@ mod tests {
         let bus = Bus::new(&root).unwrap();
         let mut voice = Server::bind_private_for_test(
             &bus,
-            "voice/say",
-            "pai_msgs/Say",
+            pai_msgs::SAY_ACTION,
+            pai_msgs::SAY_TYPE,
             "voice",
             &[pai_bus::Writer::new("pai-act.service", "root")],
             pai_bus::caller::Caller {

@@ -202,7 +202,8 @@ Taken: level and onset now; a classifier only when a behaviour needs one.
 `PAI_BUS_AUDIO=on` in Ears explicitly opts into raw room audio export. It is
 otherwise off. This requires `PAI_PRIVACY_CONTROLS=on` or `no-slide`; requesting audio without
 that boundary fails before the compatibility capture path can open the device.
-Voice's same variable still controls its own microphone independently.
+The product unit has it on for `pai-hear` ([pai-hear.md](pai-hear.md)). Voice's same variable still
+controls its own microphone independently.
 
 Ears remains the only room-microphone reader. It publishes `mic1/audio` as the
 existing `pai_msgs/Audio` Event, `json+pcm`, mono 16 kHz S16LE in 320-sample blocks,
@@ -272,8 +273,8 @@ and footsteps (#2562) with a pinned YAMNet and publishes them on
 ([privacy-switch.md](privacy-switch.md#a-lamp-with-no-slide-no-slide)) while
 the person's yes to room sounds holds on `consent/state` (`classes::Start::OnYes`:
 from `pai-setup-settings.service` run as root alone, subscriber `ears_consent`,
-asked every 100 ms; none heard, run out or a no holds no sound and loads
-no model, and a later yes starts it with no restart); otherwise one journal
+asked every 100 ms; none heard, run out or a no holds no sound,
+and a later yes starts it with no restart); otherwise one journal
 line says no classifier runs. The consent folder is never read. `PAI_EARS_CLASSES_MODEL` is the absolute path to
 `yamnet.onnx`, with `yamnet.data` beside it; both must match their pinned
 SHA256 or the topic says `invalid_model`. The product's `pai-ears.service`

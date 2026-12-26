@@ -57,13 +57,15 @@ robot. See [the capture contract](camera-runtime.md) for lifetime and faults.
   320 by 240 MJPG at ten frames a second.
 - It looks at the newest frame at most every 250 ms while there is a face
   to follow and for four seconds after the last one, and every 600 ms with
-  nobody there. A first sight (a face found when none was followed) is
-  followed by two looks 120 ms apart (`pace::FirstSight`, #11876 piece 11),
-  so the body's three sights in a row come about 0.25 s after it and an
-  arrival turns the head within a second: 0.90 s at most and 0.60 s on
-  average at 25 frames a second, against 1.16 and 0.86 s before (the pace's
-  own model, `an_arrival_turns_the_head_within_a_second_with_a_first_sights_quick_looks`).
-  A look that finds no face ends them, so a face seen once costs one quick
+  nobody there. On a first sight the eyes check the next fresh picture
+  before telling the lamp. Three looks 80 ms apart share the same 240 ms
+  as the previous two (`pace::FirstSight`). That gives the body its three
+  confirmed sights in the same time. In the pace model, across 240 arrival
+  times at 25 frames a second, the first face is published 80 ms later and
+  the head turns in 0.60 s on average, at most 0.90 s, as before. At 15
+  frames a second the mean and maximum stay 0.67 and 0.96 s. Actual timing
+  depends on camera and processor speed. A new box beside somebody already
+  there also gets a quick check. A face seen once costs one quick
   look. Each look: decode the JPEG (by libjpeg-turbo at half scale for the
   product's 1280 by 960, or whole with the gaze on, "The look's decode"
   below; `zune-jpeg` whole for a frame it refuses), put it into a 320 by
@@ -87,6 +89,10 @@ robot. See [the capture contract](camera-runtime.md) for lifetime and faults.
   ([attention-focus.md](attention-focus.md), "Aiming the head").
   `--body-socket`, which units from before it pass, is taken once and
   ignored.
+- A new box starts a private track. It reaches `humans/faces/tracked`
+  and can count for `room/presence` only when the tracker matches it in a
+  later picture. A look with no matches still publishes an empty list.
+  Mouth and gaze readings start with the first picture.
 - A face keeps its passing id by where it is from one picture to the next,
   with the head's own turn between the two taken out: the eyes read where the
   camera pointed for each picture from `body/joint_states`, and a turn moves
@@ -1339,11 +1345,14 @@ second row and column. In office light the camera holds it near 120.
   `dark pictures: N of M looks under 70 (luma median L); P plain, F found a
   face; Q lifted, G found a face`.
 - **The light on the bus**, with `PAI_BUS=on`: `eyes/light`
-  (`pai_msgs::EyesLight`, `{"luma": 23.4}`, [msgs.md](msgs.md)) at the
+  (`pai_msgs::EyesLight`, `{"luma": 23.4, "dark": true}`, [msgs.md](msgs.md)) at the
   first look after the camera opens, then at the first look of each second
   of the clock, and at once when the luma moves by a fifth or more (at least
   3 levels) from what was last said. So each second the eyes look has it. Nothing is said while the camera is shut, and the last value runs
-  out in 3 s. One number: no picture, place or person.
+  out in 3 s. One number and a word: no picture, place or person.
+  `dark` (contract 0.301) is whether that is under 70, the bound of the lift; it turns only once the light
+  is a real change past it (at 56 and at 84), and is said at once when it does. The first look after the camera
+  opens doesn't say it: that picture is black or still coming up. `pai-world` keeps it, and since when ([world.md](world.md)).
 - **What it costs** (`examples/dark_cost.rs`, p50; the dim light kit runs
   it on the lamp):
 
@@ -1744,6 +1753,15 @@ this room" until someone asks to be recognised.
   rest, as the recording names them; scholes-P1's F3), said once the check
   has decided, so a journal shows why a name was kept or let go. Numbers
   and the path only, never a name.
+- **An old print of the owner's voice goes.** Until 10 November 2026 the old
+  voice could keep one beside the faces, for sending a mail in the owner's name
+  ([same-voice.md](same-voice.md)). Nothing makes one or goes by one since only
+  `pai-mind` answers, so the eyes remove `owner-voice.json` and
+  `owner-voice.json.new` (`old_print.rs`), and the journal says so once. They
+  wait until the build is on the lamp to stay: `lamp-update` said the end of a
+  round that came while they ran, with this build switched to or already right
+  (`update/status`). Before that the lamp may still go back to one that reads
+  the print. Without such a file they don't read that topic.
 - **Kept.** `--people FILE` (on lamp-4ace `/var/lib/pai-eyes/people.json`,
   in a directory of mode 0700 and a file of mode 0600). Per person: the
   name, up to five prints and when they were added; with

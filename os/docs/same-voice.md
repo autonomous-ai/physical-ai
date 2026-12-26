@@ -752,6 +752,11 @@ three starts (`MOST_UNREADY`), and no read is said in full.
 
 ## The owner's voice print (`PAI_SAME_VOICE_FOR=services`, 4 November)
 
+**Since 26 December none is kept:** only `pai-mind` answers, so nothing makes a
+print or goes by one, and the eyes remove what an earlier build left, once
+the update is final ([eyes.md](eyes.md), `old_print.rs`). What follows is how
+the old voice did it, and goes with it.
+
 On lamp-9adf a "send" line's 1.8 s print against the preparing line's 1.8 s
 print scored the owner's own voice 0.37-0.70 against `SAME_FROM`, 0.70, so
 their sends were refused. With the prints for the services only, the lamp

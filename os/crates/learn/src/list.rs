@@ -54,6 +54,12 @@ pub fn ask(input: &Value) -> Result<Vec<Value>, String> {
     if let Some(now) = object.get("now").and_then(Value::as_str) {
         given.insert("now".into(), json!(now));
     }
+    let who = object
+        .get("who")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|name| !name.is_empty());
+    given.insert("who".into(), json!(who));
     given.insert("list".into(), Value::Array(list));
     given.insert("talk".into(), Value::Array(talk));
     given.insert("notes".into(), Value::Array(notes));
@@ -164,7 +170,32 @@ mod tests {
                     "said": "Lovely!", "feeling": "happy"}]),
             "only the documented fields, and no line with no words"
         );
+        assert_eq!(
+            given.get("who"),
+            Some(&Value::Null),
+            "no name inferred from the list"
+        );
         assert_eq!(given["notes"][0]["text"], "Sam leaned back and sighed");
+    }
+
+    #[test]
+    fn a_missing_name_keeps_the_speaker_distinct_from_a_person_in_their_story() {
+        for who in [Value::Null, json!("   ")] {
+            let ask = ask(&json!({
+                "who":who, "list":["The person is Kai."],
+                "talk":[{"heard":"My colleague Kai left today. I run the shop."}]
+            }))
+            .unwrap();
+            let body = given(&ask);
+            assert_eq!(body.get("who"), Some(&Value::Null));
+            assert_eq!(
+                body["talk"][0]["heard"],
+                "My colleague Kai left today. I run the shop."
+            );
+            let prompt = ask[0]["content"].as_str().unwrap();
+            assert!(prompt.contains("one identified speaker"));
+            assert!(prompt.contains("someone in the story"));
+        }
     }
 
     #[test]

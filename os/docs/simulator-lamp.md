@@ -257,7 +257,7 @@ stream`, `microphone.stream`, privacy rules) run on them unchanged.
   its 14.9 MB data, and the name's three files) are fetched once, on first use, into `models/` by the product's own pins in
   `deploy/product/models.json` (size and SHA-256 kept or not kept, as for `--faces`).
   A call is answered as a lamp answers it: with them running the real pai-body is given `--look-at-name on` (the product
-  unit's own flag, `deploy/product/pai-body.service`), so it turns to a fresh `name/heard` and takes the call as being spoken
+  unit's own flag, `deploy/product/pai-body.service`), so it turns to a line `pai-mind` says was for it (`call/verdict`) and takes the call as being spoken
   to for 2 s (`body.rs` `CALLED_FOR`), at most one call in 10 s; the real
   pai-expression already reads `name/heard`. With `--real-voice` the voice also gets the unit's switches for hearing a call
   (`real_voice.rs` `NAME_SWITCHES`: "Hey Lamp" at a line's start, a line within 20 s of the lamp's words, the name's near and

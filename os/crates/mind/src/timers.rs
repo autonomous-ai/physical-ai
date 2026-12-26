@@ -22,20 +22,55 @@ pub enum To<'a> {
     One(Option<&'a str>),
 }
 
+impl To<'_> {
+    fn hears(self, item: &ScheduledItem) -> bool {
+        match self {
+            To::Room => true,
+            To::One(person) => item.person.is_none() || item.person.as_deref() == person,
+        }
+    }
+}
+
+/// The same for the thinking, which hears people ask for them: that its voice keeps each and says it by
+/// itself, and how long until then. It knew of none, and told three of three too early (on the lamp,
+/// 26 Dec). core-loop-m2 counted the words, of 28 wishes: told only when, 4 were still told early ("almost
+/// up, I should tell him"); told whose it is to say as well, 0 of 14. Of one due within the hour no clock
+/// time: beside "It is 7:29", "at 7:29" was taken for now. Nothing while none is to come.
+pub fn voices(ahead: &ScheduleNext, to: To<'_>, now_ms: u64) -> String {
+    let mut told = String::new();
+    for item in &ahead.items {
+        let (day, time) = item.due_local.split_once('T').unwrap_or_default();
+        let what = match to.hears(item) {
+            true if !item.text.trim().is_empty() => json!(item.text).to_string(),
+            true => match item.kind {
+                ScheduledKind::Timer => "a timer".to_owned(),
+                ScheduledKind::Reminder => "a reminder".to_owned(),
+            },
+            false => "something for somebody else".to_owned(),
+        };
+        let left_ms = item.due_unix_ms.saturating_sub_unsigned(now_ms).max(0) as u64;
+        let at = match left_ms {
+            0..HOUR_MS => String::new(),
+            _ => format!(", at {time} on {day}"),
+        };
+        told.push_str(&format!(
+            "Your voice keeps the time for {what} and says it by itself, in {}{at}.\n",
+            left(left_ms / 1_000)
+        ));
+    }
+    told
+}
+
 /// What is still to come, in words, at `now_ms` by the wall clock.
 pub fn told(ahead: &ScheduleNext, to: To<'_>, now_ms: u64) -> String {
     if ahead.items.is_empty() && ahead.more == 0 {
         return "No timer and no reminder is still to come.".to_owned();
     }
-    let theirs = |item: &&ScheduledItem| match to {
-        To::Room => true,
-        To::One(person) => item.person.is_none() || item.person.as_deref() == person,
-    };
     let mut told = String::from("The timers and reminders still to come, the soonest first:");
-    for item in ahead.items.iter().filter(theirs) {
+    for item in ahead.items.iter().filter(|item| to.hears(item)) {
         told.push_str(&one(item, now_ms));
     }
-    let others = ahead.items.iter().filter(|item| !theirs(item)).count();
+    let others = ahead.items.iter().filter(|item| !to.hears(item)).count();
     if others > 0 {
         told.push_str(&format!("\n- {others} that somebody else set"));
     }
@@ -65,6 +100,8 @@ fn one(item: &ScheduledItem, now_ms: u64) -> String {
         item.id
     )
 }
+
+const HOUR_MS: u64 = 3_600_000;
 
 /// How long, as a person counts it: seconds in the last hour, then minutes, then days.
 fn left(s: u64) -> String {
@@ -121,6 +158,26 @@ mod tests {
             assert!(said.contains("- 1 that somebody else set"), "{said}");
             assert!(said.ends_with("- 3 more, later than these"), "{said}");
         }
+    }
+
+    /// The thinking is told who says each and when, in a private room with its words.
+    #[test]
+    fn the_thinking_is_told_what_its_voice_says_and_when() {
+        let ahead = of(&world()).unwrap();
+        assert_eq!(
+            voices(&ahead, To::Room, 208_900),
+            "Your voice keeps the time for \"tea\" and says it by itself, in 42 s.\n\
+             Your voice keeps the time for \"say \\\"done\\\"\" and says it by itself, in 4 h 56 min, at 15:00 on 2026-12-25.\n"
+        );
+        let other = voices(&ahead, To::One(None), 208_900);
+        assert!(
+            other.starts_with(
+                "Your voice keeps the time for something for somebody else and says it"
+            ),
+            "{other}"
+        );
+        assert!(!other.contains("tea") && other.contains("done"), "{other}");
+        assert_eq!(voices(&ScheduleNext::default(), To::Room, 0), "");
     }
 
     #[test]

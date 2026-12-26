@@ -11,6 +11,7 @@
 pub mod own;
 pub mod speech;
 
+use pai_msgs::StopOver;
 use pai_name::said::HOLD_OFF;
 use std::time::Instant;
 
@@ -47,6 +48,17 @@ pub const STEP_MS: usize = 40;
 /// after: with the lamp still there is nothing to stop, and they would only
 /// warm it.
 pub const LISTENS_ON_US: u64 = 5_000_000;
+
+/// What the lamp was at as a word was heard at `now_us`, by when it last spoke
+/// and last did what somebody or something set going: a word takes most of a
+/// second to be heard, and the voice falls silent at a person's first sound.
+pub fn over(spoke_us: Option<u64>, acted_us: Option<u64>, now_us: u64) -> StopOver {
+    let just = |at: Option<u64>| at.is_some_and(|at| now_us <= at + ITS_VOICE_LASTS_US);
+    StopOver {
+        words: just(spoke_us),
+        r#move: just(acted_us),
+    }
+}
 
 /// The bar at each step. A run of scores keeps the one it began under: a score
 /// left up by talk in the quiet is no stop as the lamp begins to answer it.
@@ -184,6 +196,15 @@ mod tests {
             .filter_map(|&s| nears.score(s, LEAST))
             .collect();
         assert_eq!(said, [0.88, 0.5]);
+    }
+
+    #[test]
+    fn a_word_is_over_what_the_lamp_was_at_a_moment_ago() {
+        let was = |over: StopOver| (over.words, over.r#move);
+        assert_eq!(was(over(None, None, 9_000_000)), (false, false));
+        assert_eq!(was(over(Some(9_000_000), None, 10_500_000)), (true, false));
+        assert_eq!(was(over(Some(9_000_000), None, 10_500_001)), (false, false));
+        assert_eq!(was(over(None, Some(9_000_000), 9_100_000)), (false, true));
     }
 
     #[test]

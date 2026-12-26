@@ -229,12 +229,11 @@ const CHANGED: &[(&str, &str, &str)] = &[
          # root:pai and pai-skills reads it. With CAP_DAC_OVERRIDE it reads nothing more than before.\n\
          SupplementaryGroups=pai\n",
     ),
-    // #12964: the light lifts at a word so like the lamp's name that it may be it, as it is said
-    // (contract 0.259).
+    // #12964: every hearing of the name is told with how sure it is, on one topic (contract 0.342).
     (
         "product/pai-name.service",
-        " --near 0.5 ",
-        " --near 0.5 --nearing 0.85 ",
+        " --least 0.9 --step-ms 10 --near 0.5 ",
+        " --least 0.5 --step-ms 10 ",
     ),
 ];
 
@@ -329,7 +328,7 @@ fn added_digest(name: &str) -> Option<&'static str> {
             Some("9ae4862d228b34ddbcd4e2a9dfe4ce567ffee5f6d699703749376acba3c1b084")
         }
         "product/pai-light.service" => {
-            Some("f60ca64e5b6b8083250e4fc3c49f8ead0ef4976608bbe4a1fd187f45f5505a5a")
+            Some("bfd432a0605b26c288169922907c8999fdb574f104d939449a367f624898e8d1")
         }
         "product/pai-learn.service" => {
             Some("6db5bc32537c2eb81b5879bea0428e5bc002b86e1cc157941b8a9747d3e3dc4d")
@@ -350,7 +349,7 @@ fn added_digest(name: &str) -> Option<&'static str> {
             Some("4bcf332181d3780935f256550b2de919fc2b569335206c17b1d193ea438cc409")
         }
         "product/pai-thought.service" => {
-            Some("131d54973fa19ef5f1d3a0a6ba90bc60fd7e4ce20caa82c8910283a1bb10192a")
+            Some("b20106768bc19b5ffb0f21d206ba6cc8c6970a45c5c6fe06d8c9a955db5f820c")
         }
         // The mind's web look-ups, from its crate's folder (#12578).
         "product/pai-search.service" => {
@@ -369,6 +368,20 @@ fn added_digest(name: &str) -> Option<&'static str> {
         // The lamp's yeses and the settings asked for out loud.
         "product/pai-setup-settings.service" => {
             Some("cba735c3f4866ea74d13172a6b3e733a4bc3e0d2f956f8f121a369871943ad03")
+        }
+        // The programs in the old voice's place (#12964): the sound card, the words out of it, the words
+        // into it, and the stop word.
+        "product/pai-sound.service" => {
+            Some("d4b1dd4198d292b10d3382179f8e14938ada5dbece7e27907b17117b9f377405")
+        }
+        "product/pai-hear.service" => {
+            Some("223a7df38aab572f2b41827c58c0f183ebcaef3062a007655624d342066c007f")
+        }
+        "product/pai-speak.service" => {
+            Some("a6ca8c1dde8382c32dca55a23d0189d676c60fe3550ddd796d959b4c75c02935")
+        }
+        "product/pai-stop.service" => {
+            Some("bb5ea0e75df2058aa69d558fc504cc7482f270fb4e86b71396a7ec1ddab6a437")
         }
         _ => None,
     }
@@ -418,9 +431,10 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // The five switches of the rules that joined and held a line are out
         // (contract 0.255), and the session person is the eyes' alone. So are the four
         // of who a line was said to: `pai-call` says that.
+        // The night is `pai-learn`'s (0.295): the five switches of the voice's are out.
         "product/pai-voice.service" => Some((
             "7cff9d8695d8a959c6e3a5b8a5c5f167e2d946f5297bc3db7f600040dd3c7e68",
-            "467a1236558c93b64a95d7df3a891b4bdfd38d1622f3c596c25d7e7056a8be74",
+            "438b51dd11f674b5522df99abbf7b4083021990b4a3f112b75f0bdb215299fc9",
         )),
         // #10529 group 7 (#11528) rewords the meaning-search comment: a fused
         // recall keeps fusion's order. #10152 then says its socket has the
@@ -579,6 +593,15 @@ const OLD_NAMES: &str = concat!(
 /// piece of its replayed historical bytes, and what replaces it. Each piece
 /// is there exactly once, so an edit never matches by accident.
 const EDITED: &[(&str, &str, &str)] = &[
+    // The room's plain microphone for pai-hear (docs/pai-hear.md, 26 Dec).
+    (
+        "product/pai-ears.service",
+        "# mic1's capture level, pinned (#694, 21 Oct): --rise-db 30 and the quiet in docs/ears.md were measured at the C-Media\n",
+        "# mic1/audio on the bus for pai-hear (docs/pai-hear.md): a line said while the lamp is silent is read from it. As long as the\n\
+         # senses are open, as mic2/audio is, and never written down (the PM's yes on #12964, 26 Dec, 8078792052).\n\
+         Environment=PAI_BUS_AUDIO=on\n\
+         # mic1's capture level, pinned (#694, 21 Oct): --rise-db 30 and the quiet in docs/ears.md were measured at the C-Media\n",
+    ),
     // 0.173: the timers and reminders are pai-schedule's own.
     (
         "product/pai-actions.service",
@@ -1055,17 +1078,6 @@ const EDITED: &[(&str, &str, &str)] = &[
          # its tracking worse (55 -> 71 degrees). Each servo still runs at the lower of 150 and its own EEPROM cap (#7946). Before:\n\
          # --speed 300, Tuning::SPEED_CAP then (24 Oct; energy level 1, Tuning::ENERGY_SPEED_CAP is 800 for the levels above): ",
     ),
-    // The room's microphone opens by the gate's word, no longer by the voice's (contract 0.294).
-    (
-        "product/pai-ears.service",
-        "After=sound.target local-fs.target pai-voice.service\n",
-        "After=sound.target local-fs.target pai-gate.service\n",
-    ),
-    (
-        "product/pai-ears.service",
-        "Voice leases the microphones from it and Ears captures only under that lease.",
-        "and Ears captures only while pai-gate says that the senses are open (gate/senses).",
-    ),
     // The yeses are said by setup's settings program, which keeps the language and the voice asked for too.
     (
         "product/pai-setup-change.socket",
@@ -1089,6 +1101,17 @@ const EDITED: &[(&str, &str, &str)] = &[
         "product/pai-setup-change@.service",
         "# which pai-voice says on consent/state (#11414); the privacy",
         "# which pai-setup-settings.service says on consent/state; the privacy",
+    ),
+    // The room's microphone opens by the gate's word, no longer by the voice's (contract 0.294).
+    (
+        "product/pai-ears.service",
+        "After=sound.target local-fs.target pai-voice.service\n",
+        "After=sound.target local-fs.target pai-gate.service\n",
+    ),
+    (
+        "product/pai-ears.service",
+        "Voice leases the microphones from it and Ears captures only under that lease.",
+        "and Ears captures only while pai-gate says that the senses are open (gate/senses).",
     ),
     // The programs the lamp is deaf, blind or still without are never given up on, and expected by pai-health.
     (
@@ -1126,6 +1149,71 @@ const EDITED: &[(&str, &str, &str)] = &[
         " --expect air",
         " --expect air --expect gate --expect world --expect call --expect thought --expect act --expect attention --expect learn --expect posture --expect light --expect setup",
     ),
+    // What started after the old voice starts after the program that speaks (#12964).
+    (
+        "product/pai-air.service",
+        "After=local-fs.target pai-voice.service\n",
+        "After=local-fs.target pai-speak.service\n",
+    ),
+    (
+        "product/pai-body.service",
+        "After=pai-voice.service\n",
+        "After=pai-speak.service\n",
+    ),
+    (
+        "product/pai-control.service",
+        "After=local-fs.target network-online.target pai-voice.service pai-body.service pai-actions.service pai-skills-manage.socket pai-apps-manage.socket\n",
+        "After=local-fs.target network-online.target pai-speak.service pai-body.service pai-actions.service pai-skills-manage.socket pai-apps-manage.socket\n",
+    ),
+    (
+        "product/pai-expression.service",
+        "After=pai-voice.service pai-body.service\n",
+        "After=pai-speak.service pai-body.service\n",
+    ),
+    (
+        "product/pai-eyes.service",
+        "After=pai-voice.service pai-body.service\n",
+        "After=pai-speak.service pai-body.service\n",
+    ),
+    (
+        "product/pai-name.service",
+        "After=pai-voice.service\n",
+        "After=pai-speak.service\n",
+    ),
+    (
+        "product/pai-seen.service",
+        "After=local-fs.target network-online.target pai-voice.service\n",
+        "After=local-fs.target network-online.target pai-speak.service\n",
+    ),
+    (
+        "product/pai-skills.service",
+        "After=local-fs.target pai-voice.service pai-body.service pai-actions.service\n",
+        "After=local-fs.target pai-speak.service pai-body.service pai-actions.service\n",
+    ),
+    (
+        "product/pai-world.service",
+        "After=local-fs.target pai-voice.service\n",
+        "After=local-fs.target pai-speak.service\n",
+    ),
+    // Nobody makes a print of a voice in the product (#12964).
+    (
+        "product/pai-services.service",
+        concat!(
+            "# Reads on (the header), and sends: a \"send\" needs a voice print, which pai-voice.service now makes for\n",
+            "# the services alone (PAI_SAME_VOICE_MODEL, PAI_SAME_VOICE_FOR=services). Before it, on lamp-9adf on\n",
+            "# 4 Nov, every send was refused for its voice (services.md).\n",
+        ),
+        concat!(
+            "# Reads on (the header), and sends: a \"send\" needs to know its owner's voice (services.md). The old voice made a print of\n",
+            "# it, for the services alone. Nobody does now, so every send is refused for its voice.\n",
+        ),
+    ),
+    // The programs in the old voice's place (#12964).
+    (
+        "product/pai-health.service",
+        " --expect voice",
+        " --expect sound --expect hear --expect speak --expect stop",
+    ),
     (
         "product/pai-eyes.service",
         "StartLimitIntervalSec=600\nStartLimitBurst=5\n",
@@ -1161,6 +1249,12 @@ const EDITED: &[(&str, &str, &str)] = &[
         "product/pai-bridge.service",
         "#  Both words are taken only from pai-voice.service, as the kernel names each message's sender.\n",
         "#  Both words are taken only from pai-gate.service, as the kernel names each message's sender.\n",
+    ),
+    // That it sits is told in its own words, and it asks for no line (contract 0.325).
+    (
+        "product/pai-body.service",
+        "once an hour; a seat says one line (#7281).\n",
+        "once an hour (#7281).\n",
     ),
 ];
 
@@ -1723,7 +1817,7 @@ fn the_installer_and_generated_scripts_keep_their_shipped_bytes() {
     // its socket (contract 0.197).
     // What a new lamp has met (contract 0.212).
     // The settings program of setup.
-    assert_eq!(install::PRODUCT.len(), 77);
+    assert_eq!(install::PRODUCT.len(), 80);
     let mut errors = Vec::new();
     generated(|name, actual| {
         if let Some(message) = difference(name, actual) {
@@ -1765,7 +1859,7 @@ fn the_published_units_and_installed_skills_keep_their_shipped_bytes() {
     // `pai-call` retired: it runs inside `pai-mind`. The unit of one act and its socket (contract 0.197).
     // What a new lamp has met (contract 0.212).
     // The settings program of setup.
-    assert_eq!(build.units.len(), 65);
+    assert_eq!(build.units.len(), 68);
     compare(
         "lamp-product-skills",
         &fs::read(out.path().join(pai_update::product_skills::BUNDLE)).unwrap(),

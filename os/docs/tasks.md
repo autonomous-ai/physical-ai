@@ -65,7 +65,8 @@ ends `failed` with nothing handed over, its reason in the task's `code`
 
 Each `tasks/run` goal ends with exactly one `robot/outcome` (Brain v3,
 #11875): `who` `tasks`, `what` `run`, `ask` the goal's `call_id`, and
-`cause` the confirm's, when it carries one. `prepare` and `confirm` take an
+`cause` the confirm's, when it carries one. The work it began carries the same
+`ask` on `tasks/progress` for as long as it is told there (0.217). `prepare` and `confirm` take an
 optional `cause` and `claim` (contract 0.6); neither changes the work, and a
 malformed `claim` is refused `bad_request`.
 
@@ -569,6 +570,8 @@ Tests: `a_kept_agent_id_finds_its_own_session_and_reopens_it`,
     the person stays the same. A hand-over or look still running when the forget
     comes may keep its one session again after it: that is a use after
     the forget, as any later one is.
+    `pai-mind` may ask the same (contract [0.297](contract/0.297.md)), once who
+    set the lamp up said yes to its question.
   - Signed out: when `harness auth status` reads signed out
     (`Cli::signed_in_here`), the index lets the account machines' sessions
     go, since the next sign-in may be another account's. It keeps those on
@@ -845,7 +848,7 @@ ROW owed: C151's re-run on lamp-06c1, a start that lands late found,
 followed and closed, from both journals.
 
 `cancel` only cancels a prepared or queued local task before its attempt.
-It returns `remote_cancelled:false`. There is no remote cancel. The product
+It returns `remote_cancelled:false`. Work begun on a computer is stopped by `stop`. The product
 runs the watch (`--watch`, the default) and closes a told harness
 (`--close-told`). Each is below.
 A person can explicitly request a new observation of an accepted agent.
@@ -891,7 +894,7 @@ inspection evidence, not a playback grant.
 | `remote_default_clear` | none | Trusted (#8697): back to the lamp's own agent, the file removed; answers `remote_default: null` |
 | `confirm` | `guard`, `id`, `prepared_digest`, `session_id` | Trusted person's spoken confirmation |
 | `cancel` | `guard`, `id` | Only before dispatch attempt |
-| `stop` | `guard`, `id` | The person's "stop that task", guarded as `cancel` but its revision may be stale: `{"id","stop"}`, also as `data`, with `stopped`, `unconfirmed`, `unresolved`, `not_started`, `remote`, `cannot_stop` or `not_running`; may wait up to 30 s (["A person's stop of a running task"](#a-persons-stop-of-a-running-task-stop)) |
+| `stop` | `guard`, `id`, `wait_ms` (may be left out: how long the asker can wait) | The person's "stop that task", guarded as `cancel` but its revision may be stale: `{"id","stop"}`, also as `data`, with `stopped`, `unconfirmed`, `unresolved`, `not_started`, `remote`, `cannot_stop` or `not_running`; may wait up to 30 s (["A person's stop of a running task"](#a-persons-stop-of-a-running-task-stop)) |
 | `observe` | `guard`, `id` | Explicit `show` of the bound accepted agent |
 | `claim_speech` | `guard`, `id`, `observation_id`, `text`, `session_id` | Trusted one-time playback grant |
 | `ack_speech` | `guard`, `id`, `observation_id`, `claim_id`, `text_digest`, `session_id`, `played:true` | Trusted completed-playout attestation |
@@ -7291,12 +7294,13 @@ The reply is the usual `ok` envelope with
 | `unconfirmed` | The abort was sent, and no confirmed end came within `direct::STOP_CONFIRM_MOST` (30 s); or the adapter gave up following the run with no end from its engine (`Outcome::Aborted { confirmed: false }`) | Without a confirmed end nothing is marked: the task stays at work (`working`, never `stopped`), its run still followed, and a later stop tries again. Journal: `tasks: <id>: the person's stop was sent; no confirmation in <s> s, left to its engine`. Only an adapter that gave up following ends the task, `stopped` with no `stopped_by_person` (below) |
 | `unresolved` | A direct task whose send may have reached the gateway, and no run of it is known to abort (Hermes, below) | Nothing was sent to the engine. The task stays at work (`working`), the session sends no other turn until it resolves or expires, and the same stop again answers `unresolved` at once |
 | `not_started` | Prepared, or queued for its hand-over | Dropped as `cancel` drops it (`cancelled`), never handed over; the same request again gets the same answer |
-| `remote` | Harness has it on another computer (a paired computer, or a dispatch to one still being created) | Nothing is sent: the lamp cannot stop it from here |
-| `cannot_stop` | The lamp's own agent with no direct session owning its work (a named session, which goes to Harness and never the direct path, or its direct run gone here, pruned or from before a restart), and no end read; or still being created | Nothing is sent: the lamp cannot stop it, and it is never said to be on a computer or finished. A missing direct entry alone is never an end (the Reviewer's P2 6 on #8996) |
+| `stopped`, on a computer | Work this lamp started on a paired computer (contract [0.333](contract/0.333.md)) | The stop is kept in the store, then carried out before anything new starts: one `harness close --now` of the machine and the agent this store recorded, with the tries and the pauses of any close. Closed, or gone already: the task ends `stopped`, `stopped_by_person`. Until then `unconfirmed`. When the tries are used up, or Harness refuses, it goes on, and whoever asked is told that once (`not_stopped` in `tasks/progress`). While it is still being started there, the stop waits for its agent |
+| `remote` | Harness has it on another computer and it isn't this lamp's to close: the person's own session it only typed into, an agent in the cloud, or a dispatch whose agent never became known | Nothing is sent |
+| `cannot_stop` | Harness says it isn't this lamp's to close; or the lamp's own agent with no direct session owning its work (a named session, which goes to Harness and never the direct path, or its direct run gone here, pruned or from before a restart), and no end read; or still being created | Nothing is sent: the lamp cannot stop it, and it is never said to be on a computer or finished. A missing direct entry alone is never an end (the Reviewer's P2 6 on #8996) |
 | `not_running` | No such task, or it already ended (answered, failed, stopped, given on) | Nothing changes |
 
-A task being handed over right now (`attempting`, or a start being checked)
-is refused `busy`: asked again a moment later, it has one of the outcomes
+A task being handed over right now (`attempting`, or a start being checked),
+other than to a computer, is refused `busy`: asked again a moment later, it has one of the outcomes
 above.
 
 The wait for the engine's confirmation is bounded by
@@ -9130,7 +9134,8 @@ asks `tasks/tasks_now` what is going, `tasks/get_task` what each is, and then
   is `unconfirmed`, never told as stopped; the tasks part goes on with it.
 - **The end is no news.** Work that ends `stopped_by_person` is not told again by
   the task news (`task_asked::says_stopped_by_person`), also when its stop was
-  first told as unconfirmed. Work that failed or finished anyway is told.
+  first told as unconfirmed, but for work on a computer: closed there after the
+  asker's `wait_ms`, that it stopped is told. Work that failed or finished anyway is told.
 - **A stop lost track of is told as such.** A task whose unresolved stop
   expired ends `failed` with pai-tasks' `direct::LOST_TRACK` as its last
   words (matched by that exact text, `task_news::LOST_TRACK_WORDS`: no code
@@ -10626,74 +10631,40 @@ one; `--lock-holder` and `--lock-session`, or `PAI_LOCK_HOLDER` and
 `PAI_LOCK_SESSION`, required):
 [tools/played/README.md](../tools/played/README.md#the-work-records-row-7930-part-1).
 
-### The brain's hops on the bus (`brain/turn`, `brain/reply`, `brain/run`, #10724 step 3)
+### What an agent's job does (`agent/step`)
 
-`pai-tasks serve` copies each hop between the lamp and its brain onto three
-event topics, always (no switch), beside the hop's own transport, which
-stays (`crates/tasks/src/brain_bus.rs`):
+Each step of a job is said on one topic, `agent/step`
+([`AgentStep`](msgs.md), contract [0.340](contract/0.340.md)), by whoever did
+it, and Robot Monitor shows it: which job, what it did in its order, and where
+its seconds went. `pai-tasks serve` says, always (no switch,
+`crates/tasks/src/agent_steps.rs`):
 
-- `brain/turn`: each turn a direct engine took (OpenClaw, Hermes, Codex,
-  Claude Code: a spoken task, a skill's `do.task`, a make; after
-  `Direct::hand_over`'s send), and each `harness new`, `harness reply` or
-  `harness close` pai-tasks ran.
-- `brain/reply`: each direct turn's end as its engine told it
-  (`Direct::after_wait`: answered, failed, aborted, stopped, lost; an end
-  pai-tasks makes itself, a cancel, an expiry or a switch, is not the
-  brain's reply and is not copied), and each `harness show` or
-  `harness wait` read (with its agent id when it names one).
-- `brain/run`: each step of a direct run (a new phase, a tool started or
-  finished, tools done; a new text alone is no step), and each
-  `harness watch` event.
+- `handed`: a turn a direct engine took (OpenClaw, Hermes, Codex, Claude Code:
+  a spoken task, a skill's `do.task`, a make), and `harness new` or
+  `harness reply`.
+- `doing`: a direct run went on (a new phase, a tool started or finished; a
+  new text alone is no step), and what `harness watch` saw.
+- `asked_leave`: an exec approval prompt the fence policy decided for OpenClaw
+  or Hermes, said as decided, before the answer is sent. OpenClaw's plugin
+  prompts, which its gateway session denies itself, are not said.
+- `skill_start`: a skill's run started on `start.sock` (`Server::one`, said as
+  the connection ends: `refused`, `claimed` or `started`).
+- `stopped`: an abort sent to a direct run (a person's stop, a cancel, a stuck
+  run, a switch of the agent), once the engine answered, and `harness close`.
+- `ended`: a direct turn's end as its engine told it (`Direct::after_wait`:
+  `answered`, `failed`, `aborted`, `stopped`, `lost`), and `harness watch`'s.
 
-The Harness hops are the lamp's own (the Lead's ruling c7728352461): what
-runs inside the computer's session is not copied. Payloads are numbers, ids
-and codes ([`BrainTurn`, `BrainReply`, `BrainRun`](msgs.md)): never the words
-handed over or answered, nor a tool's arguments (the Lead's ruling 2 on
-#10724).
+pai-skills says a `skill_call` and pai-cloud a `model_call`. Names, numbers,
+ids and codes only: never the words handed over or answered, a tool's
+arguments, or the command that asked for leave. What runs inside a computer's
+session isn't said, nor the lamp's own looks at a computer (`ps`, `machines`,
+`login`, `show`, `wait`).
 
-**Never on a turn's path.** A hop only tries a 64-copy queue (`try_send`)
-after it happened; one worker thread, started at `serve`'s start, owns the
-three publishers and does every write. A full queue, a slow bus or none
-(the worker not started) drops the copy and never waits (the worker says
-the dropped count in the journal at the next quiet second after it changes): the turn is handed over
-and answered as before
-(`a_stalled_bus_never_holds_a_turn`, `a_stalled_or_gone_worker_never_blocks_a_hop`).
-A failure to declare the topics at start leaves the mirrors off and the
-part running.
-
-### Receipts and the brain's setup on the bus (#10724 steps 4-6)
-
-The same queue and worker also carry, always (no switch):
-
-- `brain/calls`: a skill's run started on `start.sock` (`Server::one`, said
-  as the connection ends: `refused`, `claimed` or `started`, its caller by
-  its unit), each `harness ps`, `harness machines` and `harness login`
-  pai-tasks ran (status and readiness), and each write of the computers'
-  engines file (`targets.engines.json`). pai-skills says each brain's skill
-  call on its `call.sock` on the same topic ([skills.md](skills.md)).
-- `brain/cut`: each abort sent to a direct engine's run (a person's stop, a
-  cancel, a stuck run, an agent switch), once the engine answered
-  (`a_stop_is_said_on_brain_cut`).
-- `tasks/approvals`: each exec approval prompt the fence policy decided
-  for OpenClaw or Hermes: `allow_once` or `deny`, never the command
-  (`an_approval_answered_is_said_on_tasks_approvals`). It is said as the
-  decision is made, before the answer is sent to the engine, so an answer
-  the engine then fails to take still reads decided. OpenClaw's plugin
-  approval prompts, which its gateway session denies itself without the
-  policy, are not said.
-- `brain/config`, a kept value: each engine's settings file, guidance,
-  skills folder and memory folder by their paths (there, size, last
-  change), pai-tasks' store and the copies lost. The worker looks at the
-  files at its start and every 30 s and publishes only a change of the
-  files or the store (the loss counts ride along with it), and a write
-  that failed is tried again at the next look; a look is
-  a few `stat`s and the folders' entries counted, never on a turn's path.
-
-pai-cloud says each model call and search its forwarder answered on
-`cloud/model_calls` (its route, status, bytes and time; never a body, a
-query or a token), from a queue of its own of the same shape
-(`pai_ipc::receipts`). Every payload is codes, numbers and paths
-(`no_receipt_carries_free_text`).
+**Never on a job's path.** A step only tries a 64-step queue (`try_send`) once
+it is done, and one worker writes (`pai_ipc::receipts`). A full queue, a slow
+bus or none drops the step and never waits, and the worker says in the journal
+how many (`a_stalled_bus_never_holds_a_turn`,
+`a_stalled_or_gone_worker_never_blocks_a_call`).
 
 ### An agent's steps (`tasks/step`, #7267, monitor mode only)
 
@@ -10970,6 +10941,7 @@ while it has asked something), `line_us`, `cause`, `person`, `goal` and
 - **`why`** (contract 0.261) is the dispatch's `code` for work that failed
   before its agent had it, which has no `note`: `folder_missing`,
   `busy`. What is refused at `prepare` never becomes work: its code goes to whoever asked.
+  Of work under way it is `not_stopped` (contract 0.333) until whoever asked for its stop was told that it goes on.
 - **`unsure`** (contract 0.281) is work that was handed over while nobody can tell whether it began (`start_unsure`):
   it may be going on there, so it is never told as failed.
 - **A forget** (`forget_sessions`, or memory's own word, contract 0.242) clears `person`, `goal` and `note` of the

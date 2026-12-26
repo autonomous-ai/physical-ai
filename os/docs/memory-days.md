@@ -337,7 +337,7 @@ only on the
 owner's own open, never another person's or the room's), the owner's own note (a
 `p-` id) also holds their habits in its own field, `"habits"`
 (`[{id,text}]`, `Days::session_open_habits`): their live nightly patterns
-(`PAI_MEMORY_NIGHTLY_PATTERNS`), each cited at least twice and seen on at
+("Nightly pass B"), each cited at least twice and seen on at
 least 3 days (`HABIT_LEAST_DAYS`) whose newest is at least 14 days after the
 oldest (`HABIT_LEAST_SPAN_DAYS`, #9425; a pattern is stored at two days but
 not told until then), most days first, then the most recently used. At most 3
@@ -2479,9 +2479,8 @@ switch for them, `PAI_MEMORY_DAYS=on`, went on later: on lamp-4ace on
 
 ## Nightly pass B (the memory owner's extraction plan C, step B, 3 Nov)
 
-A model pass the voice runs once a night for one known person, behind
-`PAI_MEMORY_NIGHTLY` (voice side; [switches.md](switches.md); on in the
-product, with patterns and feelings, by the memory owner's call on 5 Nov). It fills
+A model pass over each day that is over, for one known person, asked by `pai-learn` through `memory/night`
+([learn.md](learn.md), "The night"; contract [0.295](contract/0.295.md)). It fills
 this store with what Tiers proposed: episodes, facts, profile lines,
 patterns, what is ahead and feelings (`crates/memory/src/nightly.rs`). The
 kinds and their validation rules are Tiers' (`docs/memory-design.md`, "How
@@ -2494,7 +2493,7 @@ lines and 2 KiB, and a night changes at most a quarter of it. What differs
 is the commit unit. Tiers applied a night whole or not at all, so one bad
 item lost the night (34 times; Tiers scored 0.35). Here each item is
 checked alone: a bad one is dropped and counted by reason, and the good
-ones commit. This section is the contract the voice side builds against.
+ones commit. This section is the contract `memory/night` is built on.
 
 **Requests.** Unknown request fields are refused, as for every new
 operation; the model's `proposal` inside `nightly_apply` is lenient.
@@ -2747,21 +2746,16 @@ them, up to the summary and the week, and every forget above over them);
 (`a_topic_forget_that_matched_nothing_keeps_the_night_off_that_days_lines`,
 through the voice's client and the real store).
 
-## Weekly chapters (B2, `PAI_MEMORY_WEEKLY_CHAPTERS`, C109)
+## Weekly chapters (B2, C109)
 
 The memory owner's extraction plan, B2, after nightly pass B: once a week,
 one short chapter of a known person's local week (Monday to Sunday), written
-by the same night thread from what pass B already checked and kept of that
+by the same night from what pass B already checked and kept of that
 week. A chapter never reads an exchange; it cites the items it rests on
-(`crates/memory/src/chapters.rs`, the voice's `nightly.rs`).
+(`crates/memory/src/chapters.rs`, `pai-learn`'s `night.rs`).
 
-- **When:** the voice's `PAI_MEMORY_WEEKLY_CHAPTERS=on`, beside
-  `PAI_MEMORY_NIGHTLY=on` (off unless set; on in the product unit since the
-  owner's yes on 16 Nov). Each known person heard in a
-  week is queued for it (held in memory only, like the days); after that
-  night's days are done, a week that is over gets one call, under the same
-  gate and budget as a day. A week is let go after its
-  call, or 7 days after its Sunday.
+- **When:** once a week is over and its days are read, within 7 days after its Sunday. The store says which are owed
+  (`Days::weeks_owed`: who has things kept of that week, no unread day in it, and no chapter of it), so a restart loses none.
 - **`weekly_prepare`** `{"person","week"}` (`week` a Monday, `YYYY-MM-DD`,
   of a week over; `bad_day` otherwise): the person's current episodes,
   facts, ahead items, patterns and feelings whose day is in the week, in day
@@ -2817,23 +2811,19 @@ everything take it, and so does a forget of an item given but not cited,
 before or after the apply; it outlives a plan it cites; each drop reason;
 only a week over with two items; never in the session note and closed after
 90 days; input and answers bounded;
-grounding); the voice's `nightly::tests` (one call for a week over, after the
-days, counts only in the journal; the switch off asks nothing; a week not
-over waits; only known drop reasons logged) and `remember::chapter_tests`
+grounding); `pai-learn`'s `night::tests` (the days before the week) and the voice's `remember::chapter_tests`
 (asked only for a known person's dated recall; told as their own summary).
 
-## Nightly summaries (#9395, `PAI_MEMORY_NIGHTLY_SUMMARY`)
+## Nightly summaries (#9395)
 
-Off unless set; on in the product (`pai-voice.service`, #9674's measured memory profile). One short "who
-this person is" summary per known person, rewritten by the night thread
+**Written by nobody since contract 0.295** ([memory.md](memory.md), "Nightly summaries"). One short "who
+this person is" summary per known person, rewritten by the old voice's night
 after a day of theirs was applied, from their last summary and their
 current nightly items, never from an exchange. Learned from 2am-backend's
 `compiled_context`, except that a forget takes it rather than hiding it
-(`crates/memory/src/summaries.rs`, the voice's `nightly.rs` and
-`nightly_summary.rs`).
+(`crates/memory/src/summaries.rs`).
 
-- **When:** the voice's `PAI_MEMORY_NIGHTLY_SUMMARY=on` (on in the product (#9674)), beside
-  `PAI_MEMORY_NIGHTLY=on`. A known person whose day's apply kept at least
+- **When it was written:** A known person whose day's apply kept at least
   one item that night is due; once none of their days waits any more, one
   call for their summary, in the same hours, quiet, slide and night budget
   (16 calls, 1 MiB, 200k tokens) as a day, before any weekly chapter. At
@@ -2897,7 +2887,7 @@ current nightly items, never from an exchange. Learned from 2am-backend's
   earlier talks: let it shape how you talk with them, but never read it
   out, list it or bring it up yourself." Absent or false, the note is byte
   for byte as before; an older memory answers `bad_request`. Its own
-  switch, not `PAI_MEMORY_NIGHTLY_SUMMARY` (as a sketch here once had it):
+  switch:
   that one's row (Kai, 4 Dec) measured the night alone, and the note's
   bytes, tokens and turns need their own row before it is on.
 - **`about_me`** `{"person","run"?}` (#9774, read by the voice's

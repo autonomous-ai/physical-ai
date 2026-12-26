@@ -90,7 +90,10 @@ differs. Folders are what the unit makes or names.
 | Part | Binary | User | Folders it keeps | Settings it reads | Sockets and files it makes |
 |---|---|---|---|---|---|
 | bridge | `pai-bridge` (port 8765 on the local network, no pairing) | pai | `/var/lib/pai-bridge` (0700) | setup complete and Connect SDK on by default | bus and local service sockets |
-| voice | `pai-voice serve` | root | `/var/lib/pai/voice/` (sessions, first output, reminder delivery); `/run/pai-voice/` (0700, kept across restarts) | `/etc/pai/voice/provider.json` and the credential it names; the character file | the thread `/run/pai-voice/thread.json` |
+| sound | `pai-sound` (the microphone and the speaker, [hear-and-speak.md](hear-and-speak.md)) | pai | `/var/lib/pai-output-caps/` (0700: the volume, a mute and the caps) | none | the bus |
+| hear | `pai-hear` (words out of sound; `pai-turn-end` beside it judges the end of a turn) | pai | none | `/etc/pai/voice/second.json` and its key, as systemd credentials; two models beside it in `/opt/pai/hear/current/` | the bus |
+| speak | `pai-speak` (words into sound) | pai | none | the same setting, the person's own keys and voices (`/etc/pai/voice/own`) and the notices of `/opt/pai/speak/notices/` | the bus |
+| stop | `pai-stop` ([stop-word.md](stop-word.md)) | pai | none | the numbers of the name's models, `/opt/pai/name/models` | the bus |
 | body | `pai-body` | orangepi, `dialout` | `/run/pai-body/` (0755); the servo lock folder | none: its poses are options | `mood.sock`, `gaze.sock` |
 | eyes | `pai-eyes` | orangepi, `video` | `/var/lib/pai-eyes/` (0700, `people.json`); `/run/pai-eyes/` (0755); the camera lock folder | two models, `/opt/pai/eyes/*.onnx`, outside the build's folder | `permit.sock`, `present` (no `who.sock`: every caller asks the eyes on the bus, `eyes/who` and `eyes/known`, #10152); `camera/image`'s file, `/run/pai-eyes-image/camera.jpg` (no `sight.jpg` since #10152; lamp-4ace's and lamp-52e6's pinned builds still write it) |
 | name | `pai-name` | orangepi | none | models, `/opt/pai/name/models`, outside the build's folder | the bus |

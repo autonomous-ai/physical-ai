@@ -14,7 +14,7 @@
 use pai_update::install;
 use std::process::Command;
 
-const VOICE: &str = include_str!("../../../deploy/product/pai-voice.service");
+const VOICE: &str = include_str!("../../../crates/voice/pai-voice.service");
 /// Set only for the run in a process of its own: the folder of the
 /// catalogs it reads, there as the product's `PAI_ACTIONS_DIR`.
 const CATALOGS: &str = "PAI_TEST_PRODUCT_CATALOGS";

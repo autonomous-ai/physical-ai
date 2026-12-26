@@ -13,9 +13,7 @@
 
 use serde::Serialize;
 use std::{
-    io::{self, BufRead, BufReader, Write},
-    os::unix::net::UnixStream,
-    path::Path,
+    io,
     time::{Duration, Instant},
 };
 
@@ -43,24 +41,11 @@ pub fn switched_on(value: Option<&str>) -> bool {
 
 /// How the lamp's parts are stopped: as the reset's plan stops them, each
 /// part named and each read back stopped ([`crate::reset::stop_and_wait`]).
-/// Stopped on its own before the rest (#3697): the voice reads the privacy
-/// switch from pai-controls, which `pai.target` stopped first while
-/// controls started after the voice; the product's voice is now after
-/// Controls, and this stays for a lamp whose units are older. A voice that
-/// loses the switch while it stops
-/// counts it a fault, and its restart guard keeps the lamp muted at the
-/// next power-on: lamp-52e6, 27 Oct, after each shutdown.
-/// The path that starts `pai.target` once the lamp is set up stops with
-/// it: left on, it started the target, and with it the voice, again while
-/// the shutdown was stopping it (lamp-52e6, 28 Oct 06:28: the voice back for
-/// 6 s between the two stops; the Reviewer-lead on #3713). A dry run starts
-/// it again with the rest of what it stopped.
-pub const VOICE_FIRST: [&str; 4] = [
-    "/usr/bin/systemctl",
-    "stop",
-    "pai-setup-done.path",
-    "pai-voice.service",
-];
+/// The path that starts `pai.target` once the lamp is set up stops first:
+/// left on, it started the target again while the shutdown was stopping it
+/// (lamp-52e6, 28 Oct 06:28; the Reviewer-lead on #3713). A dry run starts it
+/// again with the rest of what it stopped.
+pub const TARGET_PATH_FIRST: [&str; 3] = ["/usr/bin/systemctl", "stop", "pai-setup-done.path"];
 
 pub const STOP: [&str; 3] = ["/usr/bin/systemctl", "stop", "pai.target"];
 
@@ -308,100 +293,6 @@ pub fn run(host: &mut impl Host, dry_run: bool, say: &mut impl FnMut(&str)) -> V
         );
     }
     steps
-}
-
-/// The voice's say service on `socket` (`docs/speaking-first.md`, "the
-/// say service"): first `line` as `text` with `"cache": true`, played from
-/// the voice's speech cache (rendered ahead at its start, so no network is
-/// needed), then, if it was not played, `line` as `text` for the model,
-/// each from the skill `shutdown` at priority 9, both (connecting, asking
-/// and waiting) within `within` together; `Ok` only on a `{"outcome":"spoken"}`, played whole. Neither:
-/// why, for each. Muted, paused or busy is the say service's own to judge.
-pub fn say_through(socket: &Path, line: &str, within: Duration) -> Result<(), String> {
-    let until = Instant::now() + within;
-    let cached = ask_once(
-        socket,
-        serde_json::json!({"text": line, "cache": true}),
-        until,
-    );
-    let Err(why) = cached else {
-        return Ok(());
-    };
-    ask_once(socket, serde_json::json!({"text": line}), until)
-        .map_err(|then| format!("the cached line: {why}; the words: {then}"))
-}
-
-/// `socket` connected at once or not at all: a say listener whose queue is
-/// full is not waited on (a blocking connect would wait past any bound).
-/// A Unix stream connect that does not block completes or fails at once.
-fn connect_now(socket: &Path) -> io::Result<UnixStream> {
-    use rustix::net::{AddressFamily, SocketAddrUnix, SocketType};
-    let stream = UnixStream::from(rustix::net::socket(
-        AddressFamily::UNIX,
-        SocketType::STREAM,
-        None,
-    )?);
-    stream.set_nonblocking(true)?;
-    rustix::net::connect(&stream, &SocketAddrUnix::new(socket)?)?;
-    stream.set_nonblocking(false)?;
-    Ok(stream)
-}
-
-/// One ask of the say service, `words` with the skill, priority and expiry
-/// added, waited for until `until`.
-fn ask_once(socket: &Path, mut ask: serde_json::Value, until: Instant) -> Result<(), String> {
-    let within = until.saturating_duration_since(Instant::now());
-    if within.is_zero() {
-        return Err("no time left".into());
-    }
-    ask["skill"] = "shutdown".into();
-    ask["priority"] = 9.into();
-    ask["expires_in_ms"] = (within.as_millis() as u64).into();
-    let mut stream = connect_now(socket)
-        .map_err(|why| format!("the voice's say service is not there: {why}"))?;
-    stream
-        .set_write_timeout(Some(within))
-        .map_err(|why| why.to_string())?;
-    stream
-        .write_all(format!("{ask}\n").as_bytes())
-        .map_err(|why| format!("the say service did not take the ask: {why}"))?;
-    let mut reader = BufReader::new(stream);
-    loop {
-        let left = until.saturating_duration_since(Instant::now());
-        if left.is_zero() {
-            return Err("not played in time".into());
-        }
-        reader
-            .get_ref()
-            .set_read_timeout(Some(left))
-            .map_err(|why| why.to_string())?;
-        let mut answer = String::new();
-        match reader.read_line(&mut answer) {
-            Ok(0) => return Err("the say service closed without an outcome".into()),
-            Ok(_) => {}
-            Err(why)
-                if matches!(
-                    why.kind(),
-                    io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
-                ) =>
-            {
-                return Err("not played in time".into());
-            }
-            Err(why) => return Err(why.to_string()),
-        }
-        let answer: serde_json::Value = serde_json::from_str(answer.trim_end()).unwrap_or_default();
-        match answer["outcome"].as_str() {
-            Some("spoken") => return Ok(()),
-            Some(outcome) => {
-                return Err(match answer["why"].as_str() {
-                    Some(why) => format!("{outcome}: {why}"),
-                    None => outcome.to_owned(),
-                });
-            }
-            // `begun`: the outcome follows.
-            None => {}
-        }
-    }
 }
 
 /// Whether the body shows rest within [`REST_WITHIN`]: every joint still,
@@ -667,13 +558,14 @@ mod tests {
         }
     }
 
-    /// The set-up path stops with the voice, before the target, so nothing
-    /// starts the target again under the shutdown.
+    /// The set-up path stops before the target, so nothing starts the target
+    /// again under the shutdown.
     #[test]
-    fn the_set_up_path_stops_with_the_voice_before_the_target() {
-        assert_eq!(VOICE_FIRST[..2], ["/usr/bin/systemctl", "stop"]);
-        assert!(VOICE_FIRST.contains(&"pai-setup-done.path"));
-        assert!(VOICE_FIRST.contains(&"pai-voice.service"));
+    fn the_set_up_path_stops_before_the_target() {
+        assert_eq!(
+            TARGET_PATH_FIRST,
+            ["/usr/bin/systemctl", "stop", "pai-setup-done.path"]
+        );
         assert_eq!(STOP, ["/usr/bin/systemctl", "stop", "pai.target"]);
     }
 
@@ -773,7 +665,7 @@ mod tests {
         let mut fake = Fake {
             joints: vec![Some(vec![0.0])],
             active: vec![
-                vec!["pai.target", "pai-voice.service", "lamp-update.service"],
+                vec!["pai.target", "pai-speak.service", "lamp-update.service"],
                 vec![],
             ],
             ..Fake::default()
@@ -781,7 +673,7 @@ mod tests {
         run(&mut fake, true, &mut |_| {});
         assert_eq!(
             fake.started,
-            ["pai.target", "pai-voice.service", "lamp-update.service"]
+            ["pai.target", "pai-speak.service", "lamp-update.service"]
         );
         assert_eq!(names(&fake).last(), Some(&"start"));
         // A real power-off reads nothing and starts nothing.
@@ -808,104 +700,6 @@ mod tests {
         assert!(said[0].starts_with("not said ("), "{said:?}");
         assert_eq!(at(&fake, "pause"), SAY_WITHIN);
         assert_eq!(names(&fake).last(), Some(&"power off"));
-    }
-
-    /// The say service's answers as the voice writes them: the cached line
-    /// is asked first and, played, is all (a warm cache with no network);
-    /// refused, the words follow; the two together are bounded by `within`,
-    /// whatever the voice does.
-    #[test]
-    fn say_through_asks_the_cached_line_first_then_the_words_within_one_bound() {
-        use std::os::unix::net::UnixListener;
-        let dir = std::env::temp_dir().join(format!("lss-say-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        let socket = dir.join("say.sock");
-        let within = Duration::from_millis(300);
-        let gone = say_through(&socket, GOING_TO_SLEEP, within).unwrap_err();
-        assert!(gone.starts_with("the cached line: the voice's say service is not there"));
-        assert!(gone.contains("; the words: the voice's say service is not there"));
-        let listener = UnixListener::bind(&socket).unwrap();
-        let spoken = "{\"event\":\"begun\",\"at_us\":1}\n{\"outcome\":\"spoken\"}\n";
-        let refused = "{\"outcome\":\"refused\",\"why\":\"the speech cache is off\"}\n";
-        let hangs = "{\"event\":\"begun\",\"at_us\":1}\n";
-        for (answers, said) in [
-            // Played from the cache: no words for the model.
-            (vec![spoken], Ok(())),
-            // No cache (an older voice, no speech service): the words, for
-            // a voice that can still reach its model.
-            (vec![refused, spoken], Ok(())),
-            (
-                vec![refused, refused],
-                Err("the cached line: refused: the speech cache is off; \
-                     the words: refused: the speech cache is off"
-                    .to_owned()),
-            ),
-            // Begun and never ended: the bound, and no time left for words.
-            (
-                vec![hangs],
-                Err("the cached line: not played in time; the words: no time left".to_owned()),
-            ),
-        ] {
-            let asked = std::thread::scope(|scope| {
-                let server = scope.spawn(|| {
-                    let mut held = Vec::new();
-                    let mut asked = Vec::new();
-                    for answer in &answers {
-                        let (stream, _) = listener.accept().unwrap();
-                        let mut line = String::new();
-                        BufReader::new(&stream).read_line(&mut line).unwrap();
-                        (&stream).write_all(answer.as_bytes()).unwrap();
-                        asked.push(serde_json::from_str::<serde_json::Value>(&line).unwrap());
-                        held.push(stream);
-                    }
-                    std::thread::sleep(within * 2);
-                    asked
-                });
-                let started = Instant::now();
-                assert_eq!(say_through(&socket, GOING_TO_SLEEP, within), said);
-                assert!(started.elapsed() < within + Duration::from_millis(100));
-                server.join().unwrap()
-            });
-            assert_eq!(asked.len(), answers.len());
-            assert_eq!(asked[0]["cache"], true);
-            if let Some(words) = asked.get(1) {
-                assert!(words.get("cache").is_none());
-            }
-            for ask in &asked {
-                assert_eq!(ask["text"], GOING_TO_SLEEP);
-                assert_eq!(ask["skill"], "shutdown");
-                assert_eq!(ask["priority"], 9);
-                assert!(ask["expires_in_ms"].as_u64().unwrap() <= 300);
-            }
-        }
-        let _ = std::fs::remove_dir_all(dir);
-    }
-
-    /// A say listener that takes the connection and never reads holds a
-    /// write that does not fit its buffer: the write is bounded by the same
-    /// `within` as the answer, so a stuck voice never holds the caller.
-    #[test]
-    fn say_through_is_bounded_by_a_listener_that_never_reads() {
-        use std::os::unix::net::UnixListener;
-        let dir = std::env::temp_dir().join(format!("lss-stuck-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        let socket = dir.join("say.sock");
-        let listener = UnixListener::bind(&socket).unwrap();
-        let within = Duration::from_millis(300);
-        // Larger than any socket buffer, so the write itself must wait.
-        let line = "a".repeat(4 << 20);
-        let (done, ended) = std::sync::mpsc::channel();
-        std::thread::spawn(move || {
-            let _ = done.send(say_through(&socket, &line, within));
-        });
-        let held = listener.accept().unwrap();
-        let said = ended.recv_timeout(within + Duration::from_millis(500));
-        drop(held);
-        let said = said.expect("say_through was not bounded by its `within`");
-        assert!(said.is_err(), "{said:?}");
-        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

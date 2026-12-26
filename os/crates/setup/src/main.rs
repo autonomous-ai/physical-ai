@@ -445,11 +445,11 @@ fn run() -> Result<bool, Box<dyn std::error::Error>> {
                 return Ok(true);
             }
             // The line first, while the voice still runs (#5929).
-            let socket = pai_setup::wifi_change::SayService::product().socket;
+            let voice = pai_setup::wifi_change::SayService::product();
             let steps = reset::said_then_reset(
                 &plan,
                 &mut System,
-                |line, within| pai_setup::shutdown::say_through(&socket, line, within),
+                |line, within| voice.say_through(line, within),
                 |line| eprintln!("pai-setup: reset: {line}"),
             )?;
             println!("{}", serde_json::json!({"enabled": true, "steps": steps}));
@@ -746,12 +746,14 @@ fn change(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std::erro
         return Err("change takes --config, --bus-root and --enable".into());
     }
     let config = serve_config(&config_path)?;
-    // Only pai-cloud may ask on the socket, as for the keys, and pai-skills
-    // for the unplug's turn-off alone (#5747): any other peer is refused
-    // before its line is read.
+    // Only pai-cloud may ask on the socket, as for the keys, pai-skills
+    // for the unplug's turn-off alone (#5747), and pai-mind for the
+    // person's town gone alone (contract 0.297): any other peer is
+    // refused before its line is read.
     let not_the_cloud = pai_setup::keys::socket_peer_refused();
     let turn_off_only = not_the_cloud && pai_setup::keys::peer_is_turn_off_asker();
-    if not_the_cloud && !turn_off_only {
+    let mind_only = not_the_cloud && !turn_off_only && pai_setup::keys::peer_is_mind_asker();
+    if not_the_cloud && !turn_off_only && !mind_only {
         let mut out = io::stdout().lock();
         writeln!(out, "{}", serde_json::json!({"refused": NOT_THE_CLOUD}))?;
         out.flush()?;
@@ -773,6 +775,16 @@ fn change(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std::erro
         eprintln!(
             "pai-setup: change refused: {} may ask the turn-off only",
             pai_setup::keys::TURN_OFF_UNIT
+        );
+        return Ok(true);
+    }
+    if mind_only && !change::mind_asker_may(&line) {
+        let mut out = io::stdout().lock();
+        writeln!(out, "{}", serde_json::json!({"refused": NOT_THE_CLOUD}))?;
+        out.flush()?;
+        eprintln!(
+            "pai-setup: change refused: {} may only have the person's town cleared",
+            pai_setup::keys::MIND_UNIT
         );
         return Ok(true);
     }
@@ -1399,9 +1411,8 @@ fn setup_press<'a>(open: &'a mut dyn FnMut() -> io::Result<()>) -> pai_setup::Se
 fn ask_for_setup() -> io::Result<()> {
     let asked = System.run(&pai_setup::recover::ask_argv());
     if asked.is_ok() {
-        let socket = pai_setup::wifi_change::SayService::product().socket;
-        match pai_setup::shutdown::say_through(&socket, pai_msgs::SETUP_OPENED, SETUP_OPENED_WITHIN)
-        {
+        let voice = pai_setup::wifi_change::SayService::product();
+        match voice.say_through(pai_msgs::SETUP_OPENED, SETUP_OPENED_WITHIN) {
             Ok(()) => eprintln!("pai-setup: said: {}", pai_msgs::SETUP_OPENED),
             Err(why) => eprintln!("pai-setup: the setup line was not said ({why})"),
         }
@@ -1500,10 +1511,8 @@ struct Shutdown {
 }
 
 impl pai_setup::shutdown::Host for Shutdown {
-    /// The voice's say service, at the socket setup's other lines use.
     fn say_aloud(&mut self, line: &str, within: Duration) -> Result<(), String> {
-        let socket = pai_setup::wifi_change::SayService::product().socket;
-        pai_setup::shutdown::say_through(&socket, line, within)
+        pai_setup::wifi_change::SayService::product().say_through(line, within)
     }
     fn now(&self) -> Duration {
         self.started.elapsed()
@@ -1531,10 +1540,8 @@ impl pai_setup::shutdown::Host for Shutdown {
             .map(|state| state.position)
     }
     fn stop(&mut self) -> io::Result<()> {
-        // The voice first, while the switch it reads is still there; one
-        // that will not stop is left to the target's stop below.
-        if let Err(why) = System.run(&pai_setup::shutdown::VOICE_FIRST.map(str::to_owned)) {
-            eprintln!("pai-setup: shutdown: the voice did not stop first ({why}); stopping all");
+        if let Err(why) = System.run(&pai_setup::shutdown::TARGET_PATH_FIRST.map(str::to_owned)) {
+            eprintln!("pai-setup: shutdown: the set-up path did not stop ({why}); stopping all");
         }
         reset::stop_and_wait(&pai_setup::shutdown::STOP.map(str::to_owned), &mut System)
     }

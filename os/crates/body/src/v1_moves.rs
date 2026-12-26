@@ -83,16 +83,17 @@ pub fn is_asked_idle(clip: &Clip) -> bool {
             .any(|made| std::ptr::eq(made, clip))
 }
 
-/// Whether `clip` is one of the recordings the body came with, at any size or pace it plays them: by
-/// its name, as each size and pace is a clip of its own, and never a move that was sent, whatever that
-/// one is called.
+/// Whether `clip` is a recording. One that was sent says so itself, whatever it is called
+/// (`drawn.path`, contract 0.197): that is how an act plays V1's. One the body came with is known by its
+/// name, as each size and pace it plays it at is a clip of its own.
 pub fn is_recording(clip: &Clip) -> bool {
+    if let Some(path) = crate::moves::path_of(clip) {
+        return path == crate::clips::Path::Straight;
+    }
     let v1s = NAMES.iter().map(|(v1, _)| *v1);
     let own = crate::clips::ALL.iter().chain(&crate::clips::V1_ONLY);
-    !crate::moves::is_move(clip)
-        && v1s
-            .chain(own.map(|own| own.name))
-            .any(|name| name == clip.name)
+    v1s.chain(own.map(|own| own.name))
+        .any(|name| name == clip.name)
 }
 
 /// v1's move `name` at `level` (none: [`AS_RECORDED`]), under v1's name, so

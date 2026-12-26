@@ -174,6 +174,7 @@ fn the_posture_is_written_as_the_contract_has_it() {
             at_unix_ms: 1_797_763_919_208,
         }),
         by_hand: true,
+        waits_for_hand: false,
     };
     let json = serde_json::to_value(posture).unwrap();
     assert_eq!(
@@ -390,4 +391,30 @@ fn hold_head(posture: &mut Posture, pitch: f64, from_us: u64, to_us: u64) {
         posture.joints(&head_at(pitch, 0.0), at);
         at += 40_000;
     }
+}
+
+/// lamp-dbda, 26 Dec (#12964): its shoulder folded and its elbow thrown back past its stand, it was told
+/// as "standing, 51" while it lay on the table and waited for a hand. It says so, and doesn't stand;
+/// once the body has got up, or is gone, the joints alone tell again.
+#[test]
+fn a_lamp_that_waits_for_a_hand_does_not_stand() {
+    const S: u64 = 1_000_000;
+    let mut posture = Posture::new();
+    posture.limits(&limits(true));
+    let mut thrown = joints(0.0, 0.0, 0.0);
+    thrown.position[2] = (3_758.0 - MIDDLE) * TAU / 4096.0;
+    posture.wanted(true, S);
+    posture.joints(&thrown, S);
+    let said = posture.take(S).unwrap();
+    assert!(said.waits_for_hand);
+    assert_eq!((said.stand, said.share), (Stand::Folded, 0));
+    assert_eq!(said.check(), Ok(()));
+    posture.wanted(false, 2 * S);
+    posture.joints(&joints(0.0, 0.0, 0.0), 2 * S);
+    assert!(!posture.take(2 * S).unwrap().waits_for_hand);
+    // A body that is gone wants nothing.
+    let later = 3 * S + HAND_FRESH_US + 1;
+    posture.wanted(true, 3 * S);
+    posture.joints(&joints(0.0, 0.0, 0.0), later);
+    assert!(!posture.take(later).unwrap().waits_for_hand);
 }

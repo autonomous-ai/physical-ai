@@ -212,14 +212,14 @@ pub trait Lamp {
         None
     }
 
-    /// pai-voice's app-make socket, for a skill typed in the owner's app
+    /// pai-tasks' skill-make socket, for a skill typed in the owner's app
     /// (with the skills page, #2813,
     /// `crate::make_skill`).
     fn make_skill(&self) -> Option<std::path::PathBuf> {
         None
     }
 
-    /// pai-voice's maker has a computer to hand the work to
+    /// The selected agent is ready to write a page
     /// (`crate::make_skill::is_ready`, fourteen-P15): `can` names
     /// `skills.make` only then.
     fn make_skill_ready(&self) -> bool {
@@ -890,7 +890,7 @@ pub fn answer(lamp: &mut impl Lamp, kind: &str, data: &Value) -> Result<Option<V
             Ok(None)
         }
         // The app's voice preview (#7485), with PAI_CHOSEN_VOICE=on too:
-        // checked here, then said by the voice's say service, nothing kept.
+        // checked here, then said once, nothing kept.
         crate::settings::PREVIEW_KIND if on(lamp, kind) => {
             let changes = lamp.changes().ok_or_else(|| not_here(kind))?;
             changes.start_preview(data)?;
@@ -971,12 +971,8 @@ pub fn answer(lamp: &mut impl Lamp, kind: &str, data: &Value) -> Result<Option<V
             let places = lamp.skills().ok_or_else(|| not_here(kind))?;
             crate::skills::seen_more(&places, data).map(Some)
         }
-        // A skill typed in the owner's app (#2813): handed to pai-voice,
-        // which makes it as the voice's own; only a spoken yes at the lamp
-        // puts it on, never anything from the app.
-        // Taken on the switch alone: `can` waits for a computer as well
-        // (fourteen-P15), but an app that asks anyway is told the voice's
-        // own reason, as before.
+        // The app hands the person's own words to the agent. The request
+        // is permission to add a page. No second confirmation by voice.
         "skills.make" if lamp.make_skill().is_some() => {
             let socket = lamp.make_skill().ok_or_else(|| not_here(kind))?;
             crate::make_skill::make(&socket, data)

@@ -15,22 +15,24 @@ lamp's voice, and has no switch. A line with no words is said as one with no wor
 
 | Topic | From | For |
 |---|---|---|
-| `mic2/audio` | `pai-voice` today, `pai-sound` later | the sound, with the lamp's own voice taken out, and with each block whether what is left was the lamp's own (`own`: yes, no or not known, from `EchoProcessor::evidence`) |
+| `mic2/audio` | `pai-voice` today, `pai-sound` later | the sound, with the lamp's own voice taken out, and with each block whether what is left was the lamp's own (`own`, contract 0.266: yes, no or not known). `pai-voice` never says it |
+| `mic1/audio` | `pai-ears` | the plain microphone in the base: the words of a line said while the lamp was silent (below) |
+| `speaker/played` | `pai-sound` | until when the lamp itself sounded |
 | `gate/senses` | `pai-gate` | shut, or not said for 1.5 s: it takes nothing in, ends its open line without words, and forgets the sound it holds |
 | `call/verdict` | `pai-mind` | a line called, or a talk going on: which speech to text hears it (below); and that it has a second reading's words |
-| `call/pause` | `pai-mind` | whether the person has finished (hear-m2's contract, not joined yet) |
-| `act/library`, `skills/tools` | `pai-act`, `pai-skills` | the names speech to text is told to listen for |
+| `call/pause` | `pai-mind` | whether the person has finished (contract 0.249) |
+| `setup/language` | `pai-setup` | the language the owner chose: every line from the next on is heard in it, with no new start. None chosen, or English: what the settings file names (`stt_language`), or English |
 
 ## What it says
 
 | Topic | When |
 |---|---|
-| `hearing/turn` | each 100 ms while a line is open, and once as it ends, with `own` as the sound's blocks have it. It is carried on, not judged: the turn opens either way, and `pai-speak` ends its words for none that was the lamp's own |
+| `hearing/turn` | each 100 ms while a line is open, and once as it ends. Speech that is the lamp's own opens none (below), so whoever a turn is of, it isn't the lamp |
 | `hearing/line` | as it opens, each time its words so far grow, at a pause (`until_us`), once final, and once more when it was read again (below) |
 | `voice/stt` | as each speech to text opens and closes |
 | `diagnostics` | that it runs, and what is wrong |
 
-While it runs beside the old one it says the first two as `hear2/turn` and `hear2/line`, the same types. Nobody
+Beside the old one, with `--beside`, it says the first two as `hear2/turn` and `hear2/line`, the same types. Nobody
 acts on those; only the comparison reads them.
 
 ## Each field of a line
@@ -42,7 +44,7 @@ acts on those; only the comparison reads them.
 | `sound.over_room_db` | whoever needs it, from `ears/level` | `pai-voice` copies it |
 | `called` | `pai-mind`, on `call/verdict`. `pai-hear` always says "not called" | `pai-voice` |
 | `who`, `face`, `faced` | `pai-world`, which has the faces and their times | `pai-voice` joins them |
-| `care`, `harm` | **open**, see below | `pai-voice`, by a list of phrases |
+| `care`, `harm` | `pai-hear`, by the one check all programs share (`pai-care`); `pai-mind` checks again and answers | `pai-voice`, by the same check |
 | `cut_answer` | goes: the mind knows which answer was cut, from `pai-speak` | `pai-voice` |
 | `opened` | `person` always. A touch, a typed line and a computer's aren't sound, and go to the mind by their own way | `pai-voice` |
 
@@ -52,13 +54,63 @@ acts on those; only the comparison reads them.
 2. **Speech to text** gets the sound as it comes. The room's lines go to Parakeet, a talk's lines to Nova
    (the product owner's split). A room's line that is called is read again whole by Nova (contract 0.265).
 3. **At a pause** it asks speech to text for what it has, and says it with `until_us` once speech to text
-   has listened that far.
-4. **It ends** when the mind says the person has finished. With no answer from the mind, Smart Turn's
-   judgement of the sound ends it, or the longest quiet does.
+   has listened as far as they spoke. An answer that stops short of that is asked for again: Nova is 0.5 to 1 s
+   behind at times. If the next one goes no further, some of the sound never got there, and the line is read whole (6).
+   The sound goes there in blocks of 10 ms, as it was heard. In the trial of 26 Dec the start of each line went as one
+   message, of which Parakeet kept 0.12 s: "Hey Lamp" was lost, and no answer ever reached the end.
+   If nobody speaks after that, these are the line's words, and nothing is asked for a second time.
+4. **It ends** when the mind says the person has finished. When it says they haven't, no quiet ends the line, however
+   long. While it has said nothing, the line stays open for as long as it does at most by its sound (1.5 s): a model
+   that hangs said nothing for 8 s, and nor did the lamp. With no words, no mind, or a mind that can't say, how it sounded decides: Smart Turn, or the quiet alone.
+   Whether there is a mind to ask, `pai-hear` sees by who reads its lines. Beside the old voice nobody does.
 5. **Its words** are said on the final line as soon as they are there. **Each line stands for itself:** a
    later line never waits for an earlier one's words.
 6. **The live reading failed:** the line's own sound, which `pai-hear` still has, is read whole in one request.
    If that fails too, the line is final with `words_unknown`. The next line opens a new connection.
+
+## The lamp's own voice
+
+The canceller leaves scraps of it in the sound, and the detector hears them as speech. A block that `pai-sound` says is
+the lamp's own counts as none: it begins no line and keeps none open, and nothing else changes. While the lamp speaks and
+the canceller hasn't lined up the speaker with the microphone yet, nobody knows whose the sound is. Then nobody knows that
+a person spoke: such sound begins no line, and only keeps one open that a person began. The old voice counted it so too.
+
+A lamp that speaks so quietly that its own microphone doesn't hear it is never lined up. That is known as well: once it
+has spoken for one to two seconds, every delay has been tried and its voice explains the microphone's sound at none
+(`EchoObserver::unheard`). Then what is heard isn't the lamp's, and a person who speaks begins a line as ever.
+
+Counted on the test lamp's own recordings (25 December, `mic2`, the lamp telling a story for 204 s):
+
+| | Without it | With it |
+|---|---:|---:|
+| Nobody else in the room: lines | 30 | 3 |
+| Somebody speaks over it, 90 sentences: lines at no sentence | 22 | 1 |
+| Sentences with a line at them | 73 | 63 |
+| Of those, about how many by chance (the first recording has a line at that time too) | 35 | 4 |
+
+And what "not known begins no line" does, on the same three recordings (`lines_of`, 26 December):
+
+| | Before | Now |
+|---|---:|---:|
+| 32 answers of about 8 s, each as the first after a start, nobody else in the room: how many open a line | 8 | 6 |
+| Of those lines, 150 ms and longer | 5 | 2 |
+| Somebody speaks over it, 90 sentences: how many have a line at them | 63 | 59 |
+| "Yes", "no", "stop" and "okay" by six voices, begun with its last word: how many of 24 have a line. From 0.1 s after it all have one | 24 | 24 |
+| It speaks unheard, 19 minutes of people beside it: of their 71 lines of 0.6 s and longer, how many are found | 71 | 70 |
+
+## Two microphones
+
+`mic2/audio`, on the voice board in the head, has the lamp's own voice taken out. `mic1/audio`, in the base, is plain.
+
+- **The words** of a line come from `mic1/audio` if it hears the person and the lamp made no sound since the line's sound
+  begins, and from `mic2/audio` otherwise. On the lamp's own calls the plain one gave the right words in 26 of 31, the other in 18; with the lamp speaking
+  it was wrong in 23 of 27, the other in 8 of 27 (the PM's count, 26 Dec). It is chosen as the line opens. If the lamp begins to
+  sound in its middle, the rest comes from `mic2/audio`.
+- **When somebody speaks** is told from `mic2/audio` alone. Who speaks softly is lost in the plain one's own noise: in 20
+  minutes of lines four sentences, one of them a call, were heard in `mic2/audio` alone (26 Dec). So its silence holds
+  nothing back.
+- **A block of `mic1/audio` that is lost** (66 in 20 minutes on a lamp): what `mic2/audio` heard in that moment stands in.
+- **Without `mic1/audio`**, or with nobody to say when the lamp sounds, everything comes from `mic2/audio`. Without `mic2/audio` no line opens.
 
 ## The second reading, and how the mind gets it
 
@@ -79,11 +131,32 @@ Today the voice brings the better words on `mind/hear`, with `again` or `none_he
   mind's `call/verdict` on that line says `again: had`, as `pai-speak` does with `drop`.
   If `pai-hear` itself goes, the bus says that its writer is gone, and the mind answers the words it has.
 - **A line called after it was final** is said again with `coming`, then with how it went.
+- **A line called before it is over** (by its name, say) is read again from its pause on, beside the mind's question
+  whether they have finished. If they go on, that reading is let go and the next pause begins another.
 - **Whether to wait is the mind's to say:** it has the first words at once, and can begin to think with them.
-- While both run beside each other, the old voice's `mind/hear` stays what the mind reads.
+- **The mind reads both ways:** `mind/hear` from the old voice, and `again` on `hearing/line`, which nobody says there
+  before the change-over. It says `had` once the line is settled and how it went is handed to who answers. A mind that
+  began since judges the line by the better words.
+- **Said again is not said twice:** the line and its verdict come more than once. `pai-mind` answers the line once.
+  `pai-world`, `pai-tasks`, `pai-act` and the thinking pass over a verdict with `again`: it tells of an older call.
+  The thinking tells its model nothing of `again`, and `pai-memory` opens no older line by it.
+  World counts nobody as speaking, `pai-tasks` dates no "yes" later, and words of harm are answered once. A forget
+  since the line lets go of its better words too.
+- **`pai-hear` stopped before a reading was over:** it shows itself on `hearing/line` between lines too, so
+  `pai-mind` sees that who wrote `coming` is gone. The line is then answered by its first words, as with `not_read`.
 
-**The words speech to text is told to listen for** are the lamp's name and its acts' names, as many as the service takes
-(100), and the journal says how many it had no room for.
+**The words speech to text is told to listen for** are "Lamp" and "Hey Lamp" alone. With the 44 names of its acts
+beside them it wrote "Hey Lamp" right in 1 of 11 calls as a lamp heard them, without them in 7, and the acts' own words
+came out nearly as well (the PM's count, 26 Dec).
+
+**Does a person speak in it?** The detector that begins a line hears the lamp's own motors as speech now and then, and
+speech to text makes words of them. `pai-ears` has a sound model that knows a person from a motor, so at each pause
+`pai-hear` hands it the line's own sound (`ears/somebody`, contract 0.306). What it answers goes with the line as
+`person_sure`, 0 to 100, at the pause and on the final line, and the mind tells it to the model that judges whom the
+line was for. `pai-hear` compares it with nothing and drops nothing. No words wait for it: a line whose answer isn't
+there yet goes without. Counted by Sounds on one lamp's recordings of a morning (26 Dec), the surest second of a whole
+line: 52 lines of a person 95 or more, 15 lines of the motors 37 or less. The lamp's own voice is a voice too, and isn't
+told apart by this.
 
 **The sound after a mute.** The live connection is cut, and what still waited to go out is thrown away, in the program and
 in the system's own buffer. A line that was over before the mute and is being read whole at that moment is given up too, but
@@ -100,18 +173,19 @@ what the system had already taken of that one request may still go out.
 
 ## Open
 
-1. **Words of self-harm.** Today `pai-voice` finds them by a list of phrases, marks the line, and the mind
-   answers at once with care. This must never be missed by the change-over. The mind has the same words at the same
-   moment, so the check can move there as it is. **It has to be in the mind and tested before the old voice goes.**
-   With `pai-mind` down or starting, nobody would check, and nobody would say the line with a place to turn. Today the
-   voice does. So a program that runs without the mind needs the same check and that line, already recorded. The one
-   that says the one line when the brain is gone has both, with the brain's own check: one check, used in two places
-   (the PM, 26 Dec).
-2. **The lamp's own words heard back.** `pai-voice` compares a line with what it is saying and drops it. `pai-hear` drops
-   nothing. The mind knows what the lamp was saying and when; is that enough for it to know its own words?
+1. **Words of self-harm with the mind down.** `pai-hear` marks them and `pai-mind` answers with care and the line with a
+   place to turn. With `pai-mind` down or starting nobody would say that line. Today the voice does. So the program that
+   says the one line when the brain is gone needs this one too, already recorded: it has the mark on `hearing/line`
+   (the PM, 26 Dec). **It has to be there and tested before the old voice goes.**
+2. **The lamp's own words heard back,** where the canceller's word on them was wrong or not known. `pai-voice` compares a
+   line with what it is saying and drops it. `pai-hear` drops nothing. The mind knows what the lamp was saying and when; is that enough for it to know its own words?
+
+3. **The motors in the head** sound like speech in `mic2/audio` at times: 48 moves in 16 minutes with nobody there opened 15
+   lines. They are the lamp's own sound, as its voice is, so whoever cleans `mic2/audio` would have to say `own` of them too. Until then
+   `person_sure` (above) tells the mind that hardly a person spoke; the line is there all the same.
 
 ## The comparison
 
 The same recordings through both: every line a person said, how many each opened, how many words were right, when the
 first word came and when the line was final. As good or better in each, on all of this week's nights, before anything
-is deleted. Beside it, long answers with nobody in the room: how many turns opened, and how many of them said `own`.
+is deleted. Beside it, long answers with nobody in the room: how many lines opened.

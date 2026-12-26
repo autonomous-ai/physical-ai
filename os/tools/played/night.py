@@ -146,9 +146,9 @@ class Events:
 
 
 class Names:
-    """pai-name's hearings off the bus (name/heard, name/rising, name/near when it exists), each with the Mac time it came."""
+    """pai-name's hearings off the bus (name/heard: how sure, from its first sign on), each with the Mac time it came."""
     def __init__(self):
-        cmd = ('for t in name/heard name/rising name/near; do /usr/local/bin/pai-bus tap $t --name ' + TAG + '_names --seconds 36000 '
+        cmd = ('for t in name/heard; do /usr/local/bin/pai-bus tap $t --name ' + TAG + '_names --seconds 36000 '
                '| sed -u "s|^|$t |" & done; wait')
         self.p = subprocess.Popen(SSH + [cmd], stdout=subprocess.PIPE, stdin=subprocess.DEVNULL, text=True, bufsize=1)
         os.set_blocking(self.p.stdout.fileno(), False)

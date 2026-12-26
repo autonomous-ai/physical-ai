@@ -1,0 +1,400 @@
+//! The voices the lamp can speak in, the first that can: a sentence the first can't make is made by
+//! the next, so that no sentence of an answer is lost and the lamp isn't silent.
+//!
+//! An answer keeps the voice it goes on in: once one couldn't make a sentence of it, the later ones
+//! go to the next at once, and don't wait for the first again. The next answer begins with the first.
+use crate::service::{Fault, Provider, Service, Sound};
+use std::{
+    io,
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+        mpsc,
+    },
+};
+use tokio::{
+    runtime::{Builder, Handle},
+    task::JoinSet,
+    time::timeout,
+};
+
+/// What became of a part of an ask's words.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Made {
+    Sound(Vec<i16>),
+    /// That was all of it.
+    Whole,
+    /// This voice couldn't begin it, and none of the ask is said in it from here on.
+    Passed(Provider, Fault),
+    /// No voice could make it, or the one that did broke off in its middle.
+    Lost(Fault),
+}
+
+/// [`Made`], of part `nth` of the ask `ask`.
+#[derive(Debug, PartialEq, Eq)]
+pub struct News {
+    pub ask: String,
+    pub nth: usize,
+    pub made: Made,
+}
+
+/// Where the services are asked: one thread, for as long as the program runs.
+pub fn runtime() -> io::Result<Handle> {
+    let runtime = Builder::new_current_thread().enable_all().build()?;
+    let on = runtime.handle().clone();
+    std::thread::Builder::new()
+        .name("speak-services".to_owned())
+        .spawn(move || runtime.block_on(std::future::pending::<()>()))?;
+    Ok(on)
+}
+
+/// The sound of one ask's words being made: with it gone, so are its requests.
+pub struct Making {
+    ask: String,
+    voices: Arc<Vec<Arc<Service>>>,
+    /// Which of them this ask is spoken in.
+    speaks: Arc<AtomicUsize>,
+    news: mpsc::Sender<News>,
+    on: Handle,
+    parts: JoinSet<()>,
+}
+
+impl Making {
+    pub fn new(
+        ask: &str,
+        voices: Arc<Vec<Arc<Service>>>,
+        news: mpsc::Sender<News>,
+        on: Handle,
+    ) -> Self {
+        Self {
+            ask: ask.to_owned(),
+            voices,
+            speaks: Arc::default(),
+            news,
+            on,
+            parts: JoinSet::new(),
+        }
+    }
+
+    /// Make the sound of part `nth`. Parts are made at the same time, so that each is ready as the
+    /// one before it ends.
+    pub fn make(&mut self, nth: usize, words: String) {
+        let (voices, speaks) = (self.voices.clone(), self.speaks.clone());
+        let (ask, news) = (self.ask.clone(), self.news.clone());
+        self.parts.spawn_on(
+            async move {
+                let tell = |made| {
+                    let ask = ask.clone();
+                    // Nobody listens any more: the program is ending.
+                    let _ = news.send(News { ask, nth, made });
+                };
+                let end = match begin(&voices, &speaks, &words, &tell).await {
+                    Ok((mut sound, mut next)) => loop {
+                        match next {
+                            Some(samples) => tell(Made::Sound(samples)),
+                            None => break Made::Whole,
+                        }
+                        next = match sound.next().await {
+                            Ok(next) => next,
+                            Err(fault) => break Made::Lost(fault),
+                        };
+                    },
+                    Err(fault) => Made::Lost(fault),
+                };
+                tell(end);
+            },
+            &self.on,
+        );
+    }
+}
+
+/// `words` in the first voice that can say them, from the first of their sound on.
+async fn begin(
+    voices: &[Arc<Service>],
+    speaks: &AtomicUsize,
+    words: &str,
+    tell: &(impl Fn(Made) + Sync),
+) -> Result<(Sound, Option<Vec<i16>>), Fault> {
+    let mut why = Fault::Setting;
+    let first = speaks.load(Ordering::Relaxed);
+    for (at, voice) in voices.iter().enumerate().skip(first) {
+        let mut turn = voice.turn().await;
+        // Asked again on a connection of its own: a broken one isn't a voice that can't.
+        for anew in [false, true] {
+            let begun = timeout(voice.first_sound(), async {
+                let mut sound = if anew {
+                    voice.say_anew(words).await?
+                } else {
+                    voice.say(words).await?
+                };
+                let next = sound.next().await?;
+                Ok((sound, next))
+            });
+            match begun.await.unwrap_or(Err(Fault::Slow)) {
+                Ok((mut sound, next)) => {
+                    sound.holds(turn.take());
+                    return Ok((sound, next));
+                }
+                Err(fault) => why = fault,
+            }
+            // It said no: asked again it says the same.
+            if matches!(why, Fault::Refused(401..=404) | Fault::Setting) {
+                break;
+            }
+        }
+        // Two parts may both have tried it: the first to give it up tells.
+        if speaks.fetch_max(at + 1, Ordering::Relaxed) <= at {
+            tell(Made::Passed(voice.provider(), why));
+        }
+    }
+    Err(why)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::service::Setting;
+    use std::{
+        io::{Read, Write},
+        net::TcpListener,
+        thread,
+        time::Duration,
+    };
+
+    /// A service that answers with `status`, and as sound one sample for each it was asked: how
+    /// often it was asked so far. With none, it never answers.
+    fn service(status: Option<u16>) -> (Service, Arc<AtomicUsize>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let base_url = format!("http://{}", listener.local_addr().unwrap());
+        let asked = Arc::<AtomicUsize>::default();
+        let counted = asked.clone();
+        thread::spawn(move || {
+            let mut open = Vec::new();
+            for mut stream in listener.incoming().flatten() {
+                let mut got = Vec::new();
+                while !got.ends_with(b"}}") {
+                    let mut some = [0; 1_024];
+                    let n = stream.read(&mut some).unwrap();
+                    got.extend(&some[..n]);
+                }
+                counted.fetch_add(1, Ordering::Relaxed);
+                if let Some(status) = status {
+                    let head = "content-length: 2\r\nconnection: close\r\n\r\n";
+                    write!(stream, "HTTP/1.1 {status} x\r\n{head}").unwrap();
+                    stream.write_all(&[7, 0]).unwrap();
+                }
+                open.push(stream);
+            }
+        });
+        let setting = Setting {
+            provider: Provider::ElevenLabs,
+            base_url,
+            key: "k".to_owned(),
+            voice: "Piper".to_owned(),
+            model: "m".to_owned(),
+            speed: 1.0,
+        };
+        (Service::new(setting).unwrap(), asked)
+    }
+
+    fn made(voices: Vec<Service>, words: &[&str]) -> Vec<(usize, Made)> {
+        let (news, told) = mpsc::channel();
+        let mut making = Making::new(
+            "a",
+            Arc::new(voices.into_iter().map(Arc::new).collect()),
+            news,
+            runtime().unwrap(),
+        );
+        let mut all = Vec::new();
+        for (nth, words) in words.iter().enumerate() {
+            making.make(nth, (*words).to_owned());
+            loop {
+                let one = told.recv_timeout(Duration::from_secs(20)).unwrap();
+                let more = matches!(one.made, Made::Sound(_) | Made::Passed(..));
+                all.push((one.nth, one.made));
+                if !more {
+                    break;
+                }
+            }
+        }
+        all
+    }
+
+    #[test]
+    fn the_next_voice_speaks_when_the_first_cannot_and_keeps_the_answer() {
+        for (status, times) in [(Some(401), 1), (Some(503), 2)] {
+            let (broken, asked) = service(status);
+            let (good, answered) = service(Some(200));
+            let all = made(vec![broken, good], &["One. ", "Two."]);
+            let sound = || Made::Sound(vec![14]);
+            let passed = Made::Passed(Provider::ElevenLabs, Fault::Refused(status.unwrap()));
+            assert_eq!(
+                all,
+                [
+                    (0, passed),
+                    (0, sound()),
+                    (0, Made::Whole),
+                    (1, sound()),
+                    (1, Made::Whole)
+                ]
+            );
+            // The second sentence didn't ask it again.
+            assert_eq!(asked.load(Ordering::Relaxed), times, "{status:?}");
+            assert_eq!(answered.load(Ordering::Relaxed), 2);
+        }
+    }
+
+    #[test]
+    fn words_no_voice_can_say_are_lost_and_nothing_to_say_is_whole() {
+        let (broken, _) = service(Some(500));
+        assert_eq!(
+            made(vec![broken], &["One."]),
+            [
+                (0, Made::Passed(Provider::ElevenLabs, Fault::Refused(500))),
+                (0, Made::Lost(Fault::Refused(500)))
+            ]
+        );
+        let (good, asked) = service(Some(200));
+        assert_eq!(made(vec![good], &["[sighs]"]), [(0, Made::Whole)]);
+        assert_eq!(asked.load(Ordering::Relaxed), 0);
+        assert_eq!(
+            made(Vec::new(), &["One."]),
+            [(0, Made::Lost(Fault::Setting))]
+        );
+    }
+
+    /// A connection that was kept and says nothing any more: the sentence is asked on a new one, and
+    /// the voice stays the same.
+    #[test]
+    fn a_kept_connection_gone_silent_costs_no_voice() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let base_url = format!("http://{}", listener.local_addr().unwrap());
+        let connections = Arc::<AtomicUsize>::default();
+        let counted = connections.clone();
+        thread::spawn(move || {
+            for mut stream in listener.incoming().flatten() {
+                counted.fetch_add(1, Ordering::Relaxed);
+                // Each answers once, and stays open.
+                thread::spawn(move || {
+                    let mut got = Vec::new();
+                    let mut some = [0; 1_024];
+                    while let Ok(n @ 1..) = stream.read(&mut some) {
+                        let answered = got.ends_with(b"}}");
+                        got.extend(&some[..n]);
+                        if !answered && got.ends_with(b"}}") {
+                            let head = "HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\n";
+                            stream.write_all(head.as_bytes()).unwrap();
+                            stream.write_all(&[7, 0]).unwrap();
+                        }
+                    }
+                });
+            }
+        });
+        let voice = Service::new(Setting {
+            provider: Provider::ElevenLabs,
+            base_url,
+            key: "k".to_owned(),
+            voice: "Piper".to_owned(),
+            model: "m".to_owned(),
+            speed: 1.0,
+        });
+        let (news, told) = mpsc::channel();
+        let voices = Arc::new(vec![Arc::new(voice.unwrap())]);
+        let mut making = Making::new("a", voices, news, runtime().unwrap());
+        let mut ends = |parts: &[usize]| {
+            parts
+                .iter()
+                .for_each(|nth| making.make(*nth, "One.".to_owned()));
+            let mut ends = Vec::new();
+            while ends.len() < parts.len() {
+                match told.recv_timeout(Duration::from_secs(20)).unwrap().made {
+                    Made::Sound(_) => {}
+                    end => ends.push(end),
+                }
+            }
+            ends
+        };
+        // Two at a time leave two that are kept, and both are silent by the next one.
+        assert_eq!(ends(&[0, 1]), [Made::Whole, Made::Whole]);
+        assert_eq!(connections.load(Ordering::Relaxed), 2);
+        assert_eq!(ends(&[2]), [Made::Whole]);
+        assert_eq!(connections.load(Ordering::Relaxed), 3);
+    }
+
+    /// The voice on the lamp makes one sentence at a time: the second waits its turn, however long the
+    /// first takes, and is said in the same voice. Not there, the next voice speaks.
+    #[test]
+    fn the_voice_on_the_lamp_makes_one_sentence_at_a_time() {
+        use pai_msgs::phonon::{END, frame, parse_request};
+        use std::os::unix::net::UnixListener;
+        let dir = tempfile::tempdir().unwrap();
+        let socket = dir.path().join("phonon.sock");
+        let phonon = || {
+            let setting = Setting {
+                provider: Provider::Phonon,
+                base_url: socket.to_str().unwrap().to_owned(),
+                key: String::new(),
+                voice: "Freya".to_owned(),
+                model: String::new(),
+                speed: 1.0,
+            };
+            Service::new(setting).unwrap()
+        };
+        let (lamps, asked) = service(Some(200));
+        let one = made(vec![phonon(), lamps], &["One."]);
+        assert_eq!(one[0].1, Made::Passed(Provider::Phonon, Fault::Lost));
+        assert_eq!(one[1..], [(0, Made::Sound(vec![14])), (0, Made::Whole)]);
+        assert_eq!(asked.load(Ordering::Relaxed), 1);
+
+        let listener = UnixListener::bind(&socket).unwrap();
+        thread::spawn(move || {
+            for mut stream in listener.incoming().flatten() {
+                let mut line = Vec::new();
+                while !line.ends_with(b"\n") {
+                    let mut byte = [0];
+                    stream.read_exact(&mut byte).unwrap();
+                    line.push(byte[0]);
+                }
+                let (text, voice) = parse_request(std::str::from_utf8(&line).unwrap()).unwrap();
+                assert_eq!(voice.name, "Freya");
+                // Longer than the second has for its first sound.
+                for _ in 0..4 {
+                    stream.write_all(&frame(&[text.len() as i16])).unwrap();
+                    thread::sleep(Duration::from_millis(500));
+                }
+                stream.write_all(&END).unwrap();
+            }
+        });
+        let (lamps, asked) = service(Some(200));
+        let (news, told) = mpsc::channel();
+        let voices = Arc::new(vec![Arc::new(phonon()), Arc::new(lamps)]);
+        let mut making = Making::new("a", voices, news, runtime().unwrap());
+        making.make(0, "[softly] One.".to_owned());
+        making.make(1, "Second.".to_owned());
+        let mut heard = Vec::new();
+        for _ in 0..10 {
+            let one = told.recv_timeout(Duration::from_secs(20)).unwrap();
+            heard.push((one.nth, one.made));
+        }
+        let mut is = Vec::new();
+        for (nth, value) in [(0, 4), (1, 7)] {
+            is.extend((0..4).map(|_| (nth, Made::Sound(vec![value]))));
+            is.push((nth, Made::Whole));
+        }
+        assert_eq!(heard, is);
+        assert_eq!(asked.load(Ordering::Relaxed), 0);
+    }
+
+    /// A service that never answers doesn't hold the lamp's words longer than its time.
+    #[test]
+    fn a_silent_service_is_left_after_its_time() {
+        let (silent, asked) = service(None);
+        let (good, _) = service(Some(200));
+        let began = std::time::Instant::now();
+        let all = made(vec![silent, good], &["One."]);
+        assert_eq!(all[0].1, Made::Passed(Provider::ElevenLabs, Fault::Slow));
+        assert_eq!(all[2], (0, Made::Whole));
+        assert!(began.elapsed() < Duration::from_secs(12));
+        assert_eq!(asked.load(Ordering::Relaxed), 2);
+    }
+}

@@ -5,17 +5,17 @@
 //! whether it was called and why (`docs/call.md`). A line no name and no hand called it asks a model
 //! about ([`for_me`]), and goes on judging the others meanwhile; with no model it calls none of
 //! those, and still hears a stop.
-use super::{Answer, AtAPause, Call, LEAST_SCORE, PUBLISHER, SUBSCRIBER, opens_with};
+use super::{Answer, AtAPause, Call, PUBLISHER, SUBSCRIBER, opens_with};
 use crate::clock::now_us as clock_now;
 use crate::for_me::{self, Heard, Sounds};
 use crate::model::Model;
 use crate::{Line, Mind, aloud};
 use pai_bus::{Bus, Message, Subscriber};
 use pai_msgs::{
-    ActNow, Acting, Actor, BodyLease, BodyNow, BodyPosture, CallKind, CallPause, CallVerdict,
-    Diagnostic, Finished, HearingLine, HearingTurn, Level, LineSource, NameHeard, RobotOutcome,
-    SaidLine, SkillEvent, StopHeard, StopWord, TouchEvent, TouchGesture, TouchSource, VoiceState,
-    WorldState, WorldView,
+    ActNow, Acting, Actor, AgainHad, BodyLease, BodyNow, BodyPosture, CallKind, CallPause,
+    CallVerdict, Diagnostic, Finished, HearingLine, HearingTurn, Level, LineSource,
+    MindHearRequest, NameHeard, ReadAgain, RobotOutcome, SaidLine, SkillEvent, StopHeard, StopWord,
+    TouchEvent, TouchGesture, TouchSource, VoiceState, WorldState, WorldView,
 };
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, mpsc};
@@ -108,6 +108,75 @@ fn of_the_body(bus: &Bus, topic: &str, type_name: &str) -> std::io::Result<Subsc
     bus.subscribe_typed(topic, SUBSCRIBER, type_name)
 }
 
+/// Who answers the lines, and the runtime that is done on.
+pub type Answering = (Arc<Mind>, tokio::runtime::Handle);
+
+/// The last word on each line the judge remembers, for the second reading of those that have one
+/// (contract 0.265).
+#[derive(Default)]
+struct Settled {
+    /// With each, whether how its second reading went was handed on.
+    verdicts: Vec<(CallVerdict, bool)>,
+    /// To be said now: the mind has how the reading went.
+    had: Vec<CallVerdict>,
+    /// The lines whose second reading is still to come, and which run of their writer said so.
+    coming: Vec<(HearingLine, String)>,
+}
+
+impl Settled {
+    /// Whether `line`'s second reading is still to come, as its writer `of` says now.
+    fn comes(&mut self, line: &HearingLine, of: &str) {
+        self.coming.retain(|(waits, _)| waits.line != line.line);
+        if line.again == Some(ReadAgain::Coming) {
+            self.coming.push((line.clone(), of.to_owned()));
+        }
+    }
+
+    /// The writer of a line stopped before its second reading was over: it won't come any more, and what the
+    /// first one made of the line is all there is.
+    fn writers_gone(&mut self, bus: &Bus, answering: Option<&Answering>) {
+        // Nobody can say who writes while the bus can't be read.
+        if self.coming.is_empty() {
+            return;
+        }
+        let Ok(writers) = bus.publishers(HearingLine::TOPIC) else {
+            return;
+        };
+        // One that isn't settled yet waits for that too: the talk begins on its settled verdict.
+        let settled = |line: &str| {
+            self.verdicts
+                .iter()
+                .any(|(verdict, _)| verdict.line == line)
+        };
+        let gone = |(line, of): &mut (HearingLine, String)| {
+            settled(&line.line) && !writers.iter().any(|one| one.boot == *of)
+        };
+        for (mut line, _) in self.coming.extract_if(.., gone).collect::<Vec<_>>() {
+            line.again = Some(ReadAgain::NotRead);
+            if let Some(read) = aloud::how_it_went(&line) {
+                self.read_again(read, answering);
+            }
+        }
+    }
+
+    /// How a line's second reading went, said until it is had. One that isn't settled yet is said again, and
+    /// had then: the talk begins on its settled verdict.
+    fn read_again(&mut self, read: MindHearRequest, answering: Option<&Answering>) {
+        let of = (self.verdicts.iter_mut()).find(|(verdict, _)| verdict.line == read.line);
+        let Some((verdict, handed)) = of else { return };
+        // Handed on first: once it is said to be had, nobody says it again.
+        if !std::mem::replace(handed, true)
+            && let Some((mind, runtime)) = answering
+        {
+            aloud::goes_on(mind, runtime, read);
+        }
+        self.had.push(CallVerdict {
+            again: Some(AgainHad::Had),
+            ..verdict.clone()
+        });
+    }
+}
+
 /// `act/now`, from `pai-act` alone.
 #[cfg(target_os = "linux")]
 fn from_pai_act(bus: &Bus) -> std::io::Result<Subscriber> {
@@ -175,6 +244,10 @@ impl Asking {
         let heard = Heard { sounds, ..heard };
         let until_us = line.until_us;
         let (model, line, told) = (Arc::clone(&self.model), line.line.clone(), told.clone());
+        let by_sound = talk
+            .as_ref()
+            .is_some_and(|line| line.why == Some(pai_msgs::CalledWhy::Name));
+        let for_talk = self.talk.is_some();
         let talk = self.talk.clone().zip(talk);
         self.runtime.spawn(async move {
             let began = Instant::now();
@@ -188,7 +261,15 @@ impl Asking {
                 }
             };
             let answer = tokio::select! {
-                answer = for_me::ask(&*model, &heard) => answer,
+                answer = async {
+                    let to = if by_sound {
+                        for_me::To::Lamp
+                    } else {
+                        for_me::ask(&*model, &heard).await?
+                    };
+                    let named = for_talk && to.for_lamp() && for_me::confirm_name(&*model, &heard).await;
+                    Ok::<_, for_me::NoAnswer>((to, named))
+                } => answer,
                 () = over => {
                     eprintln!("pai-call: line {line}: a stop or a mute ended the question");
                     let _ = told.send(Told::ToWhom {
@@ -201,10 +282,11 @@ impl Asking {
             };
             let after = began.elapsed().as_millis();
             let answer = match answer {
-                Ok(to) => {
+                Ok((to, named)) => {
                     eprintln!("pai-call: line {line} was said to: {to:?} (asked, {after} ms)");
                     match to.asks() {
                         Some(kind) => Answer::Asks(kind),
+                        None if named => Answer::ByName,
                         None if to.for_lamp() => Answer::ForTheLamp,
                         None => Answer::NotForIt,
                     }
@@ -271,11 +353,15 @@ impl Asking {
 }
 
 /// Judges every line until `stop`, and then says that it stops on purpose. `bus` is the program's,
-/// on the scene's clock when it runs on one.
-pub fn serve(bus: &Bus, asking: Option<&Asking>, stop: &AtomicBool) -> std::io::Result<()> {
+/// on the scene's clock when it runs on one. `answering` is handed how a line's second reading went.
+pub fn serve(
+    bus: &Bus,
+    asking: Option<&Asking>,
+    answering: Option<&Answering>,
+    stop: &AtomicBool,
+) -> std::io::Result<()> {
     let mut turns = bus.subscribe_typed(HearingTurn::TOPIC, SUBSCRIBER, HearingTurn::TYPE)?;
     let mut names = bus.subscribe_typed(NameHeard::TOPIC, SUBSCRIBER, NameHeard::TYPE)?;
-    let mut nears = bus.subscribe_typed(NameHeard::NEAR_TOPIC, SUBSCRIBER, NameHeard::TYPE)?;
     let mut touches = bus.subscribe_typed(TouchEvent::TOPIC, SUBSCRIBER, TouchEvent::TYPE)?;
     let mut voice = bus.subscribe_typed(VoiceState::TOPIC, SUBSCRIBER, VoiceState::TYPE)?;
     let mut said_lines = bus.subscribe_typed(SaidLine::TOPIC, SUBSCRIBER, SaidLine::TYPE)?;
@@ -290,6 +376,7 @@ pub fn serve(bus: &Bus, asking: Option<&Asking>, stop: &AtomicBool) -> std::io::
     let mut lines = bus.subscribe_typed(HearingLine::TOPIC, SUBSCRIBER, HearingLine::TYPE)?;
     // The lines just over, until the look they came in has asked about them.
     let mut over: Vec<HearingLine> = Vec::new();
+    let mut settled = Settled::default();
     let (told, answers) = mpsc::channel::<Told>();
     let mut out =
         bus.publisher_declared(CallVerdict::TOPIC, &CallVerdict::declaration(), PUBLISHER)?;
@@ -416,20 +503,11 @@ pub fn serve(bus: &Bus, asking: Option<&Asking>, stop: &AtomicBool) -> std::io::
             match message.parse::<NameHeard>() {
                 Ok(heard) if heard.check().is_ok() => {
                     let ago_us = u64::from(heard.ago_ms) * 1_000;
-                    call.heard(heard.score, clock_now().saturating_sub(ago_us));
-                    true
-                }
-                _ => false,
-            }
-        });
-        any |= take(&mut nears, &mut counts, |message| {
-            match message.parse::<NameHeard>() {
-                Ok(heard) if heard.check().is_ok() => {
-                    // One at the bar is on `name/heard` too, with its own start.
-                    if heard.score < LEAST_SCORE {
-                        let ago_us = u64::from(heard.ago_ms) * 1_000;
-                        call.heard(heard.score, clock_now().saturating_sub(ago_us));
-                    }
+                    call.heard(
+                        heard.score,
+                        clock_now().saturating_sub(ago_us),
+                        heard.hearing,
+                    );
                     true
                 }
                 _ => false,
@@ -438,14 +516,14 @@ pub fn serve(bus: &Bus, asking: Option<&Asking>, stop: &AtomicBool) -> std::io::
         any |= take(&mut stops, &mut counts, |message| {
             match message.parse::<StopHeard>() {
                 Ok(heard) if heard.check().is_ok() => {
-                    // With no word it is a pause, unsure until the line's words tell.
+                    // With no word it may be either, until the line's words tell.
                     let word = heard.word.map(|word| match word {
                         StopWord::Stop => CallKind::Stop,
                         StopWord::Pause => CallKind::Pause,
                     });
                     // Said, or a stop word that led to nothing can't be told from one
                     // never read (3 of 18 on a lamp, hear-m2, #12464, 24 Dec).
-                    if !call.stop_heard(word, clock_now()) {
+                    if !call.stop_heard(word, heard.over, clock_now()) {
                         eprintln!(
                             "pai-call: a stop word heard ({:.3}) asks nothing: the lamp neither speaks, moves nor runs a skill, or is paused already",
                             heard.score
@@ -459,6 +537,13 @@ pub fn serve(bus: &Bus, asking: Option<&Asking>, stop: &AtomicBool) -> std::io::
         any |= take(&mut lines, &mut counts, |message| {
             match message.parse::<HearingLine>() {
                 Ok(line) if line.check().is_ok() => {
+                    settled.comes(&line, &message.header.boot);
+                    if let Some(read) = aloud::how_it_went(&line)
+                        && call.knows(&line.line)
+                    {
+                        settled.read_again(read, answering);
+                        return true;
+                    }
                     let before = call.stop_stands(&line.line).filter(|_| line.r#final);
                     call.words(&line, clock_now());
                     // Why a near hearing called or didn't: how its words open, by
@@ -544,8 +629,17 @@ pub fn serve(bus: &Bus, asking: Option<&Asking>, stop: &AtomicBool) -> std::io::
                 }
             }
         }
+        // Between two lines too: with no judge there, a stop word heard is a stop (`pai-gate`).
+        let _ = out.alive();
         let now_us = clock_now();
-        let verdicts = call.take(now_us);
+        let verdicts = call.take_for_talk(now_us, |id| {
+            asking.is_some_and(|ask| ask.talk.is_some())
+                && over.iter().any(|line| {
+                    line.r#final
+                        && line.line == id
+                        && line.words.as_deref().and_then(super::address).is_some()
+                })
+        });
         for pause in call.pauses_to_ask() {
             let (line, until_us) = (&pause.line, pause.until_us);
             let sounds = call.sounds(&line.line);
@@ -602,9 +696,18 @@ pub fn serve(bus: &Bus, asking: Option<&Asking>, stop: &AtomicBool) -> std::io::
             }
         }
         over.clear();
+        settled.coming.retain(|(line, _)| call.knows(&line.line));
+        settled.writers_gone(bus, answering);
+        for had in settled.had.drain(..) {
+            let _ = out.publish_json(now_us, &had);
+        }
         for verdict in verdicts {
             if verdict.check().is_err() {
                 continue;
+            }
+            if verdict.settled {
+                settled.verdicts.retain(|(of, _)| call.knows(&of.line));
+                settled.verdicts.push((verdict.clone(), false));
             }
             // Each line once, by its settled verdict.
             if verdict.settled && verdict.called.open {
@@ -630,6 +733,22 @@ pub fn serve(bus: &Bus, asking: Option<&Asking>, stop: &AtomicBool) -> std::io::
                 if verdict.settled { "settled: " } else { "" },
                 verdict.waited_ms
             );
+            // The reason stays as it was on the wire. Only the talker needs to
+            // know which address the judge confirmed. A superseded pause has
+            // no say, nor does a no or a stop.
+            if verdict.settled
+                && matches!(
+                    verdict.called.why,
+                    Some(pai_msgs::CalledWhy::ForMe | pai_msgs::CalledWhy::Name)
+                )
+                && let Some(mind) = asking.and_then(|asking| asking.talk.as_ref())
+                && call
+                    .lines
+                    .iter()
+                    .any(|line| line.id == verdict.line && line.answer == Some(Answer::ByName))
+            {
+                mind.called_by_name(&verdict.line);
+            }
             let _ = out.publish_json(now_us, &verdict);
         }
         if said_at.is_none_or(|at| now_us.saturating_sub(at) >= DIAGNOSTIC_US) {

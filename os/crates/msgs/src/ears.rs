@@ -1,7 +1,7 @@
 //! What the room microphone hears, as levels only (`pai-ears`,
 //! `docs/ears.md`). No sound is in either message.
 use crate::Invalid;
-use pai_bus::{Declaration, Kind};
+use pai_bus::{Declaration, Kind, Writer};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
@@ -89,6 +89,33 @@ impl SuddenSound {
             )));
         }
         Ok(())
+    }
+}
+
+/// What `ears/somebody` answers (contract 0.306): `pai-hear` attaches a line's own sound from the cleaned microphone
+/// (16 kHz, one channel, S16LE) and asks whether a person speaks in it. The sound is kept nowhere.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Somebody {
+    /// How sure the sound model is that a person speaks, 0 to 1, in the second in which it is surest. Absent when it can't say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sure: Option<f32>,
+}
+
+impl Somebody {
+    pub const SERVICE: &str = "ears/somebody";
+    pub const TYPE: &str = "pai_msgs/Somebody";
+    /// Who may ask: `pai-hear` alone.
+    pub const CALLERS: &[Writer] = &[Writer::new("pai-hear.service", "pai")];
+    /// `pai-ears`: the only server whose answers are taken.
+    pub const SERVER: &[Writer] = &[Writer::new("pai-ears.service", "pai")];
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        match self.sure {
+            Some(sure) if !(0.0..=1.0).contains(&sure) => {
+                Err(Invalid(format!("sure is {sure}: 0 to 1")))
+            }
+            _ => Ok(()),
+        }
     }
 }
 

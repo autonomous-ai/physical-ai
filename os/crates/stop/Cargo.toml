@@ -6,8 +6,8 @@ rust-version.workspace = true
 publish.workspace = true
 
 # The part that hears "stop", "wait" and "hold on" (docs/stop-word.md): the
-# stop model on what the microphone hears, said on stop/heard. It decides
-# nothing: pai-mind does. With it gone the lamp still stops, by the words.
+# stop model on what the microphone hears, said on stop/heard. It stops
+# nothing: pai-gate holds the motors by it, and pai-mind says what it was. With it gone the lamp still stops, by the words.
 [[bin]]
 name = "pai-stop"
 path = "src/main.rs"

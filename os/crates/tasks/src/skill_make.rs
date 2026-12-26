@@ -1,3 +1,9 @@
+//! Personal skill authoring (0.298). For a request from talk or the paired
+//! app, pages::Book has the selected agent write SKILL.md and sends it to
+//! pai-skills for checking and installation. No executable bundle is accepted.
+//!
+//! The legacy voice protocol, kept for older callers, follows below.
+//!
 //! A voice make handed to the lamp's own Hermes in a skill run's namespace
 //! (#6643, the first builder's guard, 12 Nov 18:15): the voice's make that
 //! DeepSeek couldn't keep (`pai_voice::make_skill_agent`,
@@ -76,7 +82,8 @@
 //!   `too_long`, `busy`, `not_held_off`, `no_namespace`, `run_failed` or
 //!   `no_answer`.
 //! - **The socket** ([`MakeHandOvers`]): `serve` binds
-//!   [`MAKE_SOCKET`] for pai-voice alone, as root, one make at a time,
+//!   [`MAKE_SOCKET`] serves talk and app page requests (0.298) and the
+//!   legacy protocol only for pai-voice as root. One make at a time,
 //!   sweeping old make folders first ([`sweep`]). It is not bound only
 //!   when the hand-over is on: that switch, `PAI_MAKE_SKILL_AGENT`, is
 //!   pai-voice's alone (set in its unit, which the unit census keeps), so
@@ -1882,10 +1889,12 @@ pub struct MakeHandOvers {
     pub tries: Option<Arc<crate::make_try::Tries>>,
 }
 
+pub(crate) mod pages;
+
 impl MakeHandOvers {
     /// The lamp's: [`MAKE_SOCKET`], the lamp's Hermes in its namespace
     /// ([`lamp_runner`], the network as [`NET_SWITCH`] says) and its work
-    /// folder, pai-voice alone as caller.
+    /// folder. Only pai-voice can access the legacy operations.
     pub fn lamp(home: &Path, harness: crate::skill_task::SkillHarnessSlot) -> Self {
         let held = held(pai_env::var(NET_SWITCH).ok().as_deref());
         eprintln!(
@@ -1917,6 +1926,14 @@ impl MakeHandOvers {
     /// The socket bound and served on a thread of its own until `stop`, the
     /// socket removed then.
     pub fn start(self, stop: Arc<AtomicBool>) -> std::io::Result<std::thread::JoinHandle<()>> {
+        self.start_reporting(stop, None)
+    }
+
+    pub(crate) fn start_reporting(
+        self,
+        stop: Arc<AtomicBool>,
+        finished: Option<std::sync::mpsc::SyncSender<pages::Update>>,
+    ) -> std::io::Result<std::thread::JoinHandle<()>> {
         // What a pai-tasks stopped mid-make left, before any make of its own.
         sweep(&self.work);
         // A gateway make's session lives in Harness's daemon: ended as
@@ -1929,13 +1946,19 @@ impl MakeHandOvers {
             .name("tasks-skill-make".into())
             .spawn(move || {
                 let _binding = binding;
-                self.accept(&listener, &stop);
+                self.accept(&listener, &stop, pages::Book::reporting(finished));
             })?;
         Ok(served)
     }
 
-    fn accept(self, listener: &std::os::unix::net::UnixListener, stop: &AtomicBool) {
+    fn accept(
+        self,
+        listener: &std::os::unix::net::UnixListener,
+        stop: &AtomicBool,
+        pages: pages::Book,
+    ) {
         let this = Arc::new(self);
+        let pages = Arc::new(pages);
         let running = Arc::new(AtomicBool::new(false));
         let open = Arc::new(AtomicUsize::new(0));
         while !stop.load(Ordering::Acquire) {
@@ -1953,7 +1976,8 @@ impl MakeHandOvers {
                 }
             };
             let caller = pai_ipc::caller::of_stream(&stream);
-            if !(this.caller)(caller.as_ref()) {
+            let author = pages::From::of(caller.as_ref());
+            if author.is_none() && !(this.caller)(caller.as_ref()) {
                 eprintln!(
                     "[pai-tasks] skill make: refused a caller that is not {CALLER_UNIT} (pid {})",
                     caller.map_or_else(|| "unknown".into(), |caller| caller.pid.to_string())
@@ -1972,12 +1996,17 @@ impl MakeHandOvers {
                 continue;
             }
             let held = Counted(open.clone());
+            let pages = pages.clone();
             let (served, running) = (this.clone(), running.clone());
             let _ = std::thread::Builder::new()
                 .name("tasks-skill-make-run".into())
                 .spawn(move || {
                     let _held = held;
-                    served.one(&stream, &running);
+                    if let Some(from) = author {
+                        pages.serve(&served, from, &stream, &running);
+                    } else {
+                        served.one(&stream, &running);
+                    }
                 });
         }
     }
