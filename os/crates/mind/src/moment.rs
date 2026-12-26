@@ -675,7 +675,7 @@ impl Mind {
     /// said.
     pub async fn talk_by(
         &self,
-        mut talk: Talk,
+        talk: Talk,
         by: Instant,
         answer: impl FnOnce(Taken) + Send,
     ) -> Decision {
@@ -704,7 +704,7 @@ impl Mind {
     /// moment's place, waits for nothing and is no decision on the bus.
     async fn talk_or_write(
         &self,
-        talk: Talk,
+        mut talk: Talk,
         by: Instant,
         ahead: bool,
         answer: impl FnOnce(Taken) + Send,
