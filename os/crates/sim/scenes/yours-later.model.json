@@ -4,7 +4,7 @@
     {"role": "tool", "when": "You do it then", "again": true, "say": "In twenty seconds, then."},
     {"role": "tool", "when": "\"state\":\"done\"", "again": true, "say": "I've stopped watching your desk."},
     {"role": "tool", "again": true, "say": "I couldn't do that."},
-    {"role": "user", "when": "they asked you to do this at this time", "again": true, "calls": [{"name": "set_setting", "arguments": {"name": "watching_desk", "value": "off"}}]},
+    {"role": "user", "when": "they asked you to do this at", "again": true, "calls": [{"name": "set_setting", "arguments": {"name": "watching_desk", "value": "off"}}]},
     {"role": "user", "when": "in twenty seconds", "calls": [{"name": "set_timer", "arguments": {"text": "stop watching my desk", "seconds": 20, "yours": true}}]},
     {"when": "Heard of the lamp's words", "again": true, "first_ms": 200, "say": "no"},
     {"when": "you to tell them is due now", "again": true, "say": "Time for your call."},
