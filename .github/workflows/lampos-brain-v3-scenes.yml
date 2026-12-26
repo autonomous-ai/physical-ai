@@ -14,13 +14,11 @@ jobs:
       fail-fast: false
       matrix:
         build:
-          - {name: night, run: 52017563961, ref: eb1dc8d973a1e04aa9e4d156078817cd27b9ec90}
+          - {name: mended, run: 52021909347, ref: 68bf495182d929be4167b8188deb7a9beec11039}
         scenes:
-          - 'made-skills:1 made-skills:2'
-          - 'made-skills:3 made-skills:4'
+          - 'light-at-its-lowest'
           - 'light-at-its-lowest settings'
-          - 'setting-not-kept go-on-after-wait'
-          - 'seam-stop-waits first-stop-word'
+          - 'light-at-its-lowest go-on-after-wait'
     env:
       GH_TOKEN: ${{ github.token }}
       SCENES: ${{ matrix.scenes }}
@@ -38,7 +36,7 @@ jobs:
           sudo timeout -k 10 180 apt-get update >/dev/null && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libasound2t64 >/dev/null
       - name: play
         run: |
-          for n in 1 2 3; do for s in $SCENES; do
+          for n in 1 2 3 4; do for s in $SCENES; do
             had=$(ls "$HOME/.p"); python3 -B -I os/tools/brain-v3-acceptance/run-scene.py ${s/:/ --seed } --root "$HOME/.p" --no-build >/dev/null 2>&1 || true
             for d in $(ls "$HOME/.p"); do case " $(echo $had) " in *" $d "*) ;; *)
               [ -f "$HOME/.p/$d/check.log" ] || continue
