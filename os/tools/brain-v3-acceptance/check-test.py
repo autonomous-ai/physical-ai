@@ -3737,7 +3737,8 @@ def made_beside_test():
         r.add(10.0, "voice/heard", {"text": "Hey Lamp, what do bees make?", "finished": True})
         r.add(10.1, "voice/state", {"state": "thinking"})
         if began:
-            r.add(began, "voice/state", {"state": "speaking"})
+            for n in range(int(ends - began) + 1):
+                r.add(began + n, "voice/state", {"state": "speaking"})
             for n in range(more.get("times", 1)):
                 r.add(ends + n, "voice/line", {"text": text, "by": "lamp", "cut": more.get("cut", False)})
         r.files = {"cases.json": json.dumps({"cases": [case]})}
@@ -3747,6 +3748,7 @@ def made_beside_test():
     expect("made-beside: never said is bad", run(began=None), 1, "CASE bad beside-1: 10 s of another voice: never said")
     expect("made-beside: over the other voice is bad", run(began=11.0, ends=12.0), 1, "begun 9.5 s before the other voice was over")
     expect("made-beside: late is bad", run(began=30.0, ends=31.0), 1, "begun only 9.5 s after the other voice")
+    expect("made-beside: a long answer counts from its first word", run(ends=26.0), 0, "said 0.7 s after it")
     expect("made-beside: twice is bad", run(times=2), 1, "said 2 times")
     expect("made-beside: cut is bad", run(cut=True), 1, "never said to its end")
 
@@ -3774,10 +3776,12 @@ def made_stops_test():
                 r.add(on_at, "voice/state", {"state": "speaking"})
         r.files = {"cases.json": json.dumps({"cases": [{"how": how, "after_s": 8}]})}
         return r.world(40.0).run("made-stops", "--cases", "{dir}/cases.json")
-    for how in ("word", "name", "sound", "wait"):
+    expect("made-stops: a sound, quiet before its word passes", run("sound"), 0, "CASE ok stop-1: sound, 8 s after the ask: quiet after 0.0 s")
+    for how in ("word", "name", "wait"):
         expect(f"made-stops: {how}, quiet at once passes", run(how), 0, f"CASE ok stop-1: {how}, 8 s after the ask: quiet after 0.3 s")
     expect("made-stops: quiet late is bad", run(quiet=22.0), 1, "CASE bad stop-1: word: quiet only after 2.0 s")
-    expect("made-stops: a sound's quiet counts from the sound", run("sound", quiet=21.5), 1, "CASE bad stop-1: sound: quiet only after 1.5 s")
+    expect("made-stops: a sound's quiet counts from its word", run("sound", quiet=21.5), 0, "from its sound alone 1.5 s")
+    expect("made-stops: quiet late after a sound's word is bad", run("sound", quiet=22.5), 1, "CASE bad stop-1: sound: quiet only after 1.5 s")
     expect("made-stops: speaking again is bad", run(again=24.0), 1, "CASE bad stop-1: word: spoke again before it was asked to")
     expect("made-stops: not speaking shows nothing", run(speaking=False), 1, "CASE bad stop-1: word: the lamp wasn't speaking")
     expect("made-stops: speaking during a wait is bad", run("wait", again=24.0), 1, "CASE bad stop-1: wait: spoke again before it was asked to")
