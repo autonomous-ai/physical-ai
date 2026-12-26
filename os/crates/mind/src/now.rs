@@ -46,6 +46,8 @@ pub struct Now {
     pub waiting: Vec<Waiting>,
     /// What a new lamp has not met yet (`self.meeting`, contract 0.212).
     pub meeting: Option<pai_msgs::SetupMeeting>,
+    /// The lamp's own parts that aren't well, each in its own words (`self.unwell`, contract 0.321).
+    pub unwell: Vec<pai_msgs::SelfUnwell>,
 }
 
 /// An act that waits for the body, the voice or a skill's turn.
@@ -144,6 +146,7 @@ impl Now {
             light: crate::light_of(world),
             waiting: Vec::new(),
             meeting: serde_json::from_value(lamp["meeting"].clone()).ok(),
+            unwell: serde_json::from_value(lamp["unwell"].clone()).unwrap_or_default(),
         }
     }
 
@@ -249,6 +252,26 @@ impl Now {
                 "A hand is pushing your body, for {}.\n",
                 long(since)
             ));
+        }
+        let works = |one: &&pai_msgs::SelfUnwell| one.level == pai_msgs::Level::Warn;
+        let (off, down): (Vec<_>, Vec<_>) = self.unwell.iter().partition(works);
+        for (what, parts) in [
+            ("Not working in you now", down),
+            ("Working in you, but not as it should", off),
+        ] {
+            let parts: Vec<String> = (parts.iter())
+                .map(|one| {
+                    let says = if one.says.is_empty() {
+                        String::new()
+                    } else {
+                        format!(": {}", one.says)
+                    };
+                    format!("{}, for {}{says}", one.part, long(one.since_us))
+                })
+                .collect();
+            if !parts.is_empty() {
+                text.push_str(&format!("{what}: {}.\n", parts.join("; ")));
+            }
         }
         if let Some(light) = &self.light {
             text.push_str(&crate::light_now(light, now_us));
