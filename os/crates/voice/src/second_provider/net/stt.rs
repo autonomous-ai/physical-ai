@@ -326,6 +326,9 @@ pub(crate) struct Heard {
     /// The answer to a `Finalize`: the words it asked for are all here.
     pub from_finalize: bool,
     pub end: f64,
+    /// Where in the audio its first word begins, in seconds, when the
+    /// service timed its words (`channel.alternatives[0].words`, #12837).
+    pub began: Option<f64>,
 }
 
 /// `None` for any other message (metadata, `SpeechStarted`,
@@ -355,21 +358,19 @@ pub(crate) fn heard(text: &str) -> Option<Heard> {
     #[derive(Deserialize)]
     struct Alternative {
         transcript: String,
+        // Read loosely: a shape not known gives no time, never no result.
+        #[serde(default)]
+        words: serde_json::Value,
     }
     let results: Results = serde_json::from_str(text).ok()?;
     if results.kind != "Results" {
         return None;
     }
     let end = results.start + results.duration;
-    let transcript = results
-        .channel?
-        .alternatives
-        .into_iter()
-        .next()?
-        .transcript
-        .trim()
-        .to_owned();
+    let best = results.channel?.alternatives.into_iter().next()?;
+    let transcript = best.transcript.trim().to_owned();
     Some(Heard {
+        began: best.words[0]["start"].as_f64(),
         transcript,
         is_final: results.is_final,
         speech_final: results.speech_final,
@@ -739,6 +740,10 @@ pub struct SttStream {
     /// Beside each of `words`, sent just before it: whether the result was
     /// final and where in the audio it ends, in seconds ([`Self::take_finals`]).
     finals: Option<mpsc::UnboundedReceiver<(bool, f64)>>,
+    /// Beside each of `words`, sent just before it: where in the audio its
+    /// first word begins, in seconds, when the service timed it
+    /// ([`Self::take_begins`]).
+    begins: Option<mpsc::UnboundedReceiver<Option<f64>>>,
     /// What the service has sent back so far, by kind.
     replies: Arc<Replies>,
     /// The words a line has before they are final, until taken
@@ -969,6 +974,7 @@ impl SttStream {
         let words_at = Arc::new(OnceLock::new());
         let (said, words) = mpsc::unbounded_channel();
         let (final_of, finals) = mpsc::unbounded_channel();
+        let (begin_of, begins) = mpsc::unbounded_channel();
         let (early_words, early) = mpsc::unbounded_channel();
         let replies = Arc::new(Replies {
             sent: std::sync::Mutex::new(SentLevel::new(sent_level::floor())),
@@ -983,6 +989,7 @@ impl SttStream {
                 said,
                 early: early_words,
                 finals: final_of,
+                begins: begin_of,
             },
             Arc::clone(&replies),
             Arc::clone(&quiet_end),
@@ -994,6 +1001,7 @@ impl SttStream {
             words_at,
             words: Some(words),
             finals: Some(finals),
+            begins: Some(begins),
             replies,
             early: Some(early),
             quiet_end,
@@ -1015,6 +1023,13 @@ impl SttStream {
     /// seconds. For one taker (#2939).
     pub fn take_finals(&mut self) -> Option<mpsc::UnboundedReceiver<(bool, f64)>> {
         self.finals.take()
+    }
+
+    /// For each of [`Self::take_words`]' results, sent just before it,
+    /// where in the caller's audio its first word begins, in seconds, when
+    /// the service timed it. For one taker (#12837).
+    pub fn take_begins(&mut self) -> Option<mpsc::UnboundedReceiver<Option<f64>>> {
+        self.begins.take()
     }
 
     /// The words the line has before they are final ([`Early`]), for one
@@ -1286,6 +1301,7 @@ struct NovaOutputs {
     said: mpsc::UnboundedSender<String>,
     early: mpsc::UnboundedSender<Early>,
     finals: mpsc::UnboundedSender<(bool, f64)>,
+    begins: mpsc::UnboundedSender<Option<f64>>,
 }
 
 async fn run<S>(
@@ -1296,6 +1312,7 @@ async fn run<S>(
         said,
         early,
         finals,
+        begins,
     }: NovaOutputs,
     replies: Arc<Replies>,
     quiet_end: Arc<AtomicBool>,
@@ -1543,6 +1560,7 @@ where
                         if !words.transcript.is_empty() {
                             let _ = words_at.set(Instant::now());
                             let _ = finals.send((words.is_final, words.end));
+                            let _ = begins.send(words.began);
                             let _ = said.send(words.transcript.clone());
                         }
                         let finalized = words.from_finalize;
@@ -2244,6 +2262,7 @@ mod tests {
             speech_final,
             from_finalize: false,
             end,
+            began: None,
         };
         let mut transcript = Transcript::default();
         assert!(!transcript.settled(1.0), "nothing final yet");
@@ -2278,6 +2297,7 @@ mod tests {
             speech_final: true,
             from_finalize: false,
             end,
+            began: None,
         };
         let mut transcript = Transcript::default();
         transcript.add(result("hey lamp", true, 0.6));
@@ -2308,6 +2328,7 @@ mod tests {
             speech_final: false,
             from_finalize: false,
             end,
+            began: None,
         };
         let mut transcript = Transcript::default();
         assert_eq!(transcript.confidence(), None);
@@ -2350,6 +2371,7 @@ mod tests {
             speech_final: true,
             from_finalize: false,
             end: 1.23,
+            began: None,
         });
         assert_eq!(
             speech_started(r#"{"type":"SpeechStarted","timestamp":1.35}"#),

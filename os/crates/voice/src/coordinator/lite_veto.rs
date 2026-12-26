@@ -14,6 +14,12 @@
 //!
 //! - **a word heard,** an interim result's or the last: admitted at once,
 //!   with every block kept, as an ordinary admission carries its pre-roll.
+//!   Where speech to text timed the first word, the blocks before it are
+//!   left out but for an ordinary admission's pre-roll: a line opened on
+//!   the room's sound, the person's ask begun 0.6 to 6 s into it, was
+//!   heard from its opening, and its request's last word came 1.5 to
+//!   6.2 s after its end, against about 1 s (d8b2, Jerry, 26 December: 10
+//!   of the 14 slow asks).
 //! - **no word by its end:** its words are asked for, and it stays held
 //!   until they come. None: the room's, never admitted. Nothing is
 //!   cancelled and no Start is sent; the answer in hand plays on.
@@ -274,6 +280,27 @@ impl LiteVeto {
                 None => break,
             }
         }
+        // The words' own start, as speech to text timed them on the line's
+        // stream: the blocks before it, but for an ordinary admission's
+        // pre-roll, are the room's and left out. Only with every part
+        // before answered, so none whose words may still come is lost.
+        if heard
+            && held.parts.is_empty()
+            && let Some(began) = self.ears.began()
+        {
+            let first = held
+                .accepted
+                .audio
+                .partition_point(|frame| frame.captured_at_us < began);
+            let before = first.saturating_sub(crate::activity::PRE_ROLL_BLOCKS);
+            if before > 0 {
+                held.accepted.audio.drain(..before);
+                eprintln!(
+                    "pai-voice: Lite line {}: its words began {first} blocks into it: {before} blocks before them, all but the pre-roll, left out as the room's (#12837)",
+                    held.number
+                );
+            }
+        }
         let (admit, why) = if heard {
             (true, "a word heard")
         } else if lost {
@@ -431,6 +458,9 @@ pub(super) enum Heard {
     /// A word, as an interim result, once this many of its blocks are
     /// heard.
     WordAfter(usize),
+    /// The same, its first word timed as begun in the block of the second
+    /// count heard.
+    WordFrom(usize, usize),
     /// These words, once its words are asked for.
     Said(&'static str),
     /// These words, asked for, given only once a line carried in it has
@@ -456,6 +486,8 @@ pub(super) struct Scripted {
     fresh: bool,
     /// A [`Heard::Slow`] line's answer, once a line is carried in it.
     late: Option<Answer>,
+    /// A [`Heard::WordFrom`] line's first word, by its block's capture.
+    began: Option<u64>,
     pub(super) begun: std::sync::Arc<std::sync::atomic::AtomicUsize>,
 }
 
@@ -469,6 +501,7 @@ impl Scripted {
             asked: false,
             fresh: true,
             late: None,
+            began: None,
             begun: Default::default(),
         }
     }
@@ -477,7 +510,7 @@ impl Scripted {
 #[cfg(test)]
 impl Ears for Scripted {
     fn ready(&mut self) {}
-    fn hear(&mut self, _: u64, _: &[i16]) {
+    fn hear(&mut self, captured_at_us: u64, _: &[i16]) {
         if self.fresh || self.asked {
             if self.fresh {
                 self.begun.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
@@ -488,8 +521,14 @@ impl Ears for Scripted {
             self.line = Some(self.lines.pop_front().unwrap_or(Heard::WordAfter(1)));
             self.blocks = 0;
             self.asked = false;
+            self.began = None;
         }
         self.blocks += 1;
+        if let Some(Heard::WordFrom(_, from)) = self.line
+            && self.blocks == from
+        {
+            self.began = Some(captured_at_us);
+        }
     }
     fn finalize(&mut self) {
         self.asked = true;
@@ -498,7 +537,7 @@ impl Ears for Scripted {
         None
     }
     fn result(&mut self) -> Option<crate::stop_words::Said> {
-        let Some(Heard::WordAfter(after)) = self.line else {
+        let (Some(Heard::WordAfter(after)) | Some(Heard::WordFrom(after, _))) = self.line else {
             return None;
         };
         (self.blocks >= after).then(|| {
@@ -524,6 +563,10 @@ impl Ears for Scripted {
     fn forget(&mut self) {
         self.fresh = true;
         self.late = None;
+        self.began = None;
+    }
+    fn began(&mut self) -> Option<u64> {
+        self.began.take()
     }
     fn rest(&mut self) {
         self.forget();
@@ -654,6 +697,24 @@ mod tests {
         let admitted = told.released.unwrap();
         assert_eq!(sequences(&admitted), (1..=41).collect::<Vec<_>>());
         assert!(!admitted.ended && told.end.is_none());
+    }
+
+    /// d8b2, Jerry, 26 December: a line opened on the room's sound and the
+    /// person's ask begun inside it. Speech to text timed the first word
+    /// in the 50th block its stream heard: admitted at the word, the line
+    /// keeps the 30 blocks before it, an ordinary admission's pre-roll,
+    /// and every block after, in order; the room's before are left out.
+    #[test]
+    fn a_line_whose_first_word_is_timed_is_admitted_from_its_pre_roll() {
+        let mut veto = holding(Heard::WordFrom(60, 50));
+        let told = told(
+            &mut veto,
+            (31..=61).map(|sequence| Step::Audio(frame(sequence))),
+        );
+        assert!(matches!(told.steps[29], Step::Candidate(_)));
+        assert!(!veto.holding());
+        let admitted = told.released.unwrap();
+        assert_eq!(sequences(&admitted), (20..=61).collect::<Vec<_>>());
     }
 
     #[test]
