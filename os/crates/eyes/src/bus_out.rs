@@ -387,7 +387,10 @@ impl Ids {
     }
 
     /// The mouths of these faces move by the last look.
-    fn speak(&mut self, now: &[u32]) {
+    /// Public only on the plays branch to inject the mouth states of
+    /// hosted synthetic camera frames at the same point as the real camera.
+    #[doc(hidden)]
+    pub fn speak(&mut self, now: &[u32]) {
         let since = |id: u32| (self.speaking.iter()).find(|(was, _)| *was == id);
         let speaking = (now.iter())
             .map(|id| {
