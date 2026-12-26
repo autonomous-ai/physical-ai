@@ -1,7 +1,7 @@
 ---
 name: wind-down
 description: In the hour before bedtime, when someone has been at the desk twenty minutes, the lamp gives one slow sleepy droop and dims a shade until they leave, a hint that the day is ending, with one short, gentle line.
-when: In the hour before bedtime, when somebody has been at the desk twenty minutes, the lamp gives one slow sleepy droop and dims a shade until they leave, a hint that the day is ending, with one short, gentle line. Once an evening.
+when: Between 22:00 and 23:00, the hour before bedtime, when somebody has been at the desk twenty minutes, the lamp droops once, sleepily, and dims a shade until they leave, a hint that the day is ending, with one short, gentle line. Once an evening, and not while they have their head down at work.
 ---
 
 # Wind down
