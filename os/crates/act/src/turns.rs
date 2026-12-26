@@ -1152,12 +1152,14 @@ impl Turns {
             let next_step = same_plan && request.from == ActFrom::Skill
                 || request.from == ActFrom::Computer && turn.source.as_deref() == request.source()
                 || paired(request) && !turn.asked && rank_of(request) <= turn.rank;
-            // A look toward a caller cannot end what somebody asked
-            // for. Let the newest look follow it. A wait or stop still
-            // finds the person's act on the head and ends it itself.
+            // A library act marked in an answer has no asked_by. The look
+            // as the line is heard can arrive even before the call verdict.
+            // Keep the act for the gate's wait or stop to end (0.346).
+            let in_answer =
+                turn.act.from == ActFrom::Talk && turn.act.kind == Some(ActionKind::Act);
             let look_follows = device == Device::Head
-                && called(request)
-                && turn.act.asked_by.is_some()
+                && turns_to_a_line(request)
+                && (turn.act.asked_by.is_some() || in_answer)
                 && !self.answered_by(request, turn);
             if same_plan && !next_step || look_follows {
                 if request.from == ActFrom::Attention {
@@ -4653,6 +4655,35 @@ mod tests {
         assert_eq!(turns.request(&latest, &gate, no, 500), Taken::Follows);
         assert_eq!(turns.passed_over()[0].0.id, "a1");
         assert!(turns.has_head("d1"));
+        let waiting = turns.wait(550, 600);
+        assert!(!turns.has_head("d1"));
+        assert_eq!(waiting.len(), 1);
+        assert_eq!(waiting[0].id, "a2");
+        assert!(turns.poll(&gate, no, 700).is_empty());
+    }
+
+    /// A dance marked in a reply is the talker's own ask. Hearing the next
+    /// line and then finding it was a call must leave the gate a dance to pause.
+    #[test]
+    fn a_look_follows_the_act_marked_in_an_answer() {
+        let (gate, no) = (open(), &unjudged);
+        let mut turns = Turns::new();
+        turns.knows(std::iter::once("dance_529".to_owned()));
+        let mut dance = req("d1", "asks", "talk", "act", "dance_529");
+        dance.when = Some(pai_msgs::ActWhen::Phrase(pai_msgs::ActPhrase {
+            of: "asks".into(),
+            mark: "m1".into(),
+        }));
+        assert!(matches!(
+            turns.request(&dance, &gate, no, 300),
+            Taken::Given(_)
+        ));
+        for (id, why) in [("a1", "heard"), ("a2", "called")] {
+            let look = turn_to(id, Some(why));
+            assert_eq!(turns.request(&look, &gate, no, 400), Taken::Follows);
+            assert!(turns.has_head("d1"));
+        }
+        assert_eq!(turns.passed_over()[0].0.id, "a1");
         let waiting = turns.wait(550, 600);
         assert!(!turns.has_head("d1"));
         assert_eq!(waiting.len(), 1);
