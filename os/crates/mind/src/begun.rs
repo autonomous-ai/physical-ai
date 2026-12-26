@@ -756,19 +756,23 @@ impl Mind {
     /// Asks the model what `words` are to what somebody was `asked`, if anybody can say.
     pub(crate) async fn judging(&self, asked: &Asked, words: String) -> Option<Judging> {
         let mut asked = asked.clone();
-        let (actors, senses) = (self.actors.clone(), self.senses.clone());
+        let mind = self.me.upgrade()?;
         let judge = tokio::task::spawn_blocking(move || {
-            let (own, now_us) = (senses.own_lines(), clock::now_us());
-            let (mut missing, mut last) = (Vec::new(), None);
+            let (own, now_us) = (mind.senses.own_lines(), clock::now_us());
+            let mut last = None;
+            let mut read_back = None;
             if let For::Work { id, word } = asked.of {
-                let (question, say, ended) = crate::owed::question(actors.as_ref(), id, word)?;
+                let (question, say, ended) = crate::owed::question(mind.actors.as_ref(), id, word)?;
                 last = ended.then(|| crate::asked_first::to_ask(&question));
                 asked.whether = format!("\"{}\"", question.replace('"', "'"));
-                missing = crate::owed::not_heard(say, &asked.told(&own, now_us));
+                if !ended || !say.is_empty() {
+                    read_back = Some(mind.readbacks.lock().ok()?.heard(&asked, &own, now_us, say));
+                }
                 asked.will = Some(question);
             }
             let judge = crate::asked_first::to_judge(&asked, &own, &words, now_us)?;
-            let told = asked.told(&own, now_us);
+            let (missing, told) =
+                read_back.unwrap_or_else(|| (Vec::new(), asked.told(&own, now_us)));
             Some((judge, missing, asked.will.map(|will| (will, told)), last))
         });
         let (judge, missing, will, last) = judge.await.ok().flatten()?;

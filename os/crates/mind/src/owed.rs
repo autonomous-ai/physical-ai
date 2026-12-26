@@ -503,24 +503,6 @@ pub(crate) fn question(
     (!question.is_empty()).then(|| (question.to_owned(), say, last.is_some()))
 }
 
-/// What of `say` isn't in the lamp's words they heard, `heard`. Whole: a longer address that holds one
-/// is another, and one may begin with a sign.
-pub(crate) fn not_heard(say: Vec<String>, heard: &str) -> Vec<String> {
-    let heard = heard.to_lowercase();
-    let more = |c: char| c.is_ascii_graphic() && !"<>()[],;:\\\"".contains(c);
-    let stands = |from: usize, to: usize| {
-        let before = heard[..from].trim_end_matches(['\'', '*', '`']);
-        let mut after = heard[to..].chars().take_while(|c| more(*c));
-        !before.ends_with(more) && !after.any(|c| c.is_ascii_alphanumeric())
-    };
-    let mut left = say;
-    left.retain(|one| {
-        let one = one.to_lowercase();
-        !(heard.match_indices(&one)).any(|(at, _)| stands(at, at + one.len()))
-    });
-    left
-}
-
 /// Work that was asked for and refused, `why`, with its words if they are for whoever is there.
 fn refused_item(asked: &TasksRequest, why: &str, theirs: bool) -> Value {
     let by = by(asked.skill.is_some());
@@ -1320,6 +1302,13 @@ impl Mind {
         if let Ok(mut owed) = self.owed.lock()
             && let Some(owed) = owed.iter_mut().find(|owed| ids.contains(&owed.request.id))
         {
+            // The voice names its pieces by the decision, not by the work request.
+            if owed.asks
+                && let Of::Work { id: task, word, .. } = owed.of
+                && let Ok(mut links) = self.readbacks.lock()
+            {
+                links.record(task, word, id);
+            }
             owed.written = written.map(str::to_owned);
             sent.clone_into(&mut owed.sent);
             owed.sent_us = owed.begun_us;
@@ -1467,6 +1456,9 @@ impl Mind {
     /// called each time it is said.
     pub(crate) fn work(&self, now: &TasksProgress) {
         if let Ok(mut works) = self.works.lock() {
+            if let Ok(mut links) = self.readbacks.lock() {
+                links.keep_open(now);
+            }
             *works = Some(now.clone());
         }
         let at_act = self.senses.voice_asks();
@@ -2016,33 +2008,6 @@ mod tests {
     use crate::{Decision, Decisions, Senses, acts};
     use pai_msgs::{GateMaySay, MaySay};
     use std::sync::Mutex;
-
-    /// An address is heard whole or not at all, whatever sign it begins with, and however it is quoted.
-    #[test]
-    fn an_address_is_heard_as_it_stands() {
-        let missing = |one: &str, heard: &str| !not_heard(vec![one.to_owned()], heard).is_empty();
-        for one in ["_ana@example.test", "+ana@example.test", "ana@example.test"] {
-            for heard in [
-                format!("It goes to {one}. Shall I send it?"),
-                format!("To {}? Shall I?", one.to_uppercase()),
-                format!("To \"{one}\" and '{one}', *{one}*, <{one}>"),
-            ] {
-                assert!(!missing(one, &heard), "{one} in {heard}");
-            }
-            for heard in [
-                "To big.X.",
-                "To X.vn.",
-                "To bigX.",
-                "To X-two.",
-                "To big_X.",
-                "To Ana.",
-            ] {
-                assert!(missing(one, &heard.replace('X', one)), "{one} in {heard}");
-            }
-        }
-        assert!(missing("_ana@example.test", "To ana@example.test."));
-        assert!(missing("ana@example.test", "To _ana@example.test."));
-    }
 
     const AT_FIVE: &str = "2026-12-26T17:00:00+07:00[Asia/Ho_Chi_Minh]";
 
@@ -3818,6 +3783,42 @@ mod tests {
         }
         room.no_call.store(false, Ordering::SeqCst);
         assert_eq!(asked(), 0, "on a call");
+    }
+
+    /// From the work offer through a real decision to the ask the voice reports.
+    #[tokio::test]
+    async fn a_read_back_uses_the_voice_id_until_its_question_closes() {
+        let to = "ana@example.test";
+        let (room, mind, _) = lamp(vec![Turn::says(&["To ana@example.test. Shall I?"])]);
+        ana_there(&room);
+        let mut now = works(Some(3));
+        now.tasks[0].asks = Some(3);
+        now.tasks[0].status = WorkStatus::Started;
+        now.tasks[0].waits_for = Some(pai_msgs::WaitsFor::Person);
+        now.check().unwrap();
+        mind.work(&now);
+        let request = room.asked.lock().unwrap()[0].clone();
+        assert!(worded(&mind, &request).await.said);
+        let mut part = heard(&room.said.lock().unwrap()[0], 1);
+        part.of = vec![room.says.lock().unwrap()[0].clone()];
+        let asked = crate::asked_first::Asked::of_work(12, 3, crate::Whose::Anybody);
+        let missing = || {
+            mind.readbacks
+                .lock()
+                .unwrap()
+                .heard(
+                    &asked,
+                    std::slice::from_ref(&part),
+                    10_000_000,
+                    vec![to.to_owned()],
+                )
+                .0
+        };
+        now.tasks[0].untold = None;
+        mind.work(&now);
+        assert!(missing().is_empty(), "{part:?}");
+        mind.work(&works(None));
+        assert_eq!(missing(), [to]);
     }
 
     /// A question is for whoever gave the work: while somebody else is there and they aren't, it

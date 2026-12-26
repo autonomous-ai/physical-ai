@@ -7379,6 +7379,7 @@ async fn what_they_say_to_the_agents_question_goes_to_the_agent() {
             let mut own = Aware(None).own_lines();
             own.retain_mut(|own| {
                 let (heard, unheard) = self.2.unwrap_or_default();
+                own.of = vec!["d-42-s1".into()];
                 (own.text, own.unheard, own.cut) = (heard.into(), unheard.into(), self.3);
                 self.2.is_some()
             });
@@ -7687,7 +7688,8 @@ async fn what_they_say_to_the_agents_question_goes_to_the_agent() {
             Some("conditional") => "Yes, if it costs under 20 euros.",
             _ => "Yes, send it.",
         };
-        // A fresh talker has no local history of the request.
+        // A fresh talker has only the link between the read-back and the voice.
+        mind.readbacks.lock().unwrap().record(7, 5, "d-42");
         assert!(mind.lines.lock().unwrap().is_empty());
         let done = hear(&mind, said_by("l-1", words, Some(0))).await;
         let asks = handed.asks();
@@ -20993,6 +20995,7 @@ async fn a_yes_to_half_a_mail_sends_none_and_the_whole_is_told() {
         hear(&mind, said_by("l-1", "Yes.", Some(0))).await;
         assert_eq!(handed.asks().len(), sent, "{left_out}");
         let asked = model.asked();
+        assert!(!asked[2].words.contains("Shall I turn off?"));
         for words in ["Bring the keys.", "Shall I send it?"] {
             assert!(asked[2].words.contains(words), "{}", asked[2].words);
         }

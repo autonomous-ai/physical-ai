@@ -1211,6 +1211,8 @@ pub struct Mind {
     skill_files: std::sync::Mutex<std::collections::BTreeMap<String, String>>,
     /// The reminder or timer that is due, and the ended work they weren't told of ([`owed`]).
     owed: std::sync::Mutex<Vec<owed::Owed>>,
+    /// Which decisions and answers carried each open read-back. IDs only.
+    readbacks: std::sync::Mutex<asked_first::Readbacks>,
     /// The work there is, as `tasks/progress` said it last ([`work`]).
     works: std::sync::Mutex<Option<pai_msgs::TasksProgress>>,
     /// When this mind began, on its own wall clock.
@@ -1756,6 +1758,7 @@ impl Mind {
             waits_for: Arc::default(),
             skill_files: std::sync::Mutex::default(),
             owed: std::sync::Mutex::default(),
+            readbacks: std::sync::Mutex::default(),
             works: std::sync::Mutex::default(),
             owed_line_us: AtomicU64::new(0),
             began_ms: clock::wall_ms(),
@@ -3633,7 +3636,10 @@ impl Mind {
             (For::Call { .. } | For::Begun(_), _) => None,
             // Whoever says no needn't know all of it. With more said since, that line has these words too, and
             // is asked about whole.
-            (For::Work { id, .. }, Reply::TooSoon) => {
+            (For::Work { id, word }, Reply::TooSoon) => {
+                if let Ok(mut links) = self.readbacks.lock() {
+                    links.record(id, word, &line.line);
+                }
                 let told = tasks::not_all_heard(&will, &judging.missing);
                 (self.newest.load(Ordering::SeqCst) == turn)
                     .then_some(Came::Agent(work::Answered { id, told }))
