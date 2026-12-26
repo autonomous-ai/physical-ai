@@ -830,7 +830,8 @@ impl Mind {
         let world = self.world().await;
         let anothers = self.held.is_anothers(talk.answers, world.as_ref())
             || !talk.to_them && self.held.another_is_there(world.as_ref());
-        (!anothers).then_some(owed)
+        // One answer to both their lines has it, whoever spoke last.
+        (self.held.answers_the_need(talk.lines) || !anothers).then_some(owed)
     }
 
     /// Whether a line is being answered, or its answer is still being said.
@@ -853,6 +854,12 @@ impl Mind {
         self.held.told_unheard(line.cut.as_ref());
         let ids: Vec<String> = lines.iter().map(|one| one.line.clone()).collect();
         Some(self.answer_as(line, &ids, lines.first()?).await)
+    }
+
+    /// [`Self::answer_as`], for a test with two lines in one.
+    #[cfg(test)]
+    pub(crate) async fn answer_together(&self, line: Line, lines: &[String], oldest: &Line) {
+        self.answer_as(line, lines, oldest).await;
     }
 
     /// [`Self::answer_aloud`] of `line`, the last of `lines`, of which `oldest` is the first.

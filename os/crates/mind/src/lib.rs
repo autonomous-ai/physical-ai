@@ -1989,10 +1989,21 @@ impl Mind {
         let by = Sayer::seen(line.face.as_deref(), world.as_ref());
         let face_n = by.face_n;
         let said_by = by_speaker(&line, world.as_ref());
-        let in_care = |words: &str| self.care_of(words, pai_care::Heard::default()).turn;
+        let cared = |words: &str| self.care_of(words, pai_care::Heard::default());
         let earlier: Vec<_> = (line.earlier.iter())
-            .map(|earlier| (earlier, in_care(&earlier.words)))
+            .map(|earlier| (earlier, cared(&earlier.words)))
             .collect();
+        // Each line for itself: the newest has the care of all, and may be somebody else's.
+        let mut theirs = false;
+        for (earlier, care) in earlier.iter().filter(|(_, care)| care.harm || care.turn) {
+            let by = Sayer::seen(earlier.face.as_deref(), world.as_ref());
+            self.held.needs(&earlier.line, &by, care.harm);
+            theirs = true;
+        }
+        let own = cared(&line.words);
+        if !line.is_note() && line.care && (own.harm || own.turn || !theirs) {
+            self.held.needs(&line.line, &by, own.harm);
+        }
         if let Ok(mut lines) = self.lines.lock() {
             for (earlier, care) in earlier {
                 lines.push_back(LineKept {
@@ -2000,7 +2011,7 @@ impl Mind {
                     words: earlier.words.clone(),
                     by: Sayer::seen(earlier.face.as_deref(), world.as_ref()),
                     misnamed: misnamed(earlier.called.why, &earlier.words),
-                    care,
+                    care: care.turn,
                     at_us: clock::now_us(),
                 });
             }

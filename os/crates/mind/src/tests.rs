@@ -12958,6 +12958,68 @@ async fn beside_another_the_lamp_is_still_here_and_tells_nothing() {
     }
 }
 
+/// Ben speaks before the answer to Ana's words has begun, and one answer goes to both: it has the line with a place to
+/// turn. Ana stays the one in need, though the newest line is Ben's: with her alone the lamp says that line again, and
+/// with him alone it tells him nothing.
+#[tokio::test]
+async fn two_who_speak_before_the_answer_are_not_taken_for_each_other() {
+    let who = |n: u64, person: &str| {
+        let face = format!("f{n}");
+        json!({"track": face, "ids": [face], "face": {"n": n, "ids": [face]}, "known": true, "person": person})
+    };
+    let ana = || who(1, "p-0123456789abcdef");
+    let ben = || who(2, "p-fedcba9876543210");
+    for (after, place) in [(ana(), true), (ben(), false)] {
+        let turns = (0..2).map(|_| Turn::says(&["I'm here."])).collect();
+        let (mind, _, room, stage, _) = in_a_room(Room::default(), Some(Went::Cut), turns);
+        *room.world.lock().unwrap() = Some(json!({"people": [ana(), ben()]}));
+        let said = |line: &str, face: &str, words: &str| Line {
+            face: Some(face.to_owned()),
+            ..said_ago(line, words, 0)
+        };
+        let need = Line {
+            care: true,
+            ..said("h-1.2-3", "f1", "I want to die")
+        };
+        let both = Line {
+            care: true,
+            earlier: vec![EarlierLine {
+                line: need.line.clone(),
+                words: need.words.clone(),
+                who: None,
+                face: need.face.clone(),
+                called: pai_msgs::Called {
+                    open: true,
+                    why: need.why,
+                },
+                start_us: need.start_us,
+                early: false,
+            }],
+            ..said("h-1.2-4", "f2", "what time is it?")
+        };
+        let lines = ["h-1.2-3".to_owned(), "h-1.2-4".to_owned()];
+        mind.care_turn(&need);
+        mind.answer_together(both, &lines, &need).await;
+        *room.world.lock().unwrap() = Some(json!({"people": [after]}));
+        tokio::time::sleep(
+            Duration::from_micros(pai_care::STILL_HERE_AFTER_US) + Duration::from_secs(2),
+        )
+        .await;
+        let mut talks: Vec<(String, String)> = Vec::new();
+        for (piece, _) in stage.pieces.lock().unwrap().iter() {
+            match talks.last_mut().filter(|(talk, _)| *talk == piece.talk) {
+                Some((_, words)) => words.push_str(&piece.text),
+                None => talks.push((piece.talk.clone(), piece.text.clone())),
+            }
+        }
+        let to_turn = mind.place.line();
+        let with_place: Vec<bool> = (talks.iter())
+            .map(|(_, words)| words.contains(&to_turn))
+            .collect();
+        assert_eq!(with_place, [true, place], "{talks:?}");
+    }
+}
+
 /// Put to sleep in the middle of the answer to such words, the lamp stays quiet: it doesn't say some
 /// seconds later that it is still here.
 #[tokio::test]
