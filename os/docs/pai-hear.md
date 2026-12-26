@@ -17,7 +17,7 @@ lamp's voice, and has no switch. A line with no words is said as one with no wor
 |---|---|---|
 | `mic2/audio` | `pai-voice` today, `pai-sound` later | the sound, with the lamp's own voice taken out, and with each block whether what is left was the lamp's own (`own`, contract 0.266: yes, no or not known). `pai-voice` never says it |
 | `mic1/audio` | `pai-ears` | the plain microphone in the base: the words of a line said while the lamp was silent (below) |
-| `speaker/played` | `pai-sound` | until when the lamp itself sounded |
+| `speaker/played` | `pai-sound` | until when the lamp itself sounded: which microphone a line is read from, and that a voice beside the lamp's words can't be heard to pause in them (below) |
 | `gate/senses` | `pai-gate` | shut, or not said for 1.5 s: it takes nothing in, ends its open line without words, and forgets the sound it holds |
 | `call/verdict` | `pai-mind` | a line called, or a talk going on: which speech to text hears it (below); and that it has a second reading's words |
 | `call/pause` | `pai-mind` | whether the person has finished (contract 0.249), and which words are theirs where others talk on (contract 0.331) |
@@ -86,7 +86,8 @@ Then the line is open since before the call and grows quiet for nobody, so no pa
 2. **The mind is asked whose words they are** (`hearing/line` with `since_name`), one question at a time, with more words each time.
 3. **Once it says where the caller's words end** (`call/pause` with `theirs`), the line is cut there
    ([called_beside.rs](../crates/hear/src/ear/called_beside.rs)): what came before, the caller's, and what goes on beside them.
-4. **What goes on** is told as `goes_on` until it ends. An answer doesn't wait for it.
+4. **What goes on** is told as `goes_on` until it ends. An answer doesn't wait for it. While the lamp itself sounds, hearing nothing
+   of that voice is no pause: the canceller takes a softer one out with the lamp's.
 
 A voice that begins only after the name is not in this yet.
 

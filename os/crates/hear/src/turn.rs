@@ -240,11 +240,14 @@ impl Turn {
         self.scored(at_us, block, score)
     }
 
-    /// The next block of a line that somebody says beside the lamp's own words (`TurnState::GoesOn`), and it is the lamp's
-    /// own sound. Whether they go on can't be heard in it: it is neither speech nor quiet. What is heard between the lamp's
-    /// words says it.
-    pub fn covered(&mut self, block: &[i16; BLOCK]) -> Step {
-        score(&mut self.vad, block);
+    /// The next block of a line that a voice goes on with beside the lamp's own words (`TurnState::GoesOn`), while the lamp
+    /// sounds. Whoever takes the lamp's voice out takes a softer one with it at times: a radio that never pauses was gone for
+    /// half a second (on the virtual lamp, 26 Dec). So what is heard of theirs counts, and hearing none is no pause.
+    pub fn covered(&mut self, at_us: u64, block: &[i16; BLOCK], own: Option<bool>) -> Step {
+        let score = score(&mut self.vad, block);
+        if score >= SPEECH && own != Some(true) {
+            return self.scored(at_us, block, score);
+        }
         if let Some(open) = self.open.as_mut() {
             open.sound.extend_from_slice(block);
             open.speaks.push(false);
@@ -613,8 +616,7 @@ mod tests {
         assert!(!beside.speaks(1_060_000));
     }
 
-    /// The lamp's first words, before anybody can tell them from a person's, begin no line. A line that a person began
-    /// goes on through such sound, and only the lamp's own ends it.
+    /// A radio beside the lamp's own words is lost in them, or heard, or can't be told from them.
     #[test]
     fn under_the_lamps_own_words_nobody_can_hear_that_a_voice_beside_them_paused() {
         let mut heard = Heard::new(None);
@@ -622,19 +624,34 @@ mod tests {
             heard.hears(30, 0.9)[..],
             [(6, Step::Began { .. })]
         ));
-        for _ in 0..500 {
-            assert_eq!(heard.turn.covered(&[1; BLOCK]), Step::Goes);
+        let covered = |heard: &mut Heard, speech: bool, own| {
+            heard.at += 1;
+            let block = [i16::from(speech); BLOCK];
+            heard.turn.covered(heard.at * BLOCK_US, &block, own)
+        };
+        for (speech, own) in [(false, Some(false)), (true, Some(true)), (false, None)] {
+            for _ in 0..500 {
+                assert_eq!(covered(&mut heard, speech, own), Step::Goes);
+            }
         }
         assert!(heard.turn.open());
         // Not heard between the lamp's words either, the voice has stopped: what quiet there is adds up.
         assert_eq!(heard.hears(19, 0.0), []);
-        heard.turn.covered(&[1; BLOCK]);
+        covered(&mut heard, false, Some(false));
         assert!(matches!(
-            heard.hears(41, 0.0)[..],
-            [(1, Step::Pauses { .. }), (41, Step::Ended { .. })]
+            heard.hears(40, 0.0)[..],
+            [(1, Step::Pauses { .. })]
+        ));
+        // Heard through them, it goes on.
+        assert_eq!(covered(&mut heard, true, Some(false)), Step::Resumed);
+        assert!(matches!(
+            heard.hears(60, 0.0)[..],
+            [(20, Step::Pauses { .. }), (60, Step::Ended { .. })]
         ));
     }
 
+    /// The lamp's first words, before anybody can tell them from a person's, begin no line. A line that a person began
+    /// goes on through such sound, and only the lamp's own ends it.
     #[test]
     fn sound_that_may_be_anybodys_begins_no_line_and_keeps_one_open() {
         let mut heard = Heard::new(None);

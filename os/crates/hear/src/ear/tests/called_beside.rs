@@ -166,8 +166,26 @@ fn who_called_the_lamp_has_finished_though_a_radio_talks_on() {
     with.speaks(RADIO, 1_000);
     assert_eq!(with.turn().state, TurnState::GoesOn);
 
-    // The lamp's own answer covers the radio. That is no pause of it: it is the same voice still, in the same line.
-    with.room.hears_of(3_000, true, Some(true));
+    // The lamp answers, and the radio is taken out with its voice. That is no pause of it: it is the same voice still, in the
+    // same line.
+    let declared = SpeakerPlayed::declaration();
+    let mut played = (with.bus)
+        .publisher_declared(SpeakerPlayed::TOPIC, &declared, "test")
+        .unwrap();
+    let now = with.room.clock.unwrap();
+    let sounds = SpeakerPlayed {
+        of: Some("say-1".into()),
+        from: 0,
+        to: 144_000,
+        start_us: now,
+        end_us: now + 3_000_000,
+        level: 0.5,
+        coming: Vec::new(),
+        ended: None,
+    };
+    played.publish_json(monotonic_us(), &sounds).unwrap();
+    thread::sleep(Duration::from_millis(50));
+    with.room.hears(3_000, false);
     let covered = with.turn();
     assert_eq!(
         (&covered.line, covered.state),

@@ -294,8 +294,8 @@ impl Ear {
     }
 
     fn hears(&mut self, at_us: u64, block: &[i16; BLOCK], own: Option<bool>) {
-        let step = if own == Some(true) && self.lines.is_beside() {
-            self.turn.covered(block)
+        let step = if self.lines.is_beside() && self.plain.lamp_sounded_since(at_us) {
+            self.turn.covered(at_us, block, own)
         } else {
             self.turn.hear(at_us, block, own)
         };
