@@ -56,8 +56,9 @@ pub(crate) fn now(all: &[Same]) -> &'static str {
     }
 }
 
-/// The argument in which a call says which of the lines asks for it, in that line's own words. A number was
-/// 1 whichever line it was; in words it was wrong in none of 48 (core-loop-m2's count, 26 Dec).
+/// The argument in which a call says which of the lines asks for it: one of them, letter for letter, as the
+/// function's own shape lists them. A number was 1 whichever line it was; the words were wrong in none of 48,
+/// and the very line in 59 of 59 (core-loop-m2's counts, 26 and 27 Dec), so nothing is left to be matched.
 pub(crate) const ASKED_IN: &str = "asked_in";
 
 /// Whether what `name` does is done for one person: whoever asked for it.
@@ -95,8 +96,10 @@ impl Several {
         let earlier = line.earlier.iter().map(|one| (&one.face, &one.words));
         let said = earlier
             .chain([(&line.face, &line.words)])
-            .map(|(face, words)| (Sayer::seen(face.as_deref(), world), plain(words)));
-        let open = open.iter().map(|one| (one.by.clone(), plain(&one.words)));
+            .map(|(face, words)| (Sayer::seen(face.as_deref(), world), on_one_line(words)));
+        let open = open
+            .iter()
+            .map(|one| (one.by.clone(), on_one_line(&one.words)));
         let lines: Vec<(Sayer, String)> = open.chain(said).collect();
         if one || line.is_note() || lines.iter().all(|(by, _)| by.person.is_none()) {
             return Self::default();
@@ -109,13 +112,19 @@ impl Several {
         if self.lines.is_empty() {
             return;
         }
+        let mut lines: Vec<&str> = Vec::new();
+        for (_, line) in &self.lines {
+            if !line.is_empty() && !lines.contains(&line.as_str()) {
+                lines.push(line);
+            }
+        }
         for tool in tools {
             let function = &mut tool["function"];
             if !function["name"].as_str().is_some_and(for_one) {
                 continue;
             }
             let parameters = &mut function["parameters"];
-            parameters["properties"][ASKED_IN] = json!({"type": "string", "description":
+            parameters["properties"][ASKED_IN] = json!({"type": "string", "enum": lines, "description":
                 "The line that asks for this, word for word as it was said to you. The lines that wait \
                  aren't all one person's, and this is done for whoever said it."});
             match parameters["required"].as_array_mut() {
@@ -139,10 +148,9 @@ impl Several {
         if self.lines.is_empty() || !for_one(&call.name) {
             return Ok(None);
         }
-        let words = plain(call.args[ASKED_IN].as_str().unwrap_or_default());
-        let has = |all: &str, some: &str| !some.is_empty() && spaced(all).contains(&spaced(some));
+        let named = call.args[ASKED_IN].as_str().unwrap_or_default().trim();
         let mut found = (self.lines.iter())
-            .filter(|(_, line)| has(line, &words) || has(&words, line))
+            .filter(|(_, line)| !named.is_empty() && line == named)
             .map(|(by, _)| by);
         // The same words said twice are one person's all the same.
         match found.next() {
@@ -154,16 +162,9 @@ impl Several {
     }
 }
 
-/// Its words alone, small, one space between them.
-fn plain(words: &str) -> String {
-    let words = words.to_lowercase();
-    let words = words.split(|one: char| !one.is_alphanumeric());
-    let words: Vec<&str> = words.filter(|word| !word.is_empty()).collect();
-    words.join(" ")
-}
-
-fn spaced(words: &str) -> String {
-    format!(" {words} ")
+/// A line's words as the talk is told them.
+fn on_one_line(words: &str) -> String {
+    words.replace(['\n', '\r'], " ").trim().to_owned()
 }
 
 #[cfg(test)]
@@ -246,9 +247,9 @@ mod tests {
             let asked = several.asked(&call).map(|by| by.map(|(by, _)| by.face_n));
             asked.ok().flatten()
         };
-        assert_eq!(by("remember that I hate olives"), Some(Some(1)));
-        assert_eq!(by("And I love them!"), Some(Some(2)));
-        for nobodys in ["", "I", "I like figs"] {
+        assert_eq!(by(first), Some(Some(1)));
+        assert_eq!(by(then), Some(Some(2)));
+        for nobodys in ["", "I", "remember that I hate olives"] {
             assert_eq!(by(nobodys), None, "{nobodys}");
         }
         // What isn't done for one person asks nothing more.
@@ -261,6 +262,8 @@ mod tests {
         several.declared(&mut tools);
         let required = &tools[0]["function"]["parameters"]["required"];
         assert_eq!(required, &json!([ASKED_IN, "text"]));
+        let asked_in = &tools[0]["function"]["parameters"]["properties"][ASKED_IN];
+        assert_eq!(asked_in["enum"], json!([first, then]));
         assert!(tools[1]["function"]["parameters"]["required"].is_null());
     }
 
