@@ -14,13 +14,13 @@ jobs:
       fail-fast: false
       matrix:
         build:
-          - {name: before, run: 51969729471, ref: 79bc71d372576486d42a049d7026284b8f325c0c}
-          - {name: mine, run: 51973727986, ref: 9147fa989e4d4ddd8e315d3bedf748435484403b}
-          - {name: next, run: 51982235209, ref: 7d27dcac59dfe19901525b8548bfa8900912c667}
+          - {name: mended, run: 51990373930, ref: f52e8d83eafd65f4a5dc06c70c15181ccf5b42a1}
         scenes:
-          - answer-noise who-set-up photo-cut thought-hey
-          - seam-one-judge thought-skill-asked forget-everything first-hey
-          - thought-gave-way new-lamp see-unwatched reminder-asked
+          - answer-noise who-set-up photo-cut
+          - thought-hey first-hey seam-one-judge reminder
+          - forget-everything photo-question
+          - thought-gave-way see-unwatched reminder-asked
+          - new-lamp new-lamp-restarted asked-while-writing
     env:
       GH_TOKEN: ${{ github.token }}
       SCENES: ${{ matrix.scenes }}
