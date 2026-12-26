@@ -1687,7 +1687,9 @@ fn repair_file(path: &Path) -> io::Result<(PathBuf, File)> {
 #[serde(deny_unknown_fields)]
 pub struct SaidBy {
     pub face: String,
-    pub said_us: u64,
+    /// From their first sound in the line to their last.
+    pub from_us: u64,
+    pub to_us: u64,
 }
 
 /// What the voice service asks of the eyes on the bus's `eyes/who`: one
@@ -3220,7 +3222,7 @@ pub struct Taking {
     pub apart: bool,
     /// Kept only for a face the eyes know ([`Refused::NotKnown`], #7704).
     pub known_only: bool,
-    /// The print of the one it is of, from before they asked ([`crate::bus_out::Ids::print_of`]); none:
+    /// The print of the one it is of, read as they asked ([`crate::bus_out::Ids::print_of`]); none:
     /// whoever is there.
     pub of: Option<Vec<f32>>,
     prints: Vec<Vec<f32>>,
@@ -6602,7 +6604,7 @@ mod tests {
         );
         // For the one who said the line.
         assert_eq!(
-            ask_of(br#"{"remember":"A","one_face":true,"of":{"face":"f3","said_us":7}}"#),
+            ask_of(br#"{"remember":"A","one_face":true,"of":{"face":"f3","from_us":7,"to_us":9}}"#),
             Some(Ask::RememberOne {
                 name: "A".into(),
                 replace: false,
@@ -6610,12 +6612,13 @@ mod tests {
                 known_only: false,
                 of: Some(SaidBy {
                     face: "f3".into(),
-                    said_us: 7
+                    from_us: 7,
+                    to_us: 9
                 })
             })
         );
         assert_eq!(
-            ask_of(br#"{"remember":"A","of":{"face":"f3","said_us":7}}"#),
+            ask_of(br#"{"remember":"A","of":{"face":"f3","from_us":7,"to_us":9}}"#),
             None
         );
         assert_eq!(ask_of(br#"{"remember":"A","known_only":true}"#), None);

@@ -54,7 +54,7 @@ pub(crate) fn call(
     id: &str,
     name: &str,
     args: &Value,
-    (person, face): (Option<&str>, Option<&(String, u64)>),
+    (person, face): (Option<&str>, Option<&(String, [u64; 2])>),
 ) -> Replied {
     if !pai_msgs::asks_their_face(name, args) {
         return failed("args_not_facts", None);
@@ -71,12 +71,12 @@ pub(crate) fn call(
                 return failed("no_name", Some(NO_WORDS));
             }
             // Whose yes it was: a face beside them, or one there in their place, said none.
-            let Some((face, said_us)) = face else {
+            let Some((face, [from_us, to_us])) = face else {
                 return failed(WHO_ASKED, Some(WHO_SPEAKS));
             };
             // Two questions, and a yes to each of its own.
             let spelled = args["spelled"] == true;
-            let ask = json!({"remember": called, "one_face": true, "of": {"face": face, "said_us": said_us},
+            let ask = json!({"remember": called, "one_face": true, "of": {"face": face, "from_us": from_us, "to_us": to_us},
                 "replace": args["new_name"] == true, "apart": spelled});
             match asked(bus, eyes, id, &ask, LOOKS_WITHIN) {
                 Ok(answer) => remembered(&answer, spelled),
@@ -414,7 +414,7 @@ mod tests {
     #[test]
     fn a_name_the_eyes_know_otherwise_is_asked_about_before_it_changes() {
         let (bus, root) = a_bus("remember");
-        let ask = |new_name: bool| json!({"remember": "Anna", "one_face": true, "of": {"face": "f3", "said_us": 7}, "replace": new_name, "apart": false});
+        let ask = |new_name: bool| json!({"remember": "Anna", "one_face": true, "of": {"face": "f3", "from_us": 7, "to_us": 9}, "replace": new_name, "apart": false});
         let played = eyes(
             &bus,
             vec![
@@ -433,7 +433,7 @@ mod tests {
                 id,
                 REMEMBER_FACE,
                 &args,
-                (None, Some(&("f3".to_owned(), 7))),
+                (None, Some(&("f3".to_owned(), [7, 9]))),
             )
         };
         let first = remember("s-1", json!({"name": "Anna", "said": "I'm Anna."}));
@@ -457,7 +457,7 @@ mod tests {
     #[test]
     fn a_name_they_spelled_is_no_yes_to_being_called_by_it() {
         let (bus, root) = a_bus("spelled");
-        let ask = |new_name: bool, spelled: bool| json!({"remember": "Bram", "one_face": true, "of": {"face": "f3", "said_us": 7}, "replace": new_name, "apart": spelled});
+        let ask = |new_name: bool, spelled: bool| json!({"remember": "Bram", "one_face": true, "of": {"face": "f3", "from_us": 7, "to_us": 9}, "replace": new_name, "apart": spelled});
         let known = json!({"error": "known_as", "known_as": "Bea"});
         let played = eyes(
             &bus,
@@ -481,7 +481,7 @@ mod tests {
                 id,
                 REMEMBER_FACE,
                 &args,
-                (None, Some(&("f3".to_owned(), 7))),
+                (None, Some(&("f3".to_owned(), [7, 9]))),
             )
         };
         let words = |told: Replied| told.result.unwrap()["error"].as_str().unwrap().to_owned();
@@ -522,7 +522,7 @@ mod tests {
                 "s-1",
                 REMEMBER_FACE,
                 &args,
-                (None, Some(&("f3".to_owned(), 7))),
+                (None, Some(&("f3".to_owned(), [7, 9]))),
             );
             assert_eq!((told.accepted, told.why.as_str()), (false, "no_name"));
             assert_eq!(told.ends, Some(Went::Failed));

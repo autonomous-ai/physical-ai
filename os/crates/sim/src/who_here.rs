@@ -201,8 +201,9 @@ impl Recognition {
 
     fn looked(&mut self, look: Seen<'_>, ids: &mut Ids) {
         let near = look.heights.iter().filter(|h| **h >= NEAR_ENOUGH).count();
-        let is_new = look.nearest.is_some() && ids.unprinted(look.heights) == look.nearest;
-        let print = if near >= 1 && (is_new || self.wants_print()) {
+        let due = [ids.unprinted(look.heights), ids.speaks_unread(look.heights)];
+        let is_due = look.nearest.is_some() && due.contains(&look.nearest);
+        let print = if near >= 1 && (is_due || self.wants_print()) {
             self.printed_at = Some(Instant::now());
             (look.print)()
         } else {
@@ -459,14 +460,15 @@ mod tests {
         let (dir, root) = (lamp("whose"), bus_root());
         let mut recognition = Recognition::open(&dir, &root).unwrap();
         // She is seen, and says it as `f1`.
-        let remember = |said_us: u64| {
-            format!(
-                r#"{{"remember":"Ada","one_face":true,"of":{{"face":"f1","said_us":{said_us}}}}}"#
-            )
+        let remember = |from_us: u64, to_us: u64| {
+            serde_json::json!({"remember": "Ada", "one_face": true,
+                "of": {"face": "f1", "from_us": from_us, "to_us": to_us}})
+            .to_string()
         };
-        let not_yet = ask(&mut recognition, &root, &remember(1), 0.37);
-        assert!(not_yet.contains(r#""error":"not_them""#), "{not_yet}");
-        let said = remember(pai_ipc::monotonic_us());
+        let began_us = pai_ipc::monotonic_us();
+        let not_seen = ask(&mut recognition, &root, &remember(1, 2), 0.37);
+        assert!(not_seen.contains(r#""error":"not_them""#), "{not_seen}");
+        let said = remember(began_us, pai_ipc::monotonic_us());
         // Another in her place, with her passing id, isn't kept under her name.
         let another = ask(&mut recognition, &root, &said, 2.9);
         assert!(another.contains(r#""error":"not_them""#), "{another}");
