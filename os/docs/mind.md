@@ -85,7 +85,8 @@ mind's checklist test 35, `src/outcomes.rs`). After a round's acts, the mind wai
 outcomes together, at most 1.5 s in all (0.3 s for a move, a stand or a skill's run while the person
 has heard nothing yet: it goes on for seconds, and the wait is only silence), and tells the model each act's `state`: `done` on `did`;
 `failed`, `dropped` or `cut` with `ok: false` and the actor's reason; or `started` while no outcome
-has come (a nod still going, a long skill), which is worded as under way, never as done. An ask its
+has come (a nod still going, a long skill), which is worded as under way, never as done. One that waits for another act (`act/ask`'s
+`waits`) is `not_begun`, with that act by its name (`waits_for`), until `act/progress` tells its start. An ask its
 actor refused has no outcome and isn't waited for. On Linux an outcome is taken only from
 `pai-body`, `pai-skills`, `pai-tasks`, `pai-voice` and `pai-world`.
 

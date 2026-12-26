@@ -395,6 +395,15 @@ pub trait Actors: Send + Sync + 'static {
     fn outcome(&self, _ask: &str, _until: Instant) -> Option<RobotOutcome> {
         None
     }
+    /// Whether the act asked under `ask` was told to have begun: never by default.
+    fn has_begun(&self, _ask: &str) -> bool {
+        false
+    }
+    /// The act asked under `ask`, as one that another waits for ([`crate::outcomes::Kept::named`]): none by
+    /// default.
+    fn named(&self, _ask: &str) -> Option<String> {
+        None
+    }
     /// Which of `decisions` had its words cut by the person, as the voice ended them
     /// (`crate::repair`): none by default.
     fn cut(&self, _decisions: &[String]) -> Option<String> {
@@ -870,8 +879,8 @@ fn too_long(text: &str, holds: usize) -> Value {
 }
 
 /// An act's answer as the model is told it: taken, or not and a short code why ([`not_taken`]),
-/// with the note and the result its actor gave. One that waits its turn is taken: its outcome says
-/// when it is done.
+/// with the note and the result its actor gave. One that waits its turn is taken and hasn't begun, and the ask it
+/// waits for goes with it, until [`crate::outcomes::told`] names that.
 fn told_act(reply: Result<ActAskReply, String>) -> Value {
     let reply = match reply {
         Ok(reply) => reply,
@@ -883,6 +892,10 @@ fn told_act(reply: Result<ActAskReply, String>) -> Value {
     } else {
         not_taken(reply.why.as_deref().unwrap_or("refused"))
     };
+    if reply.turn == "waits" {
+        told["state"] = crate::outcomes::NOT_BEGUN.into();
+        told[crate::outcomes::WAITS_FOR] = json!(reply.behind);
+    }
     if let Some(next) = reply.next {
         told["next"] = json!(next);
     }
@@ -1605,6 +1618,14 @@ impl Actors for BusActors {
 
     fn outcome(&self, ask: &str, until: Instant) -> Option<RobotOutcome> {
         self.outcomes.wait(ask, until)
+    }
+
+    fn has_begun(&self, ask: &str) -> bool {
+        self.outcomes.has_begun(ask)
+    }
+
+    fn named(&self, ask: &str) -> Option<String> {
+        self.outcomes.named(ask)
     }
 
     fn cut(&self, decisions: &[String]) -> Option<String> {

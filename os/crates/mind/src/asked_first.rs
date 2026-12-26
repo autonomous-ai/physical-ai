@@ -395,11 +395,16 @@ pub fn ask_again(mut ask: Value) -> Value {
 
 /// What came of a skill's run (`began`), with what the person is asked now that it has begun.
 pub fn ask_them(mut began: Value, whether: &str) -> Value {
-    began["state"] = "started".into();
-    began["next"] = format!(
-        "It has begun, and only that. Tell them so, and ask them shortly {whether}. Then wait."
-    )
-    .into();
+    // One that waits for another act hasn't begun yet.
+    let begun = match began["state"] == crate::outcomes::NOT_BEGUN {
+        true => "It hasn't begun yet",
+        false => {
+            began["state"] = "started".into();
+            "It has begun, and only that"
+        }
+    };
+    began["next"] =
+        format!("{begun}. Tell them so, and ask them shortly {whether}. Then wait.").into();
     began
 }
 
