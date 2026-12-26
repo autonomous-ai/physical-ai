@@ -1047,6 +1047,8 @@ impl Mind {
             said: false,
             ..Taken::default()
         };
+        let library = self.senses.acts();
+        let mut directions = marks::Marks::of(library.clone());
         let mut pieces = match plain {
             Some(words) => written_already(words),
             None => {
@@ -1054,6 +1056,7 @@ impl Mind {
                     Some(_) => vec![self.search_tool(false).await],
                     None => Vec::new(),
                 };
+                directions.offered(&tools);
                 telling.ask(self.model.as_ref(), Ask::line(&system, &ask, tools))
             }
         };
@@ -1062,8 +1065,6 @@ impl Mind {
         // The first words: one clause, before the deadline, with the marks before it. Any more the
         // same piece completed are kept for after it. Only marks, and no words: its choice too.
         let mut first = String::new();
-        let library = self.senses.acts();
-        let mut directions = marks::Marks::of(library.clone());
         let left = deadline.saturating_duration_since(Instant::now());
         let words = async {
             if ahead {

@@ -8,6 +8,7 @@
 use pai_msgs::{
     ActFrom, ActLibrary, ActPhrase, ActRequest, ActWhen, ActionKind, FeltKind, StepAction, WordMark,
 };
+use serde_json::Value;
 use std::sync::Arc;
 
 /// The lights a mark may name: a light action's own words that need no setting beside them.
@@ -259,6 +260,8 @@ pub enum Bit {
 pub struct Marks {
     /// The acts a mark may name.
     acts: Arc<ActLibrary>,
+    /// The functions it was offered, by name.
+    functions: Vec<String>,
     /// A `<`, `*` or `[` and what came after it, not yet closed.
     open: String,
     /// Inside `<think>`: `open` holds what has come of it.
@@ -279,6 +282,17 @@ impl Marks {
             acts,
             ..Self::default()
         }
+    }
+
+    /// The functions the model was offered: what opens with the name of one is a call it wrote as words.
+    pub fn offered(&mut self, tools: &[Value]) {
+        let names = tools
+            .iter()
+            .filter_map(|tool| tool["function"]["name"].as_str());
+        let new: Vec<_> = (names.filter(|name| !self.functions.iter().any(|known| known == name)))
+            .map(str::to_owned)
+            .collect();
+        self.functions.extend(new);
     }
 
     /// The acts its marks may name.
@@ -347,11 +361,24 @@ impl Marks {
         if std::mem::take(&mut self.thinking) {
             self.open.clear();
         }
-        while self.open.starts_with(['*', '[']) {
+        while self.open.starts_with(['*', '[']) && !self.calls() {
             self.unopened(&mut out);
+        }
+        if self.calls() {
+            self.open.clear();
         }
         self.let_out(&mut out);
         out
+    }
+
+    /// Whether what is open is a call written as words: a `[` or `<`, and the name of a function.
+    fn calls(&self) -> bool {
+        let Some(inside) = self.open.strip_prefix(['[', '<']) else {
+            return false;
+        };
+        let name = inside.split(|c: char| !(c.is_alphanumeric() || matches!(c, '_' | '-')));
+        let name = name.into_iter().next().unwrap_or_default();
+        self.functions.iter().any(|known| known == name)
     }
 
     /// Whether a sentence begins here.
@@ -384,9 +411,14 @@ impl Marks {
             '[' => ']',
             _ => '*',
         };
-        if c != closer {
+        // What a call is given has brackets of its own.
+        let inner = c == closer && self.calls() && {
+            let count = |of: char| self.open.chars().filter(|c| *c == of).count();
+            count(opener) > count(closer) + 1
+        };
+        if c != closer || inner {
             self.open.push(c);
-            if self.open.chars().count() > SPAN_MOST {
+            if self.open.chars().count() > SPAN_MOST && !self.calls() {
                 if opener == '<' {
                     self.let_out(out);
                 } else {
@@ -579,6 +611,7 @@ lights: {}. Your acts, by name, and what each shows:\n{list}\n\n{}",
 mod tests {
     use super::*;
     use crate::library::todays;
+    use serde_json::json;
 
     fn split(text: &str) -> (String, Vec<(Marked, usize)>) {
         super::split(text, &todays())
@@ -693,6 +726,54 @@ mod tests {
         assert_eq!(split("Is 3 < 5?").0, "Is 3 < 5?");
         assert_eq!(split("a <b").0, "a <b");
         assert_eq!(split("a<<nod>b").0, "a<b");
+    }
+
+    /// A call the model writes as words is none, however long, closed or not: "[from_now_on text: Mira came by, and I
+    /// don't tell the others]" was longer than a mark, and would have been said to the others (Builder #2, 26 Dec).
+    /// What stands around it is said, and a bracket that opens no call is text as before.
+    #[test]
+    fn a_call_written_as_words_is_never_said() {
+        let secret =
+            "Mira came by on Saturday 26 December, and I don't tell the others she was here.";
+        let read = |text: &str| {
+            let mut marks = Marks::of(todays());
+            marks.offered(&[
+                json!({"type": "function", "function": {"name": "from_now_on"}}),
+                json!({"type": "function", "function": {"name": "recall"}}),
+            ]);
+            let mut bits: Vec<Bit> = Vec::new();
+            for c in text.chars() {
+                bits.extend(marks.push(&c.to_string()));
+            }
+            bits.extend(marks.finish());
+            written(bits)
+        };
+        for (text, said) in [
+            (
+                format!("Okay. [from_now_on text: {secret}] It stays with me."),
+                "Okay. It stays with me.",
+            ),
+            (format!("Okay. [from_now_on text: {secret}"), "Okay. "),
+            (
+                format!("Okay. <from_now_on text=\"{secret}\"> It stays."),
+                "Okay. It stays.",
+            ),
+            (format!("Okay. <from_now_on text=\"{secret}\""), "Okay. "),
+            (
+                format!(
+                    "[recall {{\"words\": [\"Mira\", \"Saturday\"], \"for\": \"{secret}\"}}] Hm."
+                ),
+                "Hm.",
+            ),
+            ("Okay. [recall".into(), "Okay. "),
+        ] {
+            assert_eq!(read(&text), said, "{text}");
+        }
+        let lone =
+            "Write a [ and then all of these words, which are many more than a mark ever has.";
+        assert!(read(lone).contains("which are many more than a mark ever has."));
+        assert!(read("[recalling that day, she smiled and went on with her long story of the sea and the boats]")
+            .contains("long story"));
     }
 
     /// What the lamp read out on 24 Dec (the PM's 00:20 on #12464): a script's directions.
