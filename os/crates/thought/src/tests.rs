@@ -3306,6 +3306,30 @@ async fn who_else_is_there_and_what_is_linked_is_told_to_the_skill_question() {
     }
 }
 
+/// Of several that fit it is asked to name the first on the list, so the list begins with the one it
+/// picked longest ago, or never.
+#[tokio::test]
+async fn the_list_begins_with_the_skill_it_picked_longest_ago() {
+    let names = ["comfort-break", "sip-of-water", "stretch-break"];
+    let skills = names.map(|name| skill(name, "A hint.", &[], false));
+    let (model, mut stream) = Picks::stream(&["sip-of-water", "comfort-break", "none"], &skills);
+    for (n, order) in [[0, 1, 2], [0, 2, 1], [2, 1, 0]].into_iter().enumerate() {
+        // Each time somebody else is there, which asks it anew.
+        let world = json!({"people": [{"track": format!("t{n}")}]});
+        let view = View {
+            now: pai_mind::now::Now::of(&world),
+            world,
+            ..awake()
+        };
+        let at_us = 60_000_000 + 1_000_000 * n as u64;
+        picked(&mut stream, at_us, &view, Fresh::default()).await;
+        assert_eq!(model.asked().len(), n + 1);
+        let told = model.asked().pop().unwrap();
+        let at = order.map(|one| told.find(&format!("- {}: A hint.", names[one])).unwrap());
+        assert!(at.is_sorted(), "{n}: {told}");
+    }
+}
+
 /// That somebody is in need is told to the skill question as it is to a step, with none of the words
 /// they said: a hint about water has no place beside them.
 #[tokio::test]

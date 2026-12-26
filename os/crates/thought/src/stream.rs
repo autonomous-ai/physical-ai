@@ -1463,6 +1463,8 @@ pub struct Stream {
     picks: Arc<dyn Model>,
     /// The skills that are on, and what memory gives of the day, told beside them.
     skills: (Vec<crate::fits::Skill>, String),
+    /// Those it picked, by name, the newest last ([`Self::by_turns`]).
+    picked: Vec<String>,
     /// Whether one of them fits, being asked ([`Self::fits`]), with what it was told that the day's
     /// record may not have, the newest forget it knows of, and its rows there.
     fitting: Option<Asking>,
@@ -1601,6 +1603,7 @@ impl Stream {
             attended: std::collections::VecDeque::new(),
             finding: None,
             skills: (Vec::new(), String::new()),
+            picked: Vec::new(),
             fitting: None,
             fitted: (String::new(), 0),
             recent: std::collections::VecDeque::new(),
@@ -2641,9 +2644,9 @@ impl Stream {
             text.push_str(&format!("  - {when}, {what}\n"));
         }
         self.fitted = (fits, self.fitted.1 + 1);
-        let (skills, page) = &self.skills;
+        let (skills, page) = (self.by_turns(), &self.skills.1);
         let n = self.fitted.1;
-        let (fitting, ask) = crate::fits::Fitting::ask(&self.picks, skills, page, text, n);
+        let (fitting, ask) = crate::fits::Fitting::ask(&self.picks, &skills, page, text, n);
         let forgot_us = view.forgot_us();
         let about = self.record.as_ref().map(|(record, model)| {
             let mut about = record.about(&self.fit_id(n));
@@ -2673,6 +2676,18 @@ impl Stream {
 
     fn fit_id(&self, n: u64) -> String {
         format!("{}-fits", step_id(&self.run, n))
+    }
+
+    /// The skills as the question lists them: the one it picked longest ago, or never, first. Of several
+    /// that fit it names the first. Told of none to begin with, the model weighed a sip of water against a
+    /// stretch until its time was over; and in one order it would name the same each time.
+    fn by_turns(&self) -> Vec<crate::fits::Skill> {
+        let mut skills = self.skills.0.clone();
+        skills.sort_by_key(|skill| {
+            let turn = self.picked.iter().position(|picked| *picked == skill.name);
+            turn.map_or(0, |turn| turn + 1)
+        });
+        skills
     }
 
     /// The answer of [`Self::fits`], once it has come: the skill it picked, told as an act of the lamp's
@@ -2713,6 +2728,8 @@ impl Stream {
         if self.past.iter().any(spoke) {
             return None;
         }
+        self.picked.retain(|picked| *picked != skill.name);
+        self.picked.push(skill.name.clone());
         let fit = Fit {
             id: self.fit_id(asking.fitting.n),
             skill,
