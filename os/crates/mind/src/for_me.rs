@@ -119,11 +119,34 @@ pub(crate) struct Room {
     view: View,
     sounds: Sounds,
     before: Vec<(u64, Who, bool)>,
+    oldest: Option<u64>,
+    forgot_us: Option<u64>,
+}
+
+impl Room {
+    /// Only the shared window and new speech count. A head turn can evict
+    /// an old utterance from a full list without changing the conversation.
+    pub(crate) fn still_applies(&self, now: &Self) -> bool {
+        let gone = self
+            .before
+            .partition_point(|(event, _, _)| now.oldest.is_some_and(|oldest| *event < oldest));
+        self.forgot_us == now.forgot_us
+            && self.who == now.who
+            && self.turned == now.turned
+            && self.view == now.view
+            && self.sounds == now.sounds
+            && self.before[gone..] == now.before
+    }
 }
 
 impl Heard {
-    pub(crate) fn room(&self) -> Room {
+    pub(crate) fn room(&self, world: &WorldView) -> Room {
+        let list = world.happened.as_ref();
         Room {
+            oldest: list
+                .and_then(|list| list.entries.first())
+                .map(|entry| entry.n),
+            forgot_us: list.and_then(|list| list.forgot_us),
             who: self.who.clone(),
             turned: self.turned,
             view: self.view,
@@ -576,9 +599,11 @@ mod tests {
                     {"kind":"said", "at_us":85*S, "said":{"text":"What time?", "by":"lamp", "answers":answer}},
                 ]),
             );
-            Heard::of(&line(None), at * S, &world).unwrap()
+            let heard = Heard::of(&line(None), at * S, &world).unwrap();
+            let room = heard.room(&world);
+            (heard, room)
         };
-        let heard = before("l-1", 101);
+        let (heard, then) = before("l-1", 101);
         let words = ask_of(&heard);
         let text = words.messages[1]["content"].as_str().unwrap();
         assert!(
@@ -587,9 +612,12 @@ mod tests {
         );
         assert_eq!(text.matches("last answered").count(), 1);
         assert!(!text.contains("l-1"));
-        assert!(!told(&before("gone", 101)).contains("last answered"));
-        assert_eq!(heard.room(), before("l-1", 107).room());
-        assert_ne!(heard.room(), before("l-2", 101).room());
+        assert!(!told(&before("gone", 101).0).contains("last answered"));
+        assert!(then.still_applies(&before("l-1", 107).1));
+        assert!(!then.still_applies(&before("l-2", 101).1));
+        let mut forgotten = before("l-1", 107).1;
+        forgotten.forgot_us = Some(106 * S);
+        assert!(!then.still_applies(&forgotten));
     }
 
     fn look(faces: usize) -> serde_json::Value {

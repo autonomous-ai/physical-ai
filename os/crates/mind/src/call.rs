@@ -610,7 +610,7 @@ impl Call {
                 && pause
                     .room
                     .as_ref()
-                    .is_none_or(|then| room().as_ref() == Some(then))
+                    .is_none_or(|then| room().is_some_and(|now| then.still_applies(&now)))
         });
         if let Some(pause) = &mut line.pause {
             pause.heard = heard.clone();

@@ -205,15 +205,13 @@ enum Told {
     },
 }
 
-/// `line` and the room as it was said, by `now_us`. None with no words, or no world view.
-fn heard_in_the_room(bus: &Bus, line: &HearingLine, now_us: u64) -> Option<Heard> {
-    let world = bus
-        .latest(WorldState::TOPIC)
+/// Use the same world for both what is asked and the evidence kept beside it.
+fn room_now(bus: &Bus) -> Option<WorldView> {
+    bus.latest(WorldState::TOPIC)
         .ok()
         .flatten()
         .filter(|message| !message.expired)
-        .and_then(|message| message.parse::<WorldView>().ok());
-    Heard::of(line, now_us, &world?)
+        .and_then(|message| message.parse::<WorldView>().ok())
 }
 
 /// How a line nothing called is asked about: the model, and the runtime its answers come on.
@@ -238,11 +236,12 @@ impl Asking {
         talk: Option<Line>,
         sounds: Sounds,
     ) -> Option<for_me::Room> {
+        let world = room_now(bus)?;
         let heard = Heard {
             sounds,
-            ..heard_in_the_room(bus, line, now_us)?
+            ..Heard::of(line, now_us, &world)?
         };
-        let room = heard.room();
+        let room = heard.room(&world);
         let until_us = line.until_us;
         let (model, line, told) = (Arc::clone(&self.model), line.line.clone(), told.clone());
         let talk = self.talk.clone().zip(talk);
@@ -306,7 +305,8 @@ impl Asking {
         now_us: u64,
         told: &mpsc::Sender<Told>,
     ) -> bool {
-        let Some(heard) = heard_in_the_room(bus, &pause.line, now_us) else {
+        let Some(heard) = room_now(bus).and_then(|world| Heard::of(&pause.line, now_us, &world))
+        else {
             return false;
         };
         let (model, told) = (Arc::clone(&self.model), told.clone());
@@ -543,18 +543,24 @@ pub fn serve(
                         return true;
                     }
                     let before = call.stop_stands(&line.line).filter(|_| line.r#final);
-                    let had_pause = line.r#final
+                    // Only an addressee judgment can be invalidated here.
+                    // A call by name began no such ask. The talk itself
+                    // checks whether its own inputs changed in first_of.
+                    let asked_at_pause = line.r#final
                         && call
                             .lines
                             .iter()
-                            .any(|known| known.id == line.line && known.pause.is_some());
+                            .find(|known| known.id == line.line)
+                            .and_then(|known| known.pause.as_ref())
+                            .is_some_and(|pause| pause.room.is_some());
                     let now_us = clock_now();
                     let sounds = call.sounds(&line.line);
                     call.words_in(&line, now_us, || {
-                        let heard = heard_in_the_room(bus, &line, now_us)?;
-                        Some(Heard { sounds, ..heard }.room())
+                        let world = room_now(bus)?;
+                        let heard = Heard::of(&line, now_us, &world)?;
+                        Some(Heard { sounds, ..heard }.room(&world))
                     });
-                    if had_pause
+                    if asked_at_pause
                         && call.over_as_it_paused(&line.line).is_none()
                         && let Some(mind) = asking.and_then(|asking| asking.talk.as_ref())
                     {
