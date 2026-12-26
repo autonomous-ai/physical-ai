@@ -33,7 +33,7 @@ jobs:
           tot=collections.Counter(); ex=collections.defaultdict(collections.Counter); n=0
           for f in sys.argv[2:]:
               try: rows=check.read(f)
-              except Exception as e: continue
+              except Exception as e: print('bad',repr(e)[:90]); continue
               rows=rows[0] if isinstance(rows,tuple) else rows; n+=1
               lines=set(); asked={}; frm={}; seen=set()
               P=[(m.topic,m.payload) for m in rows if isinstance(m.payload,dict)]
@@ -58,5 +58,5 @@ jobs:
           for k,v in tot.most_common(): print(v,k,dict(ex[k].most_common(4)))
           P
           find "$RUNNER_TEMP/r" -name '*.tgz' -o -name '*.tar.gz' | while read -r t; do tar -xzf "$t" -C "$(dirname "$t")"; done
-          find "$RUNNER_TEMP/r" -type f | sed 's/.*[.]//' | sort | uniq -c | sort -rn | head -5 | sed 's/^/LOOK /'
-          find "$RUNNER_TEMP/r" -name '*rec*.jsonl' -print0 | xargs -0 python3 -B "$RUNNER_TEMP/a.py" os/tools/brain-v3-acceptance | sed 's/^/LOOK /'
+          { find "$RUNNER_TEMP/r" -type f | sed 's/.*[.]//' | sort | uniq -c | sort -rn | head -5; find "$RUNNER_TEMP/r" -name '*.jsonl' | head -4; } | sed 's/^/LOOK /'
+          find "$RUNNER_TEMP/r" -name '*.jsonl' -size +50k -print0 | xargs -0 python3 -B "$RUNNER_TEMP/a.py" os/tools/brain-v3-acceptance | sed 's/^/LOOK /'
