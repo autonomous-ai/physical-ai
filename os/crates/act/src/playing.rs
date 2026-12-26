@@ -938,7 +938,7 @@ mod tests {
     fn an_ask_whose_part_is_not_there_ends_at_once() {
         let mut lamp = Lamp::without_a_body("b9", SWAYS);
         for (id, kind, what) in [
-            ("m1", "body", "nod"),
+            ("m1", "body", "look_up"),
             ("s1", "skill", "story"),
             ("t1", "talk", "hello"),
         ] {
